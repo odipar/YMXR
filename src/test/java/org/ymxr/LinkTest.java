@@ -265,13 +265,15 @@ final class LinkTest {
     }
 
     /** The blocks for a tune: one for each effect that it uses, the code in
-     *  init and stop for these effects, and the handler of each kind for an
+     *  init and stop for these effects, the handler of each kind for an
      *  effect with a source of that kind, where the kind is the shape that
-     *  init finds. */
+     *  init finds, and the blocks without code for the tests that the head of
+     *  an effect needs. */
     @Test
     void theBlocksOfTheKitsTunes() throws IOException {
         assertEquals(List.of("align"), List.copyOf(blocks("chambers.ymxr")));
-        assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "align"),
+        assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "count0",
+                "align"),
                 List.copyOf(blocks("preempt.ymxr")));
         assertEquals(List.of("one", "one0", "effect0", "effects", "align"),
                 List.copyOf(blocks("retune.ymxr")));
@@ -279,13 +281,36 @@ final class LinkTest {
                 List.copyOf(blocks("turrican.ymxr")));
         assertEquals(List.of("square", "square1", "counted", "counted0", "counted1", "counted2",
                 "counted3", "several", "effect0", "effect1", "effect2", "effect3", "effects",
-                "align"),
+                "target0", "count0", "align"),
                 List.copyOf(blocks("counted.ymxr")));
         assertEquals(List.of("envelope", "envelope0", "several", "effect0", "effects", "align"),
                 List.copyOf(blocks("envelope-counted.ymxr")));
         assertEquals(List.of("two", "two1", "two3", "three", "three0", "three2", "several",
-                "effect0", "effect1", "effect2", "effect3", "effects", "align"),
+                "effect0", "effect1", "effect2", "effect3", "effects", "count0", "align"),
                 List.copyOf(blocks("voices.ymxr")));
+    }
+
+    /** The tests that the head of each effect needs besides that of the source
+     *  column. The rows of effect 0 of four-timers.ymxr need all three: one
+     *  sets the target alone, one the control without a count, and one the
+     *  count. A row of effect 3 sets the count, and effects 1 and 2 only set
+     *  a column in a row with a source. In mapped.ymxr each effect has a row
+     *  with a mapping and without a source, and in cut.ymxr effect 0 has one
+     *  with a cut. */
+    @Test
+    void theTestsOfTheHeadsOfTheKitsTunes() throws IOException {
+        TuneFile timers = TuneFile.read(Files.readAllBytes(KIT.resolve("four-timers.ymxr")));
+        assertEquals(Set.copyOf(Link.TESTS), Link.tests(timers, 0));
+        assertEquals(Set.of(), Link.tests(timers, 1));
+        assertEquals(Set.of(), Link.tests(timers, 2));
+        assertEquals(Set.of("count"), Link.tests(timers, 3));
+        TuneFile mapped = TuneFile.read(Files.readAllBytes(KIT.resolve("mapped.ymxr")));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(i == 1 ? Set.of("control", "count") : Set.of("control"),
+                    Link.tests(mapped, i), "effect " + i);
+        }
+        TuneFile cut = TuneFile.read(Files.readAllBytes(KIT.resolve("cut.ymxr")));
+        assertEquals(Set.of("target"), Link.tests(cut, 0));
     }
 
     /** The block for remaps is there for each effect with a mapping column
