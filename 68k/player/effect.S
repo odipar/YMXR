@@ -327,14 +327,14 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 .if     SQ_TWO
 ; Each of the two handlers gets the register and its row in one write,
-; which no tick can split: d4 for row 0, and d3 for row 1.
+; which no tick can split. a4 has the two rows, as init prepared them:
+; row 0 in its low word, and row 1 in its high word.
                 move.w  \fx+FX_TARGET(a0),d3
                 clr.b   d3
                 swap    d3
-                move.w  (a4),d3
-                move.l  d3,d4
-                clr.b   d4
-                lsl.w   #8,d3
+                move.l  a4,d4
+                move.w  d4,d3                   ; the register, 0, row 0, 0
+                swap    d4
                 btst    #5,d2
                 bne.s   .mask\~
                 tst.b   \fx+FX_SHAPE(a0)
@@ -345,13 +345,14 @@ q\{ct}:         bra.w   \{tick}_done
 ; tick there could play a row of the old source after one of the new.
 ; For that, another handler has to delay the first tick by almost a
 ; whole period of the timer.
-                move.l  d4,SQ_SEL(a5)
+                move.l  d3,SQ_SEL(a5)
+                move.w  d4,d3                   ; the same with row 1
                 move.l  d3,SQ_OTHER+SQ_SEL(a5)
-                move.l  a4,\fx+FX_FIRST(a0)
                 bra.w   \{tick}_rated
 .mask\~:        move.w  sr,d5
                 move.w  #$2700,sr
-                move.l  d4,SQ_SEL(a5)
+                move.l  d3,SQ_SEL(a5)
+                move.w  d4,d3
                 move.l  d3,SQ_OTHER+SQ_SEL(a5)
                 .else
                 move.b  (a4),d3                 ; the first row
@@ -397,7 +398,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  (sp)+,sr
                 .endif
                 .endif
+                .if     SQ_TWO=0
                 move.l  a4,\fx+FX_FIRST(a0)
+                .endif
                 st      \fx+FX_SHAPE(a0)
                 .if     YMXR_MAP
                 .if     YMXR_BUFFERED

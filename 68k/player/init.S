@@ -141,7 +141,9 @@ YMXR_init:
 ; - the address of row RR, if the source repeats
 ; - 0, if it plays once
 ; - -1 for two rows that repeat from row 0, and -2 for one row that repeats.
-;   These two have separate handlers.
+;   These two have separate handlers. With SQ_TWO, the first long of a source
+;   with -1 is its two rows instead, in the form in which a start writes them:
+;   row 1, 0, row 0, 0.
 ; - -3 to -7 for a source of several columns or a counted source. Its loop
 ;   cell is then in the second table, WS_WIDE.
                 movea.l WS_TUNE(a6),a1
@@ -194,6 +196,15 @@ YMXR_init:
                 move.l  d2,d0                   ; separate handler: -2 and
                 not.l   d2                      ; bit 1, or -1 and bit 0
                 bset    d2,d5
+                .if     SQ_TWO
+                tst.w   d2
+                bne.s   .cell
+                clr.l   -(a4)
+                move.b  1(a5),(a4)+             ; row 1
+                addq.w  #1,a4
+                move.b  (a5),(a4)+              ; row 0
+                addq.w  #1,a4
+                .endif
                 bra.s   .cell
 ; A counted source of one column uses all bits of its byte, so its rows do not
 ; have a marker. R and its loop cell are in the second table. Its tag, -5,

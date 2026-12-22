@@ -87,11 +87,14 @@ WS_CDIRTY       equ     23              ; a byte: set by init, and by each row
                                         ; effects again (play.S, ymxr_cregs)
 WS_SOURCES      equ     24              ; for each source its first row and its
                                         ; loop cell, eight bytes each, which
-                                        ; init writes. A source column has
-                                        ; seven bits, so there is always room
-                                        ; for 127 sources. A start reads this
-                                        ; with the displacement of one byte,
-                                        ; so it has to come first
+                                        ; init writes. With SQ_TWO, a square
+                                        ; has its two rows there instead of
+                                        ; the address of the first (init.S).
+                                        ; A source column has seven bits, so
+                                        ; there is always room for 127
+                                        ; sources. A start reads this with the
+                                        ; displacement of one byte, so it has
+                                        ; to come first
 WS_WIDE         equ     1040            ; for each source of several columns its
                                         ; loop cell and the distance between
                                         ; two columns, eight bytes each, which
