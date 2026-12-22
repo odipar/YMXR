@@ -1347,7 +1347,7 @@ final class ParityTest {
         byte[] sndh = both("ymxs-to-sndh", json, "-silent");
         List<String> plain = loads(same("ymxs-to-sndh", json, "-silent"));
         assertEquals(19, plain.size(), plain.toString());
-        assertEquals("tune 19: the ticks use up to 119% of the cycles of an 8 MHz ST and leave"
+        assertEquals("tune 19: the ticks use up to 115% of the cycles of an 8 MHz ST and leave"
                 + " the play call less than 6656 cycles in frames 0, 1, 2, 3, 4 and 2995 more",
                 plain.get(18));
         assertEquals(plain, loads(same("ymxr-sndh", tunes, "-silent")));

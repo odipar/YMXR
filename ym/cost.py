@@ -11,11 +11,11 @@ with the background with an exclusive or, and does the same again at its
 end.
 
 This program reads a Hatari trace of these changes. The time from red to
-yellow, without the ticks in it and without the ENTRY cycles of the SNDH
-entry around play, is the work of the call: from the first instruction of
-play in the core to its rts. The time from yellow to the colour of the
-screen is the bar, with the ticks in it. doc/performance.md has the figures
-and the method.
+yellow, without the ticks in it and without the ENTRY cycles that the SNDH
+entry adds, is the work of the call: a play call of the player alone
+(BINARIES.md 5.1). The time from yellow to the colour of the screen is the
+bar, with the ticks in it. doc/performance.md has the figures and the
+method.
 
     ym/cost.py trace.txt
 """
@@ -26,7 +26,7 @@ FRAME = 160256                  # a PAL frame of an ST, in cycles
 LINE = 512                      # a scanline
 WORK = 0x700                    # the work of the call
 BAR = 0x330                     # the lines of the bar column
-ENTRY = 487                     # the SNDH entry around play, per call
+ENTRY = 242                     # what the SNDH entry adds to a play call
 TICKS = (0x130, 0x747, 0x750, 0x777)    # combined with the background
 WRITE = re.compile(r"write col addr=ff8240 col=(\w+) video_cyc_w=(\d+).*pc=([0-9a-f]+)")
 ROM = 0xE00000

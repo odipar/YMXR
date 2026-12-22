@@ -17,7 +17,7 @@ two rows, each with a constant tick rate.
 | l19, l20 | Two timers with two-column sources. Each timer runs at 19,200 ticks per second in l19 and 15,360 in l20. |
 
 Tunes l1 to l19 leave less than that, so each must have a warning. Tune
-l20 needs 95% of the time, and must not have one. `LoadTest` and
+l20 needs 92% of the time, and must not have one. `LoadTest` and
 `load_test.go` calculate the warnings from [the cost of a tick on the
 ST](../../doc/performance.md#the-cycles-of-a-tick-on-the-st), and
 `ParityTest` compares those of Java and Go.

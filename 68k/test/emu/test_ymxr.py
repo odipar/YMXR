@@ -755,15 +755,22 @@ LEAN = "-lean" in sys.argv
 # effects byte has bit 4 set.
 DEFER = "-defer" in sys.argv
 
-# The row in the lean table of performance.md for each kind of tick. There are
-# only five kinds, because a lean tick does not lower the interrupt level. The
-# path is therefore the same for a tune with one effect as for every other
-# tune.
-LEAN_ROW = {"on": "a row written, the place stepped",
+# The row in the table of performance.md for each kind of tick (tick_read), and
+# the row for a square in a core with one handler for both of its rows.
+TICK_ROW = {"on": "a row written, the place stepped",
             "loop": "the marker, the place to row `RR`",
             "stop": "the marker, the timer stopped",
             "square": "a square's two rows, no place stepped",
             "one": "a source of one row, no place stepped"}
+SQUARE_ROW = "a square's two rows, one handler for both"
+# A kind of tick that ends in HIGHEST is for the highest effect of the tune.
+# Its ticks do not have the instruction that lowers the interrupt level, of
+# LOWERS cycles (68k/player/init.S, ymxr_tail). A lean tick never has it. Only
+# a tick that writes a row can have it, and not one that ends a pass. The last
+# word of its kind is then one of these.
+HIGHEST = " highest"
+LOWERS = 0 if LEAN else 16
+WRITING = ("on", "move", "square", "one")
 # The values of the equates of the player for these switches, with which its
 # source is assembled (equate).
 DEFINED = {"YMXR_PERF": 1 if PERF else 0,
@@ -977,7 +984,7 @@ def equate(name, symbols=None):
 # they are calculated from the labels.
 PCREL = True
 
-TICK_SEL = TICK_PTR = SQ_SEL = SQ_VAL = SQ_MASK = ONE_SEL = ONE_VAL = 0
+TICK_SEL = TICK_PTR = SQ_SEL = SQ_VAL = ONE_SEL = ONE_VAL = 0
 TICKC_SEL = TICKC_PTR = 0
 TWC_SEL1 = TWC_PTR1 = 0
 TW_SEL1 = TW_PTR1 = (0, 0)
@@ -2239,6 +2246,10 @@ class Machine:
         # with ticks, the timers whose counts a read of a data register
         # returns (Timers)
         self.timers = None
+        # The bits in service in ISRA and in ISRB. A tick runs until its rte
+        # (fire), so there are none at a call, unless a check sets one here.
+        self.service = [0, 0]
+        mu.hook_add(UC_HOOK_MEM_READ, self._service, begin=MFP + 0x0F, end=MFP + 0x12)
         # for -timed (TimedTicks): a function for the time of the timers at a
         # read, one that is called for each write to the MFP, and one for each
         # restart of a run
@@ -2252,6 +2263,11 @@ class Machine:
         register."""
         if self.select is not None:
             mu.mem_write(PSG, bytes([self.regs[self.select & 0x0F]]))
+
+    def _service(self, mu, access, address, size, value, data):
+        """A read of ISRA or ISRB returns the bits in service."""
+        for at, bits in zip((MFP + 0x0F, MFP + 0x11), self.service):
+            mu.mem_write(at, bytes([bits]))
 
     def _count(self, mu, access, address, size, value, data):
         """A read of a timer's data register returns its main counter
@@ -2395,6 +2411,8 @@ class Machine:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
                 self.mfp.append((address + lane, byte))
+                if address + lane in (MFP + 0x0F, MFP + 0x11):
+                    self.service[address + lane - MFP - 0x0F >> 1] &= byte
                 if self.counter is not None:
                     self.timed.append((self.counter.cycles, self.counter.pending
                                        and self.counter.pending[0],
@@ -2543,13 +2561,6 @@ class Machine:
             return was
         latch.acknowledge = acknowledge
         return latch
-
-    def isr_zero(self):
-        """Makes ISRA and ISRB read 0. The rig runs each tick until its rte,
-        so no interrupt is in service at a play call (#473, decision 1)."""
-        def zero(mu, access, address, size, value, data):
-            mu.mem_write(address, bytes(size))
-        self.mu.hook_add(UC_HOOK_MEM_READ, zero, begin=0xFFFFFA0F, end=0xFFFFFA12)
 
     def window_end(self):
         """Continues a stopped call up to the instruction after the move.w
@@ -3180,6 +3191,14 @@ def reaches(model, i, kind):
     return not shaped and one == (kind == "window one")
 
 
+def window(code, lo):
+    """The offset of the first window at level 7 from lo on. It begins with a
+    move.w sr,-(sp), and then either ori.w #$0700,sr or move.w #$2700,sr,
+    which are six bytes together."""
+    return next(a for a in range(lo, len(code), 2)
+                if code[a:a + 6] in (b"\x40\xe7\x00\x7c\x07\x00", b"\x40\xe7\x46\xfc\x27\x00"))
+
+
 def inside(code, symbols, bound, tune, workspace):
     """Runs a tick at each point inside a frame where SPEC.md 4.2.1 allows
     one, and compares its writes with the model. A tick before the step of
@@ -3222,14 +3241,11 @@ def inside(code, symbols, bound, tune, workspace):
                 # the window in the start of a source with several columns, if
                 # the player has that routine: a linked player for a tune
                 # without such a source does not (doc/LINKER.md)
-                wide = CODE + next(a for a in range(symbols["ymxr_widestart"], len(code), 2)
-                                   if code[a:a + 6] == b"\x40\xe7\x00\x7c\x07\x00")
+                wide = CODE + window(code, symbols["ymxr_widestart"])
                 at.append((i, i, wide, "wide"))
                 at.append((i, i + 1, wide + 6, "wide end"))
             if any(aims(tune, r, i) for r in tune.rows):
-                lo = symbols["ymxr_tick%d_aim" % i]
-                aim = CODE + next(a for a in range(lo, len(code), 2)
-                                  if code[a:a + 6] == b"\x40\xe7\x00\x7c\x07\x00")
+                aim = CODE + window(code, symbols["ymxr_tick%d_aim" % i])
                 at.append((i, i, aim, "aim"))
                 at.append((i, i + 1, aim + 6, "aim end"))
             at.append((i, i, CODE + symbols["ymxr_tick%d_over" % i], None))
@@ -4416,6 +4432,7 @@ V9_PATHS = (("the head of each effect the tune runs, a frame", None),
             ("a square's start at row 0", "square start"),
             ("a square's start at the running source's row, after a source that steps a"
              " place", "square start kept"),
+            ("a square's start over a running square", "square over"),
             ("a place's reset", "reset"),
             ("a square's place reset", "square reset"),
             ("a counted source's place reset", "counted reset"),
@@ -4427,9 +4444,9 @@ def v9_tunes():
     that starts a source or resets its place). They only use effect A. One
     has a source of one column and a square, each started at row 0 and at
     the row of the running source, after a source that moves its place,
-    with a reset of the place. The other has a source of several columns
-    and a counted source, each with a start and a reset of the place
-    (V9_PATHS)."""
+    with a reset of the place. The square is also started while it runs.
+    The other has a source of several columns and a counted source, each
+    with a start and a reset of the place (V9_PATHS)."""
     if _V9:
         return _V9
     loop = ("loop of four", [15, 12, 9, 6], 0)
@@ -4444,7 +4461,7 @@ def v9_tunes():
         ("a loop and a square, started and their places reset", [loop, square],
          {0: (start(1, 8), "start"), 4: (reset, "reset"), 8: (start(1, 8, 0), "start kept"),
           12: (start(2, 8, 0), "square start kept"), 16: (reset, "square reset"),
-          20: (start(2, 8), "square start")}),
+          20: (start(2, 8), "square start"), 22: (start(2, 8, 0), "square over")}),
         ("a source of several columns, started and its place reset", [toned],
          {0: (start(1, 14), "wide start"), 9: (reset, "wide reset"),
           15: (reset, "wide reset")}),
@@ -5431,7 +5448,8 @@ def placing(defines):
     sets the address of the tune and the offsets in the handlers, which the
     checks read, to those of this player."""
     global FILE
-    global TICK_SEL, TICK_PTR, SQ_SEL, SQ_VAL, SQ_MASK, ONE_SEL, ONE_VAL, TW_SEL1, TW_PTR1
+    global TICK_SEL, TICK_PTR, SQ_SEL, SQ_VAL, ONE_SEL, ONE_VAL
+    global TW_SEL1, TW_PTR1
     global TICKC_SEL, TICKC_PTR
     global TWC_SEL1, TWC_PTR1
     code, symbols = build(defines)
@@ -5440,7 +5458,6 @@ def placing(defines):
     TICK_PTR = equate("TICK_PTR", symbols)
     SQ_SEL = equate("SQ_SEL", symbols)
     SQ_VAL = equate("SQ_VAL", symbols)
-    SQ_MASK = equate("SQ_MASK", symbols)
     ONE_SEL = equate("ONE_SEL", symbols)
     ONE_VAL = equate("ONE_VAL", symbols)
     TW_SEL1 = (equate("TW2_SEL1", symbols), equate("TW3_SEL1", symbols))
@@ -5680,6 +5697,34 @@ def copy_regions(symbols):
             "copy aim": (CODE + symbols["ymxr_cxon"], CODE + symbols["ymxr_e_copy_4"])}
 
 
+def highest(effects):
+    """The highest effect of a tune, from its effects byte: the one whose timer
+    has the highest priority. The MFP has the timers in the order of effects
+    0, 2, 3 and 1."""
+    return next((i for i in (0, 2, 3, 1) if effects >> i & 1), None)
+
+
+def levelled(tick_cost):
+    """The cycles of the ticks of a tune by kind, with those of its highest
+    effect also under the kind of the other effects, LOWERS cycles more for a
+    tick that writes a row. If the tune has both and they differ, this
+    fails. A tick that makes a deferred start is the exception, since its
+    cycles also depend on the timer."""
+    out = {kind: set(spent) for kind, spent in tick_cost.items()}
+    for kind, spent in tick_cost.items():
+        if not kind.endswith(HIGHEST):
+            continue
+        other = kind[:-len(HIGHEST)]
+        path = other.split()[-1]
+        lowering = {n + (LOWERS if path in WRITING else 0) for n in spent}
+        others = tick_cost.get(other, lowering)
+        assert path == "switch" or len(others) > 1 or len(lowering) > 1 or others == lowering, \
+            "a tick %s costs %s on the highest effect, and %s on another" % (
+                other, sorted(spent), sorted(others))
+        out.setdefault(other, set()).update(lowering)
+    return out
+
+
 def copy_kind(model, i, deferred=True):
     """How effect i uses copy from frame, as copy_read needs it: the number of
     columns of its handler, with "mapped" before it if there is a mapping.
@@ -5907,16 +5952,38 @@ def pairs(m, symbols):
     return count
 
 
+def square_other(symbols):
+    """The offset from the handler for row 0 of a square to the one for row 1,
+    or 0 for a player that has one handler for both rows (68k/player/ticks.S,
+    SQUARE). A run can have players of both kinds."""
+    return symbols.get("SQ_OTHER", 0)
+
+
 def running(m, symbols, model, i, said, ticked=False):
     """Compares the handler of effect i with the model: the immediate values
     for a square and for one row, the place and the rows left for other
     sources, the lookup handler and its page, the first register of the
     target, and the vector. After a tick (ticked) the last two are left
-    out, because a tick does not change them. said is put before the
-    message of an error. The kinds of handlers with a mapping are added to
-    RAN.
+    out, because a tick only changes the vector of a square with two
+    handlers. For such a square, all of it is compared each time. said is
+    put before the message of an error. The kinds of handlers with a mapping
+    are added to RAN.
     """
     fx = model.fx[i]
+    first = TARGETS[fx["using"]][0][0]
+    other = square_other(symbols)
+    if model.square(i) and other:
+        at = handler_at(m, symbols, "sq", i)
+        for row in (0, 1):
+            half = at + row * other
+            got = m.byte(half + SQ_SEL), m.byte(half + SQ_VAL)
+            assert got == (first, model.value(i, row)), \
+                "%seffect %d's square has R%d and %02x for row %d, not R%d and %02x" % (
+                    (said, i) + got + (row, first, model.value(i, row)))
+        assert vector_of(m, symbols, i) == at + fx["place"] * other, \
+            "%seffect %d's vector is at %x, not at row %d of its square at %x" % (
+                said, i, vector_of(m, symbols, i), fx["place"], at)
+        return
     if model.square(i):
         name = "sq"
         at = handler_at(m, symbols, "sq", i)
@@ -5926,9 +5993,9 @@ def running(m, symbols, model, i, said, ticked=False):
         # the difference between the two rows, with which the handler changes
         # its value
         mask = model.value(i, 0) ^ model.value(i, 1)
-        assert m.byte(at + SQ_MASK) == mask, \
-            "%seffect %d's square moves by %02x, not %02x" % (
-                said, i, m.byte(at + SQ_MASK), mask)
+        moves = m.byte(at + equate("SQ_MASK", symbols))
+        assert moves == mask, "%seffect %d's square moves by %02x, not %02x" % (
+            said, i, moves, mask)
         sel = SQ_SEL
     elif model.onerow(i):
         name = "one"
@@ -5971,7 +6038,6 @@ def running(m, symbols, model, i, said, ticked=False):
         RAN.add(name)
     if ticked:
         return
-    first = TARGETS[fx["using"]][0][0]
     assert m.byte(at + sel) == first, \
         "%seffect %d's handler selects R%d first, not R%d" % (said, i, m.byte(at + sel), first)
     assert vector_of(m, symbols, i) == at, \
@@ -6603,10 +6669,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     # from frame, which copy_read compares with this one.
                     kind = "cut %s%s %s" % ("mapped " if mapping else "",
                                             cut_shape(tune, read[0]), then)
-                if bin(tune.effects & 0x0F).count("1") == 1:
-                    # init has removed the instruction that lowers the
-                    # interrupt level
-                    kind += " alone"
+                if i == highest(tune.effects):
+                    kind += HIGHEST
                 tick_cost.setdefault(kind, set()).add(cycles.cycles - before)
                 tick_cycles += cycles.cycles - before
             ticks += 1
@@ -6642,7 +6706,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         assert timers.claims() & explicit == 0, "stop left the claims at %s" % bin(
             timers.claims())
     assert m.byte(MFP + 0x1D) & 0x70 == nibble, "stop moved Timer C's nibble"
-    return (frames, ticks, cost, tick_cost, tick_cycles,
+    return (frames, ticks, cost, levelled(tick_cost), tick_cycles,
             (costliest[0], tune.R, tune.RR, advance, steps, tune.effects, patched,
              (len(bound), long_at(bound, 12)), lookups, len(tune.rows[0]), copied, symbols),
             boundaries, refill_parts(refills_of, file, bound, tune))
@@ -6736,6 +6800,28 @@ def steps(spans):
 
 
 ROM = 0xE00000
+
+
+def tick_read(tick_cost, symbols):
+    """Compares the ticks of a tune (levelled) with the table of performance.md
+    for the general handler, a square and a source of one row. It has a
+    column for the highest effect of a tune, for every other effect, and for
+    the lean player. The player with absolute addresses has a separate
+    table."""
+    text = read_doc()
+    if not PCREL:
+        text = text.split("## A tick through an absolute address")[1]
+    stale = []
+    for then, name in TICK_ROW.items():
+        if then == "square" and not square_other(symbols):
+            name = SQUARE_ROW
+        row = re.search(r"^\| %s \| (\d+) \| (\d+) \| (\d+) \|$" % re.escape(name), text, re.M)
+        for column, kind in ((3, then),) if LEAN else ((1, then + HIGHEST), (2, then)):
+            spent = tick_cost.get(kind)
+            if spent and not (row and near(int(row.group(column)), spent)):
+                stale.append("performance.md's tick %s is %s, and the rig counts %s" % (
+                    kind, row and row.group(column), sorted(spent)))
+    return stale
 
 
 def period_read(stem, multiple, counted, footprint):
@@ -6852,7 +6938,7 @@ def counted_read(code, symbols, cycles_of, general):
     - a counted tick of one column, from the counted tune of the kit,
       against the general tick of the fixtures (general, by kind)
     - the differences that the section has between them
-    - the sizes of the handlers and of the player
+    - the sizes of the handlers and of the core
     - the last two periods of the envelope tune, the last one with the
       marker added"""
     text = read_doc()
@@ -6877,8 +6963,8 @@ def counted_read(code, symbols, cycles_of, general):
         if not m:
             stale.append("performance.md's counted ticks have no row for " + row)
             continue
-        counted = (one(ENVELOPE_TUNES[0], "wide %s alone" % then),
-                   one(ENVELOPE_TUNES[1], "counted wide %s alone" % then))
+        counted = (one(ENVELOPE_TUNES[0], "wide %s" % then),
+                   one(ENVELOPE_TUNES[1], "counted wide %s" % then))
         ticked[then] = counted
         read = (int(m.group(column + 1)), int(m.group(column + 2)))
         if not near(read, counted):
@@ -6921,15 +7007,11 @@ def counted_read(code, symbols, cycles_of, general):
     return stale
 
 
-# The rows of performance.md for ticks with a lookup, each with the kinds of
-# ticks in it. Only the general handler has a separate row for a tune with one
-# effect, where two nops replace the lower interrupt level. The other kinds
-# have one row for both.
+# The rows of performance.md for ticks with a lookup, each with its kind.
 def _mapped_rows():
-    rows = [("a row written, the place stepped", ("mapped on",)),
-            ("the marker, the place to row `RR`", ("mapped loop", "mapped loop alone")),
-            ("the marker, the timer stopped", ("mapped stop", "mapped stop alone")),
-            ("a row written, the tune running one effect", ("mapped on alone",))]
+    rows = [("a row written, the place stepped", "mapped on"),
+            ("the marker, the place to row `RR`", "mapped loop"),
+            ("the marker, the timer stopped", "mapped stop")]
     for shape, kind, paths in (
             ("counted", "counted", ("a row written", "the end, the place to row `RR`",
                                     "the end, the timer stopped")),
@@ -6941,8 +7023,7 @@ def _mapped_rows():
                                                      "the end, the places to row `RR`",
                                                      "the end, the timer stopped"))):
         for path, then in zip(paths, ("on", "loop", "stop")):
-            rows.append(("%s, %s" % (shape, path),
-                         ("mapped %s %s" % (kind, then), "mapped %s %s alone" % (kind, then))))
+            rows.append(("%s, %s" % (shape, path), "mapped %s %s" % (kind, then)))
     return tuple(rows)
 
 
@@ -7054,20 +7135,20 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     # the ticks, with one column for each build: normal, lean and absolute
     column = {(True, False): 1, (True, True): 2, (False, False): 3}.get((PCREL, LEAN))
     read = set()
-    for row, kinds in MAPPED_TICKS:
+    for row, kind in MAPPED_TICKS:
         m = re.search(r"^\| %s \| (\d+) \| (\d+) \| (\d+) \|$" % re.escape(row), ticks_at, re.M)
-        spent = set()
-        for kind in kinds:
-            spent |= ticked.get(kind, set())
-            read.add(kind)
+        spent = ticked.get(kind, set())
+        read.add(kind)
         if not m or not spent or column is None:
             stale.append("performance.md's ticks through a transformation read %s for %s, and"
                          " the rig counts %s" % (m and m.groups(), row, sorted(spent)))
         elif not near(int(m.group(column)), spent):
             stale.append("performance.md reads the tick %s through a transformation as %s,"
                          " and the rig counts %s" % (row, m.group(column), sorted(spent)))
+    # the table is for the effects other than the highest one (levelled)
     unread = sorted(kind for kind in ticked if kind.startswith("mapped ") and kind not in read
-                    and not kind.startswith(("mapped square", "mapped one")))
+                    and not kind.startswith(("mapped square", "mapped one"))
+                    and not kind.endswith(HIGHEST))
     if unread:
         stale.append("performance.md has no row for the ticks %s" % unread)
     # each compared with the tick of the same shape with the identity
@@ -7113,7 +7194,7 @@ def mapped_read(code, symbols, cycles_of, general, plays):
                      % (parts[True],))
     if any(len(row) != 4 for row in table_rows(ticks_at, "tick through a transformation")):
         stale.append("expected three lookup builds")
-    for kind in ("square", "square alone", "one", "one alone"):
+    for kind in ("square", "one"):
         if "mapped " + kind in ticked and ticked["mapped " + kind] != identity.get(kind):
             stale.append("a %s through a transformation ticks at %s, and through the identity at"
                          " %s" % (kind, sorted(ticked["mapped " + kind]), identity.get(kind)))
@@ -7326,10 +7407,15 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     # V9_PATHS that they have.
     plain = build([d for d in DEFINES if d != MAP_ON])
     heads, paths, narrow = set(), {}, set()
+    starts_ = {}
     for title, at, rows in v9_tunes():
         looked = check(at, code, symbols, CyclesOn(cycles_of))
-        without = check(at, plain[0], plain[1], CyclesOn(cycles_of))
+        spans_ = []
+        without = check(at, plain[0], plain[1], CyclesOn(cycles_of), spans=spans_)
         effects, R = bin(looked[5][5] & 0x0F).count("1"), looked[5][1]
+        for f, _, label, n in spans_:
+            if label == "now":
+                starts_.setdefault((title, rows[f % R]), set()).add(n)
         narrow.add(looked[5][9])
         gained = [a - b for a, b in zip(looked[2], without[2])]
         head = {d // effects for f, d in enumerate(gained) if f % R not in rows}
@@ -7343,6 +7429,19 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         if not m or not near(int(m.group(1)), paths.get(path, set())):
             stale.append("performance.md reads the path %s of a tune of version 9 as %s, and the"
                          " rig counts %s" % (row, m and m.group(1), paths.get(path)))
+    # the starts of the same tunes on the plain core, from _now to _rate (A
+    # tick, Starts)
+    (both, _, _), (several, _, _), (counted_, _, _) = v9_tunes()
+    def begins(title, path):
+        return span(starts_.get((title, path), {0}))
+    for row, title, zero, kept in (
+            ("One column", both, "start", "start kept"),
+            ("Square", both, "square start", "square start kept"),
+            ("Square over a running square", both, None, "square over"),
+            ("Two columns", several, "wide start", None),
+            ("Counted, one column", counted_, "wide start", None)):
+        compare_row(stale, read_doc(), "Start up to the rate", row,
+                    *(begins(title, path) if path else "-" for path in (zero, kept)))
     def path(name):
         return next(iter(paths[name])) if len(paths.get(name, ())) == 1 else None
     fixture = next(((patched, effects) for _, _, patched, effects, _ in plays.values()
@@ -7377,11 +7476,6 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     # (68000 manual)
     if times != 2 * (bin(record[0]).count("1") - bin(record[1]).count("1")):
         stale.append("a start of several columns is %d more than a start, not its multiply's" % times)
-    level = (path("square start") or 0) - (path("start") or 0)
-    compare_row(stale, frame_at, "Square level", "Row 0", level, -(path("square reset") or 0))
-    if path("square start kept") != level + path("start kept"):
-        stale.append("a square's start at the running row is %s, not %d"
-                     % (path("square start kept"), level + path("start kept")))
     more_on = [got[1] - said[1] for said, got, _, _, _ in plays.values()]
     more_at = [got[2] - said[2] for said, got, _, _, _ in plays.values()]
     compare_row(stale, frame_at, "Lookup core", "Version 9", len(v9_tunes()), len(plays),
@@ -7491,7 +7585,6 @@ def cut_read(code, symbols, cycles_of, general):
         spans, cuts = [], []
         result = check(at, code, symbols, CyclesOn(cycles_of), spans=spans, cuts=cuts)
         for kind, spent in result[3].items():
-            # a tick with a cut costs the same in a tune with one effect
             ticked.setdefault(kind, set()).update(spent)
         events = {(f, i): (what, shape) for f, i, what, shape in cuts}
         for f, i, label, n in spans:
@@ -7500,15 +7593,11 @@ def cut_read(code, symbols, cycles_of, general):
                 frames.setdefault((what, shape), set()).add(n)
         played.append((title, result[2], result[5][8], cuts))
 
-    def under(columns, then, mapped=False, alone=None):
+    def under(columns, then, mapped=False):
         """The cycles of the ticks with a cut on this path, for all shapes
-        with this number of columns. alone selects the tunes with one
-        effect or those with several, and None selects both."""
+        with this number of columns."""
         shapes = CUT_FRAMES[3 if mapped else columns - 1][1]
-        return {n for kind, spent in ticked.items() for n in spent
-                for shape in shapes
-                if kind in ("cut %s %s" % (shape, then), "cut %s %s alone" % (shape, then))
-                and (alone is None or kind.endswith(" alone") == alone)}
+        return {n for shape in shapes for n in ticked.get("cut %s %s" % (shape, then), ())}
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
     voices = check(os.path.join(kit, "voices.ymxr"), code, symbols, CyclesOn(cycles_of))[3]
     # with cut 0: the ticks of the fixtures and those of the tunes with cuts
@@ -7536,8 +7625,8 @@ def cut_read(code, symbols, cycles_of, general):
         stale.append("a source of one row ticks the counted handler under a cut: %s" % ones)
     compare_row(stale, section, "Tick cost", "Square after one-row cut",
                 span(square[0] or {0}), span(square[1] or {0}))
-    plain = numbers(text.split("| tick | as it is | lean |")[0],
-                    "tick", "a square's two rows, no place stepped")[0]
+    plain = numbers(text[:text.index("## A tick through an absolute address")],
+                    "tick", SQUARE_ROW)[1]
     if not near(plain, general.get("square", {0})):
         stale.append("ordinary square tick")
     same = all(ticked.get("counted " + then) == ticked.get("cut counted one column " + then)
@@ -7554,12 +7643,6 @@ def cut_read(code, symbols, cycles_of, general):
         compare_row(stale, section, "Tick cost", "Mapped column", write, loop)
     else:
         stale.append("missing or inconsistent one-column cut ticks")
-    for columns, then in ((1, "on"), (1, "loop")):
-        if under(columns, then, alone=True) and under(columns, then, alone=True) != \
-                under(columns, then, alone=False):
-            stale.append("a tick under a cut %s costs %s on a tune of one effect and %s on"
-                         " several" % (then, under(columns, then, alone=True),
-                                       under(columns, then, alone=False)))
 
     # the frame: a start with a cut at row F, and a recut on a running timer,
     # by the columns of the source
@@ -7701,16 +7784,13 @@ def synced_read(general):
         return ["performance.md has no section on a tick of a target of a sync"]
     section = text[text.index("\n## A tick of a target of a sync\n") + 1:]
     section = section[:section.index("\n## ")] if "\n## " in section else section
-    counted = {}
-    for kind, spent in general.items():
-        counted.setdefault(kind.replace(" alone", ""), set()).update(spent)
     stale = []
     for row, kind in (("a row written, the places stepped", "synced on"),
                       ("the end, the places to row `RR`", "synced loop"),
                       ("copy from frame", "synced copy loop")):
         m = re.search(r"^\| %s \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \|$" % re.escape(row),
                       section, re.M)
-        spent = counted.get(kind, set())
+        spent = general.get(kind, set())
         if not spent:
             stale.append("the kit runs no tick of a target of a sync as %s" % kind)
             continue
@@ -7823,7 +7903,7 @@ def copy_read(code, symbols, cycles_of):
         defers = needs(result[5][5])[0]
         for kind, spent in result[3].items():
             if kind.startswith("copy "):
-                ticked.setdefault(kind.replace(" alone", ""), set()).update(spent)
+                ticked.setdefault(kind, set()).update(spent)
         copied = result[5][10]
         plain = frame_registers(at, code, symbols, cycles_of, len(copied))
         for f, ((whole, read, kinds, test, marked, calls, pending, aim), own) in enumerate(
@@ -7875,7 +7955,8 @@ def copy_read(code, symbols, cycles_of):
         stale.append("a tick of copy from frame costs %s, and a tick of the counted handler at"
                      " the end of a pass under a cut is another figure" % (
                          {kind: sorted(spent) for kind, spent in ticked.items()}))
-    left = sorted(kind for kind in ticked if not kind.endswith((" loop", " switch", " move")))
+    left = sorted(kind for kind in ticked if not kind.endswith(HIGHEST)
+                  and not kind.endswith((" loop", " switch", " move")))
     if left:
         stale.append("a tick of copy from frame runs another path than the end of a pass or"
                      " the handler of copy from frame: %s"
@@ -8445,6 +8526,7 @@ class Program:
         mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
         mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=0xFFFFFA11)
+        mu.hook_add(UC_HOOK_MEM_READ, self._service, begin=0xFFFFFA0F, end=0xFFFFFA12)
 
     @property
     def frame(self):
@@ -8470,6 +8552,11 @@ class Program:
             for bits, past in ((self.pending, 4), (self.service, 8)):
                 if at - past in bits:
                     bits[at - past] &= byte
+
+    def _service(self, mu, access, address, size, value, data):
+        """A read of ISRA or ISRB returns the bits in service."""
+        for enable, bits in self.service.items():
+            mu.mem_write(enable + 8, bytes([bits]))
 
     def _raised(self, mu, number, data):
         self.raised = True
@@ -9334,13 +9421,18 @@ def monitor_run(ym, vbls, first, unit=None):
 
 
 def entry_cycles(ym):
-    """The mean cycles of a call in the SNDH entry around the core's play, in
-    a program of ymxr-prg -perf, from Hatari's profiler. These are the jsr
-    of the stub, the bra.w at 8 in the SNDH file, and sndh_play and
-    sndh_workspace up to their rts, without the core's play. ym/cost.py
-    subtracts them from the red band, so that only the core's play remains,
-    from its first instruction to its rts. As in clock_profile, a first run
-    is needed to get the address of the program."""
+    """The mean cycles that a call of play in an SNDH file costs more than the
+    play call of the player alone, in a program of ymxr-prg -perf. ym/cost.py
+    subtracts them from the red band, so that the play call of the player
+    remains, with which the tables of performance.md are measured.
+
+    In the program these are the jsr of the stub, the bra.w at 8 in the SNDH
+    file, and sndh_play up to its rts, without the row that it calls. They
+    are from Hatari's profiler. The player alone has the instructions of
+    YMXR_play around the same row. The program does not run these, so they
+    are counted from the manual, each rounded up to a multiple of four for
+    the bus of the ST. As in clock_profile, a first run is needed to get the
+    address of the program."""
     work = tempfile.mkdtemp(prefix="ymxr68")
     r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")], stdin=open(ym, "rb"),
                 capture_output=True)
@@ -9355,19 +9447,23 @@ def entry_cycles(ym):
         play += 2 + struct.unpack(">h", sndh[play + 2:play + 4])[0]
     stub_code, stub_symbols = assemble("YMXR_prg.S")
     core_code, core_symbols = assemble("YMXR_sndh.S", ["-dYMXR_PERF=1"])
-    base = play - core_symbols["sndh_play"]
     assert sndh[play:play + 24] == core_code[core_symbols["sndh_play"]:][:24], \
         "the SNDH file's play entry is another than the -raster core's sndh_play"
-    workspace_at = core_symbols["sndh_workspace"]
-    assert sndh[base + workspace_at:base + workspace_at + 16] == core_code[workspace_at:][:16], \
-        "the SNDH file's sndh_workspace is another than the -raster core's"
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    alone, at, opcode = 0, core_symbols["YMXR_play"], None
+    while opcode != b"\x4e\x75":                      # up to and with its rts
+        opcode = core_code[at:at + 2]
+        spent, size = instructions(test_dtx, core_code, at, 1)
+        alone += (spent + 3) & ~3
+        at += size
     said = re.search(BANNER, clock_run(work, 400, program="COST.PRG"))
     assert said, "the program printed no address"
     at_sndh = int(said.group(1), 16)
     stub = at_sndh - (sndh_at - 28)
     ranges = {"jsr": (stub + stub_symbols["banded"], 48), "bra": (at_sndh + 8, 4),
-              "play": (at_sndh + play, 48),
-              "workspace": (at_sndh + base + core_symbols["sndh_workspace"], 32)}
+              "play": (at_sndh + play, 48)}
     lists = os.path.join(work, "lists.txt")
     open(lists, "w").write("".join("profile addresses $%x\n" % at
                                    for first, length in ranges.values()
@@ -9395,9 +9491,8 @@ def entry_cycles(ym):
     assert calls > 500 and runs.get(jsr[0]) == calls == runs.get(ranges["bra"][0]), \
         "the profile reads %d calls of sndh_play, %s of the stub's jsr and %s of the bra.w" % (
             calls, runs.get(jsr[0]), runs.get(ranges["bra"][0]))
-    workspace = to_rts("workspace")
     return ((cycles[jsr[0]] + cycles[ranges["bra"][0]] + sum(cycles[at] for at in to_rts("play")))
-            / float(calls) + sum(cycles[at] for at in workspace) / float(runs[workspace[0]]))
+            / float(calls) - alone)
 
 
 def calls(ym, vbls, first, unit=None):
@@ -9447,8 +9542,8 @@ def monitor_runs():
     """Compares the numbers in performance.md on runs with -perf with Hatari
     (-cost):
 
-    - the cycles of the SNDH entry around the core's play, with those that
-      ym/cost.py subtracts and those in the section
+    - the cycles that the SNDH entry adds to the play call of the player,
+      with those that ym/cost.py subtracts and those in the section
     - the two tunes that are compared with YMX, each for the run and the
       number of first calls in the section: the mean, the 99th percentile
       and the maximum, with the YMXR rows of the table
@@ -11919,9 +12014,9 @@ CALLED = {"A": STACK + 0x100, "B": STACK + 0x104, "C": STACK + 0x108, "D": STACK
 MAGIC_YMXR = 0x594D5852
 EFFECT_TIMERS = "ADBC"
 EFFECT_VECTORS = (0x134, 0x110, 0x120, 0x114)
-# the label at the end of a handler (ticks.S, RETURN), with the number of its
-# effect
-HANDLER_END = re.compile(r"ymxr_[a-z]+(\d)b?_x\d$")
+# the label at the end of a handler (ticks.S, RETURN), with the name of the
+# handler and the number of its effect
+HANDLER_END = re.compile(r"(ymxr_[a-z]+(\d)b?(?:_other)?)_x(\d)$")
 
 
 def four_timers():
@@ -11937,6 +12032,28 @@ def four_timers():
         return f.read()
 
 
+def handler_ends(symbols, effects, called=0):
+    """The offset of each end of a handler after an init for a tune with this
+    effects byte, and its effect. called has a bit for each effect with a
+    callback. The first end of a handler comes after the instruction that
+    lowers the interrupt level, at the label _sr. For the highest effect init
+    leaves that instruction out, so the end is 4 bytes earlier, unless the
+    effect has a callback (68k/player/init.S, ymxr_tail). In a tune without
+    effects the highest is effect 1."""
+    first = next((i for i in (0, 2, 3) if effects >> i & 1), 1)
+    if called >> first & 1:
+        first = None
+    ends = []
+    for label, at in symbols.items():
+        end = HANDLER_END.match(label)
+        if end:
+            name, e, path = end.group(1), int(end.group(2)), end.group(3)
+            if LOWERS and e == first and path == "1" and name + "_sr" in symbols:
+                at -= 4
+            ends.append((at, e))
+    return sorted(ends)
+
+
 def callbacks(body, symbols, effects, number):
     """Checks the callbacks of a core (BINARIES.md 2.7). It calls init for
     subtune `number` three times with callbacks and once without, and reads
@@ -11950,6 +12067,10 @@ def callbacks(body, symbols, effects, number):
     for Timers A and D, so each timer is checked with and without a
     callback. The third has the magic value only in d1.l.
 
+    On the normal core, a tick that writes a row lowers the interrupt level
+    before it goes to its callback. In a tune with one effect it has two nops
+    there instead.
+
     After each init, a tick of each timer that the tune uses must return
     through the rte of its callback, or without one through an rte of the
     core. This is only checked if init has set the vector to a handler,
@@ -11958,10 +12079,9 @@ def callbacks(body, symbols, effects, number):
     m = Machine(body, symbols, b"")
     for at in CALLED.values():
         m.mu.mem_write(at, b"\x4e\x73")
-    ends = sorted((at, int(HANDLER_END.match(name).group(1)))
-                  for name, at in symbols.items() if HANDLER_END.match(name))
     both = (MAGIC_YMXR, MAGIC_YMXR)
     room = "ymxr_jumps" in symbols
+    level = b"\x46\xfc\x25\x00" if effects & 0x0F & (effects & 0x0F) - 1 else b"\x4e\x71" * 2
     jumps = 0
     for magic, minus in ((both, "C"), (both, "AD"), ((MAGIC_YMXR, 0), ""), ((0, 0), "")):
         given = {t: (-1 if t in minus else CALLED[t]) & 0xFFFFFFFF for t in CALLED}
@@ -11971,10 +12091,18 @@ def callbacks(body, symbols, effects, number):
         # init has written the ends after a tick ran them, so clear the
         # translated code to run them as they are now
         m.mu.ctl_remove_cache(CODE, CODE + len(body))
+        called = sum(1 << e for e in range(4) if room and magic == both and effects >> e & 1
+                     and given[EFFECT_TIMERS[e]] < 0x80000000)
+        ends = handler_ends(symbols, effects, called)
+        for e in range(4):
+            if LOWERS and called >> e & 1:
+                got = bytes(m.mu.mem_read(CODE + symbols["ymxr_tick%d_sr" % e], 4))
+                assert got == level, "a tick of Timer %s has %s before its callback, and not %s," \
+                    " in a tune of effects %s" % (EFFECT_TIMERS[e], got.hex(), level.hex(),
+                                                  format(effects & 0x0F, "04b"))
         for at, e in ends:
             to = given[EFFECT_TIMERS[e]]
-            want = struct.pack(">HI", 0x4EF9, to) if room and magic == both \
-                and effects >> e & 1 and to < 0x80000000 else b"\x4e\x73"
+            want = struct.pack(">HI", 0x4EF9, to) if called >> e & 1 else b"\x4e\x73"
             got = bytes(m.mu.mem_read(CODE + at, len(want)))
             jumps += want != b"\x4e\x73"
             assert got == want, "the end at %04X of effect %d is %s and not %s, d1 %08X d2" \
@@ -11996,6 +12124,111 @@ def callbacks(body, symbols, effects, number):
     assert jumps or not room or not effects & 0x0F, \
         "no end of a handler of the tune's effects %s became a jmp" % format(effects, "04b")
     return len(ends), jumps
+
+
+def end_steps(m, at):
+    """The address of each instruction from at to the return of a handler.
+    The end of a tick only has the instructions below."""
+    steps = []
+    while True:
+        steps.append(at)
+        op = m.word(at)
+        if op in (0x4E73, 0x4EF9):              # rte, jmp (xxx).l
+            return steps
+        if op == 0x6000:                        # bra.w, bra.s
+            at += 2 + struct.unpack(">h", m.mu.mem_read(at + 2, 2))[0]
+        elif op >> 8 == 0x60:
+            at += 2 + struct.unpack(">b", bytes([op & 0xFF]))[0]
+        else:                                   # nop, the level, the mark, the
+            size = {0x4E71: 2, 0x46FC: 4, 0x0A78: 6, 0x11FC: 6, 0x5239: 6}.get(op)
+            assert size, "the end of a tick has the word %04X at %X" % (op, at)
+            at += size                          # end of interrupt, the count
+
+
+# a vector that no other check uses, for the address where a tick goes on
+GOES_ON = 0x3F0
+
+
+def interrupted(body, symbols, tune_at, number):
+    """Checks an init that a handler of the host calls when it has interrupted
+    a tick (68k/player/init.S). A tick can only be interrupted after it has
+    lowered the interrupt level. It then goes on in the end of its handler,
+    which init may have written again for another subtune.
+
+    Subtune `number`, whose bound tune is at tune_at in body, uses all four
+    effects, so the ticks of Timers D, B and C lower the level. After its
+    init, this reads from which addresses each of their handlers can go on,
+    and which writes to the MFP are left there. Then the tune gets only one
+    of these effects, whose ticks no longer have to lower the level, and
+    init is called again. If the end of interrupt is one of the writes that
+    are left, the in-service bit of the timer is set in that call. From
+    each of the addresses the handler must still make those writes, and
+    return through an rte or its callback.
+
+    The handler of the host calls play before that init, and play must leave
+    the in-service bit (YMXR_sndh.S, sndh_play). A core with callbacks is
+    checked with and without them before and after the second init. Returns
+    the number of addresses."""
+    m = Machine(body, symbols, b"")
+    for at in CALLED.values():
+        m.mu.mem_write(at, b"\x4e\x73")
+
+    def init(effects, called):
+        m.mu.mem_write(CODE + tune_at + 8, bytes([effects]))
+        given = [CALLED[t] if called else 0xFFFFFFFF for t in "ABCD"]
+        m.call("core-init", d0=number, d1=MAGIC_YMXR, d2=MAGIC_YMXR, a0=given[0], a1=given[1],
+               a2=given[2], a3=given[3])
+        assert m.byte(CODE + symbols["sndh_state"]) & 1, "the core's init rejected the tune"
+        m.mu.ctl_remove_cache(CODE, CODE + len(body))
+
+    def rest(at):
+        """The writes to the MFP of a tick that goes on at `at`."""
+        m.mu.mem_write(GOES_ON, struct.pack(">I", at))
+        m.interrupt(GOES_ON)
+        assert CODE <= m.returned_at < CODE + len(body) or m.returned_at in CALLED.values(), \
+            "it returned at %X" % m.returned_at
+        return m.mfp
+
+    count = 0
+    ways = (False, True) if "ymxr_jumps" in symbols else (False,)
+    for e, before, after, service in itertools.product((1, 2, 3), ways, ways, (True, False)):
+        timer = TIMER[e]
+        served = (timer["ier"] + 8, 0xFF & ~(1 << timer["bit"]))
+        init(0x0F, before)
+        left = {}
+        for label, at in symbols.items():
+            if re.fullmatch(r"ymxr_[a-z]+%db?(_other)?_p?sr" % e, label):
+                assert m.long(CODE + at) == 0x46FC2500 or "_one" in label or "_psr" in label, \
+                    "%s is %08X, and the ticks of Timer %s are below those of Timer A" % (
+                        label, m.long(CODE + at), EFFECT_TIMERS[e])
+                for one in end_steps(m, CODE + at)[1:]:
+                    writes = rest(one)
+                    if (served in writes) == service:
+                        left[one] = (label, writes)
+        bits = [0, 0]
+        bits[(timer["ier"] - 0xFFFFFA07) // 2] = service << timer["bit"]
+        m.service = list(bits)
+        m.call("core-play")
+        assert m.service == bits, "play cleared the in-service bit of Timer %s, which the" \
+            " tune uses" % EFFECT_TIMERS[e]
+        init(1 << e, after)
+        m.service = [0, 0]
+        for one, (label, writes) in left.items():
+            try:
+                now = rest(one)
+            except AssertionError as bad:
+                now = bad
+            assert now == writes, "a tick of Timer %s, interrupted %d bytes after %s, goes on" \
+                " after an init for another subtune with %s, and not with %s" % (
+                    EFFECT_TIMERS[e], one - CODE - symbols[label], label, now, writes)
+        count += len(left)
+        # In a tune that leaves Timer C to the host, play clears its bit.
+        m.service = [0, 0x20]
+        m.call("core-play")
+        assert m.service == [0, 0x20 if e == 3 else 0], "play left ISRB at %02X in a tune of" \
+            " Timer %s" % (m.service[1], EFFECT_TIMERS[e])
+        m.service = [0, 0]
+    return count
 
 
 def core(defines, ym):
@@ -12049,6 +12282,7 @@ def core(defines, ym):
     for number, (at, _) in enumerate(spans, 1):
         some, more = callbacks(body, symbols, body[at + 8], number)
         ends, jumps = some, jumps + more
+    places = interrupted(body, symbols, spans[0][0], 1) if LOWERS else 0
     m.call("core-exit")
     assert not m.byte(CODE + symbols["sndh_state"]) & 1, "the core's exit left the tune playing"
     assert masked(m.psg) == masked(HUSHED), \
@@ -12057,6 +12291,8 @@ def core(defines, ym):
         m.long(SPURIOUS), host)
     said = ("%d jmps to a callback over four inits a subtune" % jumps if "ymxr_jumps" in symbols
             else "each an rte after four inits a subtune, two with the magic")
+    if places:
+        said += ", %d places where an interrupted tick goes on after an init" % places
     return core_name(flags), len(code), instances, ends, said
 
 
@@ -12652,11 +12888,11 @@ RING_VBLS = RING_ROWS + 400
 # link that leaves out the handlers also leaves out the labels for a start.
 RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
              "ymxr_end")
-# A write of $DF to ISRB by the frame marks a play call. The play entry of the
-# SNDH file makes it before the core reads the ring (YMXR_sndh.S). The
-# installers also make it, but from the code of the handlers, so it counts as
-# a write of a tick.
-RING_MARK = (0xFFFFFA11, 0xDF)
+# A write to ISRB by the frame marks a play call. The play entry of the SNDH
+# file makes it before the core reads the ring (YMXR_sndh.S). The installers
+# also make it, but from the code of the handlers, so it counts as a write of
+# a tick.
+RING_MARK = 0xFFFFFA11
 
 
 def ring_calls(writes, first, last, at):
@@ -12670,7 +12906,7 @@ def ring_calls(writes, first, last, at):
     head, calls = ([], []), []
     for f, reg, value, pc, _ in writes:
         tick = first <= pc - at < last
-        if not tick and (reg, value) == RING_MARK:
+        if not tick and reg == RING_MARK:
             calls.append(([], [], f))
         if calls:
             frame, ticks, marked = calls[-1]
@@ -12780,7 +13016,7 @@ def ring_runs(names):
             # the run plays a frame fewer.
             paired, empty = [], []
             for n, call in enumerate(got):
-                if (call[0] == [(0,) + RING_MARK] and len(paired) < len(base)
+                if ([reg for _, reg, _ in call[0]] == [RING_MARK] and len(paired) < len(base)
                         and base[len(paired)][0] != call[0]):
                     empty.append((n + 1, len(paired)))
                     continue
@@ -14707,39 +14943,41 @@ def pass_path(paths):
 def pass_read(costs):
     """Compares the numbers of -passcost with performance.md. costs has a set
     of cycles more than on the plain core, by (path, whether the effect
-    counts its passes, whether the tune has one effect). Returns the lines
-    for the run, also for paths that its ticks have not measured, and a
-    line for each number that differs from the section."""
-    def of(path, counts, alone=None):
+    counts its passes, whether it is the highest effect of the tune).
+    Returns the lines for the run, also for paths that its ticks have not
+    measured, and a line for each number that differs from the section."""
+    def of(path, counts, top=None):
         return set().union(*[spent for (p, c, a), spent in costs.items()
-                             if p == path and c == counts and alone in (None, a)])
+                             if p == path and c == counts and top in (None, a)])
     lines = ["%s on an effect that %s, %s: %s more cycles" % (
         path, "counts its passes" if counts else "branches past the add",
-        "one effect" if alone else "two or more", ", ".join(map(str, sorted(spent))))
-        for (path, counts, alone), spent in sorted(costs.items())]
+        "the highest effect" if top else "another effect", ", ".join(map(str, sorted(spent))))
+        for (path, counts, top), spent in sorted(costs.items())]
     text = read_doc()
-    header = "Extra cycles over unbuffered"
-    read = list(numbers(text, header, "Pass end"))
-    read.extend(numbers(text, "Special cases", "Pass end with one effect counting"))
-    for label in ("One-row source", "Halt", "Square row 1", "Copy from frame"):
-        read.extend(numbers(text, header, label))
-    read.extend(numbers(text, "Special cases", "Clear count on deferred start"))
+    # a row for each path, with four cells: past the add and counted, for the
+    # other effects and then for the highest one
+    figures = []
+    for path, label, name in (
+            ("tail", "Pass end", "the tail"),
+            ("one", "One-row source", "a one-row source's tick"),
+            ("halt", "Halt", "a halt"),
+            ("square", "Square row 1", "a square"),
+            ("copy", "Copy from frame", "a tick of copy from frame")):
+        read = numbers(text, "Extra cycles over unbuffered", label)
+        for column, (top, counts) in enumerate(((False, False), (False, True),
+                                                (True, False), (True, True))):
+            # the tick of a square that does not end a pass costs as many
+            # cycles on an effect that counts as on one that does not
+            also = {read[column - 1]} if path == "square" and counts else set()
+            figures.append(("%s %s on %s" % (
+                name, "counted" if counts else "past the add",
+                "the highest effect" if top else "another effect"),
+                of(path, counts, top), {read[column]} | also))
     stale = []
-    for name, spent, figure in (
-            ("the tail past the add", of("tail", False), {read[0]}),
-            ("the tail counted", of("tail", True, False), {read[1]}),
-            ("the tail counted in a tune of one effect", of("tail", True, True), {read[2]}),
-            ("a one-row source's tick past the add", of("one", False), {read[3]}),
-            ("a one-row source's tick counted", of("one", True), {read[4]}),
-            ("a halt past the add", of("halt", False), {read[5]}),
-            ("a halt counted", of("halt", True, False), {read[6]}),
-            ("a square past the add", of("square", False), {read[7]}),
-            ("a square counted", of("square", True), {read[7], read[8]}),
-            ("a tick of copy from frame past the add", of("copy", False), {read[9]}),
-            ("a tick of copy from frame counted", of("copy", True), {read[10]}),
+    for name, spent, figure in figures + [
             ("a tick that makes a deferred start", of("start", True) | of("start", False),
-             {read[11]}),
-            ("a tick within a pass", of("within", False) | of("within", True), {0})):
+             set(numbers(text, "Special cases", "Clear count on deferred start"))),
+            ("a tick within a pass", of("within", False) | of("within", True), {0})]:
         if spent and spent != figure:
             stale.append("performance.md reads %s as %s more cycles, and the rig counts %s" % (
                 name, sorted(figure), sorted(spent)))
@@ -14821,7 +15059,7 @@ def ticked_runs(names):
                 pass_paths(other)
                 mask = other.word(CODE + buffered[1]["ymxr_k_defer"]) \
                     if tune.effects & 0x10 else 0
-                alone = bin(tune.effects & 0x0F).count("1") == 1
+                top = highest(tune.effects)
             watch = Advances(other, buffered[1])
             if HOST_C is None:
                 model = TickModel(other, buffered[1], tune)
@@ -14900,8 +15138,8 @@ def ticked_runs(names):
                         for m in (one, other):
                             m.counter._settle(None)
                         spent = [m.counter.cycles - b for m, b in zip((one, other), before)]
-                        costs.setdefault((pass_path(other.paths), bool(mask >> i & 1), alone),
-                                         set()).add(spent[1] - spent[0])
+                        costs.setdefault((pass_path(other.paths), bool(mask >> i & 1),
+                                          i == top), set()).add(spent[1] - spent[0])
                     ticks += 1
                     fired[i] += 1
                     if (one.psg, one.mfp) != (other.psg, other.mfp):
@@ -16041,7 +16279,6 @@ def near_runs(names):
             watch = Advances(other, s)
             model = NearModel(other, s, tune, G, late)
             models.append(model)
-            other.isr_zero()
             other.rte_call = True
             latch = other.pending_bits()
             apart, ends = [], []
@@ -16686,8 +16923,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
     plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
     watch = Advances(other, buffered[1])
     if NEAR is not None:
-        other.isr_zero()                # no tick is in service or pending
-        other.pending_bits()
+        other.pending_bits()            # no tick is pending
     counters = (CyclesOn(test_dtx), CyclesOn(test_dtx))
     counters[0].attach(one)
     counters[1].attach(other)
@@ -17330,35 +17566,7 @@ def main():
                         stale.append("Synergy Credits peak at frame %d, measured %d" % (nth, where[0] + 1))
                     compare_row(stale, read_doc("plan"), "Synergy Credits", "After changes",
                                 average, ticked, average + ticked)
-                # A lean tick does not lower the interrupt level, so a tune
-                # with one effect has the same rows as every other tune, and
-                # the five kinds are compared with the second number in the
-                # lean table.
-                for then, name in (("on", "a row written, the place stepped"),
-                                   ("loop", "the marker, the place to row `RR`"),
-                                   ("stop", "the marker, the timer stopped"),
-                                   ("square", "a square's two rows, no place stepped"),
-                                   ("one", "a source of one row, no place stepped"),
-                                   ("on alone", "a row written, the tune running one effect"),
-                                   ("loop alone", "the marker to row `RR`, one effect"),
-                                   ("stop alone", "the marker and the stop, one effect"),
-                                   ("square alone", "a square's two rows, one effect"),
-                                   ("one alone", "a source of one row, one effect")):
-                    if then not in tick_cost:
-                        continue
-                    if LEAN:
-                        name = LEAN_ROW[then.replace(" alone", "")]
-                        row = r"^\| %s \| \d+ \| (\d+) \|$" % re.escape(name)
-                    else:
-                        row = r"^\| %s \| (\d+) \|$" % re.escape(name)
-                    said_doc = open(os.path.join(ROOT, "doc", "performance.md")).read()
-                    if not PCREL:
-                        # the table for that build, under its heading
-                        said_doc = said_doc.split(
-                            "## A tick through an absolute address")[1]
-                    tick = re.search(row, said_doc, re.M)
-                    if not tick or not near(int(tick.group(1)), tick_cost[then]):
-                        stale.append("performance.md's tick %s is not %s" % (then, tick_cost[then]))
+                stale += tick_read(tick_cost, symbols)
             if refills_of:
                 # the parts from the same pass, after the numbers for the call
                 line += ("; a refill %4d cycles outside the decoder and %4d"

@@ -31,10 +31,13 @@ final class Load extends Ticked.Plain {
 
     /** The cycles of a tick on the ST. They include the interrupt entry, the
      *  {@code rte} and the waits for the bus. The first of each pair is for
-     *  the normal core, and the second for the lean core. These two are for a
-     *  source of one row and for a square. */
+     *  the normal core, and the second for the lean core. These are for a
+     *  source of one row and for a square. A core with deferred starts, the
+     *  lookup or a ring has the second figure for a square, because one
+     *  handler writes both of its rows there. */
     static final int[] ONE = {140, 104};
-    static final int[] SQUARE = {164, 128};
+    static final int[] SQUARE = {156, 120};
+    static final int[] SQUARE_SWITCHED = {164, 128};
 
     /** A pair for a row of one, two and three columns: for a source with a
      *  marker on its last row, for a counted source or a source with a cut,
@@ -48,6 +51,16 @@ final class Load extends Ticked.Plain {
     static final int[] SYNC = {440, 404};
     static final int[] SYNC_COPIED = {300, 280};
 
+    /** The cycles that a tick of the highest effect of a tune saves on the
+     *  normal core. It does not lower the interrupt level, because no other
+     *  timer of the tune can interrupt it. A tick of copy from frame ends a
+     *  pass, which never lowers the level. */
+    static final int HIGHEST = 16;
+
+    /** The effects in the order of the priority of their timers in the
+     *  MFP. */
+    private static final int[] PRIORITY = {0, 2, 3, 1};
+
     /** The cycles that are added for each step of the sync length after the
      *  first, for a transformation, for the raster monitor, and for each
      *  column that is read through an absolute address. */
@@ -59,6 +72,8 @@ final class Load extends Ticked.Plain {
     private final TuneFile tune;
     private final String[] kinds;
     private final int lean;
+    private final int[] square;
+    private final int highest;
     private final int monitor;
     private final int absolute;
     private final int[] steps = {1, 1, 1};
@@ -73,6 +88,10 @@ final class Load extends Ticked.Plain {
             kinds[s] = Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1));
         }
         lean = (flags & Sndh.CORE_LEAN) != 0 ? 1 : 0;
+        square = (flags & (Sndh.CORE_DEFER | Sndh.CORE_MAP | Sndh.CORE_BUFFERED)) != 0
+                ? SQUARE_SWITCHED : SQUARE;
+        highest = lean != 0 ? -1 : Arrays.stream(PRIORITY)
+                .filter(i -> (tune.effects() >> i & 1) != 0).findFirst().orElse(-1);
         monitor = (flags & Sndh.CORE_MONITOR) != 0 ? MONITOR : 0;
         absolute = (flags & Sndh.CORE_PCREL) != 0 ? 0 : ABSOLUTE;
     }
@@ -100,12 +119,13 @@ final class Load extends Ticked.Plain {
     void due(int i) {
         Ticked.Effect effect = fx[i];
         if (effect.connected) {
-            cycles += monitor + tick(effect, mapping[i] != 0);
+            cycles += monitor + tick(effect, mapping[i] != 0)
+                    - (i == highest && effect.source != song.copy ? HIGHEST : 0);
         }
     }
 
     /** The cycles of a tick of {@code effect}, without those for the raster
-     *  monitor. */
+     *  monitor. It is not the highest one. */
     private int tick(Ticked.Effect effect, boolean mapped) {
         boolean copied = effect.source == song.copy;
         if (effect.using >= Columns.SYNC_TARGET) {
@@ -117,7 +137,7 @@ final class Load extends Ticked.Plain {
             return ONE[lean];
         }
         if (!mapped && kind.equals("square") && effect.crun == 0) {
-            return SQUARE[lean];
+            return square[lean];
         }
         int columns = copied ? Link.copyColumns(effect.using)
                 : tune.sources().get(effect.source - 1).columns();

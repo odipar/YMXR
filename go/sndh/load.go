@@ -30,20 +30,33 @@ const LoadCall = 6_656
 // The cycles of a tick on the ST. They include the interrupt entry, the rte
 // and the waits for the bus. The first of each pair is for the normal core,
 // and the second for the lean core. LoadOne is a source of one row, and
-// LoadSquare a square. The next three have a pair for a row of one, two and
-// three columns: LoadMarked for a source with a marker on its last row,
-// LoadCounted for a counted source or a source with a cut, and LoadCopied for
-// copy from frame. LoadSync is a target with sync and a sync length of 1, and
-// LoadSyncCopied is copy from frame on such a target.
+// LoadSquare a square. A core with deferred starts, the lookup or a ring has
+// LoadSquareSwitched for a square, because one handler writes both of its rows
+// there. The next three have a pair for a row of one, two and three columns:
+// LoadMarked for a source with a marker on its last row, LoadCounted for a
+// counted source or a source with a cut, and LoadCopied for copy from frame.
+// LoadSync is a target with sync and a sync length of 1, and LoadSyncCopied is
+// copy from frame on such a target.
 var (
-	LoadOne        = [2]int{140, 104}
-	LoadSquare     = [2]int{164, 128}
-	LoadMarked     = [3][2]int{{184, 148}, {248, 212}, {312, 276}}
-	LoadCounted    = [3][2]int{{204, 168}, {268, 232}, {332, 296}}
-	LoadCopied     = [3][2]int{{192, 172}, {256, 236}, {320, 300}}
-	LoadSync       = [2]int{440, 404}
-	LoadSyncCopied = [2]int{300, 280}
+	LoadOne            = [2]int{140, 104}
+	LoadSquare         = [2]int{156, 120}
+	LoadSquareSwitched = [2]int{164, 128}
+	LoadMarked         = [3][2]int{{184, 148}, {248, 212}, {312, 276}}
+	LoadCounted        = [3][2]int{{204, 168}, {268, 232}, {332, 296}}
+	LoadCopied         = [3][2]int{{192, 172}, {256, 236}, {320, 300}}
+	LoadSync           = [2]int{440, 404}
+	LoadSyncCopied     = [2]int{300, 280}
 )
+
+// LoadHighest is the number of cycles that a tick of the highest effect of a
+// tune saves on the normal core. It does not lower the interrupt level,
+// because no other timer of the tune can interrupt it. A tick of copy from
+// frame ends a pass, which never lowers the level.
+const LoadHighest = 16
+
+// loadPriority has the effects in the order of the priority of their timers
+// in the MFP.
+var loadPriority = [4]int{0, 2, 3, 1}
 
 // The cycles that are added for each step of the sync length after the first,
 // for a transformation, for the raster monitor, and for each column that is
@@ -62,6 +75,8 @@ type load struct {
 	tune                    ymxr.File
 	kinds                   []string
 	lean, monitor, absolute int
+	square                  int
+	highest                 int
 	steps                   [3]int
 	mapping                 [4]int
 	cycles                  int64
@@ -82,9 +97,21 @@ func newLoad(tune ymxr.File, s *song, length int64, flags int) *load {
 	if flags&corePcrel == 0 {
 		l.absolute = LoadAbsolute
 	}
+	l.square, l.highest = LoadSquare[l.lean], -1
+	if flags&(coreDefer|coreMap|CoreBuffered) != 0 {
+		l.square = LoadSquareSwitched[l.lean]
+	}
+	for _, i := range loadPriority {
+		if l.lean == 0 && l.highest < 0 && tune.Effects>>i&1 != 0 {
+			l.highest = i
+		}
+	}
 	l.due = func(i int) {
 		if fx := &l.fx[i]; fx.connected {
 			l.cycles += int64(l.monitor + l.cost(fx, l.mapping[i] != 0))
+			if i == l.highest && fx.source != l.song.copy {
+				l.cycles -= LoadHighest
+			}
 		}
 	}
 	return l
@@ -114,7 +141,7 @@ func (l *load) next() int64 {
 }
 
 // cost returns the cycles of a tick of fx, without those for the raster
-// monitor.
+// monitor. It is not the highest effect.
 func (l *load) cost(fx *plainEffect, mapped bool) int {
 	copied := fx.source == l.song.copy
 	if fx.using >= ymxr.SyncTarget {
@@ -129,7 +156,7 @@ func (l *load) cost(fx *plainEffect, mapped bool) int {
 		case kind == "one":
 			return LoadOne[l.lean]
 		case kind == "square" && fx.crun == 0:
-			return LoadSquare[l.lean]
+			return l.square
 		}
 	}
 	columns, row := CopyColumns(fx.using), LoadCopied

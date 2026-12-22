@@ -266,9 +266,13 @@ final class BinariesTest {
     @Test
     void theLeanTickIsTheSameBytesOffEitherCore() throws IOException {
         // The lean tick belongs to the player, so it saves the same number of
-        // bytes with the monitor as without it.
+        // bytes with the monitor as without it, except for one instruction.
+        // Init copies the end of a handler a long at a time, and a last word
+        // (init.S, ymxr_tailto). For the longer end with the monitor that is
+        // two instructions more in the plain core, and one more in the lean
+        // core.
         int off = Binaries.core().length - Binaries.core(false, true, true).length;
-        assertEquals(off, Binaries.core(true, false, true).length
+        assertEquals(off + 2, Binaries.core(true, false, true).length
                 - Binaries.core(true, true, true).length,
                 "the lean tick is " + off + " bytes off the plain core");
         assertTrue(off > 0, "the lean core is smaller by " + off + " bytes");

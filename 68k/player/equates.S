@@ -19,34 +19,6 @@ PERF_FX0        equ     $130            ; Timer A: dark green over black
 PERF_FX1        equ     $747            ; Timer D: pink
 PERF_FX2        equ     $750            ; Timer B: orange
 PERF_FX3        equ     $777            ; Timer C: white
-; The cycles of a tick on the ST, with the entry of the interrupt and the rte,
-; in the player without the monitor (doc/performance.md, The cycles of a tick
-; on the ST). The load model of the tools uses these figures (Load.java), and
-; the rig measures them. The handler of copy from frame writes immediates,
-; like that of a source of one row, and costs 24 cycles more for each column
-; after the first. For a sync target the figure is for a sync length of 1.
-                .if     YMXR_AEOI=0
-COST_ONE        equ     140             ; a source of one row
-COST_SQ         equ     164             ; a square
-COST_ROW        equ     184             ; one column
-COST_SYNC       equ     440             ; a target of a sync
-COST_SYNCC      equ     300             ; and copy from frame on one
-                .else
-COST_ONE        equ     104
-COST_SQ         equ     128
-COST_ROW        equ     148
-COST_SYNC       equ     404
-COST_SYNCC      equ     280
-                .endif
-COST_COL        equ     64              ; each column past the first
-COST_CNT        equ     20              ; counted, or under a cut
-COST_KEY        equ     24              ; a transformation
-COST_COPY       equ     24
-COST_STEP       equ     64              ; a step of the sync length
-COST_ABS        equ     12*(1-YMXR_PCREL)   ; a column read through an
-                                        ; absolute address
-COST_MARK       equ     40              ; the monitor's mark and its other
-                                        ; end
 
 ; The bound tune (BINARIES.md).
 TF_VERSION      equ     4
