@@ -28,38 +28,41 @@ import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Voice;
 
 /**
- * Encodes YMXS tune data as YMXR columns (doc/ymxs.md). Every converter
- * uses this stage after constructing a YMXS tune. Register writes
- * follow the row; effect columns are omitted when the player can reuse
- * kept values.
+ * Encodes a YMXS tune as YMXR columns (doc/ymxs.md). Every converter makes a
+ * YMXS tune first, and then uses this package. A row that writes a register
+ * sets its column. The columns of an effect are left unset where the player
+ * already keeps the value.
  *
- * <p>Transformation lookups are optional. Identity-only tunes use
- * version 9. Version 10 permits a lookup on the target's last value
- * alone. Kept, running and pending mappings are tracked separately
- * because a deferred start can change the running mapping between
- * frames (SPEC.md 6, rule 2(g)). Version 11 adds the cut columns and the
- * cut index, whose kept, running and pending cuts follow the same rules
- * (rule 2(i)). Version 12 adds copy from frame, source S after the tables
- * (SPEC.md 3.1.7).
+ * <p>The version of the tune follows from what it uses. Without
+ * transformations it is version 9. Version 10 adds a transformation of the
+ * last value of a target, version 11 the cut columns and the cut index, and
+ * version 12 copy from frame, which is source S, after the tables (SPEC.md
+ * 3.1.7).
  *
- * <p>A start runs with the target, the prescaler, the count and the parts
- * its timer keeps after its row (YMXS, SPEC.md 1.7), and in a tune that
- * repeats, a value a start leaves may differ between the first pass and
- * the loop. The select, the count and the mapping of one value in every
- * pass are written as a start that sets them; a start leaves the column of
- * a field of two values unset, and the target column wherever it leaves
- * the target, and the columns are read back in both passes to verify that
- * the player keeps the value YMXS keeps there.
+ * <p>A mapping has three values for each effect: the one the player keeps for
+ * the next start, the one the running source uses, and the one of a pending
+ * start. They can differ, because a deferred start changes the running
+ * mapping at a tick, between two frames (SPEC.md 6, rule 2(g)). The same is
+ * true of a cut (rule 2(i)).
+ *
+ * <p>A start can leave a value to its timer: the target, the prescaler, the
+ * count or a part of the mapping (YMXS, SPEC.md 1.7). In a tune that repeats,
+ * that value can be another in the loop than in the first pass. If it is the
+ * same in both, the select, the count and the mapping are encoded as if the
+ * start sets them. If it is not, the column stays unset, and so does the
+ * target column of every start that leaves the target. At the end the columns
+ * are read back, over both passes, to check that the player then keeps the
+ * same value as YMXS.
  */
 final class Schema {
 
-    /** The effect each timer runs, SPEC.md 2.3: A, D, B, C. */
+    /** The timer of each effect, 0 to 3 (SPEC.md 2.3). */
     private static final Timer[] TIMERS = {Timer.A, Timer.D, Timer.B, Timer.C};
 
     /**
-     * Encoded columns, sources in first-start order and frame rate.
-     * Columns also includes the optional transformation tables (SPEC.md
-     * 3.1, 3.4).
+     * An encoded tune: the columns, with the tables of the transformations if
+     * there are any, the sources in the order in which they first start, and
+     * the frame rate (SPEC.md 3.1, 3.4).
      */
     record Made(Columns columns, Sources sources, int rate) {
     }
@@ -67,29 +70,24 @@ final class Schema {
     private Schema() {
     }
 
-    /** {@code tune} as columns and sources, the line of an error numbering
-     *  a row of the tune. */
+    /** Encodes a tune. A row number in an error is a row of this tune. */
     static Made of(org.ymxs.YMXS.Tune tune) {
         return of(new Padding.Padded(tune, IntStream.range(0, Tunes.rows(tune).size())
                 .toArray()));
     }
 
     /**
-     * Encodes a padded tune as columns and sources. Padding records the
-     * original structure row for each output row, or -1 for an added
-     * row; diagnostics use original row numbers (SPEC.md 6.5).
+     * Encodes a tune that was padded for the packer. The padding has, for
+     * each row, its number in the original tune, or -1 for a row that was
+     * added. Errors use the original numbers (SPEC.md 6.5).
      *
-     * <p>A row selecting a transformation produces version 10.
-     * Identity-only rows produce version 9, without mapping columns or
-     * tables.
-     *
-     * @throws IllegalArgumentException for an unencodable structure:
-     * excess sources or transformations, count outside byte range,
-     * lookup before the last target value, unsupported target,
-     * incompatible shared-source markers or setR7 use, a source value or
-     * lookup key outside the encoded range, or a value a start leaves to
-     * its timer that differs between the first pass and the loop where
-     * the player keeps another
+     * @throws IllegalArgumentException for a tune that cannot be encoded: it
+     *     has too many sources or transformations, a count that is not a
+     *     byte, a transformation of another value than the last of the
+     *     target, a target this version does not play, a source whose targets
+     *     need different markers, a source that is shared with setR7, a value
+     *     or a key that is out of range, or a start that leaves a value to
+     *     its timer where the player would keep another one
      */
     static Made of(Padding.Padded padded) {
         org.ymxs.YMXS.Tune tune = padded.tune();
@@ -99,8 +97,8 @@ final class Schema {
         int[] frames = padded.frames();
         Passes passes = Passes.of(rows, repeat);
         targets(rows, passes, frames);
-        // Sources are numbered in first-start order, and copy from frame is
-        // source S, after the tables (SPEC.md 3.1.5, 3.1.7).
+        // Sources are numbered in the order in which they first start. Copy
+        // from frame is source S, after the tables (SPEC.md 3.1.5, 3.1.7).
         List<Integer> started = started(rows);
         List<Source> sources = new ArrayList<>();
         for (int number : started) {
@@ -111,25 +109,25 @@ final class Schema {
             throw new IllegalArgumentException("the tune runs " + count
                     + " sources, and a source column numbers " + Sources.MOST);
         }
-        // The transformations a part selects, in the order of the tune's
-        // list. Version 10 includes them; version 9 omits them (SPEC.md
-        // 3.4.1).
+        // The transformations that a part selects, in the order of the tune's
+        // list (SPEC.md 3.4.1).
         List<Integer> used = used(rows);
         List<Transformation> list = new ArrayList<>();
         for (int number : used) {
             list.add(tune.transformations().get(number - 1));
         }
         Set<Timer> timers = Tunes.timers(tune);
-        // Cuts are numbered in first-use order, row order then timer order
-        // A to D; a start under the whole table of its source selects cut 0
-        // (SPEC.md 3.5.1).
+        // Cuts are numbered in the order in which they are first used, by row
+        // and then by timer, A to D. A start with the whole table of its
+        // source has cut 0 (SPEC.md 3.5.1).
         List<Cut> cuts = cuts(tune, rows, timers);
         syncCuts(tune, rows, passes, frames);
         if (cuts.size() > Columns.MOST_CUTS) {
             throw new IllegalArgumentException("the tune cuts through " + cuts.size()
                     + " cuts, and a cut column numbers " + Columns.MOST_CUTS);
         }
-        // The counted handler counts a cut's rows in a word (SPEC.md section 8).
+        // The counted handler counts the rows of a cut in a word (SPEC.md
+        // section 8).
         for (Cut cut : cuts) {
             int length = cut.last() - cut.first() + 1;
             if (length > Columns.MOST_COUNTED_ROWS) {
@@ -139,9 +137,9 @@ final class Schema {
             }
         }
         Kept kept = new Kept(tune, rows, passes, used, timers, cuts);
-        // Ignore remaps on timers outside the tune. The
-        // transformation-count limit applies only when an encoded start
-        // or remap uses a lookup (SPEC.md 6, rule 2(a)).
+        // A remap on a timer that the tune does not use is left out. The
+        // limit on transformations is therefore only for a tune in which a
+        // start or a remap uses one (SPEC.md 6, rule 2(a)).
         if (kept.transforms() && list.size() > Columns.MOST_TRANSFORMATIONS) {
             throw new IllegalArgumentException("the tune maps through " + list.size()
                     + " transformations, and a mapping column numbers "
@@ -151,10 +149,11 @@ final class Schema {
         byte[][] column = new byte[Columns.WHOLE][size];
         int effects = 0;
         for (int f = 0; f < size; f++) {
-            // The wrap preserves player state. Write targets again
-            // after the repeat row, restore mappings for effects using
-            // lookups, and restore rate values that differ from the end
-            // of the tune (SPEC.md 6, rules 2(g), 4(e)).
+            // At the repeat the player keeps its values from the last row.
+            // From the repeat row on, a value that can differ from the first
+            // pass must be written again: the targets, the mappings of
+            // effects with a transformation, and a rate that is another one
+            // at the end of the tune (SPEC.md 6, rules 2(g), 4(e)).
             if (f == repeat) {
                 kept.wrap();
             }
@@ -173,16 +172,15 @@ final class Schema {
             }
         }
         verify(column, repeat, kept.relies);
-        // The claim list: the claims and the restores of the explicit
-        // timers, and each effect it names among the effects used (SPEC.md
-        // 3.3, 3.6).
+        // The claim list has the claims and restores of explicit timers.
+        // Their effects count as used, also without a start (SPEC.md 3.3,
+        // 3.6).
         Claims claims = Claims.of(rows, repeat);
         effects |= claims.effects();
-        // A table has a group of four columns where the tune uses it: the
-        // mapping columns where a row selects a transformation, and the cut
-        // columns where a row selects a cut 1 to 127, after the mapping
-        // columns; and the three sync length columns after both where a row
-        // has a sync length above 1 (SPEC.md 1.12.2, 3.3.5).
+        // A tune only has the optional columns that it uses: four mapping
+        // columns if a row selects a transformation, then four cut columns if
+        // a row selects a cut 1 to 127, then three sync length columns if a
+        // sync length is above 1 (SPEC.md 1.12.2, 3.3.5).
         boolean maps = selects(column, Columns.MAPPING);
         boolean cutting = selects(column, Columns.CUT);
         boolean lengths = lengthy(column);
@@ -206,13 +204,12 @@ final class Schema {
     }
 
     /**
-     * The values each timer keeps after each row, and the sync length of
-     * each voice after each row, in the first pass and in the loop (YMXS,
-     * SPEC.md 1.6, 1.7). The loop's values at a row before the repeat row
-     * are the first pass's; from the repeat row on, they begin at the
-     * values after the last row of the first pass. A third pass begins at
-     * the values after the last row of the loop, which are those after the
-     * last row of the first pass, so it has the loop's values.
+     * The values that each timer keeps after each row, and the sync length of
+     * each voice, for the first pass and for the loop (YMXS, SPEC.md 1.6,
+     * 1.7). The loop begins at the repeat row, with the values from the end
+     * of the first pass. Before that row its values are those of the first
+     * pass. Two passes are enough: the loop ends with the same values as the
+     * first pass, so every later pass is like the loop.
      */
     private record Passes(List<Map<Timer, Tunes.Kept>> first,
                           List<Map<Timer, Tunes.Kept>> loop,
@@ -246,14 +243,14 @@ final class Schema {
             return new Passes(first, loop, lengths, loopLengths);
         }
 
-        /** The values {@code timer} keeps in {@code kept}, which has every
-         *  timer. */
+        /** The values that {@code timer} keeps in {@code kept}, which has an
+         *  entry for every timer. */
         static Tunes.Kept of(Map<Timer, Tunes.Kept> kept, Timer timer) {
             return Objects.requireNonNull(kept.get(timer));
         }
 
-        /** The sync length of each voice after {@code row}, {@code before}
-         *  the lengths before it. */
+        /** The sync length of each voice after {@code row}. {@code before}
+         *  has those after the row before it. */
         private static int[] steps(Row row, int[] before) {
             int[] out = new int[before.length];
             for (Voice voice : Voice.values()) {
@@ -262,33 +259,33 @@ final class Schema {
             return out;
         }
 
-        /** The values {@code timer} keeps after row {@code f}, the first
-         *  pass's and then the loop's where the two differ. */
+        /** The values that {@code timer} keeps after row {@code f}: those of
+         *  the first pass, and also those of the loop if they differ. */
         List<Tunes.Kept> after(int f, Timer timer) {
             return after(f, timer, kept -> kept);
         }
 
-        /** The values of {@code field} after row {@code f} on {@code timer},
-         *  the first pass's and then the loop's where the two differ. */
+        /** One field of the values that {@code timer} keeps after row
+         *  {@code f}: that of the first pass, and also that of the loop if it
+         *  differs. */
         <T> List<T> after(int f, Timer timer, Function<Tunes.Kept, T> field) {
             T once = field.apply(of(first.get(f), timer));
             T again = field.apply(of(loop.get(f), timer));
             return once.equals(again) ? List.of(once) : List.of(once, again);
         }
 
-        /** The targets a start at row {@code f} on {@code timer} runs on,
-         *  the first pass's and then the loop's where the two differ. A
-         *  start where the timer keeps no target is an error of the
-         *  structure (YMXS, SPEC.md 1.11), which the tools report before
-         *  this reads it. */
+        /** The targets of a start at row {@code f} on {@code timer}: that of
+         *  the first pass, and also that of the loop if it differs. There is
+         *  always one. A start on a timer without a target is an error of the
+         *  structure, which the tools report before this (YMXS, SPEC.md
+         *  1.11). */
         List<Target> targets(int f, Timer timer) {
             return after(f, timer, kept -> kept.target().orElseThrow());
         }
     }
 
-    /** The source numbers the rows start, 1 upward, in the order a row
-     *  first starts each: row order, then timer order A to D (SPEC.md
-     *  3.1.5). */
+    /** The numbers of the sources, from 1, in the order in which they first
+     *  start: by row, and then by timer, A to D (SPEC.md 3.1.5). */
     private static List<Integer> started(List<Row> rows) {
         List<Integer> out = new ArrayList<>();
         for (Row row : rows) {
@@ -302,8 +299,8 @@ final class Schema {
         return out;
     }
 
-    /** The transformation numbers a part of a start or a change selects, 1
-     *  upward, in the order of the tune's list. */
+    /** The numbers of the transformations, from 1, that a start or a change
+     *  selects, in the order of the tune's list. */
     private static List<Integer> used(List<Row> rows) {
         Set<Integer> out = new TreeSet<>();
         for (Row row : rows) {
@@ -330,15 +327,15 @@ final class Schema {
         return false;
     }
 
-    /** Whether a target is a target of a sync this version plays, 25 to
-     *  27 (SPEC.md 2.1). */
+    /** Whether {@code target} is a sync that this version plays, 25 to 27
+     *  (SPEC.md 2.1). */
     private static boolean isSync(Target target) {
         return target instanceof SetTone tone && tone.sync();
     }
 
-    /** Targets 28 to 30, the voice targets of a sync, are left to a later
-     *  version of the player (SPEC.md section 8): a start on one in either
-     *  pass is an error of the writer. */
+    /** Reports an error for a start on targets 28 to 30, in either pass.
+     *  These are the voice targets of a sync, for a later version of the
+     *  player (SPEC.md section 8). */
     private static void targets(List<Row> rows, Passes passes, int[] frames) {
         for (int f = 0; f < rows.size(); f++) {
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
@@ -357,10 +354,11 @@ final class Schema {
         }
     }
 
-    /** A target of a sync under a cut or deferred is a later version's
-     *  (SPEC.md rule 2(k), section 8): a start on one under a cut other than
-     *  the whole table of its source, a change of the cut of a timer whose
-     *  last start is on one, and a deferred start on one. */
+    /** Reports an error for a sync target with a cut or a deferred start,
+     *  which are for a later version (SPEC.md rule 2(k), section 8). These
+     *  are a start with a cut that is not the whole table, a change of the
+     *  cut on a timer whose last start is on a sync target, and a deferred
+     *  start. */
     private static void syncCuts(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes,
                                  int[] frames) {
         Map<Timer, List<Target>> runs = new EnumMap<>(Timer.class);
@@ -394,13 +392,13 @@ final class Schema {
         }
     }
 
-    /** Whether a start runs under the whole table of its source: it has no
+    /** Whether a start uses the whole table of its source: it does not have a
      *  cut, or its cut is rows 0 to R - 1 (YMXS, SPEC.md 3.7.1). */
     private static boolean whole(org.ymxs.YMXS.Tune tune, Start start) {
         return Tunes.cut(tune, start).equals(new Cut(0, Tunes.size(tune, start.source()) - 1));
     }
 
-    /** Whether any value of {@code values} is true. */
+    /** Whether one of the values is true. */
     private static boolean any(boolean[] values) {
         for (boolean one : values) {
             if (one) {
@@ -410,9 +408,9 @@ final class Schema {
         return false;
     }
 
-    /** The voices a row syncs at its frame or a start on a target of a
-     *  sync syncs, in voice order: the voices whose sync length a frame or
-     *  a tick reads (SPEC.md 1.12, 3.3.5). */
+    /** For each voice, whether the tune syncs it: at a frame, or by a start
+     *  on a sync target. Only for these voices is the sync length read
+     *  (SPEC.md 1.12, 3.3.5). */
     private static boolean[] synced(List<Row> rows, Passes passes) {
         boolean[] out = new boolean[Voice.values().length];
         for (int f = 0; f < rows.size(); f++) {
@@ -434,8 +432,8 @@ final class Schema {
     }
 
     /**
-     * Whether any row sets one of the four columns from {@code first} to a
-     * number 1 to 127, a transformation or a cut (SPEC.md 3.3.5).
+     * Whether a row sets one of the four columns from {@code first} on to 1
+     * to 127, which is a transformation or a cut (SPEC.md 3.3.5).
      */
     private static boolean selects(byte[][] column, int first) {
         for (int c = first; c < first + 4; c++) {
@@ -449,10 +447,11 @@ final class Schema {
     }
 
     /**
-     * The cuts the rows select, in first-use order: row order, then timer
-     * order A to D. A start under a cut other than the whole table of its
-     * source selects one, and so does a change of the cut on a timer of the
-     * tune; two cuts of the same rows are one (SPEC.md 3.5.1).
+     * The cuts of the tune, in the order in which they are first used: by
+     * row, and then by timer, A to D. They are those of the starts, except
+     * for the whole table of a source, and those of the changes on a timer
+     * that the tune uses. Two cuts with the same rows are one (SPEC.md
+     * 3.5.1).
      */
     private static List<Cut> cuts(org.ymxs.YMXS.Tune tune, List<Row> rows, Set<Timer> timers) {
         List<Cut> out = new ArrayList<>();
@@ -474,8 +473,8 @@ final class Schema {
     }
 
     /**
-     * Lookup tables in transformation-number order, with key k at entry
-     * k (SPEC.md 3.4.1).
+     * The tables of the transformations, in the order of their numbers. The
+     * entry for key k is at k (SPEC.md 3.4.1).
      */
     private static List<byte[]> tables(List<Transformation> list) {
         List<byte[]> out = new ArrayList<>();
@@ -489,43 +488,43 @@ final class Schema {
         return out;
     }
 
-    /** No deferred start is pending on the timer. */
+    /** Marks a timer without a pending deferred start. */
     private static final int NONE = -2;
 
-    /** A value the writer leaves open: the player may keep one of
-     *  several. */
+    /** Marks a value that the rows do not determine: the player can keep one
+     *  of several. */
     private static final int OPEN = -1;
 
-    /** A timer idle in every pass: before its first start, or after a
-     *  stop (YMXS, SPEC.md 6.2 c). */
+    /** The timer has not been started in any pass, or was stopped since
+     *  (YMXS, SPEC.md 6.2 c). */
     private static final int IDLE = 0;
 
-    /** A timer a start has started in every pass, and no stop has stopped
-     *  since: it runs, or its source that plays once has run out. */
+    /** The timer was started in every pass and not stopped since. A source
+     *  that plays once can have ended. */
     private static final int RUNS = 1;
 
-    /** A timer idle in one pass and started in the other. */
+    /** The timer is idle in one pass and running in the other. */
     private static final int MIXED = 2;
 
     /**
-     * The rate the rows leave each effect (rule 4(e)): the kept select and
-     * count, each OPEN where the rows leave it open, after a deferred start
-     * or at the repeat row, the rate a deferred start can still set,
-     * whether the timer is known to be counting, and whether it is idle.
+     * The rate of each effect, as far as the rows determine it (SPEC.md 6,
+     * rule 4(e)). The kept select and count are OPEN after a deferred start,
+     * and where the loop can have another value.
      */
     private static final class Rate {
 
         final int[] select = new int[4];
         final int[] count = new int[4];
-        /** Whether the timer is known to be counting: a start sets it
-         *  where the source it runs repeats, and a stop clears it. */
+        /** Whether the timer certainly counts: it was started with a source
+         *  that repeats, and not stopped since. */
         final boolean[] counting = new boolean[4];
         /** IDLE, RUNS or MIXED. */
         final int[] idle = new int[4];
-        /** The select and the count of the last deferred start, which the
-         *  tick of its switch sets (4.8), NONE after a start at its frame
-         *  and OPEN where the passes differ. The rows leave that tick open,
-         *  so both remain to the next start. */
+        /** The rate of the last deferred start, which is written at the tick
+         *  that makes the switch (SPEC.md 4.8). The rows do not determine
+         *  when that is, so the rate remains here until the next start. It is
+         *  NONE after a start that is not deferred, and OPEN if the passes
+         *  differ. */
         final int[] pendingSelect = new int[4];
         final int[] pendingCount = new int[4];
 
@@ -535,16 +534,13 @@ final class Schema {
         }
 
         /**
-         * A start on effect {@code i} at the select {@code now} and the
-         * count {@code rate}, either OPEN where the passes differ. A start
-         * sets the select and the count, and sets the flag where its source
-         * repeats. Until the tick that performs a deferred start the timer
-         * counts at the rate of the effect before it, apart from the rate
-         * a row keeps, so a deferred start opens the select and the count
-         * and clears the flag: the next row that sets a rate sets both
-         * columns (4.8). {@code pends} is whether the start can be pending
-         * after its row: a deferred start on an idle timer is performed at
-         * its frame.
+         * A start on effect {@code i}, with the select {@code now} and the
+         * count {@code rate}, each OPEN if the passes differ. {@code pends}
+         * is whether the start can be pending after its row, which a deferred
+         * start on an idle timer cannot: it is done at once. Until the switch
+         * of a deferred start, the timer counts at the old rate. The select
+         * and the count are therefore OPEN after it, so the next row that
+         * sets a rate writes both columns (SPEC.md 4.8).
          */
         void start(int i, boolean deferred, boolean pends, int now, int rate,
                    boolean repeats) {
@@ -556,12 +552,11 @@ final class Schema {
             idle[i] = RUNS;
         }
 
-        /** A change on effect {@code i}: on a timer that runs, the select
-         *  and the count it has, each OPEN where a deferred start can still
-         *  set another: the timer counts at the change's until the switch
-         *  and at the start's from it. A change on an idle timer sets the
-         *  values YMXS keeps and leaves the timer idle, and the row leaves
-         *  the rate columns unset (YMXS, SPEC.md 4.3). */
+        /** A change on effect {@code i}. On a timer that runs, it sets the
+         *  select and the count. Each is OPEN if a pending start can still
+         *  write another value at its switch. On an idle timer YMXS keeps the
+         *  values and the timer stays idle, so the rate columns are left
+         *  unset (YMXS, SPEC.md 4.3). */
         void change(int i, Change change) {
             if (idle[i] == IDLE) {
                 return;
@@ -578,21 +573,18 @@ final class Schema {
             return pending == NONE || pending == value ? value : OPEN;
         }
 
-        /** A stop on effect {@code i}: the timer is idle. */
+        /** A stop on effect {@code i}: the timer is idle after it. */
         void stop(int i) {
             counting[i] = false;
             idle[i] = IDLE;
         }
 
-        /** The repeat row: the select and the count, each open where its
-         *  value before the repeat row differs from its value after the
-         *  last row, {@code last}, the flag cleared where it differs from
-         *  the flag there, and the timer MIXED where it is idle before the
-         *  repeat row and started after the last row, or the other way. A
-         *  value equal to it keeps its value: the second pass starts from
-         *  that value, as the first does. The rate of a deferred start
-         *  before the repeat row or after it remains, OPEN where the two
-         *  differ. */
+        /** Makes the rates those at the repeat row, for the first pass and
+         *  the loop together. {@code last} has the rates after the last row.
+         *  A value that is the same in both stays. One that differs becomes
+         *  OPEN, a timer that counts in only one of them does not certainly
+         *  count, and one that is idle in only one of them is MIXED. The rate
+         *  of a deferred start is treated in the same way. */
         void wrap(Rate last) {
             for (int i = 0; i < 4; i++) {
                 if (select[i] != last.select[i]) {
@@ -617,82 +609,77 @@ final class Schema {
         }
     }
 
-    /** A column a start leaves unset where its value differs between the
-     *  first pass and the loop: the player then reads the value it keeps,
-     *  which {@link #verify} reads back in both passes. */
+    /** A column that a start leaves unset because its value differs between
+     *  the first pass and the loop. The player then uses the value that it
+     *  keeps, which {@link #verify} checks. */
     private enum Field { TARGET, SELECT, COUNT, MAPPING }
 
-    /** A start at row {@code f} on effect {@code i} that leaves the column
-     *  of {@code field} unset, the value YMXS keeps there in the first pass
-     *  and in the loop, what the line of an error calls the value, and the
-     *  row {@code at} of that line. */
+    /** A start at row {@code f} on effect {@code i} that leaves the column of
+     *  {@code field} unset. {@code first} and {@code loop} are the values
+     *  that YMXS keeps there in the two passes. An error has the name of the
+     *  value and the row {@code at}. */
     private record Rely(int f, int i, Timer timer, Field field, int first, int loop,
                         String name, int at) {
     }
 
     /**
-     * Tracks kept target, select, count and mapping per effect, plus
-     * information needed to omit redundant writes. OPEN marks a value
-     * not determined by the rows. Running and pending mappings differ
-     * from the kept mapping after deferred operations (SPEC.md 6, rule
-     * 2(g)).
+     * The values that the player keeps for each effect, as far as the rows
+     * determine them. A column is only written if its value differs from the
+     * kept one. A value that the rows do not determine is OPEN.
      */
     private static final class Kept {
 
         final int[] target = new int[4];
-        /** The kept select, count, counting flag and idle state, as the
-         *  rows read so far leave them. */
+        /** The rates after the rows so far. */
         final Rate rate = new Rate();
-        /** The same after the last row of the first pass, which the repeat
-         *  row reads (rule 4(e)). */
+        /** The rates after the last row of the first pass, for the repeat row
+         *  (rule 4(e)). */
         final Rate last = new Rate();
         /**
-         * Mapping reused by later starts, initially 0 for identity
+         * The mapping that the next start uses, at first 0, the identity
          * (SPEC.md 1.10.3).
          */
         final int[] mapping = new int[4];
         /**
-         * Mapping used by current ticks, or OPEN when a deferred start
-         * may have installed a different mapping between frames.
+         * The mapping that the ticks use now, OPEN if a deferred start can
+         * have changed it between two frames.
          */
         final int[] running = new int[4];
         /**
-         * Captured mapping of a possibly pending start, NONE when
-         * absent, or OPEN after the wrap.
+         * The mapping of a start that can be pending, NONE without one, and
+         * OPEN after the repeat.
          */
         final int[] pending = new int[4];
         /**
-         * Whether an encoded start or remap on this effect uses a
-         * transformation.
+         * Whether a start or a remap on this effect uses a transformation.
          */
         final boolean[] maps = new boolean[4];
-        /** Whether the effect's timer is a timer of the tune, which a row
-         *  starts a source on (YMXS, SPEC.md 1.10). */
+        /** Whether the tune uses the timer of the effect: a row starts a
+         *  source on it (YMXS, SPEC.md 1.10). */
         final boolean[] claimed = new boolean[4];
         /**
-         * The targets the effect may run on: those of the latest start, and
-         * also those of the start before it while a deferred start may be
-         * pending; before the first start, those of the first start. A
-         * change of the mapping is read against them.
+         * The targets that the effect can run on: that of the last start, and
+         * that of the start before it while a deferred start can be pending.
+         * Before the first start they are those of the first one. A change of
+         * the mapping depends on them.
          */
         final List<List<Target>> runs = new ArrayList<>();
         final org.ymxs.YMXS.Tune tune;
         final Passes passes;
-        /** The transformation numbers of the tune a part selects, mapping
-         *  number n at n - 1 (SPEC.md 3.4.1). */
+        /** The numbers of the transformations that are used, mapping n at n -
+         *  1 (SPEC.md 3.4.1). */
         final List<Integer> used;
         /** The cut index, cut n at n - 1 (SPEC.md 3.5.1). */
         final List<Cut> cuts;
-        /** The cut reused by later starts, the cut current ticks read
-         *  under, and a pending start's captured cut, as the mappings above
-         *  (rule 2(i)). */
+        /** The cut of the next start, that of the ticks now, and that of a
+         *  pending start, as for the mappings (rule 2(i)). */
         final int[] cut = new int[4];
         final int[] cutRunning = new int[4];
         final int[] cutPending = new int[4];
-        /** Whether a start or a change of the cut on this effect runs under
-         *  a cut 1 to 127, which opens its three cuts at the repeat row. */
+        /** Whether the effect has a cut 1 to 127. At the repeat row its three
+         *  cuts then become OPEN. */
         final boolean[] cutting = new boolean[4];
-        /** The columns starts leave unset that {@link #verify} reads back. */
+        /** The columns that starts leave unset, for {@link #verify}. */
         final List<Rely> relies = new ArrayList<>();
 
         Kept(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes, List<Integer> used,
@@ -717,8 +704,8 @@ final class Schema {
                     Tunes.Kept first = Passes.of(passes.first().get(f), one.getKey());
                     switch (one.getValue()) {
                         case Start start -> {
-                            // Idle in the first pass, the timer can run
-                            // in the loop.
+                            // The timer is idle in the first pass, but it can
+                            // run in the loop.
                             last.start(i, start.deferred(), start.deferred(),
                                     select(first.prescaler().orElseThrow()),
                                     first.count().orElseThrow(),
@@ -746,19 +733,19 @@ final class Schema {
         }
 
         /**
-         * Whether an encoded start or remap uses a transformation. Its
-         * first selection requires version 10 (SPEC.md 3.3.5).
+         * Whether a start or a remap uses a transformation, so that the tune
+         * needs version 10 (SPEC.md 3.3.5).
          */
         boolean transforms() {
             return any(maps);
         }
 
         /**
-         * Restores required writes at the repeat row. Open targets and
-         * all three mapping values for effects using lookups;
-         * identity-only effects retain mapping 0. Open rate values only
-         * when the end state differs from the state before the repeat
-         * row (SPEC.md 6, rules 2(g), 4(e)).
+         * Opens, at the repeat row, the values that can differ in the loop,
+         * so that the rows after it write them again. These are the targets,
+         * the three mappings of an effect with a transformation, and a rate
+         * that differs at the end of the tune. An effect with only the
+         * identity keeps mapping 0 (SPEC.md 6, rules 2(g), 4(e)).
          */
         void wrap() {
             Arrays.fill(target, OPEN);
@@ -777,10 +764,10 @@ final class Schema {
             }
         }
 
-        /** The cut number a start or a change of the cut on effect i
-         *  selects: 0 for a start under the whole table of its source, the
-         *  number of its cut otherwise, and -1 for every other operation and
-         *  a change on a timer outside the tune (rule 2(i)). */
+        /** The number of the cut that a start or a change on effect {@code i}
+         *  selects. It is 0 for a start with the whole table, and -1 for
+         *  another operation or a timer that the tune does not use (rule
+         *  2(i)). */
         int value(int i, Operation operation) {
             if (operation instanceof Start start) {
                 return whole(tune, start) ? 0 : cuts.indexOf(Tunes.cut(tune, start)) + 1;
@@ -794,20 +781,20 @@ final class Schema {
         }
 
         /**
-         * Encodes one operation into effect i's four columns and its
-         * mapping and cut columns, returning the bits of the effects used it
-         * sets. {@code f} is the row of the padded tune, {@code at} the
-         * original structure row for diagnostics, {@code started} the source
-         * numbers in first-start order and {@code tables} their count.
+         * Writes one operation into the four columns of effect {@code i} and
+         * its mapping and cut columns. Returns the bits for the effects used.
+         * {@code f} is the row in the padded tune, and {@code at} the row in
+         * the original one, for errors. {@code started} has the source
+         * numbers in the order of their first start, and {@code tables} is
+         * their count.
          */
         int encode(byte[] out, int i, Timer timer, Operation operation, int f, int at,
                    List<Integer> started, int tables) {
             return switch (operation) {
                 case Stop ignored -> {
-                    // A stop sets source 0 and leaves rate and mapping
-                    // columns unset. It cancels a pending start but
-                    // preserves the kept mapping for later starts (SPEC.md
-                    // 6, rule 3(c)).
+                    // A stop is source 0, with the rate and mapping columns
+                    // unset. It cancels a pending start, but the next start
+                    // still uses the kept mapping (SPEC.md 6, rule 3(c)).
                     out[Columns.EFFECT + 4 * i + 1] = (byte) 0x80;
                     rate.stop(i);
                     pending[i] = NONE;
@@ -817,9 +804,8 @@ final class Schema {
                     yield 0;
                 }
                 case Change change -> {
-                    // A change on a timer outside the tune leaves every
-                    // column unset (SPEC.md 6, rule 2(a)): the tune starts no
-                    // source on that timer.
+                    // A change on a timer without a start in the whole tune
+                    // leaves every column unset (SPEC.md 6, rule 2(a)).
                     if (claimed[i]) {
                         remap(out, i, timer, change, at);
                         recut(out, i, change);
@@ -832,15 +818,13 @@ final class Schema {
         }
 
         /**
-         * The mapping column of a change on a timer of the tune: the number
-         * of the part of the last register of the target the effect runs on,
-         * where the change sets that part, written with the source column
-         * unset where it differs from the running mapping, even if it equals
-         * the kept mapping, since a deferred start may have changed current
-         * ticks (SPEC.md 6, rule 2(g)). A part of another register of that
-         * target other than the identity is an error, and so is a change
-         * that maps the effect through two numbers where it may run on two
-         * targets.
+         * Writes the mapping column of a change, with the source column
+         * unset. The mapping is the part for the last register of the target
+         * that the effect runs on. It is compared with the running mapping
+         * and not with the kept one, since a deferred start can have changed
+         * the running one (SPEC.md 6, rule 2(g)). It is an error if the part
+         * for another register is not the identity, or if the effect can run
+         * on two targets that need different numbers.
          */
         private void remap(byte[] out, int i, Timer timer, Change change, int at) {
             if (change.mapping().isEmpty()) {
@@ -884,8 +868,8 @@ final class Schema {
             running[i] = pending[i] == NONE || pending[i] == m ? m : OPEN;
         }
 
-        /** The cut column of a change of the cut on a timer of the tune,
-         *  where its cut differs from the running cut (rule 2(i)). */
+        /** Writes the cut column of a change, if its cut differs from the
+         *  running one (rule 2(i)). */
         private void recut(byte[] out, int i, Change change) {
             int v = value(i, change);
             if (v < 0 || v == cutRunning[i]) {
@@ -897,15 +881,13 @@ final class Schema {
         }
 
         /**
-         * The rate columns of a change on a timer of the tune. On an idle
-         * timer YMXS keeps the values and leaves the timer idle, and a
-         * select written there starts it (SPEC.md 4.3 step 5), so the row
-         * leaves both columns unset (rule 4); the next start on the timer
-         * writes both. On a timer that runs, the row writes the
-         * count column where the count differs from the kept count, and the
-         * control column where the change sets a reset, a select other than
-         * the kept select, or a count of 0: the change's select, and the
-         * select the effect counts at where the change has none.
+         * Writes the rate columns of a change. On an idle timer it leaves
+         * both unset (rule 4), because a select would start the timer
+         * (SPEC.md 4.3 step 5). The next start then writes both. On a timer
+         * that runs, the count column is written if the count differs from
+         * the kept one. The control column is written for a reset, for a new
+         * select and for a count of 0. It always has a select: that of the
+         * change, or otherwise the one at which the effect counts.
          */
         private void retune(byte[] out, int i, Timer timer, Change change, int at) {
             int t = Columns.EFFECT + 4 * i;
@@ -917,11 +899,11 @@ final class Schema {
                 int resets = resets(change.timerReset(), change.placeReset());
                 boolean counts = change.count().isPresent();
                 int value = counts ? counted(change.count().getAsInt(), at) : count[i];
-                // A count of 0 is the value the MFP counts 256 for, and the
-                // count column reserves 0 for the row that does not set it,
-                // so bit 4 of the control column marks it (SPEC.md 1.9). The
-                // row then sets the control column whether the select moved
-                // or not.
+                // In the count column 0 means that the row does not set it.
+                // The MFP however counts 256 for a count of 0, so bit 4 of
+                // the control column marks that count (SPEC.md 1.9). The row
+                // must then set the control column, also if the select is the
+                // same.
                 int mark = counts && value != count[i] ? marked(value) : 0;
                 if (sets && now != select[i] || resets != 0 || mark != 0) {
                     if (rate.idle[i] == MIXED) {
@@ -952,22 +934,21 @@ final class Schema {
         }
 
         /**
-         * The columns of a start: its cut, its mapping, its target, its
-         * source, and its rate. Each value is the one the timer keeps after
-         * the row (YMXS, SPEC.md 1.7). A start that sets its target writes
-         * the target column where it differs from the kept target; a start
-         * that leaves it leaves the column unset, the kept target of the
-         * player being the target YMXS keeps. The select, the count and the
-         * mapping are written as a start that sets them where they are one
-         * value in every pass, and left unset where the first pass and the
-         * loop differ.
+         * Writes the columns of a start: cut, mapping, target, source and
+         * rate, with the values that the timer keeps after the row (YMXS,
+         * SPEC.md 1.7). The target column is written if the start sets a
+         * target that differs from the kept one. If the start leaves the
+         * target, the column stays unset, since the player then keeps the
+         * same target as YMXS. The select, the count and the mapping are
+         * written as if the start sets them, unless the first pass and the
+         * loop differ. Then they stay unset.
          */
         private int start(byte[] out, int i, Timer timer, Start start, int f, int at,
                           List<Integer> started, int tables) {
             int t = Columns.EFFECT + 4 * i;
             List<Target> ons = passes.targets(f, timer);
-            // The start's cut column, where its cut differs from the
-            // kept cut; a deferred start captures it (rule 2(i)).
+            // The cut column is written if the cut differs from the kept one.
+            // A deferred start captures the cut at this row (rule 2(i)).
             int v = value(i, start);
             if (v != cut[i]) {
                 out[cutColumn(i)] = (byte) (0x80 | v);
@@ -980,9 +961,9 @@ final class Schema {
                 cutRunning[i] = v;
                 cutPending[i] = NONE;
             }
-            // An unset mapping column reuses the kept value. A
-            // deferred start captures it now for installation at
-            // the boundary (SPEC.md 1.10.3).
+            // With an unset mapping column the start uses the kept mapping. A
+            // deferred start captures it at this row, and installs it at the
+            // switch (SPEC.md 1.10.3).
             List<Integer> ms = new ArrayList<>();
             for (Tunes.Kept one : passes.after(f, timer)) {
                 int number = mapped(one, one.target().orElseThrow(), at);
@@ -1015,7 +996,7 @@ final class Schema {
                 target[i] = once == again ? once : OPEN;
             }
             boolean copy = start.source() == Tunes.FRAME;
-            // Copy from frame is source S, after the tables (3.1.7).
+            // Copy from frame is source S, after the tables (SPEC.md 3.1.7).
             out[t + 1] = (byte) (0x80 | (copy ? tables + 1
                     : started.indexOf(start.source()) + 1));
             List<Prescaler> prescalers = passes.after(f, timer,
@@ -1027,14 +1008,13 @@ final class Schema {
             boolean deferred = start.deferred();
             int[] select = rate.select;
             int[] count = rate.count;
-            // A start on a timer already counting, at the rate it
-            // counts, sets no rate column: step 2 resolves the source
-            // and the ticks read it from here on, at the rate the
-            // control register already has (SPEC.md 4). The timer is
-            // known to be counting only where the source it runs
-            // repeats, since a source that plays once stops it at its
-            // marker (section 5) and no row says when. A deferred start
-            // sets the control column, whose bit 3 marks it (1.9).
+            // If the timer already counts at this rate, the start does not
+            // need to set a rate column. The ticks go on at the same rate and
+            // read the new source (SPEC.md 4). That is only certain if the
+            // running source repeats: one that plays once stops the timer at
+            // its marker, and the rows do not show when (SPEC.md section 5).
+            // A deferred start always sets the control column, for its bit 3
+            // (SPEC.md 1.9).
             if (resets != 0 || now != OPEN && now != select[i]
                     || value != OPEN && value != count[i] || !rate.counting[i] || deferred) {
                 if (now == OPEN) {
@@ -1058,9 +1038,8 @@ final class Schema {
             rate.start(i, deferred, deferred && rate.idle[i] != IDLE, now, value,
                     Tunes.repeats(tune, start.source()));
             if (deferred) {
-                // A deferred start preserves current ticks until
-                // the boundary; frame rows alone do not determine
-                // when it is installed.
+                // The ticks go on with the old mapping until the switch, and
+                // the rows do not show when that is.
                 running[i] = running[i] == m ? m : OPEN;
                 pending[i] = m;
                 List<Target> either = new ArrayList<>(runs.get(i));
@@ -1079,16 +1058,14 @@ final class Schema {
         }
 
         /**
-         * The mapping number of the last register of {@code target}
-         * through the parts {@code kept} has: 0 for the identity, otherwise
-         * its number among the transformations a part selects. The parts of
-         * the other registers of the target are the identity (SPEC.md
-         * 1.10.1). The last value is volume for voice/noise targets, shape
-         * for buzzer, the coarse nibble for tone, envelope high byte for
-         * envelope, or the sole register value.
+         * The mapping number of {@code target}: 0 for the identity, or the
+         * number of the transformation for its last value. That is the volume
+         * for a voice and for noise, the shape for the buzzer, the coarse
+         * nibble for a tone, and the high byte for the envelope. The parts
+         * for its other registers must be the identity (SPEC.md 1.10.1).
          *
-         * @throws IllegalArgumentException if an earlier register's part is
-         * a transformation, reporting structure row {@code at}
+         * @throws IllegalArgumentException if another part is a
+         *     transformation, with row {@code at}
          */
         private int mapped(Tunes.Kept kept, Target target, int at) {
             List<Integer> parts = kept.parts(target);
@@ -1103,10 +1080,9 @@ final class Schema {
             return number(parts.get(last), target, at);
         }
 
-        /** The mapping number of {@code part} on {@code target}: 0 for the
-         *  identity, and the number of the transformation among those a part
-         *  selects. A lookup on a target of a sync is a later version's
-         *  (SPEC.md section 8). */
+        /** The mapping number of one part: 0 for the identity, or the number
+         *  of its transformation among those that are used. A transformation
+         *  on a sync target is for a later version (SPEC.md section 8). */
         private int number(int part, Target target, int at) {
             int number = part == Tunes.IDENTITY ? 0 : used.indexOf(part) + 1;
             if (number != 0 && isSync(target)) {
@@ -1118,7 +1094,7 @@ final class Schema {
         }
     }
 
-    /** The names of {@code targets}, joined with "or". */
+    /** The names of the targets, joined with "or". */
     private static String names(List<Target> targets) {
         List<String> out = new ArrayList<>();
         for (Target one : targets) {
@@ -1128,15 +1104,13 @@ final class Schema {
     }
 
     /**
-     * Reads the columns back in the first pass and in the loop, and
-     * verifies each column a start leaves unset: the player's kept target,
-     * select, count or mapping at that row is the value YMXS keeps there in
-     * that pass (SPEC.md 4.3). A select or a count the timer counts at
-     * rather than one a row writes is the kept one where no deferred start
-     * may have written the timer since the last row that wrote it (4.8).
+     * Reads the columns as a player does, in the first pass and in the loop.
+     * For each column that a start leaves unset, it checks that the player
+     * then keeps the same target, select, count or mapping as YMXS (SPEC.md
+     * 4.3). A rate can only be relied on if a deferred start cannot have
+     * written the timer after the last row that did (SPEC.md 4.8).
      *
-     * @throws IllegalArgumentException with the line of the first start
-     *     whose kept value differs
+     * @throws IllegalArgumentException for the first start with another value
      */
     private static void verify(byte[][] column, int repeat, List<Rely> relies) {
         if (relies.isEmpty()) {
@@ -1169,7 +1143,7 @@ final class Schema {
         }
     }
 
-    /** A value of a field as a line names it. */
+    /** A value of a field as an error prints it. */
     private static String shown(Field field, int value) {
         return switch (field) {
             case TARGET -> Tunes.name(Tunes.target(value));
@@ -1178,29 +1152,28 @@ final class Schema {
         };
     }
 
-    /** The values a player keeps for each effect as it reads the columns
-     *  in frame order (SPEC.md 4.3), and whether a deferred start may have
-     *  written the timer's registers since a row wrote them (4.8). */
+    /** The values that a player keeps for each effect while it reads the
+     *  columns, row by row (SPEC.md 4.3). */
     private static final class Read {
 
         final int[] target = new int[4];
         final int[] select = new int[4];
         final int[] count = new int[4];
         final int[] mapping = new int[4];
-        /** Whether a deferred start may be pending. */
+        /** Whether a deferred start can be pending. */
         final boolean[] pending = new boolean[4];
-        /** Whether the timer's control register, or its data register, may
-         *  have a select or a count a pending start wrote at a tick. */
+        /** Whether a deferred start can have written another select or count
+         *  to the timer, at a tick, since a row wrote it (SPEC.md 4.8). */
         final boolean[] selectStale = new boolean[4];
         final boolean[] countStale = new boolean[4];
 
-        /** The value of {@code field} of effect {@code i} that a start at
-         *  row {@code f} reads where it leaves its column unset, or OPEN
-         *  where the timer may count at another. */
+        /** The value of {@code field} that a start on effect {@code i} uses
+         *  if row {@code f} leaves its column unset, or OPEN if the timer can
+         *  have another one. */
         int at(byte[][] column, int f, int i, Field field) {
             int control = column[Columns.EFFECT + 4 * i + 2][f] & 0xFF;
-            // bit 6 of the control column writes the kept count to the
-            // timer; a row that leaves it leaves the count the timer has
+            // Bit 6 of the control column writes the kept count to the timer.
+            // Without it the timer goes on with the count that it has.
             boolean writes = (control & 0x80) != 0 && (control & Columns.TIMER_RESET) != 0;
             return switch (field) {
                 case TARGET -> target[i];
@@ -1210,7 +1183,7 @@ final class Schema {
             };
         }
 
-        /** The player's values after row {@code f}. */
+        /** Reads row {@code f}. */
         void row(byte[][] column, int f) {
             for (int i = 0; i < 4; i++) {
                 int t = Columns.EFFECT + 4 * i;
@@ -1251,15 +1224,16 @@ final class Schema {
         }
     }
 
-    /** Effect i's cut column in the layout of 38 the rows are written in,
-     *  before the groups a tune leaves unused are dropped (SPEC.md 3.3.5). */
+    /** The cut column of effect {@code i} in a row of 38 columns. That is the
+     *  layout in which the rows are written, before the groups that the tune
+     *  does not use are left out (SPEC.md 3.3.5). */
     private static int cutColumn(int i) {
         return Columns.CUT + i;
     }
 
-    /** The registers the row sets, each in its column: the set bit where
-     *  the column has one, and the bit beside it where a column that fills
-     *  its byte is 0 (SPEC.md 1.1). */
+    /** Writes the registers that the row sets into their columns, with the
+     *  bit that marks the column as set. For a register that needs all eight
+     *  bits, that bit is in another column (SPEC.md 1.1). */
     private static void registers(Row row, byte[] out) {
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
             int c = Chip.number(one.getKey());
@@ -1275,9 +1249,8 @@ final class Schema {
         }
     }
 
-    /** Bit 5 of the coarse column of each voice the row syncs, which the
-     *  row sets or leaves unset as the structure has it (SPEC.md 1.2.2,
-     *  1.12). */
+    /** Writes bit 5 of the coarse column for each voice that the row syncs
+     *  (SPEC.md 1.2.2, 1.12). The row does not need to set that register. */
     private static void syncs(Row row, byte[] out) {
         for (Voice voice : row.syncs()) {
             out[Chip.number(Chip.coarse(voice))] |= (byte) Columns.SYNC;
@@ -1285,13 +1258,12 @@ final class Schema {
     }
 
     /**
-     * The sync length less 1 of each voice after row {@code f}, in the
-     * sync length columns of the layout of 41 (SPEC.md 1.12.2): the length
-     * the row sets, and where it leaves the voice, the length the voice
-     * keeps (YMXS, SPEC.md 1.6). A column has one length a row, so a
-     * length that differs between the first pass and the loop is an error
-     * where a frame or a tick syncs the voice, {@code synced}, and is
-     * written as the first pass has it where neither does.
+     * Writes the sync length of each voice, less 1, into the last three of 41
+     * columns (SPEC.md 1.12.2). It is the length that the row sets, or
+     * otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has
+     * one length for both passes. If the first pass and the loop differ, that
+     * is an error for a voice in {@code synced}, whose length is read. For
+     * another voice the length of the first pass is written.
      */
     private static void lengths(Passes passes, int f, boolean[] synced, byte[] out, int at) {
         for (Voice voice : Voice.values()) {
@@ -1306,8 +1278,8 @@ final class Schema {
         }
     }
 
-    /** Whether a row has a sync length above 1, a sync length column other
-     *  than 0 (SPEC.md 1.12.2, 3.3.5). */
+    /** Whether a sync length is above 1, so that one of its columns is not 0
+     *  (SPEC.md 1.12.2, 3.3.5). */
     private static boolean lengthy(byte[][] column) {
         for (int c = Columns.LENGTH; c < Columns.WHOLE; c++) {
             for (byte b : column[c]) {
@@ -1319,8 +1291,8 @@ final class Schema {
         return false;
     }
 
-    /** The count column, which is the timer's data register (SPEC.md 1.9).
-     *  Every value of that register is a count, 0 among them. */
+    /** The value for the count column, which is the data register of the
+     *  timer (SPEC.md 1.9). All 256 values are valid, also 0. */
     private static int counted(int count, int at) {
         if (count < 0 || count > Chip.MOST_COUNT) {
             throw new IllegalArgumentException("row " + at + ": a count of " + count
@@ -1329,8 +1301,8 @@ final class Schema {
         return count;
     }
 
-    /** Bit 4 of the control column, which marks the count column's 0 as the
-     *  value the MFP counts 256 for (SPEC.md 1.1, 1.9). */
+    /** Bit 4 of the control column for a count of 0, which the MFP counts as
+     *  256 (SPEC.md 1.1, 1.9). */
     private static int marked(int count) {
         return count == 0 ? Columns.COUNT_VALUE : 0;
     }
@@ -1339,7 +1311,7 @@ final class Schema {
         return (timer ? Columns.TIMER_RESET : 0) | (place ? Columns.PLACE_RESET : 0);
     }
 
-    /** The prescaler select the control register reads (SPEC.md 1.9). */
+    /** The value of the control register for a prescaler (SPEC.md 1.9). */
     private static int select(Prescaler prescaler) {
         int by = Chip.divides(prescaler);
         for (int i = 1; i < Columns.PRESCALER.length; i++) {
@@ -1350,7 +1322,7 @@ final class Schema {
         throw new IllegalArgumentException("no select divides by " + by);
     }
 
-    /** The effect a timer runs (SPEC.md 2.3). */
+    /** The effect of a timer (SPEC.md 2.3). */
     private static int effect(Timer timer) {
         for (int i = 0; i < TIMERS.length; i++) {
             if (TIMERS[i] == timer) {
@@ -1360,54 +1332,52 @@ final class Schema {
         throw new IllegalArgumentException("no effect runs on Timer " + timer);
     }
 
-    /** The timer effect {@code i} runs (SPEC.md 2.3). */
+    /** The timer of effect {@code i} (SPEC.md 2.3). */
     static Timer timer(int i) {
         return TIMERS[i];
     }
 
-    /** A source no row starts: no target names a column for its marker,
-     *  so the marker is in column 0, as every version before this one
-     *  wrote every source. */
+    /** Marks a source that is never started, so that its marker column does
+     *  not follow from a target. The marker is then in column 0, as in all
+     *  earlier versions. */
     private static final int UNSTARTED = Integer.MIN_VALUE;
 
     /**
-     * Source encoding attributes: marker column (-1 for counted
-     * full-byte targets), target number, whether every start uses a
-     * lookup, and whether a setR7 start uses one. These select counted
-     * encoding for high keys and preserve mixer port bits (SPEC.md
-     * 3.1.6; rule 2(f)).
+     * For each source, the column of its marker, or -1 for a target that
+     * fills its byte, the number of its target, whether every start of it
+     * uses a transformation, and whether one on setR7 does. The last two
+     * select the counted form for high keys, and the bits for the ports of
+     * the mixer (SPEC.md 3.1.6; rule 2(f)).
      */
     private record Marks(int[] column, int[] target, boolean[] keyed, boolean[] mixer) {
     }
 
-    /** The column of each source's row the marker is in, off the targets
-     *  the tune starts that source on in either pass (SPEC.md 2.1, 3.2.1).
-     *  {@code sources} are the sources in first-start order, the numbers of
-     *  the tune's list in {@code started}.
+    /** The marks of the sources, which follow from the targets of their
+     *  starts in both passes (SPEC.md 2.1, 3.2.1). {@code sources} has the
+     *  sources in the order of their first start, and {@code started} their
+     *  numbers in the tune.
      *
-     * @throws IllegalArgumentException where two targets of one source name
-     *     different columns (rule 2(d)), or where a source runs on `setR7`
-     *     and on another target (rule 2(f))
-     */
+     *  @throws IllegalArgumentException if two targets of one source need the
+     *      marker in different columns (rule 2(d)), or if a source is used on
+     *      setR7 and on another target (rule 2(f)) */
     private static Marks markers(List<Row> rows, Passes passes, List<Integer> started,
                                  List<Source> sources) {
         int count = sources.size();
         int[] marker = new int[count];
         int[] target = new int[count];
-        // The target of the last start of each source, for the line of
-        // rule 2(f).
+        // The target of the last start of each source, for the error of rule
+        // 2(f).
         Target[] last = new Target[count];
         boolean[] identity = new boolean[count];
         boolean[] mixer = new boolean[count];
-        Arrays.fill(marker, UNSTARTED);   // no row starts it, so no target
-                                          // names a column and the marker
-                                          // is in column 0, as every
-                                          // version before this one wrote it
+        Arrays.fill(marker, UNSTARTED);   // a source that is never
+                                          // started has its marker in column
+                                          // 0, as in all earlier versions
         Arrays.fill(target, UNSTARTED);
         for (int f = 0; f < rows.size(); f++) {
             for (Map.Entry<Timer, Operation> op : Tunes.operations(rows.get(f)).entrySet()) {
-                // copy from frame has no table, and its marker is the
-                // player's (SPEC.md 3.1.7)
+                // Copy from frame does not have a table. Its marker is in the
+                // player (SPEC.md 3.1.7).
                 if (!(op.getValue() instanceof Start start) || start.source() == Tunes.FRAME) {
                     continue;
                 }
@@ -1419,8 +1389,9 @@ final class Schema {
                     boolean through = !Tunes.isIdentity(one.parts(on));
                     identity[n] |= !through;
                     mixer[n] |= through && number == Columns.MIXER_TARGET;
-                    // -1: the target's register fills its byte, so the rows
-                    // carry no marker and a player counts them (SPEC.md 3.1).
+                    // -1 is a target whose register needs all eight bits. Its
+                    // rows do not have room for a marker, so the player
+                    // counts them (SPEC.md 3.1).
                     int at = Columns.MARKER[number];
                     if (marker[n] != UNSTARTED && marker[n] != at) {
                         throw new IllegalArgumentException("the source " + name
@@ -1428,9 +1399,9 @@ final class Schema {
                                 + " and column " + at + ", and a source has one"
                                 + " marker column (SPEC.md rule 2(d))");
                     }
-                    // Every row of a source on `setR7` has the two port
-                    // directions, and a tick on another target writes the row
-                    // whole to its register (rule 2(f)).
+                    // On setR7 every row of the source has the direction bits
+                    // of the two ports. A tick on another target would write
+                    // them to its register too (rule 2(f)).
                     if (target[n] != UNSTARTED && target[n] != number
                             && (target[n] == Columns.MIXER_TARGET
                             || number == Columns.MIXER_TARGET)) {
@@ -1454,11 +1425,12 @@ final class Schema {
     }
 
     /**
-     * Encodes DTX1 sources with one byte column per target value.
-     * Marked sources set bit 7 of the marker column on the last row
-     * alone; counted sources preserve all byte bits. Full-byte targets
-     * require counting. A one-column source used only through lookups
-     * also requires counting when a key reaches 128 (SPEC.md 3.1.6,
+     * Encodes the sources as DTX1 tables, with a column of bytes for each
+     * value of the target. In a marked source, bit 7 of the marker column is
+     * only set in the last row. In a counted source every bit belongs to the
+     * value. A target that needs all eight bits must have a counted source.
+     * So must a source of one column that is only used through
+     * transformations, if one of its keys is 128 or more (SPEC.md 3.1.6,
      * 3.2).
      */
     private static List<Sources.Source> sources(List<Source> sources, Marks marks) {
@@ -1470,7 +1442,7 @@ final class Schema {
             boolean counted = marker[n] == -1
                     || marker[n] == 0 && Tunes.columns(source) == 1 && marks.keyed()[n]
                     && pastMarker(values);
-            // A player keeps the stride of the columns, align(R), in a word
+            // A player stores the stride of the columns, align(R), in a word
             // (SPEC.md 3.1.3, section 8).
             if (Tunes.columns(source) > 1 && values.size() > Columns.MOST_WIDE_ROWS) {
                 throw new IllegalArgumentException("the source " + source.name()
@@ -1478,15 +1450,16 @@ final class Schema {
                         + " rows, and such a source is " + Columns.MOST_WIDE_ROWS
                         + " rows at most");
             }
-            // The counted handler counts the rows in a word (SPEC.md section 8).
+            // The counted handler counts the rows in a word (SPEC.md section
+            // 8).
             if (counted && values.size() > Columns.MOST_COUNTED_ROWS) {
                 throw new IllegalArgumentException("the source " + source.name()
                         + " fills its byte and has " + values.size() + " rows, and such a"
                         + " source is " + Columns.MOST_COUNTED_ROWS + " rows at most");
             }
-            // A tick of a counted source on `setR7` writes the row whole,
-            // so the two port directions are in the source rather than
-            // in the player (SPEC.md rule 2(f)).
+            // A tick of a counted source writes the whole byte. On setR7 the
+            // direction bits of the two ports must therefore be in the source
+            // (SPEC.md rule 2(f)).
             int ports = counted && marks.target()[n] == Columns.MIXER_TARGET
                     ? Columns.PORTS : 0;
             int at = counted || marker[n] == UNSTARTED ? 0 : marker[n];
@@ -1494,8 +1467,8 @@ final class Schema {
             for (int r = 0; r < values.size(); r++) {
                 for (int c = 0; c < columns.length; c++) {
                     int value = values.get(r).get(c);
-                    // Store setR7 key k as k + 192, preserving both
-                    // port directions (SPEC.md 6, rule 2(f)).
+                    // On setR7 key k is stored as k + 192, which has the
+                    // direction bits of both ports (SPEC.md 6, rule 2(f)).
                     if (marks.mixer()[n] && value > Columns.MOST_MIXER_KEY) {
                         throw new IllegalArgumentException("the source " + source.name()
                                 + " has the key " + value + " in row " + r
@@ -1522,8 +1495,8 @@ final class Schema {
         return out;
     }
 
-    /** Whether a row of a source of one column is 128 or more, where bit
-     *  7 of a marked source is the marker (3.2.1). */
+    /** Whether a source of one column has a value of 128 or more, for which
+     *  bit 7 cannot be the marker (SPEC.md 3.2.1). */
     private static boolean pastMarker(List<List<Integer>> values) {
         for (List<Integer> row : values) {
             if (row.get(0) >= Sources.MARK) {
@@ -1533,8 +1506,9 @@ final class Schema {
         return false;
     }
 
-    /** What a source of this shape sounds, for a report: the format names
-     *  no kind, and a tune's use of the shape settles it (SPEC.md 2.2). */
+    /** The kind of a source for a report, by its shape. The format itself
+     *  does not have kinds: the use of a source determines what it is
+     *  (SPEC.md 2.2). */
     private static int kind(Source source) {
         int rows = Tunes.size(source.table());
         boolean repeats = source.table().repeat().isPresent();
