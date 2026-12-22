@@ -54,12 +54,16 @@ square sources uses 496 of them.
 
 A *block* is the code and the data of one feature. It is in the linked
 player if one of the subtunes needs it. The bits in this table are those
-of the effects byte of a tune.
+of the effects byte of a tune. Three kinds of block do not have any
+code: the linker only writes a bit for them.
 
 | Block | Include when | Contents |
 |---|---|---|
 | `effect0` to `effect3` | Corresponding bit 0 to 3 set | Effect frame code, general handler, timer claim at init, SNDH save and restore, release at stop |
 | `effects` | Any effect block included | Shared init and stop, source resolution and reach checks, general handler links, handler ends, records, shape tests, effect heads, `ymxr_rem` and timer table |
+| `target0` to `target3` | A row sets the target or the cut column of the effect, and leaves its source column unset | A bit in `ymxr_k_target` |
+| `control0` to `control3` | A row sets the mapping column of the effect, or its control column with a count of 0, and leaves its source column unset | A bit in `ymxr_k_control` |
+| `count0` to `count3` | A row has a count other than 0 for the effect, and leaves its source column unset | A bit in `ymxr_k_count` |
 | `map0` to `map3` | Lookup core, bit 5 set and a row sets this mapping column | Mapped starts and remaps |
 | `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11) | Read the cut column |
@@ -75,6 +79,14 @@ one row. The loop in init for that kind is a separate block, `square`.
 If a start or a remap selects a transformation (SPEC.md 1.10), the
 handler with the lookup is needed too, the *lookup instance*, such as
 `lt1`, with the gap before it, and its loop in init, `lt`.
+
+**Heads.** The *head* of an effect is the start of its frame code. It
+tests whether the row sets a column of the effect. The test of the
+source column finds every start and every stop. For the other columns,
+the linker reads the rows that leave the source column unset. A test is
+only needed if one of these rows sets its column. The blocks `target0`
+to `count3` are these tests, and with fewer of them init writes a
+shorter head (see [Pieces](#pieces)).
 
 **Cuts.** A start with a cut 1 to 127, and a recut, need `cut`, the
 remap block of the effect, and the counted handler for that number of
@@ -194,7 +206,8 @@ The code of a block is not in one place, so a block has several
 and `ENDPIECE`, two macros in `68k/player/pieces.S`. They only define
 labels, `ymxr_p_<piece>` and `ymxr_e_<piece>`, and do not add bytes. For
 example, `square_1` is the code in init that links squares, and
-`square_2` has the four square handlers.
+`square_2` has the four square handlers. A block without code does not
+have a piece.
 
 **Handler layout.** The handlers of a kind have the same size and are
 directly after one another. The loop in init goes through a mask with a
@@ -245,6 +258,22 @@ true.
 | Remap | `ymxr_k_map` | Maps a value | Use identity |
 | Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
 | Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
+
+**Shorter heads.** The head in the whole core has every test. If the bit
+of an effect in `ymxr_k_target` is 0, init copies one of three shorter
+heads over it. The two other masks select which one:
+
+| `ymxr_k_control` | `ymxr_k_count` | Tests of the head |
+|---|---|---|
+| 1 | 0 or 1 | The source, the control and the mapping together, then the count |
+| 0 | 1 | The source, then the count, then the control |
+| 0 | 0 | The source |
+
+The three heads are in `effects_7`, and the code that copies one is
+`effects_12`. A shorter head has the size of the part that it replaces,
+up to the write of a count. Init then writes its reads for the columns
+of the tune, and its branch to the next effect. A buffered core always
+has the head with every test, and does not have these three masks.
 
 The routines for cuts are in `cut_1`. While an effect plays under a cut,
 a remap goes through `cut_2` and the arming of a deferred start through
@@ -360,7 +389,7 @@ field 52 2 claims_8..effect3_6+1
 | Record | Fields in order | Link operation |
 |---|---|---|
 | `piece` | Name, start, exclusive end | Process pieces in core order. |
-| `mask` | Offset of `ymxr_k_<prefix>`, prefix | Set bit i in the word for each retained block `<prefix>i`. |
+| `mask` | Offset of `ymxr_k_<prefix>`, prefix | Set bit i in the word if the tunes need the block `<prefix>i`. |
 | `zero` | Offset of `ymxr_z_<prefix>`, prefix | For each omitted `<prefix>i`, set word i of the four-word table to 0, the offset of the table's first byte. |
 | `twin` | Second-bank piece, first-bank piece | Copy the first-bank piece into the second bank. |
 | `align` | Gap, B, A, N, optional W | Adjust the gap length to preserve page alignment. |
@@ -534,9 +563,11 @@ and a set of two tunes.
 
 With `-linked`, the [rig](tools.md#linked-players) tests the player in
 an SNDH file. It links the core itself too, with separate code, and
-compares the two. Only longs that the tool patches can differ. It
-compares the player with one that was assembled for the tune, and what
-it plays with the model. The tunes are:
+compares the two. The report of the tool does not list the blocks
+without code, so the rig finds these in the rows of the tunes. Only
+longs that the tool patches can differ. It compares the player with one
+that was assembled for the tune, and what it plays with the model. The
+tunes are:
 
 | Input | Tunes | Options |
 |---|---|---|
