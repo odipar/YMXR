@@ -1,8 +1,10 @@
-; lookup_checks.S - the offsets of the lookup kinds, the words their hooks
-; write, and the checks of each instance's page residue, reach and bank.
+; lookup_checks.S - the offsets in the lookup handlers, the words that their
+; hooks write, and tests of the assembled code: where each handler reads its
+; page, and in which bank it is.
 
-; Lookup-kind offsets relative to effect 0. Assert each read's page
-; residue and reach, bank bounds and BANK spacing between banks.
+; The offsets in each kind of lookup handler, measured in that of effect 0.
+; The checks below then test the read of a page modulo 256, the limits of each
+; bank, and the distance BANK between the two banks.
                 LOOKAT1 LK,ymxr_lk0,0
                 LOOKAT1 LC,ymxr_lc0,1
                 LOOKATW LT,ymxr_lt0,0,0
@@ -14,8 +16,8 @@
                 LOOKATW LG,ymxr_lg0,1,1
                 LOOKATW LH,ymxr_lh0,1,1
                 .if     YMXR_DEFER
-; Hook words for lookup kinds, equivalent to HOOKW for identity
-; handlers.
+; The words that a hook writes in each kind of lookup handler, like HOOKW for
+; the handlers without a mapping.
                 HOOKW   LK
                 HOOKW   LC
                 HOOKW   LT
@@ -169,10 +171,10 @@
                 LTWIN   ymxr_lh3
                 .endif
                 .if     YMXR_BUFFERED
-; The buffered player's offsets of the handlers of several columns
-; (start.S, BWCOL), past the handlers here. ymxr_pl0 reads a lookup
-; kind's descriptor at a word's displacement from ymxr_bbase, 32,768
-; bytes past the core's first byte (buffer.S).
+; The offsets of the handlers of several columns for the buffered player
+; (start.S, BWCOL), after the handlers here. ymxr_pl0 reads the description of
+; a lookup kind with a word displacement from ymxr_bbase, which is 32,768
+; bytes after the first byte of the core (buffer.S).
                 BWCOL
                 .if     (ymxr_kinds-ymxr_base+(LOOK_KINDS*KD_SIZE))>65535
                 .error  "a lookup kind's descriptor is past a word's displacement from ymxr_bbase"

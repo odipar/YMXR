@@ -1,16 +1,21 @@
-; handlers.S - HANDLERS, the tick handlers of each shape and effect, and
-; HANDLEQU, the offsets of their operands. YMXR.S expands both.
+; handlers.S - the macro HANDLERS, with the tick handlers of each shape and
+; effect, and the macro HANDLEQU, with the offsets of their operands. YMXR.S
+; uses both.
 
                 .macro  INSTALLERS
-; The installers, one an effect: the start a deferred row armed, performed
-; at the tick that reads the running source's last row. The hook in the
-; running handler branches here: the word it replaced is written back,
-; the timer is stopped where the start sets timerReset, the count and the
-; select are written, and the vector is aimed at the armed handler, whose
-; next tick reads the new source (SPEC.md 4.8). Every operand is patched
-; at the frame that arms the start. Each is a piece of its effect's
-; deferred start's block, defer<e>_2, as a hook reaches it where the
-; effect defers a start alone (doc/LINKER.md).
+; The installers, one for each effect. An installer performs a deferred start
+; (SPEC.md 4.8), in the tick that plays the last row of the running source.
+;
+; A frame with a deferred start writes a branch to the installer, the hook,
+; into the running handler. The installer writes the original word back over
+; the hook. It stops the timer if the start resets it, writes the count and
+; the select, and aims the vector at the handler that is ready for the new
+; source. The next tick plays that source. The frame that defers the start
+; patches every operand.
+;
+; Each installer is in the block for the deferred starts of its effect,
+; defer<e>_2, because only an effect with deferred starts gets a hook
+; (doc/LINKER.md).
                 PIECE   defer0_2
                 INSTALL ymxr_inst0,$FFFFFA19,$FFFFFA1F,$F0,$FFFFFA07,5,0,0,$134,$DF,$FFFFFA0F,PERF_FX0
                 ENDPIECE defer0_2
@@ -25,16 +30,20 @@
                 ENDPIECE defer3_2
                 .endm
 
-; The handlers of a target of a sync (SPEC.md 5.1), one an effect, before
-; the general handler of effect 0. Each is the counted handler of two
-; columns with the sync at its head, laid out as that handler past its
-; first byte, so every offset of it is TWC_'s. A start on a target of a
-; sync is never deferred (SPEC.md rule 2(k)), so they are in bank 0 alone,
-; and a start armed over a running one goes into bank 1. The head of each
-; comes before its first byte and reads a source's row, so init measures
-; the reach of a source from ymxr_handlers, the first byte of the handlers
-; a link keeps, and the reach of the page area with it (BINARIES.md 2.1,
-; 5.5, 5.6).
+; The handlers for a sync target (SPEC.md 5.1), one for each effect, before
+; the general handler of effect 0. Each has the sync at its head, and after
+; that it is the counted handler of two columns. The layout from its first
+; byte is the same as that of the counted handler, so the offsets TWC_ are
+; valid for both.
+;
+; A start on a sync target is never deferred (SPEC.md rule 2(k)), so these
+; handlers are only in bank 0. If another start is deferred while one of them
+; runs, that start uses bank 1.
+;
+; The head of each comes before its first byte, and also reads the row of a
+; source. Init therefore measures the distance to a source, and to the page
+; area, from ymxr_handlers, which is the first byte of all linked handlers
+; (BINARIES.md 2.1, 5.5, 5.6).
                 .macro  SYNCED
 ymxr_handlers:
                 PIECE   synced0_1
@@ -106,8 +115,8 @@ ymxr_handlers:
                 TICKC   ymxr_cnt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
                 ENDPIECE counted3_1
 
-; The handlers of a target that writes two registers, and of one that
-; writes three: one an effect, as the three above are.
+; The handlers for a target with two registers, and for one with three. There
+; is one for each effect, as with the three handlers above.
                 PIECE   two0_1
                 TICKW   ymxr_two0,2,0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0,0
                 ENDPIECE two0_1
@@ -134,9 +143,10 @@ ymxr_handlers:
                 TICKW   ymxr_three3,3,0,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3,0
                 ENDPIECE three3_1
 
-; The counted shape of two columns: `setEnvelope` writes R11 and R12 and
-; both read every bit of their byte, so the rows of a source on it are
-; whole bytes and a tick counts them (SPEC.md 2.1.3, 3.1.6).
+; The counted handler for two columns. `setEnvelope` writes R11 and R12, which
+; both use every bit of their byte. A source for it therefore does not have a
+; marker, and the tick has to compare the place with the last row (SPEC.md
+; 2.1.3, 3.1.6).
                 PIECE   envelope0_1
                 TICKW   ymxr_env0,2,1,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0,0
                 ENDPIECE envelope0_1
@@ -162,19 +172,19 @@ ymxr_handlers:
                 TICKW   ymxr_cwide3,3,1,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3,0
                 ENDPIECE countedthree3_1
                 .if     YMXR_MAP
-; Bank-0 lookup instances follow identity handlers. Pad each of eight
-; kinds per effect so its page-read displacement matches its pages
-; modulo 256. With deferred support, align bank 1 to the same residue.
-; All kinds use the general halt.
+; The lookup handlers of bank 0 follow the handlers without a mapping. Each
+; handler is padded so that the displacement in its page read is equal, modulo
+; 256, to the position of the pages of its effect. With deferred starts, bank
+; 1 is aligned in the same way. All kinds use the halt of the general handler.
 ymxr_lhalt0     equ     ymxr_tick0_halt
 ymxr_lhalt1     equ     ymxr_tick1_halt
 ymxr_lhalt2     equ     ymxr_tick2_halt
 ymxr_lhalt3     equ     ymxr_tick3_halt
 ymxr_look:
-; Each effect's reference past ymxr_ref (lookup_ref.S), LOOK_STRIDE modulo
-; 256 past the one before it. In the buffered core effect 0's is at the
-; page read of the first instance, so the gap before that instance is 0
-; bytes in each bank.
+; The position of the pages of each effect, as a distance from ymxr_ref
+; (lookup_ref.S). Each is LOOK_STRIDE further than the one before, modulo 256.
+; In the buffered core, that of effect 0 is at the page read of the first
+; handler, so that no padding is needed before that handler in either bank.
                 .if     YMXR_BUFFERED
 FB_AT0          equ     (ymxr_look+KEY_LT-ymxr_ref)&255
                 .else
@@ -539,7 +549,8 @@ ymxr_r_lv3_1 equ     ymxr_ref
 ymxr_n_lv3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lv3_1 equ     ymxr_refat+6
                 ENDPIECE lv3_2
-; This order reduces the padding between the counted instances.
+; The handlers are in this order because it needs less padding between the
+; counted ones.
                 PIECE   lh3_1
                 LPAD    KEY_LH,ymxr_ref3
                 ENDPIECE lh3_1
@@ -644,10 +655,10 @@ ymxr_bank0end:
                 .endif
 
                 .if     YMXR_DEFER
-; Bank 1: every handler again, in the order of bank 0, BANK bytes on. A
-; deferred start on a running timer is armed in the bank its vector does
-; not point into, so the handler its first tick reads is patched whole
-; while the running one plays on (SPEC.md 4.8).
+; Bank 1: the same handlers again, in the same order, BANK bytes further. When
+; a start is deferred while the timer runs, it uses the bank that the vector
+; does not point into. The new handler can then be patched completely while
+; the other one still plays (SPEC.md 4.8).
 ymxr_bank1:
                 PIECE2  effect0_3,effect0_2
                 TICK    ymxr_tick0b,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -1198,15 +1209,17 @@ ymxr_reach:                             ; past the last handler, which the
                 .endm
 
                 .macro  HANDLEQU
-; The offsets the patching writes at, measured off the first handler's
-; labels: the row it writes, the marker it reads, and its loop cell.
-; A monitor's mark is between those blocks, and the distances follow
-; it. A size is the step from one effect's handler to the next. Every
-; handler is laid out by the one macro, so one handler's offsets are all
-; four handlers'. The rig reads them back. A size is
-; measured to the end of the first handler's piece (pieces.S): both its
-; labels are in one piece, so a link that leaves handlers out leaves it
-; as it is.
+; The offsets at which the player patches the handlers, measured from the
+; labels of the first handler: the row that it writes, the marker that it
+; reads, and the row to which it repeats. All handlers of a kind come from one
+; macro, so the offsets of the first one are valid for all four. They remain
+; correct with the raster monitor, which adds code between the parts of a
+; handler. The rig reads them from the listing.
+;
+; A size is the distance from the handler of one effect to that of the next.
+; It is measured to the end of the piece of the first handler (pieces.S). Both
+; labels are in the same piece, so the size stays the same when a link leaves
+; handlers out.
 TICK_SEL        equ     ymxr_tick0_row-ymxr_tick0+3   ; the target register
 TICK_PTR        equ     ymxr_tick0_row-ymxr_tick0+8   ; the place: a tick's row
 TICK_STEP       equ     ymxr_tick0_step-ymxr_tick0+2  ; the place's address
@@ -1230,19 +1243,19 @@ TICK_PASSA      equ     ymxr_tick0_padd-ymxr_tick0+2  ; the pass count's address
                 .if     YMXR_NEST
 TICK_PSR        equ     ymxr_tick0_psr-ymxr_tick0     ; the level the tail drops
 TICK_PADD       equ     ymxr_tick0_padd-ymxr_tick0    ; the add's first word
-; The two words init writes at the head of the add (init.S, ymxr_counts):
-; the add's first word, addq.b #1,(xxx).l, where the effect counts its
-; passes, and a bra.s past the add and the drop to the end of interrupt
-; for any other effect.
+; The two words that init can write at the start of the add (init.S,
+; ymxr_counts). If the effect counts its passes, it is the first word of
+; addq.b #1,(xxx).l. Otherwise it is a bra.s past the add and the write of the
+; interrupt level, to the end of interrupt.
 TICK_PADDW      equ     $5239
 TICK_PSKIP      equ     $6000|(ymxr_tick0_peoi-ymxr_tick0_padd-2)
                 .endif
                 .endif
 
-; The counted handler, the same way: the register it selects, the place,
-; the address of the place, the last row's place and the address of the
-; place in the compare, the address of the place in the loop's move, the
-; loop cell and the loop word.
+; The same offsets for the counted handler: the register that it selects, the
+; place, the address of the place, the place of the last row and the address
+; of the place in the compare, the address of the place in the move that
+; repeats, the row to which it repeats, and the loop word.
 TICKC_SEL       equ     ymxr_cnt0_row-ymxr_cnt0+3
 TICKC_PTR       equ     ymxr_cnt0_row-ymxr_cnt0+8
 TICKC_STEP      equ     ymxr_cnt0_step-ymxr_cnt0+2
@@ -1262,9 +1275,9 @@ TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0 ; times
 TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
                 .endif
 
-; A square's handler, the same way: the register it selects, the row it
-; is at, the two rows' difference, and the address of the row it
-; is at, which init writes once.
+; The same offsets for the handler of a square: the register that it selects,
+; the row that it is at, the difference between the two rows, and the address
+; of the current row, which init writes once.
 SQ_SEL          equ     ymxr_sq0_sel-ymxr_sq0+2
 SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
 SQ_MASK         equ     ymxr_sq0_tog-ymxr_sq0+3
@@ -1277,16 +1290,16 @@ SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
 SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's
                                                       ; address
-; The test of the end of a pass, and the two words init writes there: the
-; bmi.s past the add where the effect counts its passes (init.S,
-; ymxr_counts), and a bra.s past it for any other effect.
+; The test for the end of a pass, and the two words that init can write there.
+; If the effect counts its passes (init.S, ymxr_counts), it is a bmi.s past
+; the add. Otherwise it is a bra.s, which always goes past it.
 SQ_PTEST        equ     ymxr_sq0_ptest-ymxr_sq0
 SQ_PTESTW       equ     $6B00|(ymxr_sq0_after-ymxr_sq0_pass)
 SQ_PSKIP        equ     $6000|(ymxr_sq0_after-ymxr_sq0_pass)
                 .endif
 
-; A one-row source's handler: the register it selects and the row it
-; writes, both immediates a start puts there, those two fields alone.
+; The handler for a source of one row: the register that it selects, and the
+; value that it writes. A start writes only these two immediates.
 ONE_SEL         equ     ymxr_one0_sel-ymxr_one0+2
 ONE_VAL         equ     ymxr_one0_sel-ymxr_one0+4
                 .if     YMXR_NEST
@@ -1306,9 +1319,8 @@ TW3_LOOP3W      equ     ymxr_three0_loop3-ymxr_three0+2+CELL_SIZE
 TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0
 TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0
 
-; The counted shape of two columns, the offsets above and two besides:
-; the last row's place and the address of the first place in the
-; compare.
+; The counted handler for two columns has the offsets above, and two more: the
+; place of the last row, and the address of the first place in the compare.
                 TWAT    TWC,ymxr_env0
 TWC_LASTP       equ     ymxr_env0_cnt-ymxr_env0+2
 TWC_CNT         equ     ymxr_env0_cnt-ymxr_env0+4
@@ -1322,8 +1334,9 @@ TWCT_PTR3        equ     ymxr_cwide0_ptr3-ymxr_cwide0+2
 TWCT_STEP3       equ     ymxr_cwide0_step3-ymxr_cwide0+2
 TWCT_LOOP3W      equ     ymxr_cwide0_loop3-ymxr_cwide0+2+CELL_SIZE
 
-; The handler of a target of a sync: TWC_'s offsets from its first byte
-; on, the head before it, and an instance the head and the handler.
+; The handler for a sync target. From its first byte it has the offsets TWC_.
+; TWS_HEAD is the size of the head before it, and TWS_SIZE that of the head
+; and the handler together.
 TWS_HEAD        equ     ymxr_syn0-ymxr_p_synced0_1
 TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
                 .if     (ymxr_syn0_past-ymxr_syn0)<>TWC_SIZE
@@ -1335,14 +1348,18 @@ TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
                 .if     (ymxr_syn0_x1-ymxr_syn0)<>TWC_X1
                 .error  "the handler of a target of a sync has its ends apart from TWC"
                 .endif
-; The head's registers, which a start writes (sync.S, ymxr_syncwide): the
-; fine register in the long of its 2, write 1, and in the long the fine
-; goes into, write 4; the coarse in that of its 0, write 2, and in the long
-; the coarse goes into, write 5; its two words of the sync length, which
-; the frame writes (ymxr_sfirst): the displacement of the bra.w into the
-; pads and the immediate the tick writes it from; that displacement's
-; address, which the link writes into the immediate's move; and the
-; displacement of a sync length of 1, TPAD bytes a pad.
+; The operands in the head. A start writes the registers (sync.S,
+; ymxr_syncwide), and a frame writes the sync length (ymxr_sfirst).
+;
+; - The fine register, in the write of 2, write 1, and in the write of the
+;   fine value, write 4.
+; - The coarse register, in the write of 0, write 2, and in the write of the
+;   coarse value, write 5.
+; - The two words for the sync length: the displacement of the bra.w into the
+;   pads, and the immediate from which the tick writes that displacement back.
+; - The address of that displacement, which the link writes into the move of
+;   the immediate.
+; - The displacement for a sync length of 1. Each pad is TPAD bytes long.
 TWS_F1          equ     ymxr_syn0_f1-ymxr_syn0+2
 TWS_C1          equ     ymxr_syn0_c1-ymxr_syn0+2
 TWS_F2          equ     ymxr_syn0_f2-ymxr_syn0+2
@@ -1354,13 +1371,18 @@ TWS_D1          equ     ymxr_syn0_w3-ymxr_syn0_first-2
                 .if     (ymxr_syn0_w3-ymxr_syn0_pads)<>(PADS*TPAD)
                 .error  "the pads of a handler of a target of a sync are not TPAD bytes each"
                 .endif
-; The second place, the operand of the coarse's move, which the link aims
-; the step and the loop at (init.S) and a start and the place's reset
-; write (sync.S); the distance a place moves from TWC_PTR2 to there, which
-; under YMXR_PCREL a copy adds; and the addresses the link writes into the
-; two moves, the immediates of the coarse's write and of the fine's. The
-; fine's move reads the first place, at TWC_PTR1, and the bcs.s after it
-; has its displacement at TWC_SEL2.
+; The second place, which is the operand of the move of the coarse value:
+;
+; - TWS_P2: init aims the step and the repeat at this operand (init.S), and a
+;   start and a reset of the place write it (sync.S).
+; - TWS_K2: the distance from there to TWC_PTR2. With YMXR_PCREL, a copy of
+;   the place adds this distance.
+; - TWS_V2 and TWS_V1: where the link writes the addresses of the two
+;   immediates, that of the write of the coarse value and that of the fine
+;   value.
+;
+; The move of the fine value reads the first place, at TWC_PTR1. The bcs.s
+; after it has its displacement at TWC_SEL2.
 TWS_P2          equ     ymxr_syn0_head-ymxr_syn0+2
 TWS_K2          equ     TWC_PTR2-TWS_P2
                 .if     YMXR_PCREL
@@ -1372,11 +1394,16 @@ TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+6
                 .endif
 TWS_W4          equ     ymxr_syn0_f2-ymxr_syn0+4
 TWS_W5          equ     ymxr_syn0_c2-ymxr_syn0+4
-; The two branches and the word a start of copy from frame writes (ticks.S,
-; TICKW): the displacement of the first select's slot's bra.s, to the
-; fine's move or to write 1; that of the bra.w after the coarse, to the
-; test of the last row or to the path that ends a pass; and the loop word
-; of copy from frame, a bra.s past the loop's moves.
+; The two branches and the word that a start of copy from frame writes
+; (ticks.S, TICKW):
+;
+; - TWS_ENTRY: the displacement of the bra.s where the counted handler has its
+;   first select. It goes to the move of the fine value, or for copy from
+;   frame to write 1.
+; - TWS_END: the displacement of the bra.w after the coarse value. It goes to
+;   the test of the last row, or for copy from frame to the end of a pass.
+; - TWS_COPYW: the loop word for copy from frame, a bra.s past the moves that
+;   repeat.
 TWS_ENTRY       equ     ymxr_syn0_sel1-ymxr_syn0+1
 TWS_ENTRYW      equ     ymxr_syn0_ptr1-ymxr_syn0_sel1-2
 TWS_ENTRYC      equ     (ymxr_syn0_f1-ymxr_syn0_sel1-2)&$FF
@@ -1398,10 +1425,13 @@ TWS_COPYW       equ     $6000|(ymxr_syn0_lend-ymxr_syn0_last-2)
                 .endif
 
                 .if     YMXR_DEFER
-; A pending start (SPEC.md 4.8): bank 1 at a fixed distance from bank 0;
-; in each handler the word the hook writes over, at the head of the path
-; that ends the source, and the hook it branches to; the square's copy of
-; the eori that moves to its other row; and the installer's operands.
+; The offsets for a deferred start (SPEC.md 4.8):
+;
+; - BANK: the fixed distance from bank 0 to bank 1.
+; - In each handler, the word that the hook replaces, where the end of the
+;   source begins, and the code to which the hook branches.
+; - In a square, the copy of the eori that moves it to its other row.
+; - The operands of the installer.
 BANK            equ     ymxr_bank1-ymxr_tick0
 TICK_HOOK       equ     ymxr_tick0_hook-ymxr_tick0
 TICKC_HOOK      equ     ymxr_cnt0_hook-ymxr_cnt0
@@ -1430,12 +1460,16 @@ INST_X1         equ     ymxr_inst0_x1-ymxr_inst0      ; the end, of each of the
 INSTS_X1        equ     ymxr_inst1_x1-ymxr_inst1      ; two layouts
                 .endif
 
-; Every handler that steps a place keeps it at one offset, which a start
-; reads through the vector for every shape the timer runs, and its halt
-; one loop move a column past its loop word, so its once word is the
-; general handler's and a move a column past the first, as a kind's
-; descriptor has it (KD_ONCEW); bank 1 lays the handlers out as bank 0
-; does; and each hook is within the byte a bra.s branches by.
+; These tests check what the player assumes about the layout of the handlers:
+;
+; - Every handler with a place has it at the same offset, since a start reads
+;   it through the vector for every shape.
+; - The halt is one move for each column after the loop word. The word for a
+;   source that plays once is therefore that of the general handler, plus the
+;   size of a move for each column after the first, as in the descriptor of a
+;   kind (KD_ONCEW).
+; - Bank 1 has the same layout as bank 0.
+; - Each hook is near enough for a bra.s.
                 .if     (TICKC_PTR<>TICK_PTR)|(TW2_PTR1<>TICK_PTR)|(TW3_PTR1<>TICK_PTR)|(TWC_PTR1<>TICK_PTR)
                 .error  "a handler that steps a place keeps it at another offset"
                 .endif
@@ -1470,7 +1504,7 @@ INSTS_X1        equ     ymxr_inst1_x1-ymxr_inst1      ; two layouts
                 .if     (ONE_HOOK-ONE_LAST-2)>127
                 .error  "the one-row handler's hook is past a bra.s"
                 .endif
-; The word a hook writes, out of the macro defined above the handlers.
+; The words that the hooks write, from the macro above the handlers.
                 HOOKW   TICK
                 HOOKW   TICKC
                 HOOKW   TW2

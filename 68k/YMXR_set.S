@@ -1,14 +1,16 @@
-; YMXR_set.S - the front of the core in an SNDH file of tunes that need one
-; DTX reader at more than one period, or that end past the reach of the
-; PC-relative ticks (doc/BINARIES.md 3.5). The core follows this code. The
-; entries and the descriptor are those of a core (2.2), with the offsets
-; from this front, so a host, the clock (YMXR_clock.S) and the program
-; stub use a core with the front as they use one without it. The writer
-; patches the descriptor and the room's offset.
+; YMXR_set.S - the front, code before the core in some SNDH files
+; (doc/BINARIES.md 3.5). A set needs it if its tunes need one DTX reader at
+; more than one period, or if they do not all fit within reach of the
+; PC-relative ticks. The core follows this code.
 ;
-; Init exits a playing tune, selects the subtune in the table, writes the
-; tune's period into its reader, copies the tune into the room where the
-; word before it is other than 0, and calls the core's init.
+; The entries and the descriptor are those of a core (2.2), with offsets from
+; this front. A host, the clock (YMXR_clock.S) and the stub of a program can
+; therefore use it like a core. The writer patches the descriptor and the
+; offset of the room.
+;
+; Init first calls exit of the core. It finds the subtune in the table and
+; writes its period into its reader. If the word before the tune is not 0, it
+; copies the tune into the room. Then it calls init of the core.
 
 TUNE_PERIOD     equ     -4              ; before a bound tune: the period of
 TUNE_NEAR       equ     -2              ; its reader, and the longs init
@@ -57,9 +59,10 @@ init:
                 move.w  TUNE_NEAR(a0),d0
                 beq.s   .place
 
-; The tune copied into the room: its longs, then each source table past
-; them, which subtunes share. The offsets to the reader and to the
-; transformation block change by d2, the file's tune minus the room's.
+; Copies the tune into the room: its longs, and after them each table of a
+; source that it shares with other subtunes. The offsets to the reader and to
+; the transformation block then change by d2, the address of the tune in the
+; file minus that of the room.
                 adda.l  room(pc),a3
                 movea.l a3,a4
                 movea.l a0,a1
@@ -111,7 +114,8 @@ init:
                 move.l  (sp)+,d0
                 rts
 
-; d0 longs from a1 to a3, both past them after it.
+; .copy: copies d0 longs from a1 to a3. Both then point after the copied
+; longs.
 .copy:          move.l  (a1)+,(a3)+
                 subq.l  #1,d0
                 bne.s   .copy

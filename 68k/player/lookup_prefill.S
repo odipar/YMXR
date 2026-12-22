@@ -1,23 +1,34 @@
-; lookup_prefill.S - init's fill of the pages the bound tune lists, and
-; of each effect's tables.
+; lookup_prefill.S - init fills the pages in the list of the bound tune, and
+; the tables of each effect.
 
-; The pages of the bound tune's list (BINARIES.md 1.1, 5.6), each filled
-; in its form into the page area at a2, which the host provides (3.1,
-; 5.1), and each effect's tables into its record. The area begins with a
-; table of T bytes, T the transformations, for each effect and form the
-; list names, effect 0's first and each effect's in the order of the
-; forms: byte n - 1 the page of transformation n, in 256 bytes from the
-; effect's reference, and 0 for one outside the pages filled. FX_LMAPS
-; has the address 1 below each table. The pages follow the tables: each
-; effect's one after another, then its fallback where a page of it is
-; left out, at the least offset past the tables that is its offset
-; modulo 256 plus 256 bytes for each page of every effect whose offset
-; past the tables modulo 256 is lower. The pages filled are the first k
-; of the list, the most of them that fit within the reach of the first
-; handler with the fallbacks of the effects of the rest. d0 0, or -1 for
-; a version 10 tune without a list, an entry out of range, an area of a
-; list of pages that is odd, before the player's end or past the reach,
-; where the area is left as it was. a6 the workspace.
+; ymxr_prefill: fills the pages from the list of the bound tune (BINARIES.md
+; 1.1, 5.6) into the page area at a2, which the host provides (3.1, 5.1), and
+; writes the tables of each effect to its record. a6 is the workspace.
+;
+; The area begins with the tables. There is one for each effect and form in
+; the list, in the order of the effects and then of the forms. A table has T
+; bytes, where T is the number of transformations. Byte n - 1 is the page of
+; transformation n, in units of 256 bytes from the reference of the effect, or
+; 0 if that page is not filled. FX_LMAPS has the address 1 below each table.
+;
+; After the tables come the pages. Those of one effect follow each other, and
+; then come its fallback pages, if one of its pages was left out. A page has
+; to be at the offset modulo 256 of its effect. The effects are therefore in
+; the order of that offset, counted from the end of the tables. The first page
+; of an effect is at its offset, plus 256 bytes for each page of the effects
+; with a lower one.
+;
+; If the pages do not all fit within the reach of the first handler, only the
+; first k of the list are filled. k is the highest number for which these fit
+; together with the fallback pages of the effects of the others.
+;
+; d0 is 0 on return, or -1 for an error. The area is then as it was. The
+; errors are:
+;
+; - a version 10 tune without a list
+; - an entry that is out of range
+; - an area for a list with pages that is at an odd address, begins before the
+;   end of the player, or is out of reach
 ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 movea.l a6,a0                   ; the workspace, as ymxr_tab
                 lea     WS_FX(a0),a3            ; reads it
@@ -67,8 +78,9 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 adda.w  #ymxr_end-ymxr_tick0,a4
                 cmpa.l  a4,a2
                 bcs     .bad
-; Each entry: the pages of its effect, the effect's last entry plus 1 and
-; its forms, and Q, the pairs of an effect and a form.
+; Counts the entries of the list: for each effect the number of its pages, its
+; last entry plus 1, and its forms, and in d4 the number of pairs of an effect
+; and a form, Q.
                 lea     WS_FX(a0),a3
                 movea.l a5,a4
                 moveq   #0,d2
@@ -88,9 +100,10 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 addq.w  #1,d2
                 cmp.w   d6,d2
                 bcs.s   .count
-; The pages that fit: QT + 255 + 256 X within 32,767 bytes of the first
-; handler, X the pages filled and the fallback pages; k the pages filled,
-; N where every page fits, and otherwise the most below N.
+; Finds how many pages fit. QT + 255 + 256 X has to be within 32,767 bytes of
+; the first handler, where X is the number of filled pages and fallback pages.
+; k, the number of filled pages, is N if every page fits, and otherwise the
+; highest number below N that does.
                 lea     ymxr_handlers(pc),a4
                 move.l  a4,d0
                 add.l   #32767,d0
@@ -119,8 +132,9 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 add.l   d5,d0
                 cmp.l   d3,d0
                 bhi.s   .fewer
-; Each effect's pages in the area: its pages of the first k entries, and
-; its fallback where an entry past them is its, marked in FX_LFB.
+; The number of pages of each effect in the area: those among the first k
+; entries, and its fallback pages if a later entry is also for this effect.
+; FX_LFB marks that.
 .fits:          moveq   #3,d0
 .zero:          clr.b   FX_LN(a3)
                 lea     FX_SIZE(a3),a3
@@ -142,7 +156,7 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 st      FX_LFB(a3)
 .whole:         lea     FX_SIZE(a3),a3
                 dbra    d0,.drops
-; The tables, each 0 to its end, and their pointers.
+; Clears the tables, and stores a pointer to each.
                 movea.l a2,a1
                 lea     WS_FX(a0),a3
                 moveq   #3,d0
@@ -164,7 +178,8 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 lea     FX_SIZE(a3),a3
                 dbra    d0,.tables
                 move.w  d5,d7                   ; k, past the tables
-; Each effect's offset past the tables modulo 256, in FX_LRES.
+; The offset of each effect, modulo 256, from the end of the tables, in
+; FX_LRES.
                 move.l  a1,d4                   ; the first byte past them
                 lea     ymxr_ref(pc),a4
                 lea     ymxr_refat(pc),a1
@@ -176,7 +191,8 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
                 move.b  d1,FX_LRES(a3)
                 lea     FX_SIZE(a3),a3
                 dbra    d0,.residue
-; Each effect's pages, their places in its tables, and its fallback.
+; Fills the pages of each effect, writes their numbers into its tables, and
+; stores the first fallback page.
                 lea     WS_FX(a0),a3
                 moveq   #0,d3                   ; the effect
 .effect:        tst.b   FX_LN(a3)
@@ -253,8 +269,9 @@ ymxr_filled     equ     *                       ; past a page's copy: the rig's
 .bad:           moveq   #-1,d0
                 movem.l (sp)+,d1-d7/a0-a6
                 rts
-; The list's entry at a4: d0 its effect, d1 its transformation, and Z with
-; d1 0 where the effect, the form or the transformation is out of range.
+; .entry: reads the entry of the list at a4. It returns the effect in d0 and
+; the transformation in d1. If the effect, the form or the transformation is
+; out of range, d1 is 0 and Z is set.
 .entry:         moveq   #0,d0
                 moveq   #0,d1
                 move.b  (a4),d0

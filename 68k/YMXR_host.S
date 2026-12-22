@@ -1,18 +1,20 @@
-; YMXR_host.S - the entries of a host player: one player for tunes a host
-; loads at any address (doc/BINARIES.md 7). The core follows this code,
-; then its page area, the room and one DTX reader. The writer patches the
-; fields at 18 to 39 and the core's table offset. Entries:
+; YMXR_host.S - the entries of a host player: one player for tunes that a host
+; loads at any address (doc/BINARIES.md 7). After this code come the core, its
+; page area, the room, and one DTX reader. The tool that writes the file fills
+; in the fields at 18 to 39 and the offset of the table in the core. The
+; entries:
 ;
-;   +0   init  a5 a host tune, on an even address; a6 the workspace, on a
-;              long; d1.l and d2.l both 'YMXR'. a0 to a3 are the callbacks
-;              and a4 the ring's header where the core reads them. d0.l is
-;              0 where the tune plays and -1 otherwise, and a0 the address
-;              of the advance in a core with the ring.
+;   +0   init  a5 is a host tune, at an even address. a6 is the workspace,
+;              at a multiple of four. d1.l and d2.l are both 'YMXR'. a0 to
+;              a3 are the callbacks and a4 the header of the ring, if the
+;              core uses them. On return, d0.l is 0 if the tune plays, and
+;              otherwise -1. In a core with the ring, a0 is the address of
+;              advance.
 ;   +4   exit
-;   +8   play  one tune row
+;   +8   play  one row of the tune
 ;
-; Every other register keeps its value. An init while a tune plays exits
-; that tune first, through the workspace of its init.
+; Every other register is kept. If a tune is playing, init first exits that
+; one, with the workspace of its init.
 
 HT_VERSION      equ     4               ; the host tune (BINARIES.md 7.2):
 HT_VARIANT      equ     6               ; its version, the reader it needs,
@@ -80,10 +82,10 @@ init:
                 bhi     .bad
                 move.w  HT_PERIOD(a5),RD_PERIOD(a2)
 
-; The near part copied into the room, within reach of the ticks. Each of
-; its offsets counts from its first byte, so the copy is a bound tune at
-; any address. Where the room is smaller the core reads the near part in
-; the host tune, and its init tests the reach of each source.
+; Copies the near part into the room, within reach of the ticks. All its
+; offsets are from its first byte, so the copy is a bound tune at any address.
+; If the room is too small, the core reads the near part in the host tune, and
+; its init tests the reach of each source.
                 lea     HT_HEAD(a5),a0
                 move.l  HT_NEAR(a5),d0
                 cmp.l   room_bytes(pc),d0
@@ -96,8 +98,9 @@ init:
                 bne.s   .copy
                 movea.l a3,a0
 
-; a0 the near part, a2 the reader: the three offsets between them, the
-; packed table and the transformation block.
+; a0 is the near part and a2 the reader. This writes the three offsets that
+; depend on where they are: those of the reader, the packed table and the
+; transformation block.
 .place:
                 move.l  a2,d0
                 sub.l   a0,d0

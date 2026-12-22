@@ -1,16 +1,21 @@
-; lookup_pages.S - the pages a lookup reads: a fallback page filled and
-; selected, a transformation resolved and a page filled from it; and the
-; row the running handler is at.
+; lookup_pages.S - the pages that a lookup reads. The routines choose and fill
+; a fallback page, find a transformation and fill a page from it, and return
+; the current row of the running handler.
 
-; Fill a fallback page of the lookup instance the record a3 caches with
-; interrupts enabled: d3 the offset of the page's two bytes past FX_PAGE,
-; four a bank and two a page, and d5 the two bytes, the transformation and
-; the fill kind, which the record then lists for the page. The page is the
-; instance's page byte, at FX_LBYTE, plus its high byte times 256: FX_LHIGH,
-; and 2 more a bank and 1 more for the bank's page 1. Preserves every
-; register. The buffered player fills the page at play: the advance
-; appends the call of ymxr_pfill to the frame's code at a6 with the page,
-; the transformation and the fill kind after it (buffer.S).
+; ymxr_lfill: fills a fallback page for the lookup handler that is cached in
+; the record at a3. Interrupts stay enabled, and every register is kept.
+;
+; - d3 is the offset of the two bytes of the page in FX_PAGE. There are two
+;   pages for each bank, and two bytes for each page.
+; - d5 has these two bytes: the transformation and the fill kind. They are
+;   stored for the page.
+; - The address of the page is that of the page byte in the handler, FX_LBYTE,
+;   plus 256 times its number. That is FX_LHIGH, plus 2 for bank 1, plus 1 for
+;   page 1 of the bank.
+;
+; The buffered player fills the page at play. Advance appends the call of
+; ymxr_pfill to the code of the frame at a6, followed by the page, the
+; transformation and the fill kind (buffer.S).
                 PIECE   lookup_3
 ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 tst.b   FX_LFB(a3)              ; an effect without one: no
@@ -35,19 +40,23 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
 .none:          movem.l (sp)+,d0-d1/d3/a2/a4
                 rts
 
-; The page for FX_RUN, effect d6, bank d4 and fill kind d5; a3 is the
-; record. The page the table of the fill kind has for the transformation
-; (FX_LMAPS); where it has 0, the bank's fallback page in use where it
-; matches, and else the other, which the bank then uses, filled where it
-; has another transformation or fill kind. Fill only an unused page, with
-; interrupts enabled. Return d0 the page in 256 bytes from the effect's
-; first fallback page, a fallback page 2 times the bank plus the page in
-; the bank; preserve other registers.
+; ymxr_page: finds the page for the transformation in FX_RUN. d6 is the
+; effect, d4 the bank, d5 the fill kind and a3 the record. It returns in d0
+; the distance from the reference of the effect to that page, in units of 256
+; bytes. The other registers are kept.
 ;
-; While arming, use the row's captured mapping. FX_USE identifies any
-; page read by an existing pending start, so filling preserves that
-; page. The buffered player appends the fill to the frame's code at a6,
-; as ymxr_lfill appends it.
+; - If the table of the fill kind has a page for the transformation
+;   (FX_LMAPS), it is that page.
+; - Otherwise it is a fallback page. If the current one of the bank has this
+;   transformation and fill kind, it is that one. If not, it is the other
+;   page, which becomes the current one, and is filled if it does not have
+;   them yet. Only a page that is not in use is filled, so interrupts stay
+;   enabled.
+;
+; While a start is deferred, this uses the mapping of the row. FX_USE tells
+; which page an earlier deferred start reads, so that page is not overwritten.
+; The buffered player appends the fill to the code of the frame at a6, like
+; ymxr_lfill.
 ymxr_page:      movem.l d1/a4,-(sp)
                 moveq   #0,d1
                 move.b  FX_RUN(a3),d1
@@ -123,29 +132,33 @@ ymxr_page:      movem.l d1/a4,-(sp)
                 movem.l (sp)+,d1/a4
                 rts
 
-; Resolve transformation d0 (1 to 127) into a2: E at offset 0, entry k
-; at 2 + k (SPEC.md 3.4.2). Clobbers d0.
+; ymxr_tab: returns the address of transformation d0, 1 to 127, in a2. E is at
+; offset 0, and entry k at 2 + k (SPEC.md 3.4.2). d0 is clobbered.
 ymxr_tab:       movea.l WS_TRANS(a0),a2
                 add.w   d0,d0
                 add.w   d0,d0
                 adda.l  -2(a2,d0.w),a2
                 rts
 
-; Map marked byte d0 through table a2: use bits 6 to 0 as the key,
-; replace those bits with the entry, and preserve source bit 7. d5 is
-; scratch.
+; ymxr_entry: maps the byte in d0 with the table at a2. Bits 6 to 0 are the
+; key and are replaced by the entry. Bit 7, the marker, stays. d5 is a scratch
+; register.
 ymxr_entry:     moveq   #$7F,d5
                 and.b   d0,d5
                 and.b   #$80,d0
                 or.b    2(a2,d5.w),d0
                 rts
 
-; Fill page a4 from transformation a2, according to kind d5 (SPEC.md
-; 2.1.5). Plain: copy entries as longs, eight per movem. Marker mirror:
-; copy up to 128 entries, then duplicate them at offset 128 with bit 7
-; set. setR7: copy keys 0 to 63 at offset 192 with both port bits set.
-; Page storage allows the three extra bytes read by a final long.
-; Clobbers d0, d1, a2 and a4.
+; ymxr_fill: fills the page at a4 from the transformation at a2, for fill kind
+; d5 (SPEC.md 2.1.5):
+;
+; - 0, plain: a copy of the entries in longs, eight with each movem.
+; - 1, with the marker: up to 128 entries, and the same entries again from
+;   offset 128 with bit 7 set.
+; - 2, setR7: keys 0 to 63 at offset 192, with both port bits set.
+;
+; The last long can read and write three bytes more than there are entries,
+; for which a page has room. d0, d1, a2 and a4 are clobbered.
 ymxr_fill:      move.w  (a2)+,d0                ; E
                 tst.b   d5
                 beq.s   .plain
@@ -193,11 +206,11 @@ ymxr_fill:      move.w  (a2)+,d0                ; E
                 rts
                 ENDPIECE lookup_3
 
-; d3 the row the running handler is at, a2 the vector that names it and a3
-; the effect's record: a square's by bit 7 of its immediate, a source of
-; one row's 0, and every other's its place less its place at row 0, the
-; place of every handler that steps one being at TICK_PTR. a2 and d5
-; clobbered.
+; ymxr_runrow: returns in d3 the current row of the running handler. a2 is the
+; address of the vector, and a3 the record of the effect. A square has its row
+; in bit 7 of its immediate, and a source of one row is at row 0. For any
+; other it is the place less the place for row 0. Every handler that steps a
+; place has it at TICK_PTR. a2 and d5 are clobbered.
 ymxr_runrow:    moveq   #0,d3
                 movea.l (a2),a2                 ; the running handler
                 move.b  FX_SHAPE(a3),d5

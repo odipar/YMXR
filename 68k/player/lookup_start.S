@@ -1,39 +1,43 @@
-; lookup_start.S - a start through a transformation. YMXR.S includes it
-; and the lookup files after it where YMXR_MAP is 1.
+; lookup_start.S - a start with a mapping. YMXR.S includes this and the other
+; lookup files after it if YMXR_MAP is 1.
 
-; Start through a transformation (SPEC.md 1.10.2). Inputs: a3 the record,
-; FX_RUN its table number, d3 the source, d2 the control byte, d4 the
-; effect; at the frame a5 the effect's instance of the general lookup
-; kind, d5 the page byte of its first fallback page and d1 the vector,
-; which the frame's start writes as constants. A source that steps a
-; place runs the lookup instance of its kind in bank 0. The general kind's
-; operands are at that kind's offsets; every other kind's descriptor,
-; address and page byte are read by index from the two tables below and
-; ymxr_htab. Its page is the one the table of the source's fill kind
-; has for the transformation (FX_LMAPS); outside it, the fallback page in
-; use or the other where one has it, and otherwise the other, filled
-; with interrupts on (ymxr_lfill). The record caches the
-; instance (FX_LOK). Squares and one-row sources store mapped entries in
-; handler immediates.
+; ymxr_lstart: starts a source with a mapping (SPEC.md 1.10.2).
 ;
-; Patch operands and vector at level 7. With place reset clear, read the
-; running place and reduce it modulo the new source length at that level
-; too, so a tick cannot advance it between read and write (1.8.4).
-; Clobbers d0, d1, d3 to d5 and a3 to a5; returns a2 at the chip select
-; register.
+; - a3 is the record, whose FX_RUN has the number of the transformation. d3 is
+;   the source, d2 the control byte and d4 the effect.
+; - A frame also passes a5, the general lookup handler of the effect, d5, the
+;   page byte of its first fallback page, and d1, the address of the vector.
+;   It has these as constants.
+; - d0, d1, d3 to d5 and a3 to a5 are clobbered. On return a2 is the select
+;   register of the chip.
 ;
-; A deferred start (SPEC.md 4.8) is armed here for ymxr_arm, at the frame
-; constants left aside: in the bank FX_ABANK names, through the captured
-; mapping FX_MAP, into the record's mirror at FX_APLACE, and with the
-; vector left to the installer. It returns a5 the instance and a3 the
-; mirror; with WS_ARMING at 1 it fills the page alone and returns a3 the
-; record.
+; A source that steps a place gets the lookup handler of its kind, in bank 0.
+; For the general kind the offsets are constants. For every other kind, the
+; description, the address and the page byte are read from the two tables
+; below and ymxr_htab. The page is the one that the table for the fill kind
+; has for the transformation (FX_LMAPS). If there is none, it is the fallback
+; page that has it. If neither has it, the one that is not in use is filled,
+; with interrupts enabled (ymxr_lfill). The record caches the handler
+; (FX_LOK). A square and a source of one row have the mapped values in the
+; immediates of their normal handler.
 ;
-; This file, the remap but for cut_2 and ymxr_rehook, the page routines
-; but for ymxr_runrow, prefill's fill of the pages and the routines of
-; the lookup kinds' loops are the pieces lookup_1 to lookup_7 of the
-; block lookup, which a link keeps where a tune is of version 10 or maps
-; a value (doc/LINKER.md).
+; The operands and the vector are written at level 7. If the row does not
+; reset the place, the current row is also read there, and calculated modulo
+; the length of the new source, because a tick could step the place between
+; the read and the write (1.8.4).
+;
+; For a deferred start (SPEC.md 4.8), ymxr_arm calls this without the
+; constants of the frame. It then uses the bank in FX_ABANK, the mapping in
+; FX_MAP and the row in FX_APLACE, writes to the mirror of the record, and
+; leaves the vector to the installer. It returns the handler in a5 and the
+; mirror in a3. If WS_ARMING is 1, it only fills the page, and returns the
+; record in a3.
+;
+; The code of the lookup is in the pieces lookup_1 to lookup_7 of the block
+; lookup. These have this file, the remap without cut_2 and ymxr_rehook, the
+; routines for the pages without ymxr_runrow, the part of ymxr_prefill that
+; fills pages, and the routines for the loops over the lookup kinds. A link
+; keeps the block if a tune is of version 10 or has mappings (doc/LINKER.md).
                 PIECE   lookup_1
 ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
@@ -43,9 +47,10 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 tst.b   WS_ARMING(a0)
                 bne.w   .armlk
                 .endif
-; Marked, of one column, at the frame: the general kind, the marker
-; mirror and the loop cell as a displacement from the place's read. The
-; cache is written where it names another instance.
+; A marked source of one column, in a frame. It uses the general kind and the
+; page with entries for the marker. The loop cell becomes a displacement from
+; the read of the place. The cache is only written if it was for another
+; handler.
                 lea     LK_PAGE(a5),a2          ; the page byte's address
                 cmpa.l  FX_LBYTE(a3),a2
                 beq.s   .lcached
@@ -57,15 +62,16 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 sf      FX_LBANK(a3)
                 .endif
 .lcached:       move.b  FX_RUN(a3),d4           ; d4.w is this byte: d4 was
-                                                ; the effect, below 256
+                                                ; the effect, which is below
+                                                ; 256
                 movea.l FX_LMAP(a3),a2
                 move.b  0(a2,d4.w),d4           ; its page in the table, or
                 beq.s   .lfall                  ; 0 for the fallback
 .lpage:         add.b   d4,d5                   ; the page byte
                 move.b  d5,FX_LCUR(a3)
                 .if     YMXR_BUFFERED
-; The buffered player appends the start to the frame's code (buffer.S,
-; ymxr_elk), which returns from there.
+; The buffered player appends the start to the code of the frame (buffer.S,
+; ymxr_elk), and that routine returns to the caller.
                 bra.w   ymxr_elk
                 .else
                 .if     YMXR_PCREL              ; the loop cell, 0 where the
@@ -111,8 +117,9 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
                 lea     YM_SELECT.w,a2          ; past the table's read
                 rts
                 .endif
-; Outside the table: the fallback page in use, then the other, filled
-; where neither has the transformation in the marked kind.
+; Not in the table: the fallback page in use if it has this transformation
+; with entries for the marker, or otherwise the other one, which is filled if
+; it does not have it either.
 .lfall:         move.b  FX_RUN(a3),FX_LKEY(a3)
                 move.w  FX_LKEY(a3),d3
                 move.b  FX_USE(a3),d4           ; d4.w is this byte, as above
@@ -166,12 +173,13 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
 .three:         cmp.b   #21,FX_TARGET(a3)       ; setVoiceX maps its middle
                 beq.s   .kind                   ; column, the volume
                 addq.w  #1,d5
-; d5 the kind, d0 the loop cell, a4 the first row, and the stride in the
-; high word of d1. The descriptor, the instance and the page byte of the
-; effect's first fallback page for the instance into the record's cache.
-; the path of the kinds, which ymxr_copylook enters with d5 the kind, a4
-; the first row and d0 the loop cell (copy.S): equates, so the local labels
-; around them stay in scope
+; d5 is the kind, d0 the loop cell, a4 the first row, and the high word of d1
+; the distance between two columns. This finds the description and the
+; handler, and stores the page byte of the first fallback page for this
+; handler in the cache.
+;
+; ymxr_copylook also enters here, with d5, a4 and d0 (copy.S). Its label is an
+; equate, so that the local labels before and after it stay valid.
 ymxr_lkind      equ     *
 .kind:          move.w  d5,d3
                 .if     YMXR_BUFFERED
@@ -217,7 +225,8 @@ ymxr_lkind      equ     *
                 move.w  KD_PAGE(a2),d4
                 lea     0(a5,d4.w),a1
                 move.l  a1,FX_LBYTE(a3)         ; its page byte, cached
-; The fill kind, a counted source on setR7 the ports' bits, and the page.
+; The fill kind, which for a counted source on setR7 is the one with the port
+; bits, and then the page.
                 move.b  KD_FILL(a2),d4
                 subq.w  #1,d5
                 bne.s   .fill
@@ -252,19 +261,19 @@ ymxr_lkind      equ     *
                 .endif
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)  ; R
                 .if     YMXR_BUFFERED
-; The buffered player appends the start to the frame's code (buffer.S,
-; ymxr_elkind), which returns from there.
+; The buffered player appends the start to the code of the frame (buffer.S,
+; ymxr_elkind), and that routine returns to the caller.
                 bra.w   ymxr_elkind
                 .if     YMXR_DEFER
 .started:       lea     YM_SELECT.w,a2          ; an arming's page alone
                 rts
                 .endif
                 .else
-; One column: the loop cell, under YMXR_PCREL a displacement from the
-; place's read at TICK_PTR, as every lookup kind has it. Several: the
-; registers the loop below uses kept, the loop cell, the map's row of the
-; target, eight bytes from target 14 (SPEC.md 2.1), and the offset of the
-; loop cells.
+; For one column, the loop cell becomes a displacement from the read of the
+; place with YMXR_PCREL. That read is at TICK_PTR in every lookup kind. For
+; several columns, this saves the registers that the loop below uses, and
+; loads the loop cell, the entry of the target in the map, eight bytes each
+; from target 14 (SPEC.md 2.1), and the offset of the loop cells.
                 move.w  KD_COLS(a2),d4
                 bne.s   .wide
                 .if     YMXR_PCREL
@@ -308,9 +317,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d5,(a5,d4.w)            ; the page byte
                 move.w  KD_COLS(a2),d4
                 bne.s   .cols
-; One column: the target's register at TICK_SEL and the place at
-; TICK_PTR, as every lookup kind has them, the loop cell and, counted,
-; the last row's place.
+; One column: the register of the target at TICK_SEL and the place at
+; TICK_PTR, as in every lookup kind, the loop cell, and for a counted source
+; the place of the last row.
                 move.b  FX_TARGET(a3),TICK_SEL(a5)
                 .if     YMXR_PCREL
                 move.w  a4,d4
@@ -356,8 +365,8 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 lea     YM_SELECT.w,a2
                 rts
                 .endif
-; Several: a register, a place and a loop cell a column, as a start
-; through the identity writes them.
+; Several columns: a register, a place and a loop cell for each, as in a start
+; without a mapping.
 .cols:          move.l  a6,d2                   ; the loop word, before the
                 bne.s   .wloop                  ; first loop cell
                 move.w  KD_ONCEW(a2),-2(a5,d7.w)
@@ -403,7 +412,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 sub.w   d3,d0
                 add.w   TICK_PTR+PLACE_LO(a5),d0
                 move.w  d0,(a5,d4.w)
-; The vector, which the installer writes for an arming, and the shape.
+; The vector, which for a deferred start the installer writes, and the shape.
 .aim:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)
@@ -418,8 +427,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
 .started:       lea     YM_SELECT.w,a2
                 rts
                 .endif
-; Outside the table: the fallback page of the bank in use, then the
-; other, filled where neither has the transformation in the fill kind.
+; Not in the table: the fallback page in use in this bank if it has this
+; transformation and fill kind, or otherwise the other one, which is filled if
+; it does not have it either.
 .kfall:         move.b  d5,FX_LKEY(a3)
                 move.w  FX_LKEY(a3),d5
                 .if     YMXR_DEFER
@@ -456,8 +466,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 lsr.w   #1,d4                   ; 2 a bank, and the page,
                 add.b   FX_LFB(a3),d4           ; past the effect's pages
                 bra.w   .kpage
-; A square: the entries of its two keys, the second the marker's.
-; ymxr_arm passes no square here, so d1 is the vector the frame writes.
+; A square: the entries for the values of its two rows, the second one with
+; the marker. ymxr_arm does not start a square here, so d1 is the vector that
+; the frame writes.
 .square:        add.w   d4,d4                   ; the effect's square, out of
                 lea     ymxr_at_square(pc),a5   ; the kind's table
                 adda.w  (a5,d4.w),a5
@@ -497,8 +508,8 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 sf      FX_LOK(a3)
                 lea     YM_SELECT.w,a2
                 rts
-; A source of one row: its entry. ymxr_arm passes no source of one row
-; here, so d1 is the vector the frame writes.
+; A source of one row: the entry for its value. ymxr_arm does not start such a
+; source here, so d1 is the vector that the frame writes.
 .one:           moveq   #0,d0
                 move.b  FX_RUN(a3),d0
                 bsr     ymxr_tab

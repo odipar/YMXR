@@ -1,19 +1,22 @@
-; play.S - YMXR_play, the frame procedure it runs inline, and the tables
-; init reads to patch the frame's read sites.
+; play.S - YMXR_play with the code of a frame inside it, and the tables from
+; which init patches the reads of the row.
 
                 .if     YMXR_BUFFERED
-; The model's pass, where the advance's count in WS_LEFT reaches 0 or
-; more: following (buffer.S, ymxr_mfol), which returns to ymxr_bmodeled.
+; The model of the ticks has work to do in this frame, because the count in
+; WS_LEFT is 0 or more (buffer.S, ymxr_mfol). It returns to ymxr_bmodeled.
 ymxr_bmodel:    bra.w   ymxr_mfol
-; The ring is full: no frame.
+; The ring is full, so advance returns 0 without a frame.
 ymxr_bfull:
 ymxr_bsy3:      sf      ($12345678).l
                 moveq   #0,d0
                 rts
-; The tune has played its last row: one frame of its end, whose register
-; block's address is 0 and whose code returns -1 from the play call, then
-; no frame (buffer.S, ymxr_bended). d0 is the index of the slot after a3,
-; which the advance has compared with the read index.
+; The tune has played its last row. The first advance after it writes one
+; frame for the end: without a register block, and with code that makes play
+; return -1. Every later advance returns without a frame (buffer.S,
+; ymxr_bended).
+;
+; a3 is the slot. d0 is the index of the slot after it, which advance has
+; already compared with the read index.
 ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
                 bne.s   ymxr_bfull
                 st      WS_BUF+BF_ENDED(a0)
@@ -25,17 +28,21 @@ ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
                 rts
 
-; The advance (BINARIES.md 2.12): the frame procedure for the next row,
-; into the slot at the write index, a0 the workspace. d0.l 1 where it
-; wrote a frame, 0 where the ring is full or the frame of the end of the
-; tune is written. d0-d5 and a0-a5 clobbered, d6, d7 and a6 kept. Busy
-; is set for as long as it runs, so a play call that finds the ring empty
-; runs no advance inside this one. Each address of the header and the
-; ring is an immediate init writes (buffer.S, ymxr_bring). The branch at
-; ymxr_bhpl goes to the model's pass while rows are left, and to the end
-; of the tune once the last row is read: the advance of that row writes
-; it (ymxr_bover), and init writes the one for the subtune (ymxr_bring),
-; so the head of a frame tests the ring and the model's count alone.
+; YMXR_advance: prepares the frame for the next row in the slot at the write
+; index (BINARIES.md 2.12). a0 is the workspace. It returns 1 in d0.l if it
+; wrote a frame, and 0 if the ring is full or the frame for the end is already
+; there. d0-d5 and a0-a5 are clobbered; d6, d7 and a6 are kept.
+;
+; The busy flag is set while this runs. A play call that interrupts it and
+; finds the ring empty then does not start a second advance inside this one.
+; Init writes every address of the header and the ring as an immediate
+; (buffer.S, ymxr_bring).
+;
+; The branch at ymxr_bhpl has two forms. While there are rows left it goes to
+; the model of the ticks. After the last row it goes to the end of the tune.
+; Init writes the first form for each subtune (ymxr_bring), and the advance of
+; the last row writes the second (ymxr_bover). The start of a frame therefore
+; only tests the ring and the count of the model.
 YMXR_advance:
 ymxr_bsy1:      st      ($12345678).l           ; busy
 ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
@@ -61,10 +68,10 @@ YMXR_play:
 
 ; ---------------------------------------------------------------- frame
 
-; The frame procedure (SPEC.md 4), inline in the call: a1 the row, a2 the
-; chip's select register, a0 the workspace.
+; The work of a frame (SPEC.md 4), as part of the call. a1 is the row, a2 the
+; select register of the chip, and a0 the workspace.
 ymxr_frame:
-; 1 to 3: the effects, each its four columns.
+; Steps 1 to 3: the effects, each with its four columns.
                 PIECE   effect0_1
                 EFFECT  WS_FX,_14,_15,_16,_17,_30,$FFFFFA19,$FFFFFA1F,$FFFFFA07,5,$F0,0,0,ymxr_tick0,ymxr_sq0,ymxr_one0,effect0,$134,ymxr_lk0,_34
                 ENDPIECE effect0_5
@@ -77,32 +84,33 @@ ymxr_frame:
                 PIECE   effect3_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
                 ENDPIECE effect3_5
-; 4: the tone periods. Steps 4 to 8 are between this label and
-; ymxr_played, where the rig counts what the register columns cost.
+; Step 4: the tone periods. Steps 4 to 8 are between this label and
+; ymxr_played, where the rig counts the cycles of the register columns.
 ymxr_regs:
                 .if     YMXR_BUFFERED
-; The register block of the slot a2: a3 its words, d3 -6 times their
-; count. In a tune that syncs a voice init writes a branch to the sync's
-; register steps over the lea (sync.S, ymxr_syncinit).
+; The register block of the slot at a2: a3 is the next word, and d3 is -6
+; times the number of words. In a tune that syncs a voice, init writes a
+; branch over the lea, to the register steps of the sync (sync.S,
+; ymxr_syncinit).
                 lea     BS_WORDS(a2),a3
                 moveq   #0,d3
                 .endif
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
-; 5: the noise period, and the envelope period beside the shape's bits:
-;    a period byte is written where it is not 0, and a 0 where its bit in
-;    the shape column is set. The sync's register steps of R0 to R5 come
-;    back here (sync.S).
+; Step 5: the noise period and the envelope period. The bytes of the envelope
+; period do not have a marker. One is written if it is not 0, or if its bit in
+; the shape column is set, which means that 0 is the value. After R0 to R5,
+; the register steps of the sync continue here (sync.S).
 ymxr_noise:     WRITE   _6,$0600
                 READ2   _13
                 RESERVED _11,6,$0B00
                 RESERVED _12,5,$0C00
-; 6: the volumes.
+; Step 6: the volumes.
                 WRITE   _8,$0800
                 WRITE   _9,$0900
                 WRITE   _10,$0A00
-; 7: the mixer, with the host's port directions.
+; Step 7: the mixer, with the port directions of the host.
                 READ    _7
                 bpl.s   .no7
                 or.b    #YM_PORTS,d1
@@ -110,26 +118,27 @@ ymxr_noise:     WRITE   _6,$0600
                 move.b  d1,d0
                 YMW     d0
 .no7:
-; 8: the shape, read above into d2: a row that leaves the column 0
-; leaves its set bit clear.
+; Step 8: the shape, which was read into d2 above. If the row leaves this
+; column 0, the marker is clear and the register keeps its value.
                 tst.b   d2
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
                 move.b  d2,d1
                 YMW     d1
 
-; The row is written: the claim list's entries of the row are performed
-; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
-; call makes, so no part of the advance's cost is between a host's clock
-; and the chip. The site is a branch past the comparison where the list
-; has no entry left, and the comparison's first instruction, a read of
-; the rows to the last, where it has one: R less the row of this call,
-; which an entry's key is for the call of its row (ymxr_clkey).
+; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
+; 4.2), and then the next row is read. The next row is read after all writes
+; of this call, so that its time does not delay a write to the chip.
+;
+; Init and ymxr_clkey write the first instruction at ymxr_clsite. If the list
+; has an entry left, it reads the number of rows left into d0. That is
+; compared with the key of the entry, which is R minus its row. If there is no
+; entry left, it is a branch past the comparison.
 ymxr_played:
                 .if     YMXR_BUFFERED
-; The claim list's entries of the row, made at play from the frame's code
-; after the frame's other writes in the code (ymxr_clrun); then the
-; code's end.
+; The entries of the claim list for this row (ymxr_clrun). The code of the
+; frame performs them at play, after its other writes. Then the code of the
+; frame ends.
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
                 cmp.l   WS_CLAIM+CL_KEY(a0),d0
@@ -137,8 +146,9 @@ ymxr_clsite:    bra.w   ymxr_clpast
                 bsr.w   ymxr_clrun
                 ENDPIECE claims_1
 ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
-; The slot is written: its count, and the write index past it, which
-; play reads; then the rows to the last, and the next row read.
+; The slot is complete. Its count is stored, and the write index moves past
+; it, which makes it visible to play. Then the rows left are counted, and the
+; next row is read.
                 move.w  d3,BS_COUNT(a2)
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
                 subq.l  #1,WS_ROWS(a0)
@@ -154,19 +164,19 @@ ymxr_bread:     movea.l (sp)+,a6
 ymxr_bsy2:      sf      ($12345678).l           ; busy
                 moveq   #1,d0
                 rts
-; The tune has played its last row: the branch at ymxr_bhpl goes to the
-; end of the tune from the next advance on.
+; The tune has played its last row. The branch at ymxr_bhpl goes to the end of
+; the tune from the next advance on.
 ymxr_bover:     lea     ymxr_bhpl(pc),a1
                 move.w  #BHPL_END,(a1)
                 bra.s   ymxr_bread
-; The two words of the branch at ymxr_bhpl: to the model's pass, which
-; init writes where the subtune has rows (buffer.S, ymxr_bring), and to
-; the end of the tune.
+; The two forms of the branch at ymxr_bhpl: to the model of the ticks, which
+; init writes for a subtune with rows (buffer.S, ymxr_bring), and to the end
+; of the tune.
 BHPL_MODEL      equ     $6A00+((ymxr_bmodel-ymxr_bhpl-2)&$FF)
 BHPL_END        equ     $6000+((ymxr_bend-ymxr_bhpl-2)&$FF)
-; The branch from the frame's last instruction to the tests of events
-; near its start, which ymxr_bnset writes over ymxr_clpast (#473, decision
-; 1; buffer.S, ymxr_bnmove).
+; The branch that ymxr_bnset writes over ymxr_clpast, from the last
+; instruction of the frame to the tests of the events near its start (#473,
+; decision 1; buffer.S, ymxr_bnmove).
 ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 .if     (ymxr_clpast-ymxr_bnmove)>32766
                 .error  "ymxr_bnmove is past a bra.w from ymxr_clpast"
@@ -184,9 +194,8 @@ ymxr_clpast:    subq.l  #1,WS_ROWS(a0)
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
                 beq.s   ymxr_return             ; none: no row to read
-; The state block, which the advance reads from a6 (DTX, abi.md 2). This
-; call restores a6 to its host, and the advance clobbers d0-d5 and
-; a0-a5, so the stack is where a6 waits.
+; DTX advance needs the state block in a6 (DTX, abi.md 2). The host needs its
+; a6 back, and advance clobbers d0-d5 and a0-a5, so a6 is saved on the stack.
 ymxr_next:      move.l  a6,-(sp)
                 lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
@@ -199,17 +208,19 @@ ymxr_over:      moveq   #-1,d0
                 rts
                 .endif
 
-; The entries of this call's row (SPEC.md 3.6, 4.2), a0 the workspace:
-; each performed in the list's order through ymxr_clto, then the key of
-; the next entry read (ymxr_clkey); then every select mask as the claims
-; set it. d0 to d3 and a1 to a3 clobbered.
+; ymxr_clrun: performs the entries of the claim list for this row (SPEC.md
+; 3.6, 4.2). a0 is the workspace. It performs each entry in the order of the
+; list through ymxr_clto. Then it reads the key of the next entry
+; (ymxr_clkey), and sets every select mask for the new claims. d0 to d3 and a1
+; to a3 are clobbered.
                 PIECE   claims_4
                 .if     YMXR_BUFFERED
-; The buffered variant, from the advance after the register steps: a call
-; of ymxr_bregs (buffer.S), which writes the register block first, then
-; each entry appended to the frame's code as a call of ymxr_bclaim,
-; which makes it at play, and the claims the frames leave kept for the
-; select masks. d3, a2 and a6 kept; d0 to d2, a1 and a3 clobbered.
+; In the buffered player this runs in advance, after the register steps. It
+; appends a call of ymxr_bregs (buffer.S) to the code of the frame, which
+; writes the register block first. Then it appends a call of ymxr_bclaim for
+; each entry, which performs it at play. It also notes which timers are
+; claimed after this frame, for the select masks. d3, a2 and a6 are kept; d0
+; to d2, a1 and a3 are clobbered.
 ymxr_clrun:     movem.l d3/a2,-(sp)             ; the count and the slot
                 move.l  #$4EAC0000+((ymxr_bregs-ymxr_bbase)&$FFFF),(a6)+ ; jsr (d16,a4)
                 movea.l WS_CLAIM+CL_PLACE(a0),a1
@@ -277,21 +288,24 @@ ymxr_clback:    addq.l  #CL_ENTRY,a1
 ymxr_clmasked:  movea.l (sp)+,a6
                 rts
                 .endif
-; Each effect's claim, then each effect's restore, from the table.
+; The routine for a claim of each effect, and then for a restore of each
+; effect.
 ymxr_clto:      dc.w    ymxr_claim0-ymxr_clto,ymxr_claim1-ymxr_clto
                 dc.w    ymxr_claim2-ymxr_clto,ymxr_claim3-ymxr_clto
                 dc.w    ymxr_restore0-ymxr_clto,ymxr_restore1-ymxr_clto
                 dc.w    ymxr_restore2-ymxr_clto,ymxr_restore3-ymxr_clto
                 ENDPIECE claims_4
 
-; The list's place at a1 (SPEC.md 3.6), a0 the workspace: the key of the
-; entry there, R less its row, and the site written with the comparison's
-; first instruction, move.l WS_ROWS(a0),d0. At the list's end the place
-; is the first entry whose row is RR or later, which the next loop
-; performs first: its key is above the rows left in this pass, so it
-; matches in the loop alone. Where the list has no such entry, the site
-; is written with the branch past the comparison. d0, a2 and a3
-; clobbered.
+; ymxr_clkey: makes the entry at a1 the next one of the claim list (SPEC.md
+; 3.6). a0 is the workspace. It stores the key of the entry, R minus its row,
+; and writes the first instruction of the comparison at ymxr_clsite: move.l
+; WS_ROWS(a0),d0.
+;
+; At the end of the list, the next entry is the first one with a row at RR or
+; later, which the loop performs again. Its key is higher than the number of
+; rows left in this pass, so it can only match in the loop. If the list has no
+; such entry, a branch past the comparison is written instead. d0, a2 and a3
+; are clobbered.
                 PIECE   claims_3
 ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
                 bne.s   .place
@@ -313,11 +327,11 @@ ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
                 rts
                 ENDPIECE claims_3
 
-; Each effect's claim (ticks.S, KEEP) and restore (ticks.S, RESTORE), a6
-; the workspace, each a piece of the effect's claims block. A restore drops
-; a pending start, as the stop does (SPEC.md 4.8); the buffered player
-; reads the installer before the window (ticks.S, UNHOOKP). d0 to d3 and
-; a3 clobbered.
+; The claim (ticks.S, KEEP) and the restore (ticks.S, RESTORE) of each effect.
+; a6 is the workspace. Each is a piece of the block for the claims of that
+; effect. A restore drops a deferred start that has not happened yet, as stop
+; does (SPEC.md 4.8). The buffered player reads the installer before the
+; interrupts are masked (ticks.S, UNHOOKP). d0 to d3 and a3 are clobbered.
                 PIECE   claim0_1
 ymxr_claim0:    KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
                 rts
@@ -371,16 +385,19 @@ ymxr_restore3:  UNHOOKP 3
                 rts
                 ENDPIECE claim3_2
 
-; Every select mask a frame reads of a timer it leaves alone as the claims
-; set it: the timer's where the player has it, and 0 where the host has
-; it, which reads a counting timer of the host's as stopped at the cycles
-; of the mask. The writes of the masks in the timers' table are in the
-; block claims, those of the masks in the sync's tests in claimsync, and
-; with the lookup in, those of the masks in the tests of the sync under
-; copy from frame in claimcopysync. A song links claimsync where a tune
-; of it has a claim list and syncs a voice, and claimcopysync where that
-; tune copies from frame as well. a0 the workspace; d0, d1 and a3
-; clobbered.
+; ymxr_clmasks: sets the select masks with which a frame reads the timers. If
+; the player has the timer, its mask selects the bits of the prescaler. If the
+; host has it, the mask is 0, so that a running timer of the host reads as
+; stopped. a0 is the workspace; d0, d1 and a3 are clobbered.
+;
+; There are three sets of masks, each in a block that is linked only if a tune
+; needs it:
+;
+; - in the table of the timers: block claims
+; - in the tests of the sync: block claimsync, for a tune with a claim list
+;   that syncs a voice
+; - in the tests of the sync with copy from frame, in a core with the lookup:
+;   block claimcopysync, for such a tune that also copies from frame
                 PIECE   claims_5
                 .if     YMXR_BUFFERED
 ymxr_clmasks:   move.b  WS_BUF+BF_CLAIMS(a0),d0
@@ -421,9 +438,9 @@ ymxr_clmasks:   move.b  WS_CLAIM+CL_CLAIMS(a0),d0
 
                 .if     YMXR_MAP
                 PIECE   copy_3
-; The register of the frame value at d5, its bit set in d3 where d5 is
-; one: a6 the frame values, each register's number in the byte after its
-; value.
+; ymxr_cbit: d5 is the address of a column. If that is one of the frame
+; values, its register number is read from the byte after the value, and that
+; bit of d3 is set. a6 is the first frame value.
 ymxr_cbit:      sub.l   a6,d5
                 cmp.l   #13*FV_STRIDE,d5
                 bhi.s   .out
@@ -431,34 +448,43 @@ ymxr_cbit:      sub.l   a6,d5
                 bset    d5,d3
 .out:           rts
 
-; The register steps of a frame of a tune that copies from frame (SPEC.md
-; 3.1.7, 4.4): init writes a branch here over the first read of ymxr_regs
-; for such a tune alone. d3 is the registers the ticks of copy from frame
-; write: for each effect the tune runs whose timer counts, the record of
-; the handler its vector names, the mirror where a tick has performed the
-; start pending on it (4.8), and each column of that handler whose row 0
-; is a frame value, the register of that frame value. Each register the
-; row sets has the byte the frame writes, masked to the register's width,
-; as its frame value, and the frame writes it to the chip where its bit of
-; d3 is 0.
+; The register steps of a frame in a tune that copies from frame (SPEC.md
+; 3.1.7, 4.4). Init writes a branch to here over the first instruction of
+; ymxr_regs, only for such a tune.
 ;
-; The buffered player reads the select the frames left in the effect's
-; record, under the select mask the claims set (sync.S, SBUSY), and its
-; handler of a target of a sync, whose shape is SHAPE_SYNCED (buffer.S,
-; ymxr_bshapes), as two columns. It keeps the registers of the ticks in
-; d3's high word and the register block's count in its low word, the
-; frame values in ymxr_afv at a4, and appends each frame value to the
-; frame's code (columns.S, KFV). Where a start is pending it reads the
-; record and the running timer's select (FX_ASEL): the pass of the frame
-; of the switch makes the record the armed start's and sets WS_CDIRTY
-; (deferred.S, ymxr_take).
+; First, d3 gets a bit for each register that the ticks of copy from frame
+; write. For each effect with a running timer, this looks at the columns of
+; its handler. If a column is a frame value, it sets the bit of that register.
+; If a tick has already performed a deferred start, the values are in the
+; mirror of the record (4.8), and the handler in the vector tells which one to
+; use.
+;
+; Then the registers are written. For each register that the row sets, the
+; byte is masked to the width of the register and stored as the frame value.
+; If the bit in d3 is 0, the frame writes it to the chip. If it is 1, the
+; frame writes it into the handler that writes the register (columns.S, CPUT).
+;
+; The buffered player differs in these points:
+;
+; - It reads the select from the record of the effect, with the select mask of
+;   the claims (sync.S, SBUSY).
+; - Its handler for a sync target has the shape SHAPE_SYNCED (buffer.S,
+;   ymxr_bshapes), which counts as two columns.
+; - The bits are in the high word of d3, and the low word has the count of the
+;   register block.
+; - The frame values are in ymxr_afv, at a4, and each one is also appended to
+;   the code of the frame (columns.S, KFV).
+; - While a start is deferred, it reads the record and the select of the
+;   running timer (FX_ASEL). In the frame of the switch, the model replaces
+;   the record by that of the deferred start, and sets WS_CDIRTY (deferred.S,
+;   ymxr_take).
 ymxr_cregs:     move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
-; The registers change with a row that sets a column of an effect, which
-; marks the frame (copy.S, ymxr_csome), and with a tick that performs an
-; armed start (4.8), so the records are read again where a row marked the
-; frame or a start is armed: on every other frame d3 is the mask the last
-; read found.
+; These registers only change when a row sets a column of an effect, which
+; marks the frame (copy.S, ymxr_csome), or when a tick performs a deferred
+; start (4.8). The records are therefore read again only in a marked frame, or
+; while a start is deferred. In every other frame, d3 is the mask from the
+; last time.
                 tst.b   WS_CDIRTY(a0)
                 bne.s   ymxr_cread
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
@@ -474,8 +500,8 @@ ymxr_cregs:     move.l  a6,-(sp)
                 move.w  ymxr_cmask-ymxr_fv(a6),d3
                 bra.w   ymxr_csteps
                 .if     YMXR_BUFFERED
-; The columns less 1 of the handler of each FX_SHAPE, 0 to SHAPE_SYNCED,
-; and -1 for a source of one row.
+; The number of columns less 1 for each FX_SHAPE, from 0 to SHAPE_SYNCED, and
+; -1 for a source of one row.
 ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1
                 .even
                 .if     SHAPE_SYNCED<>10
@@ -483,9 +509,9 @@ ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1
                 .endif
                 .endif
                 .if     YMXR_BUFFERED
-; The record a3 with a list of recuts, which the model resolves
-; (buffer.S), and one with a start pending, whose select is the running
-; timer's.
+; A record with a list of cut changes, which the model has to resolve first
+; (buffer.S), and one with a deferred start, for which the select is that of
+; the running timer.
 ymxr_cres:      bsr.w   ymxr_bres
                 bra.s   .sel
                 .if     YMXR_DEFER
@@ -633,15 +659,18 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 .endif
                 bra.w   ymxr_played
 
-; The read sites of ymxr_cregs, as the frame's are written (ymxr_col), and
-; each effect's read at the head of the paths of a row that sets its
-; columns copied into its ymxr_csome (copy.S), on every init, so each
-; subtune of a set finds them as it finds them alone; and for a tune that
-; copies from frame the branch to ymxr_cregs over the first read of
-; ymxr_regs and a bsr.w to each ymxr_csome over the read it copies, which
-; ymxr_copyinit writes back as the frame's reads before init writes the
-; frame's sites. a0 the table's payload, d3 N, a4 ymxr_frame, a6 the
-; workspace; every register kept.
+; ymxr_copysites: patches the reads for copy from frame. Init calls it for
+; every subtune, so that each finds the same code, even after another one. a0
+; is the payload of the table, d3 is N, a4 ymxr_frame, and a6 the workspace.
+; Every register is kept.
+;
+; It patches the reads in ymxr_cregs in the same way as those of the frame
+; (ymxr_col). It also copies the read at the head of each effect, for a row
+; that sets its columns, to the stub of that effect in ymxr_csome (copy.S). In
+; a tune that copies from frame, it then writes a branch to ymxr_cregs over
+; the first instruction of ymxr_regs, and a bsr.w to the stub over each read
+; that it copied. For the next subtune, ymxr_copyinit writes the original
+; instructions back, before init patches the reads of the frame.
 ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 lea     ymxr_kreads(pc),a3
                 moveq   #0,d1
@@ -651,8 +680,8 @@ ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 bsr     ymxr_col
                 addq.w  #1,d1
                 dbra    d2,.site
-; Each effect the link kept, effect 3 first, as ymxr_overs has the heads;
-; in the buffered player its stub in buffer.S, ymxr_bcsome.
+; Each effect that the link kept, beginning with effect 3, as in ymxr_overs.
+; In the buffered player the stub is in buffer.S, ymxr_bcsome.
                 lea     ymxr_overs(pc),a3
                 .if     YMXR_BUFFERED
                 lea     ymxr_bcsome(pc),a5
@@ -694,8 +723,8 @@ ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
 .done:          movem.l (sp)+,d0-d4/a1/a3/a5    ; records
                 rts
 
-; The read sites of ymxr_cregs, one a register in column order, as
-; ymxr_reads has the frame's.
+; The reads in ymxr_cregs, one for each register in column order, like
+; ymxr_reads for the frame.
 ymxr_kreads:    dc.w    k_0-ymxr_frame+2,k_1-ymxr_frame+2,k_2-ymxr_frame+2
                 dc.w    k_3-ymxr_frame+2,k_4-ymxr_frame+2,k_5-ymxr_frame+2
                 dc.w    k_6-ymxr_frame+2,k_7-ymxr_frame+2,k_8-ymxr_frame+2
@@ -704,7 +733,7 @@ ymxr_kreads:    dc.w    k_0-ymxr_frame+2,k_1-ymxr_frame+2,k_2-ymxr_frame+2
                 ENDPIECE copy_3
                 .endif
 
-; The reads' displacement words, one a column, in column order.
+; Where the displacement of each read is, one for each column in column order.
 ymxr_reads:
                 dc.w    c_0-ymxr_frame+2,c_1-ymxr_frame+2,c_2-ymxr_frame+2
                 dc.w    c_3-ymxr_frame+2,c_4-ymxr_frame+2,c_5-ymxr_frame+2
@@ -717,20 +746,19 @@ ymxr_reads:
                 dc.w    c_24-ymxr_frame+2,c_25-ymxr_frame+2,c_26-ymxr_frame+2
                 dc.w    c_27-ymxr_frame+2,c_28-ymxr_frame+2,c_29-ymxr_frame+2
 
-; The four effects' heads, effect 3 first, as offsets into the frame. This
-; table and the next are a piece of the block of the effects, which init's
-; loop over the heads reads.
+; The heads of the four effects, beginning with effect 3, as offsets into the
+; frame. This table and the next are in the block of the effects, since the
+; loop of init over the heads reads them.
                 PIECE   effects_7
 ymxr_overs:
                 dc.w    ymxr_tick3_over-ymxr_frame,ymxr_tick2_over-ymxr_frame
                 dc.w    ymxr_tick1_over-ymxr_frame,ymxr_tick0_over-ymxr_frame
 
-; Each effect's place's reset, in the order of the heads above, effect 3
-; first, and the bytes from the head's end to each piece of the frame
-; code past it that the effect keeps: the start of a source of one row,
-; the cut's, the remap's, the deferred start's and the rest (RES_ in
-; start.S). Init reads the two tables side by side, and leaves the
-; entries of an effect a link left out.
+; For each effect, in the same order: where its place is reset, and the
+; distance from the end of its head to each optional part of its code. These
+; parts are the start of a source of one row, the cut, the remap, the deferred
+; start and the rest (RES_ in start.S). Init reads the two tables side by
+; side, and skips an effect that was not linked.
 ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 dc.w    ymxr_p_one3_3-ymxr_e_effect3_1
                 .if     YMXR_MAP
@@ -773,8 +801,8 @@ ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 dc.w    ymxr_p_effect0_5-ymxr_e_effect0_1
                 ENDPIECE effects_7
 
-; The other read sites, each with its column and the piece it needs.
-; The high byte is zero for a site in the effect's base code.
+; The other reads, each with its column and the part of the code in which it
+; is. The high byte is 0 if it is in the basic code of the effect.
 SITE_MAP        equ     $0100
 SITE_DEFER      equ     $0200
 SITE_CUT        equ     $0400

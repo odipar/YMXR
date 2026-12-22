@@ -1,35 +1,36 @@
-; game.S - an example of a host that loads its tunes: one host player,
-; ymxr-sndh -host, and host tunes, ymxr-bind -host (doc/BINARIES.md 7).
-; The host loads the player once, finds a workspace, and loads a tune to
-; any even address whenever it needs one. Then it calls these routines in
-; supervisor mode:
+; game.S - an example of a host that loads its tunes. It uses one host player,
+; made with ymxr-sndh -host, and host tunes, made with ymxr-bind -host
+; (doc/BINARIES.md 7). The host loads the player once and reserves a
+; workspace. It loads a tune to any even address when it needs one. Then it
+; calls these routines in supervisor mode:
 ;
 ;   game_tune   from the main loop: play the tune at a0 from its first row
 ;   game_frame  once a frame, from the VBL or from a timer
 ;   game_stop   from the main loop, before the program ends
 ;
-; To change tunes with no gap for the disk, keep two buffers: load the
-; next tune into the free one while game_frame plays the other, then call
-; game_tune. The tune before has ended when it returns, and its buffer is
-; free. The player reads a tune where it is, so the buffer of the tune
-; that plays keeps its bytes until then.
+; To change tunes without a gap while the disk is read, use two buffers. Load
+; the next tune into the free one while game_frame plays the other, and then
+; call game_tune. When that returns, the previous tune has ended and its
+; buffer is free. The player reads a tune at the address where it was loaded,
+; so do not change the buffer of a playing tune before that.
 ;
-; The player is one without -callbacks and -buffered, whose init reads
-; a0 to a4 as well (BINARIES.md 7.1).
+; The player must be made without -callbacks and without -buffered. With one
+; of those, init also reads a0 to a4 (BINARIES.md 7.1).
 ;
-; The variables, G_SIZE bytes, at a1 in each call. The host clears them,
-; and sets the first two before the first call.
+; In each call a1 is the address of the variables, G_SIZE bytes. Before the
+; first call, the host clears them and sets the first two.
 G_PLAYER        equ     0               ; long: the host player, on an even address
-G_WORK          equ     4               ; long: the workspace, on a long, of
-                                        ; the bytes at P_WORK of the player
+G_WORK          equ     4               ; long: the workspace, a multiple of 4.
+                                        ; Its size is at P_WORK in the player
 G_PLAYS         equ     8               ; byte: -1 while a tune plays
 G_SIZE          equ     10
 
-P_INIT          equ     0               ; the host player: its entries, and
-P_EXIT          equ     4               ; the bytes of the workspace of the
-P_PLAY          equ     8               ; largest tune it is made for
-P_WORK          equ     20              ; (a later tune may need more:
-                                        ; BINARIES.md 7.5)
+P_INIT          equ     0               ; the host player: its three entries
+P_EXIT          equ     4
+P_PLAY          equ     8
+P_WORK          equ     20              ; the size of the workspace for the
+                                        ; largest tune it was made for. A later
+                                        ; tune can need more (BINARIES.md 7.5)
 
 MAGIC           equ     $594D5852       ; 'YMXR'
 
@@ -37,9 +38,9 @@ MAGIC           equ     $594D5852       ; 'YMXR'
                 bra.w   game_frame
                 bra.w   game_stop
 
-; Play the host tune at a0. d0.l is 0 where it plays, and -1 where it is
-; not a host tune or is packed for another reader; no tune plays then.
-; game_frame leaves the play call out until init has returned.
+; game_tune: plays the host tune at a0. On return d0.l is 0 if it plays. It is
+; -1 if this is not a host tune, or if it is packed for another reader, and
+; then no tune plays. game_frame does not call play until init has returned.
 game_tune:      sf      G_PLAYS(a1)
                 movem.l d1-d2/a0/a5-a6,-(sp)
                 movea.l a0,a5                   ; the tune
@@ -54,16 +55,17 @@ game_tune:      sf      G_PLAYS(a1)
                 st      G_PLAYS(a1)
 .none:          rts
 
-; One frame of the tune, where one plays. The core keeps every register;
-; the interrupt that calls this saves a0 and a1 for it.
+; game_frame: plays one frame of the tune, if one plays. The core keeps every
+; register. This routine uses a0 and a1, so the interrupt that calls it saves
+; those.
 game_frame:     tst.b   G_PLAYS(a1)
                 beq.s   .none
                 movea.l G_PLAYER(a1),a0
                 jsr     P_PLAY(a0)
 .none:          rts
 
-; The end of the tune: the voices are silent and each timer and vector is
-; the host's again. a0 clobbered.
+; game_stop: ends the tune. The voices are silent, and the host has each timer
+; and vector back. a0 is clobbered.
 game_stop:      sf      G_PLAYS(a1)
                 movea.l G_PLAYER(a1),a0
                 jmp     P_EXIT(a0)

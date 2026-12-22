@@ -1,22 +1,23 @@
-; start.S - a start of a source: the offsets of the branches init aims in
-; each effect, the reset of a place, the start of a source of several
-; columns or of a counted one, and a row number modulo R.
+; start.S - a start of a source: the offsets of the branches that init aims in
+; each effect, the reset of a place, the start of a source of several columns
+; or of a counted one, and a row number modulo R.
 
-; The start's dispatch: where the branch that leaves the general
-; handler's path has its displacement, and where the two shapes with
-; a separate handler lie relative to it. One macro lays out every effect and no
-; timer's field is between the three, so one effect's distances are
-; all four's, but for the starts of the two shapes, which a link leaves
-; out of an effect that starts no source of their kind (doc/LINKER.md).
-; Each distance here is measured within one piece of effect 0's frame
-; code: a site or a target past the head is measured from the head's end
-; and from the first byte of the piece it is in, and init adds the bytes
-; from the head's end to that piece in the effect, which ymxr_resets
-; lists an effect at the offsets RES_ below.
-; An effect's record in ymxr_resets: the site of its place's reset, and
-; the bytes from its head's end to the start of a source of one row, to
-; the cut's piece, to the remap's, to the deferred start's and to the
-; rest.
+; The offsets of the branches with which a start chooses its path. One is the
+; branch out of the path for the general handler. The others are for the two
+; shapes with a separate handler. One macro makes the code of every effect,
+; and no field that differs between timers is among these three, so the
+; distances of one effect are right for all four. Only the starts of the two
+; shapes can differ, because a link leaves them out of an effect that does not
+; start such a source (doc/LINKER.md).
+;
+; Each distance here is measured within one block of effect 0. If a branch or
+; its target is after the head, the distance is from the end of the head, and
+; from the first byte of its block. Init adds the bytes from the end of the
+; head to that block of the effect. They are in the record of the effect in
+; ymxr_resets, at the offsets RES_ below. That record has the place of the
+; branch that resets a place, and then the distances from the end of the head
+; to the start of a source of one row, to the code for the cut, to that for
+; the remap, to that for a deferred start, and to the rest.
 RES_ONE         equ     2
 RES_CUT         equ     4
 RES_MAP         equ     4+(2*YMXR_MAP)
@@ -28,28 +29,26 @@ PICK_SQ         equ     ymxr_e_effect0_1-ymxr_tick0_pick-2
 PICK_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_pick-2      ; and the square's
 PICK_BOTH       equ     ymxr_tick0_shaped-ymxr_tick0_pick-2
 
-; The three branches a tune with a source of several columns aims
-; elsewhere: the one that tells the shapes apart, the one that places a
-; start whose running source has several columns, and the one that resets
-; such a place. The first is a word displacement and the other two a
-; byte's, and init writes the value the tune's sources need on every
-; init.
+; The two branches that go elsewhere in a tune with a source of several
+; columns: the one that tells the two shapes apart, and the one that resets
+; the place of such a source. The first has a word as its displacement, and
+; the second a byte. Every init writes the values that this tune needs.
 ;
-; The first two are at one offset from an effect's head under every
-; effect. The third does not: the rate's path to it runs through the
-; blocks the shared control register and the select's shift add, so the
-; table below names that site an effect.
+; The first has the same offset from the head in every effect. The second does
+; not, because the code before it differs for a shared control register and
+; for the shift of the select. Its place is therefore in the table, for each
+; effect.
 WIDE_AT         equ     ymxr_tick0_wide-ymxr_tick0_over+2
-; The displacement of the call of ymxr_widestart in the start of several
-; columns, which init aims at ymxr_copywide in a tune that copies from
-; frame (copy.S).
+; The displacement of the call of ymxr_widestart, in the start of a source of
+; several columns. In a tune that copies from frame, init aims it at
+; ymxr_copywide (copy.S).
 WIDEN_CALL      equ     ymxr_tick0_widen-ymxr_tick0_over+4
                 .if     (ymxr_tick3_widen-ymxr_tick3_over+4)<>WIDEN_CALL
                 .error  "effect 3 lays its start of several columns out apart from effect 0"
                 .endif
-; The distance of the read at the head of the paths of a row that sets a
-; column of the effect, which init writes a bsr.w over in a tune that
-; copies from frame (copy.S, ymxr_csome).
+; The first read of the code for a row that sets a column of the effect. In a
+; tune that copies from frame, init replaces it by a bsr.w (copy.S,
+; ymxr_csome).
 SOME_AT         equ     ymxr_tick0_some-ymxr_tick0_over
                 .if     (ymxr_tick3_some-ymxr_tick3_over)<>SOME_AT
                 .error  "effect 3 lays its head out apart from effect 0"
@@ -57,10 +56,10 @@ SOME_AT         equ     ymxr_tick0_some-ymxr_tick0_over
 WIDE_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_wide-2      ; and the square's
 WIDE_WIDEN      equ     ymxr_tick0_widen-ymxr_tick0_wide-2
 RESET_DONE      equ     ymxr_tick0_done-ymxr_tick0_reset-2
-; The three branches a tune that defers a start aims at the paths that
-; read a pending one (4.8), each at one offset from an effect's head, and
-; the displacements of both aims. A tune that maps a value aims the first
-; and the second of them too, and a branch at the start (1.10).
+; The three branches that a tune with deferred starts aims at the code for
+; such a start (4.8). Each has the same offset from the head in every effect.
+; The displacements for both cases follow. A tune with mappings also aims the
+; first and the second of them, and a branch at the start (1.10).
                 .if     YMXR_DEFER|YMXR_MAP
 RS_AT           equ     ymxr_tick0_rs-ymxr_tick0_over
 UNSET_AT        equ     ymxr_tick0_unset-ymxr_tick0_over+2
@@ -90,10 +89,9 @@ RS_MAP          equ     ymxr_e_effect0_1-ymxr_tick0_rs-2+ymxr_tick0_rmk-ymxr_p_m
                 .if     (ymxr_e_effect3_1-ymxr_tick3_rs-2+ymxr_tick3_rmk-ymxr_p_map3_1)<>RS_MAP
                 .error  "effect 3 lays its remap's reset out apart from effect 0"
                 .endif
-; A tune of version 11 aims the start and the unset source at the paths
-; that read the cut column first, and, where the tune maps a value, the
-; head's branch on the set bits past the count at the or of the cut column
-; (init.S).
+; In a tune of version 11, a start and a row without a source go to the code
+; that reads the cut column first. If the tune also has mappings, the branch
+; in the head goes to code that also includes the cut column (init.S).
 NOW_X           equ     ymxr_e_effect0_1-ymxr_tick0_nowb-2+ymxr_tick0_xnow-ymxr_p_cut0_1         ; RES_CUT
 UNSET_X         equ     ymxr_e_effect0_1-ymxr_tick0_unset-2+ymxr_tick0_xunset-ymxr_p_cut0_1     ; RES_CUT
 HEAD_AT         equ     ymxr_tick0_head-ymxr_tick0_over
@@ -113,10 +111,11 @@ HEAD_X          equ     $6000|((ymxr_tick0_xhead-ymxr_tick0_head-2)&$FF)    ; br
                 .endif
                 .endif
                 .if     YMXR_MAP&YMXR_DEFER
-; Remap exit for an unset mapping column: displacements to ordinary rate
-; processing and _retune. The site is in the remap's piece, RES_MAP past
-; the head's end; the rate is past the deferred start's piece, whose bytes
-; init adds, and _retune is in that piece, which follows the remap's.
+; After a remap for a row without a mapping, the code continues at the rate or
+; at _retune. These are the two displacements. The branch is in the block of
+; the remap, RES_MAP after the end of the head. The rate comes after the block
+; of the deferred start, whose size init adds. _retune is in that block, which
+; follows the one of the remap.
 REMAP_AT        equ     ymxr_e_effect0_1-ymxr_tick0_over+ymxr_tick0_mexit-ymxr_p_map0_1+2
 REMAP_RATE      equ     ymxr_e_map0_1-ymxr_tick0_mexit-2+ymxr_tick0_rate-ymxr_p_effect0_5
 REMAP_RETUNE    equ     ymxr_e_map0_1-ymxr_tick0_mexit-2+ymxr_tick0_retune-ymxr_p_defer0_1
@@ -140,8 +139,9 @@ SET_DEFER       equ     ymxr_e_effect0_1-ymxr_tick0_set-2+ymxr_tick0_check-ymxr_
                 .error  "effect 3 lays its pending paths out apart from effect 0"
                 .endif
                 .if     YMXR_MAP
-; For a tune of version 11 that defers a start, init aims the start and
-; the stop at the path that reads the cut column before the arming.
+; In a tune of version 11 with deferred starts, the branch for a start and a
+; stop goes to the code that reads the cut column before the start is
+; deferred.
 SET_X           equ     ymxr_e_effect0_1-ymxr_tick0_set-2+ymxr_tick0_xcheck-ymxr_p_cut0_1       ; RES_CUT
                 .if     (ymxr_e_effect3_1-ymxr_tick3_set-2+ymxr_tick3_xcheck-ymxr_p_cut3_1)<>SET_X
                 .error  "effect 3 lays its deferred start of version 11 out apart from effect 0"
@@ -151,8 +151,8 @@ SET_X           equ     ymxr_e_effect0_1-ymxr_tick0_set-2+ymxr_tick0_xcheck-ymxr
 RESET_WIDE      equ     ymxr_tick0_wrow-ymxr_tick0_reset-2
                 .if     YMXR_MAP
 RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
-; Init branch bytes for the larger effect record used with lookup
-; support.
+; Init writes these three displacements as bytes, so they have to fit in one.
+; The record of an effect is larger with the lookup.
                 .if     (((RESET_DONE+128)|(RESET_WIDE+128)|(RESET_X+128))&$FFFFFF00)<>0
                 .error  "a branch init writes is past a byte's displacement"
                 .endif
@@ -161,9 +161,9 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .endif
                 .endif
 
-; One column of a start of a source of several columns: the register the
-; map names for the slot, the column's loop cell, its place at row 0, and
-; the row that place is at.
+; WSLOT: one column in a start of a source of several columns. It writes the
+; register for this slot, from the map of the target, the loop cell of the
+; column, its place for row 0, and the current row of the place.
                 .macro  WSLOT   sel,ptr,cell,first,at
                 moveq   #0,d5
                 move.b  \at+1(a2),d5            ; the column this slot writes
@@ -194,15 +194,15 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .endif
                 .endm
 
-; The place's reset on a handler of several columns (SPEC.md 1.9): a
-; place a column, out of the places at row 0 the start wrote into the
-; effect's record. d3 the effect.
+; WPLACE: writes a place into the instruction that reads a column, for the
+; reset of a place in a handler of several columns (SPEC.md 1.9). That is the
+; address of the row, or with YMXR_PCREL its displacement from the
+; instruction. The start has stored the place of each column for row 0 in the
+; record of the effect. a3 is that record, a5 the handler, and d0 a scratch
+; register.
 ;
-; The places are behind level 7: a tick between two of them reads one
-; column at the row the reset names and another at the row it left.
-; A place into the instruction that reads a column: the row's address, or
-; its displacement from that instruction under YMXR_PCREL. a3 the
-; effect's record, a5 the handler, d0 scratch.
+; The caller writes all places at level 7. Otherwise a tick between two of
+; them would read one column at the new row and another at the old one.
                 .macro  WPLACE  first,ptr
                 .if     YMXR_PCREL
                 move.l  \first(a3),d0
@@ -214,9 +214,10 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .endif
                 .endm
 
-; The last row's place of a counted handler at row 0, row R - 1 past its
-; first place, at TICK_PTR in every kind: the place's word and R - 1, in
-; d0. a3 the effect's record, a5 the handler.
+; WLAST: returns the place of the last row in d0, for a counted handler at row
+; 0. That is row R - 1, counted from the first place, which is at TICK_PTR in
+; every kind. Only the low word is used. a3 is the record of the effect, and
+; a5 the handler.
                 .macro  WLAST
                 move.w  TICK_PTR+PLACE_LO(a5),d0
                 add.w   FX_ROWS+2(a3),d0
@@ -226,11 +227,12 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 PIECE   several_1
                 .if     YMXR_BUFFERED
                 .if     YMXR_MAP=0
-; The buffered player's place's reset on a handler of several columns:
-; the same writes as below, appended to the frame's code (emits.S), and
-; the running handler out of the shape the last start left (buffer.S,
-; ymxr_bshapes); with the lookup, buffer.S has the reset. d3 the effect;
-; d0 to d5, a3 and a5 clobbered.
+; ymxr_widereset, in the buffered player without the lookup: the reset of the
+; place in a handler of several columns. It appends the same writes as below
+; to the code of the frame (emits.S). It finds the running handler by the
+; shape that the last start stored (buffer.S, ymxr_bshapes). With the lookup,
+; the reset is in buffer.S. d3 is the effect. d0 to d5, a3 and a5 are
+; clobbered.
 ymxr_widereset:
                 move.w  d3,d4
                 mulu    #FX_SIZE,d4
@@ -280,11 +282,11 @@ ymxr_widereset:
 .moves:         rts
                 .endif
 
-; The buffered player's start of a source of several columns: the call
-; of the writer of these handlers (buffer.S, ymxr_pw) and the values of
-; ymxr_widestart below after it, appended to the frame's code, which
-; reads the row the place is at at play. The registers on entry and
-; return are those of ymxr_widestart, and a2 is kept.
+; ymxr_widestart, in the buffered player: the start of a source of several
+; columns. It appends a call of the routine that writes these handlers
+; (buffer.S, ymxr_pw), followed by the values that the routine below would
+; write. That code reads the current row of the place when the frame is
+; played. The registers are those of the routine below, and a2 is also kept.
 ymxr_wfx:       dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
 ymxr_widestart:                                         ; WS_FX
                 addq.l  #1,d0                   ; -1: a source of one row, at
@@ -389,8 +391,8 @@ ymxr_waimed     equ     *
 .countrows:     move.w  -2(a2,d1.w),-(sp)       ; R, a pass through the source
                 move.w  -4(a2,d1.w),d1          ; the stride
                 bra.w   .handler
-; The last row's place does not depend on the row the place is at: R - 1
-; past the place at row 0.
+; The place of the last row does not depend on the current row. It is R - 1
+; after the place for row 0.
 .countedaim:    lea     WS_WIDE(a0),a2
                 move.w  -4(a2,d1.w),d4          ; R, a pass through the source
                 move.l  #(TICKC_CELL<<16)|((-BW_BLOCK)&$FFFF),(a6)+
@@ -456,10 +458,10 @@ ymxr_wenv       equ     *
                 move.b  #6,FX_SHAPE(a3)
                 bra.w   .aimed
 
-; Every handler of several columns has a column's register and place
-; BW_COL bytes after the column before it (buffer.S, ymxr_pw). The
-; equate follows the handlers' offsets: here, and with the lookup in
-; lookup_checks.S.
+; In every handler of several columns, the register and the place of a column
+; are BW_COL bytes after those of the column before it (buffer.S, ymxr_pw).
+; This equate needs the offsets of the handlers, so it comes after them: here,
+; or with the lookup in lookup_checks.S.
                 .macro  BWCOL
 BW_COL          equ     TW2_SEL2-TW2_SEL1
                 .if     (TW2_PTR2-TW2_PTR1)<>BW_COL|(TWC_SEL2-TWC_SEL1)<>BW_COL|(TWC_PTR2-TWC_PTR1)<>BW_COL
@@ -477,9 +479,10 @@ BW_COL          equ     TW2_SEL2-TW2_SEL1
                 .endif
                 .else
                 .if     YMXR_MAP
-; Place reset for counted or multi-column handlers. Use the running
-; kind's offsets for identity or lookup instances (SPEC.md 1.9). d3 is
-; the effect; clobbers d0 to d5, a3 and a5.
+; ymxr_widereset, in the player without the ring and with the lookup: the
+; reset of the place in a counted handler or one of several columns (SPEC.md
+; 1.9). The offsets come from the kind of the running handler, which can be a
+; lookup handler. d3 is the effect. d0 to d5, a3 and a5 are clobbered.
 ymxr_widereset:
                 move.w  d3,d4
                 mulu    #FX_SIZE,d4
@@ -570,21 +573,27 @@ ymxr_widereset:
 .moves:         rts
                 .endif
 
-; The start of a source of several columns, which every effect reaches:
-; the handler its columns pick, and a register, a place and a loop cell a
-; column written into it. d4 the effect, d0 the source's cell as init
-; tagged it, d1 the source's number times eight, d2 the row's control
-; byte, a4 the source's first row. a5 the new handler, and Z where the
-; source is one row, which the general handler's shape runs.
+; ymxr_widestart: the start of a source of several columns or of a counted
+; one, for every effect. It finds the handler for the number of columns, and
+; writes the register, the place and the loop cell of each column into it.
 ;
-; The writes are behind level 7, as the general handler's three do: a
-; tick between a select and a place writes one column's row to another
-; column's register, and one between two places reads two rows. The
-; window opens before the read of the place the row does not reset, since
-; a tick between the read and the writes steps it (SPEC.md 1.8.4), and
-; closes once the vector is aimed at the new handler: a tick due inside
-; the window fires where it closes and runs the new handler from the
-; place read. The installer aims an armed start's vector (4.8).
+; - d4 is the effect, d0 the loop cell or tag from init, d1 the number of the
+;   source times eight, d2 the control byte of the row, and a4 the first row
+;   of the source.
+; - On return a5 is the new handler. Z is set if the source has one row, and
+;   the caller then uses the handler for that shape.
+;
+; The writes are at level 7, like the three writes for the general handler. A
+; tick between the write of a register and that of a place would write the
+; value of one column to the register of another, and a tick between two
+; places would read two different rows.
+;
+; Level 7 begins before the current place is read, for a row that does not
+; reset it, because a tick between that read and the writes would step it
+; (SPEC.md 1.8.4). It ends after the vector is aimed at the new handler. A
+; tick that is due in the meantime then happens at the end, and runs the new
+; handler from the place that was read. For a deferred start, the installer
+; aims the vector (4.8).
 ymxr_widestart:
                 addq.l  #1,d0                   ; -1: a source of one row, at
                 beq.w   .one                    ; any columns
@@ -611,15 +620,15 @@ ymxr_widestart:
 .two:           moveq   #2,d4
                 move.w  -4(a2,d1.w),d1
                 lea     ymxr_at_two(pc),a5
-; The handler of the kind a5's table names, which the start of a target
-; of a sync enters with its registers set as here (sync.S).
+; The handler of this effect from the table of the kind at a5. The start for a
+; sync target also enters here, with the same registers (sync.S).
 ymxr_wstart_handler equ *
 .handler:       move.w  d6,d0                   ; this effect's handler, out
                 add.w   d0,d0                   ; of the kind's table
                 adda.w  (a5,d0.w),a5
                 move.l  d5,d0                   ; the loop cell
-; R, which a pending start and a place's reset read; then level 7 from the
-; place's read to the vector's write.
+; Stores R, which a deferred start and a reset of the place read. Then level
+; 7, from the read of the place to the write of the vector.
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -630,10 +639,11 @@ ymxr_wstart_handler equ *
                 move.l  FX_APLACE-ARMOFF(a3),d3
                 bra.w   .at
                 .endif
-; The row the place is at, off the running handler through the vector
-; where the row does not reset the place, modulo R of this source (SPEC.md
-; 1.8.4): every handler that steps a place keeps it at one offset, a
-; square in bit 7 of its immediate, and a source of one row is at row 0.
+; If the row does not reset the place, the start begins at the current row of
+; the running handler, modulo R of the new source (SPEC.md 1.8.4). The vector
+; points at that handler. Every handler that steps a place has it at the same
+; offset, a square has its row in bit 7 of its immediate, and a source of one
+; row is always at row 0.
 .running:       moveq   #0,d3
                 btst    #5,d2
                 bne.w   .at
@@ -665,8 +675,8 @@ ymxr_wstart_handler equ *
                 move.l  DT_ROWS-DT_PAYLOAD(a4),d4
                 bsr.w   ymxr_rem
                 move.l  (sp)+,d4
-; A register, a place and a loop cell a column, out of the target's row
-; of the map.
+; Writes a register, a place and a loop cell for each column. The registers
+; come from the entry of the target in the map.
 .at:            cmp.w   #1,d4                   ; a source whose column fills
                 beq.w   .countedaim             ; its byte
                 cmp.w   #4,d4                   ; a counted source of two
@@ -693,8 +703,8 @@ ymxr_wstart_handler equ *
                 tst.l   d0
                 LOOPHD  TW3_CELLS,TW3_ONCEW
                 move.b  #3,FX_SHAPE(a3)
-; The vector, at level 7: a tick due in the window fires once it points
-; at the new handler.
+; Writes the vector, at level 7. A tick that was due in the meantime then runs
+; the new handler.
 ymxr_waimed     equ     *
 .aimed:
                 .if     YMXR_DEFER
@@ -711,20 +721,19 @@ ymxr_waimed     equ     *
                 moveq   #1,d0                   ; a source of several columns:
 .one:           rts                             ; Z where it is one row
 
-; A start of a source whose one column fills its byte: the counted
-; handler aimed at its rows, and its last row's place R less 1 less the
-; place's row past the place, R the rows init resolved beside the
-; source's loop cell.
+; A counted source of one column. The place of its last row is the current
+; place, plus R, less 1, less the current row. Init has stored R beside the
+; loop cell of the source.
 .counted:       addq.l  #1,d0                   ; the tag of a counted source
                 bne.s   .env                    ; of several columns
                 moveq   #1,d4                   ; the shape this start leaves
                 lea     ymxr_at_counted(pc),a5
                 bra.w   .handler
 
-; A counted source of two columns, which `setEnvelope` runs (SPEC.md
-; 2.1.3): R waits on the stack until the slots are written, since the
-; stride is read into the register that indexes the source's place in the
-; workspace.
+; A counted source of several columns, for example for `setEnvelope` (SPEC.md
+; 2.1.3). R stays on the stack until the columns are written, because the
+; distance between two columns is read into d1, which is also the index of the
+; source in the workspace.
 .env:           moveq   #4,d4
                 lea     ymxr_at_envelope(pc),a5
                 addq.l  #1,d0
@@ -764,11 +773,10 @@ ymxr_waimed     equ     *
                 move.l  a4,FX_FIRST(a3)
                 bra.w   .aimed
 
-; A start of a counted source of two columns: the two slots of the target
-; as the marked shape writes them, and the counter and its reload as the
-; counted handler of one column reads them. The rows of a pass through
-; the loop are R less the row the cell is at, which the first row and
-; the cell give.
+; The start of a counted source of two columns. The two columns are written as
+; for a source with a marker. The place of the last row is then calculated
+; from R, the current row and the first place, as for a counted source of one
+; column.
 .envaim:        moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
                 sub.w   #14,d5                  ; the targets of several
@@ -786,8 +794,8 @@ ymxr_waimed     equ     *
                 move.w  d4,TWC_LASTP(a5)
                 move.b  #5,FX_SHAPE(a3)
                 move.w  (sp)+,(sp)              ; the level pushed, over R
-; The branch to the vector's write, which init aims at ymxr_syncenv for a
-; tune that syncs a voice (sync.S, ymxr_syncaim).
+; The branch to the write of the vector. In a tune that syncs a voice, init
+; aims it at ymxr_syncenv (sync.S, ymxr_syncaim).
 ymxr_wenv       equ     *
                 bra.w   .aimed
 .cwideaim:      moveq   #0,d5
@@ -812,16 +820,20 @@ ymxr_wenv       equ     *
                 .endif
 
                 ENDPIECE several_1
-; A row number modulo R (SPEC.md 1.8.4): d3 the number, d4 R; d5
-; scratch. A number below R is one compare. At R or above, one divu: its
-; quotient fits a word where the number is below R times 65,536, which
-; every place of a core reading a row through the program counter is,
-; and where divu overflows, a source of 65,536 rows or more, two divu, the
-; high word over R and then its remainder above the low word; where R
-; itself is past a word, subtractions of R shifted. The shifts stop at
-; bit 31: a number of 2^31 or more would otherwise double R past 32 bits
-; and back below the number. A piece of the block of the effects, since an
-; effect's start calls it.
+; ymxr_rem: a row number modulo R (SPEC.md 1.8.4). d3 is the number and the
+; result, d4 is R, and d5 a scratch register. It is in the block of the
+; effects, because the start of an effect calls it.
+;
+; - A number below R needs one compare.
+; - Otherwise one divu, if the quotient fits in a word. That is so if the
+;   number is below R times 65,536, as it is for every place in a core that
+;   reads its rows relative to the program counter.
+; - If divu overflows, for a source of 65,536 rows or more, two divu: the high
+;   word by R, and then the remainder with the low word.
+; - If R does not fit in a word, R is doubled and then subtracted while it is
+;   halved again. The doubling stops at bit 31, because for a number of 2^31
+;   or more R would otherwise go past 32 bits, and become smaller than the
+;   number again.
                 PIECE   effects_8
 ymxr_rem:       cmp.l   d4,d3
                 bcs.s   .in
