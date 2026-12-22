@@ -1060,8 +1060,9 @@ final class ParityTest {
         List<Callable<Void>> calls = new ArrayList<>();
         for (String one : kit) {
             calls.add(() -> {
-                assertTrue(Host.tune(both("ymxr-bind", Files.readAllBytes(Path.of(one)),
-                        "-host")));
+                byte[] host = both("ymxr-bind", Files.readAllBytes(Path.of(one)), "-host");
+                assertTrue(Host.tune(host));
+                both("ymxr-layout", host);
                 return null;
             });
         }
@@ -1073,8 +1074,9 @@ final class ParityTest {
             argv.addAll(List.of(flags));
             argv.addAll(kit);
             calls.add(() -> {
-                assertEquals(0, same("ymxr-sndh", new byte[0],
-                        argv.toArray(new String[0])).exit());
+                Ran player = same("ymxr-sndh", new byte[0], argv.toArray(new String[0]));
+                assertEquals(0, player.exit());
+                assertEquals(0, same("ymxr-layout", player.out()).exit());
                 return null;
             });
         }
@@ -1112,11 +1114,12 @@ final class ParityTest {
             }
             Path bank = Files.createTempFile(scratch, "bank", ".ymi");
             Files.write(bank, both("ymxr-sndh", new byte[0], named.toArray(new String[0])));
+            both("ymxr-layout", Files.readAllBytes(bank));
             String use = "-use" + bank;
             for (String one : kit) {
                 calls.add(() -> {
                     byte[] file = Files.readAllBytes(Path.of(one));
-                    both("ymxr-bind", file, "-host", use);
+                    both("ymxr-layout", both("ymxr-bind", file, "-host", use));
                     return null;
                 });
             }
@@ -2188,7 +2191,7 @@ final class ParityTest {
         }
     }
 
-    /** The layout record of every file in the binaries kit, for the four
+    /** The layout record of every file in the binaries kit, for the seven
      *  kinds of BINARIES.md 6. */
     @Test
     void everyFileOfTheBinariesKitRecordsTheSameInBothTrees() throws Exception {
@@ -2213,7 +2216,8 @@ final class ParityTest {
     void aFileCutShortReadsTheSameInBothTrees() throws Exception {
         Path kit = Path.of("doc", "conformance-binaries");
         Pattern at = Pattern.compile("\"at\":(\\d+)");
-        for (String name : List.of("two.snd", "two.prg")) {
+        for (String name : List.of("two.snd", "two.prg", "player.bin", "banked.ymt",
+                "bank.ymi")) {
             byte[] file = Files.readAllBytes(kit.resolve("files").resolve(name));
             TreeSet<Integer> cuts = new TreeSet<>();
             for (String line : Files.readAllLines(kit.resolve("records")
@@ -2239,6 +2243,57 @@ final class ParityTest {
                 assertEquals(java.said(), go.said(), where + " reports the same");
             }
         }
+    }
+
+    /**
+     * A file with a damaged long: an offset or a size near the largest value,
+     * or an SNDH file without a subtune. Both must write the same record, or
+     * the message of tools.md 9.7. Each row has the file, the offset of the
+     * long, and its value.
+     */
+    @Test
+    void aDamagedOffsetReadsTheSameInBothTrees() throws Exception {
+        Path files = Path.of("doc", "conformance-binaries", "files");
+        byte[] one = Files.readAllBytes(files.resolve("one.snd"));
+        int core = Sndh.coreAt(one, Sndh.even(new String(one, StandardCharsets.ISO_8859_1)
+                .indexOf("HDNS") + 4));
+        record Case(String name, int at, int value) {
+        }
+        for (Case c : List.of(
+                // the subtune table of a host player, and its workspace
+                new Case("player.bin", Tune.getWord(Files.readAllBytes(
+                        files.resolve("player.bin")), Host.CORE_AT) + 28, 0x7FFFFFFC),
+                new Case("player.bin", Host.WORK_AT, 0x80000001),
+                // where a tune of a set is, and its size
+                new Case("named.ymxr", 8, 0x80000001),
+                new Case("named.ymxr", 12, 0x80000001),
+                // the workspace of an SNDH file, and a subtune table that is
+                // two zero bytes
+                new Case("one.snd", core + 32, 0x80000001),
+                new Case("one.snd", core + 28, zeros(one) - core),
+                // the core of a program
+                new Case("two.prg", 28 + 20, 0xFF000000))) {
+            byte[] in = Files.readAllBytes(files.resolve(c.name()));
+            Tune.putLong(in, c.at(), c.value());
+            Ran java = ran(Path.of("bin"), "ymxr-layout", in);
+            Ran go = ran(built(), "ymxr-layout", in);
+            String where = c.toString();
+            assertTrue(java.exit() == 0 || java.said().contains(
+                    "the record runs past the file's " + in.length + " bytes"),
+                    where + ": " + java.said());
+            assertEquals(java.exit(), go.exit(), where + " exits the same: " + go.said());
+            assertArrayEquals(java.out(), go.out(), where + " writes the same bytes");
+            assertEquals(java.said(), go.said(), where + " reports the same");
+        }
+    }
+
+    /** Where the last two zero bytes at an even offset of a file are. */
+    private static int zeros(byte[] file) {
+        int at = file.length - 2 & ~1;
+        while (Tune.getWord(file, at) != 0) {
+            at -= 2;
+        }
+        return at;
     }
 
     /**

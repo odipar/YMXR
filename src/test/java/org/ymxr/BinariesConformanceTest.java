@@ -46,7 +46,7 @@ final class BinariesConformanceTest {
     @Test
     void everyFileOfTheKitRecordsAsTheReferenceReads() throws IOException {
         List<String> names = named();
-        assertEquals(11, names.size(), "the kit is eleven files");
+        assertEquals(15, names.size(), "the kit is fifteen files");
         for (String name : names) {
             String record = Layout.of(Files.readAllBytes(FILES.resolve(name)));
             assertEquals(Files.readString(RECORDS.resolve(name + ".jsonl")), record,
@@ -148,7 +148,7 @@ final class BinariesConformanceTest {
     }
 
     /** The first line of every record has the kind of its file. Together the
-     *  files of the kit must have the four kinds of the document. */
+     *  files of the kit must have the seven kinds of the document. */
     @Test
     void theKitHasAFileOfEveryKind() throws IOException {
         List<String> kinds = new ArrayList<>();
@@ -161,7 +161,8 @@ final class BinariesConformanceTest {
             }
         }
         kinds.sort(null);
-        assertEquals(List.of("bound", "multi", "program", "sndh"), kinds);
+        assertEquals(List.of("bank", "bound", "hostplayer", "hosttune", "multi", "program",
+                "sndh"), kinds);
     }
 
     /** The names in a multi file are UTF-8 (0.3). Those of the kit are ASCII,

@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -364,6 +365,46 @@ final class ConformanceTest {
      *  number of frames in the kit. */
     static byte[] reference(byte[] tune) {
         return Trace.record(tune, -1);
+    }
+
+    /** Keeps what is written to it, and the largest number of bytes in one
+     *  write. After {@code last} writes it throws an error. */
+    private static final class Blocks extends ByteArrayOutputStream {
+
+        private final int last;
+        private int writes;
+        private int largest;
+
+        Blocks(int last) {
+            this.last = last;
+        }
+
+        @Override
+        public synchronized void write(byte[] block, int at, int length) {
+            if (++writes > last) {
+                throw new IllegalStateException("full");
+            }
+            largest = Math.max(largest, length);
+            super.write(block, at, length);
+        }
+    }
+
+    /** A record is written in blocks while it is made, and a write that fails
+     *  is the last one. */
+    @Test
+    void aRecordIsWrittenInBlocks() throws IOException {
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        TuneFile tune = TuneFile.read(file);
+        int calls = 5000;
+        Blocks all = new Blocks(1000);
+        Trace.trace(tune, calls, all);
+        assertArrayEquals(Trace.record(file, calls), all.toByteArray());
+        assertTrue(all.writes >= 3 && all.largest <= 64 << 10,
+                all.size() + " bytes are " + all.writes + " writes, the largest of "
+                        + all.largest + " bytes");
+        Blocks one = new Blocks(1);
+        assertThrows(IllegalStateException.class, () -> Trace.trace(tune, calls, one));
+        assertEquals(2, one.writes);
     }
 
     /** The unpacked DTX0 table, which is empty for a version that is not

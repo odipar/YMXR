@@ -1,5 +1,6 @@
 package org.ymxr;
 
+import java.io.OutputStream;
 import java.io.PrintStream;
 import org.ymxs.tool.Tool;
 
@@ -17,11 +18,44 @@ final class Out {
      *  throw an error but only sets a flag, which is tested here, as
      *  {@code Tool.write} does after text. */
     static void write(Tool tool, byte[] file) {
+        write(tool, file, 0, file.length);
+    }
+
+    private static void write(Tool tool, byte[] file, int at, int length) {
         PrintStream out = System.out;
-        out.write(file, 0, file.length);
+        out.write(file, at, length);
         out.flush();
         if (out.checkError()) {
             throw tool.wrong(Tool.FAILED, "cannot write standard output");
+        }
+    }
+
+    /** The standard output of a tool, for a result that is written in blocks.
+     *  It counts the bytes, and a write that fails ends the tool, as above.
+     */
+    static final class Counted extends OutputStream {
+
+        private final Tool tool;
+        private long bytes;
+
+        Counted(Tool tool) {
+            this.tool = tool;
+        }
+
+        /** The number of bytes written so far. */
+        long bytes() {
+            return bytes;
+        }
+
+        @Override
+        public void write(int one) {
+            write(new byte[] {(byte) one}, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] block, int at, int length) {
+            Out.write(tool, block, at, length);
+            bytes += length;
         }
     }
 }

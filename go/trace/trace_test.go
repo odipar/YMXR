@@ -1,6 +1,9 @@
 package trace_test
 
 import (
+	"bytes"
+	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,6 +23,52 @@ func record(t *testing.T, columns ymxr.Columns) []string {
 		t.Fatal("no record")
 	}
 	return strings.Split(strings.TrimSuffix(string(rows), "\n"), "\n")
+}
+
+// blocks keeps what is written to it, and the largest number of bytes in one
+// write. After last writes it returns an error.
+type blocks struct {
+	bytes.Buffer
+	writes, largest, last int
+}
+
+var errFull = errors.New("full")
+
+func (b *blocks) Write(rows []byte) (int, error) {
+	if b.writes++; b.writes > b.last {
+		return 0, errFull
+	}
+	b.largest = max(b.largest, len(rows))
+	return b.Buffer.Write(rows)
+}
+
+// A record is written in blocks while it is made, and a write that fails is
+// the last one.
+func TestARecordIsWrittenInBlocks(t *testing.T) {
+	file, err := os.ReadFile("../../doc/conformance/tunes/circus.ymxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tune, err := ymxr.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const calls = 5000
+	all := blocks{last: 1000}
+	if err := trace.Trace(&all, tune, calls); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(all.Bytes(), trace.Record(file, calls)) {
+		t.Error("the blocks are not the record")
+	}
+	if all.writes < 3 || all.largest > 64<<10 {
+		t.Errorf("%d bytes are %d writes, the largest of %d bytes", all.Len(), all.writes,
+			all.largest)
+	}
+	one := blocks{last: 1}
+	if err := trace.Trace(&one, tune, calls); err != errFull || one.writes != 2 {
+		t.Errorf("a failed write returns %v after %d writes", err, one.writes)
+	}
 }
 
 // effect returns the entry of effect 0 in a record of the rows of

@@ -32,7 +32,7 @@ func Main() {
 		kind := record[strings.Index(record, ":\"")+2 : strings.Index(record, "\",\"bytes")]
 		said.Say(fmt.Sprintf("the file: %s, kind %s", report.Count(len(file), "byte", "bytes"),
 			kind))
-		for _, part := range []string{"tag", "tune", "source", "image"} {
+		for _, part := range []string{"tag", "tune", "source", "image", "table"} {
 			of := strings.Count(record, "\"part\":\""+part+"\"")
 			if of > 0 {
 				name := "the " + part + "s"

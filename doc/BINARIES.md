@@ -1646,8 +1646,9 @@ US-ASCII. The keys are in the order of this section, integers are
 decimal, and there are spaces only inside strings. Each line ends with
 LF (byte 10).
 
-- All offsets, also `at`, are from the start of the file. Only `table`
-  is from the start of the image (6.3).
+- All offsets, also `at`, are from the start of the file, with two
+  exceptions. `table` is from the start of the image (6.3), and `bank`
+  in a `source` line from the start of the bank (6.7).
 - Texts are decoded as UTF-8, where an invalid sequence becomes U+FFFD
   (`\ufffd`). A character below a space or above $7E is written as
   `\uXXXX`, with four hexadecimal digits in lower case. One above U+FFFF
@@ -1662,12 +1663,15 @@ the clause of the last column.
 |---|---|---|---|
 | Bytes 0 to 3 equal `YMXM` | `multi` | 0.2 | 6.2 |
 | Bytes 0 to 3 equal `YMXB` | `bound` | 1.2 | 6.3 |
+| Bytes 0 to 3 equal `YMXT` | `hosttune` | 7.2 | 6.7 |
+| Bytes 0 to 3 equal `YMXI` | `bank` | 7.7 | 6.8 |
 | Word at 0 equals $601A | `program` | 4.4 | 6.5 |
+| Bytes 12 to 15 equal `YMXH` | `hostplayer` | 7.1 | 6.6 |
 | Bytes 12 to 15 equal `SNDH` | `sndh` | 3.1 | 6.4 |
 
-If all four tests fail, report `not a file BINARIES.md defines: no YMXM,
-YMXB, $601A or SNDH` and stop. For a violation of 0.4 or 4.5, report only
-the error line and stop.
+If every test fails, report `not a file BINARIES.md defines: no YMXM,
+YMXB, YMXT, YMXI, $601A, YMXH or SNDH` and stop. For a violation of 0.4
+or 4.5, report only the error line and stop.
 
 **6.2 Multi (0.2).** After the first line come these lines.
 
@@ -1785,6 +1789,64 @@ In the record of a program all offsets are from the start of the program
 the start of the image. To read the tags by the rules of 4.5, count from
 the start of the SNDH file.
 
+**6.6 Host player (7.1).** After the first line come these lines. F is
+the size of the file.
+
+1. The `entry` line of 6.4, for the branches at 0, 4 and 8.
+2. `{"part":"header","version":V,"workspace":B,"player":P}` from offsets
+   16, 20 and 36.
+3. The `core` line of 6.4 without `work`, because init writes that
+   offset. H is the word at 18. The long at H + 28 is signed, since the
+   subtune table is before the core.
+4. For a nonzero `pages` field `{"part":"pages","at":P,"bytes":B}`.
+   B extends to the room offset at 24.
+5. For a nonzero long at 28 `{"part":"room","at":M,"bytes":B}`. M is the
+   long at 24 and B the one at 28.
+6. `{"part":"reader","at":D,"bytes":B,"variant":T,"unit":K}`. D is the
+   long at 32 and B = F - D. T is the byte at D + 19, the DTX variant
+   that the reader reads, and K the byte at D + 34, its unit.
+
+**6.7 Host tune (7.2).** Z, where the near part begins, is 28 in version
+1 and 40 in version 2. F is the size of the file. After the first line
+come these lines.
+
+1. The header, from offsets 4, 6, 7, 8 and 24:
+
+       {"part":"header","version":V,"variant":T,"unit":K,"period":P,"workspace":B}
+
+   For V = 2 append `,"bank":I,"room":R` before the brace, from the
+   longs at 28 and 32. I is unsigned.
+2. The near part. N is the long at 12, and the other fields are at 4, 6,
+   8, 9 and 12 relative to Z (1.2):
+
+       {"part":"near","at":Z,"bytes":N,"version":V,"rate":H,"effects":E,"sources":S,"stateblock":B}
+
+   If this V is 11 append `,"cuts":Q`, with Q = Z + signed long at
+   Z + 28. Leave out the image, the table and the transformation block,
+   because init writes their offsets.
+3. The `claims`, `cuts` and `source` lines of 6.3 at Z. A source with an
+   entry in the list (7.2) has the line
+   `{"part":"source","number":i,"bank":A}` instead, with A the offset of
+   its table in the bank. The first long of that entry is I + 4 (i - 1),
+   with I the start of the source index (6.3).
+4. In version 2 the list, `{"part":"list","at":L,"count":K,"bytes":B}`.
+   L = Z + N, K is the long at 36 and B = 8K.
+5. `{"part":"packed","at":T,"bytes":B}`. T is the long at 16. B extends
+   to the transformation block, or to F without one.
+6. For a nonzero long X at 20
+   `{"part":"transformations","at":X,"count":C,"bytes":B}`. C = word at
+   X, B = F - X.
+
+**6.8 Resident bank (7.7).** After the first line come these lines.
+
+1. `{"part":"header","version":V,"tables":N,"id":I}` from offsets 4, 6
+   and 8. I is unsigned.
+2. `{"part":"table","number":i,"at":A,"bytes":B,"rows":R,"columns":C}`
+   for i = 1 to N. The first A is 12, and each next one is A + B. R is
+   the long at A + 4 and C the word at A + 8. B is 16 plus C times R,
+   with an odd R rounded up to even, and the result rounded up to a
+   multiple of 4.
+
 ---
 
 ## 7. The host player and the host tune
@@ -1814,7 +1876,7 @@ supervisor mode. Offsets count from its first byte.
 | 16 | 2 | 1, the version |
 | 18 | 2 | Core offset |
 | 20 | 4 | Workspace bytes: the player's and those of the largest tune named |
-| 24 | 4 | Room offset, a multiple of 4 from the start of the core |
+| 24 | 4 | Room offset. The room is at a multiple of 4 from the start of the core |
 | 28 | 4 | Room bytes, 0 where ticks read rows at absolute addresses |
 | 32 | 4 | DTX reader offset |
 | 36 | 4 | The player's bytes of the workspace |
@@ -1843,9 +1905,9 @@ its first byte.
 | 28 + N | Variable | Packed table, then the transformation block |
 
 The *near part* is a bound tune (1.1) as far as its image: header,
-source index, claims, cuts and sources. Init writes its offsets at 16,
-20 and 24. The tune's frame rate is therefore the word at 34. Call play
-at that rate.
+source index, claims, cuts and sources. Init writes its offsets at 16
+and 20, and that at 24 if the tune has a transformation block. The
+tune's frame rate is the word at 34. Call play at that rate.
 
 A tune that has source tables in a resident bank (7.7) is of version 2.
 Its bytes 6 to 27 are as in version 1, and then come:

@@ -51,6 +51,7 @@ import (
 //
 // All offsets count from the first byte of the player or of the tune.
 const (
+	hostCoreAt         = 18
 	hostWorkAt         = 20
 	hostRoomAt         = 24
 	hostRoomBytesAt    = 28
