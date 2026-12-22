@@ -50,6 +50,10 @@ final class Binaries {
     static final Binary HOST = new Binary("YMXR_host.bin", "YMXR_host.S", List.of());
     static final Binary FRONT = new Binary("YMXR_set.bin", "YMXR_set.S", List.of());
 
+    /** The front of a host player with a resident bank. */
+    static final Binary HOST_BANK = new Binary("YMXR_host-bank.bin", "YMXR_host.S",
+            List.of("-dYMXR_BANK=1"));
+
     private Binaries() {
     }
 
@@ -91,6 +95,7 @@ final class Binaries {
         all.add(CLOCK);
         all.add(HOST);
         all.add(FRONT);
+        all.add(HOST_BANK);
         return all;
     }
 

@@ -79,15 +79,15 @@ files or one file on standard input.
 | `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
 | `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
-| `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` except `-host` |
+| `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
 | `ymxr-trace` | Tune | Record (SPEC.md 7) | `-rROWS` |
 | `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
-| `ymxr-bind` | Tune | Bound tune (BINARIES.md 1), host tune (BINARIES.md 7) | `-lazy`, `-restore[G]`, `-host` |
+| `ymxr-bind` | Tune | Bound tune (BINARIES.md 1), host tune (BINARIES.md 7) | `-lazy`, `-restore[G]`, `-host`, `-useFILE` |
 | `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT` |
-| `ymxr-sndh` | Tunes or multis | SNDH, host player (BINARIES.md 7) | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried`, `-host` |
-| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, `-noteTEXT`, plus `ymxr-sndh` except `-host` for tunes and multis |
+| `ymxr-sndh` | Tunes or multis | SNDH, host player or resident bank (BINARIES.md 7) | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried`, `-host`, `-bank[N]`, `-useFILE` |
+| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, `-noteTEXT`, plus `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` for tunes and multis |
 | `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
 | `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | - |
 | `ymxs-json-to-csv` | JSON | CSV (YMXS tools.md 7) | - |
@@ -141,6 +141,10 @@ YMXS diagnostics for its five tools (22).
 | Except `ymxr-check` (8.4) and YMXS tools (22) | Unknown flag | `not a flag of the tool: X` |
 | `ymxr-sndh` | X begins `-copies`, `-cap` or `-period` | `not a flag of the tool: X; a tune file is packed already` |
 | `ymxr-sndh -host` | X begins `-t`, `-c`, `-w` or `-vbl` and is neither `-callbacks` nor `-carried` | `a host player has no tag block: -host leaves out X` |
+| `ymxr-sndh -bank` | N is a decimal integer below 2, or another text | `-bank reads a number of tunes, 2 or more: X` |
+| `ymxr-sndh -bank` | Any other flag except `-silent` | `-bank writes the source tables that tunes share, and reads no other flag` |
+| `-useFILE` | FILE is empty | `-use names the file of a bank: -useGAME.YMI` |
+| `-useFILE` | `-host` is absent | `a bank is for a host player and its tunes: -use needs -host` |
 | `-kK`, `-mN`, `-capT`, `-periodQ` | Invalid decimal integer | `not a number: X` |
 | `-copies[S]` | Invalid decimal number | `not a number: X` |
 | `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` | `not a flag of the tool: X` |
@@ -716,9 +720,21 @@ rows below, then the size.
 |---|---|
 | `the reader it needs` | `DTXV at unit K, a period of P rows` |
 | `the near part` | `at A, B bytes` |
+| `the resident bank` | `K source tables of it, B bytes`, where the tune has tables in the bank |
 | `the packed table` | `at A, B bytes` |
 | `the transformations` | `at A, B bytes` |
 | `the workspace` | `B bytes, and those of the player` |
+
+**10.5 `-useFILE`** leaves out the source tables of the resident bank
+FILE (BINARIES.md 7.7). Use it with `-host`. The errors, FILE first in
+the last three:
+
+| condition | exit | line |
+|---|---|---|
+| FILE does not read | 2 | `cannot read FILE: <message>` |
+| other than a bank | 1 | `FILE: not a YMXI file, which ymxr-sndh -bank writes` |
+| another version | 1 | `FILE: version V of a bank is not 1` |
+| damaged tables | 1 | `FILE: the tables of the bank do not match its id`, or `FILE: table N of the bank is outside the file` |
 
 ---
 
@@ -954,6 +970,30 @@ each exit 1:
 Report the core, the page area where there is one, the room, the reader
 and the workspace, under `a host player for N tunes`. The summary is
 `ymxr-sndh: B bytes, for N tunes`.
+
+With `-useFILE` the player reads the resident bank FILE, which the host
+passes to init. Write its tunes with `ymxr-bind -host` and the same
+`-useFILE`. The errors are those of 10.5.
+
+**12.8 `-bank[N]`** writes a resident bank (BINARIES.md 7.7): the source
+tables that N or more of the tunes named use, 2 where N is absent. Name
+every tune of the game. Under `a resident bank of the source tables that
+N tunes or more use`, print the rows below. The summary is
+`ymxr-sndh: B bytes, for T tunes`.
+
+| Row | Value |
+|---|---|
+| `the bank` | `K tables, B bytes` |
+| `left in the tunes` | `K tables, B bytes` |
+| `without a bank` | `B bytes in the tunes` |
+
+Each error exits 1:
+
+| condition | line |
+|---|---|
+| fewer than two tunes | `a bank has the source tables that tunes share: name two tunes or more` |
+| tune N fails to read | `tune N: <message>` |
+| zero tables | `every source table is in fewer than N of the tunes, so the bank has none` |
 
 ---
 
@@ -1548,6 +1588,12 @@ the full core. Pass the flags of `ymxr-sndh`, tune files, or `-framesN`.
 It drives a player without `-callbacks` and `-buffered` through
 [the example host](../68k/examples/game.S). The link for the whole kit
 keeps nearly every block, so pass one tune to test a link for it alone.
+
+`resident_bank.py` repeats that comparison with a resident bank
+(BINARIES.md 7.7), below and above the player. It starts each tune twice,
+first at the player's entries and then through the example host. Init must
+return -1 for another bank. Pass `-all` for a bank of every source table
+of the tunes.
 
 ### A set with a front
 

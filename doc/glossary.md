@@ -86,10 +86,11 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | register | YM2149 byte. Fourteen sound registers and two ports. | terminology.md, 1. The sound chip |
 | release | Stop implicit timer and clear enable, mask and pending bits at exit. | terminology.md, 2. The timers |
 | remap | Change running and kept mappings only. Preserve pending starts and idle timers. | SPEC.md 1.10.2 |
+| resident bank | Source tables that several tunes of a host player share, one file written by `ymxr-sndh -bank`. | BINARIES.md 7.7 |
 | restore | Return stopped explicit timer with host count if supplied, then saved vector, enable, mask and control. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | ring | Equal-size decoder buffer per live column (DTX3 to DTX6). 256 bytes in DTX6. For the others, default period/minimum ring in bytes, 30/60 for 30 columns and 34/68 in version 10. Minimise table plus state within 16-bit reach (tools.md 4.2). See ring of slots. | tools.md |
 | ring of slots | Prepared frames. Pass 24-byte header in `a4` or use two workspace slots. `ymxr-prg` uses BSS. | BINARIES.md 2.12, 4.11; buffered.md |
-| room | Bytes of an SNDH file within the PC-relative reach, into which a front copies a subtune past it at init. | BINARIES.md 3.5 |
+| room | Bytes of an SNDH file or a host player within the PC-relative reach, into which init copies a subtune past it or the near part of a host tune. | BINARIES.md 3.5, 7.1 |
 | row | One value per column. | terminology.md, 3. Tables, rows and procedures |
 | `RR` | Repeat row or `R` for play once. | requirements.md R1.1 |
 | running cut | Active bounds. A deferred start installs saved bounds at switch. | SPEC.md 1.11.3 |
