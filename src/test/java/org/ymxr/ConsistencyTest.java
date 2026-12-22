@@ -280,7 +280,9 @@ final class ConsistencyTest {
      * The sums and the savings in opportunities.md must follow from its
      * figures. A frame is the play call and the ticks, which are rounded one
      * by one, so the sum can differ by 1. The summary has the lowest and the
-     * highest saving with lean ticks, and those of the changes in the player.
+     * highest saving with lean ticks, and those of the changes in the player,
+     * with DTX3 and with DTX7. The estimate of all proposals is the play call
+     * with DTX7 less the cycles that the groups save in the prototype.
      */
     @Test
     void theSavingsOfTheOpportunitiesFollowFromTheirFigures() throws IOException {
@@ -343,9 +345,25 @@ final class ConsistencyTest {
                 "save " + (mean[2] - mean[3]) + " cycles a row in the reader")) {
             assertTrue(wrapped(said).matcher(text).find(), said);
         }
-        Matcher steps = wrapped("(\\d+) against (\\d+) in 20 dumps").matcher(text);
-        assertTrue(steps.find(), "the steps for the registers with groups");
-        long groups = number(steps.group(2)) - number(steps.group(1));
+        List<Long> sevenCalls = new ArrayList<>();
+        List<Long> sevenFrames = new ArrayList<>();
+        for (var row : Figures.rows(text, "With DTX7, a frame").entrySet()) {
+            var seven = row.getValue();
+            var inPlayer = Figures.row(text, "In the player, a frame", row.getKey());
+            assertEquals(List.of(inPlayer.get(0), inPlayer.get(3)),
+                    List.of(seven.get(0), seven.get(2)), row.getKey());
+            sevenCalls.add(saved(number(seven.get(0)), number(seven.get(1))));
+            sevenFrames.add(saved(number(inPlayer.get(0)) + number(inPlayer.get(2)),
+                    number(seven.get(1)) + number(seven.get(2))));
+            assertEquals(List.of(sevenCalls.getLast() + "%", sevenFrames.getLast() + "%"),
+                    seven.subList(3, 5), row.getKey());
+        }
+        sevenCalls.sort(null);
+        sevenFrames.sort(null);
+        assertTrue(wrapped("is " + sevenCalls.getFirst() + "% to " + sevenCalls.getLast()
+                + "% cheaper than before, and a frame with its ticks " + sevenFrames.getFirst()
+                + "% to " + sevenFrames.getLast() + "%").matcher(text).find(),
+                "the summary has another range for DTX7");
         List<Long> calls = new ArrayList<>();
         List<Long> whole = new ArrayList<>();
         for (var row : Figures.rows(text, "All proposals, a frame").entrySet()) {
@@ -354,8 +372,9 @@ final class ConsistencyTest {
             var reader = Figures.row(text, "Reader, cycles a row", row.getKey());
             assertEquals(List.of(inPlayer.get(0), inPlayer.get(2)), List.of(all.get(0), all.get(2)),
                     row.getKey());
-            assertEquals(number(inPlayer.get(1)) - number(reader.get(0)) + number(reader.get(3))
-                    - groups, number(all.get(1)), row.getKey());
+            var seven = Figures.row(text, "With DTX7, a frame", row.getKey());
+            assertEquals(number(seven.get(1)) - number(reader.get(2)) + number(reader.get(3)),
+                    number(all.get(1)), row.getKey());
             calls.add(saved(number(all.get(0)), number(all.get(1))));
             whole.add(saved(number(all.get(0)) + number(all.get(2)),
                     number(all.get(1)) + number(all.get(3))));

@@ -140,8 +140,8 @@ such a table, and the program stub the bar column. This makes each core
 12 bytes longer, and each stub 14.
 
 **A shorter play call and shorter ticks.** A frame of the tunes in
-`ym/test` costs 12% to 20% less ([before and
-after](opportunities.md#in-the-player)). In the player:
+`ym/test` costs 12% to 28% less, and 22% to 45% less with `-dtx7`
+([before and after](opportunities.md#in-the-player)). In the player:
 
 | Part | Cycles less |
 |---|---|
@@ -152,7 +152,7 @@ after](opportunities.md#in-the-player)). In the player:
 | The envelope, in a row that leaves it as it is | 34 |
 | The same in a tune that never sets it | 94 |
 | Each effect that a row leaves as it is, in a linked player | 12 to 44, or 56 with the lookup |
-| A square that starts over a running one | 48, except in a core with deferred starts, the lookup or a ring |
+| A square that starts over a running one | 176, except in a core with deferred starts, the lookup or a ring |
 | A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
 | A tick of a square | Another 8, except in a core with deferred starts, the lookup or a ring |
 | The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |

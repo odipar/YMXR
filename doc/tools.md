@@ -1613,6 +1613,7 @@ pages, must be the same.
 | `-framesN` | Limit each tune to N frames. |
 | `-onlyNAMES` | [Select checks](#selecting-checks) for one build. |
 | `-cycles` | [Compare cycles](#cycle-counts). |
+| `-heads` | Give the player the constants for the [shorter effect heads](LINKER.md#pieces), as a link does for the tune. |
 | `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. |
 | `-hatari` | [VBL writes versus model](#hatari-trace-checks) |
 | `-stub` | [Timer C versus VBL at 50 Hz, timer at 60 Hz](#program-clocks) |
@@ -1693,7 +1694,7 @@ tunes after them.
 `cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `copying`,
 `mapped`, `fallbacks`, `rejected`, `deferred_sizes`, `mapped_sizes`,
 `absolute_sizes`, `halves`, `voices`, `widekept`, `envelope`, `wholebyte`,
-`outofreach`, `sizes`, `claims`, `program`, `tunes`.
+`outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
 
 - `cores` reads the places that init writes in the SNDH core, for each
   subtune, with and without callbacks. It also interrupts a tick after it
@@ -1702,6 +1703,10 @@ tunes after them.
 - `rejected` calls init with a tune that needs pages and has no area for
   them, and with a ring that is too small. Init must return -1 and leave
   the chip, the MFP and the vectors as they are.
+- `heads` plays four tunes on every head that init can write for an
+  effect ([LINKER.md](LINKER.md#pieces)), on each of the four timers. The
+  branch at each head after init must be the one of the head that the
+  constants select.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-6-and-7).

@@ -560,11 +560,13 @@ highest effect. In a buffered core it has two nops there, which are 8
 cycles.
 
 **Starts.** The start of a square writes the register and the row of
-each of its two handlers with one `move.l`. Over a running square that
-is all: the vector and the phase stay as they are, and interrupts stay
-enabled. In Synergy Credits, DBA 2 and DBA 5 each effect starts one
-square at row 0, and starts the others over a running one. The table has
-the cycles of a start up to the rate of the timer.
+each of its two handlers with one `move.l`. A start over a running
+square writes only the two rows, unless a row has set the target since
+the last start. The register, the vector and the phase then stay as they
+are, and interrupts stay enabled. In Synergy Credits, DBA 2 and DBA 5
+each effect starts one square at row 0, and starts the others over a
+running one. The table has the cycles of a start up to the rate of the
+timer.
 
 | Start up to the rate | Row 0 | Running row |
 |---|---|---|
@@ -944,8 +946,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 102 | 94 | 14,648 | 1,224 |
-| Absolute | 110 | 102 | 14,346 | 1,320 |
+| PC-relative | 102 | 94 | 14,942 | 1,224 |
+| Absolute | 110 | 102 | 14,640 | 1,320 |
 
 ## A tick of a target of a sync
 
@@ -1200,10 +1202,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 14,648 | 14,346 |
-| Deferred | 19,402 | 19,280 |
-| Lookup | 33,706 | 33,194 |
-| Lookup and deferred | 46,704 | 46,182 |
+| Plain | 14,942 | 14,640 |
+| Deferred | 19,664 | 19,542 |
+| Lookup | 34,000 | 33,488 |
+| Lookup and deferred | 46,998 | 46,476 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1324,10 +1326,10 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 11,740 | 10,796 |
+| PC-relative growth | 12,034 | 11,090 |
 | Cuts | 3,264 | 3,740 |
-| Copy from frame | 2,846 | 2,956 |
-| Sync and handlers | 5,526 | 5,824 |
+| Copy from frame | 2,838 | 2,948 |
+| Sync and handlers | 5,518 | 5,816 |
 | Claim list | 1,460 | 1,532 |
 
 | Cut code | Routines | Frame code per effect |
