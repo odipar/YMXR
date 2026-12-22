@@ -78,7 +78,8 @@ frame. [The example](68k/examples/game.S) has the three calls.
 
 If all the tunes are in memory together, a [resident
 bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) saves space:
-the effect tables that they share are in it once.
+the source tables that they share are in it once. Add `-useGAME.YMI` to
+both commands with `-host`, and pass the address of the bank to init.
 
 For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
 pass the address of `tune.ymxb` in memory to init and call play once
