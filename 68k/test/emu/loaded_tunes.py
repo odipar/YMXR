@@ -1,18 +1,23 @@
-"""One host player and tunes a host loads (BINARIES.md 7), under emulation.
+"""Checks one host player with tunes that a host loads (BINARIES.md 7), under
+emulation.
 
 Usage: loaded_tunes.py [-framesN] [flag ...] [tune.ymxr ...]
 
-The conformance kit's tunes by default. ymxr-sndh -host writes one player
-for them, with the flags named, and ymxr-bind -host a host tune of each.
-The check loads the player once and one tune after another, each at the
-next of five addresses, and compares the chip writes of its frames, ticks
-included, with the same tune in an SNDH file on the full core. The ticks
-come at the rate of each timer, by the model of the MFP in test_ymxr.py.
-The calls go through the example host of 68k/examples/game.S, and with
--buffered or -callbacks, whose init reads more registers, to the player's
-entries. A tick runs one instruction at a time, each translated afresh,
-since a tick of the lookup writes the operand of its next instruction
-(68k/player/lookup_ticks.S, LKEY).
+Without tunes in the arguments, these are the tunes of the conformance kit.
+ymxr-sndh -host writes one player for them, with the flags in the
+arguments, and ymxr-bind -host makes a host tune of each.
+
+The check loads the player once, and then one tune after another, each at
+the next of five addresses. It compares the chip writes of the frames,
+including those of ticks, with the same tune in an SNDH file on the full
+core. The ticks come at the rate of each timer, from the model of the MFP
+in test_ymxr.py.
+
+The calls go through the example host in 68k/examples/game.S. With
+-buffered or -callbacks they go to the entries of the player, because init
+then reads more registers. In a tick, each instruction runs separately and
+is translated again, because a tick of the lookup writes the operand of its
+next instruction (68k/player/lookup_ticks.S, LKEY).
 """
 import os
 import struct
@@ -36,9 +41,10 @@ STACK, DONE = 0xE0000, 0xF0000
 PLAYER, WORK, HEADER, RING = 0x100002, 0x600000, 0x700000, 0x700100
 GAME, VARIABLES = 0xD0000, 0xD8000
 MAGIC = 0x594D5852
-OWN, MEMORY, HEAD = 36, 24, 28     # the player's bytes of the workspace, a
-                                   # tune's, and a tune's near part
-SLOTS = 8                       # slots of the ring of a buffered player
+OWN, MEMORY, HEAD = 36, 24, 28     # where the size of the player's part of the
+                                   # workspace is, that of a tune's, and a
+                                   # tune's near part
+SLOTS = 8                       # the slots in the ring of a buffered player
 VECTORS = [timer["vector"] for timer in TIMER]
 KEPT = (UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_A1, UC_M68K_REG_A2,
         UC_M68K_REG_A3, UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6)
@@ -60,7 +66,7 @@ def tool(name, *args, data=b"", code=0):
 
 
 class Machine:
-    """A 68000 with 8 MB, the chip's writes in order in log."""
+    """A 68000 with 8 MB. log has the writes to the chip in order."""
 
     def __init__(self):
         self.mu = mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
@@ -81,8 +87,9 @@ class Machine:
             self.mfp.append((at + lane, value >> 8 * (size - 1 - lane) & 0xFF))
 
     def _reads(self, mu, access, at, size, value, data):
-        """No tick is pending or in service at a read, since each runs to
-        its rte, and a data register is the timer's count."""
+        """Sets the MFP registers for a read. The pending and in-service
+        registers are 0, because each tick runs to its rte before the next
+        read. A data register is the count of its timer."""
         for one in range(at, at + size):
             if 0xFFFFFA0B <= one <= 0xFFFFFA11:
                 mu.mem_write(one, b"\0")
@@ -93,7 +100,8 @@ class Machine:
         return self.read(at, 1)[0]
 
     def programmed(self):
-        """The MFP writes since the last, to the model of the timers."""
+        """Sends the MFP writes since the last call to the model of the
+        timers."""
         self.timers.apply(self.mfp)
         self.mfp.clear()
 
@@ -101,7 +109,8 @@ class Machine:
         return bytes(self.mu.mem_read(at, size))
 
     def call(self, at, d0=0, a0=-1, a1=-1, a4=0, a5=0, a6=0, magic=MAGIC):
-        """One call, its registers but d0 and a0 as they were; d0 and a0."""
+        """Calls the code at `at` and returns d0 and a0. Every other register
+        must be unchanged after it."""
         mu = self.mu
         mu.ctl_flush_tb()
         before = (magic, magic, 0x1234567, a1, -1, -1, a4, a5, a6)
@@ -133,9 +142,10 @@ class Machine:
         raise AssertionError("a tick that does not reach its rte")
 
     def frames(self, play, count, advance, tune, **registers):
-        """The chip writes of count frames of the bound tune whose header is
-        in tune, a list a frame, each frame's ticks after its play call,
-        which has those registers."""
+        """Plays count frames of the bound tune whose header is in tune.
+        Returns the chip writes, with one list for each frame. The ticks of
+        a frame come after its play call, which gets the registers in
+        registers."""
         out = []
         self.timers.effects = tune[8] & 15
         for _ in range(count):
@@ -149,8 +159,9 @@ class Machine:
         return out
 
     def ring(self, core, tune):
-        """The ring of a buffered core in the header a4 names, and None for
-        another core (BINARIES.md 2.12); tune is the bound tune's header."""
+        """Makes the ring for a buffered core, and returns the address of its
+        header for a4 (BINARIES.md 2.12). For another core the result is
+        None. tune is the header of the bound tune."""
         flags = word(core, 22)
         if not flags & 128:
             return None
@@ -161,7 +172,7 @@ class Machine:
 
 
 def alone(file, sndh, count):
-    """The frames of a tune in its SNDH file."""
+    """The frames of a tune in an SNDH file."""
     m = Machine()
     m.mu.mem_write(PLAYER, sndh)
     at = sndh.index(b"YMXS") - 12
@@ -174,11 +185,12 @@ def alone(file, sndh, count):
 
 
 def past_the_room(files, count):
-    """A tune whose near part is larger than the room: init uses it in the
-    host tune, so the tune plays right after the player, and init returns
-    -1 at an address past the reach of the ticks. The player is the full
-    core for the tune of the smallest near part, among those without a
-    deferred start, a mapping, a cut or copy from frame."""
+    """Checks a tune whose near part is larger than the room. Init then uses
+    that part in the host tune. So the tune must play directly after the
+    player, and init must return -1 for an address that is out of the reach
+    of the ticks. The player is the full core for the tune with the
+    smallest near part. Only tunes without a deferred start, a mapping, a
+    cut or copy from frame are used."""
     plain = []
     for file in files:
         host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
@@ -189,7 +201,7 @@ def past_the_room(files, count):
     player = tool("ymxr-sndh", "-host", "-carried", small[1])
     m = Machine()
     m.mu.mem_write(PLAYER, player)
-    # the workspace of the larger tune, where the player's is smaller
+    # the workspace of the larger tune, if that of the player is smaller
     own, needs = long(player, OWN), long(large[2], MEMORY)
     m.mu.mem_write(PLAYER + 20, struct.pack(">I", max(long(player, 20), own + needs)))
     far, near = 0x400000, (PLAYER + len(player) + 1) & ~1
@@ -207,11 +219,11 @@ def past_the_room(files, count):
 
 
 def past_the_workspace(files, count):
-    """A tune that needs more than the player's workspace: init returns -1
-    and leaves the workspace as it is, and starts the tune once the host
-    has written the bytes of a larger workspace to the player. The player
-    is the full core for the tune that needs the least, among those
-    without a deferred start, a mapping, a cut or copy from frame."""
+    """Checks a tune that needs more than the workspace of the player. Init
+    must return -1 and leave the workspace. After the host has written the
+    size of a larger workspace to the player, init must start the tune. The
+    player is the full core for the tune that needs the least. Only tunes
+    without a deferred start, a mapping, a cut or copy from frame are used."""
     plain = []
     for file in files:
         host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
@@ -250,17 +262,18 @@ def main():
         os.path.join(kit, one) for one in os.listdir(kit)
         if one.endswith(".ymxr") and one != "wrong-version.ymxr")
     work = tempfile.mkdtemp()
-    # the first tool of the run builds the classes where a build is owed
+    # the first tool of the run builds the classes if that is needed
     tool("ymxr-bind", "-host", data=open(files[0], "rb").read())
     with ThreadPoolExecutor(4) as pool:
         tunes = list(pool.map(lambda file: tool("ymxr-bind", "-host",
                                                 data=open(file, "rb").read()), files))
-        # one reader a player, so a player a variant and a unit
+        # a player has one reader, so there is a player for each variant and
+        # unit
         shapes = {}
         for file, tune in zip(files, tunes):
             shapes.setdefault(bytes(tune[6:8]), []).append((file, tune))
-        # the reference is the full core, so a block a link leaves out of the
-        # host player and a tune needs is a difference
+        # The tunes are compared with the full core, so it shows if the link
+        # has left out a block that a tune needs.
         sndhs = dict(zip(files, pool.map(lambda file: tool(
             "ymxr-sndh", "-carried", *flags, file), files)))
         players = dict(zip(shapes, pool.map(lambda one: tool(
@@ -308,14 +321,14 @@ def main():
             left = bytearray(m.read(at, len(tune)))
             if long(tune, 12) <= room:
                 moved += 1
-            else:                       # init wrote its three offsets in place
+            else:                       # init wrote its three offsets
                 past = HEAD + (28 if long(tune, 20) else 24)
                 left[HEAD + 16:past] = tune[HEAD + 16:past]
             assert left == tune, "%s: the player writes in the host tune" % name
             assert m.read(WORK + size, 256) == b"\x5A" * 256, \
                 "%s: a write past the workspace of %d bytes" % (name, size)
             played += 1
-        # a tune of another variant, which the reader does not read
+        # a tune of another variant, which the reader cannot read
         m.mu.mem_write(0x200000, bytes(of[0][1][:6]) + bytes([shape[0] ^ 1]) + of[0][1][7:])
         assert m.call(PLAYER, a5=0x200000, a6=WORK)[0] == 0xFFFFFFFF, \
             "init reads a tune that needs another reader"

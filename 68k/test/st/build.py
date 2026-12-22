@@ -1,11 +1,11 @@
-"""XPATCH.PRG, assembled from XPATCH.S beside this file (README.md).
+"""Assembles XPATCH.PRG from XPATCH.S in this folder (README.md).
 
-Usage: build.py [out.prg]       XPATCH.PRG beside this file by default
+Usage: build.py [out.prg] without out.prg, XPATCH.PRG in this folder
 
-rmac writes the program, with every optimisation off so that each
-instruction is assembled in the form the source writes: a case is the
-order and the form of its instructions. Needs rmac (RMAC, or on the
-path). Prints the program's path and its size in bytes."""
+rmac writes the program. Every optimisation is off, so that each
+instruction is assembled in the form that the source has, because each case
+tests the order and the form of its instructions. This needs rmac, from
+RMAC or the path. It prints the path of the program and its size in bytes."""
 import os
 import subprocess
 import sys
@@ -16,9 +16,9 @@ SOURCE = "XPATCH.S"
 
 
 def build(out):
-    """The program assembled to `out`, and its size in bytes. rmac runs in
-    this folder on the source's name: rmac 2.4.3 stops with SIGTRAP on a
-    source path of 128 bytes or more."""
+    """Assembles the program to `out` and returns its size in bytes. rmac runs
+    in this folder with only the name of the source, because rmac 2.4.3
+    stops with SIGTRAP if the path of the source has 128 bytes or more."""
     out = os.path.abspath(out)
     r = subprocess.run([RMAC, "-m68000", "-p", "~oall", "-o", out, SOURCE],
                        cwd=HERE, capture_output=True)
