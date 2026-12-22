@@ -13,10 +13,10 @@ func Number(said string) (int, error) {
 	return int(at), err
 }
 
-// Strip returns a text without the white space before and after it. White
-// space is what Java's Character.isWhitespace accepts, so that both trees
-// write the same name: a no-break space remains, and U+001C to U+001F are
-// removed. strings.TrimSpace differs in these characters.
+// Strip returns a text without the white space before and after it. It uses
+// the definition of Java's Character.isWhitespace, so that both trees write
+// the same name: a no-break space remains, and U+001C to U+001F are removed.
+// strings.TrimSpace differs in these characters.
 func Strip(said string) string {
 	return strings.TrimFunc(said, func(one rune) bool {
 		switch one {
