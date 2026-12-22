@@ -5,44 +5,44 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The details of a program's subtunes (doc/BINARIES.md 4.13), which the
- * stub prints as a subtune starts: the author, the composer, the writer,
- * the length and the notes of each, a text a subtune at the end of the
- * program's data, before its relocation table.
+ * The details of the subtunes of a program (doc/BINARIES.md 4.13). The stub
+ * prints those of a subtune when it starts: the author, the composer, the
+ * writer, the length and the notes. They are one text for each subtune, at
+ * the end of the data of the program, before its relocation table.
  */
 final class Details {
 
-    /** The flag of a note: {@code -noteTEXT} is the note of the first
-     *  subtune, a second one that of the next. */
+    /** The flag for a note. The first {@code -noteTEXT} is for the first
+     *  subtune, the second for the next, and so on. */
     static final String[] NOTES = {"-note"};
 
-    /** Who made a subtune, who composed it and what wrote it, each empty
-     *  where the input records none. */
+    /** Who made a subtune, who composed it, and with what it was written.
+     *  Each is empty if the input does not have it. */
     record Credits(String author, String composer, String writer) {
     }
 
-    /** The byte before and after a label, which the stub prints in
-     *  colour 1; the rows after the first of its paragraph are indented by
-     *  its columns. */
+    /** The byte before and after a label. The stub prints a label in colour
+     *  1, and indents the other rows of its paragraph to the column after it.
+     */
     static final char LABEL = 1;
 
-    /** The columns of a label, its spaces included, so the values of the
-     *  four are in one column. */
+    /** The width of a label with its spaces. It is the same for all four, so
+     *  that their values are below each other. */
     private static final int LABEL_WIDE = 10;
 
-    /** The characters $80 to $BF of the ST's font. */
+    /** The characters $80 to $BF of the font of the ST. */
     private static final String FONT = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥ßƒ"
             + "áíóúñÑªº¿⌐¬½¼¡«»ãõØøœŒÀÃÕ¨´†¶©®™";
 
-    /** Marks a word processor writes and the ST's font lacks, and the
-     *  character of the font for each. */
+    /** The characters that word processors write but the font of the ST
+     *  lacks. {@link #clean} replaces each by one that it has. */
     private static final String MARKS = "\u2018\u2019\u201c\u201d\u2013\u2014\t\u00a0";
     private static final String PLAIN = "''\"\"--  ";
 
     private Details() {
     }
 
-    /** The notes the flags name, a subtune each in order. */
+    /** The notes in the flags, one for each subtune in order. */
     static List<String> notes(List<String> flags) {
         List<String> notes = new ArrayList<>();
         for (String flag : flags) {
@@ -54,17 +54,17 @@ final class Details {
     }
 
     /**
-     * The program with the details of each subtune (BINARIES.md 4.13): a
-     * zero byte where the data would continue at an odd address, a long a
-     * subtune, the offset of its text from the first, and the texts, each
-     * ended by a zero byte, padded to an even length.
+     * The program with the details of each subtune added (BINARIES.md 4.13):
+     * for each subtune the offset of its text from the first of these
+     * offsets, a long, and then the texts, each ended by a zero byte. A zero
+     * byte comes before or after them if that is needed for an even address.
      *
-     * @param prg     the program, its ring's G words included
-     * @param sndh    the SNDH file under it
-     * @param credits a composer and a writer a subtune
-     * @param notes   a note a subtune, and none for each subtune past them
-     * @throws IllegalArgumentException where there are more notes than
-     *     subtunes
+     * @param prg the program, in which the size of the ring (G) is already
+     *     filled in
+     * @param sndh the SNDH file in it
+     * @param credits the credits of each subtune
+     * @param notes the notes, at most one for each subtune
+     * @throws IllegalArgumentException if there are more notes than subtunes
      */
     static byte[] under(byte[] prg, byte[] sndh, List<Credits> credits, List<String> notes) {
         int subtunes = Tune.getWord(prg, Prg.HEADER + Prg.STUB_SUBTUNES_AT);
@@ -97,9 +97,9 @@ final class Details {
         return out;
     }
 
-    /** A subtune's text: a row for each of the four the input records,
-     *  the author only where it differs from the composer, an empty row,
-     *  and the note. */
+    /** The text of a subtune: a row for each of the four values that the
+     *  input has, an empty row, and the note. The author is left out if it is
+     *  the same as the composer. */
     static String text(Credits credits, String length, String note) {
         List<String> rows = new ArrayList<>();
         if (!clean(credits.author()).strip().equals(clean(credits.composer()).strip())) {
@@ -126,10 +126,11 @@ final class Details {
     }
 
     /**
-     * How long subtune {@code subtune}, 0 up, plays: its seconds, a part of
-     * one counted as one, as the TIME tag's are; its rate; and whether it
-     * plays once or loops, and to which second it loops where that is past
-     * the first row. Empty where the subtune's image is no DTX table.
+     * How long subtune {@code subtune} plays, counted from 0: its length in
+     * seconds, rounded up as in the TIME tag, its rate, and whether it plays
+     * once or loops. If it does not loop to its first row, the text also has
+     * the second to which it loops. The result is empty if the image of the
+     * subtune is not a DTX table.
      */
     static String length(byte[] sndh, int core, int subtune) {
         int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
@@ -148,16 +149,17 @@ final class Details {
                 : "loops to " + clock(repeat / rate));
     }
 
-    /** {@code seconds} as minutes, a colon and two digits of seconds. */
+    /** {@code seconds} as minutes, a colon and two digits for the seconds. */
     private static String clock(long seconds) {
         return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
     }
 
     /**
-     * A text in the ST's font, its characters as bytes: the printable
-     * ASCII, and a letter the font has past it. A tab is a space, and a
-     * character of neither is left out. The spaces at the end of a line,
-     * and the empty lines before and after the text, are left out.
+     * A text in the font of the ST, with its characters as bytes. It keeps
+     * the printable ASCII characters and the letters that the font has after
+     * them. A tab becomes a space, and other characters are left out. Spaces
+     * at the end of a line and empty lines before and after the text are left
+     * out too.
      */
     static String clean(String said) {
         StringBuilder out = new StringBuilder();
@@ -197,8 +199,8 @@ final class Details {
         out.setLength(end);
     }
 
-    /** The characters of the texts of a program, and the subtunes of them
-     *  with a note, for the report. */
+    /** The number of characters in the details of a program and the number of
+     *  subtunes with a note, for the report. */
     static String made(byte[] prg, List<String> notes) {
         int text = Prg.HEADER + Tune.getLong(prg, 2);
         int noted = 0;

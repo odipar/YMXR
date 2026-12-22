@@ -11,26 +11,28 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// One player for tunes a host loads at any address (doc/BINARIES.md 7), as
-// Host in the Java tree. A host player is the front 68k/YMXR_host.S, a
-// core as an SNDH file has it, the page area, the room and one DTX reader.
-// A host tune is a tune file bound without the reader: a header, the near
-// part, the packed table and the transformation block. Init copies the
-// near part into the room, within reach of the ticks, and the player reads
-// the rest of the tune where the host loaded it.
+// One player for tunes that a host program loads itself, at any address
+// (doc/BINARIES.md 7). Host in the Java tree does the same.
+//
+// A host player is the front 68k/YMXR_host.S, a core as in an SNDH file, the
+// page area, the room, and one DTX reader. A host tune is a tune file that is
+// bound without a reader: a header, the near part, the packed table and the
+// transformation block. The ticks read the near part, and they can only
+// reach a limited distance. Init therefore copies it into the room. The
+// player reads the rest of the tune where the host loaded it.
 //
 //	the front        bytes  what it is
 //	0                12     three bra.w, to init, exit and play
 //	12               4      YMXH
 //	16               2      the version, 1
 //	18               2      where the core begins
-//	20               4      the workspace's bytes: the player's and those of
-//	                        the largest tune
+//	20               4      the size of the workspace, for the player and
+//	                        for the largest tune
 //	24               4      where the room begins
-//	28               4      the room's bytes, 0 where the ticks read a row
+//	28               4      the size of the room, 0 if the ticks read a row
 //	                        through an absolute address
 //	32               4      where the reader begins
-//	36               4      the player's bytes of the workspace
+//	36               4      the size of the player's part of the workspace
 //
 //	the host tune    bytes  what it is
 //	0                4      YMXT
@@ -39,25 +41,27 @@ import (
 //	7                1      its unit
 //	8                2      the period of its reader, P
 //	10               2      0
-//	12               4      the near part's bytes, a multiple of 4
+//	12               4      the size of the near part, a multiple of 4
 //	16               4      where the packed table begins
 //	20               4      where the transformation block begins, or 0
-//	24               4      the tune's bytes of the workspace
-//	28               ..     the near part, then the table and the block,
-//	                        each on a long
+//	24               4      the size of the tune's part of the workspace
+//	28               ..     the near part, then the table and the block, each
+//	                        at a multiple of 4
 //
-// Every offset counts from the first byte of the player or of the tune.
+// All offsets count from the first byte of the player or of the tune.
 const (
 	hostWorkAt         = 20
 	hostRoomAt         = 24
 	hostRoomBytesAt    = 28
 	hostReaderAt       = 32
 	hostPlayerMemoryAt = 36
-	// hostTableAt is the core's subtune table of one tune, in the front.
+	// hostTableAt is where the front has the subtune table for the core, with
+	// one tune.
 	hostTableAt = 40
 
 	hostVersion = 1
-	// HostVariantAt to HostHead are the fields of a host tune.
+	// HostVariantAt to HostHead are the offsets of the fields of a host tune,
+	// and the size of its header.
 	HostVariantAt         = 6
 	HostUnitAt            = 7
 	HostPeriodAt          = 8
@@ -67,8 +71,8 @@ const (
 	HostMemoryAt          = 24
 	HostHead              = 28
 
-	// The reader's format block: the variant, the period, the unit and the
-	// width, and the block's end (DTX, abi.md 1).
+	// The format block of the reader: the variant, the period, the unit and
+	// the width, and the end of the block (DTX, abi.md 1).
 	readerVariantAt = FormatAt + 3
 	readerPeriodAt  = FormatAt + 14
 	readerUnitAt    = FormatAt + 18
@@ -76,24 +80,25 @@ const (
 	readerFormatEnd = FormatAt + 28
 )
 
-// hostTuneMagic is the first four bytes of a host tune.
+// hostTuneMagic has the first four bytes of a host tune.
 var hostTuneMagic = []byte("YMXT")
 
-// HostPlayer is a host player, and what the report has of it.
+// HostPlayer is a host player, with the values that the report needs.
 type HostPlayer struct {
 	File                                []byte
 	Name                                string
 	Core, Area, Room, Reader, Workspace int
 }
 
-// ReaderShape is the variant and unit of the reader at at, in words.
+// ReaderShape returns the variant and the unit of the reader at at, in words.
 func ReaderShape(file []byte, at int) string {
 	return fmt.Sprintf("DTX%d at unit %d", file[at+readerVariantAt], file[at+readerUnitAt])
 }
 
-// readerOf is the one reader of a set: the longest, since the reader of a
-// table with copies reads a table without them (DTX, abi.md 1). A set
-// whose tables need readers of two variants or two units is an error.
+// readerOf returns the one reader for a set. It is the longest one, since a
+// reader for a table with copies can also read a table without them (DTX,
+// abi.md 1). It is an error if the tables need readers of different variants
+// or units.
 func readerOf(tunes []ymxr.File) ([]byte, error) {
 	var longest []byte
 	var readers [][]byte
@@ -122,9 +127,9 @@ func readerOf(tunes []ymxr.File) ([]byte, error) {
 	return longest, nil
 }
 
-// Host is the host player for these tune files: the core their rows need,
-// as an SNDH file of them has it, and the room and the workspace of the
-// largest.
+// Host returns the host player for these tune files. It has the core that an
+// SNDH file of these tunes would have, and a room and a workspace for the
+// largest of them.
 func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	var none HostPlayer
 	if len(tuneFiles) == 0 {
@@ -215,26 +220,26 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 		Room: room, Reader: len(reader), Workspace: workspace}, nil
 }
 
-// HostPlayerMemory is the bytes of the workspace a host player uses beside
-// those of the tune.
+// HostPlayerMemory returns the part of the workspace that a host player uses,
+// in bytes. A tune needs another part.
 func HostPlayerMemory(player []byte) int {
 	return ymxr.GetLong(player, hostPlayerMemoryAt)
 }
 
-// HostReader is where the reader of a host player begins.
+// HostReader returns where the reader of a host player begins.
 func HostReader(player []byte) int {
 	return ymxr.GetLong(player, hostReaderAt)
 }
 
-// roomEnd is the end of a room of near bytes past the page area, from the
-// first handler, at the core's field 26 (BINARIES.md 2.1).
+// roomEnd returns the end of a room of near bytes after the page area,
+// counted from the first handler, at field 26 of the core (BINARIES.md 2.1).
 func roomEnd(core []byte, set Set, near int) int {
 	return ymxr.Align(even(len(core))+max(0, Area(core, set))) + near -
 		ymxr.GetWord(core, coreHandlers)
 }
 
-// HostTune is the host tune of a tune file, with the claim list fill
-// writes for its implicit timers (doc/claims.md 4.3).
+// HostTune returns the host tune for a tune file. fill tells which claims to
+// add for its implicit timers (doc/claims.md 4.3).
 func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	read, err := readable(tuneFile)
 	if err != nil {

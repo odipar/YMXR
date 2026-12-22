@@ -6,24 +6,35 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The warning of #356, as Load in the Java tree: the frames whose ticks
-// leave the play call less than LoadCall of an 8 MHz ST's cycles. The
-// model is the plain player of ticked.go, and each tick of a frame adds
-// the cycles of the handler it runs, as measured on the ST (performance.md,
-// The cycles of a tick on the ST).
+// Finds the frames whose ticks do not leave enough time for play, so that a
+// tool can warn about them (#356). Load in the Java tree does the same.
+//
+// If a timer comes again before its tick has ended, the next tick waits, and
+// then runs before the program continues. If the ticks need all cycles of the
+// CPU, a call of play therefore never ends. If a handler lowers the interrupt
+// level, each tick then even starts inside the one before it, until the
+// supervisor stack overflows.
+//
+// The model is the plain player of ticked.go. For each tick of a frame it
+// adds the cycles of the handler, as measured on the ST (performance.md, The
+// cycles of a tick on the ST). A frame has too little time left if that is
+// less than LoadCall cycles.
 
-// LoadCPU is the cycles of an 8 MHz ST's CPU a second.
+// LoadCPU is the number of CPU cycles in a second on an 8 MHz ST.
 const LoadCPU = 8_021_247
 
-// LoadCall is the most cycles of a play call (requirements.md R4.5).
+// LoadCall is the highest number of cycles that a call of play may need
+// (requirements.md R4.5).
 const LoadCall = 6_656
 
-// The cycles of a tick on the ST, with its interrupt's entry, its rte and
-// its waits on the bus, as the core is and on the lean core: of a source of
-// one row and of a square; of a row of one, two and three columns, the last
-// row marked; of a row of a counted source or under a cut; of copy from
-// frame; and of a target of a sync at a sync length of 1, and of copy from
-// frame on one.
+// The cycles of a tick on the ST. They include the interrupt entry, the rte
+// and the waits for the bus. The first of each pair is for the normal core,
+// and the second for the lean core. LoadOne is a source of one row, and
+// LoadSquare a square. The next three have a pair for a row of one, two and
+// three columns: LoadMarked for a source with a marker on its last row,
+// LoadCounted for a counted source or a source with a cut, and LoadCopied for
+// copy from frame. LoadSync is a target with sync and a sync length of 1, and
+// LoadSyncCopied is copy from frame on such a target.
 var (
 	LoadOne        = [2]int{140, 104}
 	LoadSquare     = [2]int{164, 128}
@@ -34,9 +45,9 @@ var (
 	LoadSyncCopied = [2]int{300, 280}
 )
 
-// The cycles added by each step of the sync length past the first, by a
-// transformation, by the raster monitor, and by a column read through an
-// absolute address.
+// The cycles that are added for each step of the sync length after the first,
+// for a transformation, for the raster monitor, and for each column that is
+// read through an absolute address.
 const (
 	LoadStep     = 64
 	LoadMapped   = 24
@@ -44,8 +55,8 @@ const (
 	LoadAbsolute = 12
 )
 
-// load is a subtune on the plain player's model, and the cycles of the
-// ticks of a frame.
+// load is a subtune on the model of the plain player, with the cycles of the
+// ticks in a frame.
 type load struct {
 	*plain
 	tune                    ymxr.File
@@ -79,7 +90,7 @@ func newLoad(tune ymxr.File, s *song, length int64, flags int) *load {
 	return l
 }
 
-// next is the cycles of the ticks of the next frame.
+// next returns the cycles of the ticks in the next frame.
 func (l *load) next() int64 {
 	l.cycles = 0
 	if !l.ended {
@@ -102,7 +113,8 @@ func (l *load) next() int64 {
 	return l.cycles
 }
 
-// cost is the cycles of a tick of fx, the raster monitor's left out.
+// cost returns the cycles of a tick of fx, without those for the raster
+// monitor.
 func (l *load) cost(fx *plainEffect, mapped bool) int {
 	copied := fx.source == l.song.copy
 	if fx.using >= ymxr.SyncTarget {
@@ -134,19 +146,23 @@ func (l *load) cost(fx *plainEffect, mapped bool) int {
 	return cost
 }
 
-// LoadVBLRate is the rate whose frame is the PAL VBL's, which a program
-// plays a tune at that rate from (VBLLength).
+// LoadVBLRate is the rate at which a program plays a tune from the VBL on a
+// PAL display. Its frame has the length VBLLength.
 const LoadVBLRate = 50
 
-// LoadBar is the bar column of tune (SPEC.md 1.13): for each group of
-// ymxr.BarRows rows from a row that divides by it, the most cycles of the
-// ticks of a frame of those rows on the core with the row read through the
-// program counter, as a value V that a host draws as 2V lines of 512
-// cycles: 0 where those frames run no tick, and otherwise 1 and the cycles
-// over 1,024, at most 255. The model plays 3,000 frames, or the first pass
-// and one pass of the loop where those are more, a frame of a 50 Hz tune
-// the PAL VBL's, and leaves every value 0 where a row starts a source or
-// selects a cut the file does not have.
+// LoadBar returns the bar column of a tune (SPEC.md 1.13), which shows how
+// much time the ticks need. Every group of ymxr.BarRows rows has one value.
+// It comes from the frame of the group whose ticks need the most cycles, on a
+// core that reads rows through the program counter.
+//
+// The value is 0 if there are no ticks. Otherwise it is 1 plus the cycles
+// divided by 1,024, and at most 255. A host draws a value V as 2V lines of
+// 512 cycles.
+//
+// The model plays at least 3,000 frames, and at least the first pass and one
+// pass of the loop. A frame of a tune at 50 Hz has the length of a PAL VBL.
+// All values are 0 if a row starts a source or selects a cut that the file
+// does not have.
 func LoadBar(tune ymxr.File) []byte {
 	rows := tune.Table.Rows()
 	most := make([]int64, rows)
@@ -182,15 +198,16 @@ func LoadBar(tune ymxr.File) []byte {
 	return bar
 }
 
-// LoadCycles is the cycles of an 8 MHz ST in a frame of length, in
-// 1 / 65,536 of an MFP cycle.
+// LoadCycles returns the number of CPU cycles of an 8 MHz ST in a frame of
+// this length, which is in units of 1/65,536 MFP cycle.
 func LoadCycles(length int64) int64 {
 	return length * LoadCPU / (65536 * ymxr.MFP)
 }
 
-// LoadWarning is the warning of a subtune on a core of those flags, each
-// frame of length, or "" where every frame leaves the play call LoadCall
-// and where a row starts a source or selects a cut the file does not have.
+// LoadWarning returns the warning for a subtune on a core with these flags
+// and with frames of this length. It returns "" if every frame leaves
+// LoadCall cycles or more. It also does so if a row starts a source or
+// selects a cut that the file does not have.
 func LoadWarning(tune ymxr.File, length int64, flags int) string {
 	s, ok := songOf(tune)
 	if !ok {
@@ -215,10 +232,10 @@ func LoadWarning(tune ymxr.File, length int64, flags int) string {
 		listed(over))
 }
 
-// LoadWarnings is the warnings of tunes, the subtunes of a file on a core
-// of those flags, subtune i at the shortest of the lengths lengths[i]
-// lists: a line a subtune, "tune N: " before it where there are several
-// subtunes.
+// LoadWarnings returns the warnings for the subtunes of a file on a core with
+// these flags, a line for each subtune that needs one. A subtune is tested
+// with the shortest of its lengths, which are in lengths[i]. If there are
+// several subtunes, the line begins with "tune N: ".
 func LoadWarnings(tunes []ymxr.File, lengths [][]int64, flags int) []string {
 	var out []string
 	for i, tune := range tunes {

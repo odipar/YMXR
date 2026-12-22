@@ -8,24 +8,25 @@ import java.util.TreeSet;
 import org.ymxs.tool.Tool;
 
 /**
- * The record of BINARIES.md 6: a file this repository writes read back
- * and reported part by part, one line of JSON a part. The reader here
- * reads the file alone, as an implementer of the document does, so a
- * record that differs from the reference is the document read two ways.
+ * Writes the record of BINARIES.md 6: it reads a file that this repository
+ * writes, and reports each part as a line of JSON. The program is
+ * {@code ymxr-layout} (tools.md 9.5).
  *
- * <p>{@code ymxr-layout} (tools.md 9.5) writes it.
+ * <p>It uses only the file, as someone does who implements the document. If
+ * two of these records differ, the document was therefore read in two ways.
  */
 final class Layout {
 
     private Layout() {
     }
 
-    /** The tool: a file on standard input, its record on standard
-     *  output. */
+    /** The program: it reads a file on standard input, and writes its record
+     *  on standard output. */
     public static void main(String[] args) {
         Help.of("ymxr-layout", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        // -silent and -help are its flags: any other argument is a wrong call
+        // -silent and -help are the only flags, and any other argument is an
+        // error
         Tool tool = Tool.of("ymxr-layout", flags, Help.FLAGS.toArray(new String[0]));
         Ymxs.only(tool, flags);
         byte[] file = tool.bytes();
@@ -52,8 +53,8 @@ final class Layout {
         Out.write(tool, record.getBytes(StandardCharsets.US_ASCII));
     }
 
-    /** The record of the file: 6.1's first line, then the lines of 6.2
-     *  to 6.5 by kind, each ended by a line feed. */
+    /** The record of a file: the first line of 6.1, and then the lines of 6.2
+     *  to 6.5 for its kind, each with a line feed at the end. */
     static String of(byte[] file) {
         StringBuilder out = new StringBuilder();
         String kind = kind(file);
@@ -68,7 +69,7 @@ final class Layout {
         return out.toString();
     }
 
-    /** The kind of 6.1, read off the file's first bytes. */
+    /** The kind of a file (6.1) from its first bytes. */
     private static String kind(byte[] file) {
         if (ascii(file, 0, 4).equals("YMXM")) {
             return "multi";
@@ -86,7 +87,7 @@ final class Layout {
                 + " $601A or SNDH");
     }
 
-    /** 6.2: the header, then a line a tune. */
+    /** Reports a tune set (6.2): the header, and then a line for each tune. */
     private static void multi(StringBuilder out, byte[] file) {
         int tunes = word(file, 6);
         out.append("{\"part\":\"header\",\"version\":").append(word(file, 4))
@@ -105,9 +106,9 @@ final class Layout {
     }
 
     /**
-     * the bound header, the cut index in version 11, sources and image,
-     * plus the transformation block where the tune maps a value
-     * (BINARIES.md 6.3).
+     * Reports a bound tune (6.3): the header, the cut index in version 11,
+     * the sources, the image, and the transformation block if the tune has
+     * mappings.
      */
     private static void bound(StringBuilder out, byte[] file) {
         out.append("{\"part\":\"header\"").append(fields(file, 0)).append("}\n");
@@ -117,8 +118,8 @@ final class Layout {
         int block = word(file, 4) >= Tune.VERSION ? Tune.getLong(file, 24) : 0;
         int image = Tune.getLong(file, 16);
         if (image > 0) {
-            // The image ends at the transformation block when offset 24
-            // is set; otherwise it ends at the file's end.
+            // The image ends at the transformation block if the long at 24 is
+            // set, and otherwise at the end of the file.
             out.append("{\"part\":\"image\",\"at\":").append(image)
                     .append(",\"bytes\":").append((block > 0 ? block : file.length) - image)
                     .append("}\n");
@@ -130,13 +131,14 @@ final class Layout {
         }
     }
 
-    /** 6.5: the PRG header, the stub, where the SNDH file begins, and
-     *  that file's lines. The SNDH file ends at 28 plus the long at 2,
-     *  the relocation table after it. */
+    /** Reports a program (6.5): the PRG header, the stub, where the SNDH file
+     *  begins, and the lines of that file. The SNDH file ends at 28 plus the
+     *  long at 2, where the relocation table begins. */
     private static void program(StringBuilder out, byte[] file) {
         int at = 28;
-        // the first SNDH on an even offset; a file cut before it ends the
-        // search at its end, and the tags below read past it (tools.md 9.7)
+        // Find the first SNDH at an even offset. If the file is cut off
+        // before it, the search stops at the end, and the read of the tags
+        // below then fails (tools.md 9.7).
         while (at + 16 <= file.length && !ascii(file, at + 12, 4).equals("SNDH")) {
             at += 2;
         }
@@ -150,8 +152,8 @@ final class Layout {
                 .append(",\"rows\":").append(unsigned(file, 28 + 16))
                 .append(",\"core\":").append(at + Tune.getLong(file, 28 + 20));
         if (version >= 2) {
-            // the timer the stub arms (4.10), which a program of an
-            // earlier version has no field for
+            // the timer that the stub starts (4.10), for which a program of
+            // an older version does not have a field
             out.append(",\"prescaler\":").append(word(file, 28 + Prg.STUB_PRESCALER_AT))
                     .append(",\"count\":").append(word(file, 28 + Prg.STUB_COUNT_AT))
                     .append(",\"ticks\":").append(word(file, 28 + Prg.STUB_TICKS_AT));
@@ -161,12 +163,14 @@ final class Layout {
         sndh(out, file, at, 28 + unsigned(file, 2));
     }
 
-    /** 6.4: the entry triple, the tags, the core, the subtune table, a
-     *  subtunes and their sources, the shared source tables, images,
-     *  and the workspace. The SNDH file runs from {@code from} to {@code ends},
-     *  and every offset counts from the file's first byte. A tag block
-     *  that fails the check of 4.5 is that error, and one cut short is read
-     *  to the file's end (tools.md 9.7). */
+    /** Reports an SNDH file (6.4): the three entries, the tags, the core, the
+     *  subtune table, the subtunes with their sources, the tables of shared
+     *  sources, the images, and the workspace.
+     *
+     *  <p>The SNDH file runs from {@code from} to {@code ends}, and every
+     *  offset counts from its first byte. A tag block that fails the check of
+     *  4.5 is an error, and one that is cut off is read to the end of the
+     *  file (tools.md 9.7). */
     private static void sndh(StringBuilder out, byte[] file, int from, long ends) {
         if (from + 16 <= file.length) {
             try {
@@ -195,15 +199,15 @@ final class Layout {
                 .append(",\"state\":").append(core + word(file, core + 24))
                 .append(",\"subtunetable\":").append(table)
                 .append(",\"work\":").append(work);
-        // with the lookup in, the page area's offset at 36, and the area
-        // to the subtune table (BINARIES.md 2.2, 3.1)
+        // with the lookup, the offset of the page area is at 36, and the area
+        // runs to the subtune table (BINARIES.md 2.2, 3.1)
         boolean map = (word(file, core + 22) & Sndh.CORE_MAP) != 0;
         int pages = map ? Tune.getLong(file, core + Sndh.CORE_PAGES_AT) : 0;
         if (map) {
             out.append(",\"pages\":").append(pages == 0 ? 0 : core + pages);
         }
         out.append("}\n");
-        // the front of a set, and the room within the reach (BINARIES.md 3.5)
+        // the front of a set, and its room (BINARIES.md 3.5)
         int behind = Front.core(file, core);
         int words = behind == core ? 0 : Front.WORDS;
         if (behind != core) {
@@ -234,9 +238,9 @@ final class Layout {
         for (int at : tunes) {
             images.add(at + Tune.getLong(file, at + 16));
         }
-        // A subtune ends where the next begins, the last at the shared
-        // sources or the first image. The sources of every subtune are
-        // shared where one before the last has a source past the next.
+        // A subtune ends where the next one begins, and the last at the
+        // shared sources or the first image. The sources are shared if a
+        // subtune before the last has one that lies after the next subtune.
         TreeSet<Integer> placed = new TreeSet<>(tunes);
         int first = images.first();
         boolean shared = false;
@@ -275,8 +279,8 @@ final class Layout {
                 .append(",\"bytes\":").append(ends - work).append("}\n");
     }
 
-    /** The tags of 3.2, a line each from 16 to HDNS, and where HDNS
-     *  is. */
+    /** Reports the tags (3.2), a line for each from 16 to HDNS, and returns
+     *  where HDNS is. */
     private static int tags(StringBuilder out, byte[] file, int from) {
         int at = from + 16;
         int subtunes = 0;
@@ -343,9 +347,9 @@ final class Layout {
         }
     }
 
-    /** The line of the claim list of the bound tune at {@code at}, where
-     *  bit 5 of byte 10 is set: where it is, after the source index, its
-     *  count N and its 4 + 6N bytes (BINARIES.md 1.2). */
+    /** Reports the claim list of the bound tune at {@code at}, if bit 5 of
+     *  byte 10 is set: where it is, which is after the source index, its
+     *  count N, and its size of 4 + 6N bytes (BINARIES.md 1.2). */
     private static void claims(StringBuilder out, byte[] file, int at) {
         if ((file[at + Bound.SYNC_AT] & Bound.CLAIM_MARK) == 0) {
             return;
@@ -357,8 +361,8 @@ final class Layout {
                 .append("}\n");
     }
 
-    /** The line of the cut index of the bound tune at {@code at}, in
-     *  version 11: where it is, its count U and its 2 + 8U bytes. */
+    /** Reports the cut index of the bound tune at {@code at}, in version 11:
+     *  where it is, its count U, and its size of 2 + 8U bytes. */
     private static void cuts(StringBuilder out, byte[] file, int at) {
         if (word(file, at + 4) != Tune.CUT) {
             return;
@@ -369,10 +373,10 @@ final class Layout {
                 .append(count).append(",\"bytes\":").append(2 + 8 * count).append("}\n");
     }
 
-    /** A line a source of the bound tune at {@code at}, in index order:
-     *  the index at 24, at 28 in version 10 and at 32 in version 11, each
-     *  entry's bit 31 the mark of a counted source and outside the
-     *  offset. */
+    /** Reports the sources of the bound tune at {@code at}, in the order of
+     *  the index. The index is at 24, or at 28 in version 10, or at 32 in
+     *  version 11. Bit 31 of an entry marks a counted source, and is not part
+     *  of the offset. */
     private static void sources(StringBuilder out, byte[] file, int at) {
         int sources = file[at + 9] & 0xFF;
         int index = at + Bound.indexAt(word(file, at + 4));
@@ -385,9 +389,9 @@ final class Layout {
     }
 
     /**
-     * the bound fields at the supplied offset, resolving the image and
-     * transformation block where the tune maps a value and the version 11
-     * cut index (BINARIES.md 1.2).
+     * Reports the fields of the bound tune at {@code at}, with where they
+     * point to: the image, the transformation block if the tune has mappings,
+     * and the cut index in version 11 (BINARIES.md 1.2).
      */
     private static String fields(byte[] file, int at) {
         int version = word(file, at + 4);
@@ -404,7 +408,7 @@ final class Layout {
                         ? ",\"cuts\":" + (at + Tune.getLong(file, at + Bound.CUTS_AT)) : "");
     }
 
-    /** Where the next zero byte from {@code from} is. */
+    /** Where the next zero byte is, from {@code from} on. */
     private static int zero(byte[] file, int from) {
         int at = from;
         while (file[at] != 0) {
@@ -413,10 +417,10 @@ final class Layout {
         return at;
     }
 
-    /** JSON text: the quotes, a backslash before a quote and a
-     *  backslash, and every character above $7E escaped, so the record
-     *  reads US-ASCII (6.1). A byte sequence outside UTF-8 reads as
-     *  U+FFFD, the replacement character, and escapes as $FFFD. */
+    /** A JSON string, with its quotes. A quote and a backslash get a
+     *  backslash before them. A character above $7E is escaped, so that the
+     *  record is US-ASCII (6.1). Bytes that are not UTF-8 were read as the
+     *  replacement character, and are written as $FFFD. */
     private static String text(String said) {
         StringBuilder out = new StringBuilder("\"");
         for (int i = 0; i < said.length(); i++) {
@@ -437,7 +441,7 @@ final class Layout {
                 : new String(file, at, bytes, StandardCharsets.US_ASCII);
     }
 
-    /** The leading decimal digits of a clock tag (BINARIES.md 4.5). */
+    /** The decimal digits at the start of a clock tag (BINARIES.md 4.5). */
     private static int rate(byte[] file, int at, int to) {
         int rate = 0;
         for (int i = at; i < to && file[i] >= '0' && file[i] <= '9'; i++) {

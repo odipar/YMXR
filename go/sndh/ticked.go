@@ -1,12 +1,14 @@
 package sndh
 
 // Finds the frames in which a buffered core is wrong about a timer, so that a
-// tool can warn about them (#473, decision 17). A buffered core prepares a
-// frame before it is played. If the code of the frame needs to know whether a
-// timer runs, it cannot read the timer, because that only shows the state
-// now. It reads a model instead, which calculates when a source that plays
-// once will stop its timer (buffered.md). The model follows a source from its
-// start, and again from every row that changes the timer.
+// tool can warn about them (#473, decision 17).
+//
+// A buffered core prepares a frame before it is played. If the code of the
+// frame needs to know whether a timer runs, it cannot read the timer, because
+// that only shows the state now. It reads a model instead, which calculates
+// when a source that plays once will stop its timer (buffered.md). The model
+// follows a source from its start, and again from every row that changes the
+// timer.
 //
 // This program plays a subtune twice without a 68000, frame by frame:
 //
@@ -245,10 +247,12 @@ func TickedWarnings(tunes []ymxr.File, lengths [][]int64, core TickedCore) []str
 // Warnings returns the warnings for an SNDH file, or for a program with that
 // file in it if prg is not nil: those of the load (LoadWarnings), and with a
 // buffered core those of the ticks. It is an error if a subtune cannot be
-// read. The length of a frame depends on the clock (BINARIES.md 4.11). In an
-// SNDH file it is L0 for the rate. A program sets it: to that of the VBL or
-// of the frame timer, or both are tried if the display decides. For a program
-// with mixed rates it is L0.
+// read.
+//
+// The length of a frame depends on the clock (BINARIES.md 4.11). In an SNDH
+// file it is L0 for the rate. A program sets it: to that of the VBL or of the
+// frame timer, or both are tried if the display decides. For a program with
+// mixed rates it is L0.
 func Warnings(file, prg []byte) ([]string, error) {
 	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
 	flags := ymxr.GetWord(file, at+CoreFlagsAt)
@@ -1436,11 +1440,13 @@ func (f *following) end(r *record) [2]int64 {
 // n, when a row of that frame changes it (ymxr_mat). For a running timer, fph
 // and fphf get the cycles to its next tick, and fhalt the row for that tick.
 // For a stopped timer, fph gets the count, and fhalt the row. The mark
-// becomes markRow, until the pass of the next frame. If the model cannot tell
-// where the timer is, the mark becomes 0. It then does not follow the effect
-// until its next start. That is so when the source is not the one that it
-// followed. It is also so for a source that repeats, on an effect without
-// deferred starts, if the row does not start another one.
+// becomes markRow, until the pass of the next frame.
+//
+// If the model cannot tell where the timer is, the mark becomes 0. It then
+// does not follow the effect until its next start. That is so when the source
+// is not the one that it followed. It is also so for a source that repeats,
+// on an effect without deferred starts, if the row does not start another
+// one.
 func (f *following) at(e, flags int, n int64) {
 	r := f.rec[e]
 	m := r.mark & 0xFF

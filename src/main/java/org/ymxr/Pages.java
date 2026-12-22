@@ -9,47 +9,53 @@ import java.util.TreeSet;
 import org.dtx.Table;
 
 /**
- * The pages a version 10 tune maps through (SPEC.md 3.4.4), as the bound
- * tune lists them after its transformation block (doc/BINARIES.md 1.2): the
- * tag {@code YP}, a count, then for each page its effect, its form and its
- * transformation, a byte each. A page is one transformation in one form on one effect,
- * the 256 bytes a lookup handler reads its key through.
+ * The list of the pages that a tune needs for its mappings (SPEC.md 3.4.4). A
+ * page is a table of 256 bytes, in which the handler looks up a value. It is
+ * for one transformation, in one form, on one effect.
  *
- * <p>The rows are read in the order a player reads them, through the
- * repeat row until each effect's state there is one it has had before. An
- * effect's state is its kept target, its kept mapping, whether a start
- * runs it, and the forms of the handlers its timer may run: a deferred
- * start adds its form to the forms before it, since the tick that performs
- * it is outside what the rows record.
+ * <p>A bound tune has the list after its transformation block
+ * (doc/BINARIES.md 1.2): the tag YP, a count, and for each page its effect,
+ * its form and its transformation, a byte each.
+ *
+ * <p>The rows are read in the order in which a player reads them. The loop is
+ * read again and again, until every effect is at the repeat row in a state
+ * that it had there before. The state of an effect has its target, its
+ * mapping, whether a source runs on it, and the forms of the handlers that
+ * its timer can run. A deferred start adds its form to those before it, since
+ * the rows do not tell in which tick it happens.
  */
 final class Pages {
 
-    /** The forms of a page (SPEC.md 3.4.4): entry k at k; a marked
-     *  column's, entry k at k and at k + 128 with bit 7 set; and setR7's,
-     *  entry k at k + 192 with bits 7 and 6 set. */
+    /** The form of a page, which tells where the entry for the value k is
+     *  (SPEC.md 3.4.4). In this one it is at k. In {@link #MARKED}, for a
+     *  column with a marker, it is at k, and at k + 128 with bit 7 set. In
+     *  {@link #PORTS}, for a counted source on setR7, it is at k + 192 with
+     *  bits 7 and 6 set. */
     static final int PLAIN = 0;
     static final int MARKED = 1;
     static final int PORTS = 2;
 
-    /** The most pages a list counts, its count being a byte. */
+    /** The highest number of pages in a list, since its count is a byte. */
     static final int MOST = 255;
 
-    /** The two bytes a list begins with, which mark it after the block. */
+    /** The two bytes at the start of a list, by which it is found after the
+     *  transformation block. */
     static final byte[] TAG = {'Y', 'P'};
 
-    /** The first target that maps its first value, setNoiseA, and the
-     *  target of three columns that maps its last, setBuzzer (SPEC.md
-     *  1.10.1, 2.1). */
+    /** Targets for which the form of a page is different: setNoiseA is the
+     *  first target that maps its first value, and setBuzzer has three
+     *  columns and maps its last one (SPEC.md 1.10.1, 2.1). */
     private static final int NOISE = 22;
     private static final int BUZZER = 21;
 
-    /** setR7, whose counted source writes the ports' bits (2.1.5). */
+    /** setR7, on which a counted source writes the bits of the ports
+     *  (2.1.5). */
     private static final int MIXER = 7;
 
     private Pages() {
     }
 
-    /** One effect as the rows leave it. */
+    /** The state of an effect while the rows are read. */
     private static final class Effect {
         int target;
         int mapping;
@@ -63,7 +69,7 @@ final class Pages {
         }
     }
 
-    /** The list of a tune file, empty where it has no mapping columns. */
+    /** The list for a tune file, which is empty without mapping columns. */
     static byte[] of(TuneFile tune) {
         if (!Columns.maps(tune.effects())) {
             return new byte[0];
@@ -84,8 +90,8 @@ final class Pages {
         for (int row = 0; row < table.rows(); row++) {
             play(tune, columns, row, effects, pages);
         }
-        // the loop, played again until each effect is at the repeat row as
-        // a pass before left it
+        // the loop, until every effect is at the repeat row in a state that
+        // it had there before
         Set<List<List<Integer>>> seen = new HashSet<>();
         while (table.repeat() < table.rows()) {
             List<List<Integer>> state = new ArrayList<>();
@@ -118,8 +124,7 @@ final class Pages {
         return list;
     }
 
-    /** One row's effect columns, each effect the tune runs (SPEC.md 4.3,
-     *  1.10.2). */
+    /** Reads the columns of each effect in one row (SPEC.md 4.3, 1.10.2). */
     private static void play(TuneFile tune, byte[][] columns, int row, Effect[] effects,
                              List<LinkedHashSet<Integer>> pages) {
         for (int i = 0; i < 4; i++) {
@@ -138,7 +143,7 @@ final class Pages {
             if ((source & 0x80) != 0) {
                 int s = source & 0x7F;
                 if (s == 0) {
-                    // a stop, its mapping column left unread
+                    // a stop, which ignores its mapping column
                     one.running = false;
                     one.forms.clear();
                     continue;
@@ -169,23 +174,29 @@ final class Pages {
         }
     }
 
-    /** The form of copy from frame on {@code target}, the form of the
-     *  counted source its target's handler runs (SPEC.md 3.4.4): the ports'
-     *  on setR7 and plain on every other target. */
+    /** The form of a page for copy from frame on {@code target}. It is that
+     *  of a counted source: {@link #PORTS} on setR7, and {@link #PLAIN} on
+     *  the others (SPEC.md 3.4.4). */
     static int copyForm(int target) {
         return target == MIXER ? PORTS : PLAIN;
     }
 
     /**
-     * The form source {@code s} runs on {@code target} through a
-     * transformation, or -1 for a square or a source of one row in a tune
-     * whose rows cut no source, whose entries are in the handler; in
-     * version 11, and in version 12 where a row cuts a source, a tick under
-     * a cut reads such a source as a marked source of one column (SPEC.md
-     * 3.4.4): a counted source plain,
-     * and the ports' form on setR7; a marked source of one column marked;
-     * of two, plain on the noise targets and marked on the others; of
-     * three, marked on setBuzzer and plain on the voices.
+     * The form of a page for source {@code s} on {@code target}, or -1 if it
+     * does not need a page (SPEC.md 3.4.4).
+     *
+     * <ul>
+     * <li>A square or a source of one row does not need a page, because the
+     *     handler has the mapped values itself. This is different in version
+     *     11, and in version 12 if a row cuts a source: with a cut, a tick
+     *     reads such a source like any other source of one column.
+     * <li>A counted source is plain, or has the form of the ports on setR7.
+     * <li>A source of one column with a marker is marked.
+     * <li>One of two columns is plain on the targets for noise, and marked on
+     *     the others.
+     * <li>One of three columns is marked on setBuzzer, and plain on the
+     *     voices.
+     * </ul>
      */
     static int form(TuneFile tune, int s, int target) {
         if (tune.copies() && s == tune.count()) {

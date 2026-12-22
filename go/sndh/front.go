@@ -10,32 +10,38 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The front of the core in an SNDH file (doc/BINARIES.md 3.5), as Front in
-// the Java tree. A set whose tunes need one DTX reader at more than one
-// period has one reader and the front, 68k/YMXR_set.S, whose init writes
-// the period of the subtune into it. A set whose tunes end past the reach
-// of the PC-relative ticks has the front and a room within the reach, into
-// which init copies the subtune. Every other file is the core alone.
+// The front of an SNDH file: code before the core, for a set of tunes that
+// the core alone cannot play (doc/BINARIES.md 3.5). Front in the Java tree
+// does the same. The code is 68k/YMXR_set.S.
 //
-// The front has the entries and the descriptor of a core, with its offsets
-// from the front, so every reader of a core reads a core with the front.
+// A front has the same entries and the same descriptor as a core, with
+// offsets from the front. A program that can read a core can therefore read a
+// core with a front. There are two reasons for a front:
+//
+//   - The tunes use the same DTX reader with different periods. The file then
+//     has this reader once, and init writes the period of the subtune into it.
+//   - The set is too large for the ticks, which can only read a limited
+//     distance after their code. The file then has a room within that distance,
+//     into which init copies the subtune.
 const (
-	// CoreFront is bit 8 of the flags word, set in the descriptor of a
+	// CoreFront is bit 8 of the flags in the descriptor, which is set for a
 	// front.
 	CoreFront = 256
-	// frontCoreAt is where the front records its bytes, after which the
-	// core begins, a word; frontRoomAt the room's offset, a long, 0 where
-	// no subtune is copied; and frontTableAt the core's subtune table.
+	// Offsets in the front. At frontCoreAt is its size, a word, which is
+	// where the core begins. At frontRoomAt is the offset of the room, a
+	// long, which is 0 if init does not copy a subtune. At frontTableAt is
+	// the subtune table for the core.
 	frontCoreAt  = 42
 	frontRoomAt  = 44
 	frontTableAt = 48
-	// frontWords is the bytes before each bound tune behind a front: the
-	// period of its reader, and the longs init copies into the room.
+	// frontWords is the number of bytes that come before each bound tune in a
+	// file with a front: the period of its reader, and the number of longs
+	// that init copies into the room.
 	frontWords = 4
 )
 
-// InnerCore is where the core begins whose descriptor or whose front's is
-// at at of file.
+// InnerCore returns where the core begins, if the descriptor at at is that of
+// a core or of its front.
 func InnerCore(file []byte, at int) int {
 	if ymxr.GetWord(file, at+CoreFlagsAt)&CoreFront != 0 {
 		return at + ymxr.GetWord(file, at+frontCoreAt)
@@ -43,8 +49,8 @@ func InnerCore(file []byte, at int) int {
 	return at
 }
 
-// RoomOf is where the room of the front at at begins and its bytes, to the
-// subtune table, and 0 and 0 where the file has none.
+// RoomOf returns where the room of the front at at begins, and its size up to
+// the subtune table. Both are 0 if the file does not have a room.
 func RoomOf(file []byte, at int) (int, int) {
 	if ymxr.GetWord(file, at+CoreFlagsAt)&CoreFront == 0 {
 		return 0, 0
@@ -56,8 +62,8 @@ func RoomOf(file []byte, at int) (int, int) {
 	return at + room, ymxr.GetLong(file, at+coreTableAt) - room
 }
 
-// Copied is whether init copies subtune subtune, from 0, into the room of
-// the front at at.
+// Copied reports whether init copies this subtune, counted from 0, into the
+// room of the front at at.
 func Copied(file []byte, at, subtune int) bool {
 	if room, _ := RoomOf(file, at); room == 0 {
 		return false
@@ -67,9 +73,9 @@ func Copied(file []byte, at, subtune int) bool {
 	return ymxr.GetWord(file, tune-2) != 0
 }
 
-// fronted is the core behind its front: the front's descriptor is the
-// core's, bit 8 set and the offsets of the state byte and of the handlers
-// from the front.
+// fronted returns the core with a front before it. The descriptor of the
+// front is that of the core, with bit 8 set and with the offsets of the state
+// byte and of the handlers counted from the front.
 func fronted(core []byte) ([]byte, error) {
 	front, err := binaries.Read(binaries.Front)
 	if err != nil {
@@ -87,10 +93,11 @@ func fronted(core []byte) ([]byte, error) {
 	return append(front, core...), nil
 }
 
-// OneReader is the set with one image a variant, unit and width: the
-// longest reader of its tables, since the reader of a table with copies
-// reads a table without them (DTX, abi.md 1), then the tables. The front
-// writes the period, which the images of Bind separate the tables by.
+// OneReader returns the set with one image for each combination of variant,
+// unit and width: a reader, and then all tables for it. The reader is the
+// longest one of these tables, since a reader for a table with copies can
+// also read a table without them (DTX, abi.md 1). The tables can have
+// different periods, because the front writes the period.
 func (set Set) OneReader(tuneFiles [][]byte) (Set, error) {
 	type group struct {
 		reader []byte
@@ -151,28 +158,32 @@ func (set Set) OneReader(tuneFiles [][]byte) (Set, error) {
 	return out, nil
 }
 
-// arrangement is where the parts of an SNDH file up to its images are, from
-// the core's first byte, or from its front's.
+// arrangement tells where each part of an SNDH file is, up to the images. The
+// offsets count from the first byte of the core, or of the front if there is
+// one.
 type arrangement struct {
 	pages, area, room, table int
-	// tunes is where each subtune's bound tune is, tables each table of the
-	// shared sources, and copied each subtune init copies into the room.
+	// tunes is where the bound tune of each subtune is, tables where each
+	// table of the shared sources is, and copied whether init copies each
+	// subtune into the room
 	tunes, tables []int
 	copied        []bool
-	// reached is the end of what a tick reads, and end the end of the bound
-	// tunes and the shared sources.
+	// reached is the end of the bytes that a tick reads, and end the end of
+	// the bound tunes and the shared sources
 	reached, end int
 }
 
-// after is the end of what a tick reads from the core's field 26, behind a
-// front of front bytes.
+// after returns how far a tick reads: the end of the bytes that it reads,
+// counted from the handlers of the core (field 26). front is the size of the
+// front.
 func (parts arrangement) after(core []byte, front int) int {
 	return parts.reached - front - ymxr.GetWord(core, coreHandlers)
 }
 
-// arrange lays out a set behind the core core, or its front of front bytes.
-// The subtunes of order from the first moved on play from a room of room
-// bytes, and the others before them.
+// arrange returns the arrangement of a set after the core, or after the core
+// and a front of front bytes. The first moved subtunes of order are played
+// where they are. The others are copied into a room of room bytes before they
+// are played.
 func arrange(core []byte, set Set, front int, order []int, moved, room int) arrangement {
 	n := len(set.Tunes)
 	out := arrangement{tunes: make([]int, n), copied: make([]bool, n),
@@ -205,8 +216,9 @@ func arrange(core []byte, set Set, front int, order []int, moved, room int) arra
 		out.copied[i] = true
 	}
 	put(order[moved:])
-	// The shared sources come after every bound tune, since an index entry
-	// is unsigned, those of the subtunes in the reach first.
+	// The shared sources come after all bound tunes, since the entries of an
+	// index are unsigned. Those for the subtunes that are played where they
+	// are come first, so that the ticks can reach them.
 	read := make([]bool, len(set.sources.tables))
 	for _, i := range order[:moved] {
 		for _, table := range set.sources.of(i) {
@@ -228,7 +240,7 @@ func arrange(core []byte, set Set, front int, order []int, moved, room int) arra
 	return out
 }
 
-// inOrder is the subtunes of the set from the first.
+// inOrder returns the numbers of the subtunes in the order of the set.
 func inOrder(set Set) []int {
 	order := make([]int, len(set.Tunes))
 	for i := range order {
@@ -237,8 +249,8 @@ func inOrder(set Set) []int {
 	return order
 }
 
-// nearBytes is the bytes a subtune needs of the room: its bound tune and
-// each shared source it reads, each on a long.
+// nearBytes returns the number of bytes that a subtune needs in the room: its
+// bound tune and each shared source that it uses, each at a multiple of four.
 func nearBytes(set Set, i int) int {
 	bytes := ymxr.Align(set.TuneBytes(i))
 	for _, table := range set.sources.of(i) {
@@ -247,10 +259,11 @@ func nearBytes(set Set, i int) int {
 	return bytes
 }
 
-// roomed is the arrangement of a set past the reach with the smallest
-// room: the subtunes of the most bytes stay in the reach, as many as fit
-// beside a room for the largest of the rest. False for a set of one, and
-// where the ticks reach no such room.
+// roomed returns the arrangement with the smallest room for a set that is too
+// large for the ticks. The largest subtunes are played where they are, as
+// many as fit beside a room for the largest of the others. It returns false
+// for a set of one tune, or if the ticks cannot reach the end of even the
+// smallest arrangement.
 func roomed(core []byte, set Set, front int) (arrangement, bool) {
 	order := inOrder(set)
 	if len(order) < 2 {

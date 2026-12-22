@@ -7,46 +7,47 @@ import org.dtx.Packager;
 import org.ymxs.tool.Tool;
 
 /**
- * One player for tunes a host loads at any address (doc/BINARIES.md 7): a
- * host player, and a host tune for it.
+ * One player for tunes that a host program loads itself, at any address
+ * (doc/BINARIES.md 7).
  *
- * <p>A host player is the front {@code 68k/YMXR_host.S}, a core as an SNDH
- * file has it, the page area, the room and one DTX reader. A host tune is
- * a tune file bound without the reader ({@link Bound}): a header, the near
- * part, the packed table and the transformation block. Init copies the
- * near part into the room, within reach of the ticks, and the player
- * reads the rest of the tune where the host loaded it.
+ * <p>A host player is the front {@code 68k/YMXR_host.S}, a core as in an SNDH
+ * file, the page area, the room, and one DTX reader. A host tune is a tune
+ * file that is bound without a reader ({@link Bound}): a header, the near
+ * part, the packed table and the transformation block. The ticks read the
+ * near part, and they can only reach a limited distance. Init therefore
+ * copies it into the room. The player reads the rest of the tune where the
+ * host loaded it.
  *
  * <pre>
- *  the front        bytes  what it is
- *  0                12     three bra.w, to init, exit and play
- *  12               4      YMXH
- *  16               2      the version, 1
- *  18               2      where the core begins
- *  20               4      the workspace's bytes: the player's and those of
- *                          the largest tune
- *  24               4      where the room begins
- *  28               4      the room's bytes, 0 where the ticks read a row
- *                          through an absolute address
- *  32               4      where the reader begins
- *  36               4      the player's bytes of the workspace
+ *   the front        bytes  what it is
+ *   0                12     three bra.w, to init, exit and play
+ *   12               4      YMXH
+ *   16               2      the version, 1
+ *   18               2      where the core begins
+ *   20               4      the size of the workspace, for the player and
+ *                           for the largest tune
+ *   24               4      where the room begins
+ *   28               4      the size of the room, 0 if the ticks read a row
+ *                           through an absolute address
+ *   32               4      where the reader begins
+ *   36               4      the size of the player's part of the workspace
  *
- *  the host tune    bytes  what it is
- *  0                4      YMXT
- *  4                2      the version, 1
- *  6                1      the DTX variant of the table
- *  7                1      its unit
- *  8                2      the period of its reader, P
- *  10               2      0
- *  12               4      the near part's bytes, a multiple of 4
- *  16               4      where the packed table begins
- *  20               4      where the transformation block begins, or 0
- *  24               4      the tune's bytes of the workspace
- *  28               ..     the near part, then the table and the block,
- *                          each on a long
+ *   the host tune    bytes  what it is
+ *   0                4      YMXT
+ *   4                2      the version, 1
+ *   6                1      the DTX variant of the table
+ *   7                1      its unit
+ *   8                2      the period of its reader, P
+ *   10               2      0
+ *   12               4      the size of the near part, a multiple of 4
+ *   16               4      where the packed table begins
+ *   20               4      where the transformation block begins, or 0
+ *   24               4      the size of the tune's part of the workspace
+ *   28               ..     the near part, then the table and the block, each
+ *                           at a multiple of 4
  * </pre>
  *
- * Every offset counts from the first byte of the player or of the tune.
+ * <p>All offsets count from the first byte of the player or of the tune.
  */
 final class Host {
 
@@ -60,7 +61,7 @@ final class Host {
     static final int READER_AT = 32;
     static final int PLAYER_MEMORY_AT = 36;
 
-    /** The core's subtune table of one tune, in the front. */
+    /** Where the front has the subtune table for the core, with one tune. */
     static final int TABLE_AT = 40;
 
     static final int VERSION = 1;
@@ -73,23 +74,23 @@ final class Host {
     static final int TUNE_MEMORY_AT = 24;
     static final int TUNE_HEAD = 28;
 
-    /** The reader's format block: the variant, the period, the unit and
-     *  the width, and the block's end (DTX, abi.md 1). */
+    /** The format block of the reader: the variant, the period, the unit and
+     *  the width, and the end of the block (DTX, abi.md 1). */
     private static final int VARIANT_AT = Bound.FORMAT_AT + 3;
     static final int PERIOD_AT = Bound.FORMAT_AT + 14;
     private static final int UNIT_AT = Bound.FORMAT_AT + 18;
     static final int WIDTH_AT = Bound.FORMAT_AT + 19;
     private static final int FORMAT_END = Bound.FORMAT_AT + 28;
 
-    /** The flag of the two tools that write a host player and a host
+    /** The flag of the two tools that can write a host player and a host
      *  tune. */
     static final String[] FLAG = {"-host"};
 
     private Host() {
     }
 
-    /** Whether {@code flags} has {@code -host}, which has no value and
-     *  leaves out the flags of the tag block. */
+    /** Whether {@code flags} has {@code -host}. This flag does not have a
+     *  value, and it cannot be used with the flags for the tags. */
     static boolean asked(Tool tool, List<String> flags) {
         boolean asked = false;
         for (String flag : flags) {
@@ -109,7 +110,7 @@ final class Host {
         return asked;
     }
 
-    /** The host player {@code ymxr-sndh -host} writes, and its report. */
+    /** The host player that {@code ymxr-sndh -host} writes, and its report. */
     static byte[] made(Tool tool, Sndh.Call call, List<byte[]> tunes, Report report) {
         Player player;
         try {
@@ -142,12 +143,13 @@ final class Host {
         return player.file();
     }
 
-    /** A host player, and what the report has of it. */
+    /** A host player, with the values that the report needs. */
     record Player(byte[] file, Binaries.Binary binary, int core, int area, int room,
             int reader, int workspace) {
     }
 
-    /** The reader of a tune's table: the image as far as the table. */
+    /** The reader for the table of a tune: the part of the image before the
+     *  table. */
     private static byte[] reader(TuneFile tune) {
         return reader(Packager.image(tune.packed()));
     }
@@ -157,17 +159,16 @@ final class Host {
         return Arrays.copyOf(image, Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_TABLE_AT));
     }
 
-    /** The variant and unit of the reader at {@code at}, in words. */
+    /** The variant and the unit of the reader at {@code at}, in words. */
     static String shape(byte[] reader, int at) {
         return "DTX" + reader[at + VARIANT_AT] + " at unit " + reader[at + UNIT_AT];
     }
 
     /**
-     * The one reader of a set: the longest, since the reader of a table
-     * with copies reads a table without them (DTX, abi.md 1).
-     *
-     * @throws IllegalArgumentException where the tables of the set need
-     *     readers of two variants or two units
+     * The one reader for a set. It is the longest one, since a reader for a
+     * table with copies can also read a table without them (DTX, abi.md 1).
+     * @throws IllegalArgumentException if the tables need readers of
+     *     different variants or units
      */
     private static byte[] reader(List<TuneFile> tunes) {
         byte[] longest = new byte[0];
@@ -194,12 +195,12 @@ final class Host {
     }
 
     /**
-     * The host player for these tune files: the core their rows need, as an
-     * SNDH file of them has it, and the room and the workspace of the
-     * largest.
-     *
-     * @throws IllegalArgumentException for an unreadable tune file, a set
-     *     of two readers, or a room past the reach of the ticks asked for
+     * The host player for these tune files. It has the core that an SNDH file
+     * of these tunes would have, and a room and a workspace for the largest
+     * of them.
+     * @throws IllegalArgumentException if a tune file cannot be read, if the
+     *     set needs more than one reader, or if the ticks cannot reach the
+     *     end of the room in the way that was asked for
      */
     static Player player(List<byte[]> tuneFiles, Sndh.Options options) {
         if (tuneFiles.isEmpty()) {
@@ -273,15 +274,15 @@ final class Host {
                 room, reader.length, workspace);
     }
 
-    /** The end of a room of {@code near} bytes past the page area, from
-     *  the first handler, at the core's field 26 (BINARIES.md 2.1). */
+    /** The end of a room of {@code near} bytes after the page area, counted
+     *  from the first handler, at field 26 of the core (BINARIES.md 2.1). */
     private static int roomEnd(byte[] core, Bound.Set set, int near) {
         return Tune.align(Sndh.even(core.length) + Math.max(0, Sndh.area(core, set))) + near
                 - Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
     }
 
-    /** The host tune of a tune file, with the claim list {@code fill}
-     *  writes for its implicit timers (doc/claims.md 4.3). */
+    /** The host tune for a tune file. {@code fill} tells which claims to add
+     *  for its implicit timers (doc/claims.md 4.3). */
     static byte[] tune(byte[] tuneFile, Claims.Fill fill) {
         TuneFile tune = Sndh.filled(TuneFile.read(tuneFile), fill);
         byte[] image = Packager.image(tune.packed());
@@ -307,7 +308,8 @@ final class Host {
         return out;
     }
 
-    /** Whether {@code file} is a host tune, by its first four bytes. */
+    /** Whether {@code file} is a host tune, according to its first four
+     *  bytes. */
     static boolean tune(byte[] file) {
         return file.length >= TUNE_HEAD
                 && Arrays.equals(TUNE_MAGIC, Arrays.copyOf(file, TUNE_MAGIC.length));
