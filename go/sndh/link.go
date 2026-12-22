@@ -13,24 +13,20 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Kinds are the handler kinds that are blocks: the general handler is in
-// each effect's block.
+// Kinds are the kinds of tick handler with a block. The general handler does
+// not have one, because it is part of the block of each effect.
 var Kinds = []string{"square", "one", "counted", "two", "three", "envelope", "countedthree",
 	"synced"}
 
-// Lookups are the lookup kinds, each a block on each effect: the general,
-// the counted, two columns, noise, buzzer, voice, the counted of two
-// columns and the counted on noise (68k/player/lookup_kinds.S).
+// Lookups are the kinds of tick handler with a lookup
+// (68k/player/lookup_kinds.S), in this order: general, counted, two columns,
+// noise, buzzer, voice, counted with two columns, counted for noise, counted
+// for the buzzer, and counted for a voice.
 var Lookups = []string{"lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh"}
 
-// Blocks are the blocks a core's pieces belong to, in the order
-// doc/LINKER.md lists them: each handler kind, which init's loop over it
-// is, and its instance on each effect; the start of several columns; each
-// effect's frame code, general handler and timer code; init's and stop's
-// work for the effects; each effect's remap and deferred start; the cut's
-// routines and each effect's paths that read the cut column; the lookup's
-// routines and tables; each lookup kind and its instance on each effect;
-// and align, the padding before the second bank.
+// Blocks are the names of all blocks, in the order of doc/LINKER.md, which
+// has a description of each. A handler kind has a block for its loop in init,
+// and one for its handler on each effect.
 var Blocks = func() []string {
 	var all []string
 	for _, kind := range Kinds {
@@ -67,62 +63,64 @@ var Blocks = func() []string {
 	return append(all, "claimsync", "claimcopysync", "align")
 }()
 
-// Piece is a run of bytes of a core a player linked for one song leaves
-// out: its name, <block>_<n>, its first byte and the byte past its last.
+// Piece is a range of bytes in a core that a link can leave out. Its name is
+// <block>_<n>. From is its first byte, and To the byte after its last.
 type Piece struct {
 	Name     string
 	From, To int
 }
 
-// Block is the block the piece is of.
+// Block returns the block to which the piece belongs.
 func (p Piece) Block() string {
 	return p.Name[:strings.LastIndex(p.Name, "_")]
 }
 
-// Field is a value of the core that moves where a piece is left out: its
-// offset, its width in bytes, and for each piece whose end it refers
-// across, the coefficient c (doc/LINKER.md, The library).
+// Field is a value in the core that changes when a piece is left out: its
+// offset, its width in bytes, and a coefficient c for each piece that it
+// refers across. Without such a piece, -c times the size of the piece is
+// added to the value (doc/LINKER.md, The library).
 type Field struct {
 	At, Width int
 	Moves     map[string]int
 }
 
-// Mask is a word of the core, at the label ymxr_k_<prefix>, that a link
-// writes with bit i set where it keeps block <prefix>i.
+// Mask is a word in the core, at the label ymxr_k_<prefix>. The linker sets
+// bit i if it keeps block <prefix>i.
 type Mask struct {
 	Prefix string
 	At     int
 }
 
-// Zero is a table of four words, each effect's handler of a kind, at the
-// label ymxr_z_<prefix>: a link writes word i with 0, the table's first
-// byte, where it leaves block <prefix>i out. A start compares the running
-// handler with the table.
+// Zero is a table of four words, at the label ymxr_z_<prefix>, with the
+// handler of a kind for each effect. A start compares the running handler
+// with it. If block <prefix>i is left out, the linker writes 0 in word i.
 type Zero struct {
 	Prefix string
 	At     int
 }
 
-// Twin is a piece of the second bank, Copy, and the piece of the first it
-// copies, First: a link leaves both out or keeps both, at one length, and
-// a field's coefficient for the two is First's.
+// Twin is a piece of the second bank of handlers, Copy, and the same piece in
+// the first bank, First. They have the same size, and a link keeps both or
+// neither. The coefficients of First in a field are for both together.
 type Twin struct {
 	Copy, First string
 }
 
-// Align is a piece of padding, Gap, whose length a link sets: the byte
-// Base past its end, linked, is the byte Add past Anchor, linked, modulo
-// 256. A lookup instance's page read is Base past the gap before it, and
-// its effect's reference is Add past ymxr_ref (68k/player/lookup_ref.S),
-// the word at Word, which a link writes with the reference it picks; -1
-// where Add is a constant.
+// Align is a piece of padding, Gap, whose size the linker calculates. In the
+// linked core, the byte at Base after the gap must have the same offset
+// modulo 256 as the byte at Add after Anchor.
+//
+// The gap before a lookup handler is for its read of a page. The address of
+// that byte must match the reference of its effect, Add after ymxr_ref
+// (68k/player/lookup_ref.S). The linker chooses the reference and writes it
+// in the word at Word. If Word is -1, Add is a constant.
 type Align struct {
 	Gap                     string
 	Base, Anchor, Add, Word int
 }
 
-// Pieces is the table of a core: its pieces, its masks, its zeros, its
-// twins, its aligns and its fields, in the core's order.
+// Pieces has everything that the linker needs to know about a core, each list
+// in the order of the core.
 type Pieces struct {
 	Pieces []Piece
 	Masks  []Mask
@@ -134,8 +132,8 @@ type Pieces struct {
 
 var move = regexp.MustCompile(`^([a-z][a-z0-9]*_[0-9]+)(?:\.\.([a-z][a-z0-9]*_[0-9]+))?([+-][0-9]+)$`)
 
-// ReadPieces is the table in that text: a line a piece, a mask, a zero, a
-// twin, an align and a field.
+// ReadPieces reads such a table from text, with a line for each piece, mask,
+// zero, twin, align and field.
 func ReadPieces(text string) (Pieces, error) {
 	var table Pieces
 	index := map[string]int{}
@@ -212,7 +210,7 @@ func ReadPieces(text string) (Pieces, error) {
 	return table, nil
 }
 
-// Text is the table as the build writes it.
+// Text returns the table as text, as the build writes it.
 func (t Pieces) Text() string {
 	var out strings.Builder
 	for _, p := range t.Pieces {
@@ -236,8 +234,8 @@ func (t Pieces) Text() string {
 	}
 	for _, f := range t.Fields {
 		fmt.Fprintf(&out, "field %d %d", f.At, f.Width)
-		// A run of pieces in the table's order with one coefficient is
-		// one word, first..last+c.
+		// Successive pieces with the same coefficient are one word,
+		// first..last+c.
 		first, last, c := -1, -1, 0
 		for i := 0; i <= len(t.Pieces); i++ {
 			move, ok := 0, false
@@ -265,13 +263,14 @@ func (t Pieces) Text() string {
 	return out.String()
 }
 
-// Cuts is whether the build cuts a table from the core of that name: every
-// SNDH core.
+// Cuts reports whether the build makes a table for the core with this name,
+// which it does for every SNDH core.
 func Cuts(core string) bool {
 	return strings.HasPrefix(core, "YMXR_sndh")
 }
 
-// CarriedPieces is the table carried beside the core of that name.
+// CarriedPieces returns the table that is included for the core with this
+// name.
 func CarriedPieces(core string) (Pieces, error) {
 	text, err := binaries.Read(strings.TrimSuffix(core, ".bin") + ".pieces")
 	if err != nil {
@@ -280,15 +279,15 @@ func CarriedPieces(core string) (Pieces, error) {
 	return ReadPieces(string(text))
 }
 
-// Links is whether a set of these effects links: every set does, on the
-// core its switches and its effects select.
+// Links reports whether a set with these effects can be linked, which is
+// always so.
 func Links(defers, maps bool) bool {
 	return true
 }
 
-// Kind is the block of a source's handler kind, or general for the
-// general handler, which every player has (68k/player/init.S resolves
-// the same shapes).
+// Kind returns the kind of tick handler for a source, which is also the name
+// of its block, or general. Init of the player chooses in the same way
+// (68k/player/init.S).
 func Kind(source *dtx.Table, counted bool) string {
 	switch {
 	case counted && source.Columns() == 1:
@@ -309,26 +308,26 @@ func Kind(source *dtx.Table, counted bool) string {
 	return "general"
 }
 
-// BlocksOf is the blocks a set of tunes needs: effects, init's and stop's
-// work for the effects, where a tune runs an effect; the block of each
-// effect a tune runs, bits 0 to 3 of its effects byte, and its remap where
-// the tune maps a value and a row sets the effect's mapping column, and
-// its deferred start where the tune defers a start and a row of the effect
-// does; for each source an effect's rows start, the instance of its
-// handler kind on that effect and the kind's loop of init; several where a
-// start is of a counted source or one of several columns; lookup, the
-// lookup's routines and tables, where a tune is of version 10 or maps a
-// value, bit 5 of its effects byte; the lookup instance of each kind an
-// effect maps a source through, and the kind's loop of init; and align,
-// the padding before the second bank; in the order of Blocks. An effect
-// that cuts a source, in a tune of version 11 whose row sets the effect's
-// cut column, needs its paths that read the column, cut0 for effect 0, the
-// cut's routines, its remap, and the counted kinds and several that
-// CountedOf reads in its rows. A tune of versions 13 to 16, which syncs a
-// voice, needs sync, and copysync where it copies from frame. A tune with
-// a claim list needs claims and the claims block of each effect the list
-// names, and where it syncs a voice as well, claimsync, and claimcopysync
-// where it copies from frame.
+// BlocksOf returns the blocks that a set of tunes needs, in the order of
+// Blocks. A block is needed if one tune needs it:
+//   - effects if it uses any effect, and effect0 to effect3 for each effect
+//     that it uses
+//   - map0 to map3 for each effect with a mapping or a cut, and defer0 to
+//     defer3 for each effect with a deferred start
+//   - for each source that an effect starts, the handler of its kind on that
+//     effect, and the loop of init for that kind
+//   - several if it starts a source that is counted or has several columns
+//   - lookup if it has transformations, with the handlers of the lookup kinds
+//     that it uses
+//   - cut, and cut0 to cut3, for each effect that cuts a source, with the
+//     counted handlers that this needs
+//   - copy for copy from frame, and sync for syncs, with copysync if it has
+//     both
+//   - claims for a claim list, claim0 to claim3 for the effects in it, and
+//     claimsync and claimcopysync if it also has syncs, or syncs and copy from
+//     frame
+//
+// align, the padding before the second bank of handlers, is always needed.
 func BlocksOf(tunes []ymxr.File) []string {
 	needed := map[string]bool{"align": true}
 	for _, tune := range tunes {
@@ -341,7 +340,7 @@ func BlocksOf(tunes []ymxr.File) []string {
 			if tune.Copies() {
 				needed["copysync"] = true
 			}
-			// the writes of the select masks in the sync's tests
+			// with a claim list, the tests of a sync use the select masks
 			if claims {
 				needed["claimsync"] = true
 				if tune.Copies() {
@@ -349,8 +348,8 @@ func BlocksOf(tunes []ymxr.File) []string {
 				}
 			}
 		}
-		// the claim list, and the claim and the restore of each effect it
-		// names (doc/claims.md 4.4)
+		// the claim list, and the code to claim and restore the timer of each
+		// effect in it (doc/claims.md 4.4)
 		if claims {
 			needed["claims"] = true
 			for i := 0; i < 4; i++ {
@@ -385,9 +384,9 @@ func BlocksOf(tunes []ymxr.File) []string {
 				needed[fmt.Sprintf("defer%d", i)] = true
 			}
 			for _, target := range CopiesOf(tune, i) {
-				// copy from frame runs the counted handler of its
-				// target's columns, of the kinds the start of several
-				// columns finds in its tables (copy.S)
+				// Copy from frame uses the counted handler for the number of
+				// columns of its target. The start of several columns has the
+				// tables with which it is found (copy.S).
 				needed["copy"] = true
 				kind := CopyKind(target)
 				needed[kind] = true
@@ -406,8 +405,8 @@ func BlocksOf(tunes []ymxr.File) []string {
 						other = true
 					}
 				}
-				// a target of a sync runs its handler at every shape of
-				// source (start.S, ymxr_widestart)
+				// a sync target has one handler for all kinds of source
+				// (start.S, ymxr_widestart)
 				if synced {
 					needed["synced"] = true
 					needed[fmt.Sprintf("synced%d", i)] = true
@@ -431,9 +430,9 @@ func BlocksOf(tunes []ymxr.File) []string {
 	return ordered
 }
 
-// CopyKind is the handler kind copy from frame runs on a target (copy.S): the
-// counted handler of the target's columns, whose count of one row ends each
-// pass, so a frame value has no marker.
+// CopyKind returns the kind of handler that copy from frame uses on a target
+// (copy.S). It is a counted one, with one row for each pass, since a value
+// from the frame does not have a marker.
 func CopyKind(target int) string {
 	if target >= ymxr.SyncTarget {
 		return "synced"
@@ -447,9 +446,9 @@ func CopyKind(target int) string {
 	return "countedthree"
 }
 
-// TargetsOf is the kept targets of effect i at each start of each table
-// source, by source number: the target column last set on the effect,
-// through the wrap, 0 before a row sets it.
+// TargetsOf returns, for each source with a table that effect i starts, the
+// targets on which it is started. The target of a start is the last that a
+// row set, also in the pass before, or 0 if no row has set one yet.
 func TargetsOf(tune ymxr.File, i int) map[int]map[int]bool {
 	out := map[int]map[int]bool{}
 	table := tune.Table
@@ -478,13 +477,15 @@ func TargetsOf(tune ymxr.File, i int) map[int]map[int]bool {
 	return out
 }
 
-// CopyLookup is the lookup kind copy from frame runs on a target through a
-// transformation, the counted lookup kind of its columns.
+// CopyLookup returns the kind of lookup handler that copy from frame uses on
+// a target with a transformation: the counted one for the columns of the
+// target.
 func CopyLookup(target int) string {
 	return countedLookup(CopyColumns(target), target)
 }
 
-// CopyColumns is the columns of copy from frame on a target, a register each.
+// CopyColumns returns the number of columns of copy from frame on a target,
+// one for each register.
 func CopyColumns(target int) int {
 	switch {
 	case target < 14:
@@ -495,10 +496,9 @@ func CopyColumns(target int) int {
 	return 2
 }
 
-// CopiesOf is the kept targets of effect i at each start of copy from frame,
-// source S of a tune of version 12 (SPEC.md 3.1.7): the target column last set
-// on the effect, through the wrap, 0 before a row sets it, each once in the
-// order of the first start on it.
+// CopiesOf returns the targets on which effect i starts copy from frame
+// (SPEC.md 3.1.7), in the order of their first start. The target of a start
+// is found as in TargetsOf.
 func CopiesOf(tune ymxr.File, i int) []int {
 	if !tune.Copies() {
 		return nil
@@ -527,16 +527,16 @@ func CopiesOf(tune ymxr.File, i int) []int {
 	return out
 }
 
-// CutsOf is whether effect i cuts a source: the tune is of version 11,
-// bit 6 of its effects byte, and a row sets the effect's cut column.
+// CutsOf reports whether effect i cuts a source: the tune has cut columns,
+// and a row sets that of this effect.
 func CutsOf(tune ymxr.File, i int) bool {
 	return ymxr.HasCuts(tune.Effects) && sets(tune, tune.CutColumn(i), 0)
 }
 
-// sets is whether a row of the tune sets column c, bit 7, with the bits of
-// bits set too: the remap's piece of an effect's frame code runs where its
-// mapping column is set, and the deferred start's where its control column
-// defers a start.
+// sets reports whether a row sets column c and has all of these bits in it.
+// For the mapping column this tells whether an effect needs its code for a
+// remap, and for the control column whether it needs that for a deferred
+// start.
 func sets(tune ymxr.File, c int, bits byte) bool {
 	if c >= tune.Table.Columns() {
 		return false
@@ -549,15 +549,17 @@ func sets(tune ymxr.File, c int, bits byte) bool {
 	return false
 }
 
-// LookupsOf is the lookup instances a tune runs, as blocks such as lt1:
-// for each start of a source through a transformation, the kept mapping
-// not 0, and each remap of a running source to a transformation, the
-// lookup kind of the source on the target it started on. A square and a
-// source of one row keep their entries in the identity handler. The rows
-// are read as a player reads them, through the repeat row until each
-// effect's state there is one it has had before, as the pages are read;
-// a deferred start on a running timer adds its source to the ones a
-// remap reaches. The counted kinds under a cut are CountedOf's.
+// LookupsOf returns the lookup handlers that a tune uses, as blocks such as
+// lt1. An effect needs one when it starts a source with a transformation, and
+// when a remap changes a running source to a transformation. The kind follows
+// from the source and from the target on which it was started. A square and a
+// source of one row use their normal handler, which has the result in its
+// values.
+//
+// The rows are followed as the player reads them. The loop is repeated until
+// each effect is in a state in which it was before. After a deferred start on
+// a running timer there are two sources that a remap can reach, the old and
+// the new one.
 func LookupsOf(tune ymxr.File) []string {
 	var out []string
 	if !ymxr.HasMapping(tune.Effects) {
@@ -607,8 +609,9 @@ func sortedKeys(set map[int]bool) []int {
 	return keys
 }
 
-// lookupRow is one row's effect columns for LookupsOf: a running source is
-// kept with its target, its number times 64 plus the target.
+// lookupRow handles the effect columns of one row for LookupsOf. A running
+// source is kept with its target in one number, 64 times the source plus the
+// target.
 func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]int,
 	running *[4]map[int]bool, add func(string)) {
 	for i := 0; i < 4; i++ {
@@ -651,30 +654,33 @@ func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]in
 	}
 }
 
-// mapped adds the lookup instance on effect i of source s mapped on that
-// target, the kind of its shape.
+// mapped adds the lookup handler on effect i for source s with a
+// transformation on this target.
 func mapped(tune ymxr.File, s, target, i int, add func(string)) {
 	if kind := Lookup(tune, s, target); kind != "" {
 		add(fmt.Sprintf("%s%d", kind, i))
 	}
 }
 
-// CountedOf is the counted kinds a tune runs under a cut, as blocks such as
-// counted and counted0, or lc and lc1: on each effect, the counted kind of
-// the columns of each source the counted handler runs after a start under
-// a cut 1 to 127 or a recut, the identity's where the source runs through
-// it and the lookup's on the source's target where it runs through a
-// transformation; and several where a recut to cut 0 leaves a source on
-// the counted handler, whose place's reset under cut 0 runs
-// ymxr_widereset. The rows are read as LookupsOf reads them. A stop leaves the effect no source; a
-// start runs under the kept cut, on the counted handler where that cut is
-// 1 to 127; a deferred start on an effect that runs a source keeps the cut
-// and the mapping of its row while it is pending and may switch at any
-// row after it; a remap moves a source between the identity's counted
-// kind and the lookup's; and a recut aims the counted handler, but from
-// cut 0 to cut 0 and where a recut with no start pending leaves the
-// square's or the one-row source's handler running under the source's
-// whole table (68k/player/cut.S, ymxr_recut).
+// CountedOf returns the counted handlers that a tune with cuts uses, as
+// blocks such as counted and counted0, or lc and lc1 with a transformation.
+// The rows are followed as for the lookup handlers, with these rules
+// (68k/player/cut.S, ymxr_recut):
+//
+//   - A start with cut 1 to 127 runs on the counted handler. The cut can be one
+//     that an earlier row set.
+//   - A row that changes the cut of a running source, a recut, also moves it to
+//     the counted handler. The exception is a square or a source of one row if
+//     the new cut is its whole table. It then keeps its handler, unless a start
+//     is still pending.
+//   - After a recut to cut 0 the source stays on the counted handler. That
+//     needs several, which has the routine ymxr_widereset for this.
+//   - A remap changes between the counted handler without and with a
+//     transformation.
+//   - A deferred start on a running timer has the cut and the mapping of its
+//     row, and can happen at any later row. Until then both sources are
+//     followed.
+//   - A Stop ends the source of the effect.
 func CountedOf(tune ymxr.File) []string {
 	var out []string
 	if !ymxr.HasCuts(tune.Effects) {
@@ -714,9 +720,9 @@ func CountedOf(tune ymxr.File) []string {
 	return out
 }
 
-// runs is a source an effect runs, or runs once a pending start switches:
-// its target, whether a cut 1 to 127 runs, its mapping, and whether the
-// counted handler runs it.
+// runs is a source that an effect runs, or will run when a pending start
+// happens: its target, whether it has a cut 1 to 127, its mapping, and
+// whether it is on the counted handler.
 type runs struct {
 	source, target    int
 	cut               bool
@@ -724,8 +730,8 @@ type runs struct {
 	counting, pending bool
 }
 
-// under is an effect's state for CountedOf: the kept target, cut and
-// mapping, and the sources it runs.
+// under is the state of an effect for CountedOf: the last target, cut and
+// mapping that rows set, and its sources.
 type under struct {
 	target, cut, mapping int
 	runs                 map[runs]bool
@@ -740,7 +746,7 @@ func (u under) String() string {
 	return fmt.Sprintf("%d %d %d %v", u.target, u.cut, u.mapping, each)
 }
 
-// countedRow is one row's effect columns for CountedOf.
+// countedRow handles the effect columns of one row for CountedOf.
 func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
 	add func(string)) {
 	for i := 0; i < 4; i++ {
@@ -839,12 +845,11 @@ func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
 	}
 }
 
-// whole is whether cut n is the whole table of source s, where a recut
-// leaves its handler running: any cut of a source of the one-row kind,
-// and cut 0 and rows 0 and 1 of a square (Kind; 68k/player/cut.S,
-// ymxr_recut). A source of one row and several columns, and one that
-// plays once, runs another handler, which a recut moves to the counted
-// kind of its columns.
+// whole reports whether cut n is the whole table of source s, in the cases
+// where a recut then keeps the handler (68k/player/cut.S, ymxr_recut). These
+// are the sources with the handler for one row, with any cut, and squares,
+// with cut 0 or with a cut of rows 0 and 1. All other sources change to the
+// counted handler.
 func whole(tune ymxr.File, s, n int) bool {
 	if s < 1 || s > len(tune.Sources) {
 		return false
@@ -865,8 +870,8 @@ func whole(tune ymxr.File, s, n int) bool {
 	return false
 }
 
-// countedLookup is the lookup's counted kind of a source of that many
-// columns on that target (68k/player/cut.S, ymxr_kstart).
+// countedLookup returns the counted lookup kind for a source with this many
+// columns on this target (68k/player/cut.S, ymxr_kstart).
 func countedLookup(columns, target int) string {
 	switch {
 	case columns == 1:
@@ -881,15 +886,16 @@ func countedLookup(columns, target int) string {
 	return "lh"
 }
 
-// The first target that maps its first value, setNoiseA, and the target
-// of three columns that maps its last, setBuzzer (SPEC.md 1.10.1).
+// Two targets for which the transformation is not for the usual column: from
+// setNoiseA on it is for the first value, and for setBuzzer, with three
+// columns, it is for the last (SPEC.md 1.10.1).
 const (
 	noise  = 22
 	buzzer = 21
 )
 
-// Lookup is the lookup kind of source s on that target, or "" for a square
-// or a source of one row (68k/player/lookup_start.S, .kind).
+// Lookup returns the lookup kind for source s on this target, or "" for a
+// square or a source of one row (68k/player/lookup_start.S, .kind).
 func Lookup(tune ymxr.File, s, target int) string {
 	if tune.Copies() && s == tune.Count() {
 		return CopyLookup(target)
@@ -926,12 +932,12 @@ func Lookup(tune ymxr.File, s, target int) string {
 	return "le"
 }
 
-// gaps writes into lost the bytes each gap the link keeps loses: a gap's
-// length puts the byte its align names on the offset modulo 256 of its
-// anchor and add, the add of an instance's gap its effect's reference.
-// Where pick, the link picks an effect's reference on its first gap it
-// keeps: the reference that gap is 0 bytes for, or 2 bytes on from it
-// where another effect's reference is on that offset.
+// gaps calculates how many bytes are removed from each gap that the link
+// keeps, and adds this to lost. A gap gets the size with which the byte after
+// it has the required offset modulo 256. For a lookup handler that offset is
+// the reference of its effect. With pick, the first gap of an effect chooses
+// the reference, so that this gap is empty. If another effect already has
+// that reference, it is the next free one, in steps of 2 bytes.
 func gaps(table Pieces, byName map[string]Piece, lost map[string]int, references map[int]int,
 	pick bool) {
 	linked := func(at int) int {
@@ -960,8 +966,8 @@ func gaps(table Pieces, byName map[string]Piece, lost map[string]int, references
 	}
 }
 
-// free is the first offset modulo 256 from at on, 2 bytes a step, that no
-// reference picked is on.
+// free returns the first reference from at on, in steps of 2 bytes and modulo
+// 256, that is not in use.
 func free(references map[int]int, at int) int {
 	for {
 		taken := false
@@ -991,9 +997,9 @@ func sum(lost map[string]int) int {
 	return total
 }
 
-// Started is the sources effect i's rows start: a source column with its
-// bit 7 set and a number from 1 up (SPEC.md 1.8.3), a number of a source
-// the tune has, in order.
+// Started returns the sources that effect i starts, in order: the numbers in
+// its source column with bit 7 set, from 1 up to the number of sources
+// (SPEC.md 1.8.3).
 func Started(tune ymxr.File, i int) []int {
 	seen := map[int]bool{}
 	for _, b := range tune.Table.Column(ymxr.Effect + 4*i + 1) {
@@ -1011,8 +1017,8 @@ func Started(tune ymxr.File, i int) []int {
 	return out
 }
 
-// LeftOut is the blocks the table has that the set named leaves out, in
-// the order of Blocks.
+// LeftOut returns the blocks of the table that are not in blocks, in the
+// order of Blocks.
 func LeftOut(table Pieces, blocks []string) []string {
 	kept := map[string]bool{}
 	for _, block := range blocks {
@@ -1031,19 +1037,17 @@ func LeftOut(table Pieces, blocks []string) []string {
 	return out
 }
 
-// Link is the core linked for the blocks named: every piece of another
-// block left out, each gap kept at the length its align sets, every field
-// in the bytes kept moved by -c times the bytes each piece it refers
-// across loses, each mask written with the blocks kept, and 0 in each
-// table of a zero line for a handler left out (doc/LINKER.md, The link).
-// A value that no longer fits its field is an error.
+// Link returns the core with only these blocks (doc/LINKER.md, The link). It
+// leaves out the pieces of the others, sets the size of each gap, corrects
+// each field, and writes the masks and the zeros for the blocks. A value that
+// does not fit its field is an error.
 func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 	kept := map[string]bool{}
 	for _, block := range blocks {
 		kept[block] = true
 	}
-	// the bytes each piece loses: all of a piece left out, and a kept
-	// gap's length less the length the alignment sets
+	// the bytes that are removed from each piece: all of them for a piece
+	// that is left out, and a part of a gap that gets smaller
 	lost := map[string]int{}
 	byName := map[string]Piece{}
 	for _, p := range table.Pieces {
@@ -1052,8 +1056,9 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 			lost[p.Name] = p.To - p.From
 		}
 	}
-	// the gaps on the references as carried, and on the references
-	// picked; the link keeps the shorter, and the carried on a tie
+	// The gaps are calculated twice, with the references of the complete core
+	// and with newly chosen ones. The link uses the smaller result, or the
+	// first if they are equal.
 	carried := map[int]int{}
 	var words []int
 	for _, a := range table.Aligns {
@@ -1095,14 +1100,15 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 		}
 		if f.Width == 1 {
 			value := int(int8(core[f.At])) - by
-			// a short branch of 0 is a word branch on the 68000
+			// a short branch with displacement 0 does not exist, since on a
+			// 68000 it is a branch with a word
 			if value < -128 || value > 127 || value == 0 {
 				return nil, fmt.Errorf("the byte field at %d is %d linked", f.At, value)
 			}
 			moved[f.At] = byte(value)
 		} else {
-			// the field at 26 is an offset from the core's first byte,
-			// and every other word field a displacement
+			// the field at 26 is an offset from the start of the core, and
+			// all other fields of a word are displacements
 			value := int(int16(ymxr.GetWord(core, f.At))) - by
 			least, most := -32768, 32767
 			if f.At == coreHandlers {
@@ -1142,7 +1148,7 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 			continue
 		}
 		out = append(out, moved[from:p.From]...)
-		// a gap kept at its new length is zeros, as the assembler pads
+		// a gap with another size is filled with zeros, as the assembler does
 		out = append(out, make([]byte, (p.To-p.From)-loses)...)
 		from = p.To
 	}
