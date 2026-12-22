@@ -2,12 +2,12 @@ package sndh
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/odipar/ymxr/go/ymxr"
 )
@@ -433,22 +433,23 @@ func zeroFrom(file []byte, from int) int {
 	return at
 }
 
-// jsonText returns a JSON string, with its quotes. It has the escapes that
-// JSON defines, and \uXXXX for a character above $7E.
+// jsonText returns a JSON string, with its quotes. A quote and a backslash get
+// a backslash before them. A character below a space or above $7E is written
+// as \uXXXX, and one above $FFFF as the two halves of its surrogate pair
+// (BINARIES.md 6.1).
 func jsonText(said string) string {
-	out, err := json.Marshal(said)
-	if err != nil {
-		return "\"\""
-	}
-	var escaped bytes.Buffer
-	for _, r := range string(out) {
-		if r > 0x7E {
-			fmt.Fprintf(&escaped, "\\u%04x", r)
-		} else {
-			escaped.WriteRune(r)
+	out := []byte{'"'}
+	for _, one := range utf16.Encode([]rune(said)) {
+		switch {
+		case one == '"' || one == '\\':
+			out = append(out, '\\', byte(one))
+		case one < ' ' || one > 0x7E:
+			out = fmt.Appendf(out, "\\u%04x", one)
+		default:
+			out = append(out, byte(one))
 		}
 	}
-	return escaped.String()
+	return string(append(out, '"'))
 }
 
 func ascii(file []byte, at, bytes int) string {

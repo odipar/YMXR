@@ -418,8 +418,8 @@ final class Layout {
     }
 
     /** A JSON string, with its quotes. A quote and a backslash get a
-     *  backslash before them. A character above $7E is escaped, so that the
-     *  record is US-ASCII (6.1). Bytes that are not UTF-8 were read as the
+     *  backslash before them. A character below a space or above $7E is
+     *  escaped, so that the record is JSON in US-ASCII (6.1). Bytes that are not UTF-8 were read as the
      *  replacement character, and are written as $FFFD. */
     private static String text(String said) {
         StringBuilder out = new StringBuilder("\"");
@@ -427,7 +427,7 @@ final class Layout {
             char c = said.charAt(i);
             if (c == '"' || c == '\\') {
                 out.append('\\').append(c);
-            } else if (c > 0x7E) {
+            } else if (c < ' ' || c > 0x7E) {
                 out.append(String.format("\\u%04x", (int) c));
             } else {
                 out.append(c);

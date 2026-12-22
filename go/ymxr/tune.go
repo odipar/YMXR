@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -345,7 +344,7 @@ func VariantOf(args []string) (Variant, error) {
 			return Variant{}, fmt.Errorf("not a flag of the tool: %s", flag)
 		case strings.HasPrefix(flag, "-cap"):
 			var err error
-			if cap, err = strconv.Atoi(flag[4:]); err != nil {
+			if cap, err = Number(flag[4:]); err != nil {
 				return Variant{}, fmt.Errorf("not a number: %s", flag)
 			}
 			if cap < 0 || cap > 65535 {
@@ -456,7 +455,7 @@ func namedBytes(name string) []byte {
 			kept = append(kept, one)
 		}
 	}
-	said := []byte(strings.TrimSpace(string(kept)))
+	said := []byte(Strip(string(kept)))
 	if len(said) == 0 {
 		return said
 	}

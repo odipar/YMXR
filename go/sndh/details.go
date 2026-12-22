@@ -149,8 +149,8 @@ func detailText(credits Credits, length, note string) []byte {
 				text)))
 		}
 	}
-	if strings.TrimSpace(string(detailClean(credits.Author))) !=
-		strings.TrimSpace(string(detailClean(credits.Composer))) {
+	if ymxr.Strip(string(detailClean(credits.Author))) !=
+		ymxr.Strip(string(detailClean(credits.Composer))) {
 		labelled("Author:", credits.Author)
 	}
 	labelled("Composer:", credits.Composer)
