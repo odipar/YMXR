@@ -221,5 +221,6 @@ computer that also did other work.
 | DTX7 | 1 | 29.7 |
 | DTX7 | 2 | 9.0 |
 
-Eeyore has 98,304 rows, the most of the ten tunes. In one run each, DTX7
-needed 946 seconds at unit 1 and 84 at unit 2, and DTX6 140 at unit 2.
+Eeyore has 98,304 rows, the most of the ten tunes. At unit 2, DTX6 needed
+103 seconds and DTX7 66, the medians of three runs. At unit 1, DTX7 needed
+789 seconds in one run.

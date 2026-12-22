@@ -424,10 +424,11 @@ counts.
 
 The value of a flag is checked also if the flag is ignored (3.2).
 
-**Which one?** `-dtx5` with automatic rings uses the least memory in most
-tunes, and `-dtx7` has the shortest mean play call. The longest call can
-be shorter with `-dtx6`. See the comparisons in [dtx5.md](dtx5.md),
-[dtx6.md](dtx6.md) and [dtx7.md](dtx7.md).
+**Which one?** On the ten tunes of the guides, `-dtx5 -k1` with
+automatic rings needed the least memory, and `-dtx7` had the shortest
+mean play call. The longest call can be shorter with `-dtx6`. See the
+comparisons in [dtx5.md](dtx5.md), [dtx6.md](dtx6.md) and
+[dtx7.md](dtx7.md).
 
 In DTX5 to DTX7 a packed column can call parts of itself, and such calls
 can be nested. The writer allows 6 open calls at most. D is the deepest
