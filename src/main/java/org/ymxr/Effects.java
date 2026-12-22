@@ -1,31 +1,31 @@
 package org.ymxr;
 
 /**
- * The two effect slots of a YM frame, read as the schema's effects: a kind,
- * the target its ticks write, the value its source is built from, and the
- * timer's select and count (SPEC.md 1.8, 1.9).
+ * The two effect slots in a frame of a dump, as effects of the schema: the
+ * kind, the target of the ticks, the value for the source, and the select and
+ * the count of the timer (SPEC.md 1.8, 1.9).
  *
- * <p>YM6 files each slot's kind in its code's bits 7 and 6; YM5 has no kind
- * bits, its first slot being a SID voice and its second a digidrum. A slot's
- * select is the MFP's, 1 to 7, as the control column has it; a
- * slot whose select or count is 0 is empty, as the reference player reads it.
+ * <p>In YM6, bits 7 and 6 of the code are the kind. YM5 does not have these:
+ * its first slot is always a SID voice, and its second a digidrum. The select
+ * is that of the MFP, 1 to 7, as in the control column. A slot is empty if
+ * its select or its count is 0, as in the reference player.
  */
 final class Effects {
 
     /** A SID voice: a square wave on a volume register. */
     static final int SID = 1;
 
-    /** A digidrum: a recording through a volume register. */
+    /** A digidrum: a recording that is played through a volume register. */
     static final int DRUM = 2;
 
-    /** A sinus SID, for which the reference player runs an empty handler.
-     *  The converter drops it. */
+    /** A sinus SID, for which the reference player has an empty handler. The
+     *  converter leaves it out. */
     static final int SINUS = 3;
 
-    /** A sync buzzer: the envelope restarted at the timer's rate. */
+    /** A sync buzzer: the timer starts the envelope again and again. */
     static final int BUZZER = 4;
 
-    /** One slot of one frame. Kind 0 is an empty slot. */
+    /** One slot of a frame. An empty slot has kind 0. */
     record Slot(int kind, int voice, int target, int data, int select, int count) {
 
         static final Slot EMPTY = new Slot(0, 0, 0, 0, 0, 0);
@@ -35,13 +35,14 @@ final class Effects {
         }
     }
 
-    /** The registers a slot reads: its code, its select and its count. */
+    /** The registers of each slot: those with its code, its select and its
+     *  count. */
     private static final int[][] WHERE = {{1, 6, 14}, {3, 8, 15}};
 
     private Effects() {
     }
 
-    /** The two slots of one frame. */
+    /** The two slots of a frame. */
     static Slot[] of(YmDump.Song song, int frame) {
         boolean ym6 = song.format().equals("YM6!");
         byte[][] r = song.registers();

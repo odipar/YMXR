@@ -6,13 +6,16 @@ import java.util.List;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxr-bind}: a tune file on standard input, its bound tune
- * ({@link Bound}) on standard output, which is the layout the player
- * reads. A tune file this does not bind, one of another version for one,
- * is a line on standard error and an exit of 1. {@code -lazy} and
- * {@code -restoreG} fill in the claims of the implicit timers, as the
- * SNDH writers do (doc/claims.md 4.3). {@code -host} writes a host tune,
- * the bound tune without the reader ({@link Host}).
+ * {@code ymxr-bind}: reads a tune file on standard input, and writes its
+ * bound tune ({@link Bound}), which is the form that the player reads, on
+ * standard output. If the file cannot be bound, for example because it has
+ * another version, it prints a line on standard error, and the exit code is
+ * 1.
+ *
+ * <p>{@code -lazy} and {@code -restoreG} add claims for the implicit timers,
+ * as in the tools that write SNDH files (doc/claims.md 4.3). {@code -host}
+ * writes a host tune, which is a bound tune without the reader ({@link
+ * Host}).
  */
 final class Bind {
 
@@ -22,8 +25,8 @@ final class Bind {
     public static void main(String[] args) {
         Help.of("ymxr-bind", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        // -silent, -help, -host and the two fills are its flags: any other
-        // argument is a wrong call
+        // -silent, -help, -host, -lazy and -restoreG are the only flags, and
+        // any other argument is an error
         Tool tool = Tool.of("ymxr-bind", flags, Sndh.read(Sndh.FILLS, Host.FLAG));
         Ymxs.only(tool, flags, Sndh.FILLS, Host.FLAG);
         boolean host = Host.asked(tool, flags);
@@ -50,7 +53,7 @@ final class Bind {
         Out.write(tool, bound);
     }
 
-    /** The tune file as it was read. */
+    /** Reports what the tune file is. */
     private static void read(Report report, byte[] tune) {
         if (!report.says()) {
             return;
@@ -64,16 +67,16 @@ final class Bind {
         report.row("the sources", String.valueOf(file.sources().size()));
     }
 
-    /** What the binding came to, and what the player needs of a host. */
+    /** Reports the bound tune, and what the player needs from its host. */
     private static void bound(Report report, byte[] tune, byte[] bound) {
         if (!report.says()) {
             return;
         }
         int state = Tune.getLong(bound, Bound.STATE_AT);
         int image = Tune.getLong(bound, Bound.IMAGE_AT);
-        // Sources occupy the bytes between their first table and the
-        // image. The image ends at the transformation block when
-        // present, or at the file's end (BINARIES.md 1.3).
+        // The sources are between their first table and the image. The image
+        // ends at the transformation block if there is one, and otherwise at
+        // the end of the file (BINARIES.md 1.3).
         TuneFile file = TuneFile.read(tune);
         int sources = file.sources().size();
         int block = file.version() >= Tune.VERSION
@@ -106,7 +109,8 @@ final class Bind {
                 + (bound.length - tune.length) + " over the tune file");
     }
 
-    /** The parts of a host tune, and what its player needs of a host. */
+    /** Reports the parts of a host tune, and what its player needs from its
+     *  host. */
     private static void loaded(Report report, byte[] tune, byte[] host) {
         if (!report.says()) {
             return;
@@ -132,7 +136,7 @@ final class Bind {
                 + (host.length - tune.length) + " over the tune file");
     }
 
-    /** The effects of a byte, bit i for effect i, as a list in words. */
+    /** The effects in {@code bits}, bit i for effect i, as a list in words. */
     private static String effects(int bits) {
         List<String> named = new ArrayList<>();
         for (int i = 0; i < 4; i++) {

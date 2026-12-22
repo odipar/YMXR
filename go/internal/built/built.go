@@ -1,5 +1,5 @@
-// Package built is a tune of version 10 built as columns, which the tests
-// of the Go tree read, as the Java tree's tests read BuiltTunes.
+// Package built has a tune of version 10 as columns, for the tests of the Go
+// code. The Java tests use BuiltTunes for this.
 package built
 
 import (
@@ -7,7 +7,7 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Fade is transformation 1 of Mapped: sixteen entries with entry k = 15
+// Fade returns transformation 1 of Mapped: sixteen entries, with entry k = 15
 // - k.
 func Fade() []byte {
 	out := make([]byte, 16)
@@ -17,17 +17,16 @@ func Fade() []byte {
 	return out
 }
 
-// Half is transformation 2 of Mapped: three entries with entry k =
-// floor(k / 2).
+// Half returns transformation 2 of Mapped: three entries, with entry k = k /
+// 2 rounded down.
 func Half() []byte {
 	return []byte{0, 0, 1}
 }
 
-// Mapped is a six-row version 10 fixture played once. Effect 0 starts
-// source 1 on setR8 through Fade, remaps to Half, starts with its
-// mapping column unset, stops with that column incorrectly set, then
-// remaps to identity. The invalid stop checks that the player ignores
-// its mapping column.
+// Mapped returns a tune of version 10 with six rows, which plays once. Effect
+// 0 starts source 1 on setR8 with Fade, and is remapped to Half. It then
+// starts without a mapping column, and stops with one, which is an error that
+// the player must ignore. The last remap is to the identity.
 func Mapped() ymxr.Columns {
 	frames := 6
 	c := make([][]byte, ymxr.Mapped)
@@ -50,8 +49,8 @@ func Mapped() ymxr.Columns {
 		Transformations: [][]byte{Fade(), Half()}}
 }
 
-// Unmapped removes the mapping columns and transformations from Mapped,
-// producing a version 9 fixture.
+// Unmapped returns Mapped without its mapping columns and transformations,
+// which is a tune of version 9.
 func Unmapped() ymxr.Columns {
 	columns := Mapped()
 	columns.Column = columns.Column[:ymxr.C]
@@ -60,14 +59,14 @@ func Unmapped() ymxr.Columns {
 	return columns
 }
 
-// Sources is the one source of either: two rows of R8, the marker on the
-// second.
+// Sources returns the one source of both tunes: two rows of R8, with the
+// marker on the second.
 func Sources() *ymxr.Sources {
 	return ymxr.Passed([]ymxr.Source{ymxr.SourceOf(ymxr.SID, 0, []byte{12, 0x80}, 0)})
 }
 
-// File is the tune file of the columns at 50 Hz, unit 1 and the ring the
-// writer chooses, named.
+// File returns the tune file for these columns, with this name, at 50 Hz and
+// unit 1. The writer chooses the ring.
 func File(columns ymxr.Columns, name string) ([]byte, error) {
 	out, err := ymxr.Pack(columns, Sources(), 50, 1, ymxr.Choose, ymxr.Plain(),
 		report.Quiet(), name)

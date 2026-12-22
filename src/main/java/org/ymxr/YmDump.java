@@ -4,42 +4,44 @@ import java.nio.charset.StandardCharsets;
 import org.ymxs.ym.Lha;
 
 /**
- * Reads a YM5!/YM6! register dump, as
- * <a href="http://leonard.oxg.free.fr/ymformat.html">the YM format page</a>
- * describes it. Carried from YMX, where the format's words are used
- * because they name the bytes read: digidrums,
- * effect slots, TP and TC. The schema's vocabulary begins downstream, in
- * {@link Columns}.
+ * Reads a YM3!, YM3b, YM5! or YM6! dump for {@code ymxr-check}. The converter
+ * reads a dump through YMXS, so the check compares two independent readings.
  *
- * <p>The layout is a fixed header, optional extra data, the digidrum samples,
- * three NUL-terminated strings, and then the frames: either 16 vectors of one
- * register each (the interleaved option) or one 16-byte record per frame. Both
- * come out as 16 register vectors.
+ * <p>The format is that of <a
+ * href="http://leonard.oxg.free.fr/ymformat.html">the YM format page</a>, and
+ * so are the names here, such as digidrum, slot, TP and TC. From
+ * {@link Columns} on, the names are those of the schema. A dump has a fixed
+ * header, optional extra data, the samples of the digidrums, three texts that
+ * end with a zero byte, and the frames. The frames are either 16 vectors, one
+ * for each register, or a record of 16 bytes for each frame. The result here
+ * is 16 vectors in both cases.
  *
- * <p>Distributed {@code .ym} files are usually LHA archives containing this data;
- * the reader unpacks them itself, through {@link org.ymxs.ym.Lha}.
+ * <p>A {@code .ym} file is usually an LHA archive with this data in it. The
+ * reader unpacks it with {@link org.ymxs.ym.Lha}.
  */
 public final class YmDump {
 
-    /** One parsed tune, in the terms of the file alone: what the
-     *  header said, the frames as read, and the samples as stored.
+    /** A dump as the file has it: the values of the header, the frames, and
+     *  the samples.
      *
-     *  <p>{@code registers[r][frame]} is R{@code r}'s raw value, all sixteen
-     *  of them - the two I/O ports included, because in this format they are
-     *  where an effect's timer count is filed. Only fourteen reach the
-     *  columns. */
+     *  <p>{@code registers[r][frame]} is the value of register {@code r}. It
+     *  has all sixteen registers, because the count of a timer is in the bits
+     *  of the two I/O ports. Only the other fourteen become columns. */
     public record Song(String format, int frames, int playerHz, long masterClock, long loopFrame,
                        boolean interleaved, long attributes, byte[][] drums, String name,
                        String author, String comment, byte[][] registers) {
 
-        /** Register count in the file: R0..R15, the last two being the I/O ports. */
+        /** The number of registers in the file: R0 to R15, of which the last
+         *  two are the I/O ports. */
         public static final int YM_REGISTERS = 16;
 
-        /** Attribute bit 2: drum samples are 4-bit values, one per byte. */
+        /** Attribute bit 2: the samples of the digidrums have values of 4
+         *  bits, one in each byte. */
         public static final int A_DRUM4BITS = 4;
 
-        /** The digidrum samples exactly as stored: 8-bit unsigned by default,
-         * 4-bit values in bytes when {@link #A_DRUM4BITS} is set. */
+        /** The samples of the digidrums as the file has them: 8 bits without
+         *  a sign, or values of 4 bits in bytes if {@link #A_DRUM4BITS} is
+         *  set. */
         public byte[][] drums() {
             return drums;
         }
@@ -49,7 +51,7 @@ public final class YmDump {
         }
     }
 
-    /** Thrown for anything this reader will not accept, with a usable message. */
+    /** The error for a file that this reader does not accept. */
     public static final class FormatException extends RuntimeException {
         public FormatException(String message) {
             super(message);
@@ -63,8 +65,8 @@ public final class YmDump {
         this.data = data;
     }
 
-    /** Whether {@code data}, unpacked, opens as a dump this reads: YM3!,
-     *  YM3b, YM5! or YM6!. */
+    /** Whether {@code data} is a dump of one of the four formats, after it is
+     *  unpacked. */
     static boolean isDump(byte[] data) {
         if (data.length < 4) {
             return false;
@@ -74,12 +76,12 @@ public final class YmDump {
                 || format.equals("YM3!") || format.equals("YM3b");
     }
 
-    /** The registers a YM3 dump has, R0 to R13: R14 and R15, the I/O
-     *  ports YM5 runs its effects through, are outside the format. */
+    /** The number of registers in a YM3 dump, R0 to R13. It does not have the
+     *  I/O ports, which YM5 uses for the effects. */
     private static final int YM3_REGISTERS = 14;
 
-    /** What a YM3 dump leaves unsaid: the rate its player ran at, and the
-     *  chip's clock. */
+    /** The rate of the player and the clock of the chip, which a YM3 dump
+     *  does not have. */
     private static final int YM3_HZ = 50;
     private static final long YM3_CLOCK = 2000000L;
 
@@ -143,8 +145,8 @@ public final class YmDump {
         boolean interleaved = (attributes & 1) != 0;
         byte[][] registers = interleaved ? readInterleaved(count) : readPerFrame(count);
 
-        // 'End!' closes the file. Some tools omit it; the frames are all read
-        // by now, so this only reports, it does not reject.
+        // A dump ends with 'End!'. Some programs leave it out. All frames
+        // have been read here, so this is a remark and not an error.
         if (at + 4 <= data.length && !ascii(4).equals("End!")) {
             System.err.println("Warning: no End! marker after the frames");
         }
@@ -153,12 +155,12 @@ public final class YmDump {
     }
 
     /**
-     * A YM3 dump: the four bytes of the format, then fourteen vectors of
-     * one register each, R0 to R13, and under YM3b a long after them, the
-     * frame the dump repeats to. The format has no header: the frames are
-     * the vectors' length, the rate is 50 Hz, the clock 2,000,000,
-     * and R14 and R15, which YM5 uses for the effects, are zero, so a YM3
-     * dump runs no effect.
+     * Reads a YM3 dump: the four bytes of the format, and then fourteen
+     * vectors, one for each register from R0 to R13. YM3b has a long after
+     * these, with the frame to which the dump repeats. The format does not
+     * have a header. The number of frames follows from the size, the rate is
+     * 50 Hz, and the clock 2,000,000 Hz. R14 and R15 are 0, so there are no
+     * effects.
      */
     private Song ym3(String format) {
         int trailing = format.equals("YM3b") ? 4 : 0;

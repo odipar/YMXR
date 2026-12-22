@@ -1,14 +1,13 @@
-// Command ymxs-to-prg reads a YMXS structure as JSON on standard input and
+// Command ymxs-to-prg reads a YMXS structure as JSON on standard input, and
 // writes a TOS program on standard output.
 //
-// The SNDH file ymxs-to-sndh makes, with the program stub in front of it
-// (doc/BINARIES.md 4): a program that claims the machine under Supexec,
-// plays the tune from the clock the file's tag names, Timer C or the VBL,
-// switches subtunes on the keys 1 to 9, and releases the machine on SPACE
-// or ESC.
+// The program is the SNDH file of ymxs-to-sndh with a stub before it
+// (doc/BINARIES.md 4). It plays the tune from the VBL or a timer in
+// supervisor mode. The keys 1 to 9 select a subtune, and SPACE or ESC ends
+// the program and restores the machine.
 //
-// -rROWS stops the run after that many rows, 0 to play on until a key
-// stops it; every other flag is ymxs-to-sndh's.
+// -rROWS stops the program after this number of rows. With 0 it plays until a
+// key stops it. ymxs-to-prg -help lists the other flags.
 package main
 
 import "github.com/odipar/ymxr/go/internal/cli/ymxstoprg"

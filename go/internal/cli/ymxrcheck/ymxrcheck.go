@@ -21,7 +21,7 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// kind marks a file as a dump, a tune file, or neither.
+// kind is the kind of a file: a dump, a tune file, or neither.
 type kind int
 
 const (
@@ -30,8 +30,8 @@ const (
 	neither
 )
 
-// result is one line of the tool's report on a file: its kind, and an
-// empty list, or the faults.
+// result is the result for a file: its kind, and its faults, which can be
+// none.
 type result struct {
 	file  string
 	kind  kind
@@ -106,8 +106,8 @@ func Main() {
 	os.Exit(tool.Wrong)
 }
 
-// of is the dump or the tune file in the data, under the name it is
-// reported by.
+// of checks a dump or a tune file in the data. name is its name in the
+// result.
 func of(data []byte, name string, reads []string) result {
 	if bytes.HasPrefix(data, ymxr.Magic) {
 		file, err := ymxr.Read(data)
@@ -136,8 +136,7 @@ func of(data []byte, name string, reads []string) result {
 	return result{file: name, kind: dump, wrong: wrong}
 }
 
-// says puts one file's verdict on standard output, which the tool
-// is for.
+// says prints the result for a file on standard output.
 func says(one result) {
 	name := filepath.Base(one.file)
 	switch {
@@ -155,8 +154,8 @@ func says(one result) {
 	}
 }
 
-// dumps is the files named, and every .ym and .ymxr under a directory
-// named.
+// dumps returns the files to check: those that are named, and for a directory
+// the .ym and .ymxr files directly in it.
 func dumps(named []string) ([]string, error) {
 	var out []string
 	for _, name := range named {

@@ -8,25 +8,22 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxs-to-sndh}: a YMXS structure as JSON on standard input, an
- * SNDH file on standard output.
+ * {@code ymxs-to-sndh}: reads a YMXS structure as JSON on standard input, and
+ * writes an SNDH file on standard output.
  *
- * <p>Every tune of the multi is a subtune, 1 upward in its order, behind
- * one core (doc/BINARIES.md 2). The title, the composer and the writer
- * are the first tune's unless {@code -t}, {@code -c} and {@code -w} name
- * others, the writer the CONV tag's text, and a tune's title names its
- * subtune where the multi has several.
+ * <p>Every tune is a subtune, in the same order, behind one core
+ * (doc/BINARIES.md 2). The title, the composer and the converter come from
+ * {@code -t}, {@code -c} and {@code -w}, or else from the first tune. With
+ * several tunes, the title of each is the name of its subtune.
  *
- * <p>{@code -raster} selects the core with the raster monitor in and
- * {@code -lean} the core whose ticks neither drop the interrupt level nor
- * write an end of interrupt (doc/performance.md), and {@code -perf} writes
- * the bar column of each subtune (SPEC.md 1.13). {@code -lazy} claims
- * each implicit timer at the first row that runs its effect, and
- * {@code -restoreG} restores it at each Stop followed by G frames or more
- * before its effect runs again (doc/claims.md 4.3). The core is linked
- * for the subtunes by default, and {@code -carried} writes the full core
- * selected by the switches (doc/LINKER.md). The packer's flags are
- * {@code ymxs-to-ymxr}'s.
+ * <p>{@code -raster} selects the core with the raster monitor, and
+ * {@code -lean} the core whose ticks do not lower the interrupt level and do
+ * not write an end of interrupt (doc/performance.md). {@code -perf} adds the
+ * bar column to each subtune (SPEC.md 1.13). {@code -lazy} and
+ * {@code -restoreG} add claims for the implicit timers (doc/claims.md 4.3).
+ * By default the core is linked for the subtunes, and {@code -carried}
+ * selects the complete core (doc/LINKER.md). The flags for the packer are
+ * those of {@code ymxs-to-ymxr}.
  */
 public final class YmxsToSndh {
 
@@ -49,7 +46,7 @@ public final class YmxsToSndh {
         }
     }
 
-    /** The SNDH file of the multi, as the flags ask for it. */
+    /** The SNDH file for these tunes, according to the flags. */
     static byte[] sndh(Tool tool, Multi multi, List<String> flags, Report report) {
         @Nullable String title = null;
         @Nullable String composer = null;
@@ -64,7 +61,7 @@ public final class YmxsToSndh {
         Sndh.Ticks ticks = Sndh.Ticks.CHOSEN;
         for (String flag : flags) {
             if (flag.equals("-vbl") || flag.equals("-tc")) {
-                // the clock asked for, read by Ymxs.asked above
+                // the clock, which Ymxs.asked has read above
                 continue;
             } else if (flag.startsWith("-t")) {
                 title = flag.substring(2);
@@ -73,7 +70,8 @@ public final class YmxsToSndh {
             } else if (flag.equals("-callbacks")) {
                 callbacks = true;
             } else if (flag.equals("-buffered") || flag.startsWith("-fill")) {
-                // -fill, a flag of ymxs-to-prg, fills a ring of a buffered core
+                // -fill is a flag of ymxs-to-prg, and fills the ring of a
+                // buffered core
                 buffered = true;
             } else if (flag.startsWith("-c") && !flag.startsWith("-copies")
                     && !flag.startsWith("-cap")) {
@@ -95,8 +93,8 @@ public final class YmxsToSndh {
             title = Ymxs.title(first);
         }
         if (composer == null) {
-            // COMM names who made the music: the first tune's author, or
-            // its composer where it records no author
+            // COMM is for the person who made the music: the author of the
+            // first tune, or its composer if it does not have an author
             String made = first.author().isBlank() ? first.composer() : first.author();
             if (!made.isBlank()) {
                 composer = made.strip();

@@ -10,25 +10,24 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.tool.Tool;
 
 /**
- * What the tools that read a YMXS file share: the flags they read, the
- * structure read off standard input, and the tune files it maps to
- * (doc/ymxs.md).
+ * Has what the tools share that read a YMXS file: their flags, the read of
+ * the structure, and the conversion to tune files (doc/ymxs.md).
  *
- * <p>A YMXS multi of several tunes is a set of subtunes: one tune file
- * each, which {@link Sndh} puts behind one core.
+ * <p>A structure with several tunes is a set. Each tune becomes a tune file,
+ * and {@link Sndh} puts these behind one core as subtunes.
  */
 final class Ymxs {
 
-    /** What the packer reads: the unit, the period multiple, the ring, the
-     *  search for a better parse, the variant of the table with its cap,
-     *  and whether the table has the bar column. */
+    /** The settings of the packer: the unit, the multiple of the period, the
+     *  size of the ring, whether and how long to search for copies, the DTX
+     *  variant with its cap, and whether the table gets the bar column. */
     record Packing(int unit, int multiple, int ring, boolean copies, double seconds,
                    Tune.Variant variant, boolean bar) {
 
-        /** The flag of the period multiple, {@code -periodQ}. */
+        /** The flag for the multiple of the period, {@code -periodQ}. */
         static final String PERIOD = "-period";
 
-        /** The flag of the bar column (SPEC.md 1.13). */
+        /** The flag for the bar column (SPEC.md 1.13). */
         static final String BAR = "-perf";
 
         static Packing of(Tool tool, List<String> flags) {
@@ -59,8 +58,8 @@ final class Ymxs {
                     flags.contains(BAR));
         }
 
-        /** The multiple {@code -periodQ} names: 1, 2 or 4, and otherwise
-         *  a usage error. */
+        /** The multiple in {@code -periodQ}, which is 1, 2 or 4. Another
+         *  value is an error in the call. */
         static int multiple(Tool tool, String flag) {
             int multiple = number(tool, flag.substring(PERIOD.length()), flag);
             if (Arrays.stream(Tune.MULTIPLES).noneMatch(one -> one == multiple)) {
@@ -69,12 +68,10 @@ final class Ymxs {
             return multiple;
         }
 
-        /** The variant the flags name: the last of {@code -dtx3},
-         *  {@code -dtx4}, {@code -dtx5} and {@code -dtx6}, {@link Tune#DTX3}
-         *  where none is named, and under {@code -dtx4} and {@code -dtx5}
-         *  the T of {@code -capT}, 0 where {@code -cap} is absent.
-         *  {@code -capT} is ignored under {@code -dtx3} and
-         *  {@code -dtx6}. */
+        /** The variant that the flags select: the last one of {@code -dtx3}
+         *  to {@code -dtx6}, or DTX3 by default. {@code -capT} sets the cap
+         *  for DTX4 and DTX5, which is 0 by default. The other variants
+         *  ignore it. */
         static Tune.Variant variant(List<String> flags) {
             int variant = org.dtx.Dtx.DTX3;
             int cap = 0;
@@ -112,8 +109,8 @@ final class Ymxs {
     private Ymxs() {
     }
 
-    /** The files the arguments name, removed from {@code flags}: each
-     *  argument that begins with a character other than {@code -}. */
+    /** The files in the arguments, which are removed from {@code flags}. A
+     *  file is an argument that does not begin with {@code -}. */
     static List<String> files(List<String> flags) {
         List<String> files = new ArrayList<>();
         for (java.util.Iterator<String> at = flags.iterator(); at.hasNext(); ) {
@@ -126,25 +123,20 @@ final class Ymxs {
         return files;
     }
 
-    /** The multi of the structures the call names, read and checked: those
-     *  of the files named, one file after another, else those of standard
-     *  input.
+    /** Reads the structures of the call and checks them. They come from the
+     *  files, one after another, or from standard input if there are no
+     *  files. A file can have several structures after each other, as for
+     *  {@code ymxs-merge} (YMXS, doc/tools.md 8.1). The result has all their
+     *  tunes in this order.
      *
-     * <p>A text is every structure in it, one after another, as
-     * {@code ymxs-merge} reads several concatenated (YMXS, doc/tools.md
-     * 8.1), and the multi is their tunes in that order. A file that fails
-     * to read exits 2; a text that is not this form, or a structure no
-     * player plays, exits 1, the file's name before the message where
-     * files are named. A structure that plays, but not as written,
-     * produces the warnings of YMXS, SPEC.md 6 on standard error and
-     * passes: every tool that reads a tune reports those, so a fault a
-     * writer left in is named where the tune is used rather than only
-     * where it is checked.
+     *  <p>A file that cannot be read ends the tool with exit 2. A text that
+     *  is not a structure, or a structure that cannot be played, ends it with
+     *  exit 1. The name of the file comes before the message.
      *
-     * @throws RuntimeException where a file fails to read, or a text is not
-     *     this form or is a structure no player plays: the tool exits and
-     *     reports what
-     */
+     *  <p>The warnings of YMXS go to standard error (YMXS, SPEC.md 6). They
+     *  are for a structure that can be played, but not exactly as it is
+     *  written. Every tool that reads a tune prints them, because many people
+     *  never run the check. */
     static Multi read(Tool tool, List<String> files) {
         List<org.ymxs.YMXS.Tune> tunes = new ArrayList<>();
         if (files.isEmpty()) {
@@ -165,16 +157,16 @@ final class Ymxs {
         return multi;
     }
 
-    /** The tunes of every structure in {@code text}, each checked, and an
-     *  exit of 1 with the message after {@code named} where one is wrong.
-     *  A text with no structure in it is not JSON. */
+    /** The tunes of all structures in {@code text}, after a check of each. If
+     *  one is wrong, the tool ends with exit 1, and the message begins with
+     *  {@code named}. An empty text is not JSON. */
     private static List<org.ymxs.YMXS.Tune> tunes(Tool tool, String named, String text) {
         List<Multi> read;
         try {
             read = Text.readAll(text);
         } catch (IllegalArgumentException wrong) {
-            // the parser's message without the location Jackson adds to
-            // it, as the reader of one structure writes it
+            // the message of the parser without the location that Jackson
+            // adds, as for a single structure
             String said = wrong.getCause() instanceof JsonProcessingException parse
                     ? "this is not JSON: " + parse.getOriginalMessage()
                     : String.valueOf(wrong.getMessage());
@@ -194,8 +186,8 @@ final class Ymxs {
         return tunes;
     }
 
-    /** One tune file a tune, in the multi's order. A multi of several
-     *  tunes is a set, and without {@code -m} its rings are chosen for it
+    /** A tune file for each tune, in the same order. For a set without
+     *  {@code -m}, the size of the ring is chosen for all tunes together
      *  (tools.md 4.7). */
     static List<byte[]> tuneFiles(Tool tool, Multi multi, Packing packing, Report report) {
         List<byte[]> out = new ArrayList<>();
@@ -213,8 +205,9 @@ final class Ymxs {
                 Schema.Made one = bar(Schema.of(Padding.toUnit(tune, packing.unit(), report)),
                         packing, tune.title());
                 made.add(one);
-                // without copies: the set's choice packs with them through
-                // the ring it chooses
+                // Without copies here. They depend on the size of the ring,
+                // which is chosen after this, and then the tunes are packed
+                // again.
                 written.add(Tune.pack(one.columns(), one.sources(), one.rate(), packing.unit(),
                         packing.multiple(), Tune.CHOOSE, List.of(packing.packers().get(0)),
                         report, tune.title()));
@@ -233,16 +226,16 @@ final class Ymxs {
         return out;
     }
 
-    /** One tune file: the structure mapped onto the columns and packed. */
+    /** A tune file for one tune: its columns, packed. */
     static byte[] tuneFile(Tool tool, org.ymxs.YMXS.Tune tune, Packing packing, Report report) {
         Schema.Made made;
         Tune.Written written;
         try {
             made = bar(Schema.of(Padding.toUnit(tune, packing.unit(), report)), packing,
                     tune.title());
-            // The writer's faults of the encoding are reported here as the
-            // schema's are: a structure the columns or the header cannot
-            // carry is the tune's, and the tool names it and exits 1.
+            // A structure can have more than the columns or the header can
+            // store. This is an error in the tune, so it is reported in the
+            // same way as an error of the schema, with exit 1.
             written = Tune.write(made.columns(), made.sources(), made.rate(),
                     packing.unit(), packing.multiple(), packing.ring(), packing.packers(),
                     report, tune.title());
@@ -253,9 +246,9 @@ final class Ymxs {
         return written.file();
     }
 
-    /** {@code made} with the bar column after its other columns where
-     *  {@code packing} names it, and otherwise as it is: the columns are
-     *  packed once as DTX3 for the load model to read them (Load#bar). */
+    /** {@code made} with the bar column added if {@code packing} has it. The
+     *  load model reads a tune file, so the columns are first packed as DTX3
+     *  for it ({@link Load#bar}). */
     private static Schema.Made bar(Schema.Made made, Packing packing, String name) {
         if (!packing.bar()) {
             return made;
@@ -276,7 +269,7 @@ final class Ymxs {
                 columns.claims), made.sources(), made.rate());
     }
 
-    /** A tune's row of the report (tools.md 7.3). */
+    /** Prints the row of a tune in the report (tools.md 7.3). */
     private static void row(Report report, org.ymxs.YMXS.Tune tune, Schema.Made made,
                             byte[] file) {
         report.row(title(tune), Report.count(org.ymxs.Tunes.size(tune.table()), "row", "rows")
@@ -285,32 +278,32 @@ final class Ymxs {
                 + Report.count(file.length, "byte", "bytes"));
     }
 
-    /** What a tune is called, its writer where it has no title. */
+    /** The title of a tune, or {@code (untitled)}. */
     static String title(org.ymxs.YMXS.Tune tune) {
         return tune.title().isBlank() ? "(untitled)" : tune.title().strip();
     }
 
-    /** The flags a tool reads beyond {@code -silent}, so that
-     *  {@link Tool#of} leaves them for the tool. */
+    /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
         "-dtx6", "-cap", Packing.PERIOD, Packing.BAR};
 
-    /** The tags {@code ymxs-to-sndh} reads, the switches that select the
-     *  core among the ninety-six (BINARIES.md 2.1), and the clock asked
-     *  for. */
+    /** The flags of {@code ymxs-to-sndh} for the tags, for the choice of the
+     *  core (BINARIES.md 2.1), and for the clock. */
     static final String[] TAGS = {"-t", "-c", "-w", Sndh.RASTER, "-lean", "-pcrel", "-abs",
         "-callbacks", "-buffered", "-vbl", "-tc"};
 
-    /** The row count {@code ymxs-to-prg} reads. */
+    /** The flag of {@code ymxs-to-prg} for the number of rows after which a
+     *  program stops. */
     static final String[] ROWS = {"-r"};
 
-    /** The clocks the two program writers read: {@code -vbl} and
-     *  {@code -tc}, each over the clock the file names, and {@code -pal},
-     *  the VBL on a 50 Hz colour display and Timer C on another. */
+    /** The flags for the clock of a program. {@code -vbl} and {@code -tc}
+     *  replace the clock of the file. With {@code -pal} the program plays
+     *  from the VBL on a colour display at 50 Hz, and from a timer on others.
+     */
     static final String[] CLOCKS = {"-vbl", "-tc", "-pal"};
 
-    /** The clock asked for, where the two flags name one; a call that
-     *  names both is wrong (exit 2). */
+    /** The clock that {@code -vbl} or {@code -tc} selects. It is an error to
+     *  pass both (exit 2). */
     static Sndh.Asked asked(Tool tool, List<String> flags) {
         Sndh.Asked asked = Sndh.Asked.CHOSEN;
         for (String flag : flags) {
@@ -325,10 +318,10 @@ final class Ymxs {
         return asked;
     }
 
-    /** Whether {@code -pal} is passed: the stub then reads the display as
-     *  it starts a subtune (BINARIES.md 4.7). A call that passes it with
-     *  {@code -vbl} or {@code -tc}, or passes those two, is wrong (exit
-     *  2), the first two of the three it passes named in that order. */
+    /** Whether {@code -pal} is passed. The program then looks at the display
+     *  when it starts a subtune (BINARIES.md 4.7). It is an error to pass two
+     *  of {@code -vbl}, {@code -tc} and {@code -pal} (exit 2). The message
+     *  has the first two in this order. */
     static boolean pal(Tool tool, List<String> flags) {
         Sndh.Asked asked = asked(tool, flags);
         if (!flags.contains("-pal")) {
@@ -341,8 +334,8 @@ final class Ymxs {
         return true;
     }
 
-    /** Every argument checked against the flags the tool reads: a call
-     *  that passes another, or a file name, is wrong (exit 2). */
+    /** Checks that every argument is a flag of the tool. Another flag or the
+     *  name of a file is an error (exit 2). */
     static void only(Tool tool, List<String> flags, String[]... reads) {
         for (String flag : flags) {
             boolean read = false;
@@ -357,8 +350,8 @@ final class Ymxs {
         }
     }
 
-    /** Every flag with a number in it read, so a call this cannot read is
-     *  an exit of 2 before standard input is read. */
+    /** Reads all flags with a number, so that an error in one of them ends
+     *  the tool with exit 2 before it reads standard input. */
     static void numbers(Tool tool, List<String> flags) {
         Packing.of(tool, flags);
         try {
@@ -368,8 +361,8 @@ final class Ymxs {
         }
     }
 
-    /** The row count {@code -rROWS} names, {@code none} where the call
-     *  names none. */
+    /** The number of rows in {@code -rROWS}, or {@code none} if the flag is
+     *  not passed. */
     static long rows(Tool tool, List<String> flags, long none) {
         for (String flag : flags) {
             if (Sndh.countsRows(flag)) {

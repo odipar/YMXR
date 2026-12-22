@@ -18,11 +18,10 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Main reads the files named, else standard input. A file that begins
-// YMXR or YMXM, and every file where several are named, is a tune file or
-// a multi file, linked as ymxr-sndh links it at the flags of that tool;
-// one file of another kind is the SNDH file, and a flag of ymxr-sndh
-// beside it is a wrong call.
+// Main reads the files in the call, or standard input. A tune file (YMXR) or
+// a multi file (YMXM) is linked as in ymxr-sndh, with the flags of that tool.
+// Several files must all be of these kinds. A single file of another kind is
+// an SNDH file, and it is then an error to pass a flag of ymxr-sndh.
 func Main() {
 	help.Of("ymxr-prg", os.Args[1:])
 	t, args := tool.Of("ymxr-prg", os.Args[1:], append(slices.Clone(flags.Rows),
@@ -102,8 +101,8 @@ func Main() {
 	t.WriteBytes(prg)
 }
 
-// detailed is the program with the details of each subtune, the credits
-// those the call names, else those of the file's tags.
+// detailed returns the program with the details of each subtune. The credits
+// are those of the call, or else those in the tags of the file.
 func detailed(prg, file []byte, options sndh.Options, notes []string) ([]byte, error) {
 	tags, err := sndh.ReadTags(file)
 	if err != nil {
@@ -112,8 +111,8 @@ func detailed(prg, file []byte, options sndh.Options, notes []string) ([]byte, e
 	return sndh.Details(prg, file, tags.Credits(options.Composer, options.Converter), notes)
 }
 
-// made says what the program was made of: the file under it, and what the
-// stub was patched with.
+// made reports how the program was made: the SNDH file in it, and the values
+// that were filled in in the stub.
 func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 	notes []string) {
 	if !said.Says() {
@@ -176,9 +175,9 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 	said.Say("the program: " + report.Count(len(prg), "byte", "bytes"))
 }
 
-// from is the clock the program plays from, and what named it: -perf, the
-// caller, the file's clock tag, or its claims; or the two the display
-// selects between.
+// from returns the clock from which the program plays, and why: -perf, the
+// call, the clock tag of the file, or its claims. If the display decides, it
+// returns both clocks.
 func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
 	if flags&sndh.FlagVBL == 0 {
 		ticks := ymxr.GetWord(prg, sndh.Header+sndh.StubTicksAt)

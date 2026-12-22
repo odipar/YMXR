@@ -4,18 +4,18 @@ import java.io.PrintStream;
 import org.ymxs.tool.Tool;
 
 /**
- * A file on standard output. {@link Tool} writes text; a tune file, an
- * SNDH file and a program are bytes, so they go out through here.
+ * Writes a file to standard output. {@link Tool} writes text, but a tune
+ * file, an SNDH file and a program are bytes.
  */
 final class Out {
 
     private Out() {
     }
 
-    /** {@code file} on standard output, which the tool is for. A
-     *  write that fails, a closed pipe among them, is an exit of 2: the
-     *  stream records the fault in a flag rather than throwing it, so the
-     *  flag is read, as {@code Tool.write} reads it after text. */
+    /** Writes {@code file} to standard output. If this fails, for example
+     *  because a pipe is closed, the exit code is 2. The stream does not
+     *  throw an error but only sets a flag, which is tested here, as
+     *  {@code Tool.write} does after text. */
     static void write(Tool tool, byte[] file) {
         PrintStream out = System.out;
         out.write(file, 0, file.length);

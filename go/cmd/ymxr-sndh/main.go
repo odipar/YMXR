@@ -1,20 +1,26 @@
-// Command ymxr-sndh reads a tune file or a multi file (doc/BINARIES.md 0)
-// on standard input and writes an SNDH file on standard output.
+// Command ymxr-sndh reads tune files or multi files (doc/BINARIES.md 0), from
+// its arguments or on standard input, and writes an SNDH file on standard
+// output.
 //
-// A multi file's tunes are subtunes 1 up in its order, each named by the
-// name the multi file records for it. The title is the first tune's name
-// unless -tTITLE names another. -lean puts the core whose ticks neither
-// drop the interrupt level nor write an end of interrupt under the tunes,
-// -raster the core whose ticks mark the background, and -pcrel the core
-// whose ticks read a row through the program counter (BINARIES.md 5.5).
-// The three are one switch each, and any two together select the core
-// that is both, so -raster -lean marks the ticks of a lean run. -lazy
-// claims each implicit timer at the first row that runs its
-// effect, and -restoreG restores it at each Stop followed by G frames or
-// more before its effect runs again, 50 where G is absent; the player
-// restores the host's settings of each such timer at stop (doc/claims.md
-// 4.3). The clock tag names Timer C, or the VBL where -vbl is passed, and
-// a host plays from the clock it names (BINARIES.md 3.2).
+// Each tune is a subtune, in the same order, with the name that its file has.
+// The title is that of -tTITLE, or else the name of the first tune.
+//
+// These flags select the core, and can be combined:
+//
+//   - -raster: ticks that mark the background
+//   - -lean: ticks that do not lower the interrupt level and do not write an
+//     end of interrupt
+//   - -pcrel or -abs: ticks that read a row through the program counter or
+//     through an address (BINARIES.md 5.5); by default this depends on the
+//     distance to the tunes
+//
+// -lazy and -restoreG add claims for the implicit timers (doc/claims.md 4.3).
+// -lazy claims a timer just before the first row that runs its effect.
+// -restoreG restores it at a Stop if its effect does not run again within G
+// frames, which is 50 by default.
+//
+// The clock tag is for a timer, or with -vbl for the VBL. A host plays from
+// the clock in this tag (BINARIES.md 3.2).
 package main
 
 import "github.com/odipar/ymxr/go/internal/cli/ymxrsndh"

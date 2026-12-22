@@ -1,11 +1,12 @@
-// Command wasm is the sixteen tools, five of them YMXS's, in one program,
-// for WebAssembly: its first argument names the tool, and the arguments
-// after it are that tool's. Built with GOOS=wasip1 GOARCH=wasm it is
-// ymxr.wasm, a WASI command module that reads standard input, writes
-// standard output and standard error, and exits as the tool does
-// (doc/tools.md 20).
+// Command wasm has all sixteen tools, of which five are from YMXS, in one
+// program for WebAssembly (doc/tools.md 20). The first argument is the name
+// of the tool, and the others are the arguments of that tool:
 //
 //	ymxr.wasm ymxs-to-sndh -silent < tune.json > tune.sndh
+//
+// It is built with GOOS=wasip1 and GOARCH=wasm as ymxr.wasm, a WASI command
+// module. It reads standard input, writes standard output and standard error,
+// and has the exit codes of the tool.
 package main
 
 import (
@@ -33,9 +34,8 @@ import (
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoymxr"
 )
 
-// tools is each tool by its name: the eleven of YMXR, and YMXS's five, of
-// which a page runs ymxs-check to check a structure before writing a file
-// of it.
+// tools has each tool by its name: the eleven of YMXR and the five of YMXS. A
+// web page uses ymxs-check to check a structure before it writes a file.
 var tools = map[string]func(){
 	"ym-to-ymxr":       ymtoymxr.Main,
 	"ym-to-ymxs":       ymtoymxs.Main,
@@ -69,8 +69,8 @@ func main() {
 			strings.Join(names, ", "))
 		os.Exit(2)
 	}
-	// each tool reads its flags from os.Args[1:], so the tool's name is
-	// its os.Args[0], as it is for the executable
+	// a tool reads its flags from os.Args[1:], so its name moves to
+	// os.Args[0], as in an executable
 	os.Args = os.Args[1:]
 	tools[os.Args[0]]()
 }

@@ -17,7 +17,8 @@ import (
 
 func Main() {
 	help.Of("ymxr-layout", os.Args[1:])
-	// -silent and -help are its flags: any other argument is a wrong call
+	// -silent and -help are the only flags, and any other argument is an
+	// error
 	t, args := tool.Of("ymxr-layout", os.Args[1:], help.Flags...)
 	flags.Only(t, args)
 	file := t.Bytes()
