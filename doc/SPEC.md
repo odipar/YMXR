@@ -1846,8 +1846,8 @@ With k = 1 every table fits. With k = 2 or 4 there are two steps:
      increases by N.
 
 The writer reports each addition, with the R and RR from directly before
-it. For N = 1 the message has `1 unset row`, for L = 1 `the loop's 1
-row`, and for T = 2 `written twice`.
+it. For N = 1 the message has `1 unset row`, for L = 1
+`the loop's 1 row`, and for T = 2 `written twice`.
 
 | Addition | Message |
 |---|---|
@@ -1947,8 +1947,8 @@ frame has R = 1.
   are the numbers of sources, transformations and cuts in the file.
   Without an index the number is 0.
 - Source s has R rows. Cut N is rows G to L.
-- For the number 1 the message has `1 source`, `1 transformation`, `1
-  cut` or `1 row`.
+- For the number 1 the message has `1 source`, `1 transformation`,
+  `1 cut` or `1 row`.
 
 | condition | reported as |
 |---|---|
@@ -1972,10 +1972,10 @@ also those to the whole source (3.5.1).
   remap can apply to several possible targets, and each is checked in
   turn. TARGETS is their names, with `or` between them.
 - Where a message is about the first pass and the loop, the values are
-  those after row N in each. FIELD is `the target the timer keeps`, `the
-  prescaler the timer keeps`, `the count the timer keeps` or `the
-  transformation the timer keeps for Rn`, with the last register of the
-  target.
+  those after row N in each. FIELD is `the target the timer keeps`,
+  `the prescaler the timer keeps`, `the count the timer keeps` or
+  `the transformation the timer keeps for Rn`, with the last register of
+  the target.
 - A and B in that message are the values that the tune needs, in the
   first pass and in the loop. Each is the name of a target, `divisor D`
   or a number.

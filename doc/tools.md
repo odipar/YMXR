@@ -44,8 +44,8 @@ after it (3.7).
 
 **1.4** In the *report* a tool prints details about its work. The
 summary, the notes and the warnings are not part of it. It has
-*headings*, which begin at the left margin, and *rows*. A row is `
-%-22s %s`: two spaces, a name in 22 characters, a space and a value.
+*headings*, which begin at the left margin, and *rows*. A row is
+` %-22s %s`: two spaces, a name in 22 characters, a space and a value.
 
 **1.5** A *note* is about something in the input that does not stop the
 tool. In a report it is a line with `  note: ` and the text, at the
@@ -307,11 +307,11 @@ examples at unit 2 see SPEC.md 3.3.3.
 | DTX5 or DTX6 depth N (4.9) | `, D of N` |
 
 Then there is one row for each column, in the order of the file (SPEC.md
-3.3.5). The names are `R0` to `R13`, and for effects i = 0 to 3 `effect
-i target`, `effect i source`, `effect i timer control` and `effect i
-timer count`. The columns that a file can also have are `effect i
-mapping`, `effect i cut`, `voice A sync length` to `voice C sync
-length`, and `the bar`.
+3.3.5). The names are `R0` to `R13`, and for effects i = 0 to 3
+`effect i target`, `effect i source`, `effect i timer control` and
+`effect i timer count`. The columns that a file can also have are
+`effect i mapping`, `effect i cut`, `voice A sync length` to
+`voice C sync length`, and `the bar`.
 
 - For a constant column with value V it is `%7d -> constant V`, with R.
 - For a live column it is `%7d -> %6d bytes  (%5.1f%%)`, with R, the
@@ -347,9 +347,10 @@ and the tools of section 7 therefore choose the rings for the whole set:
    was chosen.
 
 For a single tune the ring is that of 4.2. After the reports of the
-tunes (4.5) comes the line `the set: N tunes, the tables T bytes, the
-state block S bytes`. T is the size of all packed tables of the tunes
-together, without the sources, and S that of the largest state block.
+tunes (4.5) comes the line
+`the set: N tunes, the tables T bytes, the state block S bytes`. T is
+the size of all packed tables of the tunes together, without the
+sources, and S that of the largest state block.
 
 **4.8 `-lazy` and `-restore[G]`.** Without a claim list, a player claims
 the timers of a tune at init and releases them when it stops. With these
@@ -497,17 +498,18 @@ For DTX4 to DTX6 the rows of 4.9 follow. For DTX3 there is a row `-cap`
 (4.9) if the flag was used, and then `-copies`, with one of these
 values:
 
-- Without the flag, `no, the default: a live column packs without
-  copies`.
+- Without the flag,
+  `no, the default: a live column packs without copies`.
 - With 0 seconds, `yes, the opening passes alone, where copies pack a
   live column smaller`.
 - With S seconds, `yes, S seconds of search, which packs another parse a
   run, where copies pack a live column smaller`.
 
-Then comes the heading `the effects: E of 4 run, S sources, at most
-127`. Below it is a row `N, R rows in all` for each kind of source that
-the tune has: `square waves`, `digidrums`, `sinus SIDs` and `buzzers`.
-The packing report is the last part (4.5).
+Then comes the heading
+`the effects: E of 4 run, S sources, at most 127`. Below it is a row
+`N, R rows in all` for each kind of source that the tune has:
+`square waves`, `digidrums`, `sinus SIDs` and `buzzers`. The packing
+report is the last part (4.5).
 
 **5.4 The summary line** is `ym-to-ymxr: F frames at H Hz, S sources,
 effects <bits>, repeats at row RR: B bytes`, where F is the number of
@@ -555,8 +557,8 @@ after another, and each is checked, in order (YMXS tools.md 8.1).
 whole input.
 
 If a structure has an error, the message is all lines of the check (YMXS
-tools.md 4), and the exit code is 1. For empty input it is `this is not
-JSON: EOF`, also with code 1.
+tools.md 4), and the exit code is 1. For empty input it is
+`this is not JSON: EOF`, also with code 1.
 
 The tunes of all structures together, in the order of the input, are the
 set. Each is padded (4.4) and [encoded](ymxs.md). If that is not
@@ -627,9 +629,9 @@ shows the bands (13.1). The note of a tune is its comments, unless a
 composer and the writer in the details are those of each tune, unless
 `-cCOMPOSER` or `-wWRITER` sets one for all. The errors of 13.2 have
 exit code 1. The report is that of 7.3, with `the details` (13.3) and
-`the program` added, without a summary. The value of `the program` is `B
-bytes, until a key stops it` for ROWS 0, and otherwise `B bytes, ROWS
-rows`.
+`the program` added, without a summary. The value of `the program` is
+`B bytes, until a key stops it` for ROWS 0, and otherwise
+`B bytes, ROWS rows`.
 
 ---
 
@@ -749,17 +751,17 @@ each part of it (BINARIES.md 6). Its only flag is `-silent`.
   of the stub and the offset of the SNDH file.
 
 **9.6 The report** has the heading `the file: B bytes, kind K`, where K
-is `multi`, `bound`, `sndh` or `program`. The rows `the tags`, `the
-tunes`, `the sources` and `the images` have the number of lines of each.
-A row with 0 is left out, and for 1 the name is singular. The summary is
-`ymxr-layout: N lines`.
+is `multi`, `bound`, `sndh` or `program`. The rows `the tags`,
+`the tunes`, `the sources` and `the images` have the number of lines of
+each. A row with 0 is left out, and for 1 the name is singular. The
+summary is `ymxr-layout: N lines`.
 
 **9.7 Errors**, with exit code 1:
 
 - For a file of another kind (BINARIES.md 6.1) the message is `not a
   file BINARIES.md defines: no YMXM, YMXB, $601A or SNDH`.
-- For a file that is cut off it is `the record runs past the file's B
-  bytes`.
+- For a file that is cut off it is
+  `the record runs past the file's B bytes`.
 - For a tag that fails [the check of an SNDH
   file](BINARIES.md#program-errors) it is the line in that table.
 
@@ -776,9 +778,10 @@ of the tune stays, and `-lazy` and `-restore[G]` add entries for the
 implicit timers (4.8).
 
 **10.2 The report** begins with the heading and the first three rows of
-9.2. The next heading is `bound: DTX's reader for the table in place of
-the table`, with the rows below. A is an offset in the bound tune. A
-part that the tune does not have is left out.
+9.2. The next heading is
+`bound: DTX's reader for the table in place of the table`, with the rows
+below. A is an offset in the bound tune. A part that the tune does not
+have is left out.
 
 | Row | Value | Meaning |
 |---|---|---|
@@ -789,9 +792,10 @@ part that the tune does not have is left out.
 | `the state block` | `B bytes, which the host finds the workspace for` | Host workspace |
 | `in all` | `B bytes, D over the tune file` | D = bound size minus input size |
 
-If there are claims at init, the row of the claim list ends with `, the
-claims at init of effect E`, or `, the claims at init of effects E, F`
-for several. The summary is `ymxr-bind: B bytes`.
+If there are claims at init, the row of the claim list ends with
+`, the claims at init of effect E`, or
+`, the claims at init of effects E, F` for several. The summary is
+`ymxr-bind: B bytes`.
 
 **10.3 Errors**, with exit code 1. For a tune file with an error it is
 the message of the reader. For a multi file it is `this is a multi file
@@ -853,8 +857,8 @@ is `N tunes, and a multi file has 99 at most`.
 
 **11.3 The report** has the packing report of each tune (4.5), in the
 order of the input, and then the line of the set (4.7). The summary is a
-line `ymxr-multi: <name>: B bytes` for each tune, and then `ymxr-multi:
-N tunes, B bytes`.
+line `ymxr-multi: <name>: B bytes` for each tune, and then
+`ymxr-multi: N tunes, B bytes`.
 
 **11.4 Reading a multi file.** A file of at least 8 bytes that begins
 with `YMXM` is a multi file. The tools that read one check its version,
@@ -960,10 +964,10 @@ the lookup, and the fallback of each effect, have a separate check
 
 **12.4 The report** has these parts, in this order.
 
-**Core.** The heading is `the core: <file> linked for the set, B bytes
-of C`, where C is the size of the whole core, and then `, the blocks
-left out: <blocks>` or `, every block kept`. With `-carried` it is `the
-core: <file>, B bytes`.
+**Core.** The heading is
+`the core: <file> linked for the set, B bytes of C`, where C is the size
+of the whole core, and then `, the blocks left out: <blocks>` or
+`, every block kept`. With `-carried` it is `the core: <file>, B bytes`.
 
 **Switches.** The row `the switches` has the entries below that apply,
 in this order. One of the three about how a row is read is always there.
@@ -982,13 +986,13 @@ in this order. One of the three about how a row is read is always there.
 | `-lazy` | `-lazy, each implicit timer claimed at the first row that runs its effect` |
 | `-restore[G]` | `-restoreG, each implicit timer restored at a Stop followed by G frames or more before its effect runs again` |
 
-`; ` separates the entries. G is the gap, and for G = 1 the text has `1
-frame`.
+`; ` separates the entries. G is the gap, and for G = 1 the text has
+`1 frame`.
 
 **Tags.** The line begins with `the tags: TITL <title>`. If there is a
 composer, `, COMM <composer>` follows. Then come `, CONV <converter>`,
-`, <clock><rate>` and `, FLAG ~<letters>`, and for several subtunes `,
-!#SN with N names`.
+`, <clock><rate>` and `, FLAG ~<letters>`, and for several subtunes
+`, !#SN with N names`.
 
 **Front.** If the file has a front, the line is `the front: B bytes,
 which writes the period of the subtune into its reader at init`. If it
@@ -1052,10 +1056,10 @@ need too much time, there is not enough left for the play call. The tool
 looks for such frames for every core, with the model of the plain
 timers, the frames and the L of 12.5. It adds up the cycles of all ticks
 in a frame, as this core needs them for each handler, transformation and
-sync length (performance.md). The frame has `floor(L × 8,021,247 /
-2,457,600)` cycles. If fewer than 6,656 remain, there is a warning
-(requirements.md R4.5). P is the highest percentage for the ticks,
-rounded.
+sync length (performance.md). The frame has
+`floor(L × 8,021,247 / 2,457,600)` cycles. If fewer than 6,656 remain,
+there is a warning (requirements.md R4.5). P is the highest percentage
+for the ticks, rounded.
 
 `<tool>: warning: the ticks use up to P% of the cycles of an 8 MHz ST
 and leave the play call less than 6656 cycles in <frames>`
@@ -1181,10 +1185,11 @@ subtune must be 50 Hz.
 
 Where the clock depends on the display, it is the VBL on a colour
 display at 50 Hz, and otherwise the frame timer (BINARIES.md 4.3, 4.7).
-A program that can only use the VBL prints `This tune needs a 50 Hz
-colour display` on any other display, and ends at a key. Two flags for
-the clock are an error, `X and Y name two clocks`, with exit code 2. X
-and Y are the first two of `-vbl`, `-tc` and `-pal`, in that order.
+A program that can only use the VBL prints
+`This tune needs a 50 Hz colour display` on any other display, and ends
+at a key. Two flags for the clock are an error,
+`X and Y name two clocks`, with exit code 2. X and Y are the first two
+of `-vbl`, `-tc` and `-pal`, in that order.
 
 **`-perf`** shows on the screen how much time the player needs. A red
 band is the time of play, and a yellow one the time that the ticks of
@@ -1245,14 +1250,14 @@ is not of a version in BINARIES.md 1.2.
 [of the ring](BINARIES.md#ring-errors). Their messages and their order
 are in BINARIES.md 4.5 and 4.11. They include a `-rROWS` that is not 0
 to 4,294,967,295, and a rate or a `FLAG` that does not fit the clock
-(13.1). If there are more notes than subtunes, the message is `K notes
-for N subtunes`. `-perf` is an error if a subtune is not 50 Hz, and
-together with `-tc` or `-pal` (BINARIES.md 4.5).
+(13.1). If there are more notes than subtunes, the message is
+`K notes for N subtunes`. `-perf` is an error if a subtune is not 50 Hz,
+and together with `-tc` or `-pal` (BINARIES.md 4.5).
 
-**13.3 The report** begins with `the SNDH file: B bytes, N subtunes at H
-Hz, FLAG <letters>`. If the rates differ, it has `Timer C callbacks at H
-Hz` in place of `at H Hz`. Then comes the heading `the stub: B bytes,
-patched`, with these rows:
+**13.3 The report** begins with
+`the SNDH file: B bytes, N subtunes at H Hz, FLAG <letters>`. If the
+rates differ, it has `Timer C callbacks at H Hz` in place of `at H Hz`.
+Then comes the heading `the stub: B bytes, patched`, with these rows:
 
 | Row | Value |
 |---|---|
@@ -1274,10 +1279,10 @@ program add to this text:
 - With `-tc`, `, asked for` follows.
 - If the clock depends on the display (bit 2), the text begins with `the
   VBL on a 50 Hz colour display, otherwise `.
-- If the clock is only the VBL (bit 1), the text is `the VBL on a 50 Hz
-  colour display alone, ` and the reason, the first of these that
-  applies: `-perf`, `asked for`, `the file's clock tag` or `the set
-  claims Timers C and D`.
+- If the clock is only the VBL (bit 1), the text is
+  `the VBL on a 50 Hz colour display alone, ` and the reason, the first
+  of these that applies: `-perf`, `asked for`, `the file's clock tag` or
+  `the set claims Timers C and D`.
 
 In the row `the frame` the length is `L MFP cycles` for a timer, where L
 is the field at 34, and `49,100.24 MFP cycles` for the VBL. For bit 2 it
@@ -1390,9 +1395,10 @@ These errors have exit code 2.
 **16.2 `ym/play-ymxs.sh [options] [tune.ymxs] [out.wav]`** plays a
 structure, from a `.ymxs` or `.json` file or from standard input. It
 runs `ymxs-to-prg`, and then Hatari as in 16.1. Two errors have exit
-code 2: a second input, `<a> and <b> both name a structure; a multi's
-tunes are its subtunes`, and a second name for a recording, `<a> and <b>
-both name a file to record to`.
+code 2: a second input,
+`<a> and <b> both name a structure; a multi's tunes are its subtunes`,
+and a second name for a recording,
+`<a> and <b> both name a file to record to`.
 
 The script itself reads `-rROWS`, `-vN`, `-silent` and `-h`. It passes
 these flags on to `ymxs-to-prg`: `-kK`, `-mN`, `-periodQ`, `-copies[S]`,
@@ -1426,9 +1432,9 @@ the cost. The message for an unknown option is `ym/cost.sh does not read
 `org.ymxr.Binaries`. It assembles the cores, the stubs and the clock,
 with `rmac -m68000 -fr -i68k <defines> -o`, and writes them to each DIR.
 `-aRMAC` is another assembler than the `rmac` on the path, and
-`-sSOURCES` another directory than `68k`. Each binary has a line `%-38s
-%5d bytes`. The Maven build runs it for `target/classes/org/ymxr/68k`
-and `go/binaries/data`.
+`-sSOURCES` another directory than `68k`. Each binary has a line
+`%-38s %5d bytes`. The Maven build runs it for
+`target/classes/org/ymxr/68k` and `go/binaries/data`.
 
 For an unknown flag, or without a directory, it prints how to call it
 and exits with code 2. If a source cannot be assembled, the exit code is
@@ -1784,8 +1790,8 @@ The writes to the chip and the MFP must be the same for each call and
 each tick. If a linked player has a reference into a block that was left
 out, it is to the next byte that was kept. An instruction that reads or
 writes such a byte is therefore an error, and so is one that, in the
-whole core, reads or writes a byte of such a block. With `-lazy
--restore2` the restores of a claim list are tested too.
+whole core, reads or writes a byte of such a block. With
+`-lazy -restore2` the restores of a claim list are tested too.
 
 ### Sound effects
 
@@ -1982,11 +1988,11 @@ the number of conversions at the same time, `DTX_WRITE` the packer,
 `DTX_RING` the ring and `DTX_COPIES` the flag for copies.
 
 **18.2 `ym/cost.py trace.txt`** computes the length of each call of
-play. Its input is a trace of the background colour (`--trace
-video_color` of Hatari), for a program of `ymxr-prg -perf` with a
-`-raster` core. A call is the time from red to yellow, without the ticks
-in it, which have other colours, and without the entry of the SNDH file
-(performance.md).
+play. Its input is a trace of the background colour
+(`--trace video_color` of Hatari), for a program of `ymxr-prg -perf`
+with a `-raster` core. A call is the time from red to yellow, without
+the ticks in it, which have other colours, and without the entry of the
+SNDH file (performance.md).
 
 **18.3 `ym/halves.py trace.txt`** examines square waves that a tune
 makes with a volume register. It reads a trace of `psg_write,video_vbl`.
@@ -2070,10 +2076,11 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 | YMXS | 0.17.0 | `github.com/odipar/ymxs/go v0.17.0` |
 
 **The tests on GitHub.** A push does not start them. Start
-`.github/workflows/test.yml` in Actions, or with `gh workflow run
-test.yml`. The first job saves the plugins and libraries from Maven
-Central for the others. In a public repository, twenty jobs can then run
-at the same time. Each has Go, rmac, unicorn and the `dtx-write` of DTX.
+`.github/workflows/test.yml` in Actions, or with
+`gh workflow run test.yml`. The first job saves the plugins and
+libraries from Maven Central for the others. In a public repository,
+twenty jobs can then run at the same time. Each has Go, rmac, unicorn
+and the `dtx-write` of DTX.
 
 | Jobs | Checks |
 |---|---|
@@ -2102,10 +2109,10 @@ standard error without the progress lines. Without `go` on the path, or
 without a Java build, it is skipped.
 
 - For each dump in `ym/test`: `ym-to-ymxs`, `ym-to-ymxr`,
-  `ymxs-to-ymxr`, `ymxr-bind`, `ymxr-sndh`, `ymxr-prg`, `ymxr-trace
-  -r200` and `ymxr-check`.
-- With flags, such as `-k1`, `-m480`, `-r`, `-r100`, `-copies`, `-k1
-  -m1129 -copies`, `-tOne -cTwo -raster`, `-lean` and `-r2000`.
+  `ymxs-to-ymxr`, `ymxr-bind`, `ymxr-sndh`, `ymxr-prg`,
+  `ymxr-trace -r200` and `ymxr-check`.
+- With flags, such as `-k1`, `-m480`, `-r`, `-r100`, `-copies`,
+  `-k1 -m1129 -copies`, `-tOne -cTwo -raster`, `-lean` and `-r2000`.
 - With two tune files: `ymxr-multi`, `ymxr-sndh` and `ymxr-prg`.
 
 **19.5 Where the trees differ.**
@@ -2189,12 +2196,12 @@ all seven archives and `MANIFEST.txt`.
 [RELEASES.md](RELEASES.md).
 
 **20.5 WebAssembly.** The module `ymxr.wasm` has all sixteen tools, for
-a web page or Node. It is `go/wasm`, built with `GOOS=wasip1
-GOARCH=wasm`, and needs WASI preview 1. The first argument is the name
-of a tool, and the others are those of that tool. For an unknown name it
-prints `ymxr: the first argument names a tool:` and the sixteen names,
-and exits with code 2. A page can check a tune with `ymxs-check` (22)
-before it exports it.
+a web page or Node. It is `go/wasm`, built with
+`GOOS=wasip1 GOARCH=wasm`, and needs WASI preview 1. The first argument
+is the name of a tool, and the others are those of that tool. For an
+unknown name it prints `ymxr: the first argument names a tool:` and the
+sixteen names, and exits with code 2. A page can check a tune with
+`ymxs-check` (22) before it exports it.
 
 `WasmTest` runs the module under Node and compares the output, the
 reports and the exit codes with those of the native tools. Every dump
@@ -2219,12 +2226,13 @@ Linux `no such file or directory`.
 | `ymxr.js` | Exports the page interface below as an ES module. |
 | `ymxr-node.mjs` | Runs the native command line under Node. Loads the adjacent module or `YMXR_WASM`. Makes file and directory arguments available to the tool. Turns off the background compiles of JavaScript, on which Node can hang at exit. |
 
-`run(tool, flags, input, options)` runs a tool, and resolves to `{
-exitCode, output, report }`. The options are `onReport`, `files` and
-`signal`. If you need only the callback, `runTool(tool, flags, input,
-onReport)` is shorter. The calls of a page run one after another, in the
-order in which they were made. `signal` or `stop()` cancels them and
-ends the workers, and the next call starts a new one.
+`run(tool, flags, input, options)` runs a tool, and resolves to
+`{ exitCode, output, report }`. The options are `onReport`, `files` and
+`signal`. If you need only the callback,
+`runTool(tool, flags, input, onReport)` is shorter. The calls of a page
+run one after another, in the order in which they were made. `signal` or
+`stop()` cancels them and ends the workers, and the next call starts a
+new one.
 
 For a large `ymxs-to-prg`, both runners divide the live columns over up
 to eight workers. The tool then chooses the ring and writes the program.

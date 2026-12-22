@@ -110,8 +110,8 @@ begin at `8 + 8N`, and each ends at the next zero byte or at the end of
 the file.
 
 Report the first error, in the order of the table. F is the size of the
-file. In place of `<versions>` write `7, 8, 9, 10, 11, 12, 13, 14, 15 or
-16`.
+file. In place of `<versions>` write
+`7, 8, 9, 10, 11, 12, 13, 14, 15 or 16`.
 
 | condition | reported as |
 |---|---|
@@ -527,8 +527,8 @@ at 22.
 | Descriptor V at 16 differs from 1 | `the core's descriptor is version V, and this writes 1` |
 | Version V at 18 below required bound version W | `the core reads bound tunes to version V, and this binds at W` |
 
-For the first flag that is missing, the message begins with `the core's
-flags at 22 read F, and `.
+For the first flag that is missing, the message begins with
+`the core's flags at 22 read F, and `.
 
 | Required by | Missing bit | Message suffix |
 |---|---|---|

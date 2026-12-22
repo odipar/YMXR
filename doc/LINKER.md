@@ -420,10 +420,10 @@ its size before the link minus that after it. It can be negative, since
 a gap can become longer. The new offset of a byte is the old one minus
 the losses of all pieces before it.
 
-**The gaps.** The linker sets the length of each gap, in order, to `(A +
-N - B - gap start) mod 256`, with the new offsets. If two twins would
-have different losses, that is an error. It does this in two ways, and
-keeps the shorter result, or the first if they are the same:
+**The gaps.** The linker sets the length of each gap, in order, to
+`(A + N - B - gap start) mod 256`, with the new offsets. If two twins
+would have different losses, that is an error. It does this in two ways,
+and keeps the shorter result, or the first if they are the same:
 
 1. With the reference N that each effect has in the whole core.
 2. With a new N, chosen at the first gap of each W so that this gap is 0
@@ -570,8 +570,8 @@ cores, with and without the fill.
 
 ## Linker design
 
-The first linkers, in Java and Go, were behind the flag `ymxr-sndh
--link`. They were for 32 cores, and `RigCallsTest` had eight
+The first linkers, in Java and Go, were behind the flag
+`ymxr-sndh -link`. They were for 32 cores, and `RigCallsTest` had eight
 combinations of switches. Since #342 linking is the default for the
 tools that write SNDH files, and for the binaries kit.
 
