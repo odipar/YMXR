@@ -30,6 +30,10 @@ flags:
   -perf       the bar column: for every 4 rows, the highest number of
               cycles that the ticks of a frame need. ymxr-prg -perf
               shows it on the screen (SPEC.md 1.13)
+  -share      use one source for a sample that plays at several volumes,
+              with a transformation for each of the other volumes. The
+              file is smaller, but the ticks of these volumes need more
+              cycles. This is for samples of 1024 rows or more
   -tTITLE     the title. The default is that of the first tune
   -cCOMPOSER  the composer. The default is that of the first tune
   -wWRITER    the converter. The default is the writer of the first tune

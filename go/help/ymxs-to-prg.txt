@@ -30,6 +30,10 @@ flags:
   -perf       add the bar column, and show each play call in red and
               then the cycles of its ticks in yellow. The program plays
               from the VBL at 50 Hz
+  -share      use one source for a sample that plays at several volumes,
+              with a transformation for each of the other volumes. The
+              file is smaller, but the ticks of these volumes need more
+              cycles. This is for samples of 1024 rows or more
   -tTITLE     the title. The default is that of the first tune
   -cCOMPOSER  the composer. The default is that of the first tune
   -wWRITER    the converter. The default is the writer of the first tune

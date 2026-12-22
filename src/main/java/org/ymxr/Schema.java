@@ -213,9 +213,9 @@ final class Schema {
      * pass. Two passes are enough: the loop ends with the same values as the
      * first pass, so every later pass is like the loop.
      */
-    private record Passes(List<Map<Timer, Tunes.Kept>> first,
-                          List<Map<Timer, Tunes.Kept>> loop,
-                          int[][] lengths, int[][] loopLengths) {
+    record Passes(List<Map<Timer, Tunes.Kept>> first,
+                  List<Map<Timer, Tunes.Kept>> loop,
+                  int[][] lengths, int[][] loopLengths) {
 
         static Passes of(List<Row> rows, int repeat) {
             int size = rows.size();
@@ -288,7 +288,7 @@ final class Schema {
 
     /** The numbers of the sources, from 1, in the order in which they first
      *  start: by row, and then by timer, A to D (SPEC.md 3.1.5). */
-    private static List<Integer> started(List<Row> rows) {
+    static List<Integer> started(List<Row> rows) {
         List<Integer> out = new ArrayList<>();
         for (Row row : rows) {
             for (Operation one : Tunes.operations(row).values()) {

@@ -287,6 +287,17 @@ final class ParityTest {
         both("ymxs-to-prg", structure, "-silent");
     }
 
+    /** A sample at two volumes, which is one source with -share. */
+    @Test
+    void theVolumesOfASampleShareOneSourceInBothTrees() throws Exception {
+        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(ShareTest.volumes()))
+                .getBytes(StandardCharsets.UTF_8);
+        assertEquals(2, TuneFile.read(both("ymxs-to-ymxr", structure)).sources().size());
+        assertEquals(1, TuneFile.read(both("ymxs-to-ymxr", structure, "-share")).sources()
+                .size());
+        both("ymxs-to-sndh", structure, "-share");
+    }
+
     /** The tune as JSON, which is the input of the tools that read a
      *  structure. */
     private static byte[] json(Version12.Tune tune) {

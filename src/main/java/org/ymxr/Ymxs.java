@@ -20,15 +20,20 @@ final class Ymxs {
 
     /** The settings of the packer: the unit, the multiple of the period, the
      *  size of the ring, whether and how long to search for copies, the DTX
-     *  variant with its cap, and whether the table gets the bar column. */
+     *  variant with its cap, whether the table gets the bar column, and
+     *  whether the volumes of a sample share one source. */
     record Packing(int unit, int multiple, int ring, boolean copies, double seconds,
-                   Tune.Variant variant, boolean bar) {
+                   Tune.Variant variant, boolean bar, boolean share) {
 
         /** The flag for the multiple of the period, {@code -periodQ}. */
         static final String PERIOD = "-period";
 
         /** The flag for the bar column (SPEC.md 1.13). */
         static final String BAR = "-perf";
+
+        /** The flag for one source for a sample that plays at several volumes
+         *  ({@link Share}). */
+        static final String SHARE = "-share";
 
         static Packing of(Tool tool, List<String> flags) {
             int unit = YmToYmxr.UNIT;
@@ -58,7 +63,7 @@ final class Ymxs {
                 }
             }
             return new Packing(unit, multiple, ring, copies, seconds, variant,
-                    flags.contains(BAR));
+                    flags.contains(BAR), flags.contains(SHARE));
         }
 
         /** The multiple in {@code -periodQ}, which is 1, 2 or 4. Another
@@ -210,8 +215,7 @@ final class Ymxs {
         List<Tune.Written> set;
         try {
             for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
-                Schema.Made one = bar(Schema.of(Padding.toUnit(tune, packing.unit(), report)),
-                        packing, tune.title());
+                Schema.Made one = bar(prepared(tune, packing, report), packing, tune.title());
                 made.add(one);
                 // Without copies here. They depend on the size of the ring,
                 // which is chosen after this, and then the tunes are packed
@@ -239,8 +243,7 @@ final class Ymxs {
         Schema.Made made;
         Tune.Written written;
         try {
-            made = bar(Schema.of(Padding.toUnit(tune, packing.unit(), report)), packing,
-                    tune.title());
+            made = bar(prepared(tune, packing, report), packing, tune.title());
             // A structure can have more than the columns or the header can
             // store. This is an error in the tune, so it is reported in the
             // same way as an error of the schema, with exit 1.
@@ -252,6 +255,20 @@ final class Ymxs {
         }
         row(report, tune, made, written.file());
         return written.file();
+    }
+
+    /** The columns of a tune, with rows added until the length fits the unit.
+     *  With {@code -share} the samples that are another one at a different
+     *  volume are replaced first. */
+    private static Schema.Made prepared(org.ymxs.YMXS.Tune tune, Packing packing,
+                                        Report report) {
+        if (packing.share()) {
+            Share.Shared shared = Share.of(tune);
+            report.say("the samples: " + shared.replaced()
+                    + " replaced by another one at its volume");
+            tune = shared.tune();
+        }
+        return Schema.of(Padding.toUnit(tune, packing.unit(), report));
     }
 
     /** {@code made} with the bar column added if {@code packing} has it. The
@@ -293,7 +310,7 @@ final class Ymxs {
 
     /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-dtx6", "-cap", Packing.PERIOD, Packing.BAR};
+        "-dtx6", "-cap", Packing.PERIOD, Packing.BAR, Packing.SHARE};
 
     /** The flags of {@code ymxs-to-sndh} for the tags, for the choice of the
      *  core (BINARIES.md 2.1), and for the clock. */

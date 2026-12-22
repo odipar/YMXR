@@ -27,7 +27,8 @@ import (
 
 // Packing has the settings of the packer: the unit, the multiple of the
 // period, the size of the ring, whether and how long to search for copies,
-// the DTX variant with its cap, and whether the table gets the bar column.
+// the DTX variant with its cap, whether the table gets the bar column, and
+// whether the volumes of a sample share one source.
 type Packing struct {
 	Unit     int
 	Multiple int
@@ -36,18 +37,23 @@ type Packing struct {
 	Seconds  float64
 	Variant  ymxr.Variant
 	Bar      bool
+	Share    bool
 	plain    dtx.Packer
 }
 
 // Bar is the flag for the bar column (SPEC.md 1.13).
 const Bar = "-perf"
 
+// Share is the flag for one source for a sample that plays at several volumes
+// (schema.Share).
+const Share = "-share"
+
 // Unit is the default unit of a table.
 const Unit = 2
 
 // PackingFlags has the flags for the packer.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
-	"-cap", ymxr.PeriodFlag, Bar}
+	"-cap", ymxr.PeriodFlag, Bar, Share}
 
 // Tags has the flags of ymxs-to-sndh for the tags, for the choice of the
 // core, and for the clock.
@@ -299,6 +305,8 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 		switch {
 		case flag == Bar:
 			out.Bar = true
+		case flag == Share:
+			out.Share = true
 		case strings.HasPrefix(flag, "-copies"):
 			out.Copies = true
 			if len(flag) > 7 {
@@ -456,7 +464,7 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	made := make([]schema.Made, len(multi.Tunes))
 	written := make([]ymxr.Written, len(multi.Tunes))
 	for i, tune := range multi.Tunes {
-		one := barred(t, PreparedTune(t, tune, packing.Unit, said), packing, tune.Title)
+		one := barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
 		// Without copies here. They depend on the size of the ring, which is
 		// chosen after this, and then the tunes are packed again.
 		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
@@ -486,7 +494,7 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 // TuneFile returns a tune file for one tune: its columns, packed.
 func TuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing,
 	said *report.Report) []byte {
-	made := barred(t, PreparedTune(t, tune, packing.Unit, said), packing, tune.Title)
+	made := barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
 	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
 		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
 	if err != nil {
@@ -497,9 +505,16 @@ func TuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing,
 }
 
 // PreparedTune adds rows until the length fits the unit, and converts the
-// tune to columns.
-func PreparedTune(t *tool.Tool, tune ymxs.Tune, unit int, said *report.Report) schema.Made {
-	padded, frames := ymxr.PadToUnit(tune, unit, said)
+// tune to columns. With -share it first replaces the samples that are another
+// one at a different volume.
+func PreparedTune(t *tool.Tool, tune ymxs.Tune, packing Packing,
+	said *report.Report) schema.Made {
+	if packing.Share {
+		shared, replaced := schema.Share(tune)
+		said.Say(fmt.Sprintf("the samples: %d replaced by another one at its volume", replaced))
+		tune = shared
+	}
+	padded, frames := ymxr.PadToUnit(tune, packing.Unit, said)
 	made, err := schema.Padded(padded, frames)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
