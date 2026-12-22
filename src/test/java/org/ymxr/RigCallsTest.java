@@ -802,6 +802,34 @@ final class RigCallsTest {
                 () -> RIG + " -kit does not play the kit:\n" + said);
     }
 
+    /** The tunes of the kit on the buffered player, without ticks, on the
+     *  builds with and without deferred starts and lookups. Each tune plays
+     *  on a ring for four frames, and then on the two slots in the
+     *  workspace, where each play call prepares its frame. The writes must
+     *  be those of the player without the ring, and the record of each timer
+     *  in the core must be that of the rig. The repeat row of {@code mapped}
+     *  writes a count that its timer already has. The builds without the
+     *  lookup leave out the ten tunes that need it, and every build leaves
+     *  out the tune of another version. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysTheKitWithoutTicks() throws IOException {
+        List<String> kit;
+        try (var at = Files.list(ConformanceTest.TUNES)) {
+            kit = at.map(Path::toString).filter(one -> one.endsWith(".ymxr")).sorted().toList();
+        }
+        return played(List.of(List.of(), List.of("-defer"), List.of("-map"),
+                List.of("-map", "-defer")), "the plain switches", core -> {
+            List<String> argv = new ArrayList<>(List.of("-advance", "-frames120", "-j1"));
+            argv.addAll(core);
+            argv.addAll(kit);
+            return argv;
+        }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains(argv.contains("-map") ? "\n28 tunes, 1 left out: "
+                                : "\n18 tunes, 11 left out: "),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the kit without ticks:\n" + said));
+    }
+
     /** A tune in which the play call does a switch before its tick, in a
      *  frame whose row writes the same timer. It runs with the two values of
      *  G that the tools use for a tune with effects. Each later tick of the

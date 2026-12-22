@@ -1966,6 +1966,7 @@ jobs is in 19.2 and 19.6.
 |---|---|
 | Two built tunes | `-frames24` on all 32 combinations of `-abs`, `-lean`, `-perf`, `-defer` and `-map`, including plain, each with and without `-lazy -restore2` (4.8, 12.1) |
 | Kit | `-kit -frames24` |
+| Kit, buffered | `-advance -frames120` on the four combinations of `-defer` and `-map` |
 | Kit, deferred starts, mappings and cuts | `-linked -kit -defer -map` with `-frames24` |
 | Generated tunes | `-linked -generated20 -seed0` |
 | Full `Turrican 2 - world completed 1` | `-refill` against performance.md, including a source refill |
