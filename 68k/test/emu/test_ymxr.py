@@ -8507,8 +8507,9 @@ class Program:
 
     An interrupt saves the context of the CPU, and the rte of the handler
     restores it, because reading SR inside a translation block returns
-    wrong condition codes (status). So a handler of the program cannot
-    change a register."""
+    wrong condition codes (status). A handler that changes a register would
+    not be seen that way, so the registers at the rte are compared with
+    those at the interrupt."""
 
     BASE, SLOTS, GAP = 0x10000, 60, 50
 
@@ -8594,7 +8595,14 @@ class Program:
         # many bytes of a report are still to come, and whether a key made a
         # click
         self.down, self.buffer, self.report, self.clicked = set(), [], 0, False
+        # for each handler that runs, the context and the registers at its
+        # interrupt
         self.inside, self._status = [], mu.context_save()
+        self.registers = Batch(mu, (UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2,
+                                    UC_M68K_REG_D3, UC_M68K_REG_D4, UC_M68K_REG_D5,
+                                    UC_M68K_REG_D6, UC_M68K_REG_D7, UC_M68K_REG_A0,
+                                    UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
+                                    UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6))
         # each value above 0 that the program writes to R0, with its frame
         self.rows = []
         mu.hook_add(UC_HOOK_INTR, self._raised)
@@ -8744,9 +8752,13 @@ class Program:
         sp = mu.reg_read(UC_M68K_REG_A7)
         at = struct.unpack(">H", mu.mem_read(self.pc, 2))[0]
         if at == 0x4E73:
-            self.pc = struct.unpack(">I", mu.mem_read(sp + 2, 4))[0]
-            mu.context_restore(self.inside.pop())
+            rte, self.pc = self.pc, struct.unpack(">I", mu.mem_read(sp + 2, 4))[0]
+            left = self.registers.read()
+            context, found = self.inside.pop()
+            mu.context_restore(context)
             assert mu.reg_read(UC_M68K_REG_A7) == sp + 6, "an rte at another stack"
+            assert left == found, "the handler with the rte at $%X changes a register: %s, and" \
+                " %s at the interrupt" % (rte, ["%X" % v for v in left], ["%X" % v for v in found])
             return
         call, value = struct.unpack(">HI", mu.mem_read(sp, 6))
         self.pc += 2
@@ -8814,7 +8826,7 @@ class Program:
         mu, sr = self.mu, status(self.mu, self._status)
         if sr >> 8 & 7 >= level:
             return False
-        self.inside.append(mu.context_save())
+        self.inside.append((mu.context_save(), self.registers.read()))
         self._push(">HI", sr, self.pc)
         mu.reg_write(UC_M68K_REG_SR, 0x2000 | level << 8)
         self.pc = struct.unpack(">I", mu.mem_read(vector, 4))[0]
