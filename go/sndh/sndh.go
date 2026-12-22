@@ -439,13 +439,32 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if pcrel && options.Ticks == Chosen && TunesEnd(core, set, tags) > pcrelReach {
+	}
+	front, err := binaries.Read(binaries.Front)
+	if err != nil {
+		return nil, err
+	}
+	one, err := set.OneReader(tuneFiles)
+	if err != nil {
+		return nil, err
+	}
+	// A front writes the period of the subtune into the one reader of its
+	// variant and unit, so the set of several periods has fewer readers.
+	parts, fronts := place(core, set, one, len(front))
+	if pcrel && parts.after(core, fronts) > pcrelReach {
+		if near, fits := roomed(core, one, len(front)); fits {
+			parts, fronts = near, len(front)
+		} else if named == nil && options.Ticks == Chosen {
 			pcrel = false
 			core, err = chosen(options, false, defers, maps, read)
 			if err != nil {
 				return nil, err
 			}
+			parts, fronts = place(core, set, one, len(front))
 		}
+	}
+	if fronts > 0 {
+		set = one
 	}
 	if err := checkCore(core, options.Monitor, options.Lean, pcrel, defers, maps,
 		Binds(tuneFiles)); err != nil {
@@ -464,7 +483,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		// the instruction that reads it, which reaches pcrelReach bytes,
 		// so every row of every subtune is within that of the
 		// handlers (BINARIES.md 5.5).
-		last := TunesEnd(core, set, tags)
+		last := parts.after(core, fronts)
 		handlers := ymxr.GetWord(core, coreHandlers)
 		if last > pcrelReach && handlers == 0 {
 			return nil, fmt.Errorf("the tunes end %d bytes past the core's first byte,"+
@@ -489,7 +508,17 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		}
 		ymxr.PutWord(clock, clockRateAt, rate)
 	}
-	return combine(core, set, tags, workspace, clock)
+	return combine(core, set, tags, workspace, clock, parts, fronts)
+}
+
+// place is the arrangement of a set whose subtunes stay where the file has
+// them, and the bytes of the front, 0 for a set whose tunes need one period
+// of each reader.
+func place(core []byte, set, one Set, front int) (arrangement, int) {
+	if len(one.Images) < len(set.Images) {
+		return arrange(core, one, front, inOrder(one), len(one.Tunes), 0), front
+	}
+	return arrange(core, set, 0, inOrder(set), len(set.Tunes), 0), 0
 }
 
 // errBufferedLean is the error of a call with -buffered and -lean.
@@ -583,16 +612,7 @@ func Fallback(core []byte) int {
 // the lookup or the ring have field 26 set to 0, so their reach is
 // measured from the core's first byte.
 func TunesEnd(core []byte, set Set, tags []byte) int {
-	at := even(even(len(core))+max(0, Area(core, set))) + 2 + 4*len(set.Tunes)
-	end := at
-	for i := range set.Tunes {
-		end = at + set.TuneBytes(i)
-		at = even(end)
-	}
-	if set.sources.bytes > 0 {
-		end = ymxr.Align(at) + set.sources.bytes
-	}
-	return end - ymxr.GetWord(core, coreHandlers)
+	return arrange(core, set, 0, inOrder(set), len(set.Tunes), 0).after(core, 0)
 }
 
 // Binds is the version the tune files bind at: 10 where one of them is
@@ -838,10 +858,12 @@ func seconds(frames, rate int) int {
 // (Transformations). Patch each tune's ImageAt and BoundTransformationsAt
 // relative to that tune (doc/BINARIES.md 3.1).
 func Combine(core []byte, set Set, tags []byte, workspace int) ([]byte, error) {
-	return combine(core, set, tags, workspace, nil)
+	return combine(core, set, tags, workspace, nil,
+		arrange(core, set, 0, inOrder(set), len(set.Tunes), 0), 0)
 }
 
-func combine(core []byte, set Set, tags []byte, workspace int, clock []byte) ([]byte, error) {
+func combine(core []byte, set Set, tags []byte, workspace int, clock []byte, parts arrangement,
+	front int) ([]byte, error) {
 	tunes := set.Tunes
 	entries := even(12 + len(tags))
 	header := entries + len(clock)
@@ -851,26 +873,12 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte) ([]
 	}
 	n := len(tunes)
 	// The page area right after the core, within reach of the lookup
-	// handlers, the core's last bytes (BINARIES.md 3.1).
-	pagesAt := even(len(core))
-	area := max(0, Area(core, set))
-	tableAt := even(pagesAt + area)
-	at := tableAt + 2 + 4*n
-	// The bound tunes first, each on an even address (5.1), so that a
-	// tune's sources are beside the core: a player whose ticks read a
-	// row through a displacement reaches 32,767 bytes
-	// (68k/player/switches.S, YMXR_PCREL), and an image between the
-	// two would be in the way.
-	offsets := make([]int, n)
-	for i := 0; i < n; i++ {
-		offsets[i] = at
-		at = even(at + set.TuneBytes(i))
-	}
-	poolAt := 0
-	if set.sources.bytes > 0 {
-		poolAt = ymxr.Align(at)
-		at = poolAt + set.sources.bytes
-	}
+	// handlers, the core's last bytes, then the bound tunes, each on an
+	// even address (5.1), and the shared sources: a player whose ticks read
+	// a row through a displacement reaches 32,767 bytes
+	// (68k/player/switches.S, YMXR_PCREL), and an image between them
+	// would be in the way (BINARIES.md 3.1).
+	at := parts.end
 	// Then the images, each on a long: the reader's code appears once a
 	// set of tunes that agree on what an image fixes once (DTX abi.md 1),
 	// and every bound tune of that set reaches it.
@@ -894,8 +902,7 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte) ([]
 		}
 		at = transformationsAt + len(transformations)
 	}
-	at = even(at)
-	workAt := at
+	workAt := even(at)
 	file := make([]byte, header+workAt+workspace)
 	for entry := 0; entry < 12; entry += 4 {
 		ymxr.PutWord(file, entry, braW)
@@ -903,43 +910,70 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte) ([]
 	}
 	copy(file[12:], tags)
 	copy(file[entries:], clock)
-	copy(file[header:], core)
-	ymxr.PutLong(file, header+coreTableAt, tableAt)
-	ymxr.PutLong(file, header+coreWorkAt, workAt)
-	if area > 0 {
-		ymxr.PutLong(file, header+CorePagesAt, pagesAt)
+	if front > 0 {
+		behind, err := fronted(core)
+		if err != nil {
+			return nil, err
+		}
+		copy(file[header:], behind)
+		// The core's table of one subtune is in the front, and init
+		// writes its entry.
+		ymxr.PutLong(file, header+front+coreTableAt, frontTableAt-front)
+		ymxr.PutLong(file, header+front+coreWorkAt, workAt-front)
+		if parts.area > 0 {
+			ymxr.PutLong(file, header+front+CorePagesAt, parts.pages-front)
+		}
+		ymxr.PutLong(file, header+frontRoomAt, parts.room)
+		// The play entry, the file's or the clock's, branches past the
+		// front to the core's, so a call costs what it costs without one.
+		play := 8
+		if len(clock) > 0 {
+			for play = entries + clockRateAt + 2; ymxr.GetWord(file, play) != braW ||
+				play+2+ymxr.GetWord(file, play+2) != header+8; {
+				play += 2
+			}
+		}
+		ymxr.PutWord(file, play+2, header+front+8-play-2)
+	} else {
+		copy(file[header:], core)
 	}
-	ymxr.PutWord(file, header+tableAt, n)
-	at = header + poolAt
-	for _, table := range set.sources.tables {
-		copy(file[at:], table)
-		at += ymxr.Align(len(table))
+	ymxr.PutLong(file, header+coreTableAt, parts.table)
+	ymxr.PutLong(file, header+coreWorkAt, workAt)
+	if parts.area > 0 {
+		ymxr.PutLong(file, header+CorePagesAt, parts.pages)
+	}
+	ymxr.PutWord(file, header+parts.table, n)
+	for i, table := range set.sources.tables {
+		copy(file[header+parts.tables[i]:], table)
 	}
 	copy(file[header+transformationsAt:], transformations)
 	for i := range imageAt {
 		copy(file[header+imageAt[i]:], set.Images[i])
 	}
-	for i := 0; i < n; i++ {
-		ymxr.PutLong(file, header+tableAt+2+4*i, offsets[i])
-		tune := file[header+offsets[i]:]
+	for i, offset := range parts.tunes {
+		ymxr.PutLong(file, header+parts.table+2+4*i, offset)
+		tune := file[header+offset:]
 		copy(tune, tunes[i][:set.TuneBytes(i)])
-		if poolAt > 0 {
-			index := BoundIndex(ymxr.GetWord(tune, 4))
-			for j, offset := range set.sources.offsets[i] {
-				entry := index + 4*j
-				counted := ymxr.GetLong(tune, entry) & ymxr.Counted
-				ymxr.PutLong(tune, entry, (poolAt+offset-offsets[i])|counted)
-			}
+		index := BoundIndex(ymxr.GetWord(tune, 4))
+		for j, table := range set.sources.of(i) {
+			entry := index + 4*j
+			counted := ymxr.GetLong(tune, entry) & ymxr.Counted
+			ymxr.PutLong(tune, entry, (parts.tables[table]-offset)|counted)
 		}
 		if len(imageAt) > 0 {
 			// The bound tune reaches its image from its first byte, and
 			// the images are after it.
-			ymxr.PutLong(file, header+offsets[i]+ImageAt,
-				imageAt[set.Image[i]]-offsets[i])
+			ymxr.PutLong(tune, ImageAt, imageAt[set.Image[i]]-offset)
 		}
 		if blockAt[i] > 0 {
-			ymxr.PutLong(file, header+offsets[i]+BoundTransformationsAt,
-				blockAt[i]-offsets[i])
+			ymxr.PutLong(tune, BoundTransformationsAt, blockAt[i]-offset)
+		}
+		if front > 0 {
+			words := file[header+offset-frontWords:]
+			ymxr.PutWord(words, 0, set.Periods[i])
+			if parts.copied[i] {
+				ymxr.PutWord(words, 2, ymxr.Align(set.TuneBytes(i))/4)
+			}
 		}
 	}
 	return file, nil

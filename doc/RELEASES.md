@@ -52,6 +52,13 @@ After 0.41.1, `ymxr-sndh -host` and `ymxr-bind -host` write
 [one player and its tunes](BINARIES.md#7-the-host-player-and-the-host-tune)
 for a game that loads tunes itself. Existing files are unchanged.
 
+After 0.41.1, an SNDH file of tunes whose tables differ in their period
+alone has one DTX reader, and a set past the reach of the PC-relative
+ticks copies a subtune into a room within it at init. Both have a
+[front](BINARIES.md#3-the-sndh-file) before the core, flags bit 8 in its
+descriptor. Play costs the same. Every other file is unchanged. See
+[a set with a front](performance.md#a-set-with-a-front).
+
 For the previous figures see the [monitor and timing tables][old-time],
 [workspace and slots][old-bin], [core sizes][old-core] and
 [linked sizes][old-size].

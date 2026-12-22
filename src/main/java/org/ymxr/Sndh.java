@@ -487,11 +487,25 @@ final class Sndh {
         }
         if (core == null) {
             core = chosen(options, pcrel, defers, maps, read);
-            if (pcrel && options.ticks() == Ticks.CHOSEN
-                    && tunesEnd(core, set, tags) > PCREL_REACH) {
+        }
+        // A front writes the period of the subtune into the one reader of
+        // its variant and unit, so a set of several periods has fewer
+        // readers.
+        Bound.Set one = Front.oneReader(set, tuneFiles);
+        Front.Arrangement parts = place(core, set, one);
+        if (pcrel && parts.after(core) > PCREL_REACH) {
+            Front.Arrangement near = Front.roomed(core, one,
+                    Binaries.carried(Binaries.FRONT.name()).length);
+            if (near != null) {
+                parts = near;
+            } else if (named == null && options.ticks() == Ticks.CHOSEN) {
                 pcrel = false;
                 core = chosen(options, false, defers, maps, read);
+                parts = place(core, set, one);
             }
+        }
+        if (parts.front() > 0) {
+            set = one;
         }
         checkCore(core, options.monitor(), options.lean(), pcrel, defers, maps,
                 binds(tuneFiles));
@@ -510,7 +524,7 @@ final class Sndh {
             // from the instruction that reads it, which reaches
             // PCREL_REACH bytes, so every row of every subtune is
             // within that of the handlers (BINARIES.md 5.5).
-            int last = tunesEnd(core, set, tags);
+            int last = parts.after(core);
             int handlers = Tune.getWord(core, CORE_HANDLERS_AT);
             if (last > PCREL_REACH && handlers == 0) {
                 throw new IllegalArgumentException("the tunes end " + last + " bytes past the"
@@ -529,7 +543,15 @@ final class Sndh {
         if (mixed) {
             Tune.putWord(clock, CLOCK_RATE_AT, rate);
         }
-        return combine(core, set, tags, workspace, clock);
+        return combine(core, set, tags, workspace, clock, parts);
+    }
+
+    /** The arrangement of a set whose subtunes stay where the file has them,
+     *  behind the front where one reader serves several of its images. */
+    private static Front.Arrangement place(byte[] core, Bound.Set set, Bound.Set one) {
+        return one.images().size() < set.images().size()
+                ? Front.arranged(core, one, Binaries.carried(Binaries.FRONT.name()).length)
+                : Front.arranged(core, set, 0);
     }
 
     /** The message of a call with {@code -buffered} and {@code -lean}. */
@@ -667,17 +689,7 @@ final class Sndh {
      * core's first byte.
      */
     static int tunesEnd(byte[] core, Bound.Set set, byte[] tags) {
-        int at = even(even(core.length) + Math.max(0, area(core, set))) + 2
-                + 4 * set.tunes().size();
-        int end = at;
-        for (int i = 0; i < set.tunes().size(); i++) {
-            end = at + set.tuneBytes(i);
-            at = even(end);
-        }
-        if (set.sources().bytes() > 0) {
-            end = Tune.align(at) + set.sources().bytes();
-        }
-        return end - Tune.getWord(core, CORE_HANDLERS_AT);
+        return Front.arranged(core, set, 0).after(core);
     }
 
     /** The version a set of these tune files binds at, and the version of
@@ -909,11 +921,12 @@ final class Sndh {
      * image and block.
      */
     static byte[] combine(byte[] core, Bound.Set set, byte[] tags, int workspace) {
-        return combine(core, set, tags, workspace, new byte[0]);
+        return combine(core, set, tags, workspace, new byte[0],
+                Front.arranged(core, set, 0));
     }
 
     private static byte[] combine(byte[] core, Bound.Set set, byte[] tags, int workspace,
-                                  byte[] clock) {
+                                  byte[] clock, Front.Arrangement parts) {
         List<byte[]> tunes = set.tunes();
         int entries = even(12 + tags.length);
         int header = entries + clock.length;
@@ -923,26 +936,12 @@ final class Sndh {
         }
         int n = tunes.size();
         // The page area right after the core, within reach of the lookup
-        // handlers, the core's last bytes (BINARIES.md 3.1).
-        int pagesAt = even(core.length);
-        int area = Math.max(0, area(core, set));
-        int tableAt = even(pagesAt + area);
-        int at = tableAt + 2 + 4 * n;
-        // The bound tunes first, each on an even address (5.1), so that a
-        // tune's sources are beside the core: a player whose ticks read a
-        // row through a displacement reaches 32,767 bytes
-        // (68k/player/switches.S, YMXR_PCREL), and an image between the
-        // two would be in the way.
-        int[] offsets = new int[n];
-        for (int i = 0; i < n; i++) {
-            offsets[i] = at;
-            at = even(at + set.tuneBytes(i));
-        }
-        int poolAt = 0;
-        if (set.sources().bytes() > 0) {
-            poolAt = Tune.align(at);
-            at = poolAt + set.sources().bytes();
-        }
+        // handlers, the core's last bytes, then the bound tunes, each on an
+        // even address (5.1), and the shared sources: a player whose ticks
+        // read a row through a displacement reaches 32,767 bytes
+        // (68k/player/switches.S, YMXR_PCREL), and an image between them
+        // would be in the way (BINARIES.md 3.1).
+        int at = parts.end();
         // Then the images, each on a long: the reader's code appears once a
         // set of tunes that agree on what an image fixes once (DTX abi.md
         // 1), and every bound tune of that set reaches it.
@@ -966,8 +965,7 @@ final class Sndh {
             }
             at = transformationsAt + transformations.bytes().length;
         }
-        at = even(at);
-        int workAt = at;
+        int workAt = even(at);
         byte[] file = new byte[header + workAt + workspace];
         for (int entry = 0; entry < 12; entry += 4) {
             Tune.putWord(file, entry, BRA_W);
@@ -975,17 +973,44 @@ final class Sndh {
         }
         System.arraycopy(tags, 0, file, 12, tags.length);
         System.arraycopy(clock, 0, file, entries, clock.length);
-        System.arraycopy(core, 0, file, header, core.length);
-        Tune.putLong(file, header + CORE_TABLE_AT, tableAt);
-        Tune.putLong(file, header + CORE_WORK_AT, workAt);
-        if (area > 0) {
-            Tune.putLong(file, header + CORE_PAGES_AT, pagesAt);
+        int front = parts.front();
+        if (front > 0) {
+            byte[] behind = Front.with(core);
+            System.arraycopy(behind, 0, file, header, behind.length);
+            // The core's table of one subtune is in the front, and init
+            // writes its entry.
+            Tune.putLong(file, header + front + CORE_TABLE_AT, Front.TABLE_AT - front);
+            Tune.putLong(file, header + front + CORE_WORK_AT, workAt - front);
+            if (parts.area() > 0) {
+                Tune.putLong(file, header + front + CORE_PAGES_AT, parts.pages() - front);
+            }
+            Tune.putLong(file, header + Front.ROOM_AT, parts.room());
+            // The play entry, the file's or the clock's, branches past the
+            // front to the core's, so a call costs what it costs without
+            // one.
+            int play = 8;
+            if (clock.length > 0) {
+                play = entries + CLOCK_RATE_AT + 2;
+                while (Tune.getWord(file, play) != BRA_W
+                        || play + 2 + Tune.getWord(file, play + 2) != header + 8) {
+                    play += 2;
+                }
+            }
+            Tune.putWord(file, play + 2, header + front + 8 - play - 2);
+        } else {
+            System.arraycopy(core, 0, file, header, core.length);
         }
-        Tune.putWord(file, header + tableAt, n);
-        at = header + poolAt;
-        for (ByteBuffer source : set.sources().tables()) {
-            source.get(source.position(), file, at, source.remaining());
-            at += Tune.align(source.remaining());
+        Tune.putLong(file, header + CORE_TABLE_AT, parts.table());
+        Tune.putLong(file, header + CORE_WORK_AT, workAt);
+        if (parts.area() > 0) {
+            Tune.putLong(file, header + CORE_PAGES_AT, parts.pages());
+        }
+        Tune.putWord(file, header + parts.table(), n);
+        List<ByteBuffer> shared = set.sources().tables();
+        for (int i = 0; i < shared.size(); i++) {
+            ByteBuffer source = shared.get(i);
+            source.get(source.position(), file, header + parts.tables()[i],
+                    source.remaining());
         }
         System.arraycopy(transformations.bytes(), 0, file, header + transformationsAt,
                 transformations.bytes().length);
@@ -994,27 +1019,28 @@ final class Sndh {
                     set.images().get(i).length);
         }
         for (int i = 0; i < n; i++) {
-            Tune.putLong(file, header + tableAt + 2 + 4 * i, offsets[i]);
-            int tune = header + offsets[i];
+            int offset = parts.tunes()[i];
+            Tune.putLong(file, header + parts.table() + 2 + 4 * i, offset);
+            int tune = header + offset;
             System.arraycopy(tunes.get(i), 0, file, tune, set.tuneBytes(i));
-            if (poolAt > 0) {
-                int index = tune + Bound.indexAt(Tune.getWord(file, tune + 4));
-                int[] offsetsInPool = set.sources().offsets()[i];
-                for (int j = 0; j < offsetsInPool.length; j++) {
-                    int entry = index + 4 * j;
-                    int counted = Tune.getLong(file, entry) & Tune.COUNTED;
-                    Tune.putLong(file, entry, (poolAt + offsetsInPool[j] - offsets[i]) | counted);
-                }
+            int entry = tune + Bound.indexAt(Tune.getWord(file, tune + 4));
+            for (int source : set.sources().of(i)) {
+                int counted = Tune.getLong(file, entry) & Tune.COUNTED;
+                Tune.putLong(file, entry, (parts.tables()[source] - offset) | counted);
+                entry += 4;
             }
             if (imageAt.length > 0) {
                 // The bound tune reaches its image from its first byte,
                 // and the images are after it.
-                Tune.putLong(file, header + offsets[i] + Bound.IMAGE_AT,
-                        imageAt[set.image()[i]] - offsets[i]);
+                Tune.putLong(file, tune + Bound.IMAGE_AT, imageAt[set.image()[i]] - offset);
             }
             if (blockAt[i] > 0) {
-                Tune.putLong(file, header + offsets[i] + Bound.TRANSFORMATIONS_AT,
-                        blockAt[i] - offsets[i]);
+                Tune.putLong(file, tune + Bound.TRANSFORMATIONS_AT, blockAt[i] - offset);
+            }
+            if (front > 0) {
+                Tune.putWord(file, tune - Front.WORDS, set.periods()[i]);
+                Tune.putWord(file, tune - 2, parts.copied()[i]
+                        ? Tune.align(set.tuneBytes(i)) / 4 : 0);
             }
         }
         return file;
@@ -1403,6 +1429,24 @@ final class Sndh {
                 + (options.names() == null ? ""
                 : ", !#SN with " + Report.count(options.names().size(), "name", "names")));
         Bound.Set set = Bound.of(tunes, lists);
+        int front = Front.core(sndh, at) - at;
+        if (front > 0) {
+            set = Front.oneReader(set, tunes);
+            report.say("the front: " + Report.count(front, "byte", "bytes") + ", which writes"
+                    + " the period of the subtune into its reader at init");
+            int room = Front.room(sndh, at);
+            if (room > 0) {
+                List<String> copied = new ArrayList<>();
+                for (int i = 0; i < tunes.size(); i++) {
+                    if (Front.copied(sndh, at, i)) {
+                        copied.add(names.get(i));
+                    }
+                }
+                report.row("the room", Report.count(at + Tune.getLong(sndh, at + CORE_TABLE_AT)
+                        - room, "byte", "bytes") + " within the reach of the ticks, into which"
+                        + " init copies " + String.join(", ", copied));
+            }
+        }
         int bound = set.sources().bytes();
         int images = 0;
         for (byte[] image : set.images()) {

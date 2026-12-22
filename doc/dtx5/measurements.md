@@ -5,8 +5,8 @@
 [Per-tune costs](#the-play-call-of-each-tune)
 
 YMXR 0.31.0, DTX 0.16.0 and MAAT 0.3.0. Same [ten
-tunes](../dtx4/measurements.md#the-tunes) as DTX4 (nine RhYMe demos and
-`square-sync`).
+tunes](../dtx4/measurements.md#the-tunes) as DTX4 (nine
+[RhYMe](https://rhyme.st/) demos and `square-sync`).
 
 ## The tunes
 

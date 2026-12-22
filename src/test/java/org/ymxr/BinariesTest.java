@@ -174,8 +174,8 @@ final class BinariesTest {
         }
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(100, Binaries.all().size(),
-                "the ninety-six cores, the stubs, the clock and the host's front");
+        assertEquals(101, Binaries.all().size(), "the ninety-six cores, the stubs, the"
+                + " clock, the host's front and the front of a set");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
@@ -338,7 +338,8 @@ final class BinariesTest {
                 .replace("MixedStub,", "\"" + Binaries.MIXED_STUB.name() + "\",")
                 .replace("Stub,", "\"" + Binaries.STUB.name() + "\",")
                 .replace("Clock,", "\"" + Binaries.CLOCK.name() + "\",")
-                .replace("Host,", "\"" + Binaries.HOST.name() + "\",");
+                .replace("Host,", "\"" + Binaries.HOST.name() + "\",")
+                .replace("Front,", "\"" + Binaries.FRONT.name() + "\",");
         List<String> order = new ArrayList<>();
         Matcher one = Pattern.compile("\"(YMXR_[A-Za-z0-9_-]*\\.bin)\"").matcher(all);
         while (one.find()) {
@@ -464,25 +465,40 @@ final class BinariesTest {
     private static void assertCombined(byte[] core, byte[] sndh, List<byte[]> files, Tags tags)
             throws IOException {
         int header = Sndh.even(tags.end());
+        // a set that needs one reader at several periods has a front before
+        // the core (BINARIES.md 3.5), and play branches past it
+        int front = Front.core(sndh, header) - header;
         for (int entry = 0; entry < 12; entry += 4) {
-            assertEquals(header + entry, reaches(sndh, entry), "the entry at " + entry);
+            assertEquals(header + (entry == 8 ? front : 0) + entry, reaches(sndh, entry),
+                    "the entry at " + entry);
         }
         assertEquals("YMXS", ascii(sndh, header + 12, 4));
-        byte[] patched = Arrays.copyOfRange(sndh, header, header + core.length);
+        byte[] patched = Arrays.copyOfRange(sndh, header, header + front + core.length);
         int tableAt = Tune.getLong(patched, Sndh.CORE_TABLE_AT);
         int workAt = Tune.getLong(patched, Sndh.CORE_WORK_AT);
-        Tune.putLong(patched, Sndh.CORE_TABLE_AT, 0);
-        Tune.putLong(patched, Sndh.CORE_WORK_AT, 0);
+        boolean lookup = (Tune.getWord(core, Sndh.CORE_FLAGS_AT) & Sndh.CORE_MAP) != 0;
         // with the lookup in, the page area's offset at 36 too, and the
         // area between the core and the table (BINARIES.md 2.2, 3.1)
-        int pagesAt = 0;
-        if ((Tune.getWord(core, Sndh.CORE_FLAGS_AT) & Sndh.CORE_MAP) != 0) {
-            pagesAt = Tune.getLong(patched, Sndh.CORE_PAGES_AT);
-            Tune.putLong(patched, Sndh.CORE_PAGES_AT, 0);
+        int pagesAt = lookup ? Tune.getLong(patched, Sndh.CORE_PAGES_AT) : 0;
+        if (front > 0) {
+            assertEquals(Front.TABLE_AT, front + Tune.getLong(patched,
+                    front + Sndh.CORE_TABLE_AT), "the core's table of one, in the front");
+            assertEquals(workAt, front + Tune.getLong(patched, front + Sndh.CORE_WORK_AT));
+            assertEquals(pagesAt, pagesAt == 0 ? 0
+                    : front + Tune.getLong(patched, front + Sndh.CORE_PAGES_AT));
         }
-        assertArrayEquals(core, patched, "the core as assembled, its patched offsets aside");
-        assertTrue(pagesAt == 0 || pagesAt == Sndh.even(core.length), "the page area's offset");
-        assertTrue(pagesAt == 0 ? tableAt == Sndh.even(core.length)
+        for (int descriptor : new int[] {0, front}) {
+            Tune.putLong(patched, descriptor + Sndh.CORE_TABLE_AT, 0);
+            Tune.putLong(patched, descriptor + Sndh.CORE_WORK_AT, 0);
+            if (lookup) {
+                Tune.putLong(patched, descriptor + Sndh.CORE_PAGES_AT, 0);
+            }
+        }
+        assertArrayEquals(front > 0 ? Front.with(core) : core, patched,
+                "the core as assembled, its patched offsets aside");
+        assertTrue(pagesAt == 0 || pagesAt == front + Sndh.even(core.length),
+                "the page area's offset");
+        assertTrue(pagesAt == 0 ? tableAt == front + Sndh.even(core.length)
                 : tableAt >= pagesAt + Sndh.PAGE_BYTES + Sndh.PAGE_SPAN,
                 "the subtune table past the core and its page area");
         assertEquals(files.size(), Tune.getWord(sndh, header + tableAt));
@@ -492,16 +508,31 @@ final class BinariesTest {
         // what an image fixes once share one image, so the reader's code
         // appears once for them (DTX abi.md 1, BINARIES.md 2).
         Bound.Set set = Bound.of(files);
+        assertEquals(front > 0, Front.oneReader(set, files).images().size()
+                < set.images().size(), "a front where it saves a reader");
+        if (front > 0) {
+            set = Front.oneReader(set, files);
+        }
+        int words = front > 0 ? Front.WORDS : 0;
         int state = 0;
-        int next = tableAt + 2 + 4 * files.size();
+        int next = tableAt + 2 + 4 * files.size() + words;
         int[] tuneAt = new int[files.size()];
         for (int i = 0; i < files.size(); i++) {
             tuneAt[i] = Tune.getLong(sndh, header + tableAt + 2 + 4 * i);
             assertEquals(0, tuneAt[i] & 1, "subtune " + (i + 1) + " on an even address");
             assertEquals(next, tuneAt[i],
                     "subtune " + (i + 1) + " follows what comes before it");
-            next = Sndh.even(tuneAt[i] + set.tunes().get(i).length);
+            next = Sndh.even(tuneAt[i] + set.tunes().get(i).length) + words;
+            if (front > 0) {
+                byte[] alone = org.dtx.Packager.image(TuneFile.read(files.get(i)).packed());
+                assertEquals(Tune.getWord(alone, Host.PERIOD_AT),
+                        Tune.getWord(sndh, header + tuneAt[i] - words), "the period of "
+                                + "subtune " + (i + 1));
+                assertEquals(0, Tune.getWord(sndh, header + tuneAt[i] - 2),
+                        "the bytes of subtune " + (i + 1) + " init copies");
+            }
         }
+        next -= words;
         int[] imageAt = new int[set.images().size()];
         for (int i = 0; i < imageAt.length; i++) {
             next = Tune.align(next);
@@ -1104,7 +1135,8 @@ final class BinariesTest {
                 boolean map = (effects & (Columns.MAPS | Columns.CUTS)) != 0;
                 byte[] sndh = Sndh.of(files, options);
                 assertEquals(setting | (defer ? Sndh.CORE_DEFER : 0) | (map ? Sndh.CORE_MAP : 0),
-                        Tune.getWord(sndh, Sndh.even(tags(sndh).end()) + Sndh.CORE_FLAGS_AT),
+                        Tune.getWord(sndh, Sndh.even(tags(sndh).end()) + Sndh.CORE_FLAGS_AT)
+                                & ~Front.FLAG,
                         "bit 4 of the file's flags where a subtune maps a value or cuts a"
                                 + " source");
                 assertCombined(Binaries.core(monitor, lean, pcrel, defer, map), sndh, files,

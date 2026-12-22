@@ -1,7 +1,8 @@
 # Conversion through YMXS
 
-[Play the RhYMe export](../README.md#getting-started) or
-[inspect the first seven rows](tools.md#14-the-pipe).
+[Play the export](../README.md#getting-started) of
+[RhYMe](https://rhyme.st/) or [inspect the first seven
+rows](tools.md#14-the-pipe).
 
 ## Following one effect
 

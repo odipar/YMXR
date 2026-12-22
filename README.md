@@ -1,6 +1,7 @@
 # YMXR - play chiptunes on the Atari ST
 
-YMXR packs your **RhYMe** music and the player into one Atari ST program.
+YMXR packs your **[RhYMe](https://rhyme.st/)** music and the player into
+one Atari ST program.
 
 **AI wrote most of YMXR.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
@@ -13,7 +14,8 @@ YMXR packs your **RhYMe** music and the player into one Atari ST program.
    macOS or Linux (x64 or arm64). Unzip it and add the tools folder to
    your `PATH`. The YMXS editing tools are included.
 2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
-   For your music, export **YMXS** from RhYMe and substitute its filename.
+   For your music, export **YMXS** from [RhYMe](https://rhyme.st/) and
+   substitute its filename.
 3. Open a terminal in the song folder (Command Prompt on Windows).
 
 ```bash

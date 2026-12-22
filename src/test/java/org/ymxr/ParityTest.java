@@ -439,13 +439,16 @@ final class ParityTest {
             Ran made = same("ymxr-sndh", in);
             assertEquals(0, made.exit(), made.said());
             byte[] sndh = made.out();
-            assertEquals(Sndh.CORE_PCREL | Sndh.CORE_MAP, Tune.getWord(sndh,
-                    Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
+            // the tables of the set have two periods (BINARIES.md 3.5)
+            assertEquals(Sndh.CORE_PCREL | Sndh.CORE_MAP | (in == multi ? Front.FLAG : 0),
+                    Tune.getWord(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2)
+                            + Sndh.CORE_FLAGS_AT));
             String said = steady(made.said());
             assertTrue(said.contains("; the lookup in: a subtune maps a value, cuts a source or"
                             + " copies from frame\n")
-                    && said.contains("the images: " + (in == tune ? "1 image" : "2 images")
-                    + " of "), said);
+                    && said.contains("the images: 1 image of "), said);
+            assertEquals(in == multi, said.contains("the front: 250 bytes, which writes the"
+                    + " period of the subtune into its reader at init\n"), said);
             both("ymxr-prg", sndh);
             String layout = new String(both("ymxr-layout", sndh), StandardCharsets.US_ASCII);
             assertTrue(layout.contains("\"version\":10,") && layout.contains("\"binds\":11,"),
@@ -525,6 +528,84 @@ final class ParityTest {
             assertEquals(1, strict.exit());
             assertTrue(strict.said().contains("reaches 32767"), strict.said());
         }
+    }
+
+    /**
+     * A set past the reach of the ticks has a room within it (BINARIES.md
+     * 3.5). The subtunes of the most bytes stay in the reach, and init
+     * copies the others into the room, which has the bytes of the largest
+     * of them. With absolute reads the set has neither room nor front.
+     */
+    @Test
+    void aSetPastTheReachHasARoomInBothTrees() throws Exception {
+        int[] rows = {5000, 12000, 7000, 9000};
+        List<byte[]> files = new ArrayList<>();
+        for (int one : rows) {
+            files.add(BinariesTest.longMapped(one));
+        }
+        byte[] multi = multiOf(files);
+        byte[] sndh = both("ymxr-sndh", multi);
+        assertArrayEquals(sndh, both("ymxr-sndh", multi, "-pcrel", "-silent"));
+        int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
+        assertEquals(Sndh.CORE_PCREL | Sndh.CORE_MAP | Front.FLAG,
+                Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT));
+        int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
+        int room = Front.room(sndh, core);
+        Bound.Set set = Bound.of(files);
+        int copied = 0;
+        int stays = Integer.MAX_VALUE;
+        for (int i = 0; i < rows.length; i++) {
+            int tune = core + Tune.getLong(sndh, table + 2 + 4 * i);
+            int bytes = Tune.align(set.tuneBytes(i));
+            if (Front.copied(sndh, core, i)) {
+                assertEquals(bytes / 4, Tune.getWord(sndh, tune - 2));
+                copied = Math.max(copied, bytes);
+            } else {
+                stays = Math.min(stays, bytes);
+                assertTrue(tune + bytes - Front.core(sndh, core) - Tune.getWord(sndh,
+                        Front.core(sndh, core) + Sndh.CORE_HANDLERS_AT) <= Sndh.PCREL_REACH);
+            }
+        }
+        assertEquals(copied, table - room, "the room has the bytes of the largest copied");
+        assertTrue(copied > 0 && copied <= stays, "the larger subtunes stay in the reach");
+        String record = new String(both("ymxr-layout", sndh), StandardCharsets.US_ASCII);
+        assertTrue(record.contains("{\"part\":\"room\",\"at\":" + room + ",\"bytes\":" + copied
+                + "}"), record);
+        both("ymxr-prg", sndh);
+        byte[] absolute = both("ymxr-sndh", multi, "-abs", "-silent");
+        int alone = Sndh.coreAt(absolute, Sndh.even(Tune.getWord(absolute, 2) + 2));
+        assertEquals(Sndh.CORE_MAP, Tune.getWord(absolute, alone + Sndh.CORE_FLAGS_AT));
+    }
+
+    /**
+     * A set of tune files whose tables are two variants has a reader of
+     * each, and the front writes the period of the subtune into the one it
+     * uses (BINARIES.md 3.5).
+     */
+    @Test
+    void aSetOfTwoVariantsHasAReaderOfEachInBothTrees() throws Exception {
+        List<String> files = new ArrayList<>();
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        for (String variant : List.of("-dtx4", "-dtx6")) {
+            for (byte[] tune : List.of(both("ym-to-ymxr", dump, variant, "-silent"),
+                    both("ymxs-to-ymxr", json(ConformanceTest.mapped()), variant, "-silent"))) {
+                files.add(Files.write(scratch.resolve("variant" + files.size() + ".ymxr"), tune)
+                        .toString());
+            }
+        }
+        byte[] sndh = both("ymxr-sndh", new byte[0], files.toArray(new String[0]));
+        int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
+        int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
+        assertTrue(Front.core(sndh, core) > core, "the set has a front");
+        java.util.Set<Integer> readers = new java.util.TreeSet<>();
+        for (int i = 0; i < files.size(); i++) {
+            int tune = core + Tune.getLong(sndh, table + 2 + 4 * i);
+            int reader = tune + Tune.getLong(sndh, tune + Bound.IMAGE_AT);
+            readers.add(reader);
+            assertEquals(i < 2 ? 4 : 6, sndh[reader + Bound.FORMAT_AT + 3], "the variant");
+        }
+        assertEquals(2, readers.size());
+        both("ymxr-layout", sndh);
     }
 
     /**
@@ -878,11 +959,14 @@ final class ParityTest {
         both("ymxr-bind", mapped);
         for (byte[] in : List.of(mapped, multi)) {
             byte[] sndh = both("ymxr-sndh", in);
-            assertEquals(Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP, Tune.getWord(sndh,
-                    Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
+            int front = in == multi ? Front.FLAG : 0;
+            assertEquals(front | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
+                    Tune.getWord(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2)
+                            + Sndh.CORE_FLAGS_AT));
             both("ymxr-prg", sndh, "-silent");
             byte[] watched = both("ymxr-sndh", in, "-raster");
-            assertEquals(Sndh.CORE_MONITOR | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
+            assertEquals(front | Sndh.CORE_MONITOR | Sndh.CORE_PCREL | Sndh.CORE_DEFER
+                            | Sndh.CORE_MAP,
                     Tune.getWord(watched,
                             Sndh.even(Tune.getWord(watched, 2) + 2) + Sndh.CORE_FLAGS_AT));
             both("ymxr-prg", watched, "-silent");

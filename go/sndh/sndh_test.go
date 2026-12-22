@@ -151,8 +151,15 @@ func TestAnSndhFileSharesBlocksAfterTheImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, err := sndh.Bind(tunes)
+	if err == nil {
+		set, err = set.OneReader(tunes)
+	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	if fmt.Sprintf("%q", set.Shapes) != `["DTX3 at unit 1, values of 1"]` ||
+		fmt.Sprint(set.Image) != "[0 0 0]" {
+		t.Fatalf("the set of one reader has the images %q, %v", set.Shapes, set.Image)
 	}
 	key := "\"part\":\"core\",\"at\":"
 	var core int
@@ -186,11 +193,27 @@ func TestAnSndhFileSharesBlocksAfterTheImages(t *testing.T) {
 	if ymxr.GetWord(file, tune(1)+4) != ymxr.Unmapped {
 		t.Fatal("subtune 2 is other than version 9")
 	}
+	if sndh.InnerCore(file, core) == core {
+		t.Fatal("a set of 30 and 34 columns has no front")
+	}
+	for i := range tunes {
+		if p := ymxr.GetWord(file, tune(i)-4); p != set.Periods[i] {
+			t.Fatalf("subtune %d's period is %d in the file and %d in its image", i+1, p,
+				set.Periods[i])
+		}
+		if ymxr.GetWord(file, tune(i)-2) != 0 {
+			t.Fatalf("init copies subtune %d, which is in the reach", i+1)
+		}
+	}
+	if set.Periods[0] == set.Periods[1] {
+		t.Fatalf("tables of 30 and 34 columns have the period %d", set.Periods[0])
+	}
 }
 
-// flagsOf is the flags word of the core under an SNDH file.
+// flagsOf is the flags word of the core under an SNDH file, without the
+// bit of a front.
 func flagsOf(file []byte) int {
-	return ymxr.GetWord(file, (ymxr.GetWord(file, 2)+3)&^1+sndh.CoreFlagsAt)
+	return ymxr.GetWord(file, (ymxr.GetWord(file, 2)+3)&^1+sndh.CoreFlagsAt) &^ sndh.CoreFront
 }
 
 func TestASetThatMapsAValueIsOnTheCoreWithTheLookupIn(t *testing.T) {
@@ -281,8 +304,9 @@ func TestTheReachCountsFromTheFirstHandler(t *testing.T) {
 
 func TestTheCoresAreNamedByTheSevenSwitches(t *testing.T) {
 	all := binaries.All()
-	if len(all) != 100 || all[96] != binaries.Stub || all[97] != binaries.MixedStub ||
-		all[98] != binaries.Clock || all[99] != binaries.Host {
+	if len(all) != 101 || all[96] != binaries.Stub || all[97] != binaries.MixedStub ||
+		all[98] != binaries.Clock || all[99] != binaries.Host ||
+		all[100] != binaries.Front {
 		t.Fatalf("the binaries are %d, the last %s", len(all), all[len(all)-1])
 	}
 	i := 0

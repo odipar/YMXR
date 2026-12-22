@@ -201,7 +201,8 @@ copying tune bytes 6 to 11 with the indicated adjustments.
 **1.4 A set.** Group tables by *shape* in first-use order. Variant,
 unit `k`, width `W`, columns `C` and period multiple fix the shared
 period (DTX, SPEC.md 1, 2.4, abi.md 4). Each table defines its ring.
-Include copy code if any table uses copies (DTX, abi.md 5).
+Include copy code if any table uses copies (DTX, abi.md 5). Behind a
+front, tables of one variant, unit and width are one group (3.5).
 
 Package one image per group in tune order. Set field 20 to the
 table header offset within the image. Omit images and transformation
@@ -254,7 +255,8 @@ size (5.2). The player skips both fields and all of field 10 except bits
 **2.1** A core contains position-independent player code and three
 entry points (2.7 to 2.9). One source builds 96 cores, 64 combinations
 of six switches plus 32 buffered variants. Select by name and check
-the flags word (2.3, 2.10).
+the flags word (2.3, 2.10). A set can have a front before its core
+(3.5).
 
 - PC-relative reads are the default. `-abs` sets `YMXR_PCREL=0`.
 - `-raster` enables the raster monitor (`YMXR_PERF=1`).
@@ -322,8 +324,9 @@ and flags bit 5 set. Since 0.27.0, `-lazy` adds claim list entries
 effects bit 4 and lookup for bit 5, 6 or 7 across all subtunes.
 Measure from core start plus field 26 (0 without lookup or ring)
 to the end of bound tunes and sources. Default to PC-relative reads
-within 32,767 bytes, absolute beyond (5.5). Honour explicit modes
-and report reach errors (2.10).
+within 32,767 bytes. Beyond that write a room for a set (3.5), or
+select absolute reads where the room is past the reach too (5.5).
+Honour explicit modes and report reach errors (2.10).
 
 **2.2 Layout.** Count offsets from core start.
 
@@ -377,6 +380,7 @@ lacks it, init reports -1 (1.5).
 | Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
 | Callbacks | 6 | `YMXR_CALLBACKS=1`. Init reads callbacks (2.7). Handler paths reserve four bytes after `rte` (2.11). | Callbacks preserve modified registers and end in `rte`. |
 | Ring | 7 | `YMXR_BUFFERED=1`. Init returns advance in `a0`. Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play. |
+| Front | 8 | Set in the descriptor of a front, clear in the core after it (3.5). | None. |
 
 **2.4 State byte.** Field 24 locates state. Bit 0 marks playback
 from init step 8 to exit step 1. Play sets bit 1 on player result
@@ -469,7 +473,8 @@ For the first missing flag, prefix the message with
 | Buffered play | 7 | `the ring asked for needs bit 7 set` |
 
 Finally, use F for field 26. Measure B from core start + F to the
-end of bound tunes and sources for PC-relative reads (5.5). For
+end of bound tunes and sources for PC-relative reads (5.5). Report
+the first two messages only where a room is past the reach too (3.5). For
 lookup, measure to the end of the minimum page area for each subtune,
 including tables and each effect's fallback (5.6).
 
@@ -670,6 +675,8 @@ N subtunes. Zero all padding.
 
 Count remaining offsets from H. Align each shared table, image and
 transformation block to a long. Each bound tune begins even (5.1).
+This is the layout without a front. Clause 3.5 defines the front and
+the parts it adds.
 
 | Core offset | Part |
 |---|---|
@@ -785,6 +792,78 @@ The byte at H - 2 marks whether the last callback ran core play.
 - Play adds subtune rate to phase. At or above callback rate,
   subtract that rate, set the mark and call core play once.
   Otherwise clear the mark.
+
+**3.5 The front of a set.** The *front* is 250 bytes of code before the
+core (`YMXR_set.bin`). Its init prepares the subtune, and play runs at
+the cost of a core without a front. Write a front in two cases, for a
+set of two subtunes or more.
+
+| Case | Contents | Init |
+|---|---|---|
+| Two images or more differ in their period alone (1.4) | One image for them | Writes the period of the subtune into the format block of its image |
+| PC-relative reads, and the bound tunes end past the reach (5.5) | A *room* within the reach | Copies a subtune past the reach into the room |
+
+Every other set has the layout of 3.1.
+
+**Descriptor.** The front begins at H with the entries and the
+descriptor of a core (2.2). A program that reads a core reads a front
+the same way.
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0, 4 | 8 | `bra.w` to the front's init and to the core's exit |
+| 8 | 4 | `bra.w` to the core's play |
+| 12 | 6 | `YMXS`, 1 |
+| 18 to 27 | 10 | As in the core. Flags bit 8 is set, and fields 24 and 26 count from the front. |
+| 28, 32, 36 | 12 | Subtune table, workspace and pages from the front. A buffered core without lookup has its `FRAME_MAX` at 36. |
+| 40 | 2 | Buffered `FRAME_MAX` with lookup |
+| 42 | 2 | Bytes of the front, after which the core begins |
+| 44 | 4 | Offset of the room, 0 without one |
+| 48 | 6 | The core's subtune table: word 1, then a long that init writes |
+
+In the core field 28 is 48 minus the bytes of the front, a negative
+offset. Its fields 32 and 36 count from the core. The play entry of the
+file, or of the clock (3.4), branches to the core's play directly.
+
+**Layout.** Count offsets from the front.
+
+1. The front, the core and the page area (3.1).
+2. The room on a long, if any. It has the bytes of the largest subtune
+   copied, shared tables included.
+3. The subtune table, on an even offset.
+4. The bound tunes. Before each write two words: the period of its
+   reader, and the longs init copies of the tune, 0 for a subtune that
+   plays in place. With a room, the subtunes that play in place come
+   first, in subtune order, then the others.
+5. The shared source tables, those of the subtunes in place first. The
+   tables of a subtune in place end within the reach.
+6. The images, the transformation blocks and the workspace (3.1).
+
+**Which subtunes play in place?** Order the subtunes by their bytes,
+shared tables included, largest first. Keep as many at the start of that
+order as fit in the reach beside a room for the next one. This order
+has the smallest room. If the reach is too short for a room, use
+absolute reads and omit it.
+
+**Init.** Pass the registers of 2.7. The front preserves them and
+returns the core's result.
+
+1. Call the core's exit.
+2. Read entry s of the subtune table, entry 1 for s outside 1 to N.
+3. Write the word 4 bytes before the tune to the image at offset 30,
+   the period (DTX, abi.md 1).
+4. If the word 2 bytes before the tune is nonzero, copy that number of
+   longs to the room. Add the distance of the move to field 16, and to
+   field 24 if nonzero in versions 10 and 11.
+5. For each source of the copy whose table is shared, copy the table
+   after the bytes copied so far and write its offset in the index.
+   Bit 31 keeps its value.
+6. Write the tune's offset from the core in the long at 50, and call
+   the core's init with subtune 1.
+
+A frame and a tick read the tune where init placed it, as in a file
+without a front. [performance.md](performance.md#a-set-with-a-front) has
+the bytes and cycles.
 
 ---
 
@@ -1313,7 +1392,8 @@ loop.
 instructions save [12 cycles](performance.md) per tick writing a
 row. Keep sources within 32,767 bytes of handlers (1.3, 3.1) or
 init returns -1 (1.5 step 5). When loading separately, respect this
-reach or select absolute addressing (`YMXR_PCREL=0`).
+reach or select absolute addressing (`YMXR_PCREL=0`). In an SNDH
+file a room has the subtunes past the reach (3.5).
 
 **5.6 Page area.** For transformed tick reads the signed word
 displacement's low byte is the key. Its high byte selects a 256-byte
@@ -1456,21 +1536,26 @@ For standalone files only (1.3, 1.4) continue with file size F.
   16, 18, 20, 22, 24, 28, 32 (2.2). Add H to S, U and W. With G bit
   4 set append `,"pages":P` before the brace. If field 36 is zero, P = 0.
   Otherwise P = H plus field 36.
+- With G bit 8 set emit `{"part":"front","at":H,"bytes":B}`. B is the
+  word at H + 42 (3.5).
 - For a nonzero `pages` field emit
-  `{"part":"pages","at":P,"bytes":B}`, B = U - P.
+  `{"part":"pages","at":P,"bytes":B}`, B = U - P, or up to the room.
+- For a nonzero long at H + 44 behind a front emit
+  `{"part":"room","at":M,"bytes":B}`. M = H plus that long, B = U - M.
 - `{"part":"subtunes","at":U,"tunes":[...]}`. Read word N at U.
   List the next N longs, adding H to each (2.5).
 - For i = 1 to N emit
 
       {"part":"tune","number":i,"at":A,"bytes":B,"version":V,"rate":R,"effects":E,"sources":S,"stateblock":D,"image":I,"table":C}
 
-  A is entry i from `tunes`. B extends to the next subtune, or for
-  the last, to the shared source pool or first image if the pool is
-  absent. Apply 6.3 at A, including optional fields and the claims,
+  A is entry i from `tunes`. B extends to the next subtune in the
+  file, less its two words behind a front (3.5), or for the last, to
+  the shared source pool or first image if the pool is absent. Apply
+  6.3 at A, including optional fields and the claims,
   cuts and source lines. Omit standalone image and transformation lines.
 - `{"part":"sourcepool","at":P,"bytes":B}`. For each subtune except the
-  last, find source offsets at or beyond the next subtune but below
-  the first image. P is the minimum across all such offsets. Omit
+  last in the file, find source offsets at or beyond the next subtune
+  but below the first image. P is the minimum across all such offsets. Omit
   this line if none qualify. B extends to the first image.
 - `{"part":"image","number":i,"at":I}` for each distinct I, in ascending
   order, numbered from 1.

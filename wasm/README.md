@@ -7,7 +7,7 @@ For the flags in your archive, run the command with `-help`.
 [release]: https://github.com/odipar/YMXR/releases
 
 Download Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
-Both examples convert this RhYMe export to SNDH.
+Both examples convert this [RhYMe](https://rhyme.st/) export to SNDH.
 
 [song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
 

@@ -1201,6 +1201,43 @@ def long_at(d, at):
     return struct.unpack(">I", d[at:at + 4])[0]
 
 
+class Loaded(bytes):
+    """The bytes of an SNDH file from its core on, and in front the bytes
+    of the front of a set before the core, b"" where the file has none
+    (BINARIES.md 3.5). A machine loads the front before CODE, so each
+    offset of the core is where it is without a front."""
+    front = b""
+
+
+def from_front(body):
+    """The bytes of an SNDH file from its core or its front on, as Loaded.
+    Flags bit 8 marks a front, whose word at 42 is its bytes."""
+    out = Loaded(body)
+    if struct.unpack(">H", body[22:24])[0] & 256:
+        front = struct.unpack(">H", body[42:44])[0]
+        out = Loaded(body[front:])
+        out.front = bytes(body[:front])
+    return out
+
+
+def table_of(body):
+    """The offset of the subtune table of a Loaded body from its core, and
+    the offset of each bound tune from it. Behind a front the table and
+    its offsets count from the front."""
+    front = len(getattr(body, "front", b""))
+    head = body.front if front else body
+    table = long_at(head, 28) - front
+    count = struct.unpack(">H", body[table:table + 2])[0]
+    return table, [long_at(body, table + 2 + 4 * i) - front for i in range(count)]
+
+
+def room_of(body):
+    """The offset of the room of a Loaded body from its core, 0 without
+    one (BINARIES.md 3.5)."""
+    front = getattr(body, "front", b"")
+    return long_at(front, 44) - len(front) if front and long_at(front, 44) else 0
+
+
 class Tune:
     """A bound tune read back: the header, the rows out of the image's
     table through dtx-write, and the sources' rows."""
@@ -2043,6 +2080,9 @@ class Machine:
                          (0xFFFF8000, 0x1000), (0xFFFFF000, 0x1000)):
             mu.mem_map(at, size)
         mu.mem_write(CODE, code)
+        # the front of a set before the core, through which init and exit go
+        self.entry = CODE - len(getattr(code, "front", b""))
+        mu.mem_write(self.entry, getattr(code, "front", b""))
         mu.mem_write(FILE, tune_bytes)
         # the host's MFP: Timer C running for the system at 200 Hz, D
         # stopped, both enabled and unmasked as TOS leaves them
@@ -2338,7 +2378,8 @@ class Machine:
             for wait in self.stops - self.waits:
                 self.waits.add(wait)
                 mu.hook_add(UC_HOOK_CODE, self._wait, begin=wait, end=wait)
-        self._run(CODE + slot, name)
+        # the file's play entry branches past a front to the core's play
+        self._run((self.entry if name in ("core-init", "core-exit") else CODE) + slot, name)
         if mu.reg_read(UC_M68K_REG_PC) in self.stops:
             return None
         self.stops = set()
@@ -10375,7 +10416,7 @@ def linked_file(ym, defines):
     name, blocks_out = said.group(1), (said.group(4) or "").split(", ")
     made = r.stdout
     at = struct.unpack(">h", made[2:4])[0] + 2
-    body = made[at:]
+    body = from_front(made[at:])
     flags = struct.unpack(">H", body[22:24])[0]
     assert core_name(flags) == name, "the file's flags read %s, and the report %s" % (
         core_name(flags), name)
@@ -11185,14 +11226,13 @@ def from_core(made, defines):
     the even-aligned core end (BINARIES.md 2.1, 3.1).
     """
     at = struct.unpack(">h", made[2:4])[0] + 2
-    body = made[at:]
+    body = from_front(made[at:])
     assert len(body) <= WORK - CODE, \
         "the SNDH file is %d bytes from its core, and the code's memory %d" % (
             len(body), WORK - CODE)
     flags = struct.unpack(">H", body[22:24])[0]
-    table = long_at(body, 28)
-    count = struct.unpack(">H", body[table:table + 2])[0]
-    starts = [long_at(body, table + 2 + 4 * i) for i in range(count)]
+    table, starts = table_of(body)
+    count = len(starts)
     images = min(one + struct.unpack(">i", body[one + 16:one + 20])[0] for one in starts)
     effects = 0
     for one in starts:
@@ -11215,11 +11255,16 @@ def from_core(made, defines):
                 if body[one + 8] & 0x20] + [0]) if pages else 0
     assert pages in (0, (len(code) + 1) & ~1), \
         "the page area is at %d, and the core is %d bytes" % (pages, len(code))
-    assert table == (((len(code) + 1) & ~1) + most + 1) & ~1, \
+    # a room between the page area and the table (BINARIES.md 3.5)
+    assert (room_of(body) or table) == (((len(code) + 1) & ~1) + most + 1) & ~1, \
         "the subtune table is at %d, and the core is %d bytes and its page area %d" % (
             table, len(code), most)
+    # each bound tune to the next in the file, behind a front less its two
+    # words, the last to the images
+    words = 4 if body.front else 0
+    after = sorted(starts) + [images + words]
     return (body, code, symbols, flags, table + 2 + 4 * count,
-            list(zip(starts, starts[1:] + [images])))
+            [(one, after[after.index(one) + 1] - words) for one in starts])
 
 
 def that_map(count):
@@ -11307,9 +11352,12 @@ def patched_code_follows_the_subtune(defines, tunes):
             # the page area between the core and the subtune table, where
             # a subtune's pages past the next one's are left as they were,
             # which no tick of the next one reads (BINARIES.md 3.1)
+            # and a room, whose bytes past the subtune copied into it are
+            # those of the last subtune copied (BINARIES.md 3.5)
             area = long_at(body, 36) if flags & 16 else 0
-            table = long_at(body, 28)
-            for name, lo, hi in (("the code", 0, area or table), ("the code", table, shared),
+            table, _ = table_of(body)
+            for name, lo, hi in (("the code", 0, area or room_of(body) or table),
+                                 ("the code", table, shared),
                                  ("the tune", spans[b][0], spans[b][1])):
                 if got[lo:hi] != alone[b][lo:hi]:
                     where = [i for i in range(lo, hi) if got[i] != alone[b][i]]
@@ -12061,7 +12109,7 @@ def blocks_runs(names):
             start, gone = to, gone + made.lost.get(piece, 0)
         where += range(start - gone, len(made.core) - gone)
         assert len(where) == len(made.core) and len(made.core) - gone == len(made.linked)
-        body = whole[struct.unpack(">h", whole[2:4])[0] + 2:]
+        body = from_front(whole[struct.unpack(">h", whole[2:4])[0] + 2:])
         assert struct.unpack(">H", body[22:24])[0] == made.flags, (
             "%s: the core of -carried is not the core linked, %s" % (name, made.name))
         symbols, moved = made.symbols, moved_labels(made.symbols, 0, made)
@@ -12070,7 +12118,7 @@ def blocks_runs(names):
         timers = Timers.of_machine(one, 0)
         one.timers = two.timers = timers
         clocks = MFP_CLOCK / struct.unpack(">H", file[6:8])[0]
-        table, workspace = long_at(body, 28), CODE + ((long_at(body, 32) + 3) & ~3)
+        table, workspace = table_of(body)[0], CODE + ((long_at(body, 32) + 3) & ~3)
         records = [workspace + equate("WS_FX", symbols) + e * equate("FX_SIZE", symbols)
                    for e in range(4)]
         names_of = sorted((at, label) for label, at in moved.items() if label in moved.text)
@@ -12115,7 +12163,7 @@ def blocks_runs(names):
             both("the init of subtune %d" % s, lambda m: m.call("core-init", d0=s))
             assert one.byte(CODE + symbols["sndh_state"]) & 1, (
                 "%s: the core's init rejects subtune %d" % (name, s))
-            bound = long_at(body, table + 2 + 4 * (s - 1))
+            bound = table_of(body)[1][s - 1]
             timers.effects = body[bound + 8] & 15
             timers.claims = claims_of(one, workspace, symbols, body[bound + 10] & 0x20)
 

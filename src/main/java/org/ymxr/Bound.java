@@ -110,14 +110,19 @@ final class Bound {
      *
      * @param table table offset within each tune's image
      *
+     * @param periods each tune's period, which the front of the core
+     * writes into the reader, in a set of {@link Front#oneReader} and
+     * empty in another
+     *
      * @param blocks transformation block per tune, empty below version
      * 10
      */
     record Set(List<byte[]> images, List<String> shapes, List<byte[]> tunes,
-            int[] image, int[] table, List<byte[]> blocks, SourcePool sources) {
+            int[] image, int[] table, int[] periods, List<byte[]> blocks,
+            SourcePool sources) {
         Set(List<byte[]> images, List<String> shapes, List<byte[]> tunes,
                 int[] image, int[] table, List<byte[]> blocks) {
-            this(images, shapes, tunes, image, table, blocks, SourcePool.EMPTY);
+            this(images, shapes, tunes, image, table, new int[0], blocks, SourcePool.EMPTY);
         }
 
         int tuneBytes(int i) {
@@ -132,13 +137,21 @@ final class Bound {
                 int cuts = Tune.getLong(tune, CUTS_AT);
                 return cuts + 2 + 8 * Tune.getWord(tune, cuts);
             }
-            int index = indexAt(Tune.getWord(tune, 4)) + 4 * sources.offsets()[i].length;
+            int index = indexAt(Tune.getWord(tune, 4)) + 4 * sources.tune()[i].length;
             return index + claimBytes(tune, index);
         }
     }
 
-    record SourcePool(List<ByteBuffer> tables, int[][] offsets, int bytes) {
+    /** The shared source tables: each distinct table, which of them each
+     *  source of each tune is, and the bytes of all, each on a long. */
+    record SourcePool(List<ByteBuffer> tables, int[][] tune, int bytes) {
         static final SourcePool EMPTY = new SourcePool(List.of(), new int[0][], 0);
+
+        /** The shared table of each source of tune {@code i}, and none
+         *  where the set shares none. */
+        int[] of(int i) {
+            return bytes == 0 ? new int[0] : tune[i];
+        }
     }
 
     /**
@@ -149,18 +162,18 @@ final class Bound {
         if (tunes.size() < 2) {
             return SourcePool.EMPTY;
         }
-        record Location(int tune, int offset) {
+        record Location(int tune, int table) {
         }
         Map<ByteBuffer, Location> seen = new HashMap<>();
         List<ByteBuffer> tables = new ArrayList<>();
-        int[][] offsets = new int[tunes.size()][];
+        int[][] which = new int[tunes.size()][];
         int bytes = 0;
         boolean shared = false;
         for (int i = 0; i < tunes.size(); i++) {
             byte[] tune = tunes.get(i);
             int index = indexAt(Tune.getWord(tune, 4));
             int count = tune[Tune.COUNT_AT] & 0xff;
-            offsets[i] = new int[count];
+            which[i] = new int[count];
             for (int j = 0; j < count; j++) {
                 int at = Tune.getLong(tune, index + 4 * j) & ~Tune.COUNTED;
                 int end = j + 1 < count
@@ -169,16 +182,16 @@ final class Bound {
                 ByteBuffer table = ByteBuffer.wrap(tune, at, end - at);
                 Location where = seen.get(table);
                 if (where == null) {
-                    where = new Location(i, bytes);
+                    where = new Location(i, tables.size());
                     seen.put(table, where);
                     tables.add(table);
-                    bytes = Tune.align(bytes + table.remaining());
+                    bytes += Tune.align(table.remaining());
                 }
                 shared |= where.tune() != i;
-                offsets[i][j] = where.offset();
+                which[i][j] = where.table();
             }
         }
-        return shared ? new SourcePool(tables, offsets, bytes) : SourcePool.EMPTY;
+        return shared ? new SourcePool(tables, which, bytes) : SourcePool.EMPTY;
     }
 
     /** The bytes of the claim list of a bound tune at {@code at}, the end
@@ -263,7 +276,8 @@ final class Bound {
                     lists.get(i)));
             blocks.add(block(tuneFiles.get(i)));
         }
-        return new Set(images, keys, tunes, image, table, blocks, poolSources(tunes));
+        return new Set(images, keys, tunes, image, table, new int[0], blocks,
+                poolSources(tunes));
     }
 
     /** What an image fixes once, as a key two tables are grouped by and as

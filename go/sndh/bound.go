@@ -123,6 +123,10 @@ type Set struct {
 	Image []int
 	Table []int
 
+	// Periods is each tune's period, which the front of the core writes
+	// into the reader, in a set of OneReader and nil in another.
+	Periods []int
+
 	// Blocks contains each tune's transformation block, nil below version
 	// 10.
 	Blocks [][]byte
@@ -130,10 +134,21 @@ type Set struct {
 	sources sourcePool
 }
 
+// sourcePool is the shared source tables: each distinct table, which of
+// them each source of each tune is, and the bytes of all, each on a long.
 type sourcePool struct {
-	tables  [][]byte
-	offsets [][]int
-	bytes   int
+	tables [][]byte
+	tune   [][]int
+	bytes  int
+}
+
+// of is the shared table of each source of tune i, and none where the set
+// shares none.
+func (pool sourcePool) of(i int) []int {
+	if pool.bytes == 0 {
+		return nil
+	}
+	return pool.tune[i]
 }
 
 // TuneBytes is the number of bytes placed for tune i before any shared
@@ -150,7 +165,7 @@ func (set Set) TuneBytes(i int) int {
 		cuts := ymxr.GetLong(tune, BoundCutsAt)
 		return cuts + 2 + 8*ymxr.GetWord(tune, cuts)
 	}
-	index := BoundIndex(ymxr.GetWord(tune, 4)) + 4*len(set.sources.offsets[i])
+	index := BoundIndex(ymxr.GetWord(tune, 4)) + 4*len(set.sources.tune[i])
 	return index + claimBytes(tune, index)
 }
 
@@ -167,15 +182,15 @@ func poolSources(tunes [][]byte) sourcePool {
 		return sourcePool{}
 	}
 	type location struct {
-		tune, offset int
+		tune, table int
 	}
 	seen := make(map[string]location)
-	pool := sourcePool{offsets: make([][]int, len(tunes))}
+	pool := sourcePool{tune: make([][]int, len(tunes))}
 	shared := false
 	for i, tune := range tunes {
 		index := BoundIndex(ymxr.GetWord(tune, 4))
 		count := int(tune[ymxr.CountAt])
-		pool.offsets[i] = make([]int, count)
+		pool.tune[i] = make([]int, count)
 		for j := 0; j < count; j++ {
 			at := ymxr.GetLong(tune, index+4*j) &^ ymxr.Counted
 			end := len(tune)
@@ -185,13 +200,13 @@ func poolSources(tunes [][]byte) sourcePool {
 			table := tune[at:end]
 			where, found := seen[string(table)]
 			if !found {
-				where = location{tune: i, offset: pool.bytes}
+				where = location{tune: i, table: len(pool.tables)}
 				seen[string(table)] = where
 				pool.tables = append(pool.tables, table)
-				pool.bytes = ymxr.Align(pool.bytes + len(table))
+				pool.bytes += ymxr.Align(len(table))
 			}
 			shared = shared || where.tune != i
-			pool.offsets[i][j] = where.offset
+			pool.tune[i][j] = where.table
 		}
 	}
 	if !shared {
