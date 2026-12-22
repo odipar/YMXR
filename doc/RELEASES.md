@@ -100,22 +100,23 @@ include the original timings, sizes and test results for each release.
 
 ### After 0.42.0, not yet released
 
-**A resident bank for a game.** `ymxr-sndh -bank` writes the source
-tables that several tunes share to one file, which a game loads once
+**A resident bank for a game.** Tunes of one game often have the same
+source tables. `ymxr-sndh -bank` writes those tables to one file, the
+bank, which the game loads once
 ([BINARIES.md 7.7](BINARIES.md#7-the-host-player-and-the-host-tune),
-#543). `-useFILE` makes the host player and the host tunes that use it,
-and the game passes its address to init in `d3.l`. With every tune in
-memory, the 50 tunes of Turrican need 22,098 bytes less and the 7 of
-Synth Dream 16,950, the larger player included. Without `-useFILE` a host
-tune is written as before, byte for byte.
+#543). Make the host player and the host tunes with `-useFILE`, in which
+FILE is the bank, and pass its address to init in `d3.l`. If all tunes
+are in memory, the 50 tunes of Turrican need 22,098 bytes less, and the 7
+of Synth Dream 16,950 bytes less. These figures include the larger
+player. Without `-useFILE` every byte of a host tune is as before.
 
-**Init of every core changed.** It reads the offset of a source table
-with its sign, so a table can be below the tune in memory. Six bytes
-differ in each core, at the same length. Play and the ticks are as
-before, and an SNDH file made earlier plays as it did.
+**Init of every core changed.** It reads the offset of a source table as
+a signed number, so that a table can be below the tune in memory. Five
+bytes differ in each core, and the length is the same. Play and the ticks
+did not change, and an SNDH file that was made earlier plays as before.
 
-`68k/examples/game.S` passes a bank to init. Its variables are 14 bytes
-in place of 10.
+`68k/examples/game.S` can pass a bank to init. Its variables are now 14
+bytes, and were 10.
 
 ### 0.42.0, 2026-12-22
 

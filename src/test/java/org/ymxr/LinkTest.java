@@ -616,4 +616,62 @@ final class LinkTest {
         return List.of(grouped(keptInstances), grouped(keptKinds), grouped(instances.size() - keptInstances),
                 grouped(kinds.size() - keptKinds), grouped(out), grouped(core.length - left - linked));
     }
+
+    /** The first table in LINKER.md: the size of each group of blocks in the
+     *  plain core and in the core with the lookup. Every block of the two
+     *  cores must be in one row, and the rows must add up to the cores. */
+    @Test
+    void theDocumentReadsTheSizesOfTheBlocks() throws IOException {
+        String doc = Files.readString(Path.of("doc/LINKER.md"));
+        List<Binaries.Binary> cores = List.of(Binaries.CORE,
+                Binaries.binary(false, false, true, false, true));
+        var rows = new java.util.LinkedHashMap<>(Figures.rows(doc, "Part"));
+        List<String> always = java.util.Objects.requireNonNull(rows.remove("Always kept"));
+        List<String> whole = java.util.Objects.requireNonNull(rows.remove("Whole core"));
+        for (int c = 0; c < cores.size(); c++) {
+            java.util.Map<String, Integer> blocks = new java.util.TreeMap<>();
+            sizes(Pieces.carried(cores.get(c))).forEach((piece, size) ->
+                    blocks.merge(piece.replaceAll("_\\d+$", ""), size, Integer::sum));
+            int core = Binaries.carried(cores.get(c).name()).length;
+            assertEquals(grouped(core), whole.get(1 + c));
+            assertEquals(grouped(core - blocks.values().stream().mapToInt(i -> i).sum()),
+                    always.get(1 + c));
+            for (var row : rows.entrySet()) {
+                int size = 0;
+                for (String block : blocksOf(row.getValue().getFirst())) {
+                    size += java.util.Objects.requireNonNullElse(blocks.remove(block), 0);
+                }
+                assertEquals(size == 0 ? "" : grouped(size), row.getValue().get(1 + c),
+                        row.getKey());
+            }
+            assertEquals(Set.of(), blocks.keySet(), "blocks that are in no row");
+        }
+    }
+
+    /** The blocks in a cell of that table, in which {@code `a0` to `a3`} is
+     *  short for four blocks. */
+    private static Set<String> blocksOf(String cell) {
+        Set<String> out = new java.util.TreeSet<>();
+        if (cell.contains("lookup kinds")) {
+            for (String kind : Link.LOOKUPS) {
+                out.add(kind);
+                for (int i = 0; i < 4; i++) {
+                    out.add(kind + i);
+                }
+            }
+            return out;
+        }
+        for (String one : cell.split(", ")) {
+            String name = one.replace("`", "");
+            if (name.contains(" to ")) {
+                String four = name.substring(0, name.indexOf("0 to "));
+                for (int i = 0; i < 4; i++) {
+                    out.add(four + i);
+                }
+            } else {
+                out.add(name);
+            }
+        }
+        return out;
+    }
 }
