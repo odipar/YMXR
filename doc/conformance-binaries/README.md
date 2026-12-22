@@ -1,19 +1,23 @@
 # Check a binary layout reader
 
-**1.** Implement section 6 using [BINARIES.md](../BINARIES.md) alone.
-Compare [inputs](files) with [reference output](records).
+**1. What it is for.** This kit tests a program that reads the files of
+[BINARIES.md](../BINARIES.md): bound tunes, sets, SNDH files and
+programs. Your reader writes a record of the parts of each
+[file](files), as section 6 of that document defines it. It must be
+equal to the [reference](records).
 
 | Binary kit | Files | Record lines |
 |---|---:|---:|
 | Total | 11 | 159 |
 
-**2. Coverage.** Emit one JSON line per part. Include applicable tags,
-descriptors, subtune table, tune fields, sources, images and workspace.
-For programs include the PRG header and SNDH offset.
+**2. Coverage.** The record has a line of JSON for each part of the
+file: the tags, the descriptors, the table of subtunes, the fields of
+each tune, its sources, the images and the workspace. For a program it
+also has the header and the offset of the SNDH file.
 
-**Do I decode embedded tunes or images?** Report only location and size.
-Separate emulation tests cover core execution (2.7 to 2.9) and programs
-(4.6 to 4.9).
+**Do I decode the tunes and images inside a file?** No, report only
+where they are and how large. Whether a core and a program run is tested
+in an emulator (BINARIES.md 2.7 to 2.9, 4.6 to 4.9).
 
 **3. The files.**
 
@@ -32,15 +36,18 @@ and `armed.prg` uses 0.4.11, covering both stub descriptors.
 `named.ymxr` tests escaping characters above $7E. The music belongs
 to its composers and is included only for this exercise.
 
-**4. Independent implementation.** Choose implementers unfamiliar with
-the repositories and implementations of these files, YMXR, DTX and ST4.
+**4. Independent implementation.** As with the [tune
+kit](../conformance), an implementer works from the document alone, and
+has not seen the repositories, nor any implementation of these files, of
+YMXR, DTX or ST4.
 
-1. Prepare a separate directory for each implementer containing only
-   `TASK.md`, `files/` and `../BINARIES.md`.
-2. Identify the excluded YMXR, YMXS and DTX checkout paths (task rule 4).
+1. Make a directory for each implementer, with only `TASK.md`, `files/`
+   and `../BINARIES.md`.
+2. Tell the implementer which directories have YMXR, YMXS and DTX, since
+   these are excluded (rule 2 of the task).
 3. Collect `layout.py`, `READ.md` and `NOTES.md`.
-4. Compare `python3 layout.py files/X` with `records/X.jsonl` for each X.
-   Use `bin/ymxr-layout -silent < files/X` (tools.md 9.5).
+4. Compare `python3 layout.py files/X` with `records/X.jsonl` for each
+   X. Use `bin/ymxr-layout -silent < files/X` (tools.md 9.5).
 
 **5. Pass criteria.** All records match byte for byte. `READ.md`
 lists only documents. Each `NOTES.md` entry is marked *leaves output

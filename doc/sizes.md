@@ -1,13 +1,17 @@
 # Player sizes
 
-**How much RAM does the player need?** Add the fixed code (the floor),
-code for the tune's effects, the bound tune and the workspace. For 461 of
-544 dumps the [linked player](LINKER.md) needed only the 1,354-byte floor
-of the plain core for code.
+The [linker](LINKER.md) puts only the code in a player that its tunes
+need. This document has the size of each part.
 
-**What did sharing code save?** Sharing the register writes in steps
-6 and 7 saved 130 bytes per player. Mean play cost rose by 24 to 40
-cycles per call. Tick costs stayed the same.
+**How much RAM does the player need?** Add four sizes: the code that
+every player has, called the *floor*, the code for the effects of the
+tune, the bound tune, and the workspace. Most tunes need little code. Of
+544 dumps, 461 needed only the floor of the plain core, 1,354 bytes.
+
+**What did sharing code save?** Steps 6 and 7 of a play call write the
+last registers. One copy of them instead of two saved 130 bytes in each
+player. The mean play call became 24 to 40 cycles longer, and ticks cost
+the same as before.
 
 ## Appendix - linked bytes and cycle counts
 
@@ -16,8 +20,8 @@ cycles per call. Tick costs stayed the same.
 
 ## The corpus
 
-Each dump links from the plain core. `YM_CORPUS` selects the
-experiments.md corpus.
+Every dump of the corpus of experiments.md is linked from the plain
+core. `YM_CORPUS` is the folder of that corpus.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
@@ -26,8 +30,9 @@ experiments.md corpus.
 | square, square0, effect0, effects | 12 | 2,868 |
 | square, square0, square1, effect0, effect1, effects | 2 | 3,692 |
 
-Before sharing the effects block and steps 6 and 7 (LINKER.md, item 14),
-the floor was 2,752 bytes.
+Two changes made the floor smaller. The work for the effects became a
+separate block, `effects`, and steps 6 and 7 are there once. Before
+both, the floor was 2,752 bytes.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
@@ -35,14 +40,15 @@ the floor was 2,752 bytes.
 
 ## The floor
 
-The floor includes SNDH entries, the frame procedure and non-effect init
-and stop code. Init and stop run once per song outside ticks and the R4.5
-play budget.
+The floor has the entries of the SNDH core, the frame procedure, and the
+part of init and stop that every tune needs. Init and stop run once for
+each tune, so they do not count for the limit of a play call
+(requirements.md R4.5).
 
 ## The work for the effects
 
-`effect0` to `effect3` include per-effect timer code. `effects` adds
-shared init and stop code.
+Each block `effect0` to `effect3` has the code for one timer. The block
+`effects` has the code of init and stop that all effects share.
 
 | work | piece | bytes |
 |---|---|---|
@@ -74,11 +80,14 @@ shared init and stop code.
 
 ## One copy of steps 6 and 7
 
-Steps 6 and 7 write registers 11, 12, 8 to 10 and 7. Both paths test shape
-bits. `68k/test/sizes/two-copies.patch` restores the path that skips tests
-for shape 0.
+Steps 6 and 7 write registers 11, 12, 8 to 10 and 7. Bits of the shape
+column mark a 0 in registers 11 and 12. An earlier player had a second
+copy of the two steps, for rows whose shape byte is 0, which did not
+test these bits. `68k/test/sizes/two-copies.patch` puts that copy back.
 
-With one copy, nonzero shapes skip the old branch (plan.md).
+With one copy every row tests the bits. A row with a nonzero shape byte
+no longer needs the branch to the second copy, so some calls are shorter
+(plan.md).
 
 | Change | Dumps | Frames per dump | Mean call (cycles) | Single call (cycles) | Tick (cycles) | Bytes saved |
 |---|---|---|---|---|---|---|
@@ -86,12 +95,16 @@ With one copy, nonzero shapes skip the old branch (plan.md).
 
 ## A few cycles more
 
-Two further savings have unmeasured cycle costs.
+Two more savings are possible. What they would cost in cycles is not
+measured.
 
-- Sharing effect code adds a register read per step.
-- Looping over columns in `several` adds work at each start.
+- The effects could share their code. Each step would then read a
+  register more.
+- `several` could use a loop over the columns. Each start would then be
+  longer.
 
-Digidrums run thousands of ticks per second. Keep the handlers unchanged.
+The handlers of the ticks should stay as they are. A digidrum has
+thousands of ticks a second, so there every cycle counts.
 
 </details>
 
@@ -124,10 +137,11 @@ Digidrums run thousands of ticks per second. Keep the handlers unchanged.
 
 ## The cores with the lookup
 
-Cuts require a lookup core (LINKER.md). Only version 10 or mapping needs
-the `lookup` block (transformations, remap, page routines and fill, lookup
-loops). The floor retains kind descriptors, `ymxr_kindof` and
-`ymxr_runrow` for starts and recuts.
+A tune with cuts needs a core with the lookup (LINKER.md). But the block
+`lookup`, with the code for transformations, is linked only if a tune
+also has a mapping, or is of version 10. The floor of these cores has
+the descriptors of the kinds of source, `ymxr_kindof` and `ymxr_runrow`,
+which starts and changes of the cut use.
 
 | Linked bytes | Lookup only | Lookup and deferred |
 |---|---|---|
@@ -139,9 +153,11 @@ loops). The floor retains kind descriptors, `ymxr_kindof` and
 
 ## The check
 
-- SizesTest checks `go/binaries/data` and a patched `68k` copy with the
-  same table layout as the build. It matches block sets to `ym/test` dumps
-  and checks corpus counts when `YM_CORPUS` is set.
-- `-onlysizes` compares both players with the model and counts cycles.
+- `SizesTest` compares the tables here with `go/binaries/data`, and with
+  a player that it assembles from a patched copy of `68k`. It also
+  checks which blocks each dump of `ym/test` needs. With `YM_CORPUS` set
+  it checks the counts of the corpus.
+- `-onlysizes` in the rig plays both players against the model, and
+  counts their cycles.
 
 </details>

@@ -1,11 +1,15 @@
 # Buffered playback tests
 
-Each file lists consecutive single-tune YMXS structures. The 68000 rig's
-`effects_tune` combines starts, recuts and remaps. `bin/ymxs-to-ymxr`
-converts them for the [buffered tick check](../../doc/buffered.md#tests).
+These tunes test the ticks of a buffered core. Such a core prepares
+frames ahead, and so has to predict what each timer will be doing. Each
+case is a situation where that prediction is difficult. A file is a list
+of YMXS structures with one tune each. The [buffered tick
+check](../../doc/buffered.md#tests) converts them with
+`bin/ymxs-to-ymxr`. The rig also makes tunes at random, in
+`effects_tune`, with starts, recuts and remaps together.
 
-Use lookup for timer stops and warnings. Deferred cases also need
-deferred start support.
+The cases for timer stops and warnings need a core with lookup, and the
+deferred cases also one with deferred starts.
 
 ## Timer stops and warnings
 
@@ -68,6 +72,7 @@ recut while pending and Timer D start resetting timer and place.
 
 ## Comparison
 
-`-ticked` reports select reads where the timer and buffered model differ.
-`TickedTest` and `ticked_test.go` check the tools' predictions.
-`ParityTest` compares Java and Go warnings.
+`-ticked` reports each read of a select where the timer and the model of
+the buffered core differ. The tools warn about such tunes. `TickedTest`
+and `ticked_test.go` check these warnings, and `ParityTest` compares
+those of Java and Go.

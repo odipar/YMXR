@@ -1,18 +1,21 @@
 # Chip and format terminology
 
-Use the [glossary](glossary.md) to find a definition. Each clause
-defines the terms in bold (requirements.md R0.6 to R0.9). Ranges
-include both ends. `Note:` introduces informative text. YMXS, SPEC.md 2
-defines register ranges, volume bits and writes to R13.
+This document explains the chips of the Atari ST and the terms that the
+other documents use. A term is in bold where it is defined, and the
+[glossary](glossary.md) lists where that is (requirements.md R0.6 to
+R0.9). Ranges include both ends. `Note:` marks text that explains and
+does not define. The ranges of the registers, the bits of a volume and
+the effect of a write to R13 are defined in YMXS, SPEC.md 2.
 
 ---
 
 ## 1. The sound chip
 
-**1.1 The chip.** The **YM2149** is Yamaha's AY-3-8910 variant. It
-runs at 2 MHz on an Atari ST. Each **register** keeps one byte until
-the next write. Of the sixteen registers, fourteen control sound.
-The host owns the I/O ports R14 and R15.
+**1.1 The chip.** The **YM2149** is Yamaha's variant of the AY-3-8910.
+In an Atari ST it runs at 2 MHz. It has sixteen registers of one byte. A
+**register** keeps its value until the next write. Fourteen of them are
+for sound. The other two, R14 and R15, are I/O ports, which belong to
+the host.
 
 | register | bits | what it is |
 |---|---|---|
@@ -26,71 +29,84 @@ The host owns the I/O ports R14 and R15.
 | R13 | 4 | **envelope shape** |
 | R14, R15 | 8 each | the two I/O ports |
 
-**1.2 Bits 7 and 6 of R7.** Set both port directions to 1 on the ST. Write
-bits 5 to 0 from the tune and report only those bits (SPEC.md 7). Note:
-YMXS, SPEC.md 8.7 leaves the method open.
+**1.2 Bits 7 and 6 of R7.** These set the direction of the two ports. On
+the ST both must be 1, for output. A tune has only bits 5 to 0, and only
+those are reported (SPEC.md 7). Note: YMXS, SPEC.md 8.7 leaves it to a
+player how it sets the other two.
 
-**1.3 Generators.** A **signal** is a sequence of values at a rate, such
-as a square wave, noise or a sample. The chip has five **generators**.
+**1.3 Generators.** A **signal** is a sequence of values at some rate,
+such as a square wave, noise or a sample. The chip has five
+**generators** of signals:
 
-- Three **tone generators** count periods, switching level at each period
-  end to produce square waves.
-- One **noise generator** uses a shift register to produce a pseudo-random
-  bit pattern shared by three voices.
-- One **envelope generator** counts through one of sixteen shapes.
+- Three **tone generators**. Each counts to its period, changes level,
+  and counts again, which makes a square wave.
+- One **noise generator**. It makes a pseudo-random pattern of bits with
+  a shift register. The three voices share it.
+- One **envelope generator**. It goes through one of sixteen shapes.
 
-**1.4 Period.** A generator's **period** counts clock steps per cycle. A
-longer period lowers pitch.
+**1.4 Period.** The **period** of a generator is the number of clock
+steps in one cycle. A longer period is a lower pitch.
 
     tone frequency     = 2,000,000 / (16 x tone period)
     noise clock        = 2,000,000 / (16 x noise period)
     envelope frequency = 2,000,000 / (256 x envelope period)
 
-**1.5 Noise period.** R6 sets the shared noise divider (five bits,
-0 to 31). Only mixing and volume vary by voice.
+**1.5 Noise period.** R6 is the period of the noise, in five bits, from
+0 to 31. All voices have the same noise. For each voice you can only
+choose whether it is heard, and at which volume.
 
-**1.6 The envelope.** Of sixteen four-bit shapes, two sawtooths and
-two triangles repeat. The other twelve run once. Every R13 write
-restarts the envelope, even at the same value (YMXS, SPEC.md 2.5).
-Leave column 13 unset to continue the envelope (SPEC.md 1.6).
+**1.6 The envelope.** The envelope is a movement of the volume that the
+chip makes by itself. Of the sixteen shapes, two sawtooths and two
+triangles repeat. The other twelve run once. Every write to R13 starts
+the envelope again, even with the same value (YMXS, SPEC.md 2.5). To let
+it go on, leave column 13 unset (SPEC.md 1.6).
 
-Note: with divisor 256, periods 18 and 17 produce 434 and 460 Hz,
-about a semitone apart. A sync buzzer (5.4) uses timer pitch instead.
+Note: the envelope is a poor choice for a melody. Its divisor is 256, so
+neighbouring periods are far apart. Periods 18 and 17 are 434 and 460
+Hz, about a semitone. A sync buzzer (5.4) therefore uses a timer for the
+pitch.
 
-**1.7 Voices.** Each of the three **voices** A, B and C has a
-**volume** register (R8, R9 or R10) and **mixing** bits in R7.
+**1.7 Voices.** The chip has three **voices**, A, B and C. Each has a
+**volume** register, R8, R9 or R10, and two **mixing** bits in R7.
 
-- Volume bit 4 selects the envelope level, overriding bits 3 to 0
-  (YMXS, SPEC.md 2.3).
-- Each set bit in R7 bits 5 to 0 mutes tone or noise for one voice
-  (YMXS, SPEC.md 2.4).
+- Bit 4 of a volume selects the envelope. The level in bits 3 to 0 is
+  then not used (YMXS, SPEC.md 2.3).
+- Bits 5 to 0 of R7 mute. A bit at 1 mutes the tone or the noise of one
+  voice (YMXS, SPEC.md 2.4).
 
-**1.8 The DAC.** The **DAC** has nearly logarithmic output levels,
-16 for volume registers and 32 for the envelope. Convert each sample
-amplitude to a volume index (R5.3).
+**1.8 The DAC.** The **DAC** turns a level into a voltage. Its steps are
+nearly logarithmic. It has 16 levels for the volume registers and 32 for
+the envelope. A sample must therefore be converted: each amplitude
+becomes the number of the nearest level (R5.3).
 
 ---
 
 ## 2. The timers
 
-**2.1 The MFP.** The MC68901 **MFP** clocks four **timers** A to D
-at 2,457,600 Hz independently of the YM2149. Effects 0, 1, 2 and 3
-use A, D, B and C respectively (SPEC.md 2.3). Claim used timers at
-init before the first row, except as scheduled in version 16 (2.5).
-Claiming C stops the operating system's 200 Hz clock. Call the player
-from another interrupt (BINARIES.md 5).
+**2.1 The MFP.** The **MFP** is the MC68901, a separate chip with four
+**timers**, A to D. Its clock is 2,457,600 Hz, and is independent of
+that of the YM2149. Effects 0, 1, 2 and 3 use Timers A, D, B and C
+(SPEC.md 2.3). The player claims the timers of a tune at init, before
+the first row, unless a tune of version 16 has another moment for it
+(2.5).
 
-**2.2 The rate.** Each timer counts down on the clock divided by its
-**prescaler**. At zero it interrupts (one tick, 4.2). The **timer count**
-is 1 to 255, with 0 encoding 256. The **rate** in ticks per second is
+Timer C is also the 200 Hz clock of the operating system, which stops
+when a tune claims it. The player must then be called from another
+interrupt (BINARIES.md 5).
+
+**2.2 The rate.** The clock is first divided by the **prescaler** of a
+timer. The timer counts down from its **timer count** at that speed. At
+zero it interrupts, which is one tick (4.2), and starts again. The count
+is 1 to 255, or 0 for 256. The **rate** in ticks for each second is
 
     rate = 2,457,600 / (prescaler x timer count)
 
-Hardware ranges from 48 (count 0, prescaler 200) to 614,400 (count 1,
-prescaler 4). YMXS rejects rates above 125,000 (SPEC.md 3.3.4).
+The hardware can do 48 (count 0, prescaler 200) to 614,400 (count 1,
+prescaler 4). YMXS allows at most 125,000 (YMXS, SPEC.md 3.3.4).
 
-**2.3 The two registers.** The **timer data register** sets the
-count. In the **timer control register**, select 0 stops the timer.
+**2.3 The two registers.** The **timer data register** has the count.
+The **timer control register** has a number for the prescaler, the
+select. A select of 0 stops the timer.
 
 | Select | Prescaler |
 |---:|---:|
@@ -102,9 +118,11 @@ count. In the **timer control register**, select 0 stops the timer.
 | 6 | 100 |
 | 7 | 200 |
 
-A and B use separate registers. Set bits 2 to 0 to the select value.
-Clear mode bit 3 and bits 7 to 4. C and D share a register. Write C in
-bits 6 to 4 or D in bits 2 to 0, preserving the other timer's bits.
+Timers A and B each have a control register, with the select in the
+lowest three bits. The other bits are written as 0. One of them, bit 3,
+selects another mode. Timers C and D share one register, with C in bits
+6 to 4 and D in bits 2 to 0. A write for one of them must leave the bits
+of the other as they are.
 
 | timer | control register | data register | vector | enable and mask bit |
 |---|---|---|---|---|
@@ -113,19 +131,20 @@ bits 6 to 4 or D in bits 2 to 0, preserving the other timer's bits.
 | C | $FFFA1D, bits 7 to 4 | $FFFA23 | $114 | bit 5 of IERB and IMRB |
 | D | $FFFA1D, bits 3 to 0 | $FFFA25 | $110 | bit 4 of IERB and IMRB |
 
-From IERA ($FFFA07) or IERB ($FFFA09), add 4 bytes for pending,
-8 for in-service and 12 for mask.
+The enable registers are IERA (`$FFFA07`) and IERB (`$FFFA09`). The
+pending, in-service and mask registers are 4, 8 and 12 bytes further.
 
-**2.4 A write to a running timer.** A new count loads at zero on a
-running timer and immediately on a stopped timer. Writing the select
-then starts a stopped timer at that count (YMXS, SPEC.md 3.3.5, 3.4.1).
-To stop, write select 0 and clear pending, discarding any tick latched
-during the stop. Control bit 6 requests this reset before count and
-select writes (SPEC.md 1.9).
+**2.4 A write to a running timer.** A new count is used when a running
+timer reaches zero. A stopped timer uses it at once, and begins to count
+when the select is written (YMXS, SPEC.md 3.3.5, 3.4.1).
 
-**2.5 Claim and release.** A player leaves timers outside the tune
-unchanged. For a timer in use, apply the steps in SPEC.md 2.3.3 in
-order.
+To stop a timer, write a select of 0, and then clear its pending bit.
+That drops a tick which came at the last moment. Bit 6 of the control
+column means that a row does this before it writes the count and the
+select (SPEC.md 1.9).
+
+**2.5 Claim and release.** A player changes only the timers of its tune.
+For those it follows the steps of SPEC.md 2.3.3, in that order:
 
 | The player | Action |
 |---|---|
@@ -134,111 +153,119 @@ order.
 | **keeps** | Save the vector, control, enable and mask registers. |
 | **restores** | Stop, write any host count, restore vector, enable, mask and control bits. |
 
-The version 16 **claim list** schedules initial claims and changes
-at call end (SPEC.md 3.6).
+From version 16 on a tune can have a **claim list**, with the timers
+that are claimed at init and the changes at the end of later calls
+(SPEC.md 3.6).
 
-- **Explicit timer.** Listed. Save before each claim and restore
-  as listed or at stop if still claimed.
-- **Implicit timer.** Used but unlisted. Claim at init, release at
-  stop. The host saves and restores settings.
+- **Explicit timer.** It is in the list. The player saves the settings
+  of the host before each claim. It restores them where the list has a
+  restore, or at the stop if the tune still has the timer.
+- **Implicit timer.** The tune uses it, but it is not in the list. The
+  player claims it at init and releases it at the stop. Saving and
+  restoring the settings is the work of the host.
 
-A **fill** makes implicit timers explicit (tools.md 4.8). With
-`-lazy`, a **lazy claim** occurs at call end before first use.
-`-restoreG` permits restore after a stop with at least G frames
-before reuse. Release 0.26.0 used [separate cores](lazy.md).
+A **fill** is an addition by a tool, which makes implicit timers
+explicit (tools.md 4.8). With `-lazy` it adds a **lazy claim**, at the
+end of the call before the first use. With `-restoreG` it adds a restore
+after a stop, provided that the timer is idle for at least G frames.
+Release 0.26.0 had [separate cores](lazy.md) for this.
 
-Note: YMXS, SPEC.md 8.4 leaves this procedure to the implementation.
+Note: YMXS, SPEC.md 8.4 leaves this procedure to the player.
 
 ---
 
 ## 3. Tables, rows and procedures
 
-**3.1 A table.** A **table** has four **metadata** fields (DTX,
-SPEC.md 1). `R` counts rows, `C` columns and `W` bytes per value
-(1, 2 or 4). `RR` selects the repeat row or equals `R` for play
-once. The DTX variant defines row layout (R1.2).
+**3.1 A table.** A **table** has four fields of **metadata** (DTX,
+SPEC.md 1). `R` is the number of rows, `C` the number of columns, and
+`W` the number of bytes in each value, 1, 2 or 4. `RR` is the row from
+which the table repeats, or `R` if it plays once. The variant of DTX
+decides how the rows are stored (R1.2).
 
-**3.2 A row.** A **row** contains `C` values, one per **column**.
-The enclosing format assigns meaning to each column (R2.1). An
-**unset row** sets no tune column. Registers retain their values
-and running timers continue (SPEC.md 6, rule 6).
+**3.2 A row.** A **row** has `C` values, one for each **column**. What a
+column means is defined by the format that uses the table (R2.1). An
+**unset row** leaves all columns of a tune unset. The registers then
+keep their values, and running timers go on (SPEC.md 6, rule 6).
 
-**3.3 Yielding.** **Yielding** reads one row per clock advance.
-Each clock tracks its row independently, even on a shared table.
-Start at row 0. After row `R` - 1, end if `RR` equals `R`, otherwise
-continue from `RR` on every wrap. A timer's source row is its place,
-initially row 0 (YMXS, SPEC.md 3.4.2 and SPEC.md 4.1 step 4).
+**3.3 Yielding.** To read a table one row at a time, on a clock, is
+**yielding**. It begins at row 0. After the last row it ends if `RR`
+equals `R`, and otherwise goes on from `RR`, each time again. Two clocks
+can read the same table, and each is then at a row that does not depend
+on the other. For a timer, that row is its place, which begins at 0
+(YMXS, SPEC.md 3.4.2 and SPEC.md 4.1 step 4).
 
-**3.4 A procedure.** On each advance the clock calls a **procedure**
-to write the row to the chips. Frames (4.1) and ticks (4.2) use
-different tables, clocks and procedures.
+**3.4 A procedure.** At each step of the clock a **procedure** writes
+the row to the chips. Frames (4.1) and ticks (4.2) have different
+clocks, different tables and different procedures.
 
 ---
 
 ## 4. Frames and ticks
 
-**4.1 A frame.** The host calls the player at the tune's fixed frame
-rate (SPEC.md 3.3). One **frame** advances the tune table and applies
-the set columns (SPEC.md 4). After a tune that plays once ends, each
-call reports -1 and preserves the registers.
+**4.1 A frame.** The host calls the player at the frame rate of the tune
+(SPEC.md 3.3). One **frame** is one such call. The player goes to the
+next row of the tune, and writes the columns that it sets (SPEC.md 4).
+After the end of a tune that plays once, a call returns -1 and leaves
+the registers as they are.
 
-**4.2 A tick.** Each timer interrupt (2.2) produces a **tick**.
-The player reads a source row and writes one, two or three registers
-through the target (SPEC.md 2.1, 5). Note: YMXS, SPEC.md 8.5 leaves
-the position of a tick within a frame open. SPEC.md 4.2.1 defines it
-for YMXR.
+**4.2 A tick.** A **tick** is one interrupt of a timer (2.2). The player
+reads a row of the source, and writes one, two or three registers, which
+the target selects (SPEC.md 2.1, 5). Note: YMXS, SPEC.md 8.5 does not
+say where in a frame a tick comes. SPEC.md 4.2.1 defines that for YMXR.
 
-**4.3 Row and frame.** Use *row* for stored data and *frame* for
-playback.
+**4.3 Row and frame.** A *row* is data in a table. A *frame* is a moment
+of playback. In a tune that repeats, one row can be many frames.
 
-**4.4 What each writes.** A frame writes registers set in its row.
-A tick writes the target registers. While an effect runs, rule 1 of
-SPEC.md 6 reserves those registers for the effect, except R13.
+**4.4 What each writes.** A frame writes the registers that its row
+sets, and a tick those of its target. While an effect runs on a
+register, the rows leave it alone, by rule 1 of SPEC.md 6. R13 is the
+exception.
 
 ---
 
 ## 5. Effects
 
-**5.1 An effect.** An **effect** connects a source to a target on
-one timer (YMXS, SPEC.md 1.7). Its base columns select the target,
-source, control and count (SPEC.md 1.8, 1.9). Additional columns can
-select a mapping or cut (SPEC.md 1.10, 1.11).
+**5.1 An effect.** An **effect** is a source that plays on a target, at
+the rate of one timer (YMXS, SPEC.md 1.7). It has columns for the
+target, the source, the control and the count (SPEC.md 1.8, 1.9), and
+can also have one for a mapping and one for a cut (SPEC.md 1.10, 1.11).
 
-The **effect rate** is the timer rate (2.2). Control and count set
-it at a start or retune. Leaving both unset preserves the rate.
+The **effect rate** is the rate of the timer (2.2). The control and the
+count set it, at a start or in a later row. A row that leaves both unset
+does not change it.
 
-**5.2 Square wave and SID voice.** A **square wave** repeats two
-rows (a level, then 0) from row 0. A **SID voice** drives a volume
-register with this wave at a rate proportional to note
-frequency. Set the rate on each note change.
+**5.2 Square wave and SID voice.** A **square wave** is a source of two
+rows that repeats, with a level and then 0. A **SID voice** plays this
+wave on a volume register, at a rate that follows the pitch of the note.
+Every change of the note therefore needs a new rate.
 
-**5.3 Sample and digidrum.** A **sample** is a recording converted to
-DAC levels, one per tick (1.8). A **digidrum** plays a multi-row
-sample once on a voice's volume register at the recorded rate.
-Note: the converter ends with a marked row at level 13. The voice
-retains that level when the timer stops.
+**5.3 Sample and digidrum.** A **sample** is a recording, converted to
+levels of the DAC, with one level for each tick (1.8). A **digidrum**
+plays a sample once, on a volume register, at the rate of the recording.
+Note: the converter ends each drum with a row at level 13. The voice
+stays at that level when the timer stops.
 
-**5.4 Sync buzzer.** A **sync buzzer** repeats one `setR13` row.
-Each tick restarts the envelope (1.6). Timer rate sets pitch and
-the row selects shape.
+**5.4 Sync buzzer.** A **sync buzzer** is a source of one row on
+`setR13`, which repeats. Every tick starts the envelope again (1.6). The
+rate of the timer is the pitch, and the row is the shape.
 
-Does Timer A always drive voice A? No. Compare two rows of
-Steen's [*Hydrophobic Sealant*][song]. On row 768 Timer A switches
-from R8 to R13. Each tick restarts the envelope with shape 14.
-On row 769 Timer B starts `square 15` on R8 while Timer A continues
-to drive the buzzer. The target selects the register.
+Does Timer A always drive voice A? No, the target selects the register.
+In Steen's [*Hydrophobic Sealant*][song], Timer A goes from R8 to R13 in
+row 768, and every tick starts the envelope with shape 14. In row 769
+Timer B starts `square 15` on R8, while the buzzer on Timer A goes on.
 
 [song]: https://github.com/odipar/YMXS/blob/main/doc/tunes/hydrophobic.ymxs
 
-**5.5 Source kinds.** Tools report squares, drums and buzzers
-(5.2 to 5.4). The converter reports and drops sinus SID, a fourth
-dump kind (tools.md). Only the source table is encoded and read by
-the player (SPEC.md 2.2).
+**5.5 Source kinds.** The tools report three kinds of source: squares,
+drums and buzzers (5.2 to 5.4). Dumps can also have a fourth, the sinus
+SID, which the converter reports and drops (tools.md). A player does not
+know these kinds. It only sees the table of a source (SPEC.md 2.2).
 
-**5.6 Fade.** A fade changes sample volume through successive lookup
-selections, without restarting the source. For keys 0 to 15, define
-`Vn[k] = floor(k * n / 15)`. On `setVoiceA`, start through
-`[identity, identity, V15]`, then remap through lower levels down to
-`V0`. Tone values remain unchanged. On `setR8`, the mapping has one part.
-Transformations are optional; identity writes source values unchanged
+**5.6 Fade.** A fade makes a sample softer in steps, without starting it
+again. It uses transformations. For keys 0 to 15,
+`Vn[k] = floor(k * n / 15)` scales the sample to volume n. On
+`setVoiceA`, start with `[identity, identity, V15]`, and then change the
+last part to lower and lower tables, down to `V0`. The pitch does not
+change. On `setR8` the mapping has only that one part. Without a
+transformation a source plays as it is, with the identity
 ([writing.md](writing.md) 5.7; SPEC.md 1.10, 2.1.5).

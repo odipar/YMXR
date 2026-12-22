@@ -1,9 +1,13 @@
 # Reducing playback cost
 
-These estimates use the rig or the 68000 manual. See [measured
-calls](performance.md) and [prototype results](68k-optimizations.md).
+This document has ideas for a faster player, with an estimate of what
+each would save, and what the ones that were built did save. The
+estimates come from the rig or from the 68000 manual. For the player of
+today see [the measured calls](performance.md), and for later ideas [the
+prototypes](68k-optimizations.md).
 
-All times are in 68000 cycles. Ticks are separate from the play call.
+All times are in cycles of the 68000. The play call does not include
+ticks.
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
@@ -11,9 +15,9 @@ All times are in 68000 cycles. Ticks are separate from the play call.
 | Peak call | 1,658 | 5,072 | 46% to 85% |
 | Mean frame procedure | 551 | 1,132 | Excluded |
 
-**Where should I look first?** For a high peak, inspect the ST4 refill.
-For frequent ticks, compare handler paths. See [estimated and
-measured savings](#measured-savings).
+**Where should I look first?** If the longest call is the problem, look
+at the refill of ST4. If a tune has many ticks, compare the paths
+through the handlers. See [what each change saved](#measured-savings).
 
 ## Appendix - estimates and results
 
@@ -22,11 +26,11 @@ measured savings](#measured-savings).
 
 ## Where the time is
 
-The [play table](performance.md#the-play-call) includes advance. Subtract
-it to find the frame procedure cost.
+The [table of play calls](performance.md#the-play-call) includes the
+advance of DTX. Subtract that to find the cost of the frame procedure.
 
-Each of the eleven tunes contributed 40,000 rows. The last column counts
-writes to the fourteen register columns.
+The table has 40,000 rows of each of the eleven tunes. The last column
+is the mean number of register columns that a row sets, out of fourteen.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
@@ -65,9 +69,10 @@ writes to the fourteen register columns.
 | Row (digidrum) | 96 | 160 |
 | Loop marker | 82 | 146 |
 
-Digidrums step through a source once. The lean core omits level drop and
-end of interrupt, saving 32 cycles. Using `move.b (a0)+,YM_SELECT+2.w`
-would require four host registers.
+A digidrum plays each row of its source once. The lean core leaves out
+the lower interrupt level and the end of interrupt, which saves 32
+cycles. A read with `move.b (a0)+,YM_SELECT+2.w` would be faster still,
+but needs four registers that the host must then leave free.
 
 | Tick | Chip writes | Step | End of interrupt | Level drop | Marker test |
 |---|---|---|---|---|---|
@@ -84,16 +89,18 @@ would require four host registers.
 
 ## What was measured and left
 
-**Two gate bits in columns fixed at zero.** A set bit marks a group with
-at least one write. Skip the group otherwise. Initial estimate (#48) was
-62 cycles saved per frame over nine tunes.
+**Two gate bits in columns fixed at zero.** A gate bit is 1 if the row
+sets at least one column of a group. If it is 0 the player can skip the
+whole group. The first estimate (#48) was 62 cycles saved in each frame,
+over nine tunes.
 
-Changes to entry, calls, branches and first reads left only three volume
-columns to skip.
+Later changes to the entry, the calls, the branches and the first reads
+made most groups faster anyway. Only the three volume columns were left
+to skip.
 
-At step 6 only `d2` retains row data (column 13). Set its bit for any
-volume write. Steps 5 to 8 share one path (sizes.md), so the gate needs
-only a test.
+At step 6 the only data of the row still in a register is column 13, in
+`d2`. The gate for the volumes would be a bit there. Steps 6 and 7 are
+in the player once (sizes.md), so the gate costs one test.
 
 | tune | rows with the volume unset | net a frame |
 |---|---|---|
@@ -122,21 +129,24 @@ only a test.
 |---|---|---|---|---|---|
 | Six tone columns | 0% to 58% | 1/6 | 106 | 30 | +7 |
 
-The faster gate still requires a new file version, changes to SPEC.md 1.5
-and 1.7, the converter and kit tunes.
+Even the faster gate would need a new version of the file, with changes
+to SPEC.md 1.5 and 1.7, to the converter and to the tunes of the kit.
 
-**Mask column (#48).** Skipping all three groups saved 216 cycles. The
-extra column shifted refill windows. DBA 2 peaked at 21 operations, up
-from 18. Estimated peak cost was 6,150 to 6,330 cycles (residuals ±367). A
-mask violates the one-value rule (requirements.md R3.5).
+**Mask column (#48).** One more column would have a bit for each group.
+A row that skips all three groups would save 216 cycles. But the extra
+column moves the refills, and the longest refill of DBA 2 went from 18
+to 21 operations. The estimate for the peak was 6,150 to 6,330 cycles
+(residuals ±367). A mask is also more than one value in a column, which
+requirements.md R3.5 does not allow.
 
 | Columns | Ring | Period | State bytes | Table growth |
 |---|---|---|---|---|
 | 30 | 960 | 30 | 1,056 | Baseline |
 | 31 | 960 | 32 | 1,088 | 2.7% to 12.4% |
 
-**ST4 decoder.** All three fusions at gamma exit were incorrect (one-unit
-literal run, one-unit rep match, two-unit new-offset match). See [refill
+**ST4 decoder.** Three attempts to combine two steps at the end of a
+gamma code all decoded wrongly: a literal run of one unit, a repeated
+match of one unit, and a new match of two units. See [refill
 costs](performance.md#dtx-advance).
 
 </details>
@@ -148,8 +158,8 @@ costs](performance.md#dtx-advance).
 
 ## Measured savings
 
-All changes shipped. [Sharing steps 6 and 7][shared] later restored
-the shape test to save space.
+All of these changes are in the player. Later, [one copy of steps 6 and
+7][shared] brought the test of the shape back, to save space.
 
 [shared]: sizes.md#one-copy-of-steps-6-and-7
 
@@ -172,32 +182,38 @@ The rig measured savings with `-cycles`.
 | Before changes | 2,469 | 5,380 | 7,849 |
 | After changes | 2,035 | 4,250 | 6,285 |
 
-Version 9 allows one ST4 operation per unit (ST4 research.md). The last
-column measures refill growth with the extra mask column.
+A refill does at most one ST4 operation for each unit in its window
+(ST4, research.md). The last column is how much larger the window would
+be with the mask column.
 
 | Peak refill (#171) | Window (units) | Cycles | R4.5 share | Extra units |
 |---|---|---|---|---|
 | Unit 1 | 30 | 4,754 | 71% | 2 |
 | Unit 2 | 15 | 3,826 | 57% | 1 |
 
-Odd row counts or repeat rows once forced unit 1. Removing one row from
-`low` enabled unit 2 and cut peak operations from 15 to 9. At unit 1, `st4
--p8` cut 15 to 12 for two per cent more bytes. It helped little at unit 2.
+Unit 2 needs an even number of rows and an even repeat row. A tune
+without them once had to use unit 1. With one row less, `low` could use
+unit 2, and its longest refill went from 15 to 9 operations. At unit 1,
+`st4 -p8` lowered it from 15 to 12 for two per cent more bytes. At unit
+2 that option helped little.
 
-To align the repeat row, insert unset rows. Then repeat loops shorter than
-64 rows or pad the end (SPEC.md 6, rule 6). Unset rows preserve registers
-and running timers.
+The writer now adds rows where they are needed (SPEC.md 6, rule 6). It
+moves the repeat row with unset rows. Then it repeats a loop shorter
+than 64 rows, or adds unset rows at the end. An unset row leaves the
+registers and the timers as they are.
 
-Six tunes moved from unit 1 to unit 2. All eleven then used 15 units per
-window (tools.md 4.4). Mean costs fell by a ninth to a sixth and peaks by
-a fifteenth to over a quarter. Synergy Credits dropped from 5,778 to 5,094
-cycles. This was the highest remaining peak, 1,562 cycles under budget.
+Six tunes could then change from unit 1 to unit 2, so that all eleven
+had 15 units in a window (tools.md 4.4). For these six the mean call
+became a ninth to a sixth shorter, and the longest call a fifteenth to
+more than a quarter. Synergy Credits went from 5,778 to 5,094 cycles.
+That was then the longest call of all, 1,562 cycles below the limit.
 
-DTX3 skips constant columns. Each live column uses a ring of the same
-size (DTX SPEC.md 2.4). In this comparison, rings ranged from 60 to
-240 bytes. Combined tune and state sizes fell 46 to 90 per cent.
-Release 0.5.0 used unit 1. Five Scavenger tunes exceeded budget,
-including DBA 4 at 7,214. Unit 2 is again the default. See [current
+DTX3 does not decode constant columns. The changing columns all have a
+ring of the same size (DTX, SPEC.md 2.4). In this comparison the rings
+were 60 to 240 bytes, and a tune with its state block became 46 to 90
+per cent smaller. Release 0.5.0 therefore used unit 1. With it five
+tunes by Scavenger went over the limit, among them DBA 4 with 7,214
+cycles, so unit 2 is the default again. See [current
 limits](performance.md#frame-procedure).
 
 | Unit 2 refill | Peak operations |

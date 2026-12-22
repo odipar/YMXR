@@ -13,9 +13,9 @@ one Atari ST program.
 1. [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
    macOS or Linux (x64 or arm64). Unzip it and add the tools folder to
    your `PATH`. The YMXS editing tools are included.
-2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
-   For your music, export **YMXS** from [RhYMe](https://rhyme.st/) and
-   substitute its filename.
+2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`. To
+   play your music, export **YMXS** from [RhYMe](https://rhyme.st/) and
+   use the name of that file.
 3. Open a terminal in the song folder (Command Prompt on Windows).
 
 ```bash
@@ -74,10 +74,12 @@ individual timer ticks.
 For a game that loads its tunes, use the
 [one player](doc/BINARIES.md#7-the-host-player-and-the-host-tune). Load a
 tune anywhere in memory, pass its address to init, and call play once per
-frame. [The example](68k/examples/game.S) has the three calls. Where all
-the tunes are in memory together, a
-[resident bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) is
-one copy of the effect tables they share.
+frame. [The example](68k/examples/game.S) has the three calls.
+
+If all the tunes are in memory together, a [resident
+bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) saves space:
+the source tables that they share are in it once. Add `-useGAME.YMI` to
+both commands with `-host`, and pass the address of the bank to init.
 
 For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
 pass the address of `tune.ymxb` in memory to init and call play once
@@ -133,7 +135,7 @@ See [effect encoding](doc/ymxs.md),
 
 | Task | Guide |
 |---|---|
-| Import YM5 or YM6 | [`ym-to-ymxs < tune.ym > tune.ymxs`](doc/tools.md#6-ym-to-ymxs) |
+| Import YM3, YM5 or YM6 | [`ym-to-ymxs < tune.ym > tune.ymxs`](doc/tools.md#6-ym-to-ymxs) |
 | Export from a tracker | [Writing a tune file](doc/writing.md) |
 | Implement a reader | [Format specification](doc/SPEC.md) and [conformance kit](doc/conformance) |
 | Check a binary | [Binary examples](doc/conformance-binaries) |
@@ -164,13 +166,12 @@ and [releases](doc/RELEASES.md) for version differences.
 <details>
 <summary>Building and testing</summary>
 
-For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and
-the Java release in [pom.xml](pom.xml). Check out the listed
+For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and the
+Java release in [pom.xml](pom.xml). It also has the versions of
 [DTX](https://github.com/odipar/DTX) and
-[YMXS](https://github.com/odipar/YMXS) versions. Run `mvn install`
-in each dependency checkout.
-Run the [scripts](bin) from the YMXR root. See
-[playing and recording in Hatari](doc/ymxs.md#the-tools).
+[YMXS](https://github.com/odipar/YMXS) that you need. Check out both,
+and run `mvn install` in each. Run the [scripts](bin) from the YMXR
+root. See [playing and recording in Hatari](doc/ymxs.md#the-tools).
 
 For the [Go tools](go), use the versions in [go.mod](go/go.mod).
 From the repository root, save the executables in `dist/`.

@@ -1,19 +1,23 @@
 # Check a tune reader
 
-**1.** Each [tune](tunes) has a `.ymxr` file and a `.rows` file.
-Counts include the first line of each record.
+**1. What it is for.** This kit tests a program that reads `.ymxr`
+files. Your reader writes a record of each tune in the kit, and that
+must be equal to the reference, byte for byte. Each [tune](tunes) is a
+`.ymxr` file with a `.rows` file, which is its table without packing.
+The table counts the lines of all records, with their first lines.
 
 | Kit | Tunes | Entries |
 |---|---:|---:|
 | Total | 29 | 19,291 |
 
-**2. Coverage.** Implement [SPEC.md](../SPEC.md) section 7 with the
-[YMXS specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
-For a particular kit release, use its `SPEC.md` and the YMXS release
-listed in [the dependency table](../tools.md#19-the-two-trees).
-Record each frame's register writes and effect columns (R2.4).
-The record excludes ticks. Section 7 below describes the separate
-player check.
+**2. Coverage.** The record is defined in section 7 of
+[SPEC.md](../SPEC.md), which builds on the [YMXS
+specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
+Use both in the versions of the kit: the `SPEC.md` of the same release,
+and YMXS as in [the table of
+dependencies](../tools.md#19-the-two-trees). The record has the register
+writes and the effect columns of each frame (R2.4). It does not have
+ticks. For those there is a test of a player, in section 7 below.
 
 **3. The files.**
 
@@ -32,21 +36,24 @@ Hippel, Mad Max and Scavenger. One provides both `circus` and
 music belongs to the composers. LICENSE excludes it. Use kit copies only
 for the exercise.
 
-The built columns run from `four-timers` through `deferred` in
-[SOURCES.md](SOURCES.md). From `mapped` through `claims`, the kit
-uses the `ymxs-to-ymxr` schema. Inputs include YMXS `doc/tunes/cut.json`
-and the kit files `cuts.json`, `sync.json` (identity and prescaler 10
-on A and C for `sync-targets`) and `claims.json`.
+The tunes from `four-timers` to `deferred` in [SOURCES.md](SOURCES.md)
+were built for the kit, column by column. Those from `mapped` to
+`claims` were converted by `ymxs-to-ymxr`. Inputs include YMXS
+`doc/tunes/cut.json` and the kit files `cuts.json`, `sync.json`
+(identity and prescaler 10 on A and C for `sync-targets`) and
+`claims.json`.
 
-**4. Independent implementation.** Choose implementers unfamiliar
-with the three repositories and with implementations of YMXR, YMXS,
-DTX and ST4.
+**4. Independent implementation.** The kit is also a test of the
+specification: can somebody write a reader from the documents alone? For
+that you need an implementer who has not seen the three repositories,
+nor any implementation of YMXR, YMXS, DTX or ST4.
 
-1. Prepare a separate directory for each implementer. Copy `TASK.md`,
-   `tunes/`, `../SPEC.md` and the YMXS specification. Name the last
-   file `YMXS-SPEC.md`. Withhold the manifest, sources and references.
-2. Identify the excluded YMXR, YMXS and DTX checkout paths (task
-   rule 2). Record any material already read in `READ.md`.
+1. Make a directory for each implementer, with `TASK.md`, `tunes/`,
+   `../SPEC.md`, and the YMXS specification as `YMXS-SPEC.md`. Leave out
+   the manifest, the sources and the reference records.
+2. Tell the implementer which directories have YMXR, YMXS and DTX, since
+   these are excluded (rule 2 of the task). What the implementer has
+   already read goes in `READ.md`.
 3. Collect `decode.py`, `READ.md` and `NOTES.md`.
 4. For each tune X and line count L in the task, run
    `python3 decode.py tunes/X.ymxr tunes/X.rows L`. Compare the output
@@ -54,20 +61,23 @@ DTX and ST4.
    count for `X.jsonl` in `MANIFEST.txt`. For `wrong-version` the
    reference tool exits 1 with empty output.
 
-**5. Pass criteria.** Match every byte, including the empty record.
-`READ.md` must list only documents. Each `NOTES.md` entry must be
-marked *leaves output as it is*. An assumption marked *decides output*
-fails even when the bytes match.
+**5. Pass criteria.** Every byte matches, also in the empty record.
+`READ.md` lists only documents. Every entry in `NOTES.md` is marked
+*leaves output as it is*. An entry marked *decides output* is an
+assumption that the specification should have made unnecessary, so the
+run fails even if the bytes match.
 
-**Can matching output still fail?** Yes. All readers below matched
-every byte, including the empty `wrong-version` record. Each used only
-documents. Only run 10 passed without an assumption affecting output.
+**Can matching output still fail?** Yes. All readers below used only the
+documents, and matched every byte, also in the empty record of
+`wrong-version`. But only run 10 did so without an assumption that
+decides the output.
 
 <details>
 <summary>Independent reader results</summary>
 
-Each run used a new implementer and the preceding corrections.
-See the [full reports][history] for the original clauses and fixes.
+Every run had a new implementer, and a specification with the
+corrections from the runs before it. The [full reports][history] have
+the original clauses and the corrections.
 
 [history]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/conformance/README.md
 

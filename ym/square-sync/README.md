@@ -1,9 +1,11 @@
 # RhYMe square sync
 
-Timer A copies the frame values to `syncToneA`. The prescaler and count
-set the tick rate. The tone period changes every four rows. In this YMXS
-version 11 tune, voice A uses sync length 2 on even syncs and 1 otherwise
-(YMXS, SPEC.md 1.6, 3.9).
+This song tests the sync of a square wave at ticks. Timer A plays copy
+from frame on `syncToneA`, so that each tick begins the wave of voice A
+again. The rate of the timer is therefore the pitch that is heard, and
+the tone period, which changes every four rows, is the colour of the
+sound. In the rows where `evenSyncs` is 1 a sync has length 2, and in
+the others length 1 (YMXS, SPEC.md 1.6, 3.9).
 
 | file | what it is |
 |---|---|
