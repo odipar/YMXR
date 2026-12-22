@@ -1646,6 +1646,23 @@ final class ParityTest {
         assertTrue(record.contains("A\\u0009\\u0001D"), record);
     }
 
+    /** Only 0 to 9 are digits in a flag. Both trees must report the same error
+     *  for a digit of another script. */
+    @Test
+    void aDigitOfAnotherScriptIsTheSameErrorInBothTrees() throws Exception {
+        String voices = "doc/conformance/tunes/voices.ymxr";
+        byte[] tune = Files.readAllBytes(Path.of(voices));
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        String three = "\u0663";
+        for (String flag : List.of("-r", "-k", "-m", "-period", "-cap")) {
+            assertEquals(2, same("ym-to-ymxr", dump, flag + three).exit(), flag);
+        }
+        assertEquals(2, same("ymxr-trace", tune, "-r" + three).exit());
+        assertEquals(2, same("ymxr-prg", tune, "-buffered", "-fill" + three).exit());
+        assertEquals(2, same("ymxr-sndh", new byte[0], "-bank" + three, voices, voices).exit());
+        assertEquals(2, same("ymxr-sndh", tune, "-restore" + three).exit());
+    }
+
     /** Both trees must report a structure that is not UTF-8, from standard
      *  input and in a file passed by name. */
     @Test

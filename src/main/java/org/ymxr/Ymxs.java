@@ -91,7 +91,7 @@ final class Ymxs {
                     throw new IllegalArgumentException("not a flag of the tool: " + flag);
                 } else if (flag.startsWith("-cap")) {
                     try {
-                        cap = Integer.parseInt(flag.substring(4));
+                        cap = Numbers.whole(flag.substring(4));
                     } catch (NumberFormatException no) {
                         throw new IllegalArgumentException("not a number: " + flag);
                     }
@@ -375,7 +375,7 @@ final class Ymxs {
         for (String flag : flags) {
             if (Sndh.countsRows(flag)) {
                 try {
-                    return Long.parseLong(flag.substring(2));
+                    return Numbers.wholeLong(flag.substring(2));
                 } catch (NumberFormatException no) {
                     throw tool.usage("not a row count: " + flag);
                 }
@@ -386,7 +386,7 @@ final class Ymxs {
 
     private static int number(Tool tool, String said, String flag) {
         try {
-            return Integer.parseInt(said);
+            return Numbers.whole(said);
         } catch (NumberFormatException no) {
             throw tool.usage("not a number: " + flag);
         }

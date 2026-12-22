@@ -137,6 +137,10 @@ code (#542, #549).
 | A YMXS file that is not UTF-8 | Each such letter was replaced | Exit 1, with the line and the byte. Save the file as UTF-8 |
 | An SNDH file with an offset past its end, to `ymxr-prg` | A stack trace | Exit 1 |
 
+Only the Go tools are in the packages. The Java tools now also report a
+digit of another script in a flag, such as `-r` with an Arabic 3, as the
+Go tools did.
+
 **Fixes.**
 
 | Fault through 0.42.0 | From 0.43.0 |
