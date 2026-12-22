@@ -1,63 +1,70 @@
-ymxs-to-sndh: YMXS structures, as JSON, to an SNDH file
+ymxs-to-sndh: makes an SNDH file from YMXS structures in JSON
 
 usage: ymxs-to-sndh [flag ...] [tune.ymxs ...] > tune.sndh
 
-Reads the structures of the files named, else of standard input, one
-after another, and writes an SNDH file whose subtunes are their tunes in
-that order, behind one player core linked for them.
+Reads the structures from the files in the call, or from standard input,
+one after another. Their tunes become the subtunes of the SNDH file, in
+the same order. The file has one player core, which is linked for them.
 
 flags:
-  -kK         the unit the table packs at, 1, 2 or 4; 2 by default
-  -periodQ    a period of Q times the column count's rows, Q 1, 2 or 4;
-              1 by default
-  -mN         the ring, the multiple of the period nearest N bytes;
-              chosen by the writer by default
-  -copies[S]  pack each live column with copies as well and keep the
-              smaller; S seconds of search for a better parse
-  -dtx3       pack the table as DTX3, each live column an ST4 stream; the
+  -kK         the unit of the table: 1, 2 or 4. The default is 2
+  -periodQ    the period is Q times the number of columns: 1, 2 or 4.
+              The default is 1
+  -mN         the ring: the multiple of the period that is closest to N
+              bytes. By default the writer chooses it
+  -copies[S]  also try copies from the literal stream for each column
+              that changes, and use the smaller result. With S it
+              searches S seconds for a better one
+  -dtx3       pack the columns that change with ST4 (DTX3). This is the
               default
-  -dtx4       pack the table as DTX4, each live column a MAAT stream;
-              -copies is ignored
-  -dtx5       pack the table as DTX5, each live column a MAAT stream with
-              at most 6 calls open at once; -copies is ignored
-  -dtx6       pack the table as DTX6, DTX5 in MAAT's jump form through a
-              ring of 256 bytes, which costs the play call fewer cycles;
-              -copies and -m are ignored
-  -capT       under -dtx4 and -dtx5, T tokens at most a refill of P rows
-              reads; no cap by default, and ignored under -dtx3 and
-              -dtx6
-  -perf       the bar column: of each 4 rows, the most cycles a frame's
-              ticks need, which ymxr-prg -perf paints (SPEC.md 1.13)
-  -tTITLE     the title; the first tune's by default
-  -cCOMPOSER  the composer; the first tune's by default
-  -wWRITER    the converter; the first tune's writer by default
-  -raster     the core whose ticks mark the background
-  -lean       the core whose ticks omit the level drop and the end of
-              interrupt
-  -pcrel      the core whose ticks read a row through the program counter
-  -abs        the core whose ticks read a row through an address; by
-              default the tool picks by the distance to the tunes
-  -callbacks  the core with the room after each handler's rte for a
-              jmp to a host's callback (BINARIES.md 2.11)
-  -buffered   the core with the ring, which an advance fills ahead of
-              play (BINARIES.md 2.12); a warning names each subtune
-              whose reads of a select the core's model of the ticks
-              answers otherwise than the timer, and the frames
-  -lazy       claim each implicit timer at the end of the call before the
-              first row that runs its effect, an entry of the claim list
-  -restore[G] restore each implicit timer at a Stop followed by G frames
-              or more before its effect runs again, and claim it again
-              before the next run; G is 50 where absent
+  -dtx4       pack the columns that change with MAAT (DTX4). -copies is
+              ignored
+  -dtx5       pack the columns that change with MAAT, with nested calls,
+              at most 6 deep (DTX5). -copies is ignored
+  -dtx6       pack the columns that change with MAAT in its jump form,
+              with a ring of 256 bytes (DTX6). The play call needs fewer
+              cycles than with -dtx5. -copies and -m are ignored
+  -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
+              tokens. There is no limit by default. -dtx3 and -dtx6
+              ignore it
+  -perf       the bar column: for every 4 rows, the highest number of
+              cycles that the ticks of a frame need. ymxr-prg -perf
+              shows it on the screen (SPEC.md 1.13)
+  -tTITLE     the title. The default is that of the first tune
+  -cCOMPOSER  the composer. The default is that of the first tune
+  -wWRITER    the converter. The default is the writer of the first tune
+  -raster     the core with the raster monitor, which shows each tick on
+              the screen
+  -lean       the core whose ticks do not lower the interrupt level and
+              do not write the end of the interrupt
+  -pcrel      the core whose ticks read a row through the program
+              counter
+  -abs        the core whose ticks read a row through an absolute
+              address. By default the tool selects this core only if the
+              ticks cannot reach the tunes with -pcrel
+  -callbacks  the core with space after each handler for a jump to a
+              callback of the host (BINARIES.md 2.11)
+  -buffered   the core with a ring, for which an advance prepares frames
+              before play needs them (BINARIES.md 2.12). The advance
+              predicts the ticks of the timers. A warning lists the
+              frames in which the player would use a wrong prediction
+  -lazy       claim each implicit timer only when it is needed: at the
+              end of the call before the first row that uses it. The
+              claims are added to the claim list
+  -restore[G] restore each implicit timer at a stop if its effect does
+              not run for G frames or more after it, and at the last
+              stop of a tune that plays once. Claim it again before the
+              effect runs again. The default of G is 50
   -vbl        play from the VBL
-  -tc         play from Timer C, the default where the tunes leave it
-              free
-  -carried    the full core the switches select, in place of the core
-              linked for the tunes
-  -silent     leave out the report and the summary line
-  -help       this text; -h and --help as well
+  -tc         play from Timer C. This is the default if the tunes do not
+              use it
+  -carried    the complete core for these switches. By default the core
+              is linked for the tunes
+  -silent     do not print the report and the summary line
+  -help       print this text, as do -h and --help
 
-A warning names each subtune whose ticks leave the play call less than
-6656 cycles of a frame on an 8 MHz ST, and the frames.
+A warning lists the frames in which the ticks of a subtune leave less
+than 6656 cycles for the play call, on an 8 MHz ST.
 
 doc/tools.md 7 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md
