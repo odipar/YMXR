@@ -156,6 +156,8 @@ For design history see [requirements](doc/requirements.md),
 [experiments](doc/experiments.md), [estimates](doc/plan.md),
 [68000 prototype results](doc/68k-optimizations.md) and the
 [earlier lazy core](doc/lazy.md).
+For proposals that save cycles, memory or code see
+[opportunities](doc/opportunities.md).
 See [reported failures](doc/ordinary-tune-failures.md)
 and [releases](doc/RELEASES.md) for version differences.
 

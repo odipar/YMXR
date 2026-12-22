@@ -4,7 +4,8 @@ This document has ideas for a faster player, with an estimate of what
 each would save, and what the ones that were built did save. The
 estimates come from the rig or from the 68000 manual. For the player of
 today see [the measured calls](performance.md), and for later ideas [the
-prototypes](68k-optimizations.md).
+prototypes](68k-optimizations.md) and [the
+opportunities](opportunities.md).
 
 All times are in cycles of the 68000. The play call does not include
 ticks.
