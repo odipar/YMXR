@@ -7145,7 +7145,8 @@ def dense_read(savings, costs):
     cycles of a write and of the test, those of the old test, and what the
     columns cost or save in each frame for the eleven fixtures. The costs
     are the lowest and the highest for the tunes that become slower, and
-    the savings the same for the others, each rounded to a cycle."""
+    the savings the same for the others, each rounded to a cycle. The table
+    has a row for each of the two that has a tune."""
     text = read_doc()
     stale = []
     rounded = [int(round(saved)) for saved, _ in savings.values()]
@@ -7156,8 +7157,8 @@ def dense_read(savings, costs):
     for label, data in (("Extra cycles", cost), ("Saved cycles", save)):
         if data:
             compare_row(stale, text, "Change per frame", label, len(data), data[0], data[-1], cycles=(1, 2))
-        else:
-            stale.append("no fixtures for " + label)
+        elif any(row[0] == label for row in table_rows(text, "Change per frame")):
+            stale.append("performance.md has a row for %s, and the rig has no such tune" % label)
     return stale
 
 
@@ -7689,6 +7690,12 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         return next(iter(paths[name])) if len(paths.get(name, ())) == 1 else None
     fixture = next(((patched, effects) for _, _, patched, effects, _ in plays.values()
                     if effects & 0x0F), None)
+    # With two handlers for a square, a row that sets the target also clears
+    # a bit in the record of the effect (68k/player/effect.S). The first
+    # start of a source sets the target, and a start at the running row
+    # leaves it unset. The core with the lookup does not have this bit.
+    noted = counted(module, assemble_text("        bclr    #6,3(a0)\n"), False) \
+        if square_other(plain[1]) and not square_other(symbols) else 0
     if fixture is None:
         stale.append("no fixture runs an effect on the core with the lookup in")
     else:
@@ -7701,13 +7708,13 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         now = symbols["ymxr_tick0_now"]
         aimed = now + 2 + struct.unpack(">h", patched[now + 2:now + 4])[0]
         branch = numbers(frame_at, "a path of the frame", "a start at row 0")[0]
-        if not near(branch, instructions(module, patched, now, 1, to=aimed)[0]):
+        added = instructions(module, patched, now, 1, to=aimed)[0] - noted
+        if not near(branch, added):
             stale.append("identity start branch")
-        if aimed != symbols["ymxr_tick0_start"] or path("start") != \
-                instructions(module, patched, now, 1, to=aimed)[0]:
+        if aimed != symbols["ymxr_tick0_start"] or path("start") != added:
             stale.append("init aims a start of a tune that maps no value at %x, not at _start"
                          % aimed)
-    vector = (path("start kept") or 0) - (path("start") or 0)
+    vector = (path("start kept") or 0) - (path("start") or 0) - noted
     compare_row(stale, frame_at, "a path of the frame", "a place's reset", vector)
     if path("reset") != vector:
         stale.append("a place's reset is %s more, and a start at the running row %d"
@@ -17835,7 +17842,7 @@ def main():
                         stale.append("Synergy Credits peak at frame %d, measured %d" % (nth, where[0] + 1))
                     compare_row(stale, read_doc("plan"), "Synergy Credits", "After changes",
                                 average, ticked, average + ticked)
-                stale += tick_read(tick_cost, symbols)
+                stale += tick_read(tick_cost, played)
             if refills_of:
                 # the parts from the same pass, after the numbers for the call
                 line += ("; a refill %4d cycles outside the decoder and %4d"

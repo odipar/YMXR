@@ -247,7 +247,7 @@ and from 5,072 to 3,394 in Synergy Credits.
 | Part | Cycles before | Cycles now | Basis |
 |---|---:|---:|---|
 | The SNDH entry around the player | 487 | 242 | Hatari |
-| From the VBL to the first write to the chip, DBA 2 | 772 | 620 | Hatari |
+| From the VBL to the first write to the chip, DBA 2 | 772 | 508 | Hatari |
 | A square started over a running one, up to the rate | 328 or 346 | 150 or 170 | Counted |
 | A play call of the buffered core, on `capture` | 706 | 542 | Counted |
 | The steps for the envelope, in a row that leaves it as it is | 106 | 72, or 12 in a tune that never sets it | Counted |
@@ -272,7 +272,7 @@ ticks of the highest effect and the cheaper register steps. A linked
 player without a ring has the shorter tests of the effects. A core with
 deferred starts, the lookup or a ring still has one handler for both rows
 of a square. There a tick of a square costs 8 cycles more, and a start
-over a running square 184 more.
+over a running square about 200 more.
 
 </details>
 

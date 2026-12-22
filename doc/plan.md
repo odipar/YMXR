@@ -12,9 +12,9 @@ ticks.
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
-| Mean call | 1,060 | 1,917 | 47% to 53% |
-| Peak call | 1,620 | 4,794 | 47% to 86% |
-| Mean frame procedure | 513 | 1,014 | Excluded |
+| Mean call | 880 | 1,842 | 49% to 58% |
+| Peak call | 1,470 | 4,630 | 52% to 87% |
+| Mean frame procedure | 397 | 939 | Excluded |
 
 **Where should I look first?** If the longest call is the problem, look
 at the refill of ST4. If a tune has many ticks, compare the paths
@@ -35,16 +35,16 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 58% | 94% | 100% | 0.6 |
+| Big - Samantha Fox Strip Poker 6 | 58% | 94% | 100% | 0.5 |
 | Chambers of Shaolin 5 - you blew it! | 21% | 86% | 100% | 2.4 |
-| Circus Attractions 2 | 0% | 0% | 75% | 6.5 |
+| Circus Attractions 2 | 0% | 0% | 100% | 6.0 |
 | DBA 2 | 23% | 56% | 98% | 2.2 |
 | DBA 5 | 31% | 51% | 95% | 2.8 |
-| Digidrum preempt, built | 0% | 100% | 0% | 5.1 |
-| Retrigger retune, built | 0% | 98% | 0% | 5.0 |
+| Digidrum preempt, built | 0% | 100% | 100% | 3.1 |
+| Retrigger retune, built | 0% | 98% | 0% | 4.0 |
 | Synergy Credits | 26% | 82% | 62% | 3.2 |
 | Turrican - world 4-3 | 0% | 40% | 94% | 3.7 |
-| Turrican 2 - world completed 1 | 0% | 0% | 0% | 13.0 |
+| Turrican 2 - world completed 1 | 0% | 0% | 100% | 10.0 |
 | capture | 27% | 42% | 88% | 3.3 |
 
 | Register tests | Unset column | Tone pair | Volume group |
@@ -53,12 +53,12 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | Rows by tune | Low | Median | High |
 |---|---|---|---|
-| Registers set | 0.6 | 3.3 | 13.0 |
+| Registers set | 0.5 | 3.2 | 10.0 |
 
 | Group | Minimum unset share | Tunes reaching it |
 |---|---|---|
 | Volume | 40% | 9 |
-| Envelope | 62% | 8 |
+| Envelope | 62% | 10 |
 
 ---
 
@@ -112,20 +112,20 @@ fails, and the player tests R11 and R12 separately.
 | tune | rows with the volume unset | net a frame |
 |---|---|---|
 | Retrigger retune, built | 98% | -45 |
-| Big - Samantha Fox Strip Poker 6 | 94% | -42 |
 | Digidrum preempt, built | 100% | -42 |
+| Big - Samantha Fox Strip Poker 6 | 94% | -42 |
 | Chambers of Shaolin 5 - you blew it! | 86% | -37 |
-| Synergy Credits | 82% | -34 |
-| DBA 2 | 56% | -18 |
-| DBA 5 | 51% | -15 |
-| capture | 42% | -9 |
-| Turrican - world 4-3 | 40% | -8 |
-| Circus Attractions 2 | 0% | **+18** |
+| Synergy Credits | 82% | -32 |
+| DBA 2 | 56% | **+7** |
+| DBA 5 | 51% | **+11** |
+| capture | 42% | **+17** |
 | Turrican 2 - world completed 1 | 0% | **+18** |
+| Circus Attractions 2 | 0% | **+18** |
+| Turrican - world 4-3 | 40% | **+24** |
 
 | Gate | Extra read | Skip | Continue | Mean change | Slower tunes |
 |---|---|---|---|---|---|
-| Volume in column 13 | 0 | 20 | 18 | -19 | 2 |
+| Volume in column 13 | 0 | 20 | 18 | -9 | 6 |
 | Volume in column 6 | 12 | 20 | 18 | -7 | 4 |
 
 | Column 6 | Slower tunes |
@@ -187,7 +187,7 @@ The rig measured savings with `-cycles`.
 | Synergy Credits | Play | Ticks | Frame |
 |---|---|---|---|
 | Before changes | 2,469 | 5,380 | 7,849 |
-| After changes | 1,917 | 3,792 | 5,709 |
+| After changes | 1,842 | 3,792 | 5,634 |
 
 A refill does at most one ST4 operation for each unit in its window
 (ST4, research.md). The last column is how much larger the window would

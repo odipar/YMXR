@@ -78,17 +78,17 @@ advance is a part of the call. Waits are not counted (tools.md 17).
 
 | tune | frames | on average | at most | the advance on average | in the costliest frame |
 |---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 432 | 1060 | 2766 | 547 | 2270 |
-| Chambers of Shaolin 5 - you blew it! | 1000 | 1143 | 3792 | 575 | 3128 |
-| Circus Attractions 2 | 8 | 1443 | 1620 | 766 | 766 |
-| DBA 2 | 19444 | 1425 | 4078 | 664 | 3386 |
-| DBA 5 | 22264 | 1520 | 3684 | 740 | 2734 |
-| Digidrum preempt, built | 800 | 1615 | 4012 | 777 | 2424 |
-| Retrigger retune, built | 1200 | 1374 | 2792 | 668 | 2096 |
-| Synergy Credits | 10756 | 1917 | 4794 | 903 | 2924 |
-| Turrican - world 4-3 | 3680 | 1507 | 4374 | 779 | 3716 |
-| Turrican 2 - world completed 1 | 182 | 1373 | 4084 | 697 | 3456 |
-| capture | 1844 | 1258 | 3548 | 663 | 3048 |
+| Big - Samantha Fox Strip Poker 6 | 432 | 880 | 2652 | 483 | 2270 |
+| Chambers of Shaolin 5 - you blew it! | 1000 | 972 | 3674 | 521 | 3128 |
+| Circus Attractions 2 | 8 | 1328 | 1470 | 766 | 766 |
+| DBA 2 | 19444 | 1351 | 4028 | 664 | 3386 |
+| DBA 5 | 22264 | 1446 | 3564 | 740 | 2734 |
+| Digidrum preempt, built | 800 | 1329 | 3624 | 656 | 2196 |
+| Retrigger retune, built | 1200 | 1301 | 2746 | 641 | 2096 |
+| Synergy Credits | 10756 | 1842 | 4630 | 903 | 2924 |
+| Turrican - world 4-3 | 3680 | 1458 | 4324 | 779 | 3716 |
+| Turrican 2 - world completed 1 | 182 | 1204 | 3966 | 647 | 3456 |
+| capture | 1844 | 1213 | 3502 | 663 | 3048 |
 
 ### DTX advance
 
@@ -144,8 +144,8 @@ that have refills with ten operations or more.
 
 | Across tunes | Low | High |
 |---|---|---|
-| Live columns | 12 | 22 |
-| Slope (cycles per operation) | 190 | 259 |
+| Live columns | 10 | 22 |
+| Slope (cycles per operation) | 190 | 257 |
 | Tune at slope limit | Turrican 2 - world completed 1 | Big - Samantha Fox Strip Poker 6 |
 | Endpoint estimate | 179 | 213 |
 
@@ -162,8 +162,8 @@ Turrican - world 4-3, in bytes and 68000 cycles.
 | File bytes | 3,332 | 3,600 |
 | Mean advance | 929 | 779 |
 | Advance in the costliest frame | 4,136 | 3,716 |
-| Mean call | 1,657 | 1,507 |
-| Peak call | 4,850 | 4,374 |
+| Mean call | 1,608 | 1,458 |
+| Peak call | 4,800 | 4,324 |
 
 Unit 1 (`-k1`) saves space, but five of the eleven Scavenger tunes were
 over the budget of R4.5 with it. DBA 4 had a peak of 7,248. At unit 2
@@ -196,7 +196,7 @@ such copy in a row.
 
 | Closest to R4.5 | Tunes | Budget | Peak | Spare |
 |---|---|---|---|---|
-| Synergy Credits | 11 | 6,656 | 4,794 | 1,862 |
+| Synergy Credits | 11 | 6,656 | 4,630 | 2,026 |
 
 ### Comparison with release 0.4.22
 
@@ -207,21 +207,21 @@ column had a ring of 960 bytes.
 
 | tune | on average, 0.4.22 | on average | at most, 0.4.22 | at most |
 |---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 1292 | 1060 | 1924 | 2766 |
-| Chambers of Shaolin 5 - you blew it! | 1367 | 1143 | 3258 | 3792 |
-| Circus Attractions 2 | 1446 | 1443 | 1648 | 1620 |
-| DBA 2 | 1674 | 1425 | 4272 | 4078 |
-| DBA 5 | 1754 | 1520 | 3606 | 3684 |
-| Digidrum preempt, built | 1627 | 1615 | 2762 | 4012 |
-| Retrigger retune, built | 1490 | 1374 | 2220 | 2792 |
-| Synergy Credits | 2030 | 1917 | 5094 | 4794 |
-| Turrican - world 4-3 | 1606 | 1507 | 4532 | 4374 |
-| Turrican 2 - world completed 1 | 1606 | 1373 | 4060 | 4084 |
-| capture | 1414 | 1258 | 3422 | 3548 |
+| Big - Samantha Fox Strip Poker 6 | 1292 | 880 | 1924 | 2652 |
+| Chambers of Shaolin 5 - you blew it! | 1367 | 972 | 3258 | 3674 |
+| Circus Attractions 2 | 1446 | 1328 | 1648 | 1470 |
+| DBA 2 | 1674 | 1351 | 4272 | 4028 |
+| DBA 5 | 1754 | 1446 | 3606 | 3564 |
+| Digidrum preempt, built | 1627 | 1329 | 2762 | 3624 |
+| Retrigger retune, built | 1490 | 1301 | 2220 | 2746 |
+| Synergy Credits | 2030 | 1842 | 5094 | 4630 |
+| Turrican - world 4-3 | 1606 | 1458 | 4532 | 4324 |
+| Turrican 2 - world completed 1 | 1606 | 1204 | 4060 | 3966 |
+| capture | 1414 | 1213 | 3422 | 3502 |
 
-The mean fell on every tune, by 3 to 249 cycles. The peak rose on seven
-tunes, by 24 to 1,250 cycles, and fell on four, by 28 to 300. The
-smallest margin in 0.4.22 was 1,562 cycles.
+The mean fell on every tune, by 118 to 412 cycles. The peak rose on five
+tunes, by 80 to 862 cycles, and fell on six, by 42 to 464. The smallest
+margin in 0.4.22 was 1,562 cycles.
 
 The state block includes the rings (BINARIES.md 1).
 
@@ -229,16 +229,16 @@ The state block includes the rings (BINARIES.md 1).
 
 | tune | bound tune, 0.4.22 | state block, 0.4.22 | bound tune | state block | the two against 0.4.22 |
 |---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 3448 | 30312 | 2004 | 1800 | -89% |
-| Chambers of Shaolin 5 - you blew it! | 3904 | 30312 | 2564 | 1800 | -87% |
-| Circus Attractions 2 | 3292 | 30312 | 1892 | 1416 | -90% |
+| Big - Samantha Fox Strip Poker 6 | 3448 | 30312 | 1952 | 1520 | -90% |
+| Chambers of Shaolin 5 - you blew it! | 3904 | 30312 | 2520 | 1520 | -88% |
+| Circus Attractions 2 | 3292 | 30312 | 1868 | 1308 | -91% |
 | DBA 2 | 9740 | 31272 | 12548 | 5560 | -56% |
 | DBA 5 | 14932 | 31272 | 19340 | 5560 | -46% |
-| Digidrum preempt, built | 4096 | 30312 | 3344 | 3060 | -81% |
-| Retrigger retune, built | 3952 | 30312 | 3584 | 2640 | -82% |
+| Digidrum preempt, built | 4096 | 30312 | 2784 | 2500 | -85% |
+| Retrigger retune, built | 3952 | 30312 | 3524 | 2500 | -82% |
 | Synergy Credits | 9600 | 31272 | 12956 | 4520 | -57% |
 | Turrican - world 4-3 | 5084 | 31272 | 5772 | 2500 | -77% |
-| Turrican 2 - world completed 1 | 4084 | 30312 | 2792 | 1848 | -87% |
+| Turrican 2 - world completed 1 | 4084 | 30312 | 2732 | 1632 | -87% |
 | capture | 4328 | 30312 | 3368 | 1940 | -85% |
 
 With a shorter ring, a back reference reaches less far, so the packed
@@ -320,14 +320,14 @@ YMX and YMXR both write to the chip before they decode. For YMXR:
 
 | First write after VBL | Frames | Earliest (cycles) |
 |---|---|---|
-| DBA 2 | 3,000 | 620 |
+| DBA 2 | 3,000 | 508 |
 
 ## The program's clock
 
 | Rate | Ticks per row | Ticks/s | Handler incl. `rte` | With entry | Cycles/s | CPU |
 |---|---|---|---|---|---|---|
-| 50 Hz | 3 | 150 | 192 | 236 | 56,200 | 0.70% |
-| 60 Hz | 4 | 240 | 181 | 225 | 78,960 | 0.98% |
+| 50 Hz | 3 | 150 | 192 | 236 | 46,600 | 0.58% |
+| 60 Hz | 4 | 240 | 181 | 225 | 67,440 | 0.84% |
 
 The program calls play from Timer C, or from Timer D if the tune claims
 Timer C. The handler of Timer D branches to that of Timer C (BINARIES.md
@@ -340,7 +340,7 @@ registers, once for each row. The play call is counted separately.
 
 | Clock | CPU cycles/s | Save and restore | Handler without row (OS dependent) |
 |---|---|---|---|
-| Timer stub | 8,021,247 | 416 | 148 to 149 |
+| Timer stub | 8,021,247 | 224 | 148 to 149 |
 
 Before 0.4.11 the clock ran at 200 Hz. For a tune at 50 Hz, that was 50
 ticks a second more than now. At 60 Hz it was 40 fewer, but the rows
@@ -380,9 +380,9 @@ the start frame.
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1905 | 3434 | 4434 |
+| Synergy Credits | YMXR | 1815 | 3278 | 4130 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
-| Turrican - world 4-3 | YMXR | 1606 | 3626 | 4590 |
+| Turrican - world 4-3 | YMXR | 1559 | 3574 | 4542 |
 
 These figures differ from those of the [play call](#the-play-call).
 There the rig counts whole tunes, without waits. This run in Hatari, at
@@ -391,8 +391,8 @@ Synergy Credits.
 
 | YMXR against YMX | Mean saving | Peak change |
 |---|---|---|
-| Turrican - world 4-3 | 1/7 | +7% |
-| Synergy Credits | 1/5 | -6% |
+| Turrican - world 4-3 | 1/6 | +6% |
+| Synergy Credits | 1/5 | -12% |
 
 **Where does the difference come from?** YMX writes all fourteen
 registers, each with a `movep`. YMXR tests the columns, writes the
@@ -400,7 +400,7 @@ registers that are set, and reads the effects. On Turrican - world 4-3:
 
 | Measure | YMX | YMXR |
 |---|---|---|
-| Mean excluding decode | 908 | 728 |
+| Mean excluding decode | 908 | 679 |
 | Turns per period | 24 | 30 |
 | Live turns | 21 | 17 |
 | Idle turns | 3 | - |
@@ -422,7 +422,7 @@ same length of the sample.
 
 | Synergy Credits | Unit 2 peak frame, full tune | Units per refill at unit 1 | Unit 1 peak, Hatari |
 |---|---|---|---|
-| YMXR | 5,347 | 30 | 5,470 |
+| YMXR | 5,347 | 30 | 5,282 |
 
 **Why does YMXR not write every register as well?** Clauses 1.1 to 1.7
 of SPEC.md would have to change, and five bits would get another
@@ -434,8 +434,7 @@ meaning, against R6.2. YMXR only makes a select for a write:
 
 | Change per frame | Tunes | Low | High |
 |---|---|---|---|
-| Extra cycles | 7 | 22 | 141 |
-| Saved cycles | 4 | 2 | 56 |
+| Extra cycles | 11 | 16 | 257 |
 
 </details>
 
@@ -571,8 +570,8 @@ timer.
 | Start up to the rate | Row 0 | Running row |
 |---|---|---|
 | One column | 316 | 434 |
-| Square | 302 | 408 |
-| Square over a running square | - | 220 |
+| Square | 264 | 382 |
+| Square over a running square | - | 150 |
 | Two columns | 1,108 | - |
 | Counted, one column | 796 | - |
 
@@ -812,12 +811,12 @@ which is for the default build and tunes of version 9.
 | a path of the frame | cycles more |
 |---|---|
 | the head of each effect the tune runs, a frame | 8 |
-| a start at row 0 | 10 |
+| a start at row 0 | -10 |
 | a start at the running source's row, after a source that steps a place | 18 |
-| a start of a counted source or of one of several columns | 12 |
-| a square's start at row 0 | 6 |
-| a square's start at the running source's row, after a source that steps a place | -6 |
-| a square's start over a running square | 134 |
+| a start of a counted source or of one of several columns | -8 |
+| a square's start at row 0 | 44 |
+| a square's start at the running source's row, after a source that steps a place | 20 |
+| a square's start over a running square | 204 |
 | a place's reset | 8 |
 | a square's place reset | 4 |
 | a counted source's place reset | 216 |
@@ -833,6 +832,12 @@ of an effect record is a multiplication, which costs two cycles for each
 bit that is set in the factor: three bits, against two in the plain
 player.
 
+In a row that sets the target, the plain core also clears a bit in the
+record of the effect, which costs 20 cycles. The next start then writes
+the register into both handlers of a square. The starts at row 0 in the
+table set the target, so for most sources they are cheaper with the
+lookup.
+
 | Effect record | Lookup bytes | Plain bytes | Extra multiply cycles |
 |---|---|---|---|
 | Start offset | 56 | 20 | 2 |
@@ -843,7 +848,7 @@ routine, which finds the kind by index (`ymxr_widereset` in
 
 | Lookup core | Path fixtures | Dump fixtures | Mean increase | Peak increase |
 |---|---|---|---|---|
-| Version 9 | 3 | 11 | 0 to 106 | 0 to 284 |
+| Version 9 | 3 | 11 | 0 to 150 | 0 to 424 |
 
 ## The cost of 34 columns
 
@@ -864,43 +869,43 @@ column is the one to compare with the budget.
 
 | tune | the costliest call | the costliest, the starts and remaps apart |
 |---|---|---|
-| a fade on setR8 | 2448 | 1914 |
-| a fade of setVoiceA's volume | 3612 | 1914 |
-| a mapped square and its remap | 2488 | 1914 |
-| a mapped source of one row and its remap | 2376 | 1914 |
-| a source remapped from the identity to T, to T' and back | 3156 | 2176 |
-| a remap on an idle timer and on a stopped one, each kept by a start | 2398 | 1948 |
-| an 8-bit sample on setR10 through 256 entries | 3008 | 1924 |
-| the coarse nibble of setToneA | 3384 | 2482 |
-| the shape of setBuzzer | 3682 | 1986 |
-| the volume of setNoiseA | 3464 | 1982 |
-| the high byte of setEnvelope | 3498 | 2562 |
-| a table of 10 entries on setR9 | 2434 | 1914 |
-| setR7 through a transformation | 3000 | 2390 |
-| a start through T on setToneA, the target alone to setNoiseA, a place's reset and a remap | 3466 | 1984 |
-| a start through T on setVoiceA, the target alone to setBuzzer, a place's reset and a remap | 3680 | 1984 |
-| a counted source on setR7 remapped from the identity after the target alone | 3348 | 2658 |
-| starts through a new mapping with placeReset clear while a source ticks | 2732 | 1914 |
-| a remap and a retune with timerReset on a running timer | 2434 | 1914 |
-| a remap and a retune with timerReset on a stopped timer, kept by a start | 2442 | 1958 |
-| a place's reset on a mapped square, loop and counted source, three effects | 5302 | 3124 |
-| one transformation through the mirror and through the plain fill | 2568 | 1914 |
-| a transformation of 32 entries through the mirror and through the plain fill | 2568 | 1914 |
-| squares and a loop started through a new mapping with placeReset clear | 2488 | 1914 |
-| starts with placeReset clear while a source of several columns runs | 3612 | 1914 |
-| remaps on Timers C and D, which share a control register, each idle while the other runs | 2924 | 2094 |
-| a remap and a retune with timerReset on a running square | 2488 | 1914 |
-| a stop row with the mapping column set, then a start with it unset | 2434 | 1948 |
-| a remap in the row that sets the target to setNoiseA | 3448 | 1966 |
-| a marked source on setEnvelope through T, a remap, a place's reset and a remap from the identity | 3394 | 2522 |
-| counted sources of two columns on setToneA and setNoiseA through T, a remap, a place's reset and a remap from the identity | 5902 | 3720 |
-| sources that play once on seven lookup kinds and loop on five, two effects | 5856 | 2500 |
-| sources that play once on seven lookup kinds, one effect | 3554 | 1984 |
-| four sources through 256 entries remapped in one row | 8098 | 3762 |
+| a fade on setR8 | 2342 | 1810 |
+| a fade of setVoiceA's volume | 3508 | 1810 |
+| a mapped square and its remap | 2384 | 1810 |
+| a mapped source of one row and its remap | 2272 | 1810 |
+| a source remapped from the identity to T, to T' and back | 3050 | 2072 |
+| a remap on an idle timer and on a stopped one, each kept by a start | 2292 | 1842 |
+| an 8-bit sample on setR10 through 256 entries | 2904 | 1820 |
+| the coarse nibble of setToneA | 3280 | 2376 |
+| the shape of setBuzzer | 3578 | 1882 |
+| the volume of setNoiseA | 3360 | 1878 |
+| the high byte of setEnvelope | 3394 | 2456 |
+| a table of 10 entries on setR9 | 2330 | 1810 |
+| setR7 through a transformation | 2896 | 2284 |
+| a start through T on setToneA, the target alone to setNoiseA, a place's reset and a remap | 3360 | 1878 |
+| a start through T on setVoiceA, the target alone to setBuzzer, a place's reset and a remap | 3574 | 1878 |
+| a counted source on setR7 remapped from the identity after the target alone | 3242 | 2554 |
+| starts through a new mapping with placeReset clear while a source ticks | 2626 | 1810 |
+| a remap and a retune with timerReset on a running timer | 2330 | 1810 |
+| a remap and a retune with timerReset on a stopped timer, kept by a start | 2338 | 1852 |
+| a place's reset on a mapped square, loop and counted source, three effects | 5198 | 3020 |
+| one transformation through the mirror and through the plain fill | 2462 | 1810 |
+| a transformation of 32 entries through the mirror and through the plain fill | 2462 | 1810 |
+| squares and a loop started through a new mapping with placeReset clear | 2384 | 1810 |
+| starts with placeReset clear while a source of several columns runs | 3508 | 1810 |
+| remaps on Timers C and D, which share a control register, each idle while the other runs | 2818 | 1988 |
+| a remap and a retune with timerReset on a running square | 2384 | 1810 |
+| a stop row with the mapping column set, then a start with it unset | 2330 | 1842 |
+| a remap in the row that sets the target to setNoiseA | 3342 | 1860 |
+| a marked source on setEnvelope through T, a remap, a place's reset and a remap from the identity | 3290 | 2416 |
+| counted sources of two columns on setToneA and setNoiseA through T, a remap, a place's reset and a remap from the identity | 5796 | 3614 |
+| sources that play once on seven lookup kinds and loop on five, two effects | 5750 | 2396 |
+| sources that play once on seven lookup kinds, one effect | 3448 | 1878 |
+| four sources through 256 entries remapped in one row | 7994 | 3658 |
 
 | Mapped calls | Tunes | Whole calls over budget | Starts at peak | Remapped | Remap cycles |
 |---|---|---|---|---|---|
-| Kit | 33 | 1 | 4 | 4 | 2,926 |
+| Kit | 33 | 1 | 4 | 4 | 2,820 |
 
 Only one tune is over the budget with these routines included, in its
 first row, which starts several mapped sources. In the call with the
@@ -1184,7 +1189,7 @@ these figures with the [ordinary calls](#the-play-call):
 
 | Deferred build | Mean call | Peak call |
 |---|---|---|
-| Synergy Credits | 1,993 | 5,018 |
+| Synergy Credits | 1,962 | 4,994 |
 
 After a source that steps a place, a start with bit 5 clear costs 32
 cycles more in both builds, to compare the row with R. In a tune with
@@ -1299,17 +1304,17 @@ column is the one to compare with the budget.
 
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
-| place resets for a cut starting after row 0 that excludes the repeat row, after a recut to the whole table and for a one-row source under cut 0 | 3944 | 2600 |
-| starts at the running row, inside a cut and outside it | 2878 | 2234 |
-| a source that plays once under a cut, started again by a select | 2570 | 1940 |
-| a square, one row and a counted source under a cut, recut to the whole table | 4822 | 3450 |
-| a recut on a stopped timer, read by the start after it | 2612 | 1940 |
-| starts under the whole table after a cut, each place reset after, and recuts of a loop and a square started under it | 5756 | 4384 |
-| sources of two and three columns under a cut and under the whole table, recut, and a place's reset | 9534 | 5020 |
-| starts through a transformation under a cut, remaps under it, and recuts, beside a timer that maps a source under the whole table | 9744 | 4096 |
-| recuts on the timers that share a control register | 4026 | 2682 |
-| a recut that lengthens a followed source, then a recut past the first halt | 2570 | 1940 |
-| a recut that shortens a followed source, then a recut and a select after its halt | 2570 | 1940 |
+| place resets for a cut starting after row 0 that excludes the repeat row, after a recut to the whole table and for a one-row source under cut 0 | 3840 | 2496 |
+| starts at the running row, inside a cut and outside it | 2772 | 2130 |
+| a source that plays once under a cut, started again by a select | 2466 | 1836 |
+| a square, one row and a counted source under a cut, recut to the whole table | 4718 | 3346 |
+| a recut on a stopped timer, read by the start after it | 2508 | 1836 |
+| starts under the whole table after a cut, each place reset after, and recuts of a loop and a square started under it | 5652 | 4280 |
+| sources of two and three columns under a cut and under the whole table, recut, and a place's reset | 9430 | 4914 |
+| starts through a transformation under a cut, remaps under it, and recuts, beside a timer that maps a source under the whole table | 9640 | 3992 |
+| recuts on the timers that share a control register | 3922 | 2578 |
+| a recut that lengthens a followed source, then a recut past the first halt | 2466 | 1836 |
+| a recut that shortens a followed source, then a recut and a select after its halt | 2466 | 1836 |
 
 | Cut sample | Tunes | Whole calls over budget | Starts each | Mapped in first | Cut in first | Wide cuts in second |
 |---|---|---|---|---|---|---|
@@ -1385,7 +1390,7 @@ copy from frame and without ticks.
 
 | Frame operation | Cycles |
 |---|---|
-| Extra register work | 54 to 418 |
+| Extra register work | 74 to 442 |
 | Test handler and set vector | 36 to 1,528 |
 | Mark row and restore vector | 70 to 144 |
 
@@ -1592,42 +1597,42 @@ are the bytes of the bound tune and of the state block.
 
 | tune | Q | frames | on average | at most | the advance on average | in the costliest frame | the bound tune | the state block |
 |---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 1 | 432 | 1,060 | 2,766 | 547 | 2,270 | 2,004 | 1,800 |
-| Big - Samantha Fox Strip Poker 6 | 2 | 432 | 975 | 3,880 | 462 | 3,384 | 2,000 | 2,520 |
-| Big - Samantha Fox Strip Poker 6 | 4 | 432 | 808 | 2,506 | 295 | 1,652 | 2,048 | 3,576 |
-| Chambers of Shaolin 5 - you blew it! | 1 | 1,000 | 1,143 | 3,792 | 575 | 3,128 | 2,564 | 1,800 |
-| Chambers of Shaolin 5 - you blew it! | 2 | 1,000 | 1,031 | 5,270 | 463 | 4,744 | 2,536 | 2,520 |
-| Chambers of Shaolin 5 - you blew it! | 4 | 1,000 | 988 | 6,346 | 420 | 5,760 | 2,500 | 3,960 |
-| Circus Attractions 2 | 1 | 8 | 1,443 | 1,620 | 766 | 766 | 1,892 | 1,416 |
-| Circus Attractions 2 | 2 | 8 | 1,685 | 1,862 | 1,008 | 1,008 | 1,892 | 2,136 |
-| Circus Attractions 2 | 4 | 8 | 2,081 | 2,258 | 1,404 | 1,404 | 1,892 | 3,576 |
-| DBA 2 | 1 | 19,444 | 1,425 | 4,078 | 664 | 3,386 | 12,548 | 5,560 |
-| DBA 2 | 2 | 19,444 | 1,301 | 6,614 | 540 | 5,922 | 12,548 | 5,560 |
-| DBA 2 | 4 | 19,444 | 1,232 | 8,408 | 471 | 7,842 | 12,548 | 5,560 |
-| DBA 5 | 1 | 22,264 | 1,520 | 3,684 | 740 | 2,734 | 19,340 | 5,560 |
-| DBA 5 | 2 | 22,264 | 1,394 | 5,066 | 614 | 4,436 | 19,340 | 5,560 |
-| DBA 5 | 4 | 22,264 | 1,326 | 7,740 | 546 | 6,576 | 19,340 | 5,560 |
-| Digidrum preempt, built | 1 | 800 | 1,615 | 4,012 | 777 | 2,424 | 3,344 | 3,060 |
-| Digidrum preempt, built | 2 | 800 | 1,428 | 3,992 | 589 | 2,560 | 2,988 | 4,320 |
-| Digidrum preempt, built | 4 | 800 | 1,320 | 4,744 | 481 | 3,986 | 2,992 | 6,840 |
-| Retrigger retune, built | 1 | 1,200 | 1,374 | 2,792 | 668 | 2,096 | 3,584 | 2,640 |
-| Retrigger retune, built | 2 | 1,200 | 1,204 | 3,184 | 498 | 2,488 | 3,008 | 3,720 |
-| Retrigger retune, built | 4 | 1,200 | 1,113 | 4,210 | 407 | 3,514 | 2,980 | 5,880 |
-| Synergy Credits | 1 | 10,756 | 1,917 | 4,794 | 903 | 2,924 | 12,956 | 4,520 |
-| Synergy Credits | 2 | 10,756 | 1,758 | 5,992 | 744 | 4,208 | 12,956 | 4,520 |
-| Synergy Credits | 4 | 10,756 | 1,610 | 7,988 | 596 | 7,260 | 11,088 | 7,160 |
-| Turrican - world 4-3 | 1 | 3,680 | 1,507 | 4,374 | 779 | 3,716 | 5,772 | 2,500 |
-| Turrican - world 4-3 | 2 | 3,680 | 1,326 | 7,638 | 599 | 6,950 | 5,112 | 3,520 |
-| Turrican - world 4-3 | 4 | 3,680 | 1,179 | 11,196 | 451 | 10,534 | 4,236 | 5,560 |
-| Turrican 2 - world completed 1 | 1 | 182 | 1,373 | 4,084 | 697 | 3,456 | 2,792 | 1,848 |
-| Turrican 2 - world completed 1 | 2 | 182 | 1,198 | 4,920 | 522 | 3,492 | 2,792 | 2,808 |
-| Turrican 2 - world completed 1 | 4 | 182 | 1,111 | 5,962 | 435 | 4,534 | 2,792 | 4,728 |
-| capture | 1 | 1,844 | 1,258 | 3,548 | 663 | 3,048 | 3,368 | 1,940 |
-| capture | 2 | 1,844 | 1,100 | 5,004 | 506 | 4,348 | 3,136 | 2,720 |
-| capture | 4 | 1,844 | 1,030 | 6,244 | 436 | 5,644 | 2,980 | 4,280 |
+| Big - Samantha Fox Strip Poker 6 | 1 | 432 | 880 | 2,652 | 483 | 2,270 | 1,952 | 1,520 |
+| Big - Samantha Fox Strip Poker 6 | 2 | 432 | 809 | 3,766 | 412 | 3,384 | 1,948 | 2,120 |
+| Big - Samantha Fox Strip Poker 6 | 4 | 432 | 666 | 2,312 | 269 | 1,652 | 1,988 | 3,000 |
+| Chambers of Shaolin 5 - you blew it! | 1 | 1,000 | 972 | 3,674 | 521 | 3,128 | 2,520 | 1,520 |
+| Chambers of Shaolin 5 - you blew it! | 2 | 1,000 | 876 | 5,204 | 425 | 4,744 | 2,492 | 2,120 |
+| Chambers of Shaolin 5 - you blew it! | 4 | 1,000 | 842 | 6,228 | 391 | 5,760 | 2,456 | 3,320 |
+| Circus Attractions 2 | 1 | 8 | 1,328 | 1,470 | 766 | 766 | 1,868 | 1,308 |
+| Circus Attractions 2 | 2 | 8 | 1,570 | 1,712 | 1,008 | 1,008 | 1,868 | 1,968 |
+| Circus Attractions 2 | 4 | 8 | 1,966 | 2,108 | 1,404 | 1,404 | 1,868 | 3,288 |
+| DBA 2 | 1 | 19,444 | 1,351 | 4,028 | 664 | 3,386 | 12,548 | 5,560 |
+| DBA 2 | 2 | 19,444 | 1,227 | 6,564 | 540 | 5,922 | 12,548 | 5,560 |
+| DBA 2 | 4 | 19,444 | 1,158 | 8,362 | 471 | 7,842 | 12,548 | 5,560 |
+| DBA 5 | 1 | 22,264 | 1,446 | 3,564 | 740 | 2,734 | 19,340 | 5,560 |
+| DBA 5 | 2 | 22,264 | 1,321 | 5,012 | 614 | 4,436 | 19,340 | 5,560 |
+| DBA 5 | 4 | 22,264 | 1,252 | 7,620 | 546 | 6,576 | 19,340 | 5,560 |
+| Digidrum preempt, built | 1 | 800 | 1,329 | 3,624 | 656 | 2,196 | 2,784 | 2,500 |
+| Digidrum preempt, built | 2 | 800 | 1,177 | 3,732 | 504 | 2,304 | 2,436 | 3,520 |
+| Digidrum preempt, built | 4 | 800 | 1,087 | 4,582 | 414 | 3,986 | 2,436 | 5,560 |
+| Retrigger retune, built | 1 | 1,200 | 1,301 | 2,746 | 641 | 2,096 | 3,524 | 2,500 |
+| Retrigger retune, built | 2 | 1,200 | 1,140 | 3,138 | 480 | 2,488 | 2,948 | 3,520 |
+| Retrigger retune, built | 4 | 1,200 | 1,054 | 4,164 | 394 | 3,514 | 2,920 | 5,560 |
+| Synergy Credits | 1 | 10,756 | 1,842 | 4,630 | 903 | 2,924 | 12,956 | 4,520 |
+| Synergy Credits | 2 | 10,756 | 1,682 | 5,878 | 744 | 4,952 | 12,956 | 4,520 |
+| Synergy Credits | 4 | 10,756 | 1,535 | 7,942 | 596 | 7,260 | 11,088 | 7,160 |
+| Turrican - world 4-3 | 1 | 3,680 | 1,458 | 4,324 | 779 | 3,716 | 5,772 | 2,500 |
+| Turrican - world 4-3 | 2 | 3,680 | 1,277 | 7,588 | 599 | 6,950 | 5,112 | 3,520 |
+| Turrican - world 4-3 | 4 | 3,680 | 1,130 | 11,146 | 451 | 10,534 | 4,236 | 5,560 |
+| Turrican 2 - world completed 1 | 1 | 182 | 1,204 | 3,966 | 647 | 3,456 | 2,732 | 1,632 |
+| Turrican 2 - world completed 1 | 2 | 182 | 1,046 | 4,700 | 489 | 4,190 | 2,732 | 2,472 |
+| Turrican 2 - world completed 1 | 4 | 182 | 958 | 5,074 | 400 | 4,534 | 2,732 | 4,152 |
+| capture | 1 | 1,844 | 1,213 | 3,502 | 663 | 3,048 | 3,368 | 1,940 |
+| capture | 2 | 1,844 | 1,055 | 4,984 | 506 | 4,348 | 3,136 | 2,720 |
+| capture | 4 | 1,844 | 985 | 6,224 | 436 | 5,644 | 2,980 | 4,280 |
 
 **Why does the mean fall?** An idle turn costs 144 cycles, and a refill
-454 outside the decoder. At Q = 4 only 12 to 22 of the 120 turns are
+454 outside the decoder. At Q = 4 only 10 to 22 of the 120 turns are
 refills. The mean of Circus Attractions 2 rose. It has only eight
 frames, and each of them needs a first refill.
 
