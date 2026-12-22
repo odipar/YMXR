@@ -271,6 +271,16 @@ final class WasmTest {
                         + " start and the lookup in");
     }
 
+    /** A resident bank, which -useFILE names (issue 543). */
+    @Test
+    void aBankNamedByAFlagReadsTheSame() throws Exception {
+        String counted = "doc/conformance/tunes/counted.ymxr";
+        Path bank = Files.createTempFile(scratch, "bank", ".ymi");
+        Files.write(bank, both("ymxr-sndh", new byte[0], "-bank", counted, counted));
+        both("ymxr-bind", Files.readAllBytes(Path.of(counted)), "-host", "-use" + bank);
+        both("ymxr-sndh", new byte[0], "-host", "-abs", "-use" + bank, counted);
+    }
+
     /** The two tools that read the files their arguments name: the host
      *  reads them into the directory the module opens as "/". */
     @Test

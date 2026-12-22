@@ -36,6 +36,13 @@ flags:
               (ymxr-bind -host) and passes the address of each to init
               (BINARIES.md 7); the tunes named select the core, the
               workspace and the room for a tune's sources
+  -bank[N]    a resident bank: the source tables that N or more of the
+              tunes named use, for a game that keeps its tunes in memory;
+              N is 2 where absent, and -silent is the one flag it reads
+              beside it
+  -useFILE    with -host, a player that reads the source tables of the
+              resident bank FILE; the host passes the bank's address to
+              init in d3.l
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

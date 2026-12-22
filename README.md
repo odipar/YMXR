@@ -68,12 +68,17 @@ individual timer ticks.
 | Packed tune | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
 | One player for several tunes | `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` |
 | A tune for that player | `ymxr-bind -host < a.ymxr > A.YMT` |
+| The source tables several tunes share | `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` |
 | Data for the separate 68000 player | `ymxr-bind < tune.ymxr > tune.ymxb` |
 
 For a game that loads its tunes, use the
 [one player](doc/BINARIES.md#7-the-host-player-and-the-host-tune). Load a
 tune anywhere in memory, pass its address to init, and call play once per
 frame. [The example](68k/examples/game.S) has the three calls.
+
+If all the tunes are in memory together, a [resident
+bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) saves space:
+the effect tables that they share are in it once.
 
 For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
 pass the address of `tune.ymxb` in memory to init and call play once

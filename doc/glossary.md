@@ -88,10 +88,11 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | register | One byte of the YM2149. Fourteen are for sound and two are ports. | terminology.md, 1. The sound chip |
 | release | To give up an implicit timer at the stop: stop it, and clear its enable, mask and pending bits. | terminology.md, 2. The timers |
 | remap | To change the mapping of an effect that runs, without a start. A pending start does not change, and on a stopped timer only the kept mapping does. | SPEC.md 1.10.2 |
+| resident bank | A file with the source tables that several tunes of a host player share. `ymxr-sndh -bank` writes it, and the host loads it once. | BINARIES.md 7.7 |
 | restore | To give an explicit timer back to the host: stop it, write the count that the host supplied, if any, and then the saved vector, enable, mask and control bits. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | ring | The buffer of a decoder, one for each live column of DTX3 to DTX6, all of the same size. In DTX6 it is 256 bytes. In the others the default is the size for which the table and the state block together are the smallest, within the reach of 16 bits (tools.md 4.2). With 30 columns the period is 30 rows and the smallest ring 60 bytes, and in version 10 with 34 columns 34 and 68. Compare ring of slots. | tools.md |
 | ring of slots | The prepared frames of a buffered core. A host passes a header of 24 bytes in `a4`, or the core uses two slots in the workspace. A program of `ymxr-prg` has the ring in its BSS. | BINARIES.md 2.12, 4.11; buffered.md |
-| room | Bytes in an SNDH file that PC-relative reads can reach. At init a front copies a subtune there that is too far away. | BINARIES.md 3.5 |
+| room | Bytes in an SNDH file or a host player that PC-relative reads can reach. Init copies a subtune there that is too far away, or the near part of a host tune. | BINARIES.md 3.5, 7.1 |
 | row | One value for each column. | terminology.md, 3. Tables, rows and procedures |
 | `RR` | The row from which a table repeats, or `R` if it plays once. | requirements.md R1.1 |
 | running cut | The cut that the ticks use now. A deferred start replaces it by the saved cut at the switch. | SPEC.md 1.11.3 |

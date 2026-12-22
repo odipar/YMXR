@@ -37,6 +37,8 @@ const (
 	Clock     = "YMXR_clock.bin"
 	Host      = "YMXR_host.bin"
 	Front     = "YMXR_set.bin"
+	// HostBank is the front of a host player with a resident bank.
+	HostBank = "YMXR_host-bank.bin"
 )
 
 // all lists the binaries by name, so release/publish.sh reads the list
@@ -87,7 +89,7 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, MixedStub, Clock, Host, Front,
+	Stub, MixedStub, Clock, Host, Front, HostBank,
 }
 
 // All returns the ninety-six cores in build order, the thirty-two
