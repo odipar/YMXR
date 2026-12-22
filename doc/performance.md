@@ -250,10 +250,10 @@ ring changed. With 240 bytes instead of `-m960`, the tune went from
 
 ## The raster monitor
 
-The raster monitor shows each tick as a stripe of colour. Use `ymxr-sndh
--raster`, or assemble `68k/YMXR.S` with `rmac -dYMXR_PERF=1`. The clock
-stays the same. Each handler changes the background colour with an
-exclusive or at its entry, and changes it back before the end of
+The raster monitor shows each tick as a stripe of colour. Use
+`ymxr-sndh -raster`, or assemble `68k/YMXR.S` with `rmac -dYMXR_PERF=1`.
+The clock stays the same. Each handler changes the background colour
+with an exclusive or at its entry, and changes it back before the end of
 interrupt. When one tick interrupts another, their colours combine. The
 four colours are easy to tell apart on black, on white, and on the red
 and yellow bands.
