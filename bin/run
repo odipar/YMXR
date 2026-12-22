@@ -12,8 +12,8 @@ lock=$root/target/.building
 
 # Whether a build is owed: no build yet, no classpath written, a core not
 # assembled, or a source newer than the last build. A tool is asked for any
-# of the thirty-two cores, the two stubs, the mixed-rate clock, the front
-# of a host player and the front of a set.
+# of the thirty-two cores, the two stubs, the mixed-rate clock, the two
+# fronts of a host player and the front of a set.
 owed() {
     for core in "" -perf -lean -perf-lean -abs -perf-abs -lean-abs \
                 -perf-lean-abs; do
@@ -25,7 +25,7 @@ owed() {
         done
     done
     for binary in YMXR_prg.bin YMXR_prg-mixed.bin YMXR_clock.bin YMXR_host.bin \
-                  YMXR_set.bin; do
+                  YMXR_set.bin YMXR_host-bank.bin; do
         [ -f "$classes/org/ymxr/68k/$binary" ] || return 0
     done
     [ ! -f "$built" ] || [ ! -f "$path" ] \

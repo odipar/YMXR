@@ -42,7 +42,7 @@ which it does so. `LinkTest` compares the table with the cores.
 | Claim list | `claims`, `claim0` to `claim3`, `claimsync`, `claimcopysync` | 1,394 | 1,472 |
 | Copy from frame | `copy` | 8 | 2,816 |
 | Mappings | `lookup`, `map0` to `map3` |  | 3,622 |
-| Lookup handlers, ten kinds | `lk` to `lh` (below) |  | 6,814 |
+| Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,814 |
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,264 |
 | Whole core | | 15,074 | 34,268 |
 

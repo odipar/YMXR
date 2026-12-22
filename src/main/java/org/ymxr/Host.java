@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.dtx.Packager;
+import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
 /**
@@ -73,6 +74,14 @@ final class Host {
     static final int TUNE_MEMORY_AT = 24;
     static final int TUNE_HEAD = 28;
 
+    /** The version and the header of a host tune with tables in a resident
+     *  bank ({@link Bank}). */
+    static final int BANK_VERSION = 2;
+    static final int TUNE_BANK_AT = 28;
+    static final int TUNE_ROOM_AT = 32;
+    static final int TUNE_LISTED_AT = 36;
+    static final int TUNE_BANK_HEAD = 40;
+
     /** The reader's format block: the variant, the period, the unit and
      *  the width, and the block's end (DTX, abi.md 1). */
     private static final int VARIANT_AT = Bound.FORMAT_AT + 3;
@@ -110,12 +119,13 @@ final class Host {
     }
 
     /** The host player {@code ymxr-sndh -host} writes, and its report. */
-    static byte[] made(Tool tool, Sndh.Call call, List<byte[]> tunes, Report report) {
+    static byte[] made(Tool tool, Sndh.Call call, List<byte[]> tunes, @Nullable Bank bank,
+                       Report report) {
         Player player;
         try {
             player = player(tunes, new Sndh.Options("", null, null, call.monitor(),
                     call.lean(), call.ticks(), call.asked(), call.link(), null, call.fill(),
-                    call.callbacks(), call.buffered()));
+                    call.callbacks(), call.buffered()), bank);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
@@ -202,6 +212,13 @@ final class Host {
      *     of two readers, or a room past the reach of the ticks asked for
      */
     static Player player(List<byte[]> tuneFiles, Sndh.Options options) {
+        return player(tuneFiles, options, null);
+    }
+
+    /** The same, for tunes whose shared source tables are in {@code bank}.
+     *  Without a table of theirs in it the player is the one without a
+     *  bank. */
+    static Player player(List<byte[]> tuneFiles, Sndh.Options options, @Nullable Bank bank) {
         if (tuneFiles.isEmpty()) {
             throw new IllegalArgumentException("no tune files: a host player is linked for"
                     + " one tune at least");
@@ -247,7 +264,8 @@ final class Host {
             core = Sndh.chosen(options, false, defers, maps, tunes);
         }
         Sndh.checkArea(core, set);
-        byte[] front = Binaries.carried(Binaries.HOST.name());
+        boolean banked = bank != null && bank.uses(set.tunes());
+        byte[] front = Binaries.carried((banked ? Binaries.HOST_BANK : Binaries.HOST).name());
         int area = Sndh.area(core, set);
         int room = pcrel ? near : 0;
         int pagesAt = Sndh.even(core.length);
@@ -283,17 +301,32 @@ final class Host {
     /** The host tune of a tune file, with the claim list {@code fill}
      *  writes for its implicit timers (doc/claims.md 4.3). */
     static byte[] tune(byte[] tuneFile, Claims.Fill fill) {
+        return tune(tuneFile, fill, null);
+    }
+
+    /** The host tune of a tune file, the source tables that {@code bank}
+     *  has left out of it. A tune without one of them, and one written
+     *  without a bank, is a host tune of version 1. */
+    static byte[] tune(byte[] tuneFile, Claims.Fill fill, @Nullable Bank bank) {
         TuneFile tune = Sndh.filled(TuneFile.read(tuneFile), fill);
         byte[] image = Packager.image(tune.packed());
         int state = Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
         byte[] near = Bound.near(tuneFile, state, tune.claims());
         byte[] table = tune.packed();
         byte[] block = Bound.block(tuneFile);
-        int tableAt = TUNE_HEAD + near.length;
+        int room = near.length;
+        byte[] listed = new byte[0];
+        if (bank != null) {
+            Bank.Split split = bank.split(near);
+            near = split.near();
+            listed = split.listed();
+        }
+        int head = listed.length > 0 ? TUNE_BANK_HEAD : TUNE_HEAD;
+        int tableAt = head + near.length + listed.length;
         int blockAt = Tune.align(tableAt + table.length);
         byte[] out = new byte[blockAt + Tune.align(block.length)];
         System.arraycopy(TUNE_MAGIC, 0, out, 0, TUNE_MAGIC.length);
-        Tune.putWord(out, 4, VERSION);
+        Tune.putWord(out, 4, listed.length > 0 ? BANK_VERSION : VERSION);
         out[TUNE_VARIANT_AT] = image[VARIANT_AT];
         out[TUNE_UNIT_AT] = image[UNIT_AT];
         Tune.putWord(out, TUNE_PERIOD_AT, Tune.getWord(image, PERIOD_AT));
@@ -301,7 +334,13 @@ final class Host {
         Tune.putLong(out, TUNE_TABLE_AT, tableAt);
         Tune.putLong(out, TUNE_TRANSFORMATIONS_AT, block.length == 0 ? 0 : blockAt);
         Tune.putLong(out, TUNE_MEMORY_AT, Tune.align(state));
-        System.arraycopy(near, 0, out, TUNE_HEAD, near.length);
+        if (bank != null && listed.length > 0) {
+            Tune.putLong(out, TUNE_BANK_AT, bank.id());
+            Tune.putLong(out, TUNE_ROOM_AT, room);
+            Tune.putLong(out, TUNE_LISTED_AT, listed.length / Bank.ENTRY);
+        }
+        System.arraycopy(near, 0, out, head, near.length);
+        System.arraycopy(listed, 0, out, head + near.length, listed.length);
         System.arraycopy(table, 0, out, tableAt, table.length);
         System.arraycopy(block, 0, out, blockAt, block.length);
         return out;

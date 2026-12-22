@@ -1172,15 +1172,25 @@ final class Sndh {
         Help.of("ymxr-sndh", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-sndh", flags,
-                read(read(read(Ymxs.TAGS, LINKS), FILLS), Host.FLAG));
+                read(read(read(read(read(Ymxs.TAGS, LINKS), FILLS), Host.FLAG), Bank.FLAG),
+                        Bank.USE));
         List<String> files = Ymxs.files(flags);
-        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, FILLS, Host.FLAG);
+        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, FILLS, Host.FLAG, Bank.FLAG, Bank.USE);
+        int least = Bank.least(tool, flags);
         boolean host = Host.asked(tool, flags);
         Call call = call(tool, flags);
+        @Nullable Bank bank = Bank.used(tool, flags, host);
         Report report = new Report(tool.reports());
         Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
+        if (least > 0) {
+            byte[] made = Bank.made(tool, read.tunes(), least, report);
+            tool.report(Report.count(made.length, "byte", "bytes") + ", for "
+                    + Report.count(read.tunes().size(), "tune", "tunes"));
+            Out.write(tool, made);
+            return;
+        }
         if (host) {
-            byte[] player = Host.made(tool, call, read.tunes(), report);
+            byte[] player = Host.made(tool, call, read.tunes(), bank, report);
             tool.report(Report.count(player.length, "byte", "bytes") + ", for "
                     + Report.count(read.tunes().size(), "tune", "tunes"));
             Out.write(tool, player);

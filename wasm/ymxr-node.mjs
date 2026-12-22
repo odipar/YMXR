@@ -30,6 +30,15 @@ const [tool, ...flags] = process.argv.slice(2);
 const files = {};
 let named = false;
 for (const arg of flags) {
+  if (arg.startsWith("-use")) {
+    // -useFILE names the bank of a host player (go/sndh/bank.go)
+    try {
+      files[arg.slice(4)] = readFileSync(arg.slice(4));
+    } catch {
+      // as below
+    }
+    continue;
+  }
   if (arg.startsWith("-")) {
     continue;
   }
