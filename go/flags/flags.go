@@ -306,6 +306,9 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 			}
 		case strings.HasPrefix(flag, "-k"):
 			out.Unit = number(t, flag[2:], flag)
+			if !ymxr.IsUnit(out.Unit) {
+				t.Usage(fmt.Sprintf("the unit is 1, 2 or 4, not %d", out.Unit))
+			}
 		case strings.HasPrefix(flag, "-m"):
 			out.Ring = number(t, flag[2:], flag)
 		case strings.HasPrefix(flag, ymxr.PeriodFlag):

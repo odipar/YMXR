@@ -221,6 +221,11 @@ func Period(columns, unit int) int {
 // 4 (DTX SPEC.md 2.4 to 2.7).
 var Multiples = []int{1, 2, 4}
 
+// IsUnit reports whether unit is 1, 2 or 4, the units that DTX packs at.
+func IsUnit(unit int) bool {
+	return unit == 1 || unit == 2 || unit == 4
+}
+
 // PeriodFlag is the flag for the multiple of the period, -periodQ.
 const PeriodFlag = "-period"
 
@@ -980,7 +985,7 @@ func PlainJobs(columns Columns, unit, multiple, ring int,
 	frames := len(columns.Column[0])
 	unit, rings := packingRings(frames, columns.Repeat, unit, multiple, ring,
 		Live(columns.Column), len(columns.Column), DTX3, report.Of(false))
-	if unit != 1 && unit != 2 && unit != 4 {
+	if !IsUnit(unit) {
 		return fmt.Errorf("unsupported packing unit %d", unit)
 	}
 	table, err := dtx.NewTable(frames, min(columns.Repeat, frames), 1, columns.Column)

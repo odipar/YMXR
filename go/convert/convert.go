@@ -56,6 +56,11 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap"):
 		case strings.HasPrefix(flag, "-k"):
 			unit, err = ymxr.Number(flag[2:])
+			// the padding adds rows up to a multiple of the unit, so the unit
+			// is checked before it
+			if err == nil && !ymxr.IsUnit(unit) {
+				return Converted{}, fmt.Errorf("the unit is 1, 2 or 4, not %d", unit)
+			}
 		case strings.HasPrefix(flag, "-m"):
 			ring, err = ymxr.Number(flag[2:])
 		case strings.HasPrefix(flag, ymxr.PeriodFlag):

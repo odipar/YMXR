@@ -1646,6 +1646,20 @@ final class ParityTest {
         assertTrue(record.contains("A\\u0009\\u0001D"), record);
     }
 
+    /** Both trees must report the same error for a unit other than 1, 2 or 4. */
+    @Test
+    void aWrongUnitIsTheSameErrorInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        byte[] tune = both("ym-to-ymxs", dump, "-silent");
+        for (String flag : List.of("-k0", "-k3")) {
+            Ran wrong = same("ym-to-ymxr", dump, flag);
+            assertEquals(2, wrong.exit());
+            assertTrue(wrong.said().contains("the unit is 1, 2 or 4, not "), wrong.said());
+            assertEquals(2, same("ymxr-check", dump, flag).exit());
+            assertEquals(2, same("ymxs-to-ymxr", tune, flag).exit());
+        }
+    }
+
     /**
      * The TIME tag of a tune that plays once. All dumps in ym/test repeat, so
      * the other tests only write 0. The set of the kit has a subtune that
