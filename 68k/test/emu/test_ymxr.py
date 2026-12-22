@@ -7829,15 +7829,16 @@ def frame_registers(at, code, symbols, cycles_of, frames):
         "registers": (CODE + symbols["ymxr_regs"], CODE + symbols["ymxr_played"])})
     workspace = WORK + 0x100
     assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
-    # The first read in both is the coarse period of tone A. It is through a1,
-    # or an immediate if the column is constant (ymxr_put). Init writes that
-    # of the copy in the same way as that of the frame.
-    first = CODE + min(symbols["k_%d" % n] for n in range(14))
+    # The first read of the frame is that of the fine period of tone A, into
+    # d1. It is through a1, or an immediate if the column is constant
+    # (ymxr_col). Init writes the read of the same column in the steps of copy
+    # from frame in the same way.
+    same = CODE + symbols["k_0"]
     regs = symbols["ymxr_regs"]
-    assert code[regs:regs + 2] == b"\x14\x29", "the frame's first read is not move.b d16(a1),d2"
-    assert bytes(m.mu.mem_read(first, 2)) in (b"\x14\x29", b"\x14\x3c"), \
-        "the first read of copy from frame's register steps is not the frame's"
-    m.mu.mem_write(CODE + regs, bytes(m.mu.mem_read(first, 4)))
+    assert code[regs:regs + 2] == b"\x12\x29", "the frame's first read is not move.b d16(a1),d1"
+    assert bytes(m.mu.mem_read(same, 2)) in (b"\x12\x29", b"\x12\x3c"), \
+        "the read of R0 in copy from frame's register steps is not the frame's"
+    m.mu.mem_write(CODE + regs, bytes(m.mu.mem_read(same, 4)))
     out = []
     for _ in range(frames):
         cycles._settle(None)
@@ -17816,7 +17817,7 @@ class FrameWalk:
     def tones(self, r):
         """Step 4: the three pairs of tone columns, TONE fine,coarse."""
         total = 0
-        for fine, coarse, stop in ((0, 1, "c_3"), (2, 3, "c_5"), (4, 5, "c_6")):
+        for fine, coarse, stop in ((0, 1, "c_2"), (2, 3, "c_4"), (4, 5, "c_6")):
             f, c = r[fine], r[coarse]
             if f != 0:
                 went = [True, not c & 0x80]
@@ -17824,7 +17825,7 @@ class FrameWalk:
                 went = [False, True]
             else:
                 went = [False, False, not c & 0x40, not c & 0x80]
-            total += self.walk(self.at["c_%d" % coarse], self.at[stop], lambda n, w=went: w[n])
+            total += self.walk(self.at["c_%d" % fine], self.at[stop], lambda n, w=went: w[n])
         return total
 
     def volumes(self, r):

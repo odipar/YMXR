@@ -46,7 +46,7 @@
  ; buffered player adds the word to the register block at a3 instead, and
 --- a/68k/player/play.S
 +++ b/68k/player/play.S
-@@ -99,11 +99,11 @@
+@@ -113,11 +113,11 @@
                  TONE    _2,_3,$0200,$0300
                  TONE    _4,_5,$0400,$0500
  ; Step 5: the noise period and the envelope period. The bytes of the envelope
@@ -61,8 +61,8 @@
                  RESERVED _11,6,$0B00
                  RESERVED _12,5,$0C00
  ; Step 6: the volumes.
-@@ -118,14 +118,29 @@
-                 move.b  d1,d0
+@@ -131,14 +131,28 @@
+                 or.b    d1,d0
                  YMW     d0
  .no7:
 -; Step 8: the shape, which was read into d2 above. If the row leaves this
@@ -86,14 +86,13 @@
 +                RWRITE  _10,$0A00
 +                RREAD   _7
 +                bpl.s   ymxr_played
-+                or.b    #YM_PORTS,d1
-+                move.w  #$0700,d0
-+                move.b  d1,d0
++                move.w  #$0700|YM_PORTS,d0
++                or.b    d1,d0
 +                YMW     d0
  ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
  ; 4.2), and then the next row is read. The next row is read after all writes
  ; of this call, so that its time does not delay a write to the chip.
-@@ -815,6 +830,9 @@
+@@ -827,6 +841,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29

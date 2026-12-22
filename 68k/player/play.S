@@ -127,9 +127,8 @@ ymxr_noise:     WRITE   _6,$0600
 ; Step 7: the mixer, with the port directions of the host.
                 READ    _7
                 bpl.s   .no7
-                or.b    #YM_PORTS,d1
-                move.w  #$0700,d0
-                move.b  d1,d0
+                move.w  #$0700|YM_PORTS,d0
+                or.b    d1,d0
                 YMW     d0
 .no7:
 ; Step 8: the shape, which was read into d2 above. If the row leaves this
@@ -680,8 +679,8 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
 ; that sets its columns, to the stub of that effect in ymxr_csome (copy.S). In
 ; a tune that copies from frame, it then writes a branch to ymxr_cregs over
 ; the first instruction of ymxr_regs, and a bsr.w to the stub over each read
-; that it copied. For the next subtune, ymxr_copyinit writes the original
-; instructions back, before init patches the reads of the frame.
+; that it copied. For the next subtune, ymxr_copyinit and ymxr_col write the
+; original instructions back, when init patches the reads of the frame.
 ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 lea     ymxr_kreads(pc),a3
                 moveq   #0,d1
@@ -818,6 +817,8 @@ SITE_MAP        equ     $0100
 SITE_DEFER      equ     $0200
 SITE_CUT        equ     $0400
 ymxr_sites:
+                dc.w    q_1-ymxr_frame+2,1,q_3-ymxr_frame+2,3
+                dc.w    q_5-ymxr_frame+2,5
                 dc.w    q_14-ymxr_frame+2,14,q_15-ymxr_frame+2,15
                 dc.w    q_16-ymxr_frame+2,16,q_17-ymxr_frame+2,17
                 dc.w    q_18-ymxr_frame+2,18,q_19-ymxr_frame+2,19

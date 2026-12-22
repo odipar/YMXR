@@ -74,12 +74,14 @@ YMXR_init:
                 bmi     .bad6
                 ENDPIECE copy_5
                 .endif
-; For a sync, the first reads of the register steps are put back here, before
-; the read sites are written. This is in the block sync, which a link keeps
-; for a song that syncs a voice (sync.S, doc/LINKER.md).
+                .if     YMXR_BUFFERED|YMXR_MAP
+; For a sync, instructions of the register steps are put back here, before the
+; read sites are written. This is in the block sync, which a link keeps for a
+; song that syncs a voice (sync.S, doc/LINKER.md).
                 PIECE   sync_1
                 bsr     ymxr_syncfix
                 ENDPIECE sync_1
+                .endif
                 .if     YMXR_MAP
 ; Where the transformations are in the bound tune (BINARIES.md 1.2):
 ;
@@ -1239,8 +1241,8 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
 ;
 ; The old opcode tells what kind of read this is, whichever form init wrote
 ; before: an or into d1, with bits 14 to 12 clear; a move into d2, with bit 10
-; set; or otherwise a move into d1. The bra.w at the head of an effect also
-; counts as the last one.
+; set; or otherwise a move into d1. A bra.w at the head of an effect or of the
+; register steps also counts as the last one.
 ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 .if     YMXR_MAP
                 move.w  DT_COLUMNS-DT_PAYLOAD(a0),d4    ; C, less the sync

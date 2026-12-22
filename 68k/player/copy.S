@@ -348,10 +348,12 @@ ymxr_lcalls:    dc.w    ymxr_tick3_lcall-ymxr_frame+2,ymxr_tick2_lcall-ymxr_fram
 ;
 ; For every tune:
 ;
-; - The first instruction of ymxr_regs, and the first read of each effect for
-;   a row that sets its columns, are written back, because ymxr_copysites may
-;   have put a branch there. Init then patches these reads as usual. It needs
-;   the original opcode for that (ymxr_col).
+; - The first read of each effect for a row that sets its columns is written
+;   back, because ymxr_copysites may have put a branch there. Init then patches
+;   these reads as usual. It needs the original opcode for that (ymxr_col). In
+;   the buffered player the first instruction of ymxr_regs is written back as
+;   well. In the plain one it is a read into d1, which ymxr_col writes over a
+;   branch without that.
 ; - The frame values are set to those of ymxr_fv0.
 ; - The calls of ymxr_widestart are aimed at that routine again: that of each
 ;   linked effect, and that of a deferred start.
@@ -398,11 +400,9 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 cmp.w   #4,d1
                 bne.s   .np
                 .endif
-                lea     ymxr_regs(pc),a1
                 .if     YMXR_BUFFERED
-                move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3, the
-                .else                           ; buffered player's (play.S)
-                move.w  #$1429,(a1)             ; move.b d16(a1),d2
+                lea     ymxr_regs(pc),a1
+                move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3
                 .endif
                 lea     ymxr_fv(pc),a3
                 lea     ymxr_fv0(pc),a4
