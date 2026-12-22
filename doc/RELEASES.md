@@ -111,7 +111,7 @@ of Synth Dream 16,950 bytes less. These figures include the larger
 player. Without `-useFILE` every byte of a host tune is as before.
 
 **Init of every core changed.** It reads the offset of a source table as
-a signed number, so that a table can be below the tune in memory. Six
+a signed number, so that a table can be below the tune in memory. Five
 bytes differ in each core, and the length is the same. Play and the ticks
 did not change, and an SNDH file that was made earlier plays as before.
 

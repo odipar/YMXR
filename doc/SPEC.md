@@ -666,7 +666,7 @@ start (DTX, SPEC.md 1 and 2.2).
 | 15 | 1 | 0 |
 | 16 | (C - 1) × stride + R | C columns of R bytes in order |
 
-**3.1.3** C and W must be in the ranges of the table (3.3.4, 8), and C
+**3.1.3** C and W must be in the ranges of the table (3.3.4), and C
 must be the number of columns of the target (2.1, rule 2(b)). The
 *stride* is the distance between two columns, R rounded up to an even
 number (DTX, SPEC.md 2.2). If R is odd there is therefore a zero byte
@@ -2189,13 +2189,10 @@ record of `wrong-version.ymxr` is empty.
 
 These cases are reserved: this version does not define what a player
 does with them, and a later one can. The missing numbers were cases that
-are now defined, 8.1 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and 5.2.1, and
-8.9 in 2.1.5 and 3.1.7.
+are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
+5.2.1, and 8.9 in 2.1.5 and 3.1.7.
 
 **8.2** Targets 28 to 127 (2.1).
-
-**8.3** Sources with more than three columns or values wider than
-one byte (3.1.3). RR > R for sources or tunes (3.1.4, 3.3.3).
 
 **8.5** Unassigned bits and values
 

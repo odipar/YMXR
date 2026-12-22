@@ -156,7 +156,7 @@ a flag checked?
 | `ymxr-sndh -host` | X begins `-t`, `-c`, `-w` or `-vbl` and is neither `-callbacks` nor `-carried` | `a host player has no tag block: -host leaves out X` |
 | `ymxr-sndh -bank` | N is a decimal integer below 2, or another text | `-bank reads a number of tunes, 2 or more: X` |
 | `ymxr-sndh -bank` | Any other flag except `-silent` | `-bank writes the source tables that tunes share, and reads no other flag` |
-| `-useFILE` | FILE is empty | `-use names the file of a bank: -useGAME.YMI` |
+| `-useFILE` | No name after `-use` | `-use names the file of a bank: -useGAME.YMI` |
 | `-useFILE` | `-host` is absent | `a bank is for a host player and its tunes: -use needs -host` |
 | `-kK`, `-mN`, `-capT`, `-periodQ` | Invalid decimal integer | `not a number: X` |
 | `-copies[S]` | Invalid decimal number | `not a number: X` |

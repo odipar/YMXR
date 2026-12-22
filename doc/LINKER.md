@@ -13,7 +13,7 @@ two banks of handlers, the same parts are left out of both. If no
 subtune has an effect, the code that sets effects up and stops them is
 left out too.
 
-The sizes and lists below are those of the first 32 cores (#329).
+The sizes below are those of cores without `-callbacks` and `-buffered`.
 
 <a id="the-player-today"></a>
 
@@ -46,8 +46,9 @@ which it does so. `LinkTest` compares the table with the cores.
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,264 |
 | Whole core | | 15,074 | 34,268 |
 
-Of the plain core, 2,544 bytes are the tick handlers themselves. A song
-with only general and square sources uses 384 of them.
+Of the plain core, 2,544 bytes are the tick handlers for sources, and
+1,624 those for the targets of a sync. A song with only general and
+square sources uses 384 of them.
 
 ## Blocks
 
