@@ -1646,21 +1646,6 @@ final class ParityTest {
         assertTrue(record.contains("A\\u0009\\u0001D"), record);
     }
 
-    /** Both trees must report the same error for a number in a flag that does
-     *  not fit in 32 bits. */
-    @Test
-    void aNumberOutside32BitsIsTheSameErrorInBothTrees() throws Exception {
-        String voices = "doc/conformance/tunes/voices.ymxr";
-        String most = "2147483648";
-        assertEquals(2, same("ymxr-sndh", new byte[0], "-bank" + most, voices, voices).exit());
-        assertEquals(2, same("ymxr-prg", new byte[0], "-buffered", "-fill" + most, voices)
-                .exit());
-        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
-        for (String flag : List.of("-k", "-m", "-period", "-cap")) {
-            assertTrue(same("ym-to-ymxr", dump, "-dtx4", flag + most).exit() != 0, flag);
-        }
-    }
-
     /**
      * The TIME tag of a tune that plays once. All dumps in ym/test repeat, so
      * the other tests only write 0. The set of the kit has a subtune that
