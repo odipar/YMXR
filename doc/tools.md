@@ -91,7 +91,7 @@ files, or one file on standard input.
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
 | `ymxr-trace` | Tune | Record (SPEC.md 7) | `-rROWS` |
-| `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
+| `ymxr-layout` | Multi, bound tune, SNDH, program, host player, host tune or resident bank | Record (BINARIES.md 6) | - |
 | `ymxr-bind` | Tune | Bound tune (BINARIES.md 1), host tune (BINARIES.md 7) | `-lazy`, `-restore[G]`, `-host`, `-useFILE` |
 | `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT` |
 | `ymxr-sndh` | Tunes or multis | SNDH, host player or resident bank (BINARIES.md 7) | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried`, `-host`, `-bank[N]`, `-useFILE` |
@@ -179,8 +179,9 @@ anything, except the message of a wrong call. If reading fails, the
 message is `cannot read standard input: ` and the error of the system,
 with exit code 2.
 
-**3.5 Writing.** The output is written once, at the end. If that fails,
-the message is `cannot write standard output`, with exit code 2.
+**3.5 Writing.** The output is written once, at the end. Only `ymxr-trace`
+writes its record while it makes it (9.1). If a write fails, the message
+is `cannot write standard output`, with exit code 2.
 
 **3.6 Exit codes.**
 
@@ -715,7 +716,9 @@ about the tune and a line for each call of play (SPEC.md 7.4). `-rROWS`
 is the largest number of calls, and with `-r0` there is only the first
 line. Without the flag, or with a negative number, there are R + (R -
 RR) calls for a tune that repeats, and R + 1 for one that plays once.
-The record always ends after the first `{"result":-1}`.
+The record always ends after the first `{"result":-1}`. It can be 100
+times as large as the tune file, and the tool writes it in blocks of
+64 KB, so the memory does not grow with it.
 
 **9.2 The report** has the heading `the tune file: B bytes`, with these
 rows:
@@ -728,7 +731,7 @@ rows:
 | `the rows to record` | `one pass and the loop once` or ROWS |
 
 C is 30 to 42 (SPEC.md 3.3.3).
-The summary is `ymxr-trace: B bytes of rows`.
+The summary is `ymxr-trace: B bytes of rows`, after the last block.
 
 **9.3 Errors**, with exit code 1:
 
@@ -741,9 +744,10 @@ The summary is `ymxr-trace: B bytes of rows`.
 **9.4** The records of the [conformance kit](conformance/README.md),
 with which other readers are compared, are made with this tool.
 
-**9.5 `ymxr-layout`** reads a multi file, a bound tune, an SNDH file or
-a TOS program (BINARIES.md 0, 1, 3, 4), and writes one line of JSON for
-each part of it (BINARIES.md 6). Its only flag is `-silent`.
+**9.5 `ymxr-layout`** reads a multi file, a bound tune, an SNDH file, a
+TOS program (BINARIES.md 0, 1, 3, 4), or a host player, a host tune or a
+resident bank (BINARIES.md 7), and writes one line of JSON for each part
+of it (BINARIES.md 6). Its only flag is `-silent`.
 
 - The parts are the tags with their values, the descriptor of the core,
   the table of subtunes, the bound tunes, the sources, the images and
@@ -752,17 +756,21 @@ each part of it (BINARIES.md 6). Its only flag is `-silent`.
   bound tune with mappings the block of transformations.
 - For a program there are also the header of the program, the descriptor
   of the stub and the offset of the SNDH file.
+- For a host player there are the core, the page area, the room and the
+  DTX reader, and for a host tune the near part, the list of its tables
+  in the bank and the packed table. A bank has a line for each table.
 
 **9.6 The report** has the heading `the file: B bytes, kind K`, where K
-is `multi`, `bound`, `sndh` or `program`. The rows `the tags`,
-`the tunes`, `the sources` and `the images` have the number of lines of
-each. A row with 0 is left out, and for 1 the name is singular. The
-summary is `ymxr-layout: N lines`.
+is `multi`, `bound`, `sndh`, `program`, `hostplayer`, `hosttune` or
+`bank`. The rows `the tags`, `the tunes`, `the sources`, `the images` and
+`the tables` have the number of lines of each. A row with 0 is left out,
+and for 1 the name is singular. The summary is `ymxr-layout: N lines`.
 
 **9.7 Errors**, with exit code 1:
 
 - For a file of another kind (BINARIES.md 6.1) the message is `not a
-  file BINARIES.md defines: no YMXM, YMXB, $601A or SNDH`.
+  file BINARIES.md defines: no YMXM, YMXB, YMXT, YMXI, $601A, YMXH or
+  SNDH`.
 - For a file that is cut off it is
   `the record runs past the file's B bytes`.
 - For a tag that fails [the check of an SNDH

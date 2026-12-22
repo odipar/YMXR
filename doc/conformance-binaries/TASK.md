@@ -1,7 +1,8 @@
 # Implement a binary layout reader
 
 **1. Read** `BINARIES.md`. Use section 6 to report the parts of
-multi files (0), bound tunes (1), SNDH files (3) and TOS programs (4).
+multi files (0), bound tunes (1), SNDH files (3), TOS programs (4) and
+the files for a host (7).
 
 Report offsets and sizes for tunes inside multi files and DTX images
 inside SNDH files. Record any need for `SPEC.md` or DTX documentation in
@@ -16,8 +17,8 @@ section 6 and spaces only in strings. End each line with a line feed.
 In Python, insert keys in order and use
 `json.dumps(part, separators=(",", ":"))` without sorting.
 
-**3. The files.** The project tools built eleven files of four kinds from
-the tune kit.
+**3. The files.** The project tools built fifteen files of seven kinds
+from the tune kit.
 
 | file | what it is | lines to produce |
 |---|---|---:|
@@ -32,6 +33,10 @@ the tune kit.
 | `two.prg` | a program around `two.snd`, 2,000 rows | 21 |
 | `timers.prg` | a release 0.4.10 program, the VBL asked for | 22 |
 | `armed.prg` | a release 0.4.11 program with the same SNDH file and a later stub | 22 |
+| `bank.ymi` | a resident bank of three tables | 5 |
+| `player.bin` | a host player for five tunes | 7 |
+| `banked.ymt` | a host tune with a table in `bank.ymi` | 11 |
+| `cuts.ymt` | a host tune with an empty claim list and cuts | 8 |
 
 **4. The rules.**
 

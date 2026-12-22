@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
 /**
@@ -42,7 +43,7 @@ final class Layout {
         List<String> lines = record.lines().toList();
         report.say("the file: " + Report.count(file.length, "byte", "bytes") + ", kind "
                 + kind(file));
-        for (String part : List.of("tag", "tune", "source", "image")) {
+        for (String part : List.of("tag", "tune", "source", "image", "table")) {
             long of = lines.stream().filter(line -> line.contains("\"part\":\"" + part + "\""))
                     .count();
             if (of > 0) {
@@ -54,7 +55,7 @@ final class Layout {
     }
 
     /** The record of a file: the first line of 6.1, and then the lines of 6.2
-     *  to 6.5 for its kind, each with a line feed at the end. */
+     *  to 6.8 for its kind, each with a line feed at the end. */
     static String of(byte[] file) {
         StringBuilder out = new StringBuilder();
         String kind = kind(file);
@@ -63,6 +64,9 @@ final class Layout {
         switch (kind) {
             case "multi" -> multi(out, file);
             case "bound" -> bound(out, file);
+            case "hosttune" -> HostLayout.tune(out, file);
+            case "bank" -> HostLayout.bank(out, file);
+            case "hostplayer" -> HostLayout.player(out, file);
             case "program" -> program(out, file);
             default -> sndh(out, file, 0, file.length);
         }
@@ -77,14 +81,23 @@ final class Layout {
         if (ascii(file, 0, 4).equals("YMXB")) {
             return "bound";
         }
+        if (ascii(file, 0, 4).equals("YMXT")) {
+            return "hosttune";
+        }
+        if (ascii(file, 0, 4).equals("YMXI")) {
+            return "bank";
+        }
         if (file.length >= 2 && word(file, 0) == Prg.PRG_MAGIC) {
             return "program";
+        }
+        if (ascii(file, 12, 4).equals("YMXH")) {
+            return "hostplayer";
         }
         if (ascii(file, 12, 4).equals("SNDH")) {
             return "sndh";
         }
         throw new IllegalArgumentException("not a file BINARIES.md defines: no YMXM, YMXB,"
-                + " $601A or SNDH");
+                + " YMXT, YMXI, $601A, YMXH or SNDH");
     }
 
     /** Reports a tune set (6.2): the header, and then a line for each tune. */
@@ -96,8 +109,8 @@ final class Layout {
         for (int i = 0; i < tunes; i++) {
             int to = zero(file, name);
             out.append("{\"part\":\"tune\",\"number\":").append(i + 1)
-                    .append(",\"at\":").append(Tune.getLong(file, 8 + 8 * i))
-                    .append(",\"bytes\":").append(Tune.getLong(file, 12 + 8 * i))
+                    .append(",\"at\":").append(unsigned(file, 8 + 8 * i))
+                    .append(",\"bytes\":").append(unsigned(file, 12 + 8 * i))
                     .append(",\"name\":").append(text(new String(file, name, to - name,
                             StandardCharsets.UTF_8)))
                     .append("}\n");
@@ -150,7 +163,7 @@ final class Layout {
                 .append(",\"flags\":").append(word(file, 28 + 12))
                 .append(",\"rate\":").append(word(file, 28 + 14))
                 .append(",\"rows\":").append(unsigned(file, 28 + 16))
-                .append(",\"core\":").append(at + Tune.getLong(file, 28 + 20));
+                .append(",\"core\":").append(at + unsigned(file, 28 + 20));
         if (version >= 2) {
             // the timer that the stub starts (4.10), for which a program of
             // an older version does not have a field
@@ -181,32 +194,12 @@ final class Layout {
                 }
             }
         }
-        out.append("{\"part\":\"entry\",\"to\":[");
-        for (int i = 0; i < 3; i++) {
-            out.append(i == 0 ? "" : ",").append(from + 4 * i + 2
-                    + (short) word(file, from + 4 * i + 2));
-        }
-        out.append("]}\n");
+        entries(out, file, from);
         int hdns = tags(out, file, from);
         int core = Sndh.coreAt(file, Sndh.even(hdns + 4));
         int table = core + Tune.getLong(file, core + 28);
-        int work = core + Tune.getLong(file, core + 32);
-        out.append("{\"part\":\"core\",\"at\":").append(core)
-                .append(",\"version\":").append(word(file, core + 16))
-                .append(",\"binds\":").append(word(file, core + 18))
-                .append(",\"fixed\":").append(word(file, core + 20))
-                .append(",\"flags\":").append(word(file, core + 22))
-                .append(",\"state\":").append(core + word(file, core + 24))
-                .append(",\"subtunetable\":").append(table)
-                .append(",\"work\":").append(work);
-        // with the lookup, the offset of the page area is at 36, and the area
-        // runs to the subtune table (BINARIES.md 2.2, 3.1)
-        boolean map = (word(file, core + 22) & Sndh.CORE_MAP) != 0;
-        int pages = map ? Tune.getLong(file, core + Sndh.CORE_PAGES_AT) : 0;
-        if (map) {
-            out.append(",\"pages\":").append(pages == 0 ? 0 : core + pages);
-        }
-        out.append("}\n");
+        long work = core + unsigned(file, core + 32);
+        int pages = core(out, file, core, work);
         // the front of a set, and its room (BINARIES.md 3.5)
         int behind = Front.core(file, core);
         int words = behind == core ? 0 : Front.WORDS;
@@ -234,30 +227,34 @@ final class Layout {
             out.append(i == 0 ? "" : ",").append(tunes.get(i));
         }
         out.append("]}\n");
-        TreeSet<Integer> images = new TreeSet<>();
+        if (n == 0) {
+            // a set has at least one tune (tools.md 9.7)
+            throw new ArrayIndexOutOfBoundsException();
+        }
+        TreeSet<Long> images = new TreeSet<>();
         for (int at : tunes) {
-            images.add(at + Tune.getLong(file, at + 16));
+            images.add((long) at + Tune.getLong(file, at + 16));
         }
         // A subtune ends where the next one begins, and the last at the
         // shared sources or the first image. The sources are shared if a
         // subtune before the last has one that lies after the next subtune.
         TreeSet<Integer> placed = new TreeSet<>(tunes);
-        int first = images.first();
+        long first = images.first();
         boolean shared = false;
         for (int at : tunes) {
             Integer next = placed.higher(at);
             int index = at + Bound.indexAt(word(file, at + 4));
             for (int j = 0; j < (file[at + 9] & 0xff); j++) {
-                int source = at + (Tune.getLong(file, index + 4 * j) & ~Tune.COUNTED);
+                long source = (long) at + (Tune.getLong(file, index + 4 * j) & ~Tune.COUNTED);
                 first = Math.min(first, source);
                 shared |= next != null && source >= next;
             }
         }
-        int poolAt = shared ? first : images.first();
+        long poolAt = shared ? first : images.first();
         for (int i = 0; i < n; i++) {
             int at = tunes.get(i);
             Integer next = placed.higher(at);
-            int upto = next == null ? poolAt : next - words;
+            long upto = next == null ? poolAt : next - words;
             out.append("{\"part\":\"tune\",\"number\":").append(i + 1)
                     .append(",\"at\":").append(at)
                     .append(",\"bytes\":").append(upto - at)
@@ -271,12 +268,50 @@ final class Layout {
                     .append(",\"bytes\":").append(images.first() - poolAt).append("}\n");
         }
         int number = 1;
-        for (int image : images) {
+        for (long image : images) {
             out.append("{\"part\":\"image\",\"number\":").append(number++)
                     .append(",\"at\":").append(image).append("}\n");
         }
         out.append("{\"part\":\"workspace\",\"at\":").append(work)
                 .append(",\"bytes\":").append(ends - work).append("}\n");
+    }
+
+    /** Reports where the three branches at {@code from} go to. */
+    static void entries(StringBuilder out, byte[] file, int from) {
+        out.append("{\"part\":\"entry\",\"to\":[");
+        for (int i = 0; i < 3; i++) {
+            out.append(i == 0 ? "" : ",").append(from + 4 * i + 2
+                    + (short) word(file, from + 4 * i + 2));
+        }
+        out.append("]}\n");
+    }
+
+    /**
+     * Reports the descriptor of the core at {@code core} (2.2), and returns
+     * the offset of its page area from the start of the core, or 0.
+     * {@code work} is where the workspace is, and null leaves it out of the
+     * line.
+     */
+    static int core(StringBuilder out, byte[] file, int core, @Nullable Long work) {
+        out.append("{\"part\":\"core\",\"at\":").append(core)
+                .append(",\"version\":").append(word(file, core + 16))
+                .append(",\"binds\":").append(word(file, core + 18))
+                .append(",\"fixed\":").append(word(file, core + 20))
+                .append(",\"flags\":").append(word(file, core + 22))
+                .append(",\"state\":").append(core + word(file, core + 24))
+                .append(",\"subtunetable\":").append((long) core + Tune.getLong(file, core + 28));
+        if (work != null) {
+            out.append(",\"work\":").append(work);
+        }
+        // with the lookup, the offset of the page area is at 36 (BINARIES.md
+        // 2.2)
+        boolean map = (word(file, core + 22) & Sndh.CORE_MAP) != 0;
+        int pages = map ? Tune.getLong(file, core + Sndh.CORE_PAGES_AT) : 0;
+        if (map) {
+            out.append(",\"pages\":").append(pages == 0 ? 0 : core + pages);
+        }
+        out.append("}\n");
+        return pages;
     }
 
     /** Reports the tags (3.2), a line for each from 16 to HDNS, and returns
@@ -350,7 +385,7 @@ final class Layout {
     /** Reports the claim list of the bound tune at {@code at}, if bit 5 of
      *  byte 10 is set: where it is, which is after the source index, its
      *  count N, and its size of 4 + 6N bytes (BINARIES.md 1.2). */
-    private static void claims(StringBuilder out, byte[] file, int at) {
+    static void claims(StringBuilder out, byte[] file, int at) {
         if ((file[at + Bound.SYNC_AT] & Bound.CLAIM_MARK) == 0) {
             return;
         }
@@ -363,7 +398,7 @@ final class Layout {
 
     /** Reports the cut index of the bound tune at {@code at}, in version 11:
      *  where it is, its count U, and its size of 2 + 8U bytes. */
-    private static void cuts(StringBuilder out, byte[] file, int at) {
+    static void cuts(StringBuilder out, byte[] file, int at) {
         if (word(file, at + 4) != Tune.CUT) {
             return;
         }
@@ -383,7 +418,7 @@ final class Layout {
         for (int i = 0; i < sources; i++) {
             out.append("{\"part\":\"source\",\"number\":").append(i + 1)
                     .append(",\"at\":")
-                    .append(at + (Tune.getLong(file, index + 4 * i) & ~Tune.COUNTED))
+                    .append((long) at + (Tune.getLong(file, index + 4 * i) & ~Tune.COUNTED))
                     .append("}\n");
         }
     }
@@ -399,13 +434,13 @@ final class Layout {
                 + ",\"rate\":" + word(file, at + 6)
                 + ",\"effects\":" + (file[at + 8] & 0xFF)
                 + ",\"sources\":" + (file[at + 9] & 0xFF)
-                + ",\"stateblock\":" + Tune.getLong(file, at + 12)
-                + ",\"image\":" + (at + Tune.getLong(file, at + 16))
-                + ",\"table\":" + Tune.getLong(file, at + 20)
+                + ",\"stateblock\":" + unsigned(file, at + 12)
+                + ",\"image\":" + ((long) at + Tune.getLong(file, at + 16))
+                + ",\"table\":" + unsigned(file, at + 20)
                 + (version == Tune.VERSION || version == Tune.CUT && Columns.maps(file[at + 8])
-                        ? ",\"transformations\":" + (at + Tune.getLong(file, at + 24)) : "")
+                        ? ",\"transformations\":" + ((long) at + Tune.getLong(file, at + 24)) : "")
                 + (version == Tune.CUT
-                        ? ",\"cuts\":" + (at + Tune.getLong(file, at + Bound.CUTS_AT)) : "");
+                        ? ",\"cuts\":" + ((long) at + Tune.getLong(file, at + Bound.CUTS_AT)) : "");
     }
 
     /** Where the next zero byte is, from {@code from} on. */
@@ -450,7 +485,7 @@ final class Layout {
         return rate;
     }
 
-    private static long unsigned(byte[] file, int at) {
+    static long unsigned(byte[] file, int at) {
         return Integer.toUnsignedLong(Tune.getLong(file, at));
     }
 

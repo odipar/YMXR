@@ -167,10 +167,7 @@ func ReadBank(file []byte) (*Bank, error) {
 		if at+16 > len(file) {
 			return nil, fmt.Errorf("table %d of the bank is outside the file", i+1)
 		}
-		// a DTX1 table is a header of 16 bytes and then the columns, each on
-		// a word
-		rows, columns := ymxr.GetLong(file, at+4), ymxr.GetWord(file, at+8)
-		end := at + ymxr.Align(16+columns*((rows+1)&^1))
+		end := at + bankTableBytes(ymxr.GetLong(file, at+4), ymxr.GetWord(file, at+8))
 		if end > len(file) {
 			return nil, fmt.Errorf("table %d of the bank is outside the file", i+1)
 		}
@@ -178,6 +175,12 @@ func ReadBank(file []byte) (*Bank, error) {
 		at = end
 	}
 	return bank, nil
+}
+
+// bankTableBytes returns the size of a DTX1 table in the bank, with its
+// padding: a header of 16 bytes and then the columns, each on a word.
+func bankTableBytes(rows, columns int) int {
+	return ymxr.Align(16 + columns*((rows+1)&^1))
 }
 
 // HostBanked returns the offset of the near part in a host tune, the space

@@ -18,3 +18,7 @@ and a VBL clock. See [display options](../tools.md#13-ymxr-prg).
 | `timers.prg` | `bin/ymxr-prg -vbl` of release 0.4.10 | `timers.snd` of release 0.4.10 | 47132 | fd72d82d54186908 | VBL (stub bit 1, 4.3), 0 rows (until key), descriptor version 1. |
 | `armed.prg` | `bin/ymxr-prg -vbl` of release 0.4.11 | `timers.snd` of release 0.4.10 | 47142 | f88fff3c0b29a616 | Descriptor version 2 adds 60 Hz settings after core offset (4.10). Prescaler 5, count 160, 240 ticks/s. |
 | `named.ymxr` | `bin/ymxr-multi -nNaïve -nÜbung` | two tunes of the other kit | 888 | ea8f5943d78b4783 | Names above $7E escaped as `\uXXXX` (6.1). |
+| `bank.ymi` | `bin/ymxr-sndh -bank` | five tunes of the other kit | 76 | 5bc3bdf5bb8e3cfa | Resident bank (7.7). Tables of one and two columns, one with an odd number of rows. |
+| `player.bin` | `bin/ymxr-sndh -host -usebank.ymi` | the same five tunes | 29258 | 5fe3b23f7a9df314 | Host player (7.1) that can use a bank. Page area, room and reader, subtune table before the core. |
+| `banked.ymt` | `bin/ymxr-bind -host -usebank.ymi` | `mapped.ymxr` | 1944 | f1c4e52267514495 | Host tune of version 2 (7.2). One source of five in the bank, and a transformation block. |
+| `cuts.ymt` | `bin/ymxr-bind -host -lazy` | `cuts.ymxr` | 624 | 04ab3c5e3317c589 | Host tune of version 1. Empty claim list, and the cut index of version 11. |

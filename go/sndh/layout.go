@@ -59,6 +59,12 @@ func layoutOf(file []byte) (string, error) {
 		layoutMulti(&out, file)
 	case "bound":
 		layoutBound(&out, file)
+	case "hosttune":
+		layoutHostTune(&out, file)
+	case "bank":
+		layoutBank(&out, file)
+	case "hostplayer":
+		layoutHostPlayer(&out, file)
 	case "program":
 		err = layoutProgram(&out, file)
 	default:
@@ -68,7 +74,7 @@ func layoutOf(file []byte) (string, error) {
 }
 
 // kindOf returns the kind of a file (6.1) from its first bytes. It tests the
-// four kinds in the order of that clause.
+// seven kinds in the order of that clause.
 func kindOf(file []byte) (string, error) {
 	if ascii(file, 0, 4) == "YMXM" {
 		return "multi", nil
@@ -76,13 +82,23 @@ func kindOf(file []byte) (string, error) {
 	if ascii(file, 0, 4) == "YMXB" {
 		return "bound", nil
 	}
+	if ascii(file, 0, 4) == string(hostTuneMagic) {
+		return "hosttune", nil
+	}
+	if ascii(file, 0, 4) == string(bankMagic) {
+		return "bank", nil
+	}
 	if len(file) >= 2 && ymxr.GetWord(file, 0) == PrgMagic {
 		return "program", nil
+	}
+	if ascii(file, 12, 4) == "YMXH" {
+		return "hostplayer", nil
 	}
 	if ascii(file, 12, 4) == "SNDH" {
 		return "sndh", nil
 	}
-	return "", fmt.Errorf("not a file BINARIES.md defines: no YMXM, YMXB, $601A or SNDH")
+	return "", fmt.Errorf("not a file BINARIES.md defines: no YMXM, YMXB, YMXT, YMXI, $601A," +
+		" YMXH or SNDH")
 }
 
 // layoutMulti reports a tune set (6.2): the header, and then a line for each
@@ -172,36 +188,12 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 			return err
 		}
 	}
-	out.WriteString("{\"part\":\"entry\",\"to\":[")
-	for i := 0; i < 3; i++ {
-		if i > 0 {
-			out.WriteString(",")
-		}
-		fmt.Fprintf(out, "%d", from+4*i+2+int(int16(ymxr.GetWord(file, from+4*i+2))))
-	}
-	out.WriteString("]}\n")
+	layoutEntries(out, file, from)
 	hdns := layoutTags(out, file, from)
 	core := CoreAt(file, even(hdns+4))
 	table := core + ymxr.GetLong(file, core+28)
 	work := core + ymxr.GetLong(file, core+32)
-	fmt.Fprintf(out, "{\"part\":\"core\",\"at\":%d,\"version\":%d,\"binds\":%d,"+
-		"\"fixed\":%d,\"flags\":%d,\"state\":%d,\"subtunetable\":%d,\"work\":%d",
-		core, ymxr.GetWord(file, core+16), ymxr.GetWord(file, core+18),
-		ymxr.GetWord(file, core+20), ymxr.GetWord(file, core+22),
-		core+ymxr.GetWord(file, core+24), table, work)
-	// with the lookup, the offset of the page area is at 36, and the area
-	// runs to the subtune table (BINARIES.md 2.2, 3.1)
-	mapped := ymxr.GetWord(file, core+22)&coreMap != 0
-	pages := 0
-	if mapped {
-		pages = ymxr.GetLong(file, core+CorePagesAt)
-		at := 0
-		if pages != 0 {
-			at = core + pages
-		}
-		fmt.Fprintf(out, ",\"pages\":%d", at)
-	}
-	out.WriteString("}\n")
+	pages := layoutCore(out, file, core, work)
 	// the front of a set, and its room (BINARIES.md 3.5)
 	words := 0
 	if behind := InnerCore(file, core); behind != core {
@@ -285,6 +277,44 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 	}
 	fmt.Fprintf(out, "{\"part\":\"workspace\",\"at\":%d,\"bytes\":%d}\n", work, ends-work)
 	return nil
+}
+
+// layoutEntries reports where the three branches at from go to.
+func layoutEntries(out *bytes.Buffer, file []byte, from int) {
+	out.WriteString("{\"part\":\"entry\",\"to\":[")
+	for i := 0; i < 3; i++ {
+		if i > 0 {
+			out.WriteString(",")
+		}
+		fmt.Fprintf(out, "%d", from+4*i+2+int(int16(ymxr.GetWord(file, from+4*i+2))))
+	}
+	out.WriteString("]}\n")
+}
+
+// layoutCore reports the descriptor of the core at core (2.2), and returns
+// the offset of its page area from the start of the core, or 0. work is where
+// the workspace is, and -1 leaves it out of the line.
+func layoutCore(out *bytes.Buffer, file []byte, core, work int) int {
+	fmt.Fprintf(out, "{\"part\":\"core\",\"at\":%d,\"version\":%d,\"binds\":%d,"+
+		"\"fixed\":%d,\"flags\":%d,\"state\":%d,\"subtunetable\":%d",
+		core, ymxr.GetWord(file, core+16), ymxr.GetWord(file, core+18),
+		ymxr.GetWord(file, core+20), ymxr.GetWord(file, core+22),
+		core+ymxr.GetWord(file, core+24), core+signedLong(file, core+28))
+	if work >= 0 {
+		fmt.Fprintf(out, ",\"work\":%d", work)
+	}
+	// with the lookup, the offset of the page area is at 36 (BINARIES.md 2.2)
+	pages := 0
+	if ymxr.GetWord(file, core+22)&coreMap != 0 {
+		pages = ymxr.GetLong(file, core+CorePagesAt)
+		at := 0
+		if pages != 0 {
+			at = core + pages
+		}
+		fmt.Fprintf(out, ",\"pages\":%d", at)
+	}
+	out.WriteString("}\n")
+	return pages
 }
 
 // layoutTags reports the tags (3.2), a line for each from 16 to HDNS, and

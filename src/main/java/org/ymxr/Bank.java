@@ -49,9 +49,9 @@ final class Bank {
 
     private static final byte[] MAGIC = {'Y', 'M', 'X', 'I'};
     private static final int VERSION = 1;
-    private static final int TABLES_AT = 6;
-    private static final int ID_AT = 8;
-    private static final int HEAD = 12;
+    static final int TABLES_AT = 6;
+    static final int ID_AT = 8;
+    static final int HEAD = 12;
 
     /** The size of an entry in the list of a host tune. */
     static final int ENTRY = 8;
@@ -292,12 +292,10 @@ final class Bank {
         Map<String, Integer> tables = new HashMap<>();
         int at = HEAD;
         for (int i = 0; i < Tune.getWord(file, TABLES_AT); i++) {
-            // a DTX1 table is a header of 16 bytes and then the columns,
-            // each on a word
             long end = at + 16L;
             if (end <= file.length) {
-                long rows = Integer.toUnsignedLong(Tune.getLong(file, at + 4));
-                end += Tune.getWord(file, at + 8) * (rows + 1 & ~1L) + 3 & ~3L;
+                end = at + bytes(Integer.toUnsignedLong(Tune.getLong(file, at + 4)),
+                        Tune.getWord(file, at + 8));
             }
             if (end > file.length) {
                 throw new IllegalArgumentException("table " + (i + 1)
@@ -307,6 +305,12 @@ final class Bank {
             at = (int) end;
         }
         return new Bank(id, tables);
+    }
+
+    /** The size of a DTX1 table in the bank, with its padding: a header of 16
+     *  bytes and then the columns, each on a word. */
+    static long bytes(long rows, int columns) {
+        return 16 + columns * (rows + 1 & ~1L) + 3 & ~3L;
     }
 
     /** Whether at least one of these bound tunes has a table that is in the

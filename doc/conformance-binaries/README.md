@@ -1,14 +1,14 @@
 # Check a binary layout reader
 
 **1. What it is for.** This kit tests a program that reads the files of
-[BINARIES.md](../BINARIES.md): bound tunes, sets, SNDH files and
-programs. Your reader writes a record of the parts of each
+[BINARIES.md](../BINARIES.md): bound tunes, sets, SNDH files, programs
+and the files for a host. Your reader writes a record of the parts of each
 [file](files), as section 6 of that document defines it. It must be
 equal to the [reference](records).
 
 | Binary kit | Files | Record lines |
 |---|---:|---:|
-| Total | 11 | 159 |
+| Total | 15 | 190 |
 
 **2. Coverage.** The record has a line of JSON for each part of the
 file: the tags, the descriptors, the table of subtunes, the fields of
@@ -31,7 +31,8 @@ in an emulator (BINARIES.md 2.7 to 2.9, 4.6 to 4.9).
 
 The tunes come from
 `circus`, `plays-once` and `four-timers` in the [tune kit](../conformance).
-Nine files use the repository tools. `timers.prg` uses release 0.4.10
+The files for a host come from five other tunes of that kit.
+Thirteen files use the repository tools. `timers.prg` uses release 0.4.10
 and `armed.prg` uses 0.4.11, covering both stub descriptors.
 `named.ymxr` tests escaping characters above $7E. The music belongs
 to its composers and is included only for this exercise.

@@ -86,9 +86,9 @@ final class Host {
 
     /** The format block of the reader: the variant, the period, the unit and
      *  the width, and the end of the block (DTX, abi.md 1). */
-    private static final int VARIANT_AT = Bound.FORMAT_AT + 3;
+    static final int VARIANT_AT = Bound.FORMAT_AT + 3;
     static final int PERIOD_AT = Bound.FORMAT_AT + 14;
-    private static final int UNIT_AT = Bound.FORMAT_AT + 18;
+    static final int UNIT_AT = Bound.FORMAT_AT + 18;
     static final int WIDTH_AT = Bound.FORMAT_AT + 19;
     private static final int FORMAT_END = Bound.FORMAT_AT + 28;
 

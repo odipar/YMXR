@@ -1,0 +1,11 @@
+{"kind":"hosttune","bytes":1944}
+{"part":"header","version":2,"variant":3,"unit":2,"period":34,"workspace":3136,"bank":783310306,"room":176}
+{"part":"near","at":40,"bytes":156,"version":10,"rate":50,"effects":63,"sources":5,"stateblock":3136}
+{"part":"source","number":1,"at":88}
+{"part":"source","number":2,"bank":32}
+{"part":"source","number":3,"at":108}
+{"part":"source","number":4,"at":140}
+{"part":"source","number":5,"at":164}
+{"part":"list","at":196,"count":1,"bytes":8}
+{"part":"packed","at":204,"bytes":956}
+{"part":"transformations","at":1160,"count":11,"bytes":784}

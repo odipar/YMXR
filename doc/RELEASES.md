@@ -98,6 +98,23 @@ For the structure version YMXS 0.18.0 writes see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### After 0.43.0, not yet released
+
+**`ymxr-layout` reads the files for a host.** These are the host player,
+the host tune and the resident bank. Through 0.43.0 the message was `not
+a file BINARIES.md defines`. The records are in [BINARIES.md 6.6 to
+6.8](BINARIES.md#6-what-a-reader-reports), and the
+[kit](conformance-binaries/README.md) for a reader has four more files.
+
+**`ymxr-trace` writes its record while it makes it.** The memory does not
+grow with the record. For a tune of 98,304 rows, with a record of 11 MB,
+the tool needs 18 MB, which was 57 MB. The record is the same byte for
+byte. The summary line now comes after the record.
+
+**The Java `ymxr-layout` reads a damaged offset as the Go one does.** For
+an offset or a size of 2 GB or more it wrote a negative number, and for
+an SNDH file without a subtune it printed a stack trace.
+
 ### 0.43.0, 2026-12-22
 
 [v0.43.0](https://github.com/odipar/YMXR/releases/tag/v0.43.0)

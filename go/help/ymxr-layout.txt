@@ -1,12 +1,13 @@
-ymxr-layout: lists the parts of a multi file, a bound tune, an SNDH file
-or a program
+ymxr-layout: lists the parts of a multi file, a bound tune, an SNDH file,
+a program, a host player, a host tune or a resident bank
 
 usage: ymxr-layout [flag ...] < tune.sndh > layout.jsonl
 
 Reads one of these files from standard input and writes the record of
 BINARIES.md 6, a line of JSON for each part: the tags, the descriptor of
 the core, the subtunes, each bound tune with its sources, the images and
-the workspace.
+the workspace. For a host player, a host tune and a resident bank these
+are the parts of BINARIES.md 7.
 
 flags:
   -silent     do not print the report and the summary line
