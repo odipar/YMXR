@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""How a dump's registers move from frame to frame, over the corpus.
+"""Measures how the registers of the dumps in the corpus change from frame to
+frame.
 
-Reads every dump under YM_CORPUS, a YM3!, YM3b, YM5! or YM6! file, packed
-or plain, and prints over its frame steps: each voice's coarse tone byte
-moving while its fine byte stays, its level moving, and its envelope bit
-moving alone; the envelope shape's writes, and those that write the shape
-in effect; the tunes whose envelope period and whose noise period stay
-throughout; the frames of envelope period 0, and those with a voice on the
-envelope; the shape column's changes under three encodings of the period
-bytes' bits; and each voice's fine tone byte moving to 0. doc/tools.md
-18.7 has the list; ym/convert.py reads the corpus through this file's
-reader, payload and regs.
+It reads every dump in YM_CORPUS, a YM3!, YM3b, YM5! or YM6! file, packed
+or not. Over all frames it prints:
+
+- for each voice, how often the coarse tone changes but not the fine tone,
+  how often the level changes, and how often only the envelope bit changes
+- the writes of the envelope shape, and those that write the current shape
+  again
+- the tunes in which the envelope period or the noise period never changes
+- the frames with an envelope period of 0, and those in which a voice also
+  uses the envelope
+- the changes of the shape column in three forms of the bits for the bytes
+  of the period
+- for each voice, how often the fine tone changes to 0
+
+doc/tools.md 18.7 has the list. ym/convert.py reads the corpus with the
+functions reader, payload and regs of this file.
 
     ym/measure.py
 """
@@ -30,12 +37,13 @@ def payload(path, tmp):
     return open(os.path.join(tmp, files[0]), "rb").read()
 
 def regs(d):
-    """(nframes, get(reg, frame)) for a YM3!/YM3b/YM5!/YM6! dump, or None.
+    """Returns (nframes, get(reg, frame)) for a YM3!, YM3b, YM5! or YM6! dump,
+    or None.
 
-    A YM3 dump is fourteen vectors of one register each after the four
-    bytes of the format, and under YM3b a long after them, the frame it
-    repeats to (the converter's reading, ymxs.md): R14 and R15, where a
-    YM5 dump files its effects' counts, read 0."""
+    A YM3 dump has the four bytes of the format and then fourteen vectors
+    of one register each. YM3b also has a long at the end, the frame to
+    which it repeats (as the converter reads it, ymxs.md). R14 and R15,
+    which have the counts of the effects in a YM5 dump, are 0."""
     if d[:4] in (b"YM3!", b"YM3b"):
         rest = len(d) - 4 - (4 if d[:4] == b"YM3b" else 0)
         if rest <= 0 or rest % 14:
@@ -61,7 +69,8 @@ def regs(d):
         return nf, lambda r, f: block[r * nf + f]
     return nf, lambda r, f: block[f * 16 + r]
 
-# YM5/YM6 keep effect flags in the spare bits of these registers.
+# YM5 and YM6 have the flags of the effects in the unused bits of these
+# registers.
 MASK = {1: 0x0F, 3: 0x0F, 5: 0x0F, 6: 0x1F,
         8: 0x1F, 9: 0x1F, 10: 0x1F, 13: 0xFF}
 def m(r, v):

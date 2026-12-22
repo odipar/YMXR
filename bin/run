@@ -1,8 +1,7 @@
 #!/bin/sh
-# What every tool in this directory runs through. It builds where a source,
-# the pom, a 68000 source or a help text of go/help is newer than the last
-# build, or a core is not assembled, then runs the class it is handed on
-# its command line. doc/tools.md.
+# Runs a tool, for every script in this directory. It first builds the classes
+# if they are out of date, and then runs the class that is its first argument.
+# doc/tools.md.
 set -e
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 classes=$root/target/classes
@@ -10,10 +9,11 @@ path=$root/target/classpath
 built=$classes/.built
 lock=$root/target/.building
 
-# Whether a build is owed: no build yet, no classpath written, a core not
-# assembled, or a source newer than the last build. A tool is asked for any
-# of the thirty-two cores, the two stubs, the mixed-rate clock, the front
-# of a host player and the front of a set.
+# Whether a build is needed: there was no build yet, the class path or a core
+# is missing, or a source, the pom, a 68000 source or a help text of go/help
+# is newer than the last build. The cores are the thirty-two, the two stubs,
+# the clock for several rates, the front of a host player and the front of a
+# set.
 owed() {
     for core in "" -perf -lean -perf-lean -abs -perf-abs -lean-abs \
                 -perf-lean-abs; do
@@ -35,17 +35,16 @@ owed() {
 }
 
 build() {
-    # The build reads standard input, which for a filter has the file
-    # to convert, so it reads none.
+    # The build must not read standard input, which has the file for the tool.
     (cd "$root" && mvn -q process-classes dependency:build-classpath \
         -Dmdep.outputFile=target/classpath </dev/null >/dev/null)
     : > "$built"
 }
 
 if owed; then
-    # A pipe starts every tool at once, so two of them can owe the same
-    # build. mkdir either makes the directory or does not, so the first
-    # one through builds and the rest wait on it.
+    # In a pipe all tools start at the same time, so two of them can find that
+    # a build is needed. Only one can make this directory with mkdir. That one
+    # builds, and the others wait for it.
     mkdir -p "$root/target"
     waited=0
     while ! mkdir "$lock" 2>/dev/null; do
@@ -57,7 +56,7 @@ if owed; then
         sleep 1
     done
     trap 'rmdir "$lock" 2>/dev/null || true' EXIT INT TERM
-    # The one that waited may find the build already done.
+    # after waiting, the build can be done already
     if owed; then
         build
     fi
@@ -67,8 +66,8 @@ fi
 
 class=$1
 shift
-# YMXR_JVM_FLAGS, where set, adds JVM flags to the run, each a word.
-# JAVA_TOOL_OPTIONS does the same and writes a line on standard error,
-# which a caller reads as the tool's report.
+# YMXR_JVM_FLAGS can have flags for the JVM, separated by spaces. With
+# JAVA_TOOL_OPTIONS instead, the JVM prints a line on standard error, which
+# would be read as part of the report of the tool.
 # shellcheck disable=SC2086
 exec java -ea $YMXR_JVM_FLAGS -cp "$classes:$(cat "$path")" "$class" "$@"

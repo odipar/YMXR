@@ -1,8 +1,8 @@
-// The Web Worker ymxr.js runs a tool in (doc/tools.md 20), so a tool's run
-// leaves the page's thread free. It compiles ymxr.wasm once, from the URL
-// the first message names, and runs one tool a message: each line of
-// standard error is a message as the tool writes it, and the run ends with
-// a message of the exit code, standard output and standard error.
+// The Web Worker in which ymxr.js runs a tool (doc/tools.md 20), so that the
+// page stays responsive. It compiles ymxr.wasm once, from the URL in the
+// first message, and runs one tool for each message. It sends each line of
+// standard error when the tool writes it, and at the end a message with the
+// exit code, standard output and standard error.
 
 import { run } from "./ymxr-wasi.js";
 

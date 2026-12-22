@@ -1,10 +1,10 @@
-// The WASI host ymxr.wasm runs under (doc/tools.md 20): standard input
-// from a buffer, standard output and standard error into buffers, the
-// arguments, the clocks, random bytes, and a read-only directory of the
-// files the caller passes, open as "/". A run instantiates the module,
-// runs it to its exit, and returns the exit code with what it wrote. The
-// same file serves a Web Worker (ymxr-worker.js) and Node (ymxr-node.mjs):
-// it reads no part of either beyond WebAssembly, TextEncoder, crypto and
+// The WASI host for ymxr.wasm (doc/tools.md 20). Standard input is a buffer,
+// and standard output and standard error are written into buffers. It also
+// has the arguments, the clocks, random bytes, and a read-only directory with
+// the files of the caller, which is open as "/". A run makes an instance of
+// the module, runs it to its end, and returns the exit code and the output. A
+// Web Worker (ymxr-worker.js) and Node (ymxr-node.mjs) use the same file. It
+// therefore only uses what both have: WebAssembly, TextEncoder, crypto and
 // performance.
 
 const SUCCESS = 0;
@@ -24,15 +24,16 @@ const CREAT = 1;
 const DIRECTORY_FLAG = 2;
 const TRUNC = 8;
 
-/** A tool's call to proc_exit, which ends the run with its code. */
+/** A call of proc_exit by the tool, which ends the run with this code. */
 class Exit {
   constructor(code) {
     this.code = code;
   }
 }
 
-/** The files as a tree: a path, "" the root, to a directory's names or a
- *  file's bytes. A key "a/b.ym" makes the directory "a". */
+/** The files as a tree, from a path to the names in a directory or to the
+ *  bytes of a file. The path "" is the root. A key "a/b.ym" makes the
+ *  directory "a". */
 function tree(files) {
   const nodes = new Map([["", { names: new Set() }]]);
   for (const [path, data] of Object.entries(files)) {
@@ -52,8 +53,8 @@ function tree(files) {
   return nodes;
 }
 
-/** The path {@code name} reaches from the directory at {@code from}, ".."
- *  and "." resolved, or null where it climbs past the root. */
+/** The path of {@code name}, starting from the directory {@code from}, after
+ *  ".." and "." are resolved. It is null if it would go above the root. */
 function join(from, name) {
   const parts = from === "" ? [] : from.split("/");
   for (const part of name.split("/")) {
@@ -86,11 +87,11 @@ function concat(chunks) {
  * Runs the tool {@code tool} of the compiled ymxr.wasm {@code module} once.
  *
  * @param module a WebAssembly.Module of ymxr.wasm
- * @param tool the tool's name, ymxs-to-sndh for one
- * @param flags the tool's arguments, as its executable reads them
- * @param options input, the bytes of standard input; files, an object of
- *     path to bytes a tool reads by name; onReport, called with each chunk
- *     of standard error as the tool writes it
+ * @param tool the name of the tool, such as ymxs-to-sndh
+ * @param flags the arguments of the tool, as for its program
+ * @param options input, the bytes of standard input; files, an object with
+ *     the bytes of each file that the tool can read, by path; onReport, a
+ *     function that gets each part of standard error when the tool writes it
  * @returns the exit code, standard output and standard error
  */
 export async function run(module, tool, flags = [], { input = new Uint8Array(0), files = {}, onReport } = {}) {
@@ -99,7 +100,8 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
   const nodes = tree(files);
   const output = [];
   const report = [];
-  // the open files: 0 to 2 the standard streams, 3 the root, opened as "/"
+  // the open files: 0 to 2 are the standard streams, and 3 is the root,
+  // opened as "/"
   const fds = new Map([
     [0, { device: true, data: input, at: 0 }],
     [1, { device: true }],
@@ -328,23 +330,23 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
       return SUCCESS;
     },
     poll_oneoff(subscriptions, events, count, done) {
-      // Every stream is ready, so each subscription is an event at once; a
-      // clock waits until its time, which the tools reach only through the
-      // runtime's timers.
+      // Every stream is ready, so each subscription to one is an event at
+      // once. A subscription to a clock waits for its time. The tools only
+      // use it through the timers of the Go runtime.
       const v = view();
       for (let i = 0; i < count; i++) {
         const at = subscriptions + 48 * i;
         const kind = v.getUint8(at + 8);
         if (kind === 0) {
-          // the timeout in milliseconds, on the clock the subscription names:
-          // 0 the time of day, any other the monotonic clock
+          // the timeout in milliseconds, on the clock of the subscription: 0
+          // is the time of day, and any other the monotonic clock
           const now = v.getUint32(at + 16, true) === 0 ? () => Date.now() : () => performance.now();
           const timeout = Number(v.getBigUint64(at + 24, true)) / 1e6;
           const absolute = (v.getUint16(at + 40, true) & 1) !== 0;
           const until = absolute ? timeout : now() + timeout;
           while (now() < until) {
-            // the clock subscription is a sleep, which a run without
-            // threads spends here
+            // a subscription to a clock is a sleep, during which this run
+            // waits here, because it does not have threads
           }
         }
         const event = events + 32 * i;
@@ -373,8 +375,9 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
   return { exitCode, output: concat(output), report: concat(report) };
 }
 
-// The Go writer prepares and assembles PRG exports. Workers pack groups
-// of columns between those steps, with one compiled module for the run.
+// The Go writer has two steps for an export to a program, before and after
+// the packing. Between them, workers pack groups of columns, all with the
+// same compiled module.
 
 const packedFile = "/.ymxr-packed-columns";
 

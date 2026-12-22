@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// A tool of ymxr.wasm run under Node, as its executable runs (doc/tools.md
-// 20):
+// Runs a tool of ymxr.wasm in Node, in the same way as its program
+// (doc/tools.md 20):
 //
 //   node ymxr-node.mjs ymxs-to-sndh -silent < tune.json > tune.sndh
 //
-// Standard input, standard output, standard error and the exit code are
-// the process's. An argument that names a file or a directory puts it in
-// the directory the tool reads files from, a directory with the files
-// directly under it, so ymxr-multi and ymxr-check read what they name;
-// those read no standard input then, and neither does the runner.
-// ymxr.wasm is read beside this file, or from YMXR_WASM where that is set.
+// Standard input, standard output, standard error and the exit code are those
+// of the process. If an argument is the name of a file or a directory, the
+// tool can read it. Of a directory, these are the files directly in it.
+// ymxr-multi and ymxr-check therefore find their files. In that case standard
+// input is not read. ymxr.wasm is the one beside this file, or the one in
+// YMXR_WASM if that is set.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -18,12 +18,12 @@ import { setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import { run, runParallel } from "./ymxr-wasi.js";
 
-// V8 compiles hot JavaScript on background threads, and a compile that
-// needs a garbage collection waits for the main thread to run it. At exit
-// the main thread waits for the compiles, and the process hangs with its
-// output written (nodejs/node issue 54918). These flags turn the background
-// compiles off, in the column workers too. WebAssembly has separate
-// compilers, which the flags leave on.
+// V8 compiles JavaScript that runs often in background threads. If such a
+// compilation needs a garbage collection, it waits for the main thread. At
+// exit the main thread waits for the compilations, so that the process hangs
+// after it has written its output (nodejs/node issue 54918). These flags turn
+// off the background compilation, also in the workers for the columns.
+// WebAssembly has separate compilers, which these flags do not change.
 setFlagsFromString("--no-maglev --no-turbofan --no-concurrent-sparkplug");
 
 const [tool, ...flags] = process.argv.slice(2);
@@ -46,11 +46,11 @@ for (const arg of flags) {
       files[arg] = readFileSync(arg);
     }
   } catch {
-    // a name the host lacks is one the tool reports as absent
+    // if the file does not exist here, the tool reports that itself
   }
 }
-/** Standard input whole, read as a stream: a pipe may be one a read finds
- *  empty for now, where a single read fails. */
+/** Reads all of standard input as a stream. A single read can fail for a pipe
+ *  that is still empty. */
 async function standardInput() {
   if (process.stdin.isTTY) {
     return new Uint8Array(0);

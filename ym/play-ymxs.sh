@@ -1,81 +1,82 @@
 #!/bin/sh
-# A YMXS tune played, or recorded: the structure into a program through
-# bin/ymxs-to-prg, and the program run under Hatari with its sound on.
-# doc/ymxs.md has the pipeline and doc/tools.md the tools it drives.
+# Plays or records a YMXS tune with its sound on in Hatari. The script makes a
+# program from the structure with bin/ymxs-to-prg, and runs it. doc/ymxs.md
+# describes the conversion, and doc/tools.md the tools.
 #
 #   ym/play-ymxs.sh [options] tune.ymxs [out.wav]
 #   ym/play-ymxs.sh [options] < tune.ymxs
 #
-# With no name the structure comes from standard input, so a dump plays
-# without a file between:
+# Without a name, the structure comes from standard input. You can therefore
+# play a dump without a file in between:
 #
 #   bin/ym-to-ymxs < tune.ym | ym/play-ymxs.sh
 #
-# A name that is not a .ymxs records the run instead of playing it: Hatari
-# writes an AVI, video and sound, which ym/avi.py reads back as a WAV, with
-# the run's last frame beside it as a PNG of the same name.
+# With a name that does not end in .ymxs, the run is recorded: Hatari writes
+# an AVI with video and sound, and ym/avi.py makes a WAV from it. The last
+# frame of the run is stored beside it as a PNG with the same name.
 #
-# A multi of several tunes is a set of subtunes, one a tune in the multi's
-# order, each named by its title, which the program picks between with the
-# arrow keys or a number typed, one digit or two (BINARIES.md 4.6). An SNDH
-# file records one rate, so a multi whose tunes do not share one produces a
-# line on stderr and no program.
+# If the structure has several tunes, they become the subtunes, in the same
+# order, and each has its title as its name. In the program, the arrow keys or
+# a number of one or two digits select a subtune (BINARIES.md 4.6). An SNDH
+# file has one rate, so tunes with different rates are an error.
 #
-# The packer's options:
+# The options for the packer:
 #
-#   -kK        the unit the table packs at, 1, 2 or 4; 2 by default, and
-#              above 1 a tune whose row count or repeat row fails to
-#              divide by K is padded until both divide (SPEC.md 6, rule 6)
-#   -mN        the ring in bytes; without it the writer chooses the one
-#              whose table and state block come to the least
-#   -copies[S] each live column packs with copies from its literal stream
-#              and without, the smaller kept; -copiesS searches S seconds
-#              for a better parse
-#   -periodQ   a period of Q times the column count's rows, 1, 2 or 4
-#   -dtxV      the table's variant, 3 to 6; 3 by default (tools.md 4.9)
-#   -capT      under -dtx4 and -dtx5, T tokens at most a refill of P rows
-#              reads
+#   -kK        the unit of the table: 1, 2 or 4. The default is 2. If the
+#              number of rows or the repeat row is not a multiple of K,
+#              rows are added (SPEC.md 6, rule 6)
+#   -mN        the ring in bytes. By default the writer chooses the ring
+#              with the smallest sum of the table and the state block
+#   -copies[S] also try copies from the literal stream for each column
+#              that changes, and use the smaller result. -copiesS
+#              searches S seconds for a better one
+#   -periodQ   a period of Q times the number of columns: 1, 2 or 4
+#   -dtxV      the variant of the table, 3 to 6. The default is 3
+#              (tools.md 4.9)
+#   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
+#              tokens
 #
-# The tags, the first tune's title and composer by default:
+# The tags, which by default are the title and the composer of the first tune:
 #
 #   -tTITLE    the title
 #   -cCOMPOSER the composer
 #
-# The core the file uses, the plain one by default:
+# The core, which is the plain one by default:
 #
-#   -raster    the core with the raster monitor in, so the run marks
-#              each tick (performance.md, Measure)
-#   -perf      the bar column, and each play call painted red and the
-#              cycles of its ticks yellow after it (BINARIES.md 4.12);
-#              every subtune at 50 Hz, played from the VBL
-#   -vbl       VBL playback. Every subtune in a set must be at 50 Hz.
-#   -tc        Timer C playback, where the tunes leave the timer free.
-#   -lean      the core whose ticks neither drop the interrupt level nor
-#              write an end of interrupt (performance.md, BINARIES.md)
+#   -raster    the core with the raster monitor, which shows each tick on
+#              the screen (performance.md, Measure)
+#   -perf      the bar column: each play call is shown in red, and then
+#              the cycles of its ticks in yellow (BINARIES.md 4.12).
+#              Every subtune must have 50 Hz, and plays from the VBL
+#   -vbl       play from the VBL. Every subtune must have 50 Hz
+#   -tc        play from Timer C, if the tunes do not use it
+#   -lean      the core whose ticks do not lower the interrupt level and
+#              do not write the end of the interrupt (performance.md,
+#              BINARIES.md)
 #   -pcrel     the core whose ticks read a row through the program
-#              counter, which the tool writes unasked where the file's
-#              tunes are within the reach (BINARIES.md 5.5)
+#              counter. This is the default if the ticks can reach the
+#              tunes in the file (BINARIES.md 5.5)
 #   -abs       the core whose ticks read a row through an absolute
 #              address
-#   -carried   the full core selected by the switches. By default the
-#              core is linked for the subtunes (LINKER.md).
+#   -carried   the complete core for these switches. By default the core
+#              is linked for the subtunes (LINKER.md)
 #
 # The run:
 #
-#   -rROWS     the program stops after ROWS rows; it plays on without it
+#   -rROWS     end the program after ROWS rows. By default it continues
 #   -vN        stop the emulator after N frames
-#   -silent    the tools report their notes alone
+#   -silent    the tools only report their notes
 #   -h         this text
 #
-# The program stays under a directory this says on stderr, so it can be
-# read back or run again. HATARI and TOS name the emulator and a TOS image
-# (ym/hatari.sh).
+# The program stays in a directory, whose name is printed on standard error,
+# so that you can examine or run it again. HATARI and TOS are the emulator and
+# a TOS image (ym/hatari.sh).
 #
 # Examples:
+#
 #   ym/play-ymxs.sh tune.ymxs
 #   bin/ym-to-ymxs < tune.ym | ym/play-ymxs.sh -perf -raster
 #   ym/play-ymxs.sh -v2000 tune.ymxs run.wav
-#
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 out=
@@ -83,8 +84,7 @@ rows=
 vbls=
 help=
 silent=
-# The flags read off, and the names left in the positional parameters, as
-# ym/play.sh reads them.
+# Read the flags and leave only the names, as in ym/play.sh.
 left=$#
 while [ "$left" -gt 0 ]; do
     arg=$1
@@ -104,13 +104,13 @@ while [ "$left" -gt 0 ]; do
     esac
 done
 if [ -n "$help" ]; then
-    # the head of this file, to the first line that is not a comment
+    # the top of this file, up to the first line that is not a comment
     sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3-
     exit 0
 fi
-# The flags stay in the parameters and the names come out of them: one
-# .ymxs to play, or none where standard input has the structure, and
-# any other name to record to.
+# The flags stay in the parameters, and the names are removed: at most one
+# .ymxs, because without one the structure comes from standard input, and any
+# other name for the recording.
 tune=
 left=$#
 while [ "$left" -gt 0 ]; do
@@ -139,8 +139,8 @@ done
 if [ -n "$out" ]; then
     case $out in /*) ;; *) out=$(pwd)/$out ;; esac
 fi
-# The program is kept, and its place is reported on stderr: a run is
-# often the start of reading it, under a debugger or another host.
+# The program is kept, and its directory is printed on standard error, because
+# it is often needed after a run, for a debugger or another player.
 work=$(mktemp -d)
 echo "ym/play-ymxs.sh: TUNE.PRG is under $work" >&2
 if [ -n "$tune" ]; then

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""The play call's cost, out of the palette writes of a program of -perf.
+"""Calculates the cycles of the play call from the changes of the background
+colour in a program with -perf.
 
-A program of ymxr-prg -perf paints the background red, calls play, paints
-it dark yellow, and puts the screen's colour back after two scanlines for each
-unit of the frame's bar column, at once where the tune file has none
-(BINARIES.md 4.12). Each tick handler of the core with the raster monitor
-in (68k/YMXR.S, YMXR_PERF) combines a colour with the background by an
-exclusive or, and the same one again at its end. This reads a Hatari trace
-of the writes to the background back: the red mark to the yellow mark,
-less every tick band inside it and the ENTRY cycles of the SNDH entry
-around the core's play, is the call's work, the core's play from its first
-instruction to its rts; the yellow mark to the screen's colour is the bar,
-the ticks inside it among its cycles. doc/performance.md has the figures
+Such a program of ymxr-prg makes the background red, calls play, and makes
+it dark yellow. After two scanlines for each unit in the bar column of the
+frame it sets the colour of the screen again, or at once if the tune file
+does not have that column (BINARIES.md 4.12). On the core with the raster
+monitor (68k/YMXR.S, YMXR_PERF), each handler of a tick combines a colour
+with the background with an exclusive or, and does the same again at its
+end.
+
+This program reads a Hatari trace of these changes. The time from red to
+yellow, without the ticks in it and without the ENTRY cycles of the SNDH
+entry around play, is the work of the call: from the first instruction of
+play in the core to its rts. The time from yellow to the colour of the
+screen is the bar, with the ticks in it. doc/performance.md has the figures
 and the method.
 
     ym/cost.py trace.txt
@@ -21,18 +24,17 @@ import sys
 
 FRAME = 160256                  # a PAL frame of an ST, in cycles
 LINE = 512                      # a scanline
-WORK = 0x700                    # the call's work
-BAR = 0x330                     # the bar column's lines
-ENTRY = 487                     # the SNDH entry around the core's play, a call
+WORK = 0x700                    # the work of the call
+BAR = 0x330                     # the lines of the bar column
+ENTRY = 487                     # the SNDH entry around play, per call
 TICKS = (0x130, 0x747, 0x750, 0x777)    # combined with the background
 WRITE = re.compile(r"write col addr=ff8240 col=(\w+) video_cyc_w=(\d+).*pc=([0-9a-f]+)")
 ROM = 0xE00000
 
 
 def read(path):
-    """Every palette write the program made, in order: its colour and the
-    cycle it landed on. A write from the operating system's code is
-    not the monitor's and is left out."""
+    """Returns every change of the palette by the program, in order, with its
+    colour and its cycle. Changes by the operating system are left out."""
     out = []
     for line in open(path, errors="replace"):
         m = WRITE.search(line)
@@ -42,16 +44,16 @@ def read(path):
 
 
 def span(at, to):
-    """The cycles between two marks, a frame's wrap included."""
+    """The number of cycles between two times, which can be in two frames."""
     return to - at + (FRAME if to < at else 0)
 
 
 def bands(writes, at, under):
-    """The tick bands from writes[at] on, over the colour under: (the
-    cycles each band's tick cost, the cycles the outermost bands took
-    together, the write the bands end at). A tick combines its colour with
-    the one it finds and puts that one back, so a write of the colour under
-    the top of the nest closes one band."""
+    """Finds the ticks from writes[at] on, in which the background was the
+    colour under. Returns the cycles of each tick, the cycles of the outer
+    ticks together, and the write after the last one. A tick combines its
+    colour with the current one, and sets that one again at its end. A
+    write of the colour under the last one therefore ends one tick."""
     own, whole, nest = [], 0, []
     while at < len(writes):
         colour, now = writes[at]
@@ -59,21 +61,22 @@ def bands(writes, at, under):
         if nest and colour == (nest[-2][0] if len(nest) > 1 else under):
             _, began, inner = nest.pop()
             took = span(began, now)
-            own.append(took - inner)     # a band alone, its nest out
+            own.append(took - inner)     # a tick without the ticks inside it
             if nest:
                 nest[-1][2] += took
             else:
-                whole += took            # an outermost band, whole
+                whole += took            # a complete outer tick
         elif colour ^ top in TICKS:
             nest.append([colour, now, 0])
         else:
-            break                        # the colour the bands are over ends
+            break                        # the colour under the ticks ends
         at += 1
     return own, whole, at
 
 
 def spans(writes):
-    """(the calls' work, the ticks, the bars), each a list of cycles."""
+    """Returns the work of the calls, the ticks and the bars, each as a list
+    of cycles."""
     work, ticks, bars = [], [], []
     at = 0
     while at < len(writes):
@@ -83,13 +86,13 @@ def spans(writes):
             continue
         own, inside, at = bands(writes, at, WORK)
         if at == len(writes) or writes[at][0] != BAR:
-            continue                    # no yellow mark: no call to measure
+            continue                    # no yellow: skip this call
         ticks += own
         closed = writes[at][1]
         own, _, at = bands(writes, at + 1, BAR)
         ticks += own
         whole = span(opened, closed)
-        if whole < FRAME // 2:          # a span over a stop is no call
+        if whole < FRAME // 2:          # longer: stopped in it
             work.append(whole - inside - ENTRY)
             if at < len(writes):
                 bars.append(span(closed, writes[at][1]))

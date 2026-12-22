@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Two runs' chip writes, register by register, out of Hatari traces.
+"""Compares the writes to the chip in two runs, register by register, from two
+Hatari traces.
 
   hatari --trace psg_write,video_vbl --trace-file a.txt A.PRG
   hatari --trace psg_write,video_vbl --trace-file b.txt B.PRG
   python3 ym/writes.py a.txt b.txt
 
-The cores of BINARIES.md play one tune through the same player, so what
-each writes to the chip is the measure of whether a switch changed the
-tune. This reads both traces and reports, for every register, whether
-the values come in the same order and where they part.
+The cores of BINARIES.md have the same player, so a tune must result in the
+same writes on each of them. This program shows if a switch changes the
+tune. For every register it reports whether the values are the same and in
+the same order, and if not, where the first difference is.
 
-A run is counted from the frame the player first writes in, since the
-program clears the screen and starts a frame later, and 900 frames from
-the first VBL are then 900 different rows. The
-count is FRAMES frames from there, and a register whose sequences agree
-up to the shorter one's end is the window's edge, not a difference: the
-longer run played one more row.
+Counting starts in the first frame in which the player writes, because one
+program can start a frame later than another: it first clears the screen.
+FRAMES frames are compared from there. If one run has more values for a
+register, but all values of the shorter one are the same, that is not a
+difference. The longer run only played one more row.
 
-A tick of another length returns inside the call at another point, so a
-square's toggle can land on the other side of a frame's edge. Such a
-toggle reads here as one register parting at one write, and the ear
-hears one half a fraction longer; a player that writes the wrong values,
-or writes them to the wrong register, reads as a register parting early
-and staying parted.
+If the length of a tick differs, the call continues at another time, and an
+edge of a square can move to the other side of the end of a frame. This is
+reported as one register with a difference at one write, and you would hear
+one half that is slightly longer. If the player writes wrong values or uses
+the wrong register, a register differs from an early write on and stays
+different.
 """
 import collections
 import re
@@ -34,9 +34,9 @@ FRAMES = 900
 
 
 def writes(path, frames=FRAMES):
-    """Every write the program made, the frame it first wrote in, and the
-    frames counted: a register to its values in order, and the whole run
-    in order."""
+    """Returns every write of the program, the first frame with a write, and
+    the number of frames that were counted. The writes are returned by
+    register and also as one list, in order."""
     by_frame = collections.defaultdict(list)
     frame = -1
     for line in open(path, errors="replace"):
@@ -58,8 +58,9 @@ def writes(path, frames=FRAMES):
 
 
 def parts(a, b):
-    """Where two value sequences part: the index, or None where the
-    shorter is the longer's head, which the window's edge cuts."""
+    """The position of the first difference between two lists, or None if the
+    shorter one is the start of the longer one, which happens at the end of
+    the frames."""
     n = min(len(a), len(b))
     for i in range(n):
         if a[i] != b[i]:

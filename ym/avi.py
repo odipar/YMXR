@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""The sound out of a Hatari recording, as a WAV file.
+"""Writes the sound of a Hatari recording as a WAV file.
 
-Hatari records to AVI with `--avirecord`, video and sound together
-(ym/play.sh). This reads the sound chunks out of one and writes them as
-a WAV, so that a run needs no converter beside the emulator. It reads
-the chunks in order rather than the index, and reads them unpadded,
-which is how Hatari writes them.
+With `--avirecord` Hatari writes video and sound into one AVI (ym/play.sh).
+This program writes the sound of it as a WAV, so that you do not need
+another converter. It reads the parts of the file in their order, without
+the index. Hatari writes them without padding.
 
     ym/avi.py in.avi out.wav [frame.png]
 
-A third name writes one video frame, the last of the recording, as the
-PNG Hatari stored it.
+With a third name, it also writes the last video frame, which Hatari stored
+as a PNG.
 """
 import re
 import struct
 import sys
 
-RATE = 44100                    # what ym/play.sh asks the emulator for
+RATE = 44100                    # as in ym/play.sh
 CHUNK = re.compile(rb"(\d\d(dc|wb)|LIST|idx1|JUNK)")
 
 
 def chunks(data):
-    """Every chunk of the recording's data section: its name and bytes."""
+    """All chunks in the data section of the recording, each with its name and
+    its bytes."""
     at = data.find(b"movi") + 4
     while at + 8 <= len(data):
         name = data[at:at + 4]
@@ -34,7 +34,8 @@ def chunks(data):
 
 
 def wav(sound):
-    """The sound as a WAV file's bytes: two channels, sixteen bits."""
+    """Returns the bytes of a WAV file with the sound: two channels of sixteen
+    bits."""
     return (b"RIFF" + struct.pack("<I", 36 + len(sound)) + b"WAVEfmt "
             + struct.pack("<IHHIIHH", 16, 1, 2, RATE, RATE * 4, 4, 16)
             + b"data" + struct.pack("<I", len(sound)) + sound)

@@ -1,70 +1,74 @@
 #!/bin/sh
-# A set of YM dumps as one TOS program, written on standard output.
-# tools.md 14.3 defines this script, BINARIES.md 4 the program it writes.
+# Converts YM dumps to one TOS program with a subtune for each, and writes it
+# to standard output. tools.md 14.3 defines this script, and BINARIES.md 4 the
+# program.
 #
 #   bin/ymxr-set [options] tune.ym [more.ym ...] > SET.PRG
 #
-# Each dump is converted to a tune file, the tune files go into one multi
-# file, an SNDH file is made around it and the program stub is put in
-# front of that: the four calls README.md, Converting and playing, lists,
-# run for you. The subtunes are in the order named, each under the
-# dump's song name, or under the i-th -nNAME where one is
-# (tools.md 11.1).
+# The script makes the four calls of README.md, Converting and playing. It
+# converts each dump to a tune file, puts these into a multi file, makes an
+# SNDH file from that, and adds the stub of the program. The subtunes are in
+# the order of the names here. Each has the name of the song in its dump, or
+# that of the -nNAME with the same position (tools.md 11.1).
 #
-# The tools are the Go tree's (tools.md 19.3), built with `go build` into
-# target/go on the first run and again where a Go source, the module
-# files or an assembled binary is newer. The Java scripts beside this one
-# are left as they are.
+# The tools are those of the Go tree (tools.md 19.3). The script builds them
+# with `go build` into target/go in the first run, and again if a Go source, a
+# module file or an assembled binary is newer. It does not use the Java
+# scripts in this directory.
 #
-# The converter's options (tools.md 4, 5):
+# The options for the converter (tools.md 4, 5):
 #
-#   -kK        the unit the table packs at, 1, 2 or 4; 2 by default
-#   -mN        the ring in bytes, which reaches ymxr-multi too; without it
+#   -kK        the unit of the table: 1, 2 or 4. The default is 2
+#   -mN        the ring in bytes, which ymxr-multi gets too. By default
 #              the rings are chosen for the set (tools.md 4.7)
-#   -rRR       the row the tune repeats to; -r alone plays it once
+#   -rRR       the row to which the tune repeats. With only -r it plays
+#              once
 #
-# The set's (tools.md 11.1):
+# The options for the set (tools.md 11.1):
 #
-#   -nNAME     the name of the i-th subtune, for the i-th -n named
-#   -copies[S] each live column packs with copies from its literal stream
-#              and without, through the set's ring, the smaller kept;
-#              -copiesS searches S seconds
+#   -nNAME     the name of a subtune: the first -n is for the first one,
+#              and so on
+#   -copies[S] also try copies from the literal stream for each column
+#              that changes, with the ring of the set, and use the
+#              smaller result. -copiesS searches S seconds
 #
-# The SNDH file's (tools.md 12):
+# The options for the SNDH file (tools.md 12):
 #
-#   -tTITLE    the title, the first subtune's name by default
+#   -tTITLE    the title. The default is the name of the first subtune
 #   -cCOMPOSER the composer
-#   -wWRITER   the converter, YMXR (ym-to-ymxr) by default
-#   -raster    the core with the raster monitor in
-#   -lean      the core whose ticks neither drop the interrupt level nor
-#              write an end of interrupt
+#   -wWRITER   the converter. The default is YMXR (ym-to-ymxr)
+#   -raster    the core with the raster monitor
+#   -lean      the core whose ticks do not lower the interrupt level and
+#              do not write the end of the interrupt
 #   -pcrel     the core whose ticks read a row through the program
-#              counter, -abs the one whose ticks read an address
-#   -vbl       VBL playback. Every subtune in a set must be at 50 Hz.
-#   -tc        Timer C playback, where the tunes leave the timer free.
-#   -carried   the full core selected by the switches. By default the
-#              core is linked for the subtunes (LINKER.md).
+#              counter
+#   -abs       the core whose ticks read a row through an absolute
+#              address
+#   -vbl       play from the VBL. Every subtune must have 50 Hz
+#   -tc        play from Timer C, if the tunes do not use it
+#   -carried   the complete core for these switches. By default the core
+#              is linked for the subtunes (LINKER.md)
 #
-# The program's (tools.md 13):
+# The options for the program (tools.md 13):
 #
-#   -rowsN     the rows the program plays, which reaches ymxr-prg as
-#              -rN; it plays until SPACE or ESC without it
+#   -rowsN     the number of rows that the program plays, which is -rN of
+#              ymxr-prg. By default it plays until SPACE or ESC
 #
-#   -silent    the tools report their notes alone
+#   -silent    the tools only report their notes
 #   -h         this text
 #
 # Examples:
 #
 #   bin/ymxr-set a.ym b.ym c.ym > SET.PRG
-#       the three as subtunes 1, 2 and 3, the program playing the first
+#       the three as subtunes 1, 2 and 3; the program starts with the
+#       first
 #
 #   bin/ymxr-set -k1 -copies -tHippel ym/test/*.ym > SET.PRG
-#       every dump under ym/test, packed a byte a unit with copies
+#       every dump in ym/test, with unit 1 and with copies
 #
 #   bin/ymxr-set -raster -rows3000 a.ym b.ym > SET.PRG
-#       the core with the raster monitor in, the program stopping after
-#       3,000 rows
-#
+#       the core with the raster monitor; the program ends after 3,000
+#       rows
 set -e
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 unit=
@@ -82,10 +86,8 @@ carried=
 rows=
 silent=
 help=
-# The flags read off, and the names left in the positional parameters:
-# each argument is shifted off and a name put back at the end, so the
-# loop reaches every argument once and what remains is the names in the
-# order they were named.
+# Read the flags. Each argument is shifted off, and a name is put back at the
+# end. After the loop only the names are left, in their order.
 left=$#
 while [ "$left" -gt 0 ]; do
     arg=$1
@@ -120,19 +122,19 @@ while [ "$left" -gt 0 ]; do
     esac
 done
 if [ -n "$help" ]; then
-    # the head of this file, to the first line that is not a comment
+    # the top of this file, up to the first line that is not a comment
     sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3-
     exit 0
 fi
-# The names left, the -nNAME flags among them, so a subtune is counted
-# by the dump it is converted from.
+# The -nNAME flags are still among the names, so only the dumps are counted
+# here.
 dumps=0
 for arg in "$@"; do
     case $arg in -n*) ;; *) dumps=$((dumps + 1)) ;; esac
 done
 if [ "$dumps" -eq 0 ]; then
-    # standard output has the program, so a wrong call writes on
-    # standard error and leaves it empty.
+    # standard output is for the program, so the text for an error in the call
+    # goes to standard error
     sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3- >&2
     exit 2
 fi
@@ -140,9 +142,8 @@ if [ "$dumps" -gt 99 ]; then
     echo "bin/ymxr-set: $dumps dumps, and an SNDH file has 99 subtunes at most" >&2
     exit 1
 fi
-# The Go tools, built where one of them would be older than a source of
-# the tree it is built from. The build writes on standard error, which
-# leaves standard output the program's alone.
+# Build the Go tools if one is older than a source. The messages of the build
+# go to standard error, because standard output is for the program.
 tools=$root/target/go
 built=$tools/.built
 if [ ! -f "$built" ] || [ -n "$(find "$root/go" \
@@ -156,10 +157,10 @@ if [ ! -f "$built" ] || [ -n "$(find "$root/go" \
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Each dump converted into a directory beside the rest, so two dumps of one name
-# convert beside each other, and the -nNAME flags kept in the order they
-# were named: ymxr-multi reads the i-th as the name of the i-th tune
-# file, and reads them after the files.
+# Each dump is converted in a separate directory, so that two dumps can have
+# the same name. The -nNAME flags stay in their order, and come after the
+# files in the call of ymxr-multi. The first one is the name of the first tune
+# file, and so on.
 : > "$work/names"
 at=0
 left=$#
@@ -173,8 +174,8 @@ while [ "$left" -gt 0 ]; do
     at=$((at + 1))
     name=$(basename "$arg")
     mkdir "$work/$at"
-    # -copies reaches ymxr-multi alone, which packs each table again
-    # through the ring it chooses for the set (tools.md 4.7)
+    # only ymxr-multi gets -copies, because it packs each table again for the
+    # ring of the set (tools.md 4.7)
     "$tools/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} ${repeat:+"$repeat"} \
         $silent < "$arg" > "$work/$at/${name%.*}.ymxr"
     set -- "$@" "$work/$at/${name%.*}.ymxr"
@@ -187,6 +188,6 @@ done < "$work/names"
 "$tools/ymxr-sndh" $raster $lean $ticks $clock $carried $silent ${title:+"-t$title"} \
     ${composer:+"-c$composer"} ${writer:+"-w$writer"} < "$work/SET.YMXR" \
     > "$work/SET.SND"
-# ymxr-prg runs as a child of this shell, whose EXIT trap then removes the
-# folder.
+# ymxr-prg runs as a child of this shell, so that the trap for EXIT can remove
+# the directory after it
 "$tools/ymxr-prg" $silent ${rows:+"$rows"} < "$work/SET.SND"

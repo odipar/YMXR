@@ -1,7 +1,7 @@
-# What every job of test.yml requires before its checks: Java, Go and
-# Node, rmac, unicorn, and DTX and YMXS at the releases pom.xml requires.
-# bin/suite (doc/tools.md 19.6) exits 2 where one of them is absent, so a
-# job that skips a check fails instead.
+# Installs everything that the jobs of test.yml need: Java, Go and Node, rmac,
+# unicorn, and DTX and YMXS in the versions of pom.xml. If one of them is
+# missing, bin/suite ends with exit code 2 (doc/tools.md 19.6), so that a job
+# fails instead of skipping tests.
 name: setup
 description: The tools and the two releases every job of test.yml requires
 runs:
@@ -11,9 +11,10 @@ runs:
       with:
         distribution: temurin
         java-version: '23'
-    # The local Maven repository the job maven of test.yml fills, before
-    # every other job starts: twenty jobs that each download the plugins
-    # and libraries at once read 429 Too Many Requests from Maven Central.
+    # The local Maven repository, which the job maven of test.yml fills before
+    # every other job starts. If twenty jobs download the plugins and
+    # libraries at the same time, Maven Central answers with 429 Too Many
+    # Requests.
     - uses: actions/cache/restore@v4
       with:
         path: ~/.m2/repository
@@ -22,16 +23,15 @@ runs:
       with:
         go-version: '1.26'
         cache-dependency-path: go/go.sum
-    # WasmTest runs the WebAssembly module of the tools under Node, and
-    # skips where node is absent.
+    # WasmTest runs the WebAssembly module of the tools in Node, and is
+    # skipped without it.
     - uses: actions/setup-node@v4
       with:
         node-version: '22'
-    # The build assembles the cores, stubs and clock of BINARIES.md at
-    # process-classes, and
-    # BinariesTest reads the copies under go/binaries/data against that
-    # assembly. The version is pinned: another rmac writes other bytes and
-    # a red run.
+    # The Maven phase process-classes assembles the cores, the stubs and the
+    # clock of BINARIES.md, and BinariesTest compares the copies in
+    # go/binaries/data with them. The version is fixed, because another rmac
+    # can write other bytes, and the test would fail.
     - name: rmac 2.4.3
       shell: bash
       run: |
@@ -39,14 +39,15 @@ runs:
           https://rmac.is-slick.com/static/rmac-2.4.3-lin-x64.zip
         unzip -j -o /tmp/rmac.zip -d /tmp/rmac
         sudo install -m 755 /tmp/rmac/rmac /usr/local/bin/rmac
-    # The rig plays the tunes on the 68000 player under unicorn.
+    # The rig runs the 68000 player with unicorn.
     - name: unicorn
       shell: bash
       run: python3 -m pip install --quiet unicorn
-    # This tree resolves DTX and YMXS out of the local repository alone,
-    # since pom.xml names no <repositories>: both are built here at the
-    # release pom.xml requires, read from pom.xml so the two cannot drift.
-    # DTX assembles its images, so rmac is installed before this step.
+    # The build finds DTX and YMXS only in the local repository, because
+    # pom.xml does not have <repositories>. Both are therefore built here, in
+    # the versions of pom.xml, which are read from that file so that they
+    # always agree. DTX assembles its images, so rmac must be installed before
+    # this step.
     - name: DTX and YMXS at the releases pom.xml requires
       shell: bash
       run: |
@@ -61,9 +62,9 @@ runs:
             https://github.com/odipar/YMXS "$RUNNER_TEMP/YMXS"
         mvn -B -q --no-transfer-progress -f "$RUNNER_TEMP/DTX" install -DskipTests
         mvn -B -q --no-transfer-progress -f "$RUNNER_TEMP/YMXS" install -DskipTests
-        # RigCallsTest reads the packer DTX_WRITE names, and counts a tune
-        # on the rig of the checkout DTX_REPO names; ParityTest runs the
-        # conformance kit of the checkout YMXS_REPO names (doc/tools.md).
+        # RigCallsTest uses the packer in DTX_WRITE, and the rig in the
+        # checkout in DTX_REPO to count the cycles of a tune. ParityTest runs
+        # the conformance kit in the checkout in YMXS_REPO (doc/tools.md).
         echo "DTX_WRITE=$RUNNER_TEMP/DTX/bin/dtx-write" >> "$GITHUB_ENV"
         echo "DTX_REPO=$RUNNER_TEMP/DTX" >> "$GITHUB_ENV"
         echo "YMXS_REPO=$RUNNER_TEMP/YMXS" >> "$GITHUB_ENV"

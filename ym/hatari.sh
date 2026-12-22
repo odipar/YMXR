@@ -1,29 +1,28 @@
 #!/bin/sh
-# TUNE.PRG under Hatari, with its sound on. ym/play.sh and
-# ym/play-ymxs.sh both run a program this way, so the emulator's flags and
-# the recording are here once. doc/tools.md, Play.
+# Runs TUNE.PRG in Hatari with its sound on, or records it. ym/play.sh and
+# ym/play-ymxs.sh both use this script, so that the options of the emulator
+# and the recording are in one place. doc/tools.md, Play.
 #
 #   ym/hatari.sh WORK [VBLS] [out.wav]
 #
-# WORK is the directory TUNE.PRG is in. VBLS stops the run after that
-# many frames, and empty plays on. A third name records the run instead of
-# playing it: Hatari writes an AVI, video and sound, which ym/avi.py reads
-# back as a WAV, with the run's last frame beside it as a PNG of the same
-# name.
+# WORK is the directory with TUNE.PRG. The run stops after VBLS frames, or
+# continues if VBLS is empty. With a third name the run is recorded: Hatari
+# writes an AVI with video and sound, and ym/avi.py makes a WAV from it. The
+# last frame of the run is stored beside it as a PNG with the same name.
 #
-# HATARI and TOS name the emulator and a TOS image. The emulator is asked
-# for its modelled YM mixing, through which a voice whose volume a timer
-# moves is heard. Both floppy drives are empty, so a disk the emulator's
-# configuration lists is left out; it quits with no confirmation and
-# opens a dialog only for a fatal message.
+# HATARI and TOS are the emulator and a TOS image. The script sets the YM
+# mixing of Hatari to its model of the chip, which is needed to hear a voice
+# whose volume a timer changes. Both floppy drives are empty, also if the
+# configuration of the emulator has a disk. Hatari ends without a question,
+# and only opens a dialog for a fatal error.
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 HATARI=${HATARI:-hatari}
 TOS=${TOS:-$HOME/hatari-2.6.1_macos/tos-2.06.rom}
-# The run happens inside WORK, and the AVI is named from there, so a
-# relative WORK would name a path under itself and Hatari would write no
-# file: the emulator runs with its output closed, and the read of the AVI
-# below is where that lands. The path is resolved here instead.
+# The path of WORK is made absolute, because the emulator runs in that
+# directory and gets the name of the AVI with this path. With a relative path
+# Hatari would not write a file. Its output is not shown, so the first error
+# would be that of reading the AVI below.
 work=$(CDPATH= cd -- "$1" && pwd)
 vbls=$2
 out=$3
@@ -40,9 +39,9 @@ if [ -n "$out" ]; then
 fi
 (cd "$work" && "$HATARI" "$@" TUNE.PRG </dev/null >/dev/null 2>&1) || true
 if [ -n "$out" ]; then
-    # The name's stem, not the path's: a name with no dot in a directory
-    # whose path has one would otherwise put the PNG above the run's
-    # directory.
+    # The extension is removed from the name and not from the path. Otherwise,
+    # for a name without a dot in a directory with one, the PNG would be in
+    # another directory.
     said=${out##*/}
     python3 "$here/ym/avi.py" "$work/run.avi" "$out" "${out%/*}/${said%.*}.png"
 fi
