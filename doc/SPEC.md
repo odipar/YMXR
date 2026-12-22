@@ -1915,6 +1915,13 @@ and v + 3 set. So for each such voice, W is first ORed with `$09`
 shifted left by v. For R13, both the value and whether it is written are
 compared.
 
+R6 is heard only through the noise of a voice, and R11, R12 and R13 only
+through a volume with the envelope. In a tune without these a writer can
+leave them unset in every row. The comparison therefore leaves out R6 if
+column 6 is 0 in every row, and bits 3 to 5 are 1 in every row that sets
+column 7. It leaves out R11, R12 and R13 if columns 11 to 13, and bit 4
+of columns 8 to 10, are 0 in every row.
+
 | condition | reported as |
 |---|---|
 | File rate H ≠ recording rate P | `the frame rate is H, not P` |
@@ -2145,22 +2152,27 @@ once (RR = R) and does not have sources. The default F is 5, so that the
 record includes the call after the end (7.4).
 
     {"rate":50,"effects":0,"sources":[]}
-    {"result":0,"w":{"0":163,"1":2,"2":238,"3":14,"4":238,"5":14,"6":12,"7":56,"8":15,"9":0,"10":0,"11":0,"12":0},"e":{}}
+    {"result":0,"w":{"0":163,"1":2,"2":238,"3":14,"4":238,"5":14,"6":12,"7":56,"8":15,"9":0,"10":0},"e":{}}
     {"result":0,"w":{"0":142,"1":12,"6":28,"7":49,"8":12},"e":{}}
     {"result":0,"w":{"0":251,"1":4,"6":12,"8":13},"e":{}}
     {"result":0,"w":{"0":89,"1":2,"7":56,"8":15},"e":{}}
     {"result":-1}
 
-Row 0 sets R11 and R12 to 0. Their bytes are 0, and bits 6 and 5 of
-column 13 mark both zeros. The set bit of that column is 0 (1.6). The
-line of the frame therefore has `"11":0,"12":0`, but not R13.
+The tune never uses the envelope, so R11, R12 and R13 are unset in every
+row.
 
-An effect starts in frame 8 of `doc/conformance/tunes/retune.ymxr`.
-Columns 14 to 17 are `$8D`, `$81`, `$E5` and `$3C`: source 1 on
-`setR13`, with select 5, count 60 and both resets. The row also sets
-columns 0, 2, 4, 6, 10 and 11.
+Row 0 of `doc/conformance/tunes/retune.ymxr` sets R11 and R12 to 0.
+Their bytes are 0, and bits 6 and 5 of column 13 mark both zeros. The
+set bit of that column is 0 (1.6). The line of the frame therefore has
+`"11":0,"12":0`, but not R13. Column 15 is `$80`, which stops effect 0.
 
-    {"result":0,"w":{"0":72,"2":56,"4":40,"6":8,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
+    {"result":0,"w":{"0":64,"1":1,"2":48,"3":2,"4":32,"5":3,"7":56,"8":12,"9":12,"10":11,"11":0,"12":0},"e":{"0":{"target":0,"source":0,"select":0,"count":0,"timer":false,"place":false,"deferred":false}}}
+
+An effect starts in frame 8 of the same file. Columns 14 to 17 are
+`$8D`, `$81`, `$E5` and `$3C`: source 1 on `setR13`, with select 5,
+count 60 and both resets. The row also sets columns 0, 2, 4, 10 and 11.
+
+    {"result":0,"w":{"0":72,"2":56,"4":40,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
 
 <a id="square-example"></a>
 

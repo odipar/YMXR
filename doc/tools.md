@@ -86,7 +86,7 @@ files, or one file on standard input.
 |---|---|---|---|
 | `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
-| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf`, `-share` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
@@ -463,6 +463,9 @@ the tune. The name is the song name of the dump (4.6). With the same
 repeat option and packing flags, the result is the same as that of
 `ym-to-ymxs | ymxs-to-ymxr`, byte for byte.
 
+Every frame of a dump has values for all registers. In the tune, the
+registers that are never heard are unset (7.7).
+
 **5.2 The repeat row.** F is the number of frames of the dump, and L the
 loop frame in its header. The rules are those of `ym-to-ymxs` (YMXS,
 doc/tools.md 9.2). A call can have one repeat option:
@@ -602,7 +605,8 @@ the line of the set comes after the last.
 
 **7.4 `ymxs-to-ymxr`** has the packing flags of section 2, such as
 `-kK`, `-mN` and `-copies[S]`. With `-perf` each tune also has the bar
-column (SPEC.md 1.13). For one tune the output is a tune file, without a
+column (SPEC.md 1.13). `-share` is for samples that play at several
+volumes (7.8). For one tune the output is a tune file, without a
 summary. For several it is a multi file (BINARIES.md 0), in the order of
 the input, with the title of each, or `(untitled)`. The summary is then
 `ymxs-to-ymxr: N tunes in a multi file, B bytes`. 100 tunes or more are
@@ -637,6 +641,49 @@ exit code 1. The report is that of 7.3, with `the details` (13.3) and
 `B bytes, until a key stops it` for ROWS 0, and otherwise
 `B bytes, ROWS rows`.
 
+**7.7 Registers that are never heard** are unset in every row of the
+tune file. Their columns are then constant. The table and the state
+block are smaller, and a call of play is shorter.
+
+| Registers | Unset if | Row 0 must set |
+|---|---|---|
+| R6 | The noise of all voices is off in every row (bits 3 to 5 of R7 are 1) | R7 |
+| R11, R12, R13 | All volumes are without the envelope, in every row and every tick (bit 4 of R8 to R10 is 0) | R8, R9, R10 |
+
+The chip keeps its values from before the tune. Row 0 must therefore
+set the registers in the last column, or start an effect on them. An
+effect on R6 or R7 counts as noise, and one on R11, R12 or R13 as the
+envelope. A tune with transformations counts as both, because they
+change what the ticks write.
+
+**7.8 `-share`** is for a song that has the same sample as several
+sources, one for each volume. The tool keeps one of these sources. The
+starts of the others then use it, through a transformation from its
+volumes to theirs (SPEC.md 1.10). The ticks write the same values as
+before.
+
+Two sources can share if they have the same number of rows, the same
+repeat row, and one map from the volumes of the first to those of the
+second. For both, these conditions apply:
+
+- They have 1,024 rows or more, one byte each. A transformation needs a
+  page of 256 bytes in the workspace for each timer that uses it
+  (BINARIES.md 5.6), so this is the size of the pages for four timers.
+- Every start is on `setR8`, `setR9` or `setR10` with the identity. A
+  change of the mapping while they can run excludes them.
+
+The transformations of the tune are used first. If none of them fits,
+the tool adds one with the name `volumes N`, up to 127 in all. If a
+start has one mapping in the first pass and another in the loop, the
+tune stays as it is.
+
+The file is smaller by the sources that are left out. A tick through a
+transformation needs more cycles, and a tune without any other
+transformation then needs a larger player, so the flag is off by
+default. The report of a tune begins with
+`the samples: N replaced by another one at its volume`. If N is 0, the
+file is the same as without the flag.
+
 ---
 
 ## 8. ymxr-check
@@ -667,8 +714,9 @@ RR) frames, or R + 1 for a tune that plays once. After the frame with
 the 20th error it stops too.
 
 Each row is compared with its frame in the dump. A row of the padding
-(4.4) must not write any of R0 to R13. For when a drum stops a SID, and
-how long a drum is, see YMXS, ym.md 7.3 and 7.4 step 4.
+(4.4) must not write any of R0 to R13. Registers that are never heard
+are left out if they are unset in every row (7.7). For when a drum stops
+a SID, and how long a drum is, see YMXS, ym.md 7.3 and 7.4 step 4.
 
 **8.4 Files that cannot be read or converted** have one line each:
 
@@ -1642,7 +1690,9 @@ tunes after them.
   and 200 Hz and across the end of a tune, and a key that is still down
   at the start and is released during play or at the end. Each screen of
   the details (BINARIES.md 4.13) is compared with a model of its text,
-  for sets of 1 to 99 subtunes in the three resolutions.
+  for sets of 1 to 99 subtunes in the three resolutions. At the end of
+  each interrupt, all data and address registers must have the values
+  from before it.
 
 ### Cycle counts
 
