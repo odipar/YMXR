@@ -13,52 +13,6 @@ For flags in your release, run the command with `-help`. See the
 [command guide](tools.md), [packaging and manifests](tools.md#20-a-release),
 [playback costs](performance.md) and [release notes](#published).
 
-After 0.41.1, use `-raster` for tick colours. For frame load use
-`ymxs-to-prg -perf`. It adds the bar column and displays the bands
-on a 50 Hz colour screen. [Read the bands](performance.md#reading-the-bar).
-
-After 0.41.1, a program prints the composer, writer and length of the
-subtune that plays. Add a [note](tools.md#13-ymxr-prg) for each with
-`-noteTEXT`. UP and DOWN turn the pages of a longer text, and LEFT and
-RIGHT select a subtune. The screen is black with white text, and the
-estimate of `-perf` is dark yellow under it. The program restores the
-[palette](BINARIES.md#4-the-program-stub) at its end.
-
-After 0.41.1, the link of a [buffered player](buffered.md) keeps the
-table of the counted handlers for a source under a cut. Through 0.41.1
-it left the table out, except in a set with a counted source or a source
-of several columns, and the deferred start of a source under a cut could
-set a volume register to 0. Link such a set again.
-
-After 0.41.1, init, a stop and a restore of a linked
-[buffered player](buffered.md) skip the code of the deferred start on an
-effect that defers none, which the link leaves out. Through 0.41.1,
-where another effect of the set deferred a start, init wrote four bytes
-into other code of the player, and a stop or a restore read an address
-there. Link each buffered set with a deferred start again. A file
-written with `-carried` plays as before.
-
-After 0.41.1, `ym-to-ymxs` is the command of
-[YMXS 0.17.0](https://github.com/odipar/YMXS/releases/tag/v0.17.0), and
-`ym-to-ymxr` reads a dump through the same importer. Both packages write
-the same structure and the same report for a dump. See
-[changed imports](#changed-imports).
-
-After 0.41.1, `ymxr-node.mjs` exits once its output is written. Where
-V8's Maglev compiler is on, as in Node 23.3.0, a call could write its
-whole output and then hang.
-
-After 0.41.1, `ymxr-sndh -host` and `ymxr-bind -host` write
-[one player and its tunes](BINARIES.md#7-the-host-player-and-the-host-tune)
-for a game that loads tunes itself. Existing files are unchanged.
-
-After 0.41.1, an SNDH file of tunes whose tables differ in their period
-alone has one DTX reader, and a set past the reach of the PC-relative
-ticks copies a subtune into a room within it at init. Both have a
-[front](BINARIES.md#3-the-sndh-file) before the core, flags bit 8 in its
-descriptor. Play costs the same. Every other file is unchanged. See
-[a set with a front](performance.md#a-set-with-a-front).
-
 For the previous figures see the [monitor and timing tables][old-time],
 [workspace and slots][old-bin], [core sizes][old-core] and
 [linked sizes][old-size].
@@ -120,11 +74,11 @@ stores L at 16 and G at 22.
 
 <a id="changed-imports"></a>
 
-**Which imports changed?** After 0.41.1, `ym-to-ymxs`, `ym-to-ymxr` and
+**Which imports changed?** From 0.42.0, `ym-to-ymxs`, `ym-to-ymxr` and
 `ymxr-check` follow the import rules of YMXS (doc/ym.md 8, doc/tools.md
 9). The tune files of the `ym/test` dumps are those of 0.41.1.
 
-| Input | Through 0.41.1 | After 0.41.1 |
+| Input | Through 0.41.1 | From 0.42.0 |
 |---|---|---|
 | Loop frame past the last row, YM5 or YM6 | Play once | Repeat at row 0, with a note |
 | Loop frame past the last row, YM3b | Exit 1 | Repeat at row 0, with a note |
@@ -139,21 +93,106 @@ stores L at 16 and G at 22.
 
 For the structure version YMXS 0.17.0 writes see [claims](claims.md) 3.5.
 
-**Which credits does a program show?** After 0.41.1 a tune of YMXS
-0.17.0 has an author and comments, and a program shows them
-([BINARIES.md 4.13](BINARIES.md#4-the-program-stub)).
-
-| Output | Through 0.41.1 | After 0.41.1 |
-|---|---|---|
-| Rows of the details | Composer, writer, length | Author where it differs from the composer, composer, writer, length |
-| Length in the details | `M:SS, R rows at H Hz, ` and `plays once`, `repeats` or `repeats from row Q` | `M:SS at H Hz, ` and `once`, `loops` or `loops to M:SS` |
-| Note of a tune in `ymxs-to-prg` | `-noteTEXT` alone | The tune's comments, unless `-noteTEXT` sets one |
-| COMM of `ymxs-to-sndh` and `ymxs-to-prg` | First tune's composer | First tune's author, or its composer for an empty author |
-
 ## Published
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
+
+### 0.42.0, 2026-12-22
+
+[v0.42.0](https://github.com/odipar/YMXR/releases/tag/v0.42.0)
+
+A player for a game, one DTX reader for an SNDH set, the DTX6 table
+format, and a program that shows the tune it plays. YMXR requires
+YMXS 0.17.0 and DTX 0.18.0. Every core and stub changed except the
+mixed-rate clock: make an SNDH file or a program again for the fixes
+below.
+
+**One player for a game.** `ymxr-sndh -host` writes one player for the
+tunes a game loads and frees itself, and `ymxr-bind -host` writes each
+tune (#535,
+[BINARIES.md 7](BINARIES.md#7-the-host-player-and-the-host-tune)). The
+game calls init, exit and play at 0, 4 and 8, as in an SNDH file. Init
+reads the tune in `a5`, at any even address, and the workspace in `a6`.
+A tune far from the player plays at the cycles of a near one: init
+copies the part the ticks read into a room behind the player.
+`68k/examples/game.S` starts a tune, plays it and stops it.
+
+**One reader and a room in an SNDH set.** An SNDH file of tunes whose
+tables differ in their period alone has one DTX reader, where it had one
+for each period. In a set past the 32,767 bytes a PC-relative tick
+reaches, init copies the subtune that starts, with the source tables it
+reads, into a room within the reach, and the largest subtunes play in
+place (#539). Both add a [front](BINARIES.md#3-the-sndh-file) of 250
+bytes before the core, flags bit 8 in its descriptor. Play costs the
+same. A set that read its rows through absolute addresses saves 12
+cycles on each tick that reads a row. Every other file is written as
+before, byte for byte.
+See [a set with a front](performance.md#a-set-with-a-front).
+
+**DTX6.** `-dtx6` packs a tune's table as DTX6 of DTX 0.18.0: DTX5's
+layout with each live column in MAAT's jump form, through a ring of 256
+bytes (#531). On ten tunes the mean play call is 1,773 cycles against
+2,036 under DTX5, and the files and state blocks are 436,496 bytes
+against 423,332 ([dtx6.md](dtx6.md)). A player of 0.41.1 reports a DTX6
+table as an error.
+
+**The tune on the screen.** A program prints the details of the subtune
+that plays: its author, composer, writer, length and notes (#533, #540,
+[BINARIES.md 4.13](BINARIES.md#4-the-program-stub)). The author has a
+line where it differs from the composer. In `ymxs-to-prg` the comments
+of a YMXS 0.17.0 tune are its notes, and `-noteTEXT` sets a note in
+their place. A length reads `3:21 at 88 Hz, once` and fits one line of
+the 39 columns of low resolution. Where every text fits under the list
+it is there. Otherwise DOWN and UP turn the pages, and LEFT and RIGHT
+select a subtune. The screen is black with white text, and the program
+restores the palette at its end.
+
+**The load of a frame.** `-perf` writes the bar column of a tune file of
+version 16 ([SPEC.md 1.13](SPEC.md#113-the-bar)). A program of `-perf`
+plays from the VBL at 50 Hz and paints the bands from the HBL: red while
+play runs, then a yellow bar of 2V lines for the ticks of the frame
+(#522). The bar has the same height on the buffered core as on the plain
+one (#525). [Read the bands](performance.md#reading-the-bar). `-raster`
+colours the ticks of each timer, in colours that differ from one another
+over white and over the bands (#527).
+
+**A sound effect over the buffered player.** `68k/examples/sfx.S` plays
+a tone on voice A over a tune (#526, for #520). Right before the play
+call it writes the effect's registers into the register block of the
+frame that call plays ([buffered.md](buffered.md)). The player is
+unchanged.
+
+**One importer.** `ym-to-ymxs` is the command of
+[YMXS 0.17.0](https://github.com/odipar/YMXS/releases/tag/v0.17.0), and
+`ym-to-ymxr` reads a dump through the same importer (#532, #528). Both
+packages write the same structure and the same report for a dump, and
+`ym-to-ymxs` copies a dump's comment to the tune's comments.
+
+**A script may need a change.**
+[Changed imports](#changed-imports) lists every import that changed.
+
+| Call | Through 0.41.1 | From 0.42.0 |
+|---|---|---|
+| Two repeat options | `ym-to-ymxs` used the first. `ym-to-ymxr` played once for any `-r`, otherwise used the last | Exit 2 |
+| `-rRR`, RR the frame count | Play once | Exit 2. Use `-r` to play once |
+| `-rRR`, RR above the frame count | Exit 1 | Exit 2 |
+| COMM of `ymxs-to-sndh` and `ymxs-to-prg` | The first tune's composer | The first tune's author, or its composer for an empty author |
+
+**Fixes.** Make each buffered SNDH file, program and host player again.
+A file written with `-carried` plays as before.
+
+| Fault through 0.41.1 | From 0.42.0 |
+|---|---|
+| A linked buffered player could set a volume register to 0 where a source under a cut starts deferred (#538) | The link keeps the table of the counted handlers |
+| Init of a linked buffered player wrote 4 bytes into other code where one effect deferred a start and another deferred none (#538) | Init, a stop and a restore skip the deferred start of an effect that defers none |
+| A frame inside a tick on a timer of lower priority could start the tick's source at its second row (#524) | The tick steps its place before it lowers the interrupt level |
+| A program playing from Timer D kept TOS's VBL handler, which on TOS 2.06 could stop the advance of a buffered core once Timer C stopped (#523) | The VBL returns at once while a timer plays |
+| `ymxr-node.mjs` under Node 23.3.0 could write its output and then hang (#537) | It exits once the output is written |
+
+**Documents.** The README explains conversion and playback and credits
+the included decoders (#519). A new document has the layout of those in
+`doc/`, and `AGENTS.md` defines it (#530).
 
 ### 0.41.1, 2026-12-18
 

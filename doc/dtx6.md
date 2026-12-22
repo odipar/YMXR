@@ -40,7 +40,7 @@ table needs 32 columns or fewer (tools.md 4.10).
 **Is packing slower?** Yes. Dopaminehufter needed 10 seconds of processor
 time, against 6 under DTX5 with automatic rings.
 
-**Which players read it?** A player from a release after 0.41.1. An SNDH
+**Which players read it?** A player from release 0.42.0 or later. An SNDH
 file or a program has its player inside.
 
 ## Appendix

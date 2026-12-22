@@ -229,7 +229,7 @@ On that version, loop a 128-row waveform with Timer A at divisor
 tunes. Export with `-perf -r40` and trace `video_color` under Hatari.
 Compare the green and yellow spans after the first frame.
 
-**After 0.41.1.** The writer computes the [bar column](SPEC.md#113-the-bar).
+**From 0.42.0.** The writer computes the [bar column](SPEC.md#113-the-bar).
 The program draws it in yellow. Use `-raster` for individual ticks.
 The earlier measurements below refer to the old monitor.
 
