@@ -1,0 +1,73 @@
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="349" viewBox="0 0 820 349">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<title id="title">Mean cost of a frame by tune, with the present and the new code</title>
+<desc id="description">A bar chart of the mean cost of a frame, play call and ticks, in 68000 cycles. Each of seven tunes has a bar for the present code, one for the new code, and one for the new code with lean ticks. The new code costs less in every tune.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mean cost of a frame by tune</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">68000 cycles for the play call and the ticks, without waits for the bus. DTX3 at unit 2.</text>
+<rect x="12.0" y="49" width="12" height="10" rx="2" fill="#7f8c9a"/>
+<text x="29.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Today</text>
+<rect x="79.0" y="49" width="12" height="10" rx="2" fill="#2457a5"/>
+<text x="96.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">New code</text>
+<rect x="162.8" y="49" width="12" height="10" rx="2" fill="#b54a13"/>
+<text x="179.8" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">New code and lean ticks</text>
+<line x1="190.0" y1="69" x2="190.0" y2="321" stroke="#aab4bf" stroke-width="1"/>
+<text x="190.0" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#495665" text-anchor="middle" font-weight="normal">0</text>
+<line x1="270.0" y1="69" x2="270.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<line x1="350.0" y1="69" x2="350.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<text x="350.0" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#495665" text-anchor="middle" font-weight="normal">2,000</text>
+<line x1="430.0" y1="69" x2="430.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<line x1="510.0" y1="69" x2="510.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<text x="510.0" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#495665" text-anchor="middle" font-weight="normal">4,000</text>
+<line x1="590.0" y1="69" x2="590.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<line x1="670.0" y1="69" x2="670.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<text x="670.0" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#495665" text-anchor="middle" font-weight="normal">6,000</text>
+<line x1="750.0" y1="69" x2="750.0" y2="321" stroke="#e3e7eb" stroke-width="1"/>
+<text x="12.0" y="92.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Synergy Credits</text>
+<path d="M190 75h534.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-534.8Z" fill="#7f8c9a"><title>Synergy Credits, today: 6,723 cycles</title></path>
+<text x="731.8" y="82.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">6,723</text>
+<path d="M190 85h465.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-465.8Z" fill="#2457a5"><title>Synergy Credits, new code: 5,860 cycles</title></path>
+<text x="662.8" y="92.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">5,860</text>
+<path d="M190 95h408.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-408.0Z" fill="#b54a13"><title>Synergy Credits, new code and lean ticks: 5,138 cycles</title></path>
+<text x="605.0" y="102.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">5,138</text>
+<text x="12.0" y="128.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DBA 2</text>
+<path d="M190 111h414.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-414.9Z" fill="#7f8c9a"><title>DBA 2, today: 5,224 cycles</title></path>
+<text x="611.9" y="118.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">5,224</text>
+<path d="M190 121h351.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-351.6Z" fill="#2457a5"><title>DBA 2, new code: 4,432 cycles</title></path>
+<text x="548.6" y="128.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">4,432</text>
+<path d="M190 131h320.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-320.7Z" fill="#b54a13"><title>DBA 2, new code and lean ticks: 4,046 cycles</title></path>
+<text x="517.7" y="138.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">4,046</text>
+<text x="12.0" y="164.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DBA 5</text>
+<path d="M190 147h376.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-376.6Z" fill="#7f8c9a"><title>DBA 5, today: 4,745 cycles</title></path>
+<text x="573.6" y="154.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">4,745</text>
+<path d="M190 157h318.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-318.8Z" fill="#2457a5"><title>DBA 5, new code: 4,023 cycles</title></path>
+<text x="515.8" y="164.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">4,023</text>
+<path d="M190 167h293.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-293.4Z" fill="#b54a13"><title>DBA 5, new code and lean ticks: 3,705 cycles</title></path>
+<text x="490.4" y="174.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">3,705</text>
+<text x="12.0" y="200.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">A New Sound</text>
+<path d="M190 183h485.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-485.8Z" fill="#7f8c9a"><title>A New Sound, today: 6,110 cycles</title></path>
+<text x="682.8" y="190.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">6,110</text>
+<path d="M190 193h447.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-447.2Z" fill="#2457a5"><title>A New Sound, new code: 5,627 cycles</title></path>
+<text x="644.2" y="200.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">5,627</text>
+<path d="M190 203h389.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-389.6Z" fill="#b54a13"><title>A New Sound, new code and lean ticks: 4,907 cycles</title></path>
+<text x="586.6" y="210.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">4,907</text>
+<text x="12.0" y="236.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Imperium</text>
+<path d="M190 219h320.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-320.9Z" fill="#7f8c9a"><title>Imperium, today: 4,049 cycles</title></path>
+<text x="517.9" y="226.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">4,049</text>
+<path d="M190 229h277.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-277.1Z" fill="#2457a5"><title>Imperium, new code: 3,501 cycles</title></path>
+<text x="474.1" y="236.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">3,501</text>
+<path d="M190 239h256.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-256.1Z" fill="#b54a13"><title>Imperium, new code and lean ticks: 3,239 cycles</title></path>
+<text x="453.1" y="246.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">3,239</text>
+<text x="12.0" y="272.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Turrican - world 4-3</text>
+<path d="M190 255h305.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-305.1Z" fill="#7f8c9a"><title>Turrican - world 4-3, today: 3,851 cycles</title></path>
+<text x="502.1" y="262.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">3,851</text>
+<path d="M190 265h267.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-267.3Z" fill="#2457a5"><title>Turrican - world 4-3, new code: 3,379 cycles</title></path>
+<text x="464.3" y="272.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">3,379</text>
+<path d="M190 275h251.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-251.6Z" fill="#b54a13"><title>Turrican - world 4-3, new code and lean ticks: 3,183 cycles</title></path>
+<text x="448.6" y="282.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">3,183</text>
+<text x="12.0" y="308.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Turrican 2 - world completed 1</text>
+<path d="M190 291h159.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-159.3Z" fill="#7f8c9a"><title>Turrican 2 - world completed 1, today: 2,029 cycles</title></path>
+<text x="356.3" y="298.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,029</text>
+<path d="M190 301h133.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-133.4Z" fill="#2457a5"><title>Turrican 2 - world completed 1, new code: 1,705 cycles</title></path>
+<text x="330.4" y="308.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,705</text>
+<text x="194.0" y="318.3" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">not run</text>
+</svg>

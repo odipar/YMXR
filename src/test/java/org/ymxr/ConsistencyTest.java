@@ -44,6 +44,7 @@ final class ConsistencyTest {
     private static final Path PERF = Path.of("doc/performance.md");
     private static final Path PLAN = Path.of("doc/plan.md");
     private static final Path WRITING = Path.of("doc/writing.md");
+    private static final Path OPPORTUNITIES = Path.of("doc/opportunities.md");
 
     /** Every document of the repository, for all tests here. dist/ is the
      *  output of release/publish.sh, which git ignores, and its copy of
@@ -273,6 +274,49 @@ final class ConsistencyTest {
         assertEquals(saved, number(cells.get(2)));
         long whole = Figures.value(text, "", "DTX2 files at `k` = 1", 0);
         assertEquals(Math.round(saved * 1000.0 / whole) / 10.0 + "%", cells.get(3));
+    }
+
+    /**
+     * The sums and the savings in opportunities.md must follow from its
+     * figures. A frame is the play call and the ticks, which are rounded one
+     * by one, so the sum can differ by 1. The summary has the lowest and the
+     * highest saving with lean ticks.
+     */
+    @Test
+    void theSavingsOfTheOpportunitiesFollowFromTheirFigures() throws IOException {
+        String text = read(OPPORTUNITIES);
+        var frames = Figures.rows(text, "Cost of a frame");
+        var parts = Figures.rows(text, "Play call and ticks");
+        assertEquals(frames.keySet(), parts.keySet());
+        List<Long> lean = new ArrayList<>();
+        for (var row : frames.entrySet()) {
+            String tune = row.getKey();
+            var frame = row.getValue();
+            var part = Figures.row(text, "Play call and ticks", tune);
+            long today = number(frame.get(1));
+            long changed = number(frame.get(2));
+            assertEquals(today, number(part.get(0)) + number(part.get(2)), 1.0, tune);
+            assertEquals(changed, number(part.get(1)) + number(part.get(3)), 1.0, tune);
+            assertEquals(saved(today, changed) + "%", frame.get(3), tune);
+            if (!frame.get(4).equals("not run")) {
+                lean.add(saved(today, number(frame.get(4))));
+                assertEquals(lean.getLast() + "%", frame.get(5), tune);
+            }
+        }
+        lean.sort(null);
+        assertTrue(wrapped("become " + lean.getFirst() + "% to " + lean.getLast()
+                + "% cheaper").matcher(text).find(),
+                "the summary has another range for lean ticks");
+        for (var memory : Figures.rows(text, "Tunes, in bytes").entrySet()) {
+            var bytes = memory.getValue();
+            assertEquals(number(bytes.get(2)), number(bytes.get(0))
+                    + number(bytes.get(1)), memory.getKey());
+        }
+    }
+
+    /** The part of a cost that a change saves, in whole percents. */
+    private static long saved(long today, long changed) {
+        return Math.round((today - changed) * 100.0 / today);
     }
 
     /**
