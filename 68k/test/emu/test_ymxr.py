@@ -5338,6 +5338,11 @@ def halves(code, symbols):
 
     check compares every tick with the model. This check reads the rows of
     the ticks in order, and the levels that they write.
+
+    A second tune changes the register of the square: in a start, and in a
+    row that sets the target alone, after which a start leaves the target
+    unset (5.2.1). A player that writes only the two levels of a new square
+    has to write the register as well in these two starts.
     """
     rows = 24
     starts = {0: 1, 8: 2, 16: 3}
@@ -5378,8 +5383,22 @@ def halves(code, symbols):
         assert ran[two][3] == ran[two - 1][3], \
             "the second start writes the level again, the row moved on: %s" % (
                 ran[two - 1:two + 1],)
+    levels = [("fifteen", [15, 0], 0), ("twelve", [12, 3], 0), ("nine", [9, 1], 0)]
+    turns = {0: (1, 8), 4: (2, 8), 8: (3, 9), 12: (1, 9), 18: (2, 10), 21: (3, 10)}
+    at = built("registers", effects_tune("A square that changes its register", rows, levels, {
+        "A": {r: ("start", source, register, 200, 60, int(r == 0), int(r == 0), 0)
+              for r, (source, register) in turns.items()}}))[0]
+    with open(at, "rb") as f:
+        file = f.read()
+    with open(at, "wb") as f:
+        f.write(edited(file, {(16, EFFECT): 0x80 | 10, (18, EFFECT): 0}))
+    ticked = []
+    more = check(at, code, symbols, ticked=ticked)[0]
+    registers = [writes[0][0] for _, _, _, _, writes in ticked]
+    assert {8, 9, 10} == set(registers), "the ticks write the registers %s" % sorted(set(registers))
     return ("a square started again with bits 5 and 6 at 0 keeps its half:"
-            " %d frames, %d ticks" % (frames, len(mine)))
+            " %d frames, %d ticks, and over a change of its register: %d frames, %d ticks"
+            % (frames, len(mine), more, len(ticked)))
 
 
 def voices(code, symbols):

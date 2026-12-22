@@ -162,6 +162,9 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   .t\~
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_TARGET(a0)
+                .if     SQ_TWO
+                bclr    #6,\fx+FX_SHAPE(a0)     ; a running square has the old
+                .endif                          ; register (_square)
 .t\~:           READ    \cs
 \{tick}_unset:  bpl.w   \{tick}_rate            ; _retune where a row defers
                 and.w   #$7F,d1                 ; a start, and bra.w _check
@@ -327,30 +330,34 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_esquare
                 .else
                 .if     SQ_TWO
-; Each of the two handlers gets the register and its row in one write,
-; which no tick can split. a4 has the two rows, as init prepared them:
-; row 0 in its low word, and row 1 in its high word.
-                move.w  \fx+FX_TARGET(a0),d3
-                clr.b   d3
-                swap    d3
+; a4 has the two rows, as init prepared them: row 0 in its low word, and
+; row 1 in its high word, each before a 0.
+;
+; Over a running square with the same register, only the rows are
+; written. The vector stays, and with it the half in which the square is.
+; The two writes have no window. A tick between them plays a row of the
+; old source or of the new one, as before or after the start. Only a
+; second tick there could play a row of the old source after one of the
+; new. For that, another handler has to delay the first tick by almost a
+; whole period of the timer.
                 move.l  a4,d4
-                move.w  d4,d3                   ; the register, 0, row 0, 0
-                swap    d4
                 btst    #5,d2
                 bne.s   .mask\~
-                tst.b   \fx+FX_SHAPE(a0)
-                bpl.s   .mask\~
-; Over a running square the vector stays, and with it the row. The two
-; writes have no window. A tick between them plays a row of the old
-; source or of the new one, as before or after the start. Only a second
-; tick there could play a row of the old source after one of the new.
-; For that, another handler has to delay the first tick by almost a
-; whole period of the timer.
-                move.l  d3,SQ_SEL(a5)
-                move.w  d4,d3                   ; the same with row 1
-                move.l  d3,SQ_OTHER+SQ_SEL(a5)
+                move.b  \fx+FX_SHAPE(a0),d3
+                addq.b  #1,d3
+                bne.s   .mask\~
+                move.w  d4,SQ_VAL(a5)
+                swap    d4
+                move.w  d4,SQ_OTHER+SQ_VAL(a5)
                 bra.w   \{tick}_rated
-.mask\~:        move.w  sr,d5
+; Any other start writes the register and a row into each of the two
+; handlers with one instruction, which no tick can split.
+.mask\~:        move.w  \fx+FX_TARGET(a0),d3
+                clr.b   d3
+                swap    d3
+                move.w  d4,d3                   ; the register, 0, row 0, 0
+                swap    d4
+                move.w  sr,d5
                 move.w  #$2700,sr
                 move.l  d3,SQ_SEL(a5)
                 move.w  d4,d3
@@ -366,14 +373,17 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d5,SQ_MASK(a5)
                 .endif
 ; The square starts at the row of the two where the running handler is
-; (1.8.4). A running square has its row in its immediate, and a source of
-; one row is at row 0. For every other handler it is its row number
-; modulo 2, for which the low word of the place is enough.
+; (1.8.4). A running square has its row in its immediate, or with two
+; handlers in the vector, and a source of one row is at row 0. For every
+; other handler it is its row number modulo 2, for which the low word of
+; the place is enough.
                 btst    #5,d2
                 bne.s   .first\~
                 movea.l \vector.w,a3
                 move.b  \fx+FX_SHAPE(a0),d0
-                .if     SQ_TWO=0
+                .if     SQ_TWO
+                bmi.s   .same\~
+                .else
                 bpl.s   .other\~
                 tst.b   SQ_VAL(a3)
                 bmi.s   .marked\~
@@ -389,7 +399,7 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   .first\~
                 lea     SQ_OTHER(a5),a5
 .first\~:       move.l  a5,\vector.w
-                move.w  d5,sr
+.same\~:        move.w  d5,sr
                 .else
                 bne.s   .marked\~
 .first\~:       move.b  d3,SQ_VAL(a5)

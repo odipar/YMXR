@@ -118,7 +118,10 @@ FX_SHAPE        equ     3               ; which handler the vector of the timer
                                         ; to three columns, and 7 to 9 these
                                         ; for a marked source with a cut. In
                                         ; the buffered player, 10 is the one
-                                        ; for a sync target (SHAPE_SYNCED)
+                                        ; for a sync target (SHAPE_SYNCED).
+                                        ; With two handlers for a square, bit 6
+                                        ; is clear if a row has set the target
+                                        ; after the start of the square
 FX_FIRST        equ     4               ; the first row of the running source,
                                         ; in the column that the handler
                                         ; writes first
