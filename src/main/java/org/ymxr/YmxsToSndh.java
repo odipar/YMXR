@@ -94,8 +94,13 @@ public final class YmxsToSndh {
         if (title == null) {
             title = Ymxs.title(first);
         }
-        if (composer == null && !first.composer().isBlank()) {
-            composer = first.composer().strip();
+        if (composer == null) {
+            // COMM names who made the music: the first tune's author, or
+            // its composer where it records no author
+            String made = first.author().isBlank() ? first.composer() : first.author();
+            if (!made.isBlank()) {
+                composer = made.strip();
+            }
         }
         if (writer == null && !first.writer().isBlank()) {
             writer = first.writer().strip();

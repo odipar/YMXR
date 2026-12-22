@@ -6,9 +6,9 @@ import java.util.List;
 
 /**
  * The details of a program's subtunes (doc/BINARIES.md 4.13), which the
- * stub prints as a subtune starts: the composer, the writer, the length
- * and the notes of each, a text a subtune at the end of the program's
- * data, before its relocation table.
+ * stub prints as a subtune starts: the author, the composer, the writer,
+ * the length and the notes of each, a text a subtune at the end of the
+ * program's data, before its relocation table.
  */
 final class Details {
 
@@ -16,9 +16,9 @@ final class Details {
      *  subtune, a second one that of the next. */
     static final String[] NOTES = {"-note"};
 
-    /** Who composed a subtune and what wrote it, each empty where the
-     *  input records none. */
-    record Credits(String composer, String writer) {
+    /** Who made a subtune, who composed it and what wrote it, each empty
+     *  where the input records none. */
+    record Credits(String author, String composer, String writer) {
     }
 
     /** The byte before and after a label, which the stub prints in
@@ -27,7 +27,7 @@ final class Details {
     static final char LABEL = 1;
 
     /** The columns of a label, its spaces included, so the values of the
-     *  three are in one column. */
+     *  four are in one column. */
     private static final int LABEL_WIDE = 10;
 
     /** The characters $80 to $BF of the ST's font. */
@@ -97,10 +97,14 @@ final class Details {
         return out;
     }
 
-    /** A subtune's text: a row for each of the three the input records,
-     *  an empty row, and the note. */
+    /** A subtune's text: a row for each of the four the input records,
+     *  the author only where it differs from the composer, an empty row,
+     *  and the note. */
     static String text(Credits credits, String length, String note) {
         List<String> rows = new ArrayList<>();
+        if (!clean(credits.author()).strip().equals(clean(credits.composer()).strip())) {
+            labelled(rows, "Author:", credits.author());
+        }
         labelled(rows, "Composer:", credits.composer());
         labelled(rows, "Writer:", credits.writer());
         labelled(rows, "Length:", length);
@@ -123,9 +127,9 @@ final class Details {
 
     /**
      * How long subtune {@code subtune}, 0 up, plays: its seconds, a part of
-     * one counted as one, as the TIME tag's are; its rows and their rate;
-     * and the row it repeats from. Empty where the subtune's image is no
-     * DTX table.
+     * one counted as one, as the TIME tag's are; its rate; and whether it
+     * plays once or loops, and to which second it loops where that is past
+     * the first row. Empty where the subtune's image is no DTX table.
      */
     static String length(byte[] sndh, int core, int subtune) {
         int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
@@ -139,11 +143,14 @@ final class Details {
         }
         long rows = Tune.getLong(sndh, at + 4) & 0xFFFFFFFFL;
         long repeat = Tune.getLong(sndh, at + 10) & 0xFFFFFFFFL;
-        long seconds = (rows + rate - 1) / rate;
-        return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60 + ", "
-                + Report.count(rows, "row", "rows") + " at " + rate + " Hz, "
-                + (repeat >= rows ? "plays once"
-                : repeat == 0 ? "repeats" : "repeats from row " + repeat);
+        return clock((rows + rate - 1) / rate) + " at " + rate + " Hz, "
+                + (repeat >= rows ? "once" : repeat == 0 ? "loops"
+                : "loops to " + clock(repeat / rate));
+    }
+
+    /** {@code seconds} as minutes, a colon and two digits of seconds. */
+    private static String clock(long seconds) {
+        return seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
     }
 
     /**

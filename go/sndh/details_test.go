@@ -29,7 +29,7 @@ func TestTheDetailsFollowTheData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	credits := []sndh.Credits{{Composer: "Zo\u00eb"}, {Writer: "A tracker"}}
+	credits := []sndh.Credits{{Author: "Zo\u00eb", Composer: "Zo\u00eb"}, {Writer: "A tracker"}}
 	prg, err := sndh.Details(plain, file, credits, []string{"One\n\nmore"})
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestTheDetailsFollowTheData(t *testing.T) {
 	if len(texts) != 2 || !strings.HasPrefix(texts[0], "\x01Composer: \x01Zo\x89\n\x01Length:   \x01") ||
 		!strings.HasSuffix(texts[0], "\n\nOne\n\nmore") ||
 		!strings.HasPrefix(texts[1], "\x01Writer:   \x01A tracker\n") ||
-		!strings.HasSuffix(texts[1], " Hz, plays once") {
+		!strings.HasSuffix(texts[1], " Hz, once") {
 		t.Fatalf("the texts are %q", texts)
 	}
 	if got := ymxr.GetLong(prg, sndh.PrgDataAt); len(prg) != len(plain)+got || len(prg)&1 != 0 {

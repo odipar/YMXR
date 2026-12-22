@@ -1154,12 +1154,15 @@ present, then an empty one and the note.
 
 | Label, padded to 10 columns | Value |
 |---|---|
+| `Author:` | Author of the subtune, where it differs from the composer after trimming |
 | `Composer:` | Composer of the subtune |
 | `Writer:` | Writer of the subtune, except the default CONV text (3.2) |
-| `Length:` | `M:SS, R rows at H Hz, ` and `plays once`, `repeats` or `repeats from row Q` |
+| `Length:` | `M:SS at H Hz, ` and `once`, `loops` or `loops to M:SS` |
 
-R and Q are the table's rows and repeat row, H the subtune's rate. Round
-R / H up to whole seconds. Omit the length for an image other than DTX.
+H is the subtune's rate, R and Q the table's rows and repeat row. The
+first `M:SS` is R / H rounded up to whole seconds, and the one after
+`loops to` is Q / H rounded down. Write `once` for Q = R and `loops`
+for Q = 0. Omit the length for an image other than DTX.
 
 Write characters $20 to $7E and the 64 letters and signs from $80 of the
 ST's font, starting `ÇüéâäàåçêëèïîìÄÅ`. Write typographic quotes and

@@ -85,9 +85,9 @@ func PadToUnit(tune ymxs.Tune, unit int, said *report.Report) (ymxs.Tune, []int)
 	} else {
 		table = ymxs.Once(rows)
 	}
-	return ymxs.Tune{Title: tune.Title, Composer: tune.Composer, Writer: tune.Writer,
-		Rate: tune.Rate, Sources: tune.Sources, Transformations: tune.Transformations,
-		Table: table}, frames
+	padded := tune
+	padded.Table = table
+	return padded, frames
 }
 
 func unsetRows(n int) []ymxs.Row {

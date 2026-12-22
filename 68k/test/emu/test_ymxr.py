@@ -8596,8 +8596,8 @@ def program_details(written):
         paragraphs of 23."""
         note = [words[(seed + i) % len(words)] + ("\n\n" if i % 23 == 22 else " ")
                 for i in range(length)]
-        return ("\1Composer: \1Somebody of the group %d\n\1Length:   \0010:01, 4 rows at 50 Hz,"
-                " repeats\n\n%s" % (seed, "".join(note).replace(" \n", "\n"))).strip()
+        return ("\1Composer: \1Somebody of the group %d\n\1Length:   \0010:01 at 50 Hz, loops"
+                "\n\n%s" % (seed, "".join(note).replace(" \n", "\n"))).strip()
 
     def detailed(prg, texts):
         """The program with the texts in place of its details."""

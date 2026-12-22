@@ -540,7 +540,7 @@ order.
 | Field | Default without override |
 |---|---|
 | Title | First tune's title or `(untitled)` |
-| Composer | First tune's composer if nonempty after trimming |
+| Composer | First tune's author, or its composer for an empty author, if nonempty after trimming |
 | Converter | First tune's writer after trimming, then the default in 12.1 |
 | Subtune names for multiple tunes | Each title or `(untitled)` |
 
@@ -548,10 +548,11 @@ Use report 7.3 without a summary. Exit 1 for errors in 12.2.
 
 **7.6 `ymxs-to-prg`.** Wrap the SNDH from 7.5 in the program of section
 13. Add `-rROWS` (default 0), `-pal` and the fill options `-fill[N]` and
-`-fillNf` (13.1). With `-perf` also display the bands (13.1). Add a note
-for each tune with `-noteTEXT` (13.1). The composer and writer in the
-details are those of each tune, unless `-cCOMPOSER` or `-wWRITER` sets
-one for all. Exit 1 for errors in 13.2. Append `the details` (13.3) and
+`-fillNf` (13.1). With `-perf` also display the bands (13.1). The note
+of each tune is its comments, unless a `-noteTEXT` (13.1) sets one,
+empty included. The author, composer and writer in the details are
+those of each tune, unless `-cCOMPOSER` or `-wWRITER` sets one for
+all. Exit 1 for errors in 13.2. Append `the details` (13.3) and
 `the program` to report 7.3 without a summary. Use `B bytes, until a key
 stops it` for ROWS 0 or `B bytes, ROWS rows` otherwise.
 
@@ -959,8 +960,8 @@ FLAG letters from tags, core offset and `-rROWS` (default 0).
 a number. Enter paired digits within half a second.
 After a play-once subtune, advance to the next, wrapping to the first.
 
-**Details.** The program prints composer, writer, length and note of
-the subtune that plays, wrapped at words. If every text fits under the
+**Details.** The program prints author, composer, writer, length and
+note of the subtune that plays, wrapped at words. If every text fits under the
 list, it is there. Otherwise DOWN shows the first page and each page
 after it, and UP returns to the list (BINARIES.md 4.13). `-noteTEXT`
 sets a note. The first is for subtune 1, the next for subtune 2. An

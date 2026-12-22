@@ -715,7 +715,7 @@ final class RigCallsTest {
                         && said.contains("a digit kept where a subtune ends;"
                                 + " 20 keys down at the start and released")
                         && said.contains("the bar column of 8 programs on DTX3 to DTX6 tables")
-                        && said.contains("611 screens of the details of sets of 1 to 99"
+                        && said.contains("574 screens of the details of sets of 1 to 99"
                                 + " subtunes"),
                 () -> RIG + " -onlyprogram does not run the programs:\n" + said);
     }

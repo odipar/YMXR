@@ -566,8 +566,14 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	if title == "" {
 		title = Title(first)
 	}
-	if composer == "" && strings.TrimSpace(first.Composer) != "" {
-		composer = strings.TrimSpace(first.Composer)
+	if composer == "" {
+		// COMM names who made the music: the first tune's author, or its
+		// composer where it records no author
+		made := first.Author
+		if strings.TrimSpace(made) == "" {
+			made = first.Composer
+		}
+		composer = strings.TrimSpace(made)
 	}
 	if writer == "" && strings.TrimSpace(first.Writer) != "" {
 		writer = strings.TrimSpace(first.Writer)
