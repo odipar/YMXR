@@ -132,9 +132,9 @@ final class Ymxs {
      *  {@code ymxs-merge} (YMXS, doc/tools.md 8.1). The result has all their
      *  tunes in this order.
      *
-     *  <p>A file that cannot be read ends the tool with exit 2. A text that
-     *  is not a structure, or a structure that cannot be played, ends it with
-     *  exit 1. The name of the file comes before the message.
+     *  <p>A file that cannot be read ends the tool with exit 2. A file that
+     *  is not UTF-8 or not a structure, or a structure that cannot be played,
+     *  ends it with exit 1. The name of the file comes before the message.
      *
      *  <p>The warnings of YMXS go to standard error (YMXS, SPEC.md 6). They
      *  are for a structure that can be played, but not exactly as it is
@@ -152,8 +152,13 @@ final class Ymxs {
             } catch (java.io.IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + name + ": " + failed.getMessage());
             }
-            tunes.addAll(tunes(tool, name + ": ",
-                    new String(read, java.nio.charset.StandardCharsets.UTF_8)));
+            String text;
+            try {
+                text = Text.decoded(read);
+            } catch (IllegalArgumentException wrong) {
+                throw tool.wrong(Tool.WRONG, name + ": " + wrong.getMessage());
+            }
+            tunes.addAll(tunes(tool, name + ": ", text));
         }
         Multi multi = new Multi(tunes);
         tool.warnings(multi);

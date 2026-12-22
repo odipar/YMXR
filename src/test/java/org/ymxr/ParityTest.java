@@ -1646,6 +1646,26 @@ final class ParityTest {
         assertTrue(record.contains("A\\u0009\\u0001D"), record);
     }
 
+    /** Both trees must report a structure that is not UTF-8, from standard
+     *  input and in a file passed by name. */
+    @Test
+    void aStructureThatIsNotUtf8IsTheSameErrorInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        byte[] tune = both("ym-to-ymxs", dump, "-silent");
+        int at = new String(tune, StandardCharsets.ISO_8859_1).indexOf("\"title\": \"") + 10;
+        tune[at] = (byte) 0xE9;
+        Path file = Files.createTempFile(scratch, "latin", ".ymxs");
+        Files.write(file, tune);
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            Ran read = same(tool, tune);
+            Ran named = same(tool, new byte[0], file.toString());
+            assertEquals(1, read.exit(), read.said());
+            assertEquals(1, named.exit(), named.said());
+            assertTrue(read.said().contains("this is not UTF-8: line "), read.said());
+            assertTrue(named.said().contains(file + ": this is not UTF-8: line "), named.said());
+        }
+    }
+
     /** Both trees must report the same error for a unit other than 1, 2 or 4. */
     @Test
     void aWrongUnitIsTheSameErrorInBothTrees() throws Exception {
