@@ -100,11 +100,12 @@ class Machine:
     def read(self, at, size):
         return bytes(self.mu.mem_read(at, size))
 
-    def call(self, at, d0=0, a0=-1, a1=-1, a4=0, a5=0, a6=0, magic=MAGIC):
+    def call(self, at, d0=0, a0=-1, a1=-1, a4=0, a5=0, a6=0, magic=MAGIC,
+             d3=0x1234567):
         """One call, its registers but d0 and a0 as they were; d0 and a0."""
         mu = self.mu
         mu.ctl_flush_tb()
-        before = (magic, magic, 0x1234567, a1, -1, -1, a4, a5, a6)
+        before = (magic, magic, d3, a1, -1, -1, a4, a5, a6)
         for register, value in zip(KEPT, before):
             mu.reg_write(register, value & 0xFFFFFFFF)
         mu.reg_write(UC_M68K_REG_A0, a0 & 0xFFFFFFFF)
