@@ -914,8 +914,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 102 | 94 | 15,074 | 1,224 |
-| Absolute | 110 | 102 | 14,732 | 1,320 |
+| PC-relative | 102 | 94 | 14,370 | 1,224 |
+| Absolute | 110 | 102 | 14,028 | 1,320 |
 
 ## A tick of a target of a sync
 
@@ -1178,12 +1178,16 @@ The player with deferred starts is larger by the second bank, the
 installers, the stubs of the handlers, and the code that restores the
 word at a stop.
 
+These are the sizes of the player alone. The cores of `ymxr-sndh` also
+have the entries of an SNDH file, and their sizes are in
+[LINKER.md](LINKER.md#figures).
+
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 15,074 | 14,732 |
-| Deferred | 20,036 | 19,874 |
-| Lookup | 34,268 | 33,716 |
-| Lookup and deferred | 47,266 | 46,704 |
+| Plain | 14,370 | 14,028 |
+| Deferred | 19,332 | 19,170 |
+| Lookup | 33,546 | 32,994 |
+| Lookup and deferred | 46,544 | 45,982 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
