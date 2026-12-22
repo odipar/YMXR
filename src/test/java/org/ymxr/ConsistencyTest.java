@@ -323,6 +323,51 @@ final class ConsistencyTest {
             assertEquals(number(bytes.get(2)), number(bytes.get(0))
                     + number(bytes.get(1)), memory.getKey());
         }
+        var readers = Figures.rows(text, "Reader, cycles a row");
+        var mean = Figures.row(text, "Reader, cycles a row", "Mean").stream()
+                .mapToLong(ConsistencyTest::number).toArray();
+        for (int column = 0; column < mean.length; column++) {
+            long sum = -mean[column];
+            for (var reader : readers.values()) {
+                sum += number(reader.get(column));
+            }
+            assertEquals(mean[column], (double) sum / (readers.size() - 1), 0.5,
+                    "the mean in column " + column);
+        }
+        long fromDefault = mean[0] - mean[2];
+        long fromSix = mean[1] - mean[2];
+        for (String said : List.of(
+                "saves " + fromDefault + " cycles a frame against DTX3, and "
+                        + fromSix + " against DTX6",
+                fromDefault + " fewer than with DTX3, " + fromSix + " fewer than with DTX6",
+                "save " + (mean[2] - mean[3]) + " cycles a row in the reader")) {
+            assertTrue(wrapped(said).matcher(text).find(), said);
+        }
+        Matcher steps = wrapped("(\\d+) against (\\d+) in 20 dumps").matcher(text);
+        assertTrue(steps.find(), "the steps for the registers with groups");
+        long groups = number(steps.group(2)) - number(steps.group(1));
+        List<Long> calls = new ArrayList<>();
+        List<Long> whole = new ArrayList<>();
+        for (var row : Figures.rows(text, "All proposals, a frame").entrySet()) {
+            var all = row.getValue();
+            var inPlayer = Figures.row(text, "In the player, a frame", row.getKey());
+            var reader = Figures.row(text, "Reader, cycles a row", row.getKey());
+            assertEquals(List.of(inPlayer.get(0), inPlayer.get(2)), List.of(all.get(0), all.get(2)),
+                    row.getKey());
+            assertEquals(number(inPlayer.get(1)) - number(reader.get(0)) + number(reader.get(3))
+                    - groups, number(all.get(1)), row.getKey());
+            calls.add(saved(number(all.get(0)), number(all.get(1))));
+            whole.add(saved(number(all.get(0)) + number(all.get(2)),
+                    number(all.get(1)) + number(all.get(3))));
+            assertEquals(List.of(calls.getLast() + "%", whole.getLast() + "%"),
+                    all.subList(4, 6), row.getKey());
+        }
+        calls.sort(null);
+        whole.sort(null);
+        assertTrue(wrapped("becomes " + calls.getFirst() + "% to " + calls.getLast()
+                + "% cheaper, and a frame with its ticks " + whole.getFirst() + "% to "
+                + whole.getLast() + "%").matcher(text).find(),
+                "the summary has another range for all proposals");
     }
 
     /** The part of a cost that a change saves, in whole percents. */
