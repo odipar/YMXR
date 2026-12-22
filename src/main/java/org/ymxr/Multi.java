@@ -10,51 +10,49 @@ import java.util.List;
 import org.ymxs.tool.Tool;
 
 /**
- * A multi file: several tune files in one, a name each, which
- * {@code ymxr-sndh} reads as a set of subtunes (doc/BINARIES.md 0). A
- * player reads a tune file (SPEC.md 3.3) and never this: a multi file
- * passes tune files between tools, so that a tool reads one input and
- * writes one output.
+ * A multi file has several tune files, each with a name (doc/BINARIES.md 0).
+ * It is only for passing a set of tunes between tools, such as to
+ * {@code ymxr-sndh}, which makes a subtune of each. A player only reads tune
+ * files (SPEC.md 3.3).
  *
  * <p>{@code ymxr-multi tune.ymxr more.ymxr [-nNAME]... [-mN] [-copies[S]]
- * [-dtx3|-dtx4|-dtx5|-dtx6] [-capT]}
- * writes one on standard output, each table packed again through the ring
- * chosen for the set (tools.md 4.7), and {@code ymxs-to-ymxr} writes one
- * where the structure it reads has several tunes.
+ * [-dtx3|-dtx4|-dtx5|-dtx6] [-capT]} writes one to standard output. Each
+ * table is packed again, with a ring that is chosen for the set (tools.md
+ * 4.7). {@code ymxs-to-ymxr} also writes one if its input has several tunes.
  */
 final class Multi {
 
-    /** The four bytes a multi file opens with. */
+    /** The first four bytes of a multi file. */
     static final byte[] MAGIC = {'Y', 'M', 'X', 'M'};
 
     static final int COUNT_AT = 6;
     static final int INDEX_AT = 8;
 
-    /** An entry: where the tune file begins, and its bytes. */
+    /** The size of an entry: the offset of a tune file and its length. */
     private static final int ENTRY = 8;
 
-    /** The most tunes in one, the subtunes an SNDH file numbers. */
+    /** The highest number of tunes in a file, which is that of the subtunes
+     *  in an SNDH file. */
     static final int MOST = Sndh.MAX_SUBTUNES;
 
-    /** What a multi file has in it: the tune files, and the name of each,
-     *  both in the file's order. */
+    /** The tune files of a multi file and their names, in the order of the
+     *  file. */
     record Read(List<byte[]> tunes, List<String> names) {
     }
 
     private Multi() {
     }
 
-    /** Whether {@code file} opens as a multi file. */
+    /** Whether a file begins as a multi file. */
     static boolean is(byte[] file) {
         return file.length >= INDEX_AT && Arrays.equals(Arrays.copyOf(file, 4), MAGIC);
     }
 
-    /** The multi file of these tune files, named one for one.
+    /** A multi file with these tune files and their names.
      *
-     * @throws IllegalArgumentException where the two lists differ in
-     *     length, where there are no tunes or more than {@link #MOST}, or
-     *     where a file is not a tune file of this version
-     */
+     *  @throws IllegalArgumentException if the lists are not of the same
+     *      length, if there are no tunes or more than {@link #MOST}, or if
+     *      one is not a tune file that can be read */
     static byte[] of(List<byte[]> tunes, List<String> names) {
         if (tunes.size() != names.size()) {
             throw new IllegalArgumentException(names.size() + " names for " + tunes.size()
@@ -82,8 +80,7 @@ final class Multi {
         }
         byte[] file = new byte[bytes];
         System.arraycopy(MAGIC, 0, file, 0, 4);
-        // the version of the set: 10 where a tune file of it is version
-        // 10, and 9 otherwise (tools.md 11.1)
+        // the version of the set: 11, 10 or 9 (tools.md 11.1)
         Tune.putWord(file, 4, Sndh.binds(tunes));
         Tune.putWord(file, COUNT_AT, tunes.size());
         int name = INDEX_AT + ENTRY * tunes.size();
@@ -98,11 +95,10 @@ final class Multi {
         return file;
     }
 
-    /** The tune files and names {@code file} has in it.
+    /** The tune files of a multi file and their names.
      *
-     * @throws IllegalArgumentException where it is not a multi file of
-     *     this version, or an entry is outside it
-     */
+     *  @throws IllegalArgumentException if it is not a multi file of a known
+     *      version, or if an entry is outside the file */
     static Read read(byte[] file) {
         if (!is(file)) {
             throw new IllegalArgumentException("not a YMXM file");
@@ -147,7 +143,8 @@ final class Multi {
         return new Read(tunes, names);
     }
 
-    /** The stem of a file's name, which names its tune. */
+    /** The name of a file without its directory and extension, which is used
+     *  as the name of the tune. */
     static String stem(String file) {
         String name = Path.of(file).getFileName().toString();
         int dot = name.lastIndexOf('.');
@@ -155,12 +152,12 @@ final class Multi {
     }
 
     /**
-     * {@code ymxr-multi}: the tune files named, as one multi file on
-     * standard output, each table packed again through the ring chosen for
-     * the set, or through the ring {@code -mN} names, and with copies where
-     * they pay under {@code -copies[S]} (tools.md 4.2, 4.3, 4.7). Each tune
-     * is named by its file unless {@code -nNAME} names it, the names in the
-     * order the files are named.
+     * {@code ymxr-multi}: writes the tune files as one multi file to standard
+     * output. Each table is packed again, with the ring that is chosen for
+     * the set, or that of {@code -mN}. With {@code -copies[S]} it uses copies
+     * if they make the table smaller (tools.md 4.2, 4.3, 4.7). The first
+     * {@code -nNAME} is the name of the first tune, and so on. A tune without
+     * one has the name in its tune file, or else that of the file.
      */
     public static void main(String[] args) {
         Help.of("ymxr-multi", args);
@@ -182,8 +179,8 @@ final class Multi {
                 files.add(flag);
             }
         }
-        // The call is read before a file is, so a flag that is not a
-        // number is an exit of 2 and every file is left unread.
+        // The flags are checked before a file is read, so with a wrong number
+        // the exit code is 2 and the files are not read.
         Ymxs.Packing packed = Ymxs.Packing.of(tool, packing);
         if (files.isEmpty()) {
             throw tool.usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN]"
@@ -201,14 +198,14 @@ final class Multi {
                 throw tool.wrong(Tool.FAILED, "cannot read " + files.get(i) + ": "
                         + failed.getMessage());
             }
-            // -n names a tune, then the name the tune file records, then
-            // the file it was read from
+            // the name of -n, or else the name in the tune file, or else that
+            // of the file
             String recorded = Tune.name(tunes.get(tunes.size() - 1));
             names.add(i < named.size() ? named.get(i)
                     : !recorded.isEmpty() ? recorded : stem(files.get(i)));
         }
         if (tunes.size() > MOST) {
-            // before the packing, which would run for every tune first
+            // checked here, because packing all the tunes first is slow
             throw tool.wrong(Tool.WRONG, tunes.size() + " tunes, and a multi file has " + MOST
                     + " at most");
         }

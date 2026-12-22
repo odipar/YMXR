@@ -7,52 +7,51 @@ import org.dtx.Dtx;
 import org.dtx.Table;
 
 /**
- * A decoded tune file: metadata, packed DTX3 to DTX6 table and the
- * table it unpacks to, sources, optional transformation entries and cuts.
- * Transformation n and cut n are at index n - 1; source key k selects entry
- * k. A file without mapping columns has an empty transformation list, and
- * one without cut columns an empty cut list (SPEC.md 3.3, 3.4, 3.5). The
- * sources are the tables; in version 12, and in version 13 where bit 7 of
- * the effects used is set, copy from frame is source S, after them, and has
- * none (3.1.7). In versions 13 to 15 the effects carry
- * {@link Columns#SYNCS}, in version 14 {@link Columns#EVENS} and in version
- * 15 {@link Columns#LENGTHS} (3.3.5); in version 16 {@link Columns#CLAIMS},
- * and the two others as bits 15 and 14 of the word at 10 mark them (3.3).
+ * A tune file that was read: the header fields, the table as packed and
+ * unpacked, the sources, and the optional transformations, cuts and claims
+ * (SPEC.md 3.3 to 3.6). Transformation n and cut n are at index n - 1, and
+ * entry k of a transformation is the result for value k. Copy from frame is
+ * source S, but it is not in the list of sources, since it does not have a
+ * table (SPEC.md 3.1.7). The effects have the bits from {@link Columns#SYNCS}
+ * on above the byte of the file, as the version or the word at 10 marks them
+ * (SPEC.md 3.3, 3.3.5).
  */
 record TuneFile(int version, int frameRate, int effects, byte[] packed, Table table,
                 List<Table> sources, List<Boolean> counted, List<byte[]> transformations,
                 List<Cut> cuts, Claims claims) {
 
-    /** A cut of the index: its first row and its last row, each a long the
-     *  file reads as 0 to 4,294,967,295 (SPEC.md 3.5). */
+    /** A cut of a source: its first and its last row, each an unsigned long
+     *  in the file (SPEC.md 3.5). */
     record Cut(long first, long last) {
     }
 
-    /** The tune with {@code list} in place of its claim list, the list a
-     *  tool fills in for the implicit timers (doc/claims.md 4.3). */
+    /** The tune with another claim list, for a tool that fills in the
+     *  implicit timers (doc/claims.md 4.3). */
     TuneFile withClaims(Claims list) {
         int marked = list.empty() ? effects & ~Columns.CLAIMS : effects | Columns.CLAIMS;
         return new TuneFile(version, frameRate, marked, packed, table, sources, counted,
                 transformations, cuts, list);
     }
 
-    /** Whether a row starts copy from frame, source S (SPEC.md 3.1.7). */
+    /** Whether a row starts copy from frame (SPEC.md 3.1.7). */
     boolean copies() {
         return Columns.copies(effects);
     }
 
-    /** S, the source count: the tables, and copy from frame where a row
-     *  starts it (SPEC.md 3.1.7, 3.3). */
+    /** S, the number of sources, with copy from frame if the tune has it
+     *  (SPEC.md 3.1.7, 3.3). */
     int count() {
         return sources.size() + (copies() ? 1 : 0);
     }
 
-    /** The table's mapping column of effect i, or -1 where it has none. */
+    /** The mapping column of effect {@code i}, or -1 if the table does not
+     *  have one. */
     int mapping(int i) {
         return Columns.mapping(effects, i);
     }
 
-    /** The table's cut column of effect i, or -1 where it has none. */
+    /** The cut column of effect {@code i}, or -1 if the table does not have
+     *  one. */
     int cut(int i) {
         return Columns.cut(effects, i);
     }
@@ -62,9 +61,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             throw new IllegalArgumentException("not a YMXR file");
         }
         int version = Tune.getWord(file, 4);
-        // SPEC.md 3.3.5: versions 3 to 6 have a DTX2 table, which a player of
-        // this version reads wrongly, and the tools write the tune again from
-        // what it was converted from.
+        // Versions 3 to 6 have a DTX2 table, which a player of this version
+        // cannot read. The tool that made the tune must write it again
+        // (SPEC.md 3.3.5).
         if (version >= Tune.VERSION_DTX2 && version <= Tune.VERSION_DTX2_LAST) {
             throw new IllegalArgumentException("version " + version + " has a DTX2"
                     + " table, and this reads " + Tune.READS + ": write the tune again"
@@ -75,11 +74,10 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                     + Tune.READS);
         }
         int effects = file[Tune.EFFECTS_AT] & 0xFF;
-        // SPEC.md 3.3: bit 5 of the effects used is 1 in version 10, either
-        // in versions 11 to 13, and 0 in versions 7 to 9; bit 6 is 1 in
-        // version 11, either in versions 12 and 13, and 0 in every other
-        // version; bit 7 is 1 in version 12, either in version 13, and 0 in
-        // every other version.
+        // Bits 5, 6 and 7 of the effects used are for mappings, cuts and copy
+        // from frame. Each is 1 in the version that added it, 10, 11 and 12,
+        // is 0 in the versions before that, and can be either in later ones
+        // (SPEC.md 3.3).
         boolean maps = Columns.maps(effects);
         if (version == Tune.VERSION && !maps || version < Tune.VERSION && maps) {
             throw new IllegalArgumentException("version " + version + " with bit 5 of the"
@@ -106,17 +104,16 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                 ? claims(file, Tune.getLong(file, Tune.CLAIMS_AT) & 0xFFFFFFFFL) : Claims.NONE;
         int index = Tune.indexAt(version);
         int count = file[Tune.COUNT_AT] & 0xFF;
-        // SPEC.md 3.3.4: each offset of the header is read against the
-        // file's length before a byte is read through it, so a file cut
-        // short or written wrong is a line rather than an exception the
-        // reader's caller sees. The source index comes first, since the
-        // table ends at its first entry.
+        // Every offset is compared with the length of the file before it is
+        // used, so a file that is cut short or damaged is an error with a
+        // message and not an exception of an array. The source index comes
+        // first, because the table ends at its first entry (SPEC.md 3.3.4).
         if (index + 4 * count > file.length) {
             throw new IllegalArgumentException("the source index at " + index
                     + " is outside the file");
         }
-        // SPEC.md 3.1.7: where bit 7 is set index entry S is copy from
-        // frame, 0, and every entry before it is the offset of a table.
+        // With bit 7 set, entry S of the index is 0, for copy from frame, and
+        // all others are offsets of tables (SPEC.md 3.1.7).
         if (copies && (count == 0 || Tune.getLong(file, index + 4 * (count - 1)) != 0)) {
             throw new IllegalArgumentException("version " + version + " with source "
                     + count + " other than copy from frame");
@@ -141,15 +138,15 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             throw new IllegalArgumentException("the table is DTX" + variant
                     + ", and a tune's table is DTX3 to DTX6 (SPEC.md 3.3.3)");
         }
-        // The shape is read off the header before the payload: a DTX3 to
-        // DTX6 payload's map is a byte a column, so a table of another C
-        // reads as no payload at all (DTX, SPEC.md 2.4 to 2.7).
+        // The number of columns is checked before the payload is read. A
+        // payload has one byte for each column, so with another number it
+        // would not be a valid one (DTX, SPEC.md 2.4 to 2.7).
         Dtx.Header shape = Dtx.header(packed);
-        // in version 16, bit 14 of the word at 10 marks the sync length
+        // in version 16, bit 14 of the word at 10 is for the sync length
         // columns (SPEC.md 3.3)
         boolean lengths = version == Tune.CLAIM
                 && (Tune.getWord(file, Tune.NAME_AT) & Tune.LENGTH_MARK) != 0;
-        // and bit 13 the bar column
+        // and bit 13 for the bar column
         boolean bar = version == Tune.CLAIM
                 && (Tune.getWord(file, Tune.NAME_AT) & Tune.BAR_MARK) != 0;
         int columns = Tune.columns(version, effects | (lengths ? Columns.LENGTHS : 0)
@@ -159,8 +156,8 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                     + " columns of " + shape.width() + " bytes, and a tune's table is "
                     + columns + " of one (SPEC.md 3.3.3)");
         }
-        // A payload that loops is a few bytes for any R, so R is read
-        // against the most before a column is unpacked.
+        // A payload with a loop can be a few bytes for any number of rows.
+        // The limit is therefore checked before a column is unpacked.
         if (shape.rows() > Tune.MOST_ROWS) {
             throw Tune.tooManyRows(shape.rows());
         }
@@ -182,11 +179,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                         + " to " + to + ", and the file has " + file.length + " bytes");
             }
             Table source = Dtx.read(Arrays.copyOfRange(file, at, to));
-            // SPEC.md 3.1.3: a source is one, two or three columns of one
-            // byte, the row shape the target that runs it reads (2.1). A
-            // wider value is a later version's, and the player would read
-            // its rows a byte at a time and play something else, so it is
-            // rejected here as a tune of another version is.
+            // A source has one, two or three columns of one byte, as its
+            // target needs (SPEC.md 2.1, 3.1.3). The player would read wider
+            // values wrongly, so they are an error here.
             if (source.columns() < 1 || source.columns() > 3 || source.width() != 1) {
                 throw new IllegalArgumentException("source " + (i + 1) + " is "
                         + source.columns() + " columns of " + source.width()
@@ -195,10 +190,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             }
             sources.add(source);
         }
-        // SPEC.md 3.3.5: versions 13 to 15 are tunes that sync a voice, 14
-        // one whose bit 4 of a coarse column is a sync length and 15 one
-        // with the sync length columns, which the effects carry in the bits
-        // above their byte.
+        // The columns of a tune also have these marks in the bits above the
+        // effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
+        // length in bit 4 of the coarse columns, and 15 sync length columns.
         int marks = Tune.getWord(file, Tune.NAME_AT);
         boolean claiming = version == Tune.CLAIM;
         return new TuneFile(version, Tune.getWord(file, Tune.FRAME_RATE_AT),
@@ -212,11 +206,10 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads the claim list at {@code at}, that of a tune file of version 16
-     * or of a bound tune, in validation order: its first four bytes, the
-     * entries' bytes, the claims at init, then each entry in order, its
-     * effect, its change and its place after the entry before it (SPEC.md
-     * 3.3.4, 3.6).
+     * Reads the claim list at {@code at}, in a tune file of version 16 or in
+     * a bound tune. It checks, in this order, the first four bytes, the size,
+     * the claims at init, and then each entry: its effect, its operation, and
+     * that it comes after the entry before it (SPEC.md 3.3.4, 3.6).
      */
     static Claims claims(byte[] file, long at) {
         if (at < 0 || at + Claims.HEAD > file.length) {
@@ -258,8 +251,8 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         return new Claims(init, entries);
     }
 
-    /** Whether an entry of row {@code row} comes after {@code before} in
-     *  the list's order (SPEC.md 3.6). */
+    /** Whether an entry for this row comes after {@code before} in the order
+     *  of the list (SPEC.md 3.6). */
     private static boolean after(Claims.Entry before, long row, int effect, boolean restore) {
         if (row != before.row()) {
             return row > before.row();
@@ -271,13 +264,12 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads each entry of the claim list against the table: its row below
-     * R, and which of the host and the tune has the timer it claims or
-     * restores, read in the list's order from init; then, in a tune that
-     * repeats, which has each timer after the last row's call against the
-     * frame of the repeat row in the first pass (SPEC.md 3.3.4, 3.6).
-     * {@code file} is the tune file, for the row of an entry outside the
-     * table.
+     * Checks the claim list against the table. The row of each entry must be
+     * below R. A claim must be for a timer that the host has, and a restore
+     * for one that the tune has, in the order of the list from init on. In a
+     * tune that repeats, each timer must have the same owner after the last
+     * row as at the repeat row in the first pass (SPEC.md 3.3.4, 3.6).
+     * {@code file} is only used for the message about a row that is too high.
      */
     private static void owners(Claims claims, int rows, int repeat, byte[] file) {
         int tune = claims.init();
@@ -286,7 +278,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         for (int k = 1; k <= entries.size(); k++) {
             Claims.Entry entry = entries.get(k - 1);
             if (entry.row() >= rows) {
-                // the row from the file, since an entry clamps a row above
+                // the row as in the file, because an entry limits a row to
                 // 2,147,483,647
                 long row = Tune.getLong(file, (int) at + Claims.HEAD + Claims.ENTRY * (k - 1))
                         & 0xFFFFFFFFL;
@@ -306,8 +298,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         if (repeat >= rows) {
             return;
         }
-        // the frame of row RR in the first pass reads the timers as the
-        // calls before it left them
+        // the owners at row RR in the first pass, after all calls before it
         int before = claims.init();
         for (Claims.Entry entry : entries) {
             if (entry.row() < repeat) {
@@ -326,9 +317,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads the cut index at {@code at}, that of a tune file or of a bound
-     * tune, in validation order: the word U, its count, the 8U bytes after
-     * it, then each cut's two rows in number order (SPEC.md 3.3.4, 3.5).
+     * Reads the cut index at {@code at}, in a tune file or in a bound tune.
+     * It checks, in this order, the count U, the size, and then the two rows
+     * of each cut (SPEC.md 3.3.4, 3.5).
      */
     static List<Cut> cuts(byte[] file, long at) {
         if (at < 0 || at + 2 > file.length) {
@@ -358,15 +349,14 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads version 10 transformations in validation order: header
-     * offset, index bounds and count, then each table's bounds and
-     * entry count in number order (SPEC.md 3.3.4). Offsets are unsigned
-     * and checked against the file length before reading entries.
-     * Earlier versions return an empty list.
+     * Reads the transformations of a file with mapping columns. It checks, in
+     * this order, the offset in the header, the index and its count, and then
+     * the position and the size of each table (SPEC.md 3.3.4). An offset is
+     * an unsigned number, and is checked before it is used. A file without
+     * mapping columns has an empty list.
      */
     private static List<byte[]> transformations(byte[] file) {
-        // the header of version 10 has the long at 16 before the source
-        // index
+        // from version 10 on, the header has the offset at 16
         if (file.length < Tune.TRANSFORMATIONS_AT + 4) {
             throw new IllegalArgumentException("not a YMXR file");
         }
