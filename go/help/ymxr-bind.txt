@@ -14,6 +14,8 @@ flags:
               before the next run; G is 50 where absent
   -host       a host tune, which a host loads for a player of
               ymxr-sndh -host (BINARIES.md 7)
+  -useFILE    with -host, leave out the source tables of the resident
+              bank FILE, which ymxr-sndh -bank writes
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

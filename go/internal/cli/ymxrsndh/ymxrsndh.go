@@ -20,18 +20,29 @@ import (
 
 func Main() {
 	help.Of("ymxr-sndh", os.Args[1:])
-	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append(append([]string(nil),
-		flags.Tags...), flags.Links...), flags.Fills...), flags.Host...)...)
+	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append(append(append(append(
+		[]string(nil), flags.Tags...), flags.Links...), flags.Fills...), flags.Host...),
+		flags.Banks...), flags.Uses...)...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.Tags, flags.Links, flags.Fills, flags.Host)
+	flags.Only(t, args, flags.Tags, flags.Links, flags.Fills, flags.Host, flags.Banks,
+		flags.Uses)
+	least := flags.BankOf(t, args)
 	host := flags.HostOf(t, args)
 	options := OptionsOf(t, args)
+	options.Bank = flags.UseOf(t, args, host)
 	said := report.Of(t.Reports())
 	var read Tunes
 	if len(files) == 0 {
 		read = TunesOf(t, t.Bytes())
 	} else {
 		read = TunesOfFiles(t, files)
+	}
+	if least > 0 {
+		bank := banked(t, read, least, said)
+		t.Report(report.Count(len(bank), "byte", "bytes") + ", for " +
+			report.Count(len(read.Tunes), "tune", "tunes"))
+		t.WriteBytes(bank)
+		return
 	}
 	if host {
 		player := hosted(t, options, read, said)
@@ -45,6 +56,25 @@ func Main() {
 	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
 		report.Count(len(read.Tunes), "subtune", "subtunes"))
 	t.WriteBytes(out)
+}
+
+// banked is the resident bank ymxr-sndh -bank writes, and its report.
+func banked(t *tool.Tool, read Tunes, least int, said *report.Report) []byte {
+	bank, err := sndh.BankOf(read.Tunes, least)
+	if err != nil {
+		t.Wrong(tool.Wrong, err.Error())
+	}
+	if said.Says() {
+		said.Say(fmt.Sprintf("a resident bank of the source tables that %d tunes or more use",
+			least))
+		said.Row("the bank", fmt.Sprintf("%s, %s", report.Count(bank.Tables, "table", "tables"),
+			report.Count(bank.Bytes, "byte", "bytes")))
+		said.Row("left in the tunes", fmt.Sprintf("%s, %s",
+			report.Count(bank.Left, "table", "tables"),
+			report.Count(bank.LeftBytes, "byte", "bytes")))
+		said.Row("without a bank", report.Count(bank.Before, "byte", "bytes")+" in the tunes")
+	}
+	return bank.File
 }
 
 // hosted is the host player ymxr-sndh -host writes, and its report.

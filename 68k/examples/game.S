@@ -17,13 +17,20 @@
 ; The player is one without -callbacks and -buffered, whose init reads
 ; a0 to a4 as well (BINARIES.md 7.1).
 ;
+; Tunes that share source tables can have them in a resident bank, a file
+; of ymxr-sndh -bank. The player and the tunes are then written with
+; -useFILE, which names that file. The host loads the bank once, on a long,
+; sets G_BANK to its address, and keeps it in memory while a tune plays.
+;
 ; The variables, G_SIZE bytes, at a1 in each call. The host clears them,
-; and sets the first two before the first call.
+; and sets the first two, and G_BANK where it has a bank, before the first
+; call.
 G_PLAYER        equ     0               ; long: the host player, on an even address
 G_WORK          equ     4               ; long: the workspace, on a long, of
                                         ; the bytes at P_WORK of the player
 G_PLAYS         equ     8               ; byte: -1 while a tune plays
-G_SIZE          equ     10
+G_BANK          equ     10              ; long: the resident bank
+G_SIZE          equ     14
 
 P_INIT          equ     0               ; the host player: its entries, and
 P_EXIT          equ     4               ; the bytes of the workspace of the
@@ -38,17 +45,20 @@ MAGIC           equ     $594D5852       ; 'YMXR'
                 bra.w   game_stop
 
 ; Play the host tune at a0. d0.l is 0 where it plays, and -1 where it is
-; not a host tune or is packed for another reader; no tune plays then.
+; not a host tune, is packed for another reader, or has tables in a bank
+; other than the one at G_BANK; no tune plays then.
 ; game_frame leaves the play call out until init has returned.
 game_tune:      sf      G_PLAYS(a1)
-                movem.l d1-d2/a0/a5-a6,-(sp)
+                movem.l d1-d3/a0/a5-a6,-(sp)
                 movea.l a0,a5                   ; the tune
                 movea.l G_WORK(a1),a6           ; the workspace
+                move.l  G_BANK(a1),d3           ; the bank, which a tune
+                                                ; without its tables ignores
                 move.l  #MAGIC,d1
                 move.l  d1,d2
                 movea.l G_PLAYER(a1),a0
                 jsr     P_INIT(a0)
-                movem.l (sp)+,d1-d2/a0/a5-a6
+                movem.l (sp)+,d1-d3/a0/a5-a6
                 tst.l   d0
                 bne.s   .none
                 st      G_PLAYS(a1)
