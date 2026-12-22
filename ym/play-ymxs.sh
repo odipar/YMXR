@@ -17,8 +17,8 @@
 #
 # If the structure has several tunes, they become the subtunes, in the same
 # order, and each has its title as its name. In the program, the arrow keys or
-# a number of one or two digits select a subtune (BINARIES.md 4.6). An SNDH
-# file has one rate, so tunes with different rates are an error.
+# a number of one or two digits select a subtune (BINARIES.md 4.6). Tunes with
+# different rates are called at one common rate (BINARIES.md 3.4).
 #
 # The options for the packer:
 #

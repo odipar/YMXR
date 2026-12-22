@@ -25,7 +25,8 @@ import org.ymxs.ym.Lha;
  */
 final class Check {
 
-    /** The highest number of wrong frames that is listed for a tune. */
+    /** The number of listed differences after which the check of a tune
+     *  stops. The differences of the last frame are still all listed. */
     static final int MOST = 20;
 
     private Check() {

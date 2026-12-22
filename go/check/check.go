@@ -15,7 +15,8 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Most is the highest number of wrong frames that is listed for a tune.
+// Most is the number of listed differences after which the check of a tune
+// stops. The differences of the last frame are still all listed.
 const Most = 20
 
 // Of returns the differences between a dump and its conversion with these

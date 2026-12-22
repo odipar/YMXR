@@ -46,8 +46,8 @@
 #
 # The tags:
 #
-#   -tTITLE    the title. The default is that of the dump, or the name of
-#              the file
+#   -tTITLE    the title. The default is the name of the first file,
+#              without its extension
 #   -cCOMPOSER the composer
 #
 # The core, which is the plain one by default:
