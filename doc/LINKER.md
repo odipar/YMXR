@@ -614,16 +614,18 @@ The first linkers, in Java and Go, were behind the flag
 combinations of switches. Since #342 linking is the default for the
 tools that write SNDH files, and for the binaries kit.
 
-**Why is there no block for each register?** Because it would almost
-never be left out. The first frame of a dump sets every register, also
-R11 and R12, by bits 6 and 5 of the shape. Of the eleven tunes in
-`ym/test` only one, which was written by hand, leaves out a register.
-Separate blocks would need a test in init, in every player that has all
-registers.
+**Why is there no block for each register?** Because most of them would
+almost never be left out. The first frame of a dump sets the tone
+periods, the volumes and R7. Only R6 and R11 to R13 stay unset in a tune
+that is never heard with noise or with the envelope
+([tools.md 7.7](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
 
-If every row of a tune leaves R11, R12 and R13 unset, init writes
-branches past the steps of these three (`ymxr_envinit`). The steps stay
-in the player, because another tune of the set can use them.
+A block for R11 to R13 would leave out 138 bytes in 442 of the 544 dumps
+of the corpus. It needs new pieces, a rule in each linker, and a second
+form of the code in init that reads these columns. Instead, init writes
+branches past the steps of the three registers (`ymxr_envinit`) if no
+row of the tune sets one. The steps stay in the player, because another
+tune of the set can use them.
 
 **Why does each effect have a reference that the linker can choose?**
 The first instance of an effect then does not need a gap. Only the later
