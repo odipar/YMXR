@@ -1,41 +1,46 @@
-; emits.S - the macros of the buffered player's advance that append one
-; of a frame's writes to the code of the slot it writes, at a6 (buffer.S).
-; The play call runs that code inside its call: an MFP register through
-; its absolute word address, a place's reset through a1, which the code
-; loads with the handler's address first, and a start through the call
-; of a writer of the play call's, with the start's values after the
-; call. A byte's immediate is the low byte of its word, which the 68000
-; reads; the high byte is the register's other byte and is not read.
+; emits.S - the macros with which the advance of the buffered player
+; adds the writes of a frame to the code of its slot, at a6 (buffer.S).
+; The play call runs that code. An MFP register is written through its
+; absolute word address. A place is reset through a1, which the code
+; first loads with the address of the handler. A start calls a writer of
+; the play call, with the values of the start after the call.
+;
+; An immediate byte is the low byte of its word, which is the one the
+; 68000 reads. The high byte is not cleared, and has the other byte of
+; the register it came from.
 
-; Level 7 for the writes that follow, as the player without the ring
-; makes a start's writes in one window: move.w sr,-(sp), ori.w #$0700,sr.
+; Sets level 7 for the writes that follow, since the player without the
+; ring also makes the writes of a start in one window: move.w sr,-(sp),
+; ori.w #$0700,sr.
                 .macro  ELOCK
                 move.l  #$40E7007C,(a6)+
                 move.w  #$0700,(a6)+
                 .endm
 
-; The level back: move.w (sp)+,sr.
+; Sets the level back: move.w (sp)+,sr.
                 .macro  EUNLOCK
                 move.w  #$46DF,(a6)+
                 .endm
 
-; move.b #val,addr.w: the low byte of data register \val into an MFP
-; register.
+; move.b #val,addr.w: writes the low byte of data register \val to an
+; MFP register.
                 .macro  EMB     val,addr
                 move.w  #$11FC,(a6)+
                 move.w  \val,(a6)+
                 move.w  #(\addr)&$FFFF,(a6)+
                 .endm
 
-; A timer's stop, andi.b #keep,ctrl.w, then move.b #drop,ipr.w, which
-; drops the tick the timer latched: 12 bytes, three moves of a long.
+; Stops a timer with andi.b #keep,ctrl.w, and drops a tick that the
+; timer has latched with move.b #drop,ipr.w. This is 12 bytes, in three
+; moves of a long.
                 .macro  ESTOP   keep,ctrl,drop,ipr
                 move.l  #$02380000|((\keep)&$FF),(a6)+
                 move.l  #(((\ctrl)&$FFFF)<<16)|$11FC,(a6)+
                 move.l  #(((\drop)&$FF)<<16)|((\ipr)&$FFFF),(a6)+
                 .endm
 
-; lea (handler).l,a1, the handler's address in address register \areg.
+; lea (handler).l,a1: loads the address of the handler, which is in
+; address register \areg.
                 .macro  EHANDLER areg
                 move.w  #$43F9,(a6)+
                 move.l  \areg,(a6)+
@@ -48,8 +53,8 @@
                 move.w  #\at,(a6)+
                 .endm
 
-; A place at \at of the handler at a1 at its row 0, which a place's reset
-; writes: row 0's address in \dn, clobbered.
+; Resets a place: sets the place at offset \at of the handler at a1 to
+; row 0. \dn has the address of row 0, and is clobbered.
                 .macro  EPLACE0 dn,at
                 .if     YMXR_PCREL
                 sub.l   a5,\dn
@@ -63,10 +68,11 @@
                 move.w  #\at,(a6)+
                 .endm
 
-; A frame value of copy from frame (copy.S, ymxr_fv): the low byte of
-; data register \dn into the advance's copy at register \rn, ymxr_afv at
-; address register \at (buffer.S), and as move.b #value,d16(a4) into the
-; frame value, which the play call writes.
+; Writes a frame value of copy from frame (copy.S, ymxr_fv), the low
+; byte of data register \dn for register \rn. It goes into the copy of
+; the advance, ymxr_afv, which address register \at points to
+; (buffer.S), and into the code as move.b #value,d16(a4), with which the
+; play call writes the frame value.
                 .macro  EFV     rn,dn,at
                 move.b  \dn,\rn(\at)
                 move.w  #$197C,(a6)+
@@ -74,17 +80,19 @@
                 move.w  #ymxr_fv+(\rn*FV_STRIDE)-ymxr_bbase,(a6)+
                 .endm
 
-; jsr d16(a4): a routine of the play call's, \to less ymxr_bbase (buffer.S).
+; jsr d16(a4): calls a routine of the play call. The displacement is \to
+; less ymxr_bbase (buffer.S).
                 .macro  ECALL   to
                 move.l  #$4EAC0000+((\to-ymxr_bbase)&$FFFF),(a6)+
                 .endm
 
-; One column's values of a start of a source of several columns
-; (start.S, WSLOT; buffer.S, ymxr_pw): the register the map names for the
-; slot, the column's place at row 0, and its loop cell; its place at row
-; 0 into the effect's record. a2 the target's row of the map, d1 the
-; stride, d0 the loop cell, a4 the first row, a5 the handler, a3 the
-; record; d4 and d5 clobbered.
+; The values of one column for the start of a source with several
+; columns (start.S, WSLOT; buffer.S, ymxr_pw): the register that the map
+; names for the slot, the place of the column at row 0, and its loop
+; cell. The place at row 0 is also stored in the record of the effect.
+; a2 is the row of the map for the target, d1 the stride, d0 the loop
+; cell, a4 the first row, a5 the handler and a3 the record. d4 and d5
+; are clobbered.
                 .macro  EWDATA  ptr,first,at
                 move.b  \at(a2),d4              ; the register it selects
                 move.w  d4,(a6)+
@@ -111,19 +119,20 @@
                 .endif
                 .endm
 
-; A row that writes the timer or the vector of the effect of the record
-; \fx, or may: the effect's bit of WS_NEARW set, which the frame's first
-; test clears, so the play call makes the writes of a switch the frame
-; tests before the frame's (#473, decision 28; buffer.S, ymxr_bnset and
-; ymxr_bnmove).
+; For a row that writes the timer or the vector of the effect with
+; record \fx, or may do so: sets the bit of the effect in WS_NEARW. The
+; first test of the frame clears the bits. The play call then makes the
+; writes of a switch that the frame tests before those of the frame
+; itself (#473, decision 28; buffer.S, ymxr_bnset and ymxr_bnmove).
                 .macro  ENEAR   fx
                 bset    #(\fx-WS_FX)/FX_SIZE,WS_NEARW(a0)
                 .endm
 
-; A row of pass 3b, which writes the timer of the record \fx without a
-; start, where the model follows it: the model reads the timer at the
-; row's frame (buffer.S, ymxr_mtake), \flags the row's flags. a3 the
-; record; d0 clobbered.
+; For a timer change: a row that writes the timer of the record \fx
+; without a start that resets both the period and the place. This is
+; pass 3b of #473. If the model follows the timer, it reads where the
+; timer is at the frame of the row (buffer.S, ymxr_mtake). \flags has
+; the flags of the row. a3 becomes the record, and d0 is clobbered.
                 .macro  ETAKE   fx,flags
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .e\~
@@ -133,14 +142,15 @@
 .e\~:
                 .endm
 
-; A count the row writes without a control byte, d1, on the record \fx. A
-; counting timer that reloads this count already keeps its ticks, and the
-; record its following: the select is other than 0 and the count is the
-; record's, with FX_ARATE 0, the record's rate the running timer's. Every
-; other count is a row of pass 3b, or with a start pending a row of
+; For a count, d1, that a row writes without a control byte, on the
+; record \fx. If the timer runs and already reloads this count, its
+; ticks do not change, and the model goes on as it was. That is so if
+; the select is not 0, the count is that of the record, and FX_ARATE is
+; 0, so that the rate in the record is that of the running timer. Every
+; other count is a timer change, or with a pending start a row for
 ; ymxr_mprow, and clears the anchor of rule 4 (buffer.S, ymxr_mtcount).
-; The rig leaves the read of the select at .alike out of its count. a3 and
-; d0 clobbered.
+; The rig does not count the read of the select at .alike. a3 and d0 are
+; clobbered.
                 .macro  ECOUNT  fx
                 .if     YMXR_DEFER
                 cmp.b   \fx+FX_COUNT(a0),d1
@@ -149,7 +159,7 @@
                 beq.s   .new\~
                 tst.b   \fx+FX_ARATE(a0)
                 beq.s   .on\~
-.new\~:         tst.w   \fx+FX_PENDING(a0)      ; and FX_MARK, the low byte
+.new\~:         tst.w   \fx+FX_PENDING(a0)      ; and FX_MARK, its low byte
                 bne.s   .row\~
                 sf      \fx+FX_AOK(a0)
                 bra.s   .on\~
@@ -168,7 +178,7 @@
 .on\~:
                 .endm
 
-; The same of a stop (buffer.S, ymxr_mtstop).
+; For a stop, which is also a timer change (buffer.S, ymxr_mtstop).
                 .macro  ETSTOP  fx
                 move.b  \fx+FX_MARK(a0),d0
                 beq.s   .e\~
@@ -179,11 +189,11 @@
 .e\~:
                 .endm
 
-; The same where the row sets the control column, d2: its bits 7 to 5
-; the flags (ymxr_mtakek). With the lookup one test of FX_MARK serves
-; every row without a start, and ymxr_mtakek resolves a start the model
-; has not read at a row that leaves the control column unset. a3
-; clobbered.
+; For a row that sets the control column, d2, which is also a timer
+; change. Bits 7 to 5 of d2 are its flags (ymxr_mtakek). With the
+; lookup, one test of FX_MARK is enough for every row without a start:
+; if the control column is not set, ymxr_mtakek resolves a start that
+; the model has not read yet. a3 is clobbered.
                 .macro  ETAKEK  fx
                 .if     YMXR_MAP=0
                 tst.b   d2
@@ -203,28 +213,35 @@
 .e\~:
                 .endm
 
-; The head of a followed start with the lookup (EMARK; #473, decision
-; 19): FX_MARK MARK_RECUTS and FX_XN XN_START, and \from, the source's
-; first row, in FX_XD. FX_FSTART is s + 1 from ETAKES, s the frame. The
-; first read that sets later frames resolves it (buffer.S, ymxr_bres),
-; and a recut can list the start's recuts first (ymxr_bxsel).
+; The head of a start that the model follows, with the lookup (EMARK;
+; #473, decision 19). FX_MARK becomes MARK_RECUTS, FX_XN becomes
+; XN_START, and \from, the first row of the source, goes into FX_XD.
+; ETAKES has set FX_FSTART to s + 1, where s is the frame. The first
+; read that sets later frames resolves the start (buffer.S, ymxr_bres).
+; Before that, a recut can begin a list of the recuts of this start
+; (ymxr_bxsel).
                 .macro  EHEAD   from
                 move.b  #MARK_RECUTS,FX_MARK(a3)
                 st      FX_XN(a3)
                 move.l  \from,FX_XD(a3)
                 .endm
 
-; A start of source d1 with the control byte d2 below $E0 where the model
-; follows the timer of the record \fx (ymxr_mtakes): at the gap the model
-; reads the timer at the row's frame, and with the lookup a start that
-; leaves the select as it is ends the list of recuts. The control byte
-; comes first: a start of $E0 or more resets the timer and the place,
-; the model counts the place of a source that loops from it
-; (equates.S, MARK_LOOP): FX_MARK, and s + 1 in FX_FSTART, s the frame.
-; WS_LEFT is minus 1 to 65,535 frames here, so its low word is enough of
-; it. The EMARK of a source that plays once writes its mark after it, and
-; a start of copy from frame on an effect that defers no start makes
-; FX_MARK 0 (ymxr_bcopystart). a3 and d0 clobbered.
+; For a start of source d1 with control byte d2, on the record \fx.
+;
+; With a control byte below $E0 the start keeps the period or the place
+; of the timer. If the model follows the timer, it then reads where the
+; timer is at the frame of the row (ymxr_mtakes). With the lookup, a
+; start that leaves the select as it is also ends the list of recuts.
+;
+; A start of $E0 or more resets the timer and the place, and the model
+; counts the place of a source that loops from there (equates.S,
+; MARK_LOOP). This sets FX_MARK, and FX_FSTART to s + 1, where s is the
+; frame. WS_LEFT is minus 1 to 65,535 frames here, so its low word is
+; enough. For a source that plays once, EMARK writes its mark after this
+; one. A start of copy from frame on an effect that defers no start sets
+; FX_MARK to 0 (ymxr_bcopystart).
+;
+; a3 and d0 are clobbered.
                 .macro  ETAKES  fx
                 cmp.b   #$E0,d2
                 bcc.s   .l\~
@@ -242,14 +259,19 @@
 .e\~:
                 .endm
 
-; A start of a source that plays once, for the model (buffer.S,
-; ymxr_mfol), \from its first row. Where the row resets the timer and the
-; place (bits 7, 6 and 5 of the control byte d2), the next advance reads
-; the start: d2 at FX_MARK of the record a3, and 2 added to the high byte
-; of WS_LEFT. With the lookup the start writes the head (EHEAD), and an
-; arming, a3 the mirror, writes FX_AMARK and WS_LEFT as before. Otherwise
-; FX_MARK is 0, which ends the following of the effect, but at a start
-; of the gap the model reads (ETAKES), MARK_ROW.
+; For a start of a source that plays once: tells the model about it
+; (buffer.S, ymxr_mfol). \from is the first row of the source.
+;
+; If the row resets the timer and the place, so with bits 7, 6 and 5 of
+; control byte d2 set, the next advance reads the start. For that, d2
+; goes into FX_MARK of the record a3, and 2 is added to the high byte of
+; WS_LEFT. With the lookup the start writes the head instead (EHEAD),
+; except when a start is armed. a3 is then the mirror, and FX_AMARK and
+; WS_LEFT are written as without the lookup.
+;
+; With any other control byte FX_MARK becomes 0, and the model stops
+; following the effect. Only MARK_ROW stays, from a start that the model
+; has read (ETAKES).
                 .macro  EMARK   from
                 cmp.b   #$E0,d2
                 bcc.s   .f\~
@@ -275,9 +297,10 @@
 .m\~:
                 .endm
 
-; The loop word of a start's values: LOOPW where d0, the loop cell, is a
-; row, and \once where the source plays once, whose start the model
-; reads (EMARK), \from its first row.
+; The loop word in the values of a start. It is LOOPW if d0, the loop
+; cell, is a row, and \once if the source plays once. In that case the
+; model also reads the start (EMARK). \from is the first row of the
+; source.
                 .macro  EWLOOP  once,from
                 tst.l   d0
                 bne.s   .l\~
@@ -288,17 +311,17 @@
 .d\~:
                 .endm
 
-; The place's reset of one column (start.S, WPLACE): its place at row 0,
-; out of the effect's record at a3, into the handler at a1, a5 its
-; address. d0 clobbered.
+; Resets the place of one column (start.S, WPLACE): its place at row 0,
+; from the record of the effect at a3, goes into the handler at a1. a5
+; is the address of that handler. d0 is clobbered.
                 .macro  EWPLACE first,ptr
                 move.l  \first(a3),d0
                 EPLACE0 d0,\ptr
                 .endm
 
-; The last row's place of a counted handler at row 0 (start.S, WLAST):
-; the first place's word, as EPLACE0 writes it at TICK_PTR, plus R - 1,
-; into \lastp. d0 clobbered.
+; The place of the last row for a counted handler at row 0 (start.S,
+; WLAST): the word of the first place, as EPLACE0 writes it at TICK_PTR,
+; plus R - 1. It goes into \lastp. d0 is clobbered.
                 .macro  EWLAST  lastp
                 move.l  FX_FIRST(a3),d0
                 .if     YMXR_PCREL
