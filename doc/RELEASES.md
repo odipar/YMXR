@@ -101,26 +101,45 @@ include the original timings, sizes and test results for each release.
 ### After 0.43.0, not yet released
 
 **A shorter play call and shorter ticks.** A frame of the tunes in
-`ym/test` costs 10% to 18% less ([before and
-after](opportunities.md#in-the-player)). Three things changed in the
-player:
+`ym/test` costs 12% to 20% less ([before and
+after](opportunities.md#in-the-player)). In the player:
 
 | Part | Cycles less |
 |---|---|
 | The play call of an SNDH file | 272 |
 | The same for a tune that plays once | 190 |
 | The same in a buffered core | 164 |
+| Each tone period that a row leaves as it is, or of which it sets the fine byte alone | 4 |
+| The envelope, in a row that leaves it as it is | 34 |
+| The same in a tune that never sets it | 94 |
+| Each effect that a row leaves as it is, in a linked player | 12 to 44, or 56 with the lookup |
+| A square that starts over a running one | 48, except in a core with deferred starts, the lookup or a ring |
 | A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
 | A tick of a square | Another 8, except in a core with deferred starts, the lookup or a ring |
+| The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |
 
-A linked player is 110 bytes larger, and one with effects 164 to 268 in
-the tunes of `ym/test`. The tune files, the entries of a core and the
+A linked player is 198 bytes larger, and one with effects 454 to 560 in
+the tunes of `ym/test`. The entries of a core and the order of the
 writes to the chip are as they were. If a game has a handler with a
 higher priority than the timers of the tune, that handler can start up
 to 20 cycles later than before.
 
 In a tune that uses Timer C, the play call now leaves the in-service bit
 of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).
+
+**Registers that are never heard stay unset.** The first frame of a dump
+sets every register. If the noise is off for every voice in the whole
+tune, `ym-to-ymxr` and the tools for YMXS now leave out R6, and if no
+voice uses the envelope, R11 to R13. In 68 dumps this makes the tune
+files 2% and their state blocks 6% smaller, and a play call 26 to 173
+cycles shorter. `ymxr-check` skips such a register. Eight files of the
+[conformance kit](conformance/README.md) are new for this reason.
+
+**One source for a sample at several volumes.** With `-share`, the tools
+`ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is
+another one at a different volume by that other one, with a
+transformation. In one song of 17 this makes the tune file 45% smaller,
+and its ticks need 4% more cycles.
 
 **An init that returns -1 leaves the timers of the host.** Through 0.43.0
 two errors were found too late. With a ring of fewer than two slots, a
