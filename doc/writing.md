@@ -1,13 +1,19 @@
 # Writing a tune file
 
+This guide is for a program that writes `.ymxr` files, such as the export
+of a tracker. It explains what goes in the file and why, and refers to the
+[specification](SPEC.md) for each rule.
+
 ## 1. Two routes
 
-**1.1** YMXR encodes the tune data, rates and chip values defined
-by [YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md), subject to
-its writer rules.
+**1.1** A `.ymxr` file encodes a tune as
+[YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) defines it.
+YMXS has the rates, the register values and the rules for a writer, and
+they apply here too.
 
-**1.2** Check and pack [YMXS JSON](ymxs.md). To follow the packing
-example in section 6, download Steen's [*Hydrophobic Sealant*][song].
+**1.2** The short route is to write [YMXS JSON](ymxs.md), and to let the
+tools check and pack it. Try it with Steen's [*Hydrophobic Sealant*][song],
+which section 6 also uses as its example.
 
 [song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
 
@@ -15,16 +21,17 @@ example in section 6, download Steen's [*Hydrophobic Sealant*][song].
 ymxs-check < hydrophobic.ymxs | ymxs-to-ymxr > tune.ymxr
 ```
 
-**1.3** For direct export choose the
-[tune version](SPEC.md#tune-versions) before allocating columns.
-Section 3 illustrates versions 9 and 10. Encode registers, operations
-and sources, pack, then check (8).
+**1.3** The other route is to write the file directly, as the rest of this
+guide describes. Choose the [version](SPEC.md#tune-versions) first, because
+it decides which columns the table has. Then encode the registers, the
+effects and the sources, pack the table, and check the result (section 8).
+The examples in section 3 are of versions 9 and 10.
 
 ## 2. What a writer produces
 
-**2.1** Include header, DTX3 to DTX6 tune table, indexed DTX1 sources
-and the applicable features below (SPEC.md 3.3 to 3.6). Binding adds
-the reader (BINARIES.md 1).
+**2.1** Every file has a header, a table of the tune in one of the formats
+DTX3 to DTX6, and an index of its sources, which are DTX1 tables (SPEC.md
+3.3). A tune that uses one of these features needs more:
 
 | Feature | Encoding |
 |---|---|
@@ -34,12 +41,15 @@ the reader (BINARIES.md 1).
 | Square sync | [Sync procedure](sync.md) |
 | Explicit timer ownership | [Claim list](SPEC.md#36-the-claim-list) |
 
+The file has only data. Binding adds the code that reads the table
+(BINARIES.md 1).
+
 ---
 
 ## 3. The table
 
-**3.1** Encode one row per frame at the header rate (SPEC.md 3.3).
-Number effects i from 0 to 3 (1.10).
+**3.1** The table has one row for each frame, at the frame rate in the
+header (SPEC.md 3.3). The effects are numbered i = 0 to 3 (SPEC.md 1.8).
 
 | Field | Versions in this example | Columns | First column for effect i |
 |---|---|---|---|
@@ -47,23 +57,34 @@ Number effects i from 0 to 3 (1.10).
 | Effect | 9, 10 | 14 to 29 | `14 + 4 * i` |
 | Mapping | 10 | 30 to 33 | `30 + i` |
 
-**3.2** Bit 7 usually marks a set column. With bit 7 clear, ignore the
-value bits but retain any independent flags. Nine full-byte columns use 0
-for unset and a companion bit to mark an explicit zero (SPEC.md 1.1). For
-register layouts see SPEC.md 1.2 to 1.7.
+**3.2** In most columns bit 7 is 1 where the row sets the column. Where
+bit 7 is 0 a player ignores the value, but still reads the flags that some
+columns have beside it, so write those in every row.
 
-**3.3** An unset row leaves registers unchanged and timers running.
-Preserve repeated writes. In *Hydrophobic Sealant*, rows 3,840 and
-3,841 both set R13 to 13. Each write restarts the envelope.
+Nine columns need all eight bits for their value. There the byte 0 means
+that the row leaves the column unset. A flag in another column marks a 0
+that is meant as a value (SPEC.md 1.1). SPEC.md 1.2 to 1.7 has the layout
+of each register column.
+
+**3.3** Where a row leaves everything unset, the registers keep their
+values and the timers go on. A write of the value that a register has
+already can still be audible, so do not leave it out. In *Hydrophobic
+Sealant*, rows 3,840 and 3,841 both set R13 to 13, and each write restarts
+the envelope.
 
 ---
 
 ## 4. The effects
 
-**4.1** Each effect has target, source, control and count (SPEC.md 1.8,
-1.9). Targets 0 to 13 write one register, 14 to 24 write two or three.
-With sync enabled, 25 to 27 sync tone A to C (2.1). YMXS targets 28
-to 30 have no YMXR encoding (rule 2(k)).
+**4.1** An effect has four columns: target, source, control and count
+(SPEC.md 1.8, 1.9). The target selects the registers that a tick writes:
+
+- 0 to 13 write one register.
+- 14 to 24 write two or three.
+- 25 to 27 sync the tone of voice A, B or C, and need sync enabled (2.1).
+
+The YMXS targets 28 to 30 cannot be encoded (rule 2(k)). The source byte
+selects what the row does:
 
 | Source byte | Operation |
 |---|---|
@@ -71,45 +92,63 @@ to 30 have no YMXR encoding (rule 2(k)).
 | `$80` | Stop (set bit with source 0) |
 | Bit 7 set with source 1 to 127 | Start |
 
-**4.2** Control bits 2 to 0 select the prescaler. Bit 3 defers a start,
-bit 4 marks count 0 (256), bit 5 resets the place and bit 6 resets the
-timer (SPEC.md 1.9, 4.8).
+**4.2** The control byte has the prescaler in bits 2 to 0, and four flags
+(SPEC.md 1.9, 4.8):
 
-**4.3** Effects 0 to 3 use timers A, D, B and C (SPEC.md 2.3). Apply
-rule 2(g) to the mapping column.
+| Bit | Meaning |
+|---|---|
+| 3 | The start is deferred. |
+| 4 | A count of 0 is meant as a value, and is 256 steps. |
+| 5 | The place in the source is reset. |
+| 6 | The timer is reset. |
+
+**4.3** Effects 0 to 3 are on Timers A, D, B and C, in that order (SPEC.md
+2.3). A tune with effect 0 alone uses these columns:
 
 | Effect 0 alone | Use | Leave unset |
 |---|---|---|
 | Effect | 14 to 17 | 18 to 29 |
 | Mapping (version 10) | 30 | 31 to 33 |
 
-**4.4** Follow SPEC.md 6 for column selection and start flags. Players
-apply set columns even on a rule violation (SPEC.md 6.1). Rule 1
-corresponds to YMXS rule 1. The converter warns on YMXS violations
-(tools.md 7.2). Rules 2 to 6 apply to YMXR.
+Rule 2(g) decides when a row sets the mapping column.
+
+**4.4** Section 6 of SPEC.md has the rules for which columns a row sets,
+and for the flags of a start. Follow them closely: a player does not check
+them, and plays every column that is set (SPEC.md 6.1). Rule 1 is the same
+as rule 1 of YMXS, where the converter warns (tools.md 7.2). Rules 2 to 6
+are about this format only.
 
 ---
 
 ## 5. The sources
 
-**5.1** Number stored sources by first start, then timer A to D
-on ties. Use DTX1, `R` rows, `W` = 1, `C` = 1, 2 or 3 (one column per
-target register). Repeat at `RR` or play once for `RR` = `R`
-(SPEC.md 2.2, 3.1.3). For copy from frame reserve the last source
-number and write a zero index entry instead of a table (3.1.7).
+**5.1** A source is a DTX1 table with one column for each register of its
+target, so one, two or three, and one byte for each value (SPEC.md 2.2,
+3.1.3). `R` is its number of rows. `RR` is the row it repeats from, or `R`
+for a source that plays once.
 
-**5.2** For marked sources set bit 7 only on the last row in the
-column from SPEC.md 2.1 and 3.2. Single-register cases are `setR1`,
-`setR3`, `setR5`, `setR6`, `setR8` to `setR10` and `setR13`.
+Number the sources from 1, in the order in which the rows first start
+them. Where one row starts several, Timer A comes first and Timer D last.
+Copy from frame does not have a table. It is always the last number, and
+its entry in the index is 0 (SPEC.md 3.1.7).
 
-**5.3** For full bytes set index bit 31 and count `R` rows (3.1.6).
-This covers `setR0`, `setR2`, `setR4`, `setR7` (set port bits 7 and
-6 throughout, rule 2(f)), `setR11`, `setR12` and `setEnvelope`.
-Versions 4 and 5 marked R12 bit 7 on `setEnvelope` (2.1.3, 2.1.4).
-For sync targets 25 to 27 see 4.1.
+**5.2** A tick has to know when it writes the last row. Where the target
+has a register with a spare bit, bit 7 of that register's column marks the
+last row, and only that row (SPEC.md 2.1, 3.2). Such a source is *marked*.
+Of the targets with one register these are `setR1`, `setR3`, `setR5`,
+`setR6`, `setR8` to `setR10` and `setR13`.
 
-**5.4** Example versions (SPEC.md 3.3.5). Version 7 ignores control
-bit 3 and misses deferrals.
+**5.3** Where all eight bits are needed, the player counts the rows
+instead. Such a source is *counted*, and has bit 31 of its index entry set
+(SPEC.md 3.1.6). These are `setR0`, `setR2`, `setR4`, `setR7`, `setR11`,
+`setR12` and `setEnvelope`. In a source for `setR7` every row has bits 7
+and 6 set, which keep the two ports as outputs (rule 2(f)).
+
+Files of versions 4 and 5 marked `setEnvelope` in bit 7 of R12 instead
+(SPEC.md 2.1.3, 2.1.4).
+
+**5.4** SPEC.md 3.3.5 selects the version of a file. For the features in
+this guide:
 
 | Example | File version |
 |---|---|
@@ -117,7 +156,10 @@ bit 3 and misses deferrals.
 | With mapping | 10 |
 | First deferred start support | 8 |
 
-**5.5** Typical sources (SPEC.md 2.2).
+A player for version 7 ignores the flag for a deferred start, and would
+start the source too early.
+
+**5.5** Three kinds of source are common (SPEC.md 2.2):
 
 | Source | Sound |
 |---|---|
@@ -125,29 +167,42 @@ bit 3 and misses deferrals.
 | Two rows repeating to 0 | SID voice, alternate volume level and 0 |
 | Play once | Digidrum, recorded volume sequence |
 
-**5.6** Identity writes unchanged values. Use transformations to
-share samples across volume levels.
+**5.6** A start uses the values of its source as they are, unless it maps
+them. A transformation maps each value to another one, so that one sample
+can be played at several volumes.
 
-**5.7 Transformations.** Key k selects entry k. Mapping 0 is identity.
-Only the final register in source-column order permits lookup.
-For `setVoiceX` and `setNoiseX` transform volume, for `setBuzzer`
-shape, `setToneX` coarse, `setEnvelope` high byte and `setRn` its
-sole value.
+**5.7 Transformations.** A transformation is a table of at most 256
+entries. The value in the source is the key, and for key k the tick writes
+entry k. In the mapping column 0 is the identity, which leaves
+the value as it is.
+
+Only one register of a target can be mapped, the last one in the order of
+its columns: the volume for `setVoiceX` and `setNoiseX`, the shape for
+`setBuzzer`, the coarse byte for `setToneX`, the high byte for
+`setEnvelope`, and the only register for `setRn`.
+
+The most common use is a volume. Table `Vn` scales a sample to volume n:
 
 | Sample volume | Keys k | Levels n | Vn[k] |
 |---|---|---|---|
 | Register code | 0 to 15 | 0 to 15 | `floor(k * n / 15)` |
 
-Output levels are nearly logarithmic (terminology.md 1). Map
-`setR8` through `Vn` or `setVoiceA` through `[identity, identity, Vn]`.
-Remap to lower levels for a fade. Timers may share the same sample
-at different volumes. For 8-bit keys use 256 volume entries.
-Mapping preserves timing, length and repeat.
+The output levels of the chip are nearly logarithmic (terminology.md 1),
+so an equal step in n is not an equal step in loudness. Map `setR8` with
+`Vn`, or `setVoiceA` with `[identity, identity, Vn]`. A fade is a series
+of changes to lower n, and timers can play the same sample at different
+volumes. Samples with 8-bit values need a table of 256 entries. A mapping
+does not change the timing, the length or the repeat of a source.
 
-Set the mapping bit for changed kept mappings at start or changed
-running mappings at remap. A remap omits source. Stops omit mapping.
-Use `$00` to preserve mapping and `$80` for identity. See [pending
-starts](ymxs.md#a-deferred-start) for snapshot rules (rule 2(g)).
+**When does a row set the mapping column?** At a start, where the mapping
+differs from the one that the effect keeps. While an effect runs, where
+the mapping of the running source changes. That change is a *remap*, and
+leaves the source column unset. A stop leaves the mapping column unset.
+Write `$00` to leave the mapping as it is, and `$80` for the identity.
+After a deferred start the running mapping is not always known. See
+[a deferred start](ymxs.md#a-deferred-start) and rule 2(g).
+
+A key has to fit the column beside its marker or port bits:
 
 | source column | key range | encoding |
 |---|---|---|
@@ -155,9 +210,11 @@ starts](ymxs.md#a-deferred-start) for snapshot rules (rule 2(g)).
 | `setR7` | 0 to 63 | key k stored as k + 192, port directions set |
 | any other column | 0 to 255 | whole byte |
 
-Check keys against the last entry. Preserve marker and port bits
-(SPEC.md 2.1.5). For a single column, counted rows free the marker bit
-for the key (3.1.6).
+Every key also needs an entry in the table, so compare the largest key
+with the last entry. A tick leaves the marker and the port bits as they
+are (SPEC.md 2.1.5). A source with one column that is mapped at every
+start can have larger keys, because it is counted and does not need the
+marker (SPEC.md 3.1.6):
 
 | Mapping | Transformation numbers | Example version (5.4) | Counted from key |
 |---|---|---|---|
@@ -169,22 +226,28 @@ for the key (3.1.6).
 
 ## 6. Packing the table
 
-**6.1** Each changing column decodes into a separate ring. Read the
-same position in both tone columns. These are register values after
-decoding the set bits (SPEC.md 1.1).
+**6.1** Most of a tune table is empty or repeated, and packing makes use
+of that. A column that has the same value in every row is stored once.
+Every other column is packed separately, and at playback is unpacked into
+a small buffer, its *ring*. All rings are at the same position, so that
+the player reads one row across them.
+
+These are the first rows of the two tone columns of voice A, as register
+values, so without the set bits (SPEC.md 1.1):
 
 | *Hydrophobic Sealant* | Row 0 | Row 1 | Rows 2 to 5 | Row 6 |
 |---|---:|---:|---|---:|
 | R0 (fine) | 239 | 224 | Unset | 119 |
 | R1 (coarse) | 0 | 1 | Unset | 0 |
 
-R1 retains 1 on rows 2 to 5. Row 6 writes 0. Meanwhile Timer A
-changes the volume using [source tables](ymxs.md#following-one-effect)
-outside the frame rings.
+R1 is written in row 1 and keeps its 1 in rows 2 to 5. Row 6 writes a 0.
+Between the frames Timer A changes the volume, from the
+[tables of its sources](ymxs.md#following-one-effect). Those are not
+packed, and do not need a ring.
 
-For comparison, [Four rows, one square][four] sets both tone
-columns on every row. R9 is always unset. Neither R9 nor the
-timer's square wave (13 and 0) needs a frame ring.
+In [Four rows, one square][four] every row sets both tone columns, and no
+row sets R9. R9 is therefore a constant column. It does not need a ring,
+and neither does the square wave on the timer, with its values 13 and 0.
 
 | Register | Row 0 | Row 1 | Row 2 | Row 3 |
 |---|---:|---:|---:|---:|
@@ -193,12 +256,12 @@ timer's square wave (13 and 0) needs a frame ring.
 
 [four]: https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv
 
-The [encoder](../go/ymxr/tune.go) stores constant columns once. The
-[binder](../go/sndh/bound.go) includes the decoder for the changing
-columns. DTX3 uses ST4. DTX4 to DTX6 use MAAT. DTX5 and DTX6 permit nested
-calls. [Packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
-select the variant. These examples use DTX3 with period multiple 1
-(`-period1`, the default).
+The [encoder](../go/ymxr/tune.go) writes the constant columns, and the
+[binder](../go/sndh/bound.go) adds the decoder for the others. DTX3 uses
+ST4, and DTX4 to DTX6 use MAAT. The
+[packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
+select one of them. The examples here use the default, DTX3 with a period
+multiple of 1 (`-period1`).
 
 | setting | what it requires |
 |---|---|
@@ -206,56 +269,61 @@ select the variant. These examples use DTX3 with period multiple 1
 | Ring bytes per live column | Multiple of P, at least 2P, within reach (SPEC.md 3.3.3) |
 | Period P | Round the column count times the period multiple up to a multiple of K (tools.md 4.10). |
 
-**6.2** A larger ring costs workspace but can reduce packed bytes.
-See tools.md 4.2 for candidate sizes and 4.7 for sharing one workspace
-across a set.
+**6.2** A larger ring needs more memory, but can make the file smaller.
+See tools.md 4.2 for the sizes that the packer tries, and 4.7 for a set of
+tunes that shares one workspace.
 
 ---
 
 ## 7. What a reader rejects
 
-Use the version table in SPEC.md 3.3.5. Each stored source needs
-one, two or three single-byte columns. Report the first file error
-(SPEC.md 3.3.4) and emit an empty record (SPEC.md 7.4).
+A reader accepts the versions in the table of SPEC.md 3.3.5, and sources
+with one, two or three columns of one byte. It reports the first error of
+a file (SPEC.md 3.3.4), and its record is then empty (SPEC.md 7.4).
 
 ---
 
 ## 8. Checking a file
 
-**8.1** With the [release tools](../README.md#getting-started), trace
-the first four frames of `tune.ymxr` from 1.2 and bind the tune to
-its DTX reader.
+**8.1** With the [release tools](../README.md#getting-started), trace the
+first four frames of the `tune.ymxr` from 1.2, and bind the tune to its
+reader:
 
 ```bash
 ymxr-trace -r4 < tune.ymxr
 ymxr-bind < tune.ymxr > tune.ymxb
 ```
 
-For the same checks from a source checkout, prefix both commands
-with `bin/`. For the [emulator and Hatari](tools.md#17-the-rigs),
-run from the repository root with `tune.ymxr` there.
+In a source checkout, put `bin/` before both commands. There you can also
+play the tune on [an emulated 68000 and in Hatari](tools.md#17-the-rigs).
+Run these from the root of the repository, with `tune.ymxr` there:
 
 ```bash
 python3 68k/test/emu/test_ymxr.py tune.ymxr
 ym/play.sh tune.ymxr                  # under Hatari, with its sound on
 ```
 
-**8.2** The emulator compares each 68000 frame with the tune table
-model (SPEC.md 4 and 5), identifying differing frames and registers.
-`-hatari` uses Hatari's MFP emulation (tools.md 17.1).
+**8.2** The first compares every frame that the 68000 plays with a model
+of SPEC.md 4 and 5, and reports each frame and register that differs. With
+`-hatari` it uses Hatari's emulation of the timers (tools.md 17.1).
 
-**8.3** [Kit versions and line counts](conformance/TASK.md) cover
-valid files and the empty record for `wrong-version.ymxr`. Compare the
-length and SHA256 of each record with `MANIFEST.txt`.
+**8.3** To test a reader, use the [conformance kit](conformance/TASK.md).
+It has valid files and one invalid file, `wrong-version.ymxr`, whose
+record is empty. Compare the length and the SHA256 of each record with
+`MANIFEST.txt`.
 
 ---
 
 ## 9. The order to read
 
-Read [requirements](requirements.md) R3, then the
-[column rules](SPEC.md#1-the-columns) starting at 1.1. Use
-[the maps](SPEC.md#2-the-maps) to interpret the columns and
-[the file layout](SPEC.md#33-the-tune-file) to locate the data.
-Check section 6 against the frame and tick procedures in sections
-4 and 5. See the [glossary](glossary.md) for definitions and
-[terminology](terminology.md) for chip behaviour.
+To write a reader or a writer, read the documents in this order:
+
+1. [Requirements](requirements.md), R3, for what the format has to do.
+2. SPEC.md, [the columns](SPEC.md#1-the-columns) and
+   [the maps](SPEC.md#2-the-maps), for what a row means.
+3. [The layout of the file](SPEC.md#33-the-tune-file), to find the data.
+4. SPEC.md 4 and 5, for what happens in a frame and in a tick, and then
+   section 6, the rules that follow from them.
+
+The [glossary](glossary.md) defines the terms, and
+[terminology](terminology.md) explains the chips.

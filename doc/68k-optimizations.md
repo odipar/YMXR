@@ -1,9 +1,11 @@
 # 68000 prototype results
 
-These measurements used temporary copies of `3e4970c` (0.36.0).
-Costs are in 68000 cycles unless marked otherwise. See the
-[original review][review] for the proposed changes and
-[performance](performance.md) for full passes with ticks.
+A review of the player proposed several changes, and each was tried in a
+prototype. This document has what they saved. The prototypes were
+temporary copies of commit `3e4970c`, release 0.36.0. Costs are in
+cycles of the 68000 unless a table says otherwise. The [review][review]
+describes the changes, and [performance](performance.md) has the costs
+of the current player, with ticks.
 
 [review]: https://github.com/odipar/YMXR/blob/d56ce152361344c44667b0e6e7dedc6a16a4b8da/doc/68k-optimizations.md
 
@@ -21,10 +23,11 @@ Costs are in 68000 cycles unless marked otherwise. See the
 
 ### Direct play
 
-First 1,024 successful calls per tune, ticks disabled. Prebuilt Go tools
-converted and bound tunes. rmac assembled plain players for dumps and
-deferred and lookup players for kit tunes. Unicorn used DTX cycle counts.
-P99 uses nearest rank. One PSG write pairs select and value.
+The table has the first 1,024 calls of each tune, without ticks. The
+dumps used a plain player, and the tunes of the kit one with deferred
+starts and lookup. They ran in Unicorn, with the cycle counts of DTX.
+The p99 is by nearest rank. The select and the value of a register count
+as one PSG write.
 
 | Tune | Mean play | p99 play | Max play | Mean PSG writes |
 | --- | ---: | ---: | ---: | ---: |
@@ -36,29 +39,32 @@ P99 uses nearest rank. One PSG write pairs select and value.
 | cuts | 3,364.2 | 5,400 | 5,400 | 0.60 |
 | sync-copies | 6,537.7 | 9,292 | 9,292 | 1.98 |
 
-`voices` peaked above all four dumps despite fewer PSG writes per call.
+The longest calls are not those with the most writes. `voices` has a
+higher peak than all four dumps, with fewer writes in each call.
 
 ### PRG register save
 
-PRG `tick` uses `d0/a0-a1`. SNDH preserves the rest. Two `MOVEM.L` masks
-reduced saves from `d0-d7/a0-a6` without changing either stub's size.
-Hatari counted ordinary Timer C wrapper instructions on the clock fixture,
-excluding SNDH play. Paired runs matched ticks and rows.
+The routine `tick` of a program saved all registers, `d0-d7/a0-a6`, but
+uses only `d0/a0-a1`. The SNDH player keeps the others as they are. Two
+shorter `MOVEM.L` masks therefore saved time, and the stubs stayed the
+same size. The table counts the instructions around the play call, on
+Timer C in Hatari. Both runs had the same ticks and rows.
 
 | Rate | Timer ticks per run | Rows per run | Baseline cycles per row | Prototype cycles per row |
 | --- | ---: | ---: | ---: | ---: |
 | 50 Hz | 2,161 | 720 | 416 | 224 |
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
-The [mixed-rate stub](../68k/YMXR_prg.S#L713) was assembled only.
+The [stub for mixed rates](../68k/YMXR_prg.S#L713) was assembled, but
+not run.
 
 ### Effect record lookup
 
-A workspace offset table in the same linker piece added 16 bytes per
-core. It replaced index arithmetic in [`ymxr_widestart` and both
-`ymxr_widereset` builds](../68k/player/start.S#L480). Direct play
-returned the same values and preserved PSG and MFP write order on
-eleven dumps and ten kit tunes. The dumps showed zero savings.
+A table of offsets took the place of a calculation in [`ymxr_widestart`
+and both versions of `ymxr_widereset`](../68k/player/start.S#L480). It
+added 16 bytes to a core. On eleven dumps and ten tunes of the kit the
+player returned the same values, and wrote to the chips in the same
+order. The dumps were not faster. These tunes of the kit were:
 
 | Tune | Mean saved | Most saved in one call |
 | --- | ---: | ---: |
@@ -70,12 +76,13 @@ eleven dumps and ten kit tunes. The dumps showed zero savings.
 
 ### Repeating tunes
 
-[`YMXR_play`](../68k/player/play.S#L54) tests `WS_ROWS` at entry,
-decrements it after writes and reloads it at wrap. For repeating tunes
-without claims, [DTX supplies the repeat row](../68k/player/init.S#L88).
-The prototype omitted both checks and assumed all inputs qualified.
-With ticks disabled, status and ordered PSG and MFP writes matched
-across wraps.
+[`YMXR_play`](../68k/player/play.S#L54) counts the rows in `WS_ROWS`. It
+tests the number at entry, lowers it after the writes, and sets it again
+when the tune repeats. For a tune that repeats and has no claims this is
+not needed, because [DTX goes to the repeat row by
+itself](../68k/player/init.S#L88). The prototype left the counting out,
+and assumed that every tune was such a tune. Without ticks, the result
+and the order of the writes were the same, also across a repeat.
 
 | Tune | DTX image | Calls | Mean cycles saved | Cycles saved at wrap |
 | --- | ---: | ---: | ---: | ---: |

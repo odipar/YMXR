@@ -1,15 +1,18 @@
 # Conversion through YMXS
 
-[Play the export](../README.md#getting-started) of
-[RhYMe](https://rhyme.st/) or [inspect the first seven
-rows](tools.md#14-the-pipe).
+`ymxs-to-ymxr` converts a YMXS tune, such as an export of
+[RhYMe](https://rhyme.st/), to a `.ymxr` file. This guide explains what
+each part of a tune becomes, and which tunes cannot be converted. To hear
+an export, see [Getting started](../README.md#getting-started). To see the
+result in numbers, [trace the first seven rows](tools.md#14-the-pipe).
+
+Clause numbers without a document are those of [SPEC.md](SPEC.md).
 
 ## Following one effect
 
-In the opening of Steen's [*Hydrophobic Sealant*][song], Timer A
-controls the volume of voice A. The [encoder](../go/schema/schema.go)
-maps Timer A to effect 0. Columns 14 to 17 encode target, source,
-control and count.
+In the opening of Steen's [*Hydrophobic Sealant*][song], Timer A changes
+the volume of voice A. The [converter](../go/schema/schema.go) makes this
+effect 0, which has columns 14 to 17: target, source, control and count.
 
 [song]: https://github.com/odipar/YMXS/blob/main/doc/tunes/hydrophobic.ymxs
 
@@ -22,46 +25,55 @@ control and count.
 | 5 | Switch to `square 11` | Set source 4 only |
 | 6 | Stop before the frame writes 12 to R8 | Set the source byte to `80` (hex) |
 
-**Why does `80` mean both zero volume and stop?** Compare the source
-selected on row 4 with the stop on row 6.
+In rows 3 to 5 only the source changes, so the timer goes on at the same
+rate.
+
+**Why does `80` mean both zero volume and stop?** The byte is in two
+different places, and means something else in each:
 
 | Location | Bytes (hex) | Meaning |
 |---|---|---|
 | DTX1 source 3 | `0D 80` | Volume 13, then 0 with the end bit set |
 | Tune row 6, column 15 | `80` | Stop Timer A |
 
-Rows 3 to 5 keep the timer running at the same rate. At each start,
-the [frame code](../68k/player/effect.S) reads both source bytes.
-On each tick the [square handler](../68k/player/ticks.S) writes the
-current byte to R8, then toggles it with the XOR of those bytes.
-On row 4, the volume alternates between 13 and 0 without another
-table read.
+**What happens at a tick?** At each start the
+[frame code](../68k/player/effect.S) reads the two bytes of the source. At
+each tick the [square handler](../68k/player/ticks.S) writes one of them to
+R8, and changes it to the other with an XOR. After row 4 the volume
+therefore alternates between 13 and 0, and the tick does not read the
+table again.
 
-See [four rows in hex](SPEC.md#square-example) for a separate
-version 9 example.
+See [four rows in hex](SPEC.md#square-example) for a smaller example, in
+version 9.
 
 <a id="the-two-stages"></a>
 
 ## Encoding a tune
 
-Convert register writes and effects to columns. Choose the first
-matching [YMXR version](SPEC.md#tune-versions) (3.3.5). Later layouts
-can include earlier features. For example, an explicit claim requires
-version 16 even if the tune uses only a square wave. So does
-`-perf`, which adds a [bar column](SPEC.md#113-the-bar).
+The converter writes the register writes and the effects of each row as
+columns. It then selects the [version](SPEC.md#tune-versions) of the file,
+which is the first one in the list of 3.3.5 that has every feature of the
+tune. A later version includes the earlier features. A tune with an
+explicit claim needs version 16, for example, even if it only plays a
+square wave. So does a tune with the [bar column](SPEC.md#113-the-bar) of
+`-perf`.
 
-**Optional YM import.** Use YMXS's [`ym-to-ymxs`](tools.md#ym-import)
-to edit a dump before encoding. `ym-to-ymxr` combines both steps
-through the same importer. `ParityTest` compares the
-[two routes](tools.md#14-the-pipe) on every `ym/test` dump and on the
-shared cases of YMXS.
+**Can I convert a YM file?** Yes. To edit the tune first, use
+[`ym-to-ymxs`](tools.md#ym-import) of YMXS. `ym-to-ymxr` does both steps
+at once, with the same importer. `ParityTest` compares the
+[two routes](tools.md#14-the-pipe) for every dump in `ym/test`, and for the
+cases that YMXS shares.
 
-See [YMXS import rules][ym] for YM3!, YM3b, YM5! and YM6! layouts,
-loops, metadata, drum duration, preemption and register ownership.
+The [import rules of YMXS][ym] describe the formats YM3!, YM3b, YM5! and
+YM6!, and what happens to loops, names, drums and registers that two
+effects use.
 
 [ym]: https://github.com/odipar/YMXS/blob/main/doc/ym.md
 
 ## From YMXS operations to columns
+
+A row sets a column only where the player needs the value. Everything else
+stays unset, which packs well.
 
 | YMXS input | YMXR encoding |
 |---|---|
@@ -90,50 +102,69 @@ loops, metadata, drum duration, preemption and register ownership.
 
 ## Kept values
 
-Resolve fields after each start row (YMXS, SPEC.md 1.7). A running
-timer needs only the count column for a new nonzero count without
-resets or a pending start. Idle changes apply at the next start.
+A timer keeps its target, prescaler, count, mapping and cut (YMXS, SPEC.md
+1.7). A start can leave these out, and the converter first works out what
+they are after each row. It then compares them with what the player has.
 
-At wrap, preserve playback values but mark targets unknown for
-encoding. Compare select, count and activity before repeat and after
-the last row. Reuse equal values. Differences require later writes
-(rule 4(e)). Omit pass-dependent fields only if playback preserves
-both values (rule 2(l)).
+- On a running timer, a change of only the count sets only the count
+  column. A reset and a count of 0 need the control column too.
+- On an idle timer, a change is written at the next start.
 
-Track kept, running and pending mappings separately for mapped
-effects. At repeat mark all three unknown, forcing the next start
-or mapping change to write. Do likewise for cuts 1 to 127.
+**What happens at the repeat row?** The player can reach it in two ways:
+from the row before it, and from the last row. A value can be left out
+there only if it is the same both times. The converter compares the
+prescaler, the count and whether the timer runs, and writes them again
+later where they differ (rule 4(e)). The next start that has a target
+always writes it. Where a start leaves out a value that is different in
+the two passes, the column stays unset, provided that the player then
+has the right value in both (rule 2(l)).
+
+**What about mappings and cuts?** The converter tracks three of each: the
+kept one, the one that the running source uses, and the one of a pending
+start. For an effect with transformations, all three mappings count as
+unknown at the repeat row, so that the next start or change writes the
+column. The same is true of cuts for an effect with a cut from 1 to 127.
 
 ## The place's reset
 
-With control bit 5 (`placeReset`) start at cut start. Otherwise use
-place modulo new length, falling back to cut start if outside, even
-across wrap (SPEC.md 1.8.4). Version 7 cleared bit 5 only for equal
-lengths under old rule 3(a).
+A start with `placeReset`, control bit 5, begins at the first row of its
+cut. Without it the source goes on at the place where the timer was,
+modulo the length of the new source. If that is outside the cut, it begins
+at the first row of the cut. This is also so after the tune repeats
+(1.8.4).
+
+In version 7 the converter could leave bit 5 clear only between sources of
+the same length, because of an older rule 3(a).
 
 ## A deferred start
 
-With bit 3 set, switch running effects on the last tick of the old
-cut (SPEC.md 4.8). Without place reset use last row plus one before
-applying the modulo rule. Read YMXS 5 as 6, YMXR 8 as 9.
+A deferred start, control bit 3, waits until the running source is at the
+last row of its cut (4.8). Without `placeReset` its place is then the row
+after that last row, to which the modulo applies as above. YMXS files of
+version 5 are read as version 6, and YMXR files of version 8 as version 9.
 
-Rows alone cannot locate the switch tick. Until the next start
-apply these rules (4(e)).
+The rows do not tell at which tick the switch happens, so after a deferred
+start the converter cannot be certain what the timer uses. Until the next
+start it follows these rules (4(e)):
 
-- Set both columns at the next rate write. Reassert fields differing
-  from the pending rate at subsequent changes, even repeated ones.
-- Specify uncertain prescaler on either reset and uncertain count
-  on `timerReset`.
-- A remap updates running and kept mappings. If the pending mapping
-  might differ, mark the running mapping unknown and write the next
-  remap even if repeated (rule 2(g)). The switch installs the saved
-  mapping and preserves the kept one (SPEC.md 1.10.3).
+- The next change writes the prescaler and the count that it has, even
+  where they are the same as before. A later change does so again where
+  they differ from those of the pending start.
+- A reset needs a known prescaler, and `timerReset` also a known count.
+  The change has to have them.
+- A remap changes the mapping of the running source and the kept one. If
+  the pending start has another mapping, the running mapping is unknown
+  from then on, and the next remap is written even if it is the same (rule
+  2(g)). At the switch the saved mapping is installed, and the kept one
+  does not change (1.10.3).
 
 ## Optional transformations
 
-Start with identity on every register. Transform only the last,
-R8 for both `setVoiceA` and `setR8`. See [sample fades, 8-bit keys,
-noise and buzzer mappings](writing.md#5-the-sources).
+Every register begins with the identity, which leaves the values of a
+source as they are. A mapping can change only the last register of a
+target, such as R8 for both `setVoiceA` and `setR8`. The guide for writers
+has [examples](writing.md#5-the-sources): fades of a sample, 8-bit keys,
+and mappings for noise and the buzzer.
 
 | Selection | YMXS JSON | YMXR |
 |---|---|---|
@@ -141,21 +172,24 @@ noise and buzzer mappings](writing.md#5-the-sources).
 | Select identity | 0 | `$80` |
 | Select a transformation | Positive index | Set bit and transformation number |
 
-Version 10 adds lookup to version 9 (SPEC.md 6, rule 2(g)).
+Version 10 is version 9 with transformations (rule 2(g)).
 
 ## Cuts
 
-For the whole source use cut 0 at start but a numbered cut on
-change. A deferred switch can change the running source before a
-recut (rule 2(i)). In version 11 cuts occupy columns 30 to 33
-without mappings, 34 to 37 with them. See SPEC.md 3.3.5 for later
-layouts.
+A start that plays its whole source uses cut 0. A change always uses a
+numbered cut, also for the whole source, because a deferred start can
+have replaced the running source by then, and cut 0 would mean the whole of
+the new one (rule 2(i)).
+
+In version 11 the cuts are in columns 30 to 33, or in 34 to 37 if the tune
+has mappings. See 3.3.5 for later versions.
 
 <a id="what-is-an-error"></a>
 
 ## Conversion errors
 
-For unencodable YMXS exit 1. See [messages](SPEC.md#65-errors-of-a-writer).
+Some valid YMXS tunes cannot be encoded. The converter then exits with 1
+and one of [these messages](SPEC.md#65-errors-of-a-writer).
 
 | Data | Limit | Reason |
 |---|---|---|
@@ -171,37 +205,45 @@ For unencodable YMXS exit 1. See [messages](SPEC.md#65-errors-of-a-writer).
 | Transformed `setR7` key | 63 | Bits 7 and 6 set the port directions (6, rule 2(f)) |
 | Source value | 255 | One byte per column (3.1.3) |
 
-**Sharing.** Require the same marker column across targets (rule
-2(d)) and the same final part number across possible remap targets.
-Port directions exclude sharing `setR7` with `setR0`, `setR2`,
-`setR4`, `setR11` or `setR12` (rule 2(f)).
+**Can several targets share a source?** Yes, if the marker is in the same
+column for all of them (rule 2(d)). `setR7` cannot share one with `setR0`,
+`setR2`, `setR4`, `setR11` or `setR12`, because its source also sets the
+direction of the ports (rule 2(f)). A remap can come where more than one
+target is possible. It then has to select the same transformation for the
+last register of each.
 
-**Sync.** Targets 0 to 27 are available (2.1, 8). Reserved targets
-28 to 127 include `syncVoiceA` to `syncVoiceC` (28 to 30). For 25
-to 27 use identity, start immediately on the whole source and leave
-cuts unchanged (rule 2(k)). Sync lengths must match across passes
-(1.12.2). For example, the YMXS kit tune `sync.json` maps
-`syncToneC`. The [YMXR case](conformance/README.md) uses identity
-and prescaler 10 on A and C.
+**Which sync targets can be used?** `syncToneA` to `syncToneC`, 25 to 27.
+Their starts cannot be deferred, and play the whole source with the
+identity, and later changes leave the cut as it is (rule 2(k)).
+`syncVoiceA` to `syncVoiceC`, 28 to 30, are in the reserved range 28 to 127
+(2.1, 8). The tune `sync.json` of the YMXS kit cannot be converted, for
+example, because it maps `syncToneC`. The
+[case in the YMXR kit](conformance/README.md) uses the identity instead,
+with a prescaler of 10 on Timers A and C.
 
-**Loops.** Control writes for rate changes require the same running
-state on both passes. A select starts an idle timer (rule 4(e)).
+**What can go wrong in a loop?** Two things. The length of a sync has to be
+the same in the first pass and in the loop (1.12.2). And where a change
+writes the control column, the timer has to run in both passes, because
+that write starts an idle timer (rule 4(e)).
 
 ## The tools
 
-Use `ymxs-to-ymxr` for tunes or multis (then `ymxr-sndh`), or
-`ymxs-to-sndh` for one core per set. `ymxs-to-prg` adds a TOS stub.
-Each tune becomes a subtune. Select rings together (tools.md 4.7).
-Reports go to standard error.
+| Tool | Output |
+|---|---|
+| `ymxs-to-ymxr` | A tune file, or a multi for several tunes, which `ymxr-sndh` reads |
+| `ymxs-to-sndh` | An SNDH file with one player for all tunes |
+| `ymxs-to-prg` | The same as a program for TOS |
 
-The [program](../README.md#getting-started) and
-[SNDH](../README.md#music-in-a-game-or-demo) commands use the title
-and composer from the export. Override the title with `-tTitle`.
-In a built checkout, prefix the commands with `bin/`.
+Each tune is a subtune, and all tunes share one ring size (tools.md 4.7).
+Reports go to standard error. The title and the composer come from the
+export, and `-tTitle` replaces the title. The README has the commands for
+[a program](../README.md#getting-started) and
+[an SNDH file](../README.md#music-in-a-game-or-demo). In a built checkout,
+put `bin/` before them.
 
-To play the export in Hatari from the repository root, save
-`hydrophobic.ymxs` there. For a recording, add a WAV file name
-([tools.md 16.2](tools.md#16-the-scripts)).
+To play an export in Hatari, save `hydrophobic.ymxs` in the root of the
+repository and run the first command there. With the name of a WAV file
+the script also records it ([tools.md 16.2](tools.md#16-the-scripts)).
 
 ```bash
 ym/play-ymxs.sh hydrophobic.ymxs
@@ -210,5 +252,6 @@ ym/play-ymxs.sh -v3000 hydrophobic.ymxs run.wav
 
 ## Building
 
-For Java, use the [dependency versions](tools.md#19-the-two-trees)
-for `org.ymx:ymxs` and DTX. Run `mvn install` in each checkout.
+The Java build needs DTX and `org.ymx:ymxs` in the
+[versions that it depends on](tools.md#19-the-two-trees). Run `mvn install`
+in a checkout of each.

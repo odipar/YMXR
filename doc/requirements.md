@@ -1,134 +1,151 @@
 # YMXR requirements
 
-R0 covers the repository. R1 lists the DTX definitions. R2 to R6
-apply to writers, players and readers (R2.4). References such as
-R3.6 identify individual requirements.
+These are the requirements that the format and the player were designed
+for. R0 is about this repository, and R1 lists what DTX defines. R2 to
+R6 are for writers, players and readers (R2.4). Other documents cite a
+requirement by its number, such as R3.6.
 
 ## R0. The house style and the terms
 
-- **R0.1** Apply `AGENTS.md` to documents, code comments and commits.
-- **R0.2** Check prose against the phrases struck in review. Report
-  each match with its file and line.
-- **R0.3** Scan every document and source file. In sources check
-  comments only, using the comment syntax of Java, Go, 68000 assembly,
-  Python and shell.
-- **R0.4** Add newly struck phrases to the list in the same change.
-- **R0.5** Remove a phrase from the list in the change that restores it.
-- **R0.6** List each term and its defining document in the
-  [glossary](glossary.md).
-- **R0.7** Use one term for each concept in documents, comments and names.
-- **R0.8** Change a glossary term and all uses together.
-- **R0.9** Check that every term defined in terminology.md appears in
+- **R0.1** `AGENTS.md` is the style of documents, code comments and
+  commit messages.
+- **R0.2** A check compares all prose with the phrases that were struck
+  in review, and reports each match with its file and line.
+- **R0.3** The check reads every document and source file. In a source
+  file it reads only the comments, in Java, Go, 68000 assembly, Python
+  and shell.
+- **R0.4** A phrase that is struck is added to the list in the same
+  change.
+- **R0.5** A phrase that is allowed again is removed from the list in
+  the same change.
+- **R0.6** The [glossary](glossary.md) lists each term, with the
+  document that defines it.
+- **R0.7** A concept has one term, in documents, in comments and in
+  names.
+- **R0.8** A change of a term in the glossary changes every use of it
+  too.
+- **R0.9** A test checks that every term defined in terminology.md is in
   the glossary.
-- **R0.10** Check reproducible figures, citations, links, glossary
-  order and wrap width in tests.
+- **R0.10** Tests check the figures that can be measured again, the
+  references, the links, the order of the glossary and the width of the
+  lines.
 - **R0.11** DTX defines tables, reader compilation and calling
   conventions (DTX, abi.md).
-- **R0.12** YMXS defines rates, register and effect rows, sources,
-  chip values and playback at frames and ticks.
-- **R0.13** YMXR encodes YMXS in DTX tables and defines column
-  meanings and hardware writes.
+- **R0.12** YMXS defines rates, register and effect rows, sources, chip
+  values and playback at frames and ticks.
+- **R0.13** YMXR encodes YMXS in DTX tables and defines column meanings
+  and hardware writes.
 
 ## R1. What DTX defines
 
 See DTX, SPEC.md and tools.md 19.2 for versions.
 
-- **R1.1** Table metadata comprises row count `R`, column count `C`,
-  bytes per value `W` (1, 2 or 4) and repeat row `RR` after the last row.
-- **R1.2** DTX defines row and column layouts, packing, unpacking
-  and row access.
-- **R1.3** The format using DTX defines each column.
+- **R1.1** A table has a number of rows `R`, a number of columns `C`, a
+  number of bytes for each value `W` (1, 2 or 4), and a row `RR` that
+  comes after the last row.
+- **R1.2** DTX defines the layouts by row and by column, how a table is
+  packed and unpacked, and how a row is read.
+- **R1.3** What a column means is defined by the format that uses DTX.
 
 ## R2. What YMXR defines
 
-- **R2.1** Column meanings (R3).
-- **R2.2** YM2149 and MFP writes (R4).
-- **R2.3** Sources, indexes and tune constants outside DTX (R5).
-  Transformations and their index begin in version 10 (SPEC.md 3.4).
-- **R2.4** A player writes to both chips. A reader reports writes
-  in a record (SPEC.md 7).
-- **R2.5** Use DTX layout and packing (R1.2).
+- **R2.1** What each column means (R3).
+- **R2.2** What is written to the YM2149 and the MFP (R4).
+- **R2.3** The sources, their index and the constants of a tune, which
+  are outside the DTX table (R5). From version 10 on also the
+  transformations and their index (SPEC.md 3.4).
+- **R2.4** A player writes to the two chips. A reader does not, and
+  reports the writes in a record (SPEC.md 7).
+- **R2.5** The layout and the packing are those of DTX (R1.2).
 
 ## R3. The schema
 
-- **R3.1** Cover YM2149 and MFP registers and corpus effects
-  (glossary.md). Include SID voices, sync buzzers, samples and
-  waveforms. YMXS transformations add sample volume and fades
-  (YMXS, SPEC.md 3.6). Dumps use identity. Only YMXS structures
-  supply lookups. Exclude effects absent from both.
-- **R3.2** Map each tracker's terms to the schema's ubiquitous language.
-- **R3.3** Encode playback choices in columns so the player can
-  write each row directly.
+- **R3.1** The columns cover the registers of the YM2149 and the MFP,
+  and the effects of the corpus (glossary.md): SID voices, sync buzzers,
+  samples and waveforms. The transformations of YMXS add the volume of a
+  sample and fades (YMXS, SPEC.md 3.6). Only a YMXS tune can have them,
+  and a dump always uses the identity. An effect that neither the corpus
+  nor YMXS has is left out.
+- **R3.2** The terms of each tracker are translated to the terms of the
+  glossary.
+- **R3.3** Every choice about playback is made by the writer and is in
+  the columns, so that the player only writes what a row has.
 
-- **R3.4** Limit columns so the last ring fits a 16-bit displacement
-  at the minimum ring size of 2C bytes (DTX, abi.md 4).
+- **R3.4** The number of columns is limited. The player reaches each
+  ring with a 16-bit displacement, and the last one must be in reach
+  even with the smallest rings, of 2C bytes (DTX, abi.md 4).
 
   | Schema limit | Columns | Last slot offset | Maximum offset |
   |---|---|---|---|
   | R3.4 | 128 | 32,512 | 32,767 |
 
-- **R3.5** Use one byte per value throughout (R1.1). Assign one
-  column per register, two for a two-byte period.
-- **R3.6** Where available, use the top bit as the set bit. Write
-  when set, even for an unchanged value. Otherwise ignore the
-  arbitrary value bits. Read flags for other columns on every row
-  in register columns, but only on set rows in effect control
-  columns (SPEC.md 1.1).
-- **R3.7** Reserve an unset value in full-byte columns. If valid
-  as data, distinguish writes with a nearby flag (R3.6). This keeps
-  related bits together for compression. A shared flag column would
-  change with any column.
+- **R3.5** Every value is one byte (R1.1). A register has one column,
+  and a period of two bytes has two.
+- **R3.6** Where a column has a spare top bit, that is its set bit. If
+  it is 1 the player writes the value, even if it is the same as before.
+  If it is 0 the value can be anything, and is ignored. Some columns
+  also have flags for other columns. In a register column the player
+  reads them in every row, and in the control column of an effect only
+  where the set bit is 1 (SPEC.md 1.1).
+- **R3.7** A column that needs all eight bits reserves one value for
+  unset. If that value can also be data, a flag in a related column
+  marks it as such (R3.6). Bits that change together are then close
+  together, which packs well. One column with the flags of all others
+  would change whenever any of them does.
 
 ## R4. The player
 
-- **R4.1** Advance one tune row per frame and one source row per
-  timer tick.
-- **R4.2** Budget one test per unset column.
-- **R4.3** The frame procedure writes the tune row to the chips.
-  Each target writes its source row (R2.2).
-- **R4.4** Frame cost depends on the row read and the writes the
-  writer selects (R3.6). More columns increase peak refill cost
-  because the DTX period is at least the column count (DTX, abi.md
-  4). Average frame cost remains unchanged.
+- **R4.1** The player moves one row of the tune in each frame, and one
+  row of the source at each tick of a timer.
+- **R4.2** A column that a row leaves unset costs one test.
+- **R4.3** The frame procedure writes the row of the tune to the chips,
+  and the procedure of a target writes the row of its source (R2.2).
+- **R4.4** The cost of a frame depends on its row, and so on what the
+  writer sets (R3.6). More columns make the most expensive refill
+  longer, because the DTX period is at least the number of columns (DTX,
+  abi.md 4). They do not change the mean cost.
 
-- **R4.5** Budget for the worst frame. Count ticks, mapped starts,
-  remaps, starts under a cut, recuts and copy from frame starts
-  separately. See [playback costs](performance.md) and R4.4 for
-  the average limit.
+- **R4.5** The limit is for the most expensive frame. It does not
+  include ticks, and neither the extra cost of a start with a mapping,
+  under a cut or of copy from frame, nor that of a remap or a recut.
+  Those are measured separately, in [playback costs](performance.md).
+  For the mean see R4.4.
 
   | Call limit | Cycles | Scanlines | Cycles per line |
   |---|---|---|---|
   | R4.5 | 6,656 | 13 | 512 |
 
-- **R4.6** Read each row once. Preserve the kept value of each
-  effect field for later rows. These include target, select, count,
-  mapping from version 10 and cut from version 11. Ignore unset
-  data (R3.6, SPEC.md 1.10.3, 1.11.3).
+- **R4.6** The player reads each row once. For later rows it remembers
+  the kept value of each field of an effect: the target, the select and
+  the count, from version 10 on the mapping, and from version 11 on the
+  cut (R3.6, SPEC.md 1.10.3, 1.11.3).
 
 ## R5. Outside the DTX table
 
-- **R5.1** Store sources separately from the tune table. Timers
-  read them between frames at the rates in R5.2. An unset row
-  leaves running timers active.
-- **R5.2** Four effect columns select source, target and rate
-  (SPEC.md 1.8, 1.9). Version 10 adds a fifth for mapping
-  (SPEC.md 1.10).
-- **R5.3** Encode recordings as register values for identity or
-  keys for transformations. The selected values must fit the
-  target registers (R3.3, YMXS, SPEC.md 3.2.2, 3.6.5).
-- **R5.4** Include all sources (SPEC.md 3.1) and, from version 10,
-  all selected transformations (SPEC.md 3.4) in the tune file.
-- **R5.5** Use the counts, sizes and indexes in SPEC.md 3 and,
-  for transformations, 3.4.
-- **R5.6** Store tune constants once outside the table to avoid
-  repeating values on every row.
-- **R5.7** Read frame rate and effects used before row 0 (R5.6,
-  SPEC.md 3.3).
+- **R5.1** Sources are not in the table of the tune. The timers read
+  them between the frames, at their rates (R5.2). A row that leaves an
+  effect unset leaves its timer running.
+- **R5.2** Four columns of an effect select its source, its target and
+  its rate (SPEC.md 1.8, 1.9). Version 10 added a fifth, for the mapping
+  (SPEC.md 1.10), and version 11 one for the cut (SPEC.md 1.11).
+- **R5.3** A source has the values of the registers, or keys for a
+  transformation. The values that are written in the end must fit the
+  registers of the target (R3.3, YMXS, SPEC.md 3.2.2, 3.6.5).
+- **R5.4** A tune file has every source that the tune uses (SPEC.md
+  3.1), and from version 10 on every transformation that a row selects
+  (SPEC.md 3.4).
+- **R5.5** SPEC.md 3 has the numbers, sizes and indexes for these, and
+  3.4 those for transformations.
+- **R5.6** A value that is the same for the whole tune is in the file
+  once, and not in every row.
+- **R5.7** The frame rate and the effects used are known before row 0 is
+  read (R5.6, SPEC.md 3.3).
 
 ## R6. Version and extension
 
-- **R6.1** Record and check the tune version as SPEC.md requires.
-- **R6.2** Assign only unused columns, bits and values. Preserve
-  every existing meaning.
-- **R6.3** Raise R3.4's limit only if the frame procedure can
-  reach the extra columns.
+- **R6.1** A tune has a version, which readers check as SPEC.md
+  requires.
+- **R6.2** A new version uses only columns, bits and values that were
+  unused. Everything else means the same as before.
+- **R6.3** The limit of R3.4 can only be raised if the frame procedure
+  can reach the extra columns.
