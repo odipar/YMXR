@@ -55,11 +55,16 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 		switch {
 		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap"):
 		case strings.HasPrefix(flag, "-k"):
-			unit, err = strconv.Atoi(flag[2:])
+			unit, err = ymxr.Number(flag[2:])
+			// the padding adds rows up to a multiple of the unit, so the unit
+			// is checked before it
+			if err == nil && !ymxr.IsUnit(unit) {
+				return Converted{}, fmt.Errorf("the unit is 1, 2 or 4, not %d", unit)
+			}
 		case strings.HasPrefix(flag, "-m"):
-			ring, err = strconv.Atoi(flag[2:])
+			ring, err = ymxr.Number(flag[2:])
 		case strings.HasPrefix(flag, ymxr.PeriodFlag):
-			multiple, err = strconv.Atoi(flag[len(ymxr.PeriodFlag):])
+			multiple, err = ymxr.Number(flag[len(ymxr.PeriodFlag):])
 			if err == nil && !ymxr.IsMultiple(multiple) {
 				return Converted{}, fmt.Errorf("the period multiple is 1, 2 or 4, not %d",
 					multiple)
@@ -203,12 +208,12 @@ func read(said *report.Report, song ym.Song) {
 		return
 	}
 	title := "(untitled)"
-	if strings.TrimSpace(song.Name) != "" {
-		title = strings.TrimSpace(song.Name)
+	if ymxr.Strip(song.Name) != "" {
+		title = ymxr.Strip(song.Name)
 	}
 	by := ""
-	if strings.TrimSpace(song.Author) != "" {
-		by = " by " + strings.TrimSpace(song.Author)
+	if ymxr.Strip(song.Author) != "" {
+		by = " by " + ymxr.Strip(song.Author)
 	}
 	said.Say(song.Format + ": " + title + by)
 	rate := song.PlayerHz

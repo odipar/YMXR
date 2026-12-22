@@ -191,6 +191,11 @@ final class Tune {
      *  (SPEC.md 3.3.3). */
     static final int CHOOSE = 0;
 
+    /** If the unit is 1, 2 or 4, the units that DTX packs at. */
+    static boolean unit(int unit) {
+        return unit == 1 || unit == 2 || unit == 4;
+    }
+
     /** The multiples of the period that a payload can have: 1, 2 and 4 (DTX
      *  SPEC.md 2.4 to 2.7). */
     static final int[] MULTIPLES = {1, 2, 4};

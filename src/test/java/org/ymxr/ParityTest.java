@@ -1623,6 +1623,44 @@ final class ParityTest {
     }
 
     /**
+     * Both trees must write the same name and the same record for characters
+     * that Go and Java treat differently by default: white space at the ends,
+     * the characters that JSON escapes, and one above U+FFFF.
+     */
+    @Test
+    void theCharactersOfANameAreTheSameInBothTrees() throws Exception {
+        String voices = "doc/conformance/tunes/voices.ymxr";
+        for (String title : List.of("A & <B> \"c\\d", "\u00a0A\u2007", "\u3000A\u0085",
+                "x\ud83d\ude00\u00e9\u2028y")) {
+            byte[] multi = both("ymxr-multi", new byte[0], "-silent", "-n" + title, voices);
+            both("ymxr-sndh", multi, "-silent");
+            String record = new String(both("ymxr-layout", both("ymxr-sndh", new byte[0],
+                    "-silent", "-t" + title, voices)), StandardCharsets.US_ASCII);
+            assertTrue(record.contains("\"name\":\"TITL\""), record);
+        }
+        byte[] sndh = both("ymxr-sndh", new byte[0], "-silent", "-tABCD", voices);
+        int at = new String(sndh, StandardCharsets.ISO_8859_1).indexOf("TITLABCD") + 4;
+        sndh[at + 1] = '\t';
+        sndh[at + 2] = 1;
+        String record = new String(both("ymxr-layout", sndh), StandardCharsets.US_ASCII);
+        assertTrue(record.contains("A\\u0009\\u0001D"), record);
+    }
+
+    /** Both trees must report the same error for a unit other than 1, 2 or 4. */
+    @Test
+    void aWrongUnitIsTheSameErrorInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        byte[] tune = both("ym-to-ymxs", dump, "-silent");
+        for (String flag : List.of("-k0", "-k3")) {
+            Ran wrong = same("ym-to-ymxr", dump, flag);
+            assertEquals(2, wrong.exit());
+            assertTrue(wrong.said().contains("the unit is 1, 2 or 4, not "), wrong.said());
+            assertEquals(2, same("ymxr-check", dump, flag).exit());
+            assertEquals(2, same("ymxs-to-ymxr", tune, flag).exit());
+        }
+    }
+
+    /**
      * The TIME tag of a tune that plays once. All dumps in ym/test repeat, so
      * the other tests only write 0. The set of the kit has a subtune that
      * repeats, and one of 4 frames at 50 Hz, which is rounded up to 1. A dump

@@ -83,7 +83,7 @@ func FillOfRing(t *tool.Tool, args []string) int {
 			n = strings.TrimSuffix(n, FillFrames)
 			unit = "frames"
 		}
-		at, err := strconv.Atoi(n)
+		at, err := ymxr.Number(n)
 		if err != nil {
 			t.Usage("-fill reads a number of " + unit + ": " + flag)
 		}
@@ -156,7 +156,7 @@ func BankOf(t *tool.Tool, args []string) int {
 		}
 		least = sndh.BankLeast
 		if n := flag[len(Banks[0]):]; n != "" {
-			at, err := strconv.Atoi(n)
+			at, err := ymxr.Number(n)
 			if err != nil || at < sndh.BankLeast {
 				t.Usage(fmt.Sprintf("-bank reads a number of tunes, %d or more: %s",
 					sndh.BankLeast, flag))
@@ -231,7 +231,7 @@ func FillOf(t *tool.Tool, args []string) ymxr.Fill {
 				fill.Gap = ymxr.Gap
 				continue
 			}
-			gap, err := strconv.Atoi(g)
+			gap, err := ymxr.Number(g)
 			if len(g) > 9 || err != nil || strings.TrimLeft(g, "0123456789") != "" {
 				t.Usage("not a gap of frames: " + flag)
 			}
@@ -306,6 +306,9 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 			}
 		case strings.HasPrefix(flag, "-k"):
 			out.Unit = number(t, flag[2:], flag)
+			if !ymxr.IsUnit(out.Unit) {
+				t.Usage(fmt.Sprintf("the unit is 1, 2 or 4, not %d", out.Unit))
+			}
 		case strings.HasPrefix(flag, "-m"):
 			out.Ring = number(t, flag[2:], flag)
 		case strings.HasPrefix(flag, ymxr.PeriodFlag):
@@ -541,14 +544,14 @@ func row(said *report.Report, tune ymxs.Tune, made schema.Made, file []byte) {
 
 // Title returns the title of a tune, or "(untitled)".
 func Title(tune ymxs.Tune) string {
-	if strings.TrimSpace(tune.Title) == "" {
+	if ymxr.Strip(tune.Title) == "" {
 		return "(untitled)"
 	}
-	return strings.TrimSpace(tune.Title)
+	return ymxr.Strip(tune.Title)
 }
 
 func number(t *tool.Tool, said, flag string) int {
-	at, err := strconv.Atoi(said)
+	at, err := ymxr.Number(said)
 	if err != nil {
 		t.Usage("not a number: " + flag)
 	}
@@ -630,13 +633,13 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 		// COMM is for the person who made the music: the author of the first
 		// tune, or its composer if it does not have an author
 		made := first.Author
-		if strings.TrimSpace(made) == "" {
+		if ymxr.Strip(made) == "" {
 			made = first.Composer
 		}
-		composer = strings.TrimSpace(made)
+		composer = ymxr.Strip(made)
 	}
-	if writer == "" && strings.TrimSpace(first.Writer) != "" {
-		writer = strings.TrimSpace(first.Writer)
+	if writer == "" && ymxr.Strip(first.Writer) != "" {
+		writer = ymxr.Strip(first.Writer)
 	}
 	options.Title = title
 	options.Composer = composer

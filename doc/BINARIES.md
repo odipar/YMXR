@@ -1649,9 +1649,10 @@ LF (byte 10).
 - All offsets, also `at`, are from the start of the file. Only `table`
   is from the start of the image (6.3).
 - Texts are decoded as UTF-8, where an invalid sequence becomes U+FFFD
-  (`\ufffd`). Characters above $7E are written as `\uXXXX`, with four
-  hexadecimal digits in lower case. A quote and a backslash have a
-  backslash before them.
+  (`\ufffd`). A character below a space or above $7E is written as
+  `\uXXXX`, with four hexadecimal digits in lower case. One above U+FFFF
+  is written as the two halves of its surrogate pair. A quote and a
+  backslash have a backslash before them.
 
 The first line is `{"kind":"K","bytes":F}`, where F is the size of the
 file and K the first row of this table that applies. The rest is as in

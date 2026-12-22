@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -222,6 +221,11 @@ func Period(columns, unit int) int {
 // 4 (DTX SPEC.md 2.4 to 2.7).
 var Multiples = []int{1, 2, 4}
 
+// IsUnit reports whether unit is 1, 2 or 4, the units that DTX packs at.
+func IsUnit(unit int) bool {
+	return unit == 1 || unit == 2 || unit == 4
+}
+
 // PeriodFlag is the flag for the multiple of the period, -periodQ.
 const PeriodFlag = "-period"
 
@@ -345,7 +349,7 @@ func VariantOf(args []string) (Variant, error) {
 			return Variant{}, fmt.Errorf("not a flag of the tool: %s", flag)
 		case strings.HasPrefix(flag, "-cap"):
 			var err error
-			if cap, err = strconv.Atoi(flag[4:]); err != nil {
+			if cap, err = Number(flag[4:]); err != nil {
 				return Variant{}, fmt.Errorf("not a number: %s", flag)
 			}
 			if cap < 0 || cap > 65535 {
@@ -456,7 +460,7 @@ func namedBytes(name string) []byte {
 			kept = append(kept, one)
 		}
 	}
-	said := []byte(strings.TrimSpace(string(kept)))
+	said := []byte(Strip(string(kept)))
 	if len(said) == 0 {
 		return said
 	}
@@ -981,7 +985,7 @@ func PlainJobs(columns Columns, unit, multiple, ring int,
 	frames := len(columns.Column[0])
 	unit, rings := packingRings(frames, columns.Repeat, unit, multiple, ring,
 		Live(columns.Column), len(columns.Column), DTX3, report.Of(false))
-	if unit != 1 && unit != 2 && unit != 4 {
+	if !IsUnit(unit) {
 		return fmt.Errorf("unsupported packing unit %d", unit)
 	}
 	table, err := dtx.NewTable(frames, min(columns.Repeat, frames), 1, columns.Column)

@@ -112,6 +112,11 @@ public final class YmToYmxr {
                 continue;
             } else if (flag.startsWith("-k")) {
                 unit = Integer.parseInt(flag.substring(2));
+                // the padding adds rows up to a multiple of the unit, so the
+                // unit is checked before it
+                if (!Tune.unit(unit)) {
+                    throw new IllegalArgumentException("the unit is 1, 2 or 4, not " + unit);
+                }
             } else if (flag.startsWith("-m")) {
                 ring = Integer.parseInt(flag.substring(2));
             } else if (flag.startsWith(Ymxs.Packing.PERIOD)) {

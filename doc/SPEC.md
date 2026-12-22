@@ -800,6 +800,10 @@ the spaces before and after it, and then cut it at 255 bytes of UTF-8,
 between two characters. For an empty name the offset is 0. In version 16
 the offset is bits 12 to 0 of the word at 10.
 
+In this clause the spaces are U+0020, U+1680, U+2000 to U+2006, U+2008 to
+U+200A, U+2028, U+2029, U+205F and U+3000. A no-break space, such as
+U+00A0, is part of the name.
+
 A reader uses the offset in the file, also if it is not I + 4S. The name
 ends before the first zero byte, or at the end of the file. If the
 offset is 0, or not inside the file, the name is empty.

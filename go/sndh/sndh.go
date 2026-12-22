@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
-	"strings"
 
 	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/ymxr"
@@ -755,7 +754,7 @@ func mixedRate(rates []int) (int, error) {
 // Conv returns the text of the CONV tag before cleaning: that of the options,
 // or Converter if it is blank.
 func Conv(options Options) string {
-	if strings.TrimSpace(options.Converter) == "" {
+	if ymxr.Strip(options.Converter) == "" {
 		return Converter
 	}
 	return options.Converter

@@ -48,6 +48,9 @@ final class Ymxs {
                     seconds = flag.length() > 7 ? decimal(tool, flag.substring(7), flag) : 0;
                 } else if (flag.startsWith("-k")) {
                     unit = number(tool, flag.substring(2), flag);
+                    if (!Tune.unit(unit)) {
+                        throw tool.usage("the unit is 1, 2 or 4, not " + unit);
+                    }
                 } else if (flag.startsWith("-m")) {
                     ring = number(tool, flag.substring(2), flag);
                 } else if (flag.startsWith(PERIOD)) {

@@ -162,6 +162,7 @@ a flag checked?
 | `-copies[S]` | Invalid decimal number | `not a number: X` |
 | `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` | `not a flag of the tool: X` |
 | `-capT` | T outside 0 to 65,535 | `the cap is 0 to 65535, not T` |
+| `-kK` | K outside 1, 2, 4 | `the unit is 1, 2 or 4, not K` |
 | `-periodQ` | Q outside 1, 2, 4 | `the period multiple is 1, 2 or 4, not Q` |
 | `ym-to-ymxr`, `ymxr-check` | Text after `-r` that is not a whole number of 0 or more (bare flag allowed) | `X is not a row number` |
 | `ym-to-ymxr`, `ymxr-check` | Two repeat options, X then Y | `X and Y are two repeat options, and one is the most` |

@@ -216,7 +216,7 @@ func TunesOfFiles(t *tool.Tool, files []string) Tunes {
 func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
 	if options.Title == "" {
 		options.Title = "(untitled)"
-		if strings.TrimSpace(read.Names[0]) != "" {
+		if ymxr.Strip(read.Names[0]) != "" {
 			options.Title = read.Names[0]
 		}
 	}
@@ -375,7 +375,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		bytes := set.TuneBytes(i)
 		bound += bytes
 		named := names[i]
-		if strings.TrimSpace(named) == "" {
+		if ymxr.Strip(named) == "" {
 			named = "the tune"
 		}
 		g := ""
