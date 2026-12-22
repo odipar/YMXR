@@ -68,9 +68,9 @@ tunes. [Padding](#where-a-padded-tunes-added-frame-lands) permits
 default unit 2 with odd lengths or repeat rows (SPEC.md 6, rule 6).
 
 The next table is for `k` = 1. A tone is its fine and its coarse column
-together. A dump has at most two effects, so columns 22 to 29 are always
-0. Even so each of them needs 20,320 bytes, mostly for the ST4 header of
-28 bytes in every tune.
+together. A dump has at most two effects, so columns 22 to 29 only have
+zeros. Even so each of them needs 20,320 bytes, mostly for the ST4
+header of 28 bytes in every tune.
 
 | Share | Tone A | Tone B | Tone C | All tones | 16 effect columns | Envelope shape |
 |---|---|---|---|---|---|---|
@@ -148,8 +148,8 @@ Deeper (9,984 rows), DitherDance (4,044) and low (9,903).
 
 The saving divided by the extra bytes of each tune is about six, so from
 six tunes on the small ring does not save memory. With short tunes that
-point comes later. Use `-m120 -copies` for a small set, and the defaults
-for a larger one.
+point comes later. These figures are from when 960 was the default. The
+tools now choose the rings for the whole set (tools.md 4.7).
 
 </details>
 

@@ -99,8 +99,8 @@ made most groups faster anyway. Only the three volume columns were left
 to skip.
 
 At step 6 the only data of the row still in a register is column 13, in
-`d2`. The gate for the volumes would be a bit there. Steps 5 to 8 are
-one path (sizes.md), so the gate costs one test.
+`d2`. The gate for the volumes would be a bit there. Steps 6 and 7 are
+in the player once (sizes.md), so the gate costs one test.
 
 | tune | rows with the volume unset | net a frame |
 |---|---|---|
@@ -130,7 +130,7 @@ one path (sizes.md), so the gate costs one test.
 | Six tone columns | 0% to 58% | 1/6 | 106 | 30 | +7 |
 
 Even the faster gate would need a new version of the file, with changes
-to SPEC.md 1.5 and 1.7, to the converter  and to the tunes of the kit.
+to SPEC.md 1.5 and 1.7, to the converter and to the tunes of the kit.
 
 **Mask column (#48).** One more column would have a bit for each group.
 A row that skips all three groups would save 216 cycles. But the extra

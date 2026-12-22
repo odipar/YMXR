@@ -90,7 +90,7 @@ and then the restart at the rate of the timer.
 
 ## What a tick costs
 
-| Source | Cycles at n = 1 | Extra per step | Cycles at n = 16 |
+| Source | Cycles at n = 1 | Extra for each further n | Cycles at n = 16 |
 |---|---:|---:|---:|
 | Copy from frame | 192 | 64 | 1,152 |
 | Stored rows | 332 | 64 | 1,292 |

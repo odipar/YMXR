@@ -129,7 +129,7 @@ See [effect encoding](doc/ymxs.md),
 
 | Task | Guide |
 |---|---|
-| Import YM5 or YM6 | [`ym-to-ymxs < tune.ym > tune.ymxs`](doc/tools.md#6-ym-to-ymxs) |
+| Import YM3, YM5 or YM6 | [`ym-to-ymxs < tune.ym > tune.ymxs`](doc/tools.md#6-ym-to-ymxs) |
 | Export from a tracker | [Writing a tune file](doc/writing.md) |
 | Implement a reader | [Format specification](doc/SPEC.md) and [conformance kit](doc/conformance) |
 | Check a binary | [Binary examples](doc/conformance-binaries) |

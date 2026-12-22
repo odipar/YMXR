@@ -51,10 +51,9 @@ steps in one cycle. A longer period is a lower pitch.
     noise clock        = 2,000,000 / (16 x noise period)
     envelope frequency = 2,000,000 / (256 x envelope period)
 
-**1.5 Noise period.** R6 is the period of the noise, in five bits, so 0
-to
-31. All voices have the same noise. For each voice you can only choose
-    whether it is heard, and at which volume.
+**1.5 Noise period.** R6 is the period of the noise, in five bits, from
+0 to 31. All voices have the same noise. For each voice you can only
+choose whether it is heard, and at which volume.
 
 **1.6 The envelope.** The envelope is a movement of the volume that the
 chip makes by itself. Of the sixteen shapes, two sawtooths and two
@@ -119,12 +118,11 @@ select. A select of 0 stops the timer.
 | 6 | 100 |
 | 7 | 200 |
 
-Timers A and B each have a control register, with the select in bits 2
-to
-0. The other bits, of which bit 3 selects another mode, are written as
-   0. Timers C and D share one register, with C in bits 6 to 4 and D in
-   bits 2 to
-0. A write for one of them must leave the bits of the other as they are.
+Timers A and B each have a control register, with the select in the
+lowest three bits. The other bits are written as 0. One of them, bit 3,
+selects another mode. Timers C and D share one register, with C in bits
+6 to 4 and D in bits 2 to 0. A write for one of them must leave the bits
+of the other as they are.
 
 | timer | control register | data register | vector | enable and mask bit |
 |---|---|---|---|---|

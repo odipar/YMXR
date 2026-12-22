@@ -301,6 +301,8 @@ block.
 
 ## Appendix - playback measurements
 
+The sections below have the measurements for each setting, and the tests.
+
 ## A period multiple
 
 `-periodQ` makes the period of the table Q times the number of columns,

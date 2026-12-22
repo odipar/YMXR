@@ -13,8 +13,8 @@ of the current player, with ticks.
 
 | Operation or resource | Cost or bound |
 |---|---|
-| [Mapped tick](../68k/player/lookup_ticks.S#L16) | 24 extra cycles to store the key before the PC-relative read, excluding setup and remaps |
-| [Counted tick](../68k/player/ticks.S#L192) | Omitting the end comparison saves at most 20 cycles per ordinary tick, before copying and setup. An end marker needs bit 7 free. |
+| [Mapped tick, `LKEY`](../68k/player/lookup_ticks.S) | 24 extra cycles to store the key before the PC-relative read, excluding setup and remaps |
+| [Counted tick, `TICKC`](../68k/player/ticks.S) | Omitting the end comparison saves at most 20 cycles per ordinary tick, before copying and setup. An end marker needs bit 7 free. |
 | Prepacked writes (estimate) | `2 + 2w` bytes per frame for a count and `w` select/value words, before indexing or compression |
 | `WS_SOURCES` (starts and loops) and `WS_WIDE` | 2,032 bytes reserved |
 | [Buffered program](buffered.md#events-near-a-frame-boundary) | G in MFP cycles, 506 for voice sync and 102 for other effects |
@@ -55,13 +55,13 @@ Timer C in Hatari. Both runs had the same ticks and rows.
 | 50 Hz | 2,161 | 720 | 416 | 224 |
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
-The [stub for mixed rates](../68k/YMXR_prg.S#L713) was assembled, but
-not run.
+The [stub for mixed rates](../68k/YMXR_prg.S), at `tick`, was assembled,
+but not run.
 
 ### Effect record lookup
 
 A table of offsets took the place of a calculation in [`ymxr_widestart`
-and both versions of `ymxr_widereset`](../68k/player/start.S#L480). It
+and both versions of `ymxr_widereset`](../68k/player/start.S). It
 added 16 bytes to a core. On eleven dumps and ten tunes of the kit the
 player returned the same values, and wrote to the chips in the same
 order. The dumps were not faster. These tunes of the kit were:
@@ -76,11 +76,11 @@ order. The dumps were not faster. These tunes of the kit were:
 
 ### Repeating tunes
 
-[`YMXR_play`](../68k/player/play.S#L54) counts the rows in `WS_ROWS`. It
+[`YMXR_play`](../68k/player/play.S) counts the rows in `WS_ROWS`. It
 tests the number at entry, lowers it after the writes, and sets it again
 when the tune repeats. For a tune that repeats and has no claims this is
 not needed, because [DTX goes to the repeat row by
-itself](../68k/player/init.S#L88). The prototype left the counting out,
+itself](../68k/player/init.S). The prototype left the counting out,
 and assumed that every tune was such a tune. Without ticks, the result
 and the order of the writes were the same, also across a repeat.
 

@@ -1,8 +1,9 @@
 # Timer load warnings
 
-The tools warn if the ticks of a tune need more time than an 8 MHz ST
-has (tools.md 12.6). [loads.json](loads.json) tests that warning. It has
-twenty YMXS tunes of two rows, each with a constant tick rate.
+The tools warn if the ticks of a tune leave less than 6,656 cycles of a
+frame for the play call on an 8 MHz ST (tools.md 12.6).
+[loads.json](loads.json) tests that warning. It has twenty YMXS tunes of
+two rows, each with a constant tick rate.
 
 | tunes | what they are |
 |---|---|
@@ -15,7 +16,7 @@ twenty YMXS tunes of two rows, each with a constant tick rate.
 | l17, l18 | sources of one and two columns through a transformation |
 | l19, l20 | Two timers with two-column sources. Each timer runs at 19,200 ticks per second in l19 and 15,360 in l20. |
 
-Tunes l1 to l19 need too much time, so each must have a warning. Tune
+Tunes l1 to l19 leave less than that, so each must have a warning. Tune
 l20 needs 95% of the time, and must not have one. `LoadTest` and
 `load_test.go` calculate the warnings from [the cost of a tick on the
 ST](../../doc/performance.md#the-cycles-of-a-tick-on-the-st), and

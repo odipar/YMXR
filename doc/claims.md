@@ -16,8 +16,7 @@ row needed it. To know that in time, they looked one call ahead, which
 cost 100 cycles plus 82 to 106 for each effect that was not claimed yet.
 
 A [claim list](SPEC.md#36-the-claim-list) in the file makes that search
-unnecessary, and a timer can go back and forth as often as the tune
-wants.
+unnecessary, and a timer can go back and forth any number of times.
 
 ## 2. Terms
 

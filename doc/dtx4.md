@@ -15,9 +15,10 @@ automatic rings the files were 0.7% to 9.8% smaller, depending on the
 packing unit, and the state blocks 24.5% to 37.6%. At unit 2 four of the
 ten files were larger than before.
 
-**Will it save CPU time?** Hardly. The mean play call changed by at most
-2%. At unit 2 the longest call fell from 9,222 to 8,824 cycles. In both
-formats that is the first frame of `square-sync`.
+**Will it save CPU time?** Hardly. With automatic rings the mean play
+call changed by at most 2%. At unit 2 the longest call fell from 9,222
+to 8,824 cycles. In both formats that is the first frame of
+`square-sync`.
 
 **Can I reduce the peak further?** Try `-cap2`, which limits the number
 of tokens that one refill reads. On nine tunes the longest call fell to

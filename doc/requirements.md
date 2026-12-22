@@ -11,9 +11,9 @@ requirement by its number, such as R3.6.
   commit messages.
 - **R0.2** A check compares all prose with the phrases that were struck
   in review, and reports each match with its file and line.
-- **R0.3** The check reads every document and source file. In a source
-  file it reads only the comments, in Java, Go, 68000 assembly, Python
-  and shell.
+- **R0.3** The check reads every document, the help texts of the tools
+  and every source file. In a source file it reads the comments and the
+  strings.
 - **R0.4** A phrase that is struck is added to the list in the same
   change.
 - **R0.5** A phrase that is allowed again is removed from the list in

@@ -10,7 +10,7 @@ reproduce them][history].
 
 [history]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md
 
-**Limits in the 0.41.1 release.** Two of these remain. A [very long
+**Limits in release 0.42.0.** Two of these remain. A [very long
 source](#a-counted-sample-stops-after-one-tick) is an error of the
 conversion. [Very fast
 effects](#two-fast-tone-effects-can-stall-an-8-mhz-st) can stall the
@@ -201,7 +201,7 @@ MHz ST has. The monitor added 96 cycles to each tick, so with it 15,360
 Hz was already too much, at about 9.58 million. Both releases measured
 the same.
 
-**After 0.40.0.** the tools [warn about the load](tools.md#12-ymxr-sndh)
+After 0.40.0 the tools [warn about the load](tools.md#12-ymxr-sndh)
 (tools.md 12.6). They still write the file, because a faster machine can
 play it. For 8 MHz the warning has 119% for `P32.json`, and 110% for
 `P40.json`, the latter only with `-perf`. With Timer A alone there is no
