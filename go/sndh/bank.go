@@ -31,8 +31,8 @@ import (
 //
 // The list has two longs for each table in the bank: the offset of its entry
 // of the source index in the near part, and the offset of the table in the
-// bank. In the file such an index entry only has bit 31, which marks a
-// counted source. Init adds the offset of the table.
+// bank. In the file such an index entry is 0, or only has bit 31 if the
+// source is counted. Init writes the offset of the table to the other bits.
 const (
 	bankVersion  = 1
 	bankTablesAt = 6

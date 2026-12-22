@@ -1143,7 +1143,9 @@ final class Sndh {
      * that uses it, and {@code -restoreG} restores it after a Stop if the
      * effect is then idle for at least G frames, or 50 without a number
      * (doc/claims.md 4.3). {@code -host} writes a host player instead of an
-     * SNDH file ({@link Host}).
+     * SNDH file ({@link Host}), with {@code -useFILE} for tunes that have
+     * tables in a resident bank. {@code -bankN} writes such a bank ({@link
+     * Bank}).
      */
     public static void main(String[] args) {
         Help.of("ymxr-sndh", args);

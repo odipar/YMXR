@@ -14,8 +14,9 @@
 ; buffer is free. The player reads a tune at the address where it was loaded,
 ; so do not change the buffer of a playing tune before that.
 ;
-; The player must be made without -callbacks and without -buffered. With one
-; of those, init also reads a0 to a4 (BINARIES.md 7.1).
+; The player must be made without -callbacks and without -buffered. With
+; -callbacks, init also reads a0 to a3, and with -buffered a4 (BINARIES.md
+; 7.3).
 ;
 ; Source tables that several tunes share can be in a resident bank, a file
 ; that ymxr-sndh -bank writes. Then make the player and the tunes with
@@ -47,9 +48,9 @@ MAGIC           equ     $594D5852       ; 'YMXR'
                 bra.w   game_stop
 
 ; game_tune: plays the host tune at a0. On return d0.l is 0 if it plays. It is
-; -1 if this is not a host tune, if it is packed for another reader, or if it
-; has tables in another bank than the one at G_BANK, and then no tune plays.
-; game_frame does not call play until init has returned.
+; -1 if init cannot play it, and then no tune plays. The tune can, for example,
+; be packed for another reader, need more workspace, or have tables in another
+; bank than the one at G_BANK (BINARIES.md 7.4). game_frame does not call play until init has returned.
 game_tune:      sf      G_PLAYS(a1)
                 movem.l d1-d3/a0/a5-a6,-(sp)
                 movea.l a0,a5                   ; the tune

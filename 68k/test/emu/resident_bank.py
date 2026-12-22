@@ -3,9 +3,9 @@
 Usage: resident_bank.py [-framesN] [-all] [flag ...] [tune.ymxr ...]
 
 The default tunes are those of the conformance kit. ymxr-sndh -bank writes
-a bank with the source tables that two of them share. With -all each tune is
-in that call twice, so that the bank has every source table. The player and
-the host tunes are made with this bank.
+a bank with the source tables that two or more of them share. With -all each
+tune is in that call twice, so that the bank has every source table. The
+player and the host tunes are made with this bank.
 
 The check loads the bank below the player in memory, and then above it. It
 loads one tune after another, at five addresses, and starts each tune twice:

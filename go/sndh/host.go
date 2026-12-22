@@ -36,7 +36,8 @@ import (
 //
 //	the host tune    bytes  what it is
 //	0                4      YMXT
-//	4                2      the version, 1
+//	4                2      the version, 1. A tune with tables in a resident
+//	                        bank has version 2 and a longer header (bank.go)
 //	6                1      the DTX variant of the table
 //	7                1      its unit
 //	8                2      the period of its reader, P

@@ -698,8 +698,8 @@ final class RigCallsTest {
 
     /** The tunes of the kit on one host player with a resident bank (issue
      *  543), which is once below the player in memory and once above it. The
-     *  bank has the source tables that two tunes share, or with -all every
-     *  table. The chip writes must be those of the SNDH file of each tune. */
+     *  bank has the source tables that two or more tunes share, or with -all
+     *  every table. The chip writes must be those of the SNDH file of each tune. */
     @TestFactory
     Stream<DynamicTest> eachTunePlaysFromAResidentBank() {
         List<List<String>> sets = List.of(List.of("-frames8"),

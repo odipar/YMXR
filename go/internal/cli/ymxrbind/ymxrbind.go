@@ -18,8 +18,8 @@ import (
 
 func Main() {
 	help.Of("ymxr-bind", os.Args[1:])
-	// -silent, -help, -host, -lazy and -restoreG are the only flags, and any
-	// other argument is an error
+	// -silent, -help, -host, -useFILE, -lazy and -restoreG are the only flags,
+	// and any other argument is an error
 	t, args := tool.Of("ymxr-bind", os.Args[1:],
 		append(append(append([]string(nil), flags.Fills...), flags.Host...), flags.Uses...)...)
 	flags.Only(t, args, flags.Fills, flags.Host, flags.Uses)

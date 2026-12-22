@@ -1,8 +1,8 @@
 ; YMXR_host.S - the entries of a host player: one player for tunes that a host
 ; loads at any address (doc/BINARIES.md 7). After this code come the core, its
 ; page area, the room, and one DTX reader. The tool that writes the file fills
-; in the fields at 18 to 39 and the offset of the table in the core. The
-; entries:
+; in the fields at 20 to 39, and in the core the offsets of the subtune table
+; and of the page area. The entries:
 ;
 ;   +0   init  a5 is a host tune, at an even address. a6 is the workspace,
 ;              at a multiple of four. d1.l and d2.l are both 'YMXR'. a0 to
