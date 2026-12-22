@@ -45,6 +45,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | front | Code before an SNDH core that prepares the subtune at init: it sets the period of a shared reader, or copies a subtune into the room. Bit 8 of the descriptor flags marks it. | BINARIES.md 3.5 |
 | G | The number of MFP cycles by which a play call can start too early or too late. A host writes it to word 22 of the ring header. The size of a slot depends on it. | BINARIES.md 2.12, 4.11; buffered.md |
 | generator | One of the five parts of the YM2149 that make a signal: three for tones, one for noise and one for the envelope. | terminology.md, 1. The sound chip |
+| highest effect | The effect of a tune whose timer has the highest priority. Its ticks leave the interrupt level as it is, unless it has a callback. The order of the effects is 0, 2, 3 and 1, for Timers A, B, C and D. | performance.md, A tick |
 | host | The program that calls the player in each frame. It provides the workspace, and manages the timers that the tune does not use. | BINARIES.md 5 |
 | host player | One player for tunes a host loads at any even address, written by `ymxr-sndh -host`. | BINARIES.md 7.1 |
 | host tune | One tune for a host player, written by `ymxr-bind -host`. | BINARIES.md 7.2 |

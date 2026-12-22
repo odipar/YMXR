@@ -174,38 +174,24 @@ final class BufferedDocTest {
         return new int[] {least, most};
     }
 
-    /** Whether the average of the advance is within 0.1% of the call without
-     *  the ring. */
-    private static boolean level(int[] n) {
-        return 1000 * Math.abs(n[ADVANCE_AVG] - n[WITHOUT_AVG]) <= n[WITHOUT_AVG];
-    }
-
     /** The ranges in the section A buffered core of performance.md must be
-     *  those of its tables. On average, the advance is higher than the call
-     *  without the ring for each of the eleven dumps and for six of the seven
-     *  tunes of the kit, and equal to it for `sync-copies`. At most, it is
-     *  higher for each of them. */
+     *  those of its tables. The advance is higher than the call without the
+     *  ring, on average and at most, for each of the eleven dumps and for each
+     *  tune of the kit. */
     @Test
     void advanceRangesMatchBothSamples() throws IOException {
         var tables = tables();
         String text = Files.readString(PERFORMANCE);
         String header = "Advance minus unbuffered play";
-        Map<String, int[]> eleven = tables.get(0);
-        int[] avg = over(eleven, ADVANCE_AVG, WITHOUT_AVG);
-        int[] most = over(eleven, ADVANCE_MAX, WITHOUT_MAX);
-        assertEquals(List.of(cycles(avg[0]) + " to " + cycles(avg[1]),
-                cycles(most[0]) + " to " + cycles(most[1])), Figures.row(text, header, "Eleven dumps"));
-        assertTrue(avg[0] > 0 && most[0] > 0,
-                "the advance is over the call without the ring on each of the eleven");
-        Map<String, int[]> six = new LinkedHashMap<>(tables.get(1));
-        int[] copies = Objects.requireNonNull(six.remove("sync-copies"));
-        avg = over(six, ADVANCE_AVG, WITHOUT_AVG);
-        most = over(tables.get(1), ADVANCE_MAX, WITHOUT_MAX);
-        assertEquals(List.of(cycles(avg[0]) + " to " + cycles(avg[1]),
-                cycles(most[0]) + " to " + cycles(most[1])), Figures.row(text, header, "Kit"));
-        assertTrue(avg[0] > 0 && most[0] > 0,
-                "the advance is over the call without the ring on the six on average, and on the seven at most");
-        assertTrue(level(copies), "sync-copies: the advance within 0.1% of the call without the ring");
+        for (int i = 0; i < 2; i++) {
+            String sample = List.of("Eleven dumps", "Kit").get(i);
+            int[] avg = over(tables.get(i), ADVANCE_AVG, WITHOUT_AVG);
+            int[] most = over(tables.get(i), ADVANCE_MAX, WITHOUT_MAX);
+            assertEquals(List.of(cycles(avg[0]) + " to " + cycles(avg[1]),
+                    cycles(most[0]) + " to " + cycles(most[1])), Figures.row(text, header, sample));
+            assertTrue(avg[0] > 0 && most[0] > 0,
+                    sample + ": the advance is over the call without the ring on each tune");
+        }
     }
 
     /** Compares Q = 4 with the same dumps at Q = 1. */

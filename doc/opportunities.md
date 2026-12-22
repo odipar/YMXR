@@ -2,7 +2,8 @@
 
 This document has twelve proposals that make playback cheaper or tunes
 smaller, in order of gain against work. A second list has ways to make
-the projects simpler. The proposals marked *built* ran in a test copy of
+the projects simpler. The first two proposals are [in the
+player](#in-the-player) now. Those marked *built* ran in a test copy of
 the player or the DTX reader. The figures of the others come from test
 packers or were counted, and each table has the basis.
 
@@ -19,7 +20,8 @@ DTX guides.
 stays as it is. One entry for play, cheaper ticks and a shorter DTX
 reader make a frame [8% to 28% cheaper](#cheaper-code-in-the-same-format).
 With lean ticks as well, six tunes with effects become 17% to 24%
-cheaper.
+cheaper. The entry and the ticks are in the player now, and save 10% to
+18% of a frame.
 
 ![The new code lowers the cost of a frame in every tune, and lean ticks lower it further.](opportunities/frame.svg)
 
@@ -52,16 +54,16 @@ the test matrix. The 96 cores can become 24. See [simpler
 projects](#simpler-projects).
 
 **What is still to be checked?** The figures are from an emulator of the
-processor alone, which runs one tick after another. Lean ticks under
-TOS, the jitter of the new square and a tick inside another tick need a
-run in Hatari.
+processor alone, which runs one tick after another. The first two
+proposals also ran in Hatari. Lean ticks as the default of a program
+still need a long run there, under TOS.
 
 ## Ranking
 
 | | Change | Cycles a frame | Memory | Work |
 |---|---|---|---|---|
-| 1 | [One entry for play](#cheaper-code-in-the-same-format) | 230 to 305 fewer in every tune | 56 bytes more | 107 lines, built |
-| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, and two handlers for a square | 97 to 458 fewer in six tunes with effects | 400 bytes more | 239 lines, built |
+| 1 | [One entry for play](#cheaper-code-in-the-same-format) | 272 fewer, or 190 in a tune that plays once | 110 bytes more | [In the player](#in-the-player) |
+| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, and two handlers for a square | 97 to 458 fewer in six tunes with effects | 54 to 158 bytes more | [In the player](#in-the-player) |
 | 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 790 bytes less | A switch of the build, and a run in Hatari |
 | 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | 6 lines, built |
 | 5 | [A longer refill period](#refills-that-can-be-skipped-or-spread): `-period2` with DTX6, and with DTX5 in a set | 48 to 205 fewer, with a higher peak | the same | A choice in the tools |
@@ -94,10 +96,10 @@ three together.
 | DTX5 reader with automatic rings | 587 | 792 | 19 dumps, 6 songs |
 | DTX6 reader | 446 | 581 | the same |
 | Steps for the 14 registers | 461 | 411 | 40 dumps, 7 songs |
-| [SNDH entry](performance.md#measuring-from-the-vbl) and return | 487 | 487 | Hatari |
+| SNDH entry and return | 487 | 487 | Hatari |
 
 An effect that the row leaves as it is adds 66 cycles, or 78 with
-lookup.
+lookup. The SNDH entry is shorter [now](#in-the-player).
 
 | Tunes, in bytes | Files | State blocks | Sum |
 |---|---:|---:|---:|
@@ -184,6 +186,38 @@ well. With DTX6 the peak of the dumps rises from 1,624 to 1,846 cycles,
 because the work at the end of a refill period moves to a turn with a
 refill. One more test in the idle turn would move it back, for 8 cycles
 an idle turn.
+
+### In the player
+
+The single entry for play and the cheaper ticks were built into the
+player after this report was written. The table has whole tunes of
+`ym/test` in the default core, counted like the tables above.
+
+| In the player, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
+|---|---:|---:|---:|---:|---:|
+| Big - Samantha Fox Strip Poker 6 | 1,538 | 1,266 | 0 | 0 | 18% |
+| capture | 1,736 | 1,464 | 0 | 0 | 16% |
+| DBA 2 | 1,946 | 1,631 | 3,373 | 2,976 | 13% |
+| DBA 5 | 2,041 | 1,726 | 2,746 | 2,423 | 13% |
+| Synergy Credits | 2,475 | 2,123 | 4,250 | 3,792 | 12% |
+| Turrican - world 4-3 | 1,987 | 1,713 | 1,866 | 1,768 | 10% |
+
+| Part | Cycles before | Cycles now | Basis |
+|---|---:|---:|---|
+| The SNDH entry around the player | 487 | 242 | Hatari |
+| From the VBL to the first write to the chip, DBA 2 | 772 | 620 | Hatari |
+| A square started over a running one, up to the rate | 328 or 346 | 220 | Counted |
+| A play call of the buffered core, on `capture` | 706 | 542 | Counted |
+
+**What does it cost?** Every linked player is 110 bytes larger, and one
+with effects 164 to 268 in the tunes of `ym/test`. A handler of the host
+with a higher priority than the timers of the tune waits up to 20 cycles
+longer.
+
+**Which cores have it?** Every core has the single entry and the shorter
+ticks of the highest effect. A core with deferred starts, the lookup or
+a ring still has one handler for both rows of a square. There a tick of
+a square costs 8 cycles more, and a start over a running square 134 more.
 
 </details>
 

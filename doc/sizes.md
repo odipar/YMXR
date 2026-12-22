@@ -6,7 +6,7 @@ need. This document has the size of each part.
 **How much RAM does the player need?** Add four sizes: the code that
 every player has, called the *floor*, the code for the effects of the
 tune, the bound tune, and the workspace. Most tunes need little code. Of
-544 dumps, 461 needed only the floor of the plain core, 1,354 bytes.
+544 dumps, 461 needed only the floor of the plain core, 1,464 bytes.
 
 **What did sharing code save?** Steps 6 and 7 of a play call write the
 last registers. One copy of them instead of two saved 130 bytes in each
@@ -25,18 +25,19 @@ core. `YM_CORPUS` is the folder of that corpus.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
-| none | 461 | 1,354 |
-| effect1, effects | 69 | 2,698 |
-| square, square0, effect0, effects | 12 | 2,868 |
-| square, square0, square1, effect0, effect1, effects | 2 | 3,692 |
+| none | 461 | 1,464 |
+| effect1, effects | 69 | 2,862 |
+| square, square0, effect0, effects | 12 | 3,116 |
+| square, square0, square1, effect0, effect1, effects | 2 | 3,960 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 6 and 7 are there once. Before
-both, the floor was 2,752 bytes.
+both, the floor was 2,752 bytes. The single entry for play
+(BINARIES.md 2.9) later added 110 bytes to every player.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 852,156 | 86% | 1,543,122 | 45% |
+| Plain core | 544 | 917,694 | 87% | 1,543,122 | 41% |
 
 ## The floor
 
@@ -58,10 +59,10 @@ Each block `effect0` to `effect3` has the code for one timer. The block
 | stop's release of the timer | `effectN_9` | 32 |
 | the loop that resolves the sources | `effects_1` | 154 |
 | the check of a source's reach | `effects_2` | 76 |
-| the level's drop or its nops, and the links of the general handler | `effects_3` | 64 |
+| the highest effect of the tune, and the links of the general handler | `effects_3` | 82 |
 | the second bank's pass and the effects' records cleared | `effects_4` | 42 |
 | the shape tests and the effects' heads | `effects_5` | 166 |
-| the routine that links a general handler | `effects_6` | 42 |
+| the routines that link a general handler and write the end of a handler | `effects_6` | 84 |
 | the tables of the heads and the resets | `effects_7` | 32 |
 | `ymxr_rem` | `effects_8` | 64 |
 | the timers' table | `effects_9` | 32 |
@@ -69,8 +70,8 @@ Each block `effect0` to `effect3` has the code for one timer. The block
 | Plain core block | Bytes |
 |---|---|
 | Timer per effect | 150 |
-| Shared effects | 672 |
-| Frame, handler and timer per effect | 654 to 674 |
+| Shared effects | 732 |
+| Frame, handler and timer per effect | 648 to 668 |
 | `several` | 1,502 |
 
 </details>
@@ -115,25 +116,25 @@ thousands of ticks a second, so there every cycle counts.
 
 | dump | blocks kept | bytes | with the second copy |
 |---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | none | 1,354 | 1,484 |
-| Chambers of Shaolin 5 - you blew it! | none | 1,354 | 1,484 |
-| Circus Attractions  2 | none | 1,354 | 1,484 |
-| DBA 2 | square, square0, effect0, effects | 2,868 | 2,998 |
-| DBA 5 | square, square0, effect0, effects | 2,868 | 2,998 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,540 | 3,670 |
-| Retrigger retune, built | one, one0, effect0, effects | 2,772 | 2,902 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,692 | 3,822 |
-| Turrican - world 4-3 | effect1, effects | 2,698 | 2,828 |
-| Turrican 2 - world completed 1 | effect1, effects | 2,698 | 2,828 |
-| capture | none | 1,354 | 1,484 |
+| Big - Samantha Fox Strip Poker 6 | none | 1,464 | 1,594 |
+| Chambers of Shaolin 5 - you blew it! | none | 1,464 | 1,594 |
+| Circus Attractions  2 | none | 1,464 | 1,594 |
+| DBA 2 | square, square0, effect0, effects | 3,116 | 3,246 |
+| DBA 5 | square, square0, effect0, effects | 3,116 | 3,246 |
+| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,782 | 3,912 |
+| Retrigger retune, built | one, one0, effect0, effects | 2,936 | 3,066 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,960 | 4,090 |
+| Turrican - world 4-3 | effect1, effects | 2,862 | 2,992 |
+| Turrican 2 - world completed 1 | effect1, effects | 2,862 | 2,992 |
+| capture | none | 1,464 | 1,594 |
 
 | Floor | Bytes |
 |---|---|
-| Plain | 1,354 |
-| Plain with two copies | 1,484 |
-| Deferred | 2,160 |
-| Lookup | 2,508 |
-| Lookup and deferred | 3,778 |
+| Plain | 1,464 |
+| Plain with two copies | 1,594 |
+| Deferred | 2,262 |
+| Lookup | 2,610 |
+| Lookup and deferred | 3,880 |
 
 ## The cores with the lookup
 
@@ -149,7 +150,7 @@ which starts and changes of the cut use.
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 7,308 | 10,018 |
+| `cut.ymxr` | 7,478 | 10,188 |
 
 ## The check
 

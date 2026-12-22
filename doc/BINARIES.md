@@ -337,13 +337,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 4,962 | - |
-| `YMXR_sndh-map.bin` | 20 | 19,194 | - |
+| `YMXR_sndh-defer.bin` | 12 | 4,754 | - |
+| `YMXR_sndh-map.bin` | 20 | 19,076 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
-| `YMXR_sndh-cb.bin` | 68 | 638 | - |
-| `YMXR_sndh-map-cb.bin` | 84 | 924 | 512 |
-| `YMXR_sndh-buf.bin` | 132 | 6,068 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 19,622 | - |
+| `YMXR_sndh-cb.bin` | 68 | 676 | - |
+| `YMXR_sndh-map-cb.bin` | 84 | 900 | 512 |
+| `YMXR_sndh-buf.bin` | 132 | 5,880 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 19,662 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -506,7 +506,8 @@ restores only the explicit timers that the tune still has.
 is 0 it returns at once.
 
 1. Write $DF to ISRB to clear only Timer C's in-service bit 5
-   (SPEC.md 2.3.2).
+   (SPEC.md 2.3.2). If the tune uses effect 3, write $FF, which leaves
+   every bit. A lean core always writes $DF.
 2. Call player play with workspace in `a0` (5.1). On -1 set state
    bit 1. Buffered cores execute one slot (2.12).
 
@@ -515,6 +516,10 @@ still in service, and the MFP delays Timer D and everything below it.
 Step 1 ends that, so that their ticks can interrupt play. The host can
 clear bit 5 again afterwards, without harm. In a call from the VBL the
 bit is already 0.
+
+Effect 3 uses Timer C, so with such a tune the host calls play from
+another handler. A handler of Timer A or B can have interrupted a tick
+of Timer C, and that tick still needs its bit.
 
 <a id="core-errors"></a>
 
@@ -1030,9 +1035,7 @@ If bits 1 and 2 are both 0, the frame timer is used on every display.
 Note: why only C and D? Timer C is the first choice. The system clock on
 it stops while a tune plays. Timer D has a lower priority than the other
 three, so it does not delay the ticks of the effects. From Timer A or B,
-play could interrupt a tick of an effect on Timer C. It would then clear
-the in-service bit of that timer (2.9 step 1), and the next tick could
-interrupt the first and read a row out of order.
+play would delay the ticks of the timers below it.
 
 **4.4 Program layout.** For an SNDH file of F bytes with N subtunes,
 write these parts in order.

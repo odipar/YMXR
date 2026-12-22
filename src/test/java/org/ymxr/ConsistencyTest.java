@@ -280,7 +280,7 @@ final class ConsistencyTest {
      * The sums and the savings in opportunities.md must follow from its
      * figures. A frame is the play call and the ticks, which are rounded one
      * by one, so the sum can differ by 1. The summary has the lowest and the
-     * highest saving with lean ticks.
+     * highest saving with lean ticks, and those of the changes in the player.
      */
     @Test
     void theSavingsOfTheOpportunitiesFollowFromTheirFigures() throws IOException {
@@ -307,6 +307,17 @@ final class ConsistencyTest {
         assertTrue(wrapped("become " + lean.getFirst() + "% to " + lean.getLast()
                 + "% cheaper").matcher(text).find(),
                 "the summary has another range for lean ticks");
+        List<Long> built = new ArrayList<>();
+        for (var row : Figures.rows(text, "In the player, a frame").entrySet()) {
+            var part = row.getValue();
+            built.add(saved(number(part.get(0)) + number(part.get(2)),
+                    number(part.get(1)) + number(part.get(3))));
+            assertEquals(built.getLast() + "%", part.get(4), row.getKey());
+        }
+        built.sort(null);
+        assertTrue(wrapped("save " + built.getFirst() + "% to " + built.getLast()
+                + "% of a frame").matcher(text).find(),
+                "the summary has another range for the player");
         for (var memory : Figures.rows(text, "Tunes, in bytes").entrySet()) {
             var bytes = memory.getValue();
             assertEquals(number(bytes.get(2)), number(bytes.get(0))
@@ -596,17 +607,28 @@ final class ConsistencyTest {
         assertEquals(turrican[1], number(peaks.get(1)));
     }
 
+    /** The part of performance.md with the first table of ticks. */
+    private static String ticks(String perf) {
+        return perf.substring(perf.indexOf("## A tick\n"), perf.indexOf("**Nesting.**"));
+    }
+
+    /** A square saves the mean of a row and a marker in the general handler,
+     *  without its cycles, for the ticks of the highest effect (column 0) and
+     *  of the others (column 1). */
     @Test
-    void theTickSavingsReadTheTablesCalls() throws IOException {
+    void theSquareSavingsReadTheTableOfTicks() throws IOException {
         String perf = read(PERF);
-        var calls = playCalls(perf);
-        var first = Figures.row(perf, "Square ticks", "Synergy Credits");
-        long perTick = Math.round(number(first.get(1)) / Double.parseDouble(first.get(0)));
+        String ticks = ticks(perf);
+        double[] each = new double[2];
+        for (int c = 0; c < 2; c++) {
+            each[c] = (Figures.value(ticks, "tick", "a row written, the place stepped", c)
+                    + Figures.value(ticks, "tick", "the marker, the place to row `RR`", c)) / 2.0
+                    - Figures.value(ticks, "tick", "a square's two rows, no place stepped", c);
+        }
         for (String tune : List.of("Synergy Credits", "DBA 2", "DBA 5")) {
             var tick = Figures.row(perf, "Square ticks", tune);
-            long saved = number(tick.get(1));
-            assertTrue(saved > 0 && saved < Objects.requireNonNull(calls.get(tune))[0], tune);
-            assertEquals(Math.round(perTick * Double.parseDouble(tick.get(0))), saved, tune);
+            assertEquals(Math.round(each[0] * Double.parseDouble(tick.get(0))
+                    + each[1] * Double.parseDouble(tick.get(1))), number(tick.get(2)), tune);
         }
     }
 
@@ -710,7 +732,7 @@ final class ConsistencyTest {
      * The section about the raster monitor must have the same figures as the
      * code: the length of a line as in ym/cost.py, the entry and the rte as
      * in the section about the clock and as ENTRY in the rig, the cycles for
-     * the colour of a tick as COST_MARK in the player, and the colours as in
+     * the colour of a tick as in the load model, and the colours as in
      * ym/cost.py.
      */
     @Test
@@ -725,7 +747,7 @@ final class ConsistencyTest {
         assertEquals(only("^LINE = (\\d+)", cost), monitor.get(0));
         assertEquals(number(only("^ENTRY = (\\d+)", rig)),
                 number(monitor.get(1)) + number(monitor.get(2)));
-        assertEquals(only("^COST_MARK\\s+equ\\s+(\\d+)", player), monitor.get(3));
+        assertEquals(Load.MONITOR, number(monitor.get(3)));
         List<String> colours = new ArrayList<>();
         for (int effect = 0; effect < 4; effect++) {
             colours.add("0x" + only("^PERF_FX" + effect + "\\s+equ\\s+\\$(\\w+)", player));
@@ -915,13 +937,13 @@ final class ConsistencyTest {
                 Figures.row(perf, "Refill work", "Short operation (approx.)").getFirst());
 
         long entry = number(only("^ENTRY = (\\d+)", read(RIG)));
-        String ticks = perf.substring(perf.indexOf("## A tick\n"), perf.indexOf("| tick | as it is | lean |"));
+        String ticks = ticks(perf);
         String[] paths = {"a square's two rows, no place stepped", "a row written, the place stepped",
                 "the marker, the place to row `RR`"};
         String[] labels = {"Square", "Row (digidrum)", "Loop marker"};
         long[] cycles = new long[3];
         for (int i = 0; i < paths.length; i++) {
-            cycles[i] = Figures.value(ticks, "tick", paths[i], 0);
+            cycles[i] = Figures.value(ticks, "tick", paths[i], 1);
             assertEquals(List.of(string(cycles[i]), string(cycles[i] + entry)),
                     Figures.row(plan, "Handler", labels[i]));
         }

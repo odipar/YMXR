@@ -100,6 +100,28 @@ include the original timings, sizes and test results for each release.
 
 ### After 0.43.0, not yet released
 
+**A shorter play call and shorter ticks.** A frame of the tunes in
+`ym/test` costs 10% to 18% less ([before and
+after](opportunities.md#in-the-player)). Three things changed in the
+player:
+
+| Part | Cycles less |
+|---|---|
+| The play call of an SNDH file | 272 |
+| The same for a tune that plays once | 190 |
+| The same in a buffered core | 164 |
+| A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
+| A tick of a square | Another 8, except in a core with deferred starts, the lookup or a ring |
+
+A linked player is 110 bytes larger, and one with effects 164 to 268 in
+the tunes of `ym/test`. The tune files, the entries of a core and the
+writes to the chip are as they were. If a game has a handler with a
+higher priority than the timers of the tune, that handler can start up
+to 20 cycles later than before.
+
+In a tune that uses Timer C, the play call now leaves the in-service bit
+of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).
+
 **`ymxr-layout` reads the files for a host.** These are the host player,
 the host tune and the resident bank. Through 0.43.0 the message was `not
 a file BINARIES.md defines`. The records are in [BINARIES.md 6.6 to

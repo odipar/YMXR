@@ -1076,9 +1076,9 @@ for the ticks, rounded.
 and leave the play call less than 6656 cycles in <frames>`
 
 **What happens then?** The next row can be late. If the ticks fill
-several frames one after another, play cannot finish, and on a core that
-lowers the interrupt level the supervisor stack overflows. A faster
-machine can play the file.
+several frames one after another, play cannot finish. With two or more
+timers the supervisor stack then overflows as well, except on a lean
+core. A faster machine can play the file.
 
 **Both warnings** are one line for each subtune, on standard error,
 between the report and the summary. The load comes before the timers. If
@@ -1616,6 +1616,10 @@ tunes after them.
 `halves`, `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`,
 `sizes`, `claims`, `program`, `tunes`.
 
+- `cores` reads the places that init writes in the SNDH core, for each
+  subtune, with and without callbacks. It also interrupts a tick after it
+  has lowered the interrupt level, and calls play and init there. The
+  tick must then still write its end of interrupt, and return.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-6-and-7).
@@ -1690,7 +1694,7 @@ from `ymxr_handlers` to the code of a start or the end of the core. In
 buffered play a start is written earlier, so a tick can read another
 row.
 
-In the other writes, `$DF` to ISRB marks a call of play. Before the
+In the other writes, the one to ISRB marks a call of play. Before the
 first mark, the registers, the values, the order and the frames must be
 the same. After it they must be the same for each call, and so must the
 frames in which the calls come. Two differences at the start are
@@ -1862,10 +1866,11 @@ a room. The arguments are flags of `ymxr-sndh`, or `-framesN`. With
 
 `-cost` runs `ym/cost.sh`, which measures play by the colours that a
 `-raster` core writes (16.4), and compares the results with
-performance.md. `ym/cost.py` subtracts a fixed number of cycles for the
-entry of the SNDH file. On `Synergy Credits` the rig measures that
-number with the profiler of Hatari, and the two must be within one
-cycle.
+performance.md. `ym/cost.py` subtracts the number of cycles that the
+entry of the SNDH file adds to a play call of the player alone. On
+`Synergy Credits` the rig measures the entry with the profiler of
+Hatari, and counts the instructions that the player alone has in its
+place. The difference must be within one cycle of that number.
 
 - **Monitor.** For `Synergy Credits` and `Turrican - world 4-3` use
   the YMX comparison VBL and initial call counts. Match YMXR mean,
@@ -2002,8 +2007,8 @@ the number of conversions at the same time, `DTX_WRITE` the packer,
 play. Its input is a trace of the background colour
 (`--trace video_color` of Hatari), for a program of `ymxr-prg -perf`
 with a `-raster` core. A call is the time from red to yellow, without
-the ticks in it, which have other colours, and without the entry of the
-SNDH file (performance.md).
+the ticks in it, which have other colours, and without the cycles that
+the entry of the SNDH file adds (performance.md).
 
 **18.3 `ym/halves.py trace.txt`** examines square waves that a tune
 makes with a volume register. It reads a trace of `psg_write,video_vbl`.

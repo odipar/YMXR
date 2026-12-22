@@ -12,9 +12,9 @@ ticks.
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
-| Mean call | 1,098 | 2,035 | 44% to 51% |
-| Peak call | 1,658 | 5,072 | 46% to 85% |
-| Mean frame procedure | 551 | 1,132 | Excluded |
+| Mean call | 1,060 | 1,917 | 47% to 53% |
+| Peak call | 1,620 | 4,794 | 47% to 86% |
+| Mean frame procedure | 513 | 1,014 | Excluded |
 
 **Where should I look first?** If the longest call is the problem, look
 at the refill of ST4. If a tune has many ticks, compare the paths
@@ -66,14 +66,16 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | Handler | Instructions | With entry and `rte` |
 |---|---|---|
-| Square | 80 | 144 |
+| Square | 72 | 136 |
 | Row (digidrum) | 96 | 160 |
 | Loop marker | 82 | 146 |
 
-A digidrum plays each row of its source once. The lean core leaves out
-the lower interrupt level and the end of interrupt, which saves 32
-cycles. A read with `move.b (a0)+,YM_SELECT+2.w` would be faster still,
-but needs four registers that the host must then leave free.
+These are the ticks below another effect. A digidrum plays each row of
+its source once. For the [highest effect](performance.md#a-tick) of a
+tune such a tick leaves the interrupt level as it is, which saves 16
+cycles. The lean core also leaves out the end of interrupt, and saves
+32. A read with `move.b (a0)+,YM_SELECT+2.w` would be faster still, but
+needs four registers that the host must then leave free.
 
 | Tick | Chip writes | Step | End of interrupt | Level drop | Marker test |
 |---|---|---|---|---|---|
@@ -171,7 +173,7 @@ All of these changes are in the player. Later, [one copy of steps 6 and
 | one branch over a run of effects | 19 | 30, 20 or 10 by the effects a tune runs |
 | an effect's head is its first read | 8 an effect | 16, 8 or 0 |
 | the shape's test dropped | 14 | 12 to 14, no tune more |
-| a separate tick for a square | 31 a tick | 80 against 96 and 82 |
+| a separate tick for a square | 31 a tick | 72 against 96 and 82 |
 | every source resolved at init | 52 a start | 21 to 38 a frame |
 | DTX's state block in a6 | 36 | 36 off the advance, 12 off the call |
 | a separate tick for a one-row source | 74 a tick | 506 a frame on the kit's retune |
@@ -181,7 +183,7 @@ The rig measured savings with `-cycles`.
 | Synergy Credits | Play | Ticks | Frame |
 |---|---|---|---|
 | Before changes | 2,469 | 5,380 | 7,849 |
-| After changes | 2,035 | 4,250 | 6,285 |
+| After changes | 1,917 | 3,792 | 5,709 |
 
 A refill does at most one ST4 operation for each unit in its window
 (ST4, research.md). The last column is how much larger the window would
