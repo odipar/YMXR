@@ -1593,7 +1593,7 @@ clear:          dc.b    27,"E",0                ; VT52: the screen cleared
 ; The banner, a row, and in a set the row of the keys that select a subtune
 ; and an empty one. The version is the first of pom.xml, the release's
 ; (BinariesTest).
-text:           dc.b    "YMXR 0.41.1 at $"
+text:           dc.b    "YMXR 0.42.0 at $"
 hex:            dc.b    "00000000"
                 dc.b    ", SPACE ends",13,10,0
 picks:          dc.b    "LEFT, RIGHT or a number"

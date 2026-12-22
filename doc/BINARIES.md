@@ -983,7 +983,7 @@ timers claimed (6.4).
 1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`). Use
    40 columns at low resolution, 80 otherwise. Clear (`ESC E`). Under
    Supexec save the palette and set the colours below. Print
-   `YMXR 0.41.1 at $`, eight-digit hex SNDH address and `, SPACE
+   `YMXR 0.42.0 at $`, eight-digit hex SNDH address and `, SPACE
    ends`. The number is the version of the release (tools.md 20.3).
    For bit 1 without 50 Hz colour (4.7 step 4), print a blank line,
    `This tune needs a 50 Hz colour display` and `Any key ends the

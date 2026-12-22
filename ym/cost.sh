@@ -12,7 +12,7 @@
 # cost against the plain one's (BINARIES.md, performance.md).
 #
 # performance.md's figures are a VBLS=2300 run, which plays 2,039 calls.
-# After 0.41.1 a program prints the details of its subtune first, and the
+# From 0.42.0 a program prints the details of its subtune first, and the
 # same run plays 2,033.
 # Hatari boots with fast boot: TOS 2.06 then skips its test of the memory,
 # which with fast boot off in the emulator's configuration leaves no call
