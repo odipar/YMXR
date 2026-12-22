@@ -30,7 +30,7 @@ The examples in section 3 are of versions 9 and 10.
 ## 2. What a writer produces
 
 **2.1** Every file has a header, a table of the tune in one of the formats
-DTX3 to DTX6, and an index of its sources, which are DTX1 tables (SPEC.md
+DTX3 to DTX7, and an index of its sources, which are DTX1 tables (SPEC.md
 3.3). A tune that uses one of these features needs more:
 
 | Feature | Encoding |
@@ -258,7 +258,7 @@ and neither does the square wave on the timer, with its values 13 and 0.
 
 The [encoder](../go/ymxr/tune.go) writes the constant columns, and the
 [binder](../go/sndh/bound.go) adds the decoder for the others. DTX3 uses
-ST4, and DTX4 to DTX6 use MAAT. The
+ST4, and DTX4 to DTX7 use MAAT. The
 [packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
 select one of them. The examples here use the default, DTX3 with a period
 multiple of 1 (`-period1`).
@@ -267,7 +267,9 @@ multiple of 1 (`-period1`).
 |---|---|
 | the unit K | `R` and `RR` divide by K, DTX's `k` (DTX R8.9); rule 6 of SPEC.md 6 lengthens a tune until they do |
 | Ring bytes per live column | Multiple of P, at least 2P, within reach (SPEC.md 3.3.3) |
-| Period P | Round the column count times the period multiple up to a multiple of K (tools.md 4.10). |
+| Period P, DTX3 to DTX5 | The column count times the period multiple, rounded up to a multiple of K (tools.md 4.10) |
+| Period P, DTX6 | A power of two of at most 128 rows (tools.md 4.10) |
+| Period P, DTX7 | 32 rows (SPEC.md 3.3.3) |
 
 **6.2** A larger ring needs more memory, but can make the file smaller.
 See tools.md 4.2 for the sizes that the packer tries, and 4.7 for a set of

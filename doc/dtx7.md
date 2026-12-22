@@ -1,0 +1,69 @@
+# DTX7 against DTX3 and DTX6
+
+DTX7 packs all live columns of a table together, in one MAAT file. Its
+mean play call is the shortest of all formats, and most tunes need less
+memory than with DTX3 or [DTX6](dtx6.md).
+
+    ymxs-to-ymxr -dtx7 < tune.ymxs > tune.ymxr
+
+The unit is 1 by default, and `-k2` selects 2. Every tool with `-dtx6`
+has `-dtx7` ([command guide](tools.md), 4.9).
+
+## Summary
+
+The table compares the formats on ten tunes. The sizes are the sum of
+the files, each with a separate state block. The mean is that of the ten
+mean play calls, and the peak the highest of all ten tunes. DTX3 and
+DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
+The figures are from DTX 0.19.0.
+
+| Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
+|---|---:|---:|---:|---:|
+| DTX3 | 2 | 495,484 | 1,982 | 9,286 |
+| DTX6 | 2 | 436,496 | 1,773 | 8,452 |
+| DTX7 | 1 | 418,550 | 1,488 | 8,862 |
+| DTX7 | 2 | 433,314 | 1,444 | 7,422 |
+
+**How much CPU time does it save?** The mean play call fell by 16.1%
+against DTX6 and by 25.0% against DTX3. It fell on every tune.
+
+**Is the longest call shorter too?** Not always. At unit 1 the peak was
+higher than with DTX6 on five of the ten tunes, and rose from 2,312 to
+3,128 cycles for Hiscore. If the longest call is important, use `-k2`.
+The peak was then higher on two tunes, and 2,592 cycles for Hiscore.
+
+**Does it need more memory?** Not for the ten tunes together. Files and
+state blocks are 4.1% smaller than with DTX6, and 15.5% smaller than
+with DTX3. A New Sound and `square-sync` need more than with DTX3 (280
+and 2,048 bytes), which uses smaller rings there. [DTX5](dtx5.md) at
+unit 1 needed the least, 397,334 bytes.
+
+**And for a set of tunes?** At unit 1 the tables and the shared state
+block came to 178,087 bytes, 7.7% below DTX6.
+
+**How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.
+At unit 2 the mean play call is 2.9% shorter, the reader code 508 bytes
+smaller, and packing faster.
+
+**What about more than 32 live columns?** Some rows then refill two
+columns (SPEC.md 3.3.3). A test tune with 34 live columns needed 2,797
+cycles on average and 6,208 at most, against 3,038 and 6,354 with DTX6.
+
+**Is packing slower?** At unit 1, yes. Dopaminehufter needed 30 seconds
+of processor time, against 9 with DTX6 and 9 at unit 2. Eeyore, with
+98,304 rows, needed 16 minutes, against 2.3 with DTX6 and 1.4 at unit 2.
+
+**Which flags are ignored?** `-copies`, `-capT` and `-periodQ`. With
+`-mN` the ring is a multiple of 32 bytes from 64 to 256, and packing is
+faster.
+
+**Which players read it?** Those of releases after 0.43.0. An SNDH file
+or a program has its player inside.
+
+## Appendix
+
+[Method](dtx7/measurements.md#how-the-figures-were-made) ·
+[Memory](dtx7/measurements.md#memory) ·
+[A set of tunes](dtx7/measurements.md#a-set-of-tunes) ·
+[Play calls](dtx7/measurements.md#the-play-call) ·
+[Packing](dtx7/measurements.md#packing-time)

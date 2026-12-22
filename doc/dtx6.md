@@ -1,7 +1,8 @@
 # DTX6 against DTX3 and DTX5
 
 DTX6 is [DTX5](dtx5.md) with a faster decoder and a ring of 256 bytes for
-each live column. Use it where the play call needs fewer cycles.
+each live column. Its play call needs fewer cycles than that of DTX3 and
+DTX5. The mean play call of [DTX7](dtx7.md) is shorter still.
 
     ymxs-to-ymxr -dtx6 < tune.ymxs > tune.ymxr
 

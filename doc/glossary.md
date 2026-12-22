@@ -17,16 +17,16 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | claim list | The list, from version 16 on, of the timers claimed at init and of the claims and restores at the end of later calls. | SPEC.md 3.6 |
 | column | One value of `W` bytes in every row. | requirements.md R1.1 |
 | conformance kit | Test files for a reader, in `doc/conformance/tunes`. `MANIFEST.txt` has the size and hash of each tune, its rows and its record. | README.md |
-| constant column | A column whose value is the same in every row. DTX3 to DTX6 store it once, without a ring. | SPEC.md 3.3.3 |
+| constant column | A column whose value is the same in every row. DTX3 to DTX7 store it once, without a ring. | SPEC.md 3.3.3 |
 | control column | Column 14 + 4i + 2 of effect i. Bits 7 to 3 are the set bit, the timer reset, the place reset, the zero count and the deferral. Bits 2 to 0 are the select. | SPEC.md 1.9 |
 | corpus | The 544 YM dumps of YMX 0.8.3 on which YMXR is measured. All can be read since 0.4.13. | experiments.md |
 | count column | Column 14 + 4i + 3 of effect i. A 0 means unset, unless bit 4 of the control marks it as a value. | SPEC.md 1.9 |
 | cut | A part of a source, from a first to a last row, both included. Cut 0 is the whole table, and 1 to 127 are in the cut index. | YMXS, SPEC.md 3.7.1; SPEC.md 1.11 |
 | cut column | Column 30 + i of effect i, or 34 + i in a tune with mappings. Bit 7 is the set bit, and bits 6 to 0 are the cut, 0 to U. | SPEC.md 1.11 |
 | cut index | The list of the cuts of a tune: a word U, and for each cut its first and last row as longs. From version 11 on, the long at 20 is its offset. | SPEC.md 3.5 |
-| `D` | The largest depth of a table in DTX5 or DTX6. The word at +8 can be 1 to 255, and the tools write at most 6 (DTX, SPEC.md 2.6, 2.7). | tools.md |
+| `D` | The largest depth of a table in DTX5 to DTX7. In DTX5 and DTX6 it is the word at +8, 1 to 255. In DTX7 it is a field of the MAAT header, 0 to 255. The tools write at most 6 (DTX, SPEC.md 2.6 to 2.8). | tools.md |
 | DAC | The part of the YM2149 that turns a level into a voltage, in nearly logarithmic steps: 16 for the volume registers and 32 for the envelope. | terminology.md, 1. The sound chip |
-| depth | The most MAAT calls that are open at the same time in one live column of DTX5 or DTX6, a byte from 0 to `D`. A call at the end of another uses the same place on the stack. Each open call needs 4 bytes there (DTX, SPEC.md 2.6, abi.md 3). | dtx5.md |
+| depth | The most MAAT calls that are open at the same time in one live column of DTX5 to DTX7, 0 to `D`. DTX5 and DTX6 have a byte with it for each live column. A call at the end of another uses the same place on the stack. Each open call needs 4 bytes there, or 8 in DTX7 (DTX, SPEC.md 2.6 to 2.8, abi.md 3). | dtx5.md |
 | digidrum | A sample that plays once on a volume register, at the rate of its recording. | terminology.md, 5. Effects |
 | DTX | The format of the tables, with `R` rows of `C` values. What a value means is defined by the format that uses the table. | README.md |
 | effect | A source that plays on a target, at the rate of a timer. Its columns are the target, the source, the control and the count, and optionally a mapping and a cut. | YMXS, SPEC.md 1.7; SPEC.md 1.8, 1.9, 1.10, 1.11 |
@@ -59,7 +59,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | key | A value of a source, without the marker and the port bits, that selects an entry of a transformation. Keys are 0 to the last key. | YMXS, SPEC.md 3.6.1 |
 | last key | The highest key of a transformation, E - 1 for E entries. The keys of a source must not be higher. | YMXS, SPEC.md 3.6.1 |
 | lazy claim | A claim at the end of the call before the first use of a timer, which `-lazy` adds. Release 0.26.0 had 32 separate cores for it (lazy.md). | terminology.md, 2. The timers |
-| live column | A column whose values change. A decoder writes it to a ring: ST4 in DTX3, MAAT in DTX4 to DTX6. | SPEC.md 3.3.3 |
+| live column | A column whose values change. A decoder writes it to a ring: ST4 in DTX3, MAAT in DTX4 to DTX7. | SPEC.md 3.3.3 |
 | loop | The rows from the repeat row to the last row. | YMXS, SPEC.md 4.5 |
 | loop row | The row that follows the last row L of a cut in a source that repeats. It is `RR` if that is inside the cut, and otherwise the first row of the cut. A source that plays once ends at L. | SPEC.md 1.11.4 |
 | mapping | The choice of a transformation for each register of a target, at first the identity (0). In YMXR only the last value of a target can have another one. | YMXS, SPEC.md 3.6.3; SPEC.md 1.10 |
@@ -73,7 +73,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | noise period | R6, the five-bit divider of the noise. | terminology.md, 1. The sound chip |
 | pass | All rows once, from row 0 to the last. | YMXS, SPEC.md 4.5 |
 | period | The number of clock steps in one cycle of a generator. | terminology.md, 1. The sound chip |
-| period multiple | The option `-periodQ`, with 1 (the default), 2 or 4. The period P of DTX3 to DTX6 is then the smallest valid one that is at least Q times the number of columns (DTX, SPEC.md 2.4 to 2.7). | tools.md 4.10 |
+| period multiple | The option `-periodQ`, with 1 (the default), 2 or 4. The period P of DTX3 to DTX6 is then the smallest valid one that is at least Q times the number of columns (DTX, SPEC.md 2.4 to 2.7). In DTX7 P is always 32 rows. | tools.md 4.10 |
 | place | The row that a source plays at the next tick. Bit 5 of the control resets it to the start of the cut, which is row 0 for the whole table (YMXS, SPEC.md 3.4.2, 3.4.3, 5.2). | YMXS, SPEC.md 3.4; SPEC.md 1.9 |
 | player | The code that writes the rows of a tune to the YM2149 and the MFP in each frame, and the rows of a source at each tick. | requirements.md R4 |
 | prescaler | The first divider of a timer. The selects 1 to 7 are 4, 10, 16, 50, 64, 100 and 200. | terminology.md, 2. The timers |
@@ -85,12 +85,13 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | reader | A program that reports the writes of a tune and does not make them. YMXS calls it a recorder (YMXS, SPEC.md 7.1). | requirements.md R2.4 |
 | record | What a reader reports: a first line about the tune, and then a line for each frame. | SPEC.md 7 |
 | recut | To change the cut of an effect that runs, without a start. If the place is outside the new cut it goes to its first row. A pending start does not change, and on a stopped timer only the kept cut does. | SPEC.md 1.11.2 |
+| refill | One run of the decoder of a live column, which writes the values of the next rows to the ring. Each live column has one in every period. In the DTX7 table of a tune it is 32 bytes. | SPEC.md 3.3.3 |
 | register | One byte of the YM2149. Fourteen are for sound and two are ports. | terminology.md, 1. The sound chip |
 | release | To give up an implicit timer at the stop: stop it, and clear its enable, mask and pending bits. | terminology.md, 2. The timers |
 | remap | To change the mapping of an effect that runs, without a start. A pending start does not change, and on a stopped timer only the kept mapping does. | SPEC.md 1.10.2 |
 | resident bank | A file with the source tables that several tunes of a host player share. `ymxr-sndh -bank` writes it, and the host loads it once. | BINARIES.md 7.7 |
 | restore | To give an explicit timer back to the host: stop it, write the count that the host supplied, if any, and then the saved vector, enable, mask and control bits. | SPEC.md 2.3.3; terminology.md, 2. The timers |
-| ring | The buffer of a decoder, one for each live column of DTX3 to DTX6, all of the same size. In DTX6 it is 256 bytes. In the others the default is the size for which the table and the state block together are the smallest, within the reach of 16 bits (tools.md 4.2). With 30 columns the period is 30 rows and the smallest ring 60 bytes, and in version 10 with 34 columns 34 and 68. Compare ring of slots. | tools.md |
+| ring | The buffer of a decoder, one for each live column of DTX3 to DTX7, all of the same size. In DTX6 it is 256 bytes, and in DTX7 a multiple of 32 from 64 to 256. In the others the default is the size for which the table and the state block together are the smallest, within the reach of 16 bits (tools.md 4.2). With 30 columns the period there is 30 rows and the smallest ring 60 bytes, and in version 10 with 34 columns 34 and 68. Compare ring of slots. | tools.md |
 | ring of slots | The prepared frames of a buffered core. A host passes a header of 24 bytes in `a4`, or the core uses two slots in the workspace. A program of `ymxr-prg` has the ring in its BSS. | BINARIES.md 2.12, 4.11; buffered.md |
 | room | Bytes in an SNDH file or a host player that PC-relative reads can reach. Init copies a subtune there that is too far away, or the near part of a host tune. | BINARIES.md 3.5, 7.1 |
 | row | One value for each column. | terminology.md, 3. Tables, rows and procedures |
@@ -128,9 +129,9 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | transformation | A table of 1 to 256 bytes that replaces the values of a source. A tune file has them by number, 1 to 127, without their names. | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
 | transformation index | The list of the transformations of a tune: a word T, and the offset of each as a long. In a tune with mappings, from version 10 on, the long at 16 is its offset. | SPEC.md 3.4.2 |
 | tune | A rate and rows, with a title, a composer and a writer. A tune file has the rate, the table, and the title as its name. | YMXS, SPEC.md 1.3; SPEC.md 3 |
-| tune file | A header, a name, a table in DTX3 to DTX6, and the sources in DTX1 with their index. It can also have transformations, cuts and claims. | SPEC.md 3.3 |
+| tune file | A header, a name, a table in DTX3 to DTX7, and the sources in DTX1 with their index. It can also have transformations, cuts and claims. | SPEC.md 3.3 |
 | ubiquitous language | The terms of this glossary, with one meaning in all documents, comments and names. | requirements.md R0.6 |
-| unit | The number of bytes `k` that a decoder writes at a time, 1, 2 (the default) or 4. It is the same for the whole table, and `R` and `RR` must be divisible by it. | tools.md |
+| unit | The number of bytes `k` that a decoder writes at a time: 1, 2 or 4, and 1 or 2 in DTX7. The default is 2, and 1 in DTX7. It is the same for the whole table, and `R` and `RR` must be divisible by it. | tools.md |
 | unset row | A row that leaves all columns unset. The registers keep their values, and running timers go on. | terminology.md, 3. Tables, rows and procedures |
 | version | The word at offset 4 of a file, the version of its layout. [Tune files](SPEC.md#tune-versions) have 7 to 16. Multi files and bound tunes have separate versions (BINARIES.md 0 and 1). | SPEC.md 3.3 |
 | voice | One of the outputs A, B and C of the YM2149, each with a volume and mixing bits. | terminology.md, 1. The sound chip |
