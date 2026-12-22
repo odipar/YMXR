@@ -53,6 +53,7 @@ final class Replay {
     final Effect[] effect = new Effect[4];
     boolean envelopeWritten;
     private final Table table;
+    private final byte[][] columns;
     /** The effects used, whose bits 5 and 6 lay out the columns after 29
      *  (SPEC.md 3.3.5). */
     private final int effects;
@@ -60,6 +61,7 @@ final class Replay {
 
     Replay(Table table, int effects) {
         this.table = table;
+        this.columns = Columns.of(table);
         this.effects = effects;
         Arrays.fill(registers, -1);
         Arrays.fill(effect, Effect.NONE);
@@ -72,9 +74,9 @@ final class Replay {
 
     /** One frame: the next row, as section 4 writes it. */
     void step() {
-        byte[] r = new byte[table.columns()];
+        byte[] r = new byte[columns.length];
         for (int c = 0; c < r.length; c++) {
-            r[c] = table.column(c)[row];
+            r[c] = columns[c][row];
         }
         syncs = 0;
         evens = 0;

@@ -130,13 +130,13 @@ final class Multi {
         List<byte[]> tunes = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            int at = Tune.getLong(file, INDEX_AT + ENTRY * i);
-            int bytes = Tune.getLong(file, INDEX_AT + ENTRY * i + 4);
-            if (at < 0 || bytes < 0 || at + bytes > file.length) {
+            long at = Integer.toUnsignedLong(Tune.getLong(file, INDEX_AT + ENTRY * i));
+            long bytes = Integer.toUnsignedLong(Tune.getLong(file, INDEX_AT + ENTRY * i + 4));
+            if (at + bytes > file.length) {
                 throw new IllegalArgumentException("tune " + (i + 1) + " is at " + at
                         + " for " + bytes + " bytes, and the file has " + file.length);
             }
-            tunes.add(Arrays.copyOfRange(file, at, at + bytes));
+            tunes.add(Arrays.copyOfRange(file, (int) at, (int) (at + bytes)));
             int end = name;
             while (end < file.length && file[end] != 0) {
                 end++;

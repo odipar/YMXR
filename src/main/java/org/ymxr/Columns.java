@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import java.util.List;
+import org.dtx.Table;
 import org.ymxs.YMXS.Cut;
 
 /**
@@ -19,6 +20,17 @@ final class Columns {
 
     /** The column count of versions 7 to 9, and a row's bytes there. */
     static final int C = 30;
+
+    /** Every column of a table, each copied once: {@link Table#column}
+     *  copies the column on each call, so a loop over the rows reads
+     *  these. */
+    static byte[][] of(Table table) {
+        byte[][] columns = new byte[table.columns()][];
+        for (int c = 0; c < columns.length; c++) {
+            columns[c] = table.column(c);
+        }
+        return columns;
+    }
 
     /**
      * The first mapping column. Effect i uses column 30 + i in version

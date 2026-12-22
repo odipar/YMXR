@@ -18,7 +18,22 @@ import (
 // does, so a record that differs from the reference is the document read
 // two ways. A read past the file's end is the error of tools.md 9.7,
 // where the Java tree catches the same read.
-func Layout(file []byte) (record string, err error) {
+func Layout(file []byte) (string, error) {
+	record := ""
+	past := fmt.Errorf("the record runs past the file's %d bytes", len(file))
+	err := Inside(past, func() (err error) {
+		record, err = layoutOf(file)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return record, nil
+}
+
+// Inside is the error of read, and past where read reads an offset past
+// the end of a slice.
+func Inside(past error, read func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			wrong, ok := r.(runtime.Error)
@@ -26,10 +41,13 @@ func Layout(file []byte) (record string, err error) {
 				strings.Contains(wrong.Error(), "slice bounds out of range")) {
 				panic(r)
 			}
-			record, err = "", fmt.Errorf("the record runs past the file's %d bytes",
-				len(file))
+			err = past
 		}
 	}()
+	return read()
+}
+
+func layoutOf(file []byte) (string, error) {
 	kind, err := kindOf(file)
 	if err != nil {
 		return "", err
@@ -42,11 +60,11 @@ func Layout(file []byte) (record string, err error) {
 	case "bound":
 		layoutBound(&out, file)
 	case "program":
-		layoutProgram(&out, file)
+		err = layoutProgram(&out, file)
 	default:
-		layoutSndh(&out, file, 0, len(file))
+		err = layoutSndh(&out, file, 0, len(file))
 	}
-	return out.String(), nil
+	return out.String(), err
 }
 
 // kindOf is the kind of 6.1, read off the file's first bytes, the four in
@@ -113,7 +131,7 @@ func layoutBound(out *bytes.Buffer, file []byte) {
 // layoutProgram is 6.5: the PRG header, the stub, where the SNDH file
 // begins, and that file's lines. The SNDH file ends at 28 plus the long
 // at 2, the relocation table after it.
-func layoutProgram(out *bytes.Buffer, file []byte) {
+func layoutProgram(out *bytes.Buffer, file []byte) error {
 	at := 28
 	// the first SNDH on an even offset; a file cut before it ends the
 	// search at its end, and the tags below read past it (tools.md 9.7)
@@ -136,14 +154,20 @@ func layoutProgram(out *bytes.Buffer, file []byte) {
 	}
 	out.WriteString("}\n")
 	fmt.Fprintf(out, "{\"part\":\"sndh\",\"at\":%d}\n", at)
-	layoutSndh(out, file, at, 28+ymxr.GetLong(file, 2))
+	return layoutSndh(out, file, at, 28+ymxr.GetLong(file, 2))
 }
 
 // layoutSndh is 6.4: the entry triple, the tags, the core, the subtune
 // table, subtunes and their sources, the shared source tables, images,
 // and the workspace. The SNDH file runs from `from` to `ends`, and every offset
-// counts from the file's first byte.
-func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) {
+// counts from the file's first byte. A tag block that fails the check of 4.5
+// is that error, and one cut short is read to the file's end (tools.md 9.7).
+func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
+	if from+16 <= len(file) {
+		if _, err := ReadTags(file[from:]); err != nil && err != errNoEnd {
+			return err
+		}
+	}
 	out.WriteString("{\"part\":\"entry\",\"to\":[")
 	for i := 0; i < 3; i++ {
 		if i > 0 {
@@ -256,6 +280,7 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) {
 		fmt.Fprintf(out, "{\"part\":\"image\",\"number\":%d,\"at\":%d}\n", i+1, at)
 	}
 	fmt.Fprintf(out, "{\"part\":\"workspace\",\"at\":%d,\"bytes\":%d}\n", work, ends-work)
+	return nil
 }
 
 // layoutTags is the tags of 3.2, a line each from 16 to HDNS, and where

@@ -194,6 +194,11 @@ final class Tune {
      *  reads this bound rather than writing the low sixteen bits of a
      *  rate above it. */
     static final int MOST_RATE = 65535;
+
+    /** The most rows of a tune's table (SPEC.md 3.3.3): the 1,048,576 of a
+     *  tune structure and the 192 of its padding, 3 rows before the repeat
+     *  row and three copies of a loop of 63 (6.3). */
+    static final int MOST_ROWS = (1 << 20) + 192;
     static final int EFFECTS_AT = 8;
     static final int COUNT_AT = 9;
     static final int NAME_AT = 10;
@@ -442,6 +447,11 @@ final class Tune {
         return written;
     }
 
+    static IllegalArgumentException tooManyRows(int rows) {
+        return new IllegalArgumentException("the table is " + rows + " rows, and a tune's"
+                + " table is " + MOST_ROWS + " at most (SPEC.md 3.3.3)");
+    }
+
     /** The tune file {@link #write} writes, without the packing report: a
      *  set reports its tunes once their rings are chosen for it. */
     static Written pack(Columns columns, Sources sources, int frameRate, int unit, int ring,
@@ -458,6 +468,9 @@ final class Tune {
                     + ", and the frame rate is a word, 1 to " + MOST_RATE);
         }
         int frames = columns.column[0].length;
+        if (frames > MOST_ROWS) {
+            throw tooManyRows(frames);
+        }
         int repeat = columns.repeat;
         // Padding runs before this in every tool (SPEC.md 6, rule 6), so a
         // table reaching here divides; one from a caller that skipped it

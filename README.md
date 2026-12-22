@@ -42,9 +42,10 @@ ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
 Press 1 or 2 to switch between them, or use LEFT and RIGHT.
 
-The screen lists the tunes and prints the composer, writer and length of
-the one that plays. Add a note for each with `-note`, in the order of
-the files. DOWN and UP turn the pages of longer notes.
+The screen lists the tunes. For the one that plays it prints the author,
+composer, writer and length, then the comments in its file. DOWN and UP
+turn the pages of a longer text. To print a note in place of the
+comments, add `-note` for each tune, in the order of the files.
 
 ```bash
 ymxs-to-prg "-noteThe original." "-noteA loop." hydrophobic.ymxs loop.ymxs > SET.PRG
@@ -80,6 +81,22 @@ per frame. See [sharing timers](doc/claims.md) and
 [preparing frames in the main loop](doc/buffered.md).
 
 See the [command guide](doc/tools.md) or use `-help` for options.
+
+<a id="the-parts-in-memory"></a>
+
+## The parts in memory
+
+[![At each frame the player writes a row of the tune from the workspace to the chips, and at each timer tick a handler writes a row of an uncompressed source to the YM2149](doc/memory.svg)](doc/memory.svg)
+
+`TUNE.PRG` is the player, the tune and the workspace in one block. A set,
+buffered playback and a game have
+[the same parts in another order](doc/BINARIES.md#the-parts-in-memory).
+
+**Where does each part come from?** The tools on the PC write it.
+[YMX's diagram][projects] shows how YMXS, YMXR, DTX, ST4 and MAAT bring a
+tune from the PC to the chips.
+
+[projects]: https://github.com/odipar/YMX#how-the-parts-fit-together
 
 <a id="reading-and-playback"></a>
 <a id="why-the-volume-changes-between-frames"></a>

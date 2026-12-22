@@ -561,9 +561,10 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	copy(bound, tuneFile[:ymxr.TableAt])
 	copy(bound, BoundMagic)
 	ymxr.PutWord(bound, 4, version)
-	// a tune file's bit 13 of the word at 10, the bar column, is bit 4 of
-	// byte 10 here, where bit 5 marks the claim list
-	bound[SyncAt] &^= byte(ymxr.BarMark >> 8)
+	// bits 7 to 4 of byte 10 are marks here and part of the name's offset in
+	// a tune file of version 7 to 15, so the marks begin clear (BINARIES.md
+	// 1.1)
+	bound[SyncAt] &= 0x0F
 	if ymxr.HasBar(read.Effects) {
 		bound[SyncAt] |= BarMark
 	}

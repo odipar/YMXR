@@ -39,9 +39,10 @@ final class Trace {
             Table s = tune.sources().get(i);
             line.append(i == 0 ? "" : ",").append("{\"rows\":[");
             // a byte a column of the row, row 0's columns first (SPEC.md 7.2)
+            byte[][] columns = Columns.of(s);
             for (int r = 0; r < s.rows(); r++) {
-                for (int c = 0; c < s.columns(); c++) {
-                    line.append(r == 0 && c == 0 ? "" : ",").append(s.column(c)[r] & 0xFF);
+                for (int c = 0; c < columns.length; c++) {
+                    line.append(r == 0 && c == 0 ? "" : ",").append(columns[c][r] & 0xFF);
                 }
             }
             line.append("],\"repeat\":").append(s.repeat()).append('}');

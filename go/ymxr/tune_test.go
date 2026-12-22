@@ -181,6 +181,37 @@ func TestTheReaderReportsAVersion10FileInTheOrderOfSpec(t *testing.T) {
 	}
 }
 
+// SPEC.md 3.3.3: a table is 1,048,768 rows at most. A payload that loops is
+// a few bytes for any R, so the reader reports R from the header, and the
+// writer reports a column longer than that.
+func TestATableOfMoreRowsThanTheMostIsAnError(t *testing.T) {
+	file := written(t, built.Unmapped(), "")
+	rows := ymxr.GetLong(file, ymxr.TableAt) + 4
+	for _, one := range []struct {
+		rows int
+		line string
+	}{
+		{ymxr.MostRows + 1, "the table is 1048769 rows, and a tune's table is 1048768 at" +
+			" most (SPEC.md 3.3.3)"},
+		{1 << 30, "the table is 1073741824 rows, and a tune's table is 1048768 at most" +
+			" (SPEC.md 3.3.3)"},
+	} {
+		wrong := append([]byte(nil), file...)
+		ymxr.PutLong(wrong, rows, one.rows)
+		if _, err := ymxr.Read(wrong); err == nil || err.Error() != one.line {
+			t.Errorf("R of %d reads %v, and the line is %q", one.rows, err, one.line)
+		}
+	}
+	columns := built.Unmapped()
+	for c := range columns.Column {
+		columns.Column[c] = make([]byte, ymxr.MostRows+1)
+	}
+	if _, err := ymxr.Pack(columns, &ymxr.Sources{}, 50, 1, 960, ymxr.Plain(), nil, ""); err == nil ||
+		!strings.HasPrefix(err.Error(), "the table is 1048769 rows") {
+		t.Errorf("the writer reports %v", err)
+	}
+}
+
 func TestAVersion10TableOf30ColumnsIsAnError(t *testing.T) {
 	nine, err := ymxr.Read(written(t, built.Unmapped(), ""))
 	if err != nil {

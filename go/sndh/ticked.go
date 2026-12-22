@@ -693,7 +693,8 @@ func (p *plain) tick(i int) {
 		last = fx.place == fl[1]
 	} else {
 		marker := min(markerOf(fx.using), len(source.columns)-1)
-		last = source.columns[marker][fx.place]&0x80 != 0
+		// a source without a marker is damaged, and ends at its last row
+		last = fx.place == fl[1] || source.columns[marker][fx.place]&0x80 != 0
 	}
 	if !last {
 		fx.place++

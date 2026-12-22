@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 556" role="img" aria-labelledby="title desc" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <title id="title">The parts of YMXR in memory: one tune, a set, buffered playback and a game</title>
+  <desc id="desc">Four rows of blocks in memory order. One tune: tags, player, bound tune, source tables, table reader, packed table, workspace. A set: the stub, tags, a front, the player, a room, the bound tunes, shared sources, one table reader, the packed tables, one workspace and the details. With -buffered: the player has Advance, and a ring of frames follows the program. A game: the player, a room and the table reader in one file, each tune in another file with its bound tune, sources and packed table, and one workspace the game allocates.</desc>
+  <style>
+      .m{font-family:Menlo,Consolas,'Courier New',monospace;font-size:13.5px}
+      .ground{fill:#fdfcf8;stroke:#d9d6cc}
+      .ink{fill:#1b2430}
+      .mut{fill:#55606e}
+      .on{fill:#ffffff}
+      .box{fill:#ffffff}
+      .chip{fill:#20262e;stroke:#8b94a0}
+      .pin{fill:#8b94a0}
+      .chipt{fill:#f5f7fa}
+      .chipm{fill:#b9c2cd}
+      .cpu{fill:none;stroke:#55606e}
+      .cell{fill:#c9dcef}
+      .flow{stroke:#1b2430}
+      .head{fill:#1b2430}
+      .ymxs{fill:#6a45c0}
+      .s-ymxs{stroke:#6a45c0}
+      .b-ymxs{fill:#f1ecfb}
+      .ymxr{fill:#0b7565}
+      .s-ymxr{stroke:#0b7565}
+      .b-ymxr{fill:#e4f3ef}
+      .dtx{fill:#1b66ad}
+      .s-dtx{stroke:#1b66ad}
+      .b-dtx{fill:#e6f0fa}
+      .st4{fill:#b34a0c}
+      .s-st4{stroke:#b34a0c}
+      .b-st4{fill:#fbece1}
+      .maat{fill:#a02c68}
+      .s-maat{stroke:#a02c68}
+      .b-maat{fill:#fae8f1}
+    @media (prefers-color-scheme: dark) {
+      .ground{fill:#11161c;stroke:#323c48}
+      .ink{fill:#e9edf2}
+      .mut{fill:#a9b4c1}
+      .on{fill:#11161c}
+      .box{fill:#1a212a}
+      .chip{fill:#05080b;stroke:#77828f}
+      .pin{fill:#77828f}
+      .chipt{fill:#f5f7fa}
+      .chipm{fill:#aeb9c6}
+      .cpu{fill:none;stroke:#a9b4c1}
+      .cell{fill:#2b4766}
+      .flow{stroke:#e9edf2}
+      .head{fill:#e9edf2}
+      .ymxs{fill:#b49bf5}
+      .s-ymxs{stroke:#b49bf5}
+      .b-ymxs{fill:#201c33}
+      .ymxr{fill:#4fc7b2}
+      .s-ymxr{stroke:#4fc7b2}
+      .b-ymxr{fill:#12282a}
+      .dtx{fill:#74b4f2}
+      .s-dtx{stroke:#74b4f2}
+      .b-dtx{fill:#14243a}
+      .st4{fill:#f39a5c}
+      .s-st4{stroke:#f39a5c}
+      .b-st4{fill:#2f1f16}
+      .maat{fill:#ef86b8}
+      .s-maat{stroke:#ef86b8}
+      .b-maat{fill:#2f1a27}
+    }
+  </style>
+  <defs>
+    <marker id="thin" viewBox="0 0 10 10" refX="3" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" class="head"/></marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="554" rx="12" class="ground"/>
+  <text x="28" y="36" class="ink" font-size="20" font-weight="800">The same parts in each output</text>
+  <text x="28" y="57" class="mut" font-size="14">Low addresses are at the left. A part with a thick border is one the output adds.</text>
+
+  <!-- one tune as an SNDH file -->
+  <text x="28" y="104" class="ink" font-size="16" font-weight="700">One tune</text>
+  <text x="28" y="124" class="mut m" font-size="14">tune.sndh</text>
+  <rect x="246" y="84" width="76" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="284.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Tags</text>
+  <rect x="327" y="84" width="150" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="402.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Player</text>
+  <rect x="482" y="84" width="110" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="537.0" y="109" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Bound</text>
+  <text x="537.0" y="127" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">tune</text>
+  <rect x="597" y="84" width="120" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="657.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Source</text>
+  <text x="657.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">tables</text>
+  <rect x="722" y="84" width="120" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="782.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Table</text>
+  <text x="782.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">reader</text>
+  <rect x="847" y="84" width="160" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="927.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Packed</text>
+  <text x="927.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">table</text>
+  <rect x="1012" y="84" width="148" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="1086.0" y="118" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Workspace</text>
+
+  <!-- a set of tunes -->
+  <text x="28" y="192" class="ink" font-size="16" font-weight="700">A set of tunes</text>
+  <text x="28" y="212" class="mut m" font-size="14">SET.PRG</text>
+  <rect x="246" y="172" width="52" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="272.0" y="206" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Stub</text>
+  <rect x="303" y="172" width="52" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="329.0" y="206" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Tags</text>
+  <rect x="360" y="172" width="62" height="58" rx="5" class="b-ymxr s-ymxr" stroke-width="3"/>
+  <text x="391.0" y="206" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Front</text>
+  <rect x="427" y="172" width="96" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="475.0" y="206" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Player</text>
+  <rect x="528" y="172" width="62" height="58" rx="5" class="b-ymxr s-ymxr" stroke-width="3"/>
+  <text x="559.0" y="206" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Room</text>
+  <rect x="595" y="172" width="74" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="632.0" y="197" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Bound</text>
+  <text x="632.0" y="215" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">tunes</text>
+  <rect x="674" y="172" width="74" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="711.0" y="197" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Shared</text>
+  <text x="711.0" y="215" class="dtx" font-size="14" font-weight="700" text-anchor="middle">sources</text>
+  <rect x="753" y="172" width="70" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="788.0" y="197" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Table</text>
+  <text x="788.0" y="215" class="dtx" font-size="14" font-weight="700" text-anchor="middle">reader</text>
+  <rect x="828" y="172" width="74" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="865.0" y="197" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Packed</text>
+  <text x="865.0" y="215" class="dtx" font-size="14" font-weight="700" text-anchor="middle">tables</text>
+  <rect x="907" y="172" width="96" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="955.0" y="197" class="dtx" font-size="14" font-weight="700" text-anchor="middle">One</text>
+  <text x="955.0" y="215" class="dtx" font-size="14" font-weight="700" text-anchor="middle">workspace</text>
+  <rect x="1008" y="172" width="66" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="1041.0" y="206" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Details</text>
+  <text x="246" y="249" class="mut" font-size="14">A front and a room are in a set that needs them: the front copies a tune past the reach of the tick handlers to the room.</text>
+
+  <!-- frames prepared ahead -->
+  <text x="28" y="304" class="ink" font-size="16" font-weight="700">Frames prepared ahead</text>
+  <text x="28" y="324" class="mut m" font-size="14">-buffered</text>
+  <rect x="246" y="284" width="52" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="272.0" y="318" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Stub</text>
+  <rect x="303" y="284" width="52" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="329.0" y="318" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Tags</text>
+  <rect x="360" y="284" width="150" height="58" rx="5" class="b-ymxr s-ymxr" stroke-width="3"/>
+  <text x="435.0" y="309" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Player</text>
+  <text x="435.0" y="327" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">with Advance</text>
+  <rect x="515" y="284" width="74" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="552.0" y="309" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Bound</text>
+  <text x="552.0" y="327" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">tune</text>
+  <rect x="594" y="284" width="74" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="631.0" y="309" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Source</text>
+  <text x="631.0" y="327" class="dtx" font-size="14" font-weight="700" text-anchor="middle">tables</text>
+  <rect x="673" y="284" width="70" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="708.0" y="309" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Table</text>
+  <text x="708.0" y="327" class="dtx" font-size="14" font-weight="700" text-anchor="middle">reader</text>
+  <rect x="748" y="284" width="74" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="785.0" y="309" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Packed</text>
+  <text x="785.0" y="327" class="dtx" font-size="14" font-weight="700" text-anchor="middle">table</text>
+  <rect x="827" y="284" width="96" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="875.0" y="318" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Workspace</text>
+  <rect x="928" y="284" width="66" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="961.0" y="318" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Details</text>
+  <rect x="1003" y="284" width="140" height="58" rx="5" class="b-ymxr s-ymxr" stroke-width="3"/>
+  <text x="1073.0" y="309" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Ring of</text>
+  <text x="1073.0" y="327" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">frames</text>
+  <text x="246" y="361" class="mut" font-size="14">Advance fills the ring from the main loop. Play writes a frame of it.</text>
+
+  <!-- a game -->
+  <text x="28" y="438" class="ink" font-size="16" font-weight="700">A game that loads tunes</text>
+  <text x="28" y="458" class="mut m" font-size="14">-host</text>
+  <rect x="246" y="392" width="281" height="92" rx="8" class="cpu" stroke-width="1.5" stroke-dasharray="2 4"/>
+  <text x="254" y="409" class="mut" font-size="14" font-weight="700">PLAYER.BIN, once</text>
+  <rect x="254" y="418" width="100" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="304.0" y="452" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Player</text>
+  <rect x="359" y="418" width="70" height="58" rx="5" class="b-ymxr s-ymxr" stroke-width="3"/>
+  <text x="394.0" y="452" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Room</text>
+  <rect x="434" y="418" width="90" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="479.0" y="443" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Table</text>
+  <text x="479.0" y="461" class="dtx" font-size="14" font-weight="700" text-anchor="middle">reader</text>
+  <rect x="550" y="392" width="271" height="92" rx="8" class="cpu" stroke-width="1.5" stroke-dasharray="2 4"/>
+  <text x="558" y="409" class="mut" font-size="14" font-weight="700">A.YMT, for each tune</text>
+  <rect x="558" y="418" width="80" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="598.0" y="443" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Bound</text>
+  <text x="598.0" y="461" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">tune</text>
+  <rect x="643" y="418" width="80" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="683.0" y="443" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Source</text>
+  <text x="683.0" y="461" class="dtx" font-size="14" font-weight="700" text-anchor="middle">tables</text>
+  <rect x="728" y="418" width="90" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="773.0" y="443" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Packed</text>
+  <text x="773.0" y="461" class="dtx" font-size="14" font-weight="700" text-anchor="middle">table</text>
+  <rect x="844" y="392" width="261" height="92" rx="8" class="cpu" stroke-width="1.5" stroke-dasharray="2 4"/>
+  <text x="852" y="409" class="mut" font-size="14" font-weight="700">allocated by the game, once</text>
+  <rect x="852" y="418" width="245" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="974.5" y="443" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Workspace, for the</text>
+  <text x="974.5" y="461" class="dtx" font-size="14" font-weight="700" text-anchor="middle">largest of the tunes</text>
+  <path d="M638 476V498H394" class="flow" fill="none" stroke-width="2.25" stroke-linejoin="round"/>
+  <path d="M394 498V484" class="flow" fill="none" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#thin)"/>
+  <text x="246" y="522" class="mut" font-size="14">Init copies the bound tune and its sources to the room. The packed table remains where the game loaded it.</text>
+</svg>

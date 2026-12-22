@@ -200,7 +200,12 @@ const (
 	// YMXS rate reaches 2,147,483,647 (YMXS, SPEC.md 1.3), so a writer
 	// reads this bound rather than writing the low sixteen bits of a rate
 	// above it.
-	MostRate  = 65535
+	MostRate = 65535
+
+	// MostRows is the most rows of a tune's table (SPEC.md 3.3.3): the
+	// 1,048,576 of a tune structure and the 192 of its padding, 3 rows
+	// before the repeat row and three copies of a loop of 63 (6.3).
+	MostRows  = 1<<20 + 192
 	EffectsAt = 8
 	CountAt   = 9
 	NameAt    = 10
@@ -571,6 +576,9 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 			" word, 1 to %d", frameRate, MostRate)
 	}
 	frames := len(columns.Column[0])
+	if frames > MostRows {
+		return Written{}, tooManyRows(frames)
+	}
 	repeat := columns.Repeat
 	live := Live(columns.Column)
 	columnCount := len(columns.Column)
@@ -1429,6 +1437,11 @@ func Read(file []byte) (File, error) {
 		return File{}, fmt.Errorf("the table is %d columns of %d bytes, and a tune's"+
 			" table is %d of one (SPEC.md 3.3.3)", shape.Columns, shape.Width, columns)
 	}
+	// A payload that loops is a few bytes for any R, so R is read against
+	// the most before a column is unpacked.
+	if shape.Rows > MostRows {
+		return File{}, tooManyRows(shape.Rows)
+	}
 	table, err := dtx.Read(packed)
 	if err != nil {
 		return File{}, err
@@ -1493,6 +1506,11 @@ func Read(file []byte) (File, error) {
 		Effects: effects, Packed: packed, Table: table, Sources: sources,
 		Counted: counted, Transformations: transformations, Cuts: cuts,
 		Claims: claims}, nil
+}
+
+func tooManyRows(rows int) error {
+	return fmt.Errorf("the table is %d rows, and a tune's table is %d at most (SPEC.md"+
+		" 3.3.3)", rows, MostRows)
 }
 
 // ReadClaims reads the claim list at at, that of a tune file of version 16

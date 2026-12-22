@@ -238,16 +238,17 @@ final class Check {
         int[] kept = new int[4];
         int[] last = new int[4];
         List<String> said = new ArrayList<>();
+        byte[][] columns = Columns.of(table);
         for (int r = 0; r < table.rows(); r++) {
             for (int i = 0; i < 4; i++) {
-                int source = table.column(Columns.EFFECT + 4 * i + 1)[r] & 0xFF;
+                int source = columns[Columns.EFFECT + 4 * i + 1][r] & 0xFF;
                 if ((source & 0x80) != 0 && (source & 0x7F) > sources) {
                     said.add(r + ": effect " + i + " starts source " + (source & 0x7F)
                             + ", and the file has " + Report.count(sources,
                             "source", "sources"));
                 }
                 int m = file.mapping(i);
-                int mapping = m < 0 ? 0 : table.column(m)[r] & 0xFF;
+                int mapping = m < 0 ? 0 : columns[m][r] & 0xFF;
                 if ((mapping & 0x80) != 0 && source == 0x80) {
                     said.add(r + ": effect " + i + " stops and sets its mapping column, and a"
                             + " stop leaves the mapping as it is");
@@ -263,7 +264,7 @@ final class Check {
                     last[i] = source & 0x7F;
                 }
                 int x = file.cut(i);
-                int cut = x < 0 ? 0 : table.column(x)[r] & 0xFF;
+                int cut = x < 0 ? 0 : columns[x][r] & 0xFF;
                 if ((cut & 0x80) != 0 && source == 0x80) {
                     said.add(r + ": effect " + i + " stops and sets its cut column, and a stop"
                             + " leaves the cut as it is");

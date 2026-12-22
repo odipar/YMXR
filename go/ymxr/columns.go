@@ -2,6 +2,8 @@
 // transformations, tune files and multi files (SPEC.md 1 to 3).
 package ymxr
 
+import "github.com/odipar/dtx/go/dtx"
+
 // C is the column count of versions 7 to 9, and a row's bytes (SPEC.md 1).
 const C = 30
 
@@ -154,6 +156,16 @@ func HasClaims(effects int) bool {
 // 3.3.5).
 func HasBar(effects int) bool {
 	return effects&Bar != 0
+}
+
+// TableColumns is every column of a table, each copied once: Column copies the
+// column on each call, so a loop over the rows reads these.
+func TableColumns(table *dtx.Table) [][]byte {
+	columns := make([][]byte, table.Columns())
+	for c := range columns {
+		columns[c] = table.Column(c)
+	}
+	return columns
 }
 
 // ColumnCount is the column count of a table of that effects byte: 30,

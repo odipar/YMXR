@@ -261,13 +261,14 @@ record Claims(int init, List<Claims.Entry> entries) {
         int m = Columns.mapping(effects, i);
         int x = Columns.cut(effects, i);
         boolean any = false;
+        byte[][] columns = Columns.of(table);
         for (int f = 0; f < rows; f++) {
-            int source = table.column(t + 1)[f] & 0xFF;
-            int control = table.column(t + 2)[f] & 0xFF;
-            int map = m >= 0 ? table.column(m)[f] & 0xFF : 0;
-            int cut = x >= 0 ? table.column(x)[f] & 0xFF : 0;
+            int source = columns[t + 1][f] & 0xFF;
+            int control = columns[t + 2][f] & 0xFF;
+            int map = m >= 0 ? columns[m][f] & 0xFF : 0;
+            int cut = x >= 0 ? columns[x][f] & 0xFF : 0;
             runs[f] = ((source | control | map | cut) & 0x80) != 0
-                    || table.column(t + 3)[f] != 0;
+                    || columns[t + 3][f] != 0;
             stops[f] = source == 0x80;
             any |= runs[f];
         }

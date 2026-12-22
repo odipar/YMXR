@@ -2098,6 +2098,53 @@ final class ParityTest {
         }
     }
 
+    /**
+     * An SNDH file with a damaged byte in a tag: its name, the count, the
+     * rate, and its text, which is Latin-1. Both trees report the same line
+     * of BINARIES.md 4.5 or write the same file. The third case has a
+     * composer with a letter past ASCII.
+     */
+    @Test
+    void aDamagedTagReadsTheSameInBothTrees() throws Exception {
+        byte[] file = both("ymxr-sndh", ran(Path.of("bin"), "ym-to-ymxr",
+                Files.readAllBytes(dumps().get(0)), "-silent").out(), "-silent", "-cAnna");
+        String tags = new String(file, StandardCharsets.ISO_8859_1);
+        int count = tags.indexOf("##");
+        Map<Integer, String> lines = new java.util.LinkedHashMap<>();
+        lines.put(tags.indexOf("TITL"), "tag \u00ffITL at 16 is not one this reads");
+        lines.put(count + 2, "the SNDH file's tags have no '##' subtune count");
+        lines.put(tags.indexOf("Anna"), "");
+        lines.put(tags.indexOf("TC", count) + 2, "the SNDH file's tags have no TC or !V rate");
+        for (Map.Entry<Integer, String> one : lines.entrySet()) {
+            byte[] wrong = file.clone();
+            wrong[one.getKey()] = (byte) 0xFF;
+            for (String tool : List.of("ymxr-layout", "ymxr-prg")) {
+                Ran java = same(tool, wrong, "-silent");
+                assertEquals(one.getValue().isEmpty() ? 0 : 1, java.exit(), java.said());
+                assertTrue(java.said().contains(one.getValue()), java.said());
+            }
+        }
+    }
+
+    /** The longs of a file are unsigned: the most rows a program plays, and
+     *  an offset past the end of a multi file. */
+    @Test
+    void aLongPastTheSignBitReadsTheSameInBothTrees() throws Exception {
+        byte[] sndh = Files.readAllBytes(Path.of("doc", "conformance-binaries", "files",
+                "two.snd"));
+        byte[] prg = both("ymxr-prg", sndh, "-silent", "-r4294967295");
+        assertTrue(new String(both("ymxr-layout", prg, "-silent"), StandardCharsets.US_ASCII)
+                .contains("\"rows\":4294967295,"), "the most rows of tools.md 13.1");
+        byte[] tune = ran(Path.of("bin"), "ym-to-ymxr", Files.readAllBytes(dumps().get(0)),
+                "-silent").out();
+        String name = Files.write(scratch.resolve("long.ymxr"), tune).toString();
+        byte[] multi = both("ymxr-multi", new byte[0], "-silent", name);
+        multi[Multi.INDEX_AT] = (byte) 0xFF;
+        Ran java = same("ymxr-prg", multi, "-silent");
+        assertEquals(1, java.exit(), java.said());
+        assertTrue(java.said().contains("tune 1 is at 42781"), java.said());
+    }
+
     /** A YM3 dump, which has no header: the two trees read the same
      *  fourteen vectors out of it. */
     @Test
@@ -2161,7 +2208,9 @@ final class ParityTest {
      * ended in the exception the copy threw where the Go tree reported the
      * line, and it read the offset at 12 signed, so its line wrote the
      * offset negative. {@link #aMappedTuneFileReadsTheSameInBothTrees}
-     * reads a file cut inside its source index.
+     * reads a file cut inside its source index. The last is a table of
+     * 33,554,432 rows, a gigabyte unpacked, which the reader reports from
+     * the header (SPEC.md 3.3.3).
      */
     @Test
     void aFileWrittenWrongIsOneLineInBothTrees() throws Exception {
@@ -2174,7 +2223,9 @@ final class ParityTest {
         Tune.putLong(high, Tune.TABLE_AT, 0x80000000 | tableAt);
         byte[] variant = file.clone();
         variant[tableAt + 3] = 1;
-        for (byte[] wrong : List.of(far, high, variant)) {
+        byte[] rows = file.clone();
+        Tune.putLong(rows, tableAt + 4, 1 << 25);
+        for (byte[] wrong : List.of(far, high, variant, rows)) {
             Ran java = ran(Path.of("bin"), "ymxr-trace", wrong, "-silent");
             Ran go = ran(built(), "ymxr-trace", wrong, "-silent");
             assertEquals(1, java.exit(), "the reader reports it: " + java.said());
@@ -2182,6 +2233,77 @@ final class ParityTest {
             assertEquals(steady(java.said()), steady(go.said()), "both write one line");
             assertEquals(0, java.out().length, "a file written wrong has no record");
         }
+        Ran java = same("ymxr-bind", rows, "-silent");
+        assertEquals(1, java.exit(), java.said());
+        assertTrue(java.said().contains("the table is 33554432 rows, and a tune's table is"
+                + " 1048768 at most"), java.said());
+    }
+
+    /**
+     * An SNDH file with an offset past its end, as a damaged copy has: the
+     * subtune table's, a bound tune's, and that of its image. Both trees
+     * report the line of BINARIES.md 4.5 and write no program.
+     */
+    @Test
+    void anSndhFileWithAnOffsetPastItsEndIsOneLineInBothTrees() throws Exception {
+        byte[] file = Files.readAllBytes(Path.of("doc", "conformance-binaries", "files",
+                "two.snd"));
+        int core = Sndh.even(Tune.getWord(file, 2) + 2);
+        int table = core + Tune.getLong(file, core + Sndh.CORE_TABLE_AT);
+        int tune = core + Tune.getLong(file, table + 2);
+        for (int at : List.of(core + Sndh.CORE_TABLE_AT, table + 2, tune + Bound.IMAGE_AT)) {
+            byte[] wrong = file.clone();
+            Tune.putLong(wrong, at, 0x00FFFFFE);
+            Ran java = same("ymxr-prg", wrong, "-silent");
+            if (at == tune + Bound.IMAGE_AT) {
+                assertEquals(0, java.exit(), "the details leave out the length: " + java.said());
+                continue;
+            }
+            assertEquals(1, java.exit(), "an offset past the end is an error: " + java.said());
+            assertEquals(0, java.out().length, "an error leaves standard output empty");
+            assertTrue(java.said().contains("the SNDH file's offsets run past its "
+                    + file.length + " bytes"), java.said());
+        }
+    }
+
+    /**
+     * A tune file whose name is 32,767 bytes from its start, or records an
+     * offset there: bits 7 to 4 of byte 10 are bits of that offset in the
+     * tune file and marks in the bound tune (BINARIES.md 1.1), so the bound
+     * tune is that of the file without the offset, its low 12 bits aside.
+     */
+    @Test
+    void theNamesOffsetLeavesTheMarksOfABoundTuneClear() throws Exception {
+        byte[] file = ran(Path.of("bin"), "ym-to-ymxr", Files.readAllBytes(dumps().get(0)),
+                "-silent").out();
+        byte[] near = file.clone();
+        Tune.putWord(near, Tune.NAME_AT, 0x0FFF);
+        byte[] far = file.clone();
+        Tune.putWord(far, Tune.NAME_AT, 0x7FFF);
+        assertArrayEquals(both("ymxr-bind", near, "-silent"), both("ymxr-bind", far, "-silent"),
+                "the offset sets no mark");
+    }
+
+    /**
+     * A tune file whose sources have bit 7 clear in the last row, as a
+     * damaged copy has (SPEC.md 3.2.1). The model behind the warnings of
+     * tools.md 12.6 ends such a source at its last row, so both trees write
+     * the program.
+     */
+    @Test
+    void aSourceWithoutAMarkerIsAProgramInBothTrees() throws Exception {
+        byte[] file = ran(Path.of("bin"), "ym-to-ymxr", Files.readAllBytes(Path.of("ym", "test",
+                "Turrican - world 4-3.ym")), "-silent").out();
+        int index = Tune.indexAt(Tune.getWord(file, 4));
+        int sources = TuneFile.read(file).sources().size();
+        assertTrue(sources > 0, "the dump starts a source");
+        for (int i = 0; i < sources; i++) {
+            // a source of a dump is one column behind a header of 16 bytes
+            int at = Tune.getLong(file, index + 4 * i) & ~Tune.COUNTED;
+            file[at + 16 + Tune.getLong(file, at + 4) - 1] &= 0x7F;
+        }
+        Ran java = same("ymxr-prg", file, "-silent");
+        assertEquals(0, java.exit(), java.said());
     }
 
     /**

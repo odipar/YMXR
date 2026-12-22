@@ -231,9 +231,10 @@ func Places(file ymxr.File) []string {
 	// the kept cut of each effect after the row, and the source last
 	// started on it, 0 before the first start (SPEC.md 1.11.3)
 	var kept, last [4]int
+	columns := ymxr.TableColumns(file.Table)
 	for r := 0; r < file.Table.Rows(); r++ {
 		for i := 0; i < 4; i++ {
-			source := int(file.Table.Column(ymxr.Effect + 4*i + 1)[r])
+			source := int(columns[ymxr.Effect+4*i+1][r])
 			if source&0x80 != 0 && source&0x7F > sources {
 				lines = append(lines, fmt.Sprintf("%d: effect %d starts source %d", r, i,
 					source&0x7F)+", and the file has "+
@@ -241,7 +242,7 @@ func Places(file ymxr.File) []string {
 			}
 			mapping := 0
 			if m := file.Mapping(i); m >= 0 {
-				mapping = int(file.Table.Column(m)[r])
+				mapping = int(columns[m][r])
 			}
 			if mapping&0x80 != 0 && source == 0x80 {
 				lines = append(lines, fmt.Sprintf("%d: effect %d stops and sets its mapping"+
@@ -258,7 +259,7 @@ func Places(file ymxr.File) []string {
 			}
 			cut := 0
 			if x := file.CutColumn(i); x >= 0 {
-				cut = int(file.Table.Column(x)[r])
+				cut = int(columns[x][r])
 			}
 			switch {
 			case cut&0x80 != 0 && source == 0x80:

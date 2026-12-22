@@ -2,6 +2,7 @@ package sndh
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -472,7 +473,7 @@ func ReadTags(sndh []byte) (Tagged, error) {
 		if at+4 > len(sndh) {
 			return Tagged{}, noEnd()
 		}
-		name := string(sndh[at : at+4])
+		name := latin(sndh[at : at+4])
 		if name == "HDNS" {
 			break
 		}
@@ -529,7 +530,7 @@ func ReadTags(sndh []byte) (Tagged, error) {
 			if err != nil {
 				return Tagged{}, err
 			}
-			said := string(sndh[at+4 : to])
+			said := latin(sndh[at+4 : to])
 			switch name {
 			case "FLAG":
 				flag = said[strings.Index(said, "~")+1:]
@@ -574,8 +575,19 @@ func sized(subtunes int, name string, at int) (int, error) {
 	return subtunes, nil
 }
 
+var errNoEnd = errors.New("not an SNDH file: no HDNS ends its tags")
+
 func noEnd() error {
-	return fmt.Errorf("not an SNDH file: no HDNS ends its tags")
+	return errNoEnd
+}
+
+// latin is the text of a tag's bytes, a character a byte.
+func latin(bytes []byte) string {
+	text := make([]rune, len(bytes))
+	for i, b := range bytes {
+		text[i] = rune(b)
+	}
+	return string(text)
 }
 
 // Core is where the core begins: its YMXS, past the tags, less the magic's
