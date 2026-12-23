@@ -2197,9 +2197,9 @@ record includes the call after the end (7.4).
 
 The tune never uses the envelope, so R11, R12 and R13 are unset in every
 row. A row also leaves the period of a silent tone or noise unset (YMXS,
-SPEC.md 6.2). Voices B and C have volume 0, so R2 to R5 are never set.
-In rows 1 and 2 voice A has only noise, so they set R6 but leave R0 and
-R1 unset.
+SPEC.md 6, rule 5). Voices B and C have volume 0, so R2 to R5 are never
+set. In rows 1 and 2 voice A has only noise, so they set R6 and leave R0
+and R1 unset.
 
 Row 0 of `doc/conformance/tunes/retune.ymxr` sets R11 and R12 to 0.
 Their bytes are 0, and bits 6 and 5 of column 13 mark both zeros. The

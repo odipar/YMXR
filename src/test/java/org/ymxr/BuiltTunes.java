@@ -95,7 +95,8 @@ final class BuiltTunes {
      * multiple of 256. On the way down that row leaves the coarse register
      * unset, and on the way up it sets it. The noise period falls to 0 and
      * rises in the same 16 rows. The three voices and the noise are heard in
-     * every row, so a writer keeps each of these periods (YMXS, SPEC.md 6.2).
+     * every row, so a writer keeps each of these periods (YMXS, SPEC.md 6,
+     * rule 5).
      */
     static Tune.Written fineZero() {
         int frames = 32;

@@ -92,7 +92,7 @@ stores L at 16 and G at 22.
 | Report of `ym-to-ymxs` | One line, then counted notes | One line with the counts in it |
 | A dump that does not read | The messages of YMXR | The messages of YMXS (doc/ym.md 3) |
 
-For the structure version YMXS 0.18.0 writes see [claims](claims.md) 3.5.
+For the structure version YMXS 0.19.0 writes see [claims](claims.md) 3.5.
 
 ## Published
 
@@ -101,9 +101,10 @@ include the original timings, sizes and test results for each release.
 
 ### After 0.43.0, not yet released
 
-DTX7, a table format with a shorter mean play call. YMXR requires DTX
-0.19.0, which packs with MAAT 0.5.0, and YMXS 0.18.0. An SNDH file or a
-program that was made with 0.43.0 plays as before.
+DTX7, a table format with a shorter mean play call, and smaller tunes
+from dumps. YMXR requires DTX 0.19.0, which packs with MAAT 0.5.0, and
+[YMXS 0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0). An
+SNDH file or a program that was made with 0.43.0 plays as before.
 
 **DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.0. All
 columns that change are then in one MAAT file of format version 5
@@ -168,7 +169,7 @@ to 20 cycles later than before.
 
 In a buffered core the advance now prepares the start of a square. The
 longest play call of `Synergy Credits` is 768 cycles instead of 1,044,
-and the longest advance 5,148 instead of 4,824.
+and the longest advance 324 cycles longer.
 
 Init is longer, by 3,800 to 11,500 cycles in the tunes of `ym/test`, or
 4% to 11%, because it now writes the end of every handler for the tune.
@@ -206,14 +207,27 @@ sets every register. If the noise is off for every voice in the whole
 tune, `ym-to-ymxr` and the tools for YMXS now leave out R6, and if no
 voice uses the envelope, R11 to R13. In 68 dumps this makes the tune
 files 2% and their state blocks 6% smaller, and a play call 26 to 173
-cycles shorter. `ymxr-check` skips such a register. Eight files of the
-[conformance kit](conformance/README.md) are new for this reason.
+cycles shorter. `ymxr-check` skips such a register.
 
-**An older period in silence.** While a tone is silent, or the noise of
-all three voices, `ymxr-check` compares its period with the dump only in
-a row that sets it ([SPEC.md 6.4](SPEC.md#64-the-check)). The next
-release of YMXS leaves such a period out when it reads a dump. With YMXS
-0.18.0 every tune file is as it was.
+**A period in silence stays unset.** Many tunes go on setting the period
+of a tone while that tone is off or its volume is 0. `ym-to-ymxr` now
+leaves such a period out, and R6 while no voice has noise ([YMXS,
+SPEC.md 6, rule 5][silent]). In another sample of 68 dumps the tune files
+become 5% smaller again, 470,536 bytes in place of 496,636. The row in
+which the tone is heard again sets the period, so pitch and timing are
+those of the dump. After the silence the wave can go on at another phase,
+as it can between two starts of one tune. `ymxr-check` compares a period
+in silence only in a row that sets it ([SPEC.md
+6.4](SPEC.md#64-the-check)). For a tune from another writer see
+`-unheard` below.
+
+[silent]: https://github.com/odipar/YMXS/blob/v0.19.0/doc/SPEC.md#6-the-rules-a-writer-satisfies
+
+**The conformance kit.** Because of these two rules eleven tunes of the
+[kit](conformance/README.md) are new. Two of them now cover cases that
+the dumps no longer have. `envelope` sets a shape with a period of 0, and
+`fine-zero`, which was a dump, is built and has fine bytes of 0 in voices
+that are heard.
 
 **One source for a sample at several volumes.** The tools `ymxs-to-ymxr`,
 `ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is another one at
