@@ -1,5 +1,5 @@
 // Package binaries has the assembled 68000 programs: the cores for SNDH files
-// and the stubs of the programs (doc/BINARIES.md).
+// and the stub of a program (doc/BINARIES.md).
 //
 // There are ninety-six cores, which differ in seven switches: the raster
 // monitor, lean ticks, sources that are read through absolute addresses,
@@ -28,15 +28,14 @@ import (
 //go:embed data
 var data embed.FS
 
-// The file names of the core without switches, the two stubs, the clock for
-// mixed rates, the front of a host player, and the front of a set.
+// The file names of the core without switches, the stub, the clock for mixed
+// rates, the front of a host player, and the front of a set.
 const (
-	Core      = "YMXR_sndh.bin"
-	Stub      = "YMXR_prg.bin"
-	MixedStub = "YMXR_prg-mixed.bin"
-	Clock     = "YMXR_clock.bin"
-	Host      = "YMXR_host.bin"
-	Front     = "YMXR_set.bin"
+	Core  = "YMXR_sndh.bin"
+	Stub  = "YMXR_prg.bin"
+	Clock = "YMXR_clock.bin"
+	Host  = "YMXR_host.bin"
+	Front = "YMXR_set.bin"
 	// HostBank is the front of a host player that can use a resident bank.
 	HostBank = "YMXR_host-bank.bin"
 )
@@ -88,13 +87,13 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, MixedStub, Clock, Host, Front, HostBank,
+	Stub, Clock, Host, Front, HostBank,
 }
 
 // All returns the names of the files in the order of the build: the
 // thirty-two cores without callbacks, the same thirty-two with callbacks, the
-// thirty-two buffered cores in the same order, the two stubs, the clock for
-// mixed rates, the front of a host player, and the front of a set.
+// thirty-two buffered cores in the same order, the stub, the clock for mixed
+// rates, the front of a host player, and the front of a set.
 func All() []string {
 	return append([]string(nil), all...)
 }

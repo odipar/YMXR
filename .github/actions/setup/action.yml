@@ -27,7 +27,7 @@ runs:
     - uses: actions/setup-node@v4
       with:
         node-version: '22'
-    # The Maven phase process-classes assembles the cores, the stubs and the
+    # The Maven phase process-classes assembles the cores, the stub and the
     # clock of BINARIES.md, and BinariesTest compares the copies in
     # go/binaries/data with them. The version is fixed, because another rmac
     # can write other bytes, and the test would fail.

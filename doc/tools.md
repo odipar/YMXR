@@ -1369,19 +1369,20 @@ is no limit. What counts as a row?
 
 - With one tune, each call of play, also after the end of the tune.
 - With several, the rows of all subtunes together. A call after the end
-  of a subtune does not count, and neither does a callback without a
-  row, which there is if the rates differ.
+  of a subtune does not count.
 
-**The clock.** If the subtunes have different rates, the clock is Timer
-C. If they have one rate, the program has a *frame timer*: Timer C, or
-Timer D if `FLAG` has a `c`, which means that a tune claims Timer C. Use
-at most one of the flags for the clock. For `-vbl` and `-pal` every
-subtune must be 50 Hz.
+**The clock.** The program has a *frame timer*: Timer C, or Timer D if
+`FLAG` has a `c`, which means that a tune claims Timer C. If the
+subtunes have different rates, each plays with the timer setting for its
+rate, from Timer D if that subtune claims Timer C (BINARIES.md 4.15).
+The time between its rows is then the same as in a program with that
+tune alone. Use at most one of the flags for the clock. For `-vbl` and
+`-pal` every subtune must be 50 Hz.
 
 | First matching case | Clock |
 |---|---|
 | `-tc` | Timer C, which must be free |
-| Rate other than 50 Hz | Frame timer |
+| A subtune with a rate other than 50 Hz | Frame timer |
 | `-perf`, `-vbl` or the set claims both C and D | VBL only |
 | `-pal` | Depends on the display |
 | Set claims C | Depends on the display |
@@ -1438,9 +1439,9 @@ slot in the ring, that of the subtune with the largest one (BINARIES.md
 In the program, bit 3 of the flags is then set, and the size of the ring
 is at offset 30. The BSS has the bytes of the ring and 2 more. With
 `-perf` it also has floor(ring bytes / 32) + 1 bytes for the values of
-the bar. The data have the G of each subtune (BINARIES.md 4.11). If all
-rates are the same, the MFP cycles of a frame of the timer are at 34
-(4.10).
+the bar. The data have the G of each subtune (BINARIES.md 4.11). The MFP
+cycles of a frame of the timer are at 34 (4.10), and if the rates differ
+also in the clock of each subtune (4.15).
 
 A size F that is not valid is an error, with exit code 2. For `-fillNf`
 these messages have `frames` in place of `bytes`.
@@ -1458,8 +1459,7 @@ and 12.6. L is then the frame length of the program (BINARIES.md 4.11):
 | Clock | L |
 |---|---|
 | VBL (bit 1) | 49,100.24 MFP cycles |
-| Frame timer, single rate | Timer frame length |
-| Mixed rates | L0 at each subtune's rate |
+| Frame timer | Timer frame length at the rate of the subtune |
 | Display selection (bit 2) | Check both lengths and include frames that qualify at either |
 
 For 12.6 it is the same, and for bit 2 the shorter of the two. The
@@ -1479,25 +1479,30 @@ and together with `-tc` or `-pal` (BINARIES.md 4.5).
 
 **13.3 The report** begins with
 `the SNDH file: B bytes, N subtunes at H Hz, FLAG <letters>`. If the
-rates differ, it has `Timer C callbacks at H Hz` in place of `at H Hz`.
-Then comes the heading `the stub: B bytes, patched`, with these rows:
+rates differ, it has `callbacks at H Hz` in place of `at H Hz`, the rate
+for other hosts (BINARIES.md 3.4). Then comes the heading `the stub: B
+bytes, patched`, with these rows:
 
 | Row | Value |
 |---|---|
 | `the subtunes` | N |
 | `the rows to play` | `0, until a key stops it` or ROWS |
 | `it plays from` | Clock description below |
+| `the timers` (different rates) | `C, D`: the frame timer of each subtune |
+| `the rates` (different rates) | `R1, R2 Hz` |
+| `the ticks` (different rates) | `T1, T2 a second`, with T as below |
 | `the key loop` (bit 3) | `fills a ring of B bytes, N slots of M, K frames ahead, through the advance of the buffered core`. M is the largest slot size (13.1). |
-| `the frame` (bit 3, single rate) | Frame length below |
+| `the frame` (bit 3, one rate) | Frame length below |
+| `the frames` (bit 3, different rates) | `L1, L2 MFP cycles`, with L as below |
 | `G of the subtunes` (bit 3) | `G1, G2 MFP cycles`, in data order |
 | `the screen` | `cleared before the banner` |
 | `the details` | `B bytes of text, a note for K of N subtunes`. B includes the offsets. K counts the notes with text. |
 
-In the row `it plays from`, the clock is `Timer C at the subtunes'
-rates` if the rates differ. If they are the same it is `Timer C, T ticks
-a second and a row every K`, or the same with Timer D. T is the field at
-28, and K is T divided by the rate (BINARIES.md 4.10). The flags of the
-program add to this text:
+In the row `it plays from`, the clock is `the frame timer of each
+subtune` if the rates differ. If they are the same it is `Timer C, T
+ticks a second and a row every K`, or the same with Timer D. T is the
+field at 28, and K is T divided by the rate (BINARIES.md 4.10). The
+flags of the program add to this text:
 
 - With `-tc`, `, asked for` follows.
 - If the clock depends on the display (bit 2), the text begins with `the
@@ -1655,7 +1660,7 @@ the cost. The message for an unknown option is `ym/cost.sh does not read
 <option>`, with exit code 2.
 
 **16.5 `Binaries DIR... [-aRMAC] [-sSOURCES]`** is the class
-`org.ymxr.Binaries`. It assembles the cores, the stubs and the clock,
+`org.ymxr.Binaries`. It assembles the cores, the stub and the clock,
 with `rmac -m68000 -fr -i68k <defines> -o`, and writes them to each DIR.
 `-aRMAC` is another assembler than the `rmac` on the path, and
 `-sSOURCES` another directory than `68k`. Each binary has a line
@@ -1763,7 +1768,7 @@ pages, must be the same.
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
 | `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
-| `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries and Hatari program. Check rates, switches and row limit. |
+| `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries, and as a Hatari program. Check rates, switches and row limit. Then check the time between rows in a Hatari program at 124, 50, 88 and 60 Hz, with two subtunes on Timer D. |
 | `-clock` | [Timer C profile](#program-clocks) |
 | `-blocks` | [Linked buffered player versus whole core](#linked-players) at init, stop, switch and restore |
 | `-sfx` | [Voice A in the next buffered frame](#sound-effects) |
@@ -1870,9 +1875,11 @@ tunes after them.
   cycles of the end of a call, of claims and restores, of the times at
   level 7 and of the masks, with performance.md.
 - `program` runs complete programs of `ymxs-to-prg` with several
-  subtunes, with a model of TOS, the VBL, Timer C and the keys. It
-  checks `-rROWS` across switches between 50 and 60 Hz, and names that
-  begin like a tag. It checks the time for the second digit, at 50, 60
+  subtunes, with a model of TOS, the VBL, the four timers and the keys.
+  It checks `-rROWS` across switches between 50 and 60 Hz, and names
+  that begin like a tag. In a set with four rates, each subtune must
+  have an equal time between its rows, from the timer that its effects
+  leave free. It checks the time for the second digit, at 50, 60
   and 200 Hz and across the end of a tune, and a key that is still down
   at the start and is released during play or at the end. Each screen of
   the details (BINARIES.md 4.13) is compared with a model of its text,

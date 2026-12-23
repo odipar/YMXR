@@ -314,11 +314,23 @@ final class Sndh {
      *  that the set needs (doc/LINKER.md), with {@code callbacks} it has
      *  callbacks (BINARIES.md 2.11), and with {@code buffered} it has the
      *  ring of slots (BINARIES.md 2.12). {@code fill} selects the claims for
-     *  the implicit timers (doc/claims.md 4.3). */
+     *  the implicit timers (doc/claims.md 4.3). {@code program} selects an
+     *  SNDH file for inside a program. That has a clock for each subtune
+     *  (BINARIES.md 4.15), so subtunes with different rates can use Timer C
+     *  for an effect. */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
             @Nullable String converter, Claims.Fill fill, boolean callbacks,
-            boolean buffered) {
+            boolean buffered, boolean program) {
+
+        /** For an SNDH file that is not inside a program. */
+        Options(String title, @Nullable String composer, @Nullable List<String> names,
+                boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
+                @Nullable String converter, Claims.Fill fill, boolean callbacks,
+                boolean buffered) {
+            this(title, composer, names, monitor, lean, ticks, asked, link, converter, fill,
+                    callbacks, buffered, false);
+        }
 
         /** Without the ring of slots. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
@@ -427,8 +439,7 @@ final class Sndh {
             lists.add(tune.claims());
             rates[i] = tune.frameRate();
             if (rates[i] == 0) {
-                throw new IllegalArgumentException("subtune " + (i + 1) + " plays at 0"
-                        + " Hz: an SNDH file records a rate of 1 Hz or more");
+                throw noRate(i);
             }
             mixed |= rates[i] != rates[0];
             read.add(tune);
@@ -442,7 +453,7 @@ final class Sndh {
             throw new IllegalArgumentException(BUFFERED_LEAN);
         }
         checkVbl(options.asked(), n, rates[0], mixed);
-        if (n > 1 && (mixed || rates[0] != 50)) {
+        if (n > 1 && (mixed || rates[0] != 50) && !options.program()) {
             if ((claimed & TIMER_C) != 0) {
                 throw new IllegalArgumentException("a set with a non-50 Hz subtune needs Timer C"
                         + " for playback and a subtune claims it for an effect");
@@ -526,6 +537,12 @@ final class Sndh {
             Tune.putWord(clock, CLOCK_RATE_AT, rate);
         }
         return combine(core, set, tags, workspace, clock, parts);
+    }
+
+    /** The error for a subtune, counted from 0, with a rate of 0. */
+    static IllegalArgumentException noRate(int subtune) {
+        return new IllegalArgumentException("subtune " + (subtune + 1) + " plays at 0 Hz: an SNDH"
+                + " file records a rate of 1 Hz or more");
     }
 
     /** The layout of a set in which the subtunes stay where the file has
@@ -851,7 +868,7 @@ final class Sndh {
         }
         tag(out, "CONV", clean(options.conv()));
         tag(out, String.format(Locale.ROOT, "##%02d", n), "");
-        Asked clock = rates == null ? options.asked() : Asked.TIMER_C;
+        Asked clock = rates == null || (claimed & TIMER_C) != 0 ? options.asked() : Asked.TIMER_C;
         tag(out, clock(claimed, rate, clock), "");
         tag(out, "FLAG", flag(claimed));
         pad(out);
@@ -1342,7 +1359,7 @@ final class Sndh {
         Options options = new Options(title, call.composer(),
                 tunes.size() > 1 ? names : null, call.monitor(), lean, call.ticks(),
                 call.asked(), call.link(), call.writer(), call.fill(), call.callbacks(),
-                call.buffered());
+                call.buffered(), program);
         byte[] sndh;
         try {
             sndh = of(tunes, options);

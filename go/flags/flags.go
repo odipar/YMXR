@@ -750,6 +750,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	packing.Variant.Pairs = packing.Variant.DTX == dtx.DTX7
 	tunes := TuneFiles(t, multi, packing, said)
 	options.Lean = options.Lean || program && !options.Buffered && sndh.OneTimer(tunes)
+	options.Program = program
 	if len(tunes) > 1 {
 		options.Names = names
 	}

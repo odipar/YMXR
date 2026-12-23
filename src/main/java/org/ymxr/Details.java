@@ -202,7 +202,7 @@ final class Details {
     /** The number of characters in the details of a program and the number of
      *  subtunes with a note, for the report. */
     static String made(byte[] prg, List<String> notes) {
-        int text = Prg.HEADER + Tune.getLong(prg, 2);
+        int text = Prg.gsAt(prg);
         int noted = 0;
         for (String note : notes) {
             if (!clean(note).isEmpty()) {

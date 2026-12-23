@@ -11,7 +11,7 @@ lock=$root/target/.building
 
 # Whether a build is needed: there was no build yet, the class path or a core
 # is missing, or a source, the pom, a 68000 source or a help text of go/help
-# is newer than the last build. The cores are the thirty-two, the two stubs,
+# is newer than the last build. The cores are the thirty-two, the stub,
 # the clock for several rates, the two fronts of a host player and the front
 # of a set.
 owed() {
@@ -24,8 +24,8 @@ owed() {
             done
         done
     done
-    for binary in YMXR_prg.bin YMXR_prg-mixed.bin YMXR_clock.bin YMXR_host.bin \
-                  YMXR_set.bin YMXR_host-bank.bin; do
+    for binary in YMXR_prg.bin YMXR_clock.bin YMXR_host.bin YMXR_set.bin \
+                  YMXR_host-bank.bin; do
         [ -f "$classes/org/ymxr/68k/$binary" ] || return 0
     done
     [ ! -f "$built" ] || [ ! -f "$path" ] \

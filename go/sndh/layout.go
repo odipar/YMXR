@@ -170,9 +170,30 @@ func layoutProgram(out *bytes.Buffer, file []byte) error {
 			ymxr.GetWord(file, 28+stubPrescalerAt), ymxr.GetWord(file, 28+stubCountAt),
 			ymxr.GetWord(file, 28+stubTicksAt))
 	}
+	if version >= stubVersion && ymxr.GetWord(file, 28+StubFlagsAt)&FlagClocks != 0 {
+		layoutClocks(out, file)
+	}
 	out.WriteString("}\n")
 	fmt.Fprintf(out, "{\"part\":\"sndh\",\"at\":%d}\n", at)
 	return layoutSndh(out, file, at, 28+ymxr.GetLong(file, 2))
+}
+
+// layoutClocks reports the clock of each subtune, at the start of the data of
+// a program (4.15).
+func layoutClocks(out *bytes.Buffer, file []byte) {
+	data := 28 + ymxr.GetLong(file, 2)
+	for i := 0; i < ymxr.GetWord(file, 28+stubSubtunesAt); i++ {
+		before := ","
+		if i == 0 {
+			before = ",\"clocks\":["
+		}
+		at := data + ClockBytes*i
+		fmt.Fprintf(out, "%s{\"rate\":%d,\"flags\":%d,\"prescaler\":%d,\"count\":%d,"+
+			"\"ticks\":%d,\"frame\":%d}", before, ymxr.GetWord(file, at),
+			ymxr.GetWord(file, at+2), ymxr.GetWord(file, at+4), ymxr.GetWord(file, at+6),
+			ymxr.GetWord(file, at+8), ymxr.GetLong(file, at+10))
+	}
+	out.WriteString("]")
 }
 
 // layoutSndh reports an SNDH file (6.4): the three entries, the tags, the

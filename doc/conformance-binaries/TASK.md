@@ -17,7 +17,7 @@ section 6 and spaces only in strings. End each line with a line feed.
 In Python, insert keys in order and use
 `json.dumps(part, separators=(",", ":"))` without sorting.
 
-**3. The files.** The project tools built fifteen files of seven kinds
+**3. The files.** The project tools built sixteen files of seven kinds
 from the tune kit.
 
 | file | what it is | lines to produce |
@@ -33,6 +33,7 @@ from the tune kit.
 | `two.prg` | a program around `two.snd`, 2,000 rows | 21 |
 | `timers.prg` | a release 0.4.10 program, the VBL asked for | 22 |
 | `armed.prg` | a release 0.4.11 program with the same SNDH file and a later stub | 22 |
+| `rates.prg` | a program with three subtunes at different rates | 24 |
 | `bank.ymi` | a resident bank of three tables | 5 |
 | `player.bin` | a host player for five tunes | 7 |
 | `banked.ymt` | a host tune with a table in `bank.ymi` | 11 |

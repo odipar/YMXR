@@ -218,6 +218,7 @@ func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report,
 	program bool) []byte {
 	asked := options.Lean
 	options.Lean = asked || program && !options.Buffered && sndh.OneTimer(read.Tunes)
+	options.Program = program
 	if options.Title == "" {
 		options.Title = "(untitled)"
 		if ymxr.Strip(read.Names[0]) != "" {

@@ -319,6 +319,10 @@ type Options struct {
 	Buffered bool
 	// Bank is the resident bank for a host player, or nil.
 	Bank *Bank
+	// Program selects an SNDH file for inside a program. That has a clock for
+	// each subtune (BINARIES.md 4.15), so subtunes with different rates can
+	// use Timer C for an effect.
+	Program bool
 }
 
 // Of returns an SNDH file with these tune files as its subtunes, in this
@@ -364,7 +368,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		lists = append(lists, tune.Claims)
 		rates[i] = tune.FrameRate
 		if rates[i] == 0 {
-			return nil, fmt.Errorf("subtune %d plays at 0 Hz: an SNDH file records a rate of 1 Hz or more", i+1)
+			return nil, errNoRate(i)
 		}
 		mixed = mixed || rates[i] != rates[0]
 		if tune.Table.Repeat() >= tune.Table.Rows() {
@@ -380,7 +384,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	if err := checkVbl(options.Asked, n, rates[0], mixed); err != nil {
 		return nil, err
 	}
-	if n > 1 && (mixed || rates[0] != 50) {
+	if n > 1 && (mixed || rates[0] != 50) && !options.Program {
 		if claimed&TimerC != 0 {
 			return nil, errors.New("a set with a non-50 Hz subtune needs Timer C" +
 				" for playback and a subtune claims it for an effect")
@@ -499,6 +503,12 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		ymxr.PutWord(clock, clockRateAt, rate)
 	}
 	return combine(core, set, tags, workspace, clock, parts, fronts)
+}
+
+// errNoRate is the error for a subtune, counted from 0, with a rate of 0.
+func errNoRate(subtune int) error {
+	return fmt.Errorf("subtune %d plays at 0 Hz: an SNDH file records a rate of 1 Hz or more",
+		subtune+1)
 }
 
 // place returns the layout of a set in which the subtunes stay where the file
@@ -802,7 +812,7 @@ func tagsOf(options Options, rate, n int, frames []int, claimed int, rates []int
 	tag(&out, "CONV", Clean(Conv(options)))
 	tag(&out, fmt.Sprintf("##%02d", n), "")
 	asked := options.Asked
-	if rates != nil {
+	if rates != nil && claimed&TimerC == 0 {
 		asked = AskedTimerC
 	}
 	clock, err := Clock(claimed, rate, asked)

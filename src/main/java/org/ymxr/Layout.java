@@ -171,9 +171,30 @@ final class Layout {
                     .append(",\"count\":").append(word(file, 28 + Prg.STUB_COUNT_AT))
                     .append(",\"ticks\":").append(word(file, 28 + Prg.STUB_TICKS_AT));
         }
+        if (version >= Prg.STUB_VERSION
+                && (word(file, 28 + Prg.STUB_FLAGS_AT) & Prg.FLAG_CLOCKS) != 0) {
+            clocks(out, file);
+        }
         out.append("}\n");
         out.append("{\"part\":\"sndh\",\"at\":").append(at).append("}\n");
         sndh(out, file, at, 28 + unsigned(file, 2));
+    }
+
+    /** Reports the clock of each subtune, at the start of the data of a
+     *  program (4.15). */
+    private static void clocks(StringBuilder out, byte[] file) {
+        int data = 28 + Tune.getLong(file, 2);
+        for (int i = 0; i < word(file, 28 + Prg.STUB_SUBTUNES_AT); i++) {
+            int at = data + Prg.CLOCK_BYTES * i;
+            out.append(i == 0 ? ",\"clocks\":[" : ",")
+                    .append("{\"rate\":").append(word(file, at))
+                    .append(",\"flags\":").append(word(file, at + 2))
+                    .append(",\"prescaler\":").append(word(file, at + 4))
+                    .append(",\"count\":").append(word(file, at + 6))
+                    .append(",\"ticks\":").append(word(file, at + 8))
+                    .append(",\"frame\":").append(unsigned(file, at + 10)).append("}");
+        }
+        out.append("]");
     }
 
     /** Reports an SNDH file (6.4): the three entries, the tags, the core, the

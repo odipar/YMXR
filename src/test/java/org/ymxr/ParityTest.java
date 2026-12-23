@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -1517,12 +1518,40 @@ final class ParityTest {
         byte[] direct = both("ymxs-to-sndh", json, "-silent");
         assertEquals(300, Prg.tags(direct).rate());
         byte[] program = both("ymxr-prg", sndh, "-r20");
-        assertEquals(Prg.MIXED_STUB_VERSION, Tune.getWord(program, Prg.HEADER + Prg.STUB_VERSION_AT));
+        assertEquals(List.of(50, 60), Objects.requireNonNull(Prg.clocks(program)).stream()
+                .map(Prg.SubtuneClock::rate).toList());
         assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-lean"),
                 "-silent", "-r20"), both("ymxs-to-prg", json, "-silent", "-r20"),
                 "each tune uses one timer");
         both("ymxr-layout", sndh);
         both("ymxr-layout", program);
+    }
+
+    /** The same with an effect of the second tune on Timer C, which only a
+     *  program can play (BINARIES.md 4.15). */
+    @Test
+    void aMixedRateProgramPlaysATuneOnTimerCFromTimerD() throws Exception {
+        Version12.Tune fifty = YmxsTest.fade();
+        Version12.Tune sixty = new Version12.Tune("Sixty", fifty.composer(),
+                fifty.writer(), 60, fifty.table());
+        String text = org.ymxs.Text.write(Version12.multi(fifty, sixty));
+        int second = text.indexOf("Sixty");
+        byte[] json = (text.substring(0, second)
+                + text.substring(second).replace("timerA", "timerC"))
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] packed = both("ymxs-to-ymxr", json, "-silent");
+        for (byte[] program : List.of(both("ymxs-to-prg", json), both("ymxs-to-prg", json,
+                "-fill"), both("ymxr-prg", packed), both("ymxr-prg", packed, "-fill"))) {
+            assertEquals(List.of("C", "D"), Objects.requireNonNull(Prg.clocks(program)).stream()
+                    .map(Prg.SubtuneClock::letter).toList());
+            both("ymxr-layout", program);
+        }
+        for (Ran writer : List.of(same("ymxs-to-sndh", json, "-silent"),
+                same("ymxr-sndh", packed, "-silent"))) {
+            assertEquals(1, writer.exit(), writer.said());
+            assertTrue(writer.said().endsWith(": a set with a non-50 Hz subtune needs Timer C"
+                    + " for playback and a subtune claims it for an effect\n"), writer.said());
+        }
     }
 
     /** The warning about the model of the ticks in a buffered core (tools.md
@@ -2604,8 +2633,8 @@ final class ParityTest {
     void aFileCutShortReadsTheSameInBothTrees() throws Exception {
         Path kit = Path.of("doc", "conformance-binaries");
         Pattern at = Pattern.compile("\"at\":(\\d+)");
-        for (String name : List.of("two.snd", "two.prg", "player.bin", "banked.ymt",
-                "bank.ymi")) {
+        for (String name : List.of("two.snd", "two.prg", "rates.prg", "player.bin",
+                "banked.ymt", "bank.ymi")) {
             byte[] file = Files.readAllBytes(kit.resolve("files").resolve(name));
             TreeSet<Integer> cuts = new TreeSet<>();
             for (String line : Files.readAllLines(kit.resolve("records")
