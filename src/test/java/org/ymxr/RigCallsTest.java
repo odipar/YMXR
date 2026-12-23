@@ -749,6 +749,26 @@ final class RigCallsTest {
         });
     }
 
+    /** Six tunes in DTX7 with 6 to 34 live columns, at units 1 and 2, loaded
+     *  one after another for one host player. The reader places its data by
+     *  the columns, the ring and the depth of a tune, and these differ. Each
+     *  tune after the first plays in a workspace that another one has used,
+     *  and a write past the bytes that it needs there is an error. A ring of
+     *  256 bytes wraps within the 300 frames. */
+    @Tag(SUBTUNES)
+    @TestFactory
+    Stream<DynamicTest> oneHostPlayerPlaysTunesOfEachShapeInDtx7() {
+        return each(List.of(List.of("-dtx7", "-k1"), List.of("-dtx7", "-k2")), "", set -> {
+            String said = rigWith(LOADED, List.of(set.get(0), set.get(1), "-frames300"), "");
+            assertTrue(said.startsWith("0\n1 host player of ")
+                    && said.contains("each plays its first 300 frames as in its SNDH file on"
+                            + " the full core")
+                    && said.contains("once the workspace of")
+                    && said.contains("; DTX7 at unit " + set.get(1).substring(2)
+                            + ", 6 to 34 live columns"), said);
+        });
+    }
+
     /** The tunes of the kit on one host player with a resident bank (issue
      *  543), which is once below the player in memory and once above it. The
      *  bank has the source tables that two or more tunes share, or with -all

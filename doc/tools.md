@@ -2017,11 +2017,18 @@ another (BINARIES.md 7). It loads one player, and then the tunes of the
 conformance kit at five addresses. After that come a tune that is too
 large for the room and one that is too large for the workspace. For 24
 frames of each tune, with ticks, the writes to the chip are compared
-with those of an SNDH file with the whole core. The arguments are flags
-of `ymxr-sndh`, tune files, or `-framesN`. A player without `-callbacks`
-and `-buffered` is called through [the example
-host](../68k/examples/game.S). For the whole kit nearly every block is
-linked. To test a player with fewer, pass one tune.
+with those of an SNDH file with the whole core. All tunes use one
+workspace, and a write past the bytes of the player and of the tune is
+an error. The arguments are flags of `ymxr-sndh`, tune files, or
+`-framesN`. A player without `-callbacks` and `-buffered` is called
+through [the example host](../68k/examples/game.S). For the whole kit
+nearly every block is linked. To test a player with fewer, pass one
+tune.
+
+The tunes of the kit are DTX3. With `-dtx7` the program packs six other
+tunes in DTX7, at unit 1, or at 2 with `-k2`: five dumps of `ym/test`,
+and a tune with more live columns than a refill has rows. Their columns,
+rings and depths differ, and so do the places of the reader's data.
 
 `resident_bank.py` makes the same comparison with a resident bank
 (BINARIES.md 7.7), once below the player in memory and once above it. It
