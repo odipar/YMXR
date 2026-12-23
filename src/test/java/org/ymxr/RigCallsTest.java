@@ -1114,6 +1114,25 @@ final class RigCallsTest {
                 () -> RIG + " -refill does not count " + COUNTED + ":\n" + said);
     }
 
+    /** Two short tunes with {@code -cycles}, played in one process, and with
+     *  {@code -j2} in two processes. In one process the second tune starts
+     *  after the result of the first has been read. Both runs must print the
+     *  same lines (doc/tools.md 17). */
+    @Test
+    void theRigPrintsTheSameLinesFromOneProcessAndFromTwo() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-cycles", "-onlytunes", COUNTED,
+                "ym/test/Chambers of Shaolin 5 - you blew it!.ym");
+        String one = rigWith(argv);
+        assertTrue(one.startsWith("0\n")
+                        && one.contains("2 tunes play as the specification reads"),
+                () -> RIG + " " + String.join(" ", argv) + " does not play two tunes:\n" + one);
+        List<String> parts = new ArrayList<>(List.of("-j2"));
+        parts.addAll(argv);
+        assertEquals(one, rigWith(parts), "the lines of " + RIG + " with -j2");
+    }
+
     /** The path of a tool in an environment variable, or else its name. */
     private static String named(String variable, String plain) {
         String said = System.getenv(variable);
