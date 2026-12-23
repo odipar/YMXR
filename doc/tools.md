@@ -84,9 +84,9 @@ files, or one file on standard input.
 
 | Command | Input | Output | Flags |
 |---|---|---|---|
-| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT`, `-rRR`, `-r` |
+| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-pairs`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
-| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-unheard`, `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT`, `-perf`, `-share`, `-separate` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-unheard`, `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-pairs`, `-capT`, `-perf`, `-share`, `-separate` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |

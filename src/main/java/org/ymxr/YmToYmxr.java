@@ -109,7 +109,8 @@ public final class YmToYmxr {
         Tune.Variant variant = Ymxs.Packing.variant(flags);
         int unit = variant.unit();
         for (String flag : flags) {
-            if (flag.startsWith("-dtx") || flag.startsWith("-cap")) {
+            if (flag.startsWith("-dtx") || flag.startsWith("-cap")
+                    || flag.equals(Ymxs.Packing.PAIRS)) {
                 continue;
             } else if (flag.startsWith("-k")) {
                 unit = Numbers.whole(flag.substring(2));
@@ -235,11 +236,13 @@ public final class YmToYmxr {
                     + (variant.nested()
                     ? ", at most " + Dtx4.DEPTH + " calls open at once" : ""));
             capIgnored(report, flags, variant);
+            pairsRead(report, flags, variant);
             report.row("-copies", (copies ? "ignored" : "no") + ": DTX" + variant.dtx()
                     + " packs a live column with MAAT");
             return;
         }
         capIgnored(report, flags, variant);
+        pairsRead(report, flags, variant);
         report.row("-copies", !copies ? "no, the default: a live column packs without copies"
                 : (seconds == 0 ? "yes, the opening passes alone"
                 : "yes, " + seconds + " seconds of search, which packs another parse a run")
@@ -251,6 +254,17 @@ public final class YmToYmxr {
         if (!variant.capped() && flags.stream().anyMatch(f -> f.startsWith("-cap"))) {
             report.row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX"
                     + variant.dtx());
+        }
+    }
+
+    /** Reports {@code -pairs}, which every variant except DTX7 ignores. */
+    private static void pairsRead(Report report, List<String> flags, Tune.Variant variant) {
+        if (variant.pairs()) {
+            report.row(Ymxs.Packing.PAIRS, "yes: two rings in a page of 256 bytes, if they are"
+                    + " 128 bytes or less");
+        } else if (flags.contains(Ymxs.Packing.PAIRS)) {
+            report.row(Ymxs.Packing.PAIRS, "ignored: two rings in a page are DTX7's, and the"
+                    + " table is DTX" + variant.dtx());
         }
     }
 
@@ -290,7 +304,7 @@ public final class YmToYmxr {
         Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
-                "-dtx5", "-dtx6", "-dtx7", "-cap", Ymxs.Packing.PERIOD);
+                "-dtx5", "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, "-cap", Ymxs.Packing.PERIOD);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
         // The flags are read before the input, so that an error in a number
         // ends the tool with exit 2 before it reads standard input.

@@ -589,6 +589,125 @@ final class ConversionTest {
         }
     }
 
+    @Test
+    void theReportHasTwoRingsAPage() throws IOException {
+        // -pairs is for DTX7. The report has the line of the flag, and the
+        // heading of the table ends with the rings if there are two in a page
+        // (tools.md 4.5, 4.9).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        String yes = "yes: two rings in a page of 256 bytes, if they are 128 bytes or less";
+        String ignored = "ignored: two rings in a page are DTX7's, and the table is DTX";
+        for (String[] one : new String[][] {{"-dtx7 -m128", "", ""},
+                {"-dtx7 -m128 -pairs", yes, "two"}, {"-dtx7 -m160 -pairs", yes, ""},
+                {"-dtx6 -pairs", ignored + "6", ""}, {"-pairs", ignored + "3", ""}}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            YmToYmxr.convert(dump, List.of(one[0].split(" ")), report(out));
+            String said = out.toString(StandardCharsets.UTF_8);
+            assertEquals(!one[1].isEmpty(), said.contains("  -pairs  "), said);
+            assertTrue(said.contains(one[1]), said);
+            assertEquals(!one[2].isEmpty(), said.lines().anyMatch(line ->
+                    line.startsWith("the table: ") && line.endsWith(", two rings a page")), said);
+        }
+    }
+
+    @Test
+    void pairsPacksForAReaderOfOneTune() throws IOException {
+        // With pairs, the table is the one that DTX packs with that option,
+        // and the state block is that of the image for it. Up to a ring of
+        // 128 bytes that image has two rings in a page, and the state block
+        // is smaller (tools.md 4.2). The rows of the table are the same.
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (int ring : new int[] {Tune.CHOOSE, 64, 96, 128, 160, 256}) {
+            List<String> flags = new ArrayList<>(List.of("-dtx7"));
+            if (ring != Tune.CHOOSE) {
+                flags.add("-m" + ring);
+            }
+            Tune.Written plain = YmToYmxr.convert(dump, flags, new Report()).written();
+            flags.add("-pairs");
+            Tune.Written paired = YmToYmxr.convert(dump, flags, new Report()).written();
+            assertFalse(plain.pairs());
+            assertTrue(paired.pairs());
+            Table table = TuneFile.read(plain.file()).table();
+            Table other = TuneFile.read(paired.file()).table();
+            for (int c = 0; c < table.columns(); c++) {
+                assertArrayEquals(table.column(c), other.column(c), flags + ": column " + c);
+            }
+            assertArrayEquals(Dtx7.write(table, Dtx7.Options.DEFAULT.at(1, ring, Tune.REFILL)
+                    .withPairs(true)), paired.table(), flags + ": the table of DTX");
+            int state = Tune.state(paired.table(), true);
+            int shared = Tune.state(paired.table(), false);
+            int at = Tune.payload(paired.table()).ring();
+            assertEquals(Tune.getLong(org.dtx.Packager.pairedImage(paired.table()),
+                    Bound.FORMAT_AT + Bound.FORMAT_STATE_AT), state, flags.toString());
+            assertTrue(ring == Tune.CHOOSE || at == ring, flags + ": the ring is " + at);
+            assertEquals(at <= 128, state < shared, flags + ": the state block has " + state
+                    + " bytes, and " + shared + " with one ring in a page");
+        }
+    }
+
+    @Test
+    void pairsIsForACallWithOneTune() {
+        // A file of one tune has the player for that tune alone. The tunes of
+        // a set share a state block, and are packed without pairs (tools.md
+        // 4.9).
+        org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", new ArrayList<>());
+        for (String[] one : new String[][] {{"-dtx7", "false", "true"},
+                {"-dtx7 -pairs", "true", "true"}, {"-dtx6 -pairs", "false", "false"}}) {
+            Ymxs.Packing packing = Ymxs.Packing.of(tool, List.of(one[0].split(" ")));
+            assertEquals(one[1], "" + packing.shared(1).variant().pairs(), one[0]);
+            assertEquals(one[2], "" + packing.alone().shared(1).variant().pairs(), one[0]);
+            assertFalse(packing.shared(2).variant().pairs(), one[0]);
+            assertFalse(packing.alone().shared(2).variant().pairs(), one[0]);
+        }
+    }
+
+    @Test
+    void oneDtx7TuneHasTwoRingsInAPage() {
+        // A DTX7 tune with a ring of 128 bytes or less has a reader with two
+        // rings in a page if that reader is for this tune alone: in a bound
+        // tune, and in an SNDH file of one tune. The stride in the format
+        // block is then 128, and the state block is smaller. In a set, in a
+        // host player and in a host tune there is one ring in a page, and the
+        // stride is 256 (SPEC.md 3.3.3).
+        int strideAt = Bound.FORMAT_AT + 24;
+        byte[] built = BuiltTunes.deferred().file();
+        for (int unit = 1; unit <= 2; unit++) {
+            for (int ring : new int[] {64, 96, 128, 160, 256}) {
+                String at = "unit " + unit + ", a ring of " + ring;
+                byte[] table = Dtx7.write(TuneFile.read(built).table(),
+                        Dtx7.Options.DEFAULT.at(unit, ring, Tune.REFILL));
+                byte[] tune = Tune.withTable(built, table);
+                boolean two = ring <= 128;
+                String shape = "DTX7 at unit " + unit + ", values of 1";
+                int shared = Tune.state(table, false);
+                int alone = Tune.state(table, true);
+                assertEquals(two, alone < shared, at);
+                byte[] bound = Bound.of(tune);
+                byte[] image = Arrays.copyOfRange(bound, Tune.getLong(bound, Bound.IMAGE_AT),
+                        bound.length);
+                assertEquals(two ? 128 : 256, Tune.getLong(image, strideAt), at);
+                assertEquals(alone, Tune.getLong(bound, Bound.STATE_AT), at);
+                Bound.Set one = Bound.of(List.of(tune));
+                assertArrayEquals(image, one.images().get(0), at);
+                assertEquals(List.of(shape + (two ? ", two rings a page" : "")), one.shapes());
+                assertEquals(alone, Tune.getLong(one.tunes().get(0), Bound.STATE_AT), at);
+                Bound.Set set = Bound.of(List.of(tune, tune));
+                assertEquals(256, Tune.getLong(set.images().get(0), strideAt), at);
+                assertEquals(List.of(shape), set.shapes());
+                assertEquals(shared, Tune.getLong(set.tunes().get(1), Bound.STATE_AT), at);
+                byte[] host = Host.tune(tune, Claims.Fill.NONE);
+                assertEquals(Tune.align(shared), Tune.getLong(host, Host.TUNE_MEMORY_AT), at);
+                Host.Player player = Host.player(List.of(tune), new Sndh.Options("", null, null,
+                        false, false, Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null,
+                        Claims.Fill.NONE, false, false));
+                assertEquals(256, Tune.getLong(player.file(),
+                        Tune.getLong(player.file(), Host.READER_AT) + strideAt), at);
+                assertEquals(Tune.getLong(player.file(), Host.PLAYER_MEMORY_AT)
+                        + Tune.align(shared), player.workspace(), at);
+            }
+        }
+    }
+
     /** A report that prints to {@code out}. */
     private static Report report(ByteArrayOutputStream out) {
         return new Report(true, new PrintStream(out, true, StandardCharsets.UTF_8));
@@ -709,7 +828,7 @@ final class ConversionTest {
     @Test
     void aVariantFlagOtherThanTheFiveIsAWrongCall() {
         for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
-                "-capx", "-cap65536", "-cap-1")) {
+                "-capx", "-cap65536", "-cap-1", "-pairsx")) {
             assertThrows(IllegalArgumentException.class,
                     () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
         }
@@ -731,6 +850,11 @@ final class ConversionTest {
         assertEquals(new Tune.Variant(Dtx.DTX7, 0), Ymxs.Packing.variant(List.of("-dtx7")));
         assertEquals(new Tune.Variant(Dtx.DTX7, 0),
                 Ymxs.Packing.variant(List.of("-dtx7", "-cap9")));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0, true),
+                Ymxs.Packing.variant(List.of("-pairs", "-dtx7")));
+        assertEquals(new Tune.Variant(Dtx.DTX6, 0),
+                Ymxs.Packing.variant(List.of("-dtx7", "-pairs", "-dtx6")));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-pairs")));
     }
 
     @Test

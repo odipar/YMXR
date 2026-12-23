@@ -278,6 +278,67 @@ final class ParityTest {
         }
     }
 
+    /** A DTX7 tune that has the player for itself, whose reader has two rings
+     *  in a page up to a ring of 128 bytes (SPEC.md 3.3.3). The tools that
+     *  pack a tune do this with -pairs, and those that write an SNDH file or
+     *  a program of one tune by default, with the same table. A set and the
+     *  other variants ignore the flag, and a wrong one is an error (tools.md
+     *  4.9). */
+    @Test
+    void aDtx7TuneWithItsPlayerIsTheSameInBothTrees() throws Exception {
+        for (Path dump : dumps()) {
+            byte[] bytes = Files.readAllBytes(dump);
+            byte[] structure = both("ym-to-ymxs", bytes, "-silent");
+            byte[] tune = both("ym-to-ymxr", bytes, "-dtx7", "-k2", "-pairs");
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx7", "-k2", "-pairs"),
+                    dump + ": the one call and the two stages write one file");
+            byte[] table = TuneFile.read(tune).packed();
+            byte[] sndh = both("ymxs-to-sndh", structure, "-dtx7", "-k2");
+            assertTrue(contains(sndh, org.dtx.Packager.pairedImage(table)),
+                    dump + ": the SNDH file has another image");
+        }
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        for (int ring : new int[] {64, 96, 128, 160, 256}) {
+            byte[] tune = both("ym-to-ymxr", dump, "-dtx7", "-m" + ring, "-pairs");
+            byte[] plain = both("ym-to-ymxr", dump, "-dtx7", "-m" + ring, "-silent");
+            assertEquals(ring, Tune.payload(TuneFile.read(tune).packed()).ring());
+            if (ring > 128) {
+                assertArrayEquals(plain, tune, ring + ": one ring in a page, and the same file");
+            }
+            both("ymxr-bind", tune);
+            byte[] sndh = both("ymxr-sndh", tune);
+            both("ymxr-layout", sndh);
+            both("ymxr-prg", tune);
+            both("ymxr-sndh", tune, "-host");
+            both("ymxr-bind", tune, "-host");
+        }
+        both("ymxs-to-prg", structure, "-dtx7", "-perf");
+        both("ymxr-check", dump, "-dtx7", "-pairs");
+        assertArrayEquals(both("ym-to-ymxr", dump, "-silent"), both("ym-to-ymxr", dump, "-pairs"),
+                "-pairs is ignored under -dtx3");
+        both("ymxs-to-sndh", structure, "-dtx6", "-pairs");
+        byte[] set = concat(structure, structure);
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh")) {
+            assertArrayEquals(both(tool, set, "-dtx7"), both(tool, set, "-dtx7", "-pairs"),
+                    tool + ": -pairs is ignored for a set");
+        }
+        for (String tool : List.of("ym-to-ymxr", "ymxr-check")) {
+            assertEquals(2, same(tool, dump, "-dtx7", "-pairsx").exit(), tool);
+        }
+        assertEquals(2, same("ymxr-multi", new byte[0], "-dtx7", "-pairs", "one.ymxr").exit());
+    }
+
+    /** Whether {@code file} has these bytes in it. */
+    private static boolean contains(byte[] file, byte[] part) {
+        for (int at = 0; at + part.length <= file.length; at++) {
+            if (Arrays.equals(file, at, at + part.length, part, 0, part.length)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Tune files with a DTX7 table that a tune cannot have (SPEC.md 3.3.3).
      *  Both trees must report the same error. */
     @Test
