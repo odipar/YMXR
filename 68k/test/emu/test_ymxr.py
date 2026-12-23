@@ -9084,14 +9084,15 @@ def mixed_clock():
         code, symbols = assemble("YMXR_sndh.S")
         core = sndh.index(b"YMXS", sndh.index(b"HDNS")) - 12
         assert sndh[core:core + 28] == code[:28]
-        rows = [163, 142, 251, 89]
+        # the volume of voice A, which each of the four rows sets
+        volume, rows = 8, [15, 12, 13, 15]
 
         machine = Machine(sndh, {}, b"")
         for number, interval in ((1, 6), (2, 5), (1, 6)):
             machine.call("core-init", d0=number)
             for tick in range(1, interval * len(rows) + 1):
                 machine.call("core-play")
-                wrote = [value for reg, value in machine.psg if reg == 0]
+                wrote = [value for reg, value in masked(machine.psg) if reg == volume]
                 expect = [rows[tick // interval - 1]] if tick % interval == 0 else []
                 assert wrote == expect, "subtune %d, callback %d: %s" % (number, tick, wrote)
         machine.call("core-exit")
@@ -9102,8 +9103,8 @@ def mixed_clock():
             writes, loaded = under_hatari(work, name, 500)
             frame = (loaded + core + symbols["ymxr_frame"],
                      loaded + core + symbols["ymxr_reads"])
-            return [(value, cycle) for _, reg, value, pc, cycle in writes
-                    if reg == 0 and frame[0] <= pc < frame[1]]
+            return [(value & FITS[reg], cycle) for _, reg, value, pc, cycle in writes
+                    if reg == volume and frame[0] <= pc < frame[1]]
 
         played = in_program("MIXED.PRG", "-r8")
         assert [value for value, _ in played] == rows * 2, played
