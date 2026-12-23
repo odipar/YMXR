@@ -42,6 +42,8 @@ in DTX3 to DTX7 (DTX, abi.md 1). At offset 16 it has a *format block* of
 28 bytes. The long at +4 in that block is the size of the *state block*,
 the memory that the reader needs for a table. In DTX5 to DTX7 this
 includes a stack for the open calls of each live column (DTX, abi.md 3).
+For DTX7 the long at +24 is the *stride*, the distance from the ring of
+a slot to that of the next (SPEC.md 3.3.3).
 
 A tune *claims* the timers on which its effects run. Two orders of the
 timers are in use. The effects byte and the initial claims have a bit
@@ -1363,9 +1365,9 @@ of the yellow band is the bar column of the subtune (SPEC.md 1.13),
 which the program finds at each start. The column map is at +8 of the
 payload of the table, and at +10 in DTX5 and DTX6. If the column is
 live, its value is at an offset from the row pointer in the state block:
-its slot in the map times N, or times 256 in DTX7. If it is constant,
-the value is in the image (DTX, SPEC.md 2.4 to 2.8, abi.md 3). V is 0 if
-bit 4 of byte 10 of the bound tune is 0.
+its slot in the map times N, or in DTX7 times the stride of the image.
+If it is constant, the value is in the image (DTX, SPEC.md 2.4 to 2.8,
+abi.md 3). V is 0 if bit 4 of byte 10 of the bound tune is 0.
 
 1. At VBL restore background $FFFF8240 if the previous band is
    still active. Read V for the next row. Use 0 for state bit 0

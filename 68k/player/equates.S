@@ -45,6 +45,7 @@ TF_CUTS         equ     28              ; version 11: the cut index, a
 ; The format block of the image (DTX, abi.md 1), and its routines.
 IM_FORMAT       equ     16
 IM_VARIANT      equ     19
+IM_STRIDE       equ     40              ; a long, from one column to the next
 IM_INIT         equ     0
 IM_METADATA     equ     4
 IM_ADVANCE      equ     12

@@ -692,8 +692,8 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
 
 ; ymxr_copysites: patches the reads for copy from frame. Init calls it for
 ; every subtune, so that each finds the same code, even after another one. a0
-; is the payload of the table, d3 is N, a4 ymxr_frame, and a6 the workspace.
-; Every register is kept.
+; is the payload of the table, d3 is the stride, a4 ymxr_frame, and a6 the
+; workspace. Every register is kept.
 ;
 ; It patches the reads in ymxr_cregs in the same way as those of the frame
 ; (ymxr_col). It also copies the read at the head of each effect, for a row

@@ -1325,7 +1325,8 @@ barred:         movem.l d0-d1/a1-a2,-(sp)
 ;
 ; It stores the address of the row pointer, which is the long at 8 in the
 ; state block of DTX (DTX abi.md 3), and the displacement of the column from
-; it, its slot times N, or times 256 for DTX7. If the column is constant it
+; it, its slot times N. For DTX7 it is the slot times the stride in the format
+; block of the reader, 256 or 128 (DTX abi.md 1). If the column is constant it
 ; stores the value instead (DTX SPEC.md 2.4 to 2.8), and if bit 4 of byte 10
 ; in the bound tune is clear, the value 0.
 ;
@@ -1353,6 +1354,7 @@ locate:         btst    #5,flags+1(pc)
                 lea     row_at(pc),a3
                 move.l  a2,(a3)
                 movea.l 4(a0),a2                ; the image
+                movea.w 42(a2),a1               ; the stride for DTX7
                 movea.l (a0),a0                 ; the bound tune
                 lea     bar_value(pc),a3
                 sf      (a3)
@@ -1370,17 +1372,16 @@ locate:         btst    #5,flags+1(pc)
                 move.b  (a0,d1.w),d0
                 cmp.b   #$FF,d0
                 beq.s   .constant
-                move.w  16(a2),d2               ; N
+                move.w  a1,d2
                 cmp.b   #7,3(a2)
-                bne.s   .strided
-                move.w  #256,d2                 ; DTX7 has 256 at every N
+                beq.s   .strided
+                move.w  16(a2),d2               ; N, for the others
 .strided:       mulu    d2,d0                   ; its slot times the stride
                 st      (a3)
                 lea     bar_at(pc),a3
                 move.w  d0,(a3)
                 bra.s   .out
-.zero:          lea     bar_live(pc),a3
-                sf      (a3)
+.zero:          sf      bar_live-bar_value(a3)
                 bra.s   .out
 .constant:      sf      (a3)
                 moveq   #0,d2                   ; the constant columns before
