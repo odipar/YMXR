@@ -6391,8 +6391,11 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     assert bool(bound[10] & 0x40) == (version == LENGTH or bool(marks & 0x40)), \
         "bit 6 of byte 10 of the bound tune of a tune file of version %d" % version
     # -lazy and -restore write a list for the implicit timers, which is only
-    # in the bound tune
-    assert FILLS or bool(bound[10] & 0x20) == (version == CLAIM and long_at(file, 24) != 0), \
+    # in the bound tune. The binder leaves out a list without initial claims
+    # and without entries, as in a tune that has version 16 for its bar column
+    # (BINARIES.md 1.1).
+    listed = long_at(file, 24) if version == CLAIM else 0
+    assert FILLS or bool(bound[10] & 0x20) == (listed != 0 and any(file[listed:listed + 3])), \
         "bit 5 of byte 10 of the bound tune of a tune file of version %d" % version
     defer, lookup = needs(tune.effects)
     have = ("ymxr_bank1" in symbols, "ymxr_look" in symbols)
