@@ -289,15 +289,16 @@ save, so its player keeps one handler for all rows. The eleven dumps of
 
 | Short loops, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
 |---|---:|---:|---:|---:|---:|
-| Eeyore, first 1,000 frames | 1,847 | 2,101 | 17,651 | 13,415 | 20% |
-| Eeyore, first 20,000 frames | 2,114 | 2,357 | 13,029 | 10,869 | 13% |
-| Imperium, first 1,000 frames | 1,515 | 1,536 | 1,056 | 1,056 | -1% |
-| Imperium, all 17,688 frames | 1,721 | 1,773 | 3,960 | 3,692 | 4% |
+| Eeyore, first 1,000 frames | 1,791 | 2,045 | 17,651 | 13,415 | 20% |
+| Eeyore, first 20,000 frames | 2,059 | 2,302 | 13,029 | 10,869 | 13% |
+| Imperium, first 1,000 frames | 1,447 | 1,468 | 1,056 | 1,056 | -1% |
+| Imperium, all 17,688 frames | 1,658 | 1,710 | 3,960 | 3,692 | 4% |
 
-These play calls are without the SNDH entry, which stays the same.
-Before is the player that has only the two handlers for a square. In the
-first 1,000 frames of Imperium the timers play squares alone, and the
-start of a square costs more in a player with short loops.
+These are the players that `ymxr-sndh` links for the two songs, without
+the SNDH entry, which stays the same. Before is the link without the
+handlers for short loops. In the first 1,000 frames of Imperium the
+timers play squares alone, and the start of a square costs more in a
+player with short loops.
 
 | SNDH file, in bytes | Core before | Core now | File before | File now |
 |---|---:|---:|---:|---:|
