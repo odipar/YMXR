@@ -371,6 +371,8 @@ final class ParityTest {
                     both("ymxs-to-sndh", large, player), player);
         }
         both("ymxs-to-prg", large);
+        assertArrayEquals(both("ymxs-to-prg", large, "-fill", "-separate", "-silent"),
+                both("ymxs-to-prg", large, "-fill"), "-fill");
         both("ymxs-to-prg", large, "-fill", "-share");
         byte[] set = structure(one, ShareTest.volumes(), ShareTest.drums(9_000,
                 ShareTest.THREE));

@@ -722,7 +722,7 @@ tune stays as it is.
 By default the tool adds up bytes before it packs a tune. The tunes share
 if the first row is at least as large as the others together. This is one
 decision for all tunes of the call, because they have one player and one
-workspace.
+workspace. `ymxr-multi` combines tune files as they are.
 
 | Part | Bytes |
 |---|---:|
@@ -731,7 +731,7 @@ workspace.
 | A timer with its first mapping, in the tune file | 1 for each 32 rows of the tune |
 | A timer with its first mapping, in the workspace | 1,024 |
 | A transformation that a timer adds, in the workspace | 256 |
-| The lookups in the player, if they are for these samples alone | 6,144 |
+| The lookups in the player, if these samples bring the first transformation of the call | 6,144 |
 | The same with `-buffered` or `-fill` | 8,192 more |
 | The same with `-carried` | 14,336 more |
 

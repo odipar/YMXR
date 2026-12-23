@@ -257,8 +257,8 @@ final class ShareTest {
                         Share.COLUMN),
                 "| A transformation that a timer adds, in the workspace | " + Sndh.PAGE_BYTES
                         + " |",
-                String.format("| The lookups in the player, if they are for these samples"
-                        + " alone | %,d |", Share.LOOKUPS),
+                String.format("| The lookups in the player, if these samples bring the first"
+                        + " transformation of the call | %,d |", Share.LOOKUPS),
                 String.format("| The same with `-buffered` or `-fill` | %,d more |",
                         Share.BUFFERED),
                 String.format("| The same with `-carried` | %,d more |", Share.CARRIED))) {

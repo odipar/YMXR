@@ -165,8 +165,8 @@ func Share(tune ymxs.Tune) (ymxs.Tune, int) {
 // with the shared samples as without. This is calculated from the tunes,
 // before they are packed. A set has the table of a source once, and one player
 // and one workspace for all its tunes. lookups is the number of bytes by which
-// a player with transformations is larger. It counts if no tune has a
-// transformation without the sharing.
+// a player with transformations is larger. It counts if the shared samples
+// bring the first transformation of the call.
 func ShareSaves(tunes, shared []ymxs.Tune, lookups int) bool {
 	before, after := map[string]int{}, map[string]int{}
 	transforms, needs := false, false
