@@ -17799,7 +17799,7 @@ def main():
     plays = {}
     another = []
 
-    def played(ym):
+    def played_tune(ym):
         """Plays a tune, and returns what the run measured and None, or None and
         the error, because the run goes on after a tune that fails."""
         try:
@@ -17817,7 +17817,7 @@ def main():
                          kit, perf, parts), None
         except (AnotherFormat, AssertionError) as failed:
             return None, failed
-    items += [lambda ym=ym: played(ym) for ym in tunes]
+    items += [lambda ym=ym: played_tune(ym) for ym in tunes]
     # With -jN the largest files start first, because they are the longest
     # tunes, and then the checks.
     results = in_parts(lambda run, work: run(), items, tempfile.mkdtemp(prefix="ymxr68"),
