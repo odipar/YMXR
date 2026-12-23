@@ -170,6 +170,23 @@ test("DTX7 workers preserve the output and report of each export", async () => {
   }
 });
 
+test("the workers pack the DTX7 table of the tune that -unheard leaves", async () => {
+  // voice A has volume 0 from row 0, and row 1 sets its period
+  const written = JSON.parse(new TextDecoder().decode(shorter[0]));
+  const { rows, registers } = written.tunes[0];
+  registers.r0 = [1, 2, 2 - rows];
+  registers.r8 = [0, 1 - rows];
+  const input = new TextEncoder().encode(JSON.stringify(written));
+  const plan = async (input, ...flags) => {
+    const planned = await direct("_ymxr-plan-rows", ["ymxs-to-ymxr", "-dtx7", ...flags, "-silent"], input);
+    assert.equal(planned.exitCode, 0, planned.report);
+    return planned.output;
+  };
+  const heard = (await direct("ymxs-check", ["-unheard", "-silent"], input)).output;
+  assert.notDeepEqual(await plan(heard), await plan(input), "the flag changes the table");
+  assert.deepEqual(await plan(input, "-unheard"), await plan(heard));
+});
+
 test("the tool packs a DTX7 table where a job or the end of a round fails", async () => {
   const flags = ["-dtx7", "-k2", "-silent"];
   const expected = await direct("ymxs-to-ymxr", flags, shorter[0]);

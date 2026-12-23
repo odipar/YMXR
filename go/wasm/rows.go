@@ -39,7 +39,8 @@ var exports = map[string]func(dtx.Packer){
 // planRows writes the state of each table of an export before its first
 // round. The arguments are the name of the tool and its flags.
 func planRows() error {
-	t, args := tool.Of(os.Args[1], os.Args[2:], flags.PackingFlags...)
+	t, args := tool.Of(os.Args[1], os.Args[2:], append([]string{tool.Unheard},
+		flags.PackingFlags...)...)
 	files, args := flags.Files(args)
 	packing := flags.PackingOf(t, args)
 	if packing.Variant.DTX != dtx.DTX7 {
