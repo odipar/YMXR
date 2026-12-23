@@ -76,11 +76,17 @@ class Machine:
         self.log, self.mfp = [], []
         self.timers = Timers.of_machine(self, 0)
         self.data = {timer["data"]: i for i, timer in enumerate(TIMER)}
-        mu.hook_add(UC_HOOK_MEM_WRITE, lambda mu, access, at, size, value, data:
-                    self.log.append((at & 0xFFFF, size, value & (1 << 8 * size) - 1)),
-                    begin=0xFFFF8800, end=0xFFFF8803)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._chip, begin=0xFFFF8800, end=0xFFFF8803)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._wrote, begin=0xFFFFFA00, end=0xFFFFFA2F)
         mu.hook_add(UC_HOOK_MEM_READ, self._reads, begin=0xFFFFFA00, end=0xFFFFFA2F)
+
+    def _chip(self, mu, access, at, size, value, data):
+        """Logs the bytes at the even addresses. The chip ignores the byte at
+        an odd one, in which a handler can have the number of its row
+        (ticks.S, SQROW)."""
+        for lane in range(size):
+            if not (at + lane) & 1:
+                self.log.append(((at + lane) & 0xFFFF, value >> 8 * (size - 1 - lane) & 0xFF))
 
     def _wrote(self, mu, access, at, size, value, data):
         for lane in range(size):
