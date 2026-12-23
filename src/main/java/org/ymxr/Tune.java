@@ -888,9 +888,9 @@ final class Tune {
     /** The image for the table of a tune that has the player for itself, and
      *  where the table is in it. For a DTX7 table with a ring of 128 bytes or
      *  less, DTX has a reader with one ring in a page of 256 bytes and one
-     *  with two. This is the image with the smaller state block. With one
-     *  live column that is the reader with one ring in a page, and otherwise
-     *  the one with two (DTX, abi.md 3). */
+     *  with two. This is the image with the smaller state block. It has two
+     *  rings in a page, except for a table with one live column and for some
+     *  tables with a D of 12 or more (DTX, abi.md 3). */
     static Packager.Packaged alone(List<byte[]> tables) {
         Packager.Packaged one = Packager.packaged(tables);
         Packager.Packaged two = Packager.pairedPackaged(tables);
