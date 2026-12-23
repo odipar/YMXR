@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -90,7 +91,10 @@ final class ParityTest {
         command.addAll(List.of(flags));
         Parallel.PROGRAMS.acquire();
         try {
-            Process ran = new ProcessBuilder(command).redirectInput(input.toFile()).start();
+            ProcessBuilder process = new ProcessBuilder(command).redirectInput(input.toFile());
+            // the play scripts run this in place of the emulator
+            process.environment().put("HATARI", "true");
+            Process ran = process.start();
             byte[] out = ran.getInputStream().readAllBytes();
             String said = new String(ran.getErrorStream().readAllBytes());
             return new Ran(ran.waitFor(), out, said);
@@ -2888,24 +2892,92 @@ final class ParityTest {
      * Compares {@code bin/ymxr-set} with the four calls that it replaces
      * (tools.md 16.6). The script converts each dump, and makes a multi file,
      * an SNDH file and a program with the Go tools, which it builds. The four
-     * calls of README.md with the Java tools must write the same program.
+     * calls of README.md with the Java tools must write the same program. The
+     * last case is without {@code -k1} in the call of the script, because that
+     * is the default for DTX7.
      */
     @Test
     void theSetScriptWritesWhatItsFourCallsWrite() throws Exception {
-        List<Path> two = dumps().subList(0, 2);
-        List<byte[]> tunes = new ArrayList<>();
-        for (Path dump : two) {
-            tunes.add(both("ym-to-ymxr", Files.readAllBytes(dump), "-silent"));
-        }
-        byte[] multi = multiOf(tunes, "-silent");
-        for (List<String> flags : List.of(List.of("-silent"), List.of("-silent", "-carried"))) {
-            List<String> args = new ArrayList<>(flags);
+        List<Path> two = twoDumps();
+        // the flags for ym-to-ymxr, for ymxr-multi and for ymxr-sndh
+        for (String[] flags : new String[][] {{"", "", ""}, {"", "", "-carried"},
+                {"-k1 -period2", "-dtx5 -cap40 -d1", ""}, {"-k1", "-dtx7 -d1", ""}}) {
+            List<byte[]> tunes = new ArrayList<>();
+            for (Path dump : two) {
+                tunes.add(both("ym-to-ymxr", Files.readAllBytes(dump), silent(flags[0])));
+            }
+            byte[] sndh = both("ymxr-sndh", multiOf(tunes, silent(flags[1])), silent(flags[2]));
+            List<String> args = new ArrayList<>(List.of(silent(flags[1] + " " + flags[2]
+                    + (flags[1].startsWith("-dtx7") ? "" : " " + flags[0]))));
             two.forEach(dump -> args.add(dump.toString()));
             Ran script = ran(Path.of("bin"), "ymxr-set", new byte[0], args.toArray(String[]::new));
             assertEquals(0, script.exit(), "the script runs: " + script.said());
-            byte[] sndh = both("ymxr-sndh", multi, flags.toArray(String[]::new));
             assertArrayEquals(both("ymxr-prg", sndh, "-silent"), script.out(),
-                    "the script writes the program the four calls write");
+                    args + ": the script writes the program the four calls write");
         }
+        assertEquals(2, ran(Path.of("bin"), "ymxr-set", new byte[0], "-pairs",
+                two.get(0).toString()).exit(), "a set has one ring in a page");
+    }
+
+    /** The two play scripts (tools.md 16.1, 16.2), with {@code true} in place
+     *  of the emulator. Each leaves its program in a directory, and that must
+     *  be the program of the tools with the same flags. A single dump in DTX7
+     *  is packed with {@code -pairs}, and a set at unit 1. */
+    @Test
+    void thePlayScriptsMakeTheProgramOfTheTools() throws Exception {
+        List<Path> two = twoDumps();
+        List<String> stems = new ArrayList<>();
+        two.forEach(dump -> stems.add(dump.getFileName().toString().replaceFirst("\\.ym$", "")));
+        byte[] dump = Files.readAllBytes(two.get(0));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        Path file = Files.write(scratch.resolve("played.ymxs"), structure);
+        for (String flags : List.of("", "-dtx5 -k1 -cap40 -period2 -d1", "-dtx7 -d1",
+                "-dtx7 -k2 -m96", "-dtx6 -pairs")) {
+            byte[] tune = both("ym-to-ymxr", dump, silent(flags
+                    + (flags.startsWith("-dtx7") ? " -pairs" : "")));
+            byte[] sndh = both("ymxr-sndh", tune, "-t" + stems.get(0), "-silent");
+            assertArrayEquals(both("ymxr-prg", sndh, "-silent"),
+                    played("play.sh", flags, two.get(0)), "play.sh " + flags);
+            assertArrayEquals(both("ymxs-to-prg", structure, silent(flags)),
+                    played("play-ymxs.sh", flags, file), "play-ymxs.sh " + flags);
+        }
+        List<byte[]> tunes = new ArrayList<>();
+        for (Path one : two) {
+            tunes.add(both("ym-to-ymxr", Files.readAllBytes(one), "-k1", "-silent"));
+        }
+        byte[] set = both("ymxr-sndh", multiOf(tunes, "-n" + stems.get(0), "-n" + stems.get(1),
+                "-dtx7", "-d1", "-silent"), "-t" + stems.get(0), "-silent");
+        assertArrayEquals(both("ymxr-prg", set, "-silent"),
+                played("play.sh", "-dtx7 -d1 -pairs", two.get(0), two.get(1)), "a set");
+    }
+
+    /** Two dumps for the scripts. Each flag for the packer in these tests
+     *  changes the file of the first one. */
+    private static List<Path> twoDumps() {
+        return List.of(Path.of("ym/test/Turrican - world 4-3.ym"),
+                Path.of("ym/test/Turrican 2 - world completed 1.ym"));
+    }
+
+    /** The program that a play script leaves. */
+    private static byte[] played(String script, String flags, Path... files) throws Exception {
+        List<String> args = new ArrayList<>(List.of(silent(flags)));
+        List.of(files).forEach(file -> args.add(file.toString()));
+        Ran ran = ran(Path.of("ym"), script, new byte[0], args.toArray(String[]::new));
+        assertEquals(0, ran.exit(), script + ": " + ran.said());
+        Matcher under = Pattern.compile("TUNE\\.PRG (?:is|are) under (.*)").matcher(ran.said());
+        assertTrue(under.find(), ran.said());
+        Path work = Path.of(under.group(1));
+        byte[] program = Files.readAllBytes(work.resolve("TUNE.PRG"));
+        try (Stream<Path> all = Files.walk(work)) {
+            for (Path one : all.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(one);
+            }
+        }
+        return program;
+    }
+
+    /** These flags, which are separated by spaces, and {@code -silent}. */
+    private static String[] silent(String flags) {
+        return (flags + " -silent").strip().split(" +");
     }
 }

@@ -1602,7 +1602,8 @@ standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
 
 | Options | Destination |
 |---|---|
-| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV` and `-capT` only there. |
+| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV`, `-capT` and `-dD` only there. |
+| `-pairs` | `ym-to-ymxr` for one dump. With `-dtx7` it is the default there. For sets it is ignored. |
 | `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
@@ -1627,9 +1628,9 @@ and a second name for a recording,
 
 The script itself reads `-rROWS`, `-vN`, `-silent` and `-h`. It passes
 these flags on to `ymxs-to-prg`: `-kK`, `-mN`, `-periodQ`, `-copies[S]`,
-`-dtxV`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-perf`, `-raster`, `-lean`,
-`-pcrel`, `-abs`, `-vbl`, `-tc` and `-carried`. `-vbl` is not read as a
-`-vN`.
+`-dtxV`, `-capT`, `-dD`, `-pairs`, `-tTITLE`, `-cCOMPOSER`, `-perf`,
+`-raster`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc` and `-carried`.
+`-vbl` is not read as a `-vN`.
 
 **16.3 `ym/hatari.sh WORK [VBLS] [out.wav]`** runs `WORK/TUNE.PRG` in
 Hatari. Both play scripts call it. Hatari has these options:
@@ -1680,9 +1681,9 @@ program is `-rowsN` here.
 
 | option | reaches |
 |---|---|
-| `-kK`, `-rRR`, `-r` | `ym-to-ymxr` (4, 5) |
+| `-kK`, `-periodQ`, `-rRR`, `-r` | `ym-to-ymxr` (4, 5). With `-dtx7` and without `-kK` it gets `-k1` |
 | `-mN` | `ym-to-ymxr` and `ymxr-multi` (4.2, 11.1) |
-| `-copies[S]` | `ymxr-multi`, which packs each table again through the set's ring (4.3, 4.7) |
+| `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ymxr-multi`, which packs each table again through the set's ring (4.3, 4.7, 4.9) |
 | `-nNAME`, the i-th naming the i-th dump | `ymxr-multi` (11.1) |
 | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh` (12) |
 | `-rowsN`, the rows the program plays | `ymxr-prg` as `-rN` (13.1) |

@@ -146,6 +146,13 @@ once, 1 to 255 ([tools.md
 4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)). The
 default is 6, as before.
 
+**The scripts read all flags for the packer.** `bin/ymxr-set` now also
+reads `-periodQ`, `-dtxV`, `-capT` and `-dD`, and packs a set with
+`-dtx7` at unit 1. `ym/play.sh` and `ym/play-ymxs.sh` read `-dD` and
+`-pairs` ([tools.md 16](tools.md#16-the-scripts)). With `-dtx7`,
+`ym/play.sh` packs a single dump for a reader with two rings in a page,
+as `ymxs-to-prg` does with one tune.
+
 **A set needs a front less often.** In DTX7 the tables with 30 and with
 34 columns have the same period. An SNDH file with both shares one reader
 without a [front](BINARIES.md#3-the-sndh-file).

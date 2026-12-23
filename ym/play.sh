@@ -41,10 +41,14 @@
 #              (tools.md 4.9)
 #   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
 #              tokens
+#   -dD        for -dtx5 to -dtx7: at most D nested calls are open at
+#              once, 1 to 255. The default is 6
+#   -pairs     for -dtx7 and one tune: pack it for a player with two rings
+#              in a page of 256 bytes. This is the default for a dump
 #
 # For several tunes, ymxr-multi chooses the rings for the set (tools.md 4.7).
-# It then gets -mN as well as the converter, and -copies[S], -dtxV and -capT
-# instead of the converter.
+# It then gets -mN as well as the converter, and -copies[S], -dtxV, -capT and
+# -dD instead of the converter. -pairs is ignored.
 #
 # The tags:
 #
@@ -126,6 +130,8 @@ copies=
 period=
 variant=
 cap=
+depth=
+pairs=
 title=
 composer=
 help=
@@ -164,6 +170,8 @@ while [ "$left" -gt 0 ]; do
         -period*) period=$arg ;;
         -dtx*) variant=$arg ;;
         -cap*) cap=$arg ;;
+        -d*) depth=$arg ;;
+        -pairs) pairs=$arg ;;
         -c*) composer=${arg#-c} ;;
         -v*) vbls=${arg#-v} ;;
         -*) echo "ym/play.sh does not read $arg" >&2; exit 2 ;;
@@ -208,7 +216,7 @@ fi
 # The flags for the converter are an error for a tune file, which is already
 # packed. All names are checked before any dump is converted, so that the
 # error is always reported at once.
-if [ -n "$unit$ring$repeat$copies$period$variant$cap" ]; then
+if [ -n "$unit$ring$repeat$copies$period$variant$cap$depth$pairs" ]; then
     left=$#
     while [ "$left" -gt 0 ]; do
         arg=$1
@@ -254,8 +262,10 @@ while [ "$left" -gt 0 ]; do
             mkdir -p "$work/$at"
             file=$work/$at/${name%.*}.ymxr
             # the tables of a set are packed again for its rings, so only
-            # ymxr-multi gets -copies and the variant with its cap. It keeps
-            # the unit of each tune, and that of -dtx7 is 1 by default.
+            # ymxr-multi gets -copies and the variant with its limits. It keeps
+            # the unit of each tune, and that of -dtx7 is 1 by default. One
+            # tune has the player for itself, and ymxs-to-prg also packs it
+            # with -pairs.
             if [ "$tunes" -gt 1 ]; then
                 if [ "$variant" = -dtx7 ] && [ -z "$unit" ]; then
                     unit=-k1
@@ -264,10 +274,14 @@ while [ "$left" -gt 0 ]; do
                     ${repeat:+"$repeat"} ${period:+"$period"} $silent \
                     < "$tune" > "$file"
             else
+                if [ "$variant" = -dtx7 ]; then
+                    pairs=-pairs
+                fi
                 "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
                     ${repeat:+"$repeat"} ${period:+"$period"} \
                     ${copies:+"$copies"} ${variant:+"$variant"} \
-                    ${cap:+"$cap"} $silent < "$tune" > "$file"
+                    ${cap:+"$cap"} ${depth:+"$depth"} ${pairs:+"$pairs"} \
+                    $silent < "$tune" > "$file"
             fi
             ;;
     esac
@@ -281,7 +295,8 @@ done
 # (BINARIES.md 0). A single tune file is used as it is.
 if [ "$tunes" -gt 1 ]; then
     "$here/bin/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} \
-        ${variant:+"$variant"} ${cap:+"$cap"} $silent > "$work/TUNE.YMXR"
+        ${variant:+"$variant"} ${cap:+"$cap"} ${depth:+"$depth"} $silent \
+        > "$work/TUNE.YMXR"
 else
     cp "$1" "$work/TUNE.YMXR"
 fi

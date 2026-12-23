@@ -18,19 +18,27 @@
 #
 # The options for the converter (tools.md 4, 5):
 #
-#   -kK        the unit of the table: 1, 2 or 4. The default is 2
+#   -kK        the unit of the table: 1, 2 or 4. The default is 2. For
+#              -dtx7 it is 1 or 2, and the default is 1
 #   -mN        the ring in bytes, which ymxr-multi gets too. By default
 #              the rings are chosen for the set (tools.md 4.7)
+#   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
+#              columns, 1, 2 or 4
 #   -rRR       the row to which the tune repeats. With only -r it plays
 #              once
 #
-# The options for the set (tools.md 11.1):
+# The options for the set (tools.md 4.9, 11.1):
 #
 #   -nNAME     the name of a subtune: the first -n is for the first one,
 #              and so on
 #   -copies[S] also try copies from the literal stream for each column
 #              that changes, with the ring of the set, and use the
 #              smaller result. -copiesS searches S seconds
+#   -dtxV      the variant of the tables, 3 to 7. The default is 3
+#   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
+#              tokens
+#   -dD        for -dtx5 to -dtx7: at most D nested calls are open at
+#              once, 1 to 255. The default is 6
 #
 # The options for the SNDH file (tools.md 12):
 #
@@ -69,12 +77,19 @@
 #   bin/ymxr-set -raster -rows3000 a.ym b.ym > SET.PRG
 #       the core with the raster monitor; the program ends after 3,000
 #       rows
+#
+#   bin/ymxr-set -dtx7 a.ym b.ym > SET.PRG
+#       the tables as DTX7, which has the shortest mean play call
 set -e
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 unit=
 ring=
 repeat=
 copies=
+period=
+variant=
+cap=
+depth=
 title=
 composer=
 writer=
@@ -111,6 +126,10 @@ while [ "$left" -gt 0 ]; do
         -k*) unit=$arg ;;
         -m*) ring=$arg ;;
         -copies*) copies=$arg ;;
+        -period*) period=$arg ;;
+        -dtx*) variant=$arg ;;
+        -cap*) cap=$arg ;;
+        -d*) depth=$arg ;;
         -rows*) rows=-r${arg#-rows} ;;
         -r*) repeat=$arg ;;
         -t*) title=${arg#-t} ;;
@@ -155,6 +174,10 @@ if [ ! -f "$built" ] || [ -n "$(find "$root/go" \
     (cd "$root/go" && go build -o "$tools/" ./cmd/...) >&2
     : > "$built"
 fi
+# ymxr-multi keeps the unit of each tune, and that of -dtx7 is 1 by default
+if [ "$variant" = -dtx7 ] && [ -z "$unit" ]; then
+    unit=-k1
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # Each dump is converted in a separate directory, so that two dumps can have
@@ -174,16 +197,17 @@ while [ "$left" -gt 0 ]; do
     at=$((at + 1))
     name=$(basename "$arg")
     mkdir "$work/$at"
-    # only ymxr-multi gets -copies, because it packs each table again for the
-    # ring of the set (tools.md 4.7)
+    # only ymxr-multi gets -copies and the variant with its limits, because it
+    # packs each table again for the ring of the set (tools.md 4.7)
     "$tools/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} ${repeat:+"$repeat"} \
-        $silent < "$arg" > "$work/$at/${name%.*}.ymxr"
+        ${period:+"$period"} $silent < "$arg" > "$work/$at/${name%.*}.ymxr"
     set -- "$@" "$work/$at/${name%.*}.ymxr"
 done
 while IFS= read -r named; do
     set -- "$@" "$named"
 done < "$work/names"
-"$tools/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} $silent \
+"$tools/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} \
+    ${variant:+"$variant"} ${cap:+"$cap"} ${depth:+"$depth"} $silent \
     > "$work/SET.YMXR"
 "$tools/ymxr-sndh" $raster $lean $ticks $clock $carried $silent ${title:+"-t$title"} \
     ${composer:+"-c$composer"} ${writer:+"-w$writer"} < "$work/SET.YMXR" \
