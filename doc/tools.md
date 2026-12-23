@@ -1727,9 +1727,11 @@ named tunes, `-corpus`, `-kit` or `-only`.
 
 **Inputs.** All choices come from the `random()` of Python with seed T,
 so the same seed makes the same tunes. The generator makes YMXS tunes
-and sets, checks them (7.2), and converts them with `ymxs-to-ymxr`. Then
-it changes rows and the layout of sources in the result. A subtune
-repeats or plays once. The tunes have:
+and sets, and converts them with `ymxs-to-ymxr`. The only warning they
+may get (7.2) is about a period that is set in silence, because the
+player writes that as any other. Then the generator changes rows and the
+layout of sources in the result. A subtune repeats or plays once. The
+tunes have:
 
 - One number of columns for each timer, and different registers for
   each. At the repeat row every timer is started or stopped.
