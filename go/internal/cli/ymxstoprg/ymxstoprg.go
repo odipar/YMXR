@@ -117,7 +117,7 @@ func Plan(visit func([]byte, int, int, int) error) error {
 		return nil
 	}
 	said := report.Of(false)
-	for _, tune := range multi.Tunes {
+	for _, tune := range flags.Shared(multi.Tunes, packing, said) {
 		made := flags.PreparedTune(t, tune, packing, said)
 		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
 			visit); err != nil {

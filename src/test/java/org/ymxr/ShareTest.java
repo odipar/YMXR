@@ -1,15 +1,24 @@
 package org.ymxr;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Tunes;
@@ -23,6 +32,7 @@ import org.ymxs.YMXS.Start;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
+import org.ymxs.tool.Tool;
 
 /** Tests the one source of a sample that plays at several volumes. */
 final class ShareTest {
@@ -30,10 +40,35 @@ final class ShareTest {
     private static final Source SAMPLE = sample("sample", volume -> volume);
     private static final Source LOWER = sample("lower", volume -> Math.max(0, volume - 2));
 
+    static final List<Timer> ONE = List.of(Timer.A);
+    static final List<Timer> THREE = List.of(Timer.A, Timer.B, Timer.D);
+    private static final List<Register> VOLUMES =
+            List.of(Register.R8, Register.R9, Register.R10);
+
     /** A sample with every volume from 0 to 15, through a map. */
     private static Source sample(String name, IntUnaryOperator map) {
-        return Tunes.once(name, IntStream.range(0, Share.LEAST)
+        return sample(name, Share.LEAST, map);
+    }
+
+    private static Source sample(String name, int rows, IntUnaryOperator map) {
+        return Tunes.once(name, IntStream.range(0, rows)
                 .map(row -> map.applyAsInt(row * 7 % 16)).boxed().toList());
+    }
+
+    /** A tune of 64 rows. Each of the timers plays a sample of this length on
+     *  another voice, at two volumes in turn, which are two sources. */
+    static Tune drums(int length, List<Timer> timers) {
+        List<Row> rows = new ArrayList<>();
+        for (int f = 0; f < 64; f++) {
+            int voice = f % 8;
+            rows.add(new Row(Map.of(), voice >= timers.size() ? Map.of()
+                    : Map.of(timers.get(voice), start(1 + f / 8 % 2, VOLUMES.get(voice), 0)),
+                    Set.of(), Map.of(), Set.of(), Set.of()));
+        }
+        return new Tune("", "", "ShareTest", 50, List.of(
+                sample("sample", length, volume -> volume),
+                sample("lower", length, volume -> Math.max(0, volume - 2))), List.of(),
+                Tunes.repeating(rows, 0));
     }
 
     /** A start of source {@code number} on Timer A, with the part of its
@@ -169,5 +204,151 @@ final class ShareTest {
                 one, start(1, Register.R8, 0), leaves(3), start(2, Register.R8, 0),
                 start(3, Register.R8, 1));
         assertSame(tune, Share.of(tune).tune());
+    }
+
+    private static boolean saves(int lookups, Tune... tunes) {
+        return Share.saves(List.of(tunes), Arrays.stream(tunes).map(Share::of).toList(), lookups);
+    }
+
+    /** The lowest even length of a sample at which the tunes share. */
+    private static int least(int lookups, IntFunction<Tune[]> tunes) {
+        int low = Share.LEAST - 2;
+        int high = 1 << 16;
+        while (high - low > 2) {
+            int length = (low + high) / 4 * 2;
+            if (saves(lookups, tunes.apply(length))) {
+                high = length;
+            } else {
+                low = length;
+            }
+        }
+        return high;
+    }
+
+    /** The source that is left out has its rows and 20 bytes more. This is
+     *  compared with 6 KB for the lookups, 40 bytes for the transformation,
+     *  and for each timer a page of 256 bytes and a column of 1 KB and one
+     *  byte for 32 rows. The Go tree has the same test. */
+    @Test
+    void theRuleCountsWhatTheTransformationsNeed() {
+        assertEquals(6144 + 40 + 256 + 1024 + 2 - 20,
+                least(Share.LOOKUPS, length -> new Tune[] {drums(length, ONE)}));
+        assertEquals(6144 + 40 + 3 * (256 + 1024 + 2) - 20,
+                least(Share.LOOKUPS, length -> new Tune[] {drums(length, THREE)}));
+    }
+
+    /** A set has one player and one workspace, and the table of a source
+     *  once. */
+    @Test
+    void theRuleIsForAllTunesOfASet() {
+        assertEquals(6144 + 256 + 1024 + 2 * (40 + 2) - 20, least(Share.LOOKUPS,
+                length -> new Tune[] {drums(length, ONE), drums(length, ONE)}));
+        Tune tune = drums(20_000, ONE);
+        assertTrue(saves(Share.LOOKUPS, tune));
+        List<Transformation> one = List.of(new Transformation("one",
+                IntStream.range(0, 16).map(key -> 15 - key).boxed().toList()));
+        Tune keeps = tune(tune.sources(), one, start(1, Register.R8, 0),
+                start(2, Register.R8, 1));
+        assertFalse(saves(Share.LOOKUPS, tune, keeps), "another tune needs both sources");
+    }
+
+    @Test
+    void aTuneWithTransformationsHasTheLookups() {
+        List<Source> sources = List.of(SAMPLE, LOWER,
+                Tunes.repeating("square", List.of(15, 0), 0));
+        List<Transformation> one = List.of(new Transformation("one",
+                IntStream.range(0, 16).map(key -> 15 - key).boxed().toList()));
+        assertFalse(saves(Share.LOOKUPS, tune(sources, one, start(1, Register.R8, 0),
+                start(2, Register.R8, 0), start(3, Register.R8, 0))));
+        assertTrue(saves(Share.LOOKUPS, tune(sources, one, start(1, Register.R8, 0),
+                start(2, Register.R8, 0), start(3, Register.R8, 1))));
+    }
+
+    @Test
+    void anEqualSampleSavesInEveryTune() {
+        assertTrue(saves(Share.LOOKUPS, tune(List.of(SAMPLE, sample("again", volume -> volume)),
+                List.of(), start(1, Register.R8, 0), start(2, Register.R8, 0))));
+    }
+
+    /** The SNDH file for a tune, and the line on the samples in the report. */
+    private record Written(byte[] sndh, String line) {
+    }
+
+    /** Converts a tune with {@code ymxs-to-sndh} and these flags. */
+    private static Written written(Tune tune, String... flags) {
+        List<String> all = new ArrayList<>(List.of(flags));
+        Tool tool = Tool.of("ymxs-to-sndh", all, Ymxs.PACKING);
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        byte[] sndh = YmxsToSndh.sndh(tool, Tunes.multi(tune), all,
+                new Report(true, new PrintStream(said, true, StandardCharsets.UTF_8)));
+        return new Written(sndh, said.toString(StandardCharsets.UTF_8).lines()
+                .filter(line -> line.startsWith("the samples:"))
+                .collect(Collectors.joining("\n")));
+    }
+
+    @Test
+    void theToolsShareWhereItSavesBytes() {
+        int least = least(Share.LOOKUPS, length -> new Tune[] {drums(length, ONE)});
+        Tune small = drums(least - 2, ONE);
+        Tune large = drums(least, ONE);
+        assertArrayEquals(written(small, "-separate").sndh(), written(small).sndh());
+        assertEquals("the samples: 1 kept, because using another one at its volume needs more"
+                + " bytes", written(small).line());
+        assertArrayEquals(written(large, "-share").sndh(), written(large).sndh());
+        assertEquals("the samples: 1 replaced by another one at its volume",
+                written(large).line());
+    }
+
+    @Test
+    void theLastOfTheTwoFlagsCounts() {
+        Tune small = drums(Share.LEAST, ONE);
+        Tune large = drums(20_000, ONE);
+        assertEquals("the samples: 1 replaced by another one at its volume",
+                written(small, "-separate", "-share").line());
+        assertEquals("", written(large, "-share", "-separate").line());
+        assertEquals(2, Schema.started(Tunes.rows(large)).size());
+        assertTrue(written(large, "-separate").sndh().length
+                > written(large).sndh().length + 10_000);
+    }
+
+    /** Most tunes have no such sample, and a report without a line on it. */
+    @Test
+    void aTuneWithoutSuchASampleHasTheLineOnlyWithTheFlag() {
+        Tune tune = tune(List.of(SAMPLE), List.of(), start(1, Register.R8, 0),
+                start(1, Register.R9, 0));
+        assertEquals("", written(tune).line());
+        assertEquals("the samples: 0 replaced by another one at its volume",
+                written(tune, "-share").line());
+        assertArrayEquals(written(tune, "-separate").sndh(), written(tune, "-share").sndh());
+    }
+
+    /**
+     * The bytes that {@link Share#saves} calculates, against the files of the
+     * tool. At the lowest length at which the samples share, the SNDH file
+     * is not larger than with separate sources. It is at most 5 KB smaller,
+     * so that the calculation stays close to the player.
+     */
+    @Test
+    void aFileWithSharedSamplesIsNotLarger() {
+        for (String player : List.of("", "-lean", "-raster", "-buffered", "-carried",
+                "-buffered -carried")) {
+            int lookups = Share.LOOKUPS + (player.contains("-buffered") ? Share.BUFFERED : 0)
+                    + (player.contains("-carried") ? Share.CARRIED : 0);
+            for (List<Timer> timers : List.of(ONE, THREE)) {
+                Tune tune = drums(least(lookups, length -> new Tune[] {drums(length, timers)}),
+                        timers);
+                for (String variant : List.of("-dtx3", "-dtx5", "-dtx6", "-dtx7")) {
+                    String[] flags = (variant + " " + player).trim().split(" +");
+                    String[] separate = Arrays.copyOf(flags, flags.length + 1);
+                    separate[flags.length] = "-separate";
+                    Written shared = written(tune, flags);
+                    assertEquals("the samples: 1 replaced by another one at its volume",
+                            shared.line());
+                    int saved = written(tune, separate).sndh().length - shared.sndh().length;
+                    assertTrue(saved >= 0 && saved <= 5 << 10, String.join(" ", flags) + " on "
+                            + timers.size() + " timers saves " + saved + " bytes");
+                }
+            }
+        }
     }
 }

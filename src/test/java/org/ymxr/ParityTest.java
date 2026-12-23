@@ -349,15 +349,40 @@ final class ParityTest {
         both("ymxs-to-prg", structure, "-silent");
     }
 
-    /** A sample at two volumes, which is one source with -share. */
+    /** A sample at two volumes. It is one source where that saves bytes, and
+     *  with -share, and two sources with -separate. */
     @Test
     void theVolumesOfASampleShareOneSourceInBothTrees() throws Exception {
-        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(ShareTest.volumes()))
-                .getBytes(StandardCharsets.UTF_8);
-        assertEquals(2, TuneFile.read(both("ymxs-to-ymxr", structure)).sources().size());
-        assertEquals(1, TuneFile.read(both("ymxs-to-ymxr", structure, "-share")).sources()
+        byte[] small = structure(ShareTest.volumes());
+        assertEquals(2, TuneFile.read(both("ymxs-to-ymxr", small)).sources().size());
+        assertEquals(1, TuneFile.read(both("ymxs-to-ymxr", small, "-share")).sources().size());
+        both("ymxs-to-sndh", small, "-share");
+        org.ymxs.YMXS.Tune one = ShareTest.drums(9_000, ShareTest.ONE);
+        byte[] large = structure(one);
+        assertEquals(1, TuneFile.read(both("ymxs-to-ymxr", large)).sources().size());
+        assertEquals(2, TuneFile.read(both("ymxs-to-ymxr", large, "-separate")).sources()
                 .size());
-        both("ymxs-to-sndh", structure, "-share");
+        // 9,000 bytes are more than the lookups of a linked player, and less
+        // than those of a buffered or a complete one
+        byte[] linked = both("ymxs-to-sndh", large);
+        assertArrayEquals(both("ymxs-to-sndh", large, "-share", "-silent"), linked);
+        for (String player : List.of("-buffered", "-carried")) {
+            assertArrayEquals(both("ymxs-to-sndh", large, player, "-separate", "-silent"),
+                    both("ymxs-to-sndh", large, player), player);
+        }
+        both("ymxs-to-prg", large);
+        both("ymxs-to-prg", large, "-fill", "-share");
+        byte[] set = structure(one, ShareTest.volumes(), ShareTest.drums(9_000,
+                ShareTest.THREE));
+        both("ymxs-to-ymxr", set);
+        both("ymxs-to-ymxr", set, "-m64");
+        both("ymxs-to-sndh", set, "-separate");
+    }
+
+    /** These tunes as JSON. */
+    private static byte[] structure(org.ymxs.YMXS.Tune... tunes) {
+        return org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(tunes)))
+                .getBytes(StandardCharsets.UTF_8);
     }
 
     /** The tune as JSON, which is the input of the tools that read a

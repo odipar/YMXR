@@ -34,16 +34,49 @@ import org.ymxs.YMXS.Tune;
  * with this map. The transformations of the tune are used first, and a new
  * one is added if none of them fits.
  *
- * <p>The tune is then smaller, but a tick through a transformation needs more
- * cycles. The tools therefore only do this with the flag {@code -share}.
+ * <p>The sources are then smaller, but a player with transformations is
+ * larger, and a tick through one needs more cycles. The tools therefore only
+ * do this where it saves bytes ({@link #saves}), unless a flag makes the
+ * choice ({@link When}).
  */
 final class Share {
+
+    /** When a sample uses the source of another one: where that saves bytes,
+     *  always with {@code -share}, or never with {@code -separate}. */
+    enum When {
+        SMALLER, ALWAYS, NEVER
+    }
 
     /** The lowest number of rows of a sample that is replaced. A
      *  transformation needs a page of 256 bytes in the workspace of the
      *  player for each timer that uses it (BINARIES.md 5.6). A sample of this
      *  length is as large as the pages for all four timers. */
     static final int LEAST = 1024;
+
+    // The bytes that the transformations of shared samples need. They are
+    // measured, and ShareTest compares them with the files of the tools.
+
+    /** The lookups in the player that is linked for a tune. */
+    static final int LOOKUPS = 6 << 10;
+
+    /** The same in a buffered player, in addition. */
+    static final int BUFFERED = 8 << 10;
+
+    /** The same in a complete core ({@code -carried}), in addition. */
+    static final int CARRIED = 14 << 10;
+
+    /** The first mapping of a timer: the ring and the decoder of its column,
+     *  and the page for the identity. */
+    private static final int COLUMN = 1 << 10;
+
+    /** The number of rows for which a packed mapping column has one byte. */
+    private static final int ROWS_A_BYTE = 32;
+
+    /** A transformation in the file, with its place in the index. */
+    private static final int TRANSFORMATION = 40;
+
+    /** The header of a source, with its place in the index. */
+    private static final int HEADER = 20;
 
     /** Marks a volume without a value, and two samples without a map. */
     private static final int OPEN = -1;
@@ -62,6 +95,10 @@ final class Share {
     }
 
     static Shared of(Tune tune) {
+        if (tune.sources().stream().filter(one -> one.table().rows().size() >= LEAST)
+                .count() < 2) {
+            return new Shared(tune, 0);
+        }
         List<Row> rows = Tunes.rows(tune);
         int repeat = tune.table().repeat().orElse(rows.size());
         Schema.Passes passes = Schema.Passes.of(rows, repeat);
@@ -119,7 +156,83 @@ final class Share {
             list.add(new Transformation("volumes " + n, parts.get(n)));
         }
         return new Shared(new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), list, new Table<>(out, tune.table().repeat())), replaced.size());
+                tune.sources(), list, new Table<>(out, tune.table().repeat()), tune.author(),
+                tune.comments()), replaced.size());
+    }
+
+    /**
+     * Whether the tunes of a call need at most as many bytes with the shared
+     * samples as without. This is calculated from the tunes, before they are
+     * packed. A set has the table of a source once, and one player and one
+     * workspace for all its tunes. {@code lookups} is the number of bytes by
+     * which a player with transformations is larger. It counts if no tune has
+     * a transformation without the sharing.
+     */
+    static boolean saves(List<Tune> tunes, List<Shared> shared, int lookups) {
+        Set<Table<List<Integer>>> before = new HashSet<>();
+        Set<Table<List<Integer>>> after = new HashSet<>();
+        boolean transforms = false;
+        boolean needs = false;
+        int files = 0;
+        int workspace = 0;
+        for (int n = 0; n < tunes.size(); n++) {
+            Tune tune = tunes.get(n);
+            Tune made = shared.get(n).tune();
+            Schema.started(Tunes.rows(tune)).forEach(one ->
+                    before.add(tune.sources().get(one - 1).table()));
+            Schema.started(Tunes.rows(made)).forEach(one ->
+                    after.add(made.sources().get(one - 1).table()));
+            Map<Timer, Set<Integer>> had = selected(tune);
+            Map<Timer, Set<Integer>> has = selected(made);
+            int pages = 0;
+            int columns = 0;
+            for (Map.Entry<Timer, Set<Integer>> one : has.entrySet()) {
+                Set<Integer> added = new HashSet<>(one.getValue());
+                added.removeAll(had.getOrDefault(one.getKey(), Set.of()));
+                pages += added.size();
+                columns += had.containsKey(one.getKey()) ? 0 : 1;
+            }
+            workspace = Math.max(workspace, Sndh.PAGE_BYTES * pages + COLUMN * columns);
+            files += TRANSFORMATION * (count(has) - count(had))
+                    + Tunes.rows(tune).size() / ROWS_A_BYTE * columns;
+            transforms |= !had.isEmpty();
+            needs |= !has.isEmpty();
+        }
+        return bytes(before) - bytes(after)
+                >= files + workspace + (needs && !transforms ? lookups : 0);
+    }
+
+    /** The transformations that each timer of the tune selects. */
+    private static Map<Timer, Set<Integer>> selected(Tune tune) {
+        Map<Timer, Set<Integer>> out = new EnumMap<>(Timer.class);
+        for (Row row : Tunes.rows(tune)) {
+            for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
+                for (int part : Tunes.mapping(one.getValue()).values()) {
+                    if (part != Tunes.IDENTITY) {
+                        out.computeIfAbsent(one.getKey(), timer -> new HashSet<>()).add(part);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The number of different transformations of all timers. */
+    private static int count(Map<Timer, Set<Integer>> selected) {
+        Set<Integer> all = new HashSet<>();
+        selected.values().forEach(all::addAll);
+        return all.size();
+    }
+
+    /** The size of these tables in a tune file. A column has an even number
+     *  of bytes. */
+    private static int bytes(Set<Table<List<Integer>>> tables) {
+        int out = 0;
+        for (Table<List<Integer>> one : tables) {
+            int rows = one.rows().size();
+            out += HEADER + one.rows().get(0).size() * (rows + rows % 2);
+        }
+        return out;
     }
 
     /** The mapping of a start. A timer keeps its mapping for the next start.

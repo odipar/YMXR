@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -15,6 +16,43 @@ import (
 // large as the pages for all four timers.
 const ShareLeast = 1024
 
+// ShareWhen is the condition for a sample to use the source of another one.
+type ShareWhen int
+
+const (
+	// ShareSmaller is the default: where it saves bytes (ShareSaves).
+	ShareSmaller ShareWhen = iota
+	// ShareAlways is for -share.
+	ShareAlways
+	// ShareNever is for -separate.
+	ShareNever
+)
+
+// The bytes that the transformations of shared samples need. They are
+// measured, and ShareTest of the Java tree compares them with the files of the
+// tools.
+const (
+	// ShareLookups is for the lookups in the player that is linked for a tune.
+	ShareLookups = 6 << 10
+	// ShareBuffered is for the same in a buffered player, in addition.
+	ShareBuffered = 8 << 10
+	// ShareCarried is for the same in a complete core (-carried), in addition.
+	ShareCarried = 14 << 10
+
+	// A page of the workspace, for each timer and transformation (BINARIES.md
+	// 5.6).
+	sharePage = 256
+	// The first mapping of a timer: the ring and the decoder of its column,
+	// and the page for the identity.
+	shareColumn = 1 << 10
+	// The number of rows for which a packed mapping column has one byte.
+	shareRowsAByte = 32
+	// A transformation in the file, with its place in the index.
+	shareTransformation = 40
+	// The header of a source, with its place in the index.
+	shareHeader = 20
+)
+
 // Share returns a tune that writes the same values, but has one source for a
 // sample that plays at several volumes. It also returns the number of samples
 // that it replaced.
@@ -25,9 +63,20 @@ const ShareLeast = 1024
 // with this map. The transformations of the tune are used first, and a new
 // one is added if none of them fits.
 //
-// The tune is then smaller, but a tick through a transformation needs more
-// cycles. The tools therefore only do this with the flag -share.
+// The sources are then smaller, but a player with transformations is larger,
+// and a tick through one needs more cycles. The tools therefore only do this
+// where it saves bytes (ShareSaves), unless a flag makes the choice
+// (ShareWhen).
 func Share(tune ymxs.Tune) (ymxs.Tune, int) {
+	long := 0
+	for _, one := range tune.Sources {
+		if len(one.Table.Rows) >= ShareLeast {
+			long++
+		}
+	}
+	if long < 2 {
+		return tune, 0
+	}
 	rows := ymxs.Rows(tune)
 	repeat := len(rows)
 	if at, repeats := tune.Table.Repeat(); repeats {
@@ -110,6 +159,87 @@ func Share(tune ymxs.Tune) (ymxs.Tune, int) {
 		tune.Table = ymxs.Once(out)
 	}
 	return tune, len(replaced)
+}
+
+// ShareSaves reports whether the tunes of a call need at most as many bytes
+// with the shared samples as without. This is calculated from the tunes,
+// before they are packed. A set has the table of a source once, and one player
+// and one workspace for all its tunes. lookups is the number of bytes by which
+// a player with transformations is larger. It counts if no tune has a
+// transformation without the sharing.
+func ShareSaves(tunes, shared []ymxs.Tune, lookups int) bool {
+	before, after := map[string]int{}, map[string]int{}
+	transforms, needs := false, false
+	files, workspace := 0, 0
+	for n, tune := range tunes {
+		rows, made := ymxs.Rows(tune), ymxs.Rows(shared[n])
+		tablesOf(tune, rows, before)
+		tablesOf(shared[n], made, after)
+		had, has := selectedOf(rows), selectedOf(made)
+		pages, columns := 0, 0
+		for timer, parts := range has {
+			for part := range parts {
+				if !had[timer][part] {
+					pages++
+				}
+			}
+			if len(had[timer]) == 0 {
+				columns++
+			}
+		}
+		workspace = max(workspace, sharePage*pages+shareColumn*columns)
+		files += shareTransformation*(len(usedOf(made))-len(usedOf(rows))) +
+			len(rows)/shareRowsAByte*columns
+		transforms = transforms || len(had) > 0
+		needs = needs || len(has) > 0
+	}
+	if !needs || transforms {
+		lookups = 0
+	}
+	saved := 0
+	for _, size := range before {
+		saved += size
+	}
+	for _, size := range after {
+		saved -= size
+	}
+	return saved >= files+workspace+lookups
+}
+
+// selectedOf returns the transformations that each timer selects.
+func selectedOf(rows []ymxs.Row) map[ymxs.Timer]map[int]bool {
+	out := map[ymxs.Timer]map[int]bool{}
+	for _, row := range rows {
+		for _, one := range ymxs.Operations(row) {
+			for _, part := range ymxs.MappingOf(one.Operation) {
+				if part.Value == ymxs.Identity {
+					continue
+				}
+				if out[one.Timer] == nil {
+					out[one.Timer] = map[int]bool{}
+				}
+				out[one.Timer][part.Value] = true
+			}
+		}
+	}
+	return out
+}
+
+// tablesOf adds the tables of the sources that start to out, each with its
+// size in a tune file. A column has an even number of bytes.
+func tablesOf(tune ymxs.Tune, rows []ymxs.Row, out map[string]int) {
+	for _, n := range startedOf(rows) {
+		table := tune.Sources[n-1].Table
+		at, repeats := table.Repeat()
+		width := len(table.Rows[0])
+		key := []byte(fmt.Sprintln(at, repeats, width))
+		for _, row := range table.Rows {
+			for _, value := range row {
+				key = append(key, byte(value))
+			}
+		}
+		out[string(key)] = shareHeader + width*((len(table.Rows)+1)&^1)
+	}
 }
 
 // samplesOf returns the numbers of the sources that Share can replace, or use
