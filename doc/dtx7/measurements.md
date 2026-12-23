@@ -237,8 +237,9 @@ guide](../tools.md), 4.9). The table is for the ten tunes at unit 1.
 
 **Which tunes have two with `-pairs`?** Six of the ten. For the other
 four the packer keeps a longer ring, which needs more bytes and fewer
-cycles. In its price a byte counts as 160 cycles of a whole pass of the
-tune (command guide, 4.2).
+cycles. In its price a byte of the table counts as 160 cycles of a whole
+pass of the tune, and a byte of the state block as 320 (command guide,
+4.2).
 
 **What needs the fewest bytes?** A ring of 64 or 96 bytes. In every tune
 one of the two needed fewer than a ring of 128, and in four of them
@@ -313,7 +314,7 @@ average over 1,500 frames, in ten files. The state block of such a file
 was 23% to 47% smaller, and the code of the reader is 60 bytes larger.
 
 **How were these figures made?** Like those above, but with newer tools
-and a DTX after 0.19.3, the first with two rings in a page:
+and DTX 0.19.4, the first with two rings in a page:
 
     ymxs-to-ymxr -dtx7 -k1 -separate -pairs < tune.ymxs > tune.ymxr
     ymxr-sndh < tune.ymxr > tune.sndh

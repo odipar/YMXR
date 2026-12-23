@@ -274,7 +274,9 @@ it reports `the ring is A bytes: DTX7 has the multiples of 32 from 64 to
 256`. Without `-m` DTX packs the table with each of the seven sizes, and
 keeps the one with the lowest price: 160 cycles for each byte of the
 table, and the cycles of its refills (DTX, tools.md). With `-pairs` it
-adds 160 cycles for each byte of the state block (4.9).
+adds 320 cycles for each byte of the state block (4.9). These prices are
+without the calls of 4.9, which make a table smaller but not a state
+block, so a byte of the state block counts twice.
 
 **4.3 `-copies[S]`** lets the packer copy from the literals of a column
 too, and not only from the ring. It packs each live column with and
@@ -2336,8 +2338,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.3 | `github.com/odipar/dtx/go v0.19.3` |
-| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.3` |
+| DTX | 0.19.4 | `github.com/odipar/dtx/go v0.19.4` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.4` |
 | YMXS | 0.19.0 | `github.com/odipar/ymxs/go v0.19.0` |
 
 **The tests on GitHub.** A push does not start them. Start
@@ -2370,7 +2372,7 @@ the same time (`-j4`).
 **19.3 Go.** In `go/`, `go build ./cmd/...` downloads the modules above
 and checks that everything compiles, but does not save the tools. [This
 command](../README.md#building-and-testing) saves them. Each is one
-file, with the 68000 binaries and the seventy-nine images of DTX inside
+file, with the 68000 binaries and the ninety-one images of DTX inside
 it.
 
 **19.4 Parity.** `ParityTest` checks that the Java and the Go tools do
