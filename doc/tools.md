@@ -2285,8 +2285,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.2 | `github.com/odipar/dtx/go v0.19.2` |
-| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.2` |
+| DTX | 0.19.3 | `github.com/odipar/dtx/go v0.19.3` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.3` |
 | YMXS | 0.19.0 | `github.com/odipar/ymxs/go v0.19.0` |
 
 **The tests on GitHub.** A push does not start them. Start

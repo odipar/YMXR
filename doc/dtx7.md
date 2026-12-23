@@ -15,8 +15,8 @@ The table compares the formats on ten tunes. The sizes are the sum of
 the files, each with a separate state block. The mean is that of the ten
 mean play calls, and the peak the highest of all ten tunes. DTX3 and
 DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
-The figures are from DTX 0.19.0, and the state blocks of DTX7 from the
-release after 0.19.2.
+The figures are from DTX 0.19.0, and the state blocks and the reader
+code of DTX7 from 0.19.3.
 
 | Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|---:|
@@ -43,7 +43,7 @@ unit 1 needed the least, 397,334 bytes.
 block came to 176,269 bytes, 8.6% below DTX6.
 
 **How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.
-At unit 2 the mean play call is 2.9% shorter, the reader code 508 bytes
+At unit 2 the mean play call is 2.9% shorter, the reader code 516 bytes
 smaller, and packing faster.
 
 **What about more than 32 live columns?** Some rows then refill two

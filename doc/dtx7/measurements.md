@@ -9,8 +9,9 @@ tunes](../dtx4/measurements.md#the-tunes) as DTX4 to DTX6. The figures
 of DTX3 and DTX6 are the same as in the [DTX6
 measurements](../dtx6/measurements.md). DTX 0.19.2 with MAAT 0.5.2
 writes the same files, and the packing time is of these two. The state
-blocks of DTX7 are those of the DTX release after 0.19.2, which writes
-the same files too.
+blocks and the reader code of DTX7 are those of DTX 0.19.3. It also
+writes the same files, and a play call of the ten tunes needs the same
+cycles.
 
 ## How the figures were made
 
@@ -40,7 +41,7 @@ size in bytes:
 |---|---:|---:|
 | DTX3 | 1,448 | 1,460 |
 | DTX6 | 2,268 | 2,000 |
-| DTX7 | 2,304 | 1,796 |
+| DTX7 | 2,376 | 1,860 |
 
 ## Memory
 
@@ -100,12 +101,12 @@ The next table has only DTX7, at units 1 and 2 (k1 and k2).
 
 </details>
 
-**Why does Eeyore need a larger state block at unit 2?** The reader's
-data for a column is 30 bytes and 8 for each level of D, and it is
-behind a ring where it fits (DTX, abi.md 3). Eeyore has a D of 5, so 70
-bytes. They fit behind a ring of 96 bytes at unit 1, but not behind one
-of 192 at unit 2, which leaves 64. The rings of Jazz Type Thing and A
-New Sound fill all 256 bytes.
+**Why does Eeyore need a larger state block at unit 2?** With at most 32
+live columns, the reader's data for a column is 30 bytes and 8 for each
+level of D. It is behind a ring where it fits (DTX, abi.md 3). Eeyore
+has a D of 5, so 70 bytes. They fit behind a ring of 96 bytes at unit 1,
+but not behind one of 192 at unit 2, which leaves 64. The rings of Jazz
+Type Thing and A New Sound fill all 256 bytes.
 
 ## A set of tunes
 
