@@ -2233,6 +2233,7 @@ jobs is in 19.2 and 19.6.
 | Kit, deferred starts, mappings and cuts | `-linked -kit -defer -map` with `-frames24` |
 | Generated tunes | `-linked -generated20 -seed0` |
 | Full `Turrican 2 - world completed 1` | `-refill` against performance.md, including a source refill |
+| Full `Turrican 2 - world completed 1` and `Chambers of Shaolin 5` | `-cycles -onlytunes` in one process and with `-j2`, which print the same lines |
 
 The two linked rows are run for all sixteen combinations of `-abs`,
 `-lean`, `-perf` and the fill. The workflow also runs `-refill` on the
