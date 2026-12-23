@@ -2,7 +2,7 @@
 # somebody starts them. The jobs are:
 #
 # - the suite without RigCallsTest, ParityTest and WasmTest
-# - ParityTest and WasmTest
+# - ParityTest and WasmTest, with a job each
 # - RigCallsTest without its matrix, in two jobs
 # - the matrix with the sixty-four runs of the cores, in four jobs of sixteen
 # - the matrix with the sixteen sets of switches for linked players, in two
@@ -11,7 +11,7 @@
 # - the three runs that check performance.md, with a job each
 # - the runs in Hatari
 #
-# Before these fifteen jobs, the job maven fills the cache with the local
+# Before these sixteen jobs, the job maven fills the cache with the local
 # Maven repository that they all use. doc/tools.md 19.2 lists the jobs.
 #
 # A job has four processors. The tests of a job start other programs, and run
@@ -73,11 +73,15 @@ jobs:
   parity:
     needs: maven
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        class: [ParityTest, WasmTest]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: ParityTest and WasmTest, and no skip
-        run: bin/suite -Dtest=ParityTest,WasmTest
+      - name: ${{ matrix.class }}, and no skip
+        run: bin/suite -Dtest=${{ matrix.class }}
 
   # RigCallsTest without its matrix (shard none). One job runs the tests with
   # the tag subtunes, which play several tunes in one player, and one job the

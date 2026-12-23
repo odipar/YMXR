@@ -365,21 +365,22 @@ final class RigCallsTest {
      * n - 1, each part must run the factory with {@code -Drig.shard=k/n} and
      * have at least one run, and together they must have every run once. The
      * job for the suite must run every test except this class, ParityTest and
-     * WasmTest, and the job {@code parity} must run the last two. The jobs
-     * for the rig must run this class without the matrix: one the tests with
-     * the tag {@link #SUBTUNES}, and one the others.
+     * WasmTest, and the jobs {@code parity} must run one of the last two each.
+     * The jobs for the rig must run this class without the matrix: one the
+     * tests with the tag {@link #SUBTUNES}, and one the others.
      */
     @Test
     void theShardsOfTheWorkflowAreEveryRunOnce() throws IOException {
         assertTrue(CORES.size() == 64 && LINKED.size() == 16,
                 () -> CORES.size() + " cores and " + LINKED.size() + " sets, not 64 and 16");
         String workflow = Files.readString(Path.of(".github/workflows/test.yml"));
+        String parity = job(workflow, "parity");
         assertTrue(job(workflow, "suite").contains(
                         "bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'\n")
-                        && job(workflow, "parity").contains(
-                                "bin/suite -Dtest=ParityTest,WasmTest\n"),
+                        && parity.contains(" class: [ParityTest, WasmTest]\n")
+                        && parity.contains("bin/suite -Dtest=${{ matrix.class }}\n"),
                 "the suite job runs another set of tests than all but RigCallsTest, ParityTest"
-                        + " and WasmTest, or the parity job another than the last two");
+                        + " and WasmTest, or the parity jobs another than the last two");
         String rig = job(workflow, "rig");
         assertTrue(rig.contains(" tests: [groups, excludedGroups]\n")
                         && rig.contains("bin/suite -Dtest=RigCallsTest -Drig.shard=none"
@@ -953,7 +954,8 @@ final class RigCallsTest {
      * the play call, the advance of DTX and the parts of a refill, and
      * compares them with the row of the tune in performance.md. If the rig
      * reads the image of the binder in a wrong way, this fails within
-     * seconds.
+     * seconds. The checks before the tunes run in
+     * {@link #theRigPlaysTheKitAgainstTheReader}, on the same core.
      */
     @Test
     void theRigCountsAWholeTuneAgainstTheDocument() throws Exception {
@@ -962,7 +964,7 @@ final class RigCallsTest {
         Path packager = dtxRepo().resolve("target/classes/org/dtx/Packager.class");
         Assumptions.assumeTrue(Files.isRegularFile(packager),
                 "DTX's classes are not built at " + packager);
-        String said = rigWith(List.of("-refill", COUNTED));
+        String said = rigWith(List.of("-onlytunes", "-refill", COUNTED));
         assertTrue(said.startsWith("0\n")
                         && said.contains("1 tunes play as the specification reads")
                         && said.contains("cycles outside the decoder"),
