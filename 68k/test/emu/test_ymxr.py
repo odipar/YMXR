@@ -7184,20 +7184,21 @@ ACCESS = re.compile(r"instr_cycle (\d+)")
 # 512 cycles. After these, video_cyc starts again at 0.
 VIDEO_FRAME = 313 * 512
 
-# Hatari 2.6.1 writes a time that is too late for some writes on line 310 of a
-# frame at 50 Hz (src/video.c). Its HBL interrupt restarts the video counter
-# there at cycle 56. If the interrupt comes during an MFP access, the handler
-# returns before it clears Video_GetPosition_ForceInc, the cycles that the
-# instruction of the access has already run. Every time then includes these,
-# until the interrupt at the end of the line, at cycle 400, clears them.
+# Hatari 2.6.1 writes a time that is too late for some writes on lines 260 and
+# 310 of a frame (src/video.c). On both lines its HBL interrupt also comes at
+# cycle 56, to restart the video counter: on line 260 at 60 Hz, and on line 310
+# at 50 Hz. If the interrupt comes during an MFP access, the handler returns
+# before it clears Video_GetPosition_ForceInc, the cycles that the instruction
+# of the access has already run. Every time then includes these, until the
+# interrupt at the end of the line, at cycle 400, clears them.
 #
 # An end of interrupt, move.b #eoi,$fffa0f.w, writes after 12 cycles. A write
 # whose instruction starts between the two is therefore 12 cycles late in the
 # trace, but on time on Hatari's sound clock. A sync does not have an MFP
 # access between its writes, so a gap in it is only wrong across cycle 400:
-# from a write that has a time from 56 to 411 on line 310 to one that has 400
-# or later.
-LATE_LINE = 310
+# from a write that has a time from 56 to 411 on such a line to one that has
+# 400 or later.
+LATE_LINES = (260, 310)
 LATE_FROM = 56
 LATE_TO = 400
 LATE_BY = 12
@@ -7205,10 +7206,10 @@ LATE_BY = 12
 
 def late_across(a, b):
     """Whether the gap between a write at video cycle a and one at b, both the
-    start of the instruction, goes from the late times of line 310 to those
-    after it."""
-    line = LATE_LINE * 512
-    return line + LATE_FROM <= a < line + LATE_TO + LATE_BY and b >= line + LATE_TO
+    start of the instruction, goes from the late times of a line of LATE_LINES
+    to those after it."""
+    return any(at + LATE_FROM <= a < at + LATE_TO + LATE_BY and b >= at + LATE_TO
+               for at in (512 * line for line in LATE_LINES))
 
 
 def steps(spans):
@@ -10390,8 +10391,10 @@ def hatari(ym, code, symbols, perf=False):
 
     # the register steps of a tune with syncs, which belong to the frame, and
     # the handler of each effect for a sync target, from its beginning
-    # (68k/player/sync.S, handlers.S)
-    synced = [(base + symbols["ymxr_sregs"], base + symbols["ymxr_syncfix"])]
+    # (68k/player/sync.S, handlers.S). After the steps comes ymxr_syncfix, or
+    # ymxr_syncinit in a core without the lookup and the ring.
+    synced = [(base + symbols["ymxr_sregs"],
+               base + symbols.get("ymxr_syncfix", symbols["ymxr_syncinit"]))]
     if "ymxr_skregs" in symbols:
         synced.append((base + symbols["ymxr_skregs"], base + symbols["ymxr_treads"]))
     syn = symbols["ymxr_syn1"] - symbols["ymxr_syn0"]
@@ -10881,7 +10884,7 @@ def hatari(ym, code, symbols, perf=False):
     #
     # A sync belongs to the frame if the model syncs that voice in the frame,
     # and to a tick if a handler for a sync target writes it. If a gap in a
-    # sync goes across the end of the late times on line 310 (LATE_LINE), the
+    # sync goes across the end of the late times on a line of LATE_LINES, the
     # sync is counted separately, and that gap is not checked. All other gaps
     # are.
     waits = []
@@ -18003,8 +18006,9 @@ def main():
                     os.path.basename(ym), frames, ticks,
                     ", %d syncs, the shortest wait %d cycles" % (syncs, min(waits))
                     if waits else "",
-                    ", %d with a gap across the end of line %d's late stamps, %d of them"
-                    " off SPEC.md 1.12.3's gaps" % (len(apart), LATE_LINE, off) if apart else "",
+                    ", %d with a gap across the end of the late times of line %s, %d of them"
+                    " off SPEC.md 1.12.3's gaps" % (
+                        len(apart), " or ".join(map(str, LATE_LINES)), off) if apart else "",
                     ", %d syncs at a start, write 1 %s cycles after the timer's start and"
                     " the first tick's a median of %d cycles from a period after it, %d"
                     " within 5 steps" % (
