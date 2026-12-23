@@ -9913,10 +9913,11 @@ def program():
             " and %d that print the display they need; lean ticks for one timer, and the vector"
             " register after %d ends of such a program; a set at %s Hz, each subtune with an"
             " equal time between its rows; the bar column of %d programs on DTX3 to"
-            " DTX7 tables; %d screens of the details of sets of 1 to 99 subtunes" % (
+            " DTX7 tables; the VBL at %d places of the HBL handler of the bands;"
+            " %d screens of the details of sets of 1 to 99 subtunes" % (
                 limits, len(names), min(pauses), max(pauses), released, timed, turned, ends,
                 ", ".join(str(rate) for _, rate, _ in mixed), program_bars(),
-                program_details(written)))
+                program_bands(), program_details(written)))
 
 
 def detail_rows(text, wide, rows):
@@ -10193,6 +10194,54 @@ def program_bars():
                         at, bars, read("bar_value", 1)[0])
             count += 1
     return count
+
+
+def program_bands():
+    """Checks that a program with -perf plays the next frame also if its VBL
+    comes during the HBL handler (BINARIES.md 4.12). Returns the number of
+    runs, each with the VBL at another place.
+
+    The yellow band of a frame with many ticks lasts until the VBL. That sets
+    the count of lines to -1 and the HBL vector to the handler. The handler
+    counts a line at each HBL, and restores the vector at the last one. The
+    VBL comes after a number of its instructions, or later if the level is
+    then 4 or higher. After both handlers, the count and the vector must be
+    those that the VBL has set."""
+    symbols, runs = assemble("YMXR_prg.S")[1], 0
+    run = spawned([os.path.join(ROOT, "bin", "ymxs-to-prg"), "-silent", "-perf"],
+                  input=json.dumps(dict(format="ymxs", version=7, tunes=[
+                      small_tune("Bands", 50, 0, [64] * 64, "A")])).encode(),
+                  capture_output=True)
+    assert run.returncode == 0, run.stderr.decode()
+    for left in (1, 2):
+        place, within = 0, True
+        while within:
+            one, steps, came = Program(run.stdout), 0, False
+            assert one.run(9, lambda: one.frame == 3 and not one.inside), "no third frame"
+            count, hbl = one.BASE + symbols["lines"], one.BASE + symbols["hbl"]
+            one.mu.mem_write(count, struct.pack(">h", left))
+            one.mu.mem_write(0x68, struct.pack(">I", hbl))
+            # The VBL lowers the level in its stack frame, and the rte of the
+            # model restores the level from before the interrupt.
+            one.mu.reg_write(UC_M68K_REG_SR, 0x2100)
+            assert one._interrupt(2, 0x68), "the program masks the HBL"
+            while one.inside or not came:
+                if steps == place:
+                    within = bool(one.inside)
+                if steps >= place and not came:
+                    came = one._interrupt(4, 0x70)
+                one.mu.emu_start(one.pc, 0xFFFFFFF0, count=1)
+                one.pc = one.mu.reg_read(UC_M68K_REG_PC)
+                if one.raised:
+                    one._exception()
+                steps += 1
+            after = struct.unpack(">h", one.mu.mem_read(count, 2))[0]
+            vector = struct.unpack(">I", one.mu.mem_read(0x68, 4))[0]
+            assert after < 0 and vector == hbl, "the VBL after %d instructions of the HBL" \
+                " handler, with %d lines left: the count is %d, and the vector %s" % (
+                    place, left, after, "the handler" if vector == hbl else "$%X" % vector)
+            place, runs = place + 1, runs + 1
+    return runs
 
 
 # The tune on which the clock of the program is measured, and the number of

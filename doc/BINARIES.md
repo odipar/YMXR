@@ -1394,9 +1394,10 @@ abi.md 3). V is 0 if bit 4 of byte 10 of the bound tune is 0.
    clear or bit 1 set (2.4). For a nonempty ring use the saved
    byte for the read slot. Otherwise read the bar column.
 2. Save video counter byte $FFFF8209, install the HBL handler at
-   $68 and set the return mask to 1 outside the handler. Return
-   from each HBL until the counter byte changes.
-3. At that first display HBL run the 4.8 tick at level 4. Write
+   $68 and set the return mask to 1 outside the handler. Run
+   that handler at level 4, so that a VBL waits for its end.
+   Return from each HBL until the counter byte changes.
+3. At that first display HBL run the 4.8 tick. Write
    $700 (red) to the background before play and $330 (dark
    yellow) after play.
 4. After 2V further HBLs, immediately for V = 0, restore the

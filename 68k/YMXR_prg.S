@@ -1546,11 +1546,16 @@ vbl_bands:
 
 ; hbl: the HBL with bit 5 of the flags. Before the display, it waits for the
 ; first line where the counter has changed. It then plays the frame between
-; the two bands (banded), at level 4, so that a VBL waits for this call, and
-; stores the 2V lines that the VBL has read. Each following line counts one
-; down. The last one restores the background, the HBL vector that the program
-; found, and mask 3 of the interrupted code.
+; the two bands (banded), and stores the 2V lines that the VBL has read. Each
+; following line counts one down. The last one restores the background, the
+; HBL vector that the program found, and mask 3 of the interrupted code.
+;
+; It runs at level 4, so that a VBL waits for it. A band can last until the
+; VBL, which then sets lines and the vector for the next frame. If the VBL
+; came between the read of lines and the last write here, this handler would
+; undo that, and the next frame would not play.
 hbl:            movem.l d0/a0,-(sp)
+                move.w  #$2400,sr
                 lea     lines(pc),a0
                 move.w  (a0),d0
                 bmi.s   .display
@@ -1565,7 +1570,6 @@ hbl:            movem.l d0/a0,-(sp)
 .display:       move.b  BEAM.w,d0
                 cmp.b   beam(pc),d0
                 beq.s   .out
-                move.w  #$2400,sr
                 bsr     banded
                 lea     lines(pc),a0
                 move.w  bar_lines(pc),(a0)
