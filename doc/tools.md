@@ -466,10 +466,10 @@ guides one of the two needed fewer bytes than `-m128`, and no more than
 the packer's choice. Where that was a longer ring, it needed fewer
 cycles ([measured](dtx7/measurements.md#one-tune-with-its-player)).
 
-| Command | `-pairs` for one DTX7 tune |
+| `-pairs` for one DTX7 tune | Commands |
 |---|---|
-| `ymxs-to-sndh`, `ymxs-to-prg` | The default |
-| `ym-to-ymxr`, `ymxs-to-ymxr`, the conversion of a dump in `ymxr-check` | With the flag |
+| The default | `ymxs-to-sndh`, `ymxs-to-prg` |
+| With the flag | `ym-to-ymxr`, `ymxs-to-ymxr`, the conversion of a dump in `ymxr-check` |
 
 If a call has several tunes, the flag is ignored. They share a state
 block, which is as large as that of the largest tune (4.7).
