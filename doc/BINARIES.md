@@ -2020,7 +2020,7 @@ player, and the host passes the right bank.
 and pass it for each tune. The column buffers are in the workspace, and
 every tune uses the same ones: a host tune has their size, at 24, and no
 buffer. The size includes the bytes that put the buffers on a boundary
-of 256 bytes, 252 with DTX6 and 254 with DTX7 (DTX, abi.md 3). A
+of 256 bytes, at most 252 with DTX6 and 254 with DTX7 (DTX, abi.md 3). A
 buffered core's ring (2.12) is separate.
 
 For a tune made later, add the long at 36 of the player and the long at

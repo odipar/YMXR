@@ -15,14 +15,15 @@ The table compares the formats on ten tunes. The sizes are the sum of
 the files, each with a separate state block. The mean is that of the ten
 mean play calls, and the peak the highest of all ten tunes. DTX3 and
 DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
-The figures are from DTX 0.19.0.
+The figures are from DTX 0.19.0, and the state blocks of DTX7 from the
+release after 0.19.2.
 
 | Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|---:|
 | DTX3 | 2 | 495,484 | 1,982 | 9,286 |
 | DTX6 | 2 | 436,496 | 1,773 | 8,452 |
-| DTX7 | 1 | 418,550 | 1,488 | 8,862 |
-| DTX7 | 2 | 433,314 | 1,444 | 7,422 |
+| DTX7 | 1 | 407,818 | 1,488 | 8,862 |
+| DTX7 | 2 | 424,266 | 1,444 | 7,422 |
 
 **How much CPU time does it save?** The mean play call fell by 16.1%
 against DTX6 and by 25.0% against DTX3. It fell on every tune.
@@ -33,13 +34,13 @@ higher than with DTX6 on five of the ten tunes, and rose from 2,312 to
 The peak was then higher on two tunes, and 2,592 cycles for Hiscore.
 
 **Does it need more memory?** Not for the ten tunes together. Files and
-state blocks are 4.1% smaller than with DTX6, and 15.5% smaller than
-with DTX3. A New Sound and `square-sync` need more than with DTX3 (280
-and 2,048 bytes), which uses smaller rings there. [DTX5](dtx5.md) at
+state blocks are 6.6% smaller than with DTX6, and 17.7% smaller than
+with DTX3. A New Sound and `square-sync` need more than with DTX3 (174
+and 1,350 bytes), which uses smaller rings there. [DTX5](dtx5.md) at
 unit 1 needed the least, 397,334 bytes.
 
 **And for a set of tunes?** At unit 1 the tables and the shared state
-block came to 178,087 bytes, 7.7% below DTX6.
+block came to 176,269 bytes, 8.6% below DTX6.
 
 **How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.
 At unit 2 the mean play call is 2.9% shorter, the reader code 508 bytes

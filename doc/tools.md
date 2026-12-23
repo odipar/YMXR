@@ -360,9 +360,10 @@ and the tools of section 7 therefore choose the rings for the whole set:
 4. With `-copies`, pack each table again as in 4.3, with the ring that
    was chosen.
 
-In DTX7 each table keeps the ring that DTX chooses for it (4.2). The
-rings begin 256 bytes apart, so their size changes the state block by
-192 bytes at most.
+In DTX7 each table keeps the ring that DTX chooses for it (4.2), and the
+state blocks are not compared. The rings begin 256 bytes apart at every
+size. The reader's data for a column is behind a ring where it fits
+(DTX, abi.md 3), so a smaller ring can make the state block smaller.
 
 For a single tune the ring is that of 4.2. After the reports of the
 tunes (4.5) comes the line
