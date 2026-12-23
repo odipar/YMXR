@@ -67,16 +67,16 @@ final class Share {
 
     /** The first mapping of a timer: the ring and the decoder of its column,
      *  and the page for the identity. */
-    private static final int COLUMN = 1 << 10;
+    static final int COLUMN = 1 << 10;
 
     /** The number of rows for which a packed mapping column has one byte. */
-    private static final int ROWS_A_BYTE = 32;
+    static final int ROWS_A_BYTE = 32;
 
     /** A transformation in the file, with its place in the index. */
-    private static final int TRANSFORMATION = 40;
+    static final int TRANSFORMATION = 40;
 
     /** The header of a source, with its place in the index. */
-    private static final int HEADER = 20;
+    static final int HEADER = 20;
 
     /** Marks a volume without a value, and two samples without a map. */
     private static final int OPEN = -1;

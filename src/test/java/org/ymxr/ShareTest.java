@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,9 @@ final class ShareTest {
 
     private static final Source SAMPLE = sample("sample", volume -> volume);
     private static final Source LOWER = sample("lower", volume -> Math.max(0, volume - 2));
+
+    /** The limit for the bytes that the rule can be above the real cost. */
+    private static final int ABOVE = 5 << 10;
 
     static final List<Timer> ONE = List.of(Timer.A);
     static final List<Timer> THREE = List.of(Timer.A, Timer.B, Timer.D);
@@ -237,6 +243,32 @@ final class ShareTest {
                 least(Share.LOOKUPS, length -> new Tune[] {drums(length, THREE)}));
     }
 
+    /** The table of tools.md 7.8 must have the numbers of the rule. */
+    @Test
+    void theDocumentHasTheNumbersOfTheRule() throws Exception {
+        String doc = Files.readString(Path.of("doc/tools.md"));
+        for (String row : List.of(
+                "| Saved: a source that every tune leaves out | " + Share.HEADER
+                        + ", and 1 for each row |",
+                "| A transformation that a tune adds | " + Share.TRANSFORMATION + " |",
+                "| A timer with its first mapping, in the tune file | 1 for each "
+                        + Share.ROWS_A_BYTE + " rows of the tune |",
+                String.format("| A timer with its first mapping, in the workspace | %,d |",
+                        Share.COLUMN),
+                "| A transformation that a timer adds, in the workspace | " + Sndh.PAGE_BYTES
+                        + " |",
+                String.format("| The lookups in the player, if they are for these samples"
+                        + " alone | %,d |", Share.LOOKUPS),
+                String.format("| The same with `-buffered` or `-fill` | %,d more |",
+                        Share.BUFFERED),
+                String.format("| The same with `-carried` | %,d more |", Share.CARRIED))) {
+            assertEquals(2, doc.split(Pattern.quote(row), -1).length, row);
+        }
+        assertTrue(doc.replaceAll("\\s+", " ").contains("The sum is above the real cost, by"
+                + " less than " + (ABOVE >> 10) + " KB in the tunes of `ShareTest`"),
+                "the difference to a real file");
+    }
+
     /** A set has one player and one workspace, and the table of a source
      *  once. */
     @Test
@@ -325,7 +357,7 @@ final class ShareTest {
     /**
      * The bytes that {@link Share#saves} calculates, against the files of the
      * tool. At the lowest length at which the samples share, the SNDH file
-     * is not larger than with separate sources. It is at most 5 KB smaller,
+     * is not larger than with separate sources, and less than ABOVE smaller,
      * so that the calculation stays close to the player.
      */
     @Test
@@ -345,7 +377,7 @@ final class ShareTest {
                     assertEquals("the samples: 1 replaced by another one at its volume",
                             shared.line());
                     int saved = written(tune, separate).sndh().length - shared.sndh().length;
-                    assertTrue(saved >= 0 && saved <= 5 << 10, String.join(" ", flags) + " on "
+                    assertTrue(saved >= 0 && saved < ABOVE, String.join(" ", flags) + " on "
                             + timers.size() + " timers saves " + saved + " bytes");
                 }
             }

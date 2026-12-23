@@ -164,7 +164,10 @@ Every register begins with the identity, which leaves the values of a
 source as they are. A mapping can change only the last register of a
 target, such as R8 for both `setVoiceA` and `setR8`. The guide for writers
 has [examples](writing.md#5-the-sources): fades of a sample, 8-bit keys,
-and mappings for noise and the buzzer.
+and mappings for noise and the buzzer. If a song has a sample as a
+separate source for each volume, the tools can use one of them with a
+transformation for each other volume ([tools.md
+7.8](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
 
 | Selection | YMXS JSON | YMXR |
 |---|---|---|

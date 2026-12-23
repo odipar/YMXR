@@ -143,7 +143,7 @@ final class ParityTest {
             byte[] structure = both("ym-to-ymxs", bytes, "-silent");
             assertTrue(structure.length > 0, dump + " converts");
             byte[] tune = both("ym-to-ymxr", bytes, "-silent");
-            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-silent"),
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-separate", "-silent"),
                     dump + ": the one call and the two stages write one file");
         }
     }
@@ -2109,7 +2109,7 @@ final class ParityTest {
             assertEquals(0, direct.out().length, at + " leaves standard output empty");
             return null;
         }
-        Ran file = ran(built(), "ymxs-to-ymxr", structure.out(), "-silent");
+        Ran file = ran(built(), "ymxs-to-ymxr", structure.out(), "-separate", "-silent");
         assertEquals(file.exit(), direct.exit(), at + ": " + direct.said() + file.said());
         assertArrayEquals(file.out(), direct.out(), at + " is one file by both routes");
         return null;

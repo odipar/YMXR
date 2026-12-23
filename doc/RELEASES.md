@@ -178,11 +178,17 @@ files 2% and their state blocks 6% smaller, and a play call 26 to 173
 cycles shorter. `ymxr-check` skips such a register. Eight files of the
 [conformance kit](conformance/README.md) are new for this reason.
 
-**One source for a sample at several volumes.** With `-share`, the tools
-`ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is
-another one at a different volume by that other one, with a
-transformation. In one song of 17 this makes the tune file 45% smaller,
-and its ticks need 4% more cycles.
+**One source for a sample at several volumes.** The tools `ymxs-to-ymxr`,
+`ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is another one at
+a different volume by that other one, with a transformation. They do so
+if the files, the workspace and the player are then not larger together.
+In one song of 17 this makes the tune file 46% smaller, 43,348 bytes
+instead of 79,788, and its ticks need 4% more cycles, 667 a frame. The
+other songs keep their files. `-separate` keeps a source for each volume,
+and `-share` replaces the samples even if that needs more bytes
+([tools.md 7.8](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
+A tune with its first transformation needs a core with lookup, so use
+`-separate` for a host whose core is without it.
 
 **An init that returns -1 leaves the timers of the host.** Through 0.43.0
 two errors were found too late. With a ring of fewer than two slots, a
