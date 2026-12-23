@@ -6,7 +6,7 @@ need. This document has the size of each part.
 **How much RAM does the player need?** Add four sizes: the code that
 every player has, called the *floor*, the code for the effects of the
 tune, the bound tune, and the workspace. Most tunes need little code. Of
-544 dumps, 461 needed only the floor of the plain core, 1,354 bytes.
+544 dumps, 461 needed only the floor of the plain core, 1,366 bytes.
 
 **What did sharing code save?** Steps 6 and 7 of a play call write the
 last registers. One copy of them instead of two saved 130 bytes in each
@@ -25,10 +25,10 @@ core. `YM_CORPUS` is the folder of that corpus.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
-| none | 461 | 1,354 |
-| effect1, effects | 69 | 2,698 |
-| square, square0, effect0, effects | 12 | 2,868 |
-| square, square0, square1, effect0, effect1, effects | 2 | 3,692 |
+| none | 461 | 1,366 |
+| effect1, effects | 69 | 2,710 |
+| square, square0, effect0, effects | 12 | 2,880 |
+| square, square0, square1, effect0, effect1, effects | 2 | 3,704 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 6 and 7 are there once. Before
@@ -36,7 +36,7 @@ both, the floor was 2,752 bytes.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 852,156 | 86% | 1,543,122 | 45% |
+| Plain core | 544 | 858,684 | 87% | 1,543,122 | 44% |
 
 ## The floor
 
@@ -115,25 +115,25 @@ thousands of ticks a second, so there every cycle counts.
 
 | dump | blocks kept | bytes | with the second copy |
 |---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | none | 1,354 | 1,484 |
-| Chambers of Shaolin 5 - you blew it! | none | 1,354 | 1,484 |
-| Circus Attractions  2 | none | 1,354 | 1,484 |
-| DBA 2 | square, square0, effect0, effects | 2,868 | 2,998 |
-| DBA 5 | square, square0, effect0, effects | 2,868 | 2,998 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,540 | 3,670 |
-| Retrigger retune, built | one, one0, effect0, effects | 2,772 | 2,902 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,692 | 3,822 |
-| Turrican - world 4-3 | effect1, effects | 2,698 | 2,828 |
-| Turrican 2 - world completed 1 | effect1, effects | 2,698 | 2,828 |
-| capture | none | 1,354 | 1,484 |
+| Big - Samantha Fox Strip Poker 6 | none | 1,366 | 1,496 |
+| Chambers of Shaolin 5 - you blew it! | none | 1,366 | 1,496 |
+| Circus Attractions  2 | none | 1,366 | 1,496 |
+| DBA 2 | square, square0, effect0, effects | 2,880 | 3,010 |
+| DBA 5 | square, square0, effect0, effects | 2,880 | 3,010 |
+| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,552 | 3,682 |
+| Retrigger retune, built | one, one0, effect0, effects | 2,784 | 2,914 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,704 | 3,834 |
+| Turrican - world 4-3 | effect1, effects | 2,710 | 2,840 |
+| Turrican 2 - world completed 1 | effect1, effects | 2,710 | 2,840 |
+| capture | none | 1,366 | 1,496 |
 
 | Floor | Bytes |
 |---|---|
-| Plain | 1,354 |
-| Plain with two copies | 1,484 |
-| Deferred | 2,160 |
-| Lookup | 2,508 |
-| Lookup and deferred | 3,778 |
+| Plain | 1,366 |
+| Plain with two copies | 1,496 |
+| Deferred | 2,172 |
+| Lookup | 2,520 |
+| Lookup and deferred | 3,790 |
 
 ## The cores with the lookup
 
@@ -149,7 +149,7 @@ which starts and changes of the cut use.
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 7,308 | 10,018 |
+| `cut.ymxr` | 7,320 | 10,030 |
 
 ## The check
 

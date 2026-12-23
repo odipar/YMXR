@@ -604,15 +604,17 @@ final class RigCallsTest {
                         + " does not play the built tunes:\n" + said));
     }
 
-    /** The two dumps in DTX4, DTX5 and DTX6 on the plain core. In DTX5 and
-     *  DTX6 the column map comes after D (DTX SPEC.md 2.6, 2.7), and init
-     *  must read it in both. */
+    /** The two dumps in DTX4 to DTX7 on the plain core. In DTX5 and DTX6 the
+     *  column map comes after D (DTX SPEC.md 2.6, 2.7), and init must read it
+     *  in both. In DTX7 the rings are 256 bytes apart (DTX SPEC.md 2.8), so
+     *  the dumps also play through rings of 64 bytes. */
     @Test
     void theRigPlaysTheBuiltTunesOfEachVariant() throws Exception {
         theRigRuns();
         List<String> argv = new ArrayList<>(List.of("-onlytunes", FRAMES));
         argv.addAll(TUNES);
-        for (String variant : List.of("-dtx4", "-dtx5", "-dtx6")) {
+        for (String variant : List.of("-dtx4", "-dtx5", "-dtx6", "-dtx7",
+                "-dtx7 -k2 -m64")) {
             String said = rigWith(argv, variant);
             assertTrue(said.startsWith("0\n")
                             && said.contains("2 tunes play as the specification reads"),
@@ -743,7 +745,8 @@ final class RigCallsTest {
                         String copied = List.of("None", "One", "Two", "Three", "Four", "Five")
                                 .get(Integer.parseInt(room.group(1)));
                         assertTrue(doc.replaceAll("\\s+", " ").contains(copied + " of them are"
-                                + " copied into a room of " + String.format("%,d",
+                                + " copied into a room of "
+                                + String.format(java.util.Locale.ROOT, "%,d",
                                 Integer.parseInt(room.group(2))) + " bytes"), said);
                     }
                 }));
@@ -783,7 +786,7 @@ final class RigCallsTest {
                                 + " 16 names in the list")
                         && said.contains("a digit kept where a subtune ends;"
                                 + " 20 keys down at the start and released")
-                        && said.contains("the bar column of 8 programs on DTX3 to DTX6 tables")
+                        && said.contains("the bar column of 10 programs on DTX3 to DTX7 tables")
                         && said.contains("574 screens of the details of sets of 1 to 99"
                                 + " subtunes"),
                 () -> RIG + " -onlyprogram does not run the programs:\n" + said);

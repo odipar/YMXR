@@ -26,8 +26,9 @@ of tokens that one refill reads. On nine tunes the longest call fell to
 on the other settings.
 
 The figures are from release 0.28.2, for at most 3,000 frames of each
-tune. See [DTX5](dtx5.md) for nested calls, [DTX6](dtx6.md) for fewer
-cycles or [playback costs](performance.md) for interrupt timing.
+tune. See [DTX5](dtx5.md) for nested calls, [DTX6](dtx6.md) and
+[DTX7](dtx7.md) for fewer cycles or [playback costs](performance.md) for
+interrupt timing.
 
 ## Appendix
 

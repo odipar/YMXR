@@ -324,10 +324,20 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 // Thirty columns and a multiple of 1 are not mentioned. Tables with other
 // rings, depths or copies can share an image: each table has its ring and
 // depth, and the image has the code for copies if one of its tables needs it.
+// DTX7 tables can also have other numbers of columns, since their period
+// does not depend on it.
 func shape(packed []byte) (string, error) {
 	header, err := dtx.ReadHeader(packed)
 	if err != nil {
 		return "", err
+	}
+	if header.Variant == dtx.DTX7 {
+		payload, err := dtx.ReadPayload7(packed, header)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("DTX7 at unit %d, values of %d", payload.Rows.Unit,
+			header.Width), nil
 	}
 	payload := header.Length()
 	columns := ""

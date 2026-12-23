@@ -16,9 +16,6 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Unit is the default unit of a table.
-const Unit = 2
-
 // Converted is the result of a conversion: the tune file, its sources, and
 // the text that the tool prints.
 type Converted struct {
@@ -39,7 +36,6 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	if err != nil {
 		return Converted{}, err
 	}
-	unit := Unit
 	multiple := 1
 	ring := ymxr.Choose
 	copies := false
@@ -50,6 +46,7 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	if err != nil {
 		return Converted{}, err
 	}
+	unit := variant.Unit()
 	for _, flag := range args {
 		var err error
 		switch {
@@ -58,8 +55,10 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 			unit, err = ymxr.Number(flag[2:])
 			// the padding adds rows up to a multiple of the unit, so the unit
 			// is checked before it
-			if err == nil && !ymxr.IsUnit(unit) {
-				return Converted{}, fmt.Errorf("the unit is 1, 2 or 4, not %d", unit)
+			if err == nil {
+				if wrong := variant.CheckUnit(unit); wrong != nil {
+					return Converted{}, wrong
+				}
 			}
 		case strings.HasPrefix(flag, "-m"):
 			ring, err = ymxr.Number(flag[2:])
@@ -109,6 +108,9 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 			" repeats to row 0", song.LoopFrame))
 	}
 	flagsRead(said, args, unit, multiple, ring, repeated(song, option), copies, seconds, variant)
+	if !variant.Periods() {
+		multiple = 1
+	}
 	padded, frames := ymxr.PadToUnit(reading.Tune, unit, said)
 	made, err := schema.Padded(padded, frames)
 	if err != nil {
@@ -250,7 +252,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 	}
 	said.Say("the flags: " + read)
 	asked := ", asked for"
-	if unit == Unit {
+	if unit == variant.Unit() {
 		asked = ", the default"
 	}
 	said.Row("-k, the unit", fmt.Sprintf("%d%s", unit, asked))
@@ -260,7 +262,13 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 			asked = ", asked for"
 		}
 	}
-	said.Row("-period, the multiple", fmt.Sprintf("%d%s", multiple, asked))
+	switch {
+	case variant.Periods():
+		said.Row("-period, the multiple", fmt.Sprintf("%d%s", multiple, asked))
+	case asked == ", asked for":
+		said.Row("-period", fmt.Sprintf("ignored: a DTX%d table does not have a period"+
+			" multiple", variant.DTX))
+	}
 	switch {
 	case ring != ymxr.Choose:
 		said.Row("-m, the ring", report.Count(ring, "byte", "bytes")+", asked for")

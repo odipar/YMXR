@@ -47,7 +47,7 @@ of Turrican - world 4-3 was more than twice as high.
 
 If memory is the limit, compare [DTX4](dtx4.md), [DTX5](dtx5.md) and the
 [sizes of linked players](sizes.md). If the time of the play call is,
-see [DTX6](dtx6.md).
+compare [DTX6](dtx6.md) and [DTX7](dtx7.md).
 
 **Can I see how much of a frame the music uses?** Yes, in a program made
 with `ymxs-to-prg -perf`. The [red band](#reading-the-bar) is the play
@@ -914,8 +914,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 102 | 94 | 14,370 | 1,224 |
-| Absolute | 110 | 102 | 14,028 | 1,320 |
+| PC-relative | 102 | 94 | 14,382 | 1,224 |
+| Absolute | 110 | 102 | 14,040 | 1,320 |
 
 ## A tick of a target of a sync
 
@@ -1184,10 +1184,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 14,370 | 14,028 |
-| Deferred | 19,332 | 19,170 |
-| Lookup | 33,546 | 32,994 |
-| Lookup and deferred | 46,544 | 45,982 |
+| Plain | 14,382 | 14,040 |
+| Deferred | 19,344 | 19,182 |
+| Lookup | 33,558 | 33,006 |
+| Lookup and deferred | 46,556 | 45,994 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1308,7 +1308,7 @@ core. The linker includes a feature only if the tune uses it
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 11,580 | 10,636 |
+| PC-relative growth | 11,592 | 10,648 |
 | Cuts | 3,264 | 3,740 |
 | Copy from frame | 2,816 | 2,926 |
 | Sync and handlers | 5,520 | 5,818 |
@@ -1663,8 +1663,8 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| without a front | 4 | 40,224 | 123,444 |
-| with a front | 1 | 35,844 | 119,424 |
+| without a front | 4 | 40,224 | 123,456 |
+| with a front | 1 | 35,844 | 119,436 |
 
 The four readers were of 30, 33, 34 and 37 columns. The file shrank by
 4,020 bytes, 3.3%.

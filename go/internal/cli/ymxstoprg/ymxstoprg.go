@@ -106,7 +106,7 @@ func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 }
 
 // Plan visits the columns that the plain packer of this call will pack. DTX4
-// to DTX6 do not use that packer, so there are none then.
+// to DTX7 do not use that packer, so there are none then.
 func Plan(visit func([]byte, int, int, int) error) error {
 	t, files, args := invocation()
 	flags.RowsOf(t, args, 0)

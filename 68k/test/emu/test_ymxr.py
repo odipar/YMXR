@@ -8867,7 +8867,7 @@ def program():
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
             " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
             " and %d that print the display they need; the bar column of %d programs on DTX3 to"
-            " DTX6 tables; %d screens of the details of sets of 1 to 99 subtunes" % (
+            " DTX7 tables; %d screens of the details of sets of 1 to 99 subtunes" % (
                 limits, len(names), min(pauses), max(pauses), released, timed, turned,
                 program_bars(), program_details(written)))
 
@@ -9093,15 +9093,15 @@ def program_details(written):
 
 def program_bars():
     """Checks where a program with -perf reads the bar column (SPEC.md 1.13),
-    for a table of each variant of DTX (DTX, SPEC.md 2.4 to 2.7). Returns
+    for a table of each variant of DTX (DTX, SPEC.md 2.4 to 2.8). Returns
     the number of programs checked.
 
-    A live column is read at its slot times N after the row pointer. The
-    value of a constant one comes after the column map. An effect that
-    starts at row 24 of a tune that plays once has a live bar, and one from
-    row 0 a constant bar."""
+    A live column is read at its slot times N after the row pointer, and in
+    DTX7 at its slot times 256. The value of a constant one comes after the
+    column map. An effect that starts at row 24 of a tune that plays once has
+    a live bar, and one from row 0 a constant bar."""
     symbols, count = assemble("YMXR_prg.S")[1], 0
-    for variant in (3, 4, 5, 6):
+    for variant in (3, 4, 5, 6, 7):
         for start in (24, 0):
             once = lambda value: [value if row == start else -1 for row in range(64)]
             effect = dict(shape=once(0), target=once(8), source=once(1), prescaler=once(4),
@@ -9122,8 +9122,9 @@ def program_bars():
             at = "DTX%d, an effect from row %d" % (variant, start)
             table = made[0][long_at(made[0], 12):]
             assert table[3] == variant, "%s: the table is DTX%d" % (at, table[3])
-            columns, ring = struct.unpack(">H", table[8:10])[0], table[16] << 8 | table[17]
-            map_at = 24 if variant < 5 else 26
+            columns = struct.unpack(">H", table[8:10])[0]
+            stride = 256 if variant == 7 else table[16] << 8 | table[17]
+            map_at = 26 if variant in (5, 6) else 24
             column_map = table[map_at:map_at + columns]
             code, out, err = ran([DTX_WRITE, "-text"], table)
             assert code == 0, err.decode()
@@ -9134,7 +9135,7 @@ def program_bars():
             read = lambda name, size: bytes(one.mu.mem_read(one.BASE + symbols[name], size))
             if start:
                 assert len(bars) > 1 and read("bar_live", 1)[0] and struct.unpack(
-                    ">H", read("bar_at", 2))[0] == column_map[-1] * ring, "%s: bars %s at %s" % (
+                    ">H", read("bar_at", 2))[0] == column_map[-1] * stride, "%s: bars %s at %s" % (
                         at, bars, read("bar_at", 2).hex())
             else:
                 assert column_map[-1] == 0xFF and bars == {read("bar_value", 1)[0]} \

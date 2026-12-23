@@ -284,9 +284,14 @@ final class Bound {
      *  columns and a multiple of 1 are not mentioned. Tables with other
      *  rings, depths or copies can share an image: each table has its ring
      *  and depth, and the image has the code for copies if one of its tables
-     *  needs it. */
+     *  needs it. DTX7 tables can also have other numbers of columns, since
+     *  their period does not depend on it. */
     private static String shape(byte[] packed) {
         Dtx.Header header = Dtx.header(packed);
+        if (header.variant() == Dtx.DTX7) {
+            return "DTX7 at unit " + org.dtx.Dtx7.payload(packed).rows().unit()
+                    + ", values of " + header.width();
+        }
         int payload = header.length();
         int multiple = 1 << ((packed[payload + 3] & org.dtx.Dtx3.MULTIPLE) >> 2);
         return "DTX" + header.variant() + " at unit " + (packed[payload + 2] & 0xFF)

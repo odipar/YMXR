@@ -135,8 +135,8 @@ final class SetRings {
      * {@code ring} is {@link Tune#CHOOSE}, the rings are chosen for the set.
      * Otherwise each tune uses the nearest multiple of its period that the
      * player can reach. The unit and the period multiple stay those of the
-     * file. A file that cannot be read is an error, with the message of the
-     * reader (writing.md 7).
+     * file, but DTX7 packs a table of unit 4 at 2. A file that cannot be read
+     * is an error, with the message of the reader (writing.md 7).
      */
     static List<Tune.Written> ofFiles(List<byte[]> files, List<Packer> packers, int ring,
                                       Report report) {
@@ -163,7 +163,7 @@ final class SetRings {
             TuneFile one = read.get(i);
             Table table = one.table();
             Tune.Payload payload = Tune.payload(one.packed());
-            int unit = payload.unit();
+            int unit = Tune.variant(packers).unitOf(payload.unit(), report);
             int multiple = payload.multiple();
             byte[][] column = new byte[table.columns()][];
             for (int c = 0; c < column.length; c++) {

@@ -139,6 +139,36 @@ func mappingCore(t *testing.T) []byte {
 	return core
 }
 
+// The period of a DTX7 table is the rows of a refill, so tables of 30 and 34
+// columns share an image (SPEC.md 3.3.3).
+func TestASetOf30And34ColumnsInDtx7SharesOneImage(t *testing.T) {
+	packers := ymxr.PackersOf(ymxr.Variant{DTX: 7}, false, 0)
+	var tunes [][]byte
+	for _, columns := range []ymxr.Columns{built.Unmapped(), built.Mapped()} {
+		out, err := ymxr.Pack(columns, built.Sources(), 50, 1, ymxr.Choose, packers,
+			report.Quiet(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tunes = append(tunes, out.File)
+	}
+	set, err := sndh.Bind(tunes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprintf("%q", set.Shapes) != `["DTX7 at unit 1, values of 1"]` ||
+		fmt.Sprint(set.Image) != "[0 0]" {
+		t.Fatalf("the set has the images %q, %v", set.Shapes, set.Image)
+	}
+	one, err := set.OneReader(tunes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(one.Periods) != "[32 32]" || len(one.Images) != 1 {
+		t.Fatalf("the periods are %v in %d images", one.Periods, len(one.Images))
+	}
+}
+
 func TestAnSndhFileSharesBlocksAfterTheImages(t *testing.T) {
 	nine, ten := files(t)
 	tunes := [][]byte{ten, nine, ten}
