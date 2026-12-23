@@ -102,11 +102,11 @@ include the original timings, sizes and test results for each release.
 ### After 0.43.0, not yet released
 
 DTX7, a table format with a shorter mean play call, and smaller tunes
-from dumps. YMXR requires DTX 0.19.0, which packs with MAAT 0.5.0, and
+from dumps. YMXR requires DTX 0.19.2, which packs with MAAT 0.5.2, and
 [YMXS 0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0). An
 SNDH file or a program that was made with 0.43.0 plays as before.
 
-**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.0. All
+**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.2. All
 columns that change are then in one MAAT file of format version 5
 ([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)), and the mean play call is
 the shortest of all variants. The longest call can be shorter with DTX6.
@@ -135,6 +135,18 @@ without a [front](BINARIES.md#3-the-sndh-file).
 0.43.0 report it as an error. For a game, write the host player again
 together with the DTX7 tunes, because a host player has the reader of
 one variant.
+
+**In a browser or Node, workers pack a DTX7 table.** For a large tune,
+`ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` of the WebAssembly
+module divide the work over up to eight workers ([tools.md
+20.6](tools.md#20-a-release)). The file is the same byte for byte. In a
+browser on a computer with ten processors, five tunes needed 0.8 to 67
+seconds, and 2.3 to 192 on one thread. The workers need more memory: in
+Chrome, a set of five tunes needed 580 MB, and 208 MB on one thread.
+
+**An export continues if a worker does not load.** One thread then packs
+the columns, and the report has a warning. In 0.43.0, `ymxs-to-prg` in a
+browser ended with an error.
 
 **Init reads a DTX7 table.** It finds the column map and the rings of
 such a table, and the program stub the bar column. This makes each core

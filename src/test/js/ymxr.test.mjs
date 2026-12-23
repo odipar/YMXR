@@ -39,13 +39,15 @@ await import(workerData.script);
 for (const data of early) self.onmessage({ data });
 `);
 
-// The Web Workers that ymxr.js starts, one for each thread.
+// The Web Workers that ymxr.js starts, one for each thread. The script of the
+// worker with the number absent does not load.
 Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 12 } });
 let started = 0;
 let terminated = 0;
+let absent;
 globalThis.Worker = class {
   constructor(script) {
-    started++;
+    if (++started === absent) script = new URL("absent.js", script);
     this.thread = new Thread(pathToFileURL(prelude), { workerData: { script: String(script) } });
     // In a page the worker runs as long as the page. Here the process must be
     // able to end after the tests.
@@ -79,6 +81,12 @@ const module = await WebAssembly.compile(await readFile(join(served, "ymxr.wasm"
 const dump = await readFile("ym/test/DBA 2.ym");
 const structure = (await page.run("ym-to-ymxs", ["-silent"], dump)).output;
 
+// DTX7 needs more time to pack a table, so its tests use shorter dumps: one
+// tune, and a set of two.
+const shorter = await Promise.all(["Turrican - world 4-3", "capture"].map(async (name) =>
+  (await page.run("ym-to-ymxs", ["-silent"], await readFile(`ym/test/${name}.ym`))).output));
+const pair = (await page.run("ymxs-merge", ["-silent"], Buffer.concat(shorter))).output;
+
 /** A report without its lines of progress, whose number depends on the time
  *  (WasmTest). */
 const steady = (report) =>
@@ -86,8 +94,8 @@ const steady = (report) =>
 
 /** A run in this thread, with only the WASI functions. The run in the worker
  *  is compared with it. */
-async function direct(tool, flags, input) {
-  const ran = await wasi.run(module, tool, flags, { input });
+async function direct(tool, flags, input, files) {
+  const ran = await wasi.run(module, tool, flags, { input, files });
   return { exitCode: ran.exitCode, output: ran.output, report: new TextDecoder().decode(ran.report) };
 }
 
@@ -125,12 +133,27 @@ test("a wrong call exits 2 as the executable does", async () => {
   assert.equal(ran.output.length, 0);
 });
 
+test("a wrong call and -help of a DTX7 export end before the workers start", async () => {
+  for (const [tool, ...flags] of [
+    ["ymxs-to-ymxr", "-z"], ["ymxs-to-ymxr", "-help"], ["ymxs-to-ymxr", "-k3"],
+    ["ymxs-to-sndh", "-z"], ["ymxs-to-sndh", "-help"], ["ymxs-to-sndh", "-vbl", "-tc"],
+    ["ymxs-to-prg", "-z"], ["ymxs-to-prg", "-help"], ["ymxs-to-prg", "-rX"], ["ymxs-to-prg", "-fillX"],
+  ]) {
+    const called = [tool, "-dtx7", ...flags].join(" ");
+    const before = started;
+    const ran = await page.run(tool, ["-dtx7", ...flags], shorter[0]);
+    assert.deepEqual(ran, await direct(tool, ["-dtx7", ...flags], shorter[0]), called);
+    assert.equal(started, before, called);
+  }
+});
+
 test("PRG workers preserve the selected ring, output and report", async () => {
-  for (const flags of [[], ["-m960"]]) {
+  const files = { "tune.json": structure };
+  for (const [input, ...flags] of [[structure], [undefined, "-m960", "tune.json"]]) {
     const before = started;
     const lines = [];
-    const ran = await page.run("ymxs-to-prg", flags, structure, { onReport: line => lines.push(line) });
-    const expected = await direct("ymxs-to-prg", flags, structure);
+    const ran = await page.run("ymxs-to-prg", flags, input, { files, onReport: line => lines.push(line) });
+    const expected = await direct("ymxs-to-prg", flags, input, files);
     assert.equal(started - before, 8);
     assert.equal(ran.exitCode, 0);
     assert.deepEqual(ran.output, expected.output);
@@ -139,15 +162,148 @@ test("PRG workers preserve the selected ring, output and report", async () => {
   }
 });
 
-test("stopping a parallel export ends its workers", async () => {
-  const before = terminated;
-  const stopped = page.run("ymxs-to-prg", [], structure, {
-    onReport: line => {
-      if (/packing the columns 0 of /.test(line)) setTimeout(() => page.stop(), 10);
+// A tool that packs a table again after the workers reports it, as the test
+// after this one checks. So the reports are the same only where the tool has
+// the tables of the workers.
+test("DTX7 workers preserve the output and report of each export", async () => {
+  const files = { "tune.json": shorter[0] };
+  for (const [input, tool, ...flags] of [
+    [shorter[0], "ymxs-to-ymxr", "-dtx7"],
+    [shorter[0], "ymxs-to-sndh", "-dtx7", "-k2"],
+    [undefined, "ymxs-to-prg", "-dtx7", "-m96", "-perf", "tune.json"],
+    [pair, "ymxs-to-ymxr", "-dtx7"],
+  ]) {
+    const called = [tool, ...flags].join(" ");
+    const before = started;
+    const lines = [];
+    const ran = await page.run(tool, flags, input, { files, onReport: line => lines.push(line) });
+    const expected = await direct(tool, flags, input, files);
+    assert.equal(started - before, 8, called);
+    assert.equal(ran.exitCode, 0, ran.report);
+    assert.deepEqual(ran.output, expected.output, called);
+    assert.equal(steady(ran.report), steady(expected.report), called);
+    assert.equal(lines.join("\n") + "\n", ran.report, called);
+    const jobs = lines.flatMap(line => line.match(/packing the columns (\d+) of (\d+) /)?.slice(1) ?? []);
+    assert.equal(jobs[0], "0", called);
+    assert.equal(jobs.at(-2), jobs.at(-1), `${called}: the last line has all jobs`);
+  }
+});
+
+test("a tool reports that it packed a table again after the workers", async () => {
+  for (const [tool, ...flags] of [["ymxs-to-ymxr"], ["ymxs-to-sndh"], ["ymxs-to-prg", "-m96"]]) {
+    flags.push("-dtx7", "-k2", "-silent");
+    // the workers have the table of another tune
+    const other = await direct("_ymxr-plan-rows", [tool, ...flags], shorter[0]);
+    const ran = await direct("_ymxr-assemble-rows", [tool, ...flags], shorter[1],
+      { "/.ymxr-packed-rows": other.output });
+    const expected = await direct(tool, flags, shorter[1]);
+    assert.deepEqual(ran.output, expected.output, tool);
+    assert.equal(ran.report, expected.report
+      + `${tool}: warning: the tool packed a table again that the workers had packed\n`);
+  }
+});
+
+test("the workers pack the DTX7 table of the tune that -unheard leaves", async () => {
+  // voice A has volume 0 from row 0, and row 1 sets its period
+  const written = JSON.parse(new TextDecoder().decode(shorter[0]));
+  const { rows, registers } = written.tunes[0];
+  registers.r0 = [1, 2, 2 - rows];
+  registers.r8 = [0, 1 - rows];
+  const input = new TextEncoder().encode(JSON.stringify(written));
+  const plan = async (input, ...flags) => {
+    const planned = await direct("_ymxr-plan-rows", ["ymxs-to-ymxr", "-dtx7", ...flags, "-silent"], input);
+    assert.equal(planned.exitCode, 0, planned.report);
+    return planned.output;
+  };
+  const heard = (await direct("ymxs-check", ["-unheard", "-silent"], input)).output;
+  assert.notDeepEqual(await plan(heard), await plan(input), "the flag changes the table");
+  assert.deepEqual(await plan(input, "-unheard"), await plan(heard));
+});
+
+test("the tool packs the columns itself only if a step of the packing fails", async () => {
+  const failures = {
+    "ends with an error": () => ({ exitCode: 1, output: new Uint8Array(0), report: new Uint8Array(0) }),
+    "does not run": () => {
+      throw new RangeError("out of memory");
     },
-  });
-  await assert.rejects(stopped, { name: "AbortError" });
-  assert.equal(terminated - before, 9);
+  };
+  for (const [tool, flags, input, assembly, ...steps] of [
+    ["ymxs-to-ymxr", ["-dtx7", "-k2", "-silent"], shorter[0], "_ymxr-assemble-rows", "_ymxr-run-job", "_ymxr-end-round"],
+    ["ymxs-to-prg", ["-silent"], structure, "_ymxr-assemble-prg", "_ymxr-pack-columns"],
+  ]) {
+    const expected = await direct(tool, flags, input);
+    for (const failing of [undefined, ...steps]) {
+      for (const [what, failure] of Object.entries(failing ? failures : { "no step fails": undefined })) {
+        const called = [];
+        const run = async (tool, flags, options) => {
+          called.push(tool);
+          return tool === failing ? failure() : wasi.run(module, tool, flags, options);
+        };
+        let ended = 0;
+        const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end: () => ended++ });
+        const lines = [];
+        const ran = await wasi.runParallel(run, start, 3, tool, flags, { input }, line => lines.push(line));
+        assert.deepEqual(ran.output, expected.output, `${failing} ${what}`);
+        assert.equal(called.at(-1), failing ? tool : assembly, `${failing} ${what}`);
+        assert.equal(ended, 3, `${failing} ${what}`);
+        assert.deepEqual(lines, failing ? [`${tool}: warning: one thread packs the columns, because a worker`
+          + ` failed: ${what === "does not run" ? "out of memory" : "a job ended with an error"}`] : []);
+      }
+    }
+  }
+});
+
+test("an export has the same output if the script of a worker does not load", async () => {
+  for (const [tool, flags, input] of [
+    ["ymxs-to-ymxr", ["-dtx7"], shorter[0]],
+    ["ymxs-to-prg", [], structure],
+  ]) {
+    assert.equal((await page.run("ymxs-check", ["-silent"], shorter[0])).exitCode, 0);
+    const before = started;
+    absent = before + 2;
+    const ran = await page.run(tool, flags, input);
+    absent = undefined;
+    assert.equal(started - before, 8, tool);
+    assert.equal(ran.exitCode, 0, ran.report);
+    assert.deepEqual(ran.output, (await direct(tool, flags, input)).output, tool);
+    assert.match(ran.report, new RegExp(`^${tool}: warning: one thread packs the columns, because a worker failed: `, "m"));
+    assert.equal((await page.run("ymxs-check", ["-silent"], shorter[0])).exitCode, 0);
+    assert.equal(started - before, 8, `${tool}: the worker of the page is still the same`);
+  }
+});
+
+test("a thread packs in one instance, which begins with less than 16 MB", async () => {
+  const { Instance } = WebAssembly;
+  const first = [];
+  WebAssembly.Instance = function (...values) {
+    const instance = new Instance(...values);
+    first.push(instance.exports.memory.buffer.byteLength);
+    return instance;
+  };
+  const flags = ["-dtx7", "-silent"];
+  try {
+    const run = (tool, flags, options) => wasi.run(module, tool, flags, options);
+    const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end() {} });
+    const ran = await wasi.runParallel(run, start, 4, "ymxs-to-ymxr", flags, { input: pair });
+    assert.deepEqual(ran.output, (await direct("ymxs-to-ymxr", flags, pair)).output);
+  } finally {
+    WebAssembly.Instance = Instance;
+  }
+  assert.equal(first.length, 1);
+  assert.ok(first[0] < 16 << 20, `${first[0]} bytes`);
+});
+
+test("stopping a parallel export ends its workers", async () => {
+  for (const [input, flags] of [[structure, []], [shorter[0], ["-dtx7"]]]) {
+    const before = terminated;
+    const stopped = page.run("ymxs-to-prg", flags, input, {
+      onReport: line => {
+        if (/packing the columns 0 of /.test(line)) setTimeout(() => page.stop(), 10);
+      },
+    });
+    await assert.rejects(stopped, { name: "AbortError" });
+    assert.equal(terminated - before, 9, flags.join(" "));
+  }
   assert.equal((await page.run("ymxs-to-prg", ["-silent", "-m960"], structure)).exitCode, 0);
 });
 

@@ -45,7 +45,13 @@ Exit 2 indicates an invalid invocation or I/O failure.
 The module is compiled once, in a worker, and runs your calls one after
 another. On a computer with two cores or more, a large export with
 `ymxs-to-prg` packs its columns in up to eight workers, or worker
-threads in Node.
+threads in Node. With `-dtx7` this is also true for `ymxs-to-sndh` and
+`ymxs-to-ymxr`, and with `-dtx4` to `-dtx6` one thread packs the columns
+of every export. If a worker does not load, the export continues on one
+thread, and the report has a warning.
+
+Workers need more memory than one thread. In Chrome, a set of five tunes
+with `-dtx7` needed 580 MB with eight workers, and 208 MB on one thread.
 
 | file | call |
 |---|---|

@@ -30,7 +30,8 @@ import (
 // period, the size of the ring, whether and how long to search for copies,
 // the DTX variant with its cap, whether the table gets the bar column, when
 // the volumes of a sample share one source, and the bytes of the lookups that
-// the player then needs.
+// the player then needs. Plain, if it is set, is the packer for the columns
+// without copies in place of the default.
 type Packing struct {
 	Unit     int
 	Multiple int
@@ -41,7 +42,7 @@ type Packing struct {
 	Bar      bool
 	Share    schema.ShareWhen
 	Lookups  int
-	plain    dtx.Packer
+	Plain    dtx.Packer
 }
 
 // Bar is the flag for the bar column (SPEC.md 1.13).
@@ -363,8 +364,8 @@ func lookupsOf(args []string) int {
 // and -copies is ignored.
 func (p Packing) Packers() []dtx.Packer {
 	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)
-	if p.plain != nil && !p.Variant.MAAT() {
-		packers[0] = p.plain
+	if p.Plain != nil {
+		packers[0] = p.Plain
 	}
 	return packers
 }
@@ -482,9 +483,15 @@ func tunesOf(t *tool.Tool, named, said string) []ymxs.Tune {
 
 // TuneFiles returns a tune file for each tune, in the same order. For a set
 // without -m, the size of the ring is chosen for all tunes together (tools.md
-// 4.7).
+// 4.7). A Plan in the place of the packer ends the program here.
 func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	said *report.Report) [][]byte {
+	if plan, ok := packing.Plain.(Plan); ok {
+		if err := plan(t, multi, packing); err != nil {
+			t.Wrong(tool.Failed, err.Error())
+		}
+		os.Exit(tool.Done)
+	}
 	tunes := Shared(multi.Tunes, packing, said)
 	var out [][]byte
 	if len(tunes) == 1 || packing.Ring != ymxr.Choose {
@@ -723,7 +730,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 		names = append(names, Title(tune))
 	}
 	packing := PackingOf(t, args)
-	packing.plain = plain
+	packing.Plain = plain
 	tunes := TuneFiles(t, multi, packing, said)
 	options.Lean = options.Lean || program && !options.Buffered && sndh.OneTimer(tunes)
 	if len(tunes) > 1 {

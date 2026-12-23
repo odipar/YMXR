@@ -5,6 +5,7 @@ package ymxstoymxr
 import (
 	"os"
 
+	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxs/go/tool"
 
 	"github.com/odipar/ymxr/go/flags"
@@ -14,6 +15,12 @@ import (
 )
 
 func Main() {
+	Run(nil)
+}
+
+// Run writes the tune file, or the multi file. plain is the packer for the
+// columns without copies, or nil for the default.
+func Run(plain dtx.Packer) {
 	help.Of("ymxs-to-ymxr", os.Args[1:])
 	t, args := tool.Of("ymxs-to-ymxr", os.Args[1:], append([]string{tool.Unheard},
 		flags.PackingFlags...)...)
@@ -21,7 +28,9 @@ func Main() {
 	flags.Only(t, args, flags.PackingFlags)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
-	tunes := flags.TuneFiles(t, multi, flags.PackingOf(t, args), said)
+	packing := flags.PackingOf(t, args)
+	packing.Plain = plain
+	tunes := flags.TuneFiles(t, multi, packing, said)
 	file := tunes[0]
 	if len(tunes) > 1 {
 		var names []string

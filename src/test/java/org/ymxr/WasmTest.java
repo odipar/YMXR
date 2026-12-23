@@ -253,10 +253,12 @@ final class WasmTest {
     }
 
     /** A dump in DTX7 through the tools that write a tune, with the report,
-     *  at unit 2 with the flags that are ignored, and through the tool that a
-     *  page uses for a program, which packs it in one run (tools.md 4.9,
-     *  20.6). DTX7 needs more time to pack a table, so this is a shorter dump
-     *  than for the other variants. */
+     *  and at unit 2 with the flags that are ignored. The three tools that a
+     *  page uses for an export pack it in rounds of jobs (tools.md 4.9, 20.6).
+     *  A tool that packs the table again after the workers adds a warning to
+     *  its report, with -silent too, so the reports then differ. DTX7 needs
+     *  more time to pack a table, so this is a shorter dump than for the
+     *  other variants. */
     @Test
     void aDtx7TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -265,7 +267,8 @@ final class WasmTest {
         assertEquals(org.dtx.Dtx.DTX7, TuneFile.read(tune).packed()[3], "the table is DTX7");
         both("ym-to-ymxr", dump, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
         both("ymxs-to-ymxr", structure, "-dtx7", "-silent");
-        both("ymxs-to-prg", structure, "-dtx7", "-silent");
+        both("ymxs-to-sndh", structure, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
+        both("ymxs-to-prg", structure, "-dtx7", "-m96", "-silent");
         both("ymxr-sndh", tune, "-silent");
     }
 
@@ -399,11 +402,22 @@ final class WasmTest {
     }
 
     /** Errors in a call: for a flag that the tool does not have, the message
-     *  must be that of the program. For a first argument that is not one of
-     *  the sixteen tools, the message must list them. */
+     *  must be that of the program. A wrong call and -help of an export end
+     *  before the workers pack the table, so the report is only that message.
+     *  For a first argument that is not one of the sixteen tools, the message
+     *  must list them. */
     @Test
     void aWrongCallIsTheExecutablesLine() throws Exception {
         both("ymxs-to-sndh", new byte[0], "-z");
+        byte[] structure = executable("ym-to-ymxs", Files.readAllBytes(
+                Path.of("ym/test/Turrican - world 4-3.ym")), "-silent").out();
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            for (String flag : List.of("-z", "-help")) {
+                both(tool, structure, "-dtx7", flag);
+                assertEquals(executable(tool, structure, "-dtx7", flag).said(),
+                        module(tool, structure, "-dtx7", flag).said(), tool + " " + flag);
+            }
+        }
         Ran none = module("ymxs-to-wav", new byte[0]);
         assertEquals(2, none.exit(), none.said());
         assertEquals("ymxr: the first argument names a tool: ym-to-ymxr, ym-to-ymxs,"

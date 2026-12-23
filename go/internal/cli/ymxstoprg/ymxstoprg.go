@@ -15,29 +15,23 @@ import (
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
-	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
 	Run(nil)
 }
 
-// invocation returns the tool, the files and the flags of the call.
-func invocation() (*tool.Tool, []string, []string) {
+// Run writes the program. plain is the packer for the columns without copies,
+// or nil for the default.
+func Run(plain dtx.Packer) {
 	help.Of("ymxs-to-prg", os.Args[1:])
 	t, args := tool.Of("ymxs-to-prg", os.Args[1:], append(append([]string{tool.Unheard},
 		flags.PackingFlags...), flags.Fill...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Fills,
 		flags.Clocks, flags.Fill, sndh.Notes)
-	return t, files, args
-}
-
-// Run writes the program. plain is the packer for the columns without copies,
-// or nil for the default.
-func Run(plain dtx.Packer) {
-	t, files, args := invocation()
 	rows := flags.RowsOf(t, args, 0)
+	ring := flags.FillOfRing(t, args)
 	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
@@ -45,7 +39,7 @@ func Run(plain dtx.Packer) {
 	prg, err := sndh.ProgramBands(file, rows, flags.AskedOf(t, args), pal,
 		slices.Contains(args, flags.Bar))
 	if err == nil {
-		prg, err = sndh.Filled(prg, file, flags.FillOfRing(t, args))
+		prg, err = sndh.Filled(prg, file, ring)
 	}
 	notes := notesOf(multi, sndh.NotesOf(args))
 	if err == nil {
@@ -103,26 +97,4 @@ func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 		}
 	}
 	return all
-}
-
-// Plan visits the columns that the plain packer of this call will pack. DTX4
-// to DTX7 do not use that packer, so there are none then.
-func Plan(visit func([]byte, int, int, int) error) error {
-	t, files, args := invocation()
-	flags.RowsOf(t, args, 0)
-	flags.PalOf(t, args)
-	multi := flags.Read(t, files)
-	packing := flags.PackingOf(t, args)
-	if packing.Variant.MAAT() {
-		return nil
-	}
-	said := report.Of(false)
-	for _, tune := range flags.Shared(multi.Tunes, packing, said) {
-		made := flags.PreparedTune(t, tune, packing, said)
-		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
-			visit); err != nil {
-			return err
-		}
-	}
-	return nil
 }

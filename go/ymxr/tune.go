@@ -11,6 +11,7 @@ import (
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/dtx/go/pack"
 	"github.com/odipar/dtx/go/st4"
+	"github.com/odipar/maat/go/maat"
 
 	"github.com/odipar/ymxr/go/report"
 )
@@ -405,9 +406,11 @@ func VariantOf(args []string) (Variant, error) {
 // returns an error. Cap is the highest number of tokens in a refill, or 0
 // (DTX SPEC.md 2.5). DTX5 to DTX7 have at most dtx.DepthDtx5 calls open at
 // once (DTX SPEC.md 2.6 to 2.8). count, if it is set, advances by all live
-// columns of a table at once, where with ST4 it advances by one.
+// columns of a table at once, where with ST4 it advances by one. Rows, if it
+// is set, packs the columns of a DTX7 table (dtx.OptionsDtx7).
 type Maat struct {
 	Variant
+	Rows  func(columns [][]byte, o maat.RowOptions) (maat.RowResult, error)
 	count *watched
 }
 
@@ -882,6 +885,7 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 		case dtx.DTX7:
 			options := dtx.DefaultDtx7()
 			options.Unit, options.Ring, options.Refill = unit, ring, Refill
+			options.Pack = maat.Rows
 			return dtx.WriteDtx7(table, options)
 		case dtx.DTX6:
 			return dtx.WriteDtx6Period(table, unit, dtx.DepthDtx5, multiple)

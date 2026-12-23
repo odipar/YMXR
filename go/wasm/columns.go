@@ -2,15 +2,23 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"os"
 
+	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/dtx/go/st4"
+	"github.com/odipar/ymxs/go/tool"
+	"github.com/odipar/ymxs/go/ymxs"
+
+	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
+	"github.com/odipar/ymxr/go/report"
+	"github.com/odipar/ymxr/go/ymxr"
 )
 
 // The runner and this program exchange records. Each has its length before
@@ -21,19 +29,43 @@ const (
 	packedFile = "/.ymxr-packed-columns"
 	maxPlan    = 32 << 20
 	settings   = 12
+	hashSize   = 16
 )
+
+// hashOf returns the hash of the columns of a job, by which the tool finds
+// their result. It is FNV-1a, because each program that links a crypto
+// package has the 32 MB buffer of its random generator, and the memory of
+// every instance of the module begins with it.
+func hashOf(columns ...[]byte) [hashSize]byte {
+	hash := fnv.New128a()
+	for _, column := range columns {
+		hash.Write(column)
+	}
+	return [hashSize]byte(hash.Sum(nil))
+}
 
 func columnTool(name string) bool {
 	var err error
 	switch name {
 	case "_ymxr-plan-prg":
 		os.Args = os.Args[1:]
-		err = planColumns()
+		plan(ymxstoprg.Run, planColumns)
 	case "_ymxr-pack-columns":
 		err = packColumns()
 	case "_ymxr-assemble-prg":
 		os.Args = os.Args[1:]
 		err = assembleColumns()
+	case "_ymxr-plan-rows":
+		os.Args = os.Args[2:]
+		plan(exports[os.Args[0]], planRows)
+	case "_ymxr-run-job":
+		os.Args = os.Args[1:]
+		err = runJob()
+	case "_ymxr-end-round":
+		err = endRound()
+	case "_ymxr-assemble-rows":
+		os.Args = os.Args[1:]
+		err = assembleRows()
 	default:
 		return false
 	}
@@ -44,10 +76,24 @@ func columnTool(name string) bool {
 	return true
 }
 
-func planColumns() error {
-	var plan bytes.Buffer
-	err := ymxstoprg.Plan(func(column []byte, unit, ring, loop int) error {
-		if plan.Len()+4+settings+len(column) > maxPlan {
+// plan runs a tool until it packs the first table, and writes the jobs for
+// the workers there. A wrong call or a wrong tune ends the tool before that,
+// and for -help the plan is empty. The runner then runs the tool itself.
+func plan(run func(dtx.Packer), jobs flags.Plan) {
+	if !help.Asked(os.Args[1:]) {
+		run(jobs)
+	}
+}
+
+// planColumns writes the columns of a DTX3 table that the packer without
+// copies packs. For DTX4 to DTX7 the plan is empty.
+func planColumns(t *tool.Tool, multi ymxs.Multi, packing flags.Packing) error {
+	if packing.Variant.MAAT() {
+		return nil
+	}
+	var jobs bytes.Buffer
+	job := func(column []byte, unit, ring, loop int) error {
+		if jobs.Len()+4+settings+len(column) > maxPlan {
 			return errors.New("column jobs exceed the worker plan limit")
 		}
 		var header [4 + settings]byte
@@ -55,14 +101,18 @@ func planColumns() error {
 		binary.BigEndian.PutUint32(header[4:], uint32(unit))
 		binary.BigEndian.PutUint32(header[8:], uint32(ring))
 		binary.BigEndian.PutUint32(header[12:], uint32(loop))
-		plan.Write(header[:])
-		plan.Write(column)
+		jobs.Write(header[:])
+		jobs.Write(column)
 		return nil
-	})
-	if err != nil {
-		return err
 	}
-	_, err = plan.WriteTo(os.Stdout)
+	for _, tune := range flags.Shared(multi.Tunes, packing, report.Quiet()) {
+		made := flags.PreparedTune(t, tune, packing, report.Quiet())
+		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
+			job); err != nil {
+			return err
+		}
+	}
+	_, err := jobs.WriteTo(os.Stdout)
 	return err
 }
 
@@ -82,7 +132,7 @@ func packColumns() error {
 		if err != nil {
 			return err
 		}
-		hash := sha256.Sum256(column)
+		hash := hashOf(column)
 		var length [4]byte
 		binary.BigEndian.PutUint32(length[:], uint32(settings+len(hash)+len(packed)))
 		for _, part := range [][]byte{length[:], job[:settings], hash[:], packed} {
@@ -100,10 +150,10 @@ func assembleColumns() error {
 		return err
 	}
 	packed := packedColumns{}
-	err = readRecords(data, settings+sha256.Size+1, func(record []byte) error {
+	err = readRecords(data, settings+hashSize+1, func(record []byte) error {
 		unit, ring, loop := readSettings(record)
-		hash := [sha256.Size]byte(record[settings : settings+sha256.Size])
-		packed[columnKey{hash, unit, ring, loop}] = record[settings+sha256.Size:]
+		hash := [hashSize]byte(record[settings:])
+		packed[columnKey{hash, unit, ring, loop}] = record[settings+hashSize:]
 		return nil
 	})
 	if err != nil {
@@ -114,14 +164,14 @@ func assembleColumns() error {
 }
 
 type columnKey struct {
-	hash             [sha256.Size]byte
+	hash             [hashSize]byte
 	unit, ring, loop int
 }
 
 type packedColumns map[columnKey][]byte
 
 func (p packedColumns) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
-	if bytes, ok := p[columnKey{sha256.Sum256(column), unit, ring, loop}]; ok {
+	if bytes, ok := p[columnKey{hashOf(column), unit, ring, loop}]; ok {
 		return bytes, nil
 	}
 	return (st4.Packer{}).Pack(column, unit, ring, loop)

@@ -33,7 +33,7 @@ async function handle(data, post) {
     const message = {
       id, exitCode: result.exitCode, output: result.output, report: new TextDecoder().decode(result.report),
     };
-    if (tool === "_ymxr-plan-prg" && result.exitCode === 0) message.module = module;
+    if (tool.startsWith("_ymxr-plan-") && result.exitCode === 0) message.module = module;
     post(message, [result.output.buffer]);
   } catch (thrown) {
     post({ id, error: String(thrown && thrown.stack ? thrown.stack : thrown) });

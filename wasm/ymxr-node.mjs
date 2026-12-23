@@ -74,20 +74,23 @@ async function standardInput() {
 const wasm = process.env.YMXR_WASM ?? new URL("./ymxr.wasm", import.meta.url);
 const module = await WebAssembly.compile(readFileSync(wasm));
 const invoke = (tool, flags, options) => run(module, tool, flags, options);
-const pack = async input => {
+const start = () => {
   const worker = new Worker(new URL("./ymxr-worker.js", import.meta.url));
-  try {
-    return await new Promise((resolve, reject) => {
-      worker.once("message", data => data.error ? reject(new Error(data.error)) : resolve(data));
-      worker.once("error", reject);
-      worker.once("exit", code => reject(new Error(`column worker exited with code ${code}`)));
-      worker.postMessage({ module, tool: "_ymxr-pack-columns", flags: [], input }, [input.buffer]);
-    });
-  } finally {
-    await worker.terminate();
-  }
+  let ended;
+  worker.on("message", data => {
+    if (data.line === undefined) ended(data.error && new Error(data.error), data);
+  });
+  worker.on("error", error => ended(error));
+  worker.on("exit", code => ended(new Error(`column worker exited with code ${code}`)));
+  return {
+    run: (tool, flags, input) => new Promise((resolve, reject) => {
+      ended = (error, data) => error ? reject(error) : resolve(data);
+      worker.postMessage({ module, tool, flags, input });
+    }),
+    end: () => worker.terminate(),
+  };
 };
-const result = await runParallel(invoke, pack, availableParallelism(), tool ?? "", flags, {
+const result = await runParallel(invoke, start, availableParallelism(), tool ?? "", flags, {
   input: named ? new Uint8Array(0) : await standardInput(),
   files,
   onReport: (chunk) => process.stderr.write(chunk),

@@ -2277,7 +2277,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.0 | `github.com/odipar/dtx/go v0.19.0` |
+| DTX | 0.19.2 | `github.com/odipar/dtx/go v0.19.2` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.2` |
 | YMXS | 0.19.0 | `github.com/odipar/ymxs/go v0.19.0` |
 
 **The tests on GitHub.** A push does not start them. Start
@@ -2438,7 +2439,7 @@ Linux `no such file or directory`.
 | Script | Function |
 |---|---|
 | `ymxr-wasi.js` | Implements 20 WASI imports for workers and Node. Buffers standard input, output and error. Mounts caller files read-only at `/`. |
-| `ymxr-worker.js` | Runs page tools and packs column groups for both runners. |
+| `ymxr-worker.js` | Runs page tools and the jobs of a packing for both runners. |
 | `ymxr.js` | Exports the page interface below as an ES module. |
 | `ymxr-node.mjs` | Runs the native command line under Node. Loads the adjacent module or `YMXR_WASM`. Makes file and directory arguments available to the tool. Turns off the background compiles of JavaScript, on which Node can hang at exit. |
 
@@ -2452,10 +2453,30 @@ new one.
 
 For a large `ymxs-to-prg`, both runners divide the live columns over up
 to eight workers. The tool then chooses the ring and writes the program.
-In DTX4 to DTX7 all live columns are packed together (4.9), so this is
-done by one tool. `src/test/js/ymxr.test.mjs` tests the interface for
-pages under Node, with worker threads: the output, the reports, the
-order of the calls, wrong calls and cancelling.
+In DTX4 to DTX6 all live columns are packed together (4.9), so this is
+done by one tool.
+
+In DTX7 the workers pack for `ymxs-to-ymxr` and `ymxs-to-sndh` too, in
+rounds of jobs. A round starts after the last job of the round before.
+
+| Round | Jobs for a live column |
+|---|---|
+| The size of the ring, without `-mN` | Two, each with half of the sizes |
+| Each of the four passes of the packer | One |
+
+A worker runs all its jobs in one instance of the module, and sets the
+memory back to its first bytes before each of them. The report of an
+export can have two warnings about the workers, with `-silent` too. The
+output is right in both cases.
+
+| Warning | Cause |
+|---|---|
+| `one thread packs the columns, because a worker failed` | A worker did not load, or a job ended with an error. The reason is behind it. |
+| `the tool packed a table again that the workers had packed` | The tool did not find a table of the workers, a fault in the module. |
+
+`src/test/js/ymxr.test.mjs` tests the interface for pages under Node,
+with worker threads: the output, the reports, the order of the calls,
+wrong calls and cancelling.
 
 **20.7** `ymxr-tools-wasm-v<version>.zip` has the module, the four
 scripts, and a [README](../wasm/README.md) about how to serve and use
