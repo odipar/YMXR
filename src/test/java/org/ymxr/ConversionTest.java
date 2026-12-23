@@ -72,6 +72,57 @@ final class ConversionTest {
         return data;
     }
 
+    /** The period registers that are silent, one bit for each register. */
+    @Test
+    void aPeriodIsSilentByR7OrByTheVolume() {
+        int[] loud = {0, 0, 0, 0, 0, 0, 0, 0, 12, 16, 1, 0, 0, 0};
+        int[] quiet = {0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 1, 0, 0, 0};
+        assertEquals(0, Check.silent(loud, 0b000000, 0));
+        assertEquals(1 << 6, Check.silent(loud, 0b111000, 0), "the noise of all three voices");
+        assertEquals(0b001100, Check.silent(loud, 0b110010, 0), "the noise of voice A is on");
+        assertEquals(0b000011, Check.silent(quiet, 0b001000, 0), "volume 0");
+        assertEquals(0b1000011, Check.silent(quiet, 0b110000, 0), "volume 0 is the noise too");
+        assertEquals(0, Check.silent(quiet, 0b110000, 1 << 8), "an effect on R8");
+    }
+
+    /** The check of a dump against the conversion of another one, which has
+     *  older periods at rows 2 and 3. Voice A is silent there, and its noise
+     *  is the only one (SPEC.md 6.4). */
+    @Test
+    void aSilentPeriodCanBeOlderThanThatOfTheDump() {
+        int[] volumes = {12, 12, 0, 0, 12, 12};
+        byte[] dump = tone(new int[] {10, 11, 12, 13, 14, 15}, new int[] {1, 2, 3, 4, 5, 6},
+                volumes);
+        assertEquals(List.of(), against(dump, tone(new int[] {10, 11, 11, 11, 14, 15},
+                new int[] {1, 2, 2, 2, 5, 6}, volumes)));
+        assertEquals(List.of("4: R0 is 11, not 14", "4: R6 is 2, not 5"), against(dump,
+                tone(new int[] {10, 11, 11, 11, 11, 15}, new int[] {1, 2, 2, 2, 2, 6}, volumes)),
+                "voice A is heard at row 4");
+        assertEquals(List.of("3: R0 is 99, not 13", "3: R6 is 9, not 4", "3: R8 is 12, not 0"),
+                against(dump, tone(new int[] {10, 11, 11, 99, 14, 15},
+                        new int[] {1, 2, 2, 9, 5, 6}, new int[] {12, 12, 0, 12, 12, 12})),
+                "row 3 sets all three");
+    }
+
+    /** What the check of a dump reports for the conversion of another one. */
+    private static List<String> against(byte[] dump, byte[] converted) {
+        return Check.of(dump, YmToYmxr.convert(converted, List.of("-r"), new Report()));
+    }
+
+    /** A YM3 dump of six frames with these values of R0, R6 and R8. The tone
+     *  and the noise of voice A are on. */
+    private static byte[] tone(int[] tones, int[] noises, int[] volumes) {
+        byte[] data = new byte[4 + 14 * 6];
+        System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, data, 0, 4);
+        for (int f = 0; f < 6; f++) {
+            data[4 + f] = (byte) tones[f];
+            data[4 + 6 * 6 + f] = (byte) noises[f];
+            data[4 + 7 * 6 + f] = 0b110110;
+            data[4 + 8 * 6 + f] = (byte) volumes[f];
+        }
+        return data;
+    }
+
     @Test
     void aYm3DumpIsFourteenVectorsAndNoHeader() {
         YmDump.Song song = YmDump.read(ym3("YM3!", 8, 0));

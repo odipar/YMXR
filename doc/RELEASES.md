@@ -190,6 +190,12 @@ files 2% and their state blocks 6% smaller, and a play call 26 to 173
 cycles shorter. `ymxr-check` skips such a register. Eight files of the
 [conformance kit](conformance/README.md) are new for this reason.
 
+**An older period in silence.** While a tone is silent, or the noise of
+all three voices, `ymxr-check` compares its period with the dump only in
+a row that sets it ([SPEC.md 6.4](SPEC.md#64-the-check)). The next
+release of YMXS leaves such a period out when it reads a dump. With YMXS
+0.18.0 every tune file is as it was.
+
 **One source for a sample at several volumes.** With `-share`, the tools
 `ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is
 another one at a different volume by that other one, with a
