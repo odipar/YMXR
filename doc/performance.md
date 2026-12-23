@@ -1537,15 +1537,17 @@ calculates where the ticks will be.
 | Kit | 40 to 804 | 536 to 1,496 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
-play and the advance together, minus that of unbuffered play. Its limit
-is F plus a share of unbuffered play, where F is the least overhead, of
-a frame without code and without register writes. A tune can be over
-this limit by the larger of the two tolerances in the table. The mean of
-`cuts` has a separate tolerance (tools.md 17.1).
+play and the advance together, minus that of unbuffered play. F is the
+least overhead, of a frame without code and without register writes. The
+table has the limits for the overhead of a tune, in cycles above F.
 
-| Split limit | F (cycles) | Mean | Peak | Tolerance (cycles) | Tolerance (% of limit) | `cuts` mean tolerance (cycles) |
-|---|---|---|---|---|---|---|
-| `-split` | 404 | 25% | 40% | 100 | 10% | 153 |
+The limits are in cycles, because the overhead depends on what the rows
+do. With a [longer refill period](#a-period-multiple) unbuffered play is
+cheaper, and the overhead is the same.
+
+| Split limit | F (cycles) | Mean above F | Peak above F |
+|---|---|---|---|
+| `-split` | 404 | 1,000 | 2,700 |
 
 The second table has seven tunes of the kit, with deferred starts,
 mappings, cuts, copy from frame and syncs. They ran on
@@ -1563,17 +1565,9 @@ mappings, cuts, copy from frame and syncs. They ran on
 | sync | -defer -map | 3,000 | 4,206 | 6,800 | 512 | 1,310 | 4,477 | 7,502 |
 | sync-copies | -defer -map | 3,000 | 6,490 | 9,250 | 1,103 | 2,044 | 6,530 | 10,746 |
 
-**Cycles over the bound, within tolerance**
-
-| tune | on average | at most |
-|---|---|---|
-| deferred | 96 | within |
-| cuts | 109 | within |
-
 In a tune with deferred starts, a carried core follows the rows and
 recuts of every effect whose source loops. A linked core only follows
-the effects that defer a start (buffered.md). With both, the same tunes
-were over the bound.
+the effects that defer a start (buffered.md).
 
 </details>
 

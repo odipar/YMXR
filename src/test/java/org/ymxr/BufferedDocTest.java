@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -75,27 +74,6 @@ final class BufferedDocTest {
             }
         }
         return tables;
-    }
-
-    /** The table in performance.md with the tunes that are over the limit of
-     *  -split but within its tolerance. For each tune it returns the cycles
-     *  over the limit, on average and at most, with 0 if the cell is
-     *  "within". */
-    private static Map<String, int[]> pastTheBound() throws IOException {
-        Map<String, int[]> past = new LinkedHashMap<>();
-        Matcher rows = Pattern.compile("(?m)^\\| tune \\| on average \\| at most \\|\n\\|[-|]+\\|\n"
-                + "((?:\\|.*\\|\n)+)").matcher(Files.readString(PERFORMANCE));
-        assertTrue(rows.find(), "performance.md has a table of the tunes past the bound");
-        for (String line : rows.group(1).split("\n")) {
-            String[] cells = line.substring(1, line.length() - 1).split("\\|");
-            int[] beyond = new int[2];
-            for (int i = 0; i < 2; i++) {
-                String cell = cells[i + 1].trim();
-                beyond[i] = cell.equals("within") ? 0 : Integer.parseInt(cell.replace(",", ""));
-            }
-            past.put(cells[0].trim(), beyond);
-        }
-        return past;
     }
 
     private static String cycles(int n) {
@@ -220,63 +198,53 @@ final class BufferedDocTest {
     private static final Path RIG = Path.of("68k/test/emu/test_ymxr.py");
     private static final Path TOOLS = Path.of("doc/tools.md");
 
-    /** The limits for the split must be those of the rig, and the cycles over
-     *  the limit must follow from the rows of the kit. */
+    /** A constant of the rig. */
+    private static int ofTheRig(String name) throws IOException {
+        Matcher constant = Pattern.compile("(?m)^" + name + " = (\\d+)$")
+                .matcher(Files.readString(RIG));
+        assertTrue(constant.find(), "the rig has " + name);
+        return Integer.parseInt(constant.group(1));
+    }
+
+    /** The average overhead of the buffered player in a row: the play call
+     *  and the advance together, minus the call without the ring. */
+    private static int overhead(int[] row) {
+        return row[PLAY_AVG] + row[ADVANCE_AVG] - row[WITHOUT_AVG];
+    }
+
+    /** The limits for the split must be those of the rig, and the average
+     *  overhead in each row must be within them. The rig compares the
+     *  maximum, because the two maximum values in a row can come from
+     *  different frames. */
     @Test
-    void theBoundOfSplitIsTheRigs() throws IOException {
-        Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
-                .matcher(Files.readString(RIG));
-        assertTrue(constant.find(), "the rig has SPLIT_TOLERANCE");
-        int tolerance = Integer.parseInt(constant.group(1));
-        Matcher share = Pattern.compile("(?m)^SPLIT_SHARE = (\\d+)$").matcher(Files.readString(RIG));
-        assertTrue(share.find(), "the rig has SPLIT_SHARE");
-        int percent = Integer.parseInt(share.group(1));
-        Matcher tune = Pattern.compile("(?m)^SPLIT_TUNES = \\{\"(\\w+)\": (\\d+)\\}$")
-                .matcher(Files.readString(RIG));
-        assertTrue(tune.find(), "the rig has SPLIT_TUNES, of one tune");
-        assertEquals("cuts", tune.group(1), "the tune of SPLIT_TUNES");
-        int ofCuts = Integer.parseInt(tune.group(2));
+    void theLimitsOfSplitAreTheRigs() throws IOException {
+        int mean = ofTheRig("SPLIT_MEAN");
         var limits = Figures.row(Files.readString(PERFORMANCE), "Split limit", "`-split`");
         int f = Integer.parseInt(limits.getFirst());
-        assertEquals(List.of("25%", "40%", Integer.toString(tolerance), percent + "%",
-                Integer.toString(ofCuts)), limits.subList(1, limits.size()));
-        Map<String, int[]> past = pastTheBound();
-        List<Map<String, int[]>> tables = tables();
-        assertTrue(tables.get(1).keySet().containsAll(past.keySet()),
-                "performance.md's tunes past the bound are the kit's");
-        // The tables have rounded averages, so the limit for the average is
-        // checked with a margin of 2 cycles. The two maximum values in a row
-        // can come from different frames, so the sum for one frame can be
-        // lower than their sum.
-        for (Map<String, int[]> table : tables) {
+        assertEquals(List.of(cycles(mean), cycles(ofTheRig("SPLIT_MOST"))),
+                limits.subList(1, limits.size()));
+        for (Map<String, int[]> table : tables()) {
             for (Map.Entry<String, int[]> row : table.entrySet()) {
-                int[] n = row.getValue();
-                int[] beyond = past.getOrDefault(row.getKey(), new int[2]);
-                double boundAverage = f + 0.25 * n[WITHOUT_AVG];
-                double average = n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - boundAverage;
-                double allowedAverage = row.getKey().equals("cuts") ? ofCuts
-                        : Math.max(tolerance, boundAverage * percent / 100.0);
-                if (beyond[0] == 0) {
-                    assertTrue(average < 2, row.getKey() + ": within the bound on average");
-                } else {
-                    assertTrue(Math.abs(average - beyond[0]) < 2 && beyond[0] <= allowedAverage,
-                            row.getKey() + ": within the tolerance on average");
-                }
-                double boundMost = f + 0.40 * n[WITHOUT_MAX];
-                double most = n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - boundMost;
-                double allowedMost = Math.max(tolerance, boundMost * percent / 100.0);
-                if (beyond[1] == 0) {
-                    assertTrue(most <= allowedMost,
-                            row.getKey() + ": within the bound at most, or its tolerance");
-                } else {
-                    assertTrue(beyond[1] < most + 1 && beyond[1] <= allowedMost,
-                            row.getKey() + ": within the tolerance at most");
-                }
+                // the averages in the table are rounded
+                assertTrue(overhead(row.getValue()) <= f + mean + 2,
+                        row.getKey() + ": the overhead is within the limit");
             }
         }
-        assertEquals(Set.of("deferred", "cuts"), past.keySet());
-        assertEquals(0, Objects.requireNonNull(past.get("deferred"))[1]);
         assertTrue(Files.readString(TOOLS).contains("(performance.md#a-buffered-core)"));
+    }
+
+    /** The limits are cycles because the overhead is the same at a longer
+     *  period, where the call without the ring is cheaper. */
+    @Test
+    void theOverheadIsTheSameAtALongerPeriod() throws IOException {
+        Map<String, int[]> one = tables().get(0);
+        for (Map.Entry<String, int[]> row : tablesOf("## A period multiple").get(0).entrySet()) {
+            int[] q1 = Objects.requireNonNull(one.get(row.getKey()));
+            int[] q4 = row.getValue();
+            assertTrue(q4[WITHOUT_AVG] < q1[WITHOUT_AVG], row.getKey() + ": the call without the ring");
+            assertTrue(Math.abs(overhead(q4) - overhead(q1)) <= 10, row.getKey() + ": the overhead is "
+                    + overhead(q1) + " cycles at Q = 1 and " + overhead(q4) + " at Q = 4");
+        }
     }
 
     /** The figures of the tools in buffered.md: G of a subtune (Sndh), the

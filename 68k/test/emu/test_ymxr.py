@@ -17137,20 +17137,13 @@ def near_runs(names):
                 past_band, outside, n["explained"], past, TickModel.summary(models)))
 
 
-# How many cycles over the bound of decision 2 a tune of -split may be, for
-# the mean and for the maximum (#473, decision 21). It is the larger of
-# SPLIT_TOLERANCE cycles and SPLIT_SHARE percent of the bound.
-SPLIT_TOLERANCE = 100
-SPLIT_SHARE = 10
-# The tolerance for the mean of a tune, in cycles, in place of those two.
-SPLIT_TUNES = {"cuts": 153}
-
-
-def split_tolerance(allowed, name=None):
-    """How many cycles over a bound of `allowed` cycles still count as within
-    it for -split: the number in SPLIT_TUNES for the tune name, or the
-    larger of SPLIT_TOLERANCE and SPLIT_SHARE percent of allowed."""
-    return SPLIT_TUNES.get(name) or max(SPLIT_TOLERANCE, allowed * SPLIT_SHARE / 100.0)
+# The limits of -split (#473, decision 2): how many cycles above F the advance
+# and the play call together may cost more than the plain call, for the mean
+# and for the maximum of a tune. They are in cycles, because this extra cost
+# depends on what the rows do. With a longer refill period the plain call is
+# cheaper, and the extra cost is the same.
+SPLIT_MEAN = 1000
+SPLIT_MOST = 2700
 
 
 # The tune on which -split measures F if the tunes of a run do not have a
@@ -17250,16 +17243,15 @@ def split_runs(names):
     the play call, each as the mean and the maximum, and the extra cost of
     the last two together over the plain call. After the tunes come:
 
-    - F, the allowance of decision 2. This is the lowest extra cost of a
-      frame without code and without a register write, measured on the
+    - F, the fixed part of the extra cost. This is the lowest extra cost of
+      a frame without code and without a register write, measured on the
       tunes, or on the tune of split_reference if they do not have such a
       frame.
     - With -near, the maximum and the mean of the play call in the frames
       whose code begins with a test, each of which does its event at play.
-    - Each tune whose advance and play call together cost more than F + 25%
-      of the plain call on average, or F + 40% at most. If it is over the
-      bound by at most split_tolerance, it has a separate line as within
-      the tolerance. If it is over by more, the run fails.
+    - Each tune whose extra cost is more than F + SPLIT_MEAN cycles on
+      average, or F + SPLIT_MOST at most. The run then fails.
+    - The tunes with the highest extra cost, on average and at most.
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
       and the advance, each as the mean and the maximum. The cell for the
@@ -17341,32 +17333,22 @@ def split_runs(names):
         print("G %d: the play call in %d frames with a test, %d cycles at most, %.0f on"
               " average" % (NEAR[0], len(tested), max(tested or [0]),
                             sum(tested) / max(1, len(tested))))
-    past, tolerated = [], []
-    for name, average, most, both_average, both_most in tunes:
-        for over, allowed, how, bound in (
-                (both_average - average, f + 0.25 * average, "on average", "F + 25%"),
-                (both_most - most, f + 0.40 * most, "at most", "F + 40%")):
-            tolerance = split_tolerance(allowed, os.path.splitext(name)[0]
-                                        if how == "on average" else None)
-            if over > allowed + tolerance:
+    past = []
+    for how, above, extra in (
+            ("on average", SPLIT_MEAN, {t[0]: t[3] - t[1] - f for t in tunes}),
+            ("at most", SPLIT_MOST, {t[0]: t[4] - t[2] - f for t in tunes})):
+        for name, over in extra.items():
+            if over > above:
                 past.append(name)
-                print("%-34s %.0f cycles over %s, past %s, %.0f" % (
-                    name[:34], over, how, bound, allowed))
-            elif over > allowed:
-                tolerated.append(name)
-                print("%-34s %.0f cycles over %s, %.0f past %s, %.0f, within the"
-                      " tolerance of %.0f" % (name[:34], over, how, over - allowed, bound,
-                                              allowed, tolerance))
-    tolerated = sorted(set(tolerated) - set(past))
-    summary = ("%d tunes, %d left out, F %d cycles: %d within F + 25%% of the plain call on"
-               " average and F + 40%% at most" % (len(tunes), left, f,
-                                                  len(tunes) - len(set(past) | set(tolerated))))
-    if tolerated:
-        summary += (", %d within the tolerance past it, %d cycles or %d%% of the bound,"
-                    " the larger, and on average %s: %s" % (
-                        len(tolerated), SPLIT_TOLERANCE, SPLIT_SHARE,
-                        ", ".join("%d on %s" % (n, t) for t, n in SPLIT_TUNES.items()),
-                        ", ".join(tolerated)))
+                print("%-34s %.0f cycles above F %s, and the limit is %d" % (
+                    name[:34], over, how, above))
+        if extra:
+            highest = max(extra, key=extra.get)
+            print("the highest %s is %s, %.0f cycles above F" % (
+                how, highest, extra[highest]))
+    summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
+               " and F + %d at most" % (len(tunes), left, f, len(tunes) - len(set(past)),
+                                        SPLIT_MEAN, SPLIT_MOST))
     print("\n".join(lines))
     for stem in differ:
         if stem != "F":
@@ -17377,7 +17359,7 @@ def split_runs(names):
         raise SystemExit("-split: %s; %s differ from performance.md" % (
             summary, ", ".join(differ)))
     if past:
-        raise SystemExit("-split: %s; past the bound: %s" % (
+        raise SystemExit("-split: %s; over the limit: %s" % (
             summary, ", ".join(sorted(set(past)))))
     return summary
 
