@@ -272,9 +272,11 @@ which a tone returns after a silence can be another one, as it is
 between two starts of the same tune.
 
 **What does it cost?** Every linked player is 198 bytes larger, and one
-with effects 454 to 560 in the tunes of `ym/test`. A handler of the host
-with a higher priority than the timers of the tune waits up to 20 cycles
-longer.
+with effects 454 to 560 in the tunes of `ym/test`. As SNDH files, 16 of
+17 songs are 212 to 624 bytes larger. Dopaminehufter is 35,768 bytes
+smaller with its [shared samples](#smaller-files), so all 17 together
+are 3.2% smaller. A handler of the host with a higher priority than the
+timers of the tune waits up to 20 cycles longer.
 
 **Which cores have it?** Every core has the single entry, the shorter
 ticks of the highest effect, the two handlers of a square and the
