@@ -1622,7 +1622,7 @@ pages, must be the same.
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. |
 | `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play. |
-| `-jN` | Run N tunes at the same time, with `-advance`, `-ticked`, `-timed`, `-masked`, `-split`, `-blocks` and `-sfx`. |
+| `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
 | `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
@@ -2174,7 +2174,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
    with code 2 and `run: a build has kept <lock> for three minutes`.
 2. Run `mvn -q process-classes dependency:build-classpath`, with
    standard input closed, and remove the lock.
-3. Run the class with `java -ea`.
+3. Run the class with `java -ea`. The flags send a warning of the JVM to
+   standard error, because a tool writes its file to standard output.
 
 | Dependency | Maven version | Go module |
 |---|---|---|
@@ -2184,24 +2185,28 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
 `gh workflow run test.yml`. The first job saves the plugins and
-libraries from Maven Central for the others. In a public repository,
-twenty jobs can then run at the same time. Each has Go, rmac, unicorn
-and the `dtx-write` of DTX.
+libraries from Maven Central for the others. The other fifteen jobs then
+run at the same time: GitHub runs at most twenty for a public
+repository. Each has four processors, Go, rmac, unicorn and the
+`dtx-write` of DTX.
 
 | Jobs | Checks |
 |---|---|
-| 1 | `bin/suite '-Dtest=!RigCallsTest'` |
-| 1 | `bin/suite -Dtest=RigCallsTest -Drig.shard=none` |
-| 8 | Built tunes in 64 runs (32 cores with and without `-lazy -restore2`) |
-| 4 | Linked kit on 16 switch combinations |
-| 2 | Linked generated tunes on 16 combinations |
+| 1 | `bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'` |
+| 1 | `bin/suite -Dtest=ParityTest,WasmTest` |
+| 2 | `bin/suite -Dtest=RigCallsTest -Drig.shard=none`, one with the tests that have the tag `subtunes` and one with the others |
+| 4 | Built tunes in 64 runs (32 cores with and without `-lazy -restore2`) |
+| 2 | Linked kit on 16 switch combinations |
+| 1 | Linked generated tunes on 16 combinations |
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
-| 1 | `-stub`, `-hatari`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
+| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
 
-Where a row has several jobs, each runs a part of one method of
-`RigCallsTest`, through `bin/suite` with `-Drig.shard=k/n` (19.6).
+The jobs for the built tunes, the linked kit and the generated tunes each
+run a part of one method of `RigCallsTest`, through `bin/suite` with
+`-Drig.shard=k/n` (19.6). The jobs with `test_ymxr.py` play four tunes at
+the same time (`-j4`).
 
 **19.3 Go.** In `go/`, `go build ./cmd/...` downloads the modules above
 and checks that everything compiles, but does not save the tools. [This
@@ -2251,9 +2256,15 @@ tests on your computer. The dependencies must be the releases in
 `RigCallsTest` has 64 runs for the built tunes, and 16 combinations of
 switches for each linked set (17). `-Drig.shard=k/n` runs only every
 n-th of them, those whose number modulo n is k (0 ≤ k < n), and `none`
-skips them all. `-Drig.parallel=N` is the largest number of runs at the
-same time in one group, by default the number of processors that the JVM
-reports. Each test reads the output of its run.
+skips them all.
+
+The tests of `RigCallsTest`, `ParityTest`, `WasmTest` and
+`FieldSearchTest` run other programs, and most of their time they wait
+for them. They therefore run at the same time. `-Drig.parallel=N` is the
+largest number of these programs, by default the number of processors
+that the JVM reports. `RigCallsTest` also keeps the output of the tools
+and the assembled cores for the other tests in the run, in the folder in
+`YMXR_CACHE` or in a temporary one.
 
 ---
 
@@ -2359,11 +2370,11 @@ them.
 |---|---|---|
 | `YMXR_68K` | a directory of binaries in place of the embedded ones | the Go tools |
 | `YMXR_FLAGS` | flags added to the rig's conversions | `test_ymxr.py`, `RigCallsTest` |
-| `YMXR_CACHE` | the folder that keeps the output of the tools and the assembled cores for later runs | `test_ymxr.py` |
+| `YMXR_CACHE` | the folder that keeps the output of the tools and the assembled cores for later runs | `test_ymxr.py`, `RigCallsTest` |
 | `YMXR_LONGEST` | the file to which each process adds its longest run | `test_ymxr.py` |
 | `YMXR_SLOTS_68K` | the directory of the 68000 sources, `68k` by default | `SlotTest` |
 | `YMXR_WASM` | the module to load | `wasm/ymxr-node.mjs`, `ymxr.test.mjs` |
-| `YMXR_JVM_FLAGS` | JVM flags added to each run of a Java tool, empty by default; `test_ymxr.py` sets `-XX:TieredStopAtLevel=1` for the tools it starts where it is unset | `bin/run` |
+| `YMXR_JVM_FLAGS` | JVM flags added to each run of a Java tool, empty by default; `test_ymxr.py` and `bin/suite` set `-XX:TieredStopAtLevel=1` for the tools they start where it is unset | `bin/run` |
 | `YMXR_TICKS` | set, each frame whose tick count differs from the rates' by more than 1 is printed | `test_ymxr.py -hatari` |
 | `YMXR_GENERATED` | the folder a failing tune of the generator is written to, the system's temporary folder by default | `test_ymxr.py -generated` |
 | `COMMIT` | the source commit recorded, `HEAD` by default | `release/manifest.sh` |

@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
  * Compares the Java and the Go tools with each other, byte for byte. With the
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
  * not built. The test with the conformance kit of YMXS is skipped without a
  * checkout of YMXS.
  */
+@Execution(ExecutionMode.CONCURRENT)
 final class ParityTest {
 
     /** The directory for all files of these tests, which JUnit removes after
@@ -85,10 +88,15 @@ final class ParityTest {
         Files.write(input, in);
         List<String> command = new ArrayList<>(List.of(where.resolve(tool).toString()));
         command.addAll(List.of(flags));
-        Process ran = new ProcessBuilder(command).redirectInput(input.toFile()).start();
-        byte[] out = ran.getInputStream().readAllBytes();
-        String said = new String(ran.getErrorStream().readAllBytes());
-        return new Ran(ran.waitFor(), out, said);
+        Parallel.PROGRAMS.acquire();
+        try {
+            Process ran = new ProcessBuilder(command).redirectInput(input.toFile()).start();
+            byte[] out = ran.getInputStream().readAllBytes();
+            String said = new String(ran.getErrorStream().readAllBytes());
+            return new Ran(ran.waitFor(), out, said);
+        } finally {
+            Parallel.PROGRAMS.release();
+        }
     }
 
     /** A line of progress: one of the two labels, the count and the

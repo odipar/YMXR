@@ -48,7 +48,11 @@ final class FilterTest {
                 "-cp", System.getProperty("java.class.path"),
                 tool.startsWith("org.") ? tool : "org.ymxr." + tool));
         command.addAll(List.of(args));
-        Process ran = new ProcessBuilder(command).start();
+        return ran(new ProcessBuilder(command), in);
+    }
+
+    private static Ran ran(ProcessBuilder command, byte[] in) throws Exception {
+        Process ran = command.start();
         byte[][] said = new byte[2][];
         Thread reading = Thread.ofVirtual().start(() -> said[0] = drained(ran.getErrorStream()));
         try (OutputStream to = ran.getOutputStream()) {
@@ -73,6 +77,22 @@ final class FilterTest {
 
     private byte[] structure() throws Exception {
         return ran(IMPORT, Files.readAllBytes(DUMP), "-silent").out();
+    }
+
+    /** A warning of the JVM stays out of the file, for a tool that starts with
+     *  its script. The flags here make the JVM warn on every machine, because
+     *  the serial collector always compares these two sizes. */
+    @Test
+    void aWarningOfTheJvmStaysOutOfTheFile() throws Exception {
+        ProcessBuilder script = new ProcessBuilder("bin/ymxs-to-ymxr", "-silent");
+        script.environment().put("YMXR_JVM_FLAGS", "-XX:+UseSerialGC -Xmx64m -XX:MaxNewSize=1g");
+        byte[] structure = structure();
+        Ran warned = ran(script, structure);
+        assertEquals(0, warned.exit(), warned::err);
+        assertTrue(warned.err().contains("[warning]"),
+                () -> "the JVM warns on standard error: " + warned.err());
+        assertArrayEquals(ran("YmxsToYmxr", structure, "-silent").out(), warned.out(),
+                "the file is the same with the warning");
     }
 
     @Test
