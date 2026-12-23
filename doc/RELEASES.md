@@ -192,6 +192,18 @@ lean core left the MFP in automatic end-of-interrupt mode. Init now finds
 both errors before its first write to the MFP ([BINARIES.md
 1.5](BINARIES.md#1-the-bound-tune)).
 
+**A place reset while a start is pending.** A row can reset the place of
+a source on a timer with a deferred start that is still pending. Through
+0.43.0 the tick that makes this start could come inside the play call,
+between the test for the start and the reset. The reset then wrote the
+first row of the old source into the handler of the new one. That source
+played the values of the old one, or the player crashed. The player now
+tests the start again at the reset, at interrupt level 7. In a core with
+deferred starts and without a ring, a row that resets a place without a
+start costs 72 cycles more for this, and up to 314 while a start is
+pending. `ym-to-ymxr` only writes immediate starts, so this is about
+tunes from YMXS.
+
 **`ymxr-layout` reads the files for a host.** These are the host player,
 the host tune and the resident bank. Through 0.43.0 the message was `not
 a file BINARIES.md defines`. The records are in [BINARIES.md 6.6 to

@@ -1312,7 +1312,10 @@ one of these operations:
 7. Steps 5 to 7 together, for an effect with a sync at its start.
 
 A stop is two writes (2.3.3). A tick that was already pending can come
-between them.
+between them. An immediate start on an effect with a pending start is
+two operations: discard the pending start (4.8), then connect the
+source. A tick between them reads a row of the old source, and at the
+last row it ends the pass without the switch.
 
 Note: the time to read a row is different from row to row. A player that
 reads row 0 at init (4.1 step 5), and each next row at the end of a

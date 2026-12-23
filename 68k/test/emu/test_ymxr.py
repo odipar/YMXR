@@ -2577,6 +2577,20 @@ class Machine:
         self._run(self.mu.reg_read(UC_M68K_REG_PC), name)
         return self._returned(name)
 
+    def keep(self):
+        """The state of the machine between two calls, for back."""
+        return ([(low, bytes(self.mu.mem_read(low, high - low + 1)))
+                 for low, high, _ in self.mu.mem_regions()], self.select, list(self.regs))
+
+    def back(self, kept):
+        """Puts the machine back in the state from keep, and clears its
+        translated code."""
+        memory, self.select, regs = kept
+        for low, data in memory:
+            self.mu.mem_write(low, data)
+        self.mu.ctl_flush_tb()
+        self.regs, self.stale = list(regs), False
+
     def go_on(self, name="play"):
         """Continues a call that is stopped at a wait (stops of call) for one
         pass of its loop. It returns None if the call stops at a wait
@@ -4443,9 +4457,131 @@ def deferred(code, symbols):
         played += 1
         mapped += bool(through)
     assert stops, "no frame of the cases leaves a start pending"
+    rows, places = pending_ticks(code, symbols)
     return ("deferred starts: %d tunes, every tick against the model, and the %d that map"
             " a value every frame against the reader's record; a stop at each of %d frames"
-            " with a start pending writes the hooked word back" % (played, mapped, stops))
+            " with a start pending writes the hooked word back; the tick of the switch at"
+            " each of %d places in %d rows with a start pending plays as before the call or"
+            " after it" % (played, mapped, stops, places, rows))
+
+
+def pending_ticks(code, symbols):
+    """Plays rows for an effect with a start pending, each many times. Every
+    time the tick that makes this start (SPEC.md 4.8) comes at another
+    instruction of the call, from the first to the last one with an
+    interrupt mask below 6. This tick and the later ones must then write the
+    same as if it had come before the call or after it (4.2.1).
+
+    The rows reset the place, replace the mapping or the cut, or defer
+    another start. The source before the switch and the one after it are
+    each a loop, a square, a source of one row or one of two columns, so the
+    switch goes from each kind of handler to another kind. The deferred
+    start does not set the place. So the new source can begin at another row
+    than its first one, to which a reset goes.
+
+    An immediate start is not in the list. A tick can then also come after
+    the pending start is discarded and before the source is connected
+    (4.2.1).
+
+    Returns the number of rows, and that of the places over all of them."""
+    loop, three = ("loop of four", [15, 12, 9, 6], 0), ("three rows", [10, 5, 1], 0)
+    fall, square = ("fall", [14, 13, 11, 10], None), ("square", [15, 0], 0)
+    held, others = ("one row", [11], 0), ("three others", [7, 3, 2], 0)
+    tone = ("tone", [[10, 1], [20, 2], [30, 3], [40, 4], [50, 5]], 0)
+    tones = ("tone two", [[60, 6], [70, 7], [80, 8]], 0)
+    maps = [("V10", [k * 10 // 15 for k in range(16)]),
+            ("V5", [k * 5 // 15 for k in range(16)])]
+    reset = ("retune", 200, 246, 0, 1)
+
+    def start(source, target=8, pr=0, deferred=0, mapping=0, cut=None):
+        return ("start", source, target, 200, 246, pr, pr, deferred, mapping, cut)
+
+    def late(source, target=8, mapping=0, cut=None):
+        return start(source, target, deferred=1, mapping=mapping, cut=cut)
+
+    # the title, the sources, the start in row 0, the ticks up to the last
+    # row of its source, the deferred start in row 2, and row 3
+    cases = [
+        ("a reset between two loops", [loop, three], start(1, pr=1), 3, late(2), reset),
+        ("a reset between a loop and a square", [fall, square], start(1, pr=1), 3, late(2),
+         reset),
+        ("a reset between a square and a loop", [square, three], start(1, pr=1), 1, late(2),
+         reset),
+        ("a reset between one row and a loop", [held, three], start(1, pr=1), 0, late(2),
+         reset),
+        ("a reset between two sources of two columns", [tone, tones], start(1, 14, pr=1), 4,
+         late(2, 14), reset),
+        ("another deferred start", [loop, three, others], start(1, pr=1), 3, late(2), late(3)),
+        ("a reset between two mappings", [loop, three], start(1, pr=1, mapping=[1]), 3,
+         late(2, mapping=[2]), reset, dict(transformations=maps)),
+        ("a remap between two mappings", [loop, three], start(1, pr=1, mapping=[1]), 3,
+         late(2, mapping=[2]), ("remap", [2]), dict(transformations=maps)),
+        ("a reset between two cuts", [loop, three], start(1, pr=1, cut=(1, 2)), 1,
+         late(2, cut=(1, 2)), reset, dict(cuts=True)),
+        ("a recut between two cuts", [loop, three], start(1, pr=1, cut=(1, 3)), 2,
+         late(2, cut=(1, 2)), ("recut", 0, 1), dict(cuts=True)),
+    ]
+    vector, workspace, places = TIMER[0]["vector"], WORK + 0x100, 0
+
+    def ticks(m, count):
+        out = []
+        for _ in range(count):
+            m.interrupt(vector)
+            out.append(tuple(m.psg))
+        return out
+
+    def later(m):
+        """The ticks after the call, and after the call of the next row."""
+        out = ticks(m, 7)
+        m.call("play", a0=workspace)
+        return out + ticks(m, 7)
+
+    for title, sources, first, before, second, op, *more in cases:
+        at, _ = built("pending-" + title.replace(" ", "-"),
+                      effects_tune(title, 6, sources, {"A": {0: first, 2: second, 3: op}},
+                                   **(more[0] if more else {})))
+        bound = bind(open(at, "rb").read(), None)
+        core = played_on(at, code, symbols)
+        if not LINKED and needs(bound[8])[1] and "ymxr_look" not in symbols:
+            core = build(switched(DEFINES, True, True))
+        m = Machine(*core, bound, every=True)
+        assert m.call("init", a0=FILE, a1=workspace) == 0, "%s: init rejected the tune" % title
+        for count in (0, before, 0):
+            m.call("play", a0=workspace)
+            ticks(m, count)
+        assert m.byte(workspace + equate("WS_FX", core[1]) + equate("FX_PENDING", core[1])), \
+            "%s: no start is pending" % title
+        row = m.keep()
+        allowed = []
+        for early in (1, 0):
+            m.back(row)
+            out = ticks(m, early)
+            m.call("play", a0=workspace)
+            allowed.append(out + ticks(m, 1 - early) + later(m))
+        m.back(row)
+        run = []
+        hook = m.mu.hook_add(UC_HOOK_CODE, lambda mu, address, size, data: run.append(address))
+        m.call("play", a0=workspace)
+        m.mu.hook_del(hook)
+        for n, address in enumerate(run):
+            m.back(row)
+            passes = itertools.count(1)
+            nth = run[:n + 1].count(address)
+            m.call("play", a0=workspace, at=address, until=lambda mu: next(passes) == nth)
+            if m.status() & 0x0700 >= 0x0600:
+                continue
+            m.psg = []
+            m.fire(vector)
+            out = [tuple(m.psg)]
+            m.resume()
+            out += later(m)
+            label = max((at, name) for name, at in core[1].items() if at <= address - CODE)
+            assert out in allowed, \
+                "%s: with the switch at instruction %d of the call, %d bytes past %s, the" \
+                " ticks write %s, not %s or %s" % (title, n + 1, address - CODE - label[0],
+                                                   label[1], out, *allowed)
+            places += 1
+    return len(cases), places
 
 
 def pending_stops(title, at, rows, code, symbols):
@@ -15833,21 +15969,13 @@ class PlacedTicks(TimedTicks):
 
     def keep(self):
         """The state of the machine at the end of a frame, for back."""
-        m = self.m
-        return ([(low, bytes(m.mu.mem_read(low, high - low + 1)))
-                 for low, high, _ in m.mu.mem_regions()], m.select, list(m.regs),
-                self.timers.keep())
+        return self.m.keep(), self.timers.keep()
 
     def back(self, kept):
-        """Puts the machine back in the state from keep, and clears its
-        translated code."""
-        m = self.m
-        memory, m.select, regs, timers = kept
-        for low, data in memory:
-            m.mu.mem_write(low, data)
-        m.mu.ctl_flush_tb()
-        m.regs = list(regs)
-        m.stale, self.c.pending = False, None
+        """Puts the machine back in the state from keep."""
+        state, timers = kept
+        self.m.back(state)
+        self.c.pending = None
         self.follow(timers)
 
     def follow(self, timers):

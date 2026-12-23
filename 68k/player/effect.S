@@ -847,8 +847,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_mprow
                 .else
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
-                moveq   #0,d5
-                bsr.w   ymxr_pend
+                bsr.w   ymxr_pend0
                 .endif
                 bra.w   \{tick}_rate
                 EENDPIECE defer,_1,\fx
@@ -1007,12 +1006,24 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 btst    #5,d2                 ; resets the place of the
                 beq.s   \{tick}_done                ; handler that runs
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+; A tick can make a pending start after the row has tested for one
+; (_retune). The reset is then for the new source. So the row tests the
+; record again here, and the level is 7 from this test to the end of the
+; reset (_rend).
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                tst.b   \fx+FX_PENDING(a0)
+                beq.s   .now\~
+                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                bsr.w   ymxr_pend0
+.now\~:
+                .endif
                 tst.b   \fx+FX_SHAPE(a0)
                 beq.s   \{tick}_place
-\{tick}_reset:  bpl.s   \{tick}_done    ; a source of one row is at
+\{tick}_reset:  bpl.s   \{tick}_rend    ; a source of one row is at
                                                 ; row 0 and moves no place
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
-                lea     \fx(a0),a3
                 lea     \vector.w,a5
                 bsr.w   ymxr_sqreset            ; in the bank of the square
                 .else                           ; (deferred.S)
@@ -1028,14 +1039,14 @@ q\{ct}:         bra.w   \{tick}_done
                 move.l  a5,\vector.w
                 .endif
                 .endif
-                bra.s   \{tick}_done
+                bra.s   \{tick}_rend
 ; The reset of the place for a handler with several columns, in a
 ; routine that all effects share. Only the number of the effect is
 ; loaded here. The branch to this has a displacement of one byte, and
 ; could not reach the routine itself.
 \{tick}_wrow:   moveq   #(\fx-WS_FX)/FX_SIZE,d3
 \{tick}_wcall:  bsr.w   ymxr_widereset          ; ymxr_syncreset in a tune
-                bra.s   \{tick}_done            ; that syncs a voice
+                bra.s   \{tick}_rend            ; that syncs a voice
                 .if     YMXR_MAP
 ; The reset of the place in a tune that cuts a source. It uses the
 ; running cut (ymxr_xreset, or ymxr_bxreset in the buffered player).
@@ -1046,7 +1057,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
 \{tick}_xcall:  bsr.w   ymxr_xreset             ; ymxr_syncxreset in a tune
                 .endif
-                bra.s   \{tick}_done            ; that syncs a voice
+                bra.s   \{tick}_rend            ; that syncs a voice
                 .endif
 
 \{tick}_place:
@@ -1089,6 +1100,10 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 move.l  \fx+FX_FIRST(a0),TICK_PTR(a5)
                 .endif
+                .endif
+\{tick}_rend:
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                move.w  (sp)+,sr
                 .endif
 \{tick}_done:
                 .endm
