@@ -23,11 +23,11 @@ determines which columns a row has (3.3.5). Every column is one byte
 4.3 step 2, or a rule of section 6, such as rule 1 or rule 1(a). A
 reference to another specification begins with its project: YMXS,
 SPEC.md 3.4, or DTX, SPEC.md 1. `Note:` marks text that explains and
-does not define. The version of DTX is 0.18.0, with its [table
+does not define. The version of DTX is 0.19.0, with its [table
 format][dtx] and [calling convention][abi].
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.18.0/doc/SPEC.md
-[abi]: https://github.com/odipar/DTX/blob/v0.18.0/doc/abi.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.19.0/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.19.0/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bit 7 of a byte is the most significant. A word is two bytes and a
@@ -749,7 +749,7 @@ does not have (2.1.1). After the writes comes the test for the end
 | 8 | 1 | Effects used (below) |
 | 9 | 1 | Source count S, 0 to 127 |
 | 10 | 2 | Name offset (0 if empty). In version 16 bits 12 to 0 encode the offset, bit 15 enables sync, bit 14 enables length columns (1.12) and bit 13 enables the bar (1.13). |
-| 12 | 4 | Table offset, DTX3 to DTX6 (3.3.3) |
+| 12 | 4 | Table offset, DTX3 to DTX7 (3.3.3) |
 | 16 | 4 | Version ≥ 10. Transformation index O for bit 5, else 0 (3.4) |
 | 20 | 4 | Version ≥ 11. Cut index Q for bit 6, else 0 (3.5) |
 | 24 | 4 | Version 16 only, claim list offset P (3.6) |
@@ -758,7 +758,7 @@ does not have (2.1.1). After the writes comes the test for the end
 | on a long | | Transformation index and transformations if bit 5 is set (3.4) |
 | on a long | | Cut index if bit 6 is set (3.5) |
 | on a long | | Claim list in version 16 (3.6) |
-| on a long | | Table, DTX3 to DTX6 (3.3.3) |
+| on a long | | Table, DTX3 to DTX7 (3.3.3) |
 | on a long each | | DTX1 tables 1 to S, ending at S - 1 for bit 7 (3.1.2, 3.1.7) |
 
 **Version and source index offset I**
@@ -809,13 +809,14 @@ ends before the first zero byte, or at the end of the file. If the
 offset is 0, or not inside the file, the name is empty.
 
 **3.3.3** The table of the tune is a complete DTX table, header and
-payload (DTX, SPEC.md 1, 2.4 to 2.7). R is 1 to 1,048,768. That is the
+payload (DTX, SPEC.md 1, 2.4 to 2.8). R is 1 to 1,048,768. That is the
 1,048,576 rows of the longest tune structure (YMXS, SPEC.md 1.11), and
 up to 192 rows of padding (6.3). RR is the repeat row, or R for a tune
-that plays once. Both are divisible by the unit k, which is 1, 2 or 4
-(rule 6). W is 1. The number of columns C must be K: 30, plus 4 for
-mappings and 4 for cuts (bits 5 and 6 of the effects byte), plus 3 for
-sync lengths (1.12.2), and plus 1 for the bar (1.13).
+that plays once. Both are divisible by the unit k (rule 6). In DTX7 k is
+1 or 2, and in the other variants 1, 2 or 4. W is 1. The number of
+columns C must be K: 30, plus 4 for mappings and 4 for cuts (bits 5 and
+6 of the effects byte), plus 3 for sync lengths (1.12.2), and plus 1 for
+the bar (1.13).
 
 A *constant column* has the same value in every row, and is in the
 payload once. The other columns are *live*, and are packed. The variant
@@ -827,15 +828,18 @@ determines how, and a decoder unpacks them in units of k bytes.
 | DTX4 | MAAT with a token limit per refill for a positive payload cap (DTX, SPEC.md 2.5) |
 | DTX5 | MAAT format version 3 as in DTX4, at most D frames open at once (DTX, SPEC.md 2.6) |
 | DTX6 | MAAT format version 4, at most D frames open at once, through a ring N of 256 without a token limit (DTX, SPEC.md 2.7) |
+| DTX7 | MAAT format version 5, all live columns in one MAAT file, at most D frames open at once, without a token limit (DTX, SPEC.md 2.8) |
 
-The size N of the ring must be one that DTX can bind (DTX, abi.md 4).
-Each of the L live columns has a ring, and the player reaches them all
-with 16-bit displacements. With two or more, N is therefore at most
-32,767 / (L - 1). The smallest period P is C, rounded up to a multiple
-of k. In DTX6 it must also divide 256 and be at most 128, so it is 32
-for 30 to 32 columns, and 64 for 33 to 64. For the sizes that a tool
-tries, the copies from literals and a shared workspace, see tools.md 4.2
-to 4.7.
+For the sizes of the ring that a tool tries, the copies from literals
+and a shared workspace, see tools.md 4.2 to 4.7.
+
+**The ring and the period in DTX3 to DTX6.** The size N of the ring must
+be one that DTX can bind (DTX, abi.md 4). Each of the L live columns has
+a ring, and the player reaches them all with 16-bit displacements. With
+two or more, N is therefore at most 32,767 / (L - 1). The smallest
+period P is C, rounded up to a multiple of k. In DTX6 it must also
+divide 256 and be at most 128, so it is 32 for 30 to 32 columns, and 64
+for 33 to 64.
 
 | Columns C | P at k = 2 |
 |---|---|
@@ -849,6 +853,25 @@ to 4.7.
 | 39 | 40 |
 | 41 | 42 |
 | 42 | 42 |
+
+**DTX7 in a tune.** The fields of a DTX7 table (DTX, SPEC.md 2.8) must
+have these values:
+
+| DTX7 field | Value in a tune |
+|---|---|
+| L, the slots | The number of live columns, so that each has a slot |
+| G, the groups | 0 |
+| k, the unit | 1 or 2 |
+| F, the refill | 32 bytes |
+| N, the ring | A multiple of 32, from 64 to 256 |
+| D, the depth | 0 to 255 |
+
+If every column is constant, column 0 is packed as a live column, so L
+is at least 1. The period P is F / W, so it is 32 rows for every number
+of columns. Each slot is refilled once in a period. If L is 32 or less,
+at most one slot is refilled in a row, and if L is more, one or two
+(DTX, abi.md 4). The ring of a slot begins 256 bytes after that of the
+slot before it, for every N (DTX, abi.md 3).
 
 <a id="file-errors"></a>
 
@@ -871,6 +894,7 @@ P and the rows of claims are unsigned longs, 0 to 4,294,967,295.
 | O, T, E | Transformation index offset, count at O and entry count for transformation N |
 | Q, U, G, L | Cut index offset, count at Q and first and last rows of cut N |
 | P, J | Claim list offset and entry number from 1 |
+| Z | Refill of a DTX7 table in bytes |
 | A, B | Table offsets |
 | R, C, K, W | Rows, actual columns, required columns (3.3.3) and width |
 
@@ -922,11 +946,14 @@ have a table.
 | Bit 7 set and (S = 0 or entry S ≠ 0) (3.1.7) | `version V with source S other than copy from frame` |
 | Effects bit 7 set, entry N = 0 for N < S (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
-| DTX header variant X outside 3 to 6 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 to DTX6 (SPEC.md 3.3.3)` |
+| DTX header variant X outside 3 to 7 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 to DTX7 (SPEC.md 3.3.3)` |
 | Header of the tune table not valid, for example RR > R (DTX, SPEC.md 1) | The message of the DTX reader |
 | Tune table differs from K one-byte columns (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
 | R > 1,048,768 (3.3.3) | `the table is R rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)` |
-| Payload of the tune table not valid (DTX, SPEC.md 2.4 to 2.7) | The message of the DTX reader |
+| Map, fields or MAAT header of a DTX7 table not valid (DTX, SPEC.md 2.8) | The message of the DTX reader |
+| DTX7 table with columns in groups (3.3.3) | `the table has columns in groups, and in a tune's DTX7 table each live column has a slot (SPEC.md 3.3.3)` |
+| DTX7 table with Z other than 32 (3.3.3) | `the table has refills of Z bytes, and a tune's DTX7 table has refills of 32 (SPEC.md 3.3.3)` |
+| Payload of the tune table not valid (DTX, SPEC.md 2.4 to 2.8) | The message of the DTX reader |
 | Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
 | Entry J at row Y restores effect D while the host owns its timer (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |
@@ -953,7 +980,7 @@ the tune. It is the first row of this table that applies:
 
 **Reader and player support.** Files up to version 6 have a DTX2 table,
 which this version does not read. Convert those tunes again from the
-dump or the tune structure. Later files have a table in DTX3 to DTX6
+dump or the tune structure. Later files have a table in DTX3 to DTX7
 (3.3.3). For the errors see 3.3.4.
 
 | Tune table | Reader versions | Result |
@@ -1213,7 +1240,7 @@ to 1.5):
 1. Check that the tune begins with `YMXB`, that the player supports its
    version and features (3.3.5), and that the variant of the image is 3
    or more. If not, return -1, and leave the registers and the timers as
-   they are. A tool only binds DTX3 to DTX6 (3.3.3).
+   they are. A tool only binds DTX3 to DTX7 (3.3.3).
 2. Read R, RR, the effects used, and the claim list if there is one
    (3.6).
 3. For each source, find its first row and its loop row, which is RR, or

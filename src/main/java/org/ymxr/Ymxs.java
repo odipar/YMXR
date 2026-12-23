@@ -31,7 +31,6 @@ final class Ymxs {
         static final String BAR = "-perf";
 
         static Packing of(Tool tool, List<String> flags) {
-            int unit = YmToYmxr.UNIT;
             int multiple = 1;
             int ring = Tune.CHOOSE;
             boolean copies = false;
@@ -42,14 +41,17 @@ final class Ymxs {
             } catch (IllegalArgumentException no) {
                 throw tool.usage(String.valueOf(no.getMessage()));
             }
+            int unit = variant.unit();
             for (String flag : flags) {
                 if (flag.startsWith("-copies")) {
                     copies = true;
                     seconds = flag.length() > 7 ? decimal(tool, flag.substring(7), flag) : 0;
                 } else if (flag.startsWith("-k")) {
                     unit = number(tool, flag.substring(2), flag);
-                    if (!Tune.unit(unit)) {
-                        throw tool.usage("the unit is 1, 2 or 4, not " + unit);
+                    try {
+                        variant.checkUnit(unit);
+                    } catch (IllegalArgumentException no) {
+                        throw tool.usage(String.valueOf(no.getMessage()));
                     }
                 } else if (flag.startsWith("-m")) {
                     ring = number(tool, flag.substring(2), flag);
@@ -57,8 +59,8 @@ final class Ymxs {
                     multiple = multiple(tool, flag);
                 }
             }
-            return new Packing(unit, multiple, ring, copies, seconds, variant,
-                    flags.contains(BAR));
+            return new Packing(unit, variant.periods() ? multiple : 1, ring, copies,
+                    seconds, variant, flags.contains(BAR));
         }
 
         /** The multiple in {@code -periodQ}, which is 1, 2 or 4. Another
@@ -72,7 +74,7 @@ final class Ymxs {
         }
 
         /** The variant that the flags select: the last one of {@code -dtx3}
-         *  to {@code -dtx6}, or DTX3 by default. {@code -capT} sets the cap
+         *  to {@code -dtx7}, or DTX3 by default. {@code -capT} sets the cap
          *  for DTX4 and DTX5, which is 0 by default. The other variants
          *  ignore it. */
         static Tune.Variant variant(List<String> flags) {
@@ -87,6 +89,8 @@ final class Ymxs {
                     variant = org.dtx.Dtx.DTX5;
                 } else if (flag.equals("-dtx6")) {
                     variant = org.dtx.Dtx.DTX6;
+                } else if (flag.equals("-dtx7")) {
+                    variant = org.dtx.Dtx.DTX7;
                 } else if (flag.startsWith("-dtx")) {
                     throw new IllegalArgumentException("not a flag of the tool: " + flag);
                 } else if (flag.startsWith("-cap")) {
@@ -296,7 +300,7 @@ final class Ymxs {
 
     /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-dtx6", "-cap", Packing.PERIOD, Packing.BAR};
+        "-dtx6", "-dtx7", "-cap", Packing.PERIOD, Packing.BAR};
 
     /** The flags of {@code ymxs-to-sndh} for the tags, for the choice of the
      *  core (BINARIES.md 2.1), and for the clock. */

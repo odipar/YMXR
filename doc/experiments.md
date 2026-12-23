@@ -3,8 +3,8 @@
 These experiments decided how a tune is packed and played. They are of
 older versions of the format and the player, so use them for the reasons
 and not for current figures. Those are in [playback
-costs](performance.md), [DTX4](dtx4.md), [DTX5](dtx5.md) and
-[DTX6](dtx6.md).
+costs](performance.md), [DTX4](dtx4.md), [DTX5](dtx5.md),
+[DTX6](dtx6.md) and [DTX7](dtx7.md).
 
 **Does a smaller file save RAM?** Not always, because the decoder also
 needs memory. A smaller ring lowers that, but makes each tune larger.

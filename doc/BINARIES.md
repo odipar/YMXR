@@ -38,9 +38,9 @@ provides what the player needs (5.2), and calls it (5.1, SPEC.md 4 and
 in the order of the table (2.5). Together they are a *set*.
 
 An *image* is the code of a DTX reader, followed by one or more tables
-in DTX3 to DTX6 (DTX, abi.md 1). At offset 16 it has a *format block* of
+in DTX3 to DTX7 (DTX, abi.md 1). At offset 16 it has a *format block* of
 28 bytes. The long at +4 in that block is the size of the *state block*,
-the memory that the reader needs for a table. In DTX5 and DTX6 this
+the memory that the reader needs for a table. In DTX5 to DTX7 this
 includes a stack for the open calls of each live column (DTX, abi.md 3).
 
 A tune *claims* the timers on which its effects run. Two orders of the
@@ -139,7 +139,7 @@ one, write the layout of 0.2.
 
 **1.1** A *bound tune* is a tune file prepared for the player. In place
 of the table it has a DTX image, with the same unit and, in DTX3, the
-same copies flag (DTX, SPEC.md 2.4 to 2.7, abi.md 1). The rows that the
+same copies flag (DTX, SPEC.md 2.4 to 2.8, abi.md 1). The rows that the
 image unpacks to are equal to those of the tune file, byte for byte. The
 effects byte stays the same, and so do versions 7 to 11. For a tune file
 of version 12 to 16, the first row that applies is the bound version:
@@ -240,12 +240,15 @@ of the tune file, with the changes of 1.1.
 **1.4 A set.** Subtunes can share the code of an image if their tables
 have the same *shape*: the variant, the unit `k`, the width `W`, the
 number of columns `C` and the period multiple. These determine the
-period, which is part of the code (DTX, SPEC.md 1, 2.4, abi.md 4). The
-size of the ring can differ, because each table has that number. If any
-table of the group uses copies, the reader is the one with copies (DTX,
-abi.md 5). Behind a front, one group has all tables of the same variant,
-unit and width (3.5). The groups are in the order of their first
-subtunes.
+period, which is part of the code (DTX, SPEC.md 1, 2.4, abi.md 4). In
+DTX7 the shape is only the variant, the unit and the width, because the
+period is 32 rows for every number of columns (SPEC.md 3.3.3).
+
+The size of the ring can differ, because each table has that number. If
+any table of the group uses copies, the reader is the one with copies
+(DTX, abi.md 5). Behind a front, one group has all tables of the same
+variant, unit and width (3.5). The groups are in the order of their
+first subtunes.
 
 Make one image for each group, with its tables in the order of the
 tunes. Field 20 of a tune is the offset of its table in the image. The
@@ -262,7 +265,7 @@ this order. At the first that fails it returns -1.
    below. For byte 10 bit 7 use sync for R0 to R5 (SPEC.md 4.4.1).
    Read lengths from columns if bit 6 set, otherwise coarse bit 4
    (SPEC.md 1.12.2). Skip the last column for bit 4 (SPEC.md 1.13).
-3. Reject image byte 19 below 3. Supported variants are DTX3 to DTX6
+3. Reject image byte 19 below 3. Supported variants are DTX3 to DTX7
    (SPEC.md 3.3.3).
 4. Read table offset at 20, then `R` at header bytes 4 to 7 and
    `RR` at 10 to 13 (DTX, SPEC.md 1).
@@ -1348,11 +1351,12 @@ L = 2M, and K = floor(32,766 / M) - 1.
 of the music in colours: red during the play call, and then yellow for
 the ticks. It plays from the VBL of a 50 Hz colour display. The length V
 of the yellow band is the bar column of the subtune (SPEC.md 1.13),
-which the program finds at each start. If the column is live, its value
-is at an offset from the row pointer in the state block, the slot of the
-column in the column map times N. If it is constant, the value is in the
-image (DTX, SPEC.md 2.4 to 2.7, abi.md 3). V is 0 if bit 4 of byte 10 of
-the bound tune is 0.
+which the program finds at each start. The column map is at +8 of the
+payload of the table, and at +10 in DTX5 and DTX6. If the column is
+live, its value is at an offset from the row pointer in the state block:
+its slot in the map times N, or times 256 in DTX7. If it is constant,
+the value is in the image (DTX, SPEC.md 2.4 to 2.8, abi.md 3). V is 0 if
+bit 4 of byte 10 of the bound tune is 0.
 
 1. At VBL restore background $FFFF8240 if the previous band is
    still active. Read V for the next row. Use 0 for state bit 0
@@ -1893,7 +1897,7 @@ its first byte.
 |---|---|---|
 | 0 | 4 | `YMXT` |
 | 4 | 2 | 1, the version |
-| 6 | 1 | DTX variant of the table, 3 to 6 |
+| 6 | 1 | DTX variant of the table, 3 to 7 |
 | 7 | 1 | Unit of the table |
 | 8 | 2 | Period of the table's reader (DTX, abi.md 1) |
 | 10 | 2 | 0 |
@@ -1982,9 +1986,9 @@ player, and the host passes the right bank.
 **7.5 Memory.** Allocate one workspace, of the long at 20 of the player,
 and pass it for each tune. The column buffers are in the workspace, and
 every tune uses the same ones: a host tune has their size, at 24, and no
-buffer. With DTX6 the size includes the 252 bytes that put the buffers
-on a boundary of 256 bytes (DTX, abi.md 3). A buffered core's ring
-(2.12) is separate.
+buffer. The size includes the bytes that put the buffers on a boundary
+of 256 bytes, 252 with DTX6 and 254 with DTX7 (DTX, abi.md 3). A
+buffered core's ring (2.12) is separate.
 
 For a tune made later, add the long at 36 of the player and the long at
 24 of the tune. Where the sum exceeds the workspace, allocate the sum and

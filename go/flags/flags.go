@@ -42,12 +42,12 @@ type Packing struct {
 // Bar is the flag for the bar column (SPEC.md 1.13).
 const Bar = "-perf"
 
-// Unit is the default unit of a table.
+// Unit is the default unit of a table, except for DTX7 (ymxr.Variant.Unit).
 const Unit = 2
 
 // PackingFlags has the flags for the packer.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
-	"-cap", ymxr.PeriodFlag, Bar}
+	"-dtx7", "-cap", ymxr.PeriodFlag, Bar}
 
 // Tags has the flags of ymxs-to-sndh for the tags, for the choice of the
 // core, and for the clock.
@@ -289,12 +289,11 @@ func PalOf(t *tool.Tool, args []string) bool {
 
 // PackingOf returns the settings of the packer according to the flags.
 func PackingOf(t *tool.Tool, args []string) Packing {
-	out := Packing{Unit: Unit, Multiple: 1, Ring: ymxr.Choose}
 	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		t.Usage(err.Error())
 	}
-	out.Variant = variant
+	out := Packing{Unit: variant.Unit(), Multiple: 1, Ring: ymxr.Choose, Variant: variant}
 	for _, flag := range args {
 		switch {
 		case flag == Bar:
@@ -306,8 +305,8 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 			}
 		case strings.HasPrefix(flag, "-k"):
 			out.Unit = number(t, flag[2:], flag)
-			if !ymxr.IsUnit(out.Unit) {
-				t.Usage(fmt.Sprintf("the unit is 1, 2 or 4, not %d", out.Unit))
+			if err := variant.CheckUnit(out.Unit); err != nil {
+				t.Usage(err.Error())
 			}
 		case strings.HasPrefix(flag, "-m"):
 			out.Ring = number(t, flag[2:], flag)
@@ -318,12 +317,15 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 			}
 		}
 	}
+	if !variant.Periods() {
+		out.Multiple = 1
+	}
 	return out
 }
 
 // Packers returns the packers for a live column. By default there is one,
 // which does not use copies. With -copies there is another that does, and the
-// smaller result is used. For DTX4 to DTX6 the packer is that of the variant,
+// smaller result is used. For DTX4 to DTX7 the packer is that of the variant,
 // and -copies is ignored.
 func (p Packing) Packers() []dtx.Packer {
 	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)

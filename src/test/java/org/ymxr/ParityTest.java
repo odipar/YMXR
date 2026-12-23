@@ -164,7 +164,7 @@ final class ParityTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         both("ym-to-ymxr", dump, "-dtx4", "-cap20", "-copies");
         both("ym-to-ymxr", dump, "-cap20");
-        for (String wrong : List.of("-dtx7", "-dtx4x", "-capx", "-cap70000")) {
+        for (String wrong : List.of("-dtx8", "-dtx4x", "-capx", "-cap70000")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx4", wrong).exit(), wrong);
         }
     }
@@ -186,7 +186,7 @@ final class ParityTest {
         byte[] tune = both("ym-to-ymxr", dump, "-dtx5", "-cap20", "-copies");
         assertEquals(org.dtx.Dtx.DTX5, TuneFile.read(tune).packed()[3], "the table is DTX5");
         both("ymxr-sndh", tune, "-silent");
-        for (String wrong : List.of("-dtx7", "-dtx5x")) {
+        for (String wrong : List.of("-dtx8", "-dtx5x")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx5", wrong).exit(), wrong);
         }
     }
@@ -217,8 +217,70 @@ final class ParityTest {
                 .table().columns(), "a tune of 34 columns");
         assertEquals(1, same("ymxs-to-ymxr", mapped, "-dtx6", "-period4").exit(),
                 "a period of 136 rows or more does not divide 256");
-        for (String wrong : List.of("-dtx7", "-dtx6x")) {
+        for (String wrong : List.of("-dtx8", "-dtx6x")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx6", wrong).exit(), wrong);
+        }
+    }
+
+    /** DTX7: every dump with its report at unit 2, also in two steps, which
+     *  must be the same file, and every dump but the two that need the most
+     *  time at unit 1, the default. One dump at unit 1 in two steps, with the
+     *  flags that are ignored, with a ring that is rounded, and through the
+     *  tools that read or play it. Then a tune of 34 columns. Also the errors
+     *  in the flags, of which one is a unit of 4 (tools.md 3.2, 4.9). */
+    @Test
+    void aDtx7TableIsTheSameInBothTrees() throws Exception {
+        for (Path dump : dumps()) {
+            byte[] bytes = Files.readAllBytes(dump);
+            byte[] structure = both("ym-to-ymxs", bytes, "-silent");
+            if (!dump.getFileName().toString().startsWith("DBA")) {
+                both("ym-to-ymxr", bytes, "-dtx7");
+            }
+            byte[] tune = both("ym-to-ymxr", bytes, "-dtx7", "-k2");
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx7", "-k2", "-silent"),
+                    dump + ": the one call and the two stages write one DTX7 file");
+        }
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx7", "-silent");
+        assertEquals(org.dtx.Dtx.DTX7, TuneFile.read(tune).packed()[3], "the table is DTX7");
+        assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx7"), "the two stages");
+        assertArrayEquals(tune, both("ym-to-ymxr", dump, "-dtx7", "-period2", "-cap20",
+                "-copies"), "-period, -cap and -copies are ignored under -dtx7");
+        assertEquals(96, Tune.payload(TuneFile.read(both("ym-to-ymxr", dump, "-dtx7", "-m100"))
+                .packed()).ring(), "the multiple of 32 that is closest to 100");
+        both("ymxr-check", dump, "-dtx7");
+        both("ymxr-bind", tune);
+        both("ymxr-trace", tune, "-r200");
+        byte[] sndh = both("ymxr-sndh", tune);
+        both("ymxr-layout", sndh);
+        both("ymxr-prg", sndh);
+        for (byte[] host : List.of(both("ymxr-bind", tune, "-host"),
+                both("ymxr-sndh", tune, "-host"))) {
+            assertTrue(new String(both("ymxr-layout", host), StandardCharsets.UTF_8)
+                    .contains("\"variant\":7,"), "the variant of a file for a host");
+        }
+        byte[] mapped = json(ConformanceTest.mapped());
+        assertEquals(34, TuneFile.read(both("ymxs-to-ymxr", mapped, "-dtx7")).table().columns(),
+                "a tune of 34 columns");
+        both("ymxs-to-sndh", mapped, "-dtx7");
+        both("ymxs-to-prg", mapped, "-dtx7", "-perf");
+        for (String wrong : List.of("-dtx8", "-dtx7x", "-k4")) {
+            assertEquals(2, same("ym-to-ymxr", dump, "-dtx7", wrong).exit(), wrong);
+        }
+    }
+
+    /** Tune files with a DTX7 table that a tune cannot have (SPEC.md 3.3.3).
+     *  Both trees must report the same error. */
+    @Test
+    void aDtx7TableThatATuneCannotHaveIsTheSameErrorInBothTrees() throws Exception {
+        for (Map.Entry<String, byte[]> one : ConversionTest.unplayable().entrySet()) {
+            Ran java = same("ymxr-bind", one.getValue());
+            assertEquals(1, java.exit(), java.said());
+            assertTrue(java.said().contains(one.getKey()), java.said());
+            assertEquals("standard input:\n  the tune file does not read: " + one.getKey()
+                    + "\n", new String(both("ymxr-check", one.getValue()),
+                    StandardCharsets.UTF_8));
         }
     }
 
@@ -582,15 +644,15 @@ final class ParityTest {
     }
 
     /**
-     * A set with tables of two variants has a reader for each. The front
+     * A set with tables of three variants has a reader for each. The front
      * writes the period of the subtune into the reader that it uses
      * (BINARIES.md 3.5).
      */
     @Test
-    void aSetOfTwoVariantsHasAReaderOfEachInBothTrees() throws Exception {
+    void aSetOfThreeVariantsHasAReaderOfEachInBothTrees() throws Exception {
         List<String> files = new ArrayList<>();
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
-        for (String variant : List.of("-dtx4", "-dtx6")) {
+        for (String variant : List.of("-dtx4", "-dtx6", "-dtx7")) {
             for (byte[] tune : List.of(both("ym-to-ymxr", dump, variant, "-silent"),
                     both("ymxs-to-ymxr", json(ConformanceTest.mapped()), variant, "-silent"))) {
                 files.add(Files.write(scratch.resolve("variant" + files.size() + ".ymxr"), tune)
@@ -606,9 +668,10 @@ final class ParityTest {
             int tune = core + Tune.getLong(sndh, table + 2 + 4 * i);
             int reader = tune + Tune.getLong(sndh, tune + Bound.IMAGE_AT);
             readers.add(reader);
-            assertEquals(i < 2 ? 4 : 6, sndh[reader + Bound.FORMAT_AT + 3], "the variant");
+            assertEquals(i < 2 ? 4 : i < 4 ? 6 : 7, sndh[reader + Bound.FORMAT_AT + 3],
+                    "the variant");
         }
-        assertEquals(2, readers.size());
+        assertEquals(3, readers.size());
         both("ymxr-layout", sndh);
     }
 
@@ -1686,7 +1749,8 @@ final class ParityTest {
         }
     }
 
-    /** Both trees must report the same error for a unit other than 1, 2 or 4. */
+    /** Both trees must report the same error for a unit other than 1, 2 or 4,
+     *  and in DTX7 for one other than 1 or 2. */
     @Test
     void aWrongUnitIsTheSameErrorInBothTrees() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
@@ -1697,6 +1761,13 @@ final class ParityTest {
             assertTrue(wrong.said().contains("the unit is 1, 2 or 4, not "), wrong.said());
             assertEquals(2, same("ymxr-check", dump, flag).exit());
             assertEquals(2, same("ymxs-to-ymxr", tune, flag).exit());
+        }
+        for (String flag : List.of("-k0", "-k3", "-k4")) {
+            Ran wrong = same("ym-to-ymxr", dump, flag, "-dtx7");
+            assertEquals(2, wrong.exit());
+            assertTrue(wrong.said().contains("the unit of DTX7 is 1 or 2, not "), wrong.said());
+            assertEquals(2, same("ymxr-check", dump, flag, "-dtx7").exit());
+            assertEquals(2, same("ymxs-to-ymxr", tune, flag, "-dtx7").exit());
         }
     }
 
@@ -1870,7 +1941,8 @@ final class ParityTest {
     /**
      * The ring that is chosen for a set (tools.md 4.7): in ymxr-multi with
      * each of its flags for the packer, and in ymxs-to-ymxr and ymxs-to-sndh
-     * with a structure of two tunes.
+     * with a structure of two tunes. In DTX7, ymxr-multi packs a tune of unit
+     * 4 at unit 2, and the others at the unit of their file.
      */
     @Test
     void aSetsRingsAreChosenTheSameInBothTrees() throws Exception {
@@ -1888,9 +1960,20 @@ final class ParityTest {
         multiOf(tunes, "-copies");
         multiOf(tunes, "-dtx6");
         multiOf(tunes, "-dtx6", "-m512");
+        multiOf(tunes, "-dtx7");
+        multiOf(tunes, "-dtx7", "-m100");
+        byte[] turrican = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        List<Integer> units = new ArrayList<>();
+        for (byte[] one : Multi.read(multiOf(List.of(tunes.get(0),
+                both("ym-to-ymxr", turrican, "-k4", "-silent"),
+                both("ym-to-ymxr", turrican, "-dtx7", "-silent")), "-dtx7")).tunes()) {
+            units.add(Tune.payload(TuneFile.read(one).packed()).unit());
+        }
+        assertEquals(List.of(2, 2, 1), units, "files of unit 2, 4 and 1 in DTX7");
         byte[] structure = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(structures))
                 .getBytes(StandardCharsets.UTF_8);
         both("ymxs-to-ymxr", structure);
+        both("ymxs-to-ymxr", structure, "-dtx7");
         both("ymxs-to-sndh", structure, "-copies");
     }
 
