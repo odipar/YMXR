@@ -681,8 +681,8 @@ block are smaller, and a call of play is shorter.
 The chip keeps its values from before the tune. Row 0 must therefore
 set the registers in the last column, or start an effect on them. An
 effect on R6 or R7 counts as noise, and one on R11, R12 or R13 as the
-envelope. A tune with transformations counts as both, because they
-change what the ticks write.
+envelope. A transformation counts as the envelope if one of its entries
+has bit 4.
 
 **7.8 `-share`** is for a song that has the same sample as several
 sources, one for each volume. The tool keeps one of these sources. The
