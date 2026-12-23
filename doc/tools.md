@@ -1797,7 +1797,9 @@ follows from the two runs, and must be one of the two published values.
 
 `-ring` compares buffered with plain play in Hatari. It makes three
 programs with `ymxr-prg -vbl`, of 500 rows at 50 Hz, and traces the
-writes to the chip and the MFP over 900 VBLs.
+writes to the chip and the MFP over 900 VBLs. The unbuffered program is
+made from an SNDH file, so its ticks are not lean (13.1), like those of
+the buffered ones.
 
 | Build | Ring |
 |---|---|

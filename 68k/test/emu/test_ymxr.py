@@ -13318,10 +13318,17 @@ def ring_runs(names):
                                min(symbols[k] for k in RING_PAST if k in symbols
                                    and symbols[k] > symbols["ymxr_handlers"]))
         played = {}
-        for kind, flags in (("plain", []), ("-fill", ["-fill"]), ("least", ["-fill1f"])):
+        # The program without the ring is made from an SNDH file. One that is
+        # made from a tune with one timer has lean ticks (tools.md 13.1), and
+        # then also writes the vector register of the MFP.
+        r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", *switches], input=file,
+                    capture_output=True)
+        assert r.returncode == 0, "%s: %s" % (name, r.stderr.decode())
+        for kind, source, flags in (("plain", r.stdout, []),
+                                    ("-fill", file, [*switches, "-fill"]),
+                                    ("least", file, [*switches, "-fill1f"])):
             r = spawned([os.path.join(ROOT, "bin", "ymxr-prg"), "-silent", "-vbl",
-                         "-r%d" % RING_ROWS, *switches, *flags], input=file,
-                        capture_output=True)
+                         "-r%d" % RING_ROWS, *flags], input=source, capture_output=True)
             assert r.returncode == 0, "%s, %s: %s" % (name, kind, r.stderr.decode())
             prg = r.stdout
             # the SNDH file comes after the stub, and the long at 20 of the
