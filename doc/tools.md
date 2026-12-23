@@ -2157,10 +2157,11 @@ The two linked rows are run for all sixteen combinations of `-abs`,
 eleven fixtures, `-cycles -abs` for the build with absolute addresses,
 and `-cycles -map` for lookups and cuts.
 
-For `-stub`, `-hatari`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch`
-the workflow uses Hatari 2.6.1, built from its tag, with the PAL version
-of EmuTOS 1.4, which starts at 50 Hz. To use TOS 2.06 on your computer,
-set `TOS` to the image. The rig passes these settings to Hatari:
+For `-stub`, `-hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and
+`-xpatch` the workflow uses Hatari 2.6.1, built from its tag, with the
+PAL version of EmuTOS 1.4, which starts at 50 Hz. To use TOS 2.06 on
+your computer, set `TOS` to the image. The rig passes these settings to
+Hatari:
 
 - `--fast-boot on` skips the memory test of TOS 2.06, so that the
   program starts within the limit of VBLs. `--drive-a off --drive-b off`
@@ -2289,7 +2290,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
-| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
+| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
 
 The jobs for the built tunes, the linked kit and the generated tunes each
 run a part of one method of `RigCallsTest`, through `bin/suite` with

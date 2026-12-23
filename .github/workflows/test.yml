@@ -188,12 +188,12 @@ jobs:
       - name: test_ymxr.py ${{ matrix.run }} over the whole set
         run: python3 68k/test/emu/test_ymxr.py -j4 ${{ matrix.run }}
 
-  # -stub and -hatari play the tunes on the MFP that Hatari emulates. The
+  # -stub, -hatari and -ring play tunes on the MFP that Hatari emulates. The
   # version of Hatari is fixed. It is built from its tag and kept between
   # runs, because the rig reads the trace of Hatari, and 2.4.1, the version in
   # Ubuntu, writes the lines in another form. TOS 2.06, which users have,
   # belongs to Atari. EmuTOS is free, and its PAL image starts the ST at the
-  # 50 Hz that these two modes need.
+  # 50 Hz that these three modes need.
   hatari:
     needs: maven
     runs-on: ubuntu-latest
@@ -233,6 +233,7 @@ jobs:
         run: |
           python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -stub
           python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -hatari
+          python3 68k/test/emu/test_ymxr.py -ring
       # These run at the same time. xargs ends with exit code 123 if one of
       # them fails.
       - name: the clocks, the costs and the patched displacement under Hatari
