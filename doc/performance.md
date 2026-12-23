@@ -1279,7 +1279,7 @@ have the entries of an SNDH file, and their sizes are in
 |---|---|---|
 | Plain | 14,942 | 14,640 |
 | Deferred | 20,090 | 19,968 |
-| Lookup | 34,426 | 33,914 |
+| Lookup | 34,428 | 33,916 |
 | Lookup and deferred | 47,294 | 46,772 |
 
 | PC-relative handler bytes | With stub | Without stub |
@@ -1401,7 +1401,7 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 12,460 | 11,386 |
+| PC-relative growth | 12,462 | 11,386 |
 | Cuts | 3,264 | 3,760 |
 | Copy from frame | 2,838 | 2,950 |
 | Sync and handlers | 5,518 | 5,864 |

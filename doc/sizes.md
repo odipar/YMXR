@@ -149,11 +149,11 @@ which starts and changes of the cut use.
 
 | Linked bytes | Lookup only | Lookup and deferred |
 |---|---|---|
-| `lookup` block | 2,696 | 3,016 |
+| `lookup` block | 2,698 | 3,016 |
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 7,784 | 10,480 |
+| `cut.ymxr` | 7,784 | 10,482 |
 
 ## The check
 
