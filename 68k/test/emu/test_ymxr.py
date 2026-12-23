@@ -9202,7 +9202,8 @@ def program():
                     timed += 1
     # A set whose subtunes claim different timers. The timer for the frames
     # must be one that no subtune claims, and must keep its rate at a change
-    # of subtune.
+    # of subtune. Between the rows of the two is the init of the second one.
+    # It has about 10,000 instructions, 3 or 4 fiftieths of a second here.
     for flags in ([], ["-buffered"]):
         one = Program(written([tune("First", 50, 0, values, "C"),
                                tune("Second", 50, 0, values, "A")], "-r101", *flags),
@@ -9211,7 +9212,7 @@ def program():
         one.keys.append(RIGHT_KEY)
         one.run(200)
         assert one.ended and [value for _, value in one.rows] == values[:30] + values[:71] \
-            and 99 <= rows_of(one) <= 102 and one.served["D"] > 200 and not one.served["B"], \
+            and 99 <= rows_of(one) <= 103 and one.served["D"] > 200 and not one.served["B"], \
             (flags, rows_of(one), one.served)
     return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"

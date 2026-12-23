@@ -348,8 +348,8 @@ is not listed.
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 676 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 900 | 512 |
-| `YMXR_sndh-buf.bin` | 132 | 5,674 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 19,454 | - |
+| `YMXR_sndh-buf.bin` | 132 | 5,708 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 19,488 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does

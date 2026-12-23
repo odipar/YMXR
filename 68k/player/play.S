@@ -181,16 +181,17 @@ ymxr_clsite:    bra.w   ymxr_clpast
 ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
 ; The slot is complete. Its count is stored, and the write index moves past
 ; it, which makes it visible to play. Then the rows left are counted, and the
-; next row is read.
+; next row is read. A tune that repeats and has no claim list does not need
+; that count, and init writes a branch to ymxr_bnext over the subq (init.S).
                 move.w  d3,BS_COUNT(a2)
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
-                subq.l  #1,WS_ROWS(a0)
-                bne.s   .next
+ymxr_bcount:    subq.l  #1,WS_ROWS(a0)
+                bne.s   ymxr_bnext
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
                 beq.s   ymxr_bover              ; none: no row to read
-.next:          lea     WS_STATE(a0),a6
+ymxr_bnext:     lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
 ymxr_bread:     movea.l (sp)+,a6
@@ -202,6 +203,10 @@ ymxr_bsy2:      sf      ($12345678).l           ; busy
 ymxr_bover:     lea     ymxr_bhpl(pc),a1
                 move.w  #BHPL_END,(a1)
                 bra.s   ymxr_bread
+; The two forms of the instruction at ymxr_bcount: the first word of the subq,
+; and the branch past the count.
+BCOUNT_ROWS     equ     $53A8                   ; subq.l #1,d16(a0)
+BCOUNT_SKIP     equ     $6000+((ymxr_bnext-ymxr_bcount-2)&$FF)
 ; The two forms of the branch at ymxr_bhpl: to the model of the ticks, which
 ; init writes for a subtune with rows (buffer.S, ymxr_bring), and to the end
 ; of the tune.

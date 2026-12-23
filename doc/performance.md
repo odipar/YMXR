@@ -27,9 +27,9 @@ prepare a frame as well.
 
 | Synergy Credits, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|
-| Peak play call (cycles) | 4,296 | 1,044 |
-| Mean play call (cycles) | 1,841 | 418 |
-| Mean advance outside play (cycles) | Included in play | 2,169 |
+| Peak play call (cycles) | 4,132 | 1,044 |
+| Mean play call (cycles) | 1,760 | 418 |
+| Mean advance outside play (cycles) | Included in play | 2,106 |
 
 The peak in the interrupt fell, but the total work rose. For the average
 cost, add the mean of play and the mean of the advance. Do not add the
@@ -1513,17 +1513,17 @@ table has the eleven tunes of `ym/test`, on `YMXR_sndh-buf.bin` and
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,048 | 2,960 | 200 | 498 | 1,264 | 3,178 |
-| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,133 | 3,792 | 245 | 522 | 1,342 | 3,986 |
-| Circus Attractions  2 | plain | 3,000 | 1,112 | 1,786 | 342 | 498 | 1,318 | 1,952 |
-| DBA 2 | plain | 3,000 | 1,394 | 4,078 | 321 | 738 | 1,682 | 4,326 |
-| DBA 5 | plain | 3,000 | 1,500 | 3,628 | 325 | 714 | 1,779 | 4,018 |
-| Digidrum preempt, built | plain | 3,000 | 1,601 | 4,012 | 344 | 724 | 1,890 | 4,558 |
-| Retrigger retune, built | plain | 3,000 | 1,374 | 2,792 | 311 | 534 | 1,574 | 2,990 |
-| Synergy Credits | plain | 3,000 | 1,841 | 4,296 | 418 | 1,044 | 2,169 | 4,816 |
-| Turrican - world 4-3 | plain | 3,000 | 1,506 | 4,374 | 298 | 808 | 1,821 | 4,580 |
-| Turrican 2 - world completed 1 | plain | 3,000 | 1,453 | 4,084 | 484 | 832 | 1,651 | 4,294 |
-| capture | plain | 3,000 | 1,252 | 3,660 | 267 | 498 | 1,457 | 3,842 |
+| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 871 | 2,846 | 199 | 426 | 1,063 | 3,040 |
+| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 963 | 3,674 | 245 | 426 | 1,147 | 3,844 |
+| Circus Attractions  2 | plain | 3,000 | 973 | 1,636 | 330 | 450 | 1,143 | 1,786 |
+| DBA 2 | plain | 3,000 | 1,314 | 4,028 | 321 | 738 | 1,609 | 4,252 |
+| DBA 5 | plain | 3,000 | 1,425 | 3,500 | 325 | 714 | 1,707 | 3,936 |
+| Digidrum preempt, built | plain | 3,000 | 1,317 | 3,624 | 296 | 652 | 1,593 | 4,516 |
+| Retrigger retune, built | plain | 3,000 | 1,301 | 2,746 | 287 | 510 | 1,481 | 2,924 |
+| Synergy Credits | plain | 3,000 | 1,760 | 4,132 | 418 | 1,044 | 2,106 | 4,768 |
+| Turrican - world 4-3 | plain | 3,000 | 1,457 | 4,324 | 298 | 808 | 1,749 | 4,506 |
+| Turrican 2 - world completed 1 | plain | 3,000 | 1,217 | 3,966 | 416 | 736 | 1,376 | 4,152 |
+| capture | plain | 3,000 | 1,207 | 3,602 | 267 | 498 | 1,388 | 3,760 |
 
 **Combined overhead and the split test limit**
 
@@ -1533,8 +1533,8 @@ calculates where the ticks will be.
 
 | Advance minus unbuffered play | Mean range | Peak range |
 |---|---|---|
-| Eleven dumps | 198 to 328 | 166 to 546 |
-| Kit | 40 to 804 | 536 to 1,496 |
+| Eleven dumps | 159 to 346 | 150 to 892 |
+| Kit | 13 to 775 | 512 to 1,472 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -1547,7 +1547,7 @@ cheaper, and the overhead is the same.
 
 | Split limit | F (cycles) | Mean above F | Peak above F |
 |---|---|---|---|
-| `-split` | 404 | 1,000 | 2,700 |
+| `-split` | 374 | 1,000 | 2,700 |
 
 The second table has seven tunes of the kit, with deferred starts,
 mappings, cuts, copy from frame and syncs. They ran on
@@ -1557,13 +1557,13 @@ mappings, cuts, copy from frame and syncs. They ran on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,274 | 3,954 | 263 | 946 | 1,829 | 4,956 |
-| mapped | -defer -map | 3,000 | 2,249 | 6,226 | 407 | 1,628 | 2,622 | 7,412 |
-| cut | -defer -map | 3,000 | 1,934 | 2,742 | 384 | 556 | 2,331 | 3,278 |
-| cuts | -defer -map | 3,000 | 3,317 | 5,358 | 538 | 1,034 | 4,121 | 6,186 |
-| copy-from-frame | -defer -map | 3,000 | 3,297 | 4,846 | 632 | 1,178 | 3,892 | 5,826 |
-| sync | -defer -map | 3,000 | 4,206 | 6,800 | 512 | 1,310 | 4,477 | 7,502 |
-| sync-copies | -defer -map | 3,000 | 6,490 | 9,250 | 1,103 | 2,044 | 6,530 | 10,746 |
+| deferred | -defer -map | 3,000 | 1,168 | 3,848 | 263 | 946 | 1,698 | 4,826 |
+| mapped | -defer -map | 3,000 | 2,143 | 6,120 | 407 | 1,628 | 2,488 | 7,282 |
+| cut | -defer -map | 3,000 | 1,829 | 2,638 | 384 | 556 | 2,197 | 3,150 |
+| cuts | -defer -map | 3,000 | 3,211 | 5,252 | 538 | 1,034 | 3,986 | 6,056 |
+| copy-from-frame | -defer -map | 3,000 | 3,297 | 4,846 | 632 | 1,178 | 3,854 | 5,802 |
+| sync | -defer -map | 3,000 | 4,206 | 6,800 | 512 | 1,310 | 4,449 | 7,478 |
+| sync-copies | -defer -map | 3,000 | 6,490 | 9,250 | 1,103 | 2,044 | 6,503 | 10,722 |
 
 In a tune with deferred starts, a carried core follows the rows and
 recuts of every effect whose source loops. A linked core only follows
@@ -1645,17 +1645,17 @@ the [same cores](#a-buffered-core) with `-split`.
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | -period4 | 3,000 | 796 | 2,506 | 200 | 498 | 1,012 | 2,672 |
-| Chambers of Shaolin 5 - you blew it! | -period4 | 3,000 | 969 | 7,632 | 245 | 522 | 1,178 | 7,846 |
-| Circus Attractions  2 | -period4 | 3,000 | 957 | 2,424 | 342 | 498 | 1,163 | 2,590 |
-| DBA 2 | -period4 | 3,000 | 1,208 | 8,080 | 321 | 738 | 1,496 | 8,332 |
-| DBA 5 | -period4 | 3,000 | 1,315 | 6,914 | 325 | 714 | 1,594 | 7,320 |
-| Digidrum preempt, built | -period4 | 3,000 | 1,302 | 5,138 | 344 | 724 | 1,592 | 5,796 |
-| Retrigger retune, built | -period4 | 3,000 | 1,113 | 4,210 | 311 | 534 | 1,313 | 4,408 |
-| Synergy Credits | -period4 | 3,000 | 1,550 | 7,704 | 418 | 1,044 | 1,878 | 8,212 |
-| Turrican - world 4-3 | -period4 | 3,000 | 1,173 | 11,196 | 298 | 808 | 1,489 | 11,402 |
-| Turrican 2 - world completed 1 | -period4 | 3,000 | 1,243 | 5,962 | 484 | 832 | 1,441 | 6,256 |
-| capture | -period4 | 3,000 | 1,018 | 7,130 | 267 | 498 | 1,223 | 7,320 |
+| Big - Samantha Fox Strip Poker 6 | -period4 | 3,000 | 657 | 2,312 | 199 | 426 | 849 | 2,466 |
+| Chambers of Shaolin 5 - you blew it! | -period4 | 3,000 | 825 | 7,566 | 245 | 426 | 1,010 | 7,748 |
+| Circus Attractions  2 | -period4 | 3,000 | 831 | 2,274 | 330 | 450 | 1,001 | 2,424 |
+| DBA 2 | -period4 | 3,000 | 1,127 | 8,030 | 321 | 738 | 1,423 | 8,258 |
+| DBA 5 | -period4 | 3,000 | 1,241 | 6,790 | 325 | 714 | 1,522 | 7,242 |
+| Digidrum preempt, built | -period4 | 3,000 | 1,074 | 4,976 | 296 | 652 | 1,350 | 5,158 |
+| Retrigger retune, built | -period4 | 3,000 | 1,054 | 4,164 | 287 | 510 | 1,234 | 4,342 |
+| Synergy Credits | -period4 | 3,000 | 1,469 | 7,534 | 418 | 1,044 | 1,815 | 8,142 |
+| Turrican - world 4-3 | -period4 | 3,000 | 1,125 | 11,146 | 298 | 808 | 1,416 | 11,328 |
+| Turrican 2 - world completed 1 | -period4 | 3,000 | 1,031 | 5,074 | 416 | 736 | 1,190 | 5,256 |
+| capture | -period4 | 3,000 | 973 | 7,072 | 267 | 498 | 1,153 | 7,238 |
 
 The buffered play call costs the same at Q = 4 as at Q = 1. The mean of
 the advance fell on all eleven tunes, and its peak rose on ten.
@@ -1676,11 +1676,11 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| without a front | 4 | 40,224 | 123,660 |
-| with a front | 1 | 35,844 | 119,640 |
+| without a front | 4 | 39,412 | 123,144 |
+| with a front | 1 | 35,032 | 119,120 |
 
 The four readers were of 30, 33, 34 and 37 columns. The file shrank by
-4,020 bytes, 3.3%.
+4,024 bytes, 3.3%.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a
 sample of 6,000 rows (tools.md, A set with a front). Two of them are

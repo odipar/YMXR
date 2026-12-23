@@ -148,6 +148,7 @@ such a table, and the program stub the bar column. This makes each core
 | The play call of an SNDH file | 272 |
 | The same for a tune that plays once | 190 |
 | The same in a buffered core | 164 |
+| The advance of a buffered core, in a tune that repeats and has no claim list | 24 |
 | Each tone period that a row leaves as it is, or of which it sets the fine byte alone | 4 |
 | The envelope, in a row that leaves it as it is | 34 |
 | The same in a tune that never sets it | 94 |
@@ -162,6 +163,9 @@ the tunes of `ym/test`. The entries of a core and the order of the
 writes to the chip are as they were. If a game has a handler with a
 higher priority than the timers of the tune, that handler can start up
 to 20 cycles later than before.
+
+Init is longer, by 3,800 to 11,500 cycles in the tunes of `ym/test`, or
+4% to 11%, because it now writes the end of every handler for the tune.
 
 In a tune that uses Timer C, the play call now leaves the in-service bit
 of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).

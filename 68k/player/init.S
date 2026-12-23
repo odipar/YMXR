@@ -1089,21 +1089,30 @@ YMXR_init:
                 lea     2(a3,d0.l),a3
                 lea     ymxr_call+2(pc),a4
                 move.l  a3,(a4)
-                .if     YMXR_BUFFERED=0
 ; A tune that plays once, and one with a claim list, counts its rows. Play then
-; goes through ymxr_counted (play.S).
+; goes through ymxr_counted, and the advance of the buffered player has the
+; subq at ymxr_bcount (play.S).
+                .if     YMXR_BUFFERED
+                lea     ymxr_bcount(pc),a4
+                move.w  #BCOUNT_SKIP,(a4)
+                .else
                 lea     ymxr_next+2(pc),a0
                 move.l  a3,(a0)
+                .endif
                 movea.l WS_TUNE(a6),a0
                 btst    #5,TF_SYNC(a0)
                 bne.s   .counts
                 move.l  WS_RR(a6),d0
                 cmp.l   WS_R(a6),d0
                 bne.s   .repeats
-.counts:        lea     ymxr_counted(pc),a0
+.counts:
+                .if     YMXR_BUFFERED
+                move.w  #BCOUNT_ROWS,(a4)
+                .else
+                lea     ymxr_counted(pc),a0
                 move.l  a0,(a4)
-.repeats:
                 .endif
+.repeats:
 
 ; The first row is read here, because a call of play writes a row that was
 ; read before (SPEC.md 4). The time that a read costs then does not change the

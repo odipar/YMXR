@@ -120,7 +120,8 @@ three together.
 | SNDH entry and return | 487 | 487 | Hatari |
 
 An effect that the row leaves as it is adds 66 cycles, or 78 with
-lookup. The SNDH entry is shorter [now](#in-the-player).
+lookup. The SNDH entry and, in a linked player, the test of such an
+effect are shorter [now](#in-the-player).
 
 | Tunes, in bytes | Files | State blocks | Sum |
 |---|---:|---:|---:|
@@ -252,9 +253,6 @@ and from 5,072 to 3,394 in Synergy Credits.
 | A play call of the buffered core, on `capture` | 706 | 542 | Counted |
 | The steps for the envelope, in a row that leaves it as it is | 106 | 72, or 12 in a tune that never sets it | Counted |
 | An effect that a row leaves as it is, in a linked player | 66 | 22, 42 or 54 | Counted |
-
-The two figures from Hatari and that of the buffered core are from
-before the cheaper steps.
 
 **What changed in the converter?** It leaves a register unset that is
 never heard: R6 in a tune without noise, and R11 to R13 in one without
