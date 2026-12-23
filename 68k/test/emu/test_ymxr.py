@@ -10448,7 +10448,9 @@ def clock():
     around the play call for a row must be within one cycle of the section.
 
     The cost of a tick without a row is calculated from the two runs
-    together, and must round to the number in the section."""
+    together. It is four times the mean at 60 Hz less three times that at
+    50 Hz, which multiplies a difference between runs, so it must be within
+    two cycles of the section."""
     code, symbols = assemble("YMXR_prg.S")
     got = {rate: clock_profile(rate, symbols) for rate in (50, 60)}
     (t5, r5, c5, w5), (t6, r6, c6, w6) = got[50], got[60]
@@ -10460,13 +10462,14 @@ def clock():
         t5, r5, c5, w5, t6, r6, c6, w6)
     text = read_doc()
     _, save, alone = doc_row(text, "Clock", "Timer stub")
-    for what, reads, counted in (("a tick at 50 Hz", doc_row(text, "Rate", "50 Hz")[2], fifty),
-                                 ("a tick at 60 Hz", doc_row(text, "Rate", "60 Hz")[2], sixty),
-                                 ("the routine around the play call", save, around)):
-        assert abs(int(reads) - counted) < 1, \
+    for what, reads, counted, within in (
+            ("a tick at 50 Hz", doc_row(text, "Rate", "50 Hz")[2], fifty, 1),
+            ("a tick at 60 Hz", doc_row(text, "Rate", "60 Hz")[2], sixty, 1),
+            ("the routine around the play call", save, around, 1),
+            ("a tick without a row", alone, plain, 2)):
+        assert abs(int(reads) - counted) < within, \
             "performance.md reads %s cycles for %s, and the profiler counts %.2f (%s)" % (
                 reads, what, counted, runs)
-    assert round(plain) == int(alone), (alone, plain, runs)
     return ("the program's clock over %d ticks at 50 Hz and %d at 60 Hz: %.2f cycles a tick"
             " and %.2f, %.2f around the play call, a tick without a row %.2f, as"
             " performance.md reads" % (t5, t6, fifty, sixty, around, plain))
