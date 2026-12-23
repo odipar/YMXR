@@ -46,7 +46,7 @@ final class BinariesConformanceTest {
     @Test
     void everyFileOfTheKitRecordsAsTheReferenceReads() throws IOException {
         List<String> names = named();
-        assertEquals(15, names.size(), "the kit is fifteen files");
+        assertEquals(16, names.size(), "the kit is sixteen files");
         for (String name : names) {
             String record = Layout.of(Files.readAllBytes(FILES.resolve(name)));
             assertEquals(Files.readString(RECORDS.resolve(name + ".jsonl")), record,

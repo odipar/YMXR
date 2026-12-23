@@ -5,7 +5,7 @@
 ; The tool fills in this descriptor:
 ;
 ;   +4   'YMXT'
-;   +8   the version of the descriptor: 6, or 5 for a file with mixed rates
+;   +8   the version of the descriptor, 7
 ;   +10  the number of subtunes, a word
 ;   +12  flags, a word:
 ;          bit 0  0
@@ -20,6 +20,8 @@
 ;          bit 5  with bit 1: paint bands for each call of play, from the HBL
 ;                 (see below)
 ;          bit 6  print the details of each subtune (see below)
+;          bit 7  the subtunes have different rates: the data of the program
+;                 has the clock of each of them (see below)
 ;   +14  the rate, a word: rows a second
 ;   +16  the number of rows to play, a long, or 0 to play until a key
 ;   +20  the offset of the core from the first byte of the SNDH file, a long
@@ -30,6 +32,8 @@
 ;   +30  with bit 3, the size of the ring in bytes, a long
 ;   +34  with bit 3, the length of a frame of the frame timer in MFP cycles,
 ;        a long
+;   With bit 7, each start of a subtune writes bit 4 of the flags, and the
+;   fields at +14, +24, +26, +28 and +34.
 ;
 ; What the program does: it saves the state of the machine under Supexec,
 ; which is the VBL vector, the vectors of the four timers, and the enable,
@@ -39,6 +43,16 @@
 ; the end of the number of rows at +16. It then restores the state. Timer C
 ; gets the count 192, that of the 200 Hz of the system, because a read of that
 ; register returns the current count and not the value it starts from.
+;
+; The program calls the init, exit and play of the core (BINARIES.md 2.2), and
+; not the entries of the SNDH file. In a file with different rates those are
+; for a host that has one clock for every subtune (BINARIES.md 3.4).
+;
+; With bit 7, the data of the program begins with an entry of CLOCK bytes for
+; each subtune: its rate, a word of which bit 4 is that of the flags, the
+; prescaler, the count and the ticks, all words, and the length of a frame, a
+; long. A start copies the entry into the descriptor. Each subtune then plays
+; at its rate, as in a program with that subtune alone (BINARIES.md 4.15).
 ;
 ; The end of a tune does not end the program. In a set the next subtune
 ; begins. A single tune goes quiet, and the program waits for a key. A number
@@ -62,13 +76,13 @@
 ; With bit 3, the core of the SNDH file is buffered (BINARIES.md 2.12). The
 ; ring is in the BSS of the program. The tool makes that two bytes larger than
 ; the ring, so that the ring can begin at an even address. The data of the
-; program has a word for each subtune, its G (BINARIES.md 4.11). Before each
-; init, the program writes into the header of the ring the length of a frame
-; of its clock and the G of the subtune. That length is the 49,100.24 MFP
-; cycles of a PAL VBL, or the length at +34. It passes the header to init with
-; 'YMXR', and init returns the address of advance. The program calls that
-; before the first tick to fill the ring, and again in its main loop to keep
-; the ring ahead of play.
+; program has a word for each subtune, its G (BINARIES.md 4.11), after the
+; clocks. Before each init, the program writes into the header of the ring the
+; length of a frame of its clock and the G of the subtune. That length is the
+; 49,100.24 MFP cycles of a PAL VBL, or the length at +34. It passes the
+; header to init with 'YMXR', and init returns the address of advance. The
+; program calls that before the first tick to fill the ring, and again in its
+; main loop to keep the ring ahead of play.
 ;
 ; With bit 5, the HBL plays the frame. The VBL aims the HBL vector at hbl, and
 ; lowers the interrupt mask of the code to which it returns to 1. At the first
@@ -183,6 +197,9 @@ PAGE_END        equ     KEYS_AT-1
 ; The byte before and after a label in the details.
 LABEL           equ     1
 
+; The number of bytes for the clock of a subtune in the data (bit 7).
+CLOCK           equ     14
+
 ; The number of bytes under the initial stack pointer that the pages leave
 ; free for the stack.
 STACK           equ     4096
@@ -193,11 +210,7 @@ SAYING_LESS     equ     3
 
 stub:           bra.w   main
                 dc.b    'YMXT'
-                .if     ^^defined YMXR_MIXED
-                dc.w    5
-                .else
-                dc.w    6
-                .endif
+                dc.w    7
 subtunes:       dc.w    1
 flags:          dc.w    0
 rate:           dc.w    50
@@ -211,16 +224,27 @@ ring:           dc.l    0                       ; the ring's bytes, flag bit 3
 length:         dc.l    0                       ; the frame timer's frame,
                                                 ; flag bit 3
 
-main:           movea.l 4(sp),a0                ; the basepage's data, G a
-                lea     gs(pc),a1               ; subtune, and its BSS: the
-                move.l  P_DBASE(a0),(a1)        ; ring, on an even address
-                btst    #6,flags+1(pc)
-                beq.s   .plain
-                move.l  P_DBASE(a0),d0          ; the details, after a G a
-                btst    #3,flags+1(pc)          ; subtune where the file has
-                beq.s   .past_gs                ; them, on an even address
+main:           lea     sndh(pc),a1             ; the entries of the core
+                adda.l  core(pc),a1
+                lea     entries(pc),a0
+                move.l  a1,(a0)
+                movea.l 4(sp),a0                ; the basepage's data: with
+                move.l  P_DBASE(a0),d0          ; bit 7 a clock a subtune,
+                lea     clocks(pc),a1
+                move.l  d0,(a1)
                 moveq   #0,d1
                 move.w  subtunes(pc),d1
+                btst    #7,flags+1(pc)
+                beq.s   .one_clock
+                moveq   #CLOCK,d2
+                mulu    d1,d2
+                add.l   d2,d0
+.one_clock:     lea     gs(pc),a1               ; with bit 3 a G a subtune,
+                move.l  d0,(a1)
+                btst    #6,flags+1(pc)
+                beq.s   .plain
+                btst    #3,flags+1(pc)          ; and the details, on an even
+                beq.s   .past_gs                ; address
                 add.l   d1,d1
                 add.l   d1,d0
 .past_gs:       addq.l  #1,d0
@@ -233,7 +257,7 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 clr.b   d0
                 lea     pages_at(pc),a1
                 move.l  d0,(a1)
-.plain:         move.l  P_BBASE(a0),d0
+.plain:         move.l  P_BBASE(a0),d0          ; the ring, on an even address
                 addq.l  #1,d0
                 and.b   #$FE,d0
                 lea     ring_head(pc),a0
@@ -574,7 +598,7 @@ play:
 .running:       move.b  done(pc),d0
                 beq.w   .wait
 .stop:          move.w  #$2700,sr
-                lea     sndh(pc),a0
+                movea.l entries(pc),a0
                 jsr     4(a0)                   ; exit
 ; TOS reads the bytes that the chip has already sent, before the mouse is
 ; switched on.
@@ -599,12 +623,10 @@ play:
                 move.b  (a5)+,$FFFFFA19.w
                 move.b  (a5)+,$FFFFFA1B.w
                 move.b  #192,$FFFFFA23.w        ; the system's 200 Hz count
-                btst    #0,vbled(pc)
-                bne.s   .rated
-                btst    #4,flags+1(pc)
+                move.b  on_d(pc),d0
                 beq.s   .rated
                 move.b  #2,$FFFFFA25.w          ; and its 9,600 baud, where
-.rated:                                         ; the rows run on Timer D
+.rated:                                         ; rows ran on Timer D
                 move.b  (a5)+,$FFFFFA1D.w
                 move.b  (a5)+,conterm.w
                 moveq   #0,d0                   ; the list, where a page is
@@ -768,7 +790,7 @@ entry:
 select:         move.w  #$2700,sr
                 lea     playing(pc),a0
                 move.w  d0,(a0)
-                lea     sndh(pc),a0
+                movea.l entries(pc),a0
                 jsr     4(a0)                   ; exit: skipped where none plays
                 bsr     written
                 move.w  playing(pc),d0
@@ -1171,33 +1193,32 @@ start:
                 lea     over(pc),a0
                 clr.b   (a0)
                 bsr     clock
-                lea     sndh(pc),a0
+; Stops the frame timer of the previous subtune. This one can have the other
+; timer, and then an effect of this one can use the timer that stops here.
+                clr.b   $FFFFFA09.w
+                clr.b   $FFFFFA15.w
+                clr.b   $FFFFFA1D.w
+                bsr     timed
+                movea.l entries(pc),a0
                 btst    #3,flags+1(pc)
                 bne.s   .ring
                 jsr     (a0)                    ; init
                 bra.s   .inited
 ; Passes the header of the ring in a4, with 'YMXR' in d1 and d2, and -1 in a0
 ; to a3 because there are no callbacks. Before init, the header gets the
-; length of a frame of the clock, or in a file with mixed rates 0, for
-; 2,457,600 divided by the rate of each subtune. It also gets the G of the
-; subtune, a word in the data of the program. Init returns the address of
-; advance in a0, which is stored. It stays -1 if init did not accept the tune.
+; length of a frame of the clock and the G of the subtune, a word in the data
+; of the program. Init returns the address of advance in a0, which is stored.
+; It stays -1 if init did not accept the tune.
 .ring:          movem.l d1-d2/a0-a5,-(sp)
                 movea.l a0,a5
                 lea     ring_head+16(pc),a4
-                .if     ^^defined YMXR_MIXED
-                clr.l   (a4)+
-                clr.w   (a4)+
-                .else
                 move.l  length(pc),(a4)+        ; the frame timer's
                 clr.w   (a4)+
                 btst    #0,vbled(pc)
                 beq.s   .g
                 move.l  #PAL_VBL,-6(a4)
                 move.w  #PAL_VBLF,-2(a4)
-.g:
-                .endif
-                movea.l gs(pc),a1
+.g:             movea.l gs(pc),a1
                 move.w  d0,d1
                 add.w   d1,d1
                 move.w  -2(a1,d1.w),(a4)
@@ -1234,7 +1255,8 @@ start:
 ; The frame timer: Timer D if bit 4 of the flags is set, and otherwise Timer
 ; C. The VBL vector gets vbl_none, and the count of the rows begins again.
 ; Then the vector, the count and the prescaler of the timer are written, and
-; the bits of the other timer in TCDCR stay as they are. The pending bit is
+; the bits of the other timer in TCDCR stay as they are. The timer is stopped
+; here, so its first tick comes after a full count. The pending bit is
 ; cleared, and the interrupt is enabled and unmasked.
 .timer:         lea     vbl_none(pc),a0
                 move.l  a0,VBL.w
@@ -1253,7 +1275,9 @@ start:
                 bset    #5,$FFFFFA09.w
                 bset    #5,$FFFFFA15.w
                 rts
-.timer_d:       lea     timer_d(pc),a0
+.timer_d:       lea     on_d(pc),a0             ; for the end of the program
+                st      (a0)
+                lea     timer_d(pc),a0
                 move.l  a0,$110.w
                 move.b  counted+1(pc),$FFFFFA25.w
                 andi.b  #$F0,$FFFFFA1D.w
@@ -1262,6 +1286,26 @@ start:
                 bset    #4,$FFFFFA09.w
                 bset    #4,$FFFFFA15.w
                 rts
+
+; timed: with bit 7 of the flags, copies the clock of subtune d0.w from the
+; data of the program into the descriptor. Every register is kept.
+timed:          btst    #7,flags+1(pc)
+                beq.s   .out
+                movem.l d0/a0-a1,-(sp)
+                subq.w  #1,d0
+                mulu    #CLOCK,d0
+                movea.l clocks(pc),a0
+                adda.l  d0,a0
+                lea     subtunes(pc),a1
+                move.w  (a0)+,rate-subtunes(a1)
+                move.w  (a0)+,d0
+                bclr    #4,flags+1-subtunes(a1)
+                or.b    d0,flags+1-subtunes(a1)
+                move.l  (a0)+,prescaler-subtunes(a1) ; and the count
+                move.w  (a0)+,ticked-subtunes(a1)
+                move.l  (a0),length-subtunes(a1)
+                movem.l (sp)+,d0/a0-a1
+.out:           rts
 
 ; clock: decides from which clock a subtune plays, and stores it in vbled. It
 ; is 1 for the VBL. That needs bit 1 or bit 2 of the flags, and a colour
@@ -1336,8 +1380,7 @@ barred:         movem.l d0-d1/a1-a2,-(sp)
 locate:         btst    #5,flags+1(pc)
                 beq.w   .none
                 movem.l d0-d2/a0-a3,-(sp)
-                lea     sndh(pc),a1
-                adda.l  core(pc),a1             ; the core
+                movea.l entries(pc),a1          ; the core
                 lea     state_at(pc),a3
                 moveq   #0,d0
                 move.w  24(a1),d0               ; its state byte (2.4)
@@ -1560,19 +1603,12 @@ tick:
                 subq.w  #1,(a0)
 .paused:        move.b  done(pc),d0
                 bne.s   tick_out
-                lea     sndh(pc),a1
+                movea.l entries(pc),a1
                 jsr     8(a1)
 tick_counts:
-                .if     ^^defined YMXR_MIXED
-                adda.l  core(pc),a1
-                tst.b   -2(a1)                  ; the clock called play
-                beq.s   tick_out
-                .else
                 move.w  subtunes(pc),d0
                 cmp.w   #1,d0
                 bls.s   .row
-                adda.l  core(pc),a1
-                .endif
                 move.w  24(a1),d0
                 btst    #1,(a1,d0.w)
                 bne.s   .over
@@ -1600,7 +1636,7 @@ banded:
                 subq.w  #1,(a0)
 .paused:        move.b  done(pc),d0
                 bne.s   tick_out
-                lea     sndh(pc),a1
+                movea.l entries(pc),a1
                 move.w  #BAND_PLAY,COLOUR.w
                 jsr     8(a1)
                 move.w  #BAND_BAR,COLOUR.w
@@ -1677,7 +1713,10 @@ ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.l    0                       ; frame's length in MFP
                 dc.w    0,0                     ; cycles and 1/65,536, and G
 advance:        dc.l    -1                      ; the advance init returned
-gs:             dc.l    0                       ; the program's data
+entries:        dc.l    0                       ; the core's init, exit and
+                                                ; play, 4 bytes each
+clocks:         dc.l    0                       ; the program's data: the
+gs:             dc.l    0                       ; clocks, and the Gs
 ; The details, with bit 6 of the flags, in this order:
 ;
 ; - their first long, or 0 if the program does not have any
@@ -1729,6 +1768,7 @@ done:           dc.b    0
 over:           dc.b    0
 busy:           dc.b    0
 vbled:          dc.b    0
+on_d:           dc.b    0                       ; -1 after a start on Timer D
 unread:         dc.b    0                       ; -1 where the BIOS's buffer
                                                 ; may have a key
                 .even

@@ -252,8 +252,8 @@ final class Ticked {
      *
      * <p>The length of a frame depends on the clock (BINARIES.md 4.11). In an
      * SNDH file it is L0 for the rate. A program sets it: to that of the VBL
-     * or of the frame timer, or both are tried if the display decides. For a
-     * program with mixed rates it is L0.
+     * or of the frame timer, or both are tried if the display decides. With
+     * different rates it is that of the frame timer of each subtune (4.15).
      */
     static List<String> warnings(byte[] sndh, byte @Nullable [] prg) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));

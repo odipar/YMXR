@@ -297,7 +297,7 @@ final class PlayerTest {
         assertEquals("`YMXT`", Objects.requireNonNull(said.get("Magic")).getLast());
         assertEquals(Prg.STUB_MAGIC_AT, field(said, "Magic"));
         assertEquals(Prg.STUB_VERSION_AT, field(said, "Version"));
-        assertEquals(List.of(Prg.STUB_VERSION, Prg.MIXED_STUB_VERSION), values(said, "Version"));
+        assertEquals(List.of(Prg.STUB_VERSION), values(said, "Version"));
         assertEquals(Prg.STUB_SUBTUNES_AT, field(said, "Subtunes"));
         assertEquals(Prg.STUB_FLAGS_AT, field(said, "Flags"));
         assertEquals(Prg.STUB_RATE_AT, field(said, "Rate"));
@@ -309,13 +309,23 @@ final class PlayerTest {
         assertEquals(Prg.STUB_RING_AT, field(said, "Ring"));
         assertEquals(Prg.STUB_LENGTH_AT, field(said, "Frame length"));
         var bits = Figures.rows(binaries, "Stub flag");
-        assertEquals(7, bits.size());
+        assertEquals(8, bits.size());
         assertEquals(Prg.FLAG_VBL, 1 << field(bits, "VBL"));
         assertEquals(Prg.FLAG_PAL, 1 << field(bits, "PAL"));
         assertEquals(Prg.FLAG_FILL, 1 << field(bits, "Fill"));
         assertEquals(Prg.FLAG_TIMER_D, 1 << field(bits, "Timer D"));
         assertEquals(Prg.FLAG_BANDS, 1 << field(bits, "Bands"));
         assertEquals(Prg.FLAG_DETAILS, 1 << field(bits, "Details"));
+        assertEquals(Prg.FLAG_CLOCKS, 1 << field(bits, "Clocks"));
+        var clock = Figures.rows(binaries, "Clock field");
+        int end = 0;
+        for (String name : List.of("Rate", "Timer", "Prescaler", "Count", "Ticks",
+                "Frame length")) {
+            assertEquals(end, field(clock, name), name);
+            end += Integer.parseInt(Objects.requireNonNull(clock.get(name)).get(1));
+        }
+        assertEquals(6, clock.size());
+        assertEquals(Prg.CLOCK_BYTES, end);
     }
 
     @Test

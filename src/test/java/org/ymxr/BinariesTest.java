@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -176,7 +177,7 @@ final class BinariesTest {
         }
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(102, Binaries.all().size(), "the ninety-six cores, the stubs, the"
+        assertEquals(101, Binaries.all().size(), "the ninety-six cores, the stub, the"
                 + " clock, the host's front and the front of a set");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
@@ -362,7 +363,6 @@ final class BinariesTest {
         assertTrue(at >= 0, "go/binaries/binaries.go has no list of all");
         String all = go.substring(at, go.indexOf('}', at))
                 .replace("Core,", "\"" + Binaries.CORE.name() + "\",")
-                .replace("MixedStub,", "\"" + Binaries.MIXED_STUB.name() + "\",")
                 .replace("Stub,", "\"" + Binaries.STUB.name() + "\",")
                 .replace("Clock,", "\"" + Binaries.CLOCK.name() + "\",")
                 .replace("Host,", "\"" + Binaries.HOST.name() + "\",")
@@ -754,9 +754,6 @@ final class BinariesTest {
         assertEquals(60, Tune.getWord(sndh,
                 core + Tune.getLong(sndh, table + 6) + Tune.FRAME_RATE_AT));
         byte[] prg = Prg.of(sndh, 4);
-        assertEquals(Prg.MIXED_STUB_VERSION, Tune.getWord(prg, Prg.HEADER + Prg.STUB_VERSION_AT));
-        assertEquals(0, Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT));
-        assertEquals(300, Tune.getWord(prg, Prg.HEADER + Prg.STUB_TICKS_AT));
         assertEquals(core, Tune.getLong(prg, Prg.HEADER + Prg.STUB_CORE_AT));
         assertThrows(IllegalArgumentException.class, () -> Prg.of(sndh, 0, Sndh.Asked.VBL));
 
@@ -768,6 +765,125 @@ final class BinariesTest {
         assertEquals(400, tags(Sndh.of(List.of(slow, fast), options)).rate());
         Tune.putWord(fast, Tune.FRAME_RATE_AT, 401);
         assertThrows(IllegalArgumentException.class, () -> Sndh.of(List.of(slow, fast), options));
+    }
+
+    /** A program with subtunes at different rates (BINARIES.md 4.15): its
+     *  data begin with the clock of each subtune, which is that of a program
+     *  with this subtune alone. The descriptor has that of the first one. */
+    @Test
+    void aProgramHasTheClockOfEachSubtune() throws IOException {
+        int[] rates = {124, 50, 88};
+        List<byte[]> files = new ArrayList<>();
+        List<Prg.SubtuneClock> clocks = new ArrayList<>();
+        for (int rate : rates) {
+            byte[] file = tune("plays-once").clone();
+            Tune.putWord(file, Tune.FRAME_RATE_AT, rate);
+            files.add(file);
+            clocks.add(new Prg.SubtuneClock(rate, false, Prg.timer(rate)));
+        }
+        byte[] sndh = Sndh.of(files, new Sndh.Options("Three rates", null, null, false, false));
+        byte[] prg = Prg.of(sndh, 0);
+        assertEquals(Prg.STUB_VERSION, Tune.getWord(prg, Prg.HEADER + Prg.STUB_VERSION_AT));
+        assertEquals(Prg.FLAG_CLOCKS, Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(clocks, Prg.clocks(prg));
+        assertEquals(3 * Prg.CLOCK_BYTES, Tune.getLong(prg, Prg.PRG_DATA_AT));
+        int data = Prg.HEADER + Tune.getLong(prg, 2);
+        assertEquals(data + 3 * Prg.CLOCK_BYTES + 4, prg.length);
+        for (int i = 0; i < rates.length; i++) {
+            byte[] alone = Prg.of(Sndh.of(List.of(files.get(i)),
+                    new Sndh.Options("One", null, null, false, false)), 0);
+            assertNull(Prg.clocks(alone), "one rate");
+            int at = data + Prg.CLOCK_BYTES * i;
+            assertEquals(Tune.getWord(alone, Prg.HEADER + Prg.STUB_RATE_AT),
+                    Tune.getWord(prg, at));
+            assertArrayEquals(Arrays.copyOfRange(alone, Prg.HEADER + Prg.STUB_PRESCALER_AT,
+                    Prg.HEADER + Prg.STUB_RING_AT), Arrays.copyOfRange(prg, at + 4, at + 10),
+                    "the prescaler, the count and the ticks at " + rates[i] + " Hz");
+            assertEquals(Prg.length(Prg.timer(rates[i]), rates[i]), Tune.getLong(prg, at + 10));
+        }
+        assertEquals(124, Tune.getWord(prg, Prg.HEADER + Prg.STUB_RATE_AT));
+        assertArrayEquals(Arrays.copyOfRange(prg, data + 4, data + 10), Arrays.copyOfRange(prg,
+                Prg.HEADER + Prg.STUB_PRESCALER_AT, Prg.HEADER + Prg.STUB_RING_AT));
+        assertEquals("  it plays from          the frame timer of each subtune",
+                plays(sndh, prg, Sndh.Asked.CHOSEN));
+        // the Gs and the details come after the clocks
+        byte[] buffered = Sndh.of(files, new Sndh.Options("Three rates", null, null, false,
+                false, Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null, Claims.Fill.NONE, false,
+                true));
+        byte[] filled = Prg.filled(Prg.of(buffered, 0), buffered, 0);
+        assertEquals(Prg.FLAG_CLOCKS | Prg.FLAG_FILL,
+                Tune.getWord(filled, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(clocks, Prg.clocks(filled));
+        assertEquals(3 * Prg.CLOCK_BYTES + 6, Tune.getLong(filled, Prg.PRG_DATA_AT));
+        assertEquals(Prg.HEADER + Tune.getLong(filled, 2) + 3 * Prg.CLOCK_BYTES,
+                Prg.gsAt(filled));
+        assertEquals(Prg.length(Prg.timer(124), 124),
+                Tune.getLong(filled, Prg.HEADER + Prg.STUB_LENGTH_AT));
+        byte[] odd = Arrays.copyOf(sndh, sndh.length + 1);
+        assertEquals("the SNDH file is " + odd.length + " bytes, odd: the program's data, a clock"
+                + " a subtune, would begin on an odd address",
+                assertThrows(IllegalArgumentException.class, () -> Prg.of(odd, 0)).getMessage());
+    }
+
+    /** In a program with subtunes at different rates, a subtune with an effect
+     *  on Timer C plays from Timer D, and the others from Timer C (BINARIES.md
+     *  4.15). An SNDH file does not have such a set, because its host has one
+     *  timer for all subtunes. */
+    @Test
+    void aSubtuneWithAnEffectOnTimerCPlaysFromTimerD() throws IOException {
+        byte[] slow = tune("plays-once");
+        byte[] claims = tune("deferred").clone();
+        Tune.putWord(claims, Tune.FRAME_RATE_AT, 60);
+        assertEquals("~acy", Sndh.flag(Sndh.claims(claims[Tune.EFFECTS_AT] & 0x0F)));
+        byte[] sndh = Sndh.of(List.of(slow, claims, slow), inProgram());
+        assertEquals("!V", tags(sndh).clock());
+        assertEquals(300, tags(sndh).rate());
+        byte[] prg = Prg.of(sndh, 0);
+        assertEquals(List.of(new Prg.SubtuneClock(50, false, Prg.timer(50)),
+                new Prg.SubtuneClock(60, true, Prg.timer(60)),
+                new Prg.SubtuneClock(50, false, Prg.timer(50))), Prg.clocks(prg));
+        assertEquals(Prg.FLAG_CLOCKS, Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        // the example of the document, with the effect in the second subtune
+        List<Prg.SubtuneClock> example = new ArrayList<>();
+        for (List<String> row : Figures.rows(Files.readString(Path.of("doc", "BINARIES.md")),
+                "Clock of subtune").values()) {
+            int rate = Integer.parseInt(row.get(0));
+            Prg.Timer timer = Prg.timer(rate);
+            example.add(new Prg.SubtuneClock(rate, row.get(1).equals("D"), timer));
+            assertEquals(List.of("" + timer.prescaler(), "" + (timer.count() & 0xFF),
+                    "" + timer.ticks(),
+                    String.format(Locale.ROOT, "%,d", Prg.length(timer, rate)),
+                    String.format(Locale.ROOT, "%.2f",
+                            (double) Prg.MFP_CLOCK / Prg.length(timer, rate))),
+                    row.subList(2, row.size()), "the clock at " + rate + " Hz");
+        }
+        List<byte[]> three = new ArrayList<>();
+        for (Prg.SubtuneClock clock : example) {
+            byte[] file = (clock.timerD() ? claims : slow).clone();
+            Tune.putWord(file, Tune.FRAME_RATE_AT, clock.rate());
+            three.add(file);
+        }
+        assertEquals(example, Prg.clocks(Prg.of(Sndh.of(three, inProgram()), 0)));
+        byte[] first = Prg.of(Sndh.of(List.of(claims, slow), inProgram()), 0);
+        assertEquals(Prg.FLAG_CLOCKS | Prg.FLAG_TIMER_D,
+                Tune.getWord(first, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals("the set claims Timer C and the clock asked for is Timer C: the player's"
+                + " handler has that timer", assertThrows(IllegalArgumentException.class,
+                () -> Prg.of(sndh, 0, Sndh.Asked.TIMER_C)).getMessage());
+        byte[] both = Sndh.of(List.of(slow, tune("four-timers")), inProgram());
+        assertEquals("subtune 2 claims Timers C and D, and a set with different rates plays each"
+                + " subtune from one of these", assertThrows(IllegalArgumentException.class,
+                () -> Prg.of(both, 0)).getMessage());
+        // with one rate, the set has one frame timer
+        byte[] sixty = Sndh.of(List.of(claims, claims), inProgram());
+        assertEquals(Prg.FLAG_TIMER_D, Tune.getWord(Prg.of(sixty, 0),
+                Prg.HEADER + Prg.STUB_FLAGS_AT));
+    }
+
+    /** The options of an SNDH file for inside a program. */
+    private static Sndh.Options inProgram() {
+        return new Sndh.Options("Set", null, null, false, false, Sndh.Ticks.CHOSEN,
+                Sndh.Asked.CHOSEN, true, null, Claims.Fill.NONE, false, false, true);
     }
 
     @Test
@@ -1674,19 +1790,18 @@ final class BinariesTest {
         assertTrue(said(wrong).contains("no HDNS"), said(wrong));
     }
 
-    /** The banner of both stubs must have the version of the release, which
-     *  is the first version in pom.xml (tools.md 20.3). */
+    /** The banner of the stub must have the version of the release, which is
+     *  the first version in pom.xml (tools.md 20.3). */
     @Test
     void theBannerHasTheVersionOfThePom() throws IOException {
         Matcher version = Pattern.compile("<version>([^<]+)</version>")
                 .matcher(Files.readString(Path.of("pom.xml")));
         assertTrue(version.find());
-        for (String name : List.of("YMXR_prg.bin", "YMXR_prg-mixed.bin")) {
-            String stub = Files.readString(Path.of("go", "binaries", "data", name),
-                    StandardCharsets.ISO_8859_1);
-            assertTrue(stub.contains("YMXR " + version.group(1) + " at $00000000"), name
-                    + " has another version than pom.xml, " + version.group(1));
-        }
+        String name = "YMXR_prg.bin";
+        String stub = Files.readString(Path.of("go", "binaries", "data", name),
+                StandardCharsets.ISO_8859_1);
+        assertTrue(stub.contains("YMXR " + version.group(1) + " at $00000000"), name
+                + " has another version than pom.xml, " + version.group(1));
         String binaries = Files.readString(Path.of("doc", "BINARIES.md"));
         assertTrue(binaries.contains("`YMXR " + version.group(1) + " at $`"),
                 "BINARIES.md 4.6 has another version than pom.xml, " + version.group(1));

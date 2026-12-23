@@ -465,9 +465,8 @@ func TestTheReachCountsFromTheFirstHandler(t *testing.T) {
 
 func TestTheCoresAreNamedByTheSevenSwitches(t *testing.T) {
 	all := binaries.All()
-	if len(all) != 102 || all[96] != binaries.Stub || all[97] != binaries.MixedStub ||
-		all[98] != binaries.Clock || all[99] != binaries.Host ||
-		all[100] != binaries.Front || all[101] != binaries.HostBank {
+	if len(all) != 101 || all[96] != binaries.Stub || all[97] != binaries.Clock ||
+		all[98] != binaries.Host || all[99] != binaries.Front || all[100] != binaries.HostBank {
 		t.Fatalf("the binaries are %d, the last %s", len(all), all[len(all)-1])
 	}
 	i := 0

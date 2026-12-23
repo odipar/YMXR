@@ -28,8 +28,8 @@ init:
                 bra.w   core
 
 ; Adds the rate of the subtune to the phase in each callback. When the phase
-; reaches the rate of the callback, a row is played. The byte at `played`
-; tells the stub of a program whether that was so.
+; reaches the rate of the callback, a row is played, and the byte at `played`
+; is set. In the other callbacks it is 0 (BINARIES.md 3.4).
 play:
                 movem.l d0-d1/a0,-(sp)
                 lea     phase(pc),a0

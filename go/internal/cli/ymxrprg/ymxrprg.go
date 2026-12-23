@@ -122,10 +122,10 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 	if err != nil {
 		return
 	}
-	mixed := sndh.Mixed(file, tags.End+4)
+	clocks := sndh.ClocksOf(prg)
 	rate := " at "
-	if mixed {
-		rate = ", Timer C callbacks at "
+	if clocks != nil {
+		rate = ", callbacks at "
 	}
 	said.Say(fmt.Sprintf("the SNDH file: %s, %s%s%d Hz, FLAG %s",
 		report.Count(len(file), "byte", "bytes"), report.Count(tags.Subtunes, "subtune",
@@ -139,8 +139,15 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 	} else {
 		said.Row("the rows to play", fmt.Sprintf("%d", rows))
 	}
-	if mixed {
-		said.Row("it plays from", "Timer C at the subtunes' rates")
+	if clocks != nil {
+		said.Row("it plays from", "the frame timer of each subtune")
+		said.Row("the timers", each(clocks, "", sndh.SubtuneClock.Letter))
+		said.Row("the rates", each(clocks, " Hz", func(clock sndh.SubtuneClock) string {
+			return fmt.Sprint(clock.Rate)
+		}))
+		said.Row("the ticks", each(clocks, " a second", func(clock sndh.SubtuneClock) string {
+			return fmt.Sprint(clock.Timer.Ticks)
+		}))
 	} else {
 		said.Row("it plays from", from(prg, tags, flags, asked))
 	}
@@ -155,7 +162,10 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 			report.Count(ring/slot-1, "frame", "frames")))
 		length := ymxr.GetLong(prg, sndh.Header+sndh.StubLengthAt)
 		switch {
-		case mixed:
+		case clocks != nil:
+			said.Row("the frames", each(clocks, " MFP cycles", func(clock sndh.SubtuneClock) string {
+				return fmt.Sprint(sndh.FrameLength(clock.Timer, clock.Rate))
+			}))
 		case flags&sndh.FlagVBL != 0:
 			said.Row("the frame", sndh.VBLFrame)
 		case flags&sndh.FlagPAL != 0:
@@ -166,13 +176,23 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 		}
 		gs := make([]string, tags.Subtunes)
 		for i := range gs {
-			gs[i] = fmt.Sprintf("%d", ymxr.GetWord(prg, data+2*i))
+			gs[i] = fmt.Sprintf("%d", ymxr.GetWord(prg, sndh.GsAt(prg)+2*i))
 		}
 		said.Row("G of the subtunes", strings.Join(gs, ", ")+" MFP cycles")
 	}
 	said.Row("the screen", "cleared before the banner")
 	said.Row("the details", sndh.DetailsMade(prg, notes))
 	said.Say("the program: " + report.Count(len(prg), "byte", "bytes"))
+}
+
+// each returns a list with a value of the clock of each subtune, and the unit
+// after the last one.
+func each(clocks []sndh.SubtuneClock, unit string, value func(sndh.SubtuneClock) string) string {
+	values := make([]string, len(clocks))
+	for i, clock := range clocks {
+		values[i] = value(clock)
+	}
+	return strings.Join(values, ", ") + unit
 }
 
 // from returns the clock from which the program plays, and why: -perf, the

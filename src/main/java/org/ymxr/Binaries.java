@@ -17,8 +17,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The assembled 68000 programs: the cores for SNDH files and the stubs of the
- * programs (doc/BINARIES.md).
+ * The assembled 68000 programs: the cores for SNDH files and the stub of a
+ * program (doc/BINARIES.md).
  *
  * <p>There are ninety-six cores, which differ in seven switches: the raster
  * monitor, lean ticks, sources that are read through absolute addresses,
@@ -44,8 +44,6 @@ final class Binaries {
     static final Binary CORE = binary(false, false, true, false, false);
 
     static final Binary STUB = new Binary("YMXR_prg.bin", "YMXR_prg.S", List.of());
-    static final Binary MIXED_STUB = new Binary("YMXR_prg-mixed.bin", "YMXR_prg.S",
-            List.of("-dYMXR_MIXED=1"));
     static final Binary CLOCK = new Binary("YMXR_clock.bin", "YMXR_clock.S", List.of());
     static final Binary HOST = new Binary("YMXR_host.bin", "YMXR_host.S", List.of());
     static final Binary FRONT = new Binary("YMXR_set.bin", "YMXR_set.S", List.of());
@@ -60,8 +58,8 @@ final class Binaries {
     /**
      * All files in the order of the build: the thirty-two cores without
      * callbacks, the same thirty-two with callbacks, the thirty-two buffered
-     * cores in the same order, the two stubs, the clock for mixed rates, the
-     * front of a host player, and the front of a set.
+     * cores in the same order, the stub, the clock for mixed rates, the front
+     * of a host player, and the front of a set.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -90,7 +88,6 @@ final class Binaries {
         }
         }
         all.add(STUB);
-        all.add(MIXED_STUB);
         all.add(CLOCK);
         all.add(HOST);
         all.add(FRONT);

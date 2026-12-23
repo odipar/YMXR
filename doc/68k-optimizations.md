@@ -46,7 +46,7 @@ higher peak than all four dumps, with fewer writes in each call.
 
 The routine `tick` of a program saved all registers, `d0-d7/a0-a6`, but
 uses only `d0/a0-a1`. The SNDH player keeps the others as they are. Two
-shorter `MOVEM.L` masks therefore saved time, and the stubs stayed the
+shorter `MOVEM.L` masks therefore saved time, and the stub stayed the
 same size. The table counts the instructions around the play call, on
 Timer C in Hatari. Both runs had the same ticks and rows.
 
@@ -55,8 +55,8 @@ Timer C in Hatari. Both runs had the same ticks and rows.
 | 50 Hz | 2,161 | 720 | 416 | 224 |
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
-The [stub for mixed rates](../68k/YMXR_prg.S), at `tick`, was assembled,
-but not run. Both stubs have the shorter masks since 0.44.0.
+The [stub](../68k/YMXR_prg.S) has the shorter masks at `tick` since
+0.44.0.
 
 ### Effect record lookup
 

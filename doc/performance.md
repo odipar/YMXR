@@ -305,13 +305,13 @@ for the first visible line.
 
 | Overhead | Mean cycles | Profiler tolerance (cycles) |
 |---|---:|---:|
-| SNDH entry | 242 | 1 |
+| SNDH entry | 241 | 1 |
 
-In the SNDH file a play call has the `jsr` of the stub, the branch at
-offset 8, saving the registers, the address of the workspace and the
-call of the row. These cost 330 cycles, with the return. The player
+In a program a play call has the `jsr` of the stub, the branch at offset
+8 of the core, saving the registers, the address of the workspace and
+the call of the row. These cost 329 cycles, with the return. The player
 alone has a test for the end of the tune and saves one register, which
-is 88 cycles, so the SNDH entry adds 242. For the estimate at run time,
+is 88 cycles, so the SNDH entry adds 241. For the estimate at run time,
 its overhead and the bounds of the error, see the [earlier
 monitor][previous].
 
@@ -327,8 +327,8 @@ YMX and YMXR both write to the chip before they decode. For YMXR:
 
 | Rate | Ticks per row | Ticks/s | Handler incl. `rte` | With entry | Cycles/s | CPU |
 |---|---|---|---|---|---|---|
-| 50 Hz | 3 | 150 | 192 | 236 | 46,600 | 0.58% |
-| 60 Hz | 4 | 240 | 181 | 225 | 67,440 | 0.84% |
+| 50 Hz | 3 | 150 | 192 | 236 | 47,000 | 0.59% |
+| 60 Hz | 4 | 240 | 181 | 225 | 67,920 | 0.85% |
 
 The program calls play from Timer C, or from Timer D if the tune claims
 Timer C. The handler of Timer D branches to that of Timer C (BINARIES.md
@@ -341,7 +341,7 @@ registers, once for each row. The play call is counted separately.
 
 | Clock | CPU cycles/s | Save and restore | Handler without row (OS dependent) |
 |---|---|---|---|
-| Timer stub | 8,021,247 | 224 | 148 to 149 |
+| Timer stub | 8,021,247 | 232 | 148 to 149 |
 
 Before 0.4.11 the clock ran at 200 Hz. For a tune at 50 Hz, that was 50
 ticks a second more than now. At 60 Hz it was 40 fewer, but the rows
@@ -381,9 +381,9 @@ the start frame.
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1774 | 3222 | 4166 |
+| Synergy Credits | YMXR | 1763 | 3223 | 4155 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
-| Turrican - world 4-3 | YMXR | 1450 | 3482 | 4534 |
+| Turrican - world 4-3 | YMXR | 1435 | 3471 | 4523 |
 
 These figures differ from those of the [play call](#the-play-call).
 There the rig counts whole tunes, without waits. This run in Hatari, at

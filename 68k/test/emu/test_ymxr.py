@@ -9062,7 +9062,9 @@ def under_hatari(work, name, vbls, trace_kinds="psg_write,video_vbl"):
 def mixed_clock():
     """Checks an SNDH file with a subtune at 50 Hz and one at 60 Hz: first its
     entries with the clock of a host, then the program from it under
-    Hatari."""
+    Hatari. Then a program with subtunes at 124, 50, 88 and 60 Hz, of which
+    the first and the last have an effect on Timer C, so that their rows come
+    from Timer D (BINARIES.md 4.15)."""
     with tempfile.TemporaryDirectory(prefix="ymxr-mixed") as work:
         def tool(name, *args, data=None):
             run = spawned([os.path.join(ROOT, "bin", name), "-silent", *args],
@@ -9118,7 +9120,22 @@ def mixed_clock():
         for most in (3, 5):
             limited = in_program("LIMIT.PRG", "-r%d" % most)
             assert [value for value, _ in limited] == (rows * 2)[:most], limited
-    return "mixed subtunes at 50 and 60 Hz, under an SNDH host and on Timer C under Hatari"
+
+        values, sets = list(range(64, 104)), ((124, "C"), (50, ""), (88, "D"), (60, "AC"))
+        tunes = [small_tune("%d Hz" % rate, rate, None, values, timers) for rate, timers in sets]
+        with open(os.path.join(work, "FOUR.PRG"), "wb") as f:
+            f.write(tool("ymxs-to-prg", "-carried", "-r%d" % (len(sets) * len(values)),
+                         data=json.dumps(dict(format="ymxs", version=7, tunes=tunes)).encode()))
+        writes, _ = under_hatari(work, "FOUR.PRG", 500)
+        played = [(value, cycle) for _, reg, value, _, cycle in writes if reg == 0 and value]
+        assert [value for value, _ in played] == values * len(sets), played
+        for i, (rate, timers) in enumerate(sets):
+            cycles = [cycle for _, cycle in played[i * len(values):(i + 1) * len(values)]][1:]
+            gaps = [right - left for left, right in zip(cycles, cycles[1:])]
+            assert all(abs(gap - CPU_CLOCK / rate) < CPU_CLOCK / rate * 0.02 for gap in gaps), \
+                "%d Hz with effects on %r has these row gaps: %s" % (rate, timers, gaps)
+    return ("mixed subtunes at 50 and 60 Hz, under an SNDH host and on Timer C under Hatari, and"
+            " at 124, 50, 88 and 60 Hz on Timers C and D")
 
 
 def clocks(ym, code, symbols):
@@ -9361,8 +9378,9 @@ class Program:
                                     UC_M68K_REG_D6, UC_M68K_REG_D7, UC_M68K_REG_A0,
                                     UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
                                     UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6))
-        # each value above 0 that the program writes to R0, with its frame
-        self.rows = []
+        # each value above 0 that the program writes to R0, with its frame,
+        # and the slot in which each of them came
+        self.rows, self.slots = [], []
         mu.hook_add(UC_HOOK_INTR, self._raised)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
         mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
@@ -9413,6 +9431,7 @@ class Program:
                 self.select = byte
             elif address + lane == PSG + 2 and self.select == 0 and byte:
                 self.rows.append((self.frame, byte))
+                self.slots.append(self.slot)
 
     def _acia(self, mu, access, address, size, value, data):
         if address == 0xFFFFFC00:
@@ -9617,6 +9636,19 @@ SPACE_KEY, RETURN_KEY, RELEASED = 0x39, 0x1C, 0x80
 MODIFIERS = {"left Shift": 0x2A, "right Shift": 0x36, "Control": 0x1D, "Alternate": 0x38}
 
 
+def small_tune(title, rate, repeat, values, timers=""):
+    """A tune with these values of R0, and for each timer in timers a
+    source of two volumes at 75 ticks a second."""
+    once = lambda value: [value] + [-1] * (len(values) - 1)
+    effect = dict(shape=once(0), target=once(8), source=once(1), prescaler=once(200),
+                  count=once(164), timerReset=once(1), placeReset=once(1),
+                  deferred=once(0), mapping=once(0), first=once(0), last=once(1))
+    return dict(title=title, composer="", writer="", rate=rate, rows=len(values),
+                repeat=repeat, transformations=[], registers=dict(r0=values),
+                sources=[dict(name="two", repeat=0, values=[15, 0])] if timers else [],
+                **{"timer" + timer: effect for timer in timers})
+
+
 def program():
     """Checks exported programs in complete runs (Program), against
     BINARIES.md 4.3 to 4.10:
@@ -9631,19 +9663,11 @@ def program():
     - on each display: the rows at the rate of the tune, from the clock
       that the claims of the set leave free, the message if they do not
       leave one, and the machine as it was before after the program ends
+    - a set whose subtunes have different rates: each of them at its rate,
+      from the timer that its claims leave free
     - which programs have lean ticks (tools.md 13.1), and the vector
       register of the MFP after each way in which such a program ends"""
-    def tune(title, rate, repeat, values, timers=""):
-        """A tune with these values of R0, and for each timer in timers a
-        source of two volumes at 75 ticks a second."""
-        once = lambda value: [value] + [-1] * (len(values) - 1)
-        effect = dict(shape=once(0), target=once(8), source=once(1), prescaler=once(200),
-                      count=once(164), timerReset=once(1), placeReset=once(1),
-                      deferred=once(0), mapping=once(0), first=once(0), last=once(1))
-        return dict(title=title, composer="", writer="", rate=rate, rows=len(values),
-                    repeat=repeat, transformations=[], registers=dict(r0=values),
-                    sources=[dict(name="two", repeat=0, values=[15, 0])] if timers else [],
-                    **{"timer" + timer: effect for timer in timers})
+    tune = small_tune
 
     def written(tunes, *flags):
         run = spawned([os.path.join(ROOT, "bin", "ymxs-to-prg"), "-silent", *flags],
@@ -9808,6 +9832,39 @@ def program():
             and 99 <= rows_of(one) <= 103 and one.served["D"] > 200 and not one.served["B"], \
             (flags, rows_of(one), one.served)
         assert one.modes == {modes[not flags]}, (flags, one.modes)
+    # A set whose subtunes have different rates (BINARIES.md 4.15). Each plays
+    # as in a program with that subtune alone: at its rate, with an equal time
+    # between its rows, from Timer C, or from Timer D if its effect is on
+    # Timer C. There are 60 slots in a fiftieth of a second, and the timer and
+    # the row can each come a slot later. The first row starts the effects,
+    # which needs some slots more, so the times are those from the second row
+    # on. A table of 104 rows has no padding, which the row limit would count.
+    even = [64 + i for i in range(104)]
+    mixed = (("First", 124, "C"), ("Second", 50, ""), ("Third", 88, "D"), ("Fourth", 60, "AC"),
+             ("Fifth", 50, "BD"))
+    for flags in ([], ["-buffered"]):
+        for display in Program.DISPLAYS:
+            one = Program(written([tune(title, rate, None, even, claims)
+                                   for title, rate, claims in mixed],
+                                  "-r%d" % (len(mixed) * len(even)), *flags), display)
+            before = one.machine
+            for i, (title, rate, claims) in enumerate(mixed):
+                at, first_row = "%s, %d Hz, %s, %s" % (title, rate, display, flags), \
+                    i * len(even)
+                assert one.run(100, lambda: len(one.rows) > first_row), at
+                ticks = dict(one.served)
+                one.run(200, lambda: len(one.rows) == first_row + len(even))
+                assert [value for _, value in one.rows[first_row:]] == even, at
+                gaps = [right - left for left, right in zip(one.slots[first_row + 1:],
+                                                            one.slots[first_row + 2:])]
+                assert all(abs(gap - 50.0 * Program.SLOTS / rate) <= 2 for gap in gaps), \
+                    "%s: the slots between two rows are %d to %d" % (at, min(gaps), max(gaps))
+                for timer, came in one.served.items():
+                    assert (came > ticks[timer]) == (
+                        timer in claims or timer == ("D" if "C" in claims else "C")), \
+                        "%s: Timer %s ticks %d times" % (at, timer, came - ticks[timer])
+            one.run(20)
+            assert one.ended and one.machine == before, (flags, display)
     # The ends of a program with lean ticks, from the frame timer and from the
     # VBL. A bound tune with an unknown version is one for which init returns
     # -1. The rows of a set begin with those of the first subtune that plays.
@@ -9845,10 +9902,12 @@ def program():
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
             " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
             " and %d that print the display they need; lean ticks for one timer, and the vector"
-            " register after %d ends of such a program; the bar column of %d programs on DTX3 to"
+            " register after %d ends of such a program; a set at %s Hz, each subtune with an"
+            " equal time between its rows; the bar column of %d programs on DTX3 to"
             " DTX7 tables; %d screens of the details of sets of 1 to 99 subtunes" % (
                 limits, len(names), min(pauses), max(pauses), released, timed, turned, ends,
-                program_bars(), program_details(written)))
+                ", ".join(str(rate) for _, rate, _ in mixed), program_bars(),
+                program_details(written)))
 
 
 def detail_rows(text, wide, rows):
@@ -10322,9 +10381,9 @@ def entry_cycles(ym):
     subtracts them from the red band, so that the play call of the player
     remains, with which the tables of performance.md are measured.
 
-    In the program these are the jsr of the stub, the bra.w at 8 in the SNDH
-    file, and sndh_play up to its rts, without the row that it calls. They
-    are from Hatari's profiler. The player alone has the instructions of
+    In the program these are the jsr of the stub, the bra.w at 8 in the core,
+    and sndh_play up to its rts, without the row that it calls. They are from
+    Hatari's profiler. The player alone has the instructions of
     YMXR_play around the same row. The program does not run these, so they
     are counted from the manual, each rounded up to a multiple of four for
     the bus of the ST. As in clock_profile, a first run is needed to get the
@@ -10339,7 +10398,8 @@ def entry_cycles(ym):
     while prg[sndh_at + 12:sndh_at + 16] != b"SNDH":
         sndh_at += 2
     play = 8
-    while sndh[play:play + 2] == b"\x60\x00":         # bra.w, to the next
+    while sndh[play:play + 2] == b"\x60\x00":         # the bra.w of the file,
+        entry = play                                  # and that of the core
         play += 2 + struct.unpack(">h", sndh[play + 2:play + 4])[0]
     stub_code, stub_symbols = assemble("YMXR_prg.S")
     core_code, core_symbols = assemble("YMXR_sndh.S", ["-dYMXR_PERF=1"])
@@ -10358,7 +10418,7 @@ def entry_cycles(ym):
     assert said, "the program printed no address"
     at_sndh = int(said.group(1), 16)
     stub = at_sndh - (sndh_at - 28)
-    ranges = {"jsr": (stub + stub_symbols["banded"], 48), "bra": (at_sndh + 8, 4),
+    ranges = {"jsr": (stub + stub_symbols["banded"], 48), "bra": (at_sndh + entry, 4),
               "play": (at_sndh + play, 48)}
     lists = os.path.join(work, "lists.txt")
     open(lists, "w").write("".join("profile addresses $%x\n" % at

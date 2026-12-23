@@ -9,6 +9,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
@@ -24,11 +26,10 @@ import org.ymxs.tool.Tool;
  *   offset  bytes  what it is
  *   0       4      bra.w to the program
  *   4       4      YMXT
- *   8       2      the version of the descriptor: 6, or 5 for a file with
- *                 mixed rates
+ *   8       2      the version of the descriptor, 7
  *   10      2      the number of subtunes, from the '##' tag
  *   12      2      flags, below
- *   14      2      the rate in rows a second, from the clock tag
+ *   14      2      the rate in rows a second
  *   16      4      the number of rows to play, or 0 to play until a key is
  *                 pressed
  *   20      4      the offset of the core in the SNDH file
@@ -40,16 +41,16 @@ import org.ymxs.tool.Tool;
  *                 timer, in MFP cycles
  * </pre>
  *
- * <p>After the SNDH file come the data of the program. With flag bit 3 they
- * begin with a word for each subtune, its G (BINARIES.md 4.11), and with flag
- * bit 6 they end with the details of each subtune ({@link Details}).
+ * <p>After the SNDH file come the data of the program, in this order: with
+ * flag bit 7 the clock of each subtune (BINARIES.md 4.15), with flag bit 3 a
+ * word for each subtune, its G (BINARIES.md 4.11), and with flag bit 6 the
+ * details of each subtune ({@link Details}).
  */
 final class Prg {
 
     static final byte[] STUB_MAGIC = {'Y', 'M', 'X', 'T'};
     static final int STUB_MAGIC_AT = 4;
-    static final int STUB_VERSION = 6;
-    static final int MIXED_STUB_VERSION = 5;
+    static final int STUB_VERSION = 7;
     static final int STUB_VERSION_AT = 8;
     static final int STUB_SUBTUNES_AT = 10;
     static final int STUB_FLAGS_AT = 12;
@@ -81,8 +82,96 @@ final class Prg {
      *  set uses Timer C. Timer D has the lowest priority of all timers of the
      *  MFP, so a row never interrupts a tick of an effect. A row on Timer A
      *  or B could interrupt one of Timer C, and play clears the in-service
-     *  bit of that timer (BINARIES.md 4.3). */
+     *  bit of that timer (BINARIES.md 4.3). With {@link #FLAG_CLOCKS}, each
+     *  subtune has its bit. */
     static final int FLAG_TIMER_D = 16;
+
+    /** Flag bit 7: the subtunes have different rates, and the data of the
+     *  program begin with the clock of each of them, {@link #CLOCK_BYTES} for
+     *  one (BINARIES.md 4.15). */
+    static final int FLAG_CLOCKS = 128;
+
+    /** The size of the clock of a subtune in the data of a program: words for
+     *  the rate, for bit 4 of the flags, for the prescaler, the count and the
+     *  ticks, and a long for the length of a frame. */
+    static final int CLOCK_BYTES = 14;
+
+    /** The clock from which a program plays a subtune: its rate, whether the
+     *  frame timer is Timer D, and the setting of that timer. */
+    record SubtuneClock(int rate, boolean timerD, Timer timer) {
+
+        /** The letter of the frame timer. */
+        String letter() {
+            return String.valueOf(Prg.letter(timerD ? FLAG_TIMER_D : 0));
+        }
+    }
+
+    /**
+     * The clock of each subtune of the core at {@code core}. That is the
+     * clock of a program with this subtune alone and {@code -tc}: the timer
+     * setting for its rate, on Timer C, or on Timer D if an effect of the
+     * subtune uses Timer C.
+     *
+     * @throws IllegalArgumentException if the effects of a subtune use both,
+     *     or if its rate is 0
+     */
+    private static List<SubtuneClock> clocks(byte[] sndh, int core, int subtunes) {
+        int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
+        List<SubtuneClock> clocks = new ArrayList<>();
+        for (int i = 0; i < subtunes; i++) {
+            int tune = core + Tune.getLong(sndh, table + 2 + 4 * i);
+            int rate = Tune.getWord(sndh, tune + Tune.FRAME_RATE_AT);
+            if (rate == 0) {
+                throw Sndh.noRate(i);
+            }
+            String flag = Sndh.flag(Sndh.claims(sndh[tune + Tune.EFFECTS_AT] & 0x0F));
+            if (!free(flag)) {
+                throw new IllegalArgumentException("subtune " + (i + 1) + " claims Timers C and"
+                        + " D, and a set with different rates plays each subtune from one of"
+                        + " these");
+            }
+            clocks.add(new SubtuneClock(rate, flag.indexOf('c') >= 0, timer(rate)));
+        }
+        return clocks;
+    }
+
+    /** Writes a clock as the data of a program have it
+     *  ({@link #CLOCK_BYTES}). */
+    private static void putClock(byte[] out, int at, SubtuneClock clock) {
+        Tune.putWord(out, at, clock.rate());
+        Tune.putWord(out, at + 2, clock.timerD() ? FLAG_TIMER_D : 0);
+        Tune.putWord(out, at + 4, clock.timer().prescaler());
+        Tune.putWord(out, at + 6, clock.timer().count() & 0xFF);
+        Tune.putWord(out, at + 8, clock.timer().ticks());
+        Tune.putLong(out, at + 10, length(clock.timer(), clock.rate()));
+    }
+
+    /** The clock of each subtune from the data of a program, or null if the
+     *  program does not have {@link #FLAG_CLOCKS}. */
+    static @Nullable List<SubtuneClock> clocks(byte[] prg) {
+        if ((Tune.getWord(prg, HEADER + STUB_FLAGS_AT) & FLAG_CLOCKS) == 0) {
+            return null;
+        }
+        List<SubtuneClock> clocks = new ArrayList<>();
+        for (int i = 0; i < Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT); i++) {
+            int at = HEADER + Tune.getLong(prg, 2) + CLOCK_BYTES * i;
+            clocks.add(new SubtuneClock(Tune.getWord(prg, at),
+                    (Tune.getWord(prg, at + 2) & FLAG_TIMER_D) != 0,
+                    new Timer(Tune.getWord(prg, at + 4),
+                            (Tune.getWord(prg, at + 6) + 255 & 255) + 1,
+                            Tune.getWord(prg, at + 8))));
+        }
+        return clocks;
+    }
+
+    /** The offset in a program of the G of its first subtune, for a program
+     *  with {@link #FLAG_FILL}: the first word of the data, or with
+     *  {@link #FLAG_CLOCKS} the first one after the clocks. */
+    static int gsAt(byte[] prg) {
+        int at = HEADER + Tune.getLong(prg, 2);
+        return (Tune.getWord(prg, HEADER + STUB_FLAGS_AT) & FLAG_CLOCKS) == 0 ? at
+                : at + CLOCK_BYTES * Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT);
+    }
 
     /** Flag bit 3, for a buffered core: while the program waits for a key, it
      *  calls advance to fill the ring (BINARIES.md 2.12, 4.11).
@@ -305,20 +394,13 @@ final class Prg {
         int entries = Sndh.even(tags.end() + 4);
         boolean mixed = Sndh.mixed(sndh, entries);
         if (stub == null) {
-            stub = Binaries.carried(mixed ? Binaries.MIXED_STUB.name() : Binaries.STUB.name());
+            stub = Binaries.carried(Binaries.STUB.name());
             checkStub(stub);
-        }
-        if (mixed != (Tune.getWord(stub, STUB_VERSION_AT) == MIXED_STUB_VERSION)) {
-            throw new IllegalArgumentException("the program stub and SNDH file use different clocks");
         }
         boolean fifty = !mixed && tags.rate() == 50;
         if ((pal || asked == Sndh.Asked.VBL) && !fifty) {
             throw new IllegalArgumentException((pal ? "-pal" : "-vbl")
                     + " requires every subtune to play at 50 Hz");
-        }
-        if (mixed && (!tags.clock().equals(Sndh.TIMER_C_CLOCK)
-                || tags.flag().indexOf('c') >= 0)) {
-            throw new IllegalArgumentException("mixed-rate subtunes need Timer C for playback");
         }
         if (mixed && tags.rate() != Tune.getWord(sndh, entries + Sndh.CLOCK_RATE_AT)) {
             throw new IllegalArgumentException("the SNDH callback rate differs from the clock tag");
@@ -327,7 +409,7 @@ final class Prg {
             throw new IllegalArgumentException("the set claims Timer C and the clock asked"
                     + " for is Timer C: the player's handler has that timer");
         }
-        if (!free(tags.flag()) && !fifty) {
+        if (!free(tags.flag()) && !fifty && !mixed) {
             throw new IllegalArgumentException("the set claims Timers C and D at " + tags.rate()
                     + " Hz: the program's VBL is a 50 Hz clock, so this set needs a separate"
                     + " host");
@@ -339,21 +421,47 @@ final class Prg {
                     : ", and every subtune plays at 50 Hz there"));
         }
         int flags = bands ? FLAG_VBL | FLAG_BANDS : flags(tags, asked, pal);
-        byte[] prg = new byte[HEADER + stub.length + sndh.length + 4];
+        int rate = tags.rate();
+        List<SubtuneClock> clocks = List.of();
+        if (mixed) {
+            // The descriptor has the clock of the first subtune. The data
+            // have that of every one, and the program copies one at each
+            // start.
+            clocks = clocks(sndh, core, tags.subtunes());
+            if ((sndh.length & 1) != 0) {
+                throw oddData(sndh.length, "a clock");
+            }
+            rate = clocks.get(0).rate();
+            flags = FLAG_CLOCKS | (clocks.get(0).timerD() ? FLAG_TIMER_D : 0);
+        }
+        byte[] prg = new byte[HEADER + stub.length + sndh.length
+                + CLOCK_BYTES * clocks.size() + 4];
         Tune.putWord(prg, 0, PRG_MAGIC);
         Tune.putLong(prg, 2, stub.length + sndh.length);
+        Tune.putLong(prg, PRG_DATA_AT, CLOCK_BYTES * clocks.size());
         System.arraycopy(stub, 0, prg, HEADER, stub.length);
         Tune.putWord(prg, HEADER + STUB_SUBTUNES_AT, tags.subtunes());
         Tune.putWord(prg, HEADER + STUB_FLAGS_AT, flags);
-        Tune.putWord(prg, HEADER + STUB_RATE_AT, tags.rate());
+        Tune.putWord(prg, HEADER + STUB_RATE_AT, rate);
         Tune.putLong(prg, HEADER + STUB_ROWS_AT, (int) rows);
         Tune.putLong(prg, HEADER + STUB_CORE_AT, core);
-        Timer timer = timer(tags.rate());
+        Timer timer = timer(rate);
         Tune.putWord(prg, HEADER + STUB_PRESCALER_AT, timer.prescaler());
         Tune.putWord(prg, HEADER + STUB_COUNT_AT, timer.count() & 0xFF);
         Tune.putWord(prg, HEADER + STUB_TICKS_AT, timer.ticks());
         System.arraycopy(sndh, 0, prg, HEADER + stub.length, sndh.length);
+        for (int i = 0; i < clocks.size(); i++) {
+            putClock(prg, HEADER + stub.length + sndh.length + CLOCK_BYTES * i, clocks.get(i));
+        }
         return prg;
+    }
+
+    /** The error for an SNDH file with an odd size, if data with words come
+     *  after it. {@code what} names these words, which the data have for each
+     *  subtune. */
+    private static IllegalArgumentException oddData(int bytes, String what) {
+        return new IllegalArgumentException("the SNDH file is " + bytes + " bytes, odd: the"
+                + " program's data, " + what + " a subtune, would begin on an odd address");
     }
 
     /**
@@ -417,13 +525,13 @@ final class Prg {
      * For N frames the ring has N + 1 slots of the largest size that a
      * subtune needs (#473, decision 29). The data of the program get the
      * value of G for each subtune (#473, decision 12), and the descriptor
-     * gets the length of a frame of the frame timer, unless the rates are
-     * mixed. A program without a buffered core is returned as it is if
-     * {@code ring} is 0, and is otherwise an error, and so is a ring of less
-     * than two slots or one that is too large.
+     * gets the length of a frame of the frame timer. A program without a
+     * buffered core is returned as it is if {@code ring} is 0, and is
+     * otherwise an error, and so is a ring of less than two slots or one that
+     * is too large.
      */
     static byte[] filled(byte[] prg, byte[] sndh, int ring) {
-        int file = prg.length - 4 - sndh.length;
+        int file = HEADER + Tune.getLong(prg, 2) - sndh.length;
         int core = file + Tune.getLong(prg, HEADER + STUB_CORE_AT);
         int flags = Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT);
         if ((flags & Sndh.CORE_BUFFERED) == 0) {
@@ -450,9 +558,7 @@ final class Prg {
                     + " to " + MOST_RING + " bytes, two slots at least");
         }
         if ((sndh.length & 1) != 0) {
-            throw new IllegalArgumentException("the SNDH file is " + sndh.length
-                    + " bytes, odd: the program's data, G a subtune, would begin on an odd"
-                    + " address");
+            throw oddData(sndh.length, "G");
         }
         byte[] out = new byte[prg.length + 2 * subtunes];
         System.arraycopy(prg, 0, out, 0, prg.length - 4);
@@ -463,14 +569,12 @@ final class Prg {
         Tune.putWord(out, HEADER + STUB_FLAGS_AT,
                 Tune.getWord(out, HEADER + STUB_FLAGS_AT) | FLAG_FILL);
         Tune.putLong(out, HEADER + STUB_RING_AT, (int) bytes);
-        Tune.putLong(out, PRG_DATA_AT, 2 * subtunes);
+        Tune.putLong(out, PRG_DATA_AT, Tune.getLong(prg, PRG_DATA_AT) + 2 * subtunes);
         int bars = (Tune.getWord(out, HEADER + STUB_FLAGS_AT) & FLAG_BANDS) != 0
                 ? (int) (bytes >> BAR_SHIFT) + 1 : 0;
         Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2 + bars);
-        if (Tune.getWord(out, HEADER + STUB_VERSION_AT) == STUB_VERSION) {
-            int rate = Tune.getWord(out, HEADER + STUB_RATE_AT);
-            Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer(rate), rate));
-        }
+        int rate = Tune.getWord(out, HEADER + STUB_RATE_AT);
+        Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer(rate), rate));
         return out;
     }
 
@@ -483,10 +587,10 @@ final class Prg {
         }
         Tags tags = tags(sndh);
         int flags = Tune.getWord(prg, HEADER + STUB_FLAGS_AT);
-        boolean mixed = Sndh.mixed(sndh, Sndh.even(tags.end() + 4));
+        List<SubtuneClock> clocks = clocks(prg);
         report.say("the SNDH file: " + Report.count(sndh.length, "byte", "bytes") + ", "
                 + Report.count(tags.subtunes(), "subtune", "subtunes")
-                + (mixed ? ", Timer C callbacks at " : " at ") + tags.rate()
+                + (clocks != null ? ", callbacks at " : " at ") + tags.rate()
                 + " Hz, FLAG " + tags.flag());
         int stub = Tune.getLong(prg, 2) - sndh.length;
         report.say("the stub: " + Report.count(stub, "byte", "bytes")
@@ -494,8 +598,14 @@ final class Prg {
         report.row("the subtunes", String.valueOf(tags.subtunes()));
         report.row("the rows to play", rows == 0 ? "0, until a key stops it"
                 : String.valueOf(rows));
-        report.row("it plays from", mixed ? "Timer C at the subtunes\047 rates"
-                : from(prg, tags, flags, asked));
+        if (clocks != null) {
+            report.row("it plays from", "the frame timer of each subtune");
+            report.row("the timers", each(clocks, "", SubtuneClock::letter));
+            report.row("the rates", each(clocks, " Hz", clock -> "" + clock.rate()));
+            report.row("the ticks", each(clocks, " a second", clock -> "" + clock.timer().ticks()));
+        } else {
+            report.row("it plays from", from(prg, tags, flags, asked));
+        }
         if ((flags & FLAG_FILL) != 0) {
             int data = HEADER + Tune.getLong(prg, 2);
             int core = data - sndh.length + Tune.getLong(prg, HEADER + STUB_CORE_AT);
@@ -506,7 +616,10 @@ final class Prg {
                     + Report.count(ring / slot, "slot", "slots") + " of " + slot + ", "
                     + Report.count(ring / slot - 1, "frame", "frames")
                     + " ahead, through the advance of the buffered core");
-            if (!mixed) {
+            if (clocks != null) {
+                report.row("the frames", each(clocks, " MFP cycles",
+                        clock -> "" + length(clock.timer(), clock.rate())));
+            } else {
                 report.row("the frame", (flags & FLAG_VBL) != 0 ? VBL_FRAME
                         : (flags & FLAG_PAL) != 0 ? VBL_FRAME + " from the VBL, "
                         + Tune.getLong(prg, HEADER + STUB_LENGTH_AT) + " from Timer " + letter(flags)
@@ -514,13 +627,20 @@ final class Prg {
             }
             List<String> gs = new ArrayList<>();
             for (int i = 0; i < tags.subtunes(); i++) {
-                gs.add(String.valueOf(Tune.getWord(prg, data + 2 * i)));
+                gs.add(String.valueOf(Tune.getWord(prg, gsAt(prg) + 2 * i)));
             }
             report.row("G of the subtunes", String.join(", ", gs) + " MFP cycles");
         }
         report.row("the screen", "cleared before the banner");
         report.row("the details", Details.made(prg, notes));
         report.say("the program: " + Report.count(prg.length, "byte", "bytes"));
+    }
+
+    /** A list with a value of the clock of each subtune, and the unit after
+     *  the last one. */
+    private static String each(List<SubtuneClock> clocks, String unit,
+                               Function<SubtuneClock, String> value) {
+        return clocks.stream().map(value).collect(Collectors.joining(", ")) + unit;
     }
 
     /** The letter of the frame timer for these flags. */
@@ -561,9 +681,9 @@ final class Prg {
             throw new IllegalArgumentException("not a program stub: no YMXT at " + STUB_MAGIC_AT);
         }
         int version = Tune.getWord(stub, STUB_VERSION_AT);
-        if (version != STUB_VERSION && version != MIXED_STUB_VERSION) {
+        if (version != STUB_VERSION) {
             throw new IllegalArgumentException("the stub's descriptor is version " + version
-                    + ", and this writes " + STUB_VERSION + " or " + MIXED_STUB_VERSION);
+                    + ", and this writes " + STUB_VERSION);
         }
         if ((stub.length & 1) != 0) {
             throw new IllegalArgumentException("the stub is " + stub.length + " bytes, odd:"

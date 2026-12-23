@@ -20,11 +20,10 @@ import (
 //	offset  bytes  what it is
 //	0       4      bra.w to the program
 //	4       4      YMXT
-//	8       2      the version of the descriptor: 6, or 5 for a file with
-//	               mixed rates
+//	8       2      the version of the descriptor, 7
 //	10      2      the number of subtunes, from the '##' tag
 //	12      2      flags, below
-//	14      2      the rate in rows a second, from the clock tag
+//	14      2      the rate in rows a second
 //	16      4      the number of rows to play, or 0 to play until a key is
 //	               pressed
 //	20      4      the offset of the core in the SNDH file
@@ -35,28 +34,28 @@ import (
 //	34      4      with flag bit 3: the length of a frame of the frame
 //	               timer, in MFP cycles
 //
-// After the SNDH file come the data of the program. With flag bit 3 they
-// begin with a word for each subtune, its G (BINARIES.md 4.11), and with flag
-// bit 6 they end with the details of each subtune (details.go).
+// After the SNDH file come the data of the program, in this order: with flag
+// bit 7 the clock of each subtune (BINARIES.md 4.15), with flag bit 3 a word
+// for each subtune, its G (BINARIES.md 4.11), and with flag bit 6 the details
+// of each subtune (details.go).
 
 var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
 const (
-	stubMagicAt      = 4
-	stubVersion      = 6
-	mixedStubVersion = 5
-	stubVersionAt    = 8
-	stubSubtunesAt   = 10
-	StubFlagsAt      = 12
-	stubRateAt       = 14
-	stubRowsAt       = 16
-	stubCoreAt       = 20
-	stubPrescalerAt  = 24
-	stubCountAt      = 26
-	stubTicksAt      = 28
-	StubRingAt       = 30
-	StubLengthAt     = 34
-	stubLength       = 38
+	stubMagicAt     = 4
+	stubVersion     = 7
+	stubVersionAt   = 8
+	stubSubtunesAt  = 10
+	StubFlagsAt     = 12
+	stubRateAt      = 14
+	stubRowsAt      = 16
+	stubCoreAt      = 20
+	stubPrescalerAt = 24
+	stubCountAt     = 26
+	stubTicksAt     = 28
+	StubRingAt      = 30
+	StubLengthAt    = 34
+	stubLength      = 38
 )
 
 // Timer is a setting of the frame timer for a rate (BINARIES.md 4.10): the
@@ -80,8 +79,8 @@ var divisors = [8]int{0, 4, 10, 16, 50, 64, 100, 200}
 const mostTicks = 400
 
 // OSClock is the clock of the operating system, 2,457,600 / 64 / 192. It is
-// used for a set with mixed rates if the MFP cannot make a common multiple of
-// these.
+// used for an SNDH file with mixed rates if the MFP cannot make a common
+// multiple of these.
 var OSClock = Timer{Prescaler: 5, Count: 192, Ticks: 200}
 
 // TimerFor returns the setting for a rate that is nearest to it. It tries the
@@ -141,8 +140,100 @@ const FlagPAL = 4
 // because the set uses Timer C. Timer D has the lowest priority of all timers
 // of the MFP, so a row never interrupts a tick of an effect. A row on Timer A
 // or B could interrupt one of Timer C, and play clears the in-service bit of
-// that timer (BINARIES.md 4.3).
+// that timer (BINARIES.md 4.3). With FlagClocks, each subtune has its bit.
 const FlagTimerD = 16
+
+// FlagClocks is flag bit 7: the subtunes have different rates, and the data of
+// the program begin with the clock of each of them, ClockBytes for one
+// (BINARIES.md 4.15).
+const FlagClocks = 128
+
+// ClockBytes is the size of the clock of a subtune in the data of a program:
+// words for the rate, for bit 4 of the flags, for the prescaler, the count and
+// the ticks, and a long for the length of a frame.
+const ClockBytes = 14
+
+// SubtuneClock is the clock from which a program plays a subtune: its rate,
+// whether the frame timer is Timer D, and the setting of that timer.
+type SubtuneClock struct {
+	Rate   int
+	TimerD bool
+	Timer  Timer
+}
+
+// Letter returns the letter of the frame timer.
+func (clock SubtuneClock) Letter() string {
+	if clock.TimerD {
+		return TimerOf(FlagTimerD)
+	}
+	return TimerOf(0)
+}
+
+// subtuneClocks returns the clock of each subtune of the core at core. That is
+// the clock of a program with this subtune alone and -tc: the timer setting
+// for its rate, on Timer C, or on Timer D if an effect of the subtune uses
+// Timer C. It is an error if its effects use both.
+func subtuneClocks(sndh []byte, core, subtunes int) ([]SubtuneClock, error) {
+	table := core + ymxr.GetLong(sndh, core+coreTableAt)
+	clocks := make([]SubtuneClock, subtunes)
+	for i := range clocks {
+		tune := core + ymxr.GetLong(sndh, table+2+4*i)
+		rate := ymxr.GetWord(sndh, tune+ymxr.FrameRateAt)
+		if rate == 0 {
+			return nil, errNoRate(i)
+		}
+		flag := Flag(Claims(int(sndh[tune+ymxr.EffectsAt] & 0x0F)))
+		if !Free(flag) {
+			return nil, fmt.Errorf("subtune %d claims Timers C and D, and a set with different"+
+				" rates plays each subtune from one of these", i+1)
+		}
+		clocks[i] = SubtuneClock{Rate: rate, TimerD: strings.ContainsRune(flag, 'c'),
+			Timer: TimerFor(rate)}
+	}
+	return clocks, nil
+}
+
+// putClock writes a clock as the data of a program have it (ClockBytes).
+func putClock(out []byte, at int, clock SubtuneClock) {
+	flags := 0
+	if clock.TimerD {
+		flags = FlagTimerD
+	}
+	ymxr.PutWord(out, at, clock.Rate)
+	ymxr.PutWord(out, at+2, flags)
+	ymxr.PutWord(out, at+4, clock.Timer.Prescaler)
+	ymxr.PutWord(out, at+6, clock.Timer.Count&0xFF)
+	ymxr.PutWord(out, at+8, clock.Timer.Ticks)
+	ymxr.PutLong(out, at+10, FrameLength(clock.Timer, clock.Rate))
+}
+
+// ClocksOf returns the clock of each subtune from the data of a program, or nil
+// if the program does not have FlagClocks.
+func ClocksOf(prg []byte) []SubtuneClock {
+	if ymxr.GetWord(prg, Header+StubFlagsAt)&FlagClocks == 0 {
+		return nil
+	}
+	clocks := make([]SubtuneClock, ymxr.GetWord(prg, Header+stubSubtunesAt))
+	for i := range clocks {
+		at := Header + ymxr.GetLong(prg, 2) + ClockBytes*i
+		clocks[i] = SubtuneClock{Rate: ymxr.GetWord(prg, at),
+			TimerD: ymxr.GetWord(prg, at+2)&FlagTimerD != 0,
+			Timer: Timer{Prescaler: ymxr.GetWord(prg, at+4),
+				Count: (ymxr.GetWord(prg, at+6)+255)&255 + 1, Ticks: ymxr.GetWord(prg, at+8)}}
+	}
+	return clocks
+}
+
+// GsAt returns the offset in a program of the G of its first subtune, for a
+// program with FlagFill: the first word of the data, or with FlagClocks the
+// first one after the clocks.
+func GsAt(prg []byte) int {
+	at := Header + ymxr.GetLong(prg, 2)
+	if ymxr.GetWord(prg, Header+StubFlagsAt)&FlagClocks != 0 {
+		at += ClockBytes * ymxr.GetWord(prg, Header+stubSubtunesAt)
+	}
+	return at
+}
 
 // TimerOf returns the letter of the frame timer for these flags.
 func TimerOf(flags int) string {
@@ -206,11 +297,11 @@ const PrgBssAt = 10
 // frames the ring has N + 1 slots of the largest size that a subtune needs
 // (#473, decision 29). The data of the program get the value of G for each
 // subtune (#473, decision 12), and the descriptor gets the length of a frame
-// of the frame timer, unless the rates are mixed. A program without a
-// buffered core is returned as it is if ring is 0, and is otherwise an error,
-// and so is a ring of less than two slots or one that is too large.
+// of the frame timer. A program without a buffered core is returned as it is
+// if ring is 0, and is otherwise an error, and so is a ring of less than two
+// slots or one that is too large.
 func Filled(prg, file []byte, ring int) ([]byte, error) {
-	core := len(prg) - 4 - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
+	core := Header + ymxr.GetLong(prg, 2) - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
 	flags := ymxr.GetWord(prg, core+CoreFlagsAt)
 	if flags&CoreBuffered == 0 {
 		if ring == 0 {
@@ -238,8 +329,7 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 			bytes, 2*slot, MostRing)
 	}
 	if len(file)&1 != 0 {
-		return nil, fmt.Errorf("the SNDH file is %d bytes, odd: the program's data, G a"+
-			" subtune, would begin on an odd address", len(file))
+		return nil, oddData(len(file), "G")
 	}
 	out := make([]byte, len(prg)+2*subtunes)
 	copy(out, prg[:len(prg)-4])
@@ -249,16 +339,14 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 	}
 	ymxr.PutWord(out, Header+StubFlagsAt, ymxr.GetWord(out, Header+StubFlagsAt)|FlagFill)
 	ymxr.PutLong(out, Header+StubRingAt, bytes)
-	ymxr.PutLong(out, PrgDataAt, 2*subtunes)
+	ymxr.PutLong(out, PrgDataAt, ymxr.GetLong(prg, PrgDataAt)+2*subtunes)
 	table := 0
 	if ymxr.GetWord(out, Header+StubFlagsAt)&FlagBands != 0 {
 		table = bytes>>BarShift + 1
 	}
 	ymxr.PutLong(out, PrgBssAt, bytes+2+table)
-	if ymxr.GetWord(out, Header+stubVersionAt) == stubVersion {
-		rate := ymxr.GetWord(out, Header+stubRateAt)
-		ymxr.PutLong(out, Header+StubLengthAt, FrameLength(TimerFor(rate), rate))
-	}
+	rate := ymxr.GetWord(out, Header+stubRateAt)
+	ymxr.PutLong(out, Header+StubLengthAt, FrameLength(TimerFor(rate), rate))
 	return out, nil
 }
 
@@ -334,20 +422,13 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 	entries := even(tags.End + 4)
 	mixed := Mixed(sndh, entries)
 	if stub == nil {
-		name := binaries.Stub
-		if mixed {
-			name = binaries.MixedStub
-		}
-		stub, err = binaries.Read(name)
+		stub, err = binaries.Read(binaries.Stub)
 		if err != nil {
 			return nil, err
 		}
 		if err := CheckStub(stub); err != nil {
 			return nil, err
 		}
-	}
-	if mixed != (ymxr.GetWord(stub, stubVersionAt) == mixedStubVersion) {
-		return nil, fmt.Errorf("the program stub and SNDH file use different clocks")
 	}
 	fifty := !mixed && tags.Rate == 50
 	if (pal || asked == AskedVBL) && !fifty {
@@ -357,9 +438,6 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 		}
 		return nil, fmt.Errorf("%s requires every subtune to play at 50 Hz", flag)
 	}
-	if mixed && (tags.Clock != ClockTimerC || strings.ContainsRune(tags.Flag, 'c')) {
-		return nil, fmt.Errorf("mixed-rate subtunes need Timer C for playback")
-	}
 	if mixed && tags.Rate != ymxr.GetWord(sndh, entries+clockRateAt) {
 		return nil, fmt.Errorf("the SNDH callback rate differs from the clock tag")
 	}
@@ -367,7 +445,7 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 		return nil, fmt.Errorf("the set claims Timer C and the clock asked for is Timer" +
 			" C: the player's handler has that timer")
 	}
-	if !Free(tags.Flag) && !fifty {
+	if !Free(tags.Flag) && !fifty && !mixed {
 		return nil, fmt.Errorf("the set claims Timers C and D at %d Hz: the program's VBL"+
 			" is a 50 Hz clock, so this set needs a separate host", tags.Rate)
 	}
@@ -391,21 +469,48 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 	if bands {
 		flagsWord = FlagVBL | FlagBands
 	}
-	prg := make([]byte, Header+len(stub)+len(sndh)+4)
+	rate, timer := tags.Rate, TimerFor(tags.Rate)
+	var clocks []SubtuneClock
+	if mixed {
+		// The descriptor has the clock of the first subtune. The data have
+		// that of every one, and the program copies one at each start.
+		if clocks, err = subtuneClocks(sndh, core, tags.Subtunes); err != nil {
+			return nil, err
+		}
+		if len(sndh)&1 != 0 {
+			return nil, oddData(len(sndh), "a clock")
+		}
+		rate, timer = clocks[0].Rate, clocks[0].Timer
+		flagsWord = FlagClocks
+		if clocks[0].TimerD {
+			flagsWord |= FlagTimerD
+		}
+	}
+	prg := make([]byte, Header+len(stub)+len(sndh)+ClockBytes*len(clocks)+4)
 	ymxr.PutWord(prg, 0, PrgMagic)
 	ymxr.PutLong(prg, 2, len(stub)+len(sndh))
+	ymxr.PutLong(prg, PrgDataAt, ClockBytes*len(clocks))
 	copy(prg[Header:], stub)
 	ymxr.PutWord(prg, Header+stubSubtunesAt, tags.Subtunes)
 	ymxr.PutWord(prg, Header+StubFlagsAt, flagsWord)
-	ymxr.PutWord(prg, Header+stubRateAt, tags.Rate)
+	ymxr.PutWord(prg, Header+stubRateAt, rate)
 	ymxr.PutLong(prg, Header+stubRowsAt, int(rows))
 	ymxr.PutLong(prg, Header+stubCoreAt, core)
-	timer := TimerFor(tags.Rate)
 	ymxr.PutWord(prg, Header+stubPrescalerAt, timer.Prescaler)
 	ymxr.PutWord(prg, Header+stubCountAt, timer.Count&0xFF)
 	ymxr.PutWord(prg, Header+stubTicksAt, timer.Ticks)
 	copy(prg[Header+len(stub):], sndh)
+	for i, clock := range clocks {
+		putClock(prg, Header+len(stub)+len(sndh)+ClockBytes*i, clock)
+	}
 	return prg, nil
+}
+
+// oddData is the error for an SNDH file with an odd size, if data with words
+// come after it. what names these words, which the data have for each subtune.
+func oddData(bytes int, what string) error {
+	return fmt.Errorf("the SNDH file is %d bytes, odd: the program's data, %s a subtune,"+
+		" would begin on an odd address", bytes, what)
 }
 
 // clockFlags returns the flags for the clock (BINARIES.md 4.3): only the VBL,
@@ -436,9 +541,9 @@ func CheckStub(stub []byte) error {
 		return fmt.Errorf("not a program stub: no YMXT at %d", stubMagicAt)
 	}
 	version := ymxr.GetWord(stub, stubVersionAt)
-	if version != stubVersion && version != mixedStubVersion {
-		return fmt.Errorf("the stub's descriptor is version %d, and this writes %d or %d",
-			version, stubVersion, mixedStubVersion)
+	if version != stubVersion {
+		return fmt.Errorf("the stub's descriptor is version %d, and this writes %d", version,
+			stubVersion)
 	}
 	if len(stub)&1 != 0 {
 		return fmt.Errorf("the stub is %d bytes, odd: the SNDH file after it would load"+

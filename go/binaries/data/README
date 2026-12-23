@@ -1,7 +1,7 @@
-The hundred 68000 binaries a standalone build contains: the ninety-six
-cores, the two program stubs, the clock and the front of a host player;
-and beside each core, the table of its pieces the linker reads
-(doc/LINKER.md).
+The hundred and one 68000 binaries of a standalone build: the ninety-six
+cores, the program stub, the clock for different rates, the two fronts
+of a host player and the front of a set. Beside each core is the table
+of its pieces that the linker reads (doc/LINKER.md).
 
 The Maven build writes them here, as it writes them into the classes the
 jar is made of, and they are committed: a Go module fetched by its import

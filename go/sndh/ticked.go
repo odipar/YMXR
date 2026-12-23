@@ -251,8 +251,8 @@ func TickedWarnings(tunes []ymxr.File, lengths [][]int64, core TickedCore) []str
 //
 // The length of a frame depends on the clock (BINARIES.md 4.11). In an SNDH
 // file it is L0 for the rate. A program sets it: to that of the VBL or of the
-// frame timer, or both are tried if the display decides. For a program with
-// mixed rates it is L0.
+// frame timer, or both are tried if the display decides. With different rates
+// it is that of the frame timer of each subtune (4.15).
 func Warnings(file, prg []byte) ([]string, error) {
 	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
 	flags := ymxr.GetWord(file, at+CoreFlagsAt)

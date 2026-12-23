@@ -896,9 +896,10 @@ steps:
    Reject rate 0.
 4. Bind the set (1.4).
 5. Write tags (3.2). Default to `TC` regardless of the raster monitor.
-   Multiple subtunes with any rate other than 50 Hz require Timer C.
-   Otherwise a Timer C claim selects `!V` unless the caller explicitly
-   selected Timer C (conflict).
+   Multiple subtunes with any rate other than 50 Hz require Timer C,
+   except in a file for a program (4.15). Otherwise a Timer C claim
+   selects `!V` unless the caller explicitly selected Timer C
+   (conflict).
 6. Lay out the file (3.1). Check branch reach last.
 
 | Condition | Report |
@@ -907,7 +908,7 @@ steps:
 | N > 99 | Report N and the two-digit `##` limit of 99. |
 | Name count differs | `N names for M subtunes` |
 | Rate 0 | `subtune i plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
-| Multiple subtunes, any non-50 Hz, C claimed | `a set with a non-50 Hz subtune needs Timer C for playback and a subtune claims it for an effect` |
+| Multiple subtunes, any non-50 Hz, C claimed, and the file is not for a program (4.15) | `a set with a non-50 Hz subtune needs Timer C for playback and a subtune claims it for an effect` |
 | `-vbl`, any non-50 Hz | `-vbl requires every subtune in a set to play at 50 Hz` |
 | Mixed rates, any above 400 Hz | `mixed-rate subtunes need rates at or below 400 Hz` |
 | Callbacks exceed unsigned long | `subtune i exceeds the FRMS callback count` |
@@ -920,6 +921,9 @@ is the lowest common multiple of the rates, up to 400 Hz, that Timer C
 can count exactly (4.10). If there is none it is 200 Hz where every rate
 is 200 Hz or less, and otherwise 400 Hz. For 50 and 60 Hz it is 300 Hz,
 so the tag is `TC300`. The bound tunes keep their rates.
+
+The clock code is for a host with one clock for all subtunes. A program
+(4) calls the core itself, and has a clock for each subtune (4.15).
 
 The clock code begins at E, with the same three `bra.w` entries as a
 core, so a host calls it in the same way (5.4). At E + 12 it has `YMXC`,
@@ -1013,9 +1017,10 @@ the bytes and cycles.
 ## 4. The program stub
 
 **4.1** A TOS program is the *program stub* with an SNDH file directly
-after it (4.4). The stub is an SNDH host: it shows the list of subtunes,
-reads the keyboard, and calls play from a clock. It has an even length
-and runs at any address.
+after it (4.4). The stub is a host: it shows the list of subtunes, reads
+the keyboard, and calls play from a clock. It calls the entries of the
+core (2.2), or of the front of a set (3.5), and not those of the SNDH
+file. It has an even length and runs at any address.
 
 **4.2 Layout.** The offsets are from the start of the stub. The tool
 that writes the program fills in the fields from offset 10 on.
@@ -1024,21 +1029,25 @@ that writes the program fills in the fields from offset 10 on.
 |---|---|---|---|
 | Entry | 0 | 4 | `bra.w` to the program (4.6) |
 | Magic | 4 | 4 | `YMXT` |
-| Version | 8 | 2 | 6 single rate, 5 mixed |
+| Version | 8 | 2 | 7 |
 | Subtunes | 10 | 2 | Count from `##` |
 | Flags | 12 | 2 | See 4.3 |
-| Rate | 14 | 2 | Clock tag callback rate (Hz) |
+| Rate | 14 | 2 | Rows a second, from the clock tag (Hz) |
 | Rows | 16 | 4 | Rows left (4.8), 0 until key press |
 | Core | 20 | 4 | SNDH-relative offset |
 | Prescaler | 24 | 2 | Frame timer codes 1 to 7 select divisors 4, 10, 16, 50, 64, 100 and 200 (SPEC.md 1.9.2) |
 | Count | 26 | 2 | Timer count 1 to 255, or 0 for 256 |
-| Ticks | 28 | 2 | `ticks` = k × callback rate (4.8, 4.10) |
+| Ticks | 28 | 2 | `ticks` = k × rate (4.8, 4.10) |
 | Ring | 30 | 4 | Ring bytes for bit 3 (4.11), else 0 |
-| Frame length | 34 | 4 | Timer frame in MFP cycles for bit 3 in version 6 (4.10), else 0 |
+| Frame length | 34 | 4 | Timer frame in MFP cycles for bit 3 (4.10), else 0 |
+
+If the subtunes have different rates, the fields at 14, 24, 26, 28 and
+34 and bit 4 of the flags are those of subtune 1. Each start of a
+subtune writes its values there (4.15).
 
 **4.3 Stub flags.** The stub calls play from the VBL, or from the *frame
 timer*. That is Timer C, or Timer D if bit 4 is set. Bits 1 and 2 are
-only for a rate of 50 Hz. Bit 5 needs bit 1.
+only for a set in which every subtune has 50 Hz. Bit 5 needs bit 1.
 
 | Stub flag | Bit | Set when | Action |
 |---|---|---|---|
@@ -1046,9 +1055,10 @@ only for a rate of 50 Hz. Bit 5 needs bit 1.
 | VBL | 1 | `-vbl`, both `c` and `d` in `FLAG`, default clock with `!V` and C free, or bit 5 set | Require 50 Hz colour, otherwise display an error and exit |
 | PAL | 2 | Bit 1 clear and either `-pal` or default clock with `c` in `FLAG` | At each start use VBL on 50 Hz colour, frame timer otherwise (4.7 step 4) |
 | Fill | 3 | Buffered core (2.12) | Call advance to fill the ring sized at 30 (4.11) |
-| Timer D | 4 | Bit 1 clear and `c` in `FLAG` | Use D whenever playback uses the frame timer |
+| Timer D | 4 | Bit 1 clear and `c` in `FLAG`, or with bit 7 an effect of subtune 1 on Timer C | Use D whenever playback uses the frame timer |
 | Bands | 5 | `-perf` with all subtunes at 50 Hz and default clock or `-vbl` | Display the bands (4.12) |
 | Details | 6 | Always | Print the details of each subtune (4.13) |
+| Clocks | 7 | The subtunes have different rates | Read the clock of a subtune at its start (4.15) |
 
 If bits 1 and 2 are both 0, the frame timer is used on every display.
 
@@ -1062,15 +1072,16 @@ write these parts in order.
 
 1. PRG header (28 bytes). Write word $601A, longs for text, data and
    BSS sizes, three zero longs and a zero word. Text = stub size + F.
-   Data is the size D of items 4 and 5. BSS is 0 unless bit 3 is set.
+   Data is the size D of items 4 to 6. BSS is 0 unless bit 3 is set.
    Then BSS is B + 2 for ring size B. For bits 3 and 5 together add
    floor(B / 32) + 1 bytes to BSS (4.12).
 2. Patch stub fields at offsets 10 to 34 (4.2, 4.3, 4.10, 4.11).
    Use core offset H from 3.1.
 3. Unchanged SNDH.
-4. If bit 3 is set append G words in subtune order 1 to N (4.11).
-5. For bit 6 append the details (4.13).
-6. Empty relocation (one zero long). All addresses are relative.
+4. If bit 7 is set append the clocks in subtune order 1 to N (4.15).
+5. If bit 3 is set append G words in subtune order 1 to N (4.11).
+6. For bit 6 append the details (4.13).
+7. Empty relocation (one zero long). All addresses are relative.
 
 File bytes = 28 + stub size + F + D + 4.
 
@@ -1088,16 +1099,17 @@ first error in the table below.
    letters after the tilde, or all letters if absent. `FRMS` occupies
    4 + 4N bytes, `TIME` 4 + 2N. After the first 4 + 2N bytes of `!#SN`
    read N zero-terminated names.
-3. Check stub compatibility and clock. Mixed rates require stub 5,
-   Timer C and matching clock code and tag rates. For a single rate
-   check simultaneous `c` and `d` claims.
+3. Check the clock. With different rates, the callback rates of the
+   clock code and the tag must be equal, and each subtune must leave
+   Timer C or D free (4.15). For a single rate check simultaneous `c`
+   and `d` claims.
 4. C is the first `YMXS` offset after `HDNS` minus 12. R = 2 + the
    word at 2 if the word at 0 is $6000, otherwise -1.
 
 | condition | reported as |
 |---|---|
 | Stub < 38 bytes or bytes 4 to 7 ≠ `YMXT` | `not a program stub: no YMXT at 4` |
-| Stub version V at 8 outside 5 to 6 | `the stub's descriptor is version V, and this writes 6 or 5` |
+| Stub version V at 8 ≠ 7 | `the stub's descriptor is version V, and this writes 7` |
 | Odd stub length B | `the stub is B bytes, odd: the SNDH file after it would load on an odd address` |
 | `rows` N outside 0 to 4,294,967,295 | `rows N does not fit a long` |
 | Bytes 12 to 15 ≠ `SNDH` | `not an SNDH file: no SNDH at 12` |
@@ -1108,24 +1120,25 @@ first error in the table below.
 | Tag name or terminator past file end | `not an SNDH file: no HDNS ends its tags` |
 | Tags end without `##` | `the SNDH file's tags have no '##' subtune count` |
 | Tags end without clock | `the SNDH file's tags have no TC or !V rate` |
-| Mixed rates without stub version 5, or single rate with stub 5 | `the program stub and SNDH file use different clocks` |
 | `-vbl` with any non-50 Hz subtune | `-vbl requires every subtune to play at 50 Hz` |
 | `-pal` with any non-50 Hz subtune | `-pal requires every subtune to play at 50 Hz` |
-| Mixed rates with a clock other than `TC` or `c` in `FLAG` | `mixed-rate subtunes need Timer C for playback` |
-| Mixed rates with different callback and tag rates | `the SNDH callback rate differs from the clock tag` |
+| Different rates, and the callback rate is not that of the tag | `the SNDH callback rate differs from the clock tag` |
 | `-tc` with `c` in `FLAG` | `the set claims Timer C and the clock asked for is Timer C: the player's handler has that timer` |
-| `c` and `d` in `FLAG`, H ≠ 50 | `the set claims Timers C and D at H Hz: the program's VBL is a 50 Hz clock, so this set needs a separate host` |
+| `c` and `d` in `FLAG`, one rate H ≠ 50 | `the set claims Timers C and D at H Hz: the program's VBL is a 50 Hz clock, so this set needs a separate host` |
 | Missing `YMXS` after `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R before tag end or entry triple fails to reach C (3.1, 3.4) | `the core begins at C, and the entry triple reaches R` |
 | B bytes from C to file end, B < 36 | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
 | `-perf` with any non-50 Hz subtune | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
 | `-perf` with X = `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock` |
+| Different rates, subtune S at 0 Hz | `subtune S plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
+| Different rates, effects of subtune S on Timers C and D | `subtune S claims Timers C and D, and a set with different rates plays each subtune from one of these` |
+| Different rates, odd SNDH size B | `the SNDH file is B bytes, odd: the program's data, a clock a subtune, would begin on an odd address` |
 | An offset in the core, a bound tune or an image past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
 
 A writer makes all of these checks. A reader (6.1) leaves out those of
-the stub, `rows`, the clock options, Timers C and D together, and
-`-perf`. It therefore also accepts earlier stubs (6.5), and an SNDH file
-that is not 50 Hz and claims both timers (6.4).
+the stub, `rows`, the clock (step 3), `-perf` and an odd size. It
+therefore also accepts earlier stubs (6.5), and an SNDH file that is not
+50 Hz and claims both timers (6.4).
 
 **4.6 TOS program.** The program does the following. `N`, `rate` and
 `rows` are the fields at 10, 14 and 16. Keys are scan codes of the IKBD,
@@ -1157,9 +1170,9 @@ the keyboard processor.
    Repeat step 4 unless *done*.
 6. At level 7 call core exit. Drain ACIA via ikbdsys as in step 4.
    Resume mouse reports (IKBD $08). Restore saved vectors, registers,
-   conterm and video base. Before TCDCR write 192 to C data and, if D supplied
-   playback, 2 to D data for 9,600 baud. Leave Supexec, restore the
-   palette and exit (`Pterm0`).
+   conterm and video base. Before TCDCR write 192 to C data and, if a
+   subtune played from D, 2 to D data for 9,600 baud. Leave Supexec,
+   restore the palette and exit (`Pterm0`).
 
 **Colours (step 1).** The palette is 16 words from $FFFF8240, one for
 each colour, from 0. The program changes only these:
@@ -1207,7 +1220,9 @@ subtune, if the number is 1 to N, and clears the number.
 **4.7 Start.** Subtune s starts with these steps, at level 7.
 
 1. Select s and call core exit. Write the playing line (4.9) and the
-   details (4.13). Clear *over* (4.8).
+   details (4.13). Clear *over* (4.8). Clear IERB, IMRB and TCDCR, which
+   stops the frame timer of the previous subtune. For bit 7 copy the
+   clock of s to the stub (4.15).
 2. Call core init with `d0.w` = s. If bit 3 is set, write frame length
    and G before passing the ring to init. For a nonnegative advance
    address, call advance with `d0.w` = 0 before the first tick (4.11),
@@ -1263,8 +1278,7 @@ A tick preserves all registers, and does the following:
 
 1. Decrement positive keyboard pause (4.6 step 4).
 2. Return if *done*.
-3. Call play. For version 5 use the mixed-rate callback (3.4).
-   Return if it clears the clock mark.
+3. Call play of the core.
 4. For N > 1 with core state bit 1 set (core field 24), set
    *over* and return.
 5. Decrement positive rows left. Set *done* on reaching 0.
@@ -1298,8 +1312,8 @@ first.
 3. Count n from 1 to 256.
 
 Field 24 is the code of the prescaler, field 26 the count (0 for 256),
-and field 28 `ticks` = kR. Field 34 is k × d × n in a stub of version 6
-with bit 3 of the flags, and otherwise 0 (4.2).
+and field 28 `ticks` = kR. Field 34 is k × d × n with bit 3 of the
+flags, and otherwise 0 (4.2).
 
 A row is k ticks, after which the accumulator is 0 again (4.8). At 50 Hz
 a frame is 49,152 MFP cycles. The rates in the first table are exact.
@@ -1326,8 +1340,8 @@ address, and field 30 is its size. Both go in the header of the ring
 (2.12). The default size is 5 slots of the largest S of any subtune,
 each calculated with the G of that subtune (tools.md 13.1).
 
-The data of the program has a word G for each subtune. It is the first
-row that applies:
+The data of the program has a word G for each subtune, after the clocks
+if there are any (4.4). It is the first row that applies:
 
 | Bound tune | G (MFP cycles) |
 |---|---:|
@@ -1342,11 +1356,8 @@ header:
 |---|---:|---:|
 | PAL VBL | 49,100 | 15,729 / 65,536 |
 | Frame timer | Field at 34 | 0 |
-| Mixed rates | 0 | 0 |
 
-With mixed rates the 0 means 2,457,600 / rate of the subtune (2.12). The
-G of subtune s, word s - 1 of the data, goes to the word at 22 of the
-header.
+The G of subtune s goes to the word at 22 of the header.
 
 Init is called with `YMXR` in `d1.l` and `d2.l`, -1 in `a0` to `a3`,
 which leaves the callbacks off, and the address of the header in `a4`.
@@ -1488,6 +1499,38 @@ The program leaves the vector register of the MFP, $FFFFFA17, as it is.
 Init changes that register after its last check, and exit restores it.
 At the end of the program it therefore has the value from before, also
 if init returned -1.
+
+**4.15 The clock of each subtune.** With bit 7 of the flags, the data of
+the program begins with 14 bytes for each subtune:
+
+| Clock field | offset | bytes | what it is | Copied to |
+|---|---|---|---|---|
+| Rate | 0 | 2 | Rate R of the bound tune (Hz) | 14 |
+| Timer | 2 | 2 | 16 for Timer D, 0 for Timer C | Bit 4 of the flags |
+| Prescaler | 4 | 2 | As at 24 in the stub | 24 |
+| Count | 6 | 2 | As at 26 | 26 |
+| Ticks | 8 | 2 | `ticks` = kR | 28 |
+| Frame length | 10 | 4 | k × d × n in MFP cycles | 34 |
+
+Calculate k, d and n for each rate R as in 4.10. The timer is Timer D if
+an effect of the subtune uses Timer C, and otherwise Timer C. It is an
+error if the effects of one subtune use both (4.5). The start of a
+subtune copies its fields to the stub (4.7 step 1). The subtune then
+plays with the timer setting of a program with that subtune alone.
+
+For example, a set with subtunes of 50, 88 and 124 Hz has these clocks,
+of which the second subtune uses Timer C for an effect:
+
+| Clock of subtune | R (Hz) | Timer | Prescaler | Count | Ticks | Frame length | Rows per second |
+|---|---:|---|---:|---:|---:|---:|---:|
+| 1 | 50 | C | 5 | 0 | 150 | 49,152 | 50.00 |
+| 2 | 88 | D | 5 | 218 | 176 | 27,904 | 88.07 |
+| 3 | 124 | C | 6 | 198 | 124 | 19,800 | 124.12 |
+
+The SNDH file in the program has clock code for other hosts (3.4). They
+call it at one rate from Timer C, which must then be free in every
+subtune (3.3). The writer of a file for a program leaves out that check,
+because the program does not use the clock code.
 
 ---
 
@@ -1825,7 +1868,12 @@ from 28 on with `SNDH` at A + 12. After the first line come these lines.
    S = A - 28. Read V, N, G, H, R, C at 8, 10, 12, 14, 16, 20
    relative to 28 (4.2). Add A to C. Version 1 ends here. For V ≥ 2
    append `,"prescaler":P,"count":K,"ticks":T` from 24, 26, 28 before
-   the brace.
+   the brace. For V ≥ 7 with bit 7 of G append `,"clocks":[X1,...,XN]`
+   after that, with this X for each subtune, from its clock (4.15):
+
+       {"rate":R,"flags":F,"prescaler":P,"count":K,"ticks":T,"frame":L}
+
+   F is the field Timer.
 3. `{"part":"sndh","at":A}`.
 4. Emit 6.4 at A without a second kind line. The SNDH ends at 28 + B,
    before any data and the relocation table. Count workspace bytes

@@ -42,7 +42,7 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-# The files that go:embed reads: the cores, the stubs and the clock from the
+# The files that go:embed reads: the cores, the stub and the clock from the
 # build. If the build has not run, they are missing, and the tools would not
 # have a core. Their names are read from the Go file that embeds them, so that
 # there is only one list.

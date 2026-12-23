@@ -114,7 +114,7 @@ func Details(prg, file []byte, credits []Credits, notes []string) ([]byte, error
 // DetailsMade returns the number of bytes in the details of a program and the
 // number of subtunes with a note, for the report.
 func DetailsMade(prg []byte, notes []string) string {
-	text := Header + ymxr.GetLong(prg, 2)
+	text := GsAt(prg)
 	noted := 0
 	for _, note := range notes {
 		if len(detailClean(note)) > 0 {

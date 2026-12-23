@@ -117,7 +117,7 @@ public final class YmxsToSndh {
         try {
             return Sndh.of(tunes, new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,
-                    writer, fill, callbacks, buffered));
+                    writer, fill, callbacks, buffered, program));
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
