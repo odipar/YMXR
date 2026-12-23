@@ -3,6 +3,7 @@ package org.ymxr;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,11 +13,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Everything that the linker needs to know about a core (doc/LINKER.md): the
@@ -39,13 +38,6 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
 
     /** The suffix of the file with this table, which is next to the core. */
     static final String SUFFIX = ".pieces";
-
-    /** The sizes of the padding with which the build finds the fields. The
-     *  small one changes every field, in its low byte. The wide one is a
-     *  multiple of 256, so it only changes the high byte of a word, and does
-     *  not change a byte field. */
-    static final int PAD = 2;
-    static final int WIDE_PAD = 256;
 
     /**
      * A piece: its name, {@code <block>_<n>}, the offset of its first byte in
@@ -260,11 +252,6 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 List.copyOf(twins), List.copyOf(aligns), List.copyOf(fields));
     }
 
-    /** The result of the assembler: the bytes, and the labels of the text
-     *  section with their offsets, from the listing of rmac. */
-    record Assembly(byte[] code, Map<String, Integer> labels) {
-    }
-
     /**
      * Makes the table of a core. It assembles the core again with padding
      * after each piece, and sees from the bytes that change which fields
@@ -306,14 +293,12 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
             }
         }
         zeros.sort(Comparator.comparingInt(Zero::at));
-        Map<Integer, Integer> widths = new TreeMap<>();
-        Map<Integer, Map<String, Integer>> moves = new TreeMap<>();
         // A piece of the second bank and the same piece of the first one are
         // padded together, so that they stay the same. The coefficient of the
         // first is then the sum for both, which is right because the linker
         // also leaves out both or neither.
         Map<String, List<Piece>> twins = new LinkedHashMap<>();
-        Set<String> copies = new java.util.HashSet<>();
+        Map<String, String> firsts = new HashMap<>();
         for (Piece piece : pieces) {
             twins.put(piece.name(), new ArrayList<>(List.of(piece)));
         }
@@ -338,12 +323,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                         + " copies, " + first.size());
             }
             twins.computeIfAbsent(first.name(), k -> new ArrayList<>()).add(piece);
-            copies.add(piece.name());
+            firsts.put(piece.name(), first.name());
         }
-        // The core with the lookup has padding that depends on offsets modulo
-        // 256. The padding here is therefore 256 and 512 bytes, which does
-        // not change that. Every field of this core is a word, of which only
-        // the high byte changes.
         List<Align> aligns = new ArrayList<>();
         for (Piece piece : pieces) {
             Integer at = base.labels().get("ymxr_a_" + piece.name());
@@ -355,81 +336,15 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                         word == null ? -1 : word));
             }
         }
-        boolean aligned = !aligns.isEmpty();
-        int smallPad = aligned ? WIDE_PAD : PAD;
-        int widePad = aligned ? 2 * WIDE_PAD : WIDE_PAD;
+        List<String> names = new ArrayList<>();
         for (Piece piece : pieces) {
-            if (copies.contains(piece.name())) {
-                continue;
-            }
-            List<Piece> padding = twins.getOrDefault(piece.name(), List.of(piece));
-            byte[] small = padded(rmac, sources, binary, padding, smallPad, core.length);
-            byte[] wide = padded(rmac, sources, binary, padding, widePad, core.length);
-            boolean[] taken = new boolean[core.length];
-            for (int i = 0; i < core.length; i++) {
-                if (small[i] == core[i] || taken[i]) {
-                    continue;
-                }
-                // The field is a word if the wide padding changes this byte
-                // or the one before it, and otherwise a byte. In the core
-                // with the lookup it is always a word at an even offset,
-                // whose high byte changes.
-                int at;
-                int width;
-                if (aligned) {
-                    if ((i & 1) != 0) {
-                        throw new IllegalStateException(binary.name() + ": the byte at " + i
-                                + " moves with a pad of " + smallPad + " past " + piece.name()
-                                + ", and a field of an aligned core is a word");
-                    }
-                    at = i;
-                    width = 2;
-                } else if (i > 0 && wide[i - 1] != core[i - 1] && !taken[i - 1]) {
-                    at = i - 1;
-                    width = 2;
-                } else if (wide[i] != core[i]) {
-                    at = i;
-                    width = 2;
-                } else {
-                    at = i;
-                    width = 1;
-                }
-                // A change is calculated modulo the width of the field. In a
-                // core above 32 KB the padding can bring a displacement
-                // outside the range of a signed word. This does not matter,
-                // because a link only makes the distances smaller.
-                int was = value(core, at, width);
-                int c = wrapped(value(small, at, width) - was, width);
-                int far = wrapped(value(wide, at, width) - was, width);
-                if (c % smallPad != 0 || far != c / smallPad * widePad) {
-                    throw new IllegalStateException(binary.name() + ": the field at " + at
-                            + " moves " + c + " with a pad of " + smallPad + " past "
-                            + piece.name() + " and " + far + " with " + widePad);
-                }
-                Integer known = widths.putIfAbsent(at, width);
-                if (known != null && known != width) {
-                    throw new IllegalStateException(binary.name() + ": the field at " + at
-                            + " is " + known + " bytes past one piece and " + width
-                            + " past " + piece.name());
-                }
-                moves.computeIfAbsent(at, k -> new TreeMap<>()).put(piece.name(), c / smallPad);
-                for (int j = at; j < at + width; j++) {
-                    taken[j] = true;
-                }
-            }
-            for (int i = 0; i < core.length; i++) {
-                if (wide[i] != core[i] && !taken[i]) {
-                    throw new IllegalStateException(binary.name() + ": the byte at " + i
-                            + " moves with a pad of " + widePad + " past " + piece.name()
-                            + " and with " + smallPad + " not");
-                }
-            }
+            names.add(firsts.getOrDefault(piece.name(), piece.name()));
         }
-        List<Field> fields = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> width : widths.entrySet()) {
-            fields.add(new Field(width.getKey(), width.getValue(),
-                    new LinkedHashMap<>(moves.get(width.getKey()))));
-        }
+        List<Field> fields = new FieldSearch(binary.name(), core, names, (set, pad) ->
+                padded(rmac, sources, binary, pieces.stream()
+                        .filter(piece -> set.contains(
+                                firsts.getOrDefault(piece.name(), piece.name())))
+                        .toList(), pad, core.length)).fields(!aligns.isEmpty());
         List<Twin> twinned = new ArrayList<>();
         for (Map.Entry<String, List<Piece>> twin : twins.entrySet()) {
             for (Piece copy : twin.getValue()) {
@@ -445,8 +360,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     /** The core assembled with {@code pad} bytes after each of these pieces,
      *  and then without those bytes, so that every byte is at its offset in
      *  the core. */
-    private static byte[] padded(Path rmac, Path sources, Binaries.Binary binary,
-                                 List<Piece> padding, int pad, int length) throws IOException {
+    static byte[] padded(Path rmac, Path sources, Binaries.Binary binary, List<Piece> padding,
+                         int pad, int length) throws IOException {
         List<String> defines = new ArrayList<>(List.of("-dYMXR_PADSIZE=" + pad));
         for (Piece piece : padding) {
             defines.add("-dYMXR_PAD_" + piece.name() + "=1");
@@ -473,35 +388,39 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         return out;
     }
 
-    /** The difference of two values of a field, as a signed number of its
-     *  width. */
-    private static int wrapped(int difference, int width) {
-        return width == 1 ? (byte) difference : (short) difference;
-    }
-
     /** The signed value of a field. */
     static int value(byte[] code, int at, int width) {
         return width == 1 ? code[at] : (short) Tune.getWord(code, at);
     }
 
+    /** The result of the assembler: the bytes, and the labels of the text
+     *  section with their offsets. */
+    record Assembly(byte[] code, Map<String, Integer> labels) {
+    }
+
     /**
      * Assembles a binary with rmac and these extra defines. With
-     * {@code listed} it also reads the listing, for the labels of the text
-     * section.
+     * {@code labels} it assembles a second time, into an object file, and
+     * reads the labels from it.
      */
     static Assembly assemble(Path rmac, Path sources, Binaries.Binary binary, List<String> more,
-                             boolean listed) throws IOException {
+                             boolean labels) throws IOException {
+        byte[] code = run(rmac, sources, binary, more, "-fr");
+        return new Assembly(code, labels ? labels(run(rmac, sources, binary, more, "-fb"))
+                : Map.of());
+    }
+
+    /** The file that rmac writes in this format: {@code -fr} for only the
+     *  bytes, and {@code -fb} for an object file. */
+    private static byte[] run(Path rmac, Path sources, Binaries.Binary binary, List<String> more,
+                              String format) throws IOException {
         Path work = Files.createTempDirectory("ymxr68k");
+        Path out = work.resolve(binary.name());
         try {
-            Path out = work.resolve(binary.name());
-            Path list = work.resolve("listing");
             List<String> command = new ArrayList<>(
-                    List.of(rmac.toString(), "-m68000", "-fr", "-i" + sources));
+                    List.of(rmac.toString(), "-m68000", format, "-i" + sources));
             command.addAll(binary.defines());
             command.addAll(more);
-            if (listed) {
-                command.add("-l" + list);
-            }
             command.add("-o");
             command.add(out.toString());
             command.add(sources.resolve(binary.source()).toString());
@@ -511,36 +430,51 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 throw new IllegalStateException(rmac + " gave "
                         + new String(said, StandardCharsets.UTF_8).trim());
             }
-            Map<String, Integer> labels = new LinkedHashMap<>();
-            if (listed) {
-                // the symbol table at the end of the listing: a name, its
-                // value in sixteen hexadecimal digits, and t for a label in
-                // the text section
-                for (String line : Files.readAllLines(list, StandardCharsets.ISO_8859_1)) {
-                    String[] part = line.trim().split("\\s+");
-                    for (int i = 0; i + 2 < part.length; i += 3) {
-                        boolean text = part[i + 2].equals("t");
-                        boolean added = part[i + 2].equals("a") && part[i].startsWith("ymxr_n_");
-                        if ((text || added) && part[i + 1].length() == 16) {
-                            try {
-                                labels.putIfAbsent(part[i], (int) Long.parseLong(part[i + 1], 16));
-                            } catch (NumberFormatException notOne) {
-                                // a line of code, not of the symbol table
-                            }
-                        }
-                    }
-                }
-            }
-            return new Assembly(Files.readAllBytes(out), labels);
+            return Files.readAllBytes(out);
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(stopped);
         } finally {
-            try (Stream<Path> tree = Files.walk(work)) {
-                for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) {
-                    Files.deleteIfExists(path);
-                }
-            }
+            Files.deleteIfExists(out);
+            Files.delete(work);
         }
     }
+
+    /**
+     * The labels of the text section in an object file, with their offsets,
+     * and the constants whose name begins with {@code ymxr_n_}. A listing has
+     * the same labels, but for rmac it is forty times the work.
+     *
+     * <p>The format is a.out with big-endian numbers: a header of 32 bytes,
+     * the sections with their relocations, the symbols and their names. The
+     * header has the sizes of the text, the data, the symbols and the two
+     * blocks of relocations, at 4, 8, 16, 24 and 28. A symbol is 12 bytes: the
+     * offset of its name, its type at 4, and its value at 8.
+     */
+    private static Map<String, Integer> labels(byte[] file) {
+        ByteBuffer object = ByteBuffer.wrap(file);
+        int symbols = 32 + object.getInt(4) + object.getInt(8) + object.getInt(24)
+                + object.getInt(28);
+        int names = symbols + object.getInt(16);
+        Map<String, Integer> labels = new TreeMap<>();
+        for (int at = symbols; at < names; at += 12) {
+            int from = names + object.getInt(at);
+            int to = from;
+            while (file[to] != 0) {
+                to++;
+            }
+            String name = new String(file, from, to - from, StandardCharsets.ISO_8859_1);
+            int type = file[at + 4] & ~EXTERNAL;
+            if (type == TEXT || type == ABSOLUTE && name.startsWith("ymxr_n_")) {
+                labels.putIfAbsent(name, object.getInt(at + 8));
+            }
+        }
+        return labels;
+    }
+
+    /** The types of the symbols in an object file, and the bit for one that
+     *  other files can use. */
+    private static final int EXTERNAL = 1;
+    private static final int ABSOLUTE = 2;
+    private static final int TEXT = 4;
 }

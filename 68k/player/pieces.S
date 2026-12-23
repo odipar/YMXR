@@ -6,8 +6,9 @@
 ; The macros normally do not add a byte. If the assembly defines
 ; YMXR_PAD_<name> (rmac -dYMXR_PAD_square_1=1 -dYMXR_PADSIZE=2), ENDPIECE adds
 ; YMXR_PADSIZE zero bytes after the piece. The tool that makes the library
-; assembles the player once for each piece with this padding. If the value of
-; a field changes, that field refers to something across the end of the piece.
+; assembles the player with this padding after a set of pieces. If the value
+; of a field changes, that field refers to something across the end of one of
+; them.
 ;
 ; Both labels are equates of the location counter, so that a local label from
 ; before a piece is still valid after it.

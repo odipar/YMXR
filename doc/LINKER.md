@@ -381,24 +381,37 @@ are written as the first and the last name with `..` between them, and
 then c.
 
 **How does the build find the fields?** It assembles the core, and reads
-the labels of the pieces from the listing of rmac. Then it assembles it
-again for each piece, with `-dYMXR_PAD_<piece>=1`. That adds P zero
-bytes at the `ENDPIECE` of the piece, where P is `YMXR_PADSIZE`. All
-labels after it move by P, and a field across the end of the piece
-changes by c × P. A comparison of the two binaries therefore shows the
-fields and their coefficients. The build does this with two sizes:
+the labels of the pieces from an object file of rmac. With
+`-dYMXR_PAD_<piece>=1` an assembly has P more zero bytes at the
+`ENDPIECE` of that piece, where P is `YMXR_PADSIZE`. All labels after it
+move by P, and a field across the end of the piece changes by c × P.
 
-| Core | Pads in bytes | Field detection |
-|---|---|---|
-| Without lookup | 2 and 256 | Changed bytes at 2 locate fields. At 256 a word's high byte changes and a byte field stays constant. |
-| With lookup | 256 and 512 | Gaps keep their lengths. The changed high byte locates a word at an even offset. |
+A field is the distance between two labels. The pieces across which it
+refers therefore follow one another in the core, and have the same c: 1
+if the field becomes larger, and -1 if it becomes smaller. With an
+assembly for each piece the build would find them one by one, but a core
+has up to 374 pieces. It finds them from a few assemblies instead:
 
-Both changes must be c × P. In a core above 32 KB a word is compared
-modulo 2^16, because with the added bytes, and before pieces are left
-out, it can be outside the signed range. With 256 bytes a difference of
-labels in a single byte would not be found, but the source does not have
-any. A short branch across so many bytes cannot be assembled, or is
-found here. All fields in the files of the 96 cores are words.
+1. It makes 16 sets of pieces. Each piece is in two of them. A random
+   generator with a fixed seed draws these two.
+2. It assembles the core for each set, with 256 bytes after each piece of
+   the set. If rmac fails because a displacement is out of range, or if
+   the set has more than 127 pieces, it splits the set in two halves.
+3. A field is a word whose high byte changes. The change is the number of
+   padded pieces between the two labels. The build compares these numbers,
+   one for each assembly, with those of every run of pieces.
+4. If the numbers fit two runs, it makes one more set, which has another
+   number for each of the two, and goes back to step 2.
+5. It assembles a core without the lookup once more, with 2 bytes after
+   every piece, and compares each byte with its value according to the
+   fields. A field of a single byte only changes here.
+
+The core with the lookup has gaps, which only keep their lengths if P is
+a multiple of 256. Step 5 is left out for this core. In a core above 32
+KB a word is compared modulo 2^16, because with the added bytes, and
+before pieces are left out, it can be outside the signed range. A short
+branch across 256 bytes cannot be assembled, or is found here. All
+fields in the files of the 96 cores are words.
 
 - A size such as `TW2_SIZE` in `68k/player/handlers.S` must be measured
   from the first handler to the end of its piece. Measured to the next
@@ -407,10 +420,10 @@ found here. All fields in the files of the 96 cores are words.
   layout. The record has their coefficient together, with the name of
   the first one. That is enough, because they have the same length and
   are always left out together.
-- If the size changes in another way, or if a byte changes that the two
-  sizes do not explain, the build stops. The cause can be a branch for
-  which rmac uses another size at another distance. Write its size in
-  the source.
+- If the size of the core changes in another way, if the numbers of a
+  word fit none of the runs, or if step 5 finds a difference, the build
+  stops. The cause can be a branch for which rmac uses another size at
+  another distance. Write its size in the source.
 
 ## The link
 

@@ -1214,7 +1214,7 @@ ymxr_reach:                             ; past the last handler, which the
 ; reads, and the row to which it repeats. All handlers of a kind come from one
 ; macro, so the offsets of the first one are valid for all four. They remain
 ; correct with the raster monitor, which adds code between the parts of a
-; handler. The rig reads them from the listing.
+; handler. The rig reads them from the symbols.
 ;
 ; A size is the distance from the handler of one effect to that of the next.
 ; It is measured to the end of the piece of the first handler (pieces.S). Both
