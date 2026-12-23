@@ -545,12 +545,18 @@ handler of a square has the add only if its effect counts.
 | Pass end | 20 | 46 | 20 | 38 |
 | One-row source | 20 | 38 | 28 | 46 |
 | Halt | 10 | 36 | 10 | 28 |
-| Square row 1 | 0 | 28 | 0 | 28 |
+| Square row 1 | 0 | 20 | 0 | 20 |
 | Copy from frame | 10 | 20 | 10 | 20 |
 
 | Special cases | Extra cycles |
 |---|---|
 | Clear count on deferred start | 20 |
+| Counted handler in place of the general one | 20 |
+
+The last row is about tunes with cuts. After some recuts and in some
+deferred starts, the buffered core runs a source on the [counted
+handler](#a-cut), where the unbuffered core has it on the general one.
+Each of its ticks is then longer.
 
 The one-row handler of an unbuffered core leaves out the drop for the
 highest effect. In a buffered core it has two nops there, which are 8
