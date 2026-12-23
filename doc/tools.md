@@ -2028,7 +2028,10 @@ tune.
 The tunes of the kit are DTX3. With `-dtx7` the program packs six other
 tunes in DTX7, at unit 1, or at 2 with `-k2`: five dumps of `ym/test`,
 and a tune with more live columns than a refill has rows. Their columns,
-rings and depths differ, and so do the places of the reader's data.
+rings and depths differ, and so do the places of the reader's data. With
+`-mN` they all have a ring of N bytes. Up to 128 the SNDH file of a tune
+has two rings in a page (SPEC.md 3.3.3) and the host player has one, so
+the two readers are compared.
 
 `resident_bank.py` makes the same comparison with a resident bank
 (BINARIES.md 7.7), once below the player in memory and once above it. It

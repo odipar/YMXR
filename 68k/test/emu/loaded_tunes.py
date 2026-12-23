@@ -2,7 +2,7 @@
 emulation.
 
 Usage: loaded_tunes.py [-framesN] [flag ...] [tune.ymxr ...]
-       loaded_tunes.py -dtx7 [-kK] [-framesN] [flag ...]
+       loaded_tunes.py -dtx7 [-kK] [-mN] [-framesN] [flag ...]
 
 Without tunes in the arguments, these are the tunes of the conformance kit.
 ymxr-sndh -host writes one player for them, with the flags in the
@@ -11,7 +11,9 @@ arguments, and ymxr-bind -host makes a host tune of each.
 The tunes of the kit are DTX3. With -dtx7 the tunes are the dumps in DUMPS
 and the one of wide_tune, packed as DTX7 at unit K, 1 or 2. The reader
 places its data in the workspace by the number of live columns, the ring
-and the depth of the tune, and these tunes differ in all three.
+and the depth of the tune, and these tunes differ in all three. With -mN
+all have a ring of N bytes. The rings are 256 bytes apart in the host
+player, and 128 in the SNDH file of a tune whose ring is 128 bytes or less.
 
 The check loads the player once, and then one tune after another, each at
 the next of five addresses. It compares the chip writes of the frames,
@@ -192,13 +194,25 @@ class Machine:
         return HEADER
 
 
+def parts(sndh):
+    """The offset of the core in an SNDH file, the bytes from the core on, and
+    those from its first bound tune on."""
+    at = sndh.index(b"YMXS") - 12
+    core = sndh[at:]
+    return at, core, core[long(core, long(core, 28) + 2):]
+
+
+def stride(image):
+    """The bytes from one ring to the next in the reader of an image, from its
+    format block (DTX, abi.md 1)."""
+    return long(image, 40)
+
+
 def alone(file, sndh, count):
     """The frames of a tune in an SNDH file."""
     m = Machine()
     m.mu.mem_write(PLAYER, sndh)
-    at = sndh.index(b"YMXS") - 12
-    core = sndh[at:]
-    tune = core[long(core, long(core, 28) + 2):]
+    at, core, tune = parts(sndh)
     ring = m.ring(core, tune)
     _, advance = m.call(PLAYER + at, d0=1, a4=ring or 0)
     assert m.read(PLAYER + at + word(core, 24), 1)[0] & 1, "%s: the core's init fails" % file
@@ -315,7 +329,7 @@ def past_the_workspace(files, count):
 
 
 def main():
-    packing = [a for a in sys.argv[1:] if a == "-dtx7" or re.fullmatch(r"-k\d", a)]
+    packing = [a for a in sys.argv[1:] if a == "-dtx7" or re.fullmatch(r"-k\d|-m\d+", a)]
     flags = [a for a in sys.argv[1:] if a.startswith("-") and not a.startswith("-frames")
              and a not in packing]
     count = next((int(a[len("-frames"):]) for a in sys.argv[1:] if a.startswith("-frames")), 24)
@@ -325,7 +339,8 @@ def main():
     live = []
     if packing:
         if files or "-dtx7" not in packing:
-            raise SystemExit("-dtx7 has its tunes, and -k is the unit for them")
+            raise SystemExit("-dtx7 has its tunes, and -k and -m are the unit and the ring"
+                             " for them")
         files, live = packed(packing, work)
     files = files or sorted(os.path.join(kit, one) for one in os.listdir(kit)
                             if one.endswith(".ymxr") and one != "wrong-version.ymxr")
@@ -412,8 +427,15 @@ def main():
         assert not m.log, "the example plays where init failed"
     in_place = past_the_room(files, count) + past_the_workspace(files, count) \
         if not flags and len(files) > 1 else ""
-    columns = "; DTX%d at unit %d, %d to %d live columns" % (
-        *next(iter(shapes)), min(live), max(live)) if live else ""
+    columns = ""
+    if live:
+        apart = {stride(player[long(player, 32):]) for player in players.values()}
+        assert apart == {256}, "the rings of a host player are %s bytes apart" % apart
+        images = [tune[long(tune, 16):] for _, _, tune in map(parts, sndhs.values())]
+        columns = "; DTX%d at unit %d, %d to %d live columns, rings 256 bytes apart in the" \
+            " player and 128 in %d of the SNDH files" % (*next(iter(shapes)), min(live),
+                                                         max(live), sum(stride(image) == 128
+                                                                        for image in images))
     print("%d host player%s of ymxr-sndh -host%s, %d tunes loaded one after another at five"
           " addresses, %d of them copied near the ticks: each plays its first %d frames as in"
           " its SNDH file on the full core%s%s" % (len(shapes), "s" if len(shapes) > 1 else "",

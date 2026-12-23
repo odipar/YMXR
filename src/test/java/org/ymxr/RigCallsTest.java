@@ -603,8 +603,9 @@ final class RigCallsTest {
 
     /** The two dumps in DTX4 to DTX7 on the plain core. In DTX5 and DTX6 the
      *  column map comes after D (DTX SPEC.md 2.6, 2.7), and init must read it
-     *  in both. In DTX7 the rings are 256 bytes apart (DTX SPEC.md 2.8), so
-     *  the dumps also play through rings of 64 bytes. */
+     *  in both. In DTX7 the rings are 256 bytes apart, and 128 for one tune
+     *  with a ring of 128 bytes or less (SPEC.md 3.3.3), so the dumps also
+     *  play through rings of 64 bytes. */
     @Test
     void theRigPlaysTheBuiltTunesOfEachVariant() throws Exception {
         theRigRuns();
@@ -754,18 +755,25 @@ final class RigCallsTest {
      *  the columns, the ring and the depth of a tune, and these differ. Each
      *  tune after the first plays in a workspace that another one has used,
      *  and a write past the bytes that it needs there is an error. A ring of
-     *  256 bytes wraps within the 300 frames. */
+     *  256 bytes wraps within the 300 frames. Two sets have rings of 96 and of
+     *  128 bytes, which are 256 bytes apart in the host player and 128 in the
+     *  SNDH file of each tune, so the two strides are compared. */
     @Tag(SUBTUNES)
     @TestFactory
     Stream<DynamicTest> oneHostPlayerPlaysTunesOfEachShapeInDtx7() {
-        return each(List.of(List.of("-dtx7", "-k1"), List.of("-dtx7", "-k2")), "", set -> {
-            String said = rigWith(LOADED, List.of(set.get(0), set.get(1), "-frames300"), "");
+        return each(List.of(List.of("-dtx7", "-k1"), List.of("-dtx7", "-k2"),
+                List.of("-dtx7", "-k1", "-m96"), List.of("-dtx7", "-k2", "-m128")), "", set -> {
+            List<String> argv = new ArrayList<>(set);
+            argv.add("-frames300");
+            String said = rigWith(LOADED, argv, "");
             assertTrue(said.startsWith("0\n1 host player of ")
                     && said.contains("each plays its first 300 frames as in its SNDH file on"
                             + " the full core")
                     && said.contains("once the workspace of")
                     && said.contains("; DTX7 at unit " + set.get(1).substring(2)
-                            + ", 6 to 34 live columns"), said);
+                            + ", 6 to 34 live columns, rings 256 bytes apart in the player and"
+                            + " 128 in " + (set.size() > 2 ? "6 of the SNDH files" : "")),
+                    said);
         });
     }
 
