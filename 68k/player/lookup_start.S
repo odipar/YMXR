@@ -38,6 +38,9 @@
 ; routines for the pages without ymxr_runrow, the part of ymxr_prefill that
 ; fills pages, and the routines for the loops over the lookup kinds. A link
 ; keeps the block if a tune is of version 10 or has mappings (doc/LINKER.md).
+; In a player with YMXR_LOOPS, the start and the remap of a square are the
+; pieces lookup_8 and lookup_10. A link with the short loops has loop_5 and
+; loop_7 instead of these two.
                 PIECE   lookup_1
 ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
@@ -51,7 +54,7 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
 ; page with entries for the marker. The loop cell becomes a displacement from
 ; the read of the place. The cache is only written if it was for another
 ; handler.
-                lea     LK_PAGE(a5),a2          ; the page byte's address
+.general:       lea     LK_PAGE(a5),a2          ; the page byte's address
                 cmpa.l  FX_LBYTE(a3),a2
                 beq.s   .lcached
                 move.l  a2,FX_LBYTE(a3)
@@ -466,10 +469,18 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 lsr.w   #1,d4                   ; 2 a bank, and the page,
                 add.b   FX_LFB(a3),d4           ; past the effect's pages
                 bra.w   .kpage
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_1
+                .endif
+.square:
+                .if     YMXR_LOOPS<>1
+                .if     YMXR_LOOPS
+                PIECE   lookup_8
+                .endif
 ; A square: the entries for the values of its two rows, the second one with
 ; the marker, go into its two handlers. ymxr_arm does not start a square here,
 ; so d1 is the vector that the frame writes.
-.square:        add.w   d4,d4                   ; the effect's square, out of
+                add.w   d4,d4                   ; the effect's square, out of
                 lea     ymxr_at_square(pc),a5   ; the kind's table
                 adda.w  (a5,d4.w),a5
                 moveq   #0,d0
@@ -506,6 +517,31 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 sf      FX_LOK(a3)
                 lea     YM_SELECT.w,a2
                 rts
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_8
+                .endif
+                .endif
+                .if     YMXR_LOOPS
+; A short loop or a square, in the routine for these (loops.S). A link with
+; the short loops has this piece instead of the one above. A source with more
+; rows than the effect has handlers for gets its loop cell, the address of row
+; 0, and goes to the general kind.
+                PIECE   loop_5
+                add.w   d4,d4
+                lea     ymxr_at_square(pc),a2
+                adda.w  (a2,d4.w),a2            ; the handler of row 0
+                move.w  DT_ROWS+2-DT_PAYLOAD(a4),d0
+                subq.w  #1,d0
+                cmp.w   LP_MOST(a2),d0
+                bgt.s   .most
+                movea.l a2,a5
+                sf      FX_LOK(a3)
+                bra.w   ymxr_lpstart
+.most:          move.l  a4,d0
+                bra.w   .general
+                ENDPIECE loop_5
+                PIECE   lookup_9
+                .endif
 ; A source of one row: the entry for its value. ymxr_arm does not start such a
 ; source here, so d1 is the vector that the frame writes.
 .one:           moveq   #0,d0

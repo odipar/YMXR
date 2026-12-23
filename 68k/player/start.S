@@ -66,6 +66,15 @@ HEAD_MORE       equ     YMXR_MAP*4              ; its read of the mapping
                 .if     (ymxr_tick3_some-ymxr_tick3_over)<>SOME_AT
                 .error  "effect 3 lays its head out apart from effect 0"
                 .endif
+                .if     YMXR_LOOPS
+; The code that reads the row of a running square, and the displacement of a
+; branch to _put in its last two bytes (init.S, loop_4).
+ROW_AT          equ     ymxr_tick0_sqat-ymxr_tick0_over
+ROW_PUT         equ     ymxr_tick0_put-ymxr_tick0_sqat-8
+                .if     ((ymxr_tick3_sqat-ymxr_tick3_over)<>ROW_AT)|((ymxr_tick3_put-ymxr_tick3_sqat-8)<>ROW_PUT)
+                .error  "effect 3 lays its start over a square out apart from effect 0"
+                .endif
+                .endif
 WIDE_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_wide-2      ; and the square's
 WIDE_WIDEN      equ     ymxr_tick0_widen-ymxr_tick0_wide-2
 RESET_DONE      equ     ymxr_tick0_done-ymxr_tick0_reset-2
@@ -173,6 +182,45 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .error  "effect 3 lays its reset of a cut out apart from effect 0"
                 .endif
                 .endif
+
+; RUNROW: ymxr_runrow, for the lookup (lookup_pages.S) and for the short loops
+; (loops.S). It returns in d3 the current row of the running handler. a2 is the
+; address of the vector, and a3 the record of the effect. A square has its row
+; in bit 7 of its immediate, and a source of one row is at row 0. For any
+; other it is the place less the place for row 0. Every handler that steps a
+; place has it at TICK_PTR. With YMXR_LOOPS, each handler of a square or of a
+; short loop has the number of its row. That read has as many cycles as the
+; test of bit 7. a2 and d5 are clobbered.
+                .macro  RUNROW
+ymxr_runrow:    moveq   #0,d3
+                movea.l (a2),a2                 ; the running handler
+                move.b  FX_SHAPE(a3),d5
+                beq.s   .steps
+                bmi.s   .square
+                cmp.b   #1,d5
+                beq.s   .row
+.steps:
+                .if     YMXR_PCREL
+                move.w  TICK_PTR(a2),d3
+                lea     TICK_PTR(a2,d3.w),a2
+                move.l  a2,d3
+                .else
+                move.l  TICK_PTR(a2),d3
+                .endif
+                sub.l   FX_FIRST(a3),d3
+                rts
+.square:
+                .if     YMXR_LOOPS
+                move.b  SQ_ROW(a2),d3
+                beq.s   .row
+                ext.w   d3
+                .else
+                tst.b   SQ_VAL(a2)
+                bpl.s   .row
+                moveq   #1,d3
+                .endif
+.row:           rts
+                .endm
 
 ; WSLOT: one column in a start of a source of several columns. It writes the
 ; register for this slot, from the map of the target, the loop cell of the
@@ -681,9 +729,16 @@ ymxr_wstart_handler equ *
                 .endif
                 sub.l   FX_FIRST(a3),d3         ; the place against the place at
                 bra.s   .mod                    ; row 0
-.square:        tst.b   SQ_VAL(a2)
+.square:
+                .if     YMXR_LOOPS              ; the number of its row, in as
+                move.b  SQ_ROW(a2),d3           ; many cycles as below
+                beq.w   .at
+                ext.w   d3
+                .else
+                tst.b   SQ_VAL(a2)
                 bpl.w   .at
                 moveq   #1,d3
+                .endif
 .mod:           move.l  d4,-(sp)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),d4
                 bsr.w   ymxr_rem

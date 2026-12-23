@@ -76,18 +76,10 @@ ymxr_handlers:
                 TICK    ymxr_tick3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
                 ENDPIECE effect3_2
 
-                PIECE   square0_1
-                SQUARE  ymxr_sq0,$DF,$FFFFFA0F,PERF_FX0,ymxr_inst0
-                ENDPIECE square0_1
-                PIECE   square1_1
-                SQUARE  ymxr_sq1,$EF,$FFFFFA11,PERF_FX1,ymxr_inst1
-                ENDPIECE square1_1
-                PIECE   square2_1
-                SQUARE  ymxr_sq2,$FE,$FFFFFA0F,PERF_FX2,ymxr_inst2
-                ENDPIECE square2_1
-                PIECE   square3_1
-                SQUARE  ymxr_sq3,$DF,$FFFFFA11,PERF_FX3,ymxr_inst3
-                ENDPIECE square3_1
+                ROWS    ymxr_sq0,loop0,square0,four0,eight0,twelve0,sixteen0,$DF,$FFFFFA0F,PERF_FX0,ymxr_inst0
+                ROWS    ymxr_sq1,loop1,square1,four1,eight1,twelve1,sixteen1,$EF,$FFFFFA11,PERF_FX1,ymxr_inst1
+                ROWS    ymxr_sq2,loop2,square2,four2,eight2,twelve2,sixteen2,$FE,$FFFFFA0F,PERF_FX2,ymxr_inst2
+                ROWS    ymxr_sq3,loop3,square3,four3,eight3,twelve3,sixteen3,$DF,$FFFFFA11,PERF_FX3,ymxr_inst3
 
                 PIECE   one0_1
                 ONEROW  ymxr_one0,$DF,$FFFFFA0F,PERF_FX0,ymxr_inst0
@@ -1279,6 +1271,16 @@ SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
 SQ_AIM          equ     ymxr_sq0_aim-ymxr_sq0
 SQ_OTHER        equ     ymxr_sq0_other-ymxr_sq0
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
+                .if     YMXR_LOOPS
+; The number of the row in each handler, and the twelve bytes before that of
+; row 0 (ticks.S, ROWS).
+SQ_ROW          equ     SQ_VAL+1
+LP_ROWS         equ     -12
+LP_MOST         equ     -10
+LP_COUNT        equ     -8
+LP_LAST         equ     -6
+LP_AIM          equ     -4
+                .endif
 
 ; The handler for a source of one row: the register that it selects, and the
 ; value that it writes. A start writes only these two immediates.

@@ -92,6 +92,7 @@
 ;
 ; - the head, \{eff}_1, up to the branch that separates the shapes;
 ; - the start of a square, square<e>_3;
+; - with the short loops, the start of a short loop or a square, loop<e>_2;
 ; - the start of a source of one row, one<e>_3;
 ; - with the lookup, the code that reads the cut column, cut<e>_1, and
 ;   the start through a transformation with the remap, map<e>_1;
@@ -235,9 +236,9 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_tickat
                 bpl.s   \{tick}_other
                 movea.l \vector.w,a3
-                tst.b   SQ_VAL(a3)
-                bpl.s   \{tick}_put
-                moveq   #1,d3
+\{tick}_sqat:   tst.b   SQ_VAL(a3)              ; with the short loops, init
+                bpl.s   \{tick}_put             ; can write a read of SQ_ROW
+                moveq   #1,d3                   ; over these three
                 bra.s   \{tick}_putm
 \{tick}_other:  cmp.b   #1,d3
                 beq.s   \{tick}_put
@@ -319,6 +320,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; (ticks.S, SQUARE). The place is the row that a tick plays next, which is
 ; that of the handler that the vector names. A start that does not reset
 ; the place keeps the half in which the square is.
+                .if     YMXR_LOOPS<>1
                 EPIECE  square,_3,\fx
 \{tick}_square: lea     \sq(pc),a5
                 .if     YMXR_BUFFERED
@@ -340,8 +342,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; or if a deferred start has left the square in the other bank (deferred.S).
 ;
 ; With SQ_ROWS, a4 has the two rows, as init prepared them: row 0 in its low
-; word, and row 1 in its high word, each before a 0. Otherwise it is their
-; address, and any other start below puts them in that form into d4.
+; word, and row 1 in its high word, each before its number. Otherwise it is
+; their address, and any other start below puts them in that form into d4. A
+; player without the short loops does not read the number, and it is 0 there.
                 .if     SQ_ROWS
                 move.l  a4,d4
                 .endif
@@ -364,8 +367,14 @@ q\{ct}:         bra.w   \{tick}_done
 ; handlers with one instruction, which no tick can split.
 .mask\~:
                 .if     SQ_ROWS=0
+                .if     YMXR_LOOPS
+                move.w  (a4),d4
+                lsl.w   #8,d4
+                addq.b  #1,d4
+                .else
                 move.b  1(a4),d4
                 lsl.w   #8,d4
+                .endif
                 swap    d4
                 move.w  (a4),d4
                 clr.b   d4
@@ -423,6 +432,27 @@ q\{ct}:         bra.w   \{tick}_done
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 EENDPIECE square,_3,\fx
+                .endif
+                .if     YMXR_LOOPS
+; A short loop or a square, in a routine that all effects share (loops.S). A
+; link with the short loops has this piece instead of the one above. A source
+; with more rows than the effect has handlers for goes to the general one, and
+; its loop cell is the address of row 0.
+                EPIECE  loop,_2,\fx
+                lea     \sq(pc),a5
+                move.w  DT_ROWS+2-DT_PAYLOAD(a4),d0
+                subq.w  #1,d0
+                cmp.w   LP_MOST(a5),d0
+                bgt.s   .most\~
+                lea     \fx(a0),a3
+                move.w  #\vector,d1
+                bsr.w   ymxr_lpstart
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+.most\~:        move.l  a4,d0
+                bra.w   \{tick}_aim
+                EENDPIECE loop,_2,\fx
+                .endif
 
 ; A source of one row: the row goes into the immediate of the handler.
 ; The handler does not move a place, so a start does not reset one.

@@ -291,10 +291,18 @@ ymxr_rmove      equ     *
                 move.b  d1,FX_RUN(a3)
                 bra     .vec
                 .endif
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_9
+                .endif
+.square:
+                .if     YMXR_LOOPS<>1
+                .if     YMXR_LOOPS
+                PIECE   lookup_10
+                .endif
 ; A square: maps the values of both rows, and writes each into its handler.
 ; The two writes have no window. A tick between them plays the old value of
 ; its row or the new one, as before or after the remap.
-.square:        movea.l FX_FIRST(a3),a4
+                movea.l FX_FIRST(a3),a4
                 move.b  (a4),d1
                 move.b  1(a4),d3
                 moveq   #0,d0
@@ -327,7 +335,30 @@ ymxr_rmove      equ     *
 .row0:          move.b  d1,SQ_VAL(a5)
 ymxr_rlevel     equ     *                       ; between the two writes: the
                 move.b  d3,SQ_OTHER+SQ_VAL(a5)  ; rig's boundary (inside)
+                .if     YMXR_LOOPS
+                bra.w   .done
+                ENDPIECE lookup_10
+                .else
                 bra.s   .done
+                .endif
+                .endif
+                .endif
+                .if     YMXR_LOOPS
+; A short loop or a square: writes its rows again, with the new mapping. A link
+; with the short loops has this piece instead of the one above. The register is
+; that of the running handler, because a row can have set another target for
+; the next start (SPEC.md 5.2.1).
+                PIECE   loop_7
+                add.w   d6,d6
+                lea     ymxr_at_square(pc),a5
+                adda.w  (a5,d6.w),a5            ; the handler of row 0
+                movea.l FX_FIRST(a3),a4
+                move.w  DT_ROWS+2-DT_PAYLOAD(a4),d0
+                movep.w SQ_SEL(a5),d3
+                bsr.w   ymxr_lprows
+                bra.w   .done
+                ENDPIECE loop_7
+                PIECE   lookup_11
                 .endif
 ; A source of one row: its value is one write.
 .one:           movea.l FX_FIRST(a3),a4
@@ -361,7 +392,11 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 rts
 ; A marked source with a cut uses the marked form of the page (ymxr_xfill).
 ; This is the piece cut_2 of the block for the cut.
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_11
+                .else
                 ENDPIECE lookup_1
+                .endif
                 PIECE   cut_2
 .marked:        moveq   #0,d0
                 move.b  FX_SHAPE(a3),d0

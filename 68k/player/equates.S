@@ -89,7 +89,8 @@ WS_SOURCES      equ     24              ; for each source its first row and its
                                         ; loop cell, eight bytes each, which
                                         ; init writes. With SQ_ROWS, a square
                                         ; has its two rows there instead of
-                                        ; the address of the first (init.S).
+                                        ; the address of the first (init.S),
+                                        ; unless the tune has short loops.
                                         ; A source column has seven bits, so
                                         ; there is always room for 127
                                         ; sources. A start reads this with the

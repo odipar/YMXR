@@ -85,6 +85,20 @@ YMXR_CALLBACKS  equ     0
                 .else
 YMXR_BUFFERED   equ     0
                 .endif
+                .if     ^^defined YMXR_DEFER
+                .else
+YMXR_DEFER      equ     0
+                .endif
+; The pieces for the short loops, in every core that can have them
+; (switches.S).
+                .if     ^^defined YMXR_LOOPS
+                .else
+                .if     YMXR_BUFFERED|YMXR_DEFER
+YMXR_LOOPS      equ     0
+                .else
+YMXR_LOOPS      equ     2
+                .endif
+                .endif
 
 ; The macros for the pieces, for the code here that comes before the player:
 ; for each effect the claim of its timer and its restore (doc/LINKER.md).

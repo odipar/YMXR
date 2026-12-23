@@ -672,15 +672,22 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; because the last row of a source has the marker (3.2). The interrupt level is
 ; lowered after the write of the vector.
 ;
+; With YMXR_LOOPS, the handler also has the number of its row, in the low byte
+; of the word with the row (SQ_ROW). The chip ignores this byte.
+;
 ; In a buffered core with deferred starts, the handler of row 1 ends a pass.
 ; If the effect counts its passes (PASSEND), init writes the add to the pass
 ; count after the write of the vector, and otherwise the end follows directly.
 ; The second handler has room for that (init.S, .sqrow).
-                .macro  SQROW   name,eoi,eoir,colour
+                .macro  SQROW   name,row,eoi,eoir,colour
 \name:
                 MARK    \colour
-\{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
-                                                ; +4: the row
+\{name}_sel:
+                .if     YMXR_LOOPS
+                move.l  #$08000F00|\row,YM_SELECT.w    ; +5: its number
+                .else
+                move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
+                .endif                          ; +4: the row
 \{name}_aim:    move.w  #$1234,$1234.w          ; the vector (init.S, .sqrow)
                 DROP    \{name}_sr
                 UNMARK  \colour
@@ -692,8 +699,8 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endm
 
                 .macro  SQUARE  name,eoi,eoir,colour,inst
-                SQROW   \name,\eoi,\eoir,\colour
-                SQROW   \{name}_other,\eoi,\eoir,\colour
+                SQROW   \name,0,\eoi,\eoir,\colour
+                SQROW   \{name}_other,1,\eoi,\eoir,\colour
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 ds.b    6                       ; room for the add
                 .endif
@@ -702,6 +709,60 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; handler of row 1 is replaced by a bra.s to here. That row is the last one, so
 ; the source ends and the installer performs the start (SPEC.md 4.8).
 \{name}_hook:   bra.w   \inst
+                .endif
+                .endm
+
+; ROWS: the handlers of one effect for the rows of a square. With YMXR_LOOPS,
+; the handlers for the rows of a short loop from row 2 on come after them, up
+; to 16 in all, and then each aims the vector at the next one. The last row of
+; the running source aims it at row 0 again (loops.S). The rows from 2 on are
+; in four pieces, so that a link can keep as many as the longest short loop of
+; the effect needs.
+;
+; The twelve bytes before the handler of row 0 are the state of the chain:
+;
+; - LP_ROWS, the distance from that handler to that of the last row in this
+;   player. A link corrects it.
+; - LP_MOST, the number of that last row. Init writes it. It is 0 for an effect
+;   without any of these handlers.
+; - LP_COUNT, the number of the row that now aims at row 0.
+; - LP_LAST, the distance to the handler of that row.
+; - LP_AIM, the address of the next handler for that row, in the form of the
+;   others: the long from SQ_AIM+2 on.
+                .macro  ROWS    name,loop,square,four,eight,twelve,sixteen,eoi,eoir,colour,inst
+                .if     YMXR_LOOPS
+                PIECE   \{loop}_1
+                dc.w    \{name}_end-\name-SQ_OTHER,0
+                ds.b    8
+                ENDPIECE \{loop}_1
+                .endif
+                PIECE   \{square}_1
+                SQUARE  \name,\eoi,\eoir,\colour,\inst
+                ENDPIECE \{square}_1
+                .if     YMXR_LOOPS
+                PIECE   \{four}_1
+                SQROW   \{name}_r2,2,\eoi,\eoir,\colour
+                SQROW   \{name}_r3,3,\eoi,\eoir,\colour
+                ENDPIECE \{four}_1
+                PIECE   \{eight}_1
+                SQROW   \{name}_r4,4,\eoi,\eoir,\colour
+                SQROW   \{name}_r5,5,\eoi,\eoir,\colour
+                SQROW   \{name}_r6,6,\eoi,\eoir,\colour
+                SQROW   \{name}_r7,7,\eoi,\eoir,\colour
+                ENDPIECE \{eight}_1
+                PIECE   \{twelve}_1
+                SQROW   \{name}_r8,8,\eoi,\eoir,\colour
+                SQROW   \{name}_r9,9,\eoi,\eoir,\colour
+                SQROW   \{name}_r10,10,\eoi,\eoir,\colour
+                SQROW   \{name}_r11,11,\eoi,\eoir,\colour
+                ENDPIECE \{twelve}_1
+                PIECE   \{sixteen}_1
+                SQROW   \{name}_r12,12,\eoi,\eoir,\colour
+                SQROW   \{name}_r13,13,\eoi,\eoir,\colour
+                SQROW   \{name}_r14,14,\eoi,\eoir,\colour
+                SQROW   \{name}_r15,15,\eoi,\eoir,\colour
+                ENDPIECE \{sixteen}_1
+\{name}_end:
                 .endif
                 .endm
 

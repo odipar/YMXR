@@ -65,6 +65,11 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        lookup, YMXR_MAP=1, against the same
                                        model. It can be combined with the
                                        switches above
+       test_ymxr.py -loops [tunes]     the player with YMXR_LOOPS=1, with a
+                                       handler for each row of a short loop
+                                       (68k/player/loops.S), against the
+                                       same model. It can be combined with
+                                       -map, -lean, -perf, -abs and -cb
        test_ymxr.py -ring [tunes]      the buffered core under Hatari, with
                                        a key loop that fills a ring 4
                                        frames ahead and one of two slots.
@@ -786,6 +791,14 @@ MAP = "-map" in sys.argv
 # and on its SNDH twins (BINARIES.md 2.11).
 CB = "-cb" in sys.argv
 CB_ON = "-dYMXR_CALLBACKS=1"
+# With -loops every tune plays on the player that uses the short loops
+# (YMXR_LOOPS=1), for all four effects. A link of the SNDH core uses them for
+# the effects that gain from them (doc/LINKER.md). The complete core has their
+# code and does not use it (YMXR_LOOPS=2). A player that defers starts or has
+# the ring does not have them.
+LOOPS = "-loops" in sys.argv
+LOOPS_ON = "-dYMXR_LOOPS=1"
+LOOPS_IN = "-dYMXR_LOOPS=2"
 # With -linked each tune plays on the player that ymxr-sndh links for it
 # (doc/LINKER.md), and the other checks of the run are left out.
 LINKED = "-linked" in sys.argv
@@ -815,7 +828,10 @@ _BUILT = {}
 
 def build(defines, source="YMXR.S"):
     """The bytes and the symbols of a source that is assembled with these
-    switches. Each combination is assembled once in a run."""
+    switches. Each combination is assembled once in a run. The switch for the
+    short loops is left out with one that excludes it."""
+    if DEFER_ON in defines or BUF_ON in defines:
+        defines = [d for d in defines if d not in (LOOPS_ON, LOOPS_IN)]
     key = (source, tuple(sorted(set(defines))))
     if key not in _BUILT:
         _BUILT[key] = assemble(source, key[1])
@@ -1117,6 +1133,7 @@ NEAR = None
 # then the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
           "fallbacks", "rejected", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves",
+          "loops",
           "voices", "widekept", "envelope", "wholebyte", "outofreach", "heads", "sizes",
           "claims", "program", "tunes")
 
@@ -2006,15 +2023,17 @@ class Model:
         """Whether effect i runs on a sync target (SPEC.md 5.1)."""
         return self.fx[i]["running"] and self.fx[i]["using"] >= SYNC_TARGET
 
+    # For how many rows each effect has a handler (row_handlers).
+    most = (2, 2, 2, 2)
+
     def square(self, i):
-        """Whether the source of effect i has two rows and repeats from row 0,
-        for which the player has a square handler (68k/player/ticks.S,
-        SQUARE). A source on a counted handler is left out."""
+        """Whether the source of effect i has a handler for each row: a square,
+        and in a player with short loops also one of those (68k/player/ticks.S,
+        ROWS). A source on a counted handler is left out."""
         fx = self.fx[i]
         if fx["source"] == 0 or self.counting(i) or self.copying(i):
             return False
-        at, R, RR, columns = self.tune.sources[fx["source"]]
-        return len(columns) == 1 and R == 2 and RR == 0
+        return by_rows(self.tune, fx["source"], self.most[i])
 
     def onerow(self, i):
         """Whether the source of effect i has one row that repeats, for which
@@ -3171,13 +3190,15 @@ def widens(tune, r, i):
         and not any(r[EFFECT + 4 * j + 1] & 0x80 for j in range(i))
 
 
-def aims(tune, r, i):
+def aims(tune, r, i, most):
     """Whether row r starts effect i in the frame itself while the timer runs
     on, with a source for the general handler: one column with more than
-    two rows, or with a loop."""
+    two rows, or with a loop, which does not have a handler for each row
+    (by_rows)."""
     t = EFFECT + 4 * i
     s = r[t + 1] & 0x7F if r[t + 1] & 0x80 else 0
-    if not s or s == tune.copy or tune.counted[s] or len(tune.sources[s][3]) != 1:
+    if not s or s == tune.copy or tune.counted[s] or len(tune.sources[s][3]) != 1 \
+            or by_rows(tune, s, most):
         return False
     _, R, RR, _ = tune.sources[s]
     return (R > 2 or RR != 0) and r[t + 2] & 0xC0 != 0xC0 and r[t + 2] & 0x88 != 0x88
@@ -3214,7 +3235,7 @@ def reaches(model, i, kind):
             if x & 0x7F if x & 0x80 else model.fx[i]["cut"]:
                 return False
         if kind in ("aim", "aim end"):
-            return aims(model.tune, r, i)
+            return aims(model.tune, r, i, model.most[i])
         return widens(model.tune, r, i)
     fx = model.fx[i]
     if r[t + 2] & 0x80 and r[t + 2] & 0x40:
@@ -3247,7 +3268,8 @@ def reaches(model, i, kind):
     at, R, RR, columns = model.tune.sources[source]
     if kind == "window counted once":
         return bool(r[t + 2] & 0x80) and model.tune.counted[source] and R == RR == 1
-    shaped = not model.tune.counted[source] and len(columns) == 1 and R <= 2 and RR == 0
+    shaped = not model.tune.counted[source] and len(columns) == 1 and RR == 0 \
+        and (R <= 2 or by_rows(model.tune, source, model.most[i]))
     # a marked source of one column starts in the window of the general
     # handler (ymxr_lkwindow), and every other source in the window that all
     # kinds share
@@ -3302,8 +3324,9 @@ def inside(code, symbols, bound, tune, workspace):
                 # frame writes its select.
                 at.insert(0, (i, i + 1, CODE + symbols["ymxr_lwindow"], "window counted once"))
                 at.append((i, i + 1, CODE + symbols["ymxr_lkwindow"], "window one"))
-                at.append((i, i + 1, CODE + symbols["ymxr_rlevel"], "square row 0"))
-                at.append((i, i, CODE + symbols["ymxr_rlevel"], "square row 1"))
+                if "ymxr_rlevel" in symbols:
+                    at.append((i, i + 1, CODE + symbols["ymxr_rlevel"], "square row 0"))
+                    at.append((i, i, CODE + symbols["ymxr_rlevel"], "square row 1"))
             if any(widens(tune, r, i) for r in tune.rows):
                 # the window in the start of a source with several columns, if
                 # the player has that routine: a linked player for a tune
@@ -3311,7 +3334,7 @@ def inside(code, symbols, bound, tune, workspace):
                 wide = CODE + window(code, symbols["ymxr_widestart"])
                 at.append((i, i, wide, "wide"))
                 at.append((i, i + 1, wide + 6, "wide end"))
-            if any(aims(tune, r, i) for r in tune.rows):
+            if any(aims(tune, r, i, row_handlers(code, symbols)[i]) for r in tune.rows):
                 aim = CODE + window(code, symbols["ymxr_tick%d_aim" % i])
                 at.append((i, i, aim, "aim"))
                 at.append((i, i + 1, aim + 6, "aim end"))
@@ -3319,6 +3342,7 @@ def inside(code, symbols, bound, tune, workspace):
             at.append((i, 4, CODE + symbols["ymxr_tick3_done"], None))
     m = Machine(code, symbols, bound, every=True)
     model = Model(tune)
+    model.most = row_handlers(code, symbols)
     timers = Timers.of_machine(m, tune.effects,
                                claims_of(m, workspace, symbols, tune.claim_list is not None))
     m.timers = timers
@@ -4941,12 +4965,24 @@ def mapped(code, symbols):
                 & 0xFFFFFFFF == 0xFFFFFFFF, "%s: init of a player without the lookup took it" % title
         tunes = tunes[:1]
     played = 0
-    inner = {"page": 0, "window": 0, "window one": 0, "square row 0": 0, "square row 1": 0}
+    inner = {"page": 0, "window": 0, "window one": 0}
+    if "ymxr_rlevel" in symbols:
+        # a remap of a square; that of a short loop is checked in short_loops
+        inner.update({"square row 0": 0, "square row 1": 0})
     for title, at, kinds in tunes:
         ticked = []
         RAN.clear()
-        result = check(at, *played_on(at, code, symbols), kit=True, perf=PERF, ticked=ticked)
+        player = played_on(at, code, symbols)
+        result = check(at, *player, kit=True, perf=PERF, ticked=ticked)
         assert ticked, "%s: no tick" % title
+        if "lk" in kinds and max(row_handlers(*player)) > 2:
+            # a short loop has a handler for each row there, and the general
+            # one is for the other marked sources
+            work = tempfile.mkdtemp()
+            with open(at, "rb") as f:
+                tune = Tune(bind(f.read(), work), work)
+            if "general" not in {source_shape(tune, s) for s in range(1, len(tune.sources))}:
+                kinds = kinds - {"lk"}
         assert kinds <= RAN, "%s: a source ran through a transformation in %s, and in none of %s" % (
             title, sorted(RAN), sorted(kinds - RAN))
         for kind in result[6]:
@@ -4963,7 +4999,7 @@ def mapped(code, symbols):
             " rows, in a start's window at %d, %d of them the general kind's, and between the"
             " two writes for a square at %d"
             % (played, inner["page"], inner["window"] + inner["window one"],
-               inner["window one"], inner["square row 0"] + inner["square row 1"]))
+               inner["window one"], inner.get("square row 0", 0) + inner.get("square row 1", 0)))
 
 
 # The tune whose pages do not all fit in the reach (fallback_tune), made once
@@ -5416,6 +5452,209 @@ def halves(code, symbols):
             % (frames, len(mine), more, len(ticked)))
 
 
+def loop_tune(mapped):
+    """A tune whose timers go between short loops and other sources, for
+    short_loops. Its sources are a square, short loops of 3, 8, 12 and 16
+    rows, one row, and three that have no handler for each row: a loop to row
+    3, one of 17 rows and one that plays once. Without mappings there is also
+    one of two columns.
+
+    Each timer starts every source over every other and over itself, once
+    with a reset of the place and once without. The row after a start is empty,
+    or has one of these, in turn: another count, a reset of the place alone, a
+    stop, and in a mapped tune a remap. In the edits, a row sets the target
+    alone, and the start after it leaves its target unset (SPEC.md 5.2.1)."""
+    sources = [("a square", [15, 2], 0), ("three rows", [14, 7, 1], 0),
+               ("eight rows", [15, 13, 11, 9, 7, 5, 3, 1], 0),
+               ("twelve rows", [3, 5, 8, 11, 13, 14, 15, 13, 10, 7, 4, 2], 0),
+               ("sixteen rows", list(range(16)), 0), ("one row", [9], 0),
+               ("a loop to row 3", [2, 4, 6, 8, 10, 12, 14, 15], 3),
+               ("seventeen rows", [1 + r * 5 % 15 for r in range(17)], 0),
+               ("a source that plays once", [1 + r * 7 % 15 for r in range(40)], None),
+               ("a tone", [[10, 1], [20, 2], [30, 3]], 0)]
+    if mapped:
+        # a remap has a part for each register of every target of its timer
+        # (YMXS, json.md 2.4), so all targets have one
+        sources = sources[:-1]
+    # every ordered pair of two sources once: from each source to those that
+    # have not yet come after it (an Eulerian circuit)
+    count = len(sources)
+    left = {a: list(range(1, count + 1)) for a in range(1, count + 1)}
+    path, stack = [], [1]
+    while stack:
+        if left[stack[-1]]:
+            stack.append(left[stack[-1]].pop())
+        else:
+            path.append(stack.pop())
+    timers, edits = {}, {}
+    rows = 3 * 2 * len(path)
+    for turn, letter in enumerate("ADBC"):
+        ops, register, tone = {}, (8, 9, 10, 6)[turn], (14, 15, 16, 14)[turn]
+        for n in range(2 * len(path)):
+            at = 3 * n
+            source = path[(n + 7 * turn) % len(path)]
+            place = (n + turn) // len(path) % 2
+            wide = isinstance(sources[source - 1][1][0], list)
+            by, period = ((50, 97), (64, 151), (50, 219), (100, 60))[(n + turn) % 4]
+            run = [0, [1], [2], [1], 0, [2], [2]][(n + turn) % 7] if mapped else 0
+            ops[at] = ("start", source, tone if wide else register, by, period,
+                       int(n % 3 == 0), place, 0) + ((run,) if mapped else ())
+            then = (n * 5 + n // len(path) + turn) % (7 if mapped else 4)
+            if then == 1:
+                ops[at + 1] = ("retune", by, period + 20, 0, 0)
+            elif then == 2:
+                ops[at + 1] = ("retune", by, period, 0, 1)
+            elif then == 3:
+                ops[at + 1] = ("stop",)
+            elif then > 3:
+                ops[at + 1] = ("remap", [0, [1], [2]][(n + n // 3) % 3])
+        timers[letter] = ops
+    tables = [("half", [v // 2 for v in range(32)]),
+              ("turned", [15 - v if v < 16 else v for v in range(32)])]
+    tune = effects_tune("Short loops", rows, sources, timers,
+                        transformations=tables if mapped else None)
+    return tune, rows
+
+
+def loop_ticks(at, code, symbols, every, first):
+    """Plays a tune, and runs ticks between the rows that a start or a remap
+    of a short loop writes (68k/player/loops.S, ymxr_lprows): before each of
+    them, counted from `first`, whose number is a multiple of `every`. A tick
+    that is due at level 7 comes at the end of the window.
+
+    The start or the remap must come between two ticks: those before it play
+    the old source, and those after it the new one, each at the row after the
+    one before. Returns the number of ticks that ran inside a call."""
+    with open(at, "rb") as f:
+        file = f.read()
+    work = tempfile.mkdtemp()
+    bound = bind(file, work)
+    tune = Tune(bound, work)
+    m = Machine(code, symbols, bound, every=True)
+    workspace = WORK + 0x100
+    model = Model(tune)
+    model.most = row_handlers(code, symbols)
+    timers = Timers.of_machine(m, tune.effects,
+                               claims_of(m, workspace, symbols, tune.claim_list is not None))
+    m.timers = timers
+    assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
+    timers.apply(m.mfp)
+    # the writes of a row: movep.w d3,SQ_SEL(a5)
+    begin = symbols["ymxr_lprows"]
+    writes = {CODE + a for a in range(begin, begin + 100, 2) if code[a:a + 2] == b"\x07\x8d"}
+    assert len(writes) == (2 if "ymxr_look" in symbols else 1), "the writes of a row: %s" % writes
+    records = {workspace + equate("WS_FX", symbols) + i * equate("FX_SIZE", symbols): i
+               for i in range(4)}
+    ran = 0
+    for f in range(tune.R - 1):
+        was = copy.deepcopy(model, {id(tune): tune})
+        inside, seen = {}, Counter()
+
+        def tick(i):
+            before = len(m.psg)
+            m.fire(TIMER[i]["vector"])
+            inside.setdefault(i, []).append(masked(m.psg[before:]))
+            del m.psg[before:]
+        done = m.call("play", a0=workspace, stops=writes)
+        while done is None:
+            i = records[m.mu.reg_read(UC_M68K_REG_A3)]
+            seen[i] += 1
+            if was.fx[i]["running"] and seen[i] >= first and (seen[i] - first) % every == 0:
+                if (m.status() >> 8) & 7 == 7:
+                    stops, m.stops = m.stops, set()
+                    m.window_end()
+                    m.stops, m.stopped = stops, None
+                tick(i)
+            done = m.go_on()
+        assert done == 0, "frame %d: the tune has ended" % f
+        frame = m.psg
+        # the start comes after s of the n ticks of its effect
+        for i, wrote in inside.items():
+            ran += len(wrote)
+        fits = None
+        for s in itertools.product(*[range(len(wrote) + 1) for wrote in inside.values()]):
+            one = copy.deepcopy(was, {id(tune): tune})
+            ok = all(masked(one.tick(i)[0]) == w for (i, wrote), n in zip(inside.items(), s)
+                     for w in wrote[:n])
+            if ok:
+                want = one.frame()
+                ok = all(masked(one.tick(i)[0]) == w for (i, wrote), n in zip(inside.items(), s)
+                         for w in wrote[n:])
+            if ok:
+                fits = one
+                break
+        assert fits is not None, "frame %d: the ticks between the rows write %s, which is neither" \
+            " the source before nor the one after" % (f, inside)
+        model = fits
+        assert masked(frame) == masked(want), "frame %d: the frame writes %s, not %s" % (
+            f, frame, want)
+        timers.apply(m.mfp)
+        for i in range(4):
+            if model.fx[i]["running"]:
+                running(m, symbols, model, i, "frame %d, ticks between the rows: " % f)
+        for k in timers.due(MFP_CLOCK / tune.rate):
+            write, _ = model.tick(k)
+            m.interrupt(TIMER[k]["vector"])
+            assert masked(m.psg) == masked(write), \
+                "frame %d: a tick of effect %d wrote %s, not %s" % (f, k, m.psg, write)
+            timers.apply(m.mfp)
+    return ran
+
+
+def fewer_rows(code, symbols, most):
+    """The player with handlers for the rows of a short loop as a link can
+    leave them: up to row most[i] - 1 for effect i, or those of a square for
+    2. It has the two words that the link writes (doc/LINKER.md): the mask of
+    the effects, and the distance to the last handler. The handlers that a
+    link leaves out are still in the code."""
+    code = bytearray(code)
+    at = symbols["ymxr_k_four"]
+    code[at:at + 2] = struct.pack(">H", sum(1 << i for i in range(4) if most[i] > 2))
+    for i in range(4):
+        at = symbols["ymxr_sq%d" % i] + equate("LP_ROWS")
+        code[at:at + 2] = struct.pack(">H", (most[i] - 1) * symbols["SQ_OTHER"])
+    return bytes(code)
+
+
+def short_loops(defines):
+    """Checks the short loops, which have a handler for each row
+    (68k/player/loops.S), in the player with YMXR_LOOPS=1, and with the lookup
+    also through transformations. loop_tune has the tunes. check compares
+    every tick, the rows in the handlers and the vector with the model, and
+    loop_ticks the ticks between the rows that a start writes. Then the same
+    tune plays on two players in which each effect has another number of
+    handlers (fewer_rows). A short loop with more rows is on the general
+    handler there."""
+    out = []
+    for mapped in (False, True):
+        code, symbols = build(switched(defines, lookup=mapped) + [LOOPS_ON])
+        assert row_handlers(code, symbols) == [16] * 4, "the player has handlers for 16 rows"
+        tune, rows = loop_tune(mapped)
+        at = built("short-loops", tune)[0]
+        with open(at, "rb") as f:
+            file = f.read()
+        # a row that sets the target alone, before a start or a remap that
+        # leaves it unset
+        edits = {}
+        for n in range(4, rows - 3, 21):
+            edits[(n + 1, EFFECT)] = 0x80 | (9 if n % 2 else 8)
+            if n % 3 == 0:
+                edits[(n + 2, EFFECT)] = 0
+        with open(at, "wb") as f:
+            f.write(edited(file, edits))
+        frames, ticks = check(at, code, symbols)[:2]
+        between = sum(loop_ticks(at, code, symbols, every, first)
+                      for every, first in ((1, 1), (2, 1), (3, 2), (100, 1), (100, 2), (100, 3)))
+        for most in ([2, 4, 8, 12], [12, 8, 2, 16]):
+            other = fewer_rows(code, symbols, most)
+            assert row_handlers(other, symbols) == most, "the player has handlers for %s rows" % most
+            more = check(at, other, symbols)[:2]
+            frames, ticks = frames + more[0], ticks + more[1]
+        out.append("%s%d frames, %d ticks, and %d between the rows of a start" % (
+            "through transformations: " if mapped else "", frames, ticks, between))
+    return "short loops of 2 to 16 rows, over each other and over other sources: " + "; ".join(out)
+
+
 def voices(code, symbols):
     """Checks targets that write several registers (SPEC.md 2.1). A source of
     three columns on setVoiceA changes the period and the volume of the
@@ -5513,7 +5752,8 @@ def widekept(code, symbols):
     try:
         for title, first, then, targets, registers in kinds:
             want = 4 if first else 6
-            first = first or ("eight volumes", [k + 4 for k in range(8)])
+            # 17 rows, for which no player has a handler each
+            first = first or ("volumes", [k % 8 + 4 for k in range(17)])
             tune = {"format": "ymxs", "version": 4, "tunes": [{
                 "title": title, "composer": "", "writer": "68k/test/emu/test_ymxr.py",
                 "rate": 50, "rows": rows, "repeat": 0,
@@ -5877,6 +6117,42 @@ def aimed(m, symbols, i):
     return at <= m.long(TIMER[i]["vector"]) < at + symbols["ymxr_cx1"] - symbols["ymxr_cx0"]
 
 
+def row_handlers(code, symbols):
+    """For how many rows each effect of a player has a handler: 2, those of a
+    square, or more if the player uses short loops for the effect. The bit
+    of the effect in ymxr_k_four is then set, and LP_ROWS is the distance to
+    its last handler (68k/player/ticks.S, ROWS)."""
+    def word(at):
+        return struct.unpack(">H", code[at:at + 2])[0]
+    used = word(symbols["ymxr_k_four"]) if "ymxr_k_four" in symbols else 0
+    return [word(symbols["ymxr_sq%d" % i] + equate("LP_ROWS")) // symbols["SQ_OTHER"] + 1
+            if used >> i & 1 else 2 for i in range(4)]
+
+
+def by_rows(tune, s, most):
+    """Whether source s has a handler for each row in a player that has them
+    for `most` rows. It is a marked source of one column that repeats from
+    row 0. In a tune with cuts only a square has them (68k/player/init.S)."""
+    if s == tune.copy or tune.counted[s]:
+        return False
+    _, R, RR, columns = tune.sources[s]
+    return len(columns) == 1 and RR == 0 and 2 <= R <= (2 if tune.cut_at is not None else most)
+
+
+def aim_of(m, symbols, at, i):
+    """The handler at which the one at `at` aims the vector of effect i. It
+    writes the low word, or the whole address if its handlers are in two
+    blocks of 64 KB (68k/player/init.S)."""
+    word = at + symbols["SQ_AIM"]
+    vector = TIMER[i]["vector"]
+    if m.word(word) == 0x31FC:
+        assert m.word(word + 4) == vector + 2, "a handler aims at %x" % m.word(word + 4)
+        return at & ~0xFFFF | m.word(word + 2)
+    assert (m.word(word), m.word(word + 6)) == (0x21FC, vector), \
+        "a handler aims with %04x at %x" % (m.word(word), m.word(word + 6))
+    return m.long(word + 2)
+
+
 def vector_of(m, symbols, i):
     """The vector of effect i. If it is that of the handler for copy from
     frame (aimed), the result is the handler in the record of the effect,
@@ -6077,7 +6353,7 @@ def shape_of(model, i):
     if not fx["running"] or fx["source"] == 0:
         return None
     if model.square(i):
-        return "square"
+        return "square" if max(model.most) == 2 else "loop"
     if model.onerow(i):
         return "one"
     return lookup_kind(model, i)
@@ -6219,20 +6495,31 @@ def running(m, symbols, model, i, said, ticked=False):
     target, and the vector. After a tick (ticked) the last two are left
     out, because a tick only changes the vector of a square. For a square,
     all of it is compared each time: the register and the value in each of
-    its two handlers, and the vector, which names the one of its row
-    (68k/player/ticks.S, SQUARE). said is put before the message of an
-    error. The kinds of handlers with a mapping are added to RAN.
+    its two handlers, at which handler each aims the vector, and the
+    vector, which names the one of its row (68k/player/ticks.S, ROWS). A
+    short loop is compared in the same way. said is put before the message
+    of an error. The kinds of handlers with a mapping are added to RAN.
     """
     fx = model.fx[i]
     first = TARGETS[fx["using"]][0][0]
     if model.square(i):
         at, other = handler_at(m, symbols, "sq", i), symbols["SQ_OTHER"]
-        for row in (0, 1):
+        rows = model.tune.sources[fx["source"]][1]
+        for row in range(rows):
             half = at + row * other
             got = m.byte(half + SQ_SEL), m.byte(half + SQ_VAL)
             assert got == (first, model.value(i, row)), \
                 "%seffect %d's square has R%d and %02x for row %d, not R%d and %02x" % (
                     (said, i) + got + (row, first, model.value(i, row)))
+            assert "SQ_ROW" not in symbols or m.byte(half + symbols["SQ_ROW"]) == row, \
+                "%seffect %d's row %d has the number %d" % (
+                    said, i, row, m.byte(half + symbols["SQ_ROW"]))
+            if row == rows - 1 and fx["pending"] is not None:
+                continue        # the hook of the start is in its place (68k/player/deferred.S)
+            then = at + (row + 1) % rows * other
+            assert aim_of(m, symbols, half, i) == then, \
+                "%seffect %d's row %d of %d aims at %x, not at %x" % (
+                    said, i, row, rows, aim_of(m, symbols, half, i), then)
         assert vector_of(m, symbols, i) == at + fx["place"] * other, \
             "%seffect %d's vector is at %x, not at row %d of its square at %x" % (
                 said, i, vector_of(m, symbols, i), fx["place"], at)
@@ -6588,6 +6875,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 m.mu.hook_add(UC_HOOK_CODE, hook, begin=CODE + symbols[name % i],
                               end=CODE + symbols[name % i])
     model = Model(tune)
+    model.most = row_handlers(code, symbols)
     if tune.copy:
         model.fv_at = CODE + symbols["ymxr_fv"]
         model.fv_stride = equate("FV_STRIDE")
@@ -10946,7 +11234,8 @@ def flagged(flags):
             + ([] if flags & 4 else ["-dYMXR_PCREL=0"])
             + (["-dYMXR_NEST=0", "-dYMXR_AEOI=1"] if flags & 2 else [])
             + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else [])
-            + ([CB_ON] if flags & 64 else []) + ([BUF_ON] if flags & 128 else []))
+            + ([CB_ON] if flags & 64 else []) + ([BUF_ON] if flags & 128 else [])
+            + ([] if flags & 136 else [LOOPS_IN]))
 
 
 def pieces_of(name):
@@ -10991,6 +11280,19 @@ def pieces_of(name):
     return pieces, masks, zeros, twins, aligns, fields
 
 
+# The start and the remap of a square. A link with the short loops has other
+# pieces for these, in the blocks of the short loops (68k/player/loops.S).
+SQUARE_STARTS = ["square%d_3" % i for i in range(4)] + ["lookup_8", "lookup_10"]
+
+
+def pieces_out(pieces, blocks_out):
+    """The names of the pieces that a link without blocks_out leaves out."""
+    blocks = {name.rsplit("_", 1)[0] for name, _, _ in pieces}
+    looped = "loop" in blocks and "loop" not in blocks_out
+    return {name for name, _, _ in pieces
+            if name.rsplit("_", 1)[0] in blocks_out or looped and name in SQUARE_STARTS}
+
+
 def link(core, table, blocks_out, tests):
     """Links the core without the pieces of the blocks in blocks_out
     (doc/LINKER.md, The link). Returns the bytes, and how many bytes each
@@ -11002,8 +11304,8 @@ def link(core, table, blocks_out, tests):
     the blocks that remain. In each table of a zero line, a handler that is
     left out has 0."""
     pieces, masks, zeros, twins, aligns, fields = table
-    lost = {name: to - at for name, at, to in pieces
-            if name.rsplit("_", 1)[0] in blocks_out}
+    out = pieces_out(pieces, blocks_out)
+    lost = {name: to - at for name, at, to in pieces if name in out}
     where = {name: (at, to) for name, at, to in pieces}
 
     def free(references, offset):
@@ -11143,10 +11445,9 @@ def moved_labels(symbols, first, made):
     their places after the link in the LinkedFile made. Labels in pieces
     that are left out are not in it."""
     table, lost = made.table, made.lost
-    # the pieces of the blocks that are left out; a gap that remains can also
-    # have 0 bytes
-    out = [(name, a, to) for name, a, to in table[0]
-           if name.rsplit("_", 1)[0] in made.blocks_out]
+    # the pieces that are left out; a gap that remains can also have 0 bytes
+    names = pieces_out(table[0], made.blocks_out)
+    out = [(name, a, to) for name, a, to in table[0] if name in names]
     moved = Symbols()
     for sym, value in symbols.items():
         if sym not in symbols.text:
@@ -11306,7 +11607,12 @@ def drawn_source(rng, lane, name, marked):
     """A source for a lane. In the lanes with one marked column it is a
     square, a source of one row, or one with other rows. In the others it
     has 1 to 6 rows, and loops to a row or plays once. With marked, the
-    high byte in each row for setEnvelope is from 0 to 127."""
+    high byte in each row for setEnvelope is from 0 to 127.
+
+    For a player with short loops (-loops, -linked), a source of 3 to 6 rows
+    with one marked column that loops is one: it loops to row 0, and has up
+    to 16 rows. This draws no more numbers, so the rest of the tune is that
+    of the other players."""
     _, most, _, _ = LANES[lane]
     shape = rng.choice(("square", "one", "rows")) if lane in ("low", "volume") else "rows"
     if shape == "square":
@@ -11320,6 +11626,10 @@ def drawn_source(rng, lane, name, marked):
     rows = [[rng.randint(0, high) for high in highs] for _ in range(count)]
     if lane == "keys" and all(row[0] < 128 for row in rows):
         rows[rng.randrange(count)][0] = rng.randint(128, 255)
+    if (LOOPS or LINKED) and lane in ("low", "volume") and count > 2 and repeat is not None:
+        # up to three times the rows, each time with other values
+        repeat, times = 0, 1 + rows[0][0] % 3
+        rows = [[(row[0] + 3 * k) % (highs[0] + 1)] for k in range(times) for row in rows][:16]
     return name, [row[0] if len(row) == 1 else row for row in rows], repeat
 
 
@@ -11671,13 +11981,14 @@ KINDS = ("starts at the frame on an idle timer", "starts at the frame on a runni
          "starts under a cut", "recuts", "starts of copy from frame",
          "starts of copy from frame through a transformation",
          "rows that set a register copy from frame runs on")
-SHAPES = ("square", "one", "general", "counted", "two", "three", "envelope", "countedthree",
-          "copy")
+SHAPES = ("square", "one", "loop", "general", "counted", "two", "three", "envelope",
+          "countedthree", "copy")
 
 
 def source_shape(tune, s):
     """The shape of source s (doc/LINKER.md, Blocks): "square"; "one" for one
-    row; "general" for one marked column; "counted" for one counted column;
+    row; "loop" for a short loop, of 3 to 16 rows from row 0 on; "general"
+    for another marked column; "counted" for one counted column;
     "two" and "three" for marked sources of several columns; "envelope" and
     "countedthree" for counted ones; and "copy" for copy from frame, whose
     handler depends on its target (68k/player/copy.S)."""
@@ -11688,7 +11999,8 @@ def source_shape(tune, s):
         return ("counted", "envelope", "countedthree")[len(columns) - 1]
     if len(columns) > 1:
         return "two" if len(columns) == 2 else "three"
-    return "square" if (R, RR) == (2, 0) else "one" if (R, RR) == (1, 0) else "general"
+    return ("general" if RR != 0 or R > 16 else "one" if R == 1 else "square" if R == 2
+            else "loop")
 
 
 def row_kinds(model):
@@ -17532,6 +17844,8 @@ def main():
         defines += [MAP_ON]
     if CB:
         defines += [CB_ON]
+    if LOOPS:
+        defines += [LOOPS_ON]
     DEFINES[:] = defines
     code, symbols = placing(defines)
     for flag, run in (("-advance", advance_runs),
@@ -17601,6 +17915,7 @@ def main():
                           ("mapped_sizes", mapped_sizes),
                           ("absolute_sizes", absolute_sizes),
                           ("halves", lambda: halves(code, symbols)),
+                          ("loops", lambda: short_loops(defines)),
                           ("voices", lambda: voices(code, symbols)),
                           ("widekept", lambda: widekept(code, symbols)),
                           ("envelope", lambda: envelope(code, symbols)),
@@ -17618,6 +17933,7 @@ def main():
             # players that can have a shorter head, which are the ones without
             # the ring.
             if wanted(name) and (PCREL or name != "outofreach") \
+                    and (name != "loops" or not DEFER) \
                     and ("ymxr_k_target" in symbols or name != "heads") \
                     and (name not in ("sizes", "switches", "claims", "program")
                          or only is not None):
