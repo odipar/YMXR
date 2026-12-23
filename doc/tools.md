@@ -2185,7 +2185,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
 `gh workflow run test.yml`. The first job saves the plugins and
-libraries from Maven Central for the others. The other fifteen jobs then
+libraries from Maven Central for the others. The other sixteen jobs then
 run at the same time: GitHub runs at most twenty for a public
 repository. Each has four processors, Go, rmac, unicorn and the
 `dtx-write` of DTX.
@@ -2193,7 +2193,8 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | Jobs | Checks |
 |---|---|
 | 1 | `bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'` |
-| 1 | `bin/suite -Dtest=ParityTest,WasmTest` |
+| 1 | `bin/suite -Dtest=ParityTest` |
+| 1 | `bin/suite -Dtest=WasmTest` |
 | 2 | `bin/suite -Dtest=RigCallsTest -Drig.shard=none`, one with the tests that have the tag `subtunes` and one with the others |
 | 4 | Built tunes in 64 runs (32 cores with and without `-lazy -restore2`) |
 | 2 | Linked kit on 16 switch combinations |
