@@ -799,12 +799,10 @@ final class ConsistencyTest {
             assertEquals(String.format(java.util.Locale.ROOT, "%.2f%%", total * 100.0 / cpu),
                     cells.get(5));
         }
-        String[] limits = stub.get(2).split(" to ");
-        assertEquals(2, limits.length);
-        double mid = (number(limits[0]) + number(limits[1])) / 2.0 + enter;
+        long alone = number(stub.get(2)) + enter;
         var old = Figures.row(text, "Old clock", "Approximate cost");
-        assertEquals(Math.round(50 * mid / 100.0) * 100, number(old.get(0)));
-        assertEquals(Math.round(40 * mid / 100.0) * 100, number(old.get(1)));
+        assertEquals(Math.round(50 * alone / 100.0) * 100, number(old.get(0)));
+        assertEquals(Math.round(40 * alone / 100.0) * 100, number(old.get(1)));
     }
 
     private static void checkRange(String label, long[] range) throws IOException {

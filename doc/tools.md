@@ -1923,7 +1923,7 @@ Hatari, on `Circus Attractions 2` for 1,000 VBLs at each rate. There is
 a call of play at every third tick at 50 Hz, and at every fourth at 60
 Hz. The cost of a tick, and of the code around a call, must be that in
 performance.md, to within one cycle. The cost of a tick without a call
-follows from the two runs, and must be one of the two published values.
+follows from the two runs, and must be the published one.
 
 ### Ring traces
 

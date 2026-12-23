@@ -124,9 +124,9 @@ an error. It is still one if the effects of one tune use both timers.
 An SNDH file has one clock for all its tunes, as before, so there Timer
 C must be free in every tune if a rate differs from 50 Hz.
 
-**One program stub.** `YMXR_prg.bin` is 4,212 bytes and also plays sets
+**One program stub.** `YMXR_prg.bin` is 4,254 bytes and also plays sets
 with different rates, so a release no longer has `YMXR_prg-mixed.bin`. A
-program is 106 bytes larger than in 0.44.0, or with different rates 134
+program is 148 bytes larger than in 0.44.0, or with different rates 176
 bytes and another 14 for each tune. Programs and SNDH files from earlier
 releases play as before.
 
@@ -141,6 +141,28 @@ counted a line of the band, the next frame did not play. One tune lost 8
 of 3,936 play calls in this way. The HBL handler now runs at level 4, so
 that the VBL waits for it ([BINARIES.md
 4.12](BINARIES.md#4-the-program-stub)).
+
+**A tick of an effect waits less for the frame timer of a program.** The
+handler of that timer now lowers the interrupt level in its first
+instruction, and not after it has counted for the next row. It also has
+fewer instructions, and at 50 Hz a tick of it needs 183 cycles in place
+of 192. These are the cycles that a tick waited if it was due when the
+handler started, in two tunes in Hatari with that timer on Timer D
+([BINARIES.md 4.8](BINARIES.md#4-the-program-stub)):
+
+| Timer | 0.44.0, mean | 0.44.0, longest | Now, mean | Now, longest |
+|---|---:|---:|---:|---:|
+| A | 103 to 122 | 176 | 20 to 23 | 160 |
+| B | 115 to 117 | 356 | 22 to 25 | 356 |
+| C | 129 to 133 | 636 | 24 to 25 | 420 |
+
+**The raster monitor in Hatari shows the top of the screen in black.** If
+a tick began in the first 64 cycles of a frame, Hatari drew the frame
+before with the colour of that tick, from the top down to the next tick.
+A film of 18 tunes had 20 such pictures, with 11 to 190 lines in one
+colour. On an ST these lines are black. The VBL handler of a program now
+writes the background before the first visible line ([BINARIES.md
+4.7](BINARIES.md#4-the-program-stub)).
 
 ### 0.44.0, 2026-12-23
 

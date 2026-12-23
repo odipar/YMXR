@@ -327,21 +327,24 @@ YMX and YMXR both write to the chip before they decode. For YMXR:
 
 | Rate | Ticks per row | Ticks/s | Handler incl. `rte` | With entry | Cycles/s | CPU |
 |---|---|---|---|---|---|---|
-| 50 Hz | 3 | 150 | 192 | 236 | 47,000 | 0.59% |
-| 60 Hz | 4 | 240 | 181 | 225 | 67,920 | 0.85% |
+| 50 Hz | 3 | 150 | 183 | 227 | 45,650 | 0.57% |
+| 60 Hz | 4 | 240 | 172 | 216 | 65,760 | 0.82% |
 
 The program calls play from Timer C, or from Timer D if the tune claims
-Timer C. The handler of Timer D branches to that of Timer C (BINARIES.md
-4.10). The figures are from several thousand ticks in Hatari for each
-rate (`test_ymxr.py -clock`).
+Timer C, with the same handler (BINARIES.md 4.8). The figures are from
+several thousand ticks in Hatari for each rate (`test_ymxr.py -clock`).
 
 The cost of the clock is the number of ticks in a second times the
 cycles of a tick with entry, plus the cycles to save and restore the
 registers, once for each row. The play call is counted separately.
 
-| Clock | CPU cycles/s | Save and restore | Handler without row (OS dependent) |
+| Clock | CPU cycles/s | Save and restore | Handler without row |
 |---|---|---|---|
-| Timer stub | 8,021,247 | 232 | 148 to 149 |
+| Timer stub | 8,021,247 | 232 | 140 |
+
+In each frame the VBL handler of such a program waits for one scanline
+and writes the background (BINARIES.md 4.7). With its entry that is 633
+cycles, or 0.39% of the CPU at 50 Hz.
 
 Before 0.4.11 the clock ran at 200 Hz. For a tune at 50 Hz, that was 50
 ticks a second more than now. At 60 Hz it was 40 fewer, but the rows
@@ -349,7 +352,7 @@ were not evenly spaced (BINARIES.md 4.10).
 
 | Old clock | Extra cycles/s at 50 Hz | Saved cycles/s at 60 Hz |
 |---|---|---|
-| Approximate cost | 9,600 | 7,700 |
+| Approximate cost | 9,200 | 7,400 |
 
 From the VBL, the handler runs once in each frame, at 50 Hz, with the
 frame procedure (BINARIES.md 4.8).

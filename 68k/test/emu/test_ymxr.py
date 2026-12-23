@@ -9675,7 +9675,9 @@ def program():
     - a set whose subtunes have different rates: each of them at its rate,
       from the timer that its claims leave free
     - which programs have lean ticks (tools.md 13.1), and the vector
-      register of the MFP after each way in which such a program ends"""
+      register of the MFP after each way in which such a program ends
+    - the handlers of the bands (program_bands), of the frame timer
+      (program_ticks) and of the VBL (program_background)"""
     tune = small_tune
 
     def written(tunes, *flags):
@@ -9913,11 +9915,14 @@ def program():
             " and %d that print the display they need; lean ticks for one timer, and the vector"
             " register after %d ends of such a program; a set at %s Hz, each subtune with an"
             " equal time between its rows; the bar column of %d programs on DTX3 to"
-            " DTX7 tables; the VBL at %d places of the HBL handler of the bands;"
+            " DTX7 tables; the VBL at %d places of the HBL handler of the bands, and"
+            " a second tick of the frame timer at %d of its handler; the background"
+            " written by the VBL handlers of %d programs;"
             " %d screens of the details of sets of 1 to 99 subtunes" % (
                 limits, len(names), min(pauses), max(pauses), released, timed, turned, ends,
                 ", ".join(str(rate) for _, rate, _ in mixed), program_bars(),
-                program_bands(), program_details(written)))
+                program_bands(), program_ticks(), program_background(),
+                program_details(written)))
 
 
 def detail_rows(text, wide, rows):
@@ -10244,6 +10249,104 @@ def program_bands():
     return runs
 
 
+def program_ticks():
+    """Checks the handler of the frame timer (BINARIES.md 4.8) while the same
+    timer ticks again during it. Returns the number of runs, each with the
+    second tick after another instruction of the program. The call of play
+    counts as one of these, with the tick before its first instruction.
+
+    After the first instruction the level must be 5, so that every timer of
+    higher priority can tick. The in-service bit must be clear at each call
+    of play. The second tick comes as soon as the MFP allows it: with the
+    software end of interrupt after that bit is cleared, and with the
+    automatic one, as in a program with lean ticks, from the second
+    instruction on. The two ticks together must play each row that is due,
+    and once."""
+    (code, symbols), runs = assemble("YMXR_prg.S"), 0
+    run = spawned([os.path.join(ROOT, "bin", "ymxs-to-prg"), "-silent"],
+                  input=json.dumps(dict(format="ymxs", version=7, tunes=[
+                      small_tune("Ticks", 50, 0, [64] * 64, "A")])).encode(),
+                  capture_output=True)
+    assert run.returncode == 0, run.stderr.decode()
+    vector, enable, bit = 0x114, 0xFFFFFA09, 0x20
+    for automatic in (False, True):
+        one = Program(run.stdout)
+        assert one.run(9, lambda: one.frame == 3 and not one.inside), "no third frame"
+        at = lambda name: one.BASE + symbols[name]
+        word = lambda name, kind=">H": struct.unpack(kind, one.mu.mem_read(at(name), 2))[0]
+        rate, ticks = word("rate"), word("ticked")
+        play = struct.unpack(">I", one.mu.mem_read(at("entries"), 4))[0] + 8
+        one.mu.mem_write(one.VECTOR, bytes([one.AUTOMATIC if automatic else one.SOFTWARE]))
+
+        def tick():
+            """Lets the timer tick, if the MFP and the 68000 allow it."""
+            if one.service[enable] & bit or not one._interrupt(6, vector):
+                return False
+            if not automatic:
+                one.service[enable] |= bit
+            return True
+
+        for before in (1, 2, 3):                # the ticks since the last row
+            place, within = 1, True
+            while within:
+                what = "%d ticks after a row%s, the second one after %d instructions" % (
+                    before, ", with the automatic end of interrupt" if automatic else "", place)
+                one.mu.mem_write(at("accumulated"), struct.pack(">h", (before - 1) * rate - ticks))
+                steps, came, played, level = 0, False, 0, None
+                assert tick(), "%s: the program masks the timer" % what
+                while one.inside or not came:
+                    if steps == 1 and level is None:
+                        level = status(one.mu, one._status) >> 8 & 7
+                        assert level == 5, "%s: level %d after the first one" % (what, level)
+                    if steps >= place and not came:
+                        within, came = len(one.inside) == 1, tick()
+                    if one.pc == play:
+                        assert not one.service[enable] & bit, "%s: play in service" % what
+                        played += 1
+                    steps += one.BASE <= one.pc < one.BASE + len(code)
+                    one.mu.emu_start(one.pc, 0xFFFFFFF0, count=1)
+                    one.pc = one.mu.reg_read(UC_M68K_REG_PC)
+                    if one.raised:
+                        one._exception()
+                due = (before + 1) * rate // ticks
+                assert played == due and word("accumulated", ">h") == (before + 1) * rate \
+                    - (due + 1) * ticks, "%s: %d rows of %d, and the count is %d" % (
+                        what, played, due, word("accumulated", ">h"))
+                place, runs = place + 1, runs + 1
+    return runs
+
+
+def program_background():
+    """Checks that the VBL handler of a program writes the background again,
+    with the colour that it has, at least 40 instructions after its start
+    (BINARIES.md 4.7). Returns the number of programs: on the frame timer, on
+    the VBL, and with the bands."""
+    symbols, programs = assemble("YMXR_prg.S")[1], ([], ["-vbl"], ["-perf"])
+    for flags in programs:
+        run = spawned([os.path.join(ROOT, "bin", "ymxs-to-prg"), "-silent", *flags],
+                      input=json.dumps(dict(format="ymxs", version=7, tunes=[
+                          small_tune("Background", 50, 0, [64] * 64, "A")])).encode(),
+                      capture_output=True)
+        assert run.returncode == 0, run.stderr.decode()
+        one, steps, wrote = Program(run.stdout), 0, []
+        assert one.run(9, lambda: one.frame == 3 and not one.inside), "no third frame"
+        one.mu.mem_write(one.BASE + symbols["lines"], struct.pack(">h", -1))
+        one.mu.mem_write(PALETTE, struct.pack(">H", 0x123))
+        one.mu.hook_add(UC_HOOK_MEM_WRITE,
+                        lambda mu, access, at, size, value, data: wrote.append((steps, value)),
+                        begin=PALETTE, end=PALETTE + 1)
+        assert one._interrupt(4, 0x70), "%s: the program masks the VBL" % flags
+        while one.inside:
+            one.mu.emu_start(one.pc, 0xFFFFFFF0, count=1)
+            one.pc = one.mu.reg_read(UC_M68K_REG_PC)
+            if one.raised:
+                one._exception()
+            steps += 1
+        assert len(wrote) == 1 and wrote[0][0] >= 40 and wrote[0][1] == 0x123, \
+            "%s: the writes of the background are %s" % (flags, wrote)
+    return len(programs)
+
+
 # The tune on which the clock of the program is measured, and the number of
 # VBLs in a run: the boot of the operating system, and then a few thousand
 # ticks.
@@ -10330,11 +10433,11 @@ def clock_profile(rate, symbols):
             "the profile of %s at %d Hz stops before its %s" % (first, rate, ends)
         return sum(cycles[at] for at in inside)
 
-    ticks = runs.get(stub + symbols["timer_c"], 0)
+    ticks = runs.get(stub + symbols["row_tick"], 0)
     rows = runs.get(stub + symbols["tick"], 0)
     assert ticks > 1000 and rows > 200, \
         "the profile at %d Hz read %d ticks and %d rows" % (rate, ticks, rows)
-    return ticks, rows, spent("timer_c", "clear", "rte"), spent("tick", "timer_c", "rts")
+    return ticks, rows, spent("row_tick", "clear", "rte"), spent("tick", "row_tick", "rts")
 
 
 def clock():
@@ -10345,9 +10448,9 @@ def clock():
     around the play call for a row must be within one cycle of the section.
 
     The cost of a tick without a row is calculated from the two runs
-    together. The section has two numbers for it, and one of them must
-    match. The rte needs more cycles on some returns, depending on the code
-    to which it returns, and so on the operating system."""
+    together. It is four times the mean at 60 Hz less three times that at
+    50 Hz, which multiplies a difference between runs, so it must be within
+    two cycles of the section."""
     code, symbols = assemble("YMXR_prg.S")
     got = {rate: clock_profile(rate, symbols) for rate in (50, 60)}
     (t5, r5, c5, w5), (t6, r6, c6, w6) = got[50], got[60]
@@ -10358,14 +10461,15 @@ def clock():
     runs = "at 50 Hz %d ticks, %d rows, %d and %d cycles; at 60 Hz %d, %d, %d and %d" % (
         t5, r5, c5, w5, t6, r6, c6, w6)
     text = read_doc()
-    _, save, plain_limits = doc_row(text, "Clock", "Timer stub")
-    for what, reads, counted in (("a tick at 50 Hz", doc_row(text, "Rate", "50 Hz")[2], fifty),
-                                 ("a tick at 60 Hz", doc_row(text, "Rate", "60 Hz")[2], sixty),
-                                 ("the routine around the play call", save, around)):
-        assert abs(int(reads) - counted) < 1, \
+    _, save, alone = doc_row(text, "Clock", "Timer stub")
+    for what, reads, counted, within in (
+            ("a tick at 50 Hz", doc_row(text, "Rate", "50 Hz")[2], fifty, 1),
+            ("a tick at 60 Hz", doc_row(text, "Rate", "60 Hz")[2], sixty, 1),
+            ("the routine around the play call", save, around, 1),
+            ("a tick without a row", alone, plain, 2)):
+        assert abs(int(reads) - counted) < within, \
             "performance.md reads %s cycles for %s, and the profiler counts %.2f (%s)" % (
                 reads, what, counted, runs)
-    assert round(plain) in tuple(map(int, plain_limits.split(" to "))), (plain_limits, plain, runs)
     return ("the program's clock over %d ticks at 50 Hz and %d at 60 Hz: %.2f cycles a tick"
             " and %.2f, %.2f around the play call, a tick without a row %.2f, as"
             " performance.md reads" % (t5, t6, fifty, sixty, around, plain))
@@ -15648,7 +15752,7 @@ def stub_timer(rate):
 
 class HostC:
     """The play calls of the program stub from Timer C (-hostc; BINARIES.md
-    4.8, 68k/YMXR_prg.S, timer_c). The timer is that of stub_timer, or with
+    4.8, 68k/YMXR_prg.S, row_tick). The timer is that of stub_timer, or with
     -hostc200 the clock of the operating system for every rate.
 
     Timer C ticks every P cycles, which is the divisor of the prescaler

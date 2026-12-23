@@ -1261,11 +1261,15 @@ start:
 .timer:         lea     vbl_none(pc),a0
                 move.l  a0,VBL.w
                 lea     accumulated(pc),a0
-                clr.w   (a0)
+                move.w  ticked(pc),d0
+                neg.w   d0
+                move.w  d0,(a0)
                 move.w  prescaler(pc),d0
                 btst    #4,flags+1(pc)
                 bne.s   .timer_d
-                lea     timer_c(pc),a0
+                lea     ended(pc),a0
+                move.b  #255-(1<<5),(a0)
+                lea     row_tick(pc),a0
                 move.l  a0,$114.w
                 move.b  counted+1(pc),$FFFFFA23.w
                 lsl.b   #4,d0
@@ -1277,7 +1281,8 @@ start:
                 rts
 .timer_d:       lea     on_d(pc),a0             ; for the end of the program
                 st      (a0)
-                lea     timer_d(pc),a0
+                move.b  #255-(1<<4),ended-on_d(a0)
+                lea     row_tick(pc),a0
                 move.l  a0,$110.w
                 move.b  counted+1(pc),$FFFFFA25.w
                 andi.b  #$F0,$FFFFFA1D.w
@@ -1511,9 +1516,11 @@ vbl_first:
                 movea.l (sp)+,a0
                 rte
 
-; vbl: the VBL, which plays one row in each frame.
+; vbl: the VBL, which plays one row in each frame. The write after it is that
+; of repaint.
 vbl:
                 bsr     tick
+                eori.w  #0,COLOUR.w
                 rte
 
 ; vbl_bands: the VBL with bit 5 of the flags. If a bar did not end because the
@@ -1541,8 +1548,20 @@ vbl_bands:
                 beq.s   .out
                 andi.w  #$F8FF,8(sp)
                 ori.w   #$0100,8(sp)
-.out:           movem.l (sp)+,d0/a0
+.out:           bsr.s   repaint
+                movem.l (sp)+,d0/a0
                 rte
+
+; repaint: writes the background one line after the VBL, and leaves the colour
+; as it is. Hatari puts a write in the first 64 cycles of a frame on line 0 of
+; the frame before, which it then draws. If that write begins the stripe of a
+; tick (the player, ticks.S, MARK), the lines above the next write of that
+; frame have its colour. This write is above the first visible line, and too
+; late for line 0. d0 is clobbered.
+repaint:        moveq   #40-1,d0                ; 12 cycles each
+.line:          dbra    d0,.line
+                eori.w  #0,COLOUR.w
+                rts
 
 ; hbl: the HBL with bit 5 of the flags. Before the display, it waits for the
 ; first line where the counter has changed. It then plays the frame between
@@ -1576,11 +1595,14 @@ hbl:            movem.l d0/a0,-(sp)
                 beq.s   .end
                 bra.s   .out
 
-; vbl_none: the VBL while the frame timer plays. It only returns. The handler
-; of TOS has a delay in its floppy routine that reads the data register of
-; Timer C until it changes. If a tune stops Timer C, the processor would stay
-; in that loop, at level 4 (doc/BINARIES.md 4.7).
-vbl_none:       rte
+; vbl_none: the VBL while the frame timer plays. It only writes the background
+; (repaint). The handler of TOS has a delay in its floppy routine that reads
+; the data register of Timer C until it changes. If a tune stops Timer C, the
+; processor would stay in that loop, at level 4 (doc/BINARIES.md 4.7).
+vbl_none:       move.l  d0,-(sp)
+                bsr.s   repaint
+                move.l  (sp)+,d0
+                rte
 
 ; tick: calls play once, and then counts for the program. Every register is
 ; kept. The play entry keeps them all (BINARIES.md 2.9), so tick saves only
@@ -1646,44 +1668,44 @@ banded:
                 move.w  #BAND_BAR,COLOUR.w
                 bra.s   tick_counts
 
-; timer_d and timer_c: the frame timer. It ticks as often a second as the
+; row_tick: the frame timer, C or D. It ticks as often a second as the
 ; descriptor has at +28. Each tick adds the rate to a count. When this reaches
 ; that number, a row plays, and the number is subtracted. The tool sets the
 ; timer to a multiple of the rate (BINARIES.md 4.10), so that a row plays
-; after a fixed number of ticks, and the count returns to 0.
+; after a fixed number of ticks, and the count returns to its first value. The
+; count is stored less that number, so that a row is due from 0 on.
 ;
-; The interrupt is ended first, separately for Timer D and Timer C, and the
-; level is lowered, so that the timers of the effects also tick during the
-; row. If this timer ticks during a row, it only adds its rate. The loop of
-; the row that is playing, or the next tick, then plays what has been counted.
-; Below that level, the count is only changed by single instructions, which a
-; tick cannot interrupt.
-timer_d:        bclr    #4,$FFFFFA11.w
-                bra.s   row_tick
-timer_c:        bclr    #5,$FFFFFA11.w
-row_tick:       move.l  a0,-(sp)
+; The level is lowered first, so that a timer of higher priority waits for one
+; instruction. The byte `ended` then ends the interrupt, for Timer D or Timer C,
+; before the row, so that every timer of the effects can tick during the row.
+;
+; This timer can therefore also tick during the rest of the handler. If busy
+; is set, such a tick only adds its rate. The count is changed by single
+; instructions, and tested once more after busy is set and after it is
+; cleared, so that each row plays once, and none is left for the next tick.
+row_tick:       move.w  #$2500,sr
+                move.l  a0,-(sp)
                 move.w  d0,-(sp)
                 lea     accumulated(pc),a0
-                move.w  (a0),d0
-                add.w   rate(pc),d0
-                cmp.w   ticked(pc),d0
-                bcs.s   .kept
-                tas     busy-accumulated(a0)
-                bne.s   .kept                   ; inside a row
-                move.w  d0,(a0)
-                move.w  #$2500,sr
-.row:           move.w  ticked(pc),d0
-                sub.w   d0,(a0)
-                bsr     tick
-                cmp.w   (a0),d0
-                bls.s   .row
-                lea     busy(pc),a0
-                clr.b   (a0)
-                bra.s   .out
-.kept:          move.w  d0,(a0)
-.out:           move.w  (sp)+,d0
+                move.w  rate(pc),d0
+                add.w   d0,(a0)
+                bpl.s   .due
+.out:           move.b  ended(pc),$FFFFFA11.w
+.done:          move.w  (sp)+,d0
                 movea.l (sp)+,a0
                 rte
+.due:           tas     busy-accumulated(a0)
+                bne.s   .out                    ; inside a row
+                move.b  ended(pc),$FFFFFA11.w
+                tst.w   (a0)
+                bmi.s   .played
+                move.w  ticked(pc),d0
+                sub.w   d0,(a0)
+                bsr     tick
+.played:        clr.b   busy-accumulated(a0)
+                tst.w   (a0)
+                bmi.s   .done
+                bra.s   .due
 
 clear:          dc.b    27,"E",0                ; VT52: the screen cleared
 ; The banner, one row, and for a set the row with the keys that select a
@@ -1773,6 +1795,8 @@ over:           dc.b    0
 busy:           dc.b    0
 vbled:          dc.b    0
 on_d:           dc.b    0                       ; -1 after a start on Timer D
+ended:          dc.b    0                       ; ends the frame timer's
+                                                ; interrupt, in ISRB
 unread:         dc.b    0                       ; -1 where the BIOS's buffer
                                                 ; may have a key
                 .even
