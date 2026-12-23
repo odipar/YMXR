@@ -60,8 +60,8 @@ less.
 **Where are the bytes of a song?** Half of them are in the sources. A
 sample at several volumes is several sources today. It can be [one
 source with a transformation for each volume](#smaller-files), in the
-format and the player of today. The tools do this with `-share`, and
-Dopaminehufter becomes 45% smaller.
+format and the player of today. The tools do this now where it saves
+bytes, and Dopaminehufter becomes 46% smaller.
 
 **Is a set different?** Yes. Its tunes share one state block, so a new
 layout saves mostly in the files. DTX5 needs the least memory for one
@@ -87,7 +87,7 @@ timer](#cheaper-ticks), under TOS.
 | 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 92 to 156 bytes less | In the tools, for tunes with one timer |
 | 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | [In the player](#in-the-player) |
 | 5 | [A longer refill period](#refills-that-can-be-skipped-or-spread): `-period2` with DTX6, and with DTX5 in a set | 48 to 205 fewer, with a higher peak | the same | A choice in the tools |
-| 6 | [One source](#smaller-files) for a sample at several volumes | 667 more in Dopaminehufter, 4% of its ticks | 45% less for Dopaminehufter | In the tools, with `-share` |
+| 6 | [One source](#smaller-files) for a sample at several volumes | 667 more in Dopaminehufter, 4% of its ticks | 46% less for Dopaminehufter | In the tools, by default |
 | 7 | [One routine for the DTX reader and its decoder](#one-routine-for-the-reader-and-the-decoder), version 5 of MAAT | 447 fewer than with DTX3, 261 fewer than with DTX6, both in the prototype | 10% less than with DTX6 | In the tools, with `-dtx7` |
 | 8 | [A shorter DTX reader](#cheaper-code-in-the-same-format) | 40 to 60 fewer in dumps, 12 to 45 in songs | 530 to 700 bytes less | 387 lines for each reader, built |
 | 9 | [Grouped columns](#columns-that-change-together) | With DTX5, about 170 fewer in dumps and 390 to 480 in songs | 10% to 26% less | About 4,500 lines, and a new version of the tune format |
@@ -612,15 +612,18 @@ The table leaves out two smaller parts as well:
 
 | Idea | Saves | Cost | Basis |
 |---|---|---|---|
-| One source for a sample at several volumes, with a transformation for each volume | 36,277 of the 79,788 bytes of Dopaminehufter with DTX3, for 42 of its 79 sources | 287 bytes for its 15 transformations, 256 bytes of the workspace for each, and 24 cycles more a tick | Counted |
+| One source for a sample at several volumes, with a transformation for each volume | 36,440 of the 79,788 bytes of Dopaminehufter with DTX3, for 30 of its 79 sources | 24 cycles more a tick through a transformation. A tune without other transformations also needs the lookups in the player, and pages in the workspace | In the tools |
 | Streams shared between columns and between the tunes of a set | 3% of the packed table of a tune. In a set, 16% for Delta and 14% for Great Giana Sisters | The packers change, and a set needs one place for the shared streams. The DTX reader stays as it is | Packed and read back |
 | One table of tone periods for the three voices | 2.6% of the packed tables of 37 dumps, but 13 of 34 grow | An index of one byte, which fits 34 of the 37 | Packed |
 | Values that only row 0 sets, moved to the header | 0.6% of the packed table, and 0.6 of a live column. The steps for the envelope could then leave the player in 37 of 56 dumps, 66 cycles a frame | A field in the tune format, useful as part of a larger change | Packed |
 | The workspace of the player in the gap before the DTX6 rings | About 205 bytes a tune | The rings begin at a multiple of 256 bytes, and the gap is empty today | Estimated |
 
 The first idea is the largest saving here and the smallest change, since
-the format and the player have transformations. In four other songs the
-sources are short, and it saves 270 to 1,817 bytes.
+the format and the player have transformations. The tools use it now for
+samples of 1,024 rows or more, if it [saves more bytes than it
+needs](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg). In four
+other songs the sources are short, and one source for each of them would
+save 270 to 1,817 bytes.
 
 </details>
 

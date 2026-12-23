@@ -1869,12 +1869,13 @@ class Model:
                     fx["fresh"] = False
                     self.point[i] = (fx["first"], fx["rowl"], v, self.copying(i))
             self.slen = new
-        # Every register that the row sets gets that value as its frame value.
+        # Every register that the row sets gets that value as its frame value,
+        # without the other bits of the column, such as the sync (3.1.7).
         # If copy from frame runs on a register after the steps, the ticks
         # write it and the row does not (SPEC.md 3.1.7, 4.4).
         self.row_writes = writes
         for register, value in writes:
-            self.fv[register] = value
+            self.fv[register] = value & FITS[register]
         self.point_fv = list(self.fv)
         copied = {register for i in range(4) if self.fx[i]["running"] and self.copying(i)
                   for register, _ in TARGETS[self.fx[i]["using"]]}

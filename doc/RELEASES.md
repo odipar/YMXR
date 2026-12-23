@@ -196,11 +196,17 @@ a row that sets it ([SPEC.md 6.4](SPEC.md#64-the-check)). The next
 release of YMXS leaves such a period out when it reads a dump. With YMXS
 0.18.0 every tune file is as it was.
 
-**One source for a sample at several volumes.** With `-share`, the tools
-`ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is
-another one at a different volume by that other one, with a
-transformation. In one song of 17 this makes the tune file 45% smaller,
-and its ticks need 4% more cycles.
+**One source for a sample at several volumes.** The tools `ymxs-to-ymxr`,
+`ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is another one at
+a different volume by that other one, with a transformation. They do so
+if the files, the workspace and the player are then not larger together.
+In one song of 17 this makes the tune file 46% smaller, 43,348 bytes
+instead of 79,788, and its ticks need 4% more cycles, 667 a frame. The
+other songs keep their files. `-separate` keeps a source for each volume,
+and `-share` replaces the samples even if that needs more bytes
+([tools.md 7.8](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
+A tune with its first transformation needs a core with lookup, so use
+`-separate` for a host whose core is without it.
 
 **An init that returns -1 leaves the timers of the host.** Through 0.43.0
 two errors were found too late. With a ring of fewer than two slots, a

@@ -20,10 +20,11 @@ final class Ymxs {
 
     /** The settings of the packer: the unit, the multiple of the period, the
      *  size of the ring, whether and how long to search for copies, the DTX
-     *  variant with its cap, whether the table gets the bar column, and
-     *  whether the volumes of a sample share one source. */
+     *  variant with its cap, whether the table gets the bar column, when the
+     *  volumes of a sample share one source, and the bytes of the lookups
+     *  that the player then needs. */
     record Packing(int unit, int multiple, int ring, boolean copies, double seconds,
-                   Tune.Variant variant, boolean bar, boolean share) {
+                   Tune.Variant variant, boolean bar, Share.When share, int lookups) {
 
         /** The flag for the multiple of the period, {@code -periodQ}. */
         static final String PERIOD = "-period";
@@ -31,9 +32,11 @@ final class Ymxs {
         /** The flag for the bar column (SPEC.md 1.13). */
         static final String BAR = "-perf";
 
-        /** The flag for one source for a sample that plays at several volumes
-         *  ({@link Share}). */
+        /** The flags for one source for a sample that plays at several
+         *  volumes, and for a separate source for each ({@link Share}). By
+         *  default this depends on the number of bytes. */
         static final String SHARE = "-share";
+        static final String SEPARATE = "-separate";
 
         static Packing of(Tool tool, List<String> flags) {
             int multiple = 1;
@@ -47,8 +50,13 @@ final class Ymxs {
                 throw tool.usage(String.valueOf(no.getMessage()));
             }
             int unit = variant.unit();
+            Share.When share = Share.When.SMALLER;
             for (String flag : flags) {
-                if (flag.startsWith("-copies")) {
+                if (flag.equals(SHARE)) {
+                    share = Share.When.ALWAYS;
+                } else if (flag.equals(SEPARATE)) {
+                    share = Share.When.NEVER;
+                } else if (flag.startsWith("-copies")) {
                     copies = true;
                     seconds = flag.length() > 7 ? decimal(tool, flag.substring(7), flag) : 0;
                 } else if (flag.startsWith("-k")) {
@@ -65,8 +73,17 @@ final class Ymxs {
                 }
             }
             return new Packing(unit, variant.periods() ? multiple : 1, ring, copies,
-                    seconds, variant, flags.contains(BAR),
-                    flags.contains(SHARE));
+                    seconds, variant, flags.contains(BAR), share, lookups(flags));
+        }
+
+        /** The number of bytes by which the player of these flags is larger
+         *  with transformations. For a tune file it is that of the player
+         *  that is linked for it, which is the default. */
+        private static int lookups(List<String> flags) {
+            boolean buffered = flags.stream().anyMatch(flag -> flag.equals("-buffered")
+                    || flag.startsWith(Prg.FILL[0]));
+            return Share.LOOKUPS + (buffered ? Share.BUFFERED : 0)
+                    + (flags.contains("-carried") ? Share.CARRIED : 0);
         }
 
         /** The multiple in {@code -periodQ}, which is 1, 2 or 4. Another
@@ -208,9 +225,10 @@ final class Ymxs {
      *  {@code -m}, the size of the ring is chosen for all tunes together
      *  (tools.md 4.7). */
     static List<byte[]> tuneFiles(Tool tool, Multi multi, Packing packing, Report report) {
+        List<org.ymxs.YMXS.Tune> tunes = shared(multi.tunes(), packing, report);
         List<byte[]> out = new ArrayList<>();
-        if (multi.tunes().size() == 1 || packing.ring() != Tune.CHOOSE) {
-            for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
+        if (tunes.size() == 1 || packing.ring() != Tune.CHOOSE) {
+            for (org.ymxs.YMXS.Tune tune : tunes) {
                 out.add(tuneFile(tool, tune, packing, report));
             }
             return out;
@@ -219,7 +237,7 @@ final class Ymxs {
         List<Tune.Written> written = new ArrayList<>();
         List<Tune.Written> set;
         try {
-            for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
+            for (org.ymxs.YMXS.Tune tune : tunes) {
                 Schema.Made one = bar(prepared(tune, packing, report), packing, tune.title());
                 made.add(one);
                 // Without copies here. They depend on the size of the ring,
@@ -234,9 +252,8 @@ final class Ymxs {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
         for (int i = 0; i < set.size(); i++) {
-            org.ymxs.YMXS.Tune tune = multi.tunes().get(i);
             Tune.packed(report, set.get(i), Tune.CHOSE_FOR_SET);
-            row(report, tune, made.get(i), set.get(i).file());
+            row(report, tunes.get(i), made.get(i), set.get(i).file());
             out.add(set.get(i).file());
         }
         SetRings.say(report, set);
@@ -262,17 +279,34 @@ final class Ymxs {
         return written.file();
     }
 
-    /** The columns of a tune, with rows added until the length fits the unit.
-     *  With {@code -share} the samples that are another one at a different
-     *  volume are replaced first. */
+    /** The tunes of a call, in which a sample that is another one at a
+     *  different volume is replaced by that one. By default this depends on
+     *  the number of bytes of all tunes together ({@link Share#saves}). */
+    private static List<org.ymxs.YMXS.Tune> shared(List<org.ymxs.YMXS.Tune> tunes,
+                                                   Packing packing, Report report) {
+        if (packing.share() == Share.When.NEVER) {
+            return tunes;
+        }
+        List<Share.Shared> shared = tunes.stream().map(Share::of).toList();
+        int replaced = shared.stream().mapToInt(Share.Shared::replaced).sum();
+        if (packing.share() == Share.When.SMALLER) {
+            if (replaced == 0) {
+                return tunes;
+            }
+            if (!Share.saves(tunes, shared, packing.lookups())) {
+                report.say("the samples: " + replaced
+                        + " kept, because using another one at its volume needs more bytes");
+                return tunes;
+            }
+        }
+        report.say("the samples: " + replaced + " replaced by another one at its volume");
+        return shared.stream().map(Share.Shared::tune).toList();
+    }
+
+    /** The columns of a tune, with rows added until the length fits the
+     *  unit. */
     private static Schema.Made prepared(org.ymxs.YMXS.Tune tune, Packing packing,
                                         Report report) {
-        if (packing.share()) {
-            Share.Shared shared = Share.of(tune);
-            report.say("the samples: " + shared.replaced()
-                    + " replaced by another one at its volume");
-            tune = shared.tune();
-        }
         return Schema.of(Padding.toUnit(tune, packing.unit(), report));
     }
 
@@ -316,7 +350,7 @@ final class Ymxs {
     /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
         "-dtx6", "-dtx7", "-cap", Packing.PERIOD, Packing.BAR,
-        Packing.SHARE};
+        Packing.SHARE, Packing.SEPARATE};
 
     /** The flags of {@code ymxs-to-sndh} for the tags, for the choice of the
      *  core (BINARIES.md 2.1), and for the clock. */

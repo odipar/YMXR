@@ -1368,10 +1368,15 @@ const (
 //
 // The chip keeps R7 to R10 from before the tune, so row 0 must set them, or
 // start an effect on them. An effect that writes R6 or R7 counts as noise,
-// and one that writes R11 to R13 as the envelope. A tune with transformations
-// counts as both, because they change what the effects write.
+// and one that writes R11 to R13 as the envelope. A transformation counts as
+// the envelope if one of its entries has the bit that a volume needs for it.
 func silent(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int) [14]bool {
-	noise, envelope := len(used) > 0, len(used) > 0
+	noise, envelope := false, false
+	for _, number := range used {
+		for _, entry := range tune.Transformations[number-1].Entries {
+			envelope = envelope || entry&envelopeOn != 0
+		}
+	}
 	var first [14]bool // what row 0 sets, or starts an effect on
 	volumes := map[int]bool{}
 	for f, row := range rows {

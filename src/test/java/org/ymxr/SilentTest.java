@@ -69,7 +69,8 @@ final class SilentTest {
     private static Set<Integer> under(Map<Register, Integer> first, Register register,
                                       int mapping, Integer... values) {
         Source source = Tunes.repeating("source", List.of(values), 0);
-        return unset(List.of(source), List.of(new Transformation("envelope", List.of(0, 16))),
+        return unset(List.of(source), List.of(new Transformation("envelope", List.of(0, 16)),
+                        new Transformation("volumes", List.of(0, 15))),
                 row(first, Map.of(Timer.A, Tunes.starting(1, Tunes.setting(register),
                         Prescaler.BY_10, 100, true, true, false, Map.of(register, mapping),
                         Tunes.whole(source)))));
@@ -118,8 +119,10 @@ final class SilentTest {
         assertEquals(NOISE, under(first(), Register.R11, 0, 200), "a period of the envelope");
         assertEquals(ENVELOPE, under(first(), Register.R6, 0, 1, 2), "a period of the noise");
         assertEquals(ENVELOPE, under(first(), Register.R7, 0, 0x38), "the mixer");
-        assertEquals(Set.of(), under(first(), Register.R9, 1, 1, 0),
-                "a transformation can write 16");
+        assertEquals(NOISE, under(first(), Register.R9, 1, 1, 0),
+                "a transformation that can write 16");
+        assertEquals(both(), under(first(), Register.R9, 2, 1, 0),
+                "a transformation that writes 0 and 15");
     }
 
     /** The first row of a dump leaves a volume to the effect that it starts

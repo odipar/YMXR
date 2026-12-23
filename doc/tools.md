@@ -86,7 +86,7 @@ files, or one file on standard input.
 |---|---|---|---|
 | `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
-| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT`, `-perf`, `-share` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT`, `-perf`, `-share`, `-separate` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
@@ -489,7 +489,8 @@ comparison](performance.md#a-period-multiple).
 the dump as `ym-to-ymxs` does (6), adds the padding (4.4), and encodes
 the tune. The name is the song name of the dump (4.6). With the same
 repeat option and packing flags, the result is the same as that of
-`ym-to-ymxs | ymxs-to-ymxr`, byte for byte.
+`ym-to-ymxs | ymxs-to-ymxr -separate`, byte for byte. Each volume of a
+sample is a separate source here (7.8).
 
 Every frame of a dump has values for all registers. In the tune, the
 registers that are never heard are unset (7.7).
@@ -633,9 +634,9 @@ the line of the set comes after the last.
 
 **7.4 `ymxs-to-ymxr`** has the packing flags of section 2, such as
 `-kK`, `-mN` and `-copies[S]`. With `-perf` each tune also has the bar
-column (SPEC.md 1.13). `-share` is for samples that play at several
-volumes (7.8). For one tune the output is a tune file, without a
-summary. For several it is a multi file (BINARIES.md 0), in the order of
+column (SPEC.md 1.13). `-share` and `-separate` are for samples that play
+at several volumes (7.8). For one tune the output is a tune file, without
+a summary. For several it is a multi file (BINARIES.md 0), in the order of
 the input, with the title of each, or `(untitled)`. The summary is then
 `ymxs-to-ymxr: N tunes in a multi file, B bytes`. 100 tunes or more are
 an error, with exit code 1 (11.2).
@@ -681,14 +682,27 @@ block are smaller, and a call of play is shorter.
 The chip keeps its values from before the tune. Row 0 must therefore
 set the registers in the last column, or start an effect on them. An
 effect on R6 or R7 counts as noise, and one on R11, R12 or R13 as the
-envelope. A tune with transformations counts as both, because they
-change what the ticks write.
+envelope. A transformation counts as the envelope if one of its entries
+has bit 4.
 
-**7.8 `-share`** is for a song that has the same sample as several
-sources, one for each volume. The tool keeps one of these sources. The
-starts of the others then use it, through a transformation from its
-volumes to theirs (SPEC.md 1.10). The ticks write the same values as
-before.
+**7.8 Samples at several volumes.** A song can have the same sample as
+several sources, one for each volume. The tool can keep one of these
+sources. The starts of the others then use it, through a transformation
+from its volumes to theirs (SPEC.md 1.10). The ticks write the same
+values as before, but a tick through a transformation needs [more
+cycles](performance.md#a-tick-through-a-transformation).
+
+| Flag | The volumes of a sample are |
+|---|---|
+| Default | One source if that saves bytes, by the table below |
+| `-share` | One source |
+| `-separate` | Separate sources |
+
+If both flags are present, the last one counts.
+
+A tune with a transformation needs a core with lookup (BINARIES.md 2.1).
+`ymxs-to-sndh` and `ymxs-to-prg` link one if a tune needs it. For a host
+with a core that is without lookup, use `-separate`.
 
 Two sources can share if they have the same number of rows, the same
 repeat row, and one map from the volumes of the first to those of the
@@ -705,12 +719,35 @@ the tool adds one with the name `volumes N`, up to 127 in all. If a
 start has one mapping in the first pass and another in the loop, the
 tune stays as it is.
 
-The file is smaller by the sources that are left out. A tick through a
-transformation needs more cycles, and a tune without any other
-transformation then needs a larger player, so the flag is off by
-default. The report of a tune begins with
-`the samples: N replaced by another one at its volume`. If N is 0, the
-file is the same as without the flag.
+By default the tool adds up bytes before it packs a tune. The tunes share
+if the first row is at least as large as the others together. This is one
+decision for all tunes of the call, because they have one player and one
+workspace. `ymxr-multi` combines tune files as they are.
+
+| Part | Bytes |
+|---|---:|
+| Saved: a source that every tune leaves out | 20, and 1 for each row |
+| A transformation that a tune adds | 40 |
+| A timer with its first mapping, in the tune file | 1 for each 32 rows of the tune |
+| A timer with its first mapping, in the workspace | 1,024 |
+| A transformation that a timer adds, in the workspace | 256 |
+| The lookups in the player, if these samples bring the first transformation of the call | 6,144 |
+| The same with `-buffered` or `-fill` | 8,192 more |
+| The same with `-carried` | 14,336 more |
+
+For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
+writes a tune file alone, and counts the player that `ymxs-to-sndh` links
+by default. The sum is above the real cost, by less than 5 KB in the
+tunes of `ShareTest`, so an SNDH file does not become larger.
+
+The report begins with one of these lines, where N is for all tunes of
+the call. If the tunes have no such sample, the first one is present with
+`-share` alone, and N is 0.
+
+```
+the samples: N replaced by another one at its volume
+the samples: N kept, because using another one at its volume needs more bytes
+```
 
 ---
 
@@ -1426,11 +1463,12 @@ stops, and `w["8"]` is 12, so the frame sets the volume of voice A.
 A YM dump can be converted directly, or through JSON. Both ways have the
 same tune file as their result, if all three commands are from the same
 YMXR package. In another package the [default for the loop can
-differ](#ym-import).
+differ](#ym-import). `ym-to-ymxr` has a separate source for each volume
+of a sample (7.8), so the second way needs `-separate`.
 
 ```bash
 ym-to-ymxr < tune.ym > direct.ymxr
-ym-to-ymxs < tune.ym | ymxs-to-ymxr > staged.ymxr
+ym-to-ymxs < tune.ym | ymxs-to-ymxr -separate > staged.ymxr
 ```
 
 **14.2** After an error, a tool leaves standard output empty. The next

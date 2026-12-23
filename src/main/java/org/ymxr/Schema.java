@@ -1252,14 +1252,19 @@ final class Schema {
      *
      * <p>The chip keeps R7 to R10 from before the tune, so row 0 must set
      * them, or start an effect on them. An effect that writes R6 or R7 counts
-     * as noise, and one that writes R11 to R13 as the envelope. A tune with
-     * transformations counts as both, because they change what the effects
-     * write.
+     * as noise, and one that writes R11 to R13 as the envelope. A
+     * transformation counts as the envelope if one of its entries has the bit
+     * that a volume needs for it.
      */
     private static Set<Register> silent(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes,
                                         List<Integer> used) {
-        boolean noise = !used.isEmpty();
-        boolean envelope = !used.isEmpty();
+        boolean noise = false;
+        boolean envelope = false;
+        for (int number : used) {
+            for (int entry : tune.transformations().get(number - 1).entries()) {
+                envelope |= (entry & ENVELOPE_ON) != 0;
+            }
+        }
         // what row 0 sets, or starts an effect on
         Set<Register> first = EnumSet.noneOf(Register.class);
         Set<Integer> volumes = new TreeSet<>();
