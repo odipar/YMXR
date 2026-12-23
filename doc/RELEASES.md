@@ -127,6 +127,19 @@ With `-dtx7` these flags differ
 `ymxr-multi -dtx7` keeps the unit of each tune, but packs a table of
 unit 4 at 2, with a note.
 
+**One DTX7 tune with its player needs less memory.** The reader in an
+SNDH file or a program of one tune can have two rings in a page of 256
+bytes, and its state block is then smaller. `ymxs-to-sndh` and
+`ymxs-to-prg` pack one tune for this reader, with the state block in the
+price of each ring. The new flag `-pairs` does the same in
+`ymxs-to-ymxr`, `ym-to-ymxr` and `ymxr-check` ([tools.md
+4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)). At unit 1
+the files and the state blocks of ten tunes are 3.4% smaller together,
+and the mean play call is 0.9% longer
+([measured](dtx7/measurements.md#one-tune-with-its-player)). A host
+player and a file with several tunes have one ring in a page, because
+their tunes share a state block.
+
 **A set needs a front less often.** In DTX7 the tables with 30 and with
 34 columns have the same period. An SNDH file with both shares one reader
 without a [front](BINARIES.md#3-the-sndh-file).

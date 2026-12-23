@@ -446,6 +446,104 @@ final class ConsistencyTest {
         return Math.round((today - changed) * 100.0 / today);
     }
 
+    /** The change from one figure to another in percent, with one decimal. */
+    private static String change(long from, long to) {
+        String percent = String.format(java.util.Locale.ROOT, "%.1f", (to - from) * 100.0 / from);
+        return (percent.equals("0.0") || percent.startsWith("-") ? "" : "+") + percent + "%";
+    }
+
+    /**
+     * The sums in dtx7/measurements.md for one tune with its player must
+     * follow from the tables of the ten tunes there: with one ring in a page,
+     * with {@code -pairs}, and with {@code -pairs -m96}. A tune that keeps a
+     * ring of more than 128 bytes has the same figures in the first two, and
+     * one with a ring of 96 bytes in the last two. The guide and the release
+     * notes must have the changes with {@code -pairs}.
+     */
+    @Test
+    void theSumsOfOneTuneWithItsPlayerFollowFromItsTables() throws IOException {
+        String text = read(Path.of("doc/dtx7/measurements.md"));
+        var memory = Figures.rows(text, "Tune, memory in bytes");
+        assertEquals(10, memory.size());
+        assertEquals(memory.keySet(), Figures.rows(text, "Tune, play call in cycles").keySet());
+        assertEquals(memory.keySet(), Figures.rows(text, "Tune, with 96 bytes").keySet());
+        // the file, the state block, the mean, the p99, the peak, and the peak
+        // without square-sync
+        long[][] all = new long[3][6];
+        int two = 0;
+        for (var row : memory.entrySet()) {
+            String tune = row.getKey();
+            var bytes = row.getValue();
+            var call = Figures.row(text, "Tune, play call in cycles", tune);
+            var last = Figures.row(text, "Tune, with 96 bytes", tune);
+            var said = List.of(
+                    List.of(bytes.get(7), bytes.get(5), call.get(0), call.get(3), call.get(5)),
+                    List.of(bytes.get(8), bytes.get(6), call.get(1), call.get(4), call.get(6)),
+                    List.of(last.get(2), last.get(1), last.get(4), last.get(6), last.get(7)));
+            long[][] one = new long[3][];
+            for (int i = 0; i < 3; i++) {
+                one[i] = said.get(i).stream().mapToLong(ConsistencyTest::number).toArray();
+                for (int at = 0; at < 4; at++) {
+                    all[i][at] += one[i][at];
+                }
+                all[i][4] = Math.max(all[i][4], one[i][4]);
+                all[i][5] = tune.equals("square-sync") ? all[i][5] : Math.max(all[i][5], one[i][4]);
+            }
+            assertEquals(List.of(change(one[0][0] + one[0][1], one[1][0] + one[1][1]),
+                    change(one[0][2], one[1][2]),
+                    change(one[0][0] + one[0][1], one[2][0] + one[2][1]),
+                    change(one[0][2], one[2][2])),
+                    List.of(bytes.get(9), call.get(2), last.get(3), last.get(5)), tune);
+            long ring = number(bytes.get(2));
+            if (ring > 128) {
+                assertEquals(said.get(0), said.get(1), tune);
+            } else {
+                two++;
+            }
+            if (ring == 96) {
+                assertEquals(said.get(1), said.get(2), tune);
+            }
+        }
+        assertEquals(6, two);
+        assertTrue(text.contains("**Which tunes have two with `-pairs`?** Six of the ten."));
+        String[] labels = {"One", "Two, up to 128 bytes", "Two, all of 96 bytes"};
+        for (int i = 0; i < 3; i++) {
+            var said = Figures.row(text, "Rings in a page", labels[i]);
+            assertEquals(List.of(string(all[i][0]), string(all[i][1]),
+                    string(all[i][0] + all[i][1])), said.subList(0, 3), labels[i]);
+            assertEquals(List.of(string(Math.round(all[i][2] / 10.0)),
+                    string(Math.round(all[i][3] / 10.0)), string(all[i][4]), string(all[i][5])),
+                    said.subList(4, 8), labels[i]);
+        }
+        String[] less = new String[3];
+        String[] longer = new String[3];
+        for (int i = 1; i < 3; i++) {
+            less[i] = change(all[0][0] + all[0][1], all[i][0] + all[i][1]).substring(1);
+            longer[i] = change(all[0][2], all[i][2]).substring(1);
+        }
+        assertTrue(wrapped("With `-pairs -m96` the sum was " + less[2] + " smaller than with one"
+                + " ring in a page, and the mean play call " + longer[2] + " longer")
+                .matcher(text).find(), less[2] + " and " + longer[2]);
+        // the reader itself, on the same file
+        Matcher cost = wrapped("On the same file a play call was ([\\d.]+) to ([\\d.]+) cycles"
+                + " longer").matcher(text);
+        Matcher block = wrapped("state block of such a file was (\\d+% to \\d+%) smaller")
+                .matcher(text);
+        assertTrue(cost.find() && block.find(), "the figures of the reader");
+        for (String claim : List.of(block.group(1) + " smaller",
+                Math.round(Double.parseDouble(cost.group(1))) + " to "
+                        + Math.round(Double.parseDouble(cost.group(2))) + " cycles longer")) {
+            assertTrue(wrapped(claim).matcher(read(TOOLS)).find(), "tools.md 4.9: " + claim);
+        }
+        for (Path at : List.of(Path.of("doc/dtx7.md"), RELEASES)) {
+            String said = read(at);
+            for (String claim : List.of(less[1] + " smaller together",
+                    "mean play call is " + longer[1] + " longer")) {
+                assertTrue(wrapped(claim).matcher(said).find(), at + ": " + claim);
+            }
+        }
+    }
+
     /**
      * The two envelope cycles in SPEC.md 2.1.3 must follow from the formula
      * in terminology.md 1.4, with the periods in that clause. The high period

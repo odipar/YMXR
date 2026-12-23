@@ -42,6 +42,14 @@ unit 1 needed the least, 397,334 bytes.
 **And for a set of tunes?** At unit 1 the tables and the shared state
 block came to 176,269 bytes, 8.6% below DTX6.
 
+**And for one tune with its player?** Less memory. The state block in an
+SNDH file or a program of one tune can be smaller. `ymxs-to-sndh` and
+`ymxs-to-prg` pack one tune for that, and `ymxs-to-ymxr` does so with
+`-pairs`. At unit 1 the files and the state blocks of the ten tunes are
+then 3.4% smaller together, and need fewer bytes than with DTX5. The
+mean play call is 0.9% longer. See the
+[figures](dtx7/measurements.md#one-tune-with-its-player).
+
 **How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.
 At unit 2 the mean play call is 2.9% shorter, the reader code 516 bytes
 smaller, and packing faster.
@@ -68,4 +76,5 @@ or a program has its player inside.
 [Memory](dtx7/measurements.md#memory) ·
 [A set of tunes](dtx7/measurements.md#a-set-of-tunes) ·
 [Play calls](dtx7/measurements.md#the-play-call) ·
+[One tune with its player](dtx7/measurements.md#one-tune-with-its-player) ·
 [Packing](dtx7/measurements.md#packing-time)

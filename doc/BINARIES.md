@@ -241,6 +241,15 @@ of the tune file, with the changes of 1.1.
 6. If mapped, append the transformation block with list, store its
    offset at 24 and align the end to a long.
 
+**The reader of one tune.** A DTX7 table with an N of 128 or less can
+have a reader with a stride of 256 or one with a stride of 128 (SPEC.md
+3.3.3), and their state blocks differ in size. A file that plays only
+this tune has the reader with the smaller state block. If both are the
+same size, the stride is 256. This applies to a standalone bound tune,
+and to an SNDH file with one subtune (3.1). In a set, a host player and
+a host tune (7) the stride is 256 for every N, because the tunes share a
+reader or the workspace.
+
 **1.4 A set.** Subtunes can share the code of an image if their tables
 have the same *shape*: the variant, the unit `k`, the width `W`, the
 number of columns `C` and the period multiple. These determine the
@@ -248,11 +257,11 @@ period, which is part of the code (DTX, SPEC.md 1, 2.4, abi.md 4). In
 DTX7 the shape is only the variant, the unit and the width, because the
 period is 32 rows for every number of columns (SPEC.md 3.3.3).
 
-The size of the ring can differ, because each table has that number. If
-any table of the group uses copies, the reader is the one with copies
-(DTX, abi.md 5). Behind a front, one group has all tables of the same
-variant, unit and width (3.5). The groups are in the order of their
-first subtunes.
+The size of the ring can differ, because each table has that number. In
+DTX7 the stride is 256 for all of them (1.3). If any table of the group
+uses copies, the reader is the one with copies (DTX, abi.md 5). Behind a
+front, one group has all tables of the same variant, unit and width
+(3.5). The groups are in the order of their first subtunes.
 
 Make one image for each group, with its tables in the order of the
 tunes. Field 20 of a tune is the offset of its table in the image. The
@@ -1924,6 +1933,8 @@ supervisor mode. Offsets count from its first byte.
 
 The *room* is the memory init copies a tune's near part to (7.2). The
 reader is a DTX image without a table. It reads the table of every tune.
+In DTX7 its stride is 256, also if the player is made for one tune
+(1.3).
 
 **7.2 The host tune.** Load it at an even address. Offsets count from
 its first byte.

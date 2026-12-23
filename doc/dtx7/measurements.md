@@ -2,7 +2,9 @@
 
 [DTX7 guide](../dtx7.md) · [Method](#how-the-figures-were-made) ·
 [Memory](#memory) · [A set of tunes](#a-set-of-tunes) ·
-[Play calls](#the-play-call) · [Packing time](#packing-time)
+[Play calls](#the-play-call) ·
+[One tune with its player](#one-tune-with-its-player) ·
+[Packing time](#packing-time)
 
 YMXR after 0.43.0 with DTX 0.19.0 and MAAT 0.5.0, on the same [ten
 tunes](../dtx4/measurements.md#the-tunes) as DTX4 to DTX6. The figures
@@ -219,6 +221,110 @@ columns.
 | DTX6 | 2 | 18,960 | 10,856 | 3,038 | 6,354 | 757 | 2,348 |
 | DTX7 | 1 | 18,360 | 8,878 | 2,797 | 6,208 | 516 | 2,390 |
 | DTX7 | 2 | 18,940 | 8,878 | 2,733 | 5,778 | 452 | 2,206 |
+
+## One tune with its player
+
+An SNDH file or a program of one tune can have a smaller state block
+than a set or a host player. If its rings have 128 bytes or less, the
+reader can have two of them in a page of 256 bytes ([command
+guide](../tools.md), 4.9). The table is for the ten tunes at unit 1.
+
+| Rings in a page | Files (bytes) | State blocks (bytes) | Sum (bytes) | SNDH files (bytes) | Mean play (cycles) | P99 (cycles) | Peak play (cycles) | Peak without `square-sync` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| One | 342,444 | 64,240 | 406,684 | 531,864 | 1,407 | 2,853 | 8,576 | 4,068 |
+| Two, up to 128 bytes | 345,196 | 47,680 | 392,876 | 518,416 | 1,419 | 2,925 | 8,640 | 3,950 |
+| Two, all of 96 bytes | 349,072 | 38,052 | 387,124 | 512,904 | 1,473 | 3,018 | 8,640 | 4,258 |
+
+**Which tunes have two with `-pairs`?** Six of the ten. For the other
+four the packer keeps a longer ring, which needs more bytes and fewer
+cycles. In its price a byte counts as 160 cycles of a whole pass of the
+tune (command guide, 4.2).
+
+**What needs the fewest bytes?** A ring of 64 or 96 bytes. In every tune
+one of the two needed fewer than a ring of 128, and in four of them
+fewer than the longer ring that the packer chose. With `-pairs -m96` the
+sum was 4.8% smaller than with one ring in a page, and the mean play
+call 4.7% longer. Hiscore, for example, needed 12.5% fewer bytes than
+with `-pairs` alone, and 13.8% more cycles.
+
+**And against DTX5?** At unit 1 the ten tunes needed 396,606 bytes with
+the same tools and automatic rings, more than DTX7 with `-pairs`.
+
+In the headings below, 1 is one ring in a page, 2 is `-pairs`, and 96 is
+`-pairs -m96`.
+
+<details>
+<summary>Rings, tables, state blocks and files of each tune</summary>
+
+| Tune, memory in bytes | Live columns | Ring 1 | Ring 2 | Table 1 | Table 2 | State 1 | State 2 | File 1 | File 2 | Sum 2 against 1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Dopaminehufter | 29 | 160 | 160 | 16,973 | 16,973 | 7,598 | 7,598 | 80,316 | 80,316 | 0.0% |
+| Eeyore | 29 | 96 | 96 | 71,247 | 71,346 | 7,534 | 4,942 | 74,324 | 74,424 | -3.0% |
+| Imperium | 26 | 192 | 192 | 19,809 | 19,809 | 6,862 | 6,862 | 20,428 | 20,428 | 0.0% |
+| Deeper - DDrums | 25 | 192 | 96 | 11,396 | 12,488 | 6,606 | 3,878 | 14,872 | 15,964 | -7.6% |
+| En Route - The players | 26 | 192 | 96 | 14,933 | 15,260 | 6,862 | 4,234 | 115,752 | 116,076 | -1.9% |
+| Low Signals | 26 | 192 | 96 | 11,537 | 12,036 | 6,862 | 4,022 | 11,976 | 12,472 | -12.4% |
+| Jazz Type Thing | 23 | 256 | 256 | 13,488 | 13,488 | 7,238 | 7,238 | 13,904 | 13,904 | 0.0% |
+| A New Sound | 25 | 256 | 64 | 5,387 | 6,055 | 7,642 | 3,470 | 7,008 | 7,676 | -23.9% |
+| Hiscore | 13 | 160 | 160 | 3,095 | 3,095 | 3,502 | 3,502 | 3,120 | 3,120 | 0.0% |
+| square-sync | 13 | 192 | 64 | 704 | 775 | 3,534 | 1,934 | 744 | 816 | -35.7% |
+
+</details>
+
+<details>
+<summary>Mean, p99 and peak of each tune</summary>
+
+| Tune, play call in cycles | Mean 1 | Mean 2 | 2 against 1 | P99 1 | P99 2 | Peak 1 | Peak 2 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Dopaminehufter | 1,506 | 1,506 | 0.0% | 3,010 | 3,010 | 3,766 | 3,766 |
+| Eeyore | 1,419 | 1,422 | +0.2% | 2,818 | 2,816 | 3,442 | 3,458 |
+| Imperium | 1,116 | 1,116 | 0.0% | 2,306 | 2,306 | 2,832 | 2,832 |
+| Deeper - DDrums | 1,516 | 1,562 | +3.0% | 3,206 | 3,388 | 4,068 | 3,950 |
+| En Route - The players | 1,423 | 1,413 | -0.7% | 2,926 | 2,914 | 3,432 | 3,800 |
+| Low Signals | 1,527 | 1,536 | +0.6% | 3,130 | 3,140 | 3,912 | 3,878 |
+| Jazz Type Thing | 980 | 980 | 0.0% | 2,312 | 2,312 | 3,156 | 3,156 |
+| A New Sound | 1,266 | 1,323 | +4.5% | 2,652 | 2,814 | 3,484 | 3,860 |
+| Hiscore | 795 | 795 | 0.0% | 2,054 | 2,054 | 3,066 | 3,066 |
+| square-sync | 2,519 | 2,539 | +0.8% | 4,114 | 4,492 | 8,576 | 8,640 |
+
+</details>
+
+<details>
+<summary>The same with a ring of 96 bytes in every tune</summary>
+
+| Tune, with 96 bytes | Table 96 | State 96 | File 96 | Sum 96 against 1 | Mean 96 | 96 against 1 | P99 96 | Peak 96 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Dopaminehufter | 17,637 | 4,702 | 80,980 | -2.5% | 1,731 | +14.9% | 3,450 | 4,258 |
+| Eeyore | 71,346 | 4,942 | 74,424 | -3.0% | 1,422 | +0.2% | 2,816 | 3,458 |
+| Imperium | 20,751 | 4,234 | 21,368 | -6.2% | 1,160 | +3.9% | 2,384 | 2,716 |
+| Deeper - DDrums | 12,488 | 3,878 | 15,964 | -7.6% | 1,562 | +3.0% | 3,388 | 3,950 |
+| En Route - The players | 15,260 | 4,234 | 116,076 | -1.9% | 1,413 | -0.7% | 2,914 | 3,800 |
+| Low Signals | 12,036 | 4,022 | 12,472 | -12.4% | 1,536 | +0.6% | 3,140 | 3,878 |
+| Jazz Type Thing | 15,292 | 3,958 | 15,708 | -7.0% | 1,119 | +14.2% | 2,586 | 3,336 |
+| A New Sound | 6,100 | 3,678 | 7,720 | -22.2% | 1,332 | +5.2% | 2,798 | 3,824 |
+| Hiscore | 3,513 | 2,254 | 3,540 | -12.5% | 905 | +13.8% | 2,224 | 3,090 |
+| square-sync | 779 | 2,150 | 820 | -30.6% | 2,545 | +1.0% | 4,484 | 8,640 |
+
+</details>
+
+**What does the reader itself cost?** On the same file a play call was
+2.6 to 5.8 cycles longer with two rings in a page than with one, on
+average over 1,500 frames, in ten files. The state block of such a file
+was 23% to 47% smaller, and the code of the reader is 60 bytes larger.
+
+**How were these figures made?** Like those above, but with newer tools
+and a DTX after 0.19.3, the first with two rings in a page:
+
+    ymxs-to-ymxr -dtx7 -k1 -separate -pairs < tune.ymxs > tune.ymxr
+    ymxr-sndh < tune.ymxr > tune.sndh
+
+`-separate` is for Dopaminehufter, of which the tool now writes one
+source for a sample at several volumes. The figures for one ring in a
+page are from the last tools and player without two, and without
+`-pairs`. They differ from those above for two reasons. The [play
+call](../opportunities.md#in-the-player) is shorter since then, and
+registers that are never heard stay unset, so Deeper - DDrums, Jazz Type
+Thing and `square-sync` have one or two live columns fewer.
 
 ## Packing time
 
