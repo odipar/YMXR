@@ -63,7 +63,7 @@ final class Ticked {
     }
 
     /** The letter of the timer of each effect. */
-    private static final String[] TIMER = {"A", "D", "B", "C"};
+    static final String[] TIMER = {"A", "D", "B", "C"};
 
     /** The features of the core that matter here: the lookup ({@code
      *  mapped}), the deferred start ({@code defers}), and for each effect, as
@@ -261,6 +261,7 @@ final class Ticked {
         List<TuneFile> tunes = new ArrayList<>();
         List<long[]> lengths = new ArrayList<>();
         Core core = null;
+        int loops = 0;
         try {
             int table = at + Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT);
             for (int i = 0; i < Tune.getWord(sndh, table); i++) {
@@ -272,11 +273,12 @@ final class Ticked {
             if ((flags & Sndh.CORE_BUFFERED) != 0) {
                 core = core(sndh, at, flags, tunes);
             }
+            loops = loops(sndh, at, flags, tunes);
         } catch (IllegalArgumentException | IllegalStateException
                 | IndexOutOfBoundsException unread) {
             return List.of();
         }
-        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags));
+        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags, loops));
         if (core != null) {
             out.addAll(warnings(tunes, lengths, core));
         }
@@ -286,20 +288,42 @@ final class Ticked {
     /** The features of the core at {@code at} in the file. The flags tell
      *  what kind of core it is. If its bytes after the descriptor are those
      *  of the complete core of that kind, it is that one, and otherwise it
-     *  was linked for these tunes. The descriptor is not compared, because
-     *  the SNDH writer fills in some of its fields. */
+     *  was linked for these tunes. */
     static Core core(byte[] sndh, int at, int flags, List<TuneFile> tunes) {
         boolean mapped = (flags & Sndh.CORE_MAP) != 0;
         boolean defers = (flags & Sndh.CORE_DEFER) != 0;
-        byte[] carried = Binaries.core((flags & Sndh.CORE_MONITOR) != 0,
-                (flags & Sndh.CORE_LEAN) != 0, (flags & Sndh.CORE_PCREL) != 0, defers, mapped,
-                (flags & Sndh.CORE_CALLBACKS) != 0, true);
+        return has(sndh, at, Binaries.carried(binary(flags).name()))
+                ? Core.carried(mapped, defers) : Core.linked(mapped, defers, tunes);
+    }
+
+    /** The effects with a handler for each row of a short loop in the core at
+     *  {@code at} in the file ({@link Loops#effects}). It is 0 if the core is
+     *  not the one that the linker makes with these handlers for the tunes. */
+    static int loops(byte[] sndh, int at, int flags, List<TuneFile> tunes) {
+        Binaries.Binary binary = binary(flags);
+        Pieces table = Pieces.carried(binary);
+        int loops = Link.loops(table) ? Loops.effects(tunes) : 0;
+        return loops != 0 && has(sndh, at, Link.link(Binaries.carried(binary.name()), table,
+                Link.blocks(tunes, loops))) ? loops : 0;
+    }
+
+    /** The complete core with these flags. */
+    private static Binaries.Binary binary(int flags) {
+        return Binaries.binary((flags & Sndh.CORE_MONITOR) != 0,
+                (flags & Sndh.CORE_LEAN) != 0, (flags & Sndh.CORE_PCREL) != 0,
+                (flags & Sndh.CORE_DEFER) != 0, (flags & Sndh.CORE_MAP) != 0,
+                (flags & Sndh.CORE_CALLBACKS) != 0, (flags & Sndh.CORE_BUFFERED) != 0);
+    }
+
+    /** Whether the core at {@code at} in the file is this one. The descriptor
+     *  is not compared, because the SNDH writer fills in some of its
+     *  fields. */
+    private static boolean has(byte[] sndh, int at, byte[] core) {
         int from = Sndh.CORE_PAGES_AT + 4;
         int begins = Front.core(sndh, at);
-        return begins + carried.length <= sndh.length
-                && Arrays.equals(sndh, begins + from, begins + carried.length,
-                        carried, from, carried.length)
-                ? Core.carried(mapped, defers) : Core.linked(mapped, defers, tunes);
+        return begins + core.length <= sndh.length
+                && Arrays.equals(sndh, begins + from, begins + core.length, core, from,
+                        core.length);
     }
 
     /** The lengths that a frame of a subtune at this rate can have, in a

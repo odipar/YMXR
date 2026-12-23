@@ -65,8 +65,8 @@ func LengthOf(rate int) int64 {
 	return int64(ymxr.MFP) * 65536 / int64(rate)
 }
 
-// timerOf has the letter of the timer of each effect.
-var timerOf = [4]string{"A", "D", "B", "C"}
+// EffectTimers has the letter of the timer of each effect.
+var EffectTimers = [4]string{"A", "D", "B", "C"}
 
 // TickedCore has the features of the core that matter here: the lookup
 // (Mapped), the deferred start (Defers), and for each effect, as bit i of a
@@ -181,7 +181,7 @@ func TickedWarning(reads []TickedRead) string {
 		if len(frames) == 0 {
 			continue
 		}
-		timers = append(timers, "Timer "+timerOf[e]+" in "+listed(frames))
+		timers = append(timers, "Timer "+EffectTimers[e]+" in "+listed(frames))
 	}
 	return "the buffered core's model of the ticks answers reads of a select otherwise" +
 		" than the timer: " + strings.Join(timers, "; ")
@@ -270,37 +270,76 @@ func Warnings(file, prg []byte) ([]string, error) {
 		tunes[i] = tune
 		lengths[i] = frameLengths(tune.FrameRate, prg)
 	}
+	loops, err := loopsIn(file, at, flags, tunes)
+	if err != nil {
+		return nil, err
+	}
+	out := LoadWarnings(tunes, lengths, flags, loops)
 	if flags&CoreBuffered == 0 {
-		return LoadWarnings(tunes, lengths, flags), nil
+		return out, nil
 	}
 	core, err := coreOf(file, at, flags, tunes)
 	if err != nil {
 		return nil, err
 	}
-	return append(LoadWarnings(tunes, lengths, flags),
-		TickedWarnings(tunes, lengths, core)...), nil
+	return append(out, TickedWarnings(tunes, lengths, core)...), nil
 }
 
 // coreOf returns the features of the core at at in the file. The flags tell
 // what kind of core it is. If its bytes after the descriptor are those of the
 // complete core of that kind, it is that one, and otherwise it was linked for
-// these tunes. The descriptor is not compared, because the SNDH writer fills
-// in some of its fields.
+// these tunes.
 func coreOf(file []byte, at, flags int, tunes []ymxr.File) (TickedCore, error) {
 	mapped := flags&coreMap != 0
 	defers := flags&coreDefer != 0
-	carried, err := binaries.Read(binaries.Named(flags&coreMonitor != 0, flags&coreLean != 0,
-		flags&corePcrel != 0, defers, mapped, flags&CoreCallbacks != 0, true))
+	carried, err := binaries.Read(coreNamed(flags))
 	if err != nil {
 		return TickedCore{}, err
 	}
-	at = InnerCore(file, at)
-	from := CorePagesAt + 4
-	if at+len(carried) <= len(file) &&
-		bytes.Equal(file[at+from:at+len(carried)], carried[from:]) {
+	if hasCore(file, at, carried) {
 		return CarriedCore(mapped, defers), nil
 	}
 	return LinkedCore(mapped, defers, tunes), nil
+}
+
+// loopsIn returns the effects with a handler for each row of a short loop in
+// the core at at in the file (LoopsOf). It is 0 if the core is not the one
+// that the linker makes with these handlers for the tunes.
+func loopsIn(file []byte, at, flags int, tunes []ymxr.File) (int, error) {
+	name := coreNamed(flags)
+	table, err := CarriedPieces(name)
+	if err != nil || !HasLoops(table) {
+		return 0, err
+	}
+	loops := LoopsOf(tunes)
+	if loops == 0 {
+		return 0, nil
+	}
+	carried, err := binaries.Read(name)
+	if err != nil {
+		return 0, err
+	}
+	linked, err := Link(carried, table, BlocksOf(tunes, loops))
+	if err != nil || !hasCore(file, at, linked) {
+		return 0, err
+	}
+	return loops, nil
+}
+
+// coreNamed returns the name of the complete core with these flags.
+func coreNamed(flags int) string {
+	return binaries.Named(flags&coreMonitor != 0, flags&coreLean != 0, flags&corePcrel != 0,
+		flags&coreDefer != 0, flags&coreMap != 0, flags&CoreCallbacks != 0,
+		flags&CoreBuffered != 0)
+}
+
+// hasCore returns whether the core at at in the file is this one. The
+// descriptor is not compared, because the SNDH writer fills in some of its
+// fields.
+func hasCore(file []byte, at int, core []byte) bool {
+	at = InnerCore(file, at)
+	from := CorePagesAt + 4
+	return at+len(core) <= len(file) && bytes.Equal(file[at+from:at+len(core)], core[from:])
 }
 
 // frameLengths returns the lengths that a frame of a subtune at this rate can

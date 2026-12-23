@@ -64,7 +64,7 @@ var loadCases = []loadCase{
 }
 
 func loadWarning(tune ymxr.File, flags int) string {
-	return sndh.LoadWarning(tune, sndh.LengthOf(tune.FrameRate), flags)
+	return sndh.LoadWarning(tune, sndh.LengthOf(tune.FrameRate), flags, 0)
 }
 
 // everyFrame returns the warning for ticks of this many cycles in every
@@ -119,6 +119,28 @@ func TestASquareCostsTheSameOnEveryCore(t *testing.T) {
 	}
 }
 
+// A short loop costs a square in a player with a handler for each of its rows,
+// also through a transformation: l3 and l17, which have 16 rows on effect 0.
+func TestAShortLoopCostsASquareInAPlayerWithItsHandlers(t *testing.T) {
+	tunes := tickedTunes(t, loads)
+	for _, i := range []int{2, 16} {
+		tune, one := tunes[i], loadCases[i]
+		length := sndh.LengthOf(tune.FrameRate)
+		for lean := 0; lean < 2; lean++ {
+			flags := pcrelFlag | lean*leanFlag
+			want := everyFrame(ymxr.MFP / 4 / 50 / one.count * highest(sndh.LoadSquare)[lean])
+			if got := sndh.LoadWarning(tune, length, flags, 1); got != want {
+				t.Errorf("l%d, flags %d: %q, want %q", i+1, flags, got, want)
+			}
+			want = loadWarning(tune, flags)
+			if got := sndh.LoadWarning(tune, length, flags, 2); got != want {
+				t.Errorf("l%d with the handlers of another effect, flags %d: %q, want %q",
+					i+1, flags, got, want)
+			}
+		}
+	}
+}
+
 func TestTheTunesOfIssue356AreWarnedOfWhereTheyOverflowTheStack(t *testing.T) {
 	tunes := tickedTunes(t, loads)
 	fast, slow := tunes[18], tunes[19]
@@ -134,7 +156,7 @@ func TestTheTunesOfIssue356AreWarnedOfWhereTheyOverflowTheStack(t *testing.T) {
 		t.Errorf("15,360 ticks a second with the raster monitor: %q", got)
 	}
 	got := sndh.LoadWarnings([]ymxr.File{fast, slow},
-		[][]int64{{sndh.LengthOf(50)}, {sndh.LengthOf(50), sndh.VBLLength}}, pcrelFlag)
+		[][]int64{{sndh.LengthOf(50)}, {sndh.LengthOf(50), sndh.VBLLength}}, pcrelFlag, 0)
 	if len(got) != 1 || got[0] != "tune 1: "+loadWarning(fast, pcrelFlag) {
 		t.Errorf("the two as subtunes: %q", got)
 	}

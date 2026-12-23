@@ -45,6 +45,7 @@ final class ConsistencyTest {
     private static final Path PLAN = Path.of("doc/plan.md");
     private static final Path WRITING = Path.of("doc/writing.md");
     private static final Path OPPORTUNITIES = Path.of("doc/opportunities.md");
+    private static final Path RELEASES = Path.of("doc/RELEASES.md");
 
     /** Every document of the repository, for all tests here. dist/ is the
      *  output of release/publish.sh, which git ignores, and its copy of
@@ -387,6 +388,57 @@ final class ConsistencyTest {
                 + "% cheaper, and a frame with its ticks " + whole.getFirst() + "% to "
                 + whole.getLast() + "%").matcher(text).find(),
                 "the summary has another range for all proposals");
+    }
+
+    /** The savings of short loops in opportunities.md must follow from the
+     *  cycles in its table, and its summary and the release notes must have
+     *  the figures of the two songs. The bytes that a file gains or loses are
+     *  those of the core and of the pages in the workspace. */
+    @Test
+    void theSavingsOfShortLoopsFollowFromTheirFigures() throws IOException {
+        String text = read(OPPORTUNITIES);
+        Map<String, Long> fewer = new LinkedHashMap<>();
+        Map<String, Long> percent = new LinkedHashMap<>();
+        for (var row : Figures.rows(text, "Short loops, a frame").entrySet()) {
+            var part = row.getValue();
+            long before = number(part.get(0)) + number(part.get(2));
+            long now = number(part.get(1)) + number(part.get(3));
+            assertEquals(saved(before, now) + "%", part.get(4), row.getKey());
+            // the longest run of a song comes last
+            String song = row.getKey().substring(0, row.getKey().indexOf(','));
+            fewer.put(song, before - now);
+            percent.put(song, saved(before, now));
+        }
+        Map<String, Long> core = new LinkedHashMap<>();
+        Map<String, Long> file = new LinkedHashMap<>();
+        for (var row : Figures.rows(text, "SNDH file, in bytes").entrySet()) {
+            var bytes = row.getValue();
+            core.put(row.getKey(), number(bytes.get(1)) - number(bytes.get(0)));
+            file.put(row.getKey(), number(bytes.get(3)) - number(bytes.get(2)));
+        }
+        assertEquals(core.get("Imperium"), file.get("Imperium"));
+        long smaller = -of(file, "Eeyore");
+        String flat = text.replaceAll("\\s+", " ");
+        for (String said : List.of(
+                "saves [another " + of(percent, "Eeyore") + "%](#in-the-player) in Eeyore",
+                "another " + string(of(fewer, "Imperium")) + " in Imperium and "
+                        + string(of(fewer, "Eeyore")) + " in Eeyore",
+                "another " + string(of(core, "Imperium")) + " in Imperium, but "
+                        + string(smaller) + " less in Eeyore",
+                "leaves " + string(of(core, "Eeyore") + smaller)
+                        + " bytes out of the workspace")) {
+            assertTrue(flat.contains(said), said);
+        }
+        long whole = number(Figures.row(text, "SNDH file, in bytes", "Eeyore").get(2));
+        String said = "a frame costs " + string(of(fewer, "Eeyore"))
+                + " cycles less and the file is " + Math.round(smaller * 100.0 / whole)
+                + "% smaller, and in another a frame costs " + string(of(fewer, "Imperium"))
+                + " less";
+        assertTrue(read(RELEASES).replaceAll("\\s+", " ").contains(said), said);
+    }
+
+    private static long of(Map<String, Long> figures, String song) {
+        return Objects.requireNonNull(figures.get(song), song);
     }
 
     /** The part of a cost that a change saves, in whole percents. */

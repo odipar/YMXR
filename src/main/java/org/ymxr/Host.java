@@ -246,7 +246,11 @@ final class Host {
             maps |= Sndh.maps(tune);
         }
         byte[] reader = reader(tunes);
-        Bound.Set set = Bound.of(tuneFiles, lists);
+        // A host tune has the list of the pages for every player, so the area
+        // for the pages has room for all of them, also for those that a
+        // player with short loops does not read.
+        Bound.Set set = Bound.of(tuneFiles, lists, 0);
+        int loops = Sndh.loops(options, defers, tunes);
         int near = 0;
         int state = 0;
         for (byte[] tune : set.tunes()) {
@@ -254,7 +258,7 @@ final class Host {
             state = Math.max(state, Tune.getLong(tune, Bound.STATE_AT));
         }
         boolean pcrel = options.ticks() != Sndh.Ticks.ABSOLUTE;
-        byte[] core = Sndh.chosen(options, pcrel, defers, maps, tunes);
+        byte[] core = Sndh.chosen(options, pcrel, defers, maps, tunes, loops);
         if (pcrel && roomEnd(core, set, near) > Sndh.PCREL_REACH) {
             if (options.ticks() == Sndh.Ticks.PCREL) {
                 throw new IllegalArgumentException("the room of the tunes ends "
@@ -263,7 +267,7 @@ final class Host {
                         + Sndh.PCREL_REACH);
             }
             pcrel = false;
-            core = Sndh.chosen(options, false, defers, maps, tunes);
+            core = Sndh.chosen(options, false, defers, maps, tunes, loops);
         }
         Sndh.checkArea(core, set);
         boolean banked = bank != null && bank.uses(set.tunes());

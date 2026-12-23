@@ -206,29 +206,4 @@ ymxr_fill:      move.w  (a2)+,d0                ; E
                 rts
                 ENDPIECE lookup_3
 
-; ymxr_runrow: returns in d3 the current row of the running handler. a2 is the
-; address of the vector, and a3 the record of the effect. A square has its row
-; in bit 7 of its immediate, and a source of one row is at row 0. For any
-; other it is the place less the place for row 0. Every handler that steps a
-; place has it at TICK_PTR. a2 and d5 are clobbered.
-ymxr_runrow:    moveq   #0,d3
-                movea.l (a2),a2                 ; the running handler
-                move.b  FX_SHAPE(a3),d5
-                beq.s   .steps
-                bmi.s   .square
-                cmp.b   #1,d5
-                beq.s   .row
-.steps:
-                .if     YMXR_PCREL
-                move.w  TICK_PTR(a2),d3
-                lea     TICK_PTR(a2,d3.w),a2
-                move.l  a2,d3
-                .else
-                move.l  TICK_PTR(a2),d3
-                .endif
-                sub.l   FX_FIRST(a3),d3
-                rts
-.square:        tst.b   SQ_VAL(a2)
-                bpl.s   .row
-                moveq   #1,d3
-.row:           rts
+                RUNROW

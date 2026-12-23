@@ -230,12 +230,14 @@ final class Bound {
         for (byte[] tuneFile : tuneFiles) {
             lists.add(readable(tuneFile).claims());
         }
-        return of(tuneFiles, lists);
+        return of(tuneFiles, lists, 0);
     }
 
     /** The same with a claim list for each tune, in which a tool has filled
-     *  in the implicit timers (doc/claims.md 4.3). */
-    static Set of(List<byte[]> tuneFiles, List<Claims> lists) {
+     *  in the implicit timers (doc/claims.md 4.3), for a player in which the
+     *  effects in {@code loops} have a handler for each row of a short loop
+     *  ({@link Loops#effects}). */
+    static Set of(List<byte[]> tuneFiles, List<Claims> lists, int loops) {
         // A tune joins the group with the same kind of table. The shape tells
         // the kind, and has everything for which DTX's packager would not
         // accept two tables in one image.
@@ -272,7 +274,7 @@ final class Bound {
             tunes.add(build(tuneFiles.get(i), null, table[i],
                     Tune.getLong(images.get(image[i]), FORMAT_AT + FORMAT_STATE_AT),
                     lists.get(i)));
-            blocks.add(block(tuneFiles.get(i)));
+            blocks.add(block(tuneFiles.get(i), loops));
         }
         return new Set(images, keys, tunes, image, table, new int[0], blocks,
                 poolSources(tunes));
@@ -328,6 +330,12 @@ final class Bound {
      * moves. The reader has already checked them (SPEC.md 3.4.2).
      */
     static byte[] block(byte[] tuneFile) {
+        return block(tuneFile, 0);
+    }
+
+    /** The same, with the list for a player in which these effects have a
+     *  handler for each row of a short loop. */
+    private static byte[] block(byte[] tuneFile, int loops) {
         if (!Columns.maps(tuneFile[Tune.EFFECTS_AT] & 0xFF)) {
             return new byte[0];
         }
@@ -338,7 +346,7 @@ final class Bound {
             int table = at + Tune.getLong(tuneFile, at + 2 + 4 * n);
             end = Math.max(end, table + 2 + Tune.getWord(tuneFile, table));
         }
-        byte[] list = Pages.of(TuneFile.read(tuneFile));
+        byte[] list = Pages.of(TuneFile.read(tuneFile), loops);
         byte[] block = Arrays.copyOf(Arrays.copyOfRange(tuneFile, at, end),
                 end - at + list.length);
         System.arraycopy(list, 0, block, end - at, list.length);

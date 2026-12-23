@@ -24,8 +24,9 @@ reader make a frame [8% to 28%
 cheaper](#cheaper-code-in-the-same-format). With lean ticks as well, six
 tunes with effects become 17% to 24% cheaper. The entry, the ticks and
 cheaper steps for the registers and the effects are in the player now,
-and save 12% to 28% of a frame. A program for tunes with one timer also
-has lean ticks now.
+and save 12% to 28% of a frame. A handler for each row of a short loop
+saves [another 13%](#in-the-player) in Eeyore, a song with many of them.
+A program for tunes with one timer also has lean ticks now.
 
 **What does DTX7 add?** It is [one
 routine](#one-routine-for-the-reader-and-the-decoder) for the DTX reader
@@ -83,7 +84,7 @@ timer](#cheaper-ticks), under TOS.
 | | Change | Cycles a frame | Memory | Work |
 |---|---|---|---|---|
 | 1 | [One entry for play](#cheaper-code-in-the-same-format) | 272 fewer, or 190 in a tune that plays once | 110 bytes more | [In the player](#in-the-player) |
-| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, and two handlers for a square | 97 to 458 fewer in six tunes with effects | 54 to 158 bytes more | [In the player](#in-the-player) |
+| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, two handlers for a square, and one for each row of a short loop | 97 to 458 fewer in six tunes with effects. With short loops, another 216 in Imperium and 1,917 in Eeyore | 54 to 158 bytes more. With short loops, another 1,140 in Imperium, but 6,392 less in Eeyore | [In the player](#in-the-player) |
 | 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 92 to 156 bytes less | In the tools, for tunes with one timer |
 | 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | [In the player](#in-the-player) |
 | 5 | [A longer refill period](#refills-that-can-be-skipped-or-spread): `-period2` with DTX6, and with DTX5 in a set | 48 to 205 fewer, with a higher peak | the same | A choice in the tools |
@@ -215,10 +216,11 @@ an idle turn.
 The single entry for play, the cheaper ticks and the shorter save of the
 program stub were built into the player after this report was written.
 So were cheaper steps for the registers, for effects that a row leaves
-as they are, and for the start of a square. The table has whole tunes of
-`ym/test`, counted like the tables above. They play on the default core,
-with the effect heads of a [linked player](LINKER.md#blocks) if they have
-effects.
+as they are, and for the start of a square. The handlers for the rows of
+short loops came last, and have the table [below](#short-loops). This
+one has whole tunes of `ym/test`, counted like the tables above. They
+play on the default core, with the effect heads of a [linked
+player](LINKER.md#blocks) if they have effects.
 
 | In the player, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
 |---|---:|---:|---:|---:|---:|
@@ -279,7 +281,43 @@ longer.
 **Which cores have it?** Every core has the single entry, the shorter
 ticks of the highest effect, the two handlers of a square and the
 cheaper register steps. A linked player without a ring has the shorter
-tests of the effects.
+tests of the effects. One without a ring and without deferred starts can
+also have the handlers for short loops.
+
+<a id="short-loops"></a>
+
+**What do short loops save?** A wavetable of 3 to 16 rows that repeats
+from its first row is a [short loop](LINKER.md#short-loops). A linked
+player can have a handler for each of its rows. A tick then costs 24
+cycles less, or 48 through a transformation, but a start writes every
+row. The linker selects these handlers if a model of the tune saves 100
+cycles or more in a frame.
+
+Three of the ten songs have wavetables. The model saves enough in Eeyore
+and Imperium. In Dopaminehufter the starts cost more than the ticks
+save, so its player keeps one handler for all rows. The eleven dumps of
+`ym/test` have squares and samples, but no player with these handlers.
+
+| Short loops, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
+|---|---:|---:|---:|---:|---:|
+| Eeyore, first 1,000 frames | 1,847 | 2,101 | 17,651 | 13,415 | 20% |
+| Eeyore, first 20,000 frames | 2,114 | 2,357 | 13,029 | 10,869 | 13% |
+| Imperium, first 1,000 frames | 1,515 | 1,536 | 1,056 | 1,056 | -1% |
+| Imperium, all 17,688 frames | 1,721 | 1,773 | 3,960 | 3,692 | 4% |
+
+These play calls are without the SNDH entry, which stays the same.
+Before is the player that has only the two handlers for a square. In the
+first 1,000 frames of Imperium the timers play squares alone, and the
+start of a square costs more in a player with short loops.
+
+| SNDH file, in bytes | Core before | Core now | File before | File now |
+|---|---:|---:|---:|---:|
+| Eeyore | 9,972 | 10,604 | 136,308 | 129,916 |
+| Imperium | 5,094 | 6,234 | 49,214 | 50,354 |
+
+The file of Eeyore becomes smaller, because a short loop does not need a
+page of its transformation. That leaves 7,024 bytes out of the
+workspace, which is part of the file.
 
 </details>
 
@@ -309,7 +347,11 @@ the interrupt level.
 |---|---|---:|---:|
 | The interrupt level lowered only below another effect | 16 a tick, or 8 in a tune with one effect | 58 | 3 |
 | Two handlers for a square | 8 a tick, and about 80 a start | 91 | 87 |
+| A handler for each row of a short loop, of 3 to 16 rows | 24 a tick, or 48 through a transformation, less a [longer start](performance.md#short-loops) | 562 | 56 |
 | Shorter parts at interrupt level 7 in a start | up to 14 a start | 8 | 9 |
+
+The table counts the lines of the player. For short loops the linker and
+its model are another 365 lines in Java and 397 in Go.
 
 **Why lower the level at all?** A timer with a higher priority can then
 interrupt the tick 20 cycles earlier (SPEC.md 5.1.2). The highest effect
@@ -318,7 +360,8 @@ the host with a higher priority then waits up to 20 cycles longer.
 
 **How do two handlers save time?** Each one writes its row and sets the
 vector to the other, so the place is in the vector. A start writes four
-bytes.
+bytes. A short loop does the same with up to 16 handlers, and [saves
+most](#short-loops) in songs with fast wavetables.
 
 **What do lean ticks add?** 196 to 722 cycles a frame in the six tunes,
 after the other changes. The MFP ends the interrupt, and every tick
@@ -342,8 +385,7 @@ lean ticks.
 
 | Idea, still to be built | Saves | Cost | Basis |
 |---|---|---|---|
-| A handler for each row, in loops of up to 16 rows | 24 cycles a tick, or 48 through a transformation. In Eeyore about 2,900 of 18,128 cycles a frame | 26 bytes a row, and 148 to 504 cycles a start | Tick and copy measured, frame counted |
-| A source stored with its transformation applied | 24 cycles a tick. In Eeyore 1,208 a frame, with 34 such sources | 950 bytes in the tune | Counted |
+| A source stored with its transformation applied | 24 cycles a tick. In Eeyore 1,208 a frame, with 34 such sources, in a player that has one handler for all rows | 950 bytes in the tune | Counted |
 | A square with two rows of 0 written as a stop | 144 cycles a tick. In A New Sound 270 a frame | The writer alone | Ticks counted in a run |
 | A step of the low word alone, for sources read at an absolute address | 8 cycles a tick. In Dopaminehufter about 600 a frame | 70 bytes, and a source has to be inside one block of 64 KB | Counted |
 | A test for the end only in the last frame of a source that plays once | 8 cycles a tick. In Dopaminehufter about 500 a frame, less the check in the frame | A second handler for each effect, and a guard for a late play call | Counted |
@@ -604,12 +646,8 @@ steps and the tests of the effects are shorter in the player now, so the
 gain of groups there is smaller than in the table of [grouped
 columns](#columns-that-change-together), and the estimate leaves it out.
 
-The table leaves out two smaller parts as well:
-
-| Left out | Cycles fewer |
-|---|---|
-| The pool of blocks | About 100 a frame |
-| A handler for each row, for a short loop | 24 or 48 a tick |
+The pool of blocks is left out as well. It saves about 100 cycles a
+frame. The six dumps do not have short loops.
 
 </details>
 

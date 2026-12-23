@@ -143,7 +143,7 @@ YMXR_init:
 ; - -1 for two rows that repeat from row 0, and -2 for one row that repeats.
 ;   These two have separate handlers. With SQ_ROWS, the first long of a source
 ;   with -1 is its two rows instead, in the form in which a start writes them:
-;   row 1, 0, row 0, 0.
+;   row 1, 1, row 0, 0.
 ; - -3 to -7 for a source of several columns or a counted source. Its loop
 ;   cell is then in the second table, WS_WIDE.
                 movea.l WS_TUNE(a6),a1
@@ -201,7 +201,7 @@ YMXR_init:
                 bne.s   .cell
                 clr.l   -(a4)
                 move.b  1(a5),(a4)+             ; row 1
-                addq.w  #1,a4
+                addq.b  #1,(a4)+                ; and its number (SQ_ROW)
                 move.b  (a5),(a4)+              ; row 0
                 addq.w  #1,a4
                 .endif
@@ -241,6 +241,52 @@ YMXR_init:
                 addq.w  #4,d4
                 dbra    d1,.source
                 ENDPIECE effects_1
+                .if     YMXR_LOOPS
+; A short loop gets the tag of a square, -1: a source of one column with a
+; marker that repeats from row 0, with 3 to 16 rows. The start of an effect
+; compares the number of its rows with that of the handlers of the effect
+; (LP_MOST). A tune with cuts keeps its loop cells, because the code for a cut
+; reads the tag -1 as that of two rows.
+;
+; With SQ_ROWS, the loop above has replaced the address of a square by its two
+; rows. The start of a short loop reads the address, so it is calculated again.
+                PIECE   loop_1
+                move.w  ymxr_k_four(pc),d0
+                beq.s   .unshaped
+                .if     YMXR_MAP
+                btst    #6,WS_EFFECTS(a6)
+                bne.s   .unshaped
+                .endif
+                lea     WS_SOURCES(a6),a4
+                .if     SQ_ROWS
+                lea     TF_INDEX(a1),a2
+                .endif
+                moveq   #0,d1
+                move.b  TF_SOURCES(a1),d1       ; 1 or more
+                moveq   #16,d3
+.shape:         movea.l (a4)+,a3                ; its first row
+                .if     SQ_ROWS
+                move.l  (a2)+,d0                ; as above
+                addq.l  #1,(a4)
+                bne.s   .keep
+                add.l   d0,d0
+                asr.l   #1,d0
+                lea     DT_PAYLOAD(a1,d0.l),a3
+                move.l  a3,-4(a4)
+.keep:          subq.l  #1,(a4)
+                .endif
+                cmpa.l  (a4)+,a3                ; and row RR, if it repeats
+                bne.s   .shaped
+                cmp.l   DT_ROWS-DT_PAYLOAD(a3),d3
+                bcs.s   .shaped
+                moveq   #-1,d0
+                move.l  d0,-4(a4)
+                bset    #0,d5
+.shaped:        subq.w  #1,d1
+                bne.s   .shape
+.unshaped:
+                ENDPIECE loop_1
+                .endif
 .resolved:
                 .if     YMXR_MAP
 ; For a tune that copies from frame: copy from frame becomes source S, and the
@@ -530,6 +576,70 @@ YMXR_init:
                 ENDPIECE one_1
                 .endif
 
+                .if     YMXR_LOOPS
+; In a player with the short loops, up to 14 more handlers follow the two of a
+; square (ticks.S, ROWS). Each aims the vector at the next one, and the last
+; one at row 0. A start changes the last row (loops.S), so all of them have the
+; same form of that write. An effect without short loops, as each effect of the
+; complete core, uses the first two alone.
+;
+; A start of another source without a place reset reads the row of a running
+; square from its marker. For an effect with a handler for each row of a short
+; loop, it reads the number of the row in the handler instead.
+;
+; This replaces the code for a square below, which steps from the handlers of
+; one effect to those of the next by the size of two.
+                PIECE   loop_3
+                move.b  ymxr_k_square+1(pc),d4
+                moveq   #3,d2
+.chain:         lsr.b   #1,d4
+                bcc.s   .unchained
+                moveq   #3,d0
+                sub.w   d2,d0                   ; the effect
+                move.w  d0,d1
+                add.w   d1,d1
+                lea     ymxr_at_square(pc),a5
+                adda.w  (a5,d1.w),a5            ; its handler of row 0
+                moveq   #SQ_OTHER,d1
+                btst    d0,ymxr_k_four+1(pc)
+                beq.s   .two
+                move.w  LP_ROWS(a5),d1
+.two:           lea     (a5,d1.w),a1            ; that of the last row
+                move.w  d1,LP_LAST(a5)
+                ext.l   d1
+                divu    #SQ_OTHER,d1
+                move.w  d1,LP_MOST(a5)
+                move.w  d1,LP_COUNT(a5)
+                movea.l a5,a2
+.rowlink:       lea     SQ_OTHER(a5),a4         ; the next row
+                cmpa.l  a1,a5
+                bcs.s   .aimrow
+                movea.l a2,a4                   ; row 0, after the last
+.aimrow:        lea     SQ_AIM(a5),a0
+                move.l  a1,d0
+                move.l  a2,d1
+                bsr.w   .sqform
+                lea     SQ_OTHER(a5),a5
+                cmpa.l  a1,a5
+                bls.s   .rowlink
+                moveq   #3,d0
+                sub.w   d2,d0
+                btst    d0,ymxr_k_four+1(pc)
+                beq.s   .unchained
+                move.w  d2,d0
+                add.w   d0,d0
+                lea     ymxr_overs(pc),a5       ; effect 3 is the first
+                move.w  (a5,d0.w),d0
+                lea     ymxr_frame(pc),a5
+                adda.w  d0,a5
+                move.l  #$7600162B,ROW_AT(a5)   ; moveq #0,d3, and move.b
+                                                ; SQ_ROW(a3),d3
+                move.l  #(SQ_ROW<<16)|$6700|(ROW_PUT&$FF),ROW_AT+4(a5)  ; beq.s
+.unchained:     dbra    d2,.chain
+                bra.w   .sqdone
+                ENDPIECE loop_3
+                .endif
+
 ; Each of the two handlers of a square aims the vector at the other one
 ; (ticks.S, SQUARE).
                 PIECE   square_1
@@ -554,7 +664,7 @@ YMXR_init:
 .sqrow:         lea     SQ_AIM(a5),a0
                 move.l  a4,d0
                 move.l  a5,d1
-                eor.l   d0,d1
+.sqform:        eor.l   d0,d1
                 swap    d1
                 tst.w   d1
                 bne.s   .sqfar

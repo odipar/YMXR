@@ -71,6 +71,13 @@ final class Pages {
 
     /** The list for a tune file, which is empty without mapping columns. */
     static byte[] of(TuneFile tune) {
+        return of(tune, 0);
+    }
+
+    /** The same, for a player in which these effects have a handler for each
+     *  row of a short loop ({@link Loops#effects}). Such a short loop does not
+     *  need a page. */
+    static byte[] of(TuneFile tune, int loops) {
         if (!Columns.maps(tune.effects())) {
             return new byte[0];
         }
@@ -88,7 +95,7 @@ final class Pages {
         // the mapping columns are 30 to 33 in every table that has them
         // (SPEC.md 3.3.5)
         for (int row = 0; row < table.rows(); row++) {
-            play(tune, columns, row, effects, pages);
+            play(tune, columns, row, effects, loops, pages);
         }
         // the loop, until every effect is at the repeat row in a state that
         // it had there before
@@ -102,7 +109,7 @@ final class Pages {
                 break;
             }
             for (int row = table.repeat(); row < table.rows(); row++) {
-                play(tune, columns, row, effects, pages);
+                play(tune, columns, row, effects, loops, pages);
             }
         }
         List<Integer> listed = new ArrayList<>();
@@ -126,7 +133,7 @@ final class Pages {
 
     /** Reads the columns of each effect in one row (SPEC.md 4.3, 1.10.2). */
     private static void play(TuneFile tune, byte[][] columns, int row, Effect[] effects,
-                             List<LinkedHashSet<Integer>> pages) {
+                             int loops, List<LinkedHashSet<Integer>> pages) {
         for (int i = 0; i < 4; i++) {
             if ((tune.effects() & 1 << i) == 0) {
                 continue;
@@ -151,7 +158,8 @@ final class Pages {
                 if ((mapping & 0x80) != 0) {
                     one.mapping = mapping & 0x7F;
                 }
-                int form = form(tune, s, one.target);
+                int form = (loops & 1 << i) != 0 && Loops.in(tune, s) ? -1
+                        : form(tune, s, one.target);
                 if (one.mapping != 0 && form >= 0) {
                     pages.get(i).add(one.mapping << 8 | form);
                 }

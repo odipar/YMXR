@@ -32,6 +32,18 @@ final class Link {
      *  (68k/player/tables.S, ymxr_k_target). */
     static final List<String> TESTS = List.of("target", "control", "count");
 
+    /** The blocks for the rows of a short loop, each with a number for the
+     *  effect: {@code four} has the handlers of rows 2 and 3, {@code eight}
+     *  those of rows 4 to 7, and so on (68k/player/ticks.S, ROWS). Rows 0 and
+     *  1 have those of a square. */
+    static final List<String> ROWS = List.of("four", "eight", "twelve", "sixteen");
+
+    /** The pieces with the start and the remap of a square. A link with short
+     *  loops has other pieces for both, in the blocks {@code loop} and
+     *  {@code loop0} to {@code loop3} (68k/player/loops.S). */
+    static final Set<String> SQUARE_STARTS = Set.of("square0_3", "square1_3", "square2_3",
+            "square3_3", "lookup_8", "lookup_10");
+
     /** The names of all blocks, in the order of doc/LINKER.md, which has a
      *  description of each. A handler kind has a block for its loop in init,
      *  and one for its handler on each effect. */
@@ -43,6 +55,15 @@ final class Link {
             all.add(kind);
             for (int i = 0; i < 4; i++) {
                 all.add(kind + i);
+            }
+        }
+        all.add("loop");
+        for (int i = 0; i < 4; i++) {
+            all.add("loop" + i);
+        }
+        for (String rows : ROWS) {
+            for (int i = 0; i < 4; i++) {
+                all.add(rows + i);
             }
         }
         all.add("several");
@@ -123,6 +144,20 @@ final class Link {
      * always needed.
      */
     static Set<String> blocks(List<TuneFile> tunes) {
+        return blocks(tunes, 0);
+    }
+
+    /**
+     * The same, for a player in which these effects have a handler for each
+     * row of a short loop ({@link Loops#effects}). It also needs:
+     * <ul>
+     * <li>{@code loop}, and {@code loop0} to {@code loop3} for each effect
+     *     that starts such a short loop or a square
+     * <li>for each effect with such a short loop, the handlers of a square,
+     *     and the blocks of {@link #ROWS} up to its last row
+     * </ul>
+     */
+    static Set<String> blocks(List<TuneFile> tunes, int loops) {
         Set<String> needed = new LinkedHashSet<>();
         needed.add("align");
         for (TuneFile tune : tunes) {
@@ -153,7 +188,7 @@ final class Link {
                     }
                 }
             }
-            for (String lookup : lookups(tune)) {
+            for (String lookup : lookups(tune, loops)) {
                 needed.add(lookup);
                 needed.add(lookup.substring(0, 2));
             }
@@ -194,7 +229,8 @@ final class Link {
                 for (int s : started(tune, i)) {
                     Table source = tune.sources().get(s - 1);
                     boolean counted = tune.counted().get(s - 1);
-                    String kind = kind(source, counted);
+                    boolean looped = (loops & 1 << i) != 0 && Loops.in(tune, s);
+                    String kind = looped ? "square" : kind(source, counted);
                     Set<Integer> on = targets.getOrDefault(s, Set.of());
                     // a sync target has one handler for all kinds of source
                     // (start.S, ymxr_widestart)
@@ -206,6 +242,13 @@ final class Link {
                             && on.stream().anyMatch(n -> n < Columns.SYNC_TARGET)) {
                         needed.add(kind);
                         needed.add(kind + i);
+                        if (loops != 0 && kind.equals("square")) {
+                            needed.add("loop");
+                            needed.add("loop" + i);
+                        }
+                        for (int k = 0; looped && 4 * k < source.rows(); k++) {
+                            needed.add(ROWS.get(k) + i);
+                        }
                     }
                     if (counted || source.columns() > 1) {
                         needed.add("several");
@@ -372,8 +415,11 @@ final class Link {
      * until each effect is in a state in which it was before. After a
      * deferred start on a running timer there are two sources that a remap
      * can reach, the old and the new one.
+     *
+     * <p>A short loop on one of the effects in {@code loops} has the result in
+     * the values of its handlers too.
      */
-    static Set<String> lookups(TuneFile tune) {
+    static Set<String> lookups(TuneFile tune, int loops) {
         Set<String> out = new LinkedHashSet<>();
         if (!Columns.maps(tune.effects())) {
             return out;
@@ -387,7 +433,7 @@ final class Link {
             running.add(new java.util.TreeSet<>());
         }
         for (int row = 0; row < table.rows(); row++) {
-            lookupRow(tune, columns, row, target, mapping, running, out);
+            lookupRow(tune, columns, row, target, mapping, running, loops, out);
         }
         Set<List<Integer>> seen = new java.util.HashSet<>();
         while (table.repeat() < table.rows()) {
@@ -402,7 +448,7 @@ final class Link {
                 break;
             }
             for (int row = table.repeat(); row < table.rows(); row++) {
-                lookupRow(tune, columns, row, target, mapping, running, out);
+                lookupRow(tune, columns, row, target, mapping, running, loops, out);
             }
         }
         return out;
@@ -413,7 +459,7 @@ final class Link {
      *  the target. */
     private static void lookupRow(TuneFile tune, byte[][] columns, int row, int[] target,
                                   int[] mapping, List<Set<Integer>> running,
-                                  Set<String> out) {
+                                  int loops, Set<String> out) {
         for (int i = 0; i < 4; i++) {
             if ((tune.effects() & 1 << i) == 0) {
                 continue;
@@ -436,7 +482,7 @@ final class Link {
                     mapping[i] = map & 0x7F;
                 }
                 if (mapping[i] != 0) {
-                    mapped(tune, s, target[i], i, out);
+                    mapped(tune, s, target[i], i, loops, out);
                 }
                 boolean deferred = (control & 0x80) != 0 && (control & Columns.DEFERRED) != 0;
                 if (!deferred || running.get(i).isEmpty()) {
@@ -447,7 +493,7 @@ final class Link {
                 mapping[i] = map & 0x7F;
                 if (mapping[i] != 0) {
                     for (int one : running.get(i)) {
-                        mapped(tune, one / 64, one % 64, i, out);
+                        mapped(tune, one / 64, one % 64, i, loops, out);
                     }
                 }
             }
@@ -456,7 +502,11 @@ final class Link {
 
     /** Adds the lookup handler on effect {@code i} for source {@code s} with
      *  a transformation on this target. */
-    private static void mapped(TuneFile tune, int s, int target, int i, Set<String> out) {
+    private static void mapped(TuneFile tune, int s, int target, int i, int loops,
+                               Set<String> out) {
+        if ((loops & 1 << i) != 0 && Loops.in(tune, s)) {
+            return;
+        }
         String kind = lookup(tune, s, target);
         if (kind != null) {
             out.add(kind + i);
@@ -738,7 +788,8 @@ final class Link {
     /**
      * The core with only these blocks (doc/LINKER.md, The link). It leaves
      * out the pieces of the others, sets the size of each gap, corrects each
-     * field, and writes the masks and the zeros for the blocks.
+     * field, and writes the masks and the zeros for the blocks. With the block
+     * {@code loop} it also leaves out {@link #SQUARE_STARTS}.
      *
      * @throws IllegalArgumentException if a value does not fit its field
      */
@@ -746,8 +797,10 @@ final class Link {
         // the bytes that are removed from each piece: all of them for a piece
         // that is left out, and a part of a gap that gets smaller
         Map<String, Integer> lost = new java.util.HashMap<>();
+        boolean loops = blocks.contains("loop") && loops(table);
         for (Pieces.Piece piece : table.pieces()) {
-            if (!blocks.contains(piece.block())) {
+            if (!blocks.contains(piece.block())
+                    || loops && SQUARE_STARTS.contains(piece.name())) {
                 lost.put(piece.name(), piece.size());
             }
         }
@@ -855,6 +908,12 @@ final class Link {
         }
         linked.write(moved, from, core.length - from);
         return linked.toByteArray();
+    }
+
+    /** Whether the core with this table has the code for the short loops. A
+     *  core with deferred starts or with the ring does not have it. */
+    static boolean loops(Pieces table) {
+        return table.pieces().stream().anyMatch(piece -> piece.block().equals("loop"));
     }
 
     /**

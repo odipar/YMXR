@@ -67,8 +67,11 @@ func (one *pagesEffect) state() string {
 // its timer can run. A deferred start adds its form to those before it, since
 // the rows do not tell in which tick it happens.
 //
+// The effects in loops have a handler for each row of a short loop (LoopsOf).
+// Such a short loop does not need a page. A list for every player has 0 there.
+//
 // The result is nil for a tune without mapping columns.
-func Pages(tune ymxr.File) []byte {
+func Pages(tune ymxr.File, loops int) []byte {
 	if !ymxr.HasMapping(tune.Effects) {
 		return nil
 	}
@@ -93,7 +96,7 @@ func Pages(tune ymxr.File) []byte {
 	// the mapping columns are 30 to 33 in every table that has them (SPEC.md
 	// 3.3.5)
 	for row := 0; row < table.Rows(); row++ {
-		pagesPlay(tune, columns, row, effects, add)
+		pagesPlay(tune, columns, row, effects, loops, add)
 	}
 	// the loop, until every effect is at the repeat row in a state that it
 	// had there before
@@ -108,7 +111,7 @@ func Pages(tune ymxr.File) []byte {
 		}
 		seen[state] = true
 		for row := table.Repeat(); row < table.Rows(); row++ {
-			pagesPlay(tune, columns, row, effects, add)
+			pagesPlay(tune, columns, row, effects, loops, add)
 		}
 	}
 	list := append(append([]byte{}, PagesTag...), 0)
@@ -127,7 +130,7 @@ func Pages(tune ymxr.File) []byte {
 // pagesPlay reads the columns of each effect in one row (SPEC.md 4.3,
 // 1.10.2).
 func pagesPlay(tune ymxr.File, columns [][]byte, row int, effects []*pagesEffect,
-	add func(i, key int)) {
+	loops int, add func(i, key int)) {
 	for i := 0; i < 4; i++ {
 		if tune.Effects&(1<<i) == 0 {
 			continue
@@ -152,7 +155,10 @@ func pagesPlay(tune ymxr.File, columns [][]byte, row int, effects []*pagesEffect
 			if mapping&0x80 != 0 {
 				one.mapping = mapping & 0x7F
 			}
-			form := PageForm(tune, s, one.target)
+			form := -1
+			if loops&(1<<i) == 0 || !ShortLoop(tune, s) {
+				form = PageForm(tune, s, one.target)
+			}
 			if one.mapping != 0 && form >= 0 {
 				add(i, one.mapping<<8|form)
 			}

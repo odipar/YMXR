@@ -59,6 +59,22 @@ ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 AT      square,ymxr_sq
                 AT      one,ymxr_one
                 .endif
+                .if     YMXR_LOOPS
+; The effects that use a handler for each row of a short loop (ticks.S, ROWS).
+; If there is none, init does not look for short loops. A link writes the
+; effects for which it keeps these handlers. The complete core has the
+; handlers, and plays without them.
+                PIECE   loop_2
+                .if     YMXR_LOOPS=1
+ymxr_k_four:    dc.w    $000F
+                .else
+ymxr_k_four:    dc.w    $0000
+                .endif
+                .if     YMXR_MAP=0
+                AT      square,ymxr_sq
+                .endif
+                ENDPIECE loop_2
+                .endif
                 .if     YMXR_MAP
 ; The effects for which this player has a lookup handler of each kind, one bit
 ; each. Init links only these. A link writes the effects that map a source of

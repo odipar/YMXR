@@ -139,6 +139,24 @@ CELL_STRIDE     equ     6+CELL_SIZE
                 .else
 YMXR_BUFFERED   equ     0
                 .endif
+; Short loops, off by default. A source of one column with a marker that
+; repeats from row 0, with 3 to 16 rows, then has a handler for each row, as a
+; square has (ticks.S, ROWS). A tick of such a source costs what a tick of a
+; square costs. That is 24 cycles less than with the general handler, and 48
+; less through a transformation.
+;
+; - rmac -dYMXR_LOOPS=1 turns them on for every effect.
+; - With 2, the player has the code for them in pieces, and does not use it. A
+;   link uses these pieces instead of the start of a square, for the effects of
+;   a song that gain from them (doc/LINKER.md). The SNDH core has this value,
+;   unless it is buffered or defers starts (YMXR_sndh.S).
+                .if     ^^defined YMXR_LOOPS
+                .else
+YMXR_LOOPS      equ     0
+                .endif
+                .if     (YMXR_LOOPS<>0)&(YMXR_DEFER|YMXR_BUFFERED)
+                .error  "YMXR_LOOPS requires YMXR_DEFER=0 and YMXR_BUFFERED=0"
+                .endif
 ; Whether init stores the two rows of a square in the table of the sources, in
 ; the form in which a start writes them (init.S). In a player with the lookup,
 ; with deferred starts or with the ring, that table has the address of the rows
@@ -147,6 +165,15 @@ YMXR_BUFFERED   equ     0
 SQ_ROWS         equ     0
                 .else
 SQ_ROWS         equ     1
+                .endif
+; Whether each handler of a square has the number of its row (ticks.S, SQROW).
+; A start of another source without a place reset then reads the row of a
+; running square from it. The player with deferred starts and the one with the
+; ring read the marker of the row instead.
+                .if     YMXR_DEFER|YMXR_BUFFERED
+SQ_NUMBERS      equ     0
+                .else
+SQ_NUMBERS      equ     1
                 .endif
 ; Whether init can write a shorter head for an effect (tables.S,
 ; ymxr_k_target). The buffered player always has the complete one.
