@@ -162,6 +162,9 @@ test("PRG workers preserve the selected ring, output and report", async () => {
   }
 });
 
+// A tool that packs a table again after the workers reports it, as the test
+// after this one checks. So the reports are the same only where the tool has
+// the tables of the workers.
 test("DTX7 workers preserve the output and report of each export", async () => {
   const files = { "tune.json": shorter[0] };
   for (const [input, tool, ...flags] of [
@@ -186,6 +189,20 @@ test("DTX7 workers preserve the output and report of each export", async () => {
   }
 });
 
+test("a tool reports that it packed a table again after the workers", async () => {
+  for (const [tool, ...flags] of [["ymxs-to-ymxr"], ["ymxs-to-sndh"], ["ymxs-to-prg", "-m96"]]) {
+    flags.push("-dtx7", "-k2", "-silent");
+    // the workers have the table of another tune
+    const other = await direct("_ymxr-plan-rows", [tool, ...flags], shorter[0]);
+    const ran = await direct("_ymxr-assemble-rows", [tool, ...flags], shorter[1],
+      { "/.ymxr-packed-rows": other.output });
+    const expected = await direct(tool, flags, shorter[1]);
+    assert.deepEqual(ran.output, expected.output, tool);
+    assert.equal(ran.report, expected.report
+      + `${tool}: warning: the tool packed a table again that the workers had packed\n`);
+  }
+});
+
 test("the workers pack the DTX7 table of the tune that -unheard leaves", async () => {
   // voice A has volume 0 from row 0, and row 1 sets its period
   const written = JSON.parse(new TextDecoder().decode(shorter[0]));
@@ -203,20 +220,20 @@ test("the workers pack the DTX7 table of the tune that -unheard leaves", async (
   assert.deepEqual(await plan(input, "-unheard"), await plan(heard));
 });
 
-test("the tool packs the columns itself if a step of the packing fails", async () => {
+test("the tool packs the columns itself only if a step of the packing fails", async () => {
   const failures = {
     "ends with an error": () => ({ exitCode: 1, output: new Uint8Array(0), report: new Uint8Array(0) }),
     "does not run": () => {
       throw new RangeError("out of memory");
     },
   };
-  for (const [tool, flags, input, steps] of [
-    ["ymxs-to-ymxr", ["-dtx7", "-k2", "-silent"], shorter[0], ["_ymxr-run-job", "_ymxr-end-round"]],
-    ["ymxs-to-prg", ["-silent"], structure, ["_ymxr-pack-columns"]],
+  for (const [tool, flags, input, assembly, ...steps] of [
+    ["ymxs-to-ymxr", ["-dtx7", "-k2", "-silent"], shorter[0], "_ymxr-assemble-rows", "_ymxr-run-job", "_ymxr-end-round"],
+    ["ymxs-to-prg", ["-silent"], structure, "_ymxr-assemble-prg", "_ymxr-pack-columns"],
   ]) {
     const expected = await direct(tool, flags, input);
-    for (const failing of steps) {
-      for (const [what, failure] of Object.entries(failures)) {
+    for (const failing of [undefined, ...steps]) {
+      for (const [what, failure] of Object.entries(failing ? failures : { "no step fails": undefined })) {
         const called = [];
         const run = async (tool, flags, options) => {
           called.push(tool);
@@ -226,7 +243,7 @@ test("the tool packs the columns itself if a step of the packing fails", async (
         const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end: () => ended++ });
         const ran = await wasi.runParallel(run, start, 3, tool, flags, { input });
         assert.deepEqual(ran.output, expected.output, `${failing} ${what}`);
-        assert.equal(called.at(-1), tool, `${failing} ${what}`);
+        assert.equal(called.at(-1), failing ? tool : assembly, `${failing} ${what}`);
         assert.equal(ended, 3, `${failing} ${what}`);
       }
     }

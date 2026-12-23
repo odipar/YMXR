@@ -255,8 +255,10 @@ final class WasmTest {
     /** A dump in DTX7 through the tools that write a tune, with the report,
      *  and at unit 2 with the flags that are ignored. The three tools that a
      *  page uses for an export pack it in rounds of jobs (tools.md 4.9, 20.6).
-     *  DTX7 needs more time to pack a table, so this is a shorter dump than
-     *  for the other variants. */
+     *  A tool that packs the table again after the workers adds a warning to
+     *  its report, with -silent too, so the reports then differ. DTX7 needs
+     *  more time to pack a table, so this is a shorter dump than for the
+     *  other variants. */
     @Test
     void aDtx7TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));

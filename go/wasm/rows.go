@@ -90,7 +90,9 @@ func endRound() error {
 }
 
 // assembleRows runs the tool with the tables of the file, in which every
-// packing is behind its last round.
+// packing is behind its last round. The tool packs a table itself that the
+// file does not have. As the workers had packed the tables of the same call,
+// that is a fault, and the tool reports it as a warning, with -silent too.
 func assembleRows() error {
 	data, err := os.ReadFile(packedRows)
 	if err != nil {
@@ -106,13 +108,20 @@ func assembleRows() error {
 	}
 	run := exports[os.Args[1]]
 	os.Args = os.Args[1:]
+	read, packs := 0, 0
 	run(ymxr.Maat{Variant: ymxr.Variant{DTX: dtx.DTX7},
 		Rows: func(columns [][]byte, o maat.RowOptions) (maat.RowResult, error) {
 			if packed := tables[tableOf(columns, o)]; packed != nil {
+				read++
 				return packed.Result()
 			}
+			packs++
 			return maat.PackRows(columns, o)
 		}})
+	if read == 0 || packs > 0 {
+		fmt.Fprintln(os.Stderr, os.Args[0]+
+			": warning: the tool packed a table again that the workers had packed")
+	}
 	return nil
 }
 
