@@ -256,6 +256,50 @@ func TestOneDtx7TuneHasTwoRingsInAPage(t *testing.T) {
 	}
 }
 
+// With one live column, the state block for two rings in a page is larger than
+// that for one (DTX, abi.md 3). A tune with such a table therefore has the
+// reader with one ring in a page, for every ring and also with Pairs.
+func TestOneLiveColumnHasOneRingInAPage(t *testing.T) {
+	columns := built.Unmapped()
+	columns.Effects = 0
+	for c, column := range columns.Column {
+		columns.Column[c] = make([]byte, len(column))
+	}
+	for row := range columns.Column[0] {
+		columns.Column[0][row] = byte(1 + row*row%15)
+	}
+	for _, ring := range []int{ymxr.Choose, 64, 128} {
+		var said bytes.Buffer
+		out, err := ymxr.Pack(columns, built.Sources(), 50, 1, ring, ymxr.PackersOf(
+			ymxr.Variant{DTX: 7, Pairs: true}, false, 0), report.To(true, &said), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if live := ymxr.Live(columns.Column); live != 1 {
+			t.Fatalf("the table has %d live columns", live)
+		}
+		alone, err := ymxr.State(out.Table, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared, err := ymxr.State(out.Table, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		one, err := sndh.Bind([][]byte{out.File})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stride := ymxr.GetLong(one.Images[0], sndh.FormatAt+24)
+		if alone != shared || stride != 256 || strings.Contains(said.String(), ymxr.TwoRings) ||
+			ymxr.GetLong(one.Tunes[0], sndh.StateAt) != alone ||
+			strings.Contains(one.Shapes[0], ymxr.TwoRings) {
+			t.Errorf("a ring of %d: a stride of %d and a state block of %d bytes, not %d, as %q\n%s",
+				ring, stride, alone, shared, one.Shapes[0], said.String())
+		}
+	}
+}
+
 func TestAnSndhFileSharesBlocksAfterTheImages(t *testing.T) {
 	nine, ten := files(t)
 	tunes := [][]byte{ten, nine, ten}

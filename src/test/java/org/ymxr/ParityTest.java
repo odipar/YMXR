@@ -318,6 +318,14 @@ final class ParityTest {
         assertArrayEquals(both("ym-to-ymxr", dump, "-silent"), both("ym-to-ymxr", dump, "-pairs"),
                 "-pairs is ignored under -dtx3");
         both("ymxs-to-sndh", structure, "-dtx6", "-pairs");
+        // one live column, for which one ring in a page needs fewer bytes
+        byte[] one = ConversionTest.oneLive().getBytes(StandardCharsets.UTF_8);
+        for (String ring : List.of("-m64", "-m128", "-k2")) {
+            byte[] tune = both("ymxs-to-ymxr", one, "-dtx7", "-pairs", ring);
+            assertTrue(contains(both("ymxs-to-sndh", one, "-dtx7", ring),
+                    org.dtx.Packager.image(TuneFile.read(tune).packed())), ring);
+            both("ymxr-bind", tune);
+        }
         byte[] set = concat(structure, structure);
         for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh")) {
             assertArrayEquals(both(tool, set, "-dtx7"), both(tool, set, "-dtx7", "-pairs"),

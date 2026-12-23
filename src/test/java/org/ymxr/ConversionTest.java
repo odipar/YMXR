@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
 import org.dtx.Dtx7;
@@ -669,7 +670,7 @@ final class ConversionTest {
         // block is then 128, and the state block is smaller. In a set, in a
         // host player and in a host tune there is one ring in a page, and the
         // stride is 256 (SPEC.md 3.3.3).
-        int strideAt = Bound.FORMAT_AT + 24;
+        int strideAt = Bound.FORMAT_AT + Bound.FORMAT_STRIDE_AT;
         byte[] built = BuiltTunes.deferred().file();
         for (int unit = 1; unit <= 2; unit++) {
             for (int ring : new int[] {64, 96, 128, 160, 256}) {
@@ -705,6 +706,44 @@ final class ConversionTest {
                 assertEquals(Tune.getLong(player.file(), Host.PLAYER_MEMORY_AT)
                         + Tune.align(shared), player.workspace(), at);
             }
+        }
+    }
+
+    /** A structure whose rows only set R0, so one column is live. */
+    static String oneLive() {
+        return "{\"format\": \"ymxs\", \"version\": 5, \"tunes\": [{\"title\": \"R0\","
+                + " \"composer\": \"\", \"writer\": \"\", \"rate\": 50, \"rows\": 320,"
+                + " \"repeat\": 0, \"sources\": [], \"registers\": {\"r0\": "
+                + IntStream.range(0, 320).map(row -> 1 + row * row % 15).boxed().toList()
+                + "}}]}";
+    }
+
+    @Test
+    void oneLiveColumnHasOneRingInAPage() {
+        // With one live column, the state block for two rings in a page is
+        // larger than that for one (DTX, abi.md 3). A tune with such a table
+        // therefore has the reader with one ring in a page, for every ring
+        // and also with pairs.
+        for (String ring : List.of("", "-m64", "-m128")) {
+            List<String> flags = new ArrayList<>(List.of("-dtx7", "-pairs", ring));
+            flags.remove("");
+            ByteArrayOutputStream said = new ByteArrayOutputStream();
+            org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags,
+                    Ymxs.PACKING);
+            byte[] file = Ymxs.tuneFiles(tool, org.ymxs.Text.read(oneLive()),
+                    Ymxs.Packing.of(tool, flags), report(said)).get(0);
+            byte[] table = TuneFile.read(file).packed();
+            assertEquals(1, Tune.payload(table).live(), ring);
+            int state = Tune.state(table, false);
+            assertEquals(state, Tune.state(table, true), ring);
+            assertTrue(Tune.getLong(org.dtx.Packager.pairedImage(table),
+                    Bound.FORMAT_AT + Bound.FORMAT_STATE_AT) >= state, ring);
+            Bound.Set one = Bound.of(List.of(file));
+            assertEquals(256, Tune.getLong(one.images().get(0),
+                    Bound.FORMAT_AT + Bound.FORMAT_STRIDE_AT), ring);
+            assertEquals(state, Tune.getLong(one.tunes().get(0), Bound.STATE_AT), ring);
+            assertEquals(List.of("DTX7 at unit 1, values of 1"), one.shapes(), ring);
+            assertFalse(said.toString(StandardCharsets.UTF_8).contains(Tune.TWO_RINGS), ring);
         }
     }
 

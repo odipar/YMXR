@@ -256,12 +256,12 @@ func Bind(tuneFiles [][]byte) (Set, error) {
 // (LoopsOf).
 //
 // One tune has the reader and its state block for itself. If it is a DTX7 tune
-// with a ring of 128 bytes or less, that reader has two rings in a page of 256
-// bytes, and the state block is smaller (SPEC.md 3.3.3). Several tunes share
-// the state block, and have one ring in a page.
+// with a ring of 128 bytes or less, that reader can have two rings in a page of
+// 256 bytes, and a smaller state block (ymxr.Alone, SPEC.md 3.3.3). Several
+// tunes share the state block, and have one ring in a page.
 func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error) {
 	if len(tuneFiles) == 1 {
-		return bindWith(tuneFiles, lists, loops, pack.PairedImages)
+		return bindWith(tuneFiles, lists, loops, ymxr.Alone)
 	}
 	return bindWith(tuneFiles, lists, loops, pack.Images)
 }
@@ -315,7 +315,7 @@ func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
 		if err != nil {
 			return Set{}, err
 		}
-		if paired(made) {
+		if ymxr.Paired(made) {
 			keys[len(images)] += ymxr.TwoRings
 		}
 		images = append(images, made)
@@ -336,14 +336,6 @@ func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
 	}
 	return Set{Images: images, Shapes: keys, Tunes: tunes, Image: image, Table: table,
 		Blocks: blocks, sources: poolSources(tunes)}, nil
-}
-
-// paired reports whether the reader of an image has two rings in a page. The
-// stride in its format block is then less than that of one ring (DTX, abi.md
-// 1).
-func paired(image []byte) bool {
-	return image[readerVariantAt] == dtx.DTX7 &&
-		ymxr.GetLong(image, readerStrideAt) < dtx.StrideDtx7
 }
 
 // shape returns what all tables of an image must have in common, as text,
@@ -397,7 +389,7 @@ func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	image, err := pack.PairedImage(tune.Packed)
+	image, _, err := ymxr.Alone([][]byte{tune.Packed})
 	if err != nil {
 		return nil, err
 	}

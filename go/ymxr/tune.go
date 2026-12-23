@@ -284,8 +284,9 @@ const Refill = 32
 //
 // Pairs is for the DTX7 table of a tune that has the player for itself. The
 // bytes of its state block are then in the price of each ring, and the reader
-// has two rings in a page of 256 bytes if they are 128 bytes or less (tools.md
-// 4.2). The tunes of a set and of a host player share a state block.
+// is that of Alone, with two rings in a page of 256 bytes if they are 128
+// bytes or less (tools.md 4.2). The tunes of a set and of a host player share
+// a state block.
 type Variant struct {
 	DTX   int  // dtx.DTX3 to dtx.DTX7
 	Cap   int  // 0 for DTX3, DTX6 and DTX7
@@ -1020,20 +1021,55 @@ func playable(packed []byte, header dtx.Header) error {
 
 // State returns the size of the state block for a table, as DTX has it in the
 // format block of the image (DTX abi.md 1). With pairs, the image is that of a
-// tune that has the player for itself (Variant).
+// tune that has the player for itself (Alone).
 func State(table []byte, pairs bool) (int, error) {
+	if pairs {
+		image, _, err := Alone([][]byte{table})
+		if err != nil {
+			return 0, err
+		}
+		return stateIn(image), nil
+	}
 	header, err := dtx.ReadHeader(table)
 	if err != nil {
 		return 0, err
 	}
-	if !pairs {
-		return pack.AnyStateBytes(table, header)
-	}
-	image, err := pack.PairedImage(table)
+	return pack.AnyStateBytes(table, header)
+}
+
+// stateIn returns the size of the state block from the format block of an
+// image.
+func stateIn(image []byte) int {
+	return GetLong(image, pack.FormatAt+pack.StateAt)
+}
+
+// Alone returns the image for the table of a tune that has the player for
+// itself, and where the table is in it. For a DTX7 table with a ring of 128
+// bytes or less, DTX has a reader with one ring in a page of 256 bytes and one
+// with two. This is the image with the smaller state block. With one live
+// column that is the reader with one ring in a page, and otherwise the one
+// with two (DTX, abi.md 3).
+func Alone(tables [][]byte) ([]byte, []int, error) {
+	one, at, err := pack.Images(tables)
 	if err != nil {
-		return 0, err
+		return nil, nil, err
 	}
-	return pack.StateBytesIn(image, table, header)
+	two, places, err := pack.PairedImages(tables)
+	if err != nil {
+		return nil, nil, err
+	}
+	if stateIn(two) < stateIn(one) {
+		return two, places, nil
+	}
+	return one, at, nil
+}
+
+// Paired reports whether the reader of an image has two rings in a page. The
+// stride in its format block is then less than that of one ring (DTX, abi.md
+// 1).
+func Paired(image []byte) bool {
+	return image[pack.FormatAt+3] == dtx.DTX7 &&
+		GetLong(image, pack.FormatAt+pack.StrideAt) < dtx.StrideDtx7
 }
 
 // Live returns the number of columns whose value changes. Only these are
@@ -1176,6 +1212,14 @@ func packed(said *report.Report, written Written, chose string) error {
 	if err != nil {
 		return err
 	}
+	rings := ""
+	if written.Pairs {
+		if image, _, err := Alone([][]byte{table}); err != nil {
+			return err
+		} else if Paired(image) {
+			rings = TwoRings
+		}
+	}
 	chosen := chose
 	if payload.Variant == dtx.DTX6 {
 		chosen = ""
@@ -1191,7 +1235,7 @@ func packed(said *report.Report, written Written, chose string) error {
 		report.Count(columns*frames, "byte", "bytes"), written.Unit, multiple, payload.Ring,
 		chosen,
 		report.Count(payload.Live(), "live column", "live columns")) +
-		variantOf(payload, written.Pairs))
+		variantOf(payload) + rings)
 	for c := 0; c < columns; c++ {
 		if !payload.IsLive(c) {
 			said.Row(NameIn(c, effects), fmt.Sprintf("%7d -> constant %d", frames,
@@ -1216,9 +1260,8 @@ func packed(said *report.Report, written Written, chose string) error {
 }
 
 // variantOf returns the text for DTX4 to DTX7 in the report of a table: the
-// variant, the cap if there is one, D for DTX5 to DTX7, and with pairs whether
-// the reader has two rings in a page.
-func variantOf(payload Payload, pairs bool) string {
+// variant, the cap if there is one, and D for DTX5 to DTX7.
+func variantOf(payload Payload) string {
 	if payload.Variant == dtx.DTX3 {
 		return ""
 	}
@@ -1228,9 +1271,6 @@ func variantOf(payload Payload, pairs bool) string {
 	}
 	if payload.Depth > 0 {
 		out += fmt.Sprintf(", D of %d", payload.Depth)
-	}
-	if pairs && payload.Ring <= maat.RowPairMost {
-		out += TwoRings
 	}
 	return out
 }

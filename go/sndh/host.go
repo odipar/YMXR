@@ -76,13 +76,12 @@ const (
 	HostMemoryAt          = 24
 	HostHead              = 28
 
-	// The format block of the reader: the variant, the period, the unit, the
-	// width and the stride, and the end of the block (DTX, abi.md 1).
+	// The format block of the reader: the variant, the period, the unit and
+	// the width, and the end of the block (DTX, abi.md 1).
 	readerVariantAt = FormatAt + 3
 	readerPeriodAt  = FormatAt + 14
 	readerUnitAt    = FormatAt + 18
 	readerWidthAt   = FormatAt + 19
-	readerStrideAt  = FormatAt + 24
 	readerFormatEnd = FormatAt + 28
 )
 

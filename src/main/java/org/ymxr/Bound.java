@@ -89,8 +89,8 @@ final class Bound {
 
     /** Where the variant and the stride are in that block: the distance from
      *  a value to that of the next column. */
-    private static final int FORMAT_VARIANT_AT = 3;
-    private static final int FORMAT_STRIDE_AT = 24;
+    static final int FORMAT_VARIANT_AT = 3;
+    static final int FORMAT_STRIDE_AT = 24;
 
     private Bound() {
     }
@@ -245,13 +245,13 @@ final class Bound {
      *  ({@link Loops#effects}).
      *
      *  <p>One tune has the reader and its state block for itself. If it is a
-     *  DTX7 tune with a ring of 128 bytes or less, that reader has two rings
-     *  in a page of 256 bytes, and the state block is smaller (SPEC.md
-     *  3.3.3). Several tunes share the state block, and have one ring in a
-     *  page. */
+     *  DTX7 tune with a ring of 128 bytes or less, that reader can have two
+     *  rings in a page of 256 bytes, and a smaller state block ({@link
+     *  Tune#alone}, SPEC.md 3.3.3). Several tunes share the state block, and
+     *  have one ring in a page. */
     static Set of(List<byte[]> tuneFiles, List<Claims> lists, int loops) {
-        return of(tuneFiles, lists, loops, tuneFiles.size() == 1 ? Packager::pairedPackaged
-                : Packager::packaged);
+        return of(tuneFiles, lists, loops,
+                tuneFiles.size() == 1 ? Tune::alone : Packager::packaged);
     }
 
     /** The same with the images that a method of DTX's packager makes. */
@@ -282,7 +282,7 @@ final class Bound {
                 tables.add(TuneFile.read(tuneFiles.get(i)).packed());
             }
             Packager.Packaged one = images.apply(tables);
-            if (paired(one.image())) {
+            if (Tune.paired(one.image())) {
                 keys.set(made.size(), keys.get(made.size()) + Tune.TWO_RINGS);
             }
             made.add(one.image());
@@ -300,13 +300,6 @@ final class Bound {
         }
         return new Set(made, keys, tunes, image, table, new int[0], blocks,
                 poolSources(tunes));
-    }
-
-    /** Whether the reader of an image has two rings in a page. The stride in
-     *  its format block is then less than that of one ring (DTX, abi.md 1). */
-    private static boolean paired(byte[] image) {
-        return image[FORMAT_AT + FORMAT_VARIANT_AT] == Dtx.DTX7
-                && Tune.getLong(image, FORMAT_AT + FORMAT_STRIDE_AT) < org.dtx.Dtx7.STRIDE;
     }
 
     /** What all tables of an image must have in common, as text, which is
@@ -344,7 +337,7 @@ final class Bound {
      *  selects them (doc/claims.md 4.3). */
     static byte[] of(byte[] tuneFile, Claims.Fill fill) {
         TuneFile tune = Sndh.filled(readable(tuneFile), fill);
-        byte[] image = Packager.pairedImage(tune.packed());
+        byte[] image = Tune.alone(List.of(tune.packed())).image();
         return build(tuneFile, image,
                 Tune.getLong(image, FORMAT_AT + FORMAT_TABLE_AT),
                 Tune.getLong(image, FORMAT_AT + FORMAT_STATE_AT), tune.claims());

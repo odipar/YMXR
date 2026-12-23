@@ -14,7 +14,6 @@ import org.dtx.Packager;
 import org.dtx.Packer;
 import org.dtx.St4;
 import org.dtx.Table;
-import org.maat.RowFile;
 
 /**
  * A tune file (SPEC.md 3.3). It has, in this order: the header, the index of
@@ -290,9 +289,9 @@ final class Tune {
      *
      *  <p>{@code pairs} is for the DTX7 table of a tune that has the player
      *  for itself. The bytes of its state block are then in the price of each
-     *  ring, and the reader has two rings in a page of 256 bytes if they are
-     *  128 bytes or less (tools.md 4.2). The tunes of a set and of a host
-     *  player share a state block. */
+     *  ring, and the reader is that of {@link #alone}, with two rings in a
+     *  page of 256 bytes if they are 128 bytes or less (tools.md 4.2). The
+     *  tunes of a set and of a host player share a state block. */
     record Variant(int dtx, int cap, boolean pairs) {
 
         /** A variant without {@code pairs}. */
@@ -876,10 +875,33 @@ final class Tune {
 
     /** The size of the state block for a table, as DTX has it in the format
      *  block of the image (DTX abi.md 1). With {@code pairs}, the image is
-     *  that of a tune that has the player for itself ({@link Variant}). */
+     *  that of a tune that has the player for itself ({@link #alone}). */
     static int state(byte[] table, boolean pairs) {
-        return getLong(pairs ? Packager.pairedImage(table) : Packager.image(table),
-                Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
+        return stateIn(pairs ? alone(List.of(table)).image() : Packager.image(table));
+    }
+
+    /** The size of the state block from the format block of an image. */
+    private static int stateIn(byte[] image) {
+        return getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
+    }
+
+    /** The image for the table of a tune that has the player for itself, and
+     *  where the table is in it. For a DTX7 table with a ring of 128 bytes or
+     *  less, DTX has a reader with one ring in a page of 256 bytes and one
+     *  with two. This is the image with the smaller state block. With one
+     *  live column that is the reader with one ring in a page, and otherwise
+     *  the one with two (DTX, abi.md 3). */
+    static Packager.Packaged alone(List<byte[]> tables) {
+        Packager.Packaged one = Packager.packaged(tables);
+        Packager.Packaged two = Packager.pairedPackaged(tables);
+        return stateIn(two.image()) < stateIn(one.image()) ? two : one;
+    }
+
+    /** Whether the reader of an image has two rings in a page. The stride in
+     *  its format block is then less than that of one ring (DTX, abi.md 1). */
+    static boolean paired(byte[] image) {
+        return image[Bound.FORMAT_AT + Bound.FORMAT_VARIANT_AT] == Dtx.DTX7
+                && getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STRIDE_AT) < Dtx7.STRIDE;
     }
 
     /** The text in a report for a reader with two rings in a page of 256
@@ -972,7 +994,7 @@ final class Tune {
                 + (payload.variant() == Dtx.DTX3 ? "" : ", as DTX" + payload.variant()
                 + (payload.cap() > 0 ? " under a cap of " + payload.cap() : "")
                 + (payload.depth() > 0 ? ", D of " + payload.depth() : "")
-                + (written.pairs() && payload.ring() <= RowFile.PAIR_MOST ? TWO_RINGS : "")));
+                + (written.pairs() && paired(alone(List.of(table)).image()) ? TWO_RINGS : "")));
         for (int c = 0; c < columns; c++) {
             if (!payload.live(c)) {
                 report.row(name(c, effects), String.format(Locale.ROOT, "%7d -> constant %d",
