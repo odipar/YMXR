@@ -5145,8 +5145,16 @@ def rejected():
     work, ran = tempfile.mkdtemp(prefix="ymxr-rejected"), []
 
     def tune(name):
-        with open(os.path.join(ROOT, "doc", "conformance", "tunes", name), "rb") as f:
-            return bind(f.read(), work)
+        """Binds a tune of the kit without -lazy and -restore. These replace
+        the implicit timers by a claim list, and init then leaves them to
+        the entries of that list."""
+        filled = list(FILLS)
+        FILLS.clear()
+        try:
+            with open(os.path.join(ROOT, "doc", "conformance", "tunes", name), "rb") as f:
+                return bind(f.read(), work)
+        finally:
+            FILLS[:] = filled
 
     def host(m):
         """The registers of the MFP and the vectors of its interrupts."""
