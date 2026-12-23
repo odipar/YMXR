@@ -724,8 +724,8 @@ selection, the fill and the copy of a page are not included.
 |---|---|---|---|
 | a start at row 0 | 448 to 520 | 574 | 462 |
 | a remap between two transformations | 202 to 236 | 696 to 716 | 588 |
-| a remap from the identity | 1506 | 696 | 588 |
-| a remap to the identity | 1222 | 482 to 496 | 440 |
+| a remap from the identity | 1506 | 696 to 702 | 588 |
+| a remap to the identity | 1222 | 476 to 496 | 440 |
 
 The ranges are for different effects, with and without a timer reset,
 for sources that repeat or play once, for the two phases of a square,
@@ -735,7 +735,7 @@ the current row, and for one column calculates its remainder by R
 
 | Running start | One column | Square |
 |---|---|---|
-| Keep place | 632 to 834 | 702 to 716 |
+| Keep place | 632 to 834 | 706 to 720 |
 
 Counted sources and those of several columns cost more, since each
 column has a register, a place and a loop cell.
@@ -844,7 +844,7 @@ routine, which finds the kind by index (`ymxr_widereset` in
 
 | Lookup core | Path fixtures | Dump fixtures | Mean increase | Peak increase |
 |---|---|---|---|---|
-| Version 9 | 3 | 11 | 0 to 150 | 0 to 424 |
+| Version 9 | 3 | 11 | 0 to 35 | 0 to 76 |
 
 ## The cost of 34 columns
 
@@ -1397,7 +1397,7 @@ a build with deferred starts it tests whether a start is pending.
 
 | Frame mask | Ordinary | Deferred |
 |---|---|---|
-| Read records | 634 to 1,634 | 904 to 1,482 |
+| Read records | 634 to 1,634 | 902 to 1,480 |
 | Reuse mask | 62 | 142 |
 
 When does an effect get the faster handler? A read of the records marks
