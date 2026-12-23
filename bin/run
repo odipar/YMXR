@@ -66,8 +66,14 @@ fi
 
 class=$1
 shift
-# YMXR_JVM_FLAGS can have flags for the JVM, separated by spaces. With
+# The JVM prints its warnings on standard output, where a tool writes its file.
+# The two -Xlog flags send them to standard error. One of them comes when two
+# JVMs start at the same moment on Linux: each locks the counter files of the
+# others for a moment, and warns if its counter file is locked. With
+# -XX:-UsePerfData the JVM does not have that file.
+# YMXR_JVM_FLAGS can have more flags for the JVM, separated by spaces. With
 # JAVA_TOOL_OPTIONS instead, the JVM prints a line on standard error, which
 # would be read as part of the report of the tool.
 # shellcheck disable=SC2086
-exec java -ea $YMXR_JVM_FLAGS -cp "$classes:$(cat "$path")" "$class" "$@"
+exec java -ea -XX:-UsePerfData -Xlog:disable -Xlog:all=warning:stderr \
+    $YMXR_JVM_FLAGS -cp "$classes:$(cat "$path")" "$class" "$@"

@@ -37,6 +37,33 @@ func stubFlags(prg []byte) int {
 	return ymxr.GetWord(prg, sndh.Header+sndh.StubFlagsAt)
 }
 
+// A program has lean ticks without -lean if a tune uses a timer and no tune
+// uses two or more (tools.md 13.1).
+func TestAProgramHasLeanTicksIfNoTuneUsesTwoTimers(t *testing.T) {
+	for _, one := range []struct {
+		names string
+		lean  bool
+	}{
+		{"plays-once", false},
+		{"envelope", true},
+		{"turrican", true},
+		{"synergy", false},
+		{"plays-once envelope turrican", true},
+		{"envelope synergy", false},
+	} {
+		var tunes [][]byte
+		for _, name := range strings.Fields(one.names) {
+			tunes = append(tunes, tuneOf(t, name, 50))
+		}
+		if got := sndh.OneTimer(tunes); got != one.lean {
+			t.Errorf("%s: lean ticks %t, not %t", one.names, got, one.lean)
+		}
+	}
+	if sndh.OneTimer([][]byte{make([]byte, 4)}) {
+		t.Error("lean ticks for a file that is not a tune file")
+	}
+}
+
 // With -pal and a file that leaves Timer C to the stub (BINARIES.md 4.3), bit
 // 2 of the flags must be set, and every other byte of the program must be the
 // same as without it.

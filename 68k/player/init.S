@@ -12,6 +12,30 @@
                 move.w  d4,\at(a1)
                 .endm
 
+; LEVEL: writes the instruction that lowers the interrupt level to \to. With
+; callbacks it is in ymxr_level, because init can replace it by two nops.
+                .macro  LEVEL   to
+                .if     YMXR_CALLBACKS
+                move.l  ymxr_level(pc),\to
+                .else
+                move.l  #DROPW,\to
+                .endif
+                .endm
+
+; ENDS3: writes the ends of a handler with a place, of kind \p, for effect 3 -
+; d2 (ymxr_ends3, ymxr_tail3). In a buffered core with deferred starts, the
+; end of a pass is only in the general handler (ticks.S, PASSEND).
+                .macro  ENDS3   p
+                .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
+                bsr     ymxr_ends3
+                dc.w    \{p}_X2,\{p}_X3,0
+                .endif
+                .if     YMXR_NEST|YMXR_CALLBACKS
+                bsr     ymxr_tail3
+                dc.w    \{p}_SR
+                .endif
+                .endm
+
 YMXR_init:
                 cmp.l   #YMXR_MAGIC,(a0)
                 bne     .bad
@@ -50,12 +74,14 @@ YMXR_init:
                 bmi     .bad6
                 ENDPIECE copy_5
                 .endif
-; For a sync, the first reads of the register steps are put back here, before
-; the read sites are written. This is in the block sync, which a link keeps
-; for a song that syncs a voice (sync.S, doc/LINKER.md).
+                .if     YMXR_BUFFERED|YMXR_MAP
+; For a sync, instructions of the register steps are put back here, before the
+; read sites are written. This is in the block sync, which a link keeps for a
+; song that syncs a voice (sync.S, doc/LINKER.md).
                 PIECE   sync_1
                 bsr     ymxr_syncfix
                 ENDPIECE sync_1
+                .endif
                 .if     YMXR_MAP
 ; Where the transformations are in the bound tune (BINARIES.md 1.2):
 ;
@@ -115,7 +141,9 @@ YMXR_init:
 ; - the address of row RR, if the source repeats
 ; - 0, if it plays once
 ; - -1 for two rows that repeat from row 0, and -2 for one row that repeats.
-;   These two have separate handlers.
+;   These two have separate handlers. With SQ_ROWS, the first long of a source
+;   with -1 is its two rows instead, in the form in which a start writes them:
+;   row 1, 1, row 0, 0.
 ; - -3 to -7 for a source of several columns or a counted source. Its loop
 ;   cell is then in the second table, WS_WIDE.
                 movea.l WS_TUNE(a6),a1
@@ -168,6 +196,15 @@ YMXR_init:
                 move.l  d2,d0                   ; separate handler: -2 and
                 not.l   d2                      ; bit 1, or -1 and bit 0
                 bset    d2,d5
+                .if     SQ_ROWS
+                tst.w   d2
+                bne.s   .cell
+                clr.l   -(a4)
+                move.b  1(a5),(a4)+             ; row 1
+                addq.b  #1,(a4)+                ; and its number (SQ_ROW)
+                move.b  (a5),(a4)+              ; row 0
+                addq.w  #1,a4
+                .endif
                 bra.s   .cell
 ; A counted source of one column uses all bits of its byte, so its rows do not
 ; have a marker. R and its loop cell are in the second table. Its tag, -5,
@@ -204,6 +241,52 @@ YMXR_init:
                 addq.w  #4,d4
                 dbra    d1,.source
                 ENDPIECE effects_1
+                .if     YMXR_LOOPS
+; A short loop gets the tag of a square, -1: a source of one column with a
+; marker that repeats from row 0, with 3 to 16 rows. The start of an effect
+; compares the number of its rows with that of the handlers of the effect
+; (LP_MOST). A tune with cuts keeps its loop cells, because the code for a cut
+; reads the tag -1 as that of two rows.
+;
+; With SQ_ROWS, the loop above has replaced the address of a square by its two
+; rows. The start of a short loop reads the address, so it is calculated again.
+                PIECE   loop_1
+                move.w  ymxr_k_four(pc),d0
+                beq.s   .unshaped
+                .if     YMXR_MAP
+                btst    #6,WS_EFFECTS(a6)
+                bne.s   .unshaped
+                .endif
+                lea     WS_SOURCES(a6),a4
+                .if     SQ_ROWS
+                lea     TF_INDEX(a1),a2
+                .endif
+                moveq   #0,d1
+                move.b  TF_SOURCES(a1),d1       ; 1 or more
+                moveq   #16,d3
+.shape:         movea.l (a4)+,a3                ; its first row
+                .if     SQ_ROWS
+                move.l  (a2)+,d0                ; as above
+                addq.l  #1,(a4)
+                bne.s   .keep
+                add.l   d0,d0
+                asr.l   #1,d0
+                lea     DT_PAYLOAD(a1,d0.l),a3
+                move.l  a3,-4(a4)
+.keep:          subq.l  #1,(a4)
+                .endif
+                cmpa.l  (a4)+,a3                ; and row RR, if it repeats
+                bne.s   .shaped
+                cmp.l   DT_ROWS-DT_PAYLOAD(a3),d3
+                bcs.s   .shaped
+                moveq   #-1,d0
+                move.l  d0,-4(a4)
+                bset    #0,d5
+.shaped:        subq.w  #1,d1
+                bne.s   .shape
+.unshaped:
+                ENDPIECE loop_1
+                .endif
 .resolved:
                 .if     YMXR_MAP
 ; For a tune that copies from frame: copy from frame becomes source S, and the
@@ -257,6 +340,60 @@ YMXR_init:
                 .endif
                 bsr     ymxr_col
 .away:          dbra    d2,.site
+; The branches past the steps of the envelope, for a tune that never sets it
+; (play.S).
+                bsr     ymxr_envinit
+                .if     HEADS
+; A link can find in the rows of its tunes that an effect needs fewer tests
+; (tables.S, ymxr_k_target). This loop then copies a shorter head over that of
+; the effect (play.S, ymxr_head2). It also writes the reads of the new head,
+; and its branch to _done, which goes to the same place as the branch after the
+; write of a count. d5 has the kinds of the sources and must keep its value.
+                PIECE   effects_12
+                lea     ymxr_overs(pc),a2
+                moveq   #3,d2
+.test:          move.w  (a2)+,d1                ; the head, from ymxr_frame
+                btst    d2,ymxr_k_effect+1(pc)
+                beq.s   .tested
+                btst    d2,ymxr_k_target+1(pc)
+                bne.s   .tested
+                lea     ymxr_head2(pc),a3
+                btst    d2,ymxr_k_control+1(pc)
+                bne.s   .shorter
+                lea     ymxr_head1(pc),a3
+                btst    d2,ymxr_k_count+1(pc)
+                bne.s   .shorter
+                lea     ymxr_head0(pc),a3
+.shorter:       movea.l a3,a1
+                lea     (a4,d1.w),a5
+                moveq   #HEAD_SIZE/2-1,d4
+.word:          move.w  (a1)+,(a5)+
+                dbra    d4,.word
+                move.w  LEFT_AT-HEAD_SIZE(a5),d4
+                moveq   #0,d0
+                move.b  -(a3),d0                ; the branch to _done
+                sub.w   d0,d4
+                add.w   #LEFT_AT,d4
+                move.w  d4,-HEAD_SIZE(a5,d0.w)
+.column:        moveq   #0,d0
+                move.b  -(a3),d0                ; a column of effect 0, or 0
+                beq.s   .tested
+                move.w  d2,d4
+                .if     YMXR_MAP
+                cmp.w   #30,d0                  ; one mapping column for each
+                beq.s   .mapping                ; effect, and four others
+                .endif
+                add.w   d4,d4
+                add.w   d4,d4
+.mapping:       add.w   d4,d0
+                moveq   #0,d4
+                move.b  -(a3),d4                ; its operand in the head
+                add.w   d1,d4
+                bsr     ymxr_col
+                bra.s   .column
+.tested:        dbra    d2,.test
+                ENDPIECE effects_12
+                .endif
                 .if     YMXR_MAP
 ; The same for the register steps of copy from frame, and the branch to them
 ; (play.S).
@@ -275,35 +412,72 @@ YMXR_init:
                 bsr     ymxr_syncaim
                 ENDPIECE synced_3
 
-                .if     YMXR_AEOI
-                move.b  MFP_VECTOR.w,WS_VECTOR(a6)  ; the mode kept, and the
-                bclr    #3,MFP_VECTOR.w             ; the MFP ends each
-                .endif
-
                 PIECE   effects_3
                 .if     YMXR_NEST
-; If the tune uses only one effect, a tick cannot be interrupted by a second
-; timer, so it does not have to lower the interrupt level. Two nops then
-; replace that instruction. With two or more effects it stays.
+; d3 is the highest effect of the tune, the one with the highest priority. The
+; MFP has the four timers in the order of effects 0, 2, 3 and 1. No timer of
+; the tune can interrupt a tick of the highest effect, so these ticks do not
+; lower the interrupt level. The ticks of every other effect do.
 ;
-; Init writes this into the general handler, that for a square and that for a
-; source of one row, of every effect. In a buffered core with deferred starts,
-; it also writes it at the end of a pass in the general handler. There an
-; effect that counts its passes has the nops in its handler for a source of
-; one row, because the level is lowered later. For a timer that the tune does
-; not use it does not matter, since its handlers do not run.
+; ymxr_tail writes the end of a handler with or without that instruction.
+; Init writes every handler for every subtune, because another subtune of the
+; set can have another highest effect. For a timer that the tune does not use
+; it does not matter, since its handlers do not run.
 ;
-; Init writes every handler for every subtune, because the nops of a subtune
-; with one effect must not stay for the next one, which may use two.
-                move.l  #$46FC2500,d3           ; move.w #$2500,sr, the drop,
-                move.b  WS_EFFECTS(a6),d0       ; which a handler keeps unless
-                and.b   #$0F,d0                 ; its effect runs alone
+; In two cases d3 is -1, and the end of every handler has the instruction:
+;
+; - A handler of the host has interrupted a tick of that effect, after the
+;   level was lowered, and calls init for another subtune. The tick goes on
+;   in the end of its handler, which therefore has to stay at the same
+;   address. The timer is then still in service. If the end of interrupt is
+;   already done, the tick goes on at an rte, which a shorter end leaves
+;   there.
+; - The effect has a callback, which can be long (BINARIES.md 2.11).
+                moveq   #0,d3
+                moveq   #5,d1                   ; the bit of its timer in the
+                lea     MFP_ISRA.w,a0           ; in-service register
+                move.b  WS_EFFECTS(a6),d0
+                btst    d3,d0
+                bne.s   .first
+                moveq   #2,d3
+                moveq   #0,d1
+                btst    d3,d0
+                bne.s   .first
+                addq.w  #2,a0                   ; ISRB
+                moveq   #3,d3
+                moveq   #5,d1
+                btst    d3,d0
+                bne.s   .first
+                moveq   #1,d3
+                moveq   #4,d1
+.first:         btst    d1,(a0)
+                .if     YMXR_CALLBACKS
+                bne.s   .whole
+                lea     ymxr_jumps(pc),a0
+                move.w  d3,d1
+                add.w   d1,d1
+                add.w   d1,d1
+                tst.l   (a0,d1.w)
+                bmi.s   .short                  ; no callback
+.whole:
+                .else
+                beq.s   .short
+                .endif
+                moveq   #-1,d3
+.short:
+                .if     YMXR_CALLBACKS
+; If the tune has only one effect, the instruction is replaced by two nops, so
+; its callback runs at the level of the tick.
+                lea     ymxr_level(pc),a0
+                move.l  #DROPW,(a0)
+                and.b   #$0F,d0
                 move.b  d0,d1
                 subq.b  #1,d1
-                and.b   d1,d0                   ; more than one bit set
+                and.b   d0,d1                   ; more than one bit set
                 bne.s   .nests
-                move.l  #$4E714E71,d3           ; nop nop, for the one it runs
+                move.l  #NODROPW,(a0)
 .nests:
+                .endif
                 .endif
 
 ; With deferred starts there are two banks with every handler (4.8), and both
@@ -328,23 +502,31 @@ YMXR_init:
 .link:          lsr.b   #1,d4
                 bcc.s   .nolink
                 bsr     ymxr_link
-                .if     YMXR_NEST
-                move.l  d3,TICK_SR(a5)
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                moveq   #3,d0                   ; and in the pass tail of
-                sub.w   d2,d0                   ; effect 3 - d2 the add and
-                bsr.w   ymxr_counts             ; the drop where it counts
-                bne.s   .tcount                 ; its passes, or a bra.s
-                move.w  #TICK_PSKIP,TICK_PADD(a5) ; past the two
+                .if     YMXR_NEST&YMXR_BUFFERED&YMXR_DEFER
+                moveq   #3,d0                   ; in the pass tail of effect
+                sub.w   d2,d0                   ; 3 - d2 the add and the drop
+                bsr.w   ymxr_counts             ; where it counts its passes,
+                bne.s   .tcount                 ; or a bra.s past the two
+                move.w  #TICK_PSKIP,TICK_PADD(a5)
                 bra.s   .tdone
 .tcount:        move.w  #TICK_PADDW,TICK_PADD(a5)
-                move.l  d3,TICK_PSR(a5)
+                LEVEL   TICK_PSR(a5)
+                cmp.w   d3,d0                   ; the highest effect has two
+                bne.s   .tdone                  ; nops in place of the drop
+                move.l  #NODROPW,TICK_PSR(a5)
 .tdone:
-                .endif
                 .endif
                 .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
-                dc.w    TICK_X1,TICK_X2,TICK_X3,0
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                dc.w    TICK_X2,0               ; the halt has the same end
+                .else
+                dc.w    TICK_X2,TICK_X3,0
+                .endif
+                .endif
+                .if     YMXR_NEST|YMXR_CALLBACKS
+                bsr     ymxr_tail3
+                dc.w    TICK_SR
                 .endif
                 lea     TICK_SIZE(a5),a5
 .nolink:        dbra    d2,.link
@@ -357,10 +539,7 @@ YMXR_init:
 .linkc:         lsr.b   #1,d4
                 bcc.s   .nolinkc
                 bsr     ymxr_linkc
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    TICKC_X1,TICKC_X2,TICKC_X3,0
-                .endif
+                ENDS3   TICKC
                 lea     TICKC_SIZE(a5),a5
 .nolinkc:       dbra    d2,.linkc
                 ENDPIECE counted_1
@@ -373,30 +552,96 @@ YMXR_init:
                 moveq   #3,d2
 .one:           lsr.b   #1,d4
                 bcc.s   .noone
-                .if     YMXR_NEST
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                moveq   #3,d0                   ; two nops where effect 3 -
-                sub.w   d2,d0                   ; d2 counts its passes: its
-                bsr.w   ymxr_counts             ; tail drops the level after
-                beq.s   .odrop                  ; the add
-                move.l  #$4E714E71,ONE_SR(a5)
-                bra.s   .odone
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+                bsr     ymxr_tail3
+                dc.w    ONE_SR
                 .endif
-.odrop:         move.l  d3,ONE_SR(a5)
+; In a buffered core with deferred starts, this handler ends in the pass tail
+; of the general one (PASSEND). It has two nops in place of the drop for the
+; highest effect, and for one that counts its passes, since the tail then
+; lowers the level after the add.
+                .if     YMXR_NEST&YMXR_BUFFERED&YMXR_DEFER
+                move.l  #NODROPW,ONE_SR(a5)
+                moveq   #3,d0
+                sub.w   d2,d0
+                cmp.w   d3,d0
+                beq.s   .odone
+                bsr.w   ymxr_counts
+                bne.s   .odone
+                LEVEL   ONE_SR(a5)
 .odone:
                 .endif
-                .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
-                bsr     ymxr_ends3              ; its end, which is the
-                dc.w    ONE_X1,0                ; general handler's tail
-                .endif                          ; otherwise (PASSEND)
                 lea     ONE_SIZE(a5),a5
 .noone:         dbra    d2,.one
                 ENDPIECE one_1
                 .endif
 
-; The handler of a square has its current row in the instruction that switches
-; between the two. The hook has a copy of that instruction (4.8). Both get the
-; address of the row.
+                .if     YMXR_LOOPS
+; In a player with the short loops, up to 14 more handlers follow the two of a
+; square (ticks.S, ROWS). Each aims the vector at the next one, and the last
+; one at row 0. A start changes the last row (loops.S), so all of them have the
+; same form of that write. An effect without short loops, as each effect of the
+; complete core, uses the first two alone.
+;
+; A start of another source without a place reset reads the row of a running
+; square from its marker. For an effect with a handler for each row of a short
+; loop, it reads the number of the row in the handler instead.
+;
+; This replaces the code for a square below, which steps from the handlers of
+; one effect to those of the next by the size of two.
+                PIECE   loop_3
+                move.b  ymxr_k_square+1(pc),d4
+                moveq   #3,d2
+.chain:         lsr.b   #1,d4
+                bcc.s   .unchained
+                moveq   #3,d0
+                sub.w   d2,d0                   ; the effect
+                move.w  d0,d1
+                add.w   d1,d1
+                lea     ymxr_at_square(pc),a5
+                adda.w  (a5,d1.w),a5            ; its handler of row 0
+                moveq   #SQ_OTHER,d1
+                btst    d0,ymxr_k_four+1(pc)
+                beq.s   .two
+                move.w  LP_ROWS(a5),d1
+.two:           lea     (a5,d1.w),a1            ; that of the last row
+                move.w  d1,LP_LAST(a5)
+                ext.l   d1
+                divu    #SQ_OTHER,d1
+                move.w  d1,LP_MOST(a5)
+                move.w  d1,LP_COUNT(a5)
+                movea.l a5,a2
+.rowlink:       lea     SQ_OTHER(a5),a4         ; the next row
+                cmpa.l  a1,a5
+                bcs.s   .aimrow
+                movea.l a2,a4                   ; row 0, after the last
+.aimrow:        lea     SQ_AIM(a5),a0
+                move.l  a1,d0
+                move.l  a2,d1
+                bsr.w   .sqform
+                lea     SQ_OTHER(a5),a5
+                cmpa.l  a1,a5
+                bls.s   .rowlink
+                moveq   #3,d0
+                sub.w   d2,d0
+                btst    d0,ymxr_k_four+1(pc)
+                beq.s   .unchained
+                move.w  d2,d0
+                add.w   d0,d0
+                lea     ymxr_overs(pc),a5       ; effect 3 is the first
+                move.w  (a5,d0.w),d0
+                lea     ymxr_frame(pc),a5
+                adda.w  d0,a5
+                move.l  #$7600162B,ROW_AT(a5)   ; moveq #0,d3, and move.b
+                                                ; SQ_ROW(a3),d3
+                move.l  #(SQ_ROW<<16)|$6700|(ROW_PUT&$FF),ROW_AT+4(a5)  ; beq.s
+.unchained:     dbra    d2,.chain
+                bra.w   .sqdone
+                ENDPIECE loop_3
+                .endif
+
+; Each of the two handlers of a square aims the vector at the other one
+; (ticks.S, SQUARE).
                 PIECE   square_1
                 lea     ymxr_sq0(pc),a5
                 adda.w  d6,a5
@@ -404,33 +649,55 @@ YMXR_init:
                 moveq   #3,d2
 .sq:            lsr.b   #1,d4
                 bcc.s   .nosq
-                lea     SQ_VAL(a5),a3
-                move.l  a3,SQ_PTR(a5)
-                .if     YMXR_NEST
-                move.l  d3,SQ_SR(a5)
-                .endif
-                .if     YMXR_DEFER
-                move.l  a3,SQ_HPTR(a5)
-                .endif
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                moveq   #3,d0                   ; the pass count of effect
-                sub.w   d2,d0                   ; 3 - d2 (ticks.S, SQUARE)
-                bsr.w   ymxr_npass
-                move.l  a3,SQ_PASSA(a5)
-                move.w  #SQ_PTESTW,SQ_PTEST(a5) ; its test where the effect
-                moveq   #3,d0                   ; counts its passes, or a
-                sub.w   d2,d0                   ; bra.s past the add
-                bsr.w   ymxr_counts
-                bne.s   .sqcount
-                move.w  #SQ_PSKIP,SQ_PTEST(a5)
-.sqcount:
-                .endif
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    SQ_X1,0
-                .endif
+                lea     SQ_OTHER(a5),a4
+                bsr.s   .sqrow
+                exg     a4,a5
+                bsr.s   .sqrow
+                exg     a4,a5
                 lea     SQ_SIZE(a5),a5
 .nosq:          dbra    d2,.sq
+                bra.s   .sqdone
+; Writes the rest of the handler at a5, one of the two of effect 3 - d2: the
+; write that aims the vector at the other one, a4, and the end (ymxr_tailto).
+; A write of the low word is enough if both are in one block of 64 KB. If not,
+; the whole address is written.
+.sqrow:         lea     SQ_AIM(a5),a0
+                move.l  a4,d0
+                move.l  a5,d1
+.sqform:        eor.l   d0,d1
+                swap    d1
+                tst.w   d1
+                bne.s   .sqfar
+                move.w  #$31FC,(a0)+            ; move.w #low word,vector+2.w
+                move.w  a4,(a0)+
+                moveq   #2,d1
+                bra.s   .sqvec
+.sqfar:         move.w  #$21FC,(a0)+            ; move.l #address,vector.w
+                move.l  a4,(a0)+
+                moveq   #0,d1
+.sqvec:         moveq   #3,d0
+                sub.w   d2,d0
+                lsl.w   #3,d0
+                lea     ymxr_timers(pc),a3
+                add.w   (a3,d0.w),d1            ; the address of the vector
+                move.w  d1,(a0)+
+                lsr.w   #3,d0
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; The handler of row 1, the second one, ends a pass. If the effect counts its
+; passes, it adds 1 to the count before the end: addq.b #1,(count).l.
+                cmpa.l  a5,a4
+                bcc.s   .sqend
+                bsr.w   ymxr_counts
+                beq.s   .sqend
+                move.w  d0,d1
+                bsr.w   ymxr_npass
+                move.w  #$5239,(a0)+
+                move.l  a3,(a0)+
+                move.w  d1,d0
+.sqend:
+                .endif
+                bra.w   ymxr_tailto
+.sqdone:
                 ENDPIECE square_1
 
 ; The handlers for several columns. The places are in the handler, so init
@@ -451,10 +718,7 @@ YMXR_init:
                 lea     TW2_PTR2(a5),a3
                 move.l  a3,TW2_STEP2(a5)
                 move.l  a3,TW2_LOOP2W(a5)
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    TW2_X1,TW2_X2,TW2_X3,0
-                .endif
+                ENDS3   TW2
                 lea     TW2_SIZE(a5),a5
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
@@ -479,10 +743,7 @@ YMXR_init:
                 lea     TW3_PTR3(a5),a3
                 move.l  a3,TW3_STEP3(a5)
                 move.l  a3,TW3_LOOP3W(a5)
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    TW3_X1,TW3_X2,TW3_X3,0
-                .endif
+                ENDS3   TW3
                 lea     TW3_SIZE(a5),a5
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
@@ -506,10 +767,7 @@ YMXR_init:
                 move.l  a3,TWC_LOOP2W(a5)
                 lea     TWC_PTR1+PLACE_LO(a5),a3
                 move.l  a3,TWC_CNT(a5)          ; the first place, compared
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    TWC_X1,TWC_X2,TWC_X3,0
-                .endif
+                ENDS3   TWC
                 lea     TWC_SIZE(a5),a5
 .nolinkenv:     dbra    d2,.linkenv
                 ENDPIECE envelope_1
@@ -536,10 +794,7 @@ YMXR_init:
                 move.l  a3,TWCT_LOOP3W(a5)
                 lea     TWCT_PTR1+PLACE_LO(a5),a3
                 move.l  a3,TWCT_CNT(a5)         ; the first place, compared
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    TWCT_X1,TWCT_X2,TWCT_X3,0
-                .endif
+                ENDS3   TWCT
                 lea     TWCT_SIZE(a5),a5
 .nolinkcwide:     dbra    d2,.linkcwide
                 ENDPIECE countedthree_1
@@ -572,10 +827,7 @@ YMXR_init:
                 move.l  a3,TWS_V1(a5)
                 move.b  #TWS_ENTRYW,TWS_ENTRY(a5) ; the handler of a source's
                 move.w  #TWS_ENDW,TWS_END(a5)   ; rows (ticks.S, TICKW)
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    TWC_X1,TWC_X2,TWC_X3,0
-                .endif
+                ENDS3   TWC
                 lea     TWS_SIZE(a5),a5
 .nolinksyn:     dbra    d2,.linksyn
 .linkedsyn:
@@ -589,11 +841,11 @@ YMXR_init:
                 beq.s   .htab
                 lea     LOOK_KINDS*4(a4),a4
 .htab:
-                PIECE   lk_1                    ; with the level drop the
-                LINK1   LK,ymxr_k_lk,0,0,1      ; general handler has
+                PIECE   lk_1
+                LINK1   LK,ymxr_k_lk,0,0
                 ENDPIECE lk_1
                 PIECE   lc_1
-                LINK1   LC,ymxr_k_lc,1,1,0
+                LINK1   LC,ymxr_k_lc,1,1
                 ENDPIECE lc_1
                 PIECE   lt_1
                 LINKW   LT,ymxr_k_lt,2,0,0
@@ -667,13 +919,16 @@ YMXR_init:
                 .endif
                 ENDPIECE effects_4
 
-; With callbacks, the ends of the handlers that are not in the loops above,
-; and only in bank 0 (ymxr_ends):
+; The ends of the handlers that are not in the loops above, and only in bank
+; 0:
 ;
-; - The installer of each effect with deferred starts. It has one layout for
-;   effects 0 and 2, whose timers have a control register each, and another
-;   for effects 1 and 3, which share one (ticks.S, INSTALL).
-; - The four handlers of copy from frame.
+; - With callbacks, the installer of each effect with deferred starts
+;   (ymxr_ends). It has one layout for effects 0 and 2, whose timers have a
+;   control register each, and another for effects 1 and 3, which share one
+;   (ticks.S, INSTALL).
+; - The handler of copy from frame of each effect in the player (ymxr_tail).
+;   Without the blocks of an effect, there is no general handler from which
+;   its end could be copied.
                 .if     YMXR_CALLBACKS&YMXR_DEFER
                 PIECE   effects_10
                 .endif
@@ -699,13 +954,15 @@ YMXR_init:
                 .if     YMXR_CALLBACKS&YMXR_DEFER
                 ENDPIECE effects_10
                 .endif
-                .if     YMXR_CALLBACKS&YMXR_MAP
+                .if     (YMXR_NEST|YMXR_CALLBACKS)&YMXR_MAP
                 PIECE   copy_6
                 lea     ymxr_cx0(pc),a5
                 moveq   #0,d2
-.xcopy:         bsr     ymxr_ends
-                dc.w    CX_X1,0
-                lea     CX_SIZE(a5),a5
+.xcopy:         btst    d2,ymxr_k_effect+1(pc)
+                beq.s   .xnocopy
+                bsr     ymxr_tail
+                dc.w    CX_SR
+.xnocopy:       lea     CX_SIZE(a5),a5
                 addq.w  #1,d2
                 cmp.w   #4,d2
                 bne.s   .xcopy
@@ -860,6 +1117,10 @@ YMXR_init:
 ;
 ; A link keeps the code for the cut if a row sets the cut column of the
 ; effect. An effect without that code runs as in a tune without cuts.
+                .if     HEADS
+                btst    d2,ymxr_k_target+1(pc)  ; a shorter head has its branch
+                beq.s   .head
+                .endif
                 move.w  #HEAD_SOME,HEAD_AT(a1)
                 cmp.b   #$60,d3
                 bne.s   .head
@@ -911,10 +1172,9 @@ YMXR_init:
                 dbra    d2,.over
                 ENDPIECE effects_5
 
-; The address of DTX advance, written into the call in play. The routine in
-; the image begins with a bra.w (DTX, abi.md 1). Its target is two bytes after
-; that instruction begins, plus the displacement, so play reaches it with one
-; jsr.
+; The address of DTX advance, written into play. The routine in the image
+; begins with a bra.w (DTX, abi.md 1). Its target is two bytes after that
+; instruction begins, plus the displacement, so play goes to it directly.
                 movea.l WS_IMAGE(a6),a2
                 lea     IM_ADVANCE(a2),a3
                 move.w  2(a3),d0
@@ -922,6 +1182,30 @@ YMXR_init:
                 lea     2(a3,d0.l),a3
                 lea     ymxr_call+2(pc),a4
                 move.l  a3,(a4)
+; A tune that plays once, and one with a claim list, counts its rows. Play then
+; goes through ymxr_counted, and the advance of the buffered player has the
+; subq at ymxr_bcount (play.S).
+                .if     YMXR_BUFFERED
+                lea     ymxr_bcount(pc),a4
+                move.w  #BCOUNT_SKIP,(a4)
+                .else
+                lea     ymxr_next+2(pc),a0
+                move.l  a3,(a0)
+                .endif
+                movea.l WS_TUNE(a6),a0
+                btst    #5,TF_SYNC(a0)
+                bne.s   .counts
+                move.l  WS_RR(a6),d0
+                cmp.l   WS_R(a6),d0
+                bne.s   .repeats
+.counts:
+                .if     YMXR_BUFFERED
+                move.w  #BCOUNT_ROWS,(a4)
+                .else
+                lea     ymxr_counted(pc),a0
+                move.l  a0,(a4)
+                .endif
+.repeats:
 
 ; The first row is read here, because a call of play writes a row that was
 ; read before (SPEC.md 4). The time that a read costs then does not change the
@@ -984,6 +1268,17 @@ YMXR_init:
                 move.b  d1,WS_CLAIM+CL_EXPLICIT(a0)
 .clkey:         bsr.w   ymxr_clkey
                 ENDPIECE claims_2
+                .if     YMXR_BUFFERED
+                movea.l (sp),a3                 ; the ring's header
+                bsr.w   ymxr_bring
+                bne.w   .bad6
+                .endif
+; All tests of init come before this point. An init that returns -1 therefore
+; leaves the MFP and the vectors as the host had them (SPEC.md 4.1).
+                .if     YMXR_AEOI
+                move.b  MFP_VECTOR.w,WS_VECTOR(a6)  ; the mode kept, and the
+                bclr    #3,MFP_VECTOR.w             ; the MFP ends each
+                .endif
 ; Claims the implicit timers that the tune uses. Each claim is in the block of
 ; its effect. An effect that is in the claim list is skipped by a test, in the
 ; block for the claims of the effect. Other timers stay as they are.
@@ -1050,9 +1345,7 @@ YMXR_init:
                 bsr.w   ymxr_clmasks
                 ENDPIECE claims_7
                 .if     YMXR_BUFFERED
-                movea.l (sp)+,a3
-                bsr.w   ymxr_bring
-                bne.s   .ringless
+                addq.l  #4,sp
                 .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
@@ -1060,14 +1353,6 @@ YMXR_init:
                 movea.l (sp)+,a6
                 moveq   #0,d0
                 rts
-                .if     YMXR_BUFFERED
-.ringless:
-                .if     YMXR_MAP
-                addq.l  #4,sp
-                .endif
-                movea.l (sp)+,a6
-                rts
-                .endif
 .bad6:
                 .if     YMXR_BUFFERED
                 addq.l  #4,sp
@@ -1130,8 +1415,8 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
 ;
 ; The old opcode tells what kind of read this is, whichever form init wrote
 ; before: an or into d1, with bits 14 to 12 clear; a move into d2, with bit 10
-; set; or otherwise a move into d1. The bra.w at the head of an effect also
-; counts as the last one.
+; set; or otherwise a move into d1. A bra.w at the head of an effect or of the
+; register steps also counts as the last one.
 ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 .if     YMXR_MAP
                 move.w  DT_COLUMNS-DT_PAYLOAD(a0),d4    ; C, less the sync
@@ -1308,14 +1593,60 @@ ymxr_link:
                 clr.b   TICK_SEL(a5)            ; R0, the register of the kept
                 rts                             ; target init leaves (SPEC.md 5.2.1)
 
+                .if     YMXR_NEST|YMXR_CALLBACKS
+; ymxr_tail: writes the end of the handler at a5 for effect d2: the
+; instructions that a tick runs after its writes. The word after the call is
+; the offset of that end.
+;
+; It is a copy of the end of a pass in the general handler of the effect
+; (ticks.S, TICK): the end of the mark of the raster monitor, the end of
+; interrupt, and the rte, or the jmp to the callback that ymxr_ends has written
+; there. The instruction that lowers the interrupt level comes first, unless
+; the effect is d3. d0 returns twice the effect, and a0 and a3 are clobbered.
+;
+; ymxr_tail3 does the same for effect 3 - d2, for a loop that counts d2 down
+; from 3. ymxr_tailto writes the end of effect d0 at a0.
+ymxr_tail3:     moveq   #3,d0
+                sub.w   d2,d0
+                .if     YMXR_MAP
+                bra.s   ymxr_tailat
+ymxr_tail:      move.w  d2,d0
+ymxr_tailat:
+                .endif
+                movea.l (sp)+,a3
+                movea.l a5,a0
+                adda.w  (a3)+,a0
+                move.l  a3,-(sp)
+                .endif
+ymxr_tailto:
+                .if     YMXR_NEST
+                cmp.w   d3,d0
+                beq.s   .first
+                LEVEL   (a0)+
+.first:
+                .endif
+                add.w   d0,d0
+                lea     ymxr_at_tick(pc),a3
+                adda.w  (a3,d0.w),a3
+                lea     TICK_TAIL(a3),a3
+                .rept   TAIL_SIZE/4
+                move.l  (a3)+,(a0)+
+                .endr
+                .if     TAIL_SIZE&2
+                move.w  (a3),(a0)
+                .endif
+                rts
+
 ; ymxr_ends: writes the ends of the handler at a5 for effect d2 (ticks.S,
 ; RETURN). The offsets of the ends are in a list after the call, a word each,
 ; with a 0 after the last. The call returns after the list, and every register
 ; is kept.
 ;
 ; If the entry of the effect in ymxr_jumps is negative, each end becomes an
-; rte. Otherwise it becomes a jmp (xxx).l to that entry, whose address is in
-; the four bytes after the rte.
+; rte, and the four bytes after it become two more. If ymxr_tail then writes
+; an end that begins 4 bytes earlier, there is still an rte at the place of
+; this one. Otherwise the end becomes a jmp (xxx).l to that entry, whose
+; address is in the four bytes.
 ;
 ; ymxr_ends3 does the same for effect 3 - d2, for a loop that counts d2 down
 ; from 3.
@@ -1330,10 +1661,11 @@ ymxr_endsat:    movea.l 20(sp),a4               ; the list
                 add.w   d2,d2
                 lea     ymxr_jumps(pc),a3
                 move.l  (a3,d2.w),d0            ; the callback
-                move.w  #$4E73,d2               ; rte
-                tst.l   d0
-                bmi.s   .next
+                bmi.s   .none
                 move.w  #$4EF9,d2               ; jmp (xxx).l
+                bra.s   .next
+.none:          move.l  #$4E734E73,d0           ; rte, three times
+                move.w  d0,d2
                 bra.s   .next
 .end:           move.w  d2,(a5,d1.w)
                 move.l  d0,2(a5,d1.w)
@@ -1342,6 +1674,9 @@ ymxr_endsat:    movea.l 20(sp),a4               ; the list
                 move.l  a4,20(sp)               ; the return, after the list
                 movem.l (sp)+,d0-d2/a3-a4
                 rts
+                .if     YMXR_NEST
+ymxr_level:     dc.l    DROPW                   ; for LEVEL
+                .endif
                 .endif
                 ENDPIECE effects_6
 

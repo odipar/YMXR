@@ -2,6 +2,7 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -241,6 +242,27 @@ final class BinariesTest {
                 Binaries.binary(true, true, false, true, true).name());
     }
 
+    /** A program has lean ticks without -lean if a tune uses a timer and no
+     *  tune uses two or more (tools.md 13.1). The linked core with them is
+     *  smaller than the nested one, except for a tune without effects. */
+    @Test
+    void aProgramHasLeanTicksIfNoTuneUsesTwoTimers() throws IOException {
+        for (String name : List.of("plays-once", "envelope", "turrican", "cut")) {
+            List<byte[]> file = List.of(tune(name));
+            int[] bytes = new int[2];
+            for (int lean = 0; lean < 2; lean++) {
+                bytes[lean] = Sndh.of(file, new Sndh.Options("One", null, null, false, lean == 1,
+                        Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true)).length;
+            }
+            assertEquals(bytes[1] < bytes[0], Sndh.oneTimer(file),
+                    name + ": " + Arrays.toString(bytes));
+        }
+        assertTrue(Sndh.oneTimer(List.of(tune("plays-once"), tune("envelope"), tune("turrican"))),
+                "Timer A in one tune and Timer D in another");
+        assertFalse(Sndh.oneTimer(List.of(tune("envelope"), tune("synergy"))));
+        assertFalse(Sndh.oneTimer(List.of(new byte[4])), "an error, which Sndh.of reports");
+    }
+
     /**
      * A core whose flags lack bit 4, for lookups, is an error, which is
      * reported after the check of the version (BINARIES.md 2.10).
@@ -266,9 +288,13 @@ final class BinariesTest {
     @Test
     void theLeanTickIsTheSameBytesOffEitherCore() throws IOException {
         // The lean tick belongs to the player, so it saves the same number of
-        // bytes with the monitor as without it.
+        // bytes with the monitor as without it, except for one instruction.
+        // Init copies the end of a handler a long at a time, and a last word
+        // (init.S, ymxr_tailto). For the longer end with the monitor that is
+        // two instructions more in the plain core, and one more in the lean
+        // core.
         int off = Binaries.core().length - Binaries.core(false, true, true).length;
-        assertEquals(off, Binaries.core(true, false, true).length
+        assertEquals(off + 2, Binaries.core(true, false, true).length
                 - Binaries.core(true, true, true).length,
                 "the lean tick is " + off + " bytes off the plain core");
         assertTrue(off > 0, "the lean core is smaller by " + off + " bytes");

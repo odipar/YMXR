@@ -33,8 +33,7 @@ ymxr_sels:      dc.b    $07,$07,$07,$70
 ; remap is done at level 7. Interrupts are only enabled while a page is
 ; filled. If the start is performed during that time, the source that is then
 ; running is remapped. If the source moves to another handler, the hook moves
-; too (ymxr_rehook). The hook of a square has a copy of the mask, which
-; changes as well.
+; too (ymxr_rehook).
 ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a3)          ; a start pending: below
@@ -292,9 +291,18 @@ ymxr_rmove      equ     *
                 move.b  d1,FX_RUN(a3)
                 bra     .vec
                 .endif
-; A square: maps the values of both rows. Bit 7 of the immediate tells which
-; of the two it has now.
-.square:        movea.l FX_FIRST(a3),a4
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_9
+                .endif
+.square:
+                .if     YMXR_LOOPS<>1
+                .if     YMXR_LOOPS
+                PIECE   lookup_10
+                .endif
+; A square: maps the values of both rows, and writes each into its handler.
+; The two writes have no window. A tick between them plays the old value of
+; its row or the new one, as before or after the remap.
+                movea.l FX_FIRST(a3),a4
                 move.b  (a4),d1
                 move.b  1(a4),d3
                 moveq   #0,d0
@@ -307,33 +315,52 @@ ymxr_rmove      equ     *
                 move.b  d3,d0
                 bsr     ymxr_entry
                 move.b  d0,d3                   ; row 1's
-.levels:        move.b  d1,FX_LEVEL(a3)
-                move.b  d1,d4
-                eor.b   d3,d4
+.levels:
                 .if     YMXR_BUFFERED
-; The buffered player appends the call of ymxr_psq (buffer.S), which reads bit
-; 7 at play. The values are the handler, the mask, and those of row 1 and of
-; row 0.
-                ECALL   ymxr_psq
-                move.l  a5,(a6)+
-                move.b  d4,(a6)+
-                move.b  d3,(a6)+
+; The buffered player appends the two writes: move.b #level,(SQ_VAL).l, for
+; the handler of row 0 and that of row 1.
+                lea     SQ_VAL(a5),a5
+                move.w  #$13FC,(a6)+
                 move.w  d1,(a6)+
+                move.l  a5,(a6)+
+                lea     SQ_OTHER(a5),a5
+                move.w  #$13FC,(a6)+
+                move.w  d3,(a6)+
+                move.l  a5,(a6)+
                 bra.s   .done
                 .else
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  d4,SQ_MASK(a5)
-                .if     YMXR_DEFER
-                move.b  d4,SQ_HMASK(a5)         ; and the hook's copy (4.8)
-                .endif
-ymxr_rlevel     equ     *                       ; between the mask and the
-                tst.b   SQ_VAL(a5)              ; level: the rig's boundary
-                bpl.s   .row0                   ; (inside)
-                move.b  d3,d1
+                tst.b   SQ_VAL(a5)              ; the vector names one of the
+                bpl.s   .row0                   ; two: from it to that of
+                lea     -SQ_OTHER(a5),a5        ; row 0
 .row0:          move.b  d1,SQ_VAL(a5)
-                move.w  (sp)+,sr
+ymxr_rlevel     equ     *                       ; between the two writes: the
+                move.b  d3,SQ_OTHER+SQ_VAL(a5)  ; rig's boundary (inside)
+                .if     YMXR_DEFER
                 bra.s   .done
+                .else
+                bra.w   .done                   ; past the piece loop_6
+                .endif
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_10
+                .endif
+                .endif
+                .endif
+                .if     YMXR_LOOPS
+; A short loop or a square: writes its rows again, with the new mapping. A link
+; with the short loops has this piece instead of the one above. The register is
+; that of the running handler, because a row can have set another target for
+; the next start (SPEC.md 5.2.1).
+                PIECE   loop_6
+                add.w   d6,d6
+                lea     ymxr_at_square(pc),a5
+                adda.w  (a5,d6.w),a5            ; the handler of row 0
+                movea.l FX_FIRST(a3),a4
+                move.w  DT_ROWS+2-DT_PAYLOAD(a4),d0
+                movep.w SQ_SEL(a5),d3
+                bsr.w   ymxr_lprows
+                bra.w   .done
+                ENDPIECE loop_6
+                PIECE   lookup_11
                 .endif
 ; A source of one row: its value is one write.
 .one:           movea.l FX_FIRST(a3),a4
@@ -367,7 +394,11 @@ ymxr_rlevel     equ     *                       ; between the mask and the
                 rts
 ; A marked source with a cut uses the marked form of the page (ymxr_xfill).
 ; This is the piece cut_2 of the block for the cut.
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_11
+                .else
                 ENDPIECE lookup_1
+                .endif
                 PIECE   cut_2
 .marked:        moveq   #0,d0
                 move.b  FX_SHAPE(a3),d0

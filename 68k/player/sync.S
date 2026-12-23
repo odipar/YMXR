@@ -82,11 +82,12 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 
 ; SKEEP: with deferred starts, stores the target of the running handler of
 ; effect \i in ymxr_srun, at 6 + \i from a4. If no start is deferred, that is
-; the current target. It is also that if a tick has performed the start,
-; because the vector then points at its handler (deferred.S). In the buffered
-; player, a start is deferred at play if it is so in the model. The pass of
-; its switch clears FX_PENDING (buffer.S, ymxr_mperf).
-                .macro  SKEEP   i,fx,vector
+; the current target. It is also that if a tick has performed the start: the
+; word that the hook replaced is then back in its place (deferred.S,
+; ymxr_pend). In the buffered player, a start is deferred at play if it is so
+; in the model. The pass of its switch clears FX_PENDING (buffer.S,
+; ymxr_mperf).
+                .macro  SKEEP   i,fx
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 tst.b   \fx+FX_PENDING(a0)
@@ -94,8 +95,11 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 bne.s   .no\~
                 .else
                 beq.s   .set\~
-                move.l  \vector.w,d0
-                cmp.l   \fx+FX_ARMED(a0),d0
+                move.l  a3,-(sp)
+                movea.l \fx+FX_HOOK(a0),a3
+                move.w  \fx+FX_HOOKW(a0),d0
+                cmp.w   (a3),d0
+                movea.l (sp)+,a3
                 bne.s   .no\~
                 .endif
 .set\~:         move.b  \fx+FX_TARGET(a0),6+\i(a4)
@@ -161,10 +165,10 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 move.w  10(a4),14(a4)
                 move.b  12(a4),16(a4)
                 .if     YMXR_DEFER
-                SKEEP   0,WS_FX,$134
-                SKEEP   1,WS_FX+FX_SIZE,$110
-                SKEEP   2,WS_FX+FX_SIZE+FX_SIZE,$120
-                SKEEP   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$114
+                SKEEP   0,WS_FX
+                SKEEP   1,WS_FX+FX_SIZE
+                SKEEP   2,WS_FX+FX_SIZE+FX_SIZE
+                SKEEP   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE
                 .endif
                 .endm
 
@@ -481,19 +485,19 @@ ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
                 PIECE   sync_4
                 .endif
 
+                .if     YMXR_BUFFERED|YMXR_MAP
 ; ymxr_syncfix: the work of init before it writes the read sites of the frame.
-; It puts back the first read of the register steps, and in a tune that copies
-; from frame that of ymxr_csteps. An earlier tune that syncs a voice has a
-; branch there, and ymxr_col needs the old instruction to know the register of
-; a read. In the buffered player the branch replaced the lea of the register
-; block (play.S), so that is put back. a6 is the workspace. Every register is
-; kept.
+; An earlier tune that syncs a voice has a branch in the register steps. In the
+; buffered player it replaced the lea of the register block (play.S), which is
+; put back here. In a tune that copies from frame it replaced the first read of
+; ymxr_csteps, whose opcode is put back, because ymxr_col needs it to know the
+; register of the read. The branch in the plain register steps does not need
+; this: ymxr_col reads it as a move into d1, and the read was one. a6 is the
+; workspace. Every register is kept.
 ymxr_syncfix:   move.l  a5,-(sp)
-                lea     ymxr_regs(pc),a5
                 .if     YMXR_BUFFERED
+                lea     ymxr_regs(pc),a5
                 move.l  #$47EA0000|BS_WORDS,(a5) ; lea BS_WORDS(a2),a3
-                .else
-                move.w  #$1429,(a5)             ; move.b d16(a1),d2
                 .endif
                 .if     YMXR_MAP
                 ENDPIECE sync_4
@@ -505,6 +509,7 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .endif
                 movea.l (sp)+,a5
                 rts
+                .endif
 
 ; ymxr_syncinit: the work of init after it has written the read sites of the
 ; frame (SPEC.md 4.1 step 4). It clears the frame values of R0 to R5, the

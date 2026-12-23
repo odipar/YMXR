@@ -77,7 +77,7 @@ stays unset, which packs well.
 
 | YMXS input | YMXR encoding |
 |---|---|
-| Register write | Set the register column. For a full-byte zero, set the companion bit (1.1, 1.2, 1.7). |
+| Register write | Set the register column, unless the tune never makes the register heard ([tools.md 7.7](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)). For a full-byte zero, set the companion bit (1.1, 1.2, 1.7). |
 | Count 0 | Write 0 with control set and bit 4 set. Count 256 divided clock steps per tick (1.9). |
 | `Start` | Set the source. Write a supplied target if it differs from the kept target. Write control and count for a reset, deferral, rate change or possibly stopped timer. |
 | Inherited value differs across the wrap | Leave the column unset if playback preserves both values (rule 2(l)). |
@@ -164,7 +164,10 @@ Every register begins with the identity, which leaves the values of a
 source as they are. A mapping can change only the last register of a
 target, such as R8 for both `setVoiceA` and `setR8`. The guide for writers
 has [examples](writing.md#5-the-sources): fades of a sample, 8-bit keys,
-and mappings for noise and the buzzer.
+and mappings for noise and the buzzer. If a song has a sample as a
+separate source for each volume, the tools can use one of them with a
+transformation for each other volume ([tools.md
+7.8](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
 
 | Selection | YMXS JSON | YMXR |
 |---|---|---|

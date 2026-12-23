@@ -58,12 +58,26 @@ ymxr_bmodeled:  move.l  a6,-(sp)
                 lea     BS_CODE(a3),a6          ; keep, and its code
                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
                 .else
-YMXR_play:
-                tst.l   WS_ROWS(a0)
-                beq     ymxr_over
-                movea.l WS_STATE+IM_POINTER(a0),a1  ; the row this call
-                lea     YM_SELECT.w,a2          ; writes, where the advance
-                                                ; before it left the image
+; YMXR_play: the play call of a program that has the player alone (BINARIES.md
+; 5.1). a0 is the workspace. It returns 0 in d0, or -1 after the last row of a
+; tune that plays once. d0-d5 and a0-a5 are clobbered; d6, d7 and a6 are kept.
+; The play call of the SNDH core goes to ymxr_row directly (YMXR_sndh.S).
+YMXR_play:      tst.l   WS_ROWS(a0)
+                beq.s   .over
+                move.l  a6,-(sp)
+                bsr.s   ymxr_row
+                movea.l (sp)+,a6
+                moveq   #0,d0
+                rts
+.over:          moveq   #-1,d0
+                rts
+
+; ymxr_row: writes the row that the call before it has read, and reads the
+; next one. a0 is the workspace. It ends with a jump to DTX advance, whose rts
+; returns to the caller. d0-d5 and a0-a6 are clobbered.
+ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
+                lea     YM_SELECT.w,a2          ; advance of the call before
+                                                ; this one left the image
                 .endif
 
 ; ---------------------------------------------------------------- frame
@@ -98,29 +112,44 @@ ymxr_regs:
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
-; Step 5: the noise period and the envelope period. The bytes of the envelope
-; period do not have a marker. One is written if it is not 0, or if its bit in
-; the shape column is set, which means that 0 is the value. After R0 to R5,
-; the register steps of the sync continue here (sync.S).
+; Step 5: the noise period and the envelope period. After R0 to R5, the
+; register steps of the sync continue here (sync.S).
+;
+; The bytes of the envelope period do not have a marker. One is written if it
+; is not 0, or if its bit in the shape column is set, which means that 0 is
+; the value. In most rows R11, R12 and the shape are all 0, and one test covers
+; the three. The test of R11 comes first, because more rows set R11 than the
+; other two. d2 is the shape from here to step 8.
+;
+; In a tune that never sets the three, init writes branches past these steps
+; and past step 8 (ymxr_envinit).
 ymxr_noise:     WRITE   _6,$0600
                 READ2   _13
-                RESERVED _11,6,$0B00
-                RESERVED _12,5,$0C00
+                READ    _11
+                bne.s   ymxr_envfine
+                QREAD   _12
+                or.b    d2,d1
+                beq.s   ymxr_volumes            ; the row leaves all three
+                moveq   #0,d1                   ; the value, if bit 6 is set
+                btst    #6,d2
+                beq.s   ymxr_envcoarse
+ymxr_envfine:   move.w  #$0B00,d0
+                move.b  d1,d0
+                YMW     d0
+ymxr_envcoarse: RESERVED _12,5,$0C00
 ; Step 6: the volumes.
-                WRITE   _8,$0800
+ymxr_volumes:   WRITE   _8,$0800
                 WRITE   _9,$0900
                 WRITE   _10,$0A00
 ; Step 7: the mixer, with the port directions of the host.
                 READ    _7
-                bpl.s   .no7
-                or.b    #YM_PORTS,d1
-                move.w  #$0700,d0
-                move.b  d1,d0
+                bpl.s   ymxr_shape
+ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
+                or.b    d1,d0
                 YMW     d0
-.no7:
 ; Step 8: the shape, which was read into d2 above. If the row leaves this
 ; column 0, the marker is clear and the register keeps its value.
-                tst.b   d2
+ymxr_shape:     tst.b   d2
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
                 move.b  d2,d1
@@ -129,6 +158,10 @@ ymxr_noise:     WRITE   _6,$0600
 ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
 ; 4.2), and then the next row is read. The next row is read after all writes
 ; of this call, so that its time does not delay a write to the chip.
+;
+; In the player without the ring, only a tune that plays once or has a claim
+; list goes through ymxr_counted, which also counts the rows to the last one.
+; For every other tune init writes the address of DTX advance at ymxr_call.
 ;
 ; Init and ymxr_clkey write the first instruction at ymxr_clsite. If the list
 ; has an entry left, it reads the number of rows left into d0. That is
@@ -148,16 +181,17 @@ ymxr_clsite:    bra.w   ymxr_clpast
 ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
 ; The slot is complete. Its count is stored, and the write index moves past
 ; it, which makes it visible to play. Then the rows left are counted, and the
-; next row is read.
+; next row is read. A tune that repeats and has no claim list does not need
+; that count, and init writes a branch to ymxr_bnext over the subq (init.S).
                 move.w  d3,BS_COUNT(a2)
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
-                subq.l  #1,WS_ROWS(a0)
-                bne.s   .next
+ymxr_bcount:    subq.l  #1,WS_ROWS(a0)
+                bne.s   ymxr_bnext
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
                 beq.s   ymxr_bover              ; none: no row to read
-.next:          lea     WS_STATE(a0),a6
+ymxr_bnext:     lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
 ymxr_bread:     movea.l (sp)+,a6
@@ -169,6 +203,10 @@ ymxr_bsy2:      sf      ($12345678).l           ; busy
 ymxr_bover:     lea     ymxr_bhpl(pc),a1
                 move.w  #BHPL_END,(a1)
                 bra.s   ymxr_bread
+; The two forms of the instruction at ymxr_bcount: the first word of the subq,
+; and the branch past the count.
+BCOUNT_ROWS     equ     $53A8                   ; subq.l #1,d16(a0)
+BCOUNT_SKIP     equ     $6000+((ymxr_bnext-ymxr_bcount-2)&$FF)
 ; The two forms of the branch at ymxr_bhpl: to the model of the ticks, which
 ; init writes for a subtune with rows (buffer.S, ymxr_bring), and to the end
 ; of the tune.
@@ -182,6 +220,9 @@ ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 .error  "ymxr_bnmove is past a bra.w from ymxr_clpast"
                 .endif
                 .else
+                lea     WS_STATE(a0),a6         ; the state block, for DTX
+ymxr_call:      jmp     ($12345678).l           ; advance (DTX, abi.md 2)
+ymxr_counted:
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
                 cmp.l   WS_CLAIM+CL_KEY(a0),d0
@@ -193,19 +234,9 @@ ymxr_clpast:    subq.l  #1,WS_ROWS(a0)
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
-                beq.s   ymxr_return             ; none: no row to read
-; DTX advance needs the state block in a6 (DTX, abi.md 2). The host needs its
-; a6 back, and advance clobbers d0-d5 and a0-a5, so a6 is saved on the stack.
-ymxr_next:      move.l  a6,-(sp)
-                lea     WS_STATE(a0),a6
-ymxr_call:      jsr     ($12345678).l           ; the advance's address,
-                                                ; resolved at init
-                movea.l (sp)+,a6
-ymxr_return:
-                moveq   #0,d0
-                rts
-ymxr_over:      moveq   #-1,d0
-                rts
+                bne.s   ymxr_next
+                rts                             ; none: no row to read
+ymxr_next:      jmp     ($12345678).l           ; DTX advance
                 .endif
 
 ; ymxr_clrun: performs the entries of the claim list for this row (SPEC.md
@@ -456,8 +487,8 @@ ymxr_cbit:      sub.l   a6,d5
 ; write. For each effect with a running timer, this looks at the columns of
 ; its handler. If a column is a frame value, it sets the bit of that register.
 ; If a tick has already performed a deferred start, the values are in the
-; mirror of the record (4.8), and the handler in the vector tells which one to
-; use.
+; mirror of the record (4.8), and the word at the hook tells which one to use
+; (deferred.S, ymxr_pend).
 ;
 ; Then the registers are written. For each register that the row sets, the
 ; byte is masked to the width of the register and stored as the frame value.
@@ -560,9 +591,9 @@ ymxr_cread:
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
-                movea.w (a5),a3
-                movea.l (a3),a3                 ; the handler the vector names
-                cmpa.l  FX_ARMED(a4),a3
+                movea.l FX_HOOK(a4),a3          ; the word that the hook
+                move.w  FX_HOOKW(a4),d5         ; replaced, back in its place
+                cmp.w   (a3),d5                 ; after the switch
                 movea.l a4,a3
                 bne.s   .rec
                 lea     ARMOFF(a4),a3           ; the start a tick performed
@@ -669,8 +700,8 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
 ; that sets its columns, to the stub of that effect in ymxr_csome (copy.S). In
 ; a tune that copies from frame, it then writes a branch to ymxr_cregs over
 ; the first instruction of ymxr_regs, and a bsr.w to the stub over each read
-; that it copied. For the next subtune, ymxr_copyinit writes the original
-; instructions back, before init patches the reads of the frame.
+; that it copied. For the next subtune, ymxr_copyinit and ymxr_col write the
+; original instructions back, when init patches the reads of the frame.
 ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 lea     ymxr_kreads(pc),a3
                 moveq   #0,d1
@@ -732,6 +763,45 @@ ymxr_kreads:    dc.w    k_0-ymxr_frame+2,k_1-ymxr_frame+2,k_2-ymxr_frame+2
                 dc.w    k_12-ymxr_frame+2,k_13-ymxr_frame+2
                 ENDPIECE copy_3
                 .endif
+
+; ymxr_envinit: aims the branches past the steps of the envelope in a tune that
+; never sets R11, R12 or R13. Init calls it for every subtune, after it has
+; written the reads of the frame. In such a tune the three columns are the
+; constant 0, so that their reads are now moves of it.
+;
+; The four places, with the code of any other tune:
+;
+; - The branch of a row that leaves R6 goes to the volumes, and otherwise to
+;   the read of the shape.
+; - That read becomes a moveq and a branch to the volumes, for a row that sets
+;   R6. The moveq is there because ymxr_col reads it as a move into d2, and so
+;   writes the read back for the next subtune.
+; - The branch of a row that leaves R7 goes to ymxr_played, and otherwise to
+;   the test of the shape.
+; - That test becomes a branch to ymxr_played, for a row that sets R7.
+;
+; The distances from ymxr_noise to ymxr_played are bytes here. A piece between
+; the two labels is therefore not possible (doc/LINKER.md).
+;
+; d0 to d2, d4 and a5 are clobbered.
+ENV_NOISE       equ     ymxr_noise+4            ; the branch of column 6
+ymxr_envinit:   lea     c_13(pc),a5
+                moveq   #c_13-ENV_NOISE-2,d1
+                moveq   #ymxr_shape-ymxr_mixer,d2
+                move.w  #$4A02,d4               ; tst.b d2
+                move.l  c_11-c_13(a5),d0
+                or.l    c_12-c_13(a5),d0
+                or.l    (a5),d0
+                cmp.l   #$123C0000|$143C0000,d0 ; move.b #0,d1 and d2
+                bne.s   .aim
+                move.l  #$74006000+ymxr_volumes-c_13-4,(a5) ; moveq, bra.s
+                moveq   #ymxr_volumes-ENV_NOISE-2,d1
+                moveq   #ymxr_played-ymxr_mixer,d2
+                move.w  #$6000+ymxr_played-ymxr_shape-2,d4  ; bra.s
+.aim:           move.b  d1,ENV_NOISE+1-c_13(a5)
+                move.b  d2,ymxr_mixer-1-c_13(a5)
+                move.w  d4,ymxr_shape-c_13(a5)
+                rts
 
 ; Where the displacement of each read is, one for each column in column order.
 ymxr_reads:
@@ -799,6 +869,56 @@ ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 dc.w    ymxr_p_defer0_1-ymxr_e_effect0_1
                 .endif
                 dc.w    ymxr_p_effect0_5-ymxr_e_effect0_1
+                .if     HEADS
+
+; The shorter heads of an effect (tables.S, ymxr_k_target). In the tunes of the
+; link, each row that sets the target or the cut of such an effect also sets
+; its source, so the test of the source finds that row. Init copies one of the
+; three over the first HEAD_SIZE bytes of the head, and the write of a count
+; comes after it. Then init writes its branch to _done and its reads.
+;
+; The bytes before each head have the places of these. Init reads them from the
+; last to the first: the offset of the displacement of the branch, then for
+; each read its column on effect 0 and the offset of its operand, and then a 0.
+;
+; The first one tests the source, the control column and the mapping together,
+; and then the count:
+                dc.b    0,12+HEAD_MORE,17
+                .if     YMXR_MAP
+                dc.b    10,30
+                .endif
+                dc.b    6,16,2,15,16+HEAD_MORE
+ymxr_head2:     move.b  $7FFF(a1),d1
+                or.b    $7FFF(a1),d1
+                .if     YMXR_MAP
+                or.b    $7FFF(a1),d1
+                .endif
+                dc.b    $6B,SOME_AT-10-HEAD_MORE        ; bmi.s _some
+                move.b  $7FFF(a1),d1
+                dc.w    $6700,0                 ; beq.w _done
+                nop
+                nop
+; This one tests the source and then the count. Each row that sets the control
+; column also sets one of the two:
+                dc.b    0,16,16,8,17,2,15,12
+ymxr_head1:     move.b  $7FFF(a1),d1
+                dc.b    $6B,SOME_AT-6           ; bmi.s _some
+                move.b  $7FFF(a1),d1
+                dc.w    $6700,0                 ; beq.w _done
+                move.b  $7FFF(a1),d2
+                dc.w    $6B00,SOME_AT-20        ; bmi.w _some
+                .if     YMXR_MAP
+                nop
+                nop
+                .endif
+; This one tests the source alone, for rows that set the other columns only
+; together with it. Init also copies what comes after the bra.s, which does not
+; run:
+                dc.b    0,2,15,6
+ymxr_head0:     move.b  $7FFF(a1),d1
+                dc.w    $6A00,0                 ; bpl.w _done
+                dc.b    $60,SOME_AT-10          ; bra.s _some
+                .endif
                 ENDPIECE effects_7
 
 ; The other reads, each with its column and the part of the code in which it
@@ -807,6 +927,8 @@ SITE_MAP        equ     $0100
 SITE_DEFER      equ     $0200
 SITE_CUT        equ     $0400
 ymxr_sites:
+                dc.w    q_1-ymxr_frame+2,1,q_3-ymxr_frame+2,3
+                dc.w    q_5-ymxr_frame+2,5,q_12-ymxr_frame+2,12
                 dc.w    q_14-ymxr_frame+2,14,q_15-ymxr_frame+2,15
                 dc.w    q_16-ymxr_frame+2,16,q_17-ymxr_frame+2,17
                 dc.w    q_18-ymxr_frame+2,18,q_19-ymxr_frame+2,19

@@ -87,25 +87,35 @@ q\{col}:
 .no\~:
                 .endm
 
-; A tone period. The coarse column is read into d2, for its value and for bit
-; 6, which means that a fine value of 0 has to be written. Then the fine
-; column is read.
+; A tone period. The fine column comes first, since most rows that set the
+; period set only that one. If it is 0, the coarse column tells whether the row
+; leaves both, or whether bit 6 marks a fine value of 0. The second read of the
+; coarse column tests its marker. The two reads of the coarse column are named
+; with equ, because a label with a colon would end the scope of the labels that
+; begin with a dot.
                 .macro  TONE    fine,coarse,fsel,csel
-                READ2   \coarse
                 READ    \fine
                 bne.s   .go\~
-                tst.b   d2                      ; a coarse column of 0 has no
-                beq.s   .nc\~                   ; set bit and no bit beside
+c\{coarse}      equ     *
+                move.b  $7FFF(a1),d2
+                beq.s   .nc\~                   ; the row leaves both
                 btst    #6,d2
                 beq.s   .nf\~
-.go\~:          move.w  #\fsel,d0
+.go\~:
+                .if     \fsel
+                move.w  #\fsel,d0
+                .else
+                moveq   #0,d0
+                .endif
                 move.b  d1,d0
                 YMW     d0
-.nf\~:          tst.b   d2
+.nf\~:
+q\{coarse}      equ     *
+                move.b  $7FFF(a1),d1
                 bpl.s   .nc\~
-                move.w  #\csel,d1
-                move.b  d2,d1
-                YMW     d1
+                move.w  #\csel,d0
+                move.b  d1,d0
+                YMW     d0
 .nc\~:
                 .endm
 

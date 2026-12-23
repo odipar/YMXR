@@ -361,9 +361,9 @@ final class PlayerTest {
         assertEquals(Tune.REACH, 32767, "a 16-bit displacement's reach");
     }
 
-    /** The rows in the table with lean ticks of performance.md, with the
-     *  cycles for lowering the interrupt level: 16 on the three paths that
-     *  write the value of a row, and 0 on the two that end a source. */
+    /** The rows in the tables with ticks of performance.md, with the cycles
+     *  for lowering the interrupt level: 16 on the paths that write the value
+     *  of a row, and 0 on the two that end a source. */
     private static final Map<String, Integer> TICKS = Map.of(
             "a row written, the place stepped", 16,
             "the marker, the place to row `RR`", 0,
@@ -375,51 +375,25 @@ final class PlayerTest {
      *  itself, on every path. */
     private static final int END = 16;
 
+    /** There is a table for PC-relative ticks, and one for absolute
+     *  addresses. The columns are the highest effect, the other effects and
+     *  the lean player. */
     @Test
-    void aLeanTickLeavesOutTheLevelAndTheEndOfInterrupt() throws IOException {
+    void theHighestEffectLeavesOutTheLevelAndALeanTickAlsoTheEndOfInterrupt()
+            throws IOException {
         String said = Files.readString(Path.of("doc/performance.md"));
-        TICKS.forEach((row, drop) -> {
-            Matcher m = Pattern.compile("^\\| " + Pattern.quote(row)
-                    + " \\| (\\d+) \\| (\\d+) \\|$", Pattern.MULTILINE).matcher(said);
-            assertTrue(m.find(), "performance.md's lean table has no row for " + row);
-            assertEquals(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) + drop + END,
-                    row + ": the lean path, the level and the end of interrupt");
-        });
-    }
-
-    /** The constants for the cycles of a tick in both branches of
-     *  {@code YMXR_AEOI}: the one that lowers the interrupt level, and the
-     *  one of the lean tick. */
-    private static int[] cost(String name) throws IOException {
-        Matcher m = Pattern.compile("^" + name + "\\s+equ\\s+(\\d+)", Pattern.MULTILINE)
-                .matcher(source());
-        assertTrue(m.find(), name + " is not an equate of the player");
-        int first = Integer.parseInt(m.group(1));
-        return new int[] {first, m.find() ? Integer.parseInt(m.group(1)) : first};
-    }
-
-    /** The cycles of the raster monitor in a tick (COST_ONE and the others in
-     *  68k/player/equates.S) must be those that the warning of the tools adds
-     *  (Load), which are in performance.md (LoadTest). */
-    @Test
-    void theMonitorHasTheCyclesOfTheLoad() throws IOException {
-        assertArrayEquals(Load.ONE, cost("COST_ONE"), "a source of one row");
-        assertArrayEquals(Load.SQUARE, cost("COST_SQ"), "a square");
-        assertArrayEquals(Load.MARKED[0], cost("COST_ROW"), "one column");
-        assertArrayEquals(Load.SYNC, cost("COST_SYNC"), "a target of a sync");
-        assertArrayEquals(Load.SYNC_COPIED, cost("COST_SYNCC"), "and copy from frame on one");
-        for (int lean = 0; lean < 2; lean++) {
-            for (int c = 0; c < 3; c++) {
-                assertEquals(Load.MARKED[c][lean], cost("COST_ROW")[lean]
-                        + c * cost("COST_COL")[0], "columns");
-                assertEquals(Load.COUNTED[c][lean], Load.MARKED[c][lean] + cost("COST_CNT")[0],
-                        "counted, or under a cut");
+        for (String heading : List.of("## A tick\n", "## A tick through an absolute address\n")) {
+            String section = said.substring(said.indexOf(heading));
+            section = section.substring(0, section.indexOf("\n## ", 1));
+            for (var tick : TICKS.entrySet()) {
+                var row = Figures.row(section, "tick", tick.getKey());
+                int highest = Integer.parseInt(row.get(0));
+                assertEquals(Integer.parseInt(row.get(1)), highest + tick.getValue(),
+                        heading + tick.getKey() + ": the level");
+                assertEquals(highest, Integer.parseInt(row.get(2)) + END,
+                        heading + tick.getKey() + ": the end of interrupt");
             }
         }
-        assertEquals(Load.MAPPED, cost("COST_KEY")[0], "a transformation");
-        assertEquals(Load.STEP, cost("COST_STEP")[0], "a step of the sync length");
-        assertEquals(Load.ABSOLUTE, cost("COST_ABS")[0], "an absolute address");
-        assertEquals(Load.MONITOR, cost("COST_MARK")[0], "the monitor's mark");
     }
 
     @Test

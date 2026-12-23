@@ -1312,7 +1312,10 @@ one of these operations:
 7. Steps 5 to 7 together, for an effect with a sync at its start.
 
 A stop is two writes (2.3.3). A tick that was already pending can come
-between them.
+between them. An immediate start on an effect with a pending start is
+two operations: discard the pending start (4.8), then connect the
+source. A tick between them reads a row of the old source, and at the
+last row it ends the pass without the switch.
 
 Note: the time to read a row is different from row to row. A player that
 reads row 0 at init (4.1 step 5), and each next row at the end of a
@@ -1619,11 +1622,11 @@ part of the rules (6.4):
 | Tune alone | 2(b) for sources, mappings and cuts, 3(c) for mapping and cut at stop, 2(i) for cut bounds |
 | Writer only | Remaining conditions of 2 to 5 |
 
-YMXS also has rules for writers, four of them, and they are about the
-tune structure (YMXS, SPEC.md 6). A tune that breaks one of those gets a
-warning. The rules here are about the columns. Rule 1 is about a
-register that both a row and an effect write. Rules 2 to 6 are about
-effects, resets, rates, counts and padding.
+YMXS also has rules for writers, and they are about the tune structure
+(YMXS, SPEC.md 6). A tune that breaks one of those gets a warning. The
+rules here are about the columns. Rule 1 is about a register that both a
+row and an effect write. Rules 2 to 6 are about effects, resets, rates,
+counts and padding.
 
 An effect *runs* on the registers of its target from its start (4.3 step
 3), or from the switch of a deferred start (5.1 step 5). It runs until
@@ -1942,6 +1945,20 @@ and v + 3 set. So for each such voice, W is first ORed with `$09`
 shifted left by v. For R13, both the value and whether it is written are
 compared.
 
+A writer can leave out registers through which the tune is not heard.
+The comparison therefore has these exceptions.
+
+- The tone of voice v is silent in a frame if bit v of W for R7 is 1, or
+  if the recording has volume 0 for the voice and its volume register is
+  without an effect. The two registers of its period are then compared
+  only if the row sets them (YMXS, SPEC.md 6, rule 5).
+- The noise is silent in a frame if, for each voice, bit v + 3 of W for
+  R7 is 1 or the volume is 0 in the same way. R6 is then compared only if
+  the row sets it.
+- R11, R12 and R13 are heard only through a volume with the envelope.
+  They are left out if columns 11 to 13, and bit 4 of columns 8 to 10,
+  are 0 in every row.
+
 | condition | reported as |
 |---|---|
 | File rate H ≠ recording rate P | `the frame rate is H, not P` |
@@ -2172,22 +2189,27 @@ once (RR = R) and does not have sources. The default F is 5, so that the
 record includes the call after the end (7.4).
 
     {"rate":50,"effects":0,"sources":[]}
-    {"result":0,"w":{"0":163,"1":2,"2":238,"3":14,"4":238,"5":14,"6":12,"7":56,"8":15,"9":0,"10":0,"11":0,"12":0},"e":{}}
+    {"result":0,"w":{"0":163,"1":2,"2":238,"3":14,"4":238,"5":14,"6":12,"7":56,"8":15,"9":0,"10":0},"e":{}}
     {"result":0,"w":{"0":142,"1":12,"6":28,"7":49,"8":12},"e":{}}
     {"result":0,"w":{"0":251,"1":4,"6":12,"8":13},"e":{}}
     {"result":0,"w":{"0":89,"1":2,"7":56,"8":15},"e":{}}
     {"result":-1}
 
-Row 0 sets R11 and R12 to 0. Their bytes are 0, and bits 6 and 5 of
-column 13 mark both zeros. The set bit of that column is 0 (1.6). The
-line of the frame therefore has `"11":0,"12":0`, but not R13.
+The tune never uses the envelope, so R11, R12 and R13 are unset in every
+row.
 
-An effect starts in frame 8 of `doc/conformance/tunes/retune.ymxr`.
-Columns 14 to 17 are `$8D`, `$81`, `$E5` and `$3C`: source 1 on
-`setR13`, with select 5, count 60 and both resets. The row also sets
-columns 0, 2, 4, 6, 10 and 11.
+Row 0 of `doc/conformance/tunes/retune.ymxr` sets R11 and R12 to 0.
+Their bytes are 0, and bits 6 and 5 of column 13 mark both zeros. The
+set bit of that column is 0 (1.6). The line of the frame therefore has
+`"11":0,"12":0`, but not R13. Column 15 is `$80`, which stops effect 0.
 
-    {"result":0,"w":{"0":72,"2":56,"4":40,"6":8,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
+    {"result":0,"w":{"0":64,"1":1,"2":48,"3":2,"4":32,"5":3,"7":56,"8":12,"9":12,"10":11,"11":0,"12":0},"e":{"0":{"target":0,"source":0,"select":0,"count":0,"timer":false,"place":false,"deferred":false}}}
+
+An effect starts in frame 8 of the same file. Columns 14 to 17 are
+`$8D`, `$81`, `$E5` and `$3C`: source 1 on `setR13`, with select 5,
+count 60 and both resets. The row also sets columns 0, 2, 4, 10 and 11.
+
+    {"result":0,"w":{"0":72,"2":56,"4":40,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
 
 <a id="square-example"></a>
 

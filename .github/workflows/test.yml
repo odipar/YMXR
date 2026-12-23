@@ -1,18 +1,24 @@
 # The Java tests and the Python rigs, in parallel jobs. They only run if
 # somebody starts them. The jobs are:
 #
-# - the suite without RigCallsTest
-# - RigCallsTest without its matrix
-# - the matrix with the sixty-four runs of the cores, in eight jobs of eight
-# - the matrix with the sixteen sets of switches for linked players, in four
-#   jobs of four
-# - the matrix with the random tunes for these sets, in two jobs of eight
+# - the suite without RigCallsTest, ParityTest and WasmTest
+# - ParityTest and WasmTest, with a job each
+# - RigCallsTest without its matrix, in two jobs
+# - the matrix with the sixty-four runs of the cores, in four jobs of sixteen
+# - the matrix with the sixteen sets of switches for linked players, in two
+#   jobs of eight
+# - the matrix with the random tunes for these sets, in one job
 # - the three runs that check performance.md, with a job each
 # - the runs in Hatari
 #
-# These are twenty jobs, the number that GitHub runs at the same time for a
-# public repository. Before them, the job maven fills the cache with the local
+# Before these sixteen jobs, the job maven fills the cache with the local
 # Maven repository that they all use. doc/tools.md 19.2 lists the jobs.
+#
+# A job has four processors. The tests of a job start other programs, and run
+# at the same time (junit-platform.properties), and with -j4 the rig plays
+# four tunes at the same time. It keeps the output of each tool in the folder
+# in YMXR_CACHE, which .github/actions/setup sets. Another run of the job with
+# the same input reads it from there.
 name: test
 
 # A push or a pull request does not start this. Start it in the Actions tab,
@@ -51,52 +57,55 @@ jobs:
   # A test that is skipped does not check anything, but the run would still be
   # green. bin/suite (doc/tools.md 19.6) therefore requires everything that
   # the tests need, and ends with exit code 1 if a test was skipped. It also
-  # runs gofmt -l go and go test. Here it runs every test except RigCallsTest,
-  # which has the jobs below.
+  # runs gofmt -l go and go test. Here it runs every test except those of the
+  # three classes with the longest tests, which have the jobs below.
   suite:
     needs: maven
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: the suite but RigCallsTest, and no skip
-        run: bin/suite '-Dtest=!RigCallsTest'
+      - name: the suite but the three longest classes, and no skip
+        run: bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'
 
-  # RigCallsTest without its matrix (shard none). The jobs below run the
-  # matrix: the cores, the linked players and the random tunes.
-  rig:
-    needs: maven
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - name: RigCallsTest but its matrix, and no skip
-        run: bin/suite -Dtest=RigCallsTest -Drig.shard=none
-
-  # The two dumps that are made for effects, in the sixty-four runs of the
-  # cores: thirty-two cores, each with and without the flags for the timers.
-  # There are eight jobs with eight runs. The test
-  # theShardsOfTheWorkflowAreEveryRunOnce of RigCallsTest, in the job rig,
-  # checks that the jobs of each matrix below have every run exactly once.
-  cores:
+  # The comparison of the Java and the Go tools, and of the WebAssembly module
+  # with the programs. Most of their time is the start of the Java tools.
+  parity:
     needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        class: [ParityTest, WasmTest]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: shard ${{ matrix.shard }} of 8 of the cores, and no skip
-        run: >-
-          bin/suite '-Dtest=RigCallsTest#theRigPlaysTheBuiltTunesOnEveryCore'
-          -Drig.shard=${{ matrix.shard }}/8
+      - name: ${{ matrix.class }}, and no skip
+        run: bin/suite -Dtest=${{ matrix.class }}
 
-  # The conformance kit and the tunes for deferred starts, mappings, cuts and
-  # copy from frame, on linked players, with each of the sixteen sets of
-  # switches. There are four jobs with four sets.
-  linked:
+  # RigCallsTest without its matrix (shard none). One job runs the tests with
+  # the tag subtunes, which play several tunes in one player, and one job the
+  # others. The jobs below run the matrix: the cores, the linked players and
+  # the random tunes.
+  rig:
+    needs: maven
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [groups, excludedGroups]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: RigCallsTest but its matrix, ${{ matrix.tests }} subtunes, and no skip
+        run: bin/suite -Dtest=RigCallsTest -Drig.shard=none -D${{ matrix.tests }}=subtunes
+
+  # The two dumps that are made for effects, in the sixty-four runs of the
+  # cores: thirty-two cores, each with and without the flags for the timers.
+  # There are four jobs with sixteen runs. The test
+  # theShardsOfTheWorkflowAreEveryRunOnce of RigCallsTest, in the job rig,
+  # checks that the jobs of each matrix below have every run exactly once.
+  cores:
     needs: maven
     runs-on: ubuntu-latest
     strategy:
@@ -106,17 +115,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: shard ${{ matrix.shard }} of 4 of the linked players, and no skip
+      - name: shard ${{ matrix.shard }} of 4 of the cores, and no skip
         run: >-
-          bin/suite '-Dtest=RigCallsTest#theRigPlaysOnLinkedPlayersOfEverySetOfSwitches'
+          bin/suite '-Dtest=RigCallsTest#theRigPlaysTheBuiltTunesOnEveryCore'
           -Drig.shard=${{ matrix.shard }}/4
 
-  # The random tunes of the rig, on the players that are linked for them, with
-  # each of the sixteen sets of switches (RigCallsTest; doc/LINKER.md, The
-  # check). There are two jobs with eight sets. If a tune fails, the rig
-  # writes it to the directory in YMXR_GENERATED, which the job keeps as an
-  # artifact.
-  generated:
+  # The conformance kit and the tunes for deferred starts, mappings, cuts and
+  # copy from frame, on linked players, with each of the sixteen sets of
+  # switches. There are two jobs with eight sets.
+  linked:
     needs: maven
     runs-on: ubuntu-latest
     strategy:
@@ -126,12 +133,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: shard ${{ matrix.shard }} of 2 of the generated tunes, and no skip
+      - name: shard ${{ matrix.shard }} of 2 of the linked players, and no skip
+        run: >-
+          bin/suite '-Dtest=RigCallsTest#theRigPlaysOnLinkedPlayersOfEverySetOfSwitches'
+          -Drig.shard=${{ matrix.shard }}/2
+
+  # The random tunes of the rig, on the players that are linked for them, with
+  # each of the sixteen sets of switches (RigCallsTest; doc/LINKER.md, The
+  # check). One job runs all sets. If a tune fails, the rig writes it to the
+  # directory in YMXR_GENERATED, which the job keeps as an artifact.
+  generated:
+    needs: maven
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: shard ${{ matrix.shard }} of 1 of the generated tunes, and no skip
         env:
           YMXR_GENERATED: ${{ runner.temp }}/generated
         run: >-
           bin/suite '-Dtest=RigCallsTest#theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches'
-          -Drig.shard=${{ matrix.shard }}/2
+          -Drig.shard=${{ matrix.shard }}/1
       - name: the generated tunes that fail
         if: failure()
         uses: actions/upload-artifact@v4
@@ -160,14 +186,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: test_ymxr.py ${{ matrix.run }} over the whole set
-        run: python3 68k/test/emu/test_ymxr.py ${{ matrix.run }}
+        run: python3 68k/test/emu/test_ymxr.py -j4 ${{ matrix.run }}
 
-  # -stub and -hatari play the tunes on the MFP that Hatari emulates. The
+  # -stub, -hatari and -ring play tunes on the MFP that Hatari emulates. The
   # version of Hatari is fixed. It is built from its tag and kept between
   # runs, because the rig reads the trace of Hatari, and 2.4.1, the version in
   # Ubuntu, writes the lines in another form. TOS 2.06, which users have,
   # belongs to Atari. EmuTOS is free, and its PAL image starts the ST at the
-  # 50 Hz that these two modes need.
+  # 50 Hz that these three modes need.
   hatari:
     needs: maven
     runs-on: ubuntu-latest
@@ -198,18 +224,22 @@ jobs:
             | sha256sum -c
           unzip -o -q /tmp/emutos.zip -d /tmp/emutos
           echo "TOS=/tmp/emutos/emutos-192k-1.4/etos192uk.img" >> "$GITHUB_ENV"
+      # The checks before the tunes are the same as in the job with -refill, on
+      # the same core, so -onlytunes leaves them out here.
       - name: the tunes on Hatari's MFP
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          python3 68k/test/emu/test_ymxr.py -stub
-          python3 68k/test/emu/test_ymxr.py -hatari
-          python3 68k/test/emu/test_ymxr.py -clock
-          python3 68k/test/emu/test_ymxr.py -mixed-clock
-          python3 68k/test/emu/test_ymxr.py -cost
-      - name: the patched displacement read under Hatari
+          python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -stub
+          python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -hatari
+          python3 68k/test/emu/test_ymxr.py -ring
+      # These run at the same time. xargs ends with exit code 123 if one of
+      # them fails.
+      - name: the clocks, the costs and the patched displacement under Hatari
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
-        run: python3 68k/test/emu/test_ymxr.py -xpatch
+        run: >-
+          printf '%s\n' -clock -mixed-clock -cost -xpatch
+          | xargs -P4 -I'{}' python3 68k/test/emu/test_ymxr.py '{}'

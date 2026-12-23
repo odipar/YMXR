@@ -4,7 +4,7 @@ usage: ym-to-ymxr [flag ...] < tune.ym > tune.ymxr
 
 Reads a YM3!, YM3b, YM5! or YM6! dump from standard input, also in an
 LHA archive, and writes a tune file for the player. The result is the
-same as that of ym-to-ymxs followed by ymxs-to-ymxr.
+same as that of ym-to-ymxs followed by ymxs-to-ymxr -separate.
 
 flags:
   -kK         the unit of the table: 1, 2 or 4. The default is 2

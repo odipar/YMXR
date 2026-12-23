@@ -16,8 +16,11 @@ two rows, each with a constant tick rate.
 | l17, l18 | sources of one and two columns through a transformation |
 | l19, l20 | Two timers with two-column sources. Each timer runs at 19,200 ticks per second in l19 and 15,360 in l20. |
 
-Tunes l1 to l19 leave less than that, so each must have a warning. Tune
-l20 needs 95% of the time, and must not have one. `LoadTest` and
+Tunes l1 to l19 leave less than that, so each must have a warning, for a
+player that has one handler for all rows of a source. The linker selects
+[a handler for each row](../../doc/LINKER.md#short-loops) for the sources
+of one column in l3 and l17, and with these the two have no warning. Tune
+l20 needs 92% of the time, and must not have one. `LoadTest` and
 `load_test.go` calculate the warnings from [the cost of a tick on the
 ST](../../doc/performance.md#the-cycles-of-a-tick-on-the-st), and
 `ParityTest` compares those of Java and Go.

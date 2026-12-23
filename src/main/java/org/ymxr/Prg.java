@@ -796,7 +796,7 @@ final class Prg {
         } else {
             sndh = Sndh.linked(tool, call,
                     files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
-                            : Sndh.tunes(tool, files), report);
+                            : Sndh.tunes(tool, files), report, true);
         }
         byte[] prg;
         try {

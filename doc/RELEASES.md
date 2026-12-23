@@ -135,10 +135,117 @@ without a [front](BINARIES.md#3-the-sndh-file).
 together with the DTX7 tunes, because a host player has the reader of
 one variant.
 
-**Init of every core changed.** It reads the column map and the rings of
-a DTX7 table, and the program stub finds the bar column in such a table.
-Each core is 12 bytes longer, and each stub 14. Play and the ticks did
-not change.
+**Init reads a DTX7 table.** It finds the column map and the rings of
+such a table, and the program stub the bar column. This makes each core
+12 bytes longer, and each stub 14.
+
+**A shorter play call and shorter ticks.** A frame of the tunes in
+`ym/test` costs 12% to 28% less, and 22% to 45% less with `-dtx7`
+([before and after](opportunities.md#in-the-player)). In the player:
+
+| Part | Cycles less |
+|---|---|
+| The play call of an SNDH file | 272 |
+| The same for a tune that plays once | 190 |
+| The same in a buffered core | 164 |
+| The advance of a buffered core, in a tune that repeats and has no claim list | 24 |
+| Each tone period that a row leaves as it is, or of which it sets the fine byte alone | 4 |
+| The envelope, in a row that leaves it as it is | 34 |
+| The same in a tune that never sets it | 94 |
+| Each effect that a row leaves as it is, in a linked player | 12 to 44, or 56 with the lookup |
+| A square that starts over a running one, in a core without a ring | 174 to 186 |
+| A remap of a square, in a core with the lookup | 66 to 70 |
+| A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
+| A tick of a square | Another 8 |
+| The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |
+
+A row that sets the target of an effect costs 20 cycles more. A linked
+player is 198 bytes larger, and one with effects 454 to 560 in the tunes
+of `ym/test`. The entries of a core and the order of the
+writes to the chip are as they were. If a game has a handler with a
+higher priority than the timers of the tune, that handler can start up
+to 20 cycles later than before.
+
+In a buffered core the advance now prepares the start of a square. The
+longest play call of `Synergy Credits` is 768 cycles instead of 1,044,
+and the longest advance 5,148 instead of 4,824.
+
+Init is longer, by 3,800 to 11,500 cycles in the tunes of `ym/test`, or
+4% to 11%, because it now writes the end of every handler for the tune.
+
+In a tune that uses Timer C, the play call now leaves the in-service bit
+of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).
+
+**A program for one timer has lean ticks.** If one of the tunes uses a
+timer for its effects and none uses two or more, `ymxr-prg` and
+`ymxs-to-prg` now select the core of `-lean` ([tools.md
+13.1](tools.md#13-ymxr-prg)). A tick is another 16 cycles shorter: 397
+cycles a frame in DBA 2, and 196 in Turrican - world 4-3. The program is
+92 to 132 bytes smaller in five tunes of `ym/test`, and writes the same
+values to the chip. SNDH files and host players keep the ticks that they
+had, because lean ticks also change the interrupts of the host. Buffered
+programs, and those for tunes with several timers, are as before. For
+one timer, `ymxr-sndh tune.ymxr | ymxr-prg` still makes a program
+without lean ticks.
+
+**Short loops have a handler for each row.** A linked player can have
+these handlers for sources of 3 to 16 rows that repeat from row 0, such
+as wavetables ([LINKER.md](LINKER.md#short-loops)). A tick then costs 24
+cycles less, or 48 through a transformation, and a start costs more.
+The tools that write an SNDH file, a program or a host player select
+them if they save 100 cycles or more in a frame, and the report of
+`ymxr-sndh` then has `a handler for each row of the short loops on` with
+the timers. In one song a frame costs 1,917 cycles less and the file is
+5% smaller, and in another a frame costs 216 less
+([measured](opportunities.md#short-loops)). With `-carried` or
+`-buffered`, and in tunes with deferred starts or cuts, one handler plays
+all rows of such a source.
+
+**Registers that are never heard stay unset.** The first frame of a dump
+sets every register. If the noise is off for every voice in the whole
+tune, `ym-to-ymxr` and the tools for YMXS now leave out R6, and if no
+voice uses the envelope, R11 to R13. In 68 dumps this makes the tune
+files 2% and their state blocks 6% smaller, and a play call 26 to 173
+cycles shorter. `ymxr-check` skips such a register. Eight files of the
+[conformance kit](conformance/README.md) are new for this reason.
+
+**An older period in silence.** While a tone is silent, or the noise of
+all three voices, `ymxr-check` compares its period with the dump only in
+a row that sets it ([SPEC.md 6.4](SPEC.md#64-the-check)). The next
+release of YMXS leaves such a period out when it reads a dump. With YMXS
+0.18.0 every tune file is as it was.
+
+**One source for a sample at several volumes.** The tools `ymxs-to-ymxr`,
+`ymxs-to-sndh` and `ymxs-to-prg` replace a sample that is another one at
+a different volume by that other one, with a transformation. They do so
+if the files, the workspace and the player are then not larger together.
+In one song of 17 this makes the tune file 46% smaller, 43,348 bytes
+instead of 79,788, and its ticks need 4% more cycles, 667 a frame. The
+other songs keep their files. `-separate` keeps a source for each volume,
+and `-share` replaces the samples even if that needs more bytes
+([tools.md 7.8](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
+A tune with its first transformation needs a core with lookup, so use
+`-separate` for a host whose core is without it.
+
+**An init that returns -1 leaves the timers of the host.** Through 0.43.0
+two errors were found too late. With a ring of fewer than two slots, a
+buffered core had already stopped the timers that the tune uses, also
+Timer C of the system. With mappings and a page area that is too small, a
+lean core left the MFP in automatic end-of-interrupt mode. Init now finds
+both errors before its first write to the MFP ([BINARIES.md
+1.5](BINARIES.md#1-the-bound-tune)).
+
+**A place reset while a start is pending.** A row can reset the place of
+a source on a timer with a deferred start that is still pending. Through
+0.43.0 the tick that makes this start could come inside the play call,
+between the test for the start and the reset. The reset then wrote the
+first row of the old source into the handler of the new one. That source
+played the values of the old one, or the player crashed. The player now
+tests the start again at the reset, at interrupt level 7. In a core with
+deferred starts and without a ring, a row that resets a place without a
+start costs 72 cycles more for this, and up to 314 while a start is
+pending. `ym-to-ymxr` only writes immediate starts, so this is about
+tunes from YMXS.
 
 **`ymxr-layout` reads the files for a host.** These are the host player,
 the host tune and the resident bank. Through 0.43.0 the message was `not

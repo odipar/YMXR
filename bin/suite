@@ -84,6 +84,11 @@ if ! (cd go && go test ./...); then
     exit 1
 fi
 
+# The tests start many Java tools, and most of them run for about a second.
+# With this flag the JVM only compiles with C1, its fast compiler, and such a
+# run needs about half the processor time. The rig sets the same flag.
+export YMXR_JVM_FLAGS="${YMXR_JVM_FLAGS--XX:TieredStopAtLevel=1}"
+
 # mvn clean removes target, which also has the log of this run. A clean in the
 # arguments is therefore a separate step before the log is opened.
 for arg do

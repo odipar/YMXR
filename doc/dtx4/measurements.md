@@ -17,6 +17,11 @@ use SID voices (squares), sync buzzers (envelopes), digidrums (samples),
 wavetables that write volumes, volume lookups (transformations) and
 square sync (`syncSteps`).
 
+In the measurements of DTX4 to DTX7, each volume of a sample is a
+separate source. The tools now need `-separate` for that ([tools.md
+7.8](../tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)). Of these
+tunes it matters for Dopaminehufter alone.
+
 | tune | rate | rows | timers | square sources | wavetables | digidrums | envelope sources | volume lookups | square sync |
 |---|---|---|---|---|---|---|---|---|---|
 | Dopaminehufter | 50 Hz | 9,954 | 3 | 11 | 25 | 41 | 2 | 16 | no |

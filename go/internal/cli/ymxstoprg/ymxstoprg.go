@@ -41,7 +41,7 @@ func Run(plain dtx.Packer) {
 	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
-	file := flags.SndhWithPacker(t, multi, args, said, plain)
+	file := flags.SndhWithPacker(t, multi, args, said, plain, true)
 	prg, err := sndh.ProgramBands(file, rows, flags.AskedOf(t, args), pal,
 		slices.Contains(args, flags.Bar))
 	if err == nil {
@@ -117,8 +117,8 @@ func Plan(visit func([]byte, int, int, int) error) error {
 		return nil
 	}
 	said := report.Of(false)
-	for _, tune := range multi.Tunes {
-		made := flags.PreparedTune(t, tune, packing.Unit, said)
+	for _, tune := range flags.Shared(multi.Tunes, packing, said) {
+		made := flags.PreparedTune(t, tune, packing, said)
 		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
 			visit); err != nil {
 			return err

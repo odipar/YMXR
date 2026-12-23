@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
@@ -450,7 +451,8 @@ final class Sndh {
         // The tunes are bound as a set, so tunes with the same kind of table
         // share one image, and the code of its reader is in the file once
         // (DTX abi.md 1, doc/BINARIES.md 2).
-        Bound.Set set = Bound.of(tuneFiles, lists);
+        int loops = named != null ? 0 : loops(options, defers, read);
+        Bound.Set set = Bound.of(tuneFiles, lists, loops);
         int state = 0;
         for (byte[] b : set.tunes()) {
             state = Math.max(state, Tune.getLong(b, Bound.STATE_AT));
@@ -467,7 +469,7 @@ final class Sndh {
             pcrel = (Tune.getWord(core, CORE_FLAGS_AT) & CORE_PCREL) != 0;
         }
         if (core == null) {
-            core = chosen(options, pcrel, defers, maps, read);
+            core = chosen(options, pcrel, defers, maps, read, loops);
         }
         // A front writes the period of the subtune into the reader. Tunes
         // with different periods can then share one reader for each variant
@@ -481,7 +483,7 @@ final class Sndh {
                 parts = near;
             } else if (named == null && options.ticks() == Ticks.CHOSEN) {
                 pcrel = false;
-                core = chosen(options, false, defers, maps, read);
+                core = chosen(options, false, defers, maps, read, loops);
                 parts = place(core, set, one);
             }
         }
@@ -611,16 +613,24 @@ final class Sndh {
         return fastest <= Prg.OS_CLOCK.ticks() ? Prg.OS_CLOCK.ticks() : Prg.MOST_TICKS;
     }
 
+    /** The effects with a handler for each row of a short loop in the core
+     *  that {@link #chosen} returns for these tunes ({@link Loops#effects}).
+     *  It is 0 for a complete core, and for one with deferred starts or with
+     *  the ring, which does not have these handlers. */
+    static int loops(Options options, boolean defers, List<TuneFile> tunes) {
+        return options.link() && !defers && !options.buffered() ? Loops.effects(tunes) : 0;
+    }
+
     /** The core that the options select, linked with only the blocks that the
      *  set needs, unless the caller wants the complete one (doc/LINKER.md).
-     */
+     *  {@code loops} is the result of {@link #loops}. */
     static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
-                                 List<TuneFile> tunes) {
+                                 List<TuneFile> tunes, int loops) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
                 defers, maps, options.callbacks(), options.buffered());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
-            core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes));
+            core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes, loops));
         }
         return core;
     }
@@ -757,6 +767,22 @@ final class Sndh {
                     + flags + ", and a subtune that maps a value, cuts a source or copies"
                     + " from frame needs bit 4 set");
         }
+    }
+
+    /** Whether a program plays these tunes with lean ticks without
+     *  {@code -lean}: one of them uses a timer, and none uses two or more
+     *  (tools.md 13.1). A lean tick cannot be interrupted, so with several
+     *  timers the ticks of the others would wait for it. For tunes without
+     *  effects the lean core is a little larger. An error in a tune file is
+     *  for {@link #of}, which reads all of it. */
+    static boolean oneTimer(List<byte[]> tuneFiles) {
+        int most = 0;
+        for (byte[] tune : tuneFiles) {
+            if (tune.length > Tune.EFFECTS_AT) {
+                most = Math.max(most, Integer.bitCount(tune[Tune.EFFECTS_AT] & 0x0F));
+            }
+        }
+        return most == 1;
     }
 
     /** The timers of a tune with these effects, a bit for each of A to D. */
@@ -1175,7 +1201,7 @@ final class Sndh {
             Out.write(tool, player);
             return;
         }
-        byte[] sndh = linked(tool, call, read, report);
+        byte[] sndh = linked(tool, call, read, report, false);
         Ticked.print("ymxr-sndh", Ticked.warnings(sndh, null));
         tool.report(Report.count(sndh.length, "byte", "bytes") + ", "
                 + Report.count(read.tunes().size(), "subtune", "subtunes"));
@@ -1303,16 +1329,18 @@ final class Sndh {
 
     /** The SNDH file for these subtunes and flags, with a report. The title
      *  is that of {@code -t}, or else the name of the first subtune. The
-     *  subtunes only get names if there are several. */
-    static byte[] linked(Tool tool, Call call, Tunes read, Report report) {
+     *  subtunes only get names if there are several. If the file is for a
+     *  {@code program}, the tunes can select the lean ticks (oneTimer). */
+    static byte[] linked(Tool tool, Call call, Tunes read, Report report, boolean program) {
         List<byte[]> tunes = read.tunes();
         List<String> names = read.names();
         String title = call.title();
         if (title == null) {
             title = names.get(0).isBlank() ? "(untitled)" : names.get(0);
         }
+        boolean lean = call.lean() || program && !call.buffered() && oneTimer(tunes);
         Options options = new Options(title, call.composer(),
-                tunes.size() > 1 ? names : null, call.monitor(), call.lean(), call.ticks(),
+                tunes.size() > 1 ? names : null, call.monitor(), lean, call.ticks(),
                 call.asked(), call.link(), call.writer(), call.fill(), call.callbacks(),
                 call.buffered());
         byte[] sndh;
@@ -1321,13 +1349,14 @@ final class Sndh {
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
-        made(report, options, names, tunes, sndh);
+        made(report, options, call.lean(), names, tunes, sndh);
         return sndh;
     }
 
     /** Reports what is in the file: the core, as its flags tell it, the tags,
-     *  the bound tune of each subtune, and the workspace. */
-    private static void made(Report report, Options options, List<String> names,
+     *  the bound tune of each subtune, and the workspace. {@code asked} is
+     *  whether the call has {@code -lean}. */
+    private static void made(Report report, Options options, boolean asked, List<String> names,
                              List<byte[]> tunes, byte[] sndh) {
         if (!report.says()) {
             return;
@@ -1351,10 +1380,12 @@ final class Sndh {
             read.add(filled(TuneFile.read(tune), options.fill()));
             lists.add(read.get(read.size() - 1).claims());
         }
+        int loops = loops(options, defer, read);
         if (options.link() && Link.links(defer, map)) {
             Pieces table = Pieces.carried(binary);
-            core = Link.link(Binaries.carried(binary.name()), table, Link.blocks(read)).length;
-            List<String> out = Link.leftOut(table, Link.blocks(read));
+            Set<String> blocks = Link.blocks(read, loops);
+            core = Link.link(Binaries.carried(binary.name()), table, blocks).length;
+            List<String> out = Link.leftOut(table, blocks);
             report.say("the core: " + binary.name() + " linked for the set, "
                     + Report.count(core, "byte", "bytes") + " of " + carried
                     + (out.isEmpty() ? ", every block kept"
@@ -1368,8 +1399,9 @@ final class Sndh {
             switches.add("-raster, the raster monitor in");
         }
         if (lean) {
-            switches.add("-lean, ticks that neither drop the interrupt level nor write"
-                    + " an end of interrupt");
+            switches.add((asked ? "-lean, " : "") + "ticks that neither drop the interrupt"
+                    + " level nor write an end of interrupt"
+                    + (asked ? "" : ": a tune uses one timer at most"));
         }
         if (pcrel) {
             switches.add("ticks that read a row through the program counter");
@@ -1385,6 +1417,16 @@ final class Sndh {
         if (map) {
             switches.add("the lookup in: a subtune maps a value, cuts a source or copies"
                     + " from frame");
+        }
+        if (loops != 0) {
+            List<String> timers = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                if ((loops & 1 << i) != 0) {
+                    timers.add("Timer " + Ticked.TIMER[i]);
+                }
+            }
+            switches.add("a handler for each row of the short loops on "
+                    + String.join(", ", timers));
         }
         if (callbacks) {
             switches.add("-callbacks, the room after each handler's rte for a jmp to a"
@@ -1412,7 +1454,7 @@ final class Sndh {
                 + ", CONV " + options.conv() + ", " + tags.clock() + tags.rate() + ", FLAG ~" + tags.flag()
                 + (options.names() == null ? ""
                 : ", !#SN with " + Report.count(options.names().size(), "name", "names")));
-        Bound.Set set = Bound.of(tunes, lists);
+        Bound.Set set = Bound.of(tunes, lists, loops);
         int front = Front.core(sndh, at) - at;
         if (front > 0) {
             set = Front.oneReader(set, tunes);

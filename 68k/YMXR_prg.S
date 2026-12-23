@@ -1535,7 +1535,8 @@ hbl:            movem.l d0/a0,-(sp)
 vbl_none:       rte
 
 ; tick: calls play once, and then counts for the program. Every register is
-; kept.
+; kept. The play entry keeps them all (BINARIES.md 2.9), so tick saves only
+; the three that it uses.
 ;
 ; The number of rows to play is in the descriptor and is counted down. At 0
 ; the byte done is set, and the program ends.
@@ -1551,7 +1552,7 @@ vbl_none:       rte
 ; A core with the raster monitor marks each tick (the player,
 ; doc/performance.md) on the screen, which this program has cleared.
 tick:
-                movem.l d0-d7/a0-a6,-(sp)
+                movem.l d0/a0-a1,-(sp)
                 lea     waiting(pc),a0          ; the pause after a digit,
                 tst.w   (a0)                    ; which the key loop reads
                 beq.s   .paused
@@ -1585,13 +1586,13 @@ tick_counts:
                 bra.s   tick_out
 .over:          lea     over(pc),a0
                 st      (a0)
-tick_out:       movem.l (sp)+,d0-d7/a0-a6
+tick_out:       movem.l (sp)+,d0/a0-a1
                 rts
 
 ; banded: tick with the bands. The background is red during the call of play
 ; and yellow after it. Then it counts as tick does.
 banded:
-                movem.l d0-d7/a0-a6,-(sp)
+                movem.l d0/a0-a1,-(sp)
                 lea     waiting(pc),a0
                 tst.w   (a0)
                 beq.s   .paused

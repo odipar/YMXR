@@ -12,9 +12,8 @@ runs:
         distribution: temurin
         java-version: '23'
     # The local Maven repository, which the job maven of test.yml fills before
-    # every other job starts. If twenty jobs download the plugins and
-    # libraries at the same time, Maven Central answers with 429 Too Many
-    # Requests.
+    # every other job starts. If all jobs download the plugins and libraries
+    # at the same time, Maven Central answers with 429 Too Many Requests.
     - uses: actions/cache/restore@v4
       with:
         path: ~/.m2/repository
@@ -68,6 +67,9 @@ runs:
         echo "DTX_WRITE=$RUNNER_TEMP/DTX/bin/dtx-write" >> "$GITHUB_ENV"
         echo "DTX_REPO=$RUNNER_TEMP/DTX" >> "$GITHUB_ENV"
         echo "YMXS_REPO=$RUNNER_TEMP/YMXS" >> "$GITHUB_ENV"
+        # the rig keeps the output of the tools and the assembled cores here,
+        # for the other runs in the job
+        echo "YMXR_CACHE=$RUNNER_TEMP/ymxr" >> "$GITHUB_ENV"
     - name: the versions
       shell: bash
       run: go version && node --version && rmac | sed -n '7p' && "$DTX_WRITE" -help | head -1

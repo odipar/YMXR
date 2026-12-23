@@ -514,6 +514,26 @@ final class ConformanceTest {
                 "MANIFEST.txt does not match the tunes and the reader; MANIFEST.generated.txt does");
     }
 
+    /** The example of SPEC.md 7.5 has the whole record of plays-once, and
+     *  frames 0 and 8 of retune. */
+    @Test
+    void theExampleOfTheSpecificationIsInTheRecords() throws IOException {
+        String spec = Files.readString(Path.of("doc", "SPEC.md"));
+        List<String> example = spec.substring(spec.indexOf("### 7.5 "), spec.indexOf("### 7.6 "))
+                .lines().filter(line -> line.startsWith("    {")).map(String::strip).toList();
+        List<String> expected = new ArrayList<>(entries("plays-once"));
+        List<String> retune = entries("retune");
+        expected.add(retune.get(1));
+        expected.add(retune.get(1 + 8));
+        assertEquals(expected, example);
+    }
+
+    /** The lines of the record of a tune. */
+    private static List<String> entries(String name) throws IOException {
+        byte[] record = reference(Files.readAllBytes(TUNES.resolve(name + ".ymxr")));
+        return new String(record, StandardCharsets.US_ASCII).lines().toList();
+    }
+
     /** The DTX0 tables must have the rows in which the target is written
      *  (SPEC.md 1.8.2). */
     @Test

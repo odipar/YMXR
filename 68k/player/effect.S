@@ -59,9 +59,8 @@
 ; start (SPEC.md 4.8; deferred.S, ymxr_take). It copies the armed shape,
 ; the places at row 0 and the row count, and then clears the pending
 ; start. With the lookup, the mapping that was captured at the arming
-; now runs, and the kept one stays (1.10.3). The level of the square is
-; copied for a reset. FX_USE selects the prepared page of the armed
-; bank.
+; now runs, and the kept one stays (1.10.3). FX_USE selects the prepared
+; page of the armed bank.
                 .if     YMXR_DEFER
                 .macro  COPYARM rec
                 move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
@@ -70,7 +69,6 @@
                 move.l  FX_FIRST3+ARMOFF(\rec),FX_FIRST3(\rec)
                 move.l  FX_ROWS+ARMOFF(\rec),FX_ROWS(\rec)
                 .if     YMXR_MAP
-                move.b  FX_ALEVEL(\rec),FX_LEVEL(\rec)
                 move.b  FX_AMAP(\rec),FX_RUN(\rec)
                 move.b  FX_ACUT(\rec),FX_CRUN(\rec) ; its captured cut runs
                 bclr    #7,FX_CRUN(\rec)        ; (1.11.3)
@@ -94,6 +92,7 @@
 ;
 ; - the head, \{eff}_1, up to the branch that separates the shapes;
 ; - the start of a square, square<e>_3;
+; - with the short loops, the start of a short loop or a square, loop<e>_2;
 ; - the start of a source of one row, one<e>_3;
 ; - with the lookup, the code that reads the cut column, cut<e>_1, and
 ;   the start through a transformation with the remap, map<e>_1;
@@ -120,6 +119,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
+\{tick}_alone:
                 .if     YMXR_BUFFERED
                 ECOUNT  \fx                     ; a timer change: first it
                                                 ; resolves a start that the
@@ -132,7 +132,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w              ; the count, the timer running on
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.w   \{tick}_done
+\{tick}_left:   bra.w   \{tick}_done
                 .if     YMXR_MAP
 ; A tune of version 11 that maps a value has its cut columns after the
 ; mapping columns. For such a tune init aims the branch above here, and
@@ -142,8 +142,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   \{tick}_count
                 .endif
 \{tick}_some:
-                READ2   \cc
-                tst.b   d2                      ; the timer's reset stops the
+                READ2   \cc                     ; the timer's reset stops the
                 bpl.s   \{tick}_kept            ; timer before the source is
 \{tick}_rs:     btst    #6,d2                   ; switched, so no tick of the
                 beq.s   \{tick}_kept            ; old rate reads the new
@@ -162,6 +161,9 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   .t\~
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_TARGET(a0)
+                .if     YMXR_BUFFERED=0
+                bclr    #6,\fx+FX_SHAPE(a0)     ; a running square has the old
+                .endif                          ; register (_square)
 .t\~:           READ    \cs
 \{tick}_unset:  bpl.w   \{tick}_rate            ; _retune where a row defers
                 and.w   #$7F,d1                 ; a start, and bra.w _check
@@ -222,10 +224,10 @@ q\{ct}:         bra.w   \{tick}_done
 ; The place is the first row, or the row where the running handler is,
 ; modulo R of this source (1.8.4). Every handler that steps a place has
 ; it at the same offset. A square has it in bit 7 of its immediate, and
-; a source of one row is always at row 0. With two banks, the running
-; handler is the one that the vector points to.
+; a source of one row is always at row 0. For a square, and with two
+; banks, the running handler is the one that the vector points to.
                 move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                move.w  #$2700,sr
                 move.b  \fx+FX_TARGET(a0),TICK_SEL(a5)
                 move.l  a4,d1                   ; the first row
                 btst    #5,d2
@@ -233,14 +235,10 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_SHAPE(a0),d3
                 beq.s   \{tick}_tickat
                 bpl.s   \{tick}_other
-                .if     YMXR_DEFER
                 movea.l \vector.w,a3
-                .else
-                lea     \sq(pc),a3
-                .endif
-                tst.b   SQ_VAL(a3)
-                bpl.s   \{tick}_put
-                moveq   #1,d3
+\{tick}_sqat:   tst.b   SQ_VAL(a3)              ; with the short loops, init
+                bpl.s   \{tick}_put             ; can write a read of SQ_ROW
+                moveq   #1,d3                   ; over these three
                 bra.s   \{tick}_putm
 \{tick}_other:  cmp.b   #1,d3
                 beq.s   \{tick}_put
@@ -318,84 +316,115 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_shaped: addq.l  #1,d0
 \{tick}_wide:   bne.w   \{tick}_one
                 ENDPIECE \{eff}_1
-; A square: its first row goes into the immediate of the handler, and
-; the difference between its two rows into the one instruction that
-; switches between them. The place is the row that is in the immediate,
-; which bit 7 marks. A start that does not reset the place keeps the
-; half in which the square is.
+; A square: its two rows go into the immediates of its two handlers
+; (ticks.S, SQUARE). The place is the row that a tick plays next, which is
+; that of the handler that the vector names. A start that does not reset
+; the place keeps the half in which the square is.
+                .if     YMXR_LOOPS<>1
                 EPIECE  square,_3,\fx
 \{tick}_square: lea     \sq(pc),a5
                 .if     YMXR_BUFFERED
                 lea     \fx(a0),a3
                 move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|\vector,d4
+                move.b  (a4),d0                 ; row 0
+                move.b  1(a4),d1                ; row 1
                 bsr.w   ymxr_esquare
                 .else
-                move.b  (a4),d3                 ; the first row
-                move.b  1(a4),d4                ; the marker
-                move.b  d3,d5
-                eor.b   d4,d5
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  \fx+FX_TARGET(a0),SQ_SEL(a5)
-                move.b  d5,SQ_MASK(a5)
+; Over a running square with the same register, only the rows are
+; written. The vector stays, and with it the half in which the square is.
+; The two writes have no window. A tick between them plays a row of the
+; old source or of the new one, as before or after the start. Only a
+; second tick there could play a row of the old source after one of the
+; new. For that, another handler has to delay the first tick by almost a
+; whole period of the timer.
+;
+; Bit 6 of the shape is 0 if a row has set the target since the last start,
+; or if a deferred start has left the square in the other bank (deferred.S).
+;
+; With SQ_ROWS, a4 has the two rows, as init prepared them: row 0 in its low
+; word, and row 1 in its high word, each before its number. Otherwise it is
+; their address, and any other start below puts them in that form into d4.
+; Without SQ_NUMBERS, the number of row 1 is 0 as well.
+                .if     SQ_ROWS
+                move.l  a4,d4
+                .endif
+                btst    #5,d2
+                bne.s   .mask\~
+                move.b  \fx+FX_SHAPE(a0),d3
+                addq.b  #1,d3
+                bne.s   .mask\~
+                .if     SQ_ROWS
+                move.w  d4,SQ_VAL(a5)
+                swap    d4
+                move.w  d4,SQ_OTHER+SQ_VAL(a5)
+                .else
+                move.b  (a4),SQ_VAL(a5)
+                move.b  1(a4),SQ_OTHER+SQ_VAL(a5)
+                move.l  a4,\fx+FX_FIRST(a0)
+                .endif
+                bra.w   \{tick}_rated
+; Any other start writes the register and a row into each of the two
+; handlers with one instruction, which no tick can split.
+.mask\~:
+                .if     SQ_ROWS=0
+                .if     SQ_NUMBERS
+                move.w  (a4),d4
+                lsl.w   #8,d4
+                addq.b  #1,d4
+                .else
+                move.b  1(a4),d4
+                lsl.w   #8,d4
+                .endif
+                swap    d4
+                move.w  (a4),d4
+                clr.b   d4
+                .endif
+                move.w  \fx+FX_TARGET(a0),d3
+                clr.b   d3
+                swap    d3
+                move.w  d4,d3                   ; the register, 0, row 0, 0
+                swap    d4
+                move.w  sr,d5
+                move.w  #$2700,sr
+                move.l  d3,SQ_SEL(a5)
+                move.w  d4,d3
+                move.l  d3,SQ_OTHER+SQ_SEL(a5)
+; The square starts at the row of the two where the running handler is
+; (1.8.4). For a running square the vector has it, and it stays as it is,
+; unless a deferred start has left the square in the other bank. A source of
+; one row is at row 0. For every other handler it is its row number modulo
+; 2, for which the low word of the place is enough.
                 btst    #5,d2
                 bne.s   .first\~
-; The square starts at the row of the two where the running handler is
-; (1.8.4). A running square has its row in its immediate, and a source of
-; one row is at row 0. For every other handler it is its row number
-; modulo 2. With one bank, a running square is this one.
-                .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a3
-                .endif
                 move.b  \fx+FX_SHAPE(a0),d0
-                beq.s   .tick\~
+                .if     YMXR_DEFER
                 bpl.s   .other\~
-                .if     YMXR_DEFER|YMXR_MAP
                 tst.b   SQ_VAL(a3)
-                .else
-                tst.b   SQ_VAL(a5)
-                .endif
-                bmi.s   .marked\~
+                bmi.s   .second\~
                 bra.s   .first\~
-.other\~:       cmp.b   #1,d0
-                beq.s   .first\~
-                .if     (YMXR_DEFER|YMXR_MAP)=0
-                movea.l \vector.w,a3
-                .endif
-                bra.s   .fromrow\~
-.tick\~:
-                .if     (YMXR_DEFER|YMXR_MAP)=0
-                lea     \tick(pc),a3
-                .endif
-.fromrow\~:
-                .if     YMXR_PCREL
-                move.w  TICK_PTR(a3),d0
-                ext.l   d0
-                add.l   a3,d0
-                add.l   #TICK_PTR,d0
+.other\~:
                 .else
-                move.l  TICK_PTR(a3),d0
+                bmi.s   .same\~
                 .endif
-                sub.l   \fx+FX_FIRST(a0),d0
+                cmp.b   #1,d0
+                beq.s   .first\~
+                move.w  TICK_PTR+PLACE_LO(a3),d0
+                sub.w   \fx+FX_FIRST+2(a0),d0
                 btst    #0,d0
-                bne.s   .marked\~
-.first\~:       move.b  d3,SQ_VAL(a5)
-                bra.s   .aimed\~
-.marked\~:      move.b  d4,SQ_VAL(a5)
-.aimed\~:       move.l  a5,\vector.w
-                move.w  (sp)+,sr
+                beq.s   .first\~
+.second\~:      lea     SQ_OTHER(a5),a5
+.first\~:       move.l  a5,\vector.w
+.same\~:        move.w  d5,sr
                 .endif
+                .if     SQ_ROWS=0
                 move.l  a4,\fx+FX_FIRST(a0)
+                .endif
                 st      \fx+FX_SHAPE(a0)
-                .if     YMXR_MAP
-                .if     YMXR_BUFFERED
-                move.b  (a4),\fx+FX_LEVEL(a0)   ; row 0's level, for the reset
+                .if     YMXR_MAP&YMXR_BUFFERED
                 moveq   #0,d0                   ; the identity's handler, and
                 move.b  \fx+FX_TARGET(a0),d0    ; its register
                 move.w  d0,\fx+FX_BLOOK(a0)
-                .else
-                move.b  d3,\fx+FX_LEVEL(a0)     ; row 0's level, for the reset
-                .endif
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
@@ -403,6 +432,27 @@ q\{ct}:         bra.w   \{tick}_done
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 EENDPIECE square,_3,\fx
+                .endif
+                .if     YMXR_LOOPS
+; A short loop or a square, in a routine that all effects share (loops.S). A
+; link with the short loops has this piece instead of the one above. A source
+; with more rows than the effect has handlers for goes to the general one, and
+; its loop cell is the address of row 0.
+                EPIECE  loop,_2,\fx
+                lea     \sq(pc),a5
+                move.w  DT_ROWS+2-DT_PAYLOAD(a4),d0
+                subq.w  #1,d0
+                cmp.w   LP_MOST(a5),d0
+                bgt.s   .most\~
+                lea     \fx(a0),a3
+                move.w  #\vector,d1
+                bsr.w   ymxr_lpstart
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+.most\~:        move.l  a4,d0
+                bra.w   \{tick}_aim
+                EENDPIECE loop,_2,\fx
+                .endif
 
 ; A source of one row: the row goes into the immediate of the handler.
 ; The handler does not move a place, so a start does not reset one.
@@ -413,13 +463,17 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_TARGET(a0),(a6)+ ; the row after the call
                 move.b  (a4),(a6)+              ; (buffer.S)
                 .else
+; The register and the row are one write, and the vector is another. A
+; tick between the two plays the old source, or this one if its handler
+; ran already.
                 lea     \one(pc),a5
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  \fx+FX_TARGET(a0),ONE_SEL(a5)
-                move.b  (a4),ONE_VAL(a5)
+                move.w  \fx+FX_TARGET(a0),d3
+                clr.b   d3
+                swap    d3
+                move.w  (a4),d3
+                clr.b   d3
+                move.l  d3,ONE_SEL(a5)
                 move.l  a5,\vector.w
-                move.w  (sp)+,sr
                 .endif
                 move.l  a4,\fx+FX_FIRST(a0)
                 move.b  #1,\fx+FX_SHAPE(a0)
@@ -823,8 +877,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_mprow
                 .else
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
-                moveq   #0,d5
-                bsr.w   ymxr_pend
+                bsr.w   ymxr_pend0
                 .endif
                 bra.w   \{tick}_rate
                 EENDPIECE defer,_1,\fx
@@ -968,14 +1021,14 @@ q\{ct}:         bra.w   \{tick}_done
 ; continues from the count that it kept at the last start, timeout, stop
 ; or read. After this read that is the current count, as on the chip.
                 .if     \shared
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                move.w  sr,d3
+                move.w  #$2700,sr
                 move.b  \ctrl.w,d0
                 and.b   #\keep,d0
                 or.b    d1,d0
                 tst.b   \data.w
                 move.b  d0,\ctrl.w
-                move.w  (sp)+,sr
+                move.w  d3,sr
                 .else
                 tst.b   \data.w
                 move.b  d1,\ctrl.w
@@ -983,48 +1036,47 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 btst    #5,d2                 ; resets the place of the
                 beq.s   \{tick}_done                ; handler that runs
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+; A tick can make a pending start after the row has tested for one
+; (_retune). The reset is then for the new source. So the row tests the
+; record again here, and the level is 7 from this test to the end of the
+; reset (_rend).
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                tst.b   \fx+FX_PENDING(a0)
+                beq.s   .now\~
+                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                bsr.w   ymxr_pend0
+.now\~:
+                .endif
                 tst.b   \fx+FX_SHAPE(a0)
                 beq.s   \{tick}_place
-\{tick}_reset:  bpl.s   \{tick}_done    ; a source of one row is at
-                .if     YMXR_BUFFERED           ; row 0 and moves no place;
-                lea     \sq(pc),a5              ; with two banks the square
-                .if     YMXR_DEFER              ; is in the model's bank in
-                adda.w  \fx+FX_BBANK(a0),a5     ; the buffered player, and
-                .endif                          ; otherwise in the one that
-                .else                           ; the vector points to
-                .if     YMXR_DEFER
-                movea.l \vector.w,a5
-                .else
-                lea     \sq(pc),a5
-                .endif
-                .endif
+\{tick}_reset:  bpl.s   \{tick}_rend    ; a source of one row is at
+                                                ; row 0 and moves no place
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                lea     \vector.w,a5
+                bsr.w   ymxr_sqreset            ; in the bank of the square
+                .else                           ; (deferred.S)
+                lea     \sq(pc),a5              ; the handler of row 0
                 .if     YMXR_BUFFERED
-                move.w  #$13FC,(a6)+            ; move.b #row 0,(SQ_VAL).l
-                .if     YMXR_MAP
-                move.b  \fx+FX_LEVEL(a0),d0     ; row 0's level
+                .if     YMXR_DEFER
+                adda.w  \fx+FX_BBANK(a0),a5     ; in the bank of the model
+                .endif
+                move.w  #$21FC,(a6)+            ; move.l #handler,vector.w
+                move.l  a5,(a6)+
+                move.w  #\vector,(a6)+
                 .else
-                movea.l \fx+FX_FIRST(a0),a3
-                move.b  (a3),d0
-                .endif
-                move.w  d0,(a6)+
-                pea     SQ_VAL(a5)
-                move.l  (sp)+,(a6)+
-                .else
-                .if     YMXR_MAP
-                move.b  \fx+FX_LEVEL(a0),SQ_VAL(a5) ; row 0's level, one
-                .else                           ; write, which no tick splits
-                movea.l \fx+FX_FIRST(a0),a3
-                move.b  (a3),SQ_VAL(a5)
+                move.l  a5,\vector.w
                 .endif
                 .endif
-                bra.s   \{tick}_done
+                bra.s   \{tick}_rend
 ; The reset of the place for a handler with several columns, in a
 ; routine that all effects share. Only the number of the effect is
 ; loaded here. The branch to this has a displacement of one byte, and
 ; could not reach the routine itself.
 \{tick}_wrow:   moveq   #(\fx-WS_FX)/FX_SIZE,d3
 \{tick}_wcall:  bsr.w   ymxr_widereset          ; ymxr_syncreset in a tune
-                bra.s   \{tick}_done            ; that syncs a voice
+                bra.s   \{tick}_rend            ; that syncs a voice
                 .if     YMXR_MAP
 ; The reset of the place in a tune that cuts a source. It uses the
 ; running cut (ymxr_xreset, or ymxr_bxreset in the buffered player).
@@ -1035,7 +1087,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
 \{tick}_xcall:  bsr.w   ymxr_xreset             ; ymxr_syncxreset in a tune
                 .endif
-                bra.s   \{tick}_done            ; that syncs a voice
+                bra.s   \{tick}_rend            ; that syncs a voice
                 .endif
 
 \{tick}_place:
@@ -1078,6 +1130,10 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 move.l  \fx+FX_FIRST(a0),TICK_PTR(a5)
                 .endif
+                .endif
+\{tick}_rend:
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                move.w  (sp)+,sr
                 .endif
 \{tick}_done:
                 .endm

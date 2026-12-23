@@ -16,6 +16,22 @@ ymxr_k_two:     dc.w    $000F
 ymxr_k_three:   dc.w    $000F
 ymxr_k_envelope: dc.w   $000F
 ymxr_k_countedthree: dc.w $000F
+                .if     HEADS
+; What the head of an effect has to test besides the source column, one bit for
+; each effect. A link reads every row that leaves the source of the effect
+; unset, and sets a bit if one of these rows needs the test (doc/LINKER.md):
+;
+; - ymxr_k_target: a row that sets the target or the cut
+; - ymxr_k_control: a row that sets the mapping, or the control column without
+;   a count
+; - ymxr_k_count: a row with a count
+;
+; If the bit in ymxr_k_target is clear, init writes a shorter head for the
+; effect (play.S, ymxr_head2).
+ymxr_k_target:  dc.w    $000F
+ymxr_k_control: dc.w    $000F
+ymxr_k_count:   dc.w    $000F
+                .endif
 ; The handlers for a sync target, in the block of that kind.
                 PIECE   synced_6
 ymxr_k_synced:  dc.w    $000F
@@ -38,10 +54,26 @@ ymxr_k_defer:   dc.w    $000F
 ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 dc.w    \{first}2-ymxr_at_\kind,\{first}3-ymxr_at_\kind
                 .endm
-                .if     YMXR_DEFER|YMXR_MAP|YMXR_BUFFERED
                 AT      tick,ymxr_tick
+                .if     YMXR_DEFER|YMXR_MAP|YMXR_BUFFERED
                 AT      square,ymxr_sq
                 AT      one,ymxr_one
+                .endif
+                .if     YMXR_LOOPS
+; The effects that use a handler for each row of a short loop (ticks.S, ROWS).
+; If there is none, init does not look for short loops. A link writes the
+; effects for which it keeps these handlers. The complete core has the
+; handlers, and plays without them.
+                PIECE   loop_2
+                .if     YMXR_LOOPS=1
+ymxr_k_four:    dc.w    $000F
+                .else
+ymxr_k_four:    dc.w    $0000
+                .endif
+                .if     YMXR_MAP=0
+                AT      square,ymxr_sq
+                .endif
+                ENDPIECE loop_2
                 .endif
                 .if     YMXR_MAP
 ; The effects for which this player has a lookup handler of each kind, one bit

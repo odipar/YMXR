@@ -45,6 +45,7 @@ final class ConsistencyTest {
     private static final Path PLAN = Path.of("doc/plan.md");
     private static final Path WRITING = Path.of("doc/writing.md");
     private static final Path OPPORTUNITIES = Path.of("doc/opportunities.md");
+    private static final Path RELEASES = Path.of("doc/RELEASES.md");
 
     /** Every document of the repository, for all tests here. dist/ is the
      *  output of release/publish.sh, which git ignores, and its copy of
@@ -280,7 +281,9 @@ final class ConsistencyTest {
      * The sums and the savings in opportunities.md must follow from its
      * figures. A frame is the play call and the ticks, which are rounded one
      * by one, so the sum can differ by 1. The summary has the lowest and the
-     * highest saving with lean ticks.
+     * highest saving with lean ticks, and those of the changes in the player,
+     * with DTX3 and with DTX7. The estimate of all proposals is the play call
+     * with DTX7 less the cycles that the groups save in the prototype.
      */
     @Test
     void theSavingsOfTheOpportunitiesFollowFromTheirFigures() throws IOException {
@@ -307,11 +310,135 @@ final class ConsistencyTest {
         assertTrue(wrapped("become " + lean.getFirst() + "% to " + lean.getLast()
                 + "% cheaper").matcher(text).find(),
                 "the summary has another range for lean ticks");
+        List<Long> built = new ArrayList<>();
+        for (var row : Figures.rows(text, "In the player, a frame").entrySet()) {
+            var part = row.getValue();
+            built.add(saved(number(part.get(0)) + number(part.get(2)),
+                    number(part.get(1)) + number(part.get(3))));
+            assertEquals(built.getLast() + "%", part.get(4), row.getKey());
+        }
+        built.sort(null);
+        assertTrue(wrapped("save " + built.getFirst() + "% to " + built.getLast()
+                + "% of a frame").matcher(text).find(),
+                "the summary has another range for the player");
         for (var memory : Figures.rows(text, "Tunes, in bytes").entrySet()) {
             var bytes = memory.getValue();
             assertEquals(number(bytes.get(2)), number(bytes.get(0))
                     + number(bytes.get(1)), memory.getKey());
         }
+        var readers = Figures.rows(text, "Reader, cycles a row");
+        var mean = Figures.row(text, "Reader, cycles a row", "Mean").stream()
+                .mapToLong(ConsistencyTest::number).toArray();
+        for (int column = 0; column < mean.length; column++) {
+            long sum = -mean[column];
+            for (var reader : readers.values()) {
+                sum += number(reader.get(column));
+            }
+            assertEquals(mean[column], (double) sum / (readers.size() - 1), 0.5,
+                    "the mean in column " + column);
+        }
+        long fromDefault = mean[0] - mean[2];
+        long fromSix = mean[1] - mean[2];
+        for (String said : List.of(
+                "saves " + fromDefault + " cycles a frame against DTX3, and "
+                        + fromSix + " against DTX6",
+                fromDefault + " fewer than with DTX3, " + fromSix + " fewer than with DTX6",
+                "save " + (mean[2] - mean[3]) + " cycles a row in the reader")) {
+            assertTrue(wrapped(said).matcher(text).find(), said);
+        }
+        List<Long> sevenCalls = new ArrayList<>();
+        List<Long> sevenFrames = new ArrayList<>();
+        for (var row : Figures.rows(text, "With DTX7, a frame").entrySet()) {
+            var seven = row.getValue();
+            var inPlayer = Figures.row(text, "In the player, a frame", row.getKey());
+            assertEquals(List.of(inPlayer.get(0), inPlayer.get(3)),
+                    List.of(seven.get(0), seven.get(2)), row.getKey());
+            sevenCalls.add(saved(number(seven.get(0)), number(seven.get(1))));
+            sevenFrames.add(saved(number(inPlayer.get(0)) + number(inPlayer.get(2)),
+                    number(seven.get(1)) + number(seven.get(2))));
+            assertEquals(List.of(sevenCalls.getLast() + "%", sevenFrames.getLast() + "%"),
+                    seven.subList(3, 5), row.getKey());
+        }
+        sevenCalls.sort(null);
+        sevenFrames.sort(null);
+        assertTrue(wrapped("is " + sevenCalls.getFirst() + "% to " + sevenCalls.getLast()
+                + "% cheaper than before, and a frame with its ticks " + sevenFrames.getFirst()
+                + "% to " + sevenFrames.getLast() + "%").matcher(text).find(),
+                "the summary has another range for DTX7");
+        List<Long> calls = new ArrayList<>();
+        List<Long> whole = new ArrayList<>();
+        for (var row : Figures.rows(text, "All proposals, a frame").entrySet()) {
+            var all = row.getValue();
+            var inPlayer = Figures.row(text, "In the player, a frame", row.getKey());
+            var reader = Figures.row(text, "Reader, cycles a row", row.getKey());
+            assertEquals(List.of(inPlayer.get(0), inPlayer.get(2)), List.of(all.get(0), all.get(2)),
+                    row.getKey());
+            var seven = Figures.row(text, "With DTX7, a frame", row.getKey());
+            assertEquals(number(seven.get(1)) - number(reader.get(2)) + number(reader.get(3)),
+                    number(all.get(1)), row.getKey());
+            calls.add(saved(number(all.get(0)), number(all.get(1))));
+            whole.add(saved(number(all.get(0)) + number(all.get(2)),
+                    number(all.get(1)) + number(all.get(3))));
+            assertEquals(List.of(calls.getLast() + "%", whole.getLast() + "%"),
+                    all.subList(4, 6), row.getKey());
+        }
+        calls.sort(null);
+        whole.sort(null);
+        assertTrue(wrapped("becomes " + calls.getFirst() + "% to " + calls.getLast()
+                + "% cheaper, and a frame with its ticks " + whole.getFirst() + "% to "
+                + whole.getLast() + "%").matcher(text).find(),
+                "the summary has another range for all proposals");
+    }
+
+    /** The savings of short loops in opportunities.md must follow from the
+     *  cycles in its table, and its summary and the release notes must have
+     *  the figures of the two songs. The bytes that a file gains or loses are
+     *  those of the core and of the pages in the workspace. */
+    @Test
+    void theSavingsOfShortLoopsFollowFromTheirFigures() throws IOException {
+        String text = read(OPPORTUNITIES);
+        Map<String, Long> fewer = new LinkedHashMap<>();
+        Map<String, Long> percent = new LinkedHashMap<>();
+        for (var row : Figures.rows(text, "Short loops, a frame").entrySet()) {
+            var part = row.getValue();
+            long before = number(part.get(0)) + number(part.get(2));
+            long now = number(part.get(1)) + number(part.get(3));
+            assertEquals(saved(before, now) + "%", part.get(4), row.getKey());
+            // the longest run of a song comes last
+            String song = row.getKey().substring(0, row.getKey().indexOf(','));
+            fewer.put(song, before - now);
+            percent.put(song, saved(before, now));
+        }
+        Map<String, Long> core = new LinkedHashMap<>();
+        Map<String, Long> file = new LinkedHashMap<>();
+        for (var row : Figures.rows(text, "SNDH file, in bytes").entrySet()) {
+            var bytes = row.getValue();
+            core.put(row.getKey(), number(bytes.get(1)) - number(bytes.get(0)));
+            file.put(row.getKey(), number(bytes.get(3)) - number(bytes.get(2)));
+        }
+        assertEquals(core.get("Imperium"), file.get("Imperium"));
+        long smaller = -of(file, "Eeyore");
+        String flat = text.replaceAll("\\s+", " ");
+        for (String said : List.of(
+                "saves [another " + of(percent, "Eeyore") + "%](#in-the-player) in Eeyore",
+                "another " + string(of(fewer, "Imperium")) + " in Imperium and "
+                        + string(of(fewer, "Eeyore")) + " in Eeyore",
+                "another " + string(of(core, "Imperium")) + " in Imperium, but "
+                        + string(smaller) + " less in Eeyore",
+                "leaves " + string(of(core, "Eeyore") + smaller)
+                        + " bytes out of the workspace")) {
+            assertTrue(flat.contains(said), said);
+        }
+        long whole = number(Figures.row(text, "SNDH file, in bytes", "Eeyore").get(2));
+        String said = "a frame costs " + string(of(fewer, "Eeyore"))
+                + " cycles less and the file is " + Math.round(smaller * 100.0 / whole)
+                + "% smaller, and in another a frame costs " + string(of(fewer, "Imperium"))
+                + " less";
+        assertTrue(read(RELEASES).replaceAll("\\s+", " ").contains(said), said);
+    }
+
+    private static long of(Map<String, Long> figures, String song) {
+        return Objects.requireNonNull(figures.get(song), song);
     }
 
     /** The part of a cost that a change saves, in whole percents. */
@@ -596,17 +723,28 @@ final class ConsistencyTest {
         assertEquals(turrican[1], number(peaks.get(1)));
     }
 
+    /** The part of performance.md with the first table of ticks. */
+    private static String ticks(String perf) {
+        return perf.substring(perf.indexOf("## A tick\n"), perf.indexOf("**Nesting.**"));
+    }
+
+    /** A square saves the mean of a row and a marker in the general handler,
+     *  without its cycles, for the ticks of the highest effect (column 0) and
+     *  of the others (column 1). */
     @Test
-    void theTickSavingsReadTheTablesCalls() throws IOException {
+    void theSquareSavingsReadTheTableOfTicks() throws IOException {
         String perf = read(PERF);
-        var calls = playCalls(perf);
-        var first = Figures.row(perf, "Square ticks", "Synergy Credits");
-        long perTick = Math.round(number(first.get(1)) / Double.parseDouble(first.get(0)));
+        String ticks = ticks(perf);
+        double[] each = new double[2];
+        for (int c = 0; c < 2; c++) {
+            each[c] = (Figures.value(ticks, "tick", "a row written, the place stepped", c)
+                    + Figures.value(ticks, "tick", "the marker, the place to row `RR`", c)) / 2.0
+                    - Figures.value(ticks, "tick", "a square's two rows, no place stepped", c);
+        }
         for (String tune : List.of("Synergy Credits", "DBA 2", "DBA 5")) {
             var tick = Figures.row(perf, "Square ticks", tune);
-            long saved = number(tick.get(1));
-            assertTrue(saved > 0 && saved < Objects.requireNonNull(calls.get(tune))[0], tune);
-            assertEquals(Math.round(perTick * Double.parseDouble(tick.get(0))), saved, tune);
+            assertEquals(Math.round(each[0] * Double.parseDouble(tick.get(0))
+                    + each[1] * Double.parseDouble(tick.get(1))), number(tick.get(2)), tune);
         }
     }
 
@@ -710,7 +848,7 @@ final class ConsistencyTest {
      * The section about the raster monitor must have the same figures as the
      * code: the length of a line as in ym/cost.py, the entry and the rte as
      * in the section about the clock and as ENTRY in the rig, the cycles for
-     * the colour of a tick as COST_MARK in the player, and the colours as in
+     * the colour of a tick as in the load model, and the colours as in
      * ym/cost.py.
      */
     @Test
@@ -725,7 +863,7 @@ final class ConsistencyTest {
         assertEquals(only("^LINE = (\\d+)", cost), monitor.get(0));
         assertEquals(number(only("^ENTRY = (\\d+)", rig)),
                 number(monitor.get(1)) + number(monitor.get(2)));
-        assertEquals(only("^COST_MARK\\s+equ\\s+(\\d+)", player), monitor.get(3));
+        assertEquals(Load.MONITOR, number(monitor.get(3)));
         List<String> colours = new ArrayList<>();
         for (int effect = 0; effect < 4; effect++) {
             colours.add("0x" + only("^PERF_FX" + effect + "\\s+equ\\s+\\$(\\w+)", player));
@@ -915,13 +1053,13 @@ final class ConsistencyTest {
                 Figures.row(perf, "Refill work", "Short operation (approx.)").getFirst());
 
         long entry = number(only("^ENTRY = (\\d+)", read(RIG)));
-        String ticks = perf.substring(perf.indexOf("## A tick\n"), perf.indexOf("| tick | as it is | lean |"));
+        String ticks = ticks(perf);
         String[] paths = {"a square's two rows, no place stepped", "a row written, the place stepped",
                 "the marker, the place to row `RR`"};
         String[] labels = {"Square", "Row (digidrum)", "Loop marker"};
         long[] cycles = new long[3];
         for (int i = 0; i < paths.length; i++) {
-            cycles[i] = Figures.value(ticks, "tick", paths[i], 0);
+            cycles[i] = Figures.value(ticks, "tick", paths[i], 1);
             assertEquals(List.of(string(cycles[i]), string(cycles[i] + entry)),
                     Figures.row(plan, "Handler", labels[i]));
         }
@@ -1447,22 +1585,27 @@ final class ConsistencyTest {
         }
     }
 
-    /** The row for -hatari in tools.md must have the same rule as the rig for
-     *  the times that Hatari reports too late on line 310: the line, the
-     *  first and the last cycle of these times, and how late they are. */
+    /** The table for -hatari in tools.md must have the same rule as the rig
+     *  for the times that Hatari reports too late: the lines, the first and
+     *  the last cycle of these times, and how late they are. */
     @Test
-    void theLateStampsOfLine310AreTheRigs() throws IOException {
+    void theLateTimesOfHatariAreTheRigs() throws IOException {
         String rig = read(RIG);
-        int[] late = new int[4];
-        String[] named = {"LATE_LINE", "LATE_FROM", "LATE_TO", "LATE_BY"};
-        for (int i = 0; i < 4; i++) {
+        int[] late = new int[3];
+        String[] named = {"LATE_FROM", "LATE_TO", "LATE_BY"};
+        for (int i = 0; i < 3; i++) {
             Matcher one = Pattern.compile("^" + named[i] + " = (\\d+)$", Pattern.MULTILINE)
                     .matcher(rig);
             assertTrue(one.find(), "the rig has no " + named[i]);
             late[i] = Integer.parseInt(one.group(1));
         }
-        assertEquals(List.of(late[1] + " to " + (late[2] + late[3] - 1),
-                "" + late[2], "" + late[1], "" + late[2], "" + late[3]),
-                Figures.row(read(TOOLS), "Trace line", Integer.toString(late[0])));
+        Matcher lines = Pattern.compile("^LATE_LINES = \\(([\\d, ]+)\\)$", Pattern.MULTILINE)
+                .matcher(rig);
+        assertTrue(lines.find(), "the rig has no LATE_LINES");
+        for (String line : lines.group(1).split(", ")) {
+            assertEquals(List.of(late[0] + " to " + (late[1] + late[2] - 1),
+                    "" + late[1], "" + late[0], "" + late[1], "" + late[2]),
+                    Figures.row(read(TOOLS), "Trace line", line));
+        }
     }
 }

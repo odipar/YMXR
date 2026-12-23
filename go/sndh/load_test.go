@@ -15,9 +15,9 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The flags of a core: the raster monitor, the lean tick, and rows that are
-// read through the program counter.
-const monitorFlag, leanFlag, pcrelFlag = 1, 2, 4
+// The flags of a core: the raster monitor, the lean tick, rows that are read
+// through the program counter, the deferred start, and the lookup.
+const monitorFlag, leanFlag, pcrelFlag, deferFlag, mapFlag = 1, 2, 4, 8, 16
 
 // loads has the tunes for the warning, which are beside ym/ticked.
 const loads = "../load/loads.json"
@@ -35,30 +35,36 @@ func plus(cycles [2]int, more int) [2]int {
 	return [2]int{cycles[0] + more, cycles[1] + more}
 }
 
+// highest returns the cycles of the highest effect. A tune with one effect
+// has no other.
+func highest(cycles [2]int) [2]int {
+	return [2]int{cycles[0] - sndh.LoadHighest, cycles[1]}
+}
+
 // loadCases has l1 to l18; l19 and l20 have the two timers of issue 356.
 var loadCases = []loadCase{
-	{8, sndh.LoadOne, 0},
-	{8, sndh.LoadSquare, 0},
-	{12, sndh.LoadMarked[0], 1},
-	{16, sndh.LoadMarked[1], 2},
-	{16, sndh.LoadMarked[2], 3},
-	{12, sndh.LoadCounted[0], 1},
-	{16, sndh.LoadCounted[1], 2},
-	{12, sndh.LoadCounted[0], 1},
-	{16, sndh.LoadCounted[1], 2},
-	{16, sndh.LoadCounted[2], 3},
+	{8, highest(sndh.LoadOne), 0},
+	{8, highest(sndh.LoadSquare), 0},
+	{12, highest(sndh.LoadMarked[0]), 1},
+	{16, highest(sndh.LoadMarked[1]), 2},
+	{16, highest(sndh.LoadMarked[2]), 3},
+	{12, highest(sndh.LoadCounted[0]), 1},
+	{16, highest(sndh.LoadCounted[1]), 2},
+	{12, highest(sndh.LoadCounted[0]), 1},
+	{16, highest(sndh.LoadCounted[1]), 2},
+	{16, highest(sndh.LoadCounted[2]), 3},
 	{12, sndh.LoadCopied[0], 1},
 	{16, sndh.LoadCopied[1], 2},
 	{16, sndh.LoadCopied[2], 3},
-	{24, sndh.LoadSync, 2},
-	{32, plus(sndh.LoadSync, 3*sndh.LoadStep), 2},
+	{24, highest(sndh.LoadSync), 2},
+	{32, plus(highest(sndh.LoadSync), 3*sndh.LoadStep), 2},
 	{16, sndh.LoadSyncCopied, 0},
-	{12, plus(sndh.LoadMarked[0], sndh.LoadMapped), 1},
-	{16, plus(sndh.LoadMarked[1], sndh.LoadMapped), 2},
+	{12, plus(highest(sndh.LoadMarked[0]), sndh.LoadMapped), 1},
+	{16, plus(highest(sndh.LoadMarked[1]), sndh.LoadMapped), 2},
 }
 
 func loadWarning(tune ymxr.File, flags int) string {
-	return sndh.LoadWarning(tune, sndh.LengthOf(tune.FrameRate), flags)
+	return sndh.LoadWarning(tune, sndh.LengthOf(tune.FrameRate), flags, 0)
 }
 
 // everyFrame returns the warning for ticks of this many cycles in every
@@ -96,22 +102,61 @@ func TestEachKindOfTickCostsItsFigureOnEachCore(t *testing.T) {
 	}
 }
 
+// A core with deferred starts, the lookup or a ring has the same two handlers
+// for a square as the plain core.
+func TestASquareCostsTheSameOnEveryCore(t *testing.T) {
+	square := tickedTunes(t, loads)[1]
+	for _, lean := range []int{0, leanFlag} {
+		want := loadWarning(square, pcrelFlag|lean)
+		if want == "" {
+			t.Errorf("flags %d: the tune has no warning", pcrelFlag|lean)
+		}
+		for _, flag := range []int{deferFlag, mapFlag, sndh.CoreBuffered} {
+			if got := loadWarning(square, flag|pcrelFlag|lean); got != want {
+				t.Errorf("flags %d: %q, want %q", flag|pcrelFlag|lean, got, want)
+			}
+		}
+	}
+}
+
+// A short loop costs a square in a player with a handler for each of its rows,
+// also through a transformation: l3 and l17, which have 16 rows on effect 0.
+func TestAShortLoopCostsASquareInAPlayerWithItsHandlers(t *testing.T) {
+	tunes := tickedTunes(t, loads)
+	for _, i := range []int{2, 16} {
+		tune, one := tunes[i], loadCases[i]
+		length := sndh.LengthOf(tune.FrameRate)
+		for lean := 0; lean < 2; lean++ {
+			flags := pcrelFlag | lean*leanFlag
+			want := everyFrame(ymxr.MFP / 4 / 50 / one.count * highest(sndh.LoadSquare)[lean])
+			if got := sndh.LoadWarning(tune, length, flags, 1); got != want {
+				t.Errorf("l%d, flags %d: %q, want %q", i+1, flags, got, want)
+			}
+			want = loadWarning(tune, flags)
+			if got := sndh.LoadWarning(tune, length, flags, 2); got != want {
+				t.Errorf("l%d with the handlers of another effect, flags %d: %q, want %q",
+					i+1, flags, got, want)
+			}
+		}
+	}
+}
+
 func TestTheTunesOfIssue356AreWarnedOfWhereTheyOverflowTheStack(t *testing.T) {
 	tunes := tickedTunes(t, loads)
 	fast, slow := tunes[18], tunes[19]
 	if got := loadWarning(fast, pcrelFlag); !strings.HasPrefix(got,
-		"the ticks use up to 119% of") {
+		"the ticks use up to 115% of") {
 		t.Errorf("19,200 ticks a second: %q", got)
 	}
 	if got := loadWarning(slow, pcrelFlag); got != "" {
 		t.Errorf("15,360 ticks a second: %q", got)
 	}
 	if got := loadWarning(slow, pcrelFlag|monitorFlag); !strings.HasPrefix(got,
-		"the ticks use up to 110% of") {
+		"the ticks use up to 107% of") {
 		t.Errorf("15,360 ticks a second with the raster monitor: %q", got)
 	}
 	got := sndh.LoadWarnings([]ymxr.File{fast, slow},
-		[][]int64{{sndh.LengthOf(50)}, {sndh.LengthOf(50), sndh.VBLLength}}, pcrelFlag)
+		[][]int64{{sndh.LengthOf(50)}, {sndh.LengthOf(50), sndh.VBLLength}}, pcrelFlag, 0)
 	if len(got) != 1 || got[0] != "tune 1: "+loadWarning(fast, pcrelFlag) {
 		t.Errorf("the two as subtunes: %q", got)
 	}
