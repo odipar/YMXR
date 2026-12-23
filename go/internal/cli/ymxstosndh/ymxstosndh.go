@@ -14,7 +14,8 @@ import (
 
 func Main() {
 	help.Of("ymxs-to-sndh", os.Args[1:])
-	t, args := tool.Of("ymxs-to-sndh", os.Args[1:], flags.PackingFlags...)
+	t, args := tool.Of("ymxs-to-sndh", os.Args[1:], append([]string{tool.Unheard},
+		flags.PackingFlags...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Links, flags.Fills)
 	said := report.Of(t.Reports())

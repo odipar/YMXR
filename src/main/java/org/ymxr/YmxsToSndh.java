@@ -33,7 +33,8 @@ public final class YmxsToSndh {
     public static void main(String[] args) {
         Help.of("ymxs-to-sndh", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxs-to-sndh", flags, Ymxs.PACKING);
+        Tool tool = Tool.of("ymxs-to-sndh", flags,
+                Sndh.read(new String[] {Tool.UNHEARD}, Ymxs.PACKING));
         List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS);
         Report report = new Report(tool.reports());
