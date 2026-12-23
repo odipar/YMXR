@@ -2005,6 +2005,7 @@ a link keeps, the page area, the room and the workspace.
 | The `-dtx` option and the unit of the player's reader | The tool reports an error, and init returns -1 (step 3). |
 | Copies from the literal stream (`-copies`) only if a tune named has them | The result is undefined: init does not test this. |
 | The player's bytes plus the tune's are at most the workspace's | Init returns -1 (step 4). |
+| The player and the tune are made with the same release of YMXR | The result is undefined (7.5). |
 | With PC-relative reads, N, or in version 2 the long at 32, is at most the room's bytes | Ticks read the sources in the host tune and the bank. Beyond their reach (5.5) init returns -1. |
 | For a tune of version 2, the player can use a bank (7.7), and the host passes the bank of the tune | Init returns -1 (steps 3 and 6). |
 | Each feature of the tune is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
@@ -2013,8 +2014,8 @@ a link keeps, the page area, the room and the workspace.
 | The page area that the tune needs (5.6) is at most as large as the largest that a tune named needs | The result is undefined: the pages overwrite what follows the page area. If the player has no page area, init returns -1. |
 
 A tune that was named when the player was made meets all of these, if it
-was bound with the same `-lazy`, `-restore[G]` and `-useFILE` as the
-player, and the host passes the right bank.
+was bound by the same release, with the same `-lazy`, `-restore[G]` and
+`-useFILE` as the player, and the host passes the right bank.
 
 **7.5 Memory.** Allocate one workspace, of the long at 20 of the player,
 and pass it for each tune. The column buffers are in the workspace, and
@@ -2026,6 +2027,11 @@ buffered core's ring (2.12) is separate.
 For a tune made later, add the long at 36 of the player and the long at
 24 of the tune. Where the sum exceeds the workspace, allocate the sum and
 write it to 20 of the player before init.
+
+**Make the player and all its tunes with the same release of YMXR.** The
+long at 24 is the size that the reader of that release needs. The reader
+in the player of another release can need more, and it then writes past
+the workspace. Init does not test this.
 
 While a tune plays, the player reads the packed table and the
 transformation block in the host tune. If the near part is not in the
