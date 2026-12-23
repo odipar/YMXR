@@ -661,23 +661,21 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
-; SQUARE: a tick for a square, a source of two rows that repeats from row 0.
-; The handler has the value of a row as its immediate. It does not have to
-; step a place, test a marker or read a row. For any other source one of the
-; handlers above is used.
+; SQUARE: the ticks for a square, a source of two rows that repeats from row
+; 0. There are two handlers, one for each row (SQROW). Each has the value of
+; its row as an immediate. It writes that row, and then aims the vector at the
+; other handler. It does not have to step a place, test a marker or read a
+; row. For any other source one of the handlers above is used.
 ;
-; With SQ_TWO there are two handlers, one for each row (SQROW). Each writes
-; its row, and then aims the vector at the other one. The place that SPEC.md
-; 1.9 defines is the row of the handler that the vector names.
+; The place that SPEC.md 1.9 defines is the row of the handler that the vector
+; names. Bit 7 of the immediate of that handler also tells which row it is,
+; because the last row of a source has the marker (3.2). The interrupt level is
+; lowered after the write of the vector.
 ;
-; Otherwise there is one handler. It switches to the other row by an exclusive
-; or with the difference of the two, and the place is the row that the
-; immediate now has.
-;
-; In both forms bit 7 of the immediate tells which row it is, because the last
-; row of a source has the marker (3.2). The interrupt level is lowered after
-; the switch to the other row, and after the add to the pass count if there is
-; one, as in the general handler after the step.
+; In a buffered core with deferred starts, the handler of row 1 ends a pass.
+; If the effect counts its passes (PASSEND), init writes the add to the pass
+; count after the write of the vector, and otherwise the end follows directly.
+; The second handler has room for that (init.S, .sqrow).
                 .macro  SQROW   name,eoi,eoir,colour
 \name:
                 MARK    \colour
@@ -694,41 +692,16 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endm
 
                 .macro  SQUARE  name,eoi,eoir,colour,inst
-                .if     SQ_TWO
                 SQROW   \name,\eoi,\eoir,\colour
                 SQROW   \{name}_other,\eoi,\eoir,\colour
-                .else
-\name:
-                MARK    \colour
-\{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
-                                                ; +4: the row it is at
-\{name}_tog:    eori.b  #$0F,($12345678).l      ; +3 the two rows' difference,
-                .if     YMXR_BUFFERED&YMXR_DEFER ; +4 the row's address
-; If row 0 is next, bit 7 is clear: the tick wrote row 1, the end of a pass,
-; and adds 1 to the pass count of the effect. Init writes the address of the
-; count (PASSEND). For an effect that counts its passes, init writes the bmi.s
-; here (SQ_PTESTW; init.S, ymxr_counts), and for any other a bra.s past the
-; add (SQ_PSKIP).
-\{name}_ptest:  bmi.s   \{name}_after
-\{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                ds.b    6                       ; room for the add
                 .endif
-\{name}_after:
-                DROP    \{name}_sr
-                UNMARK  \colour
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x1
                 .if     YMXR_DEFER
-; For a deferred start, the first word of the eori is replaced by a bra.s to
-; here. If the row just written has the marker, which is row 1, the source
-; ends and the installer performs the start. If it is row 0, the eori below
-; switches to row 1, like that of the handler (SPEC.md 4.8).
-\{name}_hook:   btst    #7,\{name}_sel+4(pc)
-                bne.w   \inst
-\{name}_htog:   eori.b  #$0F,($12345678).l      ; +3 and +4, as the eori above
-                bra.s   \{name}_after
-                .endif
+; For a deferred start, the first word of the write of the vector in the
+; handler of row 1 is replaced by a bra.s to here. That row is the last one, so
+; the source ends and the installer performs the start (SPEC.md 4.8).
+\{name}_hook:   bra.w   \inst
                 .endif
                 .endm
 

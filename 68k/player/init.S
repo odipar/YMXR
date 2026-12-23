@@ -141,7 +141,7 @@ YMXR_init:
 ; - the address of row RR, if the source repeats
 ; - 0, if it plays once
 ; - -1 for two rows that repeat from row 0, and -2 for one row that repeats.
-;   These two have separate handlers. With SQ_TWO, the first long of a source
+;   These two have separate handlers. With SQ_ROWS, the first long of a source
 ;   with -1 is its two rows instead, in the form in which a start writes them:
 ;   row 1, 0, row 0, 0.
 ; - -3 to -7 for a source of several columns or a counted source. Its loop
@@ -196,7 +196,7 @@ YMXR_init:
                 move.l  d2,d0                   ; separate handler: -2 and
                 not.l   d2                      ; bit 1, or -1 and bit 0
                 bset    d2,d5
-                .if     SQ_TWO
+                .if     SQ_ROWS
                 tst.w   d2
                 bne.s   .cell
                 clr.l   -(a4)
@@ -530,12 +530,8 @@ YMXR_init:
                 ENDPIECE one_1
                 .endif
 
-; With SQ_TWO, each of the two handlers of a square aims the vector at the
-; other one (ticks.S, SQUARE).
-;
-; Otherwise the handler of a square has its current row in the instruction that
-; switches between the two. The hook has a copy of that instruction (4.8). Both
-; get the address of the row.
+; Each of the two handlers of a square aims the vector at the other one
+; (ticks.S, SQUARE).
                 PIECE   square_1
                 lea     ymxr_sq0(pc),a5
                 adda.w  d6,a5
@@ -543,39 +539,13 @@ YMXR_init:
                 moveq   #3,d2
 .sq:            lsr.b   #1,d4
                 bcc.s   .nosq
-                .if     SQ_TWO
                 lea     SQ_OTHER(a5),a4
                 bsr.s   .sqrow
                 exg     a4,a5
                 bsr.s   .sqrow
                 exg     a4,a5
-                .else
-                lea     SQ_VAL(a5),a3
-                move.l  a3,SQ_PTR(a5)
-                .if     YMXR_DEFER
-                move.l  a3,SQ_HPTR(a5)
-                .endif
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                moveq   #3,d0                   ; the pass count of effect
-                sub.w   d2,d0                   ; 3 - d2 (ticks.S, SQUARE)
-                bsr.w   ymxr_npass
-                move.l  a3,SQ_PASSA(a5)
-                move.w  #SQ_PTESTW,SQ_PTEST(a5) ; its test where the effect
-                moveq   #3,d0                   ; counts its passes, or a
-                sub.w   d2,d0                   ; bra.s past the add
-                bsr.w   ymxr_counts
-                bne.s   .sqcount
-                move.w  #SQ_PSKIP,SQ_PTEST(a5)
-.sqcount:
-                .endif
-                .if     YMXR_NEST|YMXR_CALLBACKS
-                bsr     ymxr_tail3
-                dc.w    SQ_SR
-                .endif
-                .endif
                 lea     SQ_SIZE(a5),a5
 .nosq:          dbra    d2,.sq
-                .if     SQ_TWO
                 bra.s   .sqdone
 ; Writes the rest of the handler at a5, one of the two of effect 3 - d2: the
 ; write that aims the vector at the other one, a4, and the end (ymxr_tailto).
@@ -602,9 +572,22 @@ YMXR_init:
                 add.w   (a3,d0.w),d1            ; the address of the vector
                 move.w  d1,(a0)+
                 lsr.w   #3,d0
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; The handler of row 1, the second one, ends a pass. If the effect counts its
+; passes, it adds 1 to the count before the end: addq.b #1,(count).l.
+                cmpa.l  a5,a4
+                bcc.s   .sqend
+                bsr.w   ymxr_counts
+                beq.s   .sqend
+                move.w  d0,d1
+                bsr.w   ymxr_npass
+                move.w  #$5239,(a0)+
+                move.l  a3,(a0)+
+                move.w  d1,d0
+.sqend:
+                .endif
                 bra.w   ymxr_tailto
 .sqdone:
-                .endif
                 ENDPIECE square_1
 
 ; The handlers for several columns. The places are in the handler, so init
@@ -1525,7 +1508,6 @@ ymxr_tailat:
                 adda.w  (a3)+,a0
                 move.l  a3,-(sp)
                 .endif
-                .if     YMXR_NEST|YMXR_CALLBACKS|SQ_TWO
 ymxr_tailto:
                 .if     YMXR_NEST
                 cmp.w   d3,d0
@@ -1544,7 +1526,6 @@ ymxr_tailto:
                 move.w  (a3),(a0)
                 .endif
                 rts
-                .endif
 
 ; ymxr_ends: writes the ends of the handler at a5 for effect d2 (ticks.S,
 ; RETURN). The offsets of the ends are in a list after the call, a word each,

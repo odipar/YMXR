@@ -102,15 +102,18 @@ func TestEachKindOfTickCostsItsFigureOnEachCore(t *testing.T) {
 	}
 }
 
-// A core with deferred starts, the lookup or a ring has one handler for both
-// rows of a square, which costs more.
-func TestASquareCostsMoreWithOneHandlerForBothRows(t *testing.T) {
-	square, ticks := tickedTunes(t, loads)[1], ymxr.MFP/4/50/loadCases[1].count
-	for _, flag := range []int{deferFlag, mapFlag, sndh.CoreBuffered} {
-		for lean, tick := range highest(sndh.LoadSquareSwitched) {
-			want := everyFrame(ticks * tick)
-			if got := loadWarning(square, flag|pcrelFlag|lean*leanFlag); got != want {
-				t.Errorf("flags %d, lean %d: %q, want %q", flag, lean, got, want)
+// A core with deferred starts, the lookup or a ring has the same two handlers
+// for a square as the plain core.
+func TestASquareCostsTheSameOnEveryCore(t *testing.T) {
+	square := tickedTunes(t, loads)[1]
+	for _, lean := range []int{0, leanFlag} {
+		want := loadWarning(square, pcrelFlag|lean)
+		if want == "" {
+			t.Errorf("flags %d: the tune has no warning", pcrelFlag|lean)
+		}
+		for _, flag := range []int{deferFlag, mapFlag, sndh.CoreBuffered} {
+			if got := loadWarning(square, flag|pcrelFlag|lean); got != want {
+				t.Errorf("flags %d: %q, want %q", flag|pcrelFlag|lean, got, want)
 			}
 		}
 	}

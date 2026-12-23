@@ -206,8 +206,8 @@ The code of a block is not in one place, so a block has several
 and `ENDPIECE`, two macros in `68k/player/pieces.S`. They only define
 labels, `ymxr_p_<piece>` and `ymxr_e_<piece>`, and do not add bytes. For
 example, `square_1` is the code in init that links squares, and
-`square_2` has the four square handlers. A block without code does not
-have a piece.
+`square0_2` has the two square handlers of effect 0. A block without
+code does not have a piece.
 
 **Handler layout.** The handlers of a kind have the same size and are
 directly after one another. The loop in init goes through a mask with a

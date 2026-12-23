@@ -33,8 +33,7 @@ ymxr_sels:      dc.b    $07,$07,$07,$70
 ; remap is done at level 7. Interrupts are only enabled while a page is
 ; filled. If the start is performed during that time, the source that is then
 ; running is remapped. If the source moves to another handler, the hook moves
-; too (ymxr_rehook). The hook of a square has a copy of the mask, which
-; changes as well.
+; too (ymxr_rehook).
 ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a3)          ; a start pending: below
@@ -292,8 +291,9 @@ ymxr_rmove      equ     *
                 move.b  d1,FX_RUN(a3)
                 bra     .vec
                 .endif
-; A square: maps the values of both rows. Bit 7 of the immediate tells which
-; of the two it has now.
+; A square: maps the values of both rows, and writes each into its handler.
+; The two writes have no window. A tick between them plays the old value of
+; its row or the new one, as before or after the remap.
 .square:        movea.l FX_FIRST(a3),a4
                 move.b  (a4),d1
                 move.b  1(a4),d3
@@ -307,32 +307,26 @@ ymxr_rmove      equ     *
                 move.b  d3,d0
                 bsr     ymxr_entry
                 move.b  d0,d3                   ; row 1's
-.levels:        move.b  d1,FX_LEVEL(a3)
-                move.b  d1,d4
-                eor.b   d3,d4
+.levels:
                 .if     YMXR_BUFFERED
-; The buffered player appends the call of ymxr_psq (buffer.S), which reads bit
-; 7 at play. The values are the handler, the mask, and those of row 1 and of
-; row 0.
-                ECALL   ymxr_psq
-                move.l  a5,(a6)+
-                move.b  d4,(a6)+
-                move.b  d3,(a6)+
+; The buffered player appends the two writes: move.b #level,(SQ_VAL).l, for
+; the handler of row 0 and that of row 1.
+                lea     SQ_VAL(a5),a5
+                move.w  #$13FC,(a6)+
                 move.w  d1,(a6)+
+                move.l  a5,(a6)+
+                lea     SQ_OTHER(a5),a5
+                move.w  #$13FC,(a6)+
+                move.w  d3,(a6)+
+                move.l  a5,(a6)+
                 bra.s   .done
                 .else
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  d4,SQ_MASK(a5)
-                .if     YMXR_DEFER
-                move.b  d4,SQ_HMASK(a5)         ; and the hook's copy (4.8)
-                .endif
-ymxr_rlevel     equ     *                       ; between the mask and the
-                tst.b   SQ_VAL(a5)              ; level: the rig's boundary
-                bpl.s   .row0                   ; (inside)
-                move.b  d3,d1
+                tst.b   SQ_VAL(a5)              ; the vector names one of the
+                bpl.s   .row0                   ; two: from it to that of
+                lea     -SQ_OTHER(a5),a5        ; row 0
 .row0:          move.b  d1,SQ_VAL(a5)
-                move.w  (sp)+,sr
+ymxr_rlevel     equ     *                       ; between the two writes: the
+                move.b  d3,SQ_OTHER+SQ_VAL(a5)  ; rig's boundary (inside)
                 bra.s   .done
                 .endif
 ; A source of one row: its value is one write.

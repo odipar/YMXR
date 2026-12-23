@@ -139,14 +139,14 @@ CELL_STRIDE     equ     6+CELL_SIZE
                 .else
 YMXR_BUFFERED   equ     0
                 .endif
-; Whether a square has two handlers, one for each of its rows, or one that
-; switches between them (ticks.S, SQUARE). Two handlers save 8 cycles a tick.
-; The lookup, the deferred starts and the buffered player use the form with
-; one, where they read and write the current row.
+; Whether init stores the two rows of a square in the table of the sources, in
+; the form in which a start writes them (init.S). In a player with the lookup,
+; with deferred starts or with the ring, that table has the address of the rows
+; instead, because other code reads it.
                 .if     YMXR_MAP|YMXR_DEFER|YMXR_BUFFERED
-SQ_TWO          equ     0
+SQ_ROWS         equ     0
                 .else
-SQ_TWO          equ     1
+SQ_ROWS         equ     1
                 .endif
 ; Whether init can write a shorter head for an effect (tables.S,
 ; ymxr_k_target). The buffered player always has the complete one.

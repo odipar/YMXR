@@ -453,7 +453,6 @@ ST](#the-cycles-of-a-tick-on-the-st).
 | the marker, the place to row `RR` | 82 | 82 | 66 |
 | the marker, the timer stopped | 108 | 108 | 92 |
 | a square's two rows, no place stepped | 56 | 72 | 40 |
-| a square's two rows, one handler for both | 64 | 80 | 48 |
 | a source of one row, no place stepped | 40 | 56 | 24 |
 
 **Why are there two columns for the default player?** After a tick has
@@ -486,10 +485,9 @@ one at 25,600 ticks 46%.
 
 A square does not read rows. It has two handlers, one for each row
 (`SQUARE` in 68k/player/ticks.S). Each has the value of its row in an
-instruction, and then aims the vector at the other one. A core with
-deferred starts, the lookup or a ring has one handler for both rows. It
-changes the value to the other one by their difference. The next table
-has the cycles that a square saves against the handler that reads rows.
+instruction, and then aims the vector at the other one. This is the same
+in every core. The next table has the cycles that a square saves against
+the handler that reads rows.
 
 | Square ticks | Highest effect, ticks/frame | Other effect, ticks/frame | Saved cycles/frame |
 |---|---|---|---|
@@ -539,15 +537,15 @@ start do (LINKER.md). For an effect that counts, init writes the add and
 the level drop into the handlers. In the one-row handler, two nops
 replace the other drop, because every tick of it reaches the end of a
 pass. For an effect that does not count, init writes branches over the
-add and the drop, also in the handlers for squares and for copy from
-frame.
+add and the drop, also in the handler for copy from frame. The second
+handler of a square has the add only if its effect counts.
 
 | Extra cycles over unbuffered | Skip count | Count passes | Highest effect, skip | Highest effect, count |
 |---|---|---|---|---|
 | Pass end | 20 | 46 | 20 | 38 |
 | One-row source | 20 | 38 | 28 | 46 |
 | Halt | 10 | 36 | 10 | 28 |
-| Square row 1 | 10 | 28 | 10 | 28 |
+| Square row 1 | 0 | 28 | 0 | 28 |
 | Copy from frame | 10 | 20 | 10 | 20 |
 
 | Special cases | Extra cycles |
@@ -804,39 +802,31 @@ The rest is the cost of the routines minus that of the copy at init, for
 the same number of entries and the same form.
 
 **What does the lookup cost a tune without mappings?** Its ticks run the
-ordinary handlers and cost the same, except those of a square, which
-cost 8 cycles more. The frame costs more at the paths in this table,
-which is for the default build and tunes of version 9.
+ordinary handlers and cost the same. The frame costs more at the paths
+in this table, which is for the default build and tunes of version 9.
 
 | a path of the frame | cycles more |
 |---|---|
 | the head of each effect the tune runs, a frame | 8 |
-| a start at row 0 | -10 |
+| a start at row 0 | 10 |
 | a start at the running source's row, after a source that steps a place | 18 |
-| a start of a counted source or of one of several columns | -8 |
-| a square's start at row 0 | 44 |
-| a square's start at the running source's row, after a source that steps a place | 20 |
-| a square's start over a running square | 204 |
+| a start of a counted source or of one of several columns | 12 |
+| a square's start at row 0 | 72 |
+| a square's start at the running source's row, after a source that steps a place | 72 |
+| a square's start over a running square | 30 |
 | a place's reset | 8 |
-| a square's place reset | 4 |
+| a square's place reset | 0 |
 | a counted source's place reset | 216 |
 | a place's reset of a source of several columns | 362 |
 
 The head of an effect reads mapping 0, and init directs the starts to
 the identity. A start without a place reset, and a place reset, read the
-vector. For a square this core has one handler, and the plain core has
-two ([Square ticks](#a-tick)). A start of the one handler writes all its
-values with interrupts masked, also over a running square. It also
-stores the level of row 0, so that a reset is a single move. The offset
-of an effect record is a multiplication, which costs two cycles for each
-bit that is set in the factor: three bits, against two in the plain
-player.
-
-In a row that sets the target, the plain core also clears a bit in the
-record of the effect, which costs 20 cycles. The next start then writes
-the register into both handlers of a square. The starts at row 0 in the
-table set the target, so for most sources they are cheaper with the
-lookup.
+vector. In the plain core, init has already put the two rows of each
+square into the form in which a start writes them. This core needs the
+address of the rows, because a remap reads them again. Its starts of a
+square therefore make that form each time. The offset of an effect
+record is a multiplication, which costs two cycles for each bit that is
+set in the factor: three bits, against two in the plain player.
 
 | Effect record | Lookup bytes | Plain bytes | Extra multiply cycles |
 |---|---|---|---|
@@ -1030,7 +1020,6 @@ cell. Squares and loops of one row do not read a row in either build.
 | the marker, the place to row `RR` | 94 | 94 | 78 |
 | the marker, the timer stopped | 112 | 112 | 96 |
 | a square's two rows, no place stepped | 56 | 72 | 40 |
-| a square's two rows, one handler for both | 64 | 80 | 48 |
 | a source of one row, no place stepped | 40 | 56 | 24 |
 
 For each column, PC-relative addresses save 12 cycles on a step or a
@@ -1086,7 +1075,6 @@ same instruction.
 |---|---|---|---|
 | a source of one row | 124 | 140 | 104 |
 | a square | 140 | 156 | 120 |
-| a square, one handler for both rows | 148 | 164 | 128 |
 | one column | 168 | 184 | 148 |
 | two columns | 232 | 248 | 212 |
 | three columns | 296 | 312 | 276 |
@@ -1174,12 +1162,13 @@ start. Otherwise the start would be installed in the next subtune.
 
 Timers C and D share a control register. The installer reads it, masks
 it and writes it back at level 7, so that a nested tick cannot change it
-in between. For the whole tick, add 26 cycles on the general path and 44
-for a square. That made 180 and 270 cycles on `deferred`, and 198, 228
-and 258 on Synergy Credits with every start deferred.
+in between. For the whole tick, add 26 cycles on the general path and 34
+for a square. That is 180 and 270 cycles on `deferred`, and 188, 218 and
+248 if the source that ends is a square.
 
-In a square with an armed start, the tick of row 0 costs 48 cycles more,
-for the test which row it is. The tick of row 1 runs the installer.
+In a square with an armed start, only the handler of row 1 has the hook.
+Its tick runs the installer, and the tick of row 0 costs the same as
+before.
 
 **What does it cost in the frame?** In a tune with bit 4 clear, the
 branches stay as they are. A start with bit 5 clear, and a place reset,

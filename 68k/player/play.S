@@ -487,8 +487,8 @@ ymxr_cbit:      sub.l   a6,d5
 ; write. For each effect with a running timer, this looks at the columns of
 ; its handler. If a column is a frame value, it sets the bit of that register.
 ; If a tick has already performed a deferred start, the values are in the
-; mirror of the record (4.8), and the handler in the vector tells which one to
-; use.
+; mirror of the record (4.8), and the word at the hook tells which one to use
+; (deferred.S, ymxr_pend).
 ;
 ; Then the registers are written. For each register that the row sets, the
 ; byte is masked to the width of the register and stored as the frame value.
@@ -591,9 +591,9 @@ ymxr_cread:
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
-                movea.w (a5),a3
-                movea.l (a3),a3                 ; the handler the vector names
-                cmpa.l  FX_ARMED(a4),a3
+                movea.l FX_HOOK(a4),a3          ; the word that the hook
+                move.w  FX_HOOKW(a4),d5         ; replaced, back in its place
+                cmp.w   (a3),d5                 ; after the switch
                 movea.l a4,a3
                 bne.s   .rec
                 lea     ARMOFF(a4),a3           ; the start a tick performed

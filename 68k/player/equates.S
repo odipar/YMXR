@@ -87,7 +87,7 @@ WS_CDIRTY       equ     23              ; a byte: set by init, and by each row
                                         ; effects again (play.S, ymxr_cregs)
 WS_SOURCES      equ     24              ; for each source its first row and its
                                         ; loop cell, eight bytes each, which
-                                        ; init writes. With SQ_TWO, a square
+                                        ; init writes. With SQ_ROWS, a square
                                         ; has its two rows there instead of
                                         ; the address of the first (init.S).
                                         ; A source column has seven bits, so
@@ -119,9 +119,12 @@ FX_SHAPE        equ     3               ; which handler the vector of the timer
                                         ; for a marked source with a cut. In
                                         ; the buffered player, 10 is the one
                                         ; for a sync target (SHAPE_SYNCED).
-                                        ; With two handlers for a square, bit 6
-                                        ; is clear if a row has set the target
-                                        ; after the start of the square
+                                        ; Without the ring, bit 6 is clear for
+                                        ; a square if a row has set the target
+                                        ; after its start, or if a deferred
+                                        ; start has aimed the vector at it. The
+                                        ; next start then writes the register
+                                        ; and the vector too (effect.S)
 FX_FIRST        equ     4               ; the first row of the running source,
                                         ; in the column that the handler
                                         ; writes first
@@ -135,7 +138,8 @@ FX_PENDING      equ     20              ; a byte: a start is deferred, and the
                                         ; running handler has a hook
                 .endif
 FX_HOOKW        equ     22              ; the word that the hook replaced
-FX_ARMED        equ     24              ; the handler for the deferred start
+FX_ARMED        equ     24              ; the handler for the deferred start, of
+                                        ; the two of a square that of its row
 FX_HOOK         equ     28              ; the address of that word
                 .if     YMXR_BUFFERED
 ; The buffered core has that address in the installer instead.
@@ -153,11 +157,10 @@ FX_ABANK        equ     56              ; the bank of its handler, 0 or BANK
                 .if     YMXR_MAP
 ; The state of the lookup (SPEC.md 1.10.3). There are two mappings: the
 ; current one, for later starts, and that of the running source, for its
-; ticks. FX_LEVEL is the value of row 0 of a square, for a reset of its place.
-; Mapping 0 is the identity, and 1 to 127 are tables. For each bank, FX_USE
-; tells which fallback page it uses. FX_PAGE has the transformation in each
-; fallback page and how it was filled: 0 plain, 1 with entries for the marker,
-; 2 with the port bits of setR7 (ymxr_fill).
+; ticks. Mapping 0 is the identity, and 1 to 127 are tables. For each bank,
+; FX_USE tells which fallback page it uses. FX_PAGE has the transformation in
+; each fallback page and how it was filled: 0 plain, 1 with entries for the
+; marker, 2 with the port bits of setR7 (ymxr_fill).
 ;
 ; A start or a remap to a lookup handler fills a cache, so that a later remap
 ; from one transformation to another is fast:
@@ -180,14 +183,10 @@ FX_ABANK        equ     56              ; the bank of its handler, 0 or BANK
 ; its counts. FX_LCUR is the page byte that a start writes.
                 .if     YMXR_DEFER
 FX_MAP          equ     21              ; the current mapping
-FX_AMAP         equ     33              ; the mapping of a deferred start, and
-FX_ALEVEL       equ     34              ; the value of row 0 of its square. They
-                                        ; are in the bytes of the mirror for
-                                        ; FX_SELECT and FX_COUNT, which a
-                                        ; deferred start does not use. The
-                                        ; switch copies them to FX_RUN and
-                                        ; FX_LEVEL
-FX_LEVEL        equ     58              ; the value of row 0 of the square
+FX_AMAP         equ     33              ; the mapping of a deferred start, in
+                                        ; the byte of the mirror for FX_SELECT,
+                                        ; which a deferred start does not use.
+                                        ; The switch copies it to FX_RUN
 FX_RUN          equ     59              ; the mapping of the running source
 FX_USE          equ     60              ; the page in use, for bank 0 and 1
 FX_LBANK        equ     62              ; the bank of the cache
@@ -255,7 +254,6 @@ WS_BASE         equ     2460
 FX_RUN          equ     20
 FX_MAP          equ     21
 FX_USE          equ     22
-FX_LEVEL        equ     23
 FX_PAGE         equ     24
 FX_LBYTE        equ     28
 FX_LKEY         equ     32
@@ -720,9 +718,10 @@ FX_START        equ     62
 ; With deferred starts, a row can defer a start instead of the stop, the
 ; start, the count and the select (deferred.S, ymxr_arm). That is ymxr_parm
 ; and its word (6), the start of a counted source of three columns at the
-; place, with the call, the place and the values of ymxr_pw (54), and the
-; values of ymxr_ptail with the test for a last row near the call of play
-; (30). A drop before a start is the call of ymxr_pdrop and the installer (8).
+; place, with the call, the place and the values of ymxr_pw (54), and at most
+; 30 bytes for ymxr_ptail: the call and its values with the test for a last
+; row near the call of play. A drop before a start is the call of ymxr_pdrop
+; and the installer (8).
                 .if     YMXR_DEFER
 FX_ARM          equ     6+54+30
 FX_DROP         equ     8

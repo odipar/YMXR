@@ -467,8 +467,8 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 add.b   FX_LFB(a3),d4           ; past the effect's pages
                 bra.w   .kpage
 ; A square: the entries for the values of its two rows, the second one with
-; the marker. ymxr_arm does not start a square here, so d1 is the vector that
-; the frame writes.
+; the marker, go into its two handlers. ymxr_arm does not start a square here,
+; so d1 is the vector that the frame writes.
 .square:        add.w   d4,d4                   ; the effect's square, out of
                 lea     ymxr_at_square(pc),a5   ; the kind's table
                 adda.w  (a5,d4.w),a5
@@ -480,9 +480,6 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d0,d4                   ; row 0's level
                 move.b  1(a4),d0
                 bsr     ymxr_entry              ; row 1's
-                move.b  d4,FX_LEVEL(a3)
-                move.b  d4,d3
-                eor.b   d0,d3                   ; the difference of the two
                 .if     YMXR_BUFFERED
                 bsr.w   ymxr_elsquare           ; appended (buffer.S), and
                 move.b  FX_TARGET(a3),FX_BSEL(a3)   ; the model's register
@@ -490,16 +487,17 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  FX_TARGET(a3),SQ_SEL(a5)
-                move.b  d3,SQ_MASK(a5)
+                move.b  FX_TARGET(a3),SQ_OTHER+SQ_SEL(a5)
+                move.b  d4,SQ_VAL(a5)
+                move.b  d0,SQ_OTHER+SQ_VAL(a5)
                 btst    #5,d2                   ; row 0, or the row of the
                 bne.s   .row0                   ; two the running handler is
                 movea.w d1,a2                   ; at, its row number modulo 2
                 bsr     ymxr_runrow             ; (1.8.4)
                 btst    #0,d3
                 beq.s   .row0
-                move.b  d0,d4
-.row0:          move.b  d4,SQ_VAL(a5)
-                movea.w d1,a2
+                lea     SQ_OTHER(a5),a5
+.row0:          movea.w d1,a2
                 move.l  a5,(a2)
                 move.w  (sp)+,sr
                 .endif

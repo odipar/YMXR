@@ -100,17 +100,18 @@ final class LoadTest {
         }
     }
 
-    /** A core with deferred starts, the lookup or a ring has one handler for
-     *  both rows of a square, which costs more. */
+    /** A core with deferred starts, the lookup or a ring has the same two
+     *  handlers for a square as the plain core. */
     @Test
-    void aSquareCostsMoreWithOneHandlerForBothRows() throws IOException {
+    void aSquareCostsTheSameOnEveryCore() throws IOException {
         TuneFile square = tunes().get(1);
-        int ticks = CASES.get(1).ticks();
-        for (int flag : new int[] {Sndh.CORE_DEFER, Sndh.CORE_MAP, Sndh.CORE_BUFFERED}) {
-            assertEquals(every(ticks * (Load.SQUARE_SWITCHED[0] - (long) Load.HIGHEST)),
-                    warning(square, flag | PC), "flags " + flag);
-            assertEquals(every(ticks * (long) Load.SQUARE_SWITCHED[1]),
-                    warning(square, flag | PC | Sndh.CORE_LEAN), "lean, flags " + flag);
+        for (int lean : new int[] {0, Sndh.CORE_LEAN}) {
+            String plain = warning(square, PC | lean);
+            assertTrue(plain.startsWith("the ticks use up to "), plain);
+            for (int flag : new int[] {Sndh.CORE_DEFER, Sndh.CORE_MAP, Sndh.CORE_BUFFERED}) {
+                assertEquals(plain, warning(square, flag | PC | lean),
+                        "flags " + (flag | lean));
+            }
         }
     }
 
@@ -153,8 +154,6 @@ final class LoadTest {
                 perf.indexOf("## A deferred start"));
         assertTick(section, "a source of one row", Load.HIGHEST, Load.ONE);
         assertTick(section, "a square", Load.HIGHEST, Load.SQUARE);
-        assertTick(section, "a square, one handler for both rows", Load.HIGHEST,
-                Load.SQUARE_SWITCHED);
         String[] columns = {"one column", "two columns", "three columns"};
         for (int c = 0; c < 3; c++) {
             assertTick(section, columns[c], Load.HIGHEST, Load.MARKED[c]);
