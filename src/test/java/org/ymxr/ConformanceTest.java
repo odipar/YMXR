@@ -90,7 +90,7 @@ final class ConformanceTest {
             Fixture.of("synergy", "Synergy Credits.ym", ""),
             Fixture.of("preempt", "Digidrum preempt, built.ym", ""),
             Fixture.of("retune", "Retrigger retune, built.ym", ""),
-            Fixture.of("fine-zero", "Big - Samantha Fox Strip Poker 6.ym", ""),
+            Fixture.built("fine-zero", "`BuiltTunes.fineZero`", BuiltTunes::fineZero),
             Fixture.built("four-timers", "`BuiltTunes.fourTimers`", BuiltTunes::fourTimers),
             Fixture.built("voices", "`BuiltTunes.voices`", BuiltTunes::voices),
             Fixture.built("envelope", "`BuiltTunes.envelope`", BuiltTunes::envelope),

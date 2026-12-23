@@ -166,7 +166,10 @@ final class Ymxs {
      *  <p>The warnings of YMXS go to standard error (YMXS, SPEC.md 6). They
      *  are for a structure that can be played, but not exactly as it is
      *  written. Every tool that reads a tune prints them, because many people
-     *  never run the check. */
+     *  never run the check.
+     *
+     *  <p>With {@code -unheard} the tunes are those without the periods of
+     *  silent voices, and so are the warnings (YMXS, doc/tools.md 3.9). */
     static Multi read(Tool tool, List<String> files) {
         List<org.ymxs.YMXS.Tune> tunes = new ArrayList<>();
         if (files.isEmpty()) {
@@ -187,7 +190,7 @@ final class Ymxs {
             }
             tunes.addAll(tunes(tool, name + ": ", text));
         }
-        Multi multi = new Multi(tunes);
+        Multi multi = tool.heard(new Multi(tunes));
         tool.warnings(multi);
         return multi;
     }

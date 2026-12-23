@@ -31,7 +31,8 @@ public final class YmxsToPrg {
     public static void main(String[] args) {
         Help.of("ymxs-to-prg", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxs-to-prg", flags, Sndh.read(Ymxs.PACKING, Prg.FILL));
+        Tool tool = Tool.of("ymxs-to-prg", flags, Sndh.read(new String[] {Tool.UNHEARD},
+                Sndh.read(Ymxs.PACKING, Prg.FILL)));
         List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Ymxs.ROWS, Sndh.LINKS, Sndh.FILLS,
                 Ymxs.CLOCKS, Prg.FILL, Details.NOTES);

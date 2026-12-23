@@ -23,7 +23,8 @@ public final class YmxsToYmxr {
     public static void main(String[] args) {
         Help.of("ymxs-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
+        Tool tool = Tool.of("ymxs-to-ymxr", flags,
+                Sndh.read(new String[] {Tool.UNHEARD}, Ymxs.PACKING));
         List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.PACKING);
         Report report = new Report(tool.reports());

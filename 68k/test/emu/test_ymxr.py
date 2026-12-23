@@ -3498,16 +3498,23 @@ def inside(code, symbols, bound, tune, workspace):
     return fired
 
 
+# The warning of YMXS about a period that is set, or on which an effect runs,
+# while the tone or the noise is silent (YMXS, SPEC.md 6, rule 5).
+IN_SILENCE = re.compile(r" has volume 0 or its (?:tone|noise) off\b")
+
+
 def built(name, tune, checked=False):
     """Makes a tune file from a tune that is written here as a YMXS structure,
     with ymxs-to-ymxr. Returns its path and the version in it (SPEC.md
     3.3.5). With checked, the tool may not report a warning, so the tune
     must follow the writing rules that YMXS checks (YMXS, SPEC.md 6.3;
-    tools.md 7.2)."""
+    tools.md 7.2). Rule 5 is the exception. The player writes a period in
+    silence as it writes any other, and the tunes here test the player."""
     code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent"],
                          json.dumps(tune).encode())
     assert code == 0, err.decode()
-    warned = [line for line in err.decode().splitlines() if ": warning: " in line]
+    warned = [line for line in err.decode().splitlines()
+              if ": warning: " in line and not IN_SILENCE.search(line)]
     assert not checked or not warned, "%s: %s" % (name, warned[0])
     at = os.path.join(tempfile.mkdtemp(), name + ".ymxr")
     with open(at, "wb") as f:
@@ -3750,7 +3757,8 @@ def cut_cases():
 
     YMXS warns about three of them (YMXS, SPEC.md 6.3): the third and the
     last retune an idle timer, and the fifth recuts one. The others follow
-    the writing rules."""
+    the writing rules, except that Timer C writes the noise period in the
+    tenth while no voice has noise (rule 5)."""
     if _CUT_TUNES:
         return _CUT_TUNES
     loop = ("loop of eight", [15, 14, 13, 12, 11, 10, 9, 8], 2)
@@ -9076,14 +9084,15 @@ def mixed_clock():
         code, symbols = assemble("YMXR_sndh.S")
         core = sndh.index(b"YMXS", sndh.index(b"HDNS")) - 12
         assert sndh[core:core + 28] == code[:28]
-        rows = [163, 142, 251, 89]
+        # the volume of voice A, which each of the four rows sets
+        volume, rows = 8, [15, 12, 13, 15]
 
         machine = Machine(sndh, {}, b"")
         for number, interval in ((1, 6), (2, 5), (1, 6)):
             machine.call("core-init", d0=number)
             for tick in range(1, interval * len(rows) + 1):
                 machine.call("core-play")
-                wrote = [value for reg, value in machine.psg if reg == 0]
+                wrote = [value for reg, value in masked(machine.psg) if reg == volume]
                 expect = [rows[tick // interval - 1]] if tick % interval == 0 else []
                 assert wrote == expect, "subtune %d, callback %d: %s" % (number, tick, wrote)
         machine.call("core-exit")
@@ -9094,8 +9103,8 @@ def mixed_clock():
             writes, loaded = under_hatari(work, name, 500)
             frame = (loaded + core + symbols["ymxr_frame"],
                      loaded + core + symbols["ymxr_reads"])
-            return [(value, cycle) for _, reg, value, pc, cycle in writes
-                    if reg == 0 and frame[0] <= pc < frame[1]]
+            return [(value & FITS[reg], cycle) for _, reg, value, pc, cycle in writes
+                    if reg == volume and frame[0] <= pc < frame[1]]
 
         played = in_program("MIXED.PRG", "-r8")
         assert [value for value, _ in played] == rows * 2, played

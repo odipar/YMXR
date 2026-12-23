@@ -12,9 +12,9 @@ ticks.
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
-| Mean call | 880 | 1,842 | 49% to 58% |
-| Peak call | 1,470 | 4,630 | 52% to 87% |
-| Mean frame procedure | 397 | 939 | Excluded |
+| Mean call | 728 | 1,787 | 48% to 56% |
+| Peak call | 1,302 | 4,578 | 59% to 87% |
+| Mean frame procedure | 377 | 922 | Excluded |
 
 **Where should I look first?** If the longest call is the problem, look
 at the refill of ST4. If a tune has many ticks, compare the paths
@@ -35,16 +35,16 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 58% | 94% | 100% | 0.5 |
-| Chambers of Shaolin 5 - you blew it! | 21% | 86% | 100% | 2.4 |
-| Circus Attractions 2 | 0% | 0% | 100% | 6.0 |
+| Big - Samantha Fox Strip Poker 6 | 66% | 94% | 100% | 0.4 |
+| Chambers of Shaolin 5 - you blew it! | 62% | 86% | 100% | 1.2 |
+| Circus Attractions 2 | 50% | 0% | 100% | 3.5 |
 | DBA 2 | 23% | 56% | 98% | 2.2 |
-| DBA 5 | 31% | 51% | 95% | 2.8 |
-| Digidrum preempt, built | 0% | 100% | 100% | 3.1 |
+| DBA 5 | 31% | 51% | 95% | 2.6 |
+| Digidrum preempt, built | 0% | 100% | 100% | 2.4 |
 | Retrigger retune, built | 0% | 98% | 0% | 4.0 |
-| Synergy Credits | 26% | 82% | 62% | 3.2 |
-| Turrican - world 4-3 | 0% | 40% | 94% | 3.7 |
-| Turrican 2 - world completed 1 | 0% | 0% | 100% | 10.0 |
+| Synergy Credits | 26% | 82% | 62% | 2.5 |
+| Turrican - world 4-3 | 2% | 40% | 94% | 3.3 |
+| Turrican 2 - world completed 1 | 100% | 0% | 100% | 4.0 |
 | capture | 27% | 42% | 88% | 3.3 |
 
 | Register tests | Unset column | Tone pair | Volume group |
@@ -53,7 +53,7 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | Rows by tune | Low | Median | High |
 |---|---|---|---|
-| Registers set | 0.5 | 3.2 | 10.0 |
+| Registers set | 0.4 | 2.6 | 4.0 |
 
 | Group | Minimum unset share | Tunes reaching it |
 |---|---|---|
@@ -134,7 +134,12 @@ fails, and the player tests R11 and R12 separately.
 
 | Gate | Idle rows | Mean idle share | Saved on skip | Cost otherwise | Mean change |
 |---|---|---|---|---|---|
-| Six tone columns | 0% to 58% | 1/6 | 94 | 30 | +9 |
+| Six tone columns | 0% to 100% | 1/3 | 94 | 30 | -12 |
+
+Since YMXS 0.19.0 the import of a dump leaves the periods of silent
+voices unset. The gate for the tones therefore saves more than those for
+the volumes, but it still makes four tunes slower, by up to 30 cycles a
+frame.
 
 Even the faster gate would need a new version of the file, with changes
 to SPEC.md 1.5 and 1.7, to the converter and to the tunes of the kit.
@@ -187,7 +192,10 @@ The rig measured savings with `-cycles`.
 | Synergy Credits | Play | Ticks | Frame |
 |---|---|---|---|
 | Before changes | 2,469 | 5,380 | 7,849 |
-| After changes | 1,842 | 3,792 | 5,634 |
+| After changes | 1,787 | 3,792 | 5,579 |
+
+Of the difference, 55 cycles come from the tune, whose rows no longer set
+the periods of silent voices.
 
 A refill does at most one ST4 operation for each unit in its window
 (ST4, research.md). The last column is how much larger the window would

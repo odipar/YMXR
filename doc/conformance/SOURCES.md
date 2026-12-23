@@ -5,15 +5,15 @@ independent exercise, distribute only the [listed files](README.md).
 
 | tune | Source | Title | Composer | Flags | Bytes | SHA256 prefix | Coverage |
 |---|---|---|---|---|---|---|---|
-| `chambers` | `Chambers of Shaolin 5 - you blew it!.ym` | Chambers of Shaolin: you blew it. | Jochen Hippel | none | 1088 | c98e244187247b72 | YM6, no effects. Noise and envelope are never heard, so every row leaves R6 and R11 to R13 unset. |
-| `circus` | `Circus Attractions  2.ym` | Circus Attractions #2 | Mad Max | none | 424 | 316abd9eaf89b86b | YM5, four frames within a 30-row DTX3 period (DTX, abi.md 1). |
-| `plays-once` | `Circus Attractions  2.ym` | Circus Attractions #2 | Mad Max | `-r` | 380 | c6711e4d256124df | Four frames, RR = R. Next call reports -1. |
-| `turrican` | `Turrican - world 4-3.ym` | Turrican | Jochen Hippel (Chris Huelsbeck) | none | 4316 | 6a6d59526a5ca459 | Three marker-ended drums on D. RR = 160. Exact replay beyond ring length. Repeated R13 write. |
-| `turrican-2` | `Turrican 2 - world completed 1.ym` | Turrican 2 - World completed | Jochen Hippel (Chris Huelsbeck) | none | 1296 | 40571f34d0da80fb | Six drums before odd RR = 177. A row stops the last. Unit 2 inserts an unset row before RR and doubles the one-row loop. |
-| `synergy` | `Synergy Credits.ym` | Synergy Credits Screen. | Scavenger / Synergy | none | 11512 | 789c5f2c68afe3e5 | Nine SIDs on A and D concurrently, six shared. Same-target square replacement preserves place. Separate select and count changes, row stop, fine byte 0 with coarse flag. Unit 2 pads 5,377 rows at end. |
-| `preempt` | `Digidrum preempt, built.ym` | Synthetic | Test | none | 1328 | ec040904b970afc9 | Drum interrupts SID on the same voice. SID resumes afterwards. Only ticks write R8 during the switch. |
+| `chambers` | `Chambers of Shaolin 5 - you blew it!.ym` | Chambers of Shaolin: you blew it. | Jochen Hippel | none | 976 | 032bcac046c1d653 | YM6, no effects. Noise and envelope are never heard, so every row leaves R6 and R11 to R13 unset. |
+| `circus` | `Circus Attractions  2.ym` | Circus Attractions #2 | Mad Max | none | 316 | 74dd012746e52ae6 | YM5, four frames within a 30-row DTX3 period (DTX, abi.md 1). |
+| `plays-once` | `Circus Attractions  2.ym` | Circus Attractions #2 | Mad Max | `-r` | 288 | 2587fe48fda97f85 | Four frames, RR = R. Next call reports -1. |
+| `turrican` | `Turrican - world 4-3.ym` | Turrican | Jochen Hippel (Chris Huelsbeck) | none | 3696 | 8432f28236bbc9ad | Three marker-ended drums on D. RR = 160. Exact replay beyond ring length. Repeated R13 write. |
+| `turrican-2` | `Turrican 2 - world completed 1.ym` | Turrican 2 - World completed | Jochen Hippel (Chris Huelsbeck) | none | 1280 | 118f3123e50f7415 | Six drums before odd RR = 177. A row stops the last. Unit 2 inserts an unset row before RR and doubles the one-row loop. |
+| `synergy` | `Synergy Credits.ym` | Synergy Credits Screen. | Scavenger / Synergy | none | 9852 | 03f13c66c809c443 | Nine SIDs on A and D concurrently, six shared. Same-target square replacement preserves place. Separate select and count changes, row stop, fine byte 0 with coarse flag. Unit 2 pads 5,377 rows at end. |
+| `preempt` | `Digidrum preempt, built.ym` | Synthetic | Test | none | 1060 | 1e063b0d7c2b7f8f | Drum interrupts SID on the same voice. SID resumes afterwards. Only ticks write R8 during the switch. |
 | `retune` | `Retrigger retune, built.ym` | Synthetic | Test | none | 2068 | ea437ade2a455df1 | One-row R13 buzzer restarts on a running timer at a new rate. Select 7. Stop only at wrap. |
-| `fine-zero` | `Big - Samantha Fox Strip Poker 6.ym` | Samantha Fox Strip Poker #6 | Mad Max | none | 512 | 1e7fc44db4bd554f | Fine becomes 0 on A without coarse set, B and C with it. Unit 2 pads 215 rows at end. |
+| `fine-zero` | `BuiltTunes.fineZero` | none | none | none | 500 | be2f733a3fc8478d | Fine byte 0 on A, B and C, each with the coarse register unset and with it set. R6 falls to 0. The three voices and the noise are heard. |
 | `four-timers` | `BuiltTunes.fourTimers` | none | none | none | 1592 | 51b9cdf2074a7516 | A, D, B, C at 60 Hz. Beyond dumps (section 4). Count or select alone, bit 5 alone or with a new source while running, bit 6 alone. Stop with volume or while idle. Repeated source, target set while running for next start, non-volume target. Drum ends at 5. R13 beside buzzer. Repeat to row 2. Unset data. Marked nonzero fine and envelope bytes. |
 | `voices` | `BuiltTunes.voices` | none | none | none | 960 | 78530bf206d5269d | Marker on coarse for A (voice) and C (tone), noise period for D, buzzer shape for B. Repeat to 0 or later, or stop at marker. Equal-length switch preserves place. |
 | `envelope` | `BuiltTunes.envelope` | none | none | none | 440 | 5e3b6645a5ce0f9a | `setEnvelope` marks R12 (0 to 127), leaving R11 full width. Two columns, repeat above 0 or stop at marker (127 present). Switch while running. Column 13 sets shape during period ticks. After the last tick, one R13 write with both envelope-period-0 flags. |
@@ -33,7 +33,7 @@ independent exercise, distribute only the [listed files](README.md).
 | `sync-starts` | `SyncTest.starts` | none | none | none | 1216 | f14ee8b6750bee06 | `syncToneA` to `syncToneC` on A to C, three and four rows. Idle starts including after exhaustion. Starts and Retunes reset running timer with or without place reset. Retune without restart. D runs `setR8` square beside C. Lengths 1, 2, 3, 4, 8 and 16. |
 | `sync-start-copies` | `SyncTest.startCopies` | none | none | none | 1248 | 4255e10f0cd6e116 | `syncToneA` and `syncToneC` copies start with both, one or neither period register set. Four-row source replaces copy and switches back with timer reset. D runs `syncToneB` beside C. B maps sample and defers start. Lengths 1, 3, 8 and 16. |
 | `claims` | `ClaimsTest.tune` | none | none | none | 580 | b4f078069460d870 | YMXS `claims.json`, six rows repeating to 2. Claim C at 1 and 5, restore at 3. Claim and restore D at repeat, claiming after row 1 and after each last row. Implicit A at init. |
-| `wrong-version` | `ConformanceTest.wrongVersion` | none | none | none | 1088 | 893407a7c7d40f18 | Copy of `chambers` with an unsupported version. Expect an empty record. |
+| `wrong-version` | `ConformanceTest.wrongVersion` | none | none | none | 976 | 505cc6e2a3c8616f | Copy of `chambers` with an unsupported version. Expect an empty record. |
 
 ### Mapped transformations
 

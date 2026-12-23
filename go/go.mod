@@ -9,7 +9,7 @@ go 1.26
 require (
 	github.com/odipar/dtx/go v0.19.0
 	github.com/odipar/maat/go v0.5.0
-	github.com/odipar/ymxs/go v0.18.0
+	github.com/odipar/ymxs/go v0.19.0
 )
 
 require github.com/odipar/st4/go v0.1.11 // indirect

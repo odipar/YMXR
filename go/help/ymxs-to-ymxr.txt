@@ -9,6 +9,8 @@ file with a tune file for each, in the same order, with rings that are
 chosen for the whole set.
 
 flags:
+  -unheard    leave out the periods that rows set while the tone or the
+              noise is silent (YMXS, SPEC.md 6, rule 5)
   -kK         the unit of the table: 1, 2 or 4. The default is 2
   -periodQ    the period is Q times the number of columns: 1, 2 or 4.
               The default is 1

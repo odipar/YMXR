@@ -263,15 +263,15 @@ an envelope. Of 68 dumps, 55 have no envelope and 15 no noise. Their
 files become 2% smaller and their state blocks 6%, and the table above
 includes the shorter play call.
 
-**And with the next release of YMXS?** It also leaves out the period of a
-tone while that tone is silent, and the period of the noise while no
-voice has noise. In another sample of 68 dumps the files then become 5%
-smaller, 470,536 bytes instead of 496,636. Without the SNDH entry, a
-play call of Big - Samantha Fox Strip Poker 6 costs 728 cycles instead
-of 880, one of Turrican - world 4-3 7% less, and one of Synergy Credits
-3% less. Every heard row has the same registers as before. The phase in
-which a tone returns after a silence can be another one, as it is
-between two starts of the same tune.
+**And with YMXS 0.19.0?** Its import of a dump also leaves out the period
+of a tone while that tone is silent, and the period of the noise while no
+voice has noise. The tables above were counted before that. In another
+sample of 68 dumps the files become 5% smaller, 470,536 bytes instead of
+496,636. Without the SNDH entry, a play call of Big - Samantha Fox Strip
+Poker 6 costs 728 cycles instead of 880, one of Turrican - world 4-3 7%
+less, and one of Synergy Credits 3% less. Every heard row has the same
+registers as before. The phase in which a tone returns after a silence
+can be another one, as it is between two starts of the same tune.
 
 **What does it cost?** Every linked player is 198 bytes larger, and one
 with effects 454 to 560 in the tunes of `ym/test`. As SNDH files, 14 of
