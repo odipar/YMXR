@@ -1942,12 +1942,19 @@ and v + 3 set. So for each such voice, W is first ORed with `$09`
 shifted left by v. For R13, both the value and whether it is written are
 compared.
 
-R6 is heard only through the noise of a voice, and R11, R12 and R13 only
-through a volume with the envelope. In a tune without these a writer can
-leave them unset in every row. The comparison therefore leaves out R6 if
-column 6 is 0 in every row, and bits 3 to 5 are 1 in every row that sets
-column 7. It leaves out R11, R12 and R13 if columns 11 to 13, and bit 4
-of columns 8 to 10, are 0 in every row.
+A writer can leave out registers through which the tune is not heard.
+The comparison therefore has these exceptions.
+
+- The tone of voice v is silent in a frame if bit v of W for R7 is 1, or
+  if the recording has volume 0 for the voice and its volume register is
+  without an effect. The two registers of its period are then compared
+  only if the row sets them (YMXS, SPEC.md 6, rule 5).
+- The noise is silent in a frame if, for each voice, bit v + 3 of W for
+  R7 is 1 or the volume is 0 in the same way. R6 is then compared only if
+  the row sets it.
+- R11, R12 and R13 are heard only through a volume with the envelope.
+  They are left out if columns 11 to 13, and bit 4 of columns 8 to 10,
+  are 0 in every row.
 
 | condition | reported as |
 |---|---|

@@ -17,7 +17,8 @@ import org.ymxs.ym.Lha;
  * plays the rows of the tune file with the model of {@link Replay}, and
  * compares the registers of each frame, and the source, the target, the rate
  * and the count of each effect. While an effect writes a volume register, it
- * checks instead that the row does not set that register.
+ * checks instead that the row does not set that register. The period of a
+ * silent tone or of silent noise is compared only if the row sets it.
  *
  * <p>For a tune file without a dump, {@link #places} checks the numbers of
  * sources, transformations and cuts, and the columns that a stop ignores
@@ -52,8 +53,12 @@ final class Check {
      * readings.
      */
     static List<String> of(byte[] dumped, List<String> flags) {
+        return of(dumped, YmToYmxr.convert(dumped, flags, new Report()));
+    }
+
+    /** The differences between a dump and this conversion of it. */
+    static List<String> of(byte[] dumped, YmToYmxr.Converted converted) {
         List<String> wrong = new ArrayList<>();
-        YmToYmxr.Converted converted = YmToYmxr.convert(dumped, flags, new Report());
         YmDump.Song song = YmDump.read(dumped);
         Sounds sounds = new Sounds(song);
         Sources sources = converted.sources();
@@ -99,7 +104,6 @@ final class Check {
             return wrong;
         }
         byte[][] columns = Columns.of(tune.table());
-        boolean noise = noise(columns);
         boolean envelope = envelope(columns);
         Replay model = new Replay(tune.table(), tune.effects());
         int[] drumEnd = {-1, -1};
@@ -183,6 +187,7 @@ final class Check {
                     }
                 }
             }
+            int silent = silent(dump, dump[7] | mixer, owned);
             for (int c = 0; c < 13; c++) {
                 int want = c == 7 ? dump[7] | mixer : dump[c];
                 if ((owned & 1 << c) != 0) {
@@ -192,8 +197,8 @@ final class Check {
                         wrong.add(f + ": R" + c + "'s column is set to " + model.written[c]
                                 + " while an effect runs on it");
                     }
-                } else if (model.registers[c] != want && (c != 6 || noise)
-                        && (c < 11 || envelope)) {
+                } else if (model.registers[c] != want && (c < 11 || envelope)
+                        && ((silent & 1 << c) == 0 || model.written[c] >= 0)) {
                     wrong.add(f + ": R" + c + " is " + model.registers[c] + ", not " + want);
                 }
             }
@@ -207,15 +212,26 @@ final class Check {
         return wrong;
     }
 
-    /** Whether a row sets R6, or turns the noise of a voice on. Without either
-     *  the converter leaves R6 unset, and the check leaves it out. */
-    private static boolean noise(byte[][] columns) {
-        for (int r = 0; r < columns[0].length; r++) {
-            if (columns[6][r] != 0 || columns[7][r] < 0 && (columns[7][r] & 0x38) != 0x38) {
-                return true;
+    /** The period registers of a frame that are silent, one bit for each
+     *  register. The tone of a voice is silent where {@code mixer}, the value
+     *  of R7, turns it off, or where the volume is 0 without an effect on it.
+     *  R6 is silent where the noise of all three voices is. A row can leave
+     *  such a period out (YMXS, SPEC.md 6, rule 5), and the check then does
+     *  the same. */
+    static int silent(int[] dump, int mixer, int owned) {
+        int off = mixer;                // bits 0 to 2 the tones, 3 to 5 the noise
+        for (int v = 0; v < 3; v++) {
+            if (dump[8 + v] == 0 && (owned & 1 << 8 + v) == 0) {
+                off |= 0x09 << v;
             }
         }
-        return false;
+        int out = (off & 0x38) == 0x38 ? 1 << 6 : 0;
+        for (int v = 0; v < 3; v++) {
+            if ((off & 1 << v) != 0) {
+                out |= 3 << 2 * v;
+            }
+        }
+        return out;
     }
 
     /** Whether a row sets one of R11 to R13, or uses the envelope as a volume.
