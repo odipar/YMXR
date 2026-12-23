@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
  * Compares the WebAssembly module with the programs (doc/tools.md 20.5). The
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
  * <p>The tests are skipped if go or node is missing, except in bin/suite,
  * which needs both.
  */
+@Execution(ExecutionMode.CONCURRENT)
 final class WasmTest {
 
     /** The directory for all files of these tests, which JUnit removes after
@@ -99,6 +102,15 @@ final class WasmTest {
         Files.write(input, in);
         ProcessBuilder call = new ProcessBuilder(command).redirectInput(input.toFile());
         call.environment().put("YMXR_WASM", built().resolve("ymxr.wasm").toString());
+        Parallel.PROGRAMS.acquire();
+        try {
+            return ran(call);
+        } finally {
+            Parallel.PROGRAMS.release();
+        }
+    }
+
+    private static Ran ran(ProcessBuilder call) throws IOException, InterruptedException {
         Process ran = call.start();
         AtomicBoolean late = new AtomicBoolean();
         ran.onExit().orTimeout(LIMIT, TimeUnit.SECONDS).exceptionally(timeout -> {
@@ -114,7 +126,7 @@ final class WasmTest {
         int exit = ran.waitFor();
         if (late.get()) {
             fail("still running after " + LIMIT + " seconds, with " + out.length
-                    + " bytes written: " + String.join(" ", command));
+                    + " bytes written: " + String.join(" ", call.command()));
         }
         return new Ran(exit, out, said);
     }

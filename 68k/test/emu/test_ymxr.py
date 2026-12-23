@@ -125,11 +125,12 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        with the buffered player without it,
                                        and each register must be written
                                        once in a call
-       test_ymxr.py -jN                with -ticked, -timed, -masked,
-                                       -advance, -split, -blocks and -sfx:
-                                       N tunes at the same time, each in a
-                                       forked process, with the output of a
-                                       run in one process
+       test_ymxr.py -jN                N checks and tunes at the same time,
+                                       each in a forked process, with the
+                                       output of a run in one process.
+                                       -generated, -ring, -clock,
+                                       -mixed-clock, -cost and -xpatch
+                                       always run in one process
        test_ymxr.py -hostc[l][200]     with -ticked: the play calls as the
                                        program stub makes them from Timer
                                        C, at the timer of BINARIES.md 4.10,
@@ -251,6 +252,7 @@ assembly for later runs, under a hash of the inputs.
 import collections
 import copy
 import ctypes
+import fcntl
 import hashlib
 import io
 import itertools
@@ -350,22 +352,35 @@ def kept(kind, inputs, make):
     """The result of make(), kept in CACHE. The file is in the folder kind,
     under a hash of inputs, a tuple of strings, bytes and numbers. If the
     file is there, it is read. Otherwise make is called, and its result is
-    written unless it is None. Without CACHE this is just make()."""
+    written unless it is None. If several runs need the same result at the
+    same time, one of them calls make, and the others wait and read the
+    file. Without CACHE this is just make()."""
     if not CACHE:
         return make()
     at = os.path.join(CACHE, kind, hashlib.sha256(pickle.dumps(inputs)).hexdigest())
-    try:
-        with open(at, "rb") as f:
-            return pickle.load(f)
-    except (OSError, EOFError, pickle.UnpicklingError):
-        pass
-    value = make()
+
+    def read():
+        try:
+            with open(at, "rb") as f:
+                return pickle.load(f)
+        except (OSError, EOFError, pickle.UnpicklingError):
+            return None
+    value = read()
     if value is not None:
-        os.makedirs(os.path.dirname(at), exist_ok=True)
-        part = "%s.%d" % (at, os.getpid())
-        with open(part, "wb") as f:
-            pickle.dump(value, f)
-        os.replace(part, at)
+        return value
+    os.makedirs(os.path.dirname(at), exist_ok=True)
+    with open(at + ".lock", "wb") as lock:
+        # the system releases the lock when the file is closed or the process
+        # ends
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        value = read()
+        if value is None:
+            value = make()
+            if value is not None:
+                part = "%s.%d" % (at, os.getpid())
+                with open(part, "wb") as f:
+                    pickle.dump(value, f)
+                os.replace(part, at)
     return value
 
 
@@ -389,33 +404,35 @@ def ran(argv, data=b"", reads=()):
     return kept("tool", (tools, tuple(argv), data, contents), run) or done[0]
 
 
-# The number of processes for the tunes of -ticked, -timed, -masked, -advance,
-# -split, -blocks and -sfx, which -jN sets (in_parts)
+# The number of processes for the checks and the tunes, which -jN sets
+# (in_parts)
 JOBS = 1
 
 
-def in_parts(run, items, work):
+def in_parts(run, items, work, order=None):
     """Yields run(item, work) for each of the items, in their order. If JOBS
     is 1, an item runs when the loop over the results reaches it. Otherwise
     that many forked processes run the items, each in a separate folder
     under work. The result of an item and the lines that it prints come
     back in a file. When the loop reaches the item, the lines are printed,
     and an exception of the item is raised, so the output is the same as
-    from one process."""
+    from one process. INIT_COPIES and START_COSTS also get what the item
+    has added to them. order is a list of the numbers of the items, in the
+    order in which the processes start."""
     if JOBS < 2 or len(items) < 2:
         for item in items:
             yield run(item, work)
         return
     sys.stdout.flush()
     sys.stderr.flush()
-    running, ended, ahead = {}, {}, 0
+    running, ended, left = {}, {}, list(order or range(len(items)))
     try:
         for n in range(len(items)):
             while n not in ended:
-                if ahead < len(items) and len(running) < JOBS:
-                    at = os.path.join(work, "part%d" % ahead)
-                    running[forked(run, items[ahead], at)] = ahead
-                    ahead += 1
+                if left and len(running) < JOBS:
+                    one = left.pop(0)
+                    at = os.path.join(work, "part%d" % one)
+                    running[forked(run, items[one], at)] = one
                     continue
                 pid, status = os.wait()
                 if pid in running:
@@ -423,10 +440,12 @@ def in_parts(run, items, work):
             at = os.path.join(work, "part%d" % n)
             try:
                 with open(os.path.join(at, "result"), "rb") as f:
-                    (how, value), printed = pickle.load(f)
+                    (how, value), printed, copies, costs = pickle.load(f)
             except OSError:
                 raise AssertionError("item %d of -j ended with status %d" % (n, ended[n]))
             shutil.rmtree(at, ignore_errors=True)
+            add(INIT_COPIES, copies)
+            add(START_COSTS, costs)
             sys.stdout.write(printed)
             if how == "raised":
                 raise value
@@ -437,11 +456,21 @@ def in_parts(run, items, work):
             os.waitpid(pid, 0)
 
 
+def add(counts, more):
+    """Adds the sets in more to those in counts, both by key. A value can also
+    be a dictionary of the same form."""
+    for key, value in more.items():
+        if isinstance(value, dict):
+            add(counts.setdefault(key, {}), value)
+        else:
+            counts.setdefault(key, set()).update(value)
+
+
 def forked(run, item, at):
     """Starts a forked process that runs run(item, at) in a new folder at, and
     returns its process id. The process writes the file at/result, with
-    ("returned", the result) or ("raised", the exception), and the lines
-    that it printed (in_parts)."""
+    ("returned", the result) or ("raised", the exception), the lines that
+    it printed, INIT_COPIES and START_COSTS (in_parts)."""
     os.mkdir(at)
     with warnings.catch_warnings():
         # the thread of the watchdog is there if a machine has run
@@ -458,11 +487,11 @@ def forked(run, item, at):
             out = ("raised", raised)
         data = io.BytesIO()
         try:
-            Parted(data).dump((out, sys.stdout.getvalue()))
+            Parted(data).dump((out, sys.stdout.getvalue(), INIT_COPIES, START_COSTS))
         except Exception as bad:
             data = io.BytesIO()
-            pickle.dump((("raised", AssertionError("-j: %r" % bad)), sys.stdout.getvalue()),
-                        data)
+            pickle.dump((("raised", AssertionError("-j: %r" % bad)), sys.stdout.getvalue(),
+                         {}, {}), data)
         with open(os.path.join(at, "result"), "wb") as f:
             f.write(data.getvalue())
         WATCHDOG.report()
@@ -1022,30 +1051,39 @@ def assemble(source="YMXR.S", defines=(), sources=None):
 
 
 def assembled(source, defines, sources):
-    """The same as assemble, without the cache: runs rmac."""
-    work = tempfile.mkdtemp()
-    out, lst = os.path.join(work, "code.bin"), os.path.join(work, "code.lst")
-    r = spawned([RMAC, "-m68000", "-fr", "-l*" + lst, "-i" + sources]
+    """The same as assemble, without the cache: runs rmac. It writes an
+    object file, which has the bytes of the code and the symbols. A listing
+    also has the symbols, but is forty times the work for rmac."""
+    out = os.path.join(tempfile.mkdtemp(), "code.o")
+    r = spawned([RMAC, "-m68000", "-fb", "-i" + sources]
                        + list(defines) + ["-o", out, os.path.join(sources, source)],
                        capture_output=True)
     assert r.returncode == 0, r.stdout.decode() + r.stderr.decode()
-    symbols = Symbols()
-    text = set()
-    for line in open(lst):
-        parts = line.split()
-        for i in range(0, len(parts) - 2, 3):
-            # A label of the text section, or an equate, which rmac lists as
-            # absolute. An offset that a macro writes is only found here,
-            # because there is no line for it in the source.
-            if parts[i + 2] in ("t", "a") and len(parts[i + 1]) == 16:
-                try:
-                    symbols.setdefault(parts[i], int(parts[i + 1], 16))
-                except ValueError:
-                    continue
-                if parts[i + 2] == "t":
-                    text.add(parts[i])
-    symbols.text = frozenset(text)
-    return open(out, "rb").read(), symbols
+    return object_file(open(out, "rb").read())
+
+
+def object_file(file):
+    """The code and the symbols of an object file. The format is a.out with
+    big-endian numbers: a header of 32 bytes, the text, the data, the
+    relocations of both, the symbols and their names. A symbol has 12 bytes:
+    the offset of its name, its type, and its value at 8. Bit 0 of the type
+    is set if other files can use the symbol. Without that bit, the type of
+    a label of the text section is 4, and that of an equate is 2. Of the
+    local labels with the same name the first one is kept."""
+    text, data, _, size, _, moved, moved_data = struct.unpack(">7I", file[4:32])
+    assert not data and not moved and not moved_data, \
+        "the code has a data section or an address that a loader adds to"
+    at = 32 + text
+    names = at + size
+    symbols, labels = Symbols(), set()
+    for name, kind, _, _, value in struct.iter_unpack(">IBBHI", file[at:names]):
+        name = file[names + name:file.index(b"\0", names + name)].decode()
+        if kind & ~1 in (2, 4):
+            symbols.setdefault(name, value)
+            if kind & ~1 == 4:
+                labels.add(name)
+    symbols.text = frozenset(labels)
+    return file[32:at], symbols
 
 
 class Symbols(dict):
@@ -2126,7 +2164,7 @@ class Machine:
         # the address of the key byte in every lookup: the low byte of the
         # displacement with which it reads the page
         self.keys = {CODE + at + 3 for name, at in symbols.items()
-                     if re.match(r"ymxr_l[a-z][0-3]b?_key$", name)}
+                     if name.endswith("_key") and re.match(r"ymxr_l[a-z][0-3]b?_key$", name)}
         self.stale = False
         self.restart = None
         # the addresses of waits at which a call stops (stops of call), and
@@ -6843,6 +6881,18 @@ COUNTED_ROWS = {"a row written, the places stepped": "on",
                 "the end, the timer stopped": "stop"}
 
 
+def checked(runs, cycles_of, **lists):
+    """Plays tunes with the cycle counter for a comparison with a document, in
+    JOBS processes (in_parts). A run is (path, code, symbols). lists has
+    the names of the lists for which check has an argument, spans or cuts,
+    each with True. Yields for each run what check returns, and then a
+    dictionary with these lists."""
+    def one(run, work):
+        made = {name: [] for name in lists}
+        return check(*run, CyclesOn(cycles_of), **made), made
+    return in_parts(one, runs, tempfile.mkdtemp(prefix="ymxr68"))
+
+
 def counted_read(code, symbols, cycles_of, general):
     """Compares the section on a counted tick of two columns in performance.md
     with this build. It checks:
@@ -6860,8 +6910,9 @@ def counted_read(code, symbols, cycles_of, general):
                    text.index("## A tick through an absolute address")]
     stale = []
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
-    got = {name: check(os.path.join(kit, name), code, symbols, CyclesOn(cycles_of))[3]
-           for name in ENVELOPE_TUNES + (COUNTED_TUNE,)}
+    names = ENVELOPE_TUNES + (COUNTED_TUNE,)
+    got = {name: result[3] for name, (result, _) in zip(names, checked(
+        [(os.path.join(kit, name), code, symbols) for name in names], cycles_of))}
 
     def one(name, kind):
         costs = got[name].get(kind, set())
@@ -7031,8 +7082,10 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     cost_at = section("## The cost of 34 columns", "## A counted tick of two columns")
 
     played, widths, spans_of = [], set(), {}
-    for title, at, kinds in mapped_tunes():
-        result = check(at, code, symbols, CyclesOn(cycles_of), spans=spans_of.setdefault(title, []))
+    tunes = mapped_tunes()
+    for (title, at, kinds), (result, made) in zip(tunes, checked(
+            [(at, code, symbols) for _, at, _ in tunes], cycles_of, spans=True)):
+        spans_of.setdefault(title, []).extend(made["spans"])
         with open(at, "rb") as f:
             bound = bind(f.read(), None)
         played.append((title, result[2], result[3], result[5][8], image_period(bound)))
@@ -7043,9 +7096,9 @@ def mapped_read(code, symbols, cycles_of, general, plays):
             ticked.setdefault(kind, set()).update(spent)
     identity = {kind: set(spent) for kind, spent in general.items()}
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
-    for name in IDENTITY_TUNES:
-        for kind, spent in check(os.path.join(kit, name), code, symbols,
-                                 CyclesOn(cycles_of))[3].items():
+    for result, _ in checked([(os.path.join(kit, name), code, symbols)
+                              for name in IDENTITY_TUNES], cycles_of):
+        for kind, spent in result[3].items():
             identity.setdefault(kind, set()).update(spent)
     for kind, spent in ticked.items():
         if not kind.startswith("mapped "):
@@ -7282,13 +7335,14 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     # transformation on this core: each remap of FADE from one transformation
     # to another, from _unset to _rate.
     now_, unset_ = [], []
-    for defer in (False, True):
-        core_ = build([d for d in DEFINES if d not in (MAP_ON, DEFER_ON)]
-                      + ([DEFER_ON] if defer else []))
-        spans_ = []
-        R = check(copies_tune(), core_[0], core_[1], CyclesOn(cycles_of), spans=spans_)[5][1]
+    cores = [build([d for d in DEFINES if d not in (MAP_ON, DEFER_ON)] + defer)
+             for defer in ([], [DEFER_ON])]
+    for result, made in checked([(copies_tune(), *core_) for core_ in cores], cycles_of,
+                                spans=True):
+        R = result[5][1]
         for label, into in (("now", now_), ("unset", unset_)):
-            into.append({n for f, _, at, n in spans_ if f % R in COPY_ROWS and at == label})
+            into.append({n for f, _, at, n in made["spans"]
+                         if f % R in COPY_ROWS and at == label})
     fade = next((lookups for title, _, _, lookups, _ in played if title == FADE), [])
     remapped = {n for f, i, at, n in spans_of.get(FADE, ())
                 if at == "unset" and fade[f][0] == [(0, "switch", "lk")] and not fade[f][2]}
@@ -7326,9 +7380,10 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     # V9_PATHS that they have.
     plain = build([d for d in DEFINES if d != MAP_ON])
     heads, paths, narrow = set(), {}, set()
+    both = checked([(at, *core_) for _, at, _ in v9_tunes() for core_ in ((code, symbols), plain)],
+                   cycles_of)
     for title, at, rows in v9_tunes():
-        looked = check(at, code, symbols, CyclesOn(cycles_of))
-        without = check(at, plain[0], plain[1], CyclesOn(cycles_of))
+        (looked, _), (without, _) = next(both), next(both)
         effects, R = bin(looked[5][5] & 0x0F).count("1"), looked[5][1]
         narrow.add(looked[5][9])
         gained = [a - b for a, b in zip(looked[2], without[2])]
@@ -7485,11 +7540,10 @@ def cut_read(code, symbols, cycles_of, general):
         section = section[:section.index("\n## ")]
     stale = []
     played, ticked, frames = [], {}, {}
-    for title, at, deferred in cut_cases():
-        if deferred:
-            continue
-        spans, cuts = [], []
-        result = check(at, code, symbols, CyclesOn(cycles_of), spans=spans, cuts=cuts)
+    cases = [(title, at) for title, at, deferred in cut_cases() if not deferred]
+    for (title, _), (result, made) in zip(cases, checked(
+            [(at, code, symbols) for _, at in cases], cycles_of, spans=True, cuts=True)):
+        spans, cuts = made["spans"], made["cuts"]
         for kind, spent in result[3].items():
             # a tick with a cut costs the same in a tune with one effect
             ticked.setdefault(kind, set()).update(spent)
@@ -7817,15 +7871,20 @@ def copy_read(code, symbols, cycles_of):
     stale = []
     ticked, starts, played = {}, {}, []
     steps, reread, kept, marks, aims, wrong = set(), {}, {}, set(), set(), []
-    for title, at in copy_cases():
+
+    def one(case, work):
         spans = []
-        result = check(at, code, symbols, CyclesOn(cycles_of), spans=spans)
+        result = check(case[1], code, symbols, CyclesOn(cycles_of), spans=spans)
+        return result, spans, frame_registers(case[1], code, symbols, cycles_of,
+                                              len(result[5][10]))
+    cases = copy_cases()
+    for (title, _), (result, spans, plain) in zip(cases, in_parts(
+            one, cases, tempfile.mkdtemp(prefix="ymxr68"))):
         defers = needs(result[5][5])[0]
         for kind, spent in result[3].items():
             if kind.startswith("copy "):
                 ticked.setdefault(kind.replace(" alone", ""), set()).update(spent)
         copied = result[5][10]
-        plain = frame_registers(at, code, symbols, cycles_of, len(copied))
         for f, ((whole, read, kinds, test, marked, calls, pending, aim), own) in enumerate(
                 zip(copied, plain)):
             steps.add(whole - test - read - own)
@@ -17077,6 +17136,10 @@ def main():
                         int(seeded[len("-seed"):] or GENERATED_SEED) if seeded else GENERATED_SEED,
                         code, symbols))
         return
+    # The checks and the tunes run through in_parts, each as a function
+    # without arguments. With -jN they run in N processes, and their output is
+    # that of a run in one process.
+    items = []
     # The checks below use one tune of the list. This is the first one that
     # the converter can read, because a dump in another format is not part of
     # a run (convert). The run reports such dumps when it comes to them.
@@ -17094,21 +17157,23 @@ def main():
             return (only is None or name in only) and (not LINKED or name in LINKABLE)
         lookup = mapped_tunes() if wanted("cores") or wanted("sets") else None
         if wanted("cores"):
-            name, size, _, ends, jumps = core(defines, first)
-            print("the SNDH core of ymxr-sndh, %s: %d bytes, $60 kept and put back, %d"
-                  " handler ends, %s" % (name, size, ends, jumps))
-            print("the SNDH core with the lookup in, %s: %d bytes, $60 kept and put back, the"
-                  " mapping sites as the table has them, %d lookup instances each with its"
-                  " key's write before its page read, %d handler ends, %s"
-                  % core(defines, lookup[0][1]))
+            def plain_core():
+                name, size, _, ends, jumps = core(defines, first)
+                print("the SNDH core of ymxr-sndh, %s: %d bytes, $60 kept and put back, %d"
+                      " handler ends, %s" % (name, size, ends, jumps))
+            items += [plain_core, lambda: print(
+                "the SNDH core with the lookup in, %s: %d bytes, $60 kept and put back, the"
+                " mapping sites as the table has them, %d lookup instances each with its"
+                " key's write before its page read, %d handler ends, %s"
+                % core(defines, lookup[0][1]))]
         if wanted("sets"):
-            print("    %s" % patched_code_follows_the_subtune(defines, tunes))
             # On the core with the lookup, a mapped tune for each kind of
             # lookup handler and a tune with copy from frame come before the
             # fixtures.
-            print("    %s" % patched_code_follows_the_subtune(
-                defines, [at for _, at, kinds in lookup][:SET_MAPPED] + [copy_cases()[0][1]]
-                + tunes))
+            items += [lambda: print("    %s" % patched_code_follows_the_subtune(defines, tunes)),
+                      lambda: print("    %s" % patched_code_follows_the_subtune(
+                          defines, [at for _, at, kinds in lookup][:SET_MAPPED]
+                          + [copy_cases()[0][1]] + tunes))]
         for name, run in (("switches", lambda: switches(defines)),
                           ("unplaced", lambda: unplaced(code, symbols)),
                           ("deferred", lambda: deferred(*deferring(defines))),
@@ -17135,15 +17200,17 @@ def main():
             if wanted(name) and (PCREL or name != "outofreach") \
                     and (name not in ("sizes", "switches", "claims", "program")
                          or only is not None):
-                print("    %s" % run())
+                items.append(lambda run=run: print("    %s" % run()))
+    checks = len(items)
     # with -onlytunes the tunes are played after the checks, and without it
-    # the run ends here
+    # the run ends after them
     if only is not None and "tunes" not in only:
+        for _ in in_parts(lambda run, work: run(), items, tempfile.mkdtemp(prefix="ymxr68")):
+            pass
         print("%d %s whole: %s" % (len(only), "check runs" if len(only) == 1
                                    else "checks run", ", ".join(only)))
         return
-    if real or stub:
-        code, symbols = build(defines, "YMXR_sndh.S")
+    sndh = build(defines, "YMXR_sndh.S") if real or stub else None
     cycles_of = None
     if count or parts:
         sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
@@ -17186,10 +17253,41 @@ def main():
     # by tune, the play call in the table and that of the lookup core
     plays = {}
     another = []
-    for ym in tunes:
+
+    def played(ym):
+        """Plays a tune, and returns what the run measured and None, or None and
+        the error, because the run goes on after a tune that fails."""
         try:
             if stub:
-                writes, ticked, timed, framed, worst = clocks(ym, code, symbols)
+                return clocks(ym, *sndh), None
+            if real:
+                return hatari(ym, *sndh, perf), None
+            playing = (code, symbols)
+            if LINKED:
+                # a tune that needs the deferred start or the lookup is played
+                # on the linked core that has it
+                playing = linked_player(ym, defines)
+                print("%-45s %s" % (os.path.basename(ym), playing[2]))
+            return check(ym, playing[0], playing[1], cycles_of and CyclesOn(cycles_of),
+                         kit, perf, parts), None
+        except (AnotherFormat, AssertionError) as failed:
+            return None, failed
+    items += [lambda ym=ym: played(ym) for ym in tunes]
+    # With -jN the largest files start first, because they are the longest
+    # tunes, and then the checks.
+    results = in_parts(lambda run, work: run(), items, tempfile.mkdtemp(prefix="ymxr68"),
+                       sorted(range(checks, len(items)),
+                              key=lambda n: -os.path.getsize(tunes[n - checks]))
+                       + list(range(checks)))
+    for _ in range(checks):
+        next(results)
+    for ym in tunes:
+        ran, failed = next(results)
+        try:
+            if failed is not None:
+                raise failed
+            if stub:
+                writes, ticked, timed, framed, worst = ran
                 line = ("%-45s %6d writes of a row, one stream from both clocks, over %d"
                         " frames from Timer C and %d from the VBL"
                         % (os.path.basename(ym), writes, timed, framed))
@@ -17199,7 +17297,7 @@ def main():
                 print(line)
                 continue
             if real:
-                frames, ticks, waits, apart, timed = hatari(ym, code, symbols, perf)
+                frames, ticks, waits, apart, timed = ran
                 # the wait of each sync is known, unless a gap up to write 3
                 # does not match
                 off = sum(1 for one in apart if not all(steps(one[3])))
@@ -17217,15 +17315,7 @@ def main():
                         sorted(one[3] for one in timed)[len(timed) // 2],
                         sum(1 for one in timed if abs(one[3]) <= 5 * 32)) if timed else ""))
                 continue
-            playing = (code, symbols)
-            if LINKED:
-                # a tune that needs the deferred start or the lookup is played
-                # on the linked core that has it
-                playing = linked_player(ym, defines)
-                print("%-45s %s" % (os.path.basename(ym), playing[2]))
-            frames, ticks, cost, tick_cost, tick_cycles, where, boundaries, refills_of = \
-                check(ym, playing[0], playing[1], cycles_of and CyclesOn(cycles_of),
-                      kit, perf, parts)
+            frames, ticks, cost, tick_cost, tick_cycles, where, boundaries, refills_of = ran
             for kind, spent in tick_cost.items():
                 general.setdefault(kind, set()).update(spent)
             line = "%-45s %6d frames, %6d ticks" % (os.path.basename(ym), frames, ticks)
@@ -17583,17 +17673,18 @@ def plan_figures(walker, tunes):
                "column": walker.walk(walker.at["c_6"], walker.at["c_13"], lambda n: True),
                "pair": walker.tones(unset) // 3, "volumes": walker.volumes([0] * 13 + [1] + [0] * 16),
                "tones": walker.tones(unset), "tunes": {}}
-    base = walker
-    for ym in tunes:
+
+    def one(ym, work):
+        """The figures of a tune."""
         work = tempfile.mkdtemp(prefix="ymxr68")
         file, _ = convert(ym, work)
         bound = bind(file, work)
         tune = Tune(bound, work)
         model = Model(tune)
         # the code of the frame after init has patched it for the tune
-        m = Machine(base.code, base.at, bound)
+        m = Machine(walker.code, walker.at, bound)
         assert m.call("init", a0=FILE, a1=WORK + 0x100) == 0, "init rejected the tune"
-        walker = FrameWalk(base.module, bytes(m.mu.mem_read(CODE, len(base.code))), base.at)
+        patched = FrameWalk(walker.module, bytes(m.mu.mem_read(CODE, len(walker.code))), walker.at)
         none = {"tone": 0, "volume": 0, "envelope": 0}
         columns = 0
         net = {"13": 0, "6": 0, "tone": 0}
@@ -17612,20 +17703,21 @@ def plan_figures(walker, tunes):
                 if r[13] == 0:
                     gated = list(r)
                     gated[13] = 0x10            # bit 4, the gate: the longer path
-                    moved = walker.registers(gated) - walker.registers(r)
+                    moved = patched.registers(gated) - patched.registers(r)
                 net["13"] += run + moved
                 net["6"] += read + run
             else:
-                net["13"] += skip - walker.volumes(r)
-                net["6"] += read + skip - walker.volumes(r)
-            net["tone"] += read + (run if tone else skip - walker.tones(r))
-        stem = os.path.basename(ym)[:-3].replace("  ", " ")
-        figures["tunes"][stem] = {
-            "no " + k: 100.0 * v / PLAN_ROWS for k, v in none.items()}
-        figures["tunes"][stem].update({"columns": columns / float(PLAN_ROWS),
-                                       "net 13": net["13"] / float(PLAN_ROWS),
-                                       "net 6": net["6"] / float(PLAN_ROWS),
-                                       "net tone": net["tone"] / float(PLAN_ROWS)})
+                net["13"] += skip - patched.volumes(r)
+                net["6"] += read + skip - patched.volumes(r)
+            net["tone"] += read + (run if tone else skip - patched.tones(r))
+        its = {"no " + k: 100.0 * v / PLAN_ROWS for k, v in none.items()}
+        its.update({"columns": columns / float(PLAN_ROWS),
+                    "net 13": net["13"] / float(PLAN_ROWS),
+                    "net 6": net["6"] / float(PLAN_ROWS),
+                    "net tone": net["tone"] / float(PLAN_ROWS)})
+        return its
+    for ym, its in zip(tunes, in_parts(one, tunes, tempfile.mkdtemp(prefix="ymxr68"))):
+        figures["tunes"][os.path.basename(ym)[:-3].replace("  ", " ")] = its
     return figures
 
 
