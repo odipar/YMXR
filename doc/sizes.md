@@ -135,9 +135,9 @@ thousands of ticks a second, so there every cycle counts.
 |---|---|
 | Plain | 1,564 |
 | Plain with two copies | 1,676 |
-| Deferred | 2,400 |
+| Deferred | 2,376 |
 | Lookup | 2,710 |
-| Lookup and deferred | 3,984 |
+| Lookup and deferred | 3,960 |
 
 ## The cores with the lookup
 

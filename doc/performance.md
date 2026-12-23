@@ -1203,9 +1203,9 @@ have the entries of an SNDH file, and their sizes are in
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
 | Plain | 14,942 | 14,640 |
-| Deferred | 20,058 | 19,936 |
+| Deferred | 20,090 | 19,968 |
 | Lookup | 34,426 | 33,914 |
-| Lookup and deferred | 47,262 | 46,740 |
+| Lookup and deferred | 47,294 | 46,772 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1326,7 +1326,7 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 12,460 | 11,354 |
+| PC-relative growth | 12,460 | 11,386 |
 | Cuts | 3,264 | 3,760 |
 | Copy from frame | 2,838 | 2,950 |
 | Sync and handlers | 5,518 | 5,864 |
@@ -1671,8 +1671,8 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| without a front | 4 | 39,412 | 123,408 |
-| with a front | 1 | 35,032 | 119,384 |
+| without a front | 4 | 39,412 | 123,440 |
+| with a front | 1 | 35,032 | 119,416 |
 
 The four readers were of 30, 33, 34 and 37 columns. The file shrank by
 4,024 bytes, 3.3%.
