@@ -68,7 +68,7 @@ HEAD_MORE       equ     YMXR_MAP*4              ; its read of the mapping
                 .endif
 WIDE_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_wide-2      ; and the square's
 WIDE_WIDEN      equ     ymxr_tick0_widen-ymxr_tick0_wide-2
-RESET_DONE      equ     ymxr_tick0_done-ymxr_tick0_reset-2
+RESET_DONE      equ     ymxr_tick0_rend-ymxr_tick0_reset-2
 ; The three branches that a tune with deferred starts aims at the code for
 ; such a start (4.8). Each has the same offset from the head in every effect.
 ; The displacements for both cases follow. A tune with mappings also aims the

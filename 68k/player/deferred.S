@@ -590,7 +590,8 @@ ymxr_brehw:     ECALL   ymxr_prehook
 ; dropped, and the word is written back here.
 ;
 ; d4 is the effect. Returns Z if no start is pending after it, and a3 is
-; the record. a5 is clobbered.
+; the record. a5 is clobbered. ymxr_pend0 is the same with 0 in d5.
+ymxr_pend0:     moveq   #0,d5
 ymxr_pend:      move.w  d4,-(sp)
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
@@ -614,27 +615,14 @@ ymxr_pend:      move.w  d4,-(sp)
 
 ; Resets the place of a running square (effect.S, _reset). It aims the
 ; vector at the handler of row 0, in the bank of the handler that the
-; vector names. It runs at level 7, because a tick moves the vector. If a
-; tick has made a pending start since the row tested it (ymxr_pend), the
-; vector stays, because the new source is at the row of its start.
-;
-; a3 is the record, and a5 the address of the vector. d0 and a4 are
-; clobbered.
-ymxr_sqreset:   move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                tst.b   FX_PENDING(a3)
-                beq.s   .runs
-                movea.l FX_HOOK(a3),a4
-                move.w  FX_HOOKW(a3),d0
-                cmp.w   (a4),d0
-                beq.s   .out
-.runs:          movea.l (a5),a4
+; vector names. The caller has set level 7, because a tick moves the
+; vector. a5 is the address of the vector, and a4 is clobbered.
+ymxr_sqreset:   movea.l (a5),a4
                 tst.b   SQ_VAL(a4)
                 bpl.s   .out                    ; at row 0
                 lea     -SQ_OTHER(a4),a4
                 move.l  a4,(a5)
-.out:           move.w  (sp)+,sr
-                rts
+.out:           rts
 
 ; Arms a deferred start on a running timer (SPEC.md 4.8). It writes the
 ; handler in the bank that does not run, at the row count of the running
