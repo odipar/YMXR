@@ -154,15 +154,21 @@ such a table, and the program stub the bar column. This makes each core
 | The same in a tune that never sets it | 94 |
 | Each effect that a row leaves as it is, in a linked player | 12 to 44, or 56 with the lookup |
 | A square that starts over a running one, in a core without a ring | 174 to 186 |
+| A remap of a square, in a core with the lookup | 66 to 70 |
 | A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
 | A tick of a square | Another 8 |
 | The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |
 
-A linked player is 198 bytes larger, and one with effects 454 to 560 in
-the tunes of `ym/test`. The entries of a core and the order of the
+A row that sets the target of an effect costs 20 cycles more. A linked
+player is 198 bytes larger, and one with effects 454 to 560 in the tunes
+of `ym/test`. The entries of a core and the order of the
 writes to the chip are as they were. If a game has a handler with a
 higher priority than the timers of the tune, that handler can start up
 to 20 cycles later than before.
+
+In a buffered core the advance now prepares the start of a square. The
+longest play call of `Synergy Credits` is 768 cycles instead of 1,044,
+and the longest advance 5,148 instead of 4,824.
 
 Init is longer, by 3,800 to 11,500 cycles in the tunes of `ym/test`, or
 4% to 11%, because it now writes the end of every handler for the tune.
