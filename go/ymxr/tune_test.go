@@ -526,8 +526,16 @@ func TestThePeriodMultipleIsInThePayload(t *testing.T) {
 // dtx7Tune returns the tune of the kit in DTX7, packed at unit through ring.
 func dtx7Tune(t *testing.T, unit, ring int) ymxr.Written {
 	t.Helper()
+	return dtx7TuneFor(t, unit, ring, false)
+}
+
+// dtx7TuneFor does the same, and with pairs for a player that plays only this
+// tune.
+func dtx7TuneFor(t *testing.T, unit, ring int, pairs bool) ymxr.Written {
+	t.Helper()
 	out, err := ymxr.Pack(built.Unmapped(), built.Sources(), 50, unit, ring,
-		ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX7}, false, 0), report.Quiet(), "fade")
+		ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX7, Pairs: pairs}, false, 0), report.Quiet(),
+		"fade")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,9 +652,68 @@ func TestADtx7TableOfATuneHasOneRefillAndASlotForEachColumn(t *testing.T) {
 	}
 }
 
+// With Pairs, the table is the one that DTX packs with that option, and the
+// state block is that of the image for it. Up to a ring of 128 bytes that image
+// has two rings in a page, and the state block is smaller (tools.md 4.2). The
+// rows of the table are the same.
+func TestPairsPacksForAReaderOfOneTune(t *testing.T) {
+	for _, ring := range []int{ymxr.Choose, 64, 96, 128, 160, 256} {
+		plain, paired := dtx7Tune(t, 1, ring), dtx7TuneFor(t, 1, ring, true)
+		one, err := ymxr.Read(plain.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := ymxr.Read(paired.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for c := 0; c < one.Table.Columns(); c++ {
+			if !bytes.Equal(one.Table.Column(c), other.Table.Column(c)) {
+				t.Fatalf("a ring of %d: column %d unpacks to other rows", ring, c)
+			}
+		}
+		options := dtx.DefaultDtx7()
+		options.Ring, options.Refill, options.Pairs = ring, ymxr.Refill, true
+		if ring == ymxr.Choose {
+			options.Ring = 0
+		}
+		want, err := dtx.WriteDtx7(one.Table, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(paired.Table, want) || !paired.Pairs || plain.Pairs {
+			t.Fatalf("a ring of %d: the table is not the one of DTX with Pairs", ring)
+		}
+		image, err := pack.PairedImage(paired.Table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, err := ymxr.State(paired.Table, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at := ymxr.GetLong(image, pack.FormatAt+pack.StateAt); state != at {
+			t.Fatalf("a ring of %d: the state block has %d bytes, and that of the image %d",
+				ring, state, at)
+		}
+		shared, err := ymxr.State(paired.Table, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := ymxr.PayloadOf(paired.Table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ring != ymxr.Choose && payload.Ring != ring || (state < shared) != (payload.Ring <= 128) {
+			t.Fatalf("-m%d: a ring of %d has a state block of %d bytes, and %d with one ring"+
+				" in a page", ring, payload.Ring, state, shared)
+		}
+	}
+}
+
 func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
-		"-capx", "-cap65536", "-cap-1"} {
+		"-capx", "-cap65536", "-cap-1", "-pairsx"} {
 		if _, err := ymxr.VariantOf([]string{"-dtx4", flag}); err == nil {
 			t.Fatalf("%s reads as a variant or a cap", flag)
 		}
@@ -667,6 +734,9 @@ func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 		{[]string{"-dtx6", "-cap9", "-dtx5"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9}},
 		{[]string{"-dtx7"}, ymxr.Variant{DTX: dtx.DTX7}},
 		{[]string{"-dtx7", "-cap9"}, ymxr.Variant{DTX: dtx.DTX7}},
+		{[]string{"-pairs", "-dtx7"}, ymxr.Variant{DTX: dtx.DTX7, Pairs: true}},
+		{[]string{"-dtx7", "-pairs", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
+		{[]string{"-pairs"}, ymxr.DTX3},
 	} {
 		if got, err := ymxr.VariantOf(one.args); err != nil || got != one.want {
 			t.Fatalf("%v reads as %v, %v, not %v", one.args, got, err, one.want)

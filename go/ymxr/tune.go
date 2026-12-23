@@ -281,10 +281,19 @@ const Refill = 32
 
 // Variant is the format of a tune's table, DTX3 to DTX7, as selected by
 // -dtx3, the default, to -dtx7, and the limit T of -capT, or 0 without one.
+//
+// Pairs is for the DTX7 table of a tune that has the player for itself. The
+// bytes of its state block are then in the price of each ring, and the reader
+// has two rings in a page of 256 bytes if they are 128 bytes or less (tools.md
+// 4.2). The tunes of a set and of a host player share a state block.
 type Variant struct {
-	DTX int // dtx.DTX3 to dtx.DTX7
-	Cap int // 0 for DTX3, DTX6 and DTX7
+	DTX   int  // dtx.DTX3 to dtx.DTX7
+	Cap   int  // 0 for DTX3, DTX6 and DTX7
+	Pairs bool // false for DTX3 to DTX6
 }
+
+// PairsFlag is the flag for Variant.Pairs.
+const PairsFlag = "-pairs"
 
 // DTX3 is the default variant.
 var DTX3 = Variant{DTX: dtx.DTX3}
@@ -366,11 +375,13 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 
 // VariantOf returns the variant that the flags select: the last of -dtx3 to
 // -dtx7, or DTX3 without any. The cap is the T of -capT, or 0. It is ignored
-// for DTX3, DTX6 and DTX7.
+// for DTX3, DTX6 and DTX7, and -pairs for DTX3 to DTX6.
 func VariantOf(args []string) (Variant, error) {
-	variant, cap := dtx.DTX3, 0
+	variant, cap, pairs := dtx.DTX3, 0, false
 	for _, flag := range args {
 		switch {
+		case flag == PairsFlag:
+			pairs = true
 		case flag == "-dtx3":
 			variant = dtx.DTX3
 		case flag == "-dtx4":
@@ -381,7 +392,7 @@ func VariantOf(args []string) (Variant, error) {
 			variant = dtx.DTX6
 		case flag == "-dtx7":
 			variant = dtx.DTX7
-		case strings.HasPrefix(flag, "-dtx"):
+		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, PairsFlag):
 			return Variant{}, fmt.Errorf("not a flag of the tool: %s", flag)
 		case strings.HasPrefix(flag, "-cap"):
 			var err error
@@ -393,7 +404,7 @@ func VariantOf(args []string) (Variant, error) {
 			}
 		}
 	}
-	named := Variant{DTX: variant, Cap: cap}
+	named := Variant{DTX: variant, Cap: cap, Pairs: pairs && variant == dtx.DTX7}
 	if !named.Capped() {
 		named.Cap = 0
 	}
@@ -439,14 +450,16 @@ type Packed struct {
 }
 
 // Written is a tune file, with the figures for the packing report (tools.md
-// 4.5): the repeat row, or R for a tune that plays once, the table, its rows
-// and unit, and the tables, rows and bytes of the sources. If the writer
-// chose the ring, Plain has the table for each ring that it tried, packed
-// without copies. The ring of a set is chosen from these (tools.md 4.7).
+// 4.5): the repeat row, or R for a tune that plays once, the table, whether it
+// was packed with Pairs (Variant), its rows and unit, and the tables, rows and
+// bytes of the sources. If the writer chose the ring, Plain has the table for
+// each ring that it tried, packed without copies. The ring of a set is chosen
+// from these (tools.md 4.7).
 type Written struct {
 	File        []byte
 	Repeat      int
 	Table       []byte
+	Pairs       bool
 	Frames      int
 	Unit        int
 	Multiple    int
@@ -639,7 +652,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		if err != nil {
 			return Written{}, err
 		}
-		state, err := State(made)
+		state, err := State(made, packedAs(packers).Pairs)
 		if err != nil {
 			return Written{}, err
 		}
@@ -751,9 +764,9 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	if repeat > frames {
 		repeat = frames
 	}
-	return Written{File: file, Repeat: repeat, Table: table, Frames: frames, Unit: unit,
-		Multiple: multiple, Sources: len(tables), SourceRows: sourceRows,
-		SourceBytes: sourceBytes, Plain: plain}, nil
+	return Written{File: file, Repeat: repeat, Table: table, Pairs: packedAs(packers).Pairs,
+		Frames: frames, Unit: unit, Multiple: multiple, Sources: len(tables),
+		SourceRows: sourceRows, SourceBytes: sourceBytes, Plain: plain}, nil
 }
 
 // transformationBlock returns the transformation index with its tables. It
@@ -796,12 +809,12 @@ func CutIndex(cuts []Cut) []byte {
 func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
 	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
+	packers := []dtx.Packer{packer}
 	for _, one := range rings {
-		made, err := packTable(column, frames, repeat, unit, multiple, one,
-			[]dtx.Packer{packer})
+		made, err := packTable(column, frames, repeat, unit, multiple, one, packers)
 		state := 0
 		if err == nil {
-			state, err = State(made)
+			state, err = State(made, packedAs(packers).Pairs)
 		}
 		if err != nil && len(rings) == 1 {
 			return nil, err
@@ -885,7 +898,7 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 		case dtx.DTX7:
 			options := dtx.DefaultDtx7()
 			options.Unit, options.Ring, options.Refill = unit, ring, Refill
-			options.Pack = maat.Rows
+			options.Pairs, options.Pack = maat.Pairs, maat.Rows
 			return dtx.WriteDtx7(table, options)
 		case dtx.DTX6:
 			return dtx.WriteDtx6Period(table, unit, dtx.DepthDtx5, multiple)
@@ -1006,13 +1019,21 @@ func playable(packed []byte, header dtx.Header) error {
 }
 
 // State returns the size of the state block for a table, as DTX has it in the
-// format block of the image (DTX abi.md 1).
-func State(table []byte) (int, error) {
+// format block of the image (DTX abi.md 1). With pairs, the image is that of a
+// tune that has the player for itself (Variant).
+func State(table []byte, pairs bool) (int, error) {
 	header, err := dtx.ReadHeader(table)
 	if err != nil {
 		return 0, err
 	}
-	return pack.AnyStateBytes(table, header)
+	if !pairs {
+		return pack.AnyStateBytes(table, header)
+	}
+	image, err := pack.PairedImage(table)
+	if err != nil {
+		return 0, err
+	}
+	return pack.StateBytesIn(image, table, header)
 }
 
 // Live returns the number of columns whose value changes. Only these are
@@ -1151,7 +1172,7 @@ func packed(said *report.Report, written Written, chose string) error {
 	if err != nil {
 		return err
 	}
-	state, err := State(table)
+	state, err := State(table, written.Pairs)
 	if err != nil {
 		return err
 	}
@@ -1169,7 +1190,8 @@ func packed(said *report.Report, written Written, chose string) error {
 		report.Count(columns, "column", "columns"), report.Count(frames, "row", "rows"),
 		report.Count(columns*frames, "byte", "bytes"), written.Unit, multiple, payload.Ring,
 		chosen,
-		report.Count(payload.Live(), "live column", "live columns")) + variantOf(payload))
+		report.Count(payload.Live(), "live column", "live columns")) +
+		variantOf(payload, written.Pairs))
 	for c := 0; c < columns; c++ {
 		if !payload.IsLive(c) {
 			said.Row(NameIn(c, effects), fmt.Sprintf("%7d -> constant %d", frames,
@@ -1194,8 +1216,9 @@ func packed(said *report.Report, written Written, chose string) error {
 }
 
 // variantOf returns the text for DTX4 to DTX7 in the report of a table: the
-// variant, the cap if there is one, and D for DTX5 to DTX7.
-func variantOf(payload Payload) string {
+// variant, the cap if there is one, D for DTX5 to DTX7, and with pairs whether
+// the reader has two rings in a page.
+func variantOf(payload Payload, pairs bool) string {
 	if payload.Variant == dtx.DTX3 {
 		return ""
 	}
@@ -1206,8 +1229,15 @@ func variantOf(payload Payload) string {
 	if payload.Depth > 0 {
 		out += fmt.Sprintf(", D of %d", payload.Depth)
 	}
+	if pairs && payload.Ring <= maat.RowPairMost {
+		out += TwoRings
+	}
 	return out
 }
+
+// TwoRings is the text in a report for a reader with two rings in a page of
+// 256 bytes (tools.md 4.5).
+const TwoRings = ", two rings a page"
 
 // RingOf returns the ring for a table if ring is asked with -m: the nearest
 // multiple of the period, at least two periods, and at most what the player

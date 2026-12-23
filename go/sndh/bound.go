@@ -254,7 +254,22 @@ func Bind(tuneFiles [][]byte) (Set, error) {
 // has filled in the implicit timers (doc/claims.md 4.3), for a player in
 // which the effects in loops have a handler for each row of a short loop
 // (LoopsOf).
+//
+// One tune has the reader and its state block for itself. If it is a DTX7 tune
+// with a ring of 128 bytes or less, that reader has two rings in a page of 256
+// bytes, and the state block is smaller (SPEC.md 3.3.3). Several tunes share
+// the state block, and have one ring in a page.
 func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error) {
+	if len(tuneFiles) == 1 {
+		return bindWith(tuneFiles, lists, loops, pack.PairedImages)
+	}
+	return bindWith(tuneFiles, lists, loops, pack.Images)
+}
+
+// bindWith does the same with the images that a function of DTX's packager
+// makes.
+func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
+	imagesOf func(tables [][]byte) ([]byte, []int, error)) (Set, error) {
 	// A tune joins the group with the same kind of table. The shape tells the
 	// kind, and has everything for which DTX's packager would not accept two
 	// tables in one image.
@@ -296,9 +311,12 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error)
 			}
 			tables = append(tables, read.Packed)
 		}
-		made, at, err := pack.Images(tables)
+		made, at, err := imagesOf(tables)
 		if err != nil {
 			return Set{}, err
+		}
+		if paired(made) {
+			keys[len(images)] += ymxr.TwoRings
 		}
 		images = append(images, made)
 		for j, i := range group {
@@ -318,6 +336,14 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error)
 	}
 	return Set{Images: images, Shapes: keys, Tunes: tunes, Image: image, Table: table,
 		Blocks: blocks, sources: poolSources(tunes)}, nil
+}
+
+// paired reports whether the reader of an image has two rings in a page. The
+// stride in its format block is then less than that of one ring (DTX, abi.md
+// 1).
+func paired(image []byte) bool {
+	return image[readerVariantAt] == dtx.DTX7 &&
+		ymxr.GetLong(image, readerStrideAt) < dtx.StrideDtx7
 }
 
 // shape returns what all tables of an image must have in common, as text,
@@ -354,7 +380,8 @@ func shape(packed []byte) (string, error) {
 }
 
 // Bound returns a tune file as a bound tune with its image and transformation
-// block (doc/BINARIES.md 1). The DTX1 tables stay as they are.
+// block (doc/BINARIES.md 1). The DTX1 tables stay as they are. The image is
+// for this tune alone, as in BindClaims.
 func Bound(tuneFile []byte) ([]byte, error) {
 	return BoundFilled(tuneFile, ymxr.NoFill)
 }
@@ -370,7 +397,7 @@ func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	image, err := pack.Image(tune.Packed)
+	image, err := pack.PairedImage(tune.Packed)
 	if err != nil {
 		return nil, err
 	}

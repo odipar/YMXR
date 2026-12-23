@@ -169,6 +169,93 @@ func TestASetOf30And34ColumnsInDtx7SharesOneImage(t *testing.T) {
 	}
 }
 
+// A DTX7 tune with a ring of 128 bytes or less has a reader with two rings in a
+// page if that reader is for this tune alone: in a bound tune, and in an SNDH
+// file of one tune. The stride in the format block is then 128, and the state
+// block is smaller. In a set, in a host player and in a host tune there is one
+// ring in a page, and the stride is 256 (SPEC.md 3.3.3).
+func TestOneDtx7TuneHasTwoRingsInAPage(t *testing.T) {
+	long := ymxr.GetLong
+	const strideAt = sndh.FormatAt + 24
+	for _, unit := range []int{1, 2} {
+		for _, ring := range []int{64, 96, 128, 160, 256} {
+			out, err := ymxr.Pack(built.Unmapped(), built.Sources(), 50, unit, ring,
+				ymxr.PackersOf(ymxr.Variant{DTX: 7}, false, 0), report.Quiet(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			tune, stride, shape := out.File, 256, fmt.Sprintf("DTX7 at unit %d, values of 1",
+				unit)
+			shared, err := ymxr.State(out.Table, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			alone, err := ymxr.State(out.Table, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			two := shape
+			if ring <= 128 {
+				stride, two = 128, shape+", two rings a page"
+			}
+			if (alone < shared) != (ring <= 128) {
+				t.Fatalf("a ring of %d: the state block has %d bytes for one tune and %d for"+
+					" several", ring, alone, shared)
+			}
+			bound, err := sndh.Bound(tune)
+			if err != nil {
+				t.Fatal(err)
+			}
+			image := bound[long(bound, sndh.ImageAt):]
+			if long(image, strideAt) != stride || long(bound, sndh.StateAt) != alone {
+				t.Fatalf("a ring of %d: the bound tune has a stride of %d and a state block of"+
+					" %d bytes, not %d and %d", ring, long(image, strideAt),
+					long(bound, sndh.StateAt), stride, alone)
+			}
+			one, err := sndh.Bind([][]byte{tune})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(one.Images[0], image) || one.Shapes[0] != two ||
+				long(one.Tunes[0], sndh.StateAt) != alone {
+				t.Fatalf("a ring of %d: one tune is bound to %q with a state block of %d bytes",
+					ring, one.Shapes[0], long(one.Tunes[0], sndh.StateAt))
+			}
+			file, err := sndh.Of([][]byte{tune}, sndh.Options{Title: "one", Link: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Contains(file, image) {
+				t.Fatalf("a ring of %d: the SNDH file does not have the image of the bound"+
+					" tune", ring)
+			}
+			set, err := sndh.Bind([][]byte{tune, tune})
+			if err != nil {
+				t.Fatal(err)
+			}
+			host, err := sndh.HostTune(tune, ymxr.NoFill)
+			if err != nil {
+				t.Fatal(err)
+			}
+			player, err := sndh.Host([][]byte{tune}, sndh.Options{Link: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader := player.File[sndh.HostReader(player.File):]
+			if long(set.Images[0], strideAt) != 256 || set.Shapes[0] != shape ||
+				long(set.Tunes[1], sndh.StateAt) != shared ||
+				long(reader, strideAt) != 256 ||
+				long(host, sndh.HostMemoryAt) != ymxr.Align(shared) ||
+				player.Workspace != sndh.HostPlayerMemory(player.File)+ymxr.Align(shared) {
+				t.Fatalf("a ring of %d: a set has a stride of %d and a host player of %d, with"+
+					" state blocks of %d and %d bytes, not %d", ring,
+					long(set.Images[0], strideAt), long(reader, strideAt),
+					long(set.Tunes[1], sndh.StateAt), long(host, sndh.HostMemoryAt), shared)
+			}
+		}
+	}
+}
+
 func TestAnSndhFileSharesBlocksAfterTheImages(t *testing.T) {
 	nine, ten := files(t)
 	tunes := [][]byte{ten, nine, ten}

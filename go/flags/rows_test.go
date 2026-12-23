@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/maat/go/maat"
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ym"
@@ -60,7 +62,8 @@ func TestRowTablesHasTheTablesThatTheToolPacks(t *testing.T) {
 	silence := ymxs.Tune{Title: "silence", Writer: "rows_test", Rate: 50,
 		Table: ymxs.Repeating(make([]ymxs.Row, 64), 0)}
 	multi := ymxs.Multi{Tunes: []ymxs.Tune{silence, ym.Of(song, "ym-to-ymxs"), atTwoVolumes()}}
-	for _, flags := range []string{"", "-k2", "-m96", "-period4", Bar, Share, Separate} {
+	for _, flags := range []string{"", "-k2", "-m96", "-period4", ymxr.PairsFlag, Bar, Share,
+		Separate} {
 		for from := range multi.Tunes {
 			some := ymxs.Multi{Tunes: multi.Tunes[from:]}
 			tl, args := tool.Of("ymxs-to-ymxr", strings.Fields("-dtx7 "+flags), PackingFlags...)
@@ -84,6 +87,61 @@ func TestRowTablesHasTheTablesThatTheToolPacks(t *testing.T) {
 				t.Errorf("%q, %d tunes: %d tables are planned, and %d packed", flags,
 					len(some.Tunes), len(planned), len(used))
 			}
+		}
+	}
+}
+
+// A file of one tune has the player for that tune alone, so ymxs-to-sndh and
+// ymxs-to-prg pack a DTX7 table with Pairs (tools.md 4.9). ymxs-to-ymxr does so
+// with -pairs. The tunes of a set are always packed without it.
+func TestPairsIsForOneTune(t *testing.T) {
+	alone := ymxs.Tune{Title: "alone", Writer: "rows_test", Rate: 50,
+		Table: ymxs.Repeating(make([]ymxs.Row, 64), 0)}
+	// the rows must have a value that changes, for a live column
+	alone.Table.Rows[1].Registers = map[ymxs.Register]int{ymxs.R0: 1}
+	pairs := func(run func(tl *tool.Tool, multi ymxs.Multi, args []string, plain dtx.Packer),
+		flags string, tunes int) (out []bool) {
+		tl, args := tool.Of("ymxs-to-ymxr", strings.Fields(flags), PackingFlags...)
+		multi := ymxs.Multi{}
+		for i := 0; i < tunes; i++ {
+			multi.Tunes = append(multi.Tunes, alone)
+		}
+		run(tl, multi, args, ymxr.Maat{
+			Rows: func(columns [][]byte, o maat.RowOptions) (maat.RowResult, error) {
+				out = append(out, o.Pairs)
+				return maat.PackRows(columns, o)
+			}})
+		return out
+	}
+	tuneFile := func(tl *tool.Tool, multi ymxs.Multi, args []string, plain dtx.Packer) {
+		packing := PackingOf(tl, args)
+		packing.Plain = plain
+		TuneFiles(tl, multi, packing, report.Quiet())
+	}
+	file := func(program bool) func(*tool.Tool, ymxs.Multi, []string, dtx.Packer) {
+		return func(tl *tool.Tool, multi ymxs.Multi, args []string, plain dtx.Packer) {
+			SndhWithPacker(tl, multi, args, report.Quiet(), plain, program)
+		}
+	}
+	for _, one := range []struct {
+		name  string
+		run   func(*tool.Tool, ymxs.Multi, []string, dtx.Packer)
+		flags string
+		tunes int
+		want  []bool
+	}{
+		{"a tune file", tuneFile, "-dtx7", 1, []bool{false}},
+		{"a tune file", tuneFile, "-dtx7 -pairs", 1, []bool{true}},
+		{"a multi file", tuneFile, "-dtx7 -pairs", 2, []bool{false, false}},
+		{"an SNDH file", file(false), "-dtx7", 1, []bool{true}},
+		{"an SNDH file", file(false), "-dtx7 -m160", 1, []bool{true}},
+		{"an SNDH file", file(false), "-dtx7 -pairs", 2, []bool{false, false}},
+		{"a program", file(true), "-dtx7", 1, []bool{true}},
+		{"a program", file(true), "-dtx7", 2, []bool{false, false}},
+	} {
+		if got := pairs(one.run, one.flags, one.tunes); !slices.Equal(got, one.want) {
+			t.Errorf("%s of %d tunes with %s: Pairs is %v, not %v", one.name, one.tunes,
+				one.flags, got, one.want)
 		}
 	}
 }

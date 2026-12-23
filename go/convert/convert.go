@@ -5,6 +5,7 @@ package convert
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,7 +51,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	for _, flag := range args {
 		var err error
 		switch {
-		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap"):
+		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap") ||
+			flag == ymxr.PairsFlag:
 		case strings.HasPrefix(flag, "-k"):
 			unit, err = ymxr.Number(flag[2:])
 			// the padding adds rows up to a multiple of the unit, so the unit
@@ -291,6 +293,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 		said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
 			fmt.Sprintf("DTX%d, asked for%s", variant.DTX, packs))
 		capIgnored(said, args, variant)
+		pairsRead(said, args, variant)
 		ignored := "no"
 		if copies {
 			ignored = "ignored"
@@ -300,6 +303,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 		return
 	}
 	capIgnored(said, args, variant)
+	pairsRead(said, args, variant)
 	switch {
 	case !copies:
 		said.Row("-copies", "no, the default: a live column packs without copies")
@@ -323,6 +327,18 @@ func capIgnored(said *report.Report, args []string, variant ymxr.Variant) {
 				" the table is DTX%d", variant.DTX))
 			return
 		}
+	}
+}
+
+// pairsRead reports -pairs, which every variant except DTX7 ignores.
+func pairsRead(said *report.Report, args []string, variant ymxr.Variant) {
+	switch {
+	case variant.Pairs:
+		said.Row(ymxr.PairsFlag, "yes: two rings in a page of 256 bytes, if they are 128"+
+			" bytes or less")
+	case slices.Contains(args, ymxr.PairsFlag):
+		said.Row(ymxr.PairsFlag, fmt.Sprintf("ignored: two rings in a page are DTX7's, and"+
+			" the table is DTX%d", variant.DTX))
 	}
 }
 

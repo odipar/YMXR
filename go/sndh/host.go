@@ -76,12 +76,13 @@ const (
 	HostMemoryAt          = 24
 	HostHead              = 28
 
-	// The format block of the reader: the variant, the period, the unit and
-	// the width, and the end of the block (DTX, abi.md 1).
+	// The format block of the reader: the variant, the period, the unit, the
+	// width and the stride, and the end of the block (DTX, abi.md 1).
 	readerVariantAt = FormatAt + 3
 	readerPeriodAt  = FormatAt + 14
 	readerUnitAt    = FormatAt + 18
 	readerWidthAt   = FormatAt + 19
+	readerStrideAt  = FormatAt + 24
 	readerFormatEnd = FormatAt + 28
 )
 
@@ -166,8 +167,9 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	}
 	// A host tune has the list of the pages for every player, so the area for
 	// the pages has room for all of them, also for those that a player with
-	// short loops does not read.
-	set, err := BindClaims(tuneFiles, lists, 0)
+	// short loops does not read. The reader of a host player has one ring in a
+	// page, also if the player is for one tune, because a host can load others.
+	set, err := bindWith(tuneFiles, lists, 0, pack.Images)
 	if err != nil {
 		return none, err
 	}

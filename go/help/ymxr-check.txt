@@ -30,6 +30,11 @@ flags:
               The play call needs the fewest cycles. The unit is 1 or 2,
               and the default is 1. -mN is a multiple of 32 bytes from 64
               to 256. -copies and -periodQ are ignored
+  -pairs      for -dtx7, and for a player that plays only this tune: two
+              rings of 128 bytes or less are in one page of 256 bytes,
+              and the state block is smaller. The writer then chooses
+              the ring for the size of the table and the state block
+              together. Without -dtx7, it is ignored
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
               tokens. There is no limit by default. -dtx3, -dtx6 and
               -dtx7 ignore it
