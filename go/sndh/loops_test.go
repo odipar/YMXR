@@ -1,0 +1,59 @@
+package sndh_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/ymxr"
+)
+
+// The effects with a handler for each row of a short loop, for the tunes of
+// ym/load. l3 and l17 have a source of 16 rows and one column, l17 with a
+// mapping. The others have a source of one or two rows, of several columns, a
+// counted source, a cut, or a target of a sync. LoopsTest in the Java tree
+// tests the limits of the rule, and ParityTest compares the players.
+func TestTheShortLoopsOfTheLoads(t *testing.T) {
+	tunes := tickedTunes(t, loads)
+	for i, tune := range tunes {
+		want := 0
+		if i == 2 || i == 16 {
+			want = 1
+		}
+		if got := sndh.LoopsOf([]ymxr.File{tune}); got != want {
+			t.Errorf("l%d: %d, want %d", i+1, got, want)
+		}
+	}
+	if got := sndh.LoopsOf(nil); got != 0 {
+		t.Errorf("no tunes: %d", got)
+	}
+}
+
+// The blocks for l17, with the handlers for 16 rows, and without them. A short
+// loop needs neither a lookup handler nor a page.
+func TestTheBlocksOfAShortLoop(t *testing.T) {
+	tune := tickedTunes(t, loads)[16]
+	tunes := []ymxr.File{tune}
+	with := sndh.BlocksOf(tunes, 1)
+	for _, block := range []string{"square", "square0", "loop", "loop0", "four0", "eight0",
+		"twelve0", "sixteen0"} {
+		if !slices.Contains(with, block) {
+			t.Errorf("the link does not have %s: %v", block, with)
+		}
+	}
+	without := sndh.BlocksOf(tunes, 0)
+	for _, block := range []string{"lk", "lk0"} {
+		if slices.Contains(with, block) || !slices.Contains(without, block) {
+			t.Errorf("the lookup handler %s: %v and %v", block, with, without)
+		}
+	}
+	if slices.ContainsFunc(without, func(block string) bool {
+		return strings.HasPrefix(block, "loop") || strings.HasPrefix(block, "square")
+	}) {
+		t.Errorf("a link without the short loops: %v", without)
+	}
+	if a, b := len(sndh.Pages(tune, 1)), len(sndh.Pages(tune, 0)); a >= b {
+		t.Errorf("the list of the pages has %d bytes, and %d without the handlers", a, b)
+	}
+}

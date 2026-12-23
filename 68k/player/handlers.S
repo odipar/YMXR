@@ -1271,10 +1271,11 @@ SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
 SQ_AIM          equ     ymxr_sq0_aim-ymxr_sq0
 SQ_OTHER        equ     ymxr_sq0_other-ymxr_sq0
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
+                .if     SQ_NUMBERS
+SQ_ROW          equ     SQ_VAL+1                ; and the number of its row
+                .endif
                 .if     YMXR_LOOPS
-; The number of the row in each handler, and the twelve bytes before that of
-; row 0 (ticks.S, ROWS).
-SQ_ROW          equ     SQ_VAL+1
+; The twelve bytes before the handler of row 0 (ticks.S, ROWS).
 LP_ROWS         equ     -12
 LP_MOST         equ     -10
 LP_COUNT        equ     -8

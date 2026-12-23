@@ -39,8 +39,8 @@
 ; fills pages, and the routines for the loops over the lookup kinds. A link
 ; keeps the block if a tune is of version 10 or has mappings (doc/LINKER.md).
 ; In a player with YMXR_LOOPS, the start and the remap of a square are the
-; pieces lookup_8 and lookup_10. A link with the short loops has loop_5 and
-; loop_7 instead of these two.
+; pieces lookup_8 and lookup_10. A link with the short loops has loop_4 and
+; loop_6 instead of these two.
                 PIECE   lookup_1
 ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
@@ -526,7 +526,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
 ; the short loops has this piece instead of the one above. A source with more
 ; rows than the effect has handlers for gets its loop cell, the address of row
 ; 0, and goes to the general kind.
-                PIECE   loop_5
+                PIECE   loop_4
                 add.w   d4,d4
                 lea     ymxr_at_square(pc),a2
                 adda.w  (a2,d4.w),a2            ; the handler of row 0
@@ -539,7 +539,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 bra.w   ymxr_lpstart
 .most:          move.l  a4,d0
                 bra.w   .general
-                ENDPIECE loop_5
+                ENDPIECE loop_4
                 PIECE   lookup_9
                 .endif
 ; A source of one row: the entry for its value. ymxr_arm does not start such a

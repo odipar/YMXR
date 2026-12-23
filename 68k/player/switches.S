@@ -166,6 +166,15 @@ SQ_ROWS         equ     0
                 .else
 SQ_ROWS         equ     1
                 .endif
+; Whether each handler of a square has the number of its row (ticks.S, SQROW).
+; A start of another source without a place reset then reads the row of a
+; running square from it. The player with deferred starts and the one with the
+; ring read the marker of the row instead.
+                .if     YMXR_DEFER|YMXR_BUFFERED
+SQ_NUMBERS      equ     0
+                .else
+SQ_NUMBERS      equ     1
+                .endif
 ; Whether init can write a shorter head for an effect (tables.S,
 ; ymxr_k_target). The buffered player always has the complete one.
                 .if     YMXR_BUFFERED

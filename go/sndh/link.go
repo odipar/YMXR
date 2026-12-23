@@ -30,6 +30,18 @@ var Lookups = []string{"lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh
 // (68k/player/tables.S, ymxr_k_target).
 var Tests = []string{"target", "control", "count"}
 
+// LoopRows are the blocks for the rows of a short loop, each with a number
+// for the effect: four has the handlers of rows 2 and 3, eight those of rows
+// 4 to 7, and so on (68k/player/ticks.S, ROWS). Rows 0 and 1 have those of a
+// square.
+var LoopRows = []string{"four", "eight", "twelve", "sixteen"}
+
+// SquareStarts are the pieces with the start and the remap of a square. A
+// link with short loops has other pieces for both, in the blocks loop and
+// loop0 to loop3 (68k/player/loops.S).
+var SquareStarts = map[string]bool{"square0_3": true, "square1_3": true, "square2_3": true,
+	"square3_3": true, "lookup_8": true, "lookup_10": true}
+
 // Blocks are the names of all blocks, in the order of doc/LINKER.md, which
 // has a description of each. A handler kind has a block for its loop in init,
 // and one for its handler on each effect.
@@ -39,6 +51,15 @@ var Blocks = func() []string {
 		all = append(all, kind)
 		for i := 0; i < 4; i++ {
 			all = append(all, fmt.Sprintf("%s%d", kind, i))
+		}
+	}
+	all = append(all, "loop")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("loop%d", i))
+	}
+	for _, rows := range LoopRows {
+		for i := 0; i < 4; i++ {
+			all = append(all, fmt.Sprintf("%s%d", rows, i))
 		}
 	}
 	all = append(all, "several")
@@ -340,7 +361,14 @@ func Kind(source *dtx.Table, counted bool) string {
 //     frame
 //
 // align, the padding before the second bank of handlers, is always needed.
-func BlocksOf(tunes []ymxr.File) []string {
+//
+// The effects in loops have a handler for each row of a short loop (LoopsOf).
+// If there are any, the player also needs:
+//   - loop, and loop0 to loop3 for each effect that starts such a short loop or
+//     a square
+//   - for each effect with such a short loop, the handlers of a square, and the
+//     blocks of LoopRows up to its last row
+func BlocksOf(tunes []ymxr.File, loops int) []string {
 	needed := map[string]bool{"align": true}
 	for _, tune := range tunes {
 		if tune.Version == ymxr.Version || ymxr.HasMapping(tune.Effects) {
@@ -370,7 +398,7 @@ func BlocksOf(tunes []ymxr.File) []string {
 				}
 			}
 		}
-		for _, lookup := range LookupsOf(tune) {
+		for _, lookup := range LookupsOf(tune, loops) {
 			needed[lookup] = true
 			needed[lookup[:2]] = true
 		}
@@ -412,6 +440,10 @@ func BlocksOf(tunes []ymxr.File) []string {
 			for _, s := range Started(tune, i) {
 				source := tune.Sources[s-1]
 				kind := Kind(source, tune.Counted[s-1])
+				looped := loops&(1<<i) != 0 && ShortLoop(tune, s)
+				if looped {
+					kind = "square"
+				}
 				synced, other := false, false
 				for target := range targets[s] {
 					if target >= ymxr.SyncTarget {
@@ -429,6 +461,13 @@ func BlocksOf(tunes []ymxr.File) []string {
 				if kind != "general" && other {
 					needed[kind] = true
 					needed[fmt.Sprintf("%s%d", kind, i)] = true
+					if loops != 0 && kind == "square" {
+						needed["loop"] = true
+						needed[fmt.Sprintf("loop%d", i)] = true
+					}
+					for k := 0; looped && 4*k < source.Rows(); k++ {
+						needed[fmt.Sprintf("%s%d", LoopRows[k], i)] = true
+					}
 				}
 				if tune.Counted[s-1] || source.Columns() > 1 {
 					needed["several"] = true
@@ -613,7 +652,10 @@ func sets(tune ymxr.File, c int, bits byte) bool {
 // each effect is in a state in which it was before. After a deferred start on
 // a running timer there are two sources that a remap can reach, the old and
 // the new one.
-func LookupsOf(tune ymxr.File) []string {
+//
+// A short loop on one of the effects in loops has the result in the values of
+// its handlers too.
+func LookupsOf(tune ymxr.File, loops int) []string {
 	var out []string
 	if !ymxr.HasMapping(tune.Effects) {
 		return out
@@ -630,7 +672,7 @@ func LookupsOf(tune ymxr.File) []string {
 	table := tune.Table
 	columns := ymxr.TableColumns(table)
 	for row := 0; row < table.Rows(); row++ {
-		lookupRow(tune, columns, row, &target, &mapping, &running, add)
+		lookupRow(tune, columns, row, &target, &mapping, &running, loops, add)
 	}
 	states := map[string]bool{}
 	for table.Repeat() < table.Rows() {
@@ -647,7 +689,7 @@ func LookupsOf(tune ymxr.File) []string {
 		}
 		states[state.String()] = true
 		for row := table.Repeat(); row < table.Rows(); row++ {
-			lookupRow(tune, columns, row, &target, &mapping, &running, add)
+			lookupRow(tune, columns, row, &target, &mapping, &running, loops, add)
 		}
 	}
 	return out
@@ -666,7 +708,7 @@ func sortedKeys(set map[int]bool) []int {
 // source is kept with its target in one number, 64 times the source plus the
 // target.
 func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]int,
-	running *[4]map[int]bool, add func(string)) {
+	running *[4]map[int]bool, loops int, add func(string)) {
 	for i := 0; i < 4; i++ {
 		if tune.Effects&(1<<i) == 0 {
 			continue
@@ -689,7 +731,7 @@ func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]in
 				mapping[i] = m & 0x7F
 			}
 			if mapping[i] != 0 {
-				mapped(tune, s, target[i], i, add)
+				mapped(tune, s, target[i], i, loops, add)
 			}
 			deferred := control&0x80 != 0 && control&ymxr.Deferred != 0
 			if !deferred || len(running[i]) == 0 {
@@ -700,7 +742,7 @@ func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]in
 			mapping[i] = m & 0x7F
 			if mapping[i] != 0 {
 				for _, one := range sortedKeys(running[i]) {
-					mapped(tune, one/64, one%64, i, add)
+					mapped(tune, one/64, one%64, i, loops, add)
 				}
 			}
 		}
@@ -709,7 +751,10 @@ func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]in
 
 // mapped adds the lookup handler on effect i for source s with a
 // transformation on this target.
-func mapped(tune ymxr.File, s, target, i int, add func(string)) {
+func mapped(tune ymxr.File, s, target, i, loops int, add func(string)) {
+	if loops&(1<<i) != 0 && ShortLoop(tune, s) {
+		return
+	}
 	if kind := Lookup(tune, s, target); kind != "" {
 		add(fmt.Sprintf("%s%d", kind, i))
 	}
@@ -1090,10 +1135,22 @@ func LeftOut(table Pieces, blocks []string) []string {
 	return out
 }
 
+// HasLoops returns whether the core with this table has the code for the short
+// loops. A core with deferred starts or with the ring does not have it.
+func HasLoops(table Pieces) bool {
+	for _, p := range table.Pieces {
+		if p.Block() == "loop" {
+			return true
+		}
+	}
+	return false
+}
+
 // Link returns the core with only these blocks (doc/LINKER.md, The link). It
 // leaves out the pieces of the others, sets the size of each gap, corrects
-// each field, and writes the masks and the zeros for the blocks. A value that
-// does not fit its field is an error.
+// each field, and writes the masks and the zeros for the blocks. With the
+// block loop it also leaves out SquareStarts. A value that does not fit its
+// field is an error.
 func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 	kept := map[string]bool{}
 	for _, block := range blocks {
@@ -1103,9 +1160,10 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 	// that is left out, and a part of a gap that gets smaller
 	lost := map[string]int{}
 	byName := map[string]Piece{}
+	loops := kept["loop"] && HasLoops(table)
 	for _, p := range table.Pieces {
 		byName[p.Name] = p
-		if !kept[p.Block()] {
+		if !kept[p.Block()] || loops && SquareStarts[p.Name] {
 			lost[p.Name] = p.To - p.From
 		}
 	}

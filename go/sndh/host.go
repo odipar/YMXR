@@ -164,7 +164,10 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	if err != nil {
 		return none, err
 	}
-	set, err := BindClaims(tuneFiles, lists)
+	// A host tune has the list of the pages for every player, so the area for
+	// the pages has room for all of them, also for those that a player with
+	// short loops does not read.
+	set, err := BindClaims(tuneFiles, lists, 0)
 	if err != nil {
 		return none, err
 	}
@@ -174,7 +177,8 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 		state = max(state, ymxr.GetLong(tune, StateAt))
 	}
 	pcrel := options.Ticks != Absolute
-	core, err := chosen(options, pcrel, defers, maps, tunes)
+	loops := ChosenLoops(options, defers, tunes)
+	core, err := chosen(options, pcrel, defers, maps, tunes, loops)
 	if err != nil {
 		return none, err
 	}
@@ -185,7 +189,7 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 				" reaches %d", end, pcrelReach)
 		}
 		pcrel = false
-		core, err = chosen(options, false, defers, maps, tunes)
+		core, err = chosen(options, false, defers, maps, tunes, loops)
 		if err != nil {
 			return none, err
 		}
@@ -274,7 +278,7 @@ func HostTuneOf(tuneFile []byte, fill ymxr.Fill, bank *Bank) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	block := Block(tuneFile)
+	block := Block(tuneFile, 0)
 	head, version, listed := HostHead, hostVersion, []byte(nil)
 	room := len(near)
 	if bank != nil {

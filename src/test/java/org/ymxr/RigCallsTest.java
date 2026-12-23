@@ -686,6 +686,27 @@ final class RigCallsTest {
                                 + " does not switch the kit's subtunes:\n" + said));
     }
 
+    /** The short loops, which have a handler for each row in a linked player
+     *  (doc/LINKER.md, Short loops). A tune starts every source over every
+     *  other one, without mappings and with them. It plays on a player with
+     *  these handlers for every effect, and then on the players that
+     *  ymxr-sndh links for two such tunes, with other switches. The rig only
+     *  does this check if -only names it. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysTheShortLoops() {
+        return played(List.of(List.of("-onlyloops"),
+                List.of("-onlyloops", "-linked", "-lean", "-abs", "-cb")), "the plain core",
+                set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("short loops of 2 to 16 rows, over each other and over"
+                                + " other sources: ")
+                        && said.contains("; through transformations: ")
+                        && said.contains(argv.contains("-linked")
+                                ? "on YMXR_sndh-lean-abs-map-cb.bin linked"
+                                : "between the rows of a start"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the short loops:\n" + said));
+    }
+
     /** The tunes of the kit, loaded one after another for one host player
      *  (BINARIES.md 7), each at another address, on the cores that the
      *  switches for the ticks select. The writes to the chip in each frame

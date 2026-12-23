@@ -68,7 +68,7 @@ HEAD_MORE       equ     YMXR_MAP*4              ; its read of the mapping
                 .endif
                 .if     YMXR_LOOPS
 ; The code that reads the row of a running square, and the displacement of a
-; branch to _put in its last two bytes (init.S, loop_4).
+; branch to _put in its last two bytes (init.S, loop_3).
 ROW_AT          equ     ymxr_tick0_sqat-ymxr_tick0_over
 ROW_PUT         equ     ymxr_tick0_put-ymxr_tick0_sqat-8
                 .if     ((ymxr_tick3_sqat-ymxr_tick3_over)<>ROW_AT)|((ymxr_tick3_put-ymxr_tick3_sqat-8)<>ROW_PUT)
@@ -188,7 +188,7 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
 ; address of the vector, and a3 the record of the effect. A square has its row
 ; in bit 7 of its immediate, and a source of one row is at row 0. For any
 ; other it is the place less the place for row 0. Every handler that steps a
-; place has it at TICK_PTR. With YMXR_LOOPS, each handler of a square or of a
+; place has it at TICK_PTR. With SQ_NUMBERS, each handler of a square or of a
 ; short loop has the number of its row. That read has as many cycles as the
 ; test of bit 7. a2 and d5 are clobbered.
                 .macro  RUNROW
@@ -210,7 +210,7 @@ ymxr_runrow:    moveq   #0,d3
                 sub.l   FX_FIRST(a3),d3
                 rts
 .square:
-                .if     YMXR_LOOPS
+                .if     SQ_NUMBERS
                 move.b  SQ_ROW(a2),d3
                 beq.s   .row
                 ext.w   d3
@@ -730,7 +730,7 @@ ymxr_wstart_handler equ *
                 sub.l   FX_FIRST(a3),d3         ; the place against the place at
                 bra.s   .mod                    ; row 0
 .square:
-                .if     YMXR_LOOPS              ; the number of its row, in as
+                .if     SQ_NUMBERS              ; the number of its row, in as
                 move.b  SQ_ROW(a2),d3           ; many cycles as below
                 beq.w   .at
                 ext.w   d3

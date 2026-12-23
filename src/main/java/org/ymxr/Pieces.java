@@ -66,7 +66,9 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     /**
      * A mask: a word in the core, at the label {@code ymxr_k_<prefix>}. The
      * linker sets bit i if it keeps block {@code <prefix>i}. In the complete
-     * core the bits of all blocks are set.
+     * core the bits of all blocks are set, except those of {@code four}: that
+     * core does not use its handlers for the rows of a short loop
+     * (68k/player/tables.S, ymxr_k_four).
      */
     record Mask(String prefix, int at) {
     }

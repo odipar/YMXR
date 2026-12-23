@@ -263,18 +263,20 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		read = append(read, one)
 		lists = append(lists, one.Claims)
 	}
+	loops := sndh.ChosenLoops(options, deferred, read)
 	if options.Link && sndh.Links(deferred, mapped) {
 		table, err := sndh.CarriedPieces(carried)
 		if err != nil {
 			return
 		}
-		linked, err := sndh.Link(whole, table, sndh.BlocksOf(read))
+		blocks := sndh.BlocksOf(read, loops)
+		linked, err := sndh.Link(whole, table, blocks)
 		if err != nil {
 			return
 		}
 		core = len(linked)
 		kept := ", every block kept"
-		if out := sndh.LeftOut(table, sndh.BlocksOf(read)); len(out) > 0 {
+		if out := sndh.LeftOut(table, blocks); len(out) > 0 {
 			kept = ", the blocks left out: " + strings.Join(out, ", ")
 		}
 		said.Say(fmt.Sprintf("the core: %s linked for the set, %s of %d%s", carried,
@@ -306,6 +308,16 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if mapped {
 		switches = append(switches, "the lookup in: a subtune maps a value, cuts a"+
 			" source or copies from frame")
+	}
+	if loops != 0 {
+		var timers []string
+		for i, timer := range sndh.EffectTimers {
+			if loops&(1<<i) != 0 {
+				timers = append(timers, "Timer "+timer)
+			}
+		}
+		switches = append(switches, "a handler for each row of the short loops on "+
+			strings.Join(timers, ", "))
 	}
 	if callbacks {
 		switches = append(switches, "-callbacks, the room after each handler's rte for a"+
@@ -344,7 +356,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	}
 	said.Say(fmt.Sprintf("the tags: TITL %s%s, CONV %s, %s%d, FLAG ~%s%s", options.Title,
 		composer, sndh.Conv(options), tags.Clock, tags.Rate, tags.Flag, named))
-	set, err := sndh.BindClaims(tunes, lists)
+	set, err := sndh.BindClaims(tunes, lists, loops)
 	if err != nil {
 		return
 	}

@@ -335,11 +335,13 @@ ymxr_rmove      equ     *
 .row0:          move.b  d1,SQ_VAL(a5)
 ymxr_rlevel     equ     *                       ; between the two writes: the
                 move.b  d3,SQ_OTHER+SQ_VAL(a5)  ; rig's boundary (inside)
-                .if     YMXR_LOOPS
-                bra.w   .done
-                ENDPIECE lookup_10
-                .else
+                .if     YMXR_DEFER
                 bra.s   .done
+                .else
+                bra.w   .done                   ; past the piece loop_6
+                .endif
+                .if     YMXR_LOOPS
+                ENDPIECE lookup_10
                 .endif
                 .endif
                 .endif
@@ -348,7 +350,7 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
 ; with the short loops has this piece instead of the one above. The register is
 ; that of the running handler, because a row can have set another target for
 ; the next start (SPEC.md 5.2.1).
-                PIECE   loop_7
+                PIECE   loop_6
                 add.w   d6,d6
                 lea     ymxr_at_square(pc),a5
                 adda.w  (a5,d6.w),a5            ; the handler of row 0
@@ -357,7 +359,7 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 movep.w SQ_SEL(a5),d3
                 bsr.w   ymxr_lprows
                 bra.w   .done
-                ENDPIECE loop_7
+                ENDPIECE loop_6
                 PIECE   lookup_11
                 .endif
 ; A source of one row: its value is one write.

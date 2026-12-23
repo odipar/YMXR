@@ -3308,6 +3308,7 @@ def inside(code, symbols, bound, tune, workspace):
     if not tune.effects:
         return []
     at = []
+    most = row_handlers(code, symbols)
     for i in range(4):
         if tune.effects & 1 << i:
             # The points inside a step come first, because only a few rows
@@ -3334,7 +3335,7 @@ def inside(code, symbols, bound, tune, workspace):
                 wide = CODE + window(code, symbols["ymxr_widestart"])
                 at.append((i, i, wide, "wide"))
                 at.append((i, i + 1, wide + 6, "wide end"))
-            if any(aims(tune, r, i, row_handlers(code, symbols)[i]) for r in tune.rows):
+            if any(aims(tune, r, i, most[i]) for r in tune.rows):
                 aim = CODE + window(code, symbols["ymxr_tick%d_aim" % i])
                 at.append((i, i, aim, "aim"))
                 at.append((i, i + 1, aim + 6, "aim end"))
@@ -3342,7 +3343,7 @@ def inside(code, symbols, bound, tune, workspace):
             at.append((i, 4, CODE + symbols["ymxr_tick3_done"], None))
     m = Machine(code, symbols, bound, every=True)
     model = Model(tune)
-    model.most = row_handlers(code, symbols)
+    model.most = most
     timers = Timers.of_machine(m, tune.effects,
                                claims_of(m, workspace, symbols, tune.claim_list is not None))
     m.timers = timers
@@ -5452,7 +5453,7 @@ def halves(code, symbols):
             % (frames, len(mine), more, len(ticked)))
 
 
-def loop_tune(mapped):
+def loop_tune(mapped, linked=False):
     """A tune whose timers go between short loops and other sources, for
     short_loops. Its sources are a square, short loops of 3, 8, 12 and 16
     rows, one row, and three that have no handler for each row: a loop to row
@@ -5462,8 +5463,12 @@ def loop_tune(mapped):
     Each timer starts every source over every other and over itself, once
     with a reset of the place and once without. The row after a start is empty,
     or has one of these, in turn: another count, a reset of the place alone, a
-    stop, and in a mapped tune a remap. In the edits, a row sets the target
-    alone, and the start after it leaves its target unset (SPEC.md 5.2.1)."""
+    stop, and in a mapped tune a remap. The first two are left out after a
+    source that plays once.
+
+    With linked, the short loops of the four timers have at most 3, 8, 12 and
+    16 rows, in the order of their effects. There are more ticks between two
+    starts, so that a link uses the short loops (doc/LINKER.md, Short loops)."""
     sources = [("a square", [15, 2], 0), ("three rows", [14, 7, 1], 0),
                ("eight rows", [15, 13, 11, 9, 7, 5, 3, 1], 0),
                ("twelve rows", [3, 5, 8, 11, 13, 14, 15, 13, 10, 7, 4, 2], 0),
@@ -5476,30 +5481,42 @@ def loop_tune(mapped):
         # a remap has a part for each register of every target of its timer
         # (YMXS, json.md 2.4), so all targets have one
         sources = sources[:-1]
-    # every ordered pair of two sources once: from each source to those that
-    # have not yet come after it (an Eulerian circuit)
-    count = len(sources)
-    left = {a: list(range(1, count + 1)) for a in range(1, count + 1)}
-    path, stack = [], [1]
-    while stack:
-        if left[stack[-1]]:
-            stack.append(left[stack[-1]].pop())
-        else:
-            path.append(stack.pop())
-    timers, edits = {}, {}
-    rows = 3 * 2 * len(path)
-    for turn, letter in enumerate("ADBC"):
+
+    def circuit(numbers):
+        # every ordered pair of two sources once: from each source to those
+        # that have not yet come after it (an Eulerian circuit)
+        left = {a: list(numbers) for a in numbers}
+        path, stack = [], [1]
+        while stack:
+            if left[stack[-1]]:
+                stack.append(left[stack[-1]].pop())
+            else:
+                path.append(stack.pop())
+        return path
+    every = 5 if linked else 3
+    rates = ((50, 61), (64, 40), (16, 200), (100, 30)) if linked else (
+        (50, 97), (64, 151), (50, 219), (100, 60))
+    paths = [circuit([s for s, (name, values, _) in enumerate(sources, 1)
+                      if not linked or s not in (2, 3, 4, 5) or len(values) <= most])
+             for most in (3, 8, 12, 16)]
+    timers = {}
+    rows = every * 2 * max(len(path) for path in paths)
+    for turn, (letter, path) in enumerate(zip("ADBC", paths)):
         ops, register, tone = {}, (8, 9, 10, 6)[turn], (14, 15, 16, 14)[turn]
-        for n in range(2 * len(path)):
-            at = 3 * n
+        for n in range(rows // every):
+            at = every * n
             source = path[(n + 7 * turn) % len(path)]
             place = (n + turn) // len(path) % 2
             wide = isinstance(sources[source - 1][1][0], list)
-            by, period = ((50, 97), (64, 151), (50, 219), (100, 60))[(n + turn) % 4]
+            by, period = rates[(n + turn) % 4]
             run = [0, [1], [2], [1], 0, [2], [2]][(n + turn) % 7] if mapped else 0
             ops[at] = ("start", source, tone if wide else register, by, period,
                        int(n % 3 == 0), place, 0) + ((run,) if mapped else ())
             then = (n * 5 + n // len(path) + turn) % (7 if mapped else 4)
+            if then in (1, 2) and sources[source - 1][2] is None:
+                # At the end of this source the timer stops, and a row that
+                # sets the rate would start it again (SPEC.md 1.9).
+                continue
             if then == 1:
                 ops[at + 1] = ("retune", by, period + 20, 0, 0)
             elif then == 2:
@@ -5619,14 +5636,27 @@ def fewer_rows(code, symbols, most):
 def short_loops(defines):
     """Checks the short loops, which have a handler for each row
     (68k/player/loops.S), in the player with YMXR_LOOPS=1, and with the lookup
-    also through transformations. loop_tune has the tunes. check compares
-    every tick, the rows in the handlers and the vector with the model, and
-    loop_ticks the ticks between the rows that a start writes. Then the same
-    tune plays on two players in which each effect has another number of
-    handlers (fewer_rows). A short loop with more rows is on the general
-    handler there."""
+    also through transformations. loop_tune has the tunes. In the edits, a row
+    sets the target alone, and the start after it leaves its target unset
+    (SPEC.md 5.2.1). check compares every tick, the rows in the handlers and
+    the vector with the model, and loop_ticks the ticks between the rows that a
+    start writes. Then the same tune plays on two players in which each effect
+    has another number of handlers (fewer_rows). A short loop with more rows is
+    on the general handler there. The last player is that of the complete core
+    (YMXR_LOOPS=2), where every short loop is on the general handler.
+
+    With -linked, the players are those that ymxr-sndh links for the two tunes.
+    Each effect must have the handlers for its longest short loop."""
     out = []
-    for mapped in (False, True):
+    for mapped in (False, True) if LINKED else ():
+        at = built("linked-loops", loop_tune(mapped, linked=True)[0])[0]
+        code, symbols, said, _ = linked_player(at, defines)
+        assert row_handlers(code, symbols) == [4, 8, 12, 16], \
+            "the link has handlers for %s rows" % row_handlers(code, symbols)
+        out.append("%s%d frames, %d ticks, on %s" % (
+            ("through transformations: " if mapped else "",) + check(at, code, symbols)[:2]
+            + (said.split(",")[0],)))
+    for mapped in () if LINKED else (False, True):
         code, symbols = build(switched(defines, lookup=mapped) + [LOOPS_ON])
         assert row_handlers(code, symbols) == [16] * 4, "the player has handlers for 16 rows"
         tune, rows = loop_tune(mapped)
@@ -5650,6 +5680,10 @@ def short_loops(defines):
             assert row_handlers(other, symbols) == most, "the player has handlers for %s rows" % most
             more = check(at, other, symbols)[:2]
             frames, ticks = frames + more[0], ticks + more[1]
+        whole, symbols = build(switched(defines, lookup=mapped) + [LOOPS_IN])
+        assert row_handlers(whole, symbols) == [2] * 4, "the complete core uses short loops"
+        more = check(at, whole, symbols)[:2]
+        frames, ticks = frames + more[0], ticks + more[1]
         out.append("%s%d frames, %d ticks, and %d between the rows of a start" % (
             "through transformations: " if mapped else "", frames, ticks, between))
     return "short loops of 2 to 16 rows, over each other and over other sources: " + "; ".join(out)
@@ -11517,7 +11551,7 @@ def played_on(at, code, symbols):
 
 # The checks before the tunes that get their player from played_on. With
 # -linked these play their tunes on linked players.
-LINKABLE = ("deferred", "mapped", "cutting", "copying")
+LINKABLE = ("deferred", "mapped", "cutting", "copying", "loops")
 
 # The tunes of -generated. Tune N comes from a random generator with seed N.
 # So tune I of a run from seed S is tune S + I, and -generated1 -seedN plays
@@ -17925,17 +17959,18 @@ def main():
                           ("sizes", lambda: sizes(code, symbols)),
                           ("claims", lambda: claim_cycles(defines)),
                           ("program", program)):
-            # These four only run if -only has their name. sizes counts the
+            # These five only run if -only has their name. sizes counts the
             # cycles of 22 runs, switches plays the set of the kit through
-            # every switch, claims counts seven tunes on two players, and
-            # program checks the program of the tools and not the player.
+            # every switch, claims counts seven tunes on two players, loops
+            # plays on players that only a link has, and program checks the
+            # program of the tools and not the player.
             # outofreach is for PC-relative addresses, and heads for the
             # players that can have a shorter head, which are the ones without
             # the ring.
             if wanted(name) and (PCREL or name != "outofreach") \
                     and (name != "loops" or not DEFER) \
                     and ("ymxr_k_target" in symbols or name != "heads") \
-                    and (name not in ("sizes", "switches", "claims", "program")
+                    and (name not in ("sizes", "switches", "claims", "loops", "program")
                          or only is not None):
                 print("    %s" % run())
     # with -onlytunes the tunes are played after the checks, and without it

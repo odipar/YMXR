@@ -68,7 +68,7 @@ final class LoadTest {
     }
 
     private static String warning(TuneFile tune, int flags) {
-        return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags));
+        return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags, 0));
     }
 
     /** The warning for ticks of {@code cycles} cycles in every frame. */
@@ -115,6 +115,40 @@ final class LoadTest {
         }
     }
 
+    /** A short loop costs a square in a player with a handler for each of its
+     *  rows, also through a transformation: l3 and l17, which have 16 rows on
+     *  effect 0. */
+    @Test
+    void aShortLoopCostsASquareInAPlayerWithItsHandlers() throws IOException {
+        List<TuneFile> tunes = tunes();
+        for (int i : new int[] {2, 16}) {
+            TuneFile tune = tunes.get(i);
+            for (int lean = 0; lean < 2; lean++) {
+                long frame = Ticked.length(tune.frameRate());
+                int flags = PC | lean * Sndh.CORE_LEAN;
+                assertEquals(every(CASES.get(i).ticks() * highest(Load.SQUARE)[lean]),
+                        String.valueOf(Load.warning(tune, frame, flags, 1)), "l" + (i + 1));
+                assertEquals(warning(tune, flags),
+                        String.valueOf(Load.warning(tune, frame, flags, 2)),
+                        "l" + (i + 1) + " with the handlers of another effect");
+            }
+        }
+    }
+
+    /** The handlers of a square and of one row have the result of a
+     *  transformation, so their ticks cost the same through one. */
+    @Test
+    void aSquareCostsTheSameThroughATransformation() {
+        for (int rows = 1; rows < 3; rows++) {
+            TuneFile plain = LoopsTest.fast(rows, false);
+            TuneFile mapped = LoopsTest.fast(rows, true);
+            assertTrue((mapped.effects() & Columns.MAPS) != 0, "a mapped tune");
+            String said = warning(plain, PC);
+            assertTrue(said.startsWith("the ticks use up to "), said);
+            assertEquals(said, warning(mapped, PC | Sndh.CORE_MAP), rows + " rows");
+        }
+    }
+
     /** Issue 356: two timers with sources of two columns must get a warning
      *  at 19,200 ticks per second each, and at 15,360 only with the raster
      *  monitor. */
@@ -131,7 +165,7 @@ final class LoadTest {
         List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
                 new long[] {Ticked.length(50), Ticked.VBL_LENGTH});
         assertEquals(List.of("tune 1: " + warning(fast, PC)),
-                Load.warnings(List.of(fast, slow), lengths, PC));
+                Load.warnings(List.of(fast, slow), lengths, PC, 0));
     }
 
     /** An 8 MHz ST can play the tunes of the kit, so they must not get a

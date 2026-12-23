@@ -32,6 +32,7 @@ import org.ymxr.Version12.Transformation;
 final class LinkTest {
 
     private static final Path KIT = Path.of("doc/conformance/tunes");
+    private static final Path RMAC = Path.of("rmac");
 
     /** The cores with a table of pieces, which are all SNDH cores. */
     private static List<Binaries.Binary> cut() {
@@ -42,6 +43,18 @@ final class LinkTest {
             }
         }
         return cut;
+    }
+
+    /** The blocks with the code for the short loops. */
+    private static Set<String> looped() {
+        Set<String> out = new LinkedHashSet<>(Set.of("loop"));
+        for (int i = 0; i < 4; i++) {
+            out.add("loop" + i);
+            for (String rows : Link.ROWS) {
+                out.add(rows + i);
+            }
+        }
+        return out;
     }
 
     @Test
@@ -132,7 +145,13 @@ final class LinkTest {
             // cuts in the frame code of each effect, the routines for cuts
             // and lookups, and the register steps for a tune with syncs and
             // copy from frame. The piece for deferred starts is in a core
-            // that has them.
+            // that has them. A core with deferred starts or with the ring
+            // does not have the code for the short loops.
+            boolean buffered = binary.name().contains("-buf");
+            assertEquals(!defer && !buffered, Link.loops(table), binary.name());
+            if (defer || buffered) {
+                all.removeAll(looped());
+            }
             if (!map) {
                 all.remove("cut");
                 all.remove("lookup");
@@ -151,7 +170,6 @@ final class LinkTest {
             assertEquals(all, blocks, binary.name());
             // the offset of the first handler in the descriptor is the only
             // field before the code, in a core with lookups or with the ring
-            boolean buffered = binary.name().contains("-buf");
             for (Pieces.Field field : table.fields()) {
                 assertTrue((field.at() >= Sndh.CORE_DESCRIPTOR
                         || field.at() == Sndh.CORE_HANDLERS_AT && (map || buffered))
@@ -185,20 +203,55 @@ final class LinkTest {
     }
 
     /** A link that keeps every block must be the core itself, byte for byte,
-     *  and one that keeps none must be the core without all its pieces. */
+     *  and one that keeps none must be the core without all its pieces. In a
+     *  core with the code for the short loops, a link of every block does not
+     *  have the start and the remap of a square. */
     @Test
     void aLinkOfEveryBlockIsTheCore() {
         for (Binaries.Binary binary : cut()) {
             byte[] core = Binaries.carried(binary.name());
             Pieces table = Pieces.carried(binary);
-            assertArrayEquals(core, Link.link(core, table, Set.copyOf(Link.BLOCKS)),
-                    binary.name());
+            byte[] every = Link.link(core, table, Set.copyOf(Link.BLOCKS));
             int pieces = 0;
+            int starts = 0;
             for (Pieces.Piece piece : table.pieces()) {
                 pieces += piece.size();
+                starts += Link.SQUARE_STARTS.contains(piece.name()) ? piece.size() : 0;
+            }
+            if (Link.loops(table)) {
+                assertEquals(core.length - starts, every.length, binary.name());
+            } else {
+                assertArrayEquals(core, every, binary.name());
             }
             assertEquals(core.length - pieces, Link.link(core, table, Set.of()).length,
                     binary.name());
+        }
+    }
+
+    /** A link with every block must be the core that is assembled with a
+     *  handler for each row of the short loops of all four effects, and a link
+     *  without their blocks the core that is assembled without them. This is
+     *  tested on the plain core and on the one with lookups, and on both with
+     *  the lean tick, absolute addresses and callbacks. */
+    @Test
+    void aLinkWithTheShortLoopsIsTheCoreAssembledWithThem() throws IOException {
+        for (Binaries.Binary binary : cut()) {
+            if (!Set.of("YMXR_sndh.bin", "YMXR_sndh-map.bin", "YMXR_sndh-lean-abs-cb.bin",
+                    "YMXR_sndh-lean-abs-map-cb.bin").contains(binary.name())) {
+                continue;
+            }
+            byte[] core = Binaries.carried(binary.name());
+            Pieces table = Pieces.carried(binary);
+            Set<String> without = new LinkedHashSet<>(Link.BLOCKS);
+            without.removeAll(looped());
+            for (int loops = 0; loops < 2; loops++) {
+                List<String> defines = new ArrayList<>(binary.defines());
+                defines.add("-dYMXR_LOOPS=" + loops);
+                assertArrayEquals(Binaries.assemble(RMAC, Path.of("68k"),
+                        new Binaries.Binary(binary.name(), binary.source(), defines)),
+                        Link.link(core, table, loops == 0 ? without : Set.copyOf(Link.BLOCKS)),
+                        binary.name() + ", YMXR_LOOPS=" + loops);
+            }
         }
     }
 
@@ -229,9 +282,13 @@ final class LinkTest {
             int first = -1;
             int general = -1;
             int lost = 0;
+            int loops = 0;
             for (Pieces.Piece piece : table.pieces()) {
                 if (piece.name().equals("synced0_1")) {
                     first = piece.from();
+                }
+                if (first < 0 && looped().contains(piece.block())) {
+                    loops += piece.size();
                 }
                 if (piece.name().equals("effect0_2")) {
                     general = piece.from();
@@ -247,7 +304,8 @@ final class LinkTest {
                     + ": the bytes from the first head to the general handler");
             Set<String> blocks = new LinkedHashSet<>(Link.BLOCKS);
             blocks.removeAll(heads);
-            assertEquals(first, Tune.getWord(Link.link(core, table, blocks),
+            blocks.removeAll(looped());
+            assertEquals(first - loops, Tune.getWord(Link.link(core, table, blocks),
                     Sndh.CORE_HANDLERS_AT), binary.name() + " linked without the heads");
             four[0] = Math.min(four[0], lost);
             four[1] = Math.max(four[1], lost);
@@ -288,6 +346,30 @@ final class LinkTest {
         assertEquals(List.of("two", "two1", "two3", "three", "three0", "three2", "several",
                 "effect0", "effect1", "effect2", "effect3", "effects", "count0", "align"),
                 List.copyOf(blocks("voices.ymxr")));
+    }
+
+    /** The blocks for the short loops: those for the start on each effect that
+     *  starts such a loop or a square, and those for the rows up to the last
+     *  one of the longest loop. A short loop also has the handlers of a square,
+     *  and an effect that is not in the mask plays it on the general handler.
+     *  Effect 0 has a loop of 3 rows and effect 1 one of 8. */
+    @Test
+    void theBlocksOfATuneWithShortLoops() {
+        TuneFile tune = TuneFile.read(ConformanceTest.schema(
+                LoopsTest.cases().get(2).tune()).file());
+        assertEquals(List.of("effect0", "effect1", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(tune))));
+        assertEquals(List.of("square", "square0", "square1", "loop", "loop0", "loop1", "four0",
+                "four1", "eight1", "effect0", "effect1", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(tune), 3)));
+        assertEquals(List.of("square", "square1", "loop", "loop1", "four1", "eight1", "effect0",
+                "effect1", "effects", "align"), List.copyOf(Link.blocks(List.of(tune), 2)));
+        // a square beside a loop of 4 rows on effect 3
+        TuneFile beside = TuneFile.read(ConformanceTest.schema(
+                LoopsTest.cases().get(7).tune()).file());
+        assertEquals(List.of("square", "square2", "square3", "loop", "loop2", "loop3", "four3",
+                "effect2", "effect3", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(beside), 8)));
     }
 
     /** The tests that the head of each effect needs besides that of the source
@@ -475,8 +557,9 @@ final class LinkTest {
                 Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true);
         byte[] sndh = Sndh.of(List.of(file), options);
         int at = Tune.getWord(sndh, 2) + 2;
+        List<TuneFile> tunes = List.of(TuneFile.read(file));
         byte[] linked = Link.link(Binaries.core(), Pieces.carried(Binaries.CORE),
-                Link.blocks(List.of(TuneFile.read(file))));
+                Link.blocks(tunes, Loops.effects(tunes)));
         assertTrue(linked.length < Binaries.core().length);
         assertArrayEquals(Arrays.copyOf(linked, 28), Arrays.copyOfRange(sndh, at, at + 28));
         assertArrayEquals(Arrays.copyOfRange(linked, 36, linked.length),
@@ -609,16 +692,18 @@ final class LinkTest {
             for (Pieces.Piece piece : pieces.pieces()) {
                 has.add(piece.block());
             }
-            List<String> kept = new ArrayList<>(Link.blocks(List.of(tune)));
+            Set<String> blocks = Link.blocks(List.of(tune), Link.loops(pieces)
+                    ? Loops.effects(List.of(tune)) : 0);
+            List<String> kept = new ArrayList<>(blocks);
             kept.retainAll(has);
-            byte[] linked = Link.link(carried, pieces, Link.blocks(List.of(tune)));
+            byte[] linked = Link.link(carried, pieces, blocks);
             String which = maps ? (defers ? "the lookup and the deferred start" : "the lookup")
                     : defers ? "the deferred start" : "plain";
             assertEquals(carried.length, Figures.value(doc, "Core", which, 0));
             assertEquals(List.of(which, kept.isEmpty() ? "none" : String.join(", ", kept),
                     grouped(linked.length)), Figures.row(doc, "tune", "`" + name + "`"));
             if ((tune.effects() & Columns.MAPS) != 0) {
-                assertEquals(lookups(carried, pieces, Link.blocks(List.of(tune)), linked.length),
+                assertEquals(lookups(carried, pieces, blocks, linked.length),
                         Figures.row(doc, "Mapping tune", "`" + name + "`"));
             }
         }

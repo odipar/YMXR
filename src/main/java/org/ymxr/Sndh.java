@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
@@ -450,7 +451,8 @@ final class Sndh {
         // The tunes are bound as a set, so tunes with the same kind of table
         // share one image, and the code of its reader is in the file once
         // (DTX abi.md 1, doc/BINARIES.md 2).
-        Bound.Set set = Bound.of(tuneFiles, lists);
+        int loops = named != null ? 0 : loops(options, defers, read);
+        Bound.Set set = Bound.of(tuneFiles, lists, loops);
         int state = 0;
         for (byte[] b : set.tunes()) {
             state = Math.max(state, Tune.getLong(b, Bound.STATE_AT));
@@ -467,7 +469,7 @@ final class Sndh {
             pcrel = (Tune.getWord(core, CORE_FLAGS_AT) & CORE_PCREL) != 0;
         }
         if (core == null) {
-            core = chosen(options, pcrel, defers, maps, read);
+            core = chosen(options, pcrel, defers, maps, read, loops);
         }
         // A front writes the period of the subtune into the reader. Tunes
         // with different periods can then share one reader for each variant
@@ -481,7 +483,7 @@ final class Sndh {
                 parts = near;
             } else if (named == null && options.ticks() == Ticks.CHOSEN) {
                 pcrel = false;
-                core = chosen(options, false, defers, maps, read);
+                core = chosen(options, false, defers, maps, read, loops);
                 parts = place(core, set, one);
             }
         }
@@ -611,16 +613,24 @@ final class Sndh {
         return fastest <= Prg.OS_CLOCK.ticks() ? Prg.OS_CLOCK.ticks() : Prg.MOST_TICKS;
     }
 
+    /** The effects with a handler for each row of a short loop in the core
+     *  that {@link #chosen} returns for these tunes ({@link Loops#effects}).
+     *  It is 0 for a complete core, and for one with deferred starts or with
+     *  the ring, which does not have these handlers. */
+    static int loops(Options options, boolean defers, List<TuneFile> tunes) {
+        return options.link() && !defers && !options.buffered() ? Loops.effects(tunes) : 0;
+    }
+
     /** The core that the options select, linked with only the blocks that the
      *  set needs, unless the caller wants the complete one (doc/LINKER.md).
-     */
+     *  {@code loops} is the result of {@link #loops}. */
     static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
-                                 List<TuneFile> tunes) {
+                                 List<TuneFile> tunes, int loops) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
                 defers, maps, options.callbacks(), options.buffered());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
-            core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes));
+            core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes, loops));
         }
         return core;
     }
@@ -1351,10 +1361,12 @@ final class Sndh {
             read.add(filled(TuneFile.read(tune), options.fill()));
             lists.add(read.get(read.size() - 1).claims());
         }
+        int loops = loops(options, defer, read);
         if (options.link() && Link.links(defer, map)) {
             Pieces table = Pieces.carried(binary);
-            core = Link.link(Binaries.carried(binary.name()), table, Link.blocks(read)).length;
-            List<String> out = Link.leftOut(table, Link.blocks(read));
+            Set<String> blocks = Link.blocks(read, loops);
+            core = Link.link(Binaries.carried(binary.name()), table, blocks).length;
+            List<String> out = Link.leftOut(table, blocks);
             report.say("the core: " + binary.name() + " linked for the set, "
                     + Report.count(core, "byte", "bytes") + " of " + carried
                     + (out.isEmpty() ? ", every block kept"
@@ -1386,6 +1398,16 @@ final class Sndh {
             switches.add("the lookup in: a subtune maps a value, cuts a source or copies"
                     + " from frame");
         }
+        if (loops != 0) {
+            List<String> timers = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                if ((loops & 1 << i) != 0) {
+                    timers.add("Timer " + Ticked.TIMER[i]);
+                }
+            }
+            switches.add("a handler for each row of the short loops on "
+                    + String.join(", ", timers));
+        }
         if (callbacks) {
             switches.add("-callbacks, the room after each handler's rte for a jmp to a"
                     + " host's callback");
@@ -1412,7 +1434,7 @@ final class Sndh {
                 + ", CONV " + options.conv() + ", " + tags.clock() + tags.rate() + ", FLAG ~" + tags.flag()
                 + (options.names() == null ? ""
                 : ", !#SN with " + Report.count(options.names().size(), "name", "names")));
-        Bound.Set set = Bound.of(tunes, lists);
+        Bound.Set set = Bound.of(tunes, lists, loops);
         int front = Front.core(sndh, at) - at;
         if (front > 0) {
             set = Front.oneReader(set, tunes);

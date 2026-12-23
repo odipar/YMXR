@@ -247,12 +247,14 @@ func Bind(tuneFiles [][]byte) (Set, error) {
 		}
 		lists[i] = read.Claims
 	}
-	return BindClaims(tuneFiles, lists)
+	return BindClaims(tuneFiles, lists, 0)
 }
 
 // BindClaims does the same with a claim list for each tune, in which a tool
-// has filled in the implicit timers (doc/claims.md 4.3).
-func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
+// has filled in the implicit timers (doc/claims.md 4.3), for a player in
+// which the effects in loops have a handler for each row of a short loop
+// (LoopsOf).
+func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error) {
 	// A tune joins the group with the same kind of table. The shape tells the
 	// kind, and has everything for which DTX's packager would not accept two
 	// tables in one image.
@@ -312,7 +314,7 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 			return Set{}, err
 		}
 		tunes = append(tunes, built)
-		blocks[i] = Block(file)
+		blocks[i] = Block(file, loops)
 	}
 	return Set{Images: images, Shapes: keys, Tunes: tunes, Image: image, Table: table,
 		Blocks: blocks, sources: poolSources(tunes)}, nil
@@ -382,8 +384,9 @@ func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 // file begins at the offset at 16 in its header and ends after the index or
 // the last table, whichever comes later. The offsets inside it are from its
 // first byte, so they stay correct when it moves. The reader has already
-// checked them (SPEC.md 3.4.2).
-func Block(tuneFile []byte) []byte {
+// checked them (SPEC.md 3.4.2). The list is for a player in which the effects
+// in loops have a handler for each row of a short loop.
+func Block(tuneFile []byte, loops int) []byte {
 	if !ymxr.HasMapping(int(tuneFile[ymxr.EffectsAt])) {
 		return nil
 	}
@@ -398,7 +401,7 @@ func Block(tuneFile []byte) []byte {
 	}
 	block := append([]byte{}, tuneFile[at:end]...)
 	if read, err := ymxr.Read(tuneFile); err == nil {
-		block = append(block, Pages(read)...)
+		block = append(block, Pages(read, loops)...)
 	}
 	return block
 }
@@ -551,7 +554,7 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	}
 	imageAt := 0
 	blockAt := 0
-	block := Block(tuneFile)
+	block := Block(tuneFile, 0)
 	if image != nil {
 		imageAt = here
 		here = ymxr.Align(here + len(image))

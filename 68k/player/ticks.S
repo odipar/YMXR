@@ -672,7 +672,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; because the last row of a source has the marker (3.2). The interrupt level is
 ; lowered after the write of the vector.
 ;
-; With YMXR_LOOPS, the handler also has the number of its row, in the low byte
+; With SQ_NUMBERS, the handler also has the number of its row, in the low byte
 ; of the word with the row (SQ_ROW). The chip ignores this byte.
 ;
 ; In a buffered core with deferred starts, the handler of row 1 ends a pass.
@@ -683,7 +683,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \name:
                 MARK    \colour
 \{name}_sel:
-                .if     YMXR_LOOPS
+                .if     SQ_NUMBERS
                 move.l  #$08000F00|\row,YM_SELECT.w    ; +5: its number
                 .else
                 move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
@@ -723,8 +723,8 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ;
 ; - LP_ROWS, the distance from that handler to that of the last row in this
 ;   player. A link corrects it.
-; - LP_MOST, the number of that last row. Init writes it. It is 0 for an effect
-;   without any of these handlers.
+; - LP_MOST, the number of the last row that the effect uses. Init writes it.
+;   It is 1 if the effect has squares and no short loops.
 ; - LP_COUNT, the number of the row that now aims at row 0.
 ; - LP_LAST, the distance to the handler of that row.
 ; - LP_AIM, the address of the next handler for that row, in the form of the

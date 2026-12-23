@@ -32,12 +32,12 @@ func files(t *testing.T) (nine, ten []byte) {
 func block(t *testing.T, ten []byte) []byte {
 	t.Helper()
 	at := ymxr.GetLong(ten, ymxr.TransformationsAt)
-	got := sndh.Block(ten)
+	got := sndh.Block(ten, 0)
 	read, err := ymxr.Read(ten)
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := sndh.Pages(read)
+	list := sndh.Pages(read, 0)
 	own := len(got) - len(list)
 	want := ten[at:ymxr.GetLong(ten, ymxr.TableAt)]
 	if own < 0 || own > len(want) || !bytes.Equal(want[:own], got[:own]) ||
@@ -88,7 +88,7 @@ func TestABoundTuneOfVersion9HasTheIndexAt24(t *testing.T) {
 	if first != ymxr.Align(24+4*int(bound[ymxr.CountAt])) {
 		t.Fatalf("DTX1 table 1 of version 9 is at %d", first)
 	}
-	if sndh.Block(nine) != nil {
+	if sndh.Block(nine, 0) != nil {
 		t.Fatal("a tune file of version 9 has a block")
 	}
 	if image := ymxr.GetLong(bound, sndh.ImageAt); image <= first {

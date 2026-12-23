@@ -16,7 +16,7 @@
 ; between two ticks. Only if other handlers use all the time between two ticks
 ; could the second one still play an old row.
 
-                PIECE   loop_6
+                PIECE   loop_5
 ; ymxr_lpstart: starts a short loop or a square.
 ;
 ; - a0 is the workspace, a3 the record of the effect and a4 the first row.
@@ -152,4 +152,4 @@ ymxr_lprows:
                 .else
                 RUNROW
                 .endif
-                ENDPIECE loop_6
+                ENDPIECE loop_5

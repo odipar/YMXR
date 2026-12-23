@@ -343,8 +343,8 @@ q\{ct}:         bra.w   \{tick}_done
 ;
 ; With SQ_ROWS, a4 has the two rows, as init prepared them: row 0 in its low
 ; word, and row 1 in its high word, each before its number. Otherwise it is
-; their address, and any other start below puts them in that form into d4. A
-; player without the short loops does not read the number, and it is 0 there.
+; their address, and any other start below puts them in that form into d4.
+; Without SQ_NUMBERS, the number of row 1 is 0 as well.
                 .if     SQ_ROWS
                 move.l  a4,d4
                 .endif
@@ -367,7 +367,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; handlers with one instruction, which no tick can split.
 .mask\~:
                 .if     SQ_ROWS=0
-                .if     YMXR_LOOPS
+                .if     SQ_NUMBERS
                 move.w  (a4),d4
                 lsl.w   #8,d4
                 addq.b  #1,d4
