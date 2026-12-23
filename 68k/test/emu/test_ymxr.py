@@ -4938,7 +4938,9 @@ def mapped_tunes():
                 18: remap(0), 20: remap([0, 0, 1])}}, None, {"lv"}),
         ("a mapped square and its remap", [("square", [15, 6], 0)],
          [("V10", V10), ("V5", V5)],
-         {"A": {0: start(1, 8, [1]), 6: remap([2]), 12: remap(0), 18: remap([1])}},
+         # a remap in every row, so that a run of 24 frames has one at each row
+         # of the square
+         {"A": {0: start(1, 8, [1]), **{r: remap([[2], 0, [1]][r % 3]) for r in range(3, 24)}}},
          None, {"sq"}),
         ("a mapped source of one row and its remap", [held], [("V10", V10), ("V5", V5)],
          {"A": {0: start(1, 9, [1]), 6: remap([2]), 12: remap(0), 18: remap([1])}},
