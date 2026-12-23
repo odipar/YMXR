@@ -56,8 +56,7 @@ Timer C in Hatari. Both runs had the same ticks and rows.
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
 The [stub for mixed rates](../68k/YMXR_prg.S), at `tick`, was assembled,
-but not run. Both stubs have the shorter masks since the release after
-0.43.0.
+but not run. Both stubs have the shorter masks since 0.44.0.
 
 ### Effect record lookup
 
@@ -107,7 +106,7 @@ and the order of the writes were the same, also across a repeat.
 
 ### Two handlers for a square
 
-After 0.43.0 each effect has two handlers for a square, one for each row
+Since 0.44.0 each effect has two handlers for a square, one for each row
 ([`SQUARE`](../68k/player/ticks.S)). A handler writes its row and then
 aims the vector at the other one. The plain core had them first. The
 table has the change when the other cores got them too. The sizes are
