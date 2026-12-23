@@ -2019,21 +2019,26 @@ stop still reads the source that ends.
 |---|---|---|---|
 | Write 1 | 168 | 200 | 5 steps |
 
-At one place in the frame the times in the trace are not exact. In
-Hatari 2.6.1 (`src/video.c`) the video counter can restart during an
-access to the MFP, and until the interrupt at the end of the line the
-times are then too late, by the time that the access had already used. A
-distance across such times is reported separately, and is not checked.
+On two lines of a frame the times in the trace are not exact. Hatari
+2.6.1 (`src/video.c`) has an interrupt at cycle 56 of these lines, at
+which it restarts the video counter: on line 260 at 60 Hz, and on line
+310 at 50 Hz. If it comes during an access to the MFP, the times are too
+late until the interrupt at the end of the line, by the time that the
+access had already used. A distance across such times is reported
+separately, and is not checked.
 
 | Trace line | First write cycles | Next write from | Restart | End of line | End of interrupt delay |
 |---|---|---|---|---|---|
+| 260 | 56 to 411 | 400 | 56 | 400 | 12 |
 | 310 | 56 to 411 | 400 | 56 | 400 | 12 |
 
 This was found with `sync-volume` under `-abs`, with the sync of four
 writes of 0.24.2. By the clock of the sound chip, all 163,585 syncs had
 distances of 32, 32n and 32 cycles. In the trace, ten had a first
 distance of 20 cycles, with write 1 at cycle 384 of line 310. That write
-had reached the chip 12 cycles before the time in the trace.
+had reached the chip 12 cycles before the time in the trace. In
+`sync-copies` some syncs of length 16 start at cycle 168 of line 260,
+and are 1,012 cycles in the trace instead of 1,024.
 
 **17.2 `ym/keys.py [--keep]`** tests the keys of a program with twelve
 subtunes, in Hatari without a window (BINARIES.md 4.6 step 4). It sends

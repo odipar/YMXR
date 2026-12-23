@@ -1533,22 +1533,27 @@ final class ConsistencyTest {
         }
     }
 
-    /** The row for -hatari in tools.md must have the same rule as the rig for
-     *  the times that Hatari reports too late on line 310: the line, the
-     *  first and the last cycle of these times, and how late they are. */
+    /** The table for -hatari in tools.md must have the same rule as the rig
+     *  for the times that Hatari reports too late: the lines, the first and
+     *  the last cycle of these times, and how late they are. */
     @Test
-    void theLateStampsOfLine310AreTheRigs() throws IOException {
+    void theLateTimesOfHatariAreTheRigs() throws IOException {
         String rig = read(RIG);
-        int[] late = new int[4];
-        String[] named = {"LATE_LINE", "LATE_FROM", "LATE_TO", "LATE_BY"};
-        for (int i = 0; i < 4; i++) {
+        int[] late = new int[3];
+        String[] named = {"LATE_FROM", "LATE_TO", "LATE_BY"};
+        for (int i = 0; i < 3; i++) {
             Matcher one = Pattern.compile("^" + named[i] + " = (\\d+)$", Pattern.MULTILINE)
                     .matcher(rig);
             assertTrue(one.find(), "the rig has no " + named[i]);
             late[i] = Integer.parseInt(one.group(1));
         }
-        assertEquals(List.of(late[1] + " to " + (late[2] + late[3] - 1),
-                "" + late[2], "" + late[1], "" + late[2], "" + late[3]),
-                Figures.row(read(TOOLS), "Trace line", Integer.toString(late[0])));
+        Matcher lines = Pattern.compile("^LATE_LINES = \\(([\\d, ]+)\\)$", Pattern.MULTILINE)
+                .matcher(rig);
+        assertTrue(lines.find(), "the rig has no LATE_LINES");
+        for (String line : lines.group(1).split(", ")) {
+            assertEquals(List.of(late[0] + " to " + (late[1] + late[2] - 1),
+                    "" + late[1], "" + late[0], "" + late[1], "" + late[2]),
+                    Figures.row(read(TOOLS), "Trace line", line));
+        }
     }
 }
