@@ -99,7 +99,16 @@ For the structure version YMXS 0.19.0 writes see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
-### After 0.44.0, not yet released
+### 0.45.0, 2026-12-23
+
+[v0.45.0](https://github.com/odipar/YMXR/releases/tag/v0.45.0)
+
+A program with tunes of different rates plays each tune at its rate, and
+the ticks in a program wait less for its frame timer. YMXR requires DTX
+0.19.4 and
+[YMXS 0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0), the
+same as 0.44.0. Tune files, SNDH files and programs from earlier
+releases play as before.
 
 **Each tune in a program has the timer setting for its rate.** In 0.44.0
 a program with tunes of different rates had one clock for all of them,
@@ -109,7 +118,7 @@ setting of a program with that tune alone ([BINARIES.md
 4.15](BINARIES.md#4-the-program-stub)). These are the shortest and the
 longest time between two rows in Hatari, in a set of nineteen tunes:
 
-| Rate | Tunes | 0.44.0 (ms) | Now (ms) |
+| Rate | Tunes | 0.44.0 (ms) | 0.45.0 (ms) |
 |---|---:|---:|---:|
 | 50 Hz | 17 | 19.77 to 20.22 | 19.86 to 20.18 |
 | 88 Hz | 1 | 9.98 to 15.02 | 11.33 to 11.38 |
@@ -127,8 +136,7 @@ C must be free in every tune if a rate differs from 50 Hz.
 **One program stub.** `YMXR_prg.bin` is 4,254 bytes and also plays sets
 with different rates, so a release no longer has `YMXR_prg-mixed.bin`. A
 program is 148 bytes larger than in 0.44.0, or with different rates 176
-bytes and another 14 for each tune. Programs and SNDH files from earlier
-releases play as before.
+bytes and another 14 for each tune.
 
 **The stripe of Timer C is cyan.** With `-raster`, a tick on Timer C was
 white over black, and so is the text of a program. The colours of the
@@ -150,7 +158,7 @@ of 192. These are the cycles that a tick waited if it was due when the
 handler started, in two tunes in Hatari with that timer on Timer D
 ([BINARIES.md 4.8](BINARIES.md#4-the-program-stub)):
 
-| Timer | 0.44.0, mean | 0.44.0, longest | Now, mean | Now, longest |
+| Timer | 0.44.0, mean | 0.44.0, longest | 0.45.0, mean | 0.45.0, longest |
 |---|---:|---:|---:|---:|
 | A | 103 to 122 | 176 | 20 to 23 | 160 |
 | B | 115 to 117 | 356 | 22 to 25 | 356 |

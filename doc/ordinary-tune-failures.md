@@ -10,7 +10,7 @@ reproduce them][history].
 
 [history]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md
 
-**Limits in release 0.44.0.** Two of these remain. A [very long
+**Limits in release 0.45.0.** Two of these remain. A [very long
 source](#a-counted-sample-stops-after-one-tick) is an error of the
 conversion. [Very fast
 effects](#two-fast-tone-effects-can-stall-an-8-mhz-st) can stall the

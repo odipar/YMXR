@@ -10401,15 +10401,16 @@ def clock_profile(rate, symbols):
     """Measures the Timer C handler of the stub in one run at `rate`, with
     Hatari's profiler. Returns the number of ticks, how many of them play a
     row, the cycles in the instructions of the handler, and those in the
-    routine around the play call.
+    routine around the play call. After these come the number of VBLs and
+    the cycles of the VBL handler.
 
     The profile is listed from an address, so a first run is needed to get
     the address of the program. The debugger is entered once, at a VBL
     after the boot, and lists the profile. On some hosts a listing ends
     after a page of a few lines. So a listing begins at every 16 bytes in
-    the two routines, which is at most eight instructions, and each routine
-    is read up to its last instruction: the rts of the routine and the rte
-    of the handler."""
+    the routines, which is at most eight instructions, and each routine is
+    read up to its last instruction: the rts of a routine and the rte of a
+    handler."""
     work = tempfile.mkdtemp(prefix="ymxr68")
     sndh_at = clock_program(work, rate)
     said = re.search(BANNER, clock_run(work, 400))
@@ -10418,7 +10419,8 @@ def clock_profile(rate, symbols):
     lists = os.path.join(work, "lists.txt")
     open(lists, "w").write("".join(
         "profile addresses $%x\n" % (stub + at)
-        for at in range(symbols["tick"], symbols["clear"], 16)) + "cont\n")
+        for first, last in (("repaint", "hbl"), ("vbl_none", "clear"))
+        for at in range(symbols[first], symbols[last], 16)) + "cont\n")
     script = os.path.join(work, "profile.txt")
     open(script, "w").write("profile on\nb VBL > %d :once :quiet :file %s\n"
                             % (CLOCK_VBLS - 20, lists))
@@ -10437,7 +10439,9 @@ def clock_profile(rate, symbols):
     rows = runs.get(stub + symbols["tick"], 0)
     assert ticks > 1000 and rows > 200, \
         "the profile at %d Hz read %d ticks and %d rows" % (rate, ticks, rows)
-    return ticks, rows, spent("row_tick", "clear", "rte"), spent("tick", "row_tick", "rts")
+    return (ticks, rows, spent("row_tick", "clear", "rte"), spent("tick", "row_tick", "rts"),
+            runs.get(stub + symbols["vbl_none"], 0),
+            spent("repaint", "hbl", "rts") + spent("vbl_none", "tick", "rte"))
 
 
 def clock():
@@ -10450,10 +10454,13 @@ def clock():
     The cost of a tick without a row is calculated from the two runs
     together. It is four times the mean at 60 Hz less three times that at
     50 Hz, which multiplies a difference between runs, so it must be within
-    two cycles of the section."""
+    two cycles of the section.
+
+    The section also has the cost of the VBL handler with its entry, and
+    its share of the CPU at 50 Hz."""
     code, symbols = assemble("YMXR_prg.S")
     got = {rate: clock_profile(rate, symbols) for rate in (50, 60)}
-    (t5, r5, c5, w5), (t6, r6, c6, w6) = got[50], got[60]
+    (t5, r5, c5, w5, v5, b5), (t6, r6, c6, w6, v6, b6) = got[50], got[60]
     fifty, sixty = c5 / float(t5), c6 / float(t6)
     around = (w5 + w6) / float(r5 + r6)
     across = (t5 - r5) * r6 - (t6 - r6) * r5
@@ -10461,18 +10468,23 @@ def clock():
     runs = "at 50 Hz %d ticks, %d rows, %d and %d cycles; at 60 Hz %d, %d, %d and %d" % (
         t5, r5, c5, w5, t6, r6, c6, w6)
     text = read_doc()
-    _, save, alone = doc_row(text, "Clock", "Timer stub")
+    cpu, save, alone = doc_row(text, "Clock", "Timer stub")
+    vbl = re.search(r"With its entry that is (\d+)\s+cycles, or ([\d.]+)% of the CPU at 50 Hz", text)
+    assert vbl, "performance.md does not have the cost of the VBL handler"
+    assert vbl[2] == "%.2f" % (int(vbl[1]) * 50 * 100 / float(cpu.replace(",", ""))), vbl[0]
     for what, reads, counted, within in (
             ("a tick at 50 Hz", doc_row(text, "Rate", "50 Hz")[2], fifty, 1),
             ("a tick at 60 Hz", doc_row(text, "Rate", "60 Hz")[2], sixty, 1),
             ("the routine around the play call", save, around, 1),
-            ("a tick without a row", alone, plain, 2)):
+            ("a tick without a row", alone, plain, 2),
+            ("the VBL handler with its entry of 44", vbl[1], (b5 + b6) / float(v5 + v6) + 44, 1)):
         assert abs(int(reads) - counted) < within, \
             "performance.md reads %s cycles for %s, and the profiler counts %.2f (%s)" % (
                 reads, what, counted, runs)
     return ("the program's clock over %d ticks at 50 Hz and %d at 60 Hz: %.2f cycles a tick"
-            " and %.2f, %.2f around the play call, a tick without a row %.2f, as"
-            " performance.md reads" % (t5, t6, fifty, sixty, around, plain))
+            " and %.2f, %.2f around the play call, a tick without a row %.2f, the VBL"
+            " handler with its entry %.2f, as performance.md reads" % (
+                t5, t6, fifty, sixty, around, plain, (b5 + b6) / float(v5 + v6) + 44))
 
 
 # The two tunes with which performance.md compares the player with YMX, and
