@@ -7717,10 +7717,10 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     plain = build([d for d in DEFINES if d != MAP_ON])
     heads, paths, narrow = set(), {}, set()
     starts_ = {}
-    played = checked([(at, *core_) for _, at, _ in v9_tunes() for core_ in ((code, symbols), plain)],
-                     cycles_of, spans=True)
+    both = checked([(at, *core_) for _, at, _ in v9_tunes() for core_ in ((code, symbols), plain)],
+                   cycles_of, spans=True)
     for title, at, rows in v9_tunes():
-        (looked, _), (without, lists) = next(played), next(played)
+        (looked, _), (without, lists) = next(both), next(both)
         spans_ = lists["spans"]
         effects, R = bin(looked[5][5] & 0x0F).count("1"), looked[5][1]
         for f, _, label, n in spans_:
