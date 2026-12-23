@@ -37,6 +37,10 @@
 #              (tools.md 4.9)
 #   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
 #              tokens
+#   -dD        for -dtx5 to -dtx7: at most D nested calls are open at
+#              once, 1 to 255. The default is 6
+#   -pairs     for -dtx7 and one tune: pack it for a player with two rings
+#              in a page of 256 bytes. This is the default
 #
 # The tags, which by default are the title and the composer of the first tune:
 #
@@ -99,8 +103,8 @@ while [ "$left" -gt 0 ]; do
         -raster) set -- "$@" "$arg" ;;
         -r*) rows=$arg ;;
         -silent) silent=$arg ;;
-        -k*|-m*|-period*|-copies*|-dtx*|-t*|-c*) set -- "$@" "$arg" ;;
-        -perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;
+        -k*|-m*|-period*|-copies*|-d*|-t*|-c*) set -- "$@" "$arg" ;;
+        -pairs|-perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;
         -*) echo "ym/play-ymxs.sh does not read $arg" >&2; exit 2 ;;
         *) set -- "$@" "$arg" ;;
     esac

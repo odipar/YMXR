@@ -116,7 +116,7 @@ final class SetRings {
                         tune.multiple());
             }
             out.add(new Tune.Written(Tune.withTable(tune.file(), table), tune.repeat(), table,
-                    tune.frames(), tune.unit(), tune.multiple(), tune.sources(),
+                    tune.pairs(), tune.frames(), tune.unit(), tune.multiple(), tune.sources(),
                     tune.sourceRows(), tune.sourceBytes(), tune.plain()));
         }
         return out;
@@ -194,8 +194,8 @@ final class SetRings {
                         every);
             }
             tunes.add(new Tune.Written(Tune.withTable(files.get(i), packed), table.repeat(),
-                    packed, table.rows(), unit, multiple, one.sources().size(), sourceRows,
-                    sourceBytes, plain));
+                    packed, Tune.variant(packers).pairs(), table.rows(), unit, multiple,
+                    one.sources().size(), sourceRows, sourceBytes, plain));
         }
         return ring == Tune.CHOOSE ? forSet(tunes, packers, report) : tunes;
     }
@@ -207,7 +207,7 @@ final class SetRings {
         int state = 0;
         for (Tune.Written tune : set) {
             tables += tune.table().length;
-            state = Math.max(state, Tune.state(tune.table()));
+            state = Math.max(state, Tune.state(tune.table(), tune.pairs()));
         }
         report.say("the set: " + Report.count(set.size(), "tune", "tunes") + ", the tables "
                 + Report.count(tables, "byte", "bytes") + ", the state block "

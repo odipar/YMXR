@@ -5,6 +5,7 @@ package convert
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,8 +41,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	ring := ymxr.Choose
 	copies := false
 	seconds := 0.0
-	// the variant of the table, and the cap for DTX4 and DTX5, or 0 without a
-	// cap
+	// the variant of the table, with the cap for DTX4 and DTX5 and the depth
+	// for DTX5 to DTX7
 	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		return Converted{}, err
@@ -50,7 +51,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	for _, flag := range args {
 		var err error
 		switch {
-		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap"):
+		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap") ||
+			ymxr.IsDepth(flag) || flag == ymxr.PairsFlag:
 		case strings.HasPrefix(flag, "-k"):
 			unit, err = ymxr.Number(flag[2:])
 			// the padding adds rows up to a multiple of the unit, so the unit
@@ -286,11 +288,14 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 			packs = ", without a cap"
 		}
 		if variant.Nested() {
-			packs += fmt.Sprintf(", at most %d calls open at once", dtx.DepthDtx5)
+			packs += ", at most " + report.Count(variant.Open(), "call", "calls") +
+				" open at once"
 		}
 		said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
 			fmt.Sprintf("DTX%d, asked for%s", variant.DTX, packs))
 		capIgnored(said, args, variant)
+		depthIgnored(said, args, variant)
+		pairsRead(said, args, variant)
 		ignored := "no"
 		if copies {
 			ignored = "ignored"
@@ -300,6 +305,8 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 		return
 	}
 	capIgnored(said, args, variant)
+	depthIgnored(said, args, variant)
+	pairsRead(said, args, variant)
 	switch {
 	case !copies:
 		said.Row("-copies", "no, the default: a live column packs without copies")
@@ -323,6 +330,26 @@ func capIgnored(said *report.Report, args []string, variant ymxr.Variant) {
 				" the table is DTX%d", variant.DTX))
 			return
 		}
+	}
+}
+
+// depthIgnored reports a -dD that the variant ignores.
+func depthIgnored(said *report.Report, args []string, variant ymxr.Variant) {
+	if !variant.Nested() && slices.ContainsFunc(args, ymxr.IsDepth) {
+		said.Row(ymxr.DepthFlag, fmt.Sprintf("ignored: nested calls are those of DTX5 to"+
+			" DTX7, and the table is DTX%d", variant.DTX))
+	}
+}
+
+// pairsRead reports -pairs, which every variant except DTX7 ignores.
+func pairsRead(said *report.Report, args []string, variant ymxr.Variant) {
+	switch {
+	case variant.Pairs:
+		said.Row(ymxr.PairsFlag, "yes: two rings in a page of 256 bytes, if they are 128"+
+			" bytes or less")
+	case slices.Contains(args, ymxr.PairsFlag):
+		said.Row(ymxr.PairsFlag, fmt.Sprintf("ignored: two rings in a page are DTX7's, and"+
+			" the table is DTX%d", variant.DTX))
 	}
 }
 

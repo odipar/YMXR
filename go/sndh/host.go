@@ -166,8 +166,9 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	}
 	// A host tune has the list of the pages for every player, so the area for
 	// the pages has room for all of them, also for those that a player with
-	// short loops does not read.
-	set, err := BindClaims(tuneFiles, lists, 0)
+	// short loops does not read. The reader of a host player has one ring in a
+	// page, also if the player is for one tune, because a host can load others.
+	set, err := bindWith(tuneFiles, lists, 0, pack.Images)
 	if err != nil {
 		return none, err
 	}

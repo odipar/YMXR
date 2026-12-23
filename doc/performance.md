@@ -45,9 +45,9 @@ period](#a-period-multiple). There are fewer refills then, but each is
 longer, which can raise the peak. With four times the period, the peak
 of Turrican - world 4-3 was more than twice as high.
 
-If memory is the limit, compare [DTX4](dtx4.md), [DTX5](dtx5.md) and the
-[sizes of linked players](sizes.md). If the time of the play call is,
-compare [DTX6](dtx6.md) and [DTX7](dtx7.md).
+If memory is the limit, compare [DTX4](dtx4.md), [DTX5](dtx5.md),
+[DTX7](dtx7.md) and the [sizes of linked players](sizes.md). If the time
+of the play call is, compare [DTX6](dtx6.md) and [DTX7](dtx7.md).
 
 **Can I see how much of a frame the music uses?** Yes, in a program made
 with `ymxs-to-prg -perf`. The [red band](#reading-the-bar) is the play

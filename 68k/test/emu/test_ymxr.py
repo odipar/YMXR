@@ -10076,9 +10076,10 @@ def program_bars():
     the number of programs checked.
 
     A live column is read at its slot times N after the row pointer, and in
-    DTX7 at its slot times 256. The value of a constant one comes after the
-    column map. An effect that starts at row 24 of a tune that plays once has
-    a live bar, and one from row 0 a constant bar."""
+    DTX7 at its slot times the stride in the format block of the image. The
+    value of a constant one comes after the column map. An effect that starts
+    at row 24 of a tune that plays once has a live bar, and one from row 0 a
+    constant bar."""
     symbols, count = assemble("YMXR_prg.S")[1], 0
     for variant in (3, 4, 5, 6, 7):
         for start in (24, 0):
@@ -10102,7 +10103,9 @@ def program_bars():
             table = made[0][long_at(made[0], 12):]
             assert table[3] == variant, "%s: the table is DTX%d" % (at, table[3])
             columns = struct.unpack(">H", table[8:10])[0]
-            stride = 256 if variant == 7 else table[16] << 8 | table[17]
+            block = made[1].index(b"DTX%c" % variant)   # before the table
+            stride = long_at(made[1], block + 24) if variant == 7 \
+                else table[16] << 8 | table[17]
             map_at = 26 if variant in (5, 6) else 24
             column_map = table[map_at:map_at + columns]
             code, out, err = ran([DTX_WRITE, "-text"], table)

@@ -246,17 +246,18 @@ final class Tune {
 
     /** A tune file, with the figures for the packing report (tools.md 4.5):
      *  the repeat row, or {@code R} for a tune that plays once, the table,
-     *  its rows and unit, and the tables, rows and bytes of the sources. If
-     *  the writer chose the ring, {@code plain} has the table for each ring
-     *  that it tried, packed without copies. The ring of a set is chosen from
-     *  these (tools.md 4.7). */
-    record Written(byte[] file, int repeat, byte[] table, int frames, int unit, int multiple,
-                   int sources, int sourceRows, int sourceBytes,
+     *  whether it was packed with {@code pairs} ({@link Variant}), its rows
+     *  and unit, and the tables, rows and bytes of the sources. If the writer
+     *  chose the ring, {@code plain} has the table for each ring that it
+     *  tried, packed without copies. The ring of a set is chosen from these
+     *  (tools.md 4.7). */
+    record Written(byte[] file, int repeat, byte[] table, boolean pairs, int frames, int unit,
+                   int multiple, int sources, int sourceRows, int sourceBytes,
                    SortedMap<Integer, Packed> plain) {
 
         /** The same tune in another file, with the same table. */
         Written withFile(byte[] other) {
-            return new Written(other, repeat, table, frames, unit, multiple, sources,
+            return new Written(other, repeat, table, pairs, frames, unit, multiple, sources,
                     sourceRows, sourceBytes, plain);
         }
     }
@@ -283,10 +284,33 @@ final class Tune {
     static final int REFILL = 32;
 
     /** The format of a tune's table, DTX3 to DTX7, as selected by
-     *  {@code -dtx3}, the default, to {@code -dtx7}, and the limit T of
-     *  {@code -capT}, or 0 without one. Only DTX4 and DTX5 have such a limit.
-     */
-    record Variant(int dtx, int cap) {
+     *  {@code -dtx3}, the default, to {@code -dtx7}, with two limits. The cap
+     *  is the T of {@code -capT}, or 0 without one, which only DTX4 and DTX5
+     *  have. The depth is the D of {@code -dD}, the most calls that are open
+     *  at once. DTX5 to DTX7 have it, and it is {@link Dtx4#DEPTH} by
+     *  default.
+     *
+     *  <p>{@code pairs} is for the DTX7 table of a tune that has the player
+     *  for itself. The bytes of its state block are then in the price of each
+     *  ring, and the reader is that of {@link #alone}, with two rings in a
+     *  page of 256 bytes if they are 128 bytes or less (tools.md 4.2). The
+     *  tunes of a set and of a host player share a state block. */
+    record Variant(int dtx, int cap, int depth, boolean pairs) {
+
+        /** A variant with the default depth, without {@code pairs}. */
+        Variant(int dtx, int cap) {
+            this(dtx, cap, Dtx4.DEPTH, false);
+        }
+
+        /** This variant with a depth, which only DTX5 to DTX7 have. */
+        Variant withDepth(int value) {
+            return nested() ? new Variant(dtx, cap, value, pairs) : this;
+        }
+
+        /** This variant with {@code pairs}, which only DTX7 has. */
+        Variant withPairs(boolean value) {
+            return new Variant(dtx, cap, depth, value && dtx == Dtx.DTX7);
+        }
 
         /** Whether this variant packs with MAAT: DTX4 to DTX7. */
         boolean maat() {
@@ -371,7 +395,7 @@ final class Tune {
      *  {@link #table} therefore writes the table itself if the first packer
      *  is this one, and {@link #pack} throws. The cap is the highest number
      *  of tokens in a refill, or 0 (DTX SPEC.md 2.5). DTX5 to DTX7 have at
-     *  most {@link Dtx4#DEPTH} calls open at once (DTX SPEC.md 2.6 to 2.8).
+     *  most {@code depth} calls open at once (DTX SPEC.md 2.6 to 2.8).
      *  {@code packing} is called with the number of live columns before a
      *  table is written, so the progress of {@link Watched} advances by a
      *  table, where with ST4 it advances by a column. */
@@ -531,7 +555,7 @@ final class Tune {
         }
         for (int one : kept) {
             byte[] made = table(columns.column, frames, repeat, unit, multiple, one, every);
-            long cost = made.length + state(made);
+            long cost = made.length + state(made, variant.pairs());
             if (cost < least || cost == least && one < at) {
                 least = cost;
                 table = made;
@@ -609,8 +633,8 @@ final class Tune {
         for (int i = 0; i < tables.length; i++) {
             System.arraycopy(tables[i], 0, file, sourceAt[i], tables[i].length);
         }
-        return new Written(file, repeat < frames ? repeat : frames, table, frames, unit,
-                multiple, tables.length, sourceRows, sourceBytes, plain);
+        return new Written(file, repeat < frames ? repeat : frames, table, variant.pairs(),
+                frames, unit, multiple, tables.length, sourceRows, sourceBytes, plain);
     }
 
     /**
@@ -657,11 +681,11 @@ final class Tune {
                                                  int unit, int multiple, List<Integer> rings,
                                                  Packer packer, Report report) {
         SortedMap<Integer, Packed> plain = new TreeMap<>();
+        List<Packer> packers = List.of(packer);
         for (int one : rings) {
             try {
-                byte[] made = table(column, frames, repeat, unit, multiple, one,
-                        List.of(packer));
-                plain.put(one, new Packed(made, state(made)));
+                byte[] made = table(column, frames, repeat, unit, multiple, one, packers);
+                plain.put(one, new Packed(made, state(made, variant(packers).pairs())));
             } catch (IllegalArgumentException unbound) {
                 if (rings.size() == 1) {
                     throw unbound;
@@ -783,11 +807,12 @@ final class Tune {
             maat.packing().accept(live(column));
             Variant variant = maat.variant();
             return switch (variant.dtx()) {
-                case Dtx.DTX7 -> Dtx7.write(table,
-                        Dtx7.Options.DEFAULT.at(unit, ring, REFILL));
-                case Dtx.DTX6 -> Dtx4.write6(table, unit, Dtx4.DEPTH, multiple);
-                case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(), Dtx4.DEPTH,
-                        multiple);
+                case Dtx.DTX7 -> Dtx7.write(table, Dtx7.Options.DEFAULT
+                        .at(unit, ring, REFILL).withDepth(variant.depth())
+                        .withPairs(variant.pairs()));
+                case Dtx.DTX6 -> Dtx4.write6(table, unit, variant.depth(), multiple);
+                case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(),
+                        variant.depth(), multiple);
                 default -> Dtx4.write(table, unit, ring, variant.cap(), multiple);
             };
         }
@@ -858,10 +883,39 @@ final class Tune {
     }
 
     /** The size of the state block for a table, as DTX has it in the format
-     *  block of the image (DTX abi.md 1). */
-    static int state(byte[] table) {
-        return getLong(Packager.image(table), Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
+     *  block of the image (DTX abi.md 1). With {@code pairs}, the image is
+     *  that of a tune that has the player for itself ({@link #alone}). */
+    static int state(byte[] table, boolean pairs) {
+        return stateIn(pairs ? alone(List.of(table)).image() : Packager.image(table));
     }
+
+    /** The size of the state block from the format block of an image. */
+    private static int stateIn(byte[] image) {
+        return getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
+    }
+
+    /** The image for the table of a tune that has the player for itself, and
+     *  where the table is in it. For a DTX7 table with a ring of 128 bytes or
+     *  less, DTX has a reader with one ring in a page of 256 bytes and one
+     *  with two. This is the image with the smaller state block. It has two
+     *  rings in a page, except for a table with one live column and for some
+     *  tables with a D of 12 or more (DTX, abi.md 3). */
+    static Packager.Packaged alone(List<byte[]> tables) {
+        Packager.Packaged one = Packager.packaged(tables);
+        Packager.Packaged two = Packager.pairedPackaged(tables);
+        return stateIn(two.image()) < stateIn(one.image()) ? two : one;
+    }
+
+    /** Whether the reader of an image has two rings in a page. The stride in
+     *  its format block is then less than that of one ring (DTX, abi.md 1). */
+    static boolean paired(byte[] image) {
+        return image[Bound.FORMAT_AT + Bound.FORMAT_VARIANT_AT] == Dtx.DTX7
+                && getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STRIDE_AT) < Dtx7.STRIDE;
+    }
+
+    /** The text in a report for a reader with two rings in a page of 256
+     *  bytes (tools.md 4.5). */
+    static final String TWO_RINGS = ", two rings a page";
 
     /** The number of columns whose value changes. Only these are packed. */
     static int live(byte[][] column) {
@@ -948,7 +1002,8 @@ final class Tune {
                 + ", " + Report.count(payload.live(), "live column", "live columns")
                 + (payload.variant() == Dtx.DTX3 ? "" : ", as DTX" + payload.variant()
                 + (payload.cap() > 0 ? " under a cap of " + payload.cap() : "")
-                + (payload.depth() > 0 ? ", D of " + payload.depth() : "")));
+                + (payload.depth() > 0 ? ", D of " + payload.depth() : "")
+                + (written.pairs() && paired(alone(List.of(table)).image()) ? TWO_RINGS : "")));
         for (int c = 0; c < columns; c++) {
             if (!payload.live(c)) {
                 report.row(name(c, effects), String.format(Locale.ROOT, "%7d -> constant %d",
@@ -966,7 +1021,7 @@ final class Tune {
         report.say(String.format(Locale.ROOT, "packed %s into %d (%.1f%%), the state block %s,"
                         + " the file %s",
                 Report.count(raw, "byte", "bytes"), table.length, 100.0 * table.length / raw,
-                Report.count(state(table), "byte", "bytes"),
+                Report.count(state(table, written.pairs()), "byte", "bytes"),
                 Report.count(written.file().length, "byte", "bytes")));
     }
 

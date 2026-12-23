@@ -18,7 +18,8 @@ import (
 func Main() {
 	help.Of("ym-to-ymxr", os.Args[1:])
 	t, args := tool.Of("ym-to-ymxr", os.Args[1:], "-k", "-m", "-copies", "-r", "-dtx3",
-		"-dtx4", "-dtx5", "-dtx6", "-dtx7", "-cap", ymxr.PeriodFlag)
+		"-dtx4", "-dtx5", "-dtx6", "-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag,
+		ymxr.PeriodFlag)
 	flags.Only(t, args, flags.PackingFlags, flags.Rows)
 	// The flags are read before the input, so that an error in a number ends
 	// the tool with exit 2 before it reads standard input.

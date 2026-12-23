@@ -42,6 +42,8 @@ in DTX3 to DTX7 (DTX, abi.md 1). At offset 16 it has a *format block* of
 28 bytes. The long at +4 in that block is the size of the *state block*,
 the memory that the reader needs for a table. In DTX5 to DTX7 this
 includes a stack for the open calls of each live column (DTX, abi.md 3).
+For DTX7 the long at +24 is the *stride*, the distance from the ring of
+a slot to that of the next (SPEC.md 3.3.3).
 
 A tune *claims* the timers on which its effects run. Two orders of the
 timers are in use. The effects byte and the initial claims have a bit
@@ -239,6 +241,15 @@ of the tune file, with the changes of 1.1.
 6. If mapped, append the transformation block with list, store its
    offset at 24 and align the end to a long.
 
+**The reader of one tune.** A DTX7 table with an N of 128 or less can
+have a reader with a stride of 256 or one with a stride of 128 (SPEC.md
+3.3.3), and their state blocks differ in size. A file that plays only
+this tune has the reader with the smaller state block. If both are the
+same size, the stride is 256. This applies to a standalone bound tune,
+and to an SNDH file with one subtune (3.1). In a set, a host player and
+a host tune (7) the stride is 256 for every N, because the tunes share a
+reader or the workspace.
+
 **1.4 A set.** Subtunes can share the code of an image if their tables
 have the same *shape*: the variant, the unit `k`, the width `W`, the
 number of columns `C` and the period multiple. These determine the
@@ -246,11 +257,11 @@ period, which is part of the code (DTX, SPEC.md 1, 2.4, abi.md 4). In
 DTX7 the shape is only the variant, the unit and the width, because the
 period is 32 rows for every number of columns (SPEC.md 3.3.3).
 
-The size of the ring can differ, because each table has that number. If
-any table of the group uses copies, the reader is the one with copies
-(DTX, abi.md 5). Behind a front, one group has all tables of the same
-variant, unit and width (3.5). The groups are in the order of their
-first subtunes.
+The size of the ring can differ, because each table has that number. In
+DTX7 the stride is 256 for all of them (1.3). If any table of the group
+uses copies, the reader is the one with copies (DTX, abi.md 5). Behind a
+front, one group has all tables of the same variant, unit and width
+(3.5). The groups are in the order of their first subtunes.
 
 Make one image for each group, with its tables in the order of the
 tunes. Field 20 of a tune is the offset of its table in the image. The
@@ -1363,9 +1374,9 @@ of the yellow band is the bar column of the subtune (SPEC.md 1.13),
 which the program finds at each start. The column map is at +8 of the
 payload of the table, and at +10 in DTX5 and DTX6. If the column is
 live, its value is at an offset from the row pointer in the state block:
-its slot in the map times N, or times 256 in DTX7. If it is constant,
-the value is in the image (DTX, SPEC.md 2.4 to 2.8, abi.md 3). V is 0 if
-bit 4 of byte 10 of the bound tune is 0.
+its slot in the map times N, or in DTX7 times the stride of the image.
+If it is constant, the value is in the image (DTX, SPEC.md 2.4 to 2.8,
+abi.md 3). V is 0 if bit 4 of byte 10 of the bound tune is 0.
 
 1. At VBL restore background $FFFF8240 if the previous band is
    still active. Read V for the next row. Use 0 for state bit 0
@@ -1922,6 +1933,8 @@ supervisor mode. Offsets count from its first byte.
 
 The *room* is the memory init copies a tune's near part to (7.2). The
 reader is a DTX image without a table. It reads the table of every tune.
+In DTX7 its stride is 256, also if the player is made for one tune
+(1.3).
 
 **7.2 The host tune.** Load it at an even address. Offsets count from
 its first byte.
@@ -2005,6 +2018,7 @@ a link keeps, the page area, the room and the workspace.
 | The `-dtx` option and the unit of the player's reader | The tool reports an error, and init returns -1 (step 3). |
 | Copies from the literal stream (`-copies`) only if a tune named has them | The result is undefined: init does not test this. |
 | The player's bytes plus the tune's are at most the workspace's | Init returns -1 (step 4). |
+| The player and the tune are made with the same release of YMXR | The result is undefined (7.5). |
 | With PC-relative reads, N, or in version 2 the long at 32, is at most the room's bytes | Ticks read the sources in the host tune and the bank. Beyond their reach (5.5) init returns -1. |
 | For a tune of version 2, the player can use a bank (7.7), and the host passes the bank of the tune | Init returns -1 (steps 3 and 6). |
 | Each feature of the tune is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
@@ -2013,19 +2027,24 @@ a link keeps, the page area, the room and the workspace.
 | The page area that the tune needs (5.6) is at most as large as the largest that a tune named needs | The result is undefined: the pages overwrite what follows the page area. If the player has no page area, init returns -1. |
 
 A tune that was named when the player was made meets all of these, if it
-was bound with the same `-lazy`, `-restore[G]` and `-useFILE` as the
-player, and the host passes the right bank.
+was bound by the same release, with the same `-lazy`, `-restore[G]` and
+`-useFILE` as the player, and the host passes the right bank.
 
 **7.5 Memory.** Allocate one workspace, of the long at 20 of the player,
 and pass it for each tune. The column buffers are in the workspace, and
 every tune uses the same ones: a host tune has their size, at 24, and no
 buffer. The size includes the bytes that put the buffers on a boundary
-of 256 bytes, 252 with DTX6 and 254 with DTX7 (DTX, abi.md 3). A
+of 256 bytes, at most 252 with DTX6 and 254 with DTX7 (DTX, abi.md 3). A
 buffered core's ring (2.12) is separate.
 
 For a tune made later, add the long at 36 of the player and the long at
 24 of the tune. Where the sum exceeds the workspace, allocate the sum and
 write it to 20 of the player before init.
+
+**Make the player and all its tunes with the same release of YMXR.** The
+long at 24 is the size that the reader of that release needs. The reader
+in the player of another release can need more, and it then writes past
+the workspace. Init does not test this.
 
 While a tune plays, the player reads the packed table and the
 transformation block in the host tune. If the near part is not in the

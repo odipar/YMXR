@@ -6,8 +6,8 @@
 macOS or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md)
 in browsers and Node. Each of the six native packages includes
 sixteen tools (eleven YMXR, five YMXS), the 68000 binaries and DTX's
-seventy-nine images. Only the assembly step requires rmac.
-`BinariesTest` compares `go/binaries/data` with the assembly output.
+ninety-one images. Only the assembly step requires rmac. `BinariesTest`
+compares `go/binaries/data` with the assembly output.
 
 For flags in your release, run the command with `-help`. See the
 [command guide](tools.md), [packaging and manifests](tools.md#20-a-release),
@@ -102,11 +102,11 @@ include the original timings, sizes and test results for each release.
 ### After 0.43.0, not yet released
 
 DTX7, a table format with a shorter mean play call, and smaller tunes
-from dumps. YMXR requires DTX 0.19.2, which packs with MAAT 0.5.2, and
+from dumps. YMXR requires DTX 0.19.4, which packs with MAAT 0.5.4, and
 [YMXS 0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0). An
 SNDH file or a program that was made with 0.43.0 plays as before.
 
-**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.2. All
+**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.4. All
 columns that change are then in one MAAT file of format version 5
 ([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)), and the mean play call is
 the shortest of all variants. The longest call can be shorter with DTX6.
@@ -126,6 +126,32 @@ With `-dtx7` these flags differ
 
 `ymxr-multi -dtx7` keeps the unit of each tune, but packs a table of
 unit 4 at 2, with a note.
+
+**One DTX7 tune with its player needs less memory.** The reader in an
+SNDH file or a program of one tune can have two rings in a page of 256
+bytes, and its state block is then smaller. `ymxs-to-sndh` and
+`ymxs-to-prg` pack one tune for this reader, with the state block in the
+price of each ring. The new flag `-pairs` does the same in
+`ymxs-to-ymxr`, `ym-to-ymxr` and `ymxr-check` ([tools.md
+4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)). At unit 1
+the files and the state blocks of ten tunes are 3.4% smaller together,
+and the mean play call is 0.9% longer
+([measured](dtx7/measurements.md#one-tune-with-its-player)). A host
+player and a file with several tunes have one ring in a page, because
+their tunes share a state block.
+
+**A limit on nested calls.** In DTX5 to DTX7 a packed column can call
+parts of itself. The new flag `-dD` sets the most calls that are open at
+once, 1 to 255 ([tools.md
+4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)). The
+default is 6, as before.
+
+**The scripts read all flags for the packer.** `bin/ymxr-set` now also
+reads `-periodQ`, `-dtxV`, `-capT` and `-dD`, and packs a set with
+`-dtx7` at unit 1. `ym/play.sh` and `ym/play-ymxs.sh` read `-dD` and
+`-pairs` ([tools.md 16](tools.md#16-the-scripts)). With `-dtx7`,
+`ym/play.sh` packs a single dump for a reader with two rings in a page,
+as `ymxs-to-prg` does with one tune.
 
 **A set needs a front less often.** In DTX7 the tables with 30 and with
 34 columns have the same period. An SNDH file with both shares one reader

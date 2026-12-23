@@ -301,18 +301,23 @@ YMXR_init:
 ; slot times the stride after the pointer. For a constant column the read
 ; becomes an immediate with its value.
 ;
+; The stride of a DTX7 table is that of the reader, which has it in its format
+; block (DTX, abi.md 1): 256, or 128 with two rings a page. The stride of the
+; other tables is N. It comes from the table, because the tables of a set can
+; have different rings and one reader.
+;
 ; Init writes every read completely, because a set uses one loaded copy for
 ; all of its subtunes, and a column that is live in one can be constant in
 ; another. A linked player only has the code for the effects of its song, so
 ; the reads of the others are skipped (ymxr_kept).
                 movea.l WS_IMAGE(a6),a0
+                move.l  IM_STRIDE(a0),d3        ; the stride for DTX7
                 adda.l  TF_TABLE(a1),a0
                 lea     DT_PAYLOAD(a0),a0       ; the table's payload
+                cmp.b   #7,DT_VARIANT-DT_PAYLOAD(a0)
+                beq.s   .strided
                 moveq   #0,d3
-                move.w  (a0),d3                 ; N, the stride from one slot
-                cmp.b   #7,DT_VARIANT-DT_PAYLOAD(a0)    ; to the next, or 256
-                bne.s   .strided                ; for DTX7, at every N
-                move.w  #256,d3
+                move.w  (a0),d3                 ; N, for the others
 .strided:
                 lea     ymxr_reads(pc),a3
                 lea     ymxr_frame(pc),a4

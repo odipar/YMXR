@@ -20,8 +20,8 @@ final class Ymxs {
 
     /** The settings of the packer: the unit, the multiple of the period, the
      *  size of the ring, whether and how long to search for copies, the DTX
-     *  variant with its cap, whether the table gets the bar column, when the
-     *  volumes of a sample share one source, and the bytes of the lookups
+     *  variant with its limits, whether the table gets the bar column, when
+     *  the volumes of a sample share one source, and the bytes of the lookups
      *  that the player then needs. */
     record Packing(int unit, int multiple, int ring, boolean copies, double seconds,
                    Tune.Variant variant, boolean bar, Share.When share, int lookups) {
@@ -37,6 +37,20 @@ final class Ymxs {
          *  default this depends on the number of bytes. */
         static final String SHARE = "-share";
         static final String SEPARATE = "-separate";
+
+        /** The flag for a DTX7 tune that has the player for itself
+         *  ({@link Tune.Variant}). */
+        static final String PAIRS = "-pairs";
+
+        /** The flag for the most calls that are open at once, {@code -dD}
+         *  ({@link Tune.Variant}). */
+        static final String DEPTH = "-d";
+
+        /** Whether a flag is {@code -dD}. The flags for the variants begin
+         *  with {@code -d} too. */
+        static boolean isDepth(String flag) {
+            return flag.startsWith(DEPTH) && !flag.startsWith("-dtx");
+        }
 
         static Packing of(Tool tool, List<String> flags) {
             int multiple = 1;
@@ -76,6 +90,25 @@ final class Ymxs {
                     seconds, variant, flags.contains(BAR), share, lookups(flags));
         }
 
+        /** These settings with this variant. */
+        private Packing with(Tune.Variant other) {
+            return new Packing(unit, multiple, ring, copies, seconds, other, bar, share,
+                    lookups);
+        }
+
+        /** These settings for a file of one tune, which has the player for
+         *  that tune alone. {@code -pairs} is then the default for DTX7. */
+        Packing alone() {
+            return with(variant.withPairs(true));
+        }
+
+        /** These settings for a call with this number of tunes. Several tunes
+         *  share a state block, so {@code -pairs} is only for a call with
+         *  one. */
+        Packing shared(int tunes) {
+            return with(variant.withPairs(variant.pairs() && tunes == 1));
+        }
+
         /** The number of bytes by which the player of these flags is larger
          *  with transformations. For a tune file it is that of the player
          *  that is linked for it, which is the default. */
@@ -98,13 +131,17 @@ final class Ymxs {
 
         /** The variant that the flags select: the last one of {@code -dtx3}
          *  to {@code -dtx7}, or DTX3 by default. {@code -capT} sets the cap
-         *  for DTX4 and DTX5, which is 0 by default. The other variants
-         *  ignore it. */
+         *  for DTX4 and DTX5, which is 0 by default, and {@code -dD} the
+         *  depth for DTX5 to DTX7. The other variants ignore them, and all
+         *  except DTX7 ignore {@code -pairs}. */
         static Tune.Variant variant(List<String> flags) {
             int variant = org.dtx.Dtx.DTX3;
             int cap = 0;
+            int depth = org.dtx.Dtx4.DEPTH;
             for (String flag : flags) {
-                if (flag.equals("-dtx3")) {
+                if (flag.equals(PAIRS)) {
+                    continue;
+                } else if (flag.equals("-dtx3")) {
                     variant = org.dtx.Dtx.DTX3;
                 } else if (flag.equals("-dtx4")) {
                     variant = org.dtx.Dtx.DTX4;
@@ -114,7 +151,7 @@ final class Ymxs {
                     variant = org.dtx.Dtx.DTX6;
                 } else if (flag.equals("-dtx7")) {
                     variant = org.dtx.Dtx.DTX7;
-                } else if (flag.startsWith("-dtx")) {
+                } else if (flag.startsWith("-dtx") || flag.startsWith(PAIRS)) {
                     throw new IllegalArgumentException("not a flag of the tool: " + flag);
                 } else if (flag.startsWith("-cap")) {
                     try {
@@ -125,10 +162,21 @@ final class Ymxs {
                     if (cap < 0 || cap > 65535) {
                         throw new IllegalArgumentException("the cap is 0 to 65535, not " + cap);
                     }
+                } else if (isDepth(flag)) {
+                    try {
+                        depth = Numbers.whole(flag.substring(DEPTH.length()));
+                    } catch (NumberFormatException no) {
+                        throw new IllegalArgumentException("not a number: " + flag);
+                    }
+                    if (depth < 1 || depth > org.maat.MaatFormat.DEPTH_MOST) {
+                        throw new IllegalArgumentException("the depth is 1 to "
+                                + org.maat.MaatFormat.DEPTH_MOST + ", not " + depth);
+                    }
                 }
             }
             Tune.Variant named = new Tune.Variant(variant, cap);
-            return named.capped() ? named : new Tune.Variant(variant, 0);
+            return (named.capped() ? named : new Tune.Variant(variant, 0))
+                    .withDepth(depth).withPairs(flags.contains(PAIRS));
         }
 
         java.util.List<org.dtx.Packer> packers() {
@@ -227,7 +275,8 @@ final class Ymxs {
     /** A tune file for each tune, in the same order. For a set without
      *  {@code -m}, the size of the ring is chosen for all tunes together
      *  (tools.md 4.7). */
-    static List<byte[]> tuneFiles(Tool tool, Multi multi, Packing packing, Report report) {
+    static List<byte[]> tuneFiles(Tool tool, Multi multi, Packing call, Report report) {
+        Packing packing = call.shared(multi.tunes().size());
         List<org.ymxs.YMXS.Tune> tunes = shared(multi.tunes(), packing, report);
         List<byte[]> out = new ArrayList<>();
         if (tunes.size() == 1 || packing.ring() != Tune.CHOOSE) {
@@ -352,7 +401,7 @@ final class Ymxs {
 
     /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-dtx6", "-dtx7", "-cap", Packing.PERIOD, Packing.BAR,
+        "-dtx6", "-dtx7", Packing.PAIRS, "-cap", Packing.DEPTH, Packing.PERIOD, Packing.BAR,
         Packing.SHARE, Packing.SEPARATE};
 
     /** The flags of {@code ymxs-to-sndh} for the tags, for the choice of the
@@ -409,7 +458,8 @@ final class Ymxs {
             boolean read = false;
             for (String[] set : reads) {
                 for (String one : set) {
-                    read |= flag.startsWith(one);
+                    read |= flag.startsWith(one)
+                            && (!one.equals(Packing.DEPTH) || Packing.isDepth(flag));
                 }
             }
             if (!read) {

@@ -135,7 +135,7 @@ test("a wrong call exits 2 as the executable does", async () => {
 
 test("a wrong call and -help of a DTX7 export end before the workers start", async () => {
   for (const [tool, ...flags] of [
-    ["ymxs-to-ymxr", "-z"], ["ymxs-to-ymxr", "-help"], ["ymxs-to-ymxr", "-k3"],
+    ["ymxs-to-ymxr", "-z"], ["ymxs-to-ymxr", "-help"], ["ymxs-to-ymxr", "-k3"], ["ymxs-to-ymxr", "-d0"],
     ["ymxs-to-sndh", "-z"], ["ymxs-to-sndh", "-help"], ["ymxs-to-sndh", "-vbl", "-tc"],
     ["ymxs-to-prg", "-z"], ["ymxs-to-prg", "-help"], ["ymxs-to-prg", "-rX"], ["ymxs-to-prg", "-fillX"],
   ]) {
@@ -170,7 +170,7 @@ test("DTX7 workers preserve the output and report of each export", async () => {
   for (const [input, tool, ...flags] of [
     [shorter[0], "ymxs-to-ymxr", "-dtx7"],
     [shorter[0], "ymxs-to-sndh", "-dtx7", "-k2"],
-    [undefined, "ymxs-to-prg", "-dtx7", "-m96", "-perf", "tune.json"],
+    [undefined, "ymxs-to-prg", "-dtx7", "-m96", "-d2", "-perf", "tune.json"],
     [pair, "ymxs-to-ymxr", "-dtx7"],
   ]) {
     const called = [tool, ...flags].join(" ");

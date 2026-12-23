@@ -219,7 +219,7 @@ func SaySet(said *report.Report, set []Written) error {
 	tables, state := 0, 0
 	for _, tune := range set {
 		tables += len(tune.Table)
-		one, err := State(tune.Table)
+		one, err := State(tune.Table, tune.Pairs)
 		if err != nil {
 			return err
 		}

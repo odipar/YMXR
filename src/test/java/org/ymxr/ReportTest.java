@@ -242,7 +242,7 @@ final class ReportTest {
         for (int i = 0; i < chosen.size(); i++) {
             assertArrayEquals(chosen.get(i).file(), written.get(i), "tune " + (i + 1));
             tables += chosen.get(i).table().length;
-            state = Math.max(state, Tune.state(chosen.get(i).table()));
+            state = Math.max(state, Tune.state(chosen.get(i).table(), chosen.get(i).pairs()));
         }
         String heading = "the set: 2 tunes, the tables " + tables + " bytes, the state block "
                 + state + " bytes";

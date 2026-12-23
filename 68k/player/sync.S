@@ -520,8 +520,8 @@ ymxr_syncfix:   move.l  a5,-(sp)
 ; If the tune syncs a voice, which is bit 7 of byte 10 in the bound tune
 ; (BINARIES.md 1.5), it writes the branch over the first read of the register
 ; steps, or over that of ymxr_csteps if the tune copies from frame. a0 is the
-; payload of the table, d3 is N, a4 is ymxr_frame and a6 the workspace. Every
-; register is kept.
+; payload of the table, d3 is the stride, a4 is ymxr_frame and a6 the
+; workspace. Every register is kept.
 ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 lea     ymxr_sfv(pc),a3
                 moveq   #24-1,d0

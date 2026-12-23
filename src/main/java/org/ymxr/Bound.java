@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import org.dtx.Dtx;
 import org.dtx.Packager;
 import org.dtx.Table;
@@ -85,6 +86,11 @@ final class Bound {
     static final int FORMAT_AT = 16;
     static final int FORMAT_STATE_AT = 4;
     static final int FORMAT_TABLE_AT = 8;
+
+    /** Where the variant and the stride are in that block: the distance from
+     *  a value to that of the next column. */
+    static final int FORMAT_VARIANT_AT = 3;
+    static final int FORMAT_STRIDE_AT = 24;
 
     private Bound() {
     }
@@ -236,8 +242,21 @@ final class Bound {
     /** The same with a claim list for each tune, in which a tool has filled
      *  in the implicit timers (doc/claims.md 4.3), for a player in which the
      *  effects in {@code loops} have a handler for each row of a short loop
-     *  ({@link Loops#effects}). */
+     *  ({@link Loops#effects}).
+     *
+     *  <p>One tune has the reader and its state block for itself. If it is a
+     *  DTX7 tune with a ring of 128 bytes or less, that reader can have two
+     *  rings in a page of 256 bytes, and a smaller state block ({@link
+     *  Tune#alone}, SPEC.md 3.3.3). Several tunes share the state block, and
+     *  have one ring in a page. */
     static Set of(List<byte[]> tuneFiles, List<Claims> lists, int loops) {
+        return of(tuneFiles, lists, loops,
+                tuneFiles.size() == 1 ? Tune::alone : Packager::packaged);
+    }
+
+    /** The same with the images that a method of DTX's packager makes. */
+    static Set of(List<byte[]> tuneFiles, List<Claims> lists, int loops,
+                  Function<List<byte[]>, Packager.Packaged> images) {
         // A tune joins the group with the same kind of table. The shape tells
         // the kind, and has everything for which DTX's packager would not
         // accept two tables in one image.
@@ -256,27 +275,30 @@ final class Bound {
             groups.get(at).add(i);
             image[i] = at;
         }
-        List<byte[]> images = new ArrayList<>();
+        List<byte[]> made = new ArrayList<>();
         for (List<Integer> group : groups) {
             List<byte[]> tables = new ArrayList<>();
             for (int i : group) {
                 tables.add(TuneFile.read(tuneFiles.get(i)).packed());
             }
-            Packager.Packaged made = Packager.packaged(tables);
-            images.add(made.image());
+            Packager.Packaged one = images.apply(tables);
+            if (Tune.paired(one.image())) {
+                keys.set(made.size(), keys.get(made.size()) + Tune.TWO_RINGS);
+            }
+            made.add(one.image());
             for (int j = 0; j < group.size(); j++) {
-                table[group.get(j)] = made.headers()[j];
+                table[group.get(j)] = one.headers()[j];
             }
         }
         List<byte[]> tunes = new ArrayList<>();
         List<byte[]> blocks = new ArrayList<>();
         for (int i = 0; i < tuneFiles.size(); i++) {
             tunes.add(build(tuneFiles.get(i), null, table[i],
-                    Tune.getLong(images.get(image[i]), FORMAT_AT + FORMAT_STATE_AT),
+                    Tune.getLong(made.get(image[i]), FORMAT_AT + FORMAT_STATE_AT),
                     lists.get(i)));
             blocks.add(block(tuneFiles.get(i), loops));
         }
-        return new Set(images, keys, tunes, image, table, new int[0], blocks,
+        return new Set(made, keys, tunes, image, table, new int[0], blocks,
                 poolSources(tunes));
     }
 
@@ -304,7 +326,8 @@ final class Bound {
 
     /**
      * A tune file as a bound tune with its image and transformation block
-     * (doc/BINARIES.md 1). The DTX1 tables stay as they are.
+     * (doc/BINARIES.md 1). The DTX1 tables stay as they are. The image is for
+     * this tune alone, as in {@link #of(List, List, int)}.
      */
     static byte[] of(byte[] tuneFile) {
         return of(tuneFile, Claims.Fill.NONE);
@@ -314,7 +337,7 @@ final class Bound {
      *  selects them (doc/claims.md 4.3). */
     static byte[] of(byte[] tuneFile, Claims.Fill fill) {
         TuneFile tune = Sndh.filled(readable(tuneFile), fill);
-        byte[] image = Packager.image(tune.packed());
+        byte[] image = Tune.alone(List.of(tune.packed())).image();
         return build(tuneFile, image,
                 Tune.getLong(image, FORMAT_AT + FORMAT_TABLE_AT),
                 Tune.getLong(image, FORMAT_AT + FORMAT_STATE_AT), tune.claims());

@@ -18,14 +18,15 @@ import (
 func Main() {
 	help.Of("ymxr-multi", os.Args[1:])
 	t, args := tool.Of("ymxr-multi", os.Args[1:], "-n", "-m", "-copies", "-dtx3",
-		"-dtx4", "-dtx5", "-dtx6", "-dtx7", "-cap")
+		"-dtx4", "-dtx5", "-dtx6", "-dtx7", "-cap", ymxr.DepthFlag)
 	var named, files, asked []string
 	for _, flag := range args {
 		switch {
 		case strings.HasPrefix(flag, "-n"):
 			named = append(named, flag[2:])
 		case strings.HasPrefix(flag, "-m") || strings.HasPrefix(flag, "-copies") ||
-			strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap"):
+			strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap") ||
+			ymxr.IsDepth(flag):
 			asked = append(asked, flag)
 		case strings.HasPrefix(flag, "-"):
 			t.Usage("not a flag of the tool: " + flag)
@@ -38,7 +39,7 @@ func Main() {
 	packing := flags.PackingOf(t, asked)
 	if len(files) == 0 {
 		t.Usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]]" +
-			" [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT]")
+			" [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT] [-dD]")
 	}
 	if len(named) > len(files) {
 		t.Usage(fmt.Sprintf("%d names for %d tune files", len(named), len(files)))

@@ -15,14 +15,15 @@ The table compares the formats on ten tunes. The sizes are the sum of
 the files, each with a separate state block. The mean is that of the ten
 mean play calls, and the peak the highest of all ten tunes. DTX3 and
 DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
-The figures are from DTX 0.19.0.
+The figures are from DTX 0.19.0, and the state blocks and the reader
+code of DTX7 from 0.19.3.
 
 | Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|---:|
 | DTX3 | 2 | 495,484 | 1,982 | 9,286 |
 | DTX6 | 2 | 436,496 | 1,773 | 8,452 |
-| DTX7 | 1 | 418,550 | 1,488 | 8,862 |
-| DTX7 | 2 | 433,314 | 1,444 | 7,422 |
+| DTX7 | 1 | 407,818 | 1,488 | 8,862 |
+| DTX7 | 2 | 424,266 | 1,444 | 7,422 |
 
 **How much CPU time does it save?** The mean play call fell by 16.1%
 against DTX6 and by 25.0% against DTX3. It fell on every tune.
@@ -33,16 +34,24 @@ higher than with DTX6 on five of the ten tunes, and rose from 2,312 to
 The peak was then higher on two tunes, and 2,592 cycles for Hiscore.
 
 **Does it need more memory?** Not for the ten tunes together. Files and
-state blocks are 4.1% smaller than with DTX6, and 15.5% smaller than
-with DTX3. A New Sound and `square-sync` need more than with DTX3 (280
-and 2,048 bytes), which uses smaller rings there. [DTX5](dtx5.md) at
+state blocks are 6.6% smaller than with DTX6, and 17.7% smaller than
+with DTX3. A New Sound and `square-sync` need more than with DTX3 (174
+and 1,350 bytes), which uses smaller rings there. [DTX5](dtx5.md) at
 unit 1 needed the least, 397,334 bytes.
 
 **And for a set of tunes?** At unit 1 the tables and the shared state
-block came to 178,087 bytes, 7.7% below DTX6.
+block came to 176,269 bytes, 8.6% below DTX6.
+
+**And for one tune with its player?** Less memory. The state block in an
+SNDH file or a program of one tune can be smaller. `ymxs-to-sndh` and
+`ymxs-to-prg` pack one tune for that, and `ymxs-to-ymxr` does so with
+`-pairs`. At unit 1 the files and the state blocks of the ten tunes are
+then 3.4% smaller together, and need fewer bytes than with DTX5. The
+mean play call is 0.9% longer. See the
+[figures](dtx7/measurements.md#one-tune-with-its-player).
 
 **How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.
-At unit 2 the mean play call is 2.9% shorter, the reader code 508 bytes
+At unit 2 the mean play call is 2.9% shorter, the reader code 516 bytes
 smaller, and packing faster.
 
 **What about more than 32 live columns?** Some rows then refill two
@@ -58,6 +67,11 @@ DTX6.
 `-mN` the ring is a multiple of 32 bytes from 64 to 256, and packing is
 faster.
 
+**Does a limit on nested calls save memory?** Hardly. With `-d3` the ten
+tunes, each with its player, needed as many bytes as by default, and
+with `-d1` 4.6% more. See the
+[figures](dtx7/measurements.md#a-limit-on-nested-calls).
+
 **Which players read it?** Those of releases after 0.43.0. An SNDH file
 or a program has its player inside.
 
@@ -67,4 +81,6 @@ or a program has its player inside.
 [Memory](dtx7/measurements.md#memory) ·
 [A set of tunes](dtx7/measurements.md#a-set-of-tunes) ·
 [Play calls](dtx7/measurements.md#the-play-call) ·
+[One tune with its player](dtx7/measurements.md#one-tune-with-its-player) ·
+[Nested calls](dtx7/measurements.md#a-limit-on-nested-calls) ·
 [Packing](dtx7/measurements.md#packing-time)

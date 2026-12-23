@@ -23,11 +23,11 @@ determines which columns a row has (3.3.5). Every column is one byte
 4.3 step 2, or a rule of section 6, such as rule 1 or rule 1(a). A
 reference to another specification begins with its project: YMXS,
 SPEC.md 3.4, or DTX, SPEC.md 1. `Note:` marks text that explains and
-does not define. The version of DTX is 0.19.2, with its [table
+does not define. The version of DTX is 0.19.4, with its [table
 format][dtx] and [calling convention][abi].
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.19.2/doc/SPEC.md
-[abi]: https://github.com/odipar/DTX/blob/v0.19.2/doc/abi.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.19.4/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.19.4/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bit 7 of a byte is the most significant. A word is two bytes and a
@@ -870,8 +870,13 @@ If every column is constant, column 0 is packed as a live column, so L
 is at least 1. The period P is F / W, so it is 32 rows for every number
 of columns. Each slot is refilled once in a period. If L is 32 or less,
 at most one slot is refilled in a row, and if L is more, one or two
-(DTX, abi.md 4). The ring of a slot begins 256 bytes after that of the
-slot before it, for every N (DTX, abi.md 3).
+(DTX, abi.md 4).
+
+The *stride* is the distance from the ring of a slot to that of the
+next. It depends on the reader and not on N, and it is in the format
+block of the image (DTX, abi.md 1). It is 256 for a reader with one ring
+in a page of 256 bytes, which reads every N. It is 128 for a reader with
+two rings in a page, which reads an N of at most 128.
 
 <a id="file-errors"></a>
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the standalone YMXR programs: the sixteen tools of doc/tools.md for
-# each platform. Each program has the 68000 binaries and the seventy-nine
+# each platform. Each program has the 68000 binaries and the ninety-one
 # images of DTX in it, so it can convert a dump and make a program on a
 # computer without this repository and without a compiler.
 #

@@ -92,7 +92,7 @@ final class SetRingsTest {
         int state = 0;
         for (Tune.Written tune : set) {
             tables += tune.table().length;
-            state = Math.max(state, Tune.state(tune.table()));
+            state = Math.max(state, Tune.state(tune.table(), tune.pairs()));
         }
         return tables + state;
     }

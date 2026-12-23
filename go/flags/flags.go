@@ -28,7 +28,7 @@ import (
 
 // Packing has the settings of the packer: the unit, the multiple of the
 // period, the size of the ring, whether and how long to search for copies,
-// the DTX variant with its cap, whether the table gets the bar column, when
+// the DTX variant with its limits, whether the table gets the bar column, when
 // the volumes of a sample share one source, and the bytes of the lookups that
 // the player then needs. Plain, if it is set, is the packer for the columns
 // without copies in place of the default.
@@ -61,7 +61,7 @@ const Unit = 2
 
 // PackingFlags has the flags for the packer.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
-	"-dtx7", "-cap", ymxr.PeriodFlag, Bar, Share, Separate}
+	"-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, Bar, Share, Separate}
 
 // Tags has the flags of ymxs-to-sndh for the tags, for the choice of the
 // core, and for the clock.
@@ -361,23 +361,36 @@ func lookupsOf(args []string) int {
 // Packers returns the packers for a live column. By default there is one,
 // which does not use copies. With -copies there is another that does, and the
 // smaller result is used. For DTX4 to DTX7 the packer is that of the variant,
-// and -copies is ignored.
+// and -copies is ignored. If Plain is a Maat, it gets the variant of the call.
 func (p Packing) Packers() []dtx.Packer {
 	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)
 	if p.Plain != nil {
 		packers[0] = p.Plain
 	}
+	if maat, ok := packers[0].(ymxr.Maat); ok {
+		maat.Variant = p.Variant
+		packers[0] = maat
+	}
 	return packers
 }
 
+// shared returns the settings for a call with this number of tunes. Several
+// tunes share a state block, so -pairs is only for a call with one
+// (ymxr.Variant).
+func (p Packing) shared(tunes int) Packing {
+	p.Variant.Pairs = p.Variant.Pairs && tunes == 1
+	return p
+}
+
 // Only checks that every argument is a flag of the tool. Another flag or the
-// name of a file is an error (exit 2).
+// name of a file is an error (exit 2). A flag that begins with -dtx is not a
+// ymxr.DepthFlag, so -dtx8 is such an error.
 func Only(t *tool.Tool, args []string, reads ...[]string) {
 	for _, flag := range args {
 		read := false
 		for _, set := range reads {
 			for _, one := range set {
-				if strings.HasPrefix(flag, one) {
+				if strings.HasPrefix(flag, one) && (one != ymxr.DepthFlag || ymxr.IsDepth(flag)) {
 					read = true
 				}
 			}
@@ -486,6 +499,7 @@ func tunesOf(t *tool.Tool, named, said string) []ymxs.Tune {
 // 4.7). A Plan in the place of the packer ends the program here.
 func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	said *report.Report) [][]byte {
+	packing = packing.shared(len(multi.Tunes))
 	if plan, ok := packing.Plain.(Plan); ok {
 		if err := plan(t, multi, packing); err != nil {
 			t.Wrong(tool.Failed, err.Error())
@@ -731,6 +745,9 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	}
 	packing := PackingOf(t, args)
 	packing.Plain = plain
+	// a file of one tune has the player for that tune alone, so -pairs is the
+	// default
+	packing.Variant.Pairs = packing.Variant.DTX == dtx.DTX7
 	tunes := TuneFiles(t, multi, packing, said)
 	options.Lean = options.Lean || program && !options.Buffered && sndh.OneTimer(tunes)
 	if len(tunes) > 1 {

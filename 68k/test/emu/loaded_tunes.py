@@ -2,16 +2,25 @@
 emulation.
 
 Usage: loaded_tunes.py [-framesN] [flag ...] [tune.ymxr ...]
+       loaded_tunes.py -dtx7 [-kK] [-mN] [-framesN] [flag ...]
 
 Without tunes in the arguments, these are the tunes of the conformance kit.
 ymxr-sndh -host writes one player for them, with the flags in the
 arguments, and ymxr-bind -host makes a host tune of each.
 
+The tunes of the kit are DTX3. With -dtx7 the tunes are the dumps in DUMPS
+and the one of wide_tune, packed as DTX7 at unit K, 1 or 2. The reader
+places its data in the workspace by the number of live columns, the ring
+and the depth of the tune, and these tunes differ in all three. With -mN
+all have a ring of N bytes. The rings are 256 bytes apart in the host
+player, and 128 in the SNDH file of a tune whose ring is 128 bytes or less.
+
 The check loads the player once, and then one tune after another, each at
 the next of five addresses. It compares the chip writes of the frames,
 including those of ticks, with the same tune in an SNDH file on the full
 core. The ticks come at the rate of each timer, from the model of the MFP
-in test_ymxr.py.
+in test_ymxr.py. All tunes use one workspace, and a write past the bytes of
+the player and of the tune is an error.
 
 The calls go through the example host in 68k/examples/game.S. With
 -buffered or -callbacks they go to the entries of the player, because init
@@ -19,7 +28,9 @@ then reads more registers. In a tick, each instruction runs separately and
 is translated again, because a tick of the lookup writes the operand of its
 next instruction (68k/player/lookup_ticks.S, LKEY).
 """
+import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -33,7 +44,7 @@ from unicorn.m68k_const import (
     UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7, UC_M68K_REG_D0,
     UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_PC, UC_M68K_REG_SR)
 
-from test_ymxr import MFP_CLOCK, TIMER, Timers, assemble
+from test_ymxr import MFP_CLOCK, TIMER, Draws, Timers, assemble, effects_tune
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
@@ -45,6 +56,11 @@ OWN, MEMORY, HEAD = 36, 24, 28     # where the size of the player's part of the
                                    # workspace is, that of a tune's, and a
                                    # tune's near part
 SLOTS = 8                       # the slots in the ring of a buffered player
+GUARD = 256                     # the bytes behind a workspace that are checked
+# The dumps of ym/test for -dtx7, with 6 to 22 live columns. In this order
+# larger and smaller state blocks come after each other.
+DUMPS = ("Big - Samantha Fox Strip Poker 6", "Digidrum preempt, built", "Synergy Credits",
+         "Turrican - world 4-3", "Turrican 2 - world completed 1")
 VECTORS = [timer["vector"] for timer in TIMER]
 KEPT = (UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_A1, UC_M68K_REG_A2,
         UC_M68K_REG_A3, UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6)
@@ -178,17 +194,68 @@ class Machine:
         return HEADER
 
 
+def parts(sndh):
+    """The offset of the core in an SNDH file, the bytes from the core on, and
+    those from its first bound tune on."""
+    at = sndh.index(b"YMXS") - 12
+    core = sndh[at:]
+    return at, core, core[long(core, long(core, 28) + 2):]
+
+
+def stride(image):
+    """The bytes from one ring to the next in the reader of an image, from its
+    format block (DTX, abi.md 1)."""
+    return long(image, 40)
+
+
 def alone(file, sndh, count):
     """The frames of a tune in an SNDH file."""
     m = Machine()
     m.mu.mem_write(PLAYER, sndh)
-    at = sndh.index(b"YMXS") - 12
-    core = sndh[at:]
-    tune = core[long(core, long(core, 28) + 2):]
+    at, core, tune = parts(sndh)
     ring = m.ring(core, tune)
     _, advance = m.call(PLAYER + at, d0=1, a4=ring or 0)
     assert m.read(PLAYER + at + word(core, 24), 1)[0] & 1, "%s: the core's init fails" % file
     return m.frames(PLAYER + at + 8, count, advance if ring else 0, tune)
+
+
+def wide_tune():
+    """A tune as YMXS JSON with 34 live columns, which is more than the 32
+    rows of a refill of DTX7. The rows set every register, and each timer
+    starts its source again and again, with a mapping. A row only sets the
+    register of a timer while that timer is stopped."""
+    rng, rows = Draws(34), 320
+    highest = (255, 15, 255, 15, 255, 15, 31, 63, 31, 31, 31, 255, 255, 15)
+    registers = {"r%d" % r: [rng.randint(0, high) if f % 16 > 9 and rng.random() < 0.5 else -1
+                             for f in range(rows)] for r, high in enumerate(highest)}
+    timers = {letter: {f + at: op for f in range(0, rows, 16) for at, op in (
+        (0, ("start", 1, target, 50, rng.randint(100, 255), 1, 1, 0, [1])), (8, ("stop",)))}
+              for letter, target in zip("ABCD", (8, 9, 10, 6))}
+    registers["r7"][0] = 56
+    return effects_tune("34 live columns", rows, [("fall", list(range(15, -1, -1)), 0)],
+                        timers, registers, transformations=[("half", [v // 2 for v in range(32)])])
+
+
+def packed(flags, work):
+    """Makes the tune files for -dtx7 in the folder work, with these flags.
+    Returns their paths and the number of live columns of each."""
+    paths, live = [], []
+    inputs = [(name, "ym-to-ymxr", os.path.join(ROOT, "ym", "test", name + ".ym"))
+              for name in DUMPS]
+    wide = os.path.join(work, "wide.json")
+    with open(wide, "w") as f:
+        json.dump(wide_tune(), f)
+    for name, converter, file in inputs + [("wide", "ymxs-to-ymxr", wide)]:
+        with open(file, "rb") as f:
+            run = subprocess.run([os.path.join(ROOT, "bin", converter), *flags],
+                                 input=f.read(), capture_output=True)
+        assert run.returncode == 0, "%s %s: %s" % (converter, name, run.stderr.decode())
+        live.append(int(re.search(r", (\d+) live columns, as DTX7", run.stderr.decode())[1]))
+        paths.append(os.path.join(work, name + ".ymxr"))
+        with open(paths[-1], "wb") as f:
+            f.write(run.stdout)
+    assert max(live) > 32, "no tune has more columns than a refill has rows: %s" % live
+    return paths, live
 
 
 def past_the_room(files, count):
@@ -262,13 +329,21 @@ def past_the_workspace(files, count):
 
 
 def main():
-    flags = [a for a in sys.argv[1:] if a.startswith("-") and not a.startswith("-frames")]
+    packing = [a for a in sys.argv[1:] if a == "-dtx7" or re.fullmatch(r"-k\d|-m\d+", a)]
+    flags = [a for a in sys.argv[1:] if a.startswith("-") and not a.startswith("-frames")
+             and a not in packing]
     count = next((int(a[len("-frames"):]) for a in sys.argv[1:] if a.startswith("-frames")), 24)
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
-    files = [a for a in sys.argv[1:] if not a.startswith("-")] or sorted(
-        os.path.join(kit, one) for one in os.listdir(kit)
-        if one.endswith(".ymxr") and one != "wrong-version.ymxr")
+    files = [a for a in sys.argv[1:] if not a.startswith("-")]
     work = tempfile.mkdtemp()
+    live = []
+    if packing:
+        if files or "-dtx7" not in packing:
+            raise SystemExit("-dtx7 has its tunes, and -k and -m are the unit and the ring"
+                             " for them")
+        files, live = packed(packing, work)
+    files = files or sorted(os.path.join(kit, one) for one in os.listdir(kit)
+                            if one.endswith(".ymxr") and one != "wrong-version.ymxr")
     # the first tool of the run builds the classes if that is needed
     tool("ymxr-bind", "-host", data=open(files[0], "rb").read())
     with ThreadPoolExecutor(4) as pool:
@@ -291,10 +366,9 @@ def main():
     for shape, of in shapes.items():
         player = players[shape]
         core = player[word(player, 18):]
-        size, room = long(player, 20), long(player, 28)
+        size, room, own = long(player, 20), long(player, 28), long(player, OWN)
         m = Machine()
         m.mu.mem_write(PLAYER, player)
-        m.mu.mem_write(WORK + size, b"\x5A" * 256)
         m.mu.mem_write(GAME, game)
         m.mu.mem_write(VARIABLES, struct.pack(">IIHI", PLAYER, WORK, 0, 0))
         for vector in VECTORS:
@@ -314,6 +388,11 @@ def main():
                 assert [m.read(vector, 4) for vector in VECTORS] == host, \
                     "%s: exit leaves a vector of the tune" % name
             m.mu.mem_write(at, tune)
+            # the bytes behind those of this tune. The ones before them are as
+            # the last tune left them
+            needs = own + long(tune, MEMORY)
+            behind = b"\x5A" * (size - needs + GUARD)
+            m.mu.mem_write(WORK + needs, behind)
             if direct:
                 said, advance = m.call(PLAYER, a4=ring or 0, a5=at, a6=WORK)
                 got = m.frames(PLAYER + 8, count, advance if ring else 0, tune[HEAD:])
@@ -332,8 +411,8 @@ def main():
                 past = HEAD + (28 if long(tune, 20) else 24)
                 left[HEAD + 16:past] = tune[HEAD + 16:past]
             assert left == tune, "%s: the player writes in the host tune" % name
-            assert m.read(WORK + size, 256) == b"\x5A" * 256, \
-                "%s: a write past the workspace of %d bytes" % (name, size)
+            assert m.read(WORK + needs, len(behind)) == behind, \
+                "%s: a write past the %d bytes that it needs of the workspace" % (name, needs)
             played += 1
         # a tune of another variant, which the reader cannot read
         m.mu.mem_write(0x200000, bytes(of[0][1][:6]) + bytes([shape[0] ^ 1]) + of[0][1][7:])
@@ -348,11 +427,20 @@ def main():
         assert not m.log, "the example plays where init failed"
     in_place = past_the_room(files, count) + past_the_workspace(files, count) \
         if not flags and len(files) > 1 else ""
+    columns = ""
+    if live:
+        apart = {stride(player[long(player, 32):]) for player in players.values()}
+        assert apart == {256}, "the rings of a host player are %s bytes apart" % apart
+        images = [tune[long(tune, 16):] for _, _, tune in map(parts, sndhs.values())]
+        columns = "; DTX%d at unit %d, %d to %d live columns, rings 256 bytes apart in the" \
+            " player and 128 in %d of the SNDH files" % (*next(iter(shapes)), min(live),
+                                                         max(live), sum(stride(image) == 128
+                                                                        for image in images))
     print("%d host player%s of ymxr-sndh -host%s, %d tunes loaded one after another at five"
           " addresses, %d of them copied near the ticks: each plays its first %d frames as in"
-          " its SNDH file on the full core%s" % (len(shapes), "s" if len(shapes) > 1 else "",
+          " its SNDH file on the full core%s%s" % (len(shapes), "s" if len(shapes) > 1 else "",
                               "".join(" " + one for one in flags), played, moved, count,
-                              in_place))
+                              in_place, columns))
 
 
 if __name__ == "__main__":

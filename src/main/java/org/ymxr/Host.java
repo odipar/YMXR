@@ -248,8 +248,10 @@ final class Host {
         byte[] reader = reader(tunes);
         // A host tune has the list of the pages for every player, so the area
         // for the pages has room for all of them, also for those that a
-        // player with short loops does not read.
-        Bound.Set set = Bound.of(tuneFiles, lists, 0);
+        // player with short loops does not read. The reader of a host player
+        // has one ring in a page, also if the player is for one tune, because
+        // a host can load others.
+        Bound.Set set = Bound.of(tuneFiles, lists, 0, Packager::packaged);
         int loops = Sndh.loops(options, defers, tunes);
         int near = 0;
         int state = 0;

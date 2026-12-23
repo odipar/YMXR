@@ -16,7 +16,7 @@ import org.ymxs.tool.Tool;
  * files (SPEC.md 3.3).
  *
  * <p>{@code ymxr-multi tune.ymxr more.ymxr [-nNAME]... [-mN] [-copies[S]]
- * [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT]} writes one to standard output.
+ * [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT] [-dD]} writes one to standard output.
  * Each table is packed again, with a ring that is chosen for the set
  * (tools.md 4.7). {@code ymxs-to-ymxr} also writes one if its input has
  * several tunes.
@@ -164,7 +164,7 @@ final class Multi {
         Help.of("ymxr-multi", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-multi", flags, "-n", "-m", "-copies", "-dtx3", "-dtx4",
-                "-dtx5", "-dtx6", "-dtx7", "-cap");
+                "-dtx5", "-dtx6", "-dtx7", "-cap", Ymxs.Packing.DEPTH);
         List<String> named = new ArrayList<>();
         List<String> files = new ArrayList<>();
         List<String> packing = new ArrayList<>();
@@ -172,7 +172,8 @@ final class Multi {
             if (flag.startsWith("-n")) {
                 named.add(flag.substring(2));
             } else if (flag.startsWith("-m") || flag.startsWith("-copies")
-                    || flag.startsWith("-dtx") || flag.startsWith("-cap")) {
+                    || flag.startsWith("-dtx") || flag.startsWith("-cap")
+                    || Ymxs.Packing.isDepth(flag)) {
                 packing.add(flag);
             } else if (flag.startsWith("-")) {
                 throw tool.usage("not a flag of the tool: " + flag);
@@ -185,7 +186,7 @@ final class Multi {
         Ymxs.Packing packed = Ymxs.Packing.of(tool, packing);
         if (files.isEmpty()) {
             throw tool.usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN]"
-                    + " [-copies[S]] [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT]");
+                    + " [-copies[S]] [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT] [-dD]");
         }
         if (named.size() > files.size()) {
             throw tool.usage(named.size() + " names for " + files.size() + " tune files");
