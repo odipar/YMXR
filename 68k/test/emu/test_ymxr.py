@@ -8673,7 +8673,8 @@ class Program:
     of DISPLAYS or LOW. Each of the four timers interrupts it if the
     registers of the MFP show that it runs. This is in the MFP's order of
     priority, and only if its in-service bit and those of the timers above
-    it are clear.
+    it are clear. While bit 3 of the vector register is clear, the MFP ends
+    each interrupt itself, and no in-service bit is ever set.
 
     A byte from the keyboard waits in its ACIA until TOS's routine reads
     it. A key that is pressed is then down and goes to the buffer of the
@@ -8734,6 +8735,9 @@ class Program:
               "C": (0x114, 0xFFFFFA23, 0xFFFFFA1D, 4, 0xFFFFFA09, 0x20),
               "D": (0x110, 0xFFFFFA25, 0xFFFFFA1D, 0, 0xFFFFFA09, 0x10)}
 
+    # the vector register, its value under TOS, and that with the lean ticks
+    VECTOR, SOFTWARE, AUTOMATIC = 0xFFFFFA17, 0x48, 0x40
+
     def __init__(self, prg, display="colour at 50 Hz", top=0xF0000):
         text, data, bss = struct.unpack(">III", prg[2:14])
         mu = self.mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
@@ -8765,6 +8769,9 @@ class Program:
         self.pending = {0xFFFFFA07: 0, 0xFFFFFA09: 0}
         self.service = {0xFFFFFA07: 0, 0xFFFFFA09: 0}
         self.served = dict.fromkeys(self.TIMERS, 0)
+        # the values of the vector register at the ticks
+        self.modes = set()
+        mu.mem_write(self.VECTOR, bytes([self.SOFTWARE]))
         # the handlers of the host, each an rte, its masks and its two clocks
         for i, at in enumerate([0x70] + [timer[0] for timer in self.TIMERS.values()]):
             mu.mem_write(0x800 + 2 * i, b"\x4e\x73")
@@ -8795,7 +8802,7 @@ class Program:
         mu.hook_add(UC_HOOK_INTR, self._raised)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
         mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
-        mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=0xFFFFFA11)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=self.VECTOR)
         mu.hook_add(UC_HOOK_MEM_READ, self._service, begin=0xFFFFFA0F, end=0xFFFFFA12)
 
     @property
@@ -8806,19 +8813,22 @@ class Program:
     def machine(self):
         """What the program must restore at its end: the five vectors, the
         byte for the key click, the two of the video base, the palette, and
-        the enable, mask, control and data registers of the MFP."""
+        the vector, enable, mask, control and data registers of the MFP."""
         read = lambda at, size: bytes(self.mu.mem_read(at, size))
         return [read(at, 4) for at in (0x70, 0x110, 0x114, 0x120, 0x134)] + [
             read(self.CONTERM, 1), read(self.VIDEO, 1), read(self.VIDEO + 2, 1),
             read(PALETTE, 32)] + [
             read(0xFFFFFA00 + at, 1)
-            for at in (0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
+            for at in (0x17, 0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
 
     def _mfp(self, mu, access, address, size, value, data):
         """Handles a write to a pending or in-service register, in which a 0
-        clears a bit."""
+        clears a bit, and to the vector register, in which a 0 in bit 3
+        clears every bit in service."""
         for lane in range(size):
             at, byte = address + lane, value >> 8 * (size - 1 - lane) & 0xFF
+            if at == self.VECTOR and not byte & 8:
+                self.service = dict.fromkeys(self.service, 0)
             for bits, past in ((self.pending, 4), (self.service, 8)):
                 if at - past in bits:
                     bits[at - past] &= byte
@@ -9000,8 +9010,10 @@ class Program:
             if self.pending[enable] & read(enable + 12) & bit:
                 if self._interrupt(6, vector):
                     self.served[name] += 1
+                    self.modes.add(read(self.VECTOR))
                     self.pending[enable] &= ~bit
-                    self.service[enable] |= bit
+                    if read(self.VECTOR) & 8:
+                        self.service[enable] |= bit
                     mu.mem_write(enable + 8, bytes([self.service[enable]]))
                 break
         if self.vbl and self._interrupt(4, 0x70):
