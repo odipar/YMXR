@@ -140,6 +140,12 @@ and the mean play call is 0.9% longer
 player and a file with several tunes have one ring in a page, because
 their tunes share a state block.
 
+**A limit on nested calls.** In DTX5 to DTX7 a packed column can call
+parts of itself. The new flag `-dD` sets the most calls that are open at
+once, 1 to 255 ([tools.md
+4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)). The
+default is 6, as before.
+
 **A set needs a front less often.** In DTX7 the tables with 30 and with
 34 columns have the same period. An SNDH file with both shares one reader
 without a [front](BINARIES.md#3-the-sndh-file).

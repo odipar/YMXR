@@ -284,24 +284,32 @@ final class Tune {
     static final int REFILL = 32;
 
     /** The format of a tune's table, DTX3 to DTX7, as selected by
-     *  {@code -dtx3}, the default, to {@code -dtx7}, and the limit T of
-     *  {@code -capT}, or 0 without one. Only DTX4 and DTX5 have such a limit.
+     *  {@code -dtx3}, the default, to {@code -dtx7}, with two limits. The cap
+     *  is the T of {@code -capT}, or 0 without one, which only DTX4 and DTX5
+     *  have. The depth is the D of {@code -dD}, the most calls that are open
+     *  at once. DTX5 to DTX7 have it, and it is {@link Dtx4#DEPTH} by
+     *  default.
      *
      *  <p>{@code pairs} is for the DTX7 table of a tune that has the player
      *  for itself. The bytes of its state block are then in the price of each
      *  ring, and the reader is that of {@link #alone}, with two rings in a
      *  page of 256 bytes if they are 128 bytes or less (tools.md 4.2). The
      *  tunes of a set and of a host player share a state block. */
-    record Variant(int dtx, int cap, boolean pairs) {
+    record Variant(int dtx, int cap, int depth, boolean pairs) {
 
-        /** A variant without {@code pairs}. */
+        /** A variant with the default depth, without {@code pairs}. */
         Variant(int dtx, int cap) {
-            this(dtx, cap, false);
+            this(dtx, cap, Dtx4.DEPTH, false);
+        }
+
+        /** This variant with a depth, which only DTX5 to DTX7 have. */
+        Variant withDepth(int value) {
+            return nested() ? new Variant(dtx, cap, value, pairs) : this;
         }
 
         /** This variant with {@code pairs}, which only DTX7 has. */
         Variant withPairs(boolean value) {
-            return new Variant(dtx, cap, value && dtx == Dtx.DTX7);
+            return new Variant(dtx, cap, depth, value && dtx == Dtx.DTX7);
         }
 
         /** Whether this variant packs with MAAT: DTX4 to DTX7. */
@@ -387,7 +395,7 @@ final class Tune {
      *  {@link #table} therefore writes the table itself if the first packer
      *  is this one, and {@link #pack} throws. The cap is the highest number
      *  of tokens in a refill, or 0 (DTX SPEC.md 2.5). DTX5 to DTX7 have at
-     *  most {@link Dtx4#DEPTH} calls open at once (DTX SPEC.md 2.6 to 2.8).
+     *  most {@code depth} calls open at once (DTX SPEC.md 2.6 to 2.8).
      *  {@code packing} is called with the number of live columns before a
      *  table is written, so the progress of {@link Watched} advances by a
      *  table, where with ST4 it advances by a column. */
@@ -800,10 +808,11 @@ final class Tune {
             Variant variant = maat.variant();
             return switch (variant.dtx()) {
                 case Dtx.DTX7 -> Dtx7.write(table, Dtx7.Options.DEFAULT
-                        .at(unit, ring, REFILL).withPairs(variant.pairs()));
-                case Dtx.DTX6 -> Dtx4.write6(table, unit, Dtx4.DEPTH, multiple);
-                case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(), Dtx4.DEPTH,
-                        multiple);
+                        .at(unit, ring, REFILL).withDepth(variant.depth())
+                        .withPairs(variant.pairs()));
+                case Dtx.DTX6 -> Dtx4.write6(table, unit, variant.depth(), multiple);
+                case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(),
+                        variant.depth(), multiple);
                 default -> Dtx4.write(table, unit, ring, variant.cap(), multiple);
             };
         }

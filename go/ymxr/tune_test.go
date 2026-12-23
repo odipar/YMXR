@@ -713,9 +713,9 @@ func TestPairsPacksForAReaderOfOneTune(t *testing.T) {
 
 func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
-		"-capx", "-cap65536", "-cap-1", "-pairsx"} {
+		"-capx", "-cap65536", "-cap-1", "-pairsx", "-d", "-dx", "-d0", "-d256", "-d-1"} {
 		if _, err := ymxr.VariantOf([]string{"-dtx4", flag}); err == nil {
-			t.Fatalf("%s reads as a variant or a cap", flag)
+			t.Fatalf("%s reads as a variant or a limit", flag)
 		}
 	}
 	for _, one := range []struct {
@@ -737,6 +737,11 @@ func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 		{[]string{"-pairs", "-dtx7"}, ymxr.Variant{DTX: dtx.DTX7, Pairs: true}},
 		{[]string{"-dtx7", "-pairs", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
 		{[]string{"-pairs"}, ymxr.DTX3},
+		{[]string{"-dtx5", "-cap9", "-d3"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9, Depth: 3}},
+		{[]string{"-d255", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6, Depth: 255}},
+		{[]string{"-d4", "-dtx7", "-d1"}, ymxr.Variant{DTX: dtx.DTX7, Depth: 1}},
+		{[]string{"-dtx4", "-d3"}, ymxr.Variant{DTX: dtx.DTX4}},
+		{[]string{"-d3"}, ymxr.DTX3},
 	} {
 		if got, err := ymxr.VariantOf(one.args); err != nil || got != one.want {
 			t.Fatalf("%v reads as %v, %v, not %v", one.args, got, err, one.want)

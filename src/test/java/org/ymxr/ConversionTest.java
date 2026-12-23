@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Random;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
@@ -591,6 +592,62 @@ final class ConversionTest {
     }
 
     @Test
+    void theDepthLimitsTheNestedCalls() throws IOException {
+        // -dD is for DTX5 to DTX7. The table is the one that DTX packs with
+        // that depth, and its rows are the same. The report has the limit, or
+        // the reason why the flag is ignored (tools.md 4.9).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        for (String flags : List.of("-dtx5", "-dtx6", "-dtx7", "-dtx7 -pairs")) {
+            Tune.Written plain = limited(dump, flags, ", at most 6 calls open at once");
+            Table table = TuneFile.read(plain.file()).table();
+            assertTrue(Tune.payload(plain.table()).depth() >= 2,
+                    flags + ": the table has nested calls");
+            for (int depth : new int[] {1, 6, 12}) {
+                Tune.Written tune = limited(dump, flags + " -d" + depth, ", at most "
+                        + depth + (depth == 1 ? " call" : " calls") + " open at once");
+                Tune.Payload payload = Tune.payload(tune.table());
+                assertTrue(payload.depth() <= depth, () -> "D is " + payload.depth());
+                if (depth < 12) {
+                    assertEquals(depth == 6, Arrays.equals(plain.table(), tune.table()),
+                            flags + " -d" + depth + ": the table without the flag");
+                }
+                assertArrayEquals(switch (payload.variant()) {
+                    case Dtx.DTX5 -> org.dtx.Dtx4.write5(table, payload.unit(), payload.ring(), 0,
+                            depth, payload.multiple());
+                    case Dtx.DTX6 -> org.dtx.Dtx4.write6(table, payload.unit(), depth,
+                            payload.multiple());
+                    default -> Dtx7.write(table, Dtx7.Options.DEFAULT
+                            .at(1, Tune.CHOOSE, Tune.REFILL).withDepth(depth)
+                            .withPairs(flags.contains("-pairs")));
+                }, tune.table(), flags + " -d" + depth + ": the table of DTX");
+                Table rows = TuneFile.read(tune.file()).table();
+                for (int c = 0; c < table.columns(); c++) {
+                    assertArrayEquals(table.column(c), rows.column(c),
+                            flags + " -d" + depth + ": column " + c);
+                }
+            }
+        }
+        for (String variant : List.of("3", "4")) {
+            assertArrayEquals(limited(dump, "-dtx" + variant, "").file(),
+                    limited(dump, "-dtx" + variant + " -d1", "  -d                     ignored:"
+                            + " nested calls are those of DTX5 to DTX7, and the table is DTX"
+                            + variant).file());
+        }
+    }
+
+    /** The tune of a dump with these flags. The report must have a line that
+     *  ends with {@code line}. */
+    private static Tune.Written limited(byte[] dump, String flags, String line)
+            throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Tune.Written tune = YmToYmxr.convert(dump, List.of(flags.split(" ")), report(out))
+                .written();
+        String said = out.toString(StandardCharsets.UTF_8);
+        assertTrue(said.lines().anyMatch(one -> one.endsWith(line)), flags + ": " + said);
+        return tune;
+    }
+
+    @Test
     void theReportHasTwoRingsAPage() throws IOException {
         // -pairs is for DTX7. The report has the line of the flag, and the
         // heading of the table ends with the rings if there are two in a page
@@ -716,6 +773,32 @@ final class ConversionTest {
                 + " \"repeat\": 0, \"sources\": [], \"registers\": {\"r0\": "
                 + IntStream.range(0, 320).map(row -> 1 + row * row % 15).boxed().toList()
                 + "}}]}";
+    }
+
+    /** A structure with two registers that change, for a table with many
+     *  calls open at once. It has 21 phrases of random values. Each has the
+     *  one before it inside, between 24 other values and 24 more, so the last
+     *  can be a call in a call for each phrase before it. */
+    static String nested() {
+        Random random = new Random(1);
+        return "{\"format\": \"ymxs\", \"version\": 5, \"tunes\": [{\"title\": \"nested\","
+                + " \"composer\": \"\", \"writer\": \"\", \"rate\": 50, \"rows\": " + NESTED_ROWS
+                + ", \"repeat\": 0, \"sources\": [], \"registers\": {\"r0\": "
+                + phrases(random) + ", \"r2\": " + phrases(random) + "}}]}";
+    }
+
+    /** The rows of {@link #nested}. */
+    static final int NESTED_ROWS = 11088;
+
+    private static List<Integer> phrases(Random random) {
+        List<Integer> phrase = new ArrayList<>(random.ints(48, 0, 256).boxed().toList());
+        List<Integer> rows = new ArrayList<>(phrase);
+        while (rows.size() < NESTED_ROWS) {
+            phrase.addAll(0, random.ints(24, 0, 256).boxed().toList());
+            phrase.addAll(random.ints(24, 0, 256).boxed().toList());
+            rows.addAll(phrase);
+        }
+        return rows;
     }
 
     @Test
@@ -867,7 +950,8 @@ final class ConversionTest {
     @Test
     void aVariantFlagOtherThanTheFiveIsAWrongCall() {
         for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
-                "-capx", "-cap65536", "-cap-1", "-pairsx")) {
+                "-capx", "-cap65536", "-cap-1", "-pairsx", "-d", "-dx", "-d0", "-d256",
+                "-d-1")) {
             assertThrows(IllegalArgumentException.class,
                     () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
         }
@@ -889,11 +973,20 @@ final class ConversionTest {
         assertEquals(new Tune.Variant(Dtx.DTX7, 0), Ymxs.Packing.variant(List.of("-dtx7")));
         assertEquals(new Tune.Variant(Dtx.DTX7, 0),
                 Ymxs.Packing.variant(List.of("-dtx7", "-cap9")));
-        assertEquals(new Tune.Variant(Dtx.DTX7, 0, true),
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0).withPairs(true),
                 Ymxs.Packing.variant(List.of("-pairs", "-dtx7")));
         assertEquals(new Tune.Variant(Dtx.DTX6, 0),
                 Ymxs.Packing.variant(List.of("-dtx7", "-pairs", "-dtx6")));
         assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-pairs")));
+        assertEquals(new Tune.Variant(Dtx.DTX5, 9, 3, false),
+                Ymxs.Packing.variant(List.of("-dtx5", "-cap9", "-d3")));
+        assertEquals(new Tune.Variant(Dtx.DTX6, 0, 255, false),
+                Ymxs.Packing.variant(List.of("-d255", "-dtx6")));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0, 1, false),
+                Ymxs.Packing.variant(List.of("-d4", "-dtx7", "-d1")));
+        assertEquals(new Tune.Variant(Dtx.DTX4, 0),
+                Ymxs.Packing.variant(List.of("-dtx4", "-d3")));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-d3")));
     }
 
     @Test

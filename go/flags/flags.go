@@ -28,7 +28,7 @@ import (
 
 // Packing has the settings of the packer: the unit, the multiple of the
 // period, the size of the ring, whether and how long to search for copies,
-// the DTX variant with its cap, whether the table gets the bar column, when
+// the DTX variant with its limits, whether the table gets the bar column, when
 // the volumes of a sample share one source, and the bytes of the lookups that
 // the player then needs. Plain, if it is set, is the packer for the columns
 // without copies in place of the default.
@@ -61,7 +61,7 @@ const Unit = 2
 
 // PackingFlags has the flags for the packer.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
-	"-dtx7", ymxr.PairsFlag, "-cap", ymxr.PeriodFlag, Bar, Share, Separate}
+	"-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, Bar, Share, Separate}
 
 // Tags has the flags of ymxs-to-sndh for the tags, for the choice of the
 // core, and for the clock.
@@ -383,13 +383,14 @@ func (p Packing) shared(tunes int) Packing {
 }
 
 // Only checks that every argument is a flag of the tool. Another flag or the
-// name of a file is an error (exit 2).
+// name of a file is an error (exit 2). A flag that begins with -dtx is not a
+// ymxr.DepthFlag, so -dtx8 is such an error.
 func Only(t *tool.Tool, args []string, reads ...[]string) {
 	for _, flag := range args {
 		read := false
 		for _, set := range reads {
 			for _, one := range set {
-				if strings.HasPrefix(flag, one) {
+				if strings.HasPrefix(flag, one) && (one != ymxr.DepthFlag || ymxr.IsDepth(flag)) {
 					read = true
 				}
 			}

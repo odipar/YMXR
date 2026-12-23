@@ -621,6 +621,33 @@ final class RigCallsTest {
         }
     }
 
+    /** All rows of a tune whose tables have more calls open at once than the
+     *  default of the tools allows (tools.md 4.9), in DTX5 to DTX7. The reader
+     *  has a stack for each live column, and its size follows the depth in
+     *  the table. */
+    @Test
+    void theRigPlaysTablesWithDeepCalls() throws Exception {
+        theRigRuns();
+        List<String> argv = new ArrayList<>(List.of("-onlytunes",
+                "-frames" + ConversionTest.NESTED_ROWS));
+        for (String flags : List.of("-dtx5 -m64", "-dtx6", "-dtx7 -m64", "-dtx7 -m64 -pairs",
+                "-dtx7 -k2 -m64")) {
+            List<String> all = new ArrayList<>(List.of((flags + " -d12 -silent").split(" ")));
+            org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", all, Ymxs.PACKING);
+            byte[] tune = Ymxs.tuneFiles(tool, org.ymxs.Text.read(ConversionTest.nested()),
+                    Ymxs.Packing.of(tool, all), new Report()).get(0);
+            assertTrue(Tune.payload(TuneFile.read(tune).packed()).depth() > org.dtx.Dtx4.DEPTH,
+                    flags);
+            Path file = kept.resolve(flags.replace(" ", "") + ".ymxr");
+            Files.write(file, tune);
+            argv.add(file.toString());
+        }
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n")
+                        && said.contains("5 tunes play as the specification reads"),
+                () -> RIG + " " + String.join(" ", argv) + ":\n" + said);
+    }
+
     /** Four of the thirty-two cores with callbacks (BINARIES.md 2.11): the
      *  plain one, the one with lookups, the one with lookups and deferred
      *  starts, and the same with absolute addresses, which has the largest

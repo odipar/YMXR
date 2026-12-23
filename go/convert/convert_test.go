@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/dtx/go/dtx"
+
 	"github.com/odipar/ymxr/go/report"
+	"github.com/odipar/ymxr/go/ymxr"
 )
 
 // A unit other than 1, 2 or 4 must be an error before rows are added for it,
@@ -34,7 +37,13 @@ func TestAUnitOtherThan12And4IsAnError(t *testing.T) {
 // report too.
 func reported(t *testing.T, flags ...string) (Converted, string) {
 	t.Helper()
-	dump, err := os.ReadFile("../../ym/test/Digidrum preempt, built.ym")
+	return reportedOf(t, "Digidrum preempt, built", flags...)
+}
+
+// reportedOf is reported for the dump with this name.
+func reportedOf(t *testing.T, name string, flags ...string) (Converted, string) {
+	t.Helper()
+	dump, err := os.ReadFile("../../ym/test/" + name + ".ym")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +100,80 @@ func TestTheReportHasTwoRingsAPage(t *testing.T) {
 			one.row != "" && !strings.Contains(said, line(one.row)) ||
 			strings.Contains(said, two) != one.paired {
 			t.Errorf("the report of %s:\n%s", one.flags, said)
+		}
+	}
+}
+
+// -dD is for DTX5 to DTX7. The table is the one that DTX packs with that depth,
+// and its rows are the same. The report has the limit, or the reason why the
+// flag is ignored (tools.md 4.9).
+func TestTheDepthLimitsTheNestedCalls(t *testing.T) {
+	packed := func(flags string) ([]byte, *dtx.Table, ymxr.Payload, string) {
+		made, said := reportedOf(t, "Turrican - world 4-3", strings.Fields(flags)...)
+		tune, err := ymxr.Read(made.Written.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := ymxr.PayloadOf(made.Written.Table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return made.Written.Table, tune.Table, payload, said
+	}
+	for _, flags := range []string{"-dtx5", "-dtx6", "-dtx7", "-dtx7 -pairs"} {
+		plain, rows, payload, said := packed(flags)
+		if payload.Depth < 2 || !strings.Contains(said, ", at most 6 calls open at once\n") {
+			t.Fatalf("%s has a depth of %d:\n%s", flags, payload.Depth, said)
+		}
+		for _, one := range []struct {
+			flag  string
+			depth int
+			limit string
+		}{{"-d1", 1, "1 call"}, {"-d6", 6, "6 calls"}, {"-d12", 12, "12 calls"}} {
+			table, read, payload, said := packed(flags + " " + one.flag)
+			if payload.Depth > one.depth ||
+				!strings.Contains(said, ", at most "+one.limit+" open at once\n") {
+				t.Errorf("%s %s has a depth of %d:\n%s", flags, one.flag, payload.Depth, said)
+			}
+			if same := bytes.Equal(table, plain); one.depth == 6 && !same ||
+				one.depth == 1 && same {
+				t.Errorf("%s %s: the same table as without the flag: %v", flags, one.flag, same)
+			}
+			for c := 0; c < rows.Columns(); c++ {
+				if !bytes.Equal(rows.Column(c), read.Column(c)) {
+					t.Fatalf("%s %s: column %d unpacks to other rows", flags, one.flag, c)
+				}
+			}
+			var want []byte
+			var err error
+			switch payload.Variant {
+			case dtx.DTX5:
+				want, err = dtx.WriteDtx5Period(rows, payload.Unit, payload.Ring, 0, one.depth,
+					payload.Multiple)
+			case dtx.DTX6:
+				want, err = dtx.WriteDtx6Period(rows, payload.Unit, one.depth, payload.Multiple)
+			default:
+				options := dtx.DefaultDtx7()
+				options.Refill, options.Depth = ymxr.Refill, one.depth
+				options.Pairs = strings.Contains(flags, ymxr.PairsFlag)
+				want, err = dtx.WriteDtx7(rows, options)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(table, want) {
+				t.Errorf("%s %s is not the table of DTX with this depth", flags, one.flag)
+			}
+		}
+	}
+	for flags, variant := range map[string]string{"-dtx3": "3", "-dtx4": "4"} {
+		plain, _, _, without := packed(flags)
+		table, _, _, said := packed(flags + " -d1")
+		line := "-d                     ignored: nested calls are those of DTX5 to DTX7, and the" +
+			" table is DTX" + variant + "\n"
+		if !strings.Contains(said, line) || strings.Contains(without, "nested") ||
+			!bytes.Equal(table, plain) {
+			t.Errorf("%s -d1 is not ignored:\n%s", flags, said)
 		}
 	}
 }

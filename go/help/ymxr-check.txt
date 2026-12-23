@@ -21,8 +21,8 @@ flags:
               default
   -dtx4       pack the columns that change with MAAT (DTX4). -copies is
               ignored
-  -dtx5       pack the columns that change with MAAT, with nested calls,
-              at most 6 deep (DTX5). -copies is ignored
+  -dtx5       pack the columns that change with MAAT, with nested calls
+              (DTX5). -copies is ignored
   -dtx6       pack the columns that change with MAAT in its jump form,
               with a ring of 256 bytes (DTX6). The play call needs fewer
               cycles than with -dtx5. -copies and -m are ignored
@@ -38,6 +38,10 @@ flags:
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
               tokens. There is no limit by default. -dtx3, -dtx6 and
               -dtx7 ignore it
+  -dD         for -dtx5 to -dtx7: at most D nested calls are open at
+              once, 1 to 255. The default is 6. With a smaller D the
+              table is often larger, and the state block can be smaller.
+              -dtx3 and -dtx4 ignore it
   -rRR        repeat to row RR, counted from 0. The default is the loop
               frame of the dump, or 0 if that is after the last row
   -r          play once. Use either -r or -rRR

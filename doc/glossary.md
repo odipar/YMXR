@@ -24,7 +24,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | cut | A part of a source, from a first to a last row, both included. Cut 0 is the whole table, and 1 to 127 are in the cut index. | YMXS, SPEC.md 3.7.1; SPEC.md 1.11 |
 | cut column | Column 30 + i of effect i, or 34 + i in a tune with mappings. Bit 7 is the set bit, and bits 6 to 0 are the cut, 0 to U. | SPEC.md 1.11 |
 | cut index | The list of the cuts of a tune: a word U, and for each cut its first and last row as longs. From version 11 on, the long at 20 is its offset. | SPEC.md 3.5 |
-| `D` | The largest depth of a table in DTX5 to DTX7. In DTX5 and DTX6 it is the word at +8, 1 to 255. In DTX7 it is a field of the MAAT header, 0 to 255. The tools write at most 6 (DTX, SPEC.md 2.6 to 2.8). | tools.md |
+| `D` | The largest depth of a table in DTX5 to DTX7. In DTX5 and DTX6 it is the word at +8, 1 to 255. In DTX7 it is a field of the MAAT header, 0 to 255. The tools write at most 6, or the D of `-dD` (DTX, SPEC.md 2.6 to 2.8). | tools.md |
 | DAC | The part of the YM2149 that turns a level into a voltage, in nearly logarithmic steps: 16 for the volume registers and 32 for the envelope. | terminology.md, 1. The sound chip |
 | depth | The most MAAT calls that are open at the same time in one live column of DTX5 to DTX7, 0 to `D`. DTX5 and DTX6 have a byte with it for each live column. A call at the end of another uses the same place on the stack. Each open call needs 4 bytes there, or 8 in DTX7 (DTX, SPEC.md 2.6 to 2.8, abi.md 3). | dtx5.md |
 | digidrum | A sample that plays once on a volume register, at the rate of its recording. | terminology.md, 5. Effects |

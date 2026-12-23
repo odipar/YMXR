@@ -337,6 +337,59 @@ final class ParityTest {
         assertEquals(2, same("ymxr-multi", new byte[0], "-dtx7", "-pairs", "one.ymxr").exit());
     }
 
+    /** {@code -dD} in each tool that packs a table (tools.md 4.9): with more
+     *  calls open at once than the default allows and with one, in DTX5 to
+     *  DTX7, and in DTX3 and DTX4, which ignore the flag. Then the errors in
+     *  the flag, and a wrong variant, which is not read as a depth. */
+    @Test
+    void theDepthIsTheSameInBothTrees() throws Exception {
+        byte[] nested = ConversionTest.nested().getBytes(StandardCharsets.UTF_8);
+        for (String flags : List.of("-dtx5 -m64", "-dtx6", "-dtx7 -m64", "-dtx7 -m64 -pairs",
+                "-dtx7 -k2 -m64")) {
+            byte[] deep = both("ymxs-to-ymxr", nested, (flags + " -d12").split(" "));
+            byte[] flat = both("ymxs-to-ymxr", nested, (flags + " -d1").split(" "));
+            assertTrue(depth(deep) > org.dtx.Dtx4.DEPTH && depth(deep) <= 12,
+                    flags + " -d12: D is " + depth(deep));
+            assertEquals(1, depth(flat), flags + " -d1");
+            both("ymxr-bind", deep);
+            both("ymxr-prg", both("ymxr-sndh", deep));
+        }
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        for (String flags : List.of("-dtx3", "-dtx4", "-dtx5", "-dtx6", "-dtx7", "-dtx7 -pairs")) {
+            String[] all = (flags + " -d1").split(" ");
+            byte[] tune = both("ym-to-ymxr", dump, all);
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, all),
+                    flags + ": the one call and the two stages write one file");
+            both("ymxr-check", dump, all);
+        }
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx7", "-pairs", "-d1", "-silent");
+        byte[] sndh = both("ymxs-to-sndh", structure, "-dtx7", "-d1");
+        assertTrue(contains(sndh, org.dtx.Packager.pairedImage(TuneFile.read(tune).packed())),
+                "the SNDH file has the image of the same table");
+        both("ymxs-to-prg", structure, "-dtx7", "-d1");
+        for (byte[] one : Multi.read(multiOf(List.of(tune, both("ym-to-ymxr", dump, "-silent")),
+                "-dtx7", "-d1")).tunes()) {
+            assertEquals(1, depth(one), "a tune of a set");
+        }
+        for (String tool : List.of("ym-to-ymxr", "ymxr-check", "ymxr-multi", "ymxs-to-ymxr",
+                "ymxs-to-sndh", "ymxs-to-prg")) {
+            for (String[] wrong : new String[][] {{"-d", "not a number: -d"},
+                    {"-dx", "not a number: -dx"}, {"-d0", "the depth is 1 to 255, not 0"},
+                    {"-d256", "the depth is 1 to 255, not 256"},
+                    {"-dtx8", "not a flag of the tool: -dtx8"}}) {
+                Ran ran = same(tool, tool.startsWith("ymxs") ? structure : dump, "-dtx7", wrong[0]);
+                assertEquals(2, ran.exit(), tool + " " + wrong[0]);
+                assertTrue(ran.said().contains(tool + ": " + wrong[1]), ran.said());
+            }
+        }
+    }
+
+    /** The most calls that are open at once in the table of a tune file. */
+    private static int depth(byte[] tune) {
+        return Tune.payload(TuneFile.read(tune).packed()).depth();
+    }
+
     /** Whether {@code file} has these bytes in it. */
     private static boolean contains(byte[] file, byte[] part) {
         for (int at = 0; at + part.length <= file.length; at++) {
@@ -1895,7 +1948,7 @@ final class ParityTest {
         byte[] tune = Files.readAllBytes(Path.of(voices));
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
         String three = "\u0663";
-        for (String flag : List.of("-r", "-k", "-m", "-period", "-cap")) {
+        for (String flag : List.of("-r", "-k", "-m", "-period", "-cap", "-d")) {
             assertEquals(2, same("ym-to-ymxr", dump, flag + three).exit(), flag);
         }
         assertEquals(2, same("ymxr-trace", tune, "-r" + three).exit());

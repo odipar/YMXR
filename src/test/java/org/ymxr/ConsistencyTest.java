@@ -446,10 +446,14 @@ final class ConsistencyTest {
         return Math.round((today - changed) * 100.0 / today);
     }
 
-    /** The change from one figure to another in percent, with one decimal. */
+    /** The change from one figure to another in percent, with one decimal, and
+     *  without a sign if it rounds to 0. */
     private static String change(long from, long to) {
         String percent = String.format(java.util.Locale.ROOT, "%.1f", (to - from) * 100.0 / from);
-        return (percent.equals("0.0") || percent.startsWith("-") ? "" : "+") + percent + "%";
+        if (percent.equals("0.0") || percent.equals("-0.0")) {
+            return "0.0%";
+        }
+        return (percent.startsWith("-") ? "" : "+") + percent + "%";
     }
 
     /**
@@ -542,6 +546,34 @@ final class ConsistencyTest {
                 assertTrue(wrapped(claim).matcher(said).find(), at + ": " + claim);
             }
         }
+    }
+
+    /**
+     * The table on nested calls in dtx7/measurements.md: each sum, its change
+     * from the default, and the default itself, which is the row for
+     * {@code -pairs} of the section before it. The guide must have the change
+     * with one call.
+     */
+    @Test
+    void theSumsWithALimitOnNestedCallsFollowFromTheirTable() throws IOException {
+        String text = read(Path.of("doc/dtx7/measurements.md"));
+        var limits = Figures.rows(text, "Calls open at once");
+        assertEquals(4, limits.size());
+        var standard = Figures.row(text, "Calls open at once", "At most 6, the default");
+        var pairs = Figures.row(text, "Rings in a page", "Two, up to 128 bytes");
+        assertEquals(pairs.subList(0, 3), standard.subList(0, 3));
+        for (var row : limits.entrySet()) {
+            var said = row.getValue();
+            long sum = number(said.get(0)) + number(said.get(1));
+            assertEquals(string(sum), said.get(2), row.getKey());
+            assertEquals(said.equals(standard) ? "" : change(number(standard.get(2)), sum),
+                    said.get(3), row.getKey());
+        }
+        assertTrue(wrapped("mean play call was " + pairs.get(4) + " cycles in all four")
+                .matcher(text).find(), "the mean play call");
+        assertTrue(wrapped("with `-d1` " + Figures.row(text, "Calls open at once", "At most 1")
+                .get(3).substring(1) + " more").matcher(read(Path.of("doc/dtx7.md"))).find(),
+                "dtx7.md: the change with one call");
     }
 
     /**

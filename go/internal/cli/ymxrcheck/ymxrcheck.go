@@ -41,7 +41,8 @@ type result struct {
 func Main() {
 	help.Of("ymxr-check", os.Args[1:])
 	t, args := tool.Of("ymxr-check", os.Args[1:], "-k", "-m", "-r", "-copies", "-dtx3",
-		"-dtx4", "-dtx5", "-dtx6", "-dtx7", ymxr.PairsFlag, "-cap", ymxr.PeriodFlag)
+		"-dtx4", "-dtx5", "-dtx6", "-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag,
+		ymxr.PeriodFlag)
 	var reads, named []string
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-") {

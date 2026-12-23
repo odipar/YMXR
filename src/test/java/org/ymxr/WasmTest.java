@@ -260,7 +260,8 @@ final class WasmTest {
      *  A tool that packs the table again after the workers adds a warning to
      *  its report, with -silent too, so the reports then differ. DTX7 needs
      *  more time to pack a table, so this is a shorter dump than for the
-     *  other variants. */
+     *  other variants. The last table has more calls open at once than the
+     *  default allows. */
     @Test
     void aDtx7TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -272,6 +273,10 @@ final class WasmTest {
         both("ymxs-to-sndh", structure, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
         both("ymxs-to-prg", structure, "-dtx7", "-m96", "-silent");
         both("ymxr-sndh", tune, "-silent");
+        byte[] nested = both("ymxs-to-ymxr", ConversionTest.nested()
+                .getBytes(StandardCharsets.UTF_8), "-dtx7", "-m64", "-d12");
+        assertTrue(Tune.payload(TuneFile.read(nested).packed()).depth() > org.dtx.Dtx4.DEPTH,
+                "the depth of -d12");
     }
 
     /** A DTX7 tune that has the player for itself, so the ring is chosen for

@@ -67,6 +67,11 @@ DTX6.
 `-mN` the ring is a multiple of 32 bytes from 64 to 256, and packing is
 faster.
 
+**Does a limit on nested calls save memory?** Hardly. With `-d3` the ten
+tunes, each with its player, needed as many bytes as by default, and
+with `-d1` 4.6% more. See the
+[figures](dtx7/measurements.md#a-limit-on-nested-calls).
+
 **Which players read it?** Those of releases after 0.43.0. An SNDH file
 or a program has its player inside.
 
@@ -77,4 +82,5 @@ or a program has its player inside.
 [A set of tunes](dtx7/measurements.md#a-set-of-tunes) ·
 [Play calls](dtx7/measurements.md#the-play-call) ·
 [One tune with its player](dtx7/measurements.md#one-tune-with-its-player) ·
+[Nested calls](dtx7/measurements.md#a-limit-on-nested-calls) ·
 [Packing](dtx7/measurements.md#packing-time)

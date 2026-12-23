@@ -4,6 +4,7 @@
 [Memory](#memory) · [A set of tunes](#a-set-of-tunes) ·
 [Play calls](#the-play-call) ·
 [One tune with its player](#one-tune-with-its-player) ·
+[A limit on nested calls](#a-limit-on-nested-calls) ·
 [Packing time](#packing-time)
 
 YMXR after 0.43.0 with DTX 0.19.0 and MAAT 0.5.0, on the same [ten
@@ -326,6 +327,24 @@ page are from the last tools and player without two, and without
 call](../opportunities.md#in-the-player) is shorter since then, and
 registers that are never heard stay unset, so Deeper - DDrums, Jazz Type
 Thing and `square-sync` have one or two live columns fewer.
+
+## A limit on nested calls
+
+A packed column can call parts of itself, and `-dD` limits the calls
+that are open at once ([command guide](../tools.md), 4.9). The table is
+for the same ten tunes with `-dtx7 -k1 -separate -pairs`.
+
+| Calls open at once | Files (bytes) | State blocks (bytes) | Sum (bytes) | Sum against the default |
+|---|---:|---:|---:|---:|
+| At most 1 | 366,156 | 44,900 | 411,056 | +4.6% |
+| At most 2 | 349,832 | 45,940 | 395,772 | +0.7% |
+| At most 3 | 345,836 | 46,988 | 392,824 | 0.0% |
+| At most 6, the default | 345,196 | 47,680 | 392,876 | |
+
+The mean play call was 1,419 cycles in all four, and each tune had the
+same ring. In five of the ten tunes every stack is behind a ring, and
+the state block keeps its size. At most 5 calls were open at once, and
+`-d12` wrote the same files as the default.
 
 ## Packing time
 

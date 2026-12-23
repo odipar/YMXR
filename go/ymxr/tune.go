@@ -280,7 +280,8 @@ func Packers(seconds float64) []dtx.Packer {
 const Refill = 32
 
 // Variant is the format of a tune's table, DTX3 to DTX7, as selected by
-// -dtx3, the default, to -dtx7, and the limit T of -capT, or 0 without one.
+// -dtx3, the default, to -dtx7, with the limit T of -capT and the limit D of
+// -dD, or 0 without these flags.
 //
 // Pairs is for the DTX7 table of a tune that has the player for itself. The
 // bytes of its state block are then in the price of each ring, and the reader
@@ -290,11 +291,22 @@ const Refill = 32
 type Variant struct {
 	DTX   int  // dtx.DTX3 to dtx.DTX7
 	Cap   int  // 0 for DTX3, DTX6 and DTX7
+	Depth int  // 0 for DTX3 and DTX4
 	Pairs bool // false for DTX3 to DTX6
 }
 
-// PairsFlag is the flag for Variant.Pairs.
-const PairsFlag = "-pairs"
+// PairsFlag is the flag for Variant.Pairs, and DepthFlag the one for
+// Variant.Depth.
+const (
+	PairsFlag = "-pairs"
+	DepthFlag = "-d"
+)
+
+// IsDepth reports whether flag is -dD. The flags for the variants begin with
+// -d too.
+func IsDepth(flag string) bool {
+	return strings.HasPrefix(flag, DepthFlag) && !strings.HasPrefix(flag, "-dtx")
+}
 
 // DTX3 is the default variant.
 var DTX3 = Variant{DTX: dtx.DTX3}
@@ -312,6 +324,15 @@ func (v Variant) Capped() bool {
 // Nested reports whether this variant has nested calls: DTX5 to DTX7.
 func (v Variant) Nested() bool {
 	return v.DTX >= dtx.DTX5
+}
+
+// Open returns the most calls that are open at once in a table of a variant
+// with nested calls: the D of -dD, by default dtx.DepthDtx5.
+func (v Variant) Open() int {
+	if v.Depth > 0 {
+		return v.Depth
+	}
+	return dtx.DepthDtx5
 }
 
 // Periods reports whether this variant has a period multiple: DTX3 to DTX6.
@@ -375,10 +396,11 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 }
 
 // VariantOf returns the variant that the flags select: the last of -dtx3 to
-// -dtx7, or DTX3 without any. The cap is the T of -capT, or 0. It is ignored
-// for DTX3, DTX6 and DTX7, and -pairs for DTX3 to DTX6.
+// -dtx7, or DTX3 without any. The cap is the T of -capT, or 0, and the depth
+// the D of -dD, or 0. The cap is ignored for DTX3, DTX6 and DTX7, the depth
+// for DTX3 and DTX4, and -pairs for DTX3 to DTX6.
 func VariantOf(args []string) (Variant, error) {
-	variant, cap, pairs := dtx.DTX3, 0, false
+	variant, cap, depth, pairs := dtx.DTX3, 0, 0, false
 	for _, flag := range args {
 		switch {
 		case flag == PairsFlag:
@@ -403,11 +425,24 @@ func VariantOf(args []string) (Variant, error) {
 			if cap < 0 || cap > 65535 {
 				return Variant{}, fmt.Errorf("the cap is 0 to 65535, not %d", cap)
 			}
+		case IsDepth(flag):
+			var err error
+			if depth, err = Number(flag[len(DepthFlag):]); err != nil {
+				return Variant{}, fmt.Errorf("not a number: %s", flag)
+			}
+			if depth < 1 || depth > maat.DepthMost {
+				return Variant{}, fmt.Errorf("the depth is 1 to %d, not %d", maat.DepthMost,
+					depth)
+			}
 		}
 	}
-	named := Variant{DTX: variant, Cap: cap, Pairs: pairs && variant == dtx.DTX7}
+	named := Variant{DTX: variant, Cap: cap, Depth: depth,
+		Pairs: pairs && variant == dtx.DTX7}
 	if !named.Capped() {
 		named.Cap = 0
+	}
+	if !named.Nested() {
+		named.Depth = 0
 	}
 	return named, nil
 }
@@ -416,7 +451,7 @@ func VariantOf(args []string) (Variant, error) {
 // itself: DTX packs all live columns of such a table in one call. packTable
 // therefore writes the table itself if the first packer is a Maat, and Pack
 // returns an error. Cap is the highest number of tokens in a refill, or 0
-// (DTX SPEC.md 2.5). DTX5 to DTX7 have at most dtx.DepthDtx5 calls open at
+// (DTX SPEC.md 2.5). DTX5 to DTX7 have at most Variant.Open calls open at
 // once (DTX SPEC.md 2.6 to 2.8). count, if it is set, advances by all live
 // columns of a table at once, where with ST4 it advances by one. Rows, if it
 // is set, packs the columns of a DTX7 table (dtx.OptionsDtx7).
@@ -899,12 +934,12 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 		case dtx.DTX7:
 			options := dtx.DefaultDtx7()
 			options.Unit, options.Ring, options.Refill = unit, ring, Refill
-			options.Pairs, options.Pack = maat.Pairs, maat.Rows
+			options.Depth, options.Pairs, options.Pack = maat.Open(), maat.Pairs, maat.Rows
 			return dtx.WriteDtx7(table, options)
 		case dtx.DTX6:
-			return dtx.WriteDtx6Period(table, unit, dtx.DepthDtx5, multiple)
+			return dtx.WriteDtx6Period(table, unit, maat.Open(), multiple)
 		case dtx.DTX5:
-			return dtx.WriteDtx5Period(table, unit, ring, maat.Cap, dtx.DepthDtx5, multiple)
+			return dtx.WriteDtx5Period(table, unit, ring, maat.Cap, maat.Open(), multiple)
 		}
 		return dtx.WriteDtx4Period(table, unit, ring, maat.Cap, multiple)
 	}

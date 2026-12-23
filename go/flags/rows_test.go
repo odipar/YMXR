@@ -62,8 +62,8 @@ func TestRowTablesHasTheTablesThatTheToolPacks(t *testing.T) {
 	silence := ymxs.Tune{Title: "silence", Writer: "rows_test", Rate: 50,
 		Table: ymxs.Repeating(make([]ymxs.Row, 64), 0)}
 	multi := ymxs.Multi{Tunes: []ymxs.Tune{silence, ym.Of(song, "ym-to-ymxs"), atTwoVolumes()}}
-	for _, flags := range []string{"", "-k2", "-m96", "-period4", ymxr.PairsFlag, Bar, Share,
-		Separate} {
+	for _, flags := range []string{"", "-k2", "-m96", "-d2", "-period4", ymxr.PairsFlag, Bar,
+		Share, Separate} {
 		for from := range multi.Tunes {
 			some := ymxs.Multi{Tunes: multi.Tunes[from:]}
 			tl, args := tool.Of("ymxs-to-ymxr", strings.Fields("-dtx7 "+flags), PackingFlags...)

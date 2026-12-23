@@ -11,9 +11,9 @@ tunes](../dtx4/measurements.md#the-tunes) as DTX4: nine demo songs of
 ## The tunes
 
 In DTX5 a span of the packed data can contain calls, and calls can nest.
-At most 6 can be open at once (tools.md 4.9). A call at the end of a
-span uses the frame of its caller again. D in the table is the largest
-depth over the live columns of the payload.
+By default at most 6 can be open at once (tools.md 4.9). A call at the
+end of a span uses the frame of its caller again. D in the table is the
+largest depth over the live columns of the payload.
 
 **Unit 2, automatic rings**
 
