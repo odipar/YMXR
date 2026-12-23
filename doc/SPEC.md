@@ -1619,11 +1619,11 @@ part of the rules (6.4):
 | Tune alone | 2(b) for sources, mappings and cuts, 3(c) for mapping and cut at stop, 2(i) for cut bounds |
 | Writer only | Remaining conditions of 2 to 5 |
 
-YMXS also has rules for writers, four of them, and they are about the
-tune structure (YMXS, SPEC.md 6). A tune that breaks one of those gets a
-warning. The rules here are about the columns. Rule 1 is about a
-register that both a row and an effect write. Rules 2 to 6 are about
-effects, resets, rates, counts and padding.
+YMXS also has rules for writers, and they are about the tune structure
+(YMXS, SPEC.md 6). A tune that breaks one of those gets a warning. The
+rules here are about the columns. Rule 1 is about a register that both a
+row and an effect write. Rules 2 to 6 are about effects, resets, rates,
+counts and padding.
 
 An effect *runs* on the registers of its target from its start (4.3 step
 3), or from the switch of a deferred start (5.1 step 5). It runs until
