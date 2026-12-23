@@ -68,7 +68,7 @@ exercise.
 | `synergy.ymxr` | 9 | 50 | 30 | 10,757 |
 | `preempt.ymxr` | 9 | 50 | 30 | 801 |
 | `retune.ymxr` | 9 | 50 | 30 | 1,201 |
-| `fine-zero.ymxr` | 9 | 50 | 30 | 433 |
+| `fine-zero.ymxr` | 9 | 50 | 30 | 65 |
 | `four-timers.ymxr` | 9 | 60 | 30 | 211 |
 | `voices.ymxr` | 9 | 50 | 30 | 161 |
 | `envelope.ymxr` | 9 | 50 | 30 | 129 |

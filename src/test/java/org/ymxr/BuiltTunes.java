@@ -89,6 +89,39 @@ final class BuiltTunes {
     }
 
     /**
+     * A tone period whose fine byte is 0, on each voice. In the columns of
+     * R0, R2 and R4 a 0 means unset, so bit 6 of the coarse column marks such
+     * a period (SPEC.md 1.1.2). Each voice falls and rises in 16 rows, past a
+     * multiple of 256. On the way down that row leaves the coarse register
+     * unset, and on the way up it sets it. The noise period falls to 0 and
+     * rises in the same 16 rows. The three voices and the noise are heard in
+     * every row, so a writer keeps each of these periods (YMXS, SPEC.md 6.2).
+     */
+    static Tune.Written fineZero() {
+        int frames = 32;
+        byte[][] c = new byte[Columns.C][frames];
+        c[7][0] = (byte) (0x80 | 0x18);                  // three tones, noise on voice C
+        int[] lowest = {0x0C0, 0x2C0, 0x5C0};
+        for (int v = 0; v < 3; v++) {
+            c[8 + v][0] = (byte) (0x80 | (12 - v));
+            int before = -1;
+            for (int f = 0; f < frames; f++) {
+                int period = lowest[v] + 0x10 * Math.abs(8 - (f + 3 * v) % 16);
+                boolean coarse = before >> 8 != period >> 8;
+                c[2 * v][f] = (byte) period;
+                c[2 * v + 1][f] = (byte) ((coarse ? 0x80 | period >> 8 : 0)
+                        | ((period & 0xFF) == 0 ? 0x40 : 0));
+                before = period;
+            }
+        }
+        for (int f = 0; f < frames; f++) {
+            c[6][f] = (byte) (0x80 | Math.abs(8 - f % 16));
+        }
+        return Tune.write(new Columns(c, 0, 0), new Sources(List.of()), 50, YmToYmxr.UNIT, RING,
+                new Report());
+    }
+
+    /**
      * A tune made row by row, with what a dump cannot have: all four effects
      * at the same time, on Timers A, D, B and C, a frame rate of 60 Hz, and
      * rows that section 4 allows but the converter never writes. It has 120
