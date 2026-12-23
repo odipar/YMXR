@@ -170,6 +170,18 @@ Init is longer, by 3,800 to 11,500 cycles in the tunes of `ym/test`, or
 In a tune that uses Timer C, the play call now leaves the in-service bit
 of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).
 
+**A program for one timer has lean ticks.** If one of the tunes uses a
+timer for its effects and none uses two or more, `ymxr-prg` and
+`ymxs-to-prg` now select the core of `-lean` ([tools.md
+13.1](tools.md#13-ymxr-prg)). A tick is another 16 cycles shorter: 397
+cycles a frame in DBA 2, and 196 in Turrican - world 4-3. The program is
+92 to 132 bytes smaller in five tunes of `ym/test`, and writes the same
+values to the chip. SNDH files and host players keep the ticks that they
+had, because lean ticks also change the interrupts of the host. Buffered
+programs, and those for tunes with several timers, are as before. For
+one timer, `ymxr-sndh tune.ymxr | ymxr-prg` still makes a program
+without lean ticks.
+
 **Registers that are never heard stay unset.** The first frame of a dump
 sets every register. If the noise is off for every voice in the whole
 tune, `ym-to-ymxr` and the tools for YMXS now leave out R6, and if no
