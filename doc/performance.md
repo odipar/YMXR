@@ -1260,7 +1260,7 @@ these figures with the [ordinary calls](#the-play-call):
 
 | Deferred build | Mean call | Peak call |
 |---|---|---|
-| Synergy Credits | 1,854 | 4,670 |
+| Synergy Credits | 1,799 | 4,618 |
 
 After a source that steps a place, a start with bit 5 clear costs 32
 cycles more in both builds, to compare the row with R. In a tune with
