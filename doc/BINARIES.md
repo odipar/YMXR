@@ -311,7 +311,8 @@ word (2.3, 2.10). In a set there can be a front before the core (3.5).
 
 - PC-relative reads are the default. `-abs` sets `YMXR_PCREL=0`.
 - `-raster` enables the raster monitor (`YMXR_PERF=1`).
-- `-lean` selects lean ticks (`YMXR_NEST=0`, `YMXR_AEOI=1`).
+- `-lean` selects lean ticks (`YMXR_NEST=0`, `YMXR_AEOI=1`). A program
+  can also have them without the flag (tools.md 13.1).
 
 | Base core file | Flags word |
 |---|---:|
@@ -434,7 +435,7 @@ init returns -1 (1.5).
 | Core flag | Bit | Build and behaviour | Host requirement |
 |---|---|---|---|
 | Monitor | 0 | `YMXR_PERF=1`. Tick handlers change the background colour. | Mark individual ticks. |
-| Lean | 1 | `YMXR_AEOI=1` requires `YMXR_NEST=0`. Ticks retain entry level. Init clears MFP vector bit 3 for automatic end of interrupt. Stop restores it. | Preserve the vector register. Run MFP handlers at entry level throughout with in-service bit clear. |
+| Lean | 1 | `YMXR_AEOI=1` requires `YMXR_NEST=0`. Ticks retain entry level. Init clears MFP vector bit 3 for automatic end of interrupt. Stop restores it. | Leave the vector register to the player. If an MFP handler lowers the level, every timer can interrupt it, also the one that it handles (5.2). |
 | PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles per tick writing a row. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
 | Defer | 3 | `YMXR_DEFER=1`. Frame arms the start. The tick reading the last row of the current cut performs it (SPEC.md 4.8). | Required for effects bit 4. |
 | Map | 4 | `YMXR_MAP=1`. Reads bound versions through 11. Lookup ticks write transformed entries. Supports starts under cuts, recuts and copy from frame (SPEC.md 1.10, 1.11, 3.1.7). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward). |
@@ -1453,6 +1454,28 @@ and DOWN on the last page stays there. If a page is shown when another
 subtune starts, page 1 of that subtune is shown. If the list is shown it
 stays.
 
+**4.14 Interrupts during playback.** Step 3 of 4.6 switches off every
+interrupt of the MFP, such as those of the system timer and the
+keyboard. Step 6 switches them on again, after exit of the core. Between
+these two steps there are only these interrupts:
+
+| Interrupt | Level of its handler | End of the interrupt |
+|---|---|---|
+| Timers of the effects | 6, or 6 and then 5 (SPEC.md 5.1.2) | In the tick, or by the MFP with lean ticks (SPEC.md 5.1.1) |
+| Frame timer | 6, and 5 while play runs (4.8 step 4) | At the start of its handler (4.8 step 1) |
+| VBL | 4 | Not a source of the MFP |
+| HBL, with bit 5 | 2, and 4 while play runs (4.12) | Not a source of the MFP |
+
+**With lean ticks** (2.3) these handlers do the same. The ticks stay at
+level 6. The frame timer clears a bit that is already 0. At level 5
+every timer can interrupt it, as without lean ticks, and an interrupt of
+the frame timer itself then only counts (4.8 steps 2 and 3).
+
+The program leaves the vector register of the MFP, $FFFFFA17, as it is.
+Init changes that register after its last check, and exit restores it.
+At the end of the program it therefore has the value from before, also
+if init returned -1.
+
 ---
 
 ## 5. Driving play, the host's side
@@ -1488,7 +1511,9 @@ the bound tune. The host also does this:
 - Have an `rte` at vector $60 during playback (2.7). When init is
   called, bit 3 of the MFP vector register must be set, as TOS has it
   (software end of interrupt). With lean ticks, leave that register to
-  the player until after the stop.
+  the player until after the stop. The MFP then ends each interrupt
+  itself, also those of the host. If a handler of the host lowers the
+  level, every timer can interrupt it, also the one that it handles.
 - Call play once in each frame, at the rate in field 6 of the bound
   tune. Call stop before another init with the same workspace.
 

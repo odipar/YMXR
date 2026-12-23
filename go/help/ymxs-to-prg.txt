@@ -44,7 +44,9 @@ flags:
   -raster     the core with the raster monitor, which shows each tick on
               the screen
   -lean       the core whose ticks do not lower the interrupt level and
-              do not write the end of the interrupt
+              do not write the end of the interrupt. Without -buffered,
+              this is the default if a tune uses a timer and no tune
+              uses two or more
   -pcrel      the core whose ticks read a row through the program
               counter
   -abs        the core whose ticks read a row through an absolute

@@ -2,6 +2,7 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -239,6 +240,27 @@ final class BinariesTest {
                 Binaries.binary(true, true, false, true, true).defines());
         assertEquals("YMXR_sndh-perf-lean-abs-defer-map.bin",
                 Binaries.binary(true, true, false, true, true).name());
+    }
+
+    /** A program has lean ticks without -lean if a tune uses a timer and no
+     *  tune uses two or more (tools.md 13.1). The linked core with them is
+     *  smaller than the nested one, except for a tune without effects. */
+    @Test
+    void aProgramHasLeanTicksIfNoTuneUsesTwoTimers() throws IOException {
+        for (String name : List.of("plays-once", "envelope", "turrican", "cut")) {
+            List<byte[]> file = List.of(tune(name));
+            int[] bytes = new int[2];
+            for (int lean = 0; lean < 2; lean++) {
+                bytes[lean] = Sndh.of(file, new Sndh.Options("One", null, null, false, lean == 1,
+                        Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true)).length;
+            }
+            assertEquals(bytes[1] < bytes[0], Sndh.oneTimer(file),
+                    name + ": " + Arrays.toString(bytes));
+        }
+        assertTrue(Sndh.oneTimer(List.of(tune("plays-once"), tune("envelope"), tune("turrican"))),
+                "Timer A in one tune and Timer D in another");
+        assertFalse(Sndh.oneTimer(List.of(tune("envelope"), tune("synergy"))));
+        assertFalse(Sndh.oneTimer(List.of(new byte[4])), "an error, which Sndh.of reports");
     }
 
     /**

@@ -41,7 +41,7 @@ func Run(plain dtx.Packer) {
 	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
-	file := flags.SndhWithPacker(t, multi, args, said, plain)
+	file := flags.SndhWithPacker(t, multi, args, said, plain, true)
 	prg, err := sndh.ProgramBands(file, rows, flags.AskedOf(t, args), pal,
 		slices.Contains(args, flags.Bar))
 	if err == nil {

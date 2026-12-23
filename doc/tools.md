@@ -657,17 +657,17 @@ core, 12.1).
 The report is that of 7.3, without a summary. The errors of 12.2 have
 exit code 1.
 
-**7.6 `ymxs-to-prg`** makes the SNDH file of 7.5 and puts it in the
-program of section 13. It adds the flags `-rROWS` (0 by default),
-`-pal`, `-fill[N]` and `-fillNf` (13.1). With `-perf` the program also
-shows the bands (13.1). The note of a tune is its comments, unless a
-`-noteTEXT` sets another one, which can be empty (13.1). The author, the
-composer and the writer in the details are those of each tune, unless
-`-cCOMPOSER` or `-wWRITER` sets one for all. The errors of 13.2 have
-exit code 1. The report is that of 7.3, with `the details` (13.3) and
-`the program` added, without a summary. The value of `the program` is
-`B bytes, until a key stops it` for ROWS 0, and otherwise
-`B bytes, ROWS rows`.
+**7.6 `ymxs-to-prg`** makes the SNDH file of 7.5, with the ticks of
+13.1, and puts it in the program of section 13. It adds the flags
+`-rROWS` (0 by default), `-pal`, `-fill[N]` and `-fillNf` (13.1). With
+`-perf` the program also shows the bands (13.1). The note of a tune is
+its comments, unless a `-noteTEXT` sets another one, which can be empty
+(13.1). The author, the composer and the writer in the details are those
+of each tune, unless `-cCOMPOSER` or `-wWRITER` sets one for all. The
+errors of 13.2 have exit code 1. The report is that of 7.3, with `the
+details` (13.3) and `the program` added, without a summary. The value of
+`the program` is `B bytes, until a key stops it` for ROWS 0, and
+otherwise `B bytes, ROWS rows`.
 
 **7.7 Registers that are never heard** are unset in every row of the
 tune file. Their columns are then constant. The table and the state
@@ -979,6 +979,12 @@ the subtunes. These switches change the player, and can be combined:
 | `-lazy`, `-restore[G]` | Insert claims and restores for implicit timers (4.8). |
 | `-carried` | Write the entire selected core. |
 
+**When are the ticks lean?** In an SNDH file and in a host player only
+with `-lean`. Lean ticks switch the MFP to automatic end of interrupt,
+and that also changes the interrupts of the host (BINARIES.md 5.2). In a
+program the stub is the host, and the ticks can be lean without the flag
+(13.1).
+
 **What is in the core?** Only the blocks that the tunes need: the tool
 links them (LINKER.md). `-carried` writes the whole core. The flag
 `-link`, from before linking was the default, is still accepted by all
@@ -1065,6 +1071,7 @@ in this order. One of the three about how a row is read is always there.
 |---|---|
 | `-raster` | `-raster, the raster monitor in` |
 | `-lean` | `-lean, ticks that neither drop the interrupt level nor write an end of interrupt` |
+| Lean ticks without the flag, in a program (13.1) | `ticks that neither drop the interrupt level nor write an end of interrupt: a tune uses one timer at most` |
 | PC-relative | `ticks that read a row through the program counter` |
 | Explicit absolute | `-abs, ticks that read a row through an absolute address` |
 | Automatic absolute (12.1) | `ticks that read a row through an absolute address: the tunes end past the 32767 bytes a displacement reaches` |
@@ -1280,13 +1287,31 @@ at a key. Two flags for the clock are an error,
 `X and Y name two clocks`, with exit code 2. X and Y are the first two
 of `-vbl`, `-tc` and `-pal`, in that order.
 
+**Which ticks?** The program has lean ticks, as with `-lean` (12.1), if
+one of the tunes uses a timer for its effects and none uses two or more.
+Bits 0 to 3 of the effects byte are the timers of a tune (SPEC.md 3.3).
+A lean tick is [16 cycles shorter](performance.md#a-tick).
+
+- For tunes with several timers the ticks are lean only with `-lean`.
+  A lean tick cannot be interrupted, so a tick of another timer waits
+  until it has finished.
+- For tunes without effects a lean core is 4 bytes larger, so the
+  program has the other one.
+- A buffered core does not have lean ticks (12.2).
+- An SNDH file keeps its core. To make a program without lean ticks for
+  a tune with one timer, make that file first:
+  `ymxr-sndh tune.ymxr | ymxr-prg > TUNE.PRG`.
+
+The stub works with both kinds of ticks (BINARIES.md 4.14).
+
 **`-perf`** shows on the screen how much time the player needs. A red
 band is the time of play, and a yellow one the time that the ticks of
 the frame are estimated to need, from the bar column of the tune
 (BINARIES.md 4.12). In a tune without that column the yellow band has
-height 0. `ymxs-to-prg -perf` writes the column and shows the bands. The
-program needs a colour display at 50 Hz, and the default clock or
-`-vbl`.
+height 0. The column has the cost of ticks that are not lean, so with
+lean ticks the band is 16 cycles a tick too high. `ymxs-to-prg -perf`
+writes the column and shows the bands. The program needs a colour
+display at 50 Hz, and the default clock or `-vbl`.
 
 **`-fill`** makes a program that prepares frames in advance. For tune
 and multi files it includes `-buffered`. An SNDH file must already have
@@ -1728,7 +1753,9 @@ tunes after them.
   the details (BINARIES.md 4.13) is compared with a model of its text,
   for sets of 1 to 99 subtunes in the three resolutions. At the end of
   each interrupt, all data and address registers must have the values
-  from before it.
+  from before it. The check also compares the ticks of each program with
+  the rule of 13.1, and at its end the vectors and the registers of the
+  MFP with those from before it.
 
 ### Cycle counts
 

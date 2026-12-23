@@ -593,7 +593,7 @@ func decimal(t *tool.Tool, said, flag string) float64 {
 // tune. With several tunes, the title of each is the name of its subtune.
 func SndhOf(t *tool.Tool, multi ymxs.Multi, args []string,
 	said *report.Report) []byte {
-	return SndhWithPacker(t, multi, args, said, nil)
+	return SndhWithPacker(t, multi, args, said, nil, false)
 }
 
 // Warn prints the warnings for an SNDH file, or for the program prg with this
@@ -610,8 +610,10 @@ func Warn(t *tool.Tool, file, prg []byte) {
 }
 
 // SndhWithPacker is SndhOf with this packer for the columns without copies.
+// If the file is for a program, the tunes can select the lean ticks
+// (sndh.OneTimer).
 func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.Report,
-	plain dtx.Packer) []byte {
+	plain dtx.Packer, program bool) []byte {
 	options := sndh.Options{Asked: AskedOf(t, args), Link: true, Fill: FillOf(t, args)}
 	title, composer, writer := "", "", ""
 	for _, flag := range args {
@@ -672,6 +674,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	packing := PackingOf(t, args)
 	packing.plain = plain
 	tunes := TuneFiles(t, multi, packing, said)
+	options.Lean = options.Lean || program && !options.Buffered && sndh.OneTimer(tunes)
 	if len(tunes) > 1 {
 		options.Names = names
 	}

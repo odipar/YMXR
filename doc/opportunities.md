@@ -24,7 +24,8 @@ reader make a frame [8% to 28%
 cheaper](#cheaper-code-in-the-same-format). With lean ticks as well, six
 tunes with effects become 17% to 24% cheaper. The entry, the ticks and
 cheaper steps for the registers and the effects are in the player now,
-and save 12% to 28% of a frame.
+and save 12% to 28% of a frame. A program for tunes with one timer also
+has lean ticks now.
 
 **What does DTX7 add?** It is [one
 routine](#one-routine-for-the-reader-and-the-decoder) for the DTX reader
@@ -74,8 +75,8 @@ projects](#simpler-projects).
 
 **What is still to be checked?** The figures are from an emulator of the
 processor alone, which runs one tick after another. The first two
-proposals also ran in Hatari. Lean ticks as the default of a program
-still need a long run there, under TOS.
+proposals also ran in Hatari, and the third did in [programs for one
+timer](#cheaper-ticks), under TOS.
 
 ## Ranking
 
@@ -83,7 +84,7 @@ still need a long run there, under TOS.
 |---|---|---|---|---|
 | 1 | [One entry for play](#cheaper-code-in-the-same-format) | 272 fewer, or 190 in a tune that plays once | 110 bytes more | [In the player](#in-the-player) |
 | 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, and two handlers for a square | 97 to 458 fewer in six tunes with effects | 54 to 158 bytes more | [In the player](#in-the-player) |
-| 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 790 bytes less | A switch of the build, and a run in Hatari |
+| 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 92 to 156 bytes less | In the tools, for tunes with one timer |
 | 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | [In the player](#in-the-player) |
 | 5 | [A longer refill period](#refills-that-can-be-skipped-or-spread): `-period2` with DTX6, and with DTX5 in a set | 48 to 205 fewer, with a higher peak | the same | A choice in the tools |
 | 6 | [One source](#smaller-files) for a sample at several volumes | 667 more in Dopaminehufter, 4% of its ticks | 45% less for Dopaminehufter | In the tools, with `-share` |
@@ -313,9 +314,23 @@ bytes.
 
 **What do lean ticks add?** 196 to 722 cycles a frame in the six tunes,
 after the other changes. The MFP ends the interrupt, and every tick
-stays at one level. The tools have this today as `-lean`. In a program
-that they write, the only other handler is that of the stub, so lean
-ticks could be the default there.
+stays at one level. The tools have this as `-lean`. In a program for
+tunes with one timer it is the default now ([tools.md
+13.1](tools.md#13-ymxr-prg)). A lean tick cannot be interrupted, so with
+more timers a tick of another one waits until it has finished. An SNDH
+file and a host player have lean ticks only with `-lean`, because these
+also change the interrupts of the host.
+
+**Which tunes have one timer?** 10 of 68 dumps, in which the default
+saves 105 to 1,022 cycles a frame, and `square-sync` of the ten tunes of
+the DTX guides. The others there have three timers or none.
+
+**Does a program play the same with them?** Yes. In Hatari, programs
+with and without lean ticks played DBA 2 and Turrican - world 4-3 for a
+minute, from Timer C. Both wrote the same values, with 30,749 and 37,094
+ticks. Except around a start, the time between two ticks differed by at
+most 184 cycles from the period of the timer, and by at most 181 without
+lean ticks.
 
 | Idea, still to be built | Saves | Cost | Basis |
 |---|---|---|---|

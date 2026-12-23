@@ -41,7 +41,7 @@ public final class YmxsToPrg {
         boolean pal = Ymxs.pal(tool, flags);
         Multi multi = Ymxs.read(tool, files);
         List<String> notes = notes(multi, Details.notes(flags));
-        byte[] sndh = YmxsToSndh.sndh(tool, multi, flags, report);
+        byte[] sndh = YmxsToSndh.sndh(tool, multi, flags, report, true);
         byte[] program;
         try {
             program = Prg.filled(Prg.of(null, sndh, rows, Ymxs.asked(tool, flags), pal,
