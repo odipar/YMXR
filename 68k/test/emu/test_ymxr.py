@@ -5646,8 +5646,9 @@ def short_loops(defines):
     (YMXR_LOOPS=2), where every short loop is on the general handler.
 
     With -linked, the players are those that ymxr-sndh links for the two tunes.
-    Each effect must have the handlers for its longest short loop."""
-    out = []
+    Each effect must have the handlers for its longest short loop. Without
+    -linked and without other switches, loop_costs counts the starts."""
+    out = [] if LINKED or defines else [loop_costs()]
     for mapped in (False, True) if LINKED else ():
         at = built("linked-loops", loop_tune(mapped, linked=True)[0])[0]
         code, symbols, said, _ = linked_player(at, defines)
@@ -5687,6 +5688,56 @@ def short_loops(defines):
         out.append("%s%d frames, %d ticks, and %d between the rows of a start" % (
             "through transformations: " if mapped else "", frames, ticks, between))
     return "short loops of 2 to 16 rows, over each other and over other sources: " + "; ".join(out)
+
+
+# The starts and the remaps of loop_costs: the label of the row in
+# performance.md, and the frame of the tune.
+LOOP_COSTS = (("The first start", 0), ("A start over a loop with as many rows", 8),
+              ("The same with a place reset", 16), ("A start over a source of one row", 32),
+              ("A start over a loop with one row more", 48), ("A remap", 56),
+              ("A remap to the identity", 60), ("A remap from the identity", 64))
+
+
+def loop_costs():
+    """Compares the cycles of a start and of a remap of a short loop with
+    performance.md, Short loops: those that they add to a frame of the player
+    with YMXR_LOOPS=1, against the same frame of the player without it. Timer A
+    plays the loops, first without and then with transformations. The first
+    start is read in the first pass of the tune, and the others in the
+    second."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    rows, lengths, text, stale = 72, (2, 4, 8, 16), read_doc(), []
+    tables = [("half", [v // 2 for v in range(32)]),
+              ("turned", [15 - v if v < 16 else v for v in range(32)])]
+    def start(s, by, place, *mapping):
+        return ("start", s, 8, 50, 97, by, place, 0) + mapping
+    for mapped, table in ((False, "Added to a frame, by rows"),
+                          (True, "Added through a transformation, by rows")):
+        added = {}
+        for length in lengths:
+            one = ([1],) if mapped else ()
+            sources = [("a", [(r * 5 + 3) % 15 for r in range(length)], 0),
+                       ("b", [(r * 7 + 1) % 15 for r in range(length)], 0), ("one row", [9], 0),
+                       ("a row more", [(r * 7 + 1) % 15 for r in range(length + 1)], 0)]
+            ops = {0: start(1, 1, 1, *one), 8: start(2, 0, 0, *one), 16: start(1, 0, 1, *one),
+                   24: start(3, 0, 0, *([0] if mapped else [])), 32: start(2, 0, 0, *one),
+                   40: start(4, 0, 0, *one), 48: start(1, 0, 0, *one)}
+            if mapped:
+                ops.update({52: ("remap", [2]), 56: ("remap", [1]), 60: ("remap", 0),
+                            64: ("remap", [1])})
+            at = built("loop-costs", effects_tune("The costs of a short loop", rows, sources,
+                       {"A": ops}, transformations=tables if mapped else None))[0]
+            cost = [check(at, *build(switched([], lookup=mapped) + loops), CyclesOn(test_dtx))[2]
+                    for loops in ([], [LOOPS_ON])]
+            for label, frame in LOOP_COSTS[:8 if mapped else 5]:
+                f = frame + rows if frame else 0
+                added.setdefault(label, []).append(cost[1][f] - cost[0][f])
+        for label, cycles in added.items():
+            compare_row(stale, text, table, label, *cycles)
+    assert not stale, "; ".join(stale)
+    return "the starts and the remaps with the cycles of performance.md"
 
 
 def voices(code, symbols):

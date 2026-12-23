@@ -265,4 +265,29 @@ final class LoopsTest {
         }
         assertEquals(Loops.MAPPED, Loops.TICK + Load.MAPPED);
     }
+
+    /** performance.md has the cycles of a tick that plays a row of a short
+     *  loop: those of a square, and what the model saves against the general
+     *  handler. */
+    @Test
+    void theTicksOfTheDocumentAreThoseOfTheModel() throws IOException {
+        String doc = Files.readString(Path.of("doc/performance.md"));
+        String table = "A row of a short loop";
+        for (int column = 0; column < 3; column++) {
+            long row = Figures.value(doc, table, "A handler for each row", column);
+            long general = Figures.value(doc, table, "The general handler", column);
+            long mapped = Figures.value(doc, table, "The handler with the lookup", column);
+            assertEquals(Loops.TICK, general - row);
+            assertEquals(Loops.MAPPED, mapped - row);
+            assertEquals(Loops.TICK, Figures.value(doc, table, "Saved", column));
+            assertEquals(Loops.MAPPED,
+                    Figures.value(doc, table, "Saved through a transformation", column));
+        }
+        String ticks = doc.substring(doc.indexOf("\n## A tick\n"),
+                doc.indexOf("\n## A tick through a transformation\n"));
+        assertEquals(Figures.row(ticks, "tick", "a square's two rows, no place stepped"),
+                Figures.row(doc, table, "A handler for each row"));
+        assertEquals(Figures.row(ticks, "tick", "a row written, the place stepped"),
+                Figures.row(doc, table, "The general handler"));
+    }
 }

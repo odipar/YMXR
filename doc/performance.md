@@ -675,6 +675,81 @@ one of a counted pair. Squares and sources of one row cost the same as
 through the identity, because their handlers have the transformed values
 in the instructions.
 
+## Short loops
+
+A linked player can have a handler for each row of a *short loop*, a
+source of 3 to 16 rows that repeats from row 0. The linker selects these
+handlers for the effects that they make cheaper
+([LINKER.md](LINKER.md#short-loops)). Each has its row in an
+instruction, also a row through a transformation, and then aims the
+vector at the handler of the next row. So a tick costs what a tick of a
+square costs.
+
+| A row of a short loop | Highest effect | Other effects | Lean |
+|---|---:|---:|---:|
+| A handler for each row | 56 | 72 | 40 |
+| The general handler | 80 | 96 | 64 |
+| Saved | 24 | 24 | 24 |
+| The handler with the lookup | 104 | 120 | 88 |
+| Saved through a transformation | 48 | 48 | 48 |
+
+At the last row, the general handler moves its place back to row 0. That
+costs 82 cycles, or 66 in the lean player, so the last row of a loop
+saves 10 to 26 cycles, and through a transformation 34 to 50. With
+absolute addresses every other row saves 36 or 60, because the general
+handler costs 12 cycles more there.
+
+**What does a start cost?** It writes every row of the source, and so
+does a remap. The table has the cycles that this adds to a frame,
+against the same frame with the general handler. A negative number is a
+saving. The loop of two rows is a square, which starts in the same way
+in such a player.
+
+| Added to a frame, by rows | 2 | 4 | 8 | 16 |
+|---|---:|---:|---:|---:|
+| The first start | 502 | 556 | 726 | 860 |
+| A start over a loop with as many rows | 238 | 58 | 226 | 562 |
+| The same with a place reset | 304 | 356 | 524 | 860 |
+| A start over a source of one row | 424 | 506 | 674 | 1,010 |
+| A start over a loop with one row more | 782 | 820 | 990 | 1,158 |
+
+| Added through a transformation, by rows | 2 | 4 | 8 | 16 |
+|---|---:|---:|---:|---:|
+| The first start | 440 | 624 | 882 | 1,192 |
+| A start over a loop with as many rows | -154 | 32 | 288 | 800 |
+| The same with a place reset | 242 | 494 | 750 | 1,262 |
+| A start over a source of one row | 320 | 514 | 770 | 1,282 |
+| A start over a loop with one row more | 782 | 962 | 1,220 | 1,564 |
+| A remap | 48 | 670 | 926 | 1,438 |
+| A remap to the identity | 134 | -522 | -354 | -18 |
+| A remap from the identity | 42 | -774 | -518 | -6 |
+
+The rig counts these on Timer A (`-onlyloops`). The model of the linker
+adds 300 cycles and 64 a row for every start and remap. For a loop of 8
+rows that is 812.
+
+**Can a tick come between two rows?** Yes, because interrupts stay
+enabled while most of the rows are written, in the order in which the
+ticks play them. A row costs 42 cycles, or 64 through a transformation,
+which is less than a tick. So after the first tick that plays a new row,
+every tick finds its row written, and the change comes between two
+ticks. If other handlers use all the time between two ticks, the second
+one can still play an old row.
+
+**What does it cost in memory?** The handlers are in the player, and the
+rows are written into them.
+
+| Bytes for short loops | Plain core | Lookup core |
+|---|---:|---:|
+| For all effects | 498 | 556 |
+| Start, for each effect that starts a square or a short loop | 54 | 54 |
+| Rows 2 and 3, for each effect with short loops | 56 | 56 |
+| Rows 4 to 7, 8 to 11 and 12 to 15, each | 112 | 112 |
+
+The start of a square is left out in exchange. A source that has a
+handler for each row does not need a page of its transformation. For
+two songs see the [measured gain](opportunities.md#cheaper-ticks).
+
 ## A remap at the frame
 
 A start and a remap prepare the lookup in the frame, at the step of the

@@ -1070,13 +1070,15 @@ in this order. One of the three about how a row is read is always there.
 | Automatic absolute (12.1) | `ticks that read a row through an absolute address: the tunes end past the 32767 bytes a displacement reaches` |
 | Deferred start | `the deferred start in: a subtune defers a start` |
 | Lookup | `the lookup in: a subtune maps a value, cuts a source or copies from frame` |
+| [Short loops](LINKER.md#short-loops) | `a handler for each row of the short loops on <timers>` |
 | Callbacks | `-callbacks, the room after each handler's rte for a jmp to a host's callback` |
 | Buffered, B = `FRAME_MAX` | `-buffered, the ring the advance fills ahead of play, slots of B bytes at most` |
 | `-lazy` | `-lazy, each implicit timer claimed at the first row that runs its effect` |
 | `-restore[G]` | `-restoreG, each implicit timer restored at a Stop followed by G frames or more before its effect runs again` |
 
 `; ` separates the entries. G is the gap, and for G = 1 the text has
-`1 frame`.
+`1 frame`. `<timers>` is `Timer X` for each timer with these handlers, in
+the order A, D, B, C, with `, ` between them.
 
 **Tags.** The line begins with `the tags: TITL <title>`. If there is a
 composer, `, COMM <composer>` follows. Then come `, CONV <converter>`,
@@ -1614,6 +1616,7 @@ pages, must be the same.
 | `-onlyNAMES` | [Select checks](#selecting-checks) for one build. |
 | `-cycles` | [Compare cycles](#cycle-counts). |
 | `-heads` | Give the player the constants for the [shorter effect heads](LINKER.md#pieces), as a link does for the tune. |
+| `-loops` | Build with a handler for each row of the [short loops](LINKER.md#short-loops) on every effect (`YMXR_LOOPS=1`) versus model. |
 | `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. |
 | `-hatari` | [VBL writes versus model](#hatari-trace-checks) |
 | `-stub` | [Timer C versus VBL at 50 Hz, timer at 60 Hz](#program-clocks) |
@@ -1693,8 +1696,8 @@ tunes after them.
 
 `cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `copying`,
 `mapped`, `fallbacks`, `rejected`, `deferred_sizes`, `mapped_sizes`,
-`absolute_sizes`, `halves`, `voices`, `widekept`, `envelope`, `wholebyte`,
-`outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
+`absolute_sizes`, `halves`, `loops`, `voices`, `widekept`, `envelope`,
+`wholebyte`, `outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
 
 - `cores` reads the places that init writes in the SNDH core, for each
   subtune, with and without callbacks. It also interrupts a tick after it
@@ -1707,6 +1710,14 @@ tunes after them.
   effect ([LINKER.md](LINKER.md#pieces)), on each of the four timers. The
   branch at each head after init must be the one of the head that the
   constants select.
+- `loops` plays squares and [short loops](LINKER.md#short-loops) of 3 to
+  16 rows over each other and over other sources, with and without
+  transformations, on all four timers. It also interrupts a start between
+  two rows. A complete core must play the same tunes without these
+  handlers. Without other flags the check also counts the starts and the
+  remaps on Timer A, and compares them with
+  [performance.md](performance.md#short-loops). With `-linked`, each
+  effect must have the handlers for its longest short loop.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-6-and-7).

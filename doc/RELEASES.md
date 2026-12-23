@@ -170,6 +170,19 @@ Init is longer, by 3,800 to 11,500 cycles in the tunes of `ym/test`, or
 In a tune that uses Timer C, the play call now leaves the in-service bit
 of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).
 
+**Short loops have a handler for each row.** A linked player can have
+these handlers for sources of 3 to 16 rows that repeat from row 0, such
+as wavetables ([LINKER.md](LINKER.md#short-loops)). A tick then costs 24
+cycles less, or 48 through a transformation, and a start costs more.
+The tools that write an SNDH file, a program or a host player select
+them if they save 100 cycles or more in a frame, and the report of
+`ymxr-sndh` then has `a handler for each row of the short loops on` with
+the timers. In one song a frame costs 1,917 cycles less and the file is
+5% smaller, and in another a frame costs 216 less
+([measured](opportunities.md#short-loops)). With `-carried` or
+`-buffered`, and in tunes with deferred starts or cuts, one handler plays
+all rows of such a source.
+
 **Registers that are never heard stay unset.** The first frame of a dump
 sets every register. If the noise is off for every voice in the whole
 tune, `ym-to-ymxr` and the tools for YMXS now leave out R6, and if no

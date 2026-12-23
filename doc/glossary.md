@@ -102,6 +102,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | schema | The columns that every tune on the ST has: 30 in the base, 34 with mappings in version 10, up to 41 in version 15, and 42 with the bar in version 16. | requirements.md R3 |
 | select | Bits 2 to 0 of the control. The numbers 1 to 7 select a prescaler. | SPEC.md 1.9 |
 | set bit | Bit 7 of a column. If it is 1 the row writes the value, and if it is 0 the value is ignored. A column that needs all eight bits has 0 for unset, and a bit in a related column marks a 0 that is a value. | requirements.md R3.6, R3.7 |
+| short loop | A source of 3 to 16 rows, with one column and a marker, that repeats from row 0. A linked player can have a handler for each of its rows. | LINKER.md |
 | SID voice | A square wave on a volume register, at a rate that follows the pitch of the note. | terminology.md, 5. Effects |
 | signal | A series of values at some rate, such as a square wave, noise or a sample. | terminology.md, 1. The sound chip |
 | slot | One prepared frame of a buffered core: a block of register values, and 68000 code for the other writes. Init calculates the size S from the effects of the tune and from G. | BINARIES.md 2.12; buffered.md |

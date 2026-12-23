@@ -124,3 +124,24 @@ those of the core before linking, without the monitor.
 Where is the place of a square? In the vector. A start without a place
 reset reads the vector, and a deferred start waits in the handler of row
 1 alone.
+
+### A handler for each row of a short loop
+
+A source of 3 to 16 rows can have [the same
+form](../68k/player/loops.S), with one handler for each row. In place of
+stepping a pointer and testing for the end, a tick writes a word into the
+vector. That saves 24 cycles, or 48 through a transformation, because the
+row in the instruction is already transformed.
+
+What does it cost? A start writes every row, at 42 cycles a row, or 64
+through a transformation. The linker therefore selects these handlers
+[by a model of the tune](LINKER.md#short-loops), and a core that is not
+linked plays as before. See the [cycles of a tick and of a
+start](performance.md#short-loops) and the [gain in two
+songs](opportunities.md#short-loops).
+
+| Handlers of one effect | Bytes |
+| --- | ---: |
+| Rows 0 and 1, as for a square | 56 |
+| Rows 2 and 3 | 56 |
+| Four more rows | 112 |

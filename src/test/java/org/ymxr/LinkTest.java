@@ -752,9 +752,7 @@ final class LinkTest {
         List<String> always = java.util.Objects.requireNonNull(rows.remove("Always kept"));
         List<String> whole = java.util.Objects.requireNonNull(rows.remove("Whole core"));
         for (int c = 0; c < cores.size(); c++) {
-            java.util.Map<String, Integer> blocks = new java.util.TreeMap<>();
-            sizes(Pieces.carried(cores.get(c))).forEach((piece, size) ->
-                    blocks.merge(piece.replaceAll("_\\d+$", ""), size, Integer::sum));
+            java.util.Map<String, Integer> blocks = blocks(cores.get(c));
             int core = Binaries.carried(cores.get(c).name()).length;
             assertEquals(grouped(core), whole.get(1 + c));
             assertEquals(grouped(core - blocks.values().stream().mapToInt(i -> i).sum()),
@@ -769,6 +767,52 @@ final class LinkTest {
             }
             assertEquals(Set.of(), blocks.keySet(), "blocks that are in no row");
         }
+    }
+
+    /** The table in performance.md with the bytes of the short loops, and
+     *  the one in 68k-optimizations.md with those of the handlers. */
+    @Test
+    void theDocumentsReadTheSizesOfTheShortLoops() throws IOException {
+        String doc = Files.readString(Path.of("doc/performance.md"));
+        String table = "Bytes for short loops";
+        List<Binaries.Binary> cores = List.of(Binaries.CORE,
+                Binaries.binary(false, false, true, false, true));
+        for (int c = 0; c < cores.size(); c++) {
+            java.util.Map<String, Integer> blocks = blocks(cores.get(c));
+            assertEquals(Figures.value(doc, table, "For all effects", c), of(blocks, "loop"));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(Figures.value(doc, table,
+                        "Start, for each effect that starts a square or a short loop", c),
+                        of(blocks, "loop" + i));
+                assertEquals(Figures.value(doc, table,
+                        "Rows 2 and 3, for each effect with short loops", c),
+                        of(blocks, "four" + i));
+                for (String more : List.of("eight", "twelve", "sixteen")) {
+                    assertEquals(Figures.value(doc, table,
+                            "Rows 4 to 7, 8 to 11 and 12 to 15, each", c),
+                            of(blocks, more + i));
+                }
+            }
+        }
+        String guide = Files.readString(Path.of("doc/68k-optimizations.md"));
+        String handlers = "Handlers of one effect";
+        java.util.Map<String, Integer> plain = blocks(Binaries.CORE);
+        assertEquals(Figures.value(guide, handlers, "Rows 0 and 1, as for a square", 0),
+                of(sizes(Pieces.carried(Binaries.CORE)), "square0_1"));
+        assertEquals(Figures.value(guide, handlers, "Rows 2 and 3", 0), of(plain, "four0"));
+        assertEquals(Figures.value(guide, handlers, "Four more rows", 0), of(plain, "eight0"));
+    }
+
+    private static long of(java.util.Map<String, Integer> sizes, String name) {
+        return java.util.Objects.requireNonNull(sizes.get(name), name);
+    }
+
+    /** The bytes of each block of a core. */
+    private static java.util.Map<String, Integer> blocks(Binaries.Binary core) {
+        java.util.Map<String, Integer> blocks = new java.util.TreeMap<>();
+        sizes(Pieces.carried(core)).forEach((piece, size) ->
+                blocks.merge(piece.replaceAll("_\\d+$", ""), size, Integer::sum));
+        return blocks;
     }
 
     /** The blocks in a cell of that table, in which {@code `a0` to `a3`} is

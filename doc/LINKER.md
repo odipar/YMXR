@@ -222,8 +222,9 @@ tables.
 | `lh` | 120 | 106 | counted, three columns, another target |
 
 These sizes are those without deferred starts. The gap before an
-instance is 0 to 255 bytes. Squares and sources of one row do not need
-an instance: their handlers have the transformed values in them.
+instance is 0 to 255 bytes. Squares, sources of one row and short loops
+with a handler for each row play without an instance: their handlers
+have the transformed values in them.
 
 **Which lookup instances does a tune need?** The linker follows the
 target, the mapping and the possible sources of each effect, from row 0
