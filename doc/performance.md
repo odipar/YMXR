@@ -375,11 +375,12 @@ program. The longest call of Synergy Credits can also have one tick more
 or less of each of two timers. An earlier player measured 4,597 to 4,849
 cycles for it, depending on the frame in which it started. `-cost`
 starts without the details (BINARIES.md 4.13), because their text moves
-the start frame.
+the start frame. The mean of Turrican was 1,432.6 to 1,436.7 cycles in
+runs with a longer title, another TOS and another time for its boot.
 
 | Tolerance | Mean | 99th call | Longest call |
 |---|---|---|---|
-| `-cost` | 2 | 64 | 128 |
+| `-cost` | 4 | 64 | 128 |
 
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
