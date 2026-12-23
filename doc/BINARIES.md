@@ -1231,7 +1231,8 @@ subtune, if the number is 1 to N, and clears the number.
 4. For bit 1 or 2 on 50 Hz colour ($FF8260 bit 1 clear, $FF820A
    bit 1 set), install a VBL handler that replaces itself with the
    4.8 handler and returns. Finish here.
-5. Otherwise install a VBL handler that returns immediately.
+5. Otherwise install a VBL handler that only waits for one
+   scanline, reads the background $FFFF8240 and writes it back.
    Clear the accumulator, install the 4.8 frame timer
    handler (4.3, SPEC.md 2.3) and write field 26 to data, 24 to
    select. Preserve the other timer's bits. Clear pending, then
@@ -1242,6 +1243,14 @@ the system can wait for the floppy, by reading the counter of Timer C.
 If an effect stops that timer, this wait can go on at level 4, and the
 key loop at level 3 does not run. The handler must therefore be replaced
 before the timer starts.
+
+Why does the VBL handler write the background? In a core with the raster
+monitor a tick changes it, and changes it back at its end. If a tick
+begins in the first 64 cycles of a frame, Hatari uses that change for
+line 0 of the frame before, which it then draws. In that picture the
+lines above the next change have the colour of the tick, and on an ST
+they are black. With this write they are black in Hatari too. It is
+above the first visible line, and too late for line 0.
 
 The clock also starts if init returned -1 (2.7 step 6). Play then
 returns at once (2.9), until a key or `rows` ends the subtune.
@@ -1263,16 +1272,21 @@ begin at 0. Field 16 is the number of rows left, at first `rows`.
 `ticks` is field 28.
 
 On the VBL there is one tick in each frame, from the second VBL on (4.7
-step 4). On the frame timer, each interrupt does the following. It can
-come more often than play is needed, and the accumulator counts for
-that.
+step 4). After it the handler writes the background, as in 4.7 step 5.
+On the frame timer, each interrupt does the following. It can come more
+often than play is needed, and the accumulator counts for that.
 
-1. Clear the timer's in-service bit.
+1. Set level 5.
 2. Add `rate` to accumulator.
-3. Return if busy or accumulator < `ticks`.
-4. Set busy and level 5.
+3. If busy or accumulator < `ticks`, clear the timer's in-service bit
+   and return.
+4. Set busy and clear the timer's in-service bit.
 5. While accumulator ≥ `ticks`, subtract `ticks` and perform one tick.
-6. Clear busy and return.
+6. Clear busy. If the timer ticked after the last test of step 5, and
+   accumulator ≥ `ticks`, continue with step 4. Otherwise return.
+
+From step 1 on, a timer of higher priority can interrupt the handler,
+and after step 4 every timer can, also this one.
 
 A tick preserves all registers, and does the following:
 
@@ -1394,9 +1408,10 @@ abi.md 3). V is 0 if bit 4 of byte 10 of the bound tune is 0.
    clear or bit 1 set (2.4). For a nonempty ring use the saved
    byte for the read slot. Otherwise read the bar column.
 2. Save video counter byte $FFFF8209, install the HBL handler at
-   $68 and set the return mask to 1 outside the handler. Run
-   that handler at level 4, so that a VBL waits for its end.
-   Return from each HBL until the counter byte changes.
+   $68 and set the return mask to 1 outside the handler. Write
+   the background as in 4.7 step 5. Run the HBL handler at level
+   4, so that a VBL waits for its end. Return from each HBL
+   until the counter byte changes.
 3. At that first display HBL run the 4.8 tick. Write
    $700 (red) to the background before play and $330 (dark
    yellow) after play.
