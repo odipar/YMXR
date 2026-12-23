@@ -11,14 +11,15 @@ MFP_ISRA        equ     $FFFFFA0F       ; the in-service bits of Timers A and B,
 PERF_COLOUR     equ     $FFFF8240       ; the background
 ; The colour of the ticks of each effect. A tick combines it with the
 ; background by an exclusive or (ticks.S, MARK). Over black the result is the
-; colour below, and over white it is pink, dark green, blue and black. A
+; colour below, and over white it is pink, dark green, blue and dark blue. A
 ; program paints the work of the call of play in red and yellow. Over black,
 ; white and these two, the four colours differ from each other and from the
-; background.
+; background. The text of a program is white (YMXR_prg.S, INK), so none of
+; them is white over black.
 PERF_FX0        equ     $130            ; Timer A: dark green over black
 PERF_FX1        equ     $747            ; Timer D: pink
 PERF_FX2        equ     $750            ; Timer B: orange
-PERF_FX3        equ     $777            ; Timer C: white
+PERF_FX3        equ     $774            ; Timer C: pale yellow
 
 ; The bound tune (BINARIES.md).
 TF_VERSION      equ     4

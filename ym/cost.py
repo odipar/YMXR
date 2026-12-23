@@ -27,7 +27,7 @@ LINE = 512                      # a scanline
 WORK = 0x700                    # the work of the call
 BAR = 0x330                     # the lines of the bar column
 ENTRY = 241                     # what the SNDH entry adds to a play call
-TICKS = (0x130, 0x747, 0x750, 0x777)    # combined with the background
+TICKS = (0x130, 0x747, 0x750, 0x774)    # combined with the background
 WRITE = re.compile(r"write col addr=ff8240 col=(\w+) video_cyc_w=(\d+).*pc=([0-9a-f]+)")
 ROM = 0xE00000
 

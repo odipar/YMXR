@@ -269,7 +269,7 @@ and yellow bands.
 | 0 | A | Dark green | Pink |
 | 1 | D | Pink | Dark green |
 | 2 | B | Orange | Blue |
-| 3 | C | White | Black |
+| 3 | C | Pale yellow | Dark blue |
 
 ### Reading the bar
 
