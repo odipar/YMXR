@@ -1,33 +1,55 @@
 # Opportunities for savings
 
-This document has twelve proposals that make playback cheaper or tunes
+This document has thirteen proposals that make playback cheaper or tunes
 smaller, in order of gain against work. A second list has ways to make
-the projects simpler. The proposals marked *built* ran in a test copy of
-the player or the DTX reader. The figures of the others come from test
-packers or were counted, and each table has the basis.
+the projects simpler. Proposals 1, 2 and 4 are [in the
+player](#in-the-player) now, proposals 3 and 6 are in the tools, and
+proposal 7 is [DTX7](dtx7.md). Those marked *built* ran in a test copy
+of the player or the DTX reader. The figures of the others come from
+test packers or were counted, and each table has the basis.
 
 The figures are of December 2026, from YMXR after 0.42.0 with DTX
-0.18.0. [DTX7](dtx7.md) came later and is not in them. Cycles are those
-of the 68000, without waits for the bus, and the mean of a frame unless
-a table has another heading. A frame is the play call and the ticks up
-to the next call. Memory is the tune file plus the state block. The
-tunes of a set share one state block, as large as the largest of them
-needs. A *dump* is a converted YM file, and a *song* is one of the [ten
-tunes](dtx4/measurements.md#the-tunes) of the DTX guides.
+0.18.0. DTX7 came later, and only its [table](#in-the-player) and the
+[estimate](#all-proposals-together) of all proposals include it. Cycles
+are those of the 68000, without waits for the bus, and the mean of a
+frame unless a table has another heading. A frame is the play call and
+the ticks up to the next call. Memory is the tune file plus the state
+block. The tunes of a set share one state block, as large as the largest
+of them needs. A *dump* is a converted YM file, and a *song* is one of
+the [ten tunes](dtx4/measurements.md#the-tunes) of the DTX guides.
 
 **What should come first?** New 68000 code, because every tune file
 stays as it is. One entry for play, cheaper ticks and a shorter DTX
-reader make a frame [8% to 28% cheaper](#cheaper-code-in-the-same-format).
-With lean ticks as well, six tunes with effects become 17% to 24%
-cheaper.
+reader make a frame [8% to 28%
+cheaper](#cheaper-code-in-the-same-format). With lean ticks as well, six
+tunes with effects become 17% to 24% cheaper. The entry, the ticks and
+cheaper steps for the registers and the effects are in the player now,
+and save 12% to 28% of a frame. A handler for each row of a short loop
+saves [another 13%](#in-the-player) in Eeyore, a song with many of them.
+A program for tunes with one timer also has lean ticks now.
+
+**What does DTX7 add?** It is [one
+routine](#one-routine-for-the-reader-and-the-decoder) for the DTX reader
+and its decoder, the largest step after that. In a prototype of
+[MAAT](https://github.com/odipar/MAAT), the packer of DTX4 to DTX7, the
+routine saves 447 cycles a frame against DTX3, and 261 against DTX6. In
+the player of today a play call with `-dtx7` is 38% to 45% cheaper than
+before, and a frame with its ticks 22% to 45%.
 
 ![The new code lowers the cost of a frame in every tune, and lean ticks lower it further.](opportunities/frame.svg)
+
+**What do they save together?** With lean ticks and grouped columns as
+well, a play call becomes 41% to 48% cheaper, and a frame with its ticks
+30% to 47%. This is [an estimate](#all-proposals-together), which
+subtracts the gain of grouped columns from a count of the player with
+DTX7.
 
 **What saves the most memory?** One index column for each [group of
 registers that change together](#columns-that-change-together). A dump
 with its state block becomes 22% to 26% smaller, a song 14% to 18%, and
 a set 10% to 13%. The frame becomes cheaper too. The tune format needs a
-new version for it.
+new version for it. With the prototype of MAAT the gain for one tune
+stays, but a set no longer becomes smaller.
 
 **Can empty refills go?** Their turns should stay, and their work can
 go. An empty turn makes the refill period longer, and a longer period is
@@ -39,7 +61,8 @@ less.
 **Where are the bytes of a song?** Half of them are in the sources. A
 sample at several volumes is several sources today. It can be [one
 source with a transformation for each volume](#smaller-files), in the
-format and the player of today. That makes Dopaminehufter 45% smaller.
+format and the player of today. The tools do this now where it saves
+bytes, and Dopaminehufter becomes 46% smaller.
 
 **Is a set different?** Yes. Its tunes share one state block, so a new
 layout saves mostly in the files. DTX5 needs the least memory for one
@@ -47,34 +70,36 @@ tune, and DTX6 for a set. A [longer refill period](#sets-of-tunes) saves
 cycles there with equal memory.
 
 **What can the projects do without?** Mostly work in the build and the
-tests. With its cache switched on, the rig needs 82% less CPU time for
+tests. The cache of the rig is on now, and saves 82% of the CPU time of
 the test matrix. The 96 cores can become 24. See [simpler
 projects](#simpler-projects).
 
 **What is still to be checked?** The figures are from an emulator of the
-processor alone, which runs one tick after another. Lean ticks under
-TOS, the jitter of the new square and a tick inside another tick need a
-run in Hatari.
+processor alone, which runs one tick after another. The first two
+proposals also ran in Hatari, and the third did in [programs for one
+timer](#cheaper-ticks), under TOS.
 
 ## Ranking
 
 | | Change | Cycles a frame | Memory | Work |
 |---|---|---|---|---|
-| 1 | [One entry for play](#cheaper-code-in-the-same-format) | 230 to 305 fewer in every tune | 56 bytes more | 107 lines, built |
-| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, and two handlers for a square | 97 to 458 fewer in six tunes with effects | 400 bytes more | 239 lines, built |
-| 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 790 bytes less | A switch of the build, and a run in Hatari |
-| 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | 6 lines, built |
+| 1 | [One entry for play](#cheaper-code-in-the-same-format) | 272 fewer, or 190 in a tune that plays once | 110 bytes more | [In the player](#in-the-player) |
+| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, two handlers for a square, and one for each row of a short loop | 97 to 458 fewer in six tunes with effects. With short loops, another 216 in Imperium and 1,917 in Eeyore | 54 to 158 bytes more. With short loops, another 1,140 in Imperium, but 6,392 less in Eeyore | [In the player](#in-the-player) |
+| 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 92 to 156 bytes less | In the tools, for tunes with one timer |
+| 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | [In the player](#in-the-player) |
 | 5 | [A longer refill period](#refills-that-can-be-skipped-or-spread): `-period2` with DTX6, and with DTX5 in a set | 48 to 205 fewer, with a higher peak | the same | A choice in the tools |
-| 6 | [One source](#smaller-files) for a sample at several volumes | 24 more for each tick of such a source | 45% less for Dopaminehufter | The writer alone |
-| 7 | [A shorter DTX reader](#cheaper-code-in-the-same-format) | 40 to 60 fewer in dumps, 12 to 45 in songs | 530 to 700 bytes less | 387 lines for each reader, built |
-| 8 | [Grouped columns](#columns-that-change-together) | With DTX5, about 170 fewer in dumps and 390 to 480 in songs | 10% to 26% less | About 4,500 lines, and a new version of the tune format |
-| 9 | [Refills skipped](#refills-that-can-be-skipped-or-spread) where the ring has the rows | 62 to 140 fewer | 57 to 74 bytes more with DTX6 | About 1,200 lines, and a new field in DTX |
-| 10 | [Streams shared](#smaller-files) between columns and tunes | the same | 3% less for a tune, 14% to 16% less for two sets | The packers and the file of a set |
-| 11 | [Refills in a queue](#refills-that-can-be-skipped-or-spread), with DTX3 | 99 to 132 fewer, with a lower peak | 584 to 915 bytes more | About 1,200 lines, and a new field in DTX |
-| 12 | [A pool of blocks](#a-pool-of-blocks) in place of the rings | 350 to 390 fewer, after 8 | equal to 8 for a dump, more for most sets | 5,600 to 9,700 lines, and a new DTX variant |
+| 6 | [One source](#smaller-files) for a sample at several volumes | 667 more in Dopaminehufter, 4% of its ticks | 46% less for Dopaminehufter | In the tools, by default |
+| 7 | [One routine for the DTX reader and its decoder](#one-routine-for-the-reader-and-the-decoder), version 5 of MAAT | 447 fewer than with DTX3, 261 fewer than with DTX6, both in the prototype | 10% less than with DTX6 | In the tools, with `-dtx7` |
+| 8 | [A shorter DTX reader](#cheaper-code-in-the-same-format) | 40 to 60 fewer in dumps, 12 to 45 in songs | 530 to 700 bytes less | 387 lines for each reader, built |
+| 9 | [Grouped columns](#columns-that-change-together) | With DTX5, about 170 fewer in dumps and 390 to 480 in songs | 10% to 26% less | About 4,500 lines, and a new version of the tune format |
+| 10 | [Refills skipped](#refills-that-can-be-skipped-or-spread) where the ring has the rows | 62 to 140 fewer | 57 to 74 bytes more with DTX6 | About 1,200 lines, and a new field in DTX |
+| 11 | [Streams shared](#smaller-files) between columns and tunes | the same | 3% less for a tune, 14% to 16% less for two sets | The packers and the file of a set |
+| 12 | [Refills in a queue](#refills-that-can-be-skipped-or-spread), with DTX3 | 99 to 132 fewer, with a lower peak | 584 to 915 bytes more | About 1,200 lines, and a new field in DTX |
+| 13 | [A pool of blocks](#a-pool-of-blocks) in place of the rings | 350 to 390 fewer, after 9 | equal to 9 for a dump, more for most sets | 5,600 to 9,700 lines, and a new DTX variant |
 
 Work is the number of lines added and removed. For a change that is
 still to be written, it is the size of the last change of the same kind.
+Proposal 7 makes 8, 10 and 12 unnecessary.
 
 ## Appendix - measurements and ideas
 
@@ -94,10 +119,11 @@ three together.
 | DTX5 reader with automatic rings | 587 | 792 | 19 dumps, 6 songs |
 | DTX6 reader | 446 | 581 | the same |
 | Steps for the 14 registers | 461 | 411 | 40 dumps, 7 songs |
-| [SNDH entry](performance.md#measuring-from-the-vbl) and return | 487 | 487 | Hatari |
+| SNDH entry and return | 487 | 487 | Hatari |
 
 An effect that the row leaves as it is adds 66 cycles, or 78 with
-lookup.
+lookup. The SNDH entry and, in a linked player, the test of such an
+effect are shorter [now](#in-the-player).
 
 | Tunes, in bytes | Files | State blocks | Sum |
 |---|---:|---:|---:|
@@ -185,6 +211,118 @@ because the work at the end of a refill period moves to a turn with a
 refill. One more test in the idle turn would move it back, for 8 cycles
 an idle turn.
 
+### In the player
+
+The single entry for play, the cheaper ticks and the shorter save of the
+program stub were built into the player after this report was written.
+So were cheaper steps for the registers, for effects that a row leaves
+as they are, and for the start of a square. The handlers for the rows of
+short loops came last, and have the table [below](#short-loops). This
+one has whole tunes of `ym/test`, counted like the tables above. They
+play on the default core, with the effect heads of a [linked
+player](LINKER.md#blocks) if they have effects.
+
+| In the player, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
+|---|---:|---:|---:|---:|---:|
+| Big - Samantha Fox Strip Poker 6 | 1,538 | 1,100 | 0 | 0 | 28% |
+| capture | 1,736 | 1,433 | 0 | 0 | 17% |
+| DBA 2 | 1,946 | 1,550 | 3,373 | 2,976 | 15% |
+| DBA 5 | 2,041 | 1,647 | 2,746 | 2,423 | 15% |
+| Synergy Credits | 2,475 | 2,027 | 4,250 | 3,792 | 13% |
+| Turrican - world 4-3 | 1,987 | 1,638 | 1,866 | 1,768 | 12% |
+
+**And with DTX7?** The tables above are for DTX3, the default. The next
+one has the same tunes and the same player, packed with `-dtx7` at unit
+1. The shorter reader and the shorter frame procedure add up.
+
+| With DTX7, a frame | Play before, DTX3 | Play now | Ticks now | Play saved | Frame saved |
+|---|---:|---:|---:|---:|---:|
+| Big - Samantha Fox Strip Poker 6 | 1,538 | 850 | 0 | 45% | 45% |
+| capture | 1,736 | 1,040 | 0 | 40% | 40% |
+| DBA 2 | 1,946 | 1,157 | 2,976 | 41% | 22% |
+| DBA 5 | 2,041 | 1,263 | 2,423 | 38% | 23% |
+| Synergy Credits | 2,475 | 1,487 | 3,792 | 40% | 22% |
+| Turrican - world 4-3 | 1,987 | 1,095 | 1,768 | 45% | 26% |
+
+The longest play call becomes shorter too. Without the SNDH entry it
+falls from 2,804 to 1,942 cycles in Big - Samantha Fox Strip Poker 6,
+and from 5,072 to 3,394 in Synergy Credits.
+
+| Part | Cycles before | Cycles now | Basis |
+|---|---:|---:|---|
+| The SNDH entry around the player | 487 | 242 | Hatari |
+| From the VBL to the first write to the chip, DBA 2 | 772 | 508 | Hatari |
+| A square started over a running one, up to the rate | 328 or 346 | 150 or 170 | Counted |
+| A play call of the buffered core, on `capture` | 706 | 542 | Counted |
+| The steps for the envelope, in a row that leaves it as it is | 106 | 72, or 12 in a tune that never sets it | Counted |
+| An effect that a row leaves as it is, in a linked player | 66 | 22, 42 or 54 | Counted |
+
+**What changed in the converter?** It leaves a register unset that is
+never heard: R6 in a tune without noise, and R11 to R13 in one without
+an envelope. Of 68 dumps, 55 have no envelope and 15 no noise. Their
+files become 2% smaller and their state blocks 6%, and the table above
+includes the shorter play call.
+
+**And with the next release of YMXS?** It also leaves out the period of a
+tone while that tone is silent, and the period of the noise while no
+voice has noise. In another sample of 68 dumps the files then become 5%
+smaller, 470,536 bytes instead of 496,636. Without the SNDH entry, a
+play call of Big - Samantha Fox Strip Poker 6 costs 728 cycles instead
+of 880, one of Turrican - world 4-3 7% less, and one of Synergy Credits
+3% less. Every heard row has the same registers as before. The phase in
+which a tone returns after a silence can be another one, as it is
+between two starts of the same tune.
+
+**What does it cost?** Every linked player is 198 bytes larger, and one
+with effects 454 to 560 in the tunes of `ym/test`. As SNDH files, 14 of
+17 songs are 212 to 624 bytes larger, and Imperium is 1,736 larger with
+the handlers of its short loops. Eeyore is 5,832 bytes smaller, and
+Dopaminehufter 35,764 with its [shared samples](#smaller-files), so all
+17 together are 3.8% smaller. A handler of the host with a higher
+priority than the timers of the tune waits up to 20 cycles longer.
+
+**Which cores have it?** Every core has the single entry, the shorter
+ticks of the highest effect, the two handlers of a square and the
+cheaper register steps. A linked player without a ring has the shorter
+tests of the effects. One without a ring and without deferred starts can
+also have the handlers for short loops.
+
+<a id="short-loops"></a>
+
+**What do short loops save?** A wavetable of 3 to 16 rows that repeats
+from its first row is a [short loop](LINKER.md#short-loops). A linked
+player can have a handler for each of its rows. A tick then costs 24
+cycles less, or 48 through a transformation, but a start writes every
+row. The linker selects these handlers if a model of the tune saves 100
+cycles or more in a frame.
+
+Three of the ten songs have wavetables. The model saves enough in Eeyore
+and Imperium. In Dopaminehufter the starts cost more than the ticks
+save, so its player keeps one handler for all rows. The eleven dumps of
+`ym/test` have squares and samples, but no player with these handlers.
+
+| Short loops, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
+|---|---:|---:|---:|---:|---:|
+| Eeyore, first 1,000 frames | 1,791 | 2,045 | 17,651 | 13,415 | 20% |
+| Eeyore, first 20,000 frames | 2,059 | 2,302 | 13,029 | 10,869 | 13% |
+| Imperium, first 1,000 frames | 1,447 | 1,468 | 1,056 | 1,056 | -1% |
+| Imperium, all 17,688 frames | 1,658 | 1,710 | 3,960 | 3,692 | 4% |
+
+These are the players that `ymxr-sndh` links for the two songs, without
+the SNDH entry, which stays the same. Before is the link without the
+handlers for short loops. In the first 1,000 frames of Imperium the
+timers play squares alone, and the start of a square costs more in a
+player with short loops.
+
+| SNDH file, in bytes | Core before | Core now | File before | File now |
+|---|---:|---:|---:|---:|
+| Eeyore | 9,972 | 10,604 | 136,308 | 129,916 |
+| Imperium | 5,094 | 6,234 | 49,214 | 50,354 |
+
+The file of Eeyore becomes smaller, because a short loop does not need a
+page of its transformation. That leaves 7,024 bytes out of the
+workspace, which is part of the file.
+
 </details>
 
 <details>
@@ -213,7 +351,11 @@ the interrupt level.
 |---|---|---:|---:|
 | The interrupt level lowered only below another effect | 16 a tick, or 8 in a tune with one effect | 58 | 3 |
 | Two handlers for a square | 8 a tick, and about 80 a start | 91 | 87 |
+| A handler for each row of a short loop, of 3 to 16 rows | 24 a tick, or 48 through a transformation, less a [longer start](performance.md#short-loops) | 562 | 56 |
 | Shorter parts at interrupt level 7 in a start | up to 14 a start | 8 | 9 |
+
+The table counts the lines of the player. For short loops the linker and
+its model are another 365 lines in Java and 397 in Go.
 
 **Why lower the level at all?** A timer with a higher priority can then
 interrupt the tick 20 cycles earlier (SPEC.md 5.1.2). The highest effect
@@ -222,18 +364,32 @@ the host with a higher priority then waits up to 20 cycles longer.
 
 **How do two handlers save time?** Each one writes its row and sets the
 vector to the other, so the place is in the vector. A start writes four
-bytes.
+bytes. A short loop does the same with up to 16 handlers, and [saves
+most](#short-loops) in songs with fast wavetables.
 
 **What do lean ticks add?** 196 to 722 cycles a frame in the six tunes,
 after the other changes. The MFP ends the interrupt, and every tick
-stays at one level. The tools have this today as `-lean`. In a program
-that they write, the only other handler is that of the stub, so lean
-ticks could be the default there.
+stays at one level. The tools have this as `-lean`. In a program for
+tunes with one timer it is the default now ([tools.md
+13.1](tools.md#13-ymxr-prg)). A lean tick cannot be interrupted, so with
+more timers a tick of another one waits until it has finished. An SNDH
+file and a host player have lean ticks only with `-lean`, because these
+also change the interrupts of the host.
+
+**Which tunes have one timer?** 10 of 68 dumps, in which the default
+saves 105 to 1,022 cycles a frame, and `square-sync` of the ten tunes of
+the DTX guides. The others there have three timers or none.
+
+**Does a program play the same with them?** Yes. In Hatari, programs
+with and without lean ticks played DBA 2 and Turrican - world 4-3 for a
+minute, from Timer C. Both wrote the same values, with 30,749 and 37,094
+ticks. Except around a start, the time between two ticks differed by at
+most 184 cycles from the period of the timer, and by at most 181 without
+lean ticks.
 
 | Idea, still to be built | Saves | Cost | Basis |
 |---|---|---|---|
-| A handler for each row, in loops of up to 16 rows | 24 cycles a tick, or 48 through a transformation. In Eeyore about 2,900 of 18,128 cycles a frame | 26 bytes a row, and 148 to 504 cycles a start | Tick and copy measured, frame counted |
-| A source stored with its transformation applied | 24 cycles a tick. In Eeyore 1,208 a frame, with 34 such sources | 950 bytes in the tune | Counted |
+| A source stored with its transformation applied | 24 cycles a tick. In Eeyore 1,208 a frame, with 34 such sources, in a player that has one handler for all rows | 950 bytes in the tune | Counted |
 | A square with two rows of 0 written as a stop | 144 cycles a tick. In A New Sound 270 a frame | The writer alone | Ticks counted in a run |
 | A step of the low word alone, for sources read at an absolute address | 8 cycles a tick. In Dopaminehufter about 600 a frame | 70 bytes, and a source has to be inside one block of 64 KB | Counted |
 | A test for the end only in the last frame of a source that plays once | 8 cycles a tick. In Dopaminehufter about 500 a frame, less the check in the frame | A second handler for each effect, and a guard for a late play call | Counted |
@@ -322,6 +478,84 @@ change in each packer. The last new field was 1,181 lines.
 </details>
 
 <details>
+<summary>One routine for the DTX reader and its decoder, from MAAT</summary>
+
+## One routine for the reader and the decoder
+
+MAAT packs the columns of DTX4, DTX5 and DTX6. For its version 5 there
+is a [prototype](https://github.com/odipar/MAAT/tree/main/proto/rows) in
+which one routine reads the table and unpacks its streams.
+[DTX7](dtx7.md) is the format that came from it, and this section has
+the figures of the prototype. The state of a column begins with the
+address of the code for its next step, so a turn is one jump. A [skipped
+refill](#refills-that-can-be-skipped-or-spread) is a token in the
+stream, and one stream has all columns of a tune. Another new token
+copies earlier rows and adds a constant to each, as for a vibrato on
+another note.
+
+On the tables of MAAT the prototype needs 222 cycles a row, against 563
+with DTX6. Those tables have up to 16 columns, with refills of 16 rows.
+A tune table has at least 30 columns, so its refills are 30 rows
+already, and the gain is smaller. The next table has ten dumps of
+`ym/test` and the song of the YMXS documents, with refills of 32 rows in
+the prototype. Every row was equal.
+
+| Reader, cycles a row | DTX3 | DTX6 | Prototype | Prototype, grouped columns |
+|---|---:|---:|---:|---:|
+| Big - Samantha Fox Strip Poker 6 | 547 | 388 | 197 | 163 |
+| Chambers of Shaolin 5 | 575 | 428 | 227 | 195 |
+| DBA 2 | 664 | 522 | 237 | 198 |
+| DBA 5 | 740 | 554 | 329 | 269 |
+| Digidrum preempt | 777 | 596 | 260 | 198 |
+| Retrigger retune | 668 | 531 | 216 | 177 |
+| Synergy Credits | 903 | 652 | 352 | 259 |
+| Turrican - world 4-3 | 779 | 533 | 270 | 202 |
+| Turrican 2 - world completed 1 | 697 | 498 | 300 | 227 |
+| capture | 663 | 456 | 248 | 202 |
+| hydrophobic, a song | 858 | 673 | 318 | 239 |
+| Mean | 716 | 530 | 269 | 212 |
+
+| The same eleven tunes | DTX6 | Prototype | Prototype, grouped columns |
+|---|---:|---:|---:|
+| Packed columns, with the tables of the groups, in bytes | 42,164 | 37,638 | 40,726 |
+| State blocks, in bytes | 67,272 | 57,512 | 35,048 |
+| Peak of the reader, mean of the tunes, in cycles | 1,563 | 1,286 | 1,319 |
+
+The state block of the prototype still lacks a header and the alignment
+of the rings, about 270 bytes a tune.
+
+**Which proposals does it replace?** The shorter DTX reader, the skipped
+refills and the queue. The prototype has a short idle turn and the skip,
+and its peak is lower than that of DTX6. A stop token could lower the
+peak by another 20%, by an estimate in the report of MAAT. After the
+prototype and grouped columns, the pool of blocks would save about 100
+cycles a row, in place of 350 to 390.
+
+**Are grouped columns still useful?** Yes, for one tune. They save 57
+cycles a row in the reader, the same cycles in the frame procedure as
+before, and 20% of the memory. The packed columns grow by 8%, because
+the prototype finds the same repeats by itself. In a set the two effects
+cancel. The six tunes of Great Giana Sisters need 1,104 bytes more in
+the files, and about 900 less in the state block that they share.
+
+**What does a set gain?** One stream for the six tunes of Great Giana
+Sisters is 13,028 bytes, against 13,542 with a stream for each tune and
+15,284 with DTX6. Two DBA tunes share only 22 bytes. The format could
+allow one stream for a set from the start.
+
+**What did the format add?** Init, constant columns and jumps, which the
+prototype leaves out. The prototype has at most 32 rows in a refill, and
+so 32 live columns, while a tune table has up to 42 columns. Above 32
+live columns DTX7 refills two of them in some rows (SPEC.md 3.3.3).
+
+**What can be used today?** A register that nobody hears, such as the
+tone period of a voice at volume 0, can keep the value of the row
+before. The converter would write it that way, and by the measurements
+of MAAT the streams of DTX6 become 3% smaller.
+
+</details>
+
+<details>
 <summary>Grouped columns: sizes and cycles with DTX4, DTX5 and DTX6</summary>
 
 ## Columns that change together
@@ -391,21 +625,55 @@ were 4,482 lines.
 </details>
 
 <details>
+<summary>An estimate of all proposals together</summary>
+
+## All proposals together
+
+The proposals were measured one at a time, and this table combines them
+for six dumps. Before is the player of 0.42.0 with DTX3. After has the
+[changes in the player](#in-the-player), DTX7, lean ticks and grouped
+columns.
+
+| All proposals, a frame | Play before | Play after | Ticks before | Ticks after | Play saved | Frame saved |
+|---|---:|---:|---:|---:|---:|---:|
+| Big - Samantha Fox Strip Poker 6 | 1,538 | 816 | 0 | 0 | 47% | 47% |
+| capture | 1,736 | 994 | 0 | 0 | 43% | 43% |
+| DBA 2 | 1,946 | 1,118 | 3,373 | 2,579 | 43% | 30% |
+| DBA 5 | 2,041 | 1,203 | 2,746 | 2,100 | 41% | 31% |
+| Synergy Credits | 2,475 | 1,394 | 4,250 | 3,070 | 44% | 34% |
+| Turrican - world 4-3 | 1,987 | 1,027 | 1,866 | 1,572 | 48% | 33% |
+
+The play call after is the one that is counted [with
+DTX7](#in-the-player), less the cycles that grouped columns save in the
+prototype. The ticks after are those of the lean core. The register
+steps and the tests of the effects are shorter in the player now, so the
+gain of groups there is smaller than in the table of [grouped
+columns](#columns-that-change-together), and the estimate leaves it out.
+
+The pool of blocks is left out as well. It saves about 100 cycles a
+frame. The six dumps do not have short loops.
+
+</details>
+
+<details>
 <summary>Sources, shared streams and other ways to a smaller file</summary>
 
 ## Smaller files
 
 | Idea | Saves | Cost | Basis |
 |---|---|---|---|
-| One source for a sample at several volumes, with a transformation for each volume | 36,277 of the 79,788 bytes of Dopaminehufter with DTX3, for 42 of its 79 sources | 287 bytes for its 15 transformations, 256 bytes of the workspace for each, and 24 cycles more a tick | Counted |
+| One source for a sample at several volumes, with a transformation for each volume | 36,440 of the 79,788 bytes of Dopaminehufter with DTX3, for 30 of its 79 sources | 24 cycles more a tick through a transformation. A tune without other transformations also needs the lookups in the player, and pages in the workspace | In the tools |
 | Streams shared between columns and between the tunes of a set | 3% of the packed table of a tune. In a set, 16% for Delta and 14% for Great Giana Sisters | The packers change, and a set needs one place for the shared streams. The DTX reader stays as it is | Packed and read back |
 | One table of tone periods for the three voices | 2.6% of the packed tables of 37 dumps, but 13 of 34 grow | An index of one byte, which fits 34 of the 37 | Packed |
 | Values that only row 0 sets, moved to the header | 0.6% of the packed table, and 0.6 of a live column. The steps for the envelope could then leave the player in 37 of 56 dumps, 66 cycles a frame | A field in the tune format, useful as part of a larger change | Packed |
 | The workspace of the player in the gap before the DTX6 rings | About 205 bytes a tune | The rings begin at a multiple of 256 bytes, and the gap is empty today | Estimated |
 
 The first idea is the largest saving here and the smallest change, since
-the format and the player have transformations. In four other songs the
-sources are short, and it saves 270 to 1,817 bytes.
+the format and the player have transformations. The tools use it now for
+samples of 1,024 rows or more, if it [saves more bytes than it
+needs](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg). In four
+other songs the sources are short, and one source for each of them would
+save 270 to 1,817 bytes.
 
 </details>
 
@@ -458,8 +726,8 @@ The first six rows leave every tune file and every cycle as it is.
 
 | Change | What goes | Work and risk |
 |---|---|---|
-| Switch on the cache of the rig, `YMXR_CACHE`, which every caller leaves unset | 82% of the CPU time of the matrix, from 78.6 to 14.4 seconds | Small. The key has to include the bytes of the core and the tune |
-| Move several pads at once when the build makes the tables of the linker | 37,200 runs of the assembler become 4,876 | Small. The tables of all 96 cores were equal |
+| Switch on the cache of the rig, `YMXR_CACHE` | 82% of the CPU time of the matrix, from 78.6 to 14.4 seconds | Done: `RigCallsTest` and [the jobs on GitHub](tools.md#19-the-two-trees) set it |
+| Move several pads at once when the build makes the tables of the linker | 37,200 runs of the assembler became 2,890 | Done, with [16 sets of pieces](LINKER.md#the-library) |
 | Test every combination of three switches, in place of all six | 64 runs of the matrix become 12 | Small. A fault that needs four switches together would pass |
 | Use the document checks in the jar of YMXS | 929 lines in YMXR, and 2,610 in DTX, ST4 and MAAT | Small. The other three need the jar for their tests |
 | Make raster and callbacks a choice of the linker | 96 cores become 24: 144 files, 5.3 of 7.0 MB | Medium. Two more choices in the linkers of Java, Go and RhYMe |

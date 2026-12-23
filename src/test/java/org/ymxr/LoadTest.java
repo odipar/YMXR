@@ -35,26 +35,32 @@ final class LoadTest {
         return new int[] {cycles[0] + more, cycles[1] + more};
     }
 
+    /** The cycles of the highest effect. A tune with one effect has no
+     *  other. */
+    private static int[] highest(int[] cycles) {
+        return new int[] {cycles[0] - Load.HIGHEST, cycles[1]};
+    }
+
     /** l1 to l18; l19 and l20 have the two timers of issue 356. */
     private static final List<Case> CASES = List.of(
-            of(8, Load.ONE, 0),
-            of(8, Load.SQUARE, 0),
-            of(12, Load.MARKED[0], 1),
-            of(16, Load.MARKED[1], 2),
-            of(16, Load.MARKED[2], 3),
-            of(12, Load.COUNTED[0], 1),
-            of(16, Load.COUNTED[1], 2),
-            of(12, Load.COUNTED[0], 1),
-            of(16, Load.COUNTED[1], 2),
-            of(16, Load.COUNTED[2], 3),
+            of(8, highest(Load.ONE), 0),
+            of(8, highest(Load.SQUARE), 0),
+            of(12, highest(Load.MARKED[0]), 1),
+            of(16, highest(Load.MARKED[1]), 2),
+            of(16, highest(Load.MARKED[2]), 3),
+            of(12, highest(Load.COUNTED[0]), 1),
+            of(16, highest(Load.COUNTED[1]), 2),
+            of(12, highest(Load.COUNTED[0]), 1),
+            of(16, highest(Load.COUNTED[1]), 2),
+            of(16, highest(Load.COUNTED[2]), 3),
             of(12, Load.COPIED[0], 1),
             of(16, Load.COPIED[1], 2),
             of(16, Load.COPIED[2], 3),
-            of(24, Load.SYNC, 2),
-            of(32, plus(Load.SYNC, 3 * Load.STEP), 2),
+            of(24, highest(Load.SYNC), 2),
+            of(32, plus(highest(Load.SYNC), 3 * Load.STEP), 2),
             of(16, Load.SYNC_COPIED, 0),
-            of(12, plus(Load.MARKED[0], Load.MAPPED), 1),
-            of(16, plus(Load.MARKED[1], Load.MAPPED), 2));
+            of(12, plus(highest(Load.MARKED[0]), Load.MAPPED), 1),
+            of(16, plus(highest(Load.MARKED[1]), Load.MAPPED), 2));
 
     /** The tunes for the warning, which are beside ym/ticked. */
     private static List<TuneFile> tunes() throws IOException {
@@ -62,7 +68,7 @@ final class LoadTest {
     }
 
     private static String warning(TuneFile tune, int flags) {
-        return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags));
+        return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags, 0));
     }
 
     /** The warning for ticks of {@code cycles} cycles in every frame. */
@@ -94,6 +100,55 @@ final class LoadTest {
         }
     }
 
+    /** A core with deferred starts, the lookup or a ring has the same two
+     *  handlers for a square as the plain core. */
+    @Test
+    void aSquareCostsTheSameOnEveryCore() throws IOException {
+        TuneFile square = tunes().get(1);
+        for (int lean : new int[] {0, Sndh.CORE_LEAN}) {
+            String plain = warning(square, PC | lean);
+            assertTrue(plain.startsWith("the ticks use up to "), plain);
+            for (int flag : new int[] {Sndh.CORE_DEFER, Sndh.CORE_MAP, Sndh.CORE_BUFFERED}) {
+                assertEquals(plain, warning(square, flag | PC | lean),
+                        "flags " + (flag | lean));
+            }
+        }
+    }
+
+    /** A short loop costs a square in a player with a handler for each of its
+     *  rows, also through a transformation: l3 and l17, which have 16 rows on
+     *  effect 0. */
+    @Test
+    void aShortLoopCostsASquareInAPlayerWithItsHandlers() throws IOException {
+        List<TuneFile> tunes = tunes();
+        for (int i : new int[] {2, 16}) {
+            TuneFile tune = tunes.get(i);
+            for (int lean = 0; lean < 2; lean++) {
+                long frame = Ticked.length(tune.frameRate());
+                int flags = PC | lean * Sndh.CORE_LEAN;
+                assertEquals(every(CASES.get(i).ticks() * highest(Load.SQUARE)[lean]),
+                        String.valueOf(Load.warning(tune, frame, flags, 1)), "l" + (i + 1));
+                assertEquals(warning(tune, flags),
+                        String.valueOf(Load.warning(tune, frame, flags, 2)),
+                        "l" + (i + 1) + " with the handlers of another effect");
+            }
+        }
+    }
+
+    /** The handlers of a square and of one row have the result of a
+     *  transformation, so their ticks cost the same through one. */
+    @Test
+    void aSquareCostsTheSameThroughATransformation() {
+        for (int rows = 1; rows < 3; rows++) {
+            TuneFile plain = LoopsTest.fast(rows, false);
+            TuneFile mapped = LoopsTest.fast(rows, true);
+            assertTrue((mapped.effects() & Columns.MAPS) != 0, "a mapped tune");
+            String said = warning(plain, PC);
+            assertTrue(said.startsWith("the ticks use up to "), said);
+            assertEquals(said, warning(mapped, PC | Sndh.CORE_MAP), rows + " rows");
+        }
+    }
+
     /** Issue 356: two timers with sources of two columns must get a warning
      *  at 19,200 ticks per second each, and at 15,360 only with the raster
      *  monitor. */
@@ -102,15 +157,15 @@ final class LoadTest {
         List<TuneFile> tunes = tunes();
         TuneFile fast = tunes.get(18);
         TuneFile slow = tunes.get(19);
-        assertTrue(warning(fast, PC).startsWith("the ticks use up to 119% of"),
+        assertTrue(warning(fast, PC).startsWith("the ticks use up to 115% of"),
                 warning(fast, PC));
         assertEquals("null", warning(slow, PC));
         assertTrue(warning(slow, PC | Sndh.CORE_MONITOR)
-                .startsWith("the ticks use up to 110% of"), "15,360 with the raster monitor");
+                .startsWith("the ticks use up to 107% of"), "15,360 with the raster monitor");
         List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
                 new long[] {Ticked.length(50), Ticked.VBL_LENGTH});
         assertEquals(List.of("tune 1: " + warning(fast, PC)),
-                Load.warnings(List.of(fast, slow), lengths, PC));
+                Load.warnings(List.of(fast, slow), lengths, PC, 0));
     }
 
     /** An 8 MHz ST can play the tunes of the kit, so they must not get a
@@ -131,16 +186,17 @@ final class LoadTest {
         String perf = Files.readString(Path.of("doc/performance.md"));
         String section = perf.substring(perf.indexOf("## The cycles of a tick on the ST"),
                 perf.indexOf("## A deferred start"));
-        assertRow(section, "a source of one row", Load.ONE);
-        assertRow(section, "a square", Load.SQUARE);
+        assertTick(section, "a source of one row", Load.HIGHEST, Load.ONE);
+        assertTick(section, "a square", Load.HIGHEST, Load.SQUARE);
         String[] columns = {"one column", "two columns", "three columns"};
         for (int c = 0; c < 3; c++) {
-            assertRow(section, columns[c], Load.MARKED[c]);
-            assertRow(section, columns[c] + ", counted or under a cut", Load.COUNTED[c]);
-            assertRow(section, "copy from frame, " + columns[c], Load.COPIED[c]);
+            assertTick(section, columns[c], Load.HIGHEST, Load.MARKED[c]);
+            assertTick(section, columns[c] + ", counted or under a cut", Load.HIGHEST,
+                    Load.COUNTED[c]);
+            assertTick(section, "copy from frame, " + columns[c], 0, Load.COPIED[c]);
         }
-        assertRow(section, "a target of a sync", Load.SYNC);
-        assertRow(section, "copy from frame on a target of a sync", Load.SYNC_COPIED);
+        assertTick(section, "a target of a sync", Load.HIGHEST, Load.SYNC);
+        assertTick(section, "copy from frame on a target of a sync", 0, Load.SYNC_COPIED);
         assertRow(section, "a step of the sync length past the first", Load.STEP);
         assertRow(section, "a transformation", Load.MAPPED);
         assertRow(section, "the raster monitor", Load.MONITOR);
@@ -152,12 +208,19 @@ final class LoadTest {
             rows++;
             long ticks = Long.parseLong(share.group(3).replace(",", ""));
             int tick = Load.MARKED[share.group(1).equals("one") ? 0 : 1][0];
-            assertEquals(Math.round(100.0 * ticks * tick / Load.CPU),
+            // half of the ticks of two timers are those of the highest effect
+            double saved = Load.HIGHEST / (share.group(2).equals("one") ? 1.0 : 2.0);
+            assertEquals(Math.round(100.0 * ticks * (tick - saved) / Load.CPU),
                     Long.parseLong(share.group(4)), share.group());
         }
-        assertEquals(7, rows, "the rows of the stack against the load");
+        assertEquals(6, rows, "the rows of the stack against the load");
         assertEquals(Load.CALL, Figures.value(perf, "Closest to R4.5", "Synergy Credits", 1));
         assertEquals(6_656, Load.CALL);
+    }
+
+    /** A row for the highest effect, the other effects and the lean core. */
+    private static void assertTick(String section, String name, int saved, int[] cycles) {
+        assertRow(section, name, cycles[0] - saved, cycles[0], cycles[1]);
     }
 
     private static void assertRow(String section, String name, int... cycles) {

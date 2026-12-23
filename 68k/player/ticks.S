@@ -193,19 +193,43 @@
 ; UNMARK: the same exclusive or again, which restores the background. It comes
 ; after the writes of the tick and before the end of interrupt, so the marks
 ; of a nested tick of a higher timer are inside those of this one.
+;
+; DROP: lowers the interrupt level after the writes of a tick, so that a timer
+; of higher priority can interrupt the rest of it (SPEC.md 5.1.2). It is the
+; first instruction of the end of a handler, at the label \at. For the effect
+; with the highest priority in the tune, init leaves it out, with two
+; exceptions (init.S, YMXR_init). A lean tick does not have it.
                 .macro  UNMARK  colour
                 MARK    \colour
                 .endm
+                .macro  DROP    at
+\at:
+                .if     YMXR_NEST
+                move.w  #$2500,sr
+                .endif
+                .endm
+DROPW           equ     $46FC2500               ; that instruction
+NODROPW         equ     $4E714E71               ; two nops in its place
 
 ; RETURN: the end of a path through a handler, an rte with the label \at. With
 ; callbacks, there are four more bytes. Init can then replace the rte by a jmp
-; (xxx).l to a callback of the host (init.S, ymxr_ends).
+; (xxx).l to a callback of the host (init.S, ymxr_ends). Until then the four
+; bytes are two more rtes, as init writes them, because a handler that ends
+; without the drop leaves its last four bytes as they are.
                 .macro  RETURN  at
 \at:            rte
                 .if     YMXR_CALLBACKS
-                dc.w    0,0
+                rte
+                rte
                 .endif
                 .endm
+; TAIL_SIZE: the bytes of the end of a tick after the drop. That is the end of
+; the mark, the end of interrupt, and the rte with the four bytes after it.
+                .if     YMXR_AEOI
+TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+2
+                .else
+TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
+                .endif
 
 ; PASSEND: the end of a path that ends a pass, because the source repeats or
 ; halts.
@@ -219,7 +243,6 @@
 ;
 ; In any other core it is the end of interrupt and the rte, at \at.
                 .macro  PASSEND inst,colour,eoi,eoir,at
-                UNMARK  \colour
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 .if     ^^defined ymxr_bank1
                 bra.w   \{inst}_pass1
@@ -227,6 +250,7 @@
                 bra.w   \{inst}_pass0
                 .endif
                 .else
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -245,6 +269,10 @@
 ; place at the next row, as it would after the rte. A frame from the VBL waits,
 ; because the VBL has a lower level (SPEC.md 5.1.2). The handler clears the
 ; in-service bit itself, as the MFP requires with software end of interrupt.
+;
+; The end of a tick that writes a row is at \{name}_sr, and that of a tick that
+; ends a pass at \{name}_tail. Init copies the second to the first in every
+; handler of the effect (init.S, ymxr_tail).
 ;
 ; The path for the marker begins with a move whose immediate is the loop cell,
 ; the place of row RR. If the source plays once, a start replaces the first
@@ -266,9 +294,7 @@
                 .else
                 addq.l  #1,($12345678).l        ; +2: the place, stepped
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -282,12 +308,10 @@
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                UNMARK  \colour
                 bra.w   \{name}_pass            ; as every kind's (PASSEND)
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
                                                 ; is dropped, as below
-                UNMARK  \colour
 ; The end of a pass, for this effect in this bank. The halt above and every
 ; other handler of the effect branch to it (PASSEND). It adds 1 to the pass
 ; count, a byte in WS_NPASS whose address init writes. Then it lowers the
@@ -313,16 +337,14 @@
                 .endif
 \{name}_pass:
 \{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
-                .if     YMXR_NEST
-\{name}_psr:    move.w  #$2500,sr
-                .endif
-\{name}_peoi:
+                DROP    \{name}_psr
+\{name}_tail:   UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x2
                 .else
-                UNMARK  \colour
+\{name}_tail:   UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -382,9 +404,7 @@
                 .else
                 addq.l  #1,($12345678).l
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -605,9 +625,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
 \{name}_eoi:    move.b  #\eoi,\eoir.w
@@ -643,48 +661,108 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
-; SQUARE: a tick for a square, a source of two rows that repeats from row 0.
-; The handler has the value of a row as its immediate, and switches to the
-; other one by an exclusive or with the difference of the two. It does not
-; have to step a place, test a marker or read a row. The place that SPEC.md
-; 1.9 defines is the row that the immediate now has. Bit 7 tells which one,
-; because the last row of a source has the marker (3.2). The interrupt level
-; is lowered after that switch, and after the add to the pass count if there
-; is one, as in the general handler after the step. For any other source one
-; of the handlers above is used.
-                .macro  SQUARE  name,eoi,eoir,colour,inst
+; SQUARE: the ticks for a square, a source of two rows that repeats from row
+; 0. There are two handlers, one for each row (SQROW). Each has the value of
+; its row as an immediate. It writes that row, and then aims the vector at the
+; other handler. It does not have to step a place, test a marker or read a
+; row. For any other source one of the handlers above is used.
+;
+; The place that SPEC.md 1.9 defines is the row of the handler that the vector
+; names. Bit 7 of the immediate of that handler also tells which row it is,
+; because the last row of a source has the marker (3.2). The interrupt level is
+; lowered after the write of the vector.
+;
+; With SQ_NUMBERS, the handler also has the number of its row, in the low byte
+; of the word with the row (SQ_ROW). The chip ignores this byte.
+;
+; In a buffered core with deferred starts, the handler of row 1 ends a pass.
+; If the effect counts its passes (PASSEND), init writes the add to the pass
+; count after the write of the vector, and otherwise the end follows directly.
+; The second handler has room for that (init.S, .sqrow).
+                .macro  SQROW   name,row,eoi,eoir,colour
 \name:
                 MARK    \colour
-\{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
-                                                ; +4: the row it is at
-\{name}_tog:    eori.b  #$0F,($12345678).l      ; +3 the two rows' difference,
-                .if     YMXR_BUFFERED&YMXR_DEFER ; +4 the row's address
-; If row 0 is next, bit 7 is clear: the tick wrote row 1, the end of a pass,
-; and adds 1 to the pass count of the effect. Init writes the address of the
-; count (PASSEND). For an effect that counts its passes, init writes the bmi.s
-; here (SQ_PTESTW; init.S, ymxr_counts), and for any other a bra.s past the
-; add (SQ_PSKIP).
-\{name}_ptest:  bmi.s   \{name}_after
-\{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
-                .endif
-\{name}_after:
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+\{name}_sel:
+                .if     SQ_NUMBERS
+                move.l  #$08000F00|\row,YM_SELECT.w    ; +5: its number
+                .else
+                move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
+                .endif                          ; +4: the row
+\{name}_aim:    move.w  #$1234,$1234.w          ; the vector (init.S, .sqrow)
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
+                ds.b    2                       ; room for a move.l above
+                .endm
+
+                .macro  SQUARE  name,eoi,eoir,colour,inst
+                SQROW   \name,0,\eoi,\eoir,\colour
+                SQROW   \{name}_other,1,\eoi,\eoir,\colour
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                ds.b    6                       ; room for the add
+                .endif
                 .if     YMXR_DEFER
-; For a deferred start, the first word of the eori is replaced by a bra.s to
-; here. If the row just written has the marker, which is row 1, the source
-; ends and the installer performs the start. If it is row 0, the eori below
-; switches to row 1, like that of the handler (SPEC.md 4.8).
-\{name}_hook:   btst    #7,\{name}_sel+4(pc)
-                bne.w   \inst
-\{name}_htog:   eori.b  #$0F,($12345678).l      ; +3 and +4, as the eori above
-                bra.s   \{name}_after
+; For a deferred start, the first word of the write of the vector in the
+; handler of row 1 is replaced by a bra.s to here. That row is the last one, so
+; the source ends and the installer performs the start (SPEC.md 4.8).
+\{name}_hook:   bra.w   \inst
+                .endif
+                .endm
+
+; ROWS: the handlers of one effect for the rows of a square. With YMXR_LOOPS,
+; the handlers for the rows of a short loop from row 2 on come after them, up
+; to 16 in all, and then each aims the vector at the next one. The last row of
+; the running source aims it at row 0 again (loops.S). The rows from 2 on are
+; in four pieces, so that a link can keep as many as the longest short loop of
+; the effect needs.
+;
+; The twelve bytes before the handler of row 0 are the state of the chain:
+;
+; - LP_ROWS, the distance from that handler to that of the last row in this
+;   player. A link corrects it.
+; - LP_MOST, the number of the last row that the effect uses. Init writes it.
+;   It is 1 if the effect has squares and no short loops.
+; - LP_COUNT, the number of the row that now aims at row 0.
+; - LP_LAST, the distance to the handler of that row.
+; - LP_AIM, the address of the next handler for that row, in the form of the
+;   others: the long from SQ_AIM+2 on.
+                .macro  ROWS    name,loop,square,four,eight,twelve,sixteen,eoi,eoir,colour,inst
+                .if     YMXR_LOOPS
+                PIECE   \{loop}_1
+                dc.w    \{name}_end-\name-SQ_OTHER,0
+                ds.b    8
+                ENDPIECE \{loop}_1
+                .endif
+                PIECE   \{square}_1
+                SQUARE  \name,\eoi,\eoir,\colour,\inst
+                ENDPIECE \{square}_1
+                .if     YMXR_LOOPS
+                PIECE   \{four}_1
+                SQROW   \{name}_r2,2,\eoi,\eoir,\colour
+                SQROW   \{name}_r3,3,\eoi,\eoir,\colour
+                ENDPIECE \{four}_1
+                PIECE   \{eight}_1
+                SQROW   \{name}_r4,4,\eoi,\eoir,\colour
+                SQROW   \{name}_r5,5,\eoi,\eoir,\colour
+                SQROW   \{name}_r6,6,\eoi,\eoir,\colour
+                SQROW   \{name}_r7,7,\eoi,\eoir,\colour
+                ENDPIECE \{eight}_1
+                PIECE   \{twelve}_1
+                SQROW   \{name}_r8,8,\eoi,\eoir,\colour
+                SQROW   \{name}_r9,9,\eoi,\eoir,\colour
+                SQROW   \{name}_r10,10,\eoi,\eoir,\colour
+                SQROW   \{name}_r11,11,\eoi,\eoir,\colour
+                ENDPIECE \{twelve}_1
+                PIECE   \{sixteen}_1
+                SQROW   \{name}_r12,12,\eoi,\eoir,\colour
+                SQROW   \{name}_r13,13,\eoi,\eoir,\colour
+                SQROW   \{name}_r14,14,\eoi,\eoir,\colour
+                SQROW   \{name}_r15,15,\eoi,\eoir,\colour
+                ENDPIECE \{sixteen}_1
+\{name}_end:
                 .endif
                 .endm
 
@@ -706,9 +784,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
                                                 ; +4: the source's one row
 \{name}_end:
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 PASSEND \inst,\colour,\eoi,\eoir,\{name}_x1
                 .else
@@ -771,13 +847,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
                 .endif
-\{p}_X1         equ     \{name}_x1-\name     ; the three ends, of which
-                .if     YMXR_BUFFERED&YMXR_DEFER ; the loop's and the halt's
-\{p}_X2         equ     \{p}_X1              ; are the tail's (PASSEND),
-\{p}_X3         equ     \{p}_X1              ; and the list names the
-                .else                           ; first three times
-\{p}_X2         equ     \{name}_x2-\name
-\{p}_X3         equ     \{name}_x3-\name
+\{p}_SR         equ     \{name}_sr-\name     ; the end after a row
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+\{p}_X2         equ     \{name}_x2-\name     ; those of a pass and of a
+\{p}_X3         equ     \{name}_x3-\name     ; halt (PASSEND)
                 .endif
                 .endm
 

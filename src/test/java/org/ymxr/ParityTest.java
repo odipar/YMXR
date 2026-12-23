@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
  * Compares the Java and the Go tools with each other, byte for byte. With the
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
  * not built. The test with the conformance kit of YMXS is skipped without a
  * checkout of YMXS.
  */
+@Execution(ExecutionMode.CONCURRENT)
 final class ParityTest {
 
     /** The directory for all files of these tests, which JUnit removes after
@@ -85,10 +88,15 @@ final class ParityTest {
         Files.write(input, in);
         List<String> command = new ArrayList<>(List.of(where.resolve(tool).toString()));
         command.addAll(List.of(flags));
-        Process ran = new ProcessBuilder(command).redirectInput(input.toFile()).start();
-        byte[] out = ran.getInputStream().readAllBytes();
-        String said = new String(ran.getErrorStream().readAllBytes());
-        return new Ran(ran.waitFor(), out, said);
+        Parallel.PROGRAMS.acquire();
+        try {
+            Process ran = new ProcessBuilder(command).redirectInput(input.toFile()).start();
+            byte[] out = ran.getInputStream().readAllBytes();
+            String said = new String(ran.getErrorStream().readAllBytes());
+            return new Ran(ran.waitFor(), out, said);
+        } finally {
+            Parallel.PROGRAMS.release();
+        }
     }
 
     /** A line of progress: one of the two labels, the count and the
@@ -143,7 +151,7 @@ final class ParityTest {
             byte[] structure = both("ym-to-ymxs", bytes, "-silent");
             assertTrue(structure.length > 0, dump + " converts");
             byte[] tune = both("ym-to-ymxr", bytes, "-silent");
-            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-silent"),
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-separate", "-silent"),
                     dump + ": the one call and the two stages write one file");
         }
     }
@@ -347,6 +355,44 @@ final class ParityTest {
         both("ymxr-trace", tune);
         both("ymxs-to-sndh", structure, "-silent");
         both("ymxs-to-prg", structure, "-silent");
+    }
+
+    /** A sample at two volumes. It is one source where that saves bytes, and
+     *  with -share, and two sources with -separate. */
+    @Test
+    void theVolumesOfASampleShareOneSourceInBothTrees() throws Exception {
+        byte[] small = structure(ShareTest.volumes());
+        assertEquals(2, TuneFile.read(both("ymxs-to-ymxr", small)).sources().size());
+        assertEquals(1, TuneFile.read(both("ymxs-to-ymxr", small, "-share")).sources().size());
+        both("ymxs-to-sndh", small, "-share");
+        org.ymxs.YMXS.Tune one = ShareTest.drums(9_000, ShareTest.ONE);
+        byte[] large = structure(one);
+        assertEquals(1, TuneFile.read(both("ymxs-to-ymxr", large)).sources().size());
+        assertEquals(2, TuneFile.read(both("ymxs-to-ymxr", large, "-separate")).sources()
+                .size());
+        // 9,000 bytes are more than the lookups of a linked player, and less
+        // than those of a buffered or a complete one
+        byte[] linked = both("ymxs-to-sndh", large);
+        assertArrayEquals(both("ymxs-to-sndh", large, "-share", "-silent"), linked);
+        for (String player : List.of("-buffered", "-carried")) {
+            assertArrayEquals(both("ymxs-to-sndh", large, player, "-separate", "-silent"),
+                    both("ymxs-to-sndh", large, player), player);
+        }
+        both("ymxs-to-prg", large);
+        assertArrayEquals(both("ymxs-to-prg", large, "-fill", "-separate", "-silent"),
+                both("ymxs-to-prg", large, "-fill"), "-fill");
+        both("ymxs-to-prg", large, "-fill", "-share");
+        byte[] set = structure(one, ShareTest.volumes(), ShareTest.drums(9_000,
+                ShareTest.THREE));
+        both("ymxs-to-ymxr", set);
+        both("ymxs-to-ymxr", set, "-m64");
+        both("ymxs-to-sndh", set, "-separate");
+    }
+
+    /** These tunes as JSON. */
+    private static byte[] structure(org.ymxs.YMXS.Tune... tunes) {
+        return org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(tunes)))
+                .getBytes(StandardCharsets.UTF_8);
     }
 
     /** The tune as JSON, which is the input of the tools that read a
@@ -1108,6 +1154,56 @@ final class ParityTest {
     }
 
     /**
+     * A player with a handler for each row of the short loops (doc/LINKER.md,
+     * Short loops), for each tune of LoopsTest: the file, and the report,
+     * which has the timers of these effects. A complete player and one with
+     * the ring do not have them. A mapped tune is also linked with each
+     * switch, and as a host player.
+     */
+    @Test
+    void aPlayerWithShortLoopsIsTheSameInBothTrees() throws Exception {
+        List<Callable<Void>> calls = new ArrayList<>();
+        for (LoopsTest.Case one : LoopsTest.cases()) {
+            calls.add(() -> {
+                byte[] file = both("ymxs-to-ymxr", json(one.tune()), "-silent");
+                loops(same("ymxr-sndh", file), one.effects());
+                return null;
+            });
+        }
+        LoopsTest.Case mapped = LoopsTest.cases().get(4);
+        byte[] tune = both("ymxs-to-ymxr", json(mapped.tune()), "-silent");
+        for (String flags : List.of("-lean", "-raster", "-callbacks", "-abs",
+                "-raster -lean -abs", "-carried", "-buffered")) {
+            calls.add(() -> {
+                loops(same("ymxr-sndh", tune, flags.split(" ")),
+                        flags.equals("-carried") || flags.equals("-buffered") ? 0
+                                : mapped.effects());
+                return null;
+            });
+        }
+        calls.add(() -> {
+            both("ymxr-sndh", tune, "-host");
+            both("ymxr-bind", tune, "-host");
+            return null;
+        });
+        run(calls);
+    }
+
+    /** Checks the timers in the report of the tool. */
+    private static void loops(Ran ran, int effects) {
+        assertEquals(0, ran.exit(), ran.said());
+        List<String> timers = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            if ((effects & 1 << i) != 0) {
+                timers.add("Timer " + "ADBC".charAt(i));
+            }
+        }
+        Matcher row = Pattern.compile("a handler for each row of the short loops on"
+                + " (Timer [A-D](?:, Timer [A-D])*)").matcher(ran.said());
+        assertEquals(String.join(", ", timers), row.find() ? row.group(1) : "", ran.said());
+    }
+
+    /**
      * The host player and the host tunes (BINARIES.md 7), with their reports:
      * each tune of the kit, a player for the kit on each core that the
      * switches for the ticks select, and each error in the flag.
@@ -1296,8 +1392,9 @@ final class ParityTest {
         assertEquals(300, Prg.tags(direct).rate());
         byte[] program = both("ymxr-prg", sndh, "-r20");
         assertEquals(Prg.MIXED_STUB_VERSION, Tune.getWord(program, Prg.HEADER + Prg.STUB_VERSION_AT));
-        assertArrayEquals(both("ymxr-prg", direct, "-silent", "-r20"),
-                both("ymxs-to-prg", json, "-silent", "-r20"));
+        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-lean"),
+                "-silent", "-r20"), both("ymxs-to-prg", json, "-silent", "-r20"),
+                "each tune uses one timer");
         both("ymxr-layout", sndh);
         both("ymxr-layout", program);
     }
@@ -1408,20 +1505,27 @@ final class ParityTest {
         byte[] json = Files.readAllBytes(Path.of("ym/load/loads.json"));
         byte[] tunes = both("ymxs-to-ymxr", json, "-silent");
         byte[] sndh = both("ymxs-to-sndh", json, "-silent");
-        List<String> plain = loads(same("ymxs-to-sndh", json, "-silent"));
+        List<String> plain = loads(same("ymxs-to-sndh", json, "-silent", "-carried"));
         assertEquals(19, plain.size(), plain.toString());
-        assertEquals("tune 19: the ticks use up to 119% of the cycles of an 8 MHz ST and leave"
+        assertEquals("tune 19: the ticks use up to 115% of the cycles of an 8 MHz ST and leave"
                 + " the play call less than 6656 cycles in frames 0, 1, 2, 3, 4 and 2995 more",
                 plain.get(18));
-        assertEquals(plain, loads(same("ymxr-sndh", tunes, "-silent")));
+        assertEquals(plain, loads(same("ymxr-sndh", tunes, "-silent", "-carried")));
         assertEquals(plain, loads(same("ymxs-to-sndh", json, "-silent", "-buffered")));
-        assertEquals(plain, loads(same("ymxs-to-prg", json, "-silent", "-tc")));
-        assertEquals(plain, loads(same("ymxr-prg", tunes, "-silent", "-tc")));
-        assertEquals(plain, loads(same("ymxr-prg", sndh, "-silent", "-tc")));
+        // The linked player has a handler for each row of the short loops, so
+        // the ticks of tunes 3 and 17 are cheaper.
+        List<String> loops = new ArrayList<>(plain);
+        assertTrue(loops.removeIf(one -> one.startsWith("tune 3:") || one.startsWith("tune 17:")));
+        assertEquals(17, loops.size(), loops.toString());
+        assertEquals(loops, loads(same("ymxs-to-sndh", json, "-silent")));
+        assertEquals(loops, loads(same("ymxr-sndh", tunes, "-silent")));
+        assertEquals(loops, loads(same("ymxs-to-prg", json, "-silent", "-tc")));
+        assertEquals(loops, loads(same("ymxr-prg", tunes, "-silent", "-tc")));
+        assertEquals(loops, loads(same("ymxr-prg", sndh, "-silent", "-tc")));
         loads(same("ymxr-prg", sndh, "-silent", "-vbl"));
         assertEquals(20, loads(same("ymxs-to-sndh", json, "-silent", "-raster")).size());
-        assertEquals(20, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
-        assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean")).size() < 19);
+        assertEquals(18, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
+        assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean", "-carried")).size() < 19);
     }
 
     /** The warnings about the load in a run, without the name of the tool. */
@@ -1500,7 +1604,8 @@ final class ParityTest {
     /** {@code -lazy -restore2} (tools.md 4.8): ymxs-to-sndh must write a
      *  different file with these flags, and bit 5 in the flags of the core
      *  must be clear in both files. ymxs-to-prg must write the program that
-     *  ymxr-prg makes from that file. */
+     *  ymxr-prg makes from that file with -lean, because the tune uses one
+     *  timer. */
     @Test
     void theFillIsTheSameInBothTrees() throws Exception {
         byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
@@ -1512,7 +1617,8 @@ final class ParityTest {
             int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
             assertEquals(0, Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_LAZY);
         }
-        assertArrayEquals(both("ymxr-prg", filled, "-silent"),
+        byte[] lean = both("ymxs-to-sndh", json, "-silent", "-lazy", "-restore2", "-lean");
+        assertArrayEquals(both("ymxr-prg", lean, "-silent"),
                 both("ymxs-to-prg", json, "-silent", "-lazy", "-restore2"));
     }
 
@@ -1587,7 +1693,7 @@ final class ParityTest {
         assertArrayEquals(both("ymxs-to-prg", json, "-silent", "-cNobody", "-wNo program",
                         "-noteOne"),
                 both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-cNobody",
-                        "-wNo program"), "-silent", "-noteOne"),
+                        "-wNo program", "-lean"), "-silent", "-noteOne"),
                 "a note is the same beside an SNDH file");
         for (Map.Entry<String, byte[]> tool : Map.of("ymxr-prg", sndh, "ymxs-to-prg", json)
                 .entrySet()) {
@@ -1620,8 +1726,8 @@ final class ParityTest {
         Version12.Tune fade = YmxsTest.fade();
         byte[] json = org.ymxs.Text.write(Version12.multi(fade))
                 .getBytes(StandardCharsets.UTF_8);
-        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent"), "-silent",
-                "-pal"), both("ymxs-to-prg", json, "-pal"));
+        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-lean"),
+                "-silent", "-pal"), both("ymxs-to-prg", json, "-pal"));
         Map<String, byte[]> inputs = Map.of("ymxr-prg", sndh, "ymxs-to-prg", json);
         for (Map.Entry<String, byte[]> tool : inputs.entrySet()) {
             for (String[] flags : List.of(new String[] {"-pal", "-vbl"},
@@ -2073,7 +2179,7 @@ final class ParityTest {
             assertEquals(0, direct.out().length, at + " leaves standard output empty");
             return null;
         }
-        Ran file = ran(built(), "ymxs-to-ymxr", structure.out(), "-silent");
+        Ran file = ran(built(), "ymxs-to-ymxr", structure.out(), "-separate", "-silent");
         assertEquals(file.exit(), direct.exit(), at + ": " + direct.said() + file.said());
         assertArrayEquals(file.out(), direct.out(), at + " is one file by both routes");
         return null;
@@ -2258,6 +2364,54 @@ final class ParityTest {
         assertEquals(2, wrong.exit(), wrong.said());
         assertTrue(wrong.said().contains("-lazy is a flag of a tune file or a multi file"),
                 wrong.said());
+    }
+
+    /**
+     * The ticks of a program (tools.md 13.1). They are lean if a tune uses a
+     * timer and no tune uses two or more, and the program is then that of the
+     * SNDH file with -lean. With -buffered they are nested. An SNDH file and a
+     * host player only have lean ticks with -lean, for these tunes too.
+     */
+    @Test
+    void aProgramForOneTimerHasLeanTicksInBothTrees() throws Exception {
+        String kit = "doc/conformance/tunes/";
+        String lean = "ticks that neither drop the interrupt level nor write an end of"
+                + " interrupt: a tune uses one timer at most";
+        Map<String, Boolean> sets = Map.of("plays-once", false, "turrican", true, "cut", true,
+                "synergy", false, "plays-once envelope", true, "envelope synergy", false);
+        for (Map.Entry<String, Boolean> set : sets.entrySet()) {
+            List<String> tunes = new ArrayList<>(Arrays.stream(set.getKey().split(" "))
+                    .map(name -> kit + name + ".ymxr").toList());
+            Ran program = same("ymxr-prg", new byte[0], tunes.toArray(String[]::new));
+            assertEquals(set.getValue(), program.said().contains(lean), program.said());
+            assertEquals(set.getValue(), lean(program.out()), set.getKey());
+            byte[] sndh = both("ymxr-sndh", new byte[0], tunes.toArray(String[]::new));
+            assertFalse(lean(sndh), set.getKey());
+            if (set.getValue()) {
+                tunes.add("-lean");
+                sndh = both("ymxr-sndh", new byte[0], tunes.toArray(String[]::new));
+                assertTrue(lean(sndh), set.getKey());
+            }
+            assertArrayEquals(both("ymxr-prg", sndh, "-silent"), program.out(), set.getKey());
+        }
+        byte[] one = Files.readAllBytes(Path.of(kit, "turrican.ymxr"));
+        assertFalse(lean(both("ymxr-sndh", one, "-host")), "a host player");
+        assertTrue(lean(both("ymxr-sndh", one, "-host", "-lean")), "a host player with -lean");
+        assertFalse(lean(both("ymxr-prg", one, "-buffered")), "a ring of slots");
+        assertFalse(lean(both("ymxr-prg", one, "-fill4f")), "a ring of slots");
+        byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
+                .getBytes(StandardCharsets.UTF_8);
+        assertFalse(lean(both("ymxs-to-sndh", json, "-silent")), "an SNDH file");
+        assertTrue(lean(both("ymxs-to-prg", json, "-silent")), "a program");
+        assertFalse(lean(both("ymxs-to-prg", json, "-silent", "-buffered")), "a ring of slots");
+    }
+
+    /** Whether the core in this file has lean ticks (BINARIES.md 2.3). In a
+     *  file with a front, the core is the last one with a descriptor. */
+    private static boolean lean(byte[] file) {
+        int core = new String(file, StandardCharsets.ISO_8859_1).lastIndexOf("YMXS")
+                - Sndh.CORE_MAGIC_AT;
+        return (Tune.getWord(file, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_LEAN) != 0;
     }
 
     /**

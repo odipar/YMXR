@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 493" width="960" height="493" role="img" aria-labelledby="title info" font-family="Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 498" width="960" height="498" role="img" aria-labelledby="title info" font-family="Helvetica,Arial,sans-serif">
 <title id="title">Cost of a timer tick on the ST</title>
-<desc id="info">Hatari at 8 MHz  /  cycles including interrupt entry, return and bus waits. Each pair compares the default and lean builds for the same handler.</desc>
-<rect x="0" y="0" width="960" height="493" fill="#f9fbfd"/>
+<desc id="info">Hatari at 8 MHz  /  cycles including interrupt entry, return and bus waits. Each row compares a tick of the highest effect, of another effect, and of the lean build.</desc>
+<rect x="0" y="0" width="960" height="498" fill="#f9fbfd"/>
 <text x="24" y="36" font-size="24" fill="#162e48" font-weight="700" text-anchor="start">Cost of a timer tick on the ST</text>
 <text x="24" y="62" font-size="16" fill="#44586b" font-weight="400" text-anchor="start">Hatari at 8 MHz  /  cycles including interrupt entry, return and bus waits</text>
 <rect x="12" y="115" width="936" height="31" fill="#edf3f8"/>
@@ -12,70 +12,99 @@
 <rect x="12" y="425" width="936" height="31" fill="#edf3f8"/>
 <text x="24" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="start">Source</text>
 <text x="300" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">0</text>
-<text x="440" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">100</text>
-<text x="580" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">200</text>
-<text x="720" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">300</text>
-<text x="845" y="101" font-size="15" fill="#1659a7" font-weight="700" text-anchor="end">Default</text>
-<text x="923" y="101" font-size="15" fill="#007664" font-weight="700" text-anchor="end">Lean</text>
+<text x="430" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">100</text>
+<text x="560" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">200</text>
+<text x="690" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">300</text>
+<text x="793" y="101" font-size="15" fill="#162e48" font-weight="700" text-anchor="end">Highest</text>
+<text x="862" y="101" font-size="15" fill="#1659a7" font-weight="700" text-anchor="end">Others</text>
+<text x="925" y="101" font-size="15" fill="#007664" font-weight="700" text-anchor="end">Lean</text>
 <line x1="14" y1="110" x2="946" y2="110" stroke="#d2e0eb" stroke-width="1" />
 <line x1="300" y1="115" x2="300" y2="456" stroke="#d2e0eb" stroke-width="1" />
-<line x1="440" y1="115" x2="440" y2="456" stroke="#d2e0eb" stroke-width="1" />
-<line x1="580" y1="115" x2="580" y2="456" stroke="#d2e0eb" stroke-width="1" />
-<line x1="720" y1="115" x2="720" y2="456" stroke="#d2e0eb" stroke-width="1" />
+<line x1="430" y1="115" x2="430" y2="456" stroke="#d2e0eb" stroke-width="1" />
+<line x1="560" y1="115" x2="560" y2="456" stroke="#d2e0eb" stroke-width="1" />
+<line x1="690" y1="115" x2="690" y2="456" stroke="#d2e0eb" stroke-width="1" />
 <text x="24" y="136" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">A source of one row</text>
-<rect x="300" y="123" width="196" height="6" fill="#1659a7"/>
-<text x="845" y="136" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">140</text>
-<rect x="300" y="133" width="146" height="6" fill="#007664"/>
-<text x="923" y="136" font-size="16" fill="#007664" font-weight="700" text-anchor="end">104</text>
+<rect x="300" y="121" width="161" height="5" fill="#162e48"/>
+<text x="793" y="136" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">124</text>
+<rect x="300" y="128" width="182" height="5" fill="#1659a7"/>
+<text x="862" y="136" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">140</text>
+<rect x="300" y="135" width="135" height="5" fill="#007664"/>
+<text x="925" y="136" font-size="16" fill="#007664" font-weight="700" text-anchor="end">104</text>
 <text x="24" y="167" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">A square</text>
-<rect x="300" y="154" width="230" height="6" fill="#1659a7"/>
-<text x="845" y="167" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">164</text>
-<rect x="300" y="164" width="179" height="6" fill="#007664"/>
-<text x="923" y="167" font-size="16" fill="#007664" font-weight="700" text-anchor="end">128</text>
+<rect x="300" y="152" width="182" height="5" fill="#162e48"/>
+<text x="793" y="167" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">140</text>
+<rect x="300" y="159" width="203" height="5" fill="#1659a7"/>
+<text x="862" y="167" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">156</text>
+<rect x="300" y="166" width="156" height="5" fill="#007664"/>
+<text x="925" y="167" font-size="16" fill="#007664" font-weight="700" text-anchor="end">120</text>
 <text x="24" y="198" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">One column</text>
-<rect x="300" y="185" width="258" height="6" fill="#1659a7"/>
-<text x="845" y="198" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">184</text>
-<rect x="300" y="195" width="207" height="6" fill="#007664"/>
-<text x="923" y="198" font-size="16" fill="#007664" font-weight="700" text-anchor="end">148</text>
+<rect x="300" y="183" width="218" height="5" fill="#162e48"/>
+<text x="793" y="198" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">168</text>
+<rect x="300" y="190" width="239" height="5" fill="#1659a7"/>
+<text x="862" y="198" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">184</text>
+<rect x="300" y="197" width="192" height="5" fill="#007664"/>
+<text x="925" y="198" font-size="16" fill="#007664" font-weight="700" text-anchor="end">148</text>
 <text x="24" y="229" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Two columns</text>
-<rect x="300" y="216" width="347" height="6" fill="#1659a7"/>
-<text x="845" y="229" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">248</text>
-<rect x="300" y="226" width="297" height="6" fill="#007664"/>
-<text x="923" y="229" font-size="16" fill="#007664" font-weight="700" text-anchor="end">212</text>
+<rect x="300" y="214" width="302" height="5" fill="#162e48"/>
+<text x="793" y="229" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">232</text>
+<rect x="300" y="221" width="322" height="5" fill="#1659a7"/>
+<text x="862" y="229" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">248</text>
+<rect x="300" y="228" width="276" height="5" fill="#007664"/>
+<text x="925" y="229" font-size="16" fill="#007664" font-weight="700" text-anchor="end">212</text>
 <text x="24" y="260" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Three columns</text>
-<rect x="300" y="247" width="437" height="6" fill="#1659a7"/>
-<text x="845" y="260" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">312</text>
-<rect x="300" y="257" width="386" height="6" fill="#007664"/>
-<text x="923" y="260" font-size="16" fill="#007664" font-weight="700" text-anchor="end">276</text>
+<rect x="300" y="245" width="385" height="5" fill="#162e48"/>
+<text x="793" y="260" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">296</text>
+<rect x="300" y="252" width="406" height="5" fill="#1659a7"/>
+<text x="862" y="260" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">312</text>
+<rect x="300" y="259" width="359" height="5" fill="#007664"/>
+<text x="925" y="260" font-size="16" fill="#007664" font-weight="700" text-anchor="end">276</text>
 <text x="24" y="291" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">One column, counted or under a cut</text>
-<rect x="300" y="278" width="286" height="6" fill="#1659a7"/>
-<text x="845" y="291" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">204</text>
-<rect x="300" y="288" width="235" height="6" fill="#007664"/>
-<text x="923" y="291" font-size="16" fill="#007664" font-weight="700" text-anchor="end">168</text>
+<rect x="300" y="276" width="244" height="5" fill="#162e48"/>
+<text x="793" y="291" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">188</text>
+<rect x="300" y="283" width="265" height="5" fill="#1659a7"/>
+<text x="862" y="291" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">204</text>
+<rect x="300" y="290" width="218" height="5" fill="#007664"/>
+<text x="925" y="291" font-size="16" fill="#007664" font-weight="700" text-anchor="end">168</text>
 <text x="24" y="322" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Two columns, counted or under a cut</text>
-<rect x="300" y="309" width="375" height="6" fill="#1659a7"/>
-<text x="845" y="322" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">268</text>
-<rect x="300" y="319" width="325" height="6" fill="#007664"/>
-<text x="923" y="322" font-size="16" fill="#007664" font-weight="700" text-anchor="end">232</text>
+<rect x="300" y="307" width="328" height="5" fill="#162e48"/>
+<text x="793" y="322" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">252</text>
+<rect x="300" y="314" width="348" height="5" fill="#1659a7"/>
+<text x="862" y="322" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">268</text>
+<rect x="300" y="321" width="302" height="5" fill="#007664"/>
+<text x="925" y="322" font-size="16" fill="#007664" font-weight="700" text-anchor="end">232</text>
 <text x="24" y="353" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Three columns, counted or under a cut</text>
-<rect x="300" y="340" width="465" height="6" fill="#1659a7"/>
-<text x="845" y="353" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">332</text>
-<rect x="300" y="350" width="414" height="6" fill="#007664"/>
-<text x="923" y="353" font-size="16" fill="#007664" font-weight="700" text-anchor="end">296</text>
+<rect x="300" y="338" width="411" height="5" fill="#162e48"/>
+<text x="793" y="353" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">316</text>
+<rect x="300" y="345" width="432" height="5" fill="#1659a7"/>
+<text x="862" y="353" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">332</text>
+<rect x="300" y="352" width="385" height="5" fill="#007664"/>
+<text x="925" y="353" font-size="16" fill="#007664" font-weight="700" text-anchor="end">296</text>
 <text x="24" y="384" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Copy from frame, one column</text>
-<rect x="300" y="371" width="269" height="6" fill="#1659a7"/>
-<text x="845" y="384" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">192</text>
-<rect x="300" y="381" width="241" height="6" fill="#007664"/>
-<text x="923" y="384" font-size="16" fill="#007664" font-weight="700" text-anchor="end">172</text>
+<rect x="300" y="369" width="250" height="5" fill="#162e48"/>
+<text x="793" y="384" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">192</text>
+<rect x="300" y="376" width="250" height="5" fill="#1659a7"/>
+<text x="862" y="384" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">192</text>
+<rect x="300" y="383" width="224" height="5" fill="#007664"/>
+<text x="925" y="384" font-size="16" fill="#007664" font-weight="700" text-anchor="end">172</text>
 <text x="24" y="415" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Copy from frame, two columns</text>
-<rect x="300" y="402" width="358" height="6" fill="#1659a7"/>
-<text x="845" y="415" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">256</text>
-<rect x="300" y="412" width="330" height="6" fill="#007664"/>
-<text x="923" y="415" font-size="16" fill="#007664" font-weight="700" text-anchor="end">236</text>
+<rect x="300" y="400" width="333" height="5" fill="#162e48"/>
+<text x="793" y="415" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">256</text>
+<rect x="300" y="407" width="333" height="5" fill="#1659a7"/>
+<text x="862" y="415" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">256</text>
+<rect x="300" y="414" width="307" height="5" fill="#007664"/>
+<text x="925" y="415" font-size="16" fill="#007664" font-weight="700" text-anchor="end">236</text>
 <text x="24" y="446" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Copy from frame, three columns</text>
-<rect x="300" y="433" width="448" height="6" fill="#1659a7"/>
-<text x="845" y="446" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">320</text>
-<rect x="300" y="443" width="420" height="6" fill="#007664"/>
-<text x="923" y="446" font-size="16" fill="#007664" font-weight="700" text-anchor="end">300</text>
-<text x="24" y="480" font-size="15" fill="#44586b" font-weight="400" text-anchor="start">Default above, lean below. The lean build disables nesting and uses automatic end of interrupt.</text>
+<rect x="300" y="431" width="416" height="5" fill="#162e48"/>
+<text x="793" y="446" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">320</text>
+<rect x="300" y="438" width="416" height="5" fill="#1659a7"/>
+<text x="862" y="446" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">320</text>
+<rect x="300" y="445" width="390" height="5" fill="#007664"/>
+<text x="925" y="446" font-size="16" fill="#007664" font-weight="700" text-anchor="end">300</text>
+<rect x="24" y="472" width="23" height="6" fill="#162e48"/>
+<text x="54" y="482" font-size="15" fill="#162e48" font-weight="700" text-anchor="start">Highest effect</text>
+<rect x="170" y="472" width="23" height="6" fill="#1659a7"/>
+<text x="200" y="482" font-size="15" fill="#1659a7" font-weight="700" text-anchor="start">Other effects</text>
+<rect x="316" y="472" width="23" height="6" fill="#007664"/>
+<text x="346" y="482" font-size="15" fill="#007664" font-weight="700" text-anchor="start">Lean build</text>
+<text x="929" y="482" font-size="15" fill="#44586b" font-weight="400" text-anchor="end">Lean: no nesting, automatic end of interrupt</text>
 </svg>

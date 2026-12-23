@@ -32,6 +32,7 @@ import org.ymxr.Version12.Transformation;
 final class LinkTest {
 
     private static final Path KIT = Path.of("doc/conformance/tunes");
+    private static final Path RMAC = Path.of("rmac");
 
     /** The cores with a table of pieces, which are all SNDH cores. */
     private static List<Binaries.Binary> cut() {
@@ -42,6 +43,18 @@ final class LinkTest {
             }
         }
         return cut;
+    }
+
+    /** The blocks with the code for the short loops. */
+    private static Set<String> looped() {
+        Set<String> out = new LinkedHashSet<>(Set.of("loop"));
+        for (int i = 0; i < 4; i++) {
+            out.add("loop" + i);
+            for (String rows : Link.ROWS) {
+                out.add(rows + i);
+            }
+        }
+        return out;
     }
 
     @Test
@@ -103,8 +116,14 @@ final class LinkTest {
             // level, nor, without callbacks, the loop that writes it into the
             // handlers of one row. A core without lookups does not have their
             // instances, and the gap before the second bank is only in a core
-            // with deferred starts and lookups.
+            // with deferred starts and lookups. The tests of a head are blocks
+            // without code.
             Set<String> all = new LinkedHashSet<>(Link.BLOCKS);
+            for (String test : Link.TESTS) {
+                for (int i = 0; i < 4; i++) {
+                    all.remove(test + i);
+                }
+            }
             if (binary.defines().contains("-dYMXR_NEST=0")
                     && !binary.defines().contains("-dYMXR_CALLBACKS=1")) {
                 all.remove("one");
@@ -126,7 +145,13 @@ final class LinkTest {
             // cuts in the frame code of each effect, the routines for cuts
             // and lookups, and the register steps for a tune with syncs and
             // copy from frame. The piece for deferred starts is in a core
-            // that has them.
+            // that has them. A core with deferred starts or with the ring
+            // does not have the code for the short loops.
+            boolean buffered = binary.name().contains("-buf");
+            assertEquals(!defer && !buffered, Link.loops(table), binary.name());
+            if (defer || buffered) {
+                all.removeAll(looped());
+            }
             if (!map) {
                 all.remove("cut");
                 all.remove("lookup");
@@ -145,7 +170,6 @@ final class LinkTest {
             assertEquals(all, blocks, binary.name());
             // the offset of the first handler in the descriptor is the only
             // field before the code, in a core with lookups or with the ring
-            boolean buffered = binary.name().contains("-buf");
             for (Pieces.Field field : table.fields()) {
                 assertTrue((field.at() >= Sndh.CORE_DESCRIPTOR
                         || field.at() == Sndh.CORE_HANDLERS_AT && (map || buffered))
@@ -179,20 +203,55 @@ final class LinkTest {
     }
 
     /** A link that keeps every block must be the core itself, byte for byte,
-     *  and one that keeps none must be the core without all its pieces. */
+     *  and one that keeps none must be the core without all its pieces. In a
+     *  core with the code for the short loops, a link of every block does not
+     *  have the start and the remap of a square. */
     @Test
     void aLinkOfEveryBlockIsTheCore() {
         for (Binaries.Binary binary : cut()) {
             byte[] core = Binaries.carried(binary.name());
             Pieces table = Pieces.carried(binary);
-            assertArrayEquals(core, Link.link(core, table, Set.copyOf(Link.BLOCKS)),
-                    binary.name());
+            byte[] every = Link.link(core, table, Set.copyOf(Link.BLOCKS));
             int pieces = 0;
+            int starts = 0;
             for (Pieces.Piece piece : table.pieces()) {
                 pieces += piece.size();
+                starts += Link.SQUARE_STARTS.contains(piece.name()) ? piece.size() : 0;
+            }
+            if (Link.loops(table)) {
+                assertEquals(core.length - starts, every.length, binary.name());
+            } else {
+                assertArrayEquals(core, every, binary.name());
             }
             assertEquals(core.length - pieces, Link.link(core, table, Set.of()).length,
                     binary.name());
+        }
+    }
+
+    /** A link with every block must be the core that is assembled with a
+     *  handler for each row of the short loops of all four effects, and a link
+     *  without their blocks the core that is assembled without them. This is
+     *  tested on the plain core and on the one with lookups, and on both with
+     *  the lean tick, absolute addresses and callbacks. */
+    @Test
+    void aLinkWithTheShortLoopsIsTheCoreAssembledWithThem() throws IOException {
+        for (Binaries.Binary binary : cut()) {
+            if (!Set.of("YMXR_sndh.bin", "YMXR_sndh-map.bin", "YMXR_sndh-lean-abs-cb.bin",
+                    "YMXR_sndh-lean-abs-map-cb.bin").contains(binary.name())) {
+                continue;
+            }
+            byte[] core = Binaries.carried(binary.name());
+            Pieces table = Pieces.carried(binary);
+            Set<String> without = new LinkedHashSet<>(Link.BLOCKS);
+            without.removeAll(looped());
+            for (int loops = 0; loops < 2; loops++) {
+                List<String> defines = new ArrayList<>(binary.defines());
+                defines.add("-dYMXR_LOOPS=" + loops);
+                assertArrayEquals(Binaries.assemble(RMAC, Path.of("68k"),
+                        new Binaries.Binary(binary.name(), binary.source(), defines)),
+                        Link.link(core, table, loops == 0 ? without : Set.copyOf(Link.BLOCKS)),
+                        binary.name() + ", YMXR_LOOPS=" + loops);
+            }
         }
     }
 
@@ -223,9 +282,13 @@ final class LinkTest {
             int first = -1;
             int general = -1;
             int lost = 0;
+            int loops = 0;
             for (Pieces.Piece piece : table.pieces()) {
                 if (piece.name().equals("synced0_1")) {
                     first = piece.from();
+                }
+                if (first < 0 && looped().contains(piece.block())) {
+                    loops += piece.size();
                 }
                 if (piece.name().equals("effect0_2")) {
                     general = piece.from();
@@ -241,7 +304,8 @@ final class LinkTest {
                     + ": the bytes from the first head to the general handler");
             Set<String> blocks = new LinkedHashSet<>(Link.BLOCKS);
             blocks.removeAll(heads);
-            assertEquals(first, Tune.getWord(Link.link(core, table, blocks),
+            blocks.removeAll(looped());
+            assertEquals(first - loops, Tune.getWord(Link.link(core, table, blocks),
                     Sndh.CORE_HANDLERS_AT), binary.name() + " linked without the heads");
             four[0] = Math.min(four[0], lost);
             four[1] = Math.max(four[1], lost);
@@ -259,13 +323,15 @@ final class LinkTest {
     }
 
     /** The blocks for a tune: one for each effect that it uses, the code in
-     *  init and stop for these effects, and the handler of each kind for an
+     *  init and stop for these effects, the handler of each kind for an
      *  effect with a source of that kind, where the kind is the shape that
-     *  init finds. */
+     *  init finds, and the blocks without code for the tests that the head of
+     *  an effect needs. */
     @Test
     void theBlocksOfTheKitsTunes() throws IOException {
         assertEquals(List.of("align"), List.copyOf(blocks("chambers.ymxr")));
-        assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "align"),
+        assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "count0",
+                "align"),
                 List.copyOf(blocks("preempt.ymxr")));
         assertEquals(List.of("one", "one0", "effect0", "effects", "align"),
                 List.copyOf(blocks("retune.ymxr")));
@@ -273,13 +339,60 @@ final class LinkTest {
                 List.copyOf(blocks("turrican.ymxr")));
         assertEquals(List.of("square", "square1", "counted", "counted0", "counted1", "counted2",
                 "counted3", "several", "effect0", "effect1", "effect2", "effect3", "effects",
-                "align"),
+                "target0", "count0", "align"),
                 List.copyOf(blocks("counted.ymxr")));
         assertEquals(List.of("envelope", "envelope0", "several", "effect0", "effects", "align"),
                 List.copyOf(blocks("envelope-counted.ymxr")));
         assertEquals(List.of("two", "two1", "two3", "three", "three0", "three2", "several",
-                "effect0", "effect1", "effect2", "effect3", "effects", "align"),
+                "effect0", "effect1", "effect2", "effect3", "effects", "count0", "align"),
                 List.copyOf(blocks("voices.ymxr")));
+    }
+
+    /** The blocks for the short loops: those for the start on each effect that
+     *  starts such a loop or a square, and those for the rows up to the last
+     *  one of the longest loop. A short loop also has the handlers of a square,
+     *  and an effect that is not in the mask plays it on the general handler.
+     *  Effect 0 has a loop of 3 rows and effect 1 one of 8. */
+    @Test
+    void theBlocksOfATuneWithShortLoops() {
+        TuneFile tune = TuneFile.read(ConformanceTest.schema(
+                LoopsTest.cases().get(2).tune()).file());
+        assertEquals(List.of("effect0", "effect1", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(tune))));
+        assertEquals(List.of("square", "square0", "square1", "loop", "loop0", "loop1", "four0",
+                "four1", "eight1", "effect0", "effect1", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(tune), 3)));
+        assertEquals(List.of("square", "square1", "loop", "loop1", "four1", "eight1", "effect0",
+                "effect1", "effects", "align"), List.copyOf(Link.blocks(List.of(tune), 2)));
+        // a square beside a loop of 4 rows on effect 3
+        TuneFile beside = TuneFile.read(ConformanceTest.schema(
+                LoopsTest.cases().get(7).tune()).file());
+        assertEquals(List.of("square", "square2", "square3", "loop", "loop2", "loop3", "four3",
+                "effect2", "effect3", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(beside), 8)));
+    }
+
+    /** The tests that the head of each effect needs besides that of the source
+     *  column. The rows of effect 0 of four-timers.ymxr need all three: one
+     *  sets the target alone, one the control without a count, and one the
+     *  count. A row of effect 3 sets the count, and effects 1 and 2 only set
+     *  a column in a row with a source. In mapped.ymxr each effect has a row
+     *  with a mapping and without a source, and in cut.ymxr effect 0 has one
+     *  with a cut. */
+    @Test
+    void theTestsOfTheHeadsOfTheKitsTunes() throws IOException {
+        TuneFile timers = TuneFile.read(Files.readAllBytes(KIT.resolve("four-timers.ymxr")));
+        assertEquals(Set.copyOf(Link.TESTS), Link.tests(timers, 0));
+        assertEquals(Set.of(), Link.tests(timers, 1));
+        assertEquals(Set.of(), Link.tests(timers, 2));
+        assertEquals(Set.of("count"), Link.tests(timers, 3));
+        TuneFile mapped = TuneFile.read(Files.readAllBytes(KIT.resolve("mapped.ymxr")));
+        for (int i = 0; i < 4; i++) {
+            assertEquals(i == 1 ? Set.of("control", "count") : Set.of("control"),
+                    Link.tests(mapped, i), "effect " + i);
+        }
+        TuneFile cut = TuneFile.read(Files.readAllBytes(KIT.resolve("cut.ymxr")));
+        assertEquals(Set.of("target"), Link.tests(cut, 0));
     }
 
     /** The block for remaps is there for each effect with a mapping column
@@ -444,8 +557,9 @@ final class LinkTest {
                 Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true);
         byte[] sndh = Sndh.of(List.of(file), options);
         int at = Tune.getWord(sndh, 2) + 2;
+        List<TuneFile> tunes = List.of(TuneFile.read(file));
         byte[] linked = Link.link(Binaries.core(), Pieces.carried(Binaries.CORE),
-                Link.blocks(List.of(TuneFile.read(file))));
+                Link.blocks(tunes, Loops.effects(tunes)));
         assertTrue(linked.length < Binaries.core().length);
         assertArrayEquals(Arrays.copyOf(linked, 28), Arrays.copyOfRange(sndh, at, at + 28));
         assertArrayEquals(Arrays.copyOfRange(linked, 36, linked.length),
@@ -578,16 +692,18 @@ final class LinkTest {
             for (Pieces.Piece piece : pieces.pieces()) {
                 has.add(piece.block());
             }
-            List<String> kept = new ArrayList<>(Link.blocks(List.of(tune)));
+            Set<String> blocks = Link.blocks(List.of(tune), Link.loops(pieces)
+                    ? Loops.effects(List.of(tune)) : 0);
+            List<String> kept = new ArrayList<>(blocks);
             kept.retainAll(has);
-            byte[] linked = Link.link(carried, pieces, Link.blocks(List.of(tune)));
+            byte[] linked = Link.link(carried, pieces, blocks);
             String which = maps ? (defers ? "the lookup and the deferred start" : "the lookup")
                     : defers ? "the deferred start" : "plain";
             assertEquals(carried.length, Figures.value(doc, "Core", which, 0));
             assertEquals(List.of(which, kept.isEmpty() ? "none" : String.join(", ", kept),
                     grouped(linked.length)), Figures.row(doc, "tune", "`" + name + "`"));
             if ((tune.effects() & Columns.MAPS) != 0) {
-                assertEquals(lookups(carried, pieces, Link.blocks(List.of(tune)), linked.length),
+                assertEquals(lookups(carried, pieces, blocks, linked.length),
                         Figures.row(doc, "Mapping tune", "`" + name + "`"));
             }
         }
@@ -636,9 +752,7 @@ final class LinkTest {
         List<String> always = java.util.Objects.requireNonNull(rows.remove("Always kept"));
         List<String> whole = java.util.Objects.requireNonNull(rows.remove("Whole core"));
         for (int c = 0; c < cores.size(); c++) {
-            java.util.Map<String, Integer> blocks = new java.util.TreeMap<>();
-            sizes(Pieces.carried(cores.get(c))).forEach((piece, size) ->
-                    blocks.merge(piece.replaceAll("_\\d+$", ""), size, Integer::sum));
+            java.util.Map<String, Integer> blocks = blocks(cores.get(c));
             int core = Binaries.carried(cores.get(c).name()).length;
             assertEquals(grouped(core), whole.get(1 + c));
             assertEquals(grouped(core - blocks.values().stream().mapToInt(i -> i).sum()),
@@ -653,6 +767,52 @@ final class LinkTest {
             }
             assertEquals(Set.of(), blocks.keySet(), "blocks that are in no row");
         }
+    }
+
+    /** The table in performance.md with the bytes of the short loops, and
+     *  the one in 68k-optimizations.md with those of the handlers. */
+    @Test
+    void theDocumentsReadTheSizesOfTheShortLoops() throws IOException {
+        String doc = Files.readString(Path.of("doc/performance.md"));
+        String table = "Bytes for short loops";
+        List<Binaries.Binary> cores = List.of(Binaries.CORE,
+                Binaries.binary(false, false, true, false, true));
+        for (int c = 0; c < cores.size(); c++) {
+            java.util.Map<String, Integer> blocks = blocks(cores.get(c));
+            assertEquals(Figures.value(doc, table, "For all effects", c), of(blocks, "loop"));
+            for (int i = 0; i < 4; i++) {
+                assertEquals(Figures.value(doc, table,
+                        "Start, for each effect that starts a square or a short loop", c),
+                        of(blocks, "loop" + i));
+                assertEquals(Figures.value(doc, table,
+                        "Rows 2 and 3, for each effect with short loops", c),
+                        of(blocks, "four" + i));
+                for (String more : List.of("eight", "twelve", "sixteen")) {
+                    assertEquals(Figures.value(doc, table,
+                            "Rows 4 to 7, 8 to 11 and 12 to 15, each", c),
+                            of(blocks, more + i));
+                }
+            }
+        }
+        String guide = Files.readString(Path.of("doc/68k-optimizations.md"));
+        String handlers = "Handlers of one effect";
+        java.util.Map<String, Integer> plain = blocks(Binaries.CORE);
+        assertEquals(Figures.value(guide, handlers, "Rows 0 and 1, as for a square", 0),
+                of(sizes(Pieces.carried(Binaries.CORE)), "square0_1"));
+        assertEquals(Figures.value(guide, handlers, "Rows 2 and 3", 0), of(plain, "four0"));
+        assertEquals(Figures.value(guide, handlers, "Four more rows", 0), of(plain, "eight0"));
+    }
+
+    private static long of(java.util.Map<String, Integer> sizes, String name) {
+        return java.util.Objects.requireNonNull(sizes.get(name), name);
+    }
+
+    /** The bytes of each block of a core. */
+    private static java.util.Map<String, Integer> blocks(Binaries.Binary core) {
+        java.util.Map<String, Integer> blocks = new java.util.TreeMap<>();
+        sizes(Pieces.carried(core)).forEach((piece, size) ->
+                blocks.merge(piece.replaceAll("_\\d+$", ""), size, Integer::sum));
+        return blocks;
     }
 
     /** The blocks in a cell of that table, in which {@code `a0` to `a3`} is

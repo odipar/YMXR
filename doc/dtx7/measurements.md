@@ -27,6 +27,8 @@ tune and 1,536 on `square-sync`.
 
 Dopaminehufter and En Route needed `-abs`. A script around the rig read
 the cost of each frame for p99. All 50 runs matched the specification.
+The player has a [shorter play call](../opportunities.md#in-the-player)
+since then, for every DTX variant.
 
 The reader code is outside the totals below, and a set has it once. Its
 size in bytes:

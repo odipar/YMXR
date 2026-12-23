@@ -9,19 +9,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
  * Runs the emulation rig, and checks the calls that it makes to the tools.
@@ -42,9 +46,11 @@ import org.junit.jupiter.api.TestFactory;
  * The tests are skipped if a program is missing, except in bin/suite, which
  * needs them all.
  *
- * <p>A factory starts all its runs, at most {@link #parallel()} at the same
- * time, and each test waits for its run.
+ * <p>The tests run at the same time, as many as {@link Parallel} allows. Many
+ * runs of the rig convert and assemble the same input, and the rig keeps each
+ * output in a folder that is new for each run of this class.
  */
+@Execution(ExecutionMode.CONCURRENT)
 final class RigCallsTest {
 
     private static final Path RIG = Path.of("68k", "test", "emu", "test_ymxr.py");
@@ -149,15 +155,33 @@ final class RigCallsTest {
                 + ", which no tool reads");
     }
 
+    /** The folder in which the rig keeps the output of the tools and the
+     *  assembled cores (YMXR_CACHE), which JUnit removes after the last
+     *  test. */
+    private static Path kept;
+
+    /** The first program that is missing, or null if all are present. */
+    private static @Nullable String missing;
+
+    /** One tool runs before the tests: after a clean build, the first call of
+     *  {@code bin/run} builds the classes, and another call waits at most
+     *  three minutes for that. */
+    @BeforeAll
+    static void theToolsAreBuilt(@TempDir Path folder) {
+        kept = folder;
+        missing = missing();
+        if (missing == null) {
+            runs("bin/ymxr-bind", "-h");
+        }
+    }
+
     /** Skips the test if a program that the rig needs is missing: python3
      *  with unicorn, rmac, dtx-write of DTX, and the tools of this
      *  repository. */
     private static void theRigRuns() {
-        String missing = missing();
         Assumptions.assumeTrue(missing == null, missing);
     }
 
-    /** The first program that is missing, or null if all are present. */
     private static @Nullable String missing() {
         if (!runs("python3", "--version")) {
             return "no python3";
@@ -177,66 +201,6 @@ final class RigCallsTest {
         return null;
     }
 
-    /** The property for the number of runs at the same time in a factory. */
-    static final String PARALLEL = "rig.parallel";
-
-    /** The number of runs at the same time: {@link #PARALLEL}, or the number
-     *  of processors according to the JVM. A run is python3 and the tools
-     *  that it starts, and most of its time it waits for them. */
-    static int parallel() {
-        String named = System.getProperty(PARALLEL);
-        int count = named == null || named.isEmpty()
-                ? Runtime.getRuntime().availableProcessors() : Integer.parseInt(named);
-        if (count < 1) {
-            throw new IllegalArgumentException(PARALLEL + " reads a count of 1 or more, and not "
-                    + named);
-        }
-        return count;
-    }
-
-    /**
-     * Starts a run of the rig for each list of arguments, {@link #parallel()}
-     * at a time, and returns the output of each in the same order. One tool
-     * runs before the others: after a clean build, the first call of
-     * {@code bin/run} builds the classes, and another call waits at most
-     * three minutes for that. If a program is missing, the runs do not start,
-     * and each test is skipped in {@link #theRigRuns()} before it reads the
-     * result.
-     */
-    private static List<CompletableFuture<String>> started(List<List<String>> argvs) {
-        return started(RIG, argvs);
-    }
-
-    /** The same with {@code script} instead of the rig. */
-    private static List<CompletableFuture<String>> started(Path script,
-            List<List<String>> argvs) {
-        List<CompletableFuture<String>> out = new ArrayList<>();
-        if (missing() != null) {
-            for (int i = 0; i < argvs.size(); i++) {
-                out.add(new CompletableFuture<>());
-            }
-            return out;
-        }
-        runs("bin/ymxr-bind", "-h");
-        ExecutorService pool = Executors.newFixedThreadPool(parallel(), task -> {
-            Thread thread = new Thread(task, "rig");
-            thread.setDaemon(true);
-            return thread;
-        });
-        for (List<String> argv : argvs) {
-            out.add(CompletableFuture.supplyAsync(() -> {
-                try {
-                    return rigWith(script, argv, "");
-                } catch (Exception failed) {
-                    throw new IllegalStateException(script + " " + String.join(" ", argv)
-                            + " did not run", failed);
-                }
-            }, pool));
-        }
-        pool.shutdown();
-        return out;
-    }
-
     /** The check of a test, which gets the arguments of the run and its
      *  output. */
     private interface Checked {
@@ -245,16 +209,27 @@ final class RigCallsTest {
 
     /** A test for each set of switches, with the switches as its name, or
      *  {@code plain} for the empty set. It runs the rig with the arguments of
-     *  {@code argvOf}, together with the other runs of the factory ({@link
-     *  #started}), and passes the output to {@code checked}. */
+     *  {@code argvOf}, and passes the output to {@code checked}. */
     private static Stream<DynamicTest> played(List<List<String>> sets, String plain,
             Function<List<String>, List<String>> argvOf, Checked checked) {
-        List<List<String>> argvs = sets.stream().map(argvOf).toList();
-        List<CompletableFuture<String>> runs = started(argvs);
-        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
-                sets.get(i).isEmpty() ? plain : String.join(" ", sets.get(i)), () -> {
+        return each(sets, plain, set -> {
+            List<String> argv = argvOf.apply(set);
+            checked.check(argv, rigWith(argv));
+        });
+    }
+
+    /** The check of a test for a set of switches. */
+    private interface Tested {
+        void test(List<String> set) throws Exception;
+    }
+
+    /** A test for each set of switches, with the same names. */
+    private static Stream<DynamicTest> each(List<List<String>> sets, String plain,
+            Tested tested) {
+        return sets.stream().map(set -> DynamicTest.dynamicTest(
+                set.isEmpty() ? plain : String.join(" ", set), () -> {
                     theRigRuns();
-                    checked.check(argvs.get(i), runs.get(i).join());
+                    tested.test(set);
                 }));
     }
 
@@ -274,13 +249,19 @@ final class RigCallsTest {
         List<String> all = new ArrayList<>(List.of("python3", script.toString()));
         all.addAll(argv);
         ProcessBuilder rig = new ProcessBuilder(all).redirectErrorStream(true);
+        rig.environment().putIfAbsent("YMXR_CACHE", kept.toString());
         if (!flags.isEmpty()) {
             rig.environment().put("YMXR_FLAGS", flags);
         }
-        Process ran = rig.start();
-        String said = new String(ran.getInputStream().readAllBytes(),
-                StandardCharsets.UTF_8);
-        return ran.waitFor() + "\n" + said;
+        Parallel.PROGRAMS.acquire();
+        try {
+            Process ran = rig.start();
+            String said = new String(ran.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
+            return ran.waitFor() + "\n" + said;
+        } finally {
+            Parallel.PROGRAMS.release();
+        }
     }
 
     /** The flags for the timers: each timer without an explicit claim is
@@ -319,7 +300,7 @@ final class RigCallsTest {
      * with {@code none} there are none. {@code k/n} selects each core whose
      * index modulo n is k, so that the parts 0 to n - 1 have every core once.
      * In the workflow, each factory of the matrix has a job for each part,
-     * and the job for the rig uses none (.github/workflows/test.yml).
+     * and the jobs for the rig use none (.github/workflows/test.yml).
      */
     static List<List<String>> shard(List<List<String>> all, @Nullable String named) {
         if (named == null || named.isEmpty()) {
@@ -362,6 +343,12 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
+    /** The tag of the tests that play several tunes in one player: from one
+     *  file, or one after another in a host. They are about half the time of
+     *  the tests without the matrix, so the workflow runs them in one job and
+     *  the others in a second one. */
+    static final String SUBTUNES = "subtunes";
+
     /** The lines of a job in the workflow, from its name to the next job. */
     static String job(String workflow, String name) {
         Matcher job = Pattern.compile("^  " + name + ":\\n(.*?)(?=^  [#a-z]|\\z)",
@@ -377,19 +364,29 @@ final class RigCallsTest {
      * sixteen sets of switches. The matrix of a job must have the parts 0 to
      * n - 1, each part must run the factory with {@code -Drig.shard=k/n} and
      * have at least one run, and together they must have every run once. The
-     * job for the suite must run every test except this class, and the job
-     * for the rig must run this class without the matrix.
+     * job for the suite must run every test except this class, ParityTest and
+     * WasmTest, and the jobs {@code parity} must run one of the last two each.
+     * The jobs for the rig must run this class without the matrix: one the
+     * tests with the tag {@link #SUBTUNES}, and one the others.
      */
     @Test
     void theShardsOfTheWorkflowAreEveryRunOnce() throws IOException {
         assertTrue(CORES.size() == 64 && LINKED.size() == 16,
                 () -> CORES.size() + " cores and " + LINKED.size() + " sets, not 64 and 16");
         String workflow = Files.readString(Path.of(".github/workflows/test.yml"));
-        assertTrue(job(workflow, "suite").contains("bin/suite '-Dtest=!RigCallsTest'\n")
-                        && job(workflow, "rig").contains(
-                                "bin/suite -Dtest=RigCallsTest -Drig.shard=none\n"),
-                "the suite job runs another set of tests than all but RigCallsTest, or the"
-                        + " rig job another than RigCallsTest with the shard none");
+        String parity = job(workflow, "parity");
+        assertTrue(job(workflow, "suite").contains(
+                        "bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'\n")
+                        && parity.contains(" class: [ParityTest, WasmTest]\n")
+                        && parity.contains("bin/suite -Dtest=${{ matrix.class }}\n"),
+                "the suite job runs another set of tests than all but RigCallsTest, ParityTest"
+                        + " and WasmTest, or the parity jobs another than the last two");
+        String rig = job(workflow, "rig");
+        assertTrue(rig.contains(" tests: [groups, excludedGroups]\n")
+                        && rig.contains("bin/suite -Dtest=RigCallsTest -Drig.shard=none"
+                                + " -D${{ matrix.tests }}=" + SUBTUNES + "\n"),
+                "the rig jobs run another set of tests than RigCallsTest with the shard none,"
+                        + " with and without the tag " + SUBTUNES);
         record Matrix(String job, String factory, List<List<String>> runs) {}
         for (Matrix matrix : List.of(
                 new Matrix("cores", "theRigPlaysTheBuiltTunesOnEveryCore", CORES),
@@ -432,7 +429,7 @@ final class RigCallsTest {
      *  frame. The core of the tool must be the same as the one that the rig
      *  links from the assembled core, and every tick must agree with the
      *  model (doc/LINKER.md, The check). The workflow runs the sets in the
-     *  four jobs {@code linked}. */
+     *  jobs {@code linked}. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -506,8 +503,8 @@ final class RigCallsTest {
      *  Every tick must agree with the model, and every frame with the record
      *  of the reader (doc/LINKER.md, The check). The run must have each
      *  operation of {@link #COVERED}, and each shape, effect and target. The
-     *  workflow runs the sixteen sets in the two jobs {@code generated}, and
-     *  not in the job for the rig. */
+     *  workflow runs the sixteen sets in the job {@code generated}, and not in
+     *  the jobs for the rig. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -646,12 +643,32 @@ final class RigCallsTest {
                         + " does not play the built tunes on the twins:\n" + said));
     }
 
+    /** Ten subtunes in one SNDH file on two of the cores with callbacks. Init
+     *  for one after another must leave the same code as init for it alone,
+     *  the ends of the handlers that it does not use included. The two dumps
+     *  of the runs above use the same effects, so they do not check this. */
+    @TestFactory
+    Stream<DynamicTest> theCodeOfATwinFollowsTheSubtune() {
+        return played(List.of(List.of("-cb"), List.of("-cb", "-perf")), "the plain core",
+                core -> {
+                    List<String> argv = new ArrayList<>(core);
+                    argv.add("-onlysets");
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("10 subtunes in one SNDH file")
+                        && said.contains("the code after any one then another is the code"
+                                + " after the other alone"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " leaves the code of another subtune:\n" + said));
+    }
+
     /** All tunes of the conformance kit with 50 Hz in one SNDH file. The rig
      *  switches from each subtune to each other one, as the stub of a program
      *  does, at several frames, and also while a deferred start is waiting.
      *  After a switch, a subtune must play as it does alone. This runs on the
      *  plain core, and on the core with -perf, -lean and -abs. The rig only
      *  does this check if -only names it. */
+    @Tag(SUBTUNES)
     @TestFactory
     Stream<DynamicTest> theRigSwitchesTheSubtunesOfTheKit() throws IOException {
         String plays = "the subtune after each plays its first 24 frames as it plays alone";
@@ -667,6 +684,42 @@ final class RigCallsTest {
                                 + " does not switch the kit's subtunes:\n" + said));
     }
 
+    /** The short loops, which have a handler for each row in a linked player
+     *  (doc/LINKER.md, Short loops). A tune starts every source over every
+     *  other one, without mappings and with them. It plays on a player with
+     *  these handlers for every effect, and then on the players that
+     *  ymxr-sndh links for two such tunes, with other switches. The rig only
+     *  does this check if -only names it. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysTheShortLoops() {
+        return played(List.of(List.of("-onlyloops"),
+                List.of("-onlyloops", "-linked", "-lean", "-abs", "-cb")), "the plain core",
+                set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("short loops of 2 to 16 rows, over each other and over"
+                                + " other sources: ")
+                        && said.contains("; through transformations: ")
+                        && said.contains(argv.contains("-linked")
+                                ? "on YMXR_sndh-lean-abs-map-cb.bin linked"
+                                : "between the rows of a start"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the short loops:\n" + said));
+    }
+
+    /** Random tunes on the complete player with a handler for each row of
+     *  the short loops of every effect. A linked player only has these
+     *  handlers if they save enough cycles in its tunes. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysGeneratedTunesWithShortLoops() {
+        return played(List.of(List.of("-loops", "-generated40", "-seed9000"),
+                List.of("-loops", "-generated40", "-seed9040", "-map", "-lean")), "the plain core",
+                set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("40 generated tunes, tunes "
+                                + argv.get(2).substring("-seed".length()) + " to ")
+                        && said.contains("play as the specification reads"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the generated tunes:\n" + said));
+    }
+
     /** The tunes of the kit, loaded one after another for one host player
      *  (BINARIES.md 7), each at another address, on the cores that the
      *  switches for the ticks select. The writes to the chip in each frame
@@ -674,6 +727,7 @@ final class RigCallsTest {
      *  tunes have a buffered player each. A player for the whole kit has
      *  nearly all blocks, but the player for one of these tunes does not
      *  (doc/LINKER.md). */
+    @Tag(SUBTUNES)
     @TestFactory
     Stream<DynamicTest> oneHostPlayerPlaysEachTuneAHostLoads() {
         List<List<String>> sets = new ArrayList<>(List.of(List.of(),
@@ -683,19 +737,16 @@ final class RigCallsTest {
         for (String tune : List.of("cuts", "mapped", "sync-copies", "sync-start-copies")) {
             sets.add(List.of("-buffered", "doc/conformance/tunes/" + tune + ".ymxr"));
         }
-        List<CompletableFuture<String>> runs = started(LOADED, sets);
-        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
-                sets.get(i).isEmpty() ? "the default" : String.join(" ", sets.get(i)), () -> {
-                    theRigRuns();
-                    String said = runs.get(i).join();
-                    assertTrue(said.startsWith("0\n") && said.contains("each plays its first"
-                            + " 24 frames as in its SNDH file on the full core"), said);
-                    assertEquals(sets.get(i).contains("-abs"),
-                            said.contains(" 0 of them copied near the ticks"), said);
-                    assertEquals(sets.get(i).isEmpty(),
-                            said.contains(", in the host tune")
-                                    && said.contains("once the workspace of"), said);
-                }));
+        return each(sets, "the default", set -> {
+            String said = rigWith(LOADED, set, "");
+            assertTrue(said.startsWith("0\n") && said.contains("each plays its first"
+                    + " 24 frames as in its SNDH file on the full core"), said);
+            assertEquals(set.contains("-abs"),
+                    said.contains(" 0 of them copied near the ticks"), said);
+            assertEquals(set.isEmpty(),
+                    said.contains(", in the host tune")
+                            && said.contains("once the workspace of"), said);
+        });
     }
 
     /** The tunes of the kit on one host player with a resident bank (issue
@@ -708,16 +759,13 @@ final class RigCallsTest {
                 List.of("-frames8", "-all"), List.of("-frames8", "-all", "-abs"),
                 List.of("-frames8", "-all", "-buffered"),
                 List.of("-frames8", "-all", "-callbacks", "-lazy", "-lean"));
-        List<CompletableFuture<String>> runs = started(BANK, sets);
-        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
-                String.join(" ", sets.get(i)), () -> {
-                    theRigRuns();
-                    String said = runs.get(i).join();
-                    assertTrue(said.startsWith("0\n")
-                            && said.contains("as in the SNDH file on the full core"), said);
-                    assertEquals(sets.get(i).contains("-abs"), said.contains(" 0 in the room"),
-                            said);
-                }));
+        return each(sets, "the default", set -> {
+            String said = rigWith(BANK, set, "");
+            assertTrue(said.startsWith("0\n")
+                    && said.contains("as in the SNDH file on the full core"), said);
+            assertEquals(set.contains("-abs"), said.contains(" 0 in the room"),
+                    said);
+        });
     }
 
     /** The tunes of the kit with 50 Hz, and six tunes that the ticks cannot
@@ -725,31 +773,28 @@ final class RigCallsTest {
      *  cores that the switches for the ticks select. Each subtune must play
      *  as it does alone. performance.md has the size of the room for the
      *  second set. */
+    @Tag(SUBTUNES)
     @TestFactory
     Stream<DynamicTest> eachSubtuneBehindAFrontPlaysAsAlone() throws IOException {
         List<List<String>> sets = List.of(List.of(), List.of("-buffered"),
                 List.of("-callbacks", "-raster"), List.of("-abs"));
         String doc = Files.readString(Path.of("doc", "performance.md"));
-        List<CompletableFuture<String>> runs = started(FRONT, sets);
-        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
-                sets.get(i).isEmpty() ? "the default" : String.join(" ", sets.get(i)), () -> {
-                    theRigRuns();
-                    String said = runs.get(i).join();
-                    assertTrue(said.startsWith("0\n") && said.contains(": 27 tunes, 1 reader,"
-                            + " no room") && said.contains("each subtune plays its first 24"
-                            + " frames as alone on the full core"), said);
-                    Matcher room = Pattern.compile("6 tunes, 1 reader, (\\d+) copied into a"
-                            + " room of (\\d+) bytes").matcher(said);
-                    assertEquals(!sets.get(i).contains("-abs"), room.find(), said);
-                    if (room.find(0)) {
-                        String copied = List.of("None", "One", "Two", "Three", "Four", "Five")
-                                .get(Integer.parseInt(room.group(1)));
-                        assertTrue(doc.replaceAll("\\s+", " ").contains(copied + " of them are"
-                                + " copied into a room of "
-                                + String.format(java.util.Locale.ROOT, "%,d",
-                                Integer.parseInt(room.group(2))) + " bytes"), said);
-                    }
-                }));
+        return each(sets, "the default", set -> {
+            String said = rigWith(FRONT, set, "");
+            assertTrue(said.startsWith("0\n") && said.contains(": 27 tunes, 1 reader,"
+                    + " no room") && said.contains("each subtune plays its first 24"
+                    + " frames as alone on the full core"), said);
+            Matcher room = Pattern.compile("6 tunes, 1 reader, (\\d+) copied into a"
+                    + " room of (\\d+) bytes").matcher(said);
+            assertEquals(!set.contains("-abs"), room.find(), said);
+            if (room.find(0)) {
+                String copied = List.of("None", "One", "Two", "Three", "Four", "Five")
+                        .get(Integer.parseInt(room.group(1)));
+                assertTrue(doc.replaceAll("\\s+", " ").contains(copied + " of them are"
+                        + " copied into a room of " + String.format(Locale.ROOT, "%,d",
+                        Integer.parseInt(room.group(2))) + " bytes"), said);
+            }
+        });
     }
 
     /** The cycles of the claim list, measured with the cycle counter of DTX,
@@ -773,10 +818,12 @@ final class RigCallsTest {
      *  68000 with the TOS calls that they make. The test checks the limit of
      *  the rows after a change of the subtune, the names in the list, the
      *  digits of a typed number, and that a key which is down at the start
-     *  must be released first. It checks the column of the performance bar
-     *  with a table of each variant, and compares the screens of the details
-     *  with a model of their text. The rig only does this check if -only
-     *  names it. */
+     *  must be released first. It checks which programs have lean ticks, and
+     *  that they leave the MFP as it was. It checks the column of the
+     *  performance bar with a table of each variant, and compares the screens
+     *  of the details with a model of their text. The rig only does this check
+     *  if -only names it. */
+    @Tag(SUBTUNES)
     @Test
     void theRigRunsTheProgramsOfSeveralSubtunes() throws Exception {
         theRigRuns();
@@ -786,6 +833,8 @@ final class RigCallsTest {
                                 + " 16 names in the list")
                         && said.contains("a digit kept where a subtune ends;"
                                 + " 20 keys down at the start and released")
+                        && said.contains("lean ticks for one timer, and the vector register"
+                                + " after 14 ends of such a program")
                         && said.contains("the bar column of 10 programs on DTX3 to DTX7 tables")
                         && said.contains("574 screens of the details of sets of 1 to 99"
                                 + " subtunes"),
@@ -803,6 +852,34 @@ final class RigCallsTest {
                         && said.contains("tunes play as the specification reads")
                         && said.contains("the binder and the reader reject it"),
                 () -> RIG + " -kit does not play the kit:\n" + said);
+    }
+
+    /** The tunes of the kit on the buffered player, without ticks, on the
+     *  builds with and without deferred starts and lookups. Each tune plays
+     *  on a ring for four frames, and then on the two slots in the
+     *  workspace, where each play call prepares its frame. The writes must
+     *  be those of the player without the ring, and the record of each timer
+     *  in the core must be that of the rig. The repeat row of {@code mapped}
+     *  writes a count that its timer already has. The builds without the
+     *  lookup leave out the ten tunes that need it, and every build leaves
+     *  out the tune of another version. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysTheKitWithoutTicks() throws IOException {
+        List<String> kit;
+        try (var at = Files.list(ConformanceTest.TUNES)) {
+            kit = at.map(Path::toString).filter(one -> one.endsWith(".ymxr")).sorted().toList();
+        }
+        return played(List.of(List.of(), List.of("-defer"), List.of("-map"),
+                List.of("-map", "-defer")), "the plain switches", core -> {
+            List<String> argv = new ArrayList<>(List.of("-advance", "-frames120", "-j1"));
+            argv.addAll(core);
+            argv.addAll(kit);
+            return argv;
+        }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains(argv.contains("-map") ? "\n28 tunes, 1 left out: "
+                                : "\n18 tunes, 11 left out: "),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the kit without ticks:\n" + said));
     }
 
     /** A tune in which the play call does a switch before its tick, in a
@@ -965,7 +1042,8 @@ final class RigCallsTest {
      * the play call, the advance of DTX and the parts of a refill, and
      * compares them with the row of the tune in performance.md. If the rig
      * reads the image of the binder in a wrong way, this fails within
-     * seconds.
+     * seconds. The checks before the tunes run in
+     * {@link #theRigPlaysTheKitAgainstTheReader}, on the same core.
      */
     @Test
     void theRigCountsAWholeTuneAgainstTheDocument() throws Exception {
@@ -974,7 +1052,7 @@ final class RigCallsTest {
         Path packager = dtxRepo().resolve("target/classes/org/dtx/Packager.class");
         Assumptions.assumeTrue(Files.isRegularFile(packager),
                 "DTX's classes are not built at " + packager);
-        String said = rigWith(List.of("-refill", COUNTED));
+        String said = rigWith(List.of("-onlytunes", "-refill", COUNTED));
         assertTrue(said.startsWith("0\n")
                         && said.contains("1 tunes play as the specification reads")
                         && said.contains("cycles outside the decoder"),

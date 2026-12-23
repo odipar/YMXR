@@ -6,12 +6,12 @@ need. This document has the size of each part.
 **How much RAM does the player need?** Add four sizes: the code that
 every player has, called the *floor*, the code for the effects of the
 tune, the bound tune, and the workspace. Most tunes need little code. Of
-544 dumps, 461 needed only the floor of the plain core, 1,366 bytes.
+544 dumps, 461 needed only the floor of the plain core, 1,564 bytes.
 
 **What did sharing code save?** Steps 6 and 7 of a play call write the
-last registers. One copy of them instead of two saved 130 bytes in each
-player. The mean play call became 24 to 40 cycles longer, and ticks cost
-the same as before.
+last registers. One copy of them instead of two saves 112 bytes in each
+player. The mean play call is up to 24 cycles longer, and ticks cost the
+same.
 
 ## Appendix - linked bytes and cycle counts
 
@@ -25,18 +25,20 @@ core. `YM_CORPUS` is the folder of that corpus.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
-| none | 461 | 1,366 |
-| effect1, effects | 69 | 2,710 |
-| square, square0, effect0, effects | 12 | 2,880 |
-| square, square0, square1, effect0, effect1, effects | 2 | 3,704 |
+| none | 461 | 1,564 |
+| effect1, effects | 69 | 3,164 |
+| square, square0, effect0, effects | 12 | 3,416 |
+| square, square0, square1, effect0, effect1, effects | 2 | 4,264 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 6 and 7 are there once. Before
-both, the floor was 2,752 bytes.
+both, the floor was 2,752 bytes. The release after 0.43.0 added 210
+bytes to every player: 110 for the single entry for play (BINARIES.md
+2.9), 88 for cheaper steps for the registers, and 12 for DTX7.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 858,684 | 87% | 1,543,122 | 44% |
+| Plain core | 544 | 988,840 | 86% | 1,543,122 | 36% |
 
 ## The floor
 
@@ -56,20 +58,21 @@ Each block `effect0` to `effect3` has the code for one timer. The block
 | the SNDH core's put-back of the timer | `effectN_7` | 68 |
 | init's claim of the timer | `effectN_8` | 40 |
 | stop's release of the timer | `effectN_9` | 32 |
-| the loop that resolves the sources | `effects_1` | 154 |
+| the loop that resolves the sources | `effects_1` | 170 |
 | the check of a source's reach | `effects_2` | 76 |
-| the level's drop or its nops, and the links of the general handler | `effects_3` | 64 |
+| the highest effect of the tune, and the links of the general handler | `effects_3` | 82 |
 | the second bank's pass and the effects' records cleared | `effects_4` | 42 |
 | the shape tests and the effects' heads | `effects_5` | 166 |
-| the routine that links a general handler | `effects_6` | 42 |
-| the tables of the heads and the resets | `effects_7` | 32 |
+| the routines that link a general handler and write the end of a handler | `effects_6` | 84 |
+| the tables of the heads and the resets, and the three shorter heads | `effects_7` | 106 |
 | `ymxr_rem` | `effects_8` | 64 |
 | the timers' table | `effects_9` | 32 |
+| the copy of a shorter head | `effects_12` | 106 |
 
 | Plain core block | Bytes |
 |---|---|
 | Timer per effect | 150 |
-| Shared effects | 672 |
+| Shared effects | 928 |
 | Frame, handler and timer per effect | 654 to 674 |
 | `several` | 1,502 |
 
@@ -85,13 +88,14 @@ column mark a 0 in registers 11 and 12. An earlier player had a second
 copy of the two steps, for rows whose shape byte is 0, which did not
 test these bits. `68k/test/sizes/two-copies.patch` puts that copy back.
 
-With one copy every row tests the bits. A row with a nonzero shape byte
-no longer needs the branch to the second copy, so some calls are shorter
-(plan.md).
+With one copy, one test covers registers 11 and 12 and the shape. Only a
+row that sets one of the three tests the bits. A row with a nonzero
+shape byte no longer needs the branch to the second copy, so some calls
+are shorter (plan.md).
 
 | Change | Dumps | Frames per dump | Mean call (cycles) | Single call (cycles) | Tick (cycles) | Bytes saved |
 |---|---|---|---|---|---|---|
-| One copy | 11 | 1,000 | +24 to +40 | -22 to +40 | 0 | 130 |
+| One copy | 11 | 1,000 | +0 to +24 | -22 to +24 | 0 | 112 |
 
 ## A few cycles more
 
@@ -115,25 +119,25 @@ thousands of ticks a second, so there every cycle counts.
 
 | dump | blocks kept | bytes | with the second copy |
 |---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | none | 1,366 | 1,496 |
-| Chambers of Shaolin 5 - you blew it! | none | 1,366 | 1,496 |
-| Circus Attractions  2 | none | 1,366 | 1,496 |
-| DBA 2 | square, square0, effect0, effects | 2,880 | 3,010 |
-| DBA 5 | square, square0, effect0, effects | 2,880 | 3,010 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,552 | 3,682 |
-| Retrigger retune, built | one, one0, effect0, effects | 2,784 | 2,914 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,704 | 3,834 |
-| Turrican - world 4-3 | effect1, effects | 2,710 | 2,840 |
-| Turrican 2 - world completed 1 | effect1, effects | 2,710 | 2,840 |
-| capture | none | 1,366 | 1,496 |
+| Big - Samantha Fox Strip Poker 6 | none | 1,564 | 1,676 |
+| Chambers of Shaolin 5 - you blew it! | none | 1,564 | 1,676 |
+| Circus Attractions  2 | none | 1,564 | 1,676 |
+| DBA 2 | square, square0, effect0, effects | 3,416 | 3,528 |
+| DBA 5 | square, square0, effect0, effects | 3,416 | 3,528 |
+| Digidrum preempt, built | square, square0, effect0, effect1, effects | 4,088 | 4,200 |
+| Retrigger retune, built | one, one0, effect0, effects | 3,238 | 3,350 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects | 4,264 | 4,376 |
+| Turrican - world 4-3 | effect1, effects | 3,164 | 3,276 |
+| Turrican 2 - world completed 1 | effect1, effects | 3,164 | 3,276 |
+| capture | none | 1,564 | 1,676 |
 
 | Floor | Bytes |
 |---|---|
-| Plain | 1,366 |
-| Plain with two copies | 1,496 |
-| Deferred | 2,172 |
-| Lookup | 2,520 |
-| Lookup and deferred | 3,790 |
+| Plain | 1,564 |
+| Plain with two copies | 1,676 |
+| Deferred | 2,376 |
+| Lookup | 2,710 |
+| Lookup and deferred | 3,960 |
 
 ## The cores with the lookup
 
@@ -145,11 +149,11 @@ which starts and changes of the cut use.
 
 | Linked bytes | Lookup only | Lookup and deferred |
 |---|---|---|
-| `lookup` block | 2,710 | 3,034 |
+| `lookup` block | 2,698 | 3,016 |
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 7,320 | 10,030 |
+| `cut.ymxr` | 7,784 | 10,482 |
 
 ## The check
 

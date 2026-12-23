@@ -31,10 +31,13 @@ final class Load extends Ticked.Plain {
 
     /** The cycles of a tick on the ST. They include the interrupt entry, the
      *  {@code rte} and the waits for the bus. The first of each pair is for
-     *  the normal core, and the second for the lean core. These two are for a
-     *  source of one row and for a square. */
+     *  the normal core, and the second for the lean core. These are for a
+     *  source of one row and for a square. They are the same with a
+     *  transformation, because the handler has the result. In a player with a
+     *  handler for each row of a short loop, a short loop has the cycles of a
+     *  square. */
     static final int[] ONE = {140, 104};
-    static final int[] SQUARE = {164, 128};
+    static final int[] SQUARE = {156, 120};
 
     /** A pair for a row of one, two and three columns: for a source with a
      *  marker on its last row, for a counted source or a source with a cut,
@@ -48,6 +51,16 @@ final class Load extends Ticked.Plain {
     static final int[] SYNC = {440, 404};
     static final int[] SYNC_COPIED = {300, 280};
 
+    /** The cycles that a tick of the highest effect of a tune saves on the
+     *  normal core. It does not lower the interrupt level, because no other
+     *  timer of the tune can interrupt it. A tick of copy from frame ends a
+     *  pass, which never lowers the level. */
+    static final int HIGHEST = 16;
+
+    /** The effects in the order of the priority of their timers in the
+     *  MFP. */
+    private static final int[] PRIORITY = {0, 2, 3, 1};
+
     /** The cycles that are added for each step of the sync length after the
      *  first, for a transformation, for the raster monitor, and for each
      *  column that is read through an absolute address. */
@@ -57,22 +70,27 @@ final class Load extends Ticked.Plain {
     static final int ABSOLUTE = 12;
 
     private final TuneFile tune;
+    private final int loops;
     private final String[] kinds;
     private final int lean;
+    private final int highest;
     private final int monitor;
     private final int absolute;
     private final int[] steps = {1, 1, 1};
     private final int[] mapping = new int[4];
     private long cycles;
 
-    private Load(TuneFile tune, Ticked.Song song, long length, int flags) {
+    private Load(TuneFile tune, Ticked.Song song, long length, int flags, int loops) {
         super(song, length);
         this.tune = tune;
+        this.loops = loops;
         kinds = new String[tune.sources().size() + 1];
         for (int s = 1; s < kinds.length; s++) {
             kinds[s] = Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1));
         }
         lean = (flags & Sndh.CORE_LEAN) != 0 ? 1 : 0;
+        highest = lean != 0 ? -1 : Arrays.stream(PRIORITY)
+                .filter(i -> (tune.effects() >> i & 1) != 0).findFirst().orElse(-1);
         monitor = (flags & Sndh.CORE_MONITOR) != 0 ? MONITOR : 0;
         absolute = (flags & Sndh.CORE_PCREL) != 0 ? 0 : ABSOLUTE;
     }
@@ -100,23 +118,26 @@ final class Load extends Ticked.Plain {
     void due(int i) {
         Ticked.Effect effect = fx[i];
         if (effect.connected) {
-            cycles += monitor + tick(effect, mapping[i] != 0);
+            cycles += monitor + tick(i, mapping[i] != 0)
+                    - (i == highest && effect.source != song.copy ? HIGHEST : 0);
         }
     }
 
-    /** The cycles of a tick of {@code effect}, without those for the raster
-     *  monitor. */
-    private int tick(Ticked.Effect effect, boolean mapped) {
+    /** The cycles of a tick of effect {@code i}, without those for the raster
+     *  monitor. It is not the highest one. */
+    private int tick(int i, boolean mapped) {
+        Ticked.Effect effect = fx[i];
         boolean copied = effect.source == song.copy;
         if (effect.using >= Columns.SYNC_TARGET) {
             return (copied ? SYNC_COPIED[lean] : SYNC[lean] + 2 * absolute)
                     + STEP * (steps[effect.using - Columns.SYNC_TARGET] - 1);
         }
         String kind = copied ? "" : kinds[effect.source];
-        if (!mapped && kind.equals("one")) {
+        if (kind.equals("one")) {
             return ONE[lean];
         }
-        if (!mapped && kind.equals("square") && effect.crun == 0) {
+        if (kind.equals("square") && effect.crun == 0
+                || (loops & 1 << i) != 0 && Loops.in(tune, effect.source)) {
             return SQUARE[lean];
         }
         int columns = copied ? Link.copyColumns(effect.using)
@@ -152,7 +173,7 @@ final class Load extends Ticked.Plain {
         if (song != null) {
             long length = tune.frameRate() == VBL_RATE ? Ticked.VBL_LENGTH
                     : Ticked.length(tune.frameRate());
-            Load load = new Load(tune, song, length, Sndh.CORE_PCREL);
+            Load load = new Load(tune, song, length, Sndh.CORE_PCREL, 0);
             for (int f = 0; f < Ticked.frames(tune); f++) {
                 int row = load.row;
                 boolean ended = load.ended;
@@ -182,15 +203,16 @@ final class Load extends Ticked.Plain {
     }
 
     /** The warning for a subtune on a core with these flags and with frames
-     *  of this length. It is null if every frame leaves {@link #CALL} cycles
-     *  or more. It is also null if a row starts a source or selects a cut
-     *  that the file does not have. */
-    static @Nullable String warning(TuneFile tune, long length, int flags) {
+     *  of this length. The effects in {@code loops} have a handler for each
+     *  row of a short loop. The result is null if every frame leaves
+     *  {@link #CALL} cycles or more. It is also null if a row starts a source
+     *  or selects a cut that the file does not have. */
+    static @Nullable String warning(TuneFile tune, long length, int flags, int loops) {
         Ticked.Song song = Ticked.Song.of(tune);
         if (song == null) {
             return null;
         }
-        Load load = new Load(tune, song, length, flags);
+        Load load = new Load(tune, song, length, flags, loops);
         long frame = cycles(length);
         long most = 0;
         List<Integer> over = new ArrayList<>();
@@ -206,18 +228,20 @@ final class Load extends Ticked.Plain {
                 + " cycles in " + Ticked.listed(over);
     }
 
-    /** The warnings for the subtunes of a file on a core with these flags, a
-     *  line for each subtune that needs one. A subtune is tested with the
-     *  shortest of its lengths, which are in {@code lengths.get(i)}. If there
-     *  are several subtunes, the line begins with {@code tune N: }. */
-    static List<String> warnings(List<TuneFile> tunes, List<long[]> lengths, int flags) {
+    /** The warnings for the subtunes of a file on a core with these flags and
+     *  short loops, a line for each subtune that needs one. A subtune is
+     *  tested with the shortest of its lengths, which are in
+     *  {@code lengths.get(i)}. If there are several subtunes, the line begins
+     *  with {@code tune N: }. */
+    static List<String> warnings(List<TuneFile> tunes, List<long[]> lengths, int flags,
+                                 int loops) {
         List<String> out = new ArrayList<>();
         for (int i = 0; i < tunes.size(); i++) {
             long shortest = Long.MAX_VALUE;
             for (long length : lengths.get(i)) {
                 shortest = Math.min(shortest, length);
             }
-            String said = warning(tunes.get(i), shortest, flags);
+            String said = warning(tunes.get(i), shortest, flags, loops);
             if (said != null) {
                 out.add((tunes.size() > 1 ? "tune " + (i + 1) + ": " : "") + said);
             }

@@ -13,6 +13,10 @@ two banks of handlers, the same parts are left out of both. If no
 subtune has an effect, the code that sets effects up and stops them is
 left out too.
 
+If the tunes have short loops, the linker can also select a handler for
+each row of them, for [cheaper ticks](#short-loops). The whole core has
+that code, but only a linked player uses it.
+
 The sizes below are those of cores without `-callbacks` and `-buffered`.
 
 <a id="the-player-today"></a>
@@ -26,46 +30,58 @@ which it does so. `LinkTest` compares the table with the cores.
 
 | Part | Blocks | Plain | With the lookup |
 |---|---|---|---|
-| Always kept | | 1,366 | 2,520 |
-| Shared code of the effects | `effects` | 672 | 862 |
-| Effects 0 to 3, each with its timer | `effect0` to `effect3` | 2,654 | 2,750 |
-| Square sources | `square`, `square0` to `square3` | 644 | 644 |
-| Sources of one row | `one`, `one0` to `one3` | 284 | 284 |
-| Counted, one column | `counted`, `counted0` to `counted3` | 386 | 386 |
+| Always kept | | 1,564 | 2,710 |
+| Shared code of the effects | `effects` | 928 | 1,128 |
+| Effects 0 to 3, each with its timer | `effect0` to `effect3` | 2,654 | 2,758 |
+| Square sources | `square`, `square0` to `square3` | 798 | 870 |
+| Short loops | `loop`, `loop0` to `loop3`, `four0` to `four3`, `eight0` to `eight3`, `twelve0` to `twelve3`, `sixteen0` to `sixteen3` | 2,282 | 2,340 |
+| Sources of one row | `one`, `one0` to `one3` | 278 | 278 |
+| Counted, one column | `counted`, `counted0` to `counted3` | 392 | 392 |
 | Several columns, start | `several` | 1,502 | 1,318 |
-| Two columns | `two`, `two0` to `two3` | 424 | 424 |
-| Three columns | `three`, `three0` to `three3` | 540 | 540 |
-| Counted, two columns | `envelope`, `envelope0` to `envelope3` | 464 | 464 |
-| Counted, three columns | `countedthree`, `countedthree0` to `countedthree3` | 580 | 580 |
-| Sync of a row | `sync`, `copysync` | 1,102 | 1,984 |
-| Targets of a sync | `synced`, `synced0` to `synced3` | 3,066 | 3,536 |
-| Claim list | `claims`, `claim0` to `claim3`, `claimsync`, `claimcopysync` | 1,394 | 1,472 |
-| Copy from frame | `copy` | 8 | 2,816 |
-| Mappings | `lookup`, `map0` to `map3` |  | 3,622 |
-| Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,814 |
+| Two columns | `two`, `two0` to `two3` | 430 | 430 |
+| Three columns | `three`, `three0` to `three3` | 546 | 546 |
+| Counted, two columns | `envelope`, `envelope0` to `envelope3` | 470 | 470 |
+| Counted, three columns | `countedthree`, `countedthree0` to `countedthree3` | 586 | 586 |
+| Sync of a row | `sync`, `copysync` | 1,084 | 1,976 |
+| Targets of a sync | `synced`, `synced0` to `synced3` | 3,072 | 3,542 |
+| Claim list | `claims`, `claim0` to `claim3`, `claimsync`, `claimcopysync` | 1,390 | 1,468 |
+| Copy from frame | `copy` | 8 | 2,838 |
+| Mappings | `lookup`, `map0` to `map3` |  | 3,610 |
+| Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,942 |
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,264 |
-| Whole core | | 15,086 | 34,280 |
+| Whole core | | 17,984 | 37,466 |
 
-Of the plain core, 2,544 bytes are the tick handlers for sources, and
-1,624 those for the targets of a sync. A song with only general and
-square sources uses 384 of them.
+Of the plain core, 4,224 bytes are the tick handlers for sources, and
+1,624 those for the targets of a sync. The handlers for rows 2 to 15 of
+the short loops are 1,568 bytes of the first number. A song with only
+general and square sources uses 496 of them.
 
 ## Blocks
 
 A *block* is the code and the data of one feature. It is in the linked
 player if one of the subtunes needs it. The bits in this table are those
-of the effects byte of a tune.
+of the effects byte of a tune. Three kinds of block do not have any
+code: the linker only writes a bit for them.
 
 | Block | Include when | Contents |
 |---|---|---|
 | `effect0` to `effect3` | Corresponding bit 0 to 3 set | Effect frame code, general handler, timer claim at init, SNDH save and restore, release at stop |
-| `effects` | Any effect block included | Shared init and stop, source resolution and reach checks, general handler links, level drop, records, shape tests, effect heads, `ymxr_rem` and timer table |
+| `effects` | Any effect block included | Shared init and stop, source resolution and reach checks, general handler links, handler ends, records, shape tests, effect heads, `ymxr_rem` and timer table |
+| `target0` to `target3` | A row sets the target or the cut column of the effect, and leaves its source column unset | A bit in `ymxr_k_target` |
+| `control0` to `control3` | A row sets the mapping column of the effect, or its control column with a count of 0, and leaves its source column unset | A bit in `ymxr_k_control` |
+| `count0` to `count3` | A row has a count other than 0 for the effect, and leaves its source column unset | A bit in `ymxr_k_count` |
 | `map0` to `map3` | Lookup core, bit 5 set and a row sets this mapping column | Mapped starts and remaps |
 | `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11) | Read the cut column |
 | `cut` | Any effect cut block included | Shared cut, deferred start and remap paths under cuts |
 | `lookup` | Version 10 or bit 5 set | Mapped starts, remaps, page routines and tables, initial page fill and lookup loops |
 | `several` | Counted or multi-column start | Multi-column start and its supporting routines |
+| `loop` | An effect has the handlers for [short loops](#short-loops) | The tags of short loops at init, the links of their handlers, the start and the remap |
+| `loop0` to `loop3` | As `loop`, and the effect starts a short loop or a square | Start in the effect frame code, and the state of its handlers |
+| `four0` to `four3` | The effect has the handlers for short loops | Handlers of rows 2 and 3, and a bit in `ymxr_k_four` |
+| `eight0` to `eight3` | As `four`, and one of its short loops has more than 4 rows | Handlers of rows 4 to 7 |
+| `twelve0` to `twelve3` | As `four`, and one of its short loops has more than 8 rows | Handlers of rows 8 to 11 |
+| `sixteen0` to `sixteen3` | As `four`, and one of its short loops has more than 12 rows | Handlers of rows 12 to 15 |
 
 **Handlers.** The linker goes through the starts in the rows (bit 7 set,
 with the number of a source, SPEC.md 1.8.3). The effect and the kind of
@@ -75,6 +91,47 @@ one row. The loop in init for that kind is a separate block, `square`.
 If a start or a remap selects a transformation (SPEC.md 1.10), the
 handler with the lookup is needed too, the *lookup instance*, such as
 `lt1`, with the gap before it, and its loop in init, `lt`.
+
+<a id="short-loops"></a>
+
+**Short loops.** A *short loop* is a source of 3 to 16 rows, with one
+column and a marker, that repeats from row 0. The linker can select a
+handler for each of its rows, as for the two rows of a square. A tick
+then costs what a tick of a square [costs](performance.md#short-loops).
+In exchange a start and a remap write every row, and in such a player
+those of a square cost more as well.
+
+The linker therefore plays the tunes on a model, and counts the cycles
+that this saves in a frame. The number is the mean of all frames that
+the model plays: the first pass and one pass of the loop of each tune,
+and at least 3,000 frames.
+
+| Short loop | Cycles |
+|---|---:|
+| Saved by a tick | 24 |
+| Saved by a tick through a transformation | 48 |
+| Added by a start or a remap | 300 |
+| Added for each row of the source | 64 |
+| Least saving of an effect in a frame | 25 |
+| Least saving of a player in a frame | 100 |
+
+An effect gets these handlers if its short loops save 25 cycles or more
+in a frame. The sum over these effects, less the cycles that the starts
+of squares add, must be 100 or more. Otherwise the player gets none of
+this code. A tune plays the same writes in both cases.
+
+The general handler plays every other source of one column: one of more
+than 16 rows, one that repeats from another row than 0, and one in a
+tune with cuts. A core with deferred starts or with the ring does not
+have the code for short loops.
+
+**Heads.** The *head* of an effect is the start of its frame code. It
+tests whether the row sets a column of the effect. The test of the
+source column finds every start and every stop. For the other columns,
+the linker reads the rows that leave the source column unset. A test is
+only needed if one of these rows sets its column. The blocks `target0`
+to `count3` are these tests, and with fewer of them init writes a
+shorter head (see [Pieces](#pieces)).
 
 **Cuts.** A start with a cut 1 to 127, and a recut, need `cut`, the
 remap block of the effect, and the counted handler for that number of
@@ -136,8 +193,8 @@ bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 
 | kind | a handler | its start in the frame code | a source of the kind |
 |---|---|---|---|
-| `square` | 28 | 124 | one column, two rows, repeating to row 0 |
-| `one` | 20 | 44 | one column, one row, repeating to row 0 |
+| `square` | 56 | 120 | one column, two rows, repeating to row 0 |
+| `one` | 20 | 42 | one column, one row, repeating to row 0 |
 | `counted` | 76 | in `several` | counted, one column |
 | `two` | 94 | in `several` | marked, two columns |
 | `three` | 120 | in `several` | marked, three columns |
@@ -146,27 +203,28 @@ bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 | `synced` | 406 | in `several` | two columns on a target of a sync, at every shape (SPEC.md 5.1) |
 
 The table above has the sizes in bytes of a handler and of its start.
-Besides those, each effect needs 436 to 456 bytes of frame code in the
+Besides those, each effect needs 430 to 450 bytes of frame code in the
 plain core, a general handler of 68 bytes, and [code for its
 timer](sizes.md). `several` is 1,374 bytes of routines and 128 of
 tables.
 
 | lookup kind | an instance | init's loop | a source of the kind, mapped to a target |
 |---|---|---|---|
-| `lk` | 60 | 72 | one column, of the general handler |
-| `lc` | 68 | 76 | counted, one column |
-| `lt` | 86 | 80 | marked, two columns, below `setNoiseA` |
-| `ln` | 86 | 80 | marked, two columns, `setNoiseA` or past it |
-| `lb` | 112 | 92 | marked, three columns, `setBuzzer` |
-| `lv` | 112 | 92 | marked, three columns, another target |
-| `le` | 94 | 88 | counted, two columns, below `setNoiseA` |
-| `lf` | 94 | 88 | counted, two columns, `setNoiseA` or past it |
-| `lg` | 120 | 100 | counted, three columns, `setBuzzer` |
-| `lh` | 120 | 100 | counted, three columns, another target |
+| `lk` | 60 | 74 | one column, of the general handler |
+| `lc` | 68 | 82 | counted, one column |
+| `lt` | 86 | 86 | marked, two columns, below `setNoiseA` |
+| `ln` | 86 | 86 | marked, two columns, `setNoiseA` or past it |
+| `lb` | 112 | 98 | marked, three columns, `setBuzzer` |
+| `lv` | 112 | 98 | marked, three columns, another target |
+| `le` | 94 | 94 | counted, two columns, below `setNoiseA` |
+| `lf` | 94 | 94 | counted, two columns, `setNoiseA` or past it |
+| `lg` | 120 | 106 | counted, three columns, `setBuzzer` |
+| `lh` | 120 | 106 | counted, three columns, another target |
 
 These sizes are those without deferred starts. The gap before an
-instance is 0 to 255 bytes. Squares and sources of one row do not need
-an instance: their handlers have the transformed values in them.
+instance is 0 to 255 bytes. Squares, sources of one row and short loops
+with a handler for each row play without an instance: their handlers
+have the transformed values in them.
 
 **Which lookup instances does a tune need?** The linker follows the
 target, the mapping and the possible sources of each effect, from row 0
@@ -194,7 +252,8 @@ The code of a block is not in one place, so a block has several
 and `ENDPIECE`, two macros in `68k/player/pieces.S`. They only define
 labels, `ymxr_p_<piece>` and `ymxr_e_<piece>`, and do not add bytes. For
 example, `square_1` is the code in init that links squares, and
-`square_2` has the four square handlers.
+`square0_2` has the two square handlers of effect 0. A block without
+code does not have a piece.
 
 **Handler layout.** The handlers of a kind have the same size and are
 directly after one another. The loop in init goes through a mask with a
@@ -204,9 +263,11 @@ starts of several columns, use a table with four offsets instead, for
 example `ymxr_at_two`, which the linker changes for the handlers that
 were left out.
 
-For nested ticks, the loops of the general, the square and the one-row
-handlers write the instruction that lowers the interrupt level. They do
-this in all four handlers, although only those of claimed timers run.
+For nested ticks, each loop also writes the end of the handlers that it
+links: with the instruction that lowers the interrupt level, or without
+it for the [highest effect](performance.md#a-tick) of the tune. A loop
+does this for each effect in its mask, although only the handlers of
+claimed timers run.
 
 **The order in the frame code.** These are the pieces of effect 0. The
 other effects are made with the same macro. The head, the rest and the
@@ -216,6 +277,7 @@ general handler are the block `effect0`.
 |---|---|
 | `effect0_1` | Head through the shape branch |
 | `square0_3` | Square start |
+| `loop0_2` | Start of a square or a short loop, in a player with short loops |
 | `one0_3` | One-row start |
 | `cut0_1` | Read cut column in lookup core |
 | `map0_1` | Mapped start and remap in lookup core |
@@ -244,6 +306,22 @@ true.
 | Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
 | Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
 
+**Shorter heads.** The head in the whole core has every test. If the bit
+of an effect in `ymxr_k_target` is 0, init copies one of three shorter
+heads over it. The two other masks select which one:
+
+| `ymxr_k_control` | `ymxr_k_count` | Tests of the head |
+|---|---|---|
+| 1 | 0 or 1 | The source, the control and the mapping together, then the count |
+| 0 | 1 | The source, then the count, then the control |
+| 0 | 0 | The source |
+
+The three heads are in `effects_7`, and the code that copies one is
+`effects_12`. A shorter head has the size of the part that it replaces,
+up to the write of a count. Init then writes its reads for the columns
+of the tune, and its branch to the next effect. A buffered core always
+has the head with every test, and does not have these three masks.
+
 The routines for cuts are in `cut_1`. While an effect plays under a cut,
 a remap goes through `cut_2` and the arming of a deferred start through
 `cut_3`.
@@ -255,13 +333,30 @@ installer, and a stop and a restore read it. All three test
 
 | Piece | Contents |
 |---|---|
-| `lookup_1` | Mapped start and remap up to `cut_2` |
+| `lookup_1` | Mapped start up to that of a square |
+| `lookup_8` | Mapped start of a square |
+| `lookup_9` | Rest of the mapped start, and remap up to that of a square |
+| `lookup_10` | Remap of a square |
+| `lookup_11` | Remap up to `cut_2` |
 | `lookup_2` | Remap after `cut_2` |
 | `lookup_3` | Page routines except `ymxr_runrow` |
 | `lookup_4` | Init page fill after the transformation block test |
 | `lookup_5` | Fill error return (-1) and list entry read |
 | `lookup_6` | Lookup kind loop routines |
 | `lookup_7` | Fill kind table without pages |
+
+**The pieces for short loops.** `loop0_1` has the words with the number
+of handlers of effect 0, before the handler of row 0. The other pieces
+of `loop` are:
+
+| Piece | Contents |
+|---|---|
+| `loop_1` | At init, write the tag of a square for each short loop |
+| `loop_2` | The mask `ymxr_k_four`, and without the lookup the table of the first handlers |
+| `loop_3` | At init, aim each handler at that of the next row, in place of the code in `square_1` |
+| `loop_4` | Mapped start, after `lookup_8` |
+| `loop_5` | The start, and the routine that writes the rows |
+| `loop_6` | Remap, after `lookup_10` |
 
 In a core with deferred starts, `ymxr_rehook` is between `lookup_2` and
 `lookup_3`. Init calls the fill of the pages for every tune. It returns
@@ -330,9 +425,11 @@ Each effect also has a block, `claim0` for effect 0. It has the claim
 explicit timers, for which init uses the list, and stop restores the
 timer.
 
-Without the block `claims` its call is left out as well. After the last
-write the player goes on at `ymxr_clpast`, init goes on to the claims,
-and stop to the releases, as the default core of 0.26.0 did.
+Without the block `claims` its call is left out as well. A tune that
+plays once then goes on from its last write to `ymxr_clpast`, which
+counts the rows. Every other tune without a claim list goes on directly
+to the next row, with or without the block. Init goes on to the claims,
+and stop to the releases.
 
 ## The library
 
@@ -356,7 +453,7 @@ field 52 2 claims_8..effect3_6+1
 | Record | Fields in order | Link operation |
 |---|---|---|
 | `piece` | Name, start, exclusive end | Process pieces in core order. |
-| `mask` | Offset of `ymxr_k_<prefix>`, prefix | Set bit i in the word for each retained block `<prefix>i`. |
+| `mask` | Offset of `ymxr_k_<prefix>`, prefix | Set bit i in the word if the tunes need the block `<prefix>i`. |
 | `zero` | Offset of `ymxr_z_<prefix>`, prefix | For each omitted `<prefix>i`, set word i of the four-word table to 0, the offset of the table's first byte. |
 | `twin` | Second-bank piece, first-bank piece | Copy the first-bank piece into the second bank. |
 | `align` | Gap, B, A, N, optional W | Adjust the gap length to preserve page alignment. |
@@ -381,24 +478,40 @@ are written as the first and the last name with `..` between them, and
 then c.
 
 **How does the build find the fields?** It assembles the core, and reads
-the labels of the pieces from the listing of rmac. Then it assembles it
-again for each piece, with `-dYMXR_PAD_<piece>=1`. That adds P zero
-bytes at the `ENDPIECE` of the piece, where P is `YMXR_PADSIZE`. All
-labels after it move by P, and a field across the end of the piece
-changes by c × P. A comparison of the two binaries therefore shows the
-fields and their coefficients. The build does this with two sizes:
+the labels of the pieces from an object file of rmac. With
+`-dYMXR_PAD_<piece>=1` an assembly has P more zero bytes at the
+`ENDPIECE` of that piece, where P is `YMXR_PADSIZE`. All labels after it
+move by P, and a field across the end of the piece changes by c × P.
 
-| Core | Pads in bytes | Field detection |
-|---|---|---|
-| Without lookup | 2 and 256 | Changed bytes at 2 locate fields. At 256 a word's high byte changes and a byte field stays constant. |
-| With lookup | 256 and 512 | Gaps keep their lengths. The changed high byte locates a word at an even offset. |
+A field is the distance between two labels. The pieces across which it
+refers therefore follow one another in the core, and have the same c: 1
+if the field becomes larger, and -1 if it becomes smaller. With an
+assembly for each piece the build would find them one by one, but a core
+has up to 374 pieces. It finds them from a few assemblies instead:
 
-Both changes must be c × P. In a core above 32 KB a word is compared
-modulo 2^16, because with the added bytes, and before pieces are left
-out, it can be outside the signed range. With 256 bytes a difference of
-labels in a single byte would not be found, but the source does not have
-any. A short branch across so many bytes cannot be assembled, or is
-found here. All fields in the files of the 96 cores are words.
+1. It makes 16 sets of pieces. Each piece is in two of them. A random
+   generator with a fixed seed draws these two.
+2. It assembles the core for each set, with 256 bytes after each piece of
+   the set. If rmac fails because a displacement is out of range, or if
+   the set has more than 127 pieces, it splits the set in two halves.
+3. A field is a word whose high byte changes. The change is the number of
+   padded pieces between the two labels. The build compares these numbers,
+   one for each assembly, with those of every run of pieces.
+4. If the numbers fit two runs, it makes one more set, which has another
+   number for each of the two, and goes back to step 2.
+5. It assembles a core without the lookup once more, with 2 bytes after
+   every piece, and compares each byte with its value according to the
+   fields. A field of a single byte only changes here.
+
+The core with the lookup has gaps, which only keep their lengths if P is
+a multiple of 256. Step 5 is left out for this core. In a core above 32
+KB a word is compared modulo 2^16, because with the added bytes, and
+before pieces are left out, it can be outside the signed range. A short
+branch across 256 bytes cannot be assembled, or is found here. All
+fields in the files of the 96 cores are words. `ymxr_envinit`
+(`68k/player/play.S`) uses distances of one byte between the labels
+`ymxr_noise` and `ymxr_played`, so a new piece must not begin or end
+between them.
 
 - A size such as `TW2_SIZE` in `68k/player/handlers.S` must be measured
   from the first handler to the end of its piece. Measured to the next
@@ -407,10 +520,10 @@ found here. All fields in the files of the 96 cores are words.
   layout. The record has their coefficient together, with the name of
   the first one. That is enough, because they have the same length and
   are always left out together.
-- If the size changes in another way, or if a byte changes that the two
-  sizes do not explain, the build stops. The cause can be a branch for
-  which rmac uses another size at another distance. Write its size in
-  the source.
+- If the size of the core changes in another way, if the numbers of a
+  word fit none of the runs, or if step 5 finds a difference, the build
+  stops. The cause can be a branch for which rmac uses another size at
+  another distance. Write its size in the source.
 
 ## The link
 
@@ -435,6 +548,13 @@ and keeps the shorter result, or the first if they are the same:
 The N that was chosen is written at W. The four references must be
 different modulo 256, because the pages are placed by them (BINARIES.md
 5.6).
+
+**Short loops.** With the block `loop`, the start and the remap of a
+square are left out as well: the pieces `square0_3` to `square3_3`,
+`lookup_8` and `lookup_10`. The code of `loop` comes directly after them
+and does both, for a square and for a short loop. In the whole core the
+pieces of a square come first and `ymxr_k_four` is 0, so it plays as a
+core without short loops.
 
 **The fields.** From each field that was kept, c × loss is subtracted
 for each piece in its record. If the result does not fit the field, that
@@ -465,45 +585,45 @@ tune without effects needs only the common code.
 
 | Core | Complete bytes |
 |---|---:|
-| plain | 15,086 |
-| the deferred start | 20,048 |
-| the lookup | 34,280 |
-| the lookup and the deferred start | 47,278 |
+| plain | 17,984 |
+| the deferred start | 20,850 |
+| the lookup | 37,466 |
+| the lookup and the deferred start | 48,072 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
-| General sources without effects | 1,366 | 9% | 13,720 |
+| General sources without effects | 1,564 | 9% | 16,420 |
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
-| `chambers.ymxr` | plain | none | 1,366 |
-| `circus.ymxr` | plain | none | 1,366 |
-| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 10,110 |
-| `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 14,684 |
-| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 13,692 |
-| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 16,264 |
-| `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,144 |
-| `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 14,684 |
-| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, defer0, copy, sync, copysync, align | 17,288 |
-| `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, sync | 10,144 |
-| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 21,422 |
-| `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 6,768 |
-| `cut.ymxr` | the lookup | counted, counted0, effect0, effects, map0, cut, cut0 | 7,320 |
-| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 10,562 |
-| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 4,868 |
-| `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,352 |
-| `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,336 |
-| `fine-zero.ymxr` | plain | none | 1,366 |
-| `four-timers.ymxr` | plain | square, square0, one, one2, effect0, effect1, effect2, effect3, effects | 4,972 |
-| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 15,240 |
-| `plays-once.ymxr` | plain | none | 1,366 |
-| `preempt.ymxr` | plain | square, square0, effect0, effect1, effects | 3,552 |
-| `retune.ymxr` | plain | one, one0, effect0, effects | 2,784 |
-| `synergy.ymxr` | plain | square, square0, square1, effect0, effect1, effects | 3,704 |
-| `turrican-2.ymxr` | plain | effect1, effects | 2,710 |
-| `turrican.ymxr` | plain | effect1, effects | 2,710 |
-| `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 6,730 |
-| `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,396 |
+| `chambers.ymxr` | plain | none | 1,564 |
+| `circus.ymxr` | plain | none | 1,564 |
+| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 10,706 |
+| `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,166 |
+| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,246 |
+| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 16,770 |
+| `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,586 |
+| `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,166 |
+| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, defer0, copy, sync, copysync, align | 17,858 |
+| `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, sync | 10,668 |
+| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 21,998 |
+| `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 7,310 |
+| `cut.ymxr` | the lookup | counted, counted0, effect0, effects, map0, cut, cut0 | 7,784 |
+| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,066 |
+| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 5,348 |
+| `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,812 |
+| `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,796 |
+| `fine-zero.ymxr` | plain | none | 1,564 |
+| `four-timers.ymxr` | plain | square, square0, one, one2, effect0, effect1, effect2, effect3, effects | 5,508 |
+| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 15,858 |
+| `plays-once.ymxr` | plain | none | 1,564 |
+| `preempt.ymxr` | plain | square, square0, effect0, effect1, effects | 4,088 |
+| `retune.ymxr` | plain | one, one0, effect0, effects | 3,238 |
+| `synergy.ymxr` | plain | square, square0, square1, effect0, effect1, effects | 4,264 |
+| `turrican-2.ymxr` | plain | effect1, effects | 3,164 |
+| `turrican.ymxr` | plain | effect1, effects | 3,164 |
+| `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 7,196 |
+| `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,976 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several
@@ -515,24 +635,28 @@ much the gaps that remain are shorter.
 
 | Mapping tune | Instances kept | Kinds kept | Instances omitted | Init loops omitted | Bytes omitted | Gap reduction (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,804 | 378 |
-| `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 12,452 | 280 |
-| `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,684 | 166 |
+| `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,726 | 402 |
+| `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 12,386 | 292 |
+| `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,618 | 178 |
 
 ## The check
 
 The text files are written in each build. `LinkTest` checks that the
 copy in the Java tool is the same as `go/binaries/data`, and checks the
 figures above. It also checks that a link with every block is the whole
-core again, byte for byte. `ParityTest` compares the files and reports
-of `ymxr-sndh` in Java and Go, for every tune of the kit, every switch,
-and a set of two tunes.
+core again, byte for byte. In a core with the code for short loops, that
+link is the core assembled with `-dYMXR_LOOPS=1`, and a link without
+their blocks is the one with `-dYMXR_LOOPS=0`. `ParityTest` compares the
+files and reports of `ymxr-sndh` in Java and Go, for every tune of the
+kit, every switch, a set of two tunes, and ten tunes about short loops.
 
 With `-linked`, the [rig](tools.md#linked-players) tests the player in
 an SNDH file. It links the core itself too, with separate code, and
-compares the two. Only longs that the tool patches can differ. It
-compares the player with one that was assembled for the tune, and what
-it plays with the model. The tunes are:
+compares the two. The report of the tool does not list the blocks
+without code, so the rig finds these in the rows of the tunes. Only
+longs that the tool patches can differ. It compares the player with one
+that was assembled for the tune, and what it plays with the model. The
+tunes are:
 
 | Input | Tunes | Options |
 |---|---|---|
@@ -558,7 +682,11 @@ cores, with and without the fill.
   compared with the model, and each frame with the record of the reader.
   Every operation, shape, effect and target must occur in these tunes.
   How they are made is in [generated tunes](tools.md#generated-tunes).
-- The job `rig` runs `-ticked -linked -map` on `cut.ymxr` and
+- The job `rig` runs `-onlyloops`, with and without `-linked`. A tune
+  starts every kind of source over every other one, on players with a
+  handler for each row of the short loops. Each tick is compared with
+  the model.
+- The same job runs `-ticked -linked -map` on `cut.ymxr` and
   `cuts.ymxr`. Each frame and each tick of the linked buffered player is
   compared with the plain player.
 - The same job runs `-blocks -map` on six kit tunes, with and without
@@ -576,12 +704,18 @@ The first linkers, in Java and Go, were behind the flag
 combinations of switches. Since #342 linking is the default for the
 tools that write SNDH files, and for the binaries kit.
 
-**Why is there no block for each register?** Because it would almost
-never be left out. The first frame of a dump sets every register, also
-R11 and R12, by bits 6 and 5 of the shape. Of the eleven tunes in
-`ym/test` only one, which was written by hand, leaves out a register.
-Separate blocks would need a test in init, in every player that has all
-registers.
+**Why is there no block for each register?** Because most of them would
+almost never be left out. The first frame of a dump sets the tone
+periods, the volumes and R7. Only R6 and R11 to R13 stay unset in a tune
+that is never heard with noise or with the envelope
+([tools.md 7.7](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
+
+A block for R11 to R13 would leave out 138 bytes in 442 of the 544 dumps
+of the corpus. It needs new pieces, a rule in each linker, and a second
+form of the code in init that reads these columns. Instead, init writes
+branches past the steps of the three registers (`ymxr_envinit`) if no
+row of the tune sets one. The steps stay in the player, because another
+tune of the set can use them.
 
 **Why does each effect have a reference that the linker can choose?**
 The first instance of an effect then does not need a gap. Only the later

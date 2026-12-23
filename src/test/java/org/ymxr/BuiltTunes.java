@@ -362,7 +362,10 @@ final class BuiltTunes {
      * <p>There is a source of two columns that repeats to a row above 0, and
      * one that plays once and stops its timer at the marker. One start
      * changes the source on a running timer. Column 13 sets the envelope
-     * shape while the period changes in the ticks.
+     * shape while the period changes in the ticks. After the last tick, a row
+     * sets the shape with a period of 0, and bits 6 and 5 of column 13 mark
+     * the two zeros (SPEC.md 1.7). Voice A has the envelope as its volume, so
+     * these writes are heard.
      */
     static Tune.Written envelope() {
         int frames = 64;
@@ -389,6 +392,11 @@ final class BuiltTunes {
         c[e0 + 1][40] = (byte) (0x80 | 2);
         c[e0 + 2][40] = (byte) (start | 7);
         c[e0 + 3][40] = (byte) 200;
+        // The four ticks of that source end in row 43. Row 52 can therefore
+        // set R11 and R12, both to 0, together with the shape.
+        c[11][52] = 0;
+        c[12][52] = 0;
+        c[13][52] = (byte) (0x80 | 0x40 | 0x20 | 12);
         // A source of two columns: the low byte of the period, and the high
         // byte with the marker in bit 7 (SPEC.md 2.1.3). In one row of the
         // second source the high byte is 127, the highest value beside the

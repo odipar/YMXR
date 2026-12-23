@@ -56,7 +56,8 @@ Timer C in Hatari. Both runs had the same ticks and rows.
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
 The [stub for mixed rates](../68k/YMXR_prg.S), at `tick`, was assembled,
-but not run.
+but not run. Both stubs have the shorter masks since the release after
+0.43.0.
 
 ### Effect record lookup
 
@@ -103,3 +104,44 @@ and the order of the writes were the same, also across a repeat.
 | --- | ---: |
 | DTX advance | 3,716 |
 | Total call | 4,412 |
+
+### Two handlers for a square
+
+After 0.43.0 each effect has two handlers for a square, one for each row
+([`SQUARE`](../68k/player/ticks.S)). A handler writes its row and then
+aims the vector at the other one. The plain core had them first. The
+table has the change when the other cores got them too. The sizes are
+those of the core before linking, without the monitor.
+
+| Core | Bytes | Cycles a tick | Cycles of a start over a running square |
+| --- | ---: | ---: | ---: |
+| Lookup | +426 | -8 | -174 |
+| Deferred starts | +394 | -8 | -162 |
+| Lookup and deferred starts | +264 | -8 | - |
+| Ring | +58 | -8 | - |
+| Ring, lookup and deferred starts | -96 | -8 | - |
+
+Where is the place of a square? In the vector. A start without a place
+reset reads the vector, and a deferred start waits in the handler of row
+1 alone.
+
+### A handler for each row of a short loop
+
+A source of 3 to 16 rows can have [the same
+form](../68k/player/loops.S), with one handler for each row. In place of
+stepping a pointer and testing for the end, a tick writes a word into the
+vector. That saves 24 cycles, or 48 through a transformation, because the
+row in the instruction is already transformed.
+
+What does it cost? A start writes every row, at 42 cycles a row, or 64
+through a transformation. The linker therefore selects these handlers
+[by a model of the tune](LINKER.md#short-loops), and a core that is not
+linked plays as before. See the [cycles of a tick and of a
+start](performance.md#short-loops) and the [gain in two
+songs](opportunities.md#short-loops).
+
+| Handlers of one effect | Bytes |
+| --- | ---: |
+| Rows 0 and 1, as for a square | 56 |
+| Rows 2 and 3 | 56 |
+| Four more rows | 112 |

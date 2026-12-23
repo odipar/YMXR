@@ -38,6 +38,12 @@ flags:
   -perf       the bar column: for every 4 rows, the highest number of
               cycles that the ticks of a frame need. ymxr-prg -perf
               shows it on the screen (SPEC.md 1.13)
+  -share      use one source for a sample that plays at several volumes,
+              with a transformation for each of the other volumes. By
+              default the tool does this if the tune and the player are
+              smaller together. The ticks of these volumes need more
+              cycles. This is for samples of 1024 rows or more
+  -separate   keep a separate source for each volume of a sample
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
 

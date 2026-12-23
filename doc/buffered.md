@@ -328,8 +328,8 @@ can be in different frames, so do not add them.
 ![Figure 2. Stacked bars split the mean frame cost into play and advance](buffered/2-frame-on-average.svg)
 
 **And on the tunes of the kit?** Buffering lowered both the mean and the
-peak of play on all seven. For `deferred` and `cuts` see also the
-[combined limits](performance.md#a-buffered-core).
+peak of play on all seven. Play and the advance together have [a
+limit](performance.md#a-buffered-core).
 
 ![Figure 3. Mean play cycles with and without buffering on the seven conformance tunes](buffered/3-kit-play-call.svg)
 

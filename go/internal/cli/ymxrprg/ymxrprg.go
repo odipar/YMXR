@@ -66,7 +66,7 @@ func Main() {
 		} else {
 			read = ymxrsndh.TunesOfFiles(t, files)
 		}
-		file = ymxrsndh.Linked(t, options, read, said)
+		file = ymxrsndh.Linked(t, options, read, said, true)
 	}
 	var prg []byte
 	program := func() (err error) {

@@ -2,7 +2,9 @@
 // from. It plays the rows of the tune file with the model of package trace,
 // and compares the registers of each frame, and the source, the target, the
 // rate and the count of each effect. While an effect writes a volume
-// register, it checks instead that the row does not set that register.
+// register, it checks instead that the row does not set that register. The
+// period of a silent tone or of silent noise is compared only if the row sets
+// it.
 package check
 
 import (
@@ -34,6 +36,11 @@ func Of(dumped []byte, args []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return converted(dumped, made)
+}
+
+// converted returns the differences between a dump and this conversion of it.
+func converted(dumped []byte, made convert.Converted) ([]string, error) {
 	song, err := ym.Read(dumped)
 	if err != nil {
 		return nil, err
@@ -89,6 +96,7 @@ func Of(dumped []byte, args []string) ([]string, error) {
 	if len(wrong) > 0 {
 		return wrong, nil
 	}
+	envelope := envelope(ymxr.TableColumns(tune.Table))
 	model := trace.Of(tune.Table, tune.Effects)
 	drumEnd := [2]int{-1, -1}
 	calls := trace.Calls(tune.Table)
@@ -171,6 +179,7 @@ func Of(dumped []byte, args []string) ([]string, error) {
 				}
 			}
 		}
+		silent := silent(dump, dump[7]|mixer, owned)
 		for c := 0; c < 13; c++ {
 			want := dump[c]
 			if c == 7 {
@@ -183,13 +192,14 @@ func Of(dumped []byte, args []string) ([]string, error) {
 					wrong = append(wrong, fmt.Sprintf("%d: R%d's column is set to %d while"+
 						" an effect runs on it", f, c, model.Written[c]))
 				}
-			} else if model.Registers[c] != want {
+			} else if model.Registers[c] != want && (c < 11 || envelope) &&
+				(silent&(1<<c) == 0 || model.Written[c] >= 0) {
 				wrong = append(wrong, fmt.Sprintf("%d: R%d is %d, not %d", f, c,
 					model.Registers[c], want))
 			}
 		}
-		if model.EnvelopeWritten != (dump[13] >= 0) ||
-			(dump[13] >= 0 && model.Registers[13] != dump[13]) {
+		if envelope && (model.EnvelopeWritten != (dump[13] >= 0) ||
+			(dump[13] >= 0 && model.Registers[13] != dump[13])) {
 			was := "not written"
 			if model.EnvelopeWritten {
 				was = fmt.Sprintf("written %d", model.Registers[13])
@@ -202,6 +212,43 @@ func Of(dumped []byte, args []string) ([]string, error) {
 		}
 	}
 	return wrong, nil
+}
+
+// silent returns the period registers of a frame that are silent, one bit for
+// each register. The tone of a voice is silent where mixer, the value of R7,
+// turns it off, or where the volume is 0 without an effect on it. R6 is silent
+// where the noise of all three voices is. A row can leave such a period out
+// (YMXS, SPEC.md 6, rule 5), and the check then does the same.
+func silent(dump [14]int, mixer, owned int) int {
+	off := mixer // bits 0 to 2 the tones, 3 to 5 the noise
+	for v := 0; v < 3; v++ {
+		if dump[8+v] == 0 && owned&(1<<(8+v)) == 0 {
+			off |= 0x09 << v
+		}
+	}
+	out := 0
+	if off&0x38 == 0x38 {
+		out = 1 << 6
+	}
+	for v := 0; v < 3; v++ {
+		if off&(1<<v) != 0 {
+			out |= 3 << (2 * v)
+		}
+	}
+	return out
+}
+
+// envelope reports whether a row sets one of R11 to R13, or uses the envelope
+// as a volume. Without either the converter leaves the three unset, and the
+// check leaves them out.
+func envelope(columns [][]byte) bool {
+	for r := range columns[0] {
+		if columns[11][r]|columns[12][r]|columns[13][r] != 0 ||
+			(columns[8][r]|columns[9][r]|columns[10][r])&0x10 != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // registers returns R0 to R13 of a frame, without the flag bits of the dump.

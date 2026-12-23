@@ -389,7 +389,11 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	// The tunes are bound as a set, so tunes with the same kind of table
 	// share one image, and the code of its reader is in the file once (DTX
 	// abi.md 1, doc/BINARIES.md 2).
-	set, err := BindClaims(tuneFiles, lists)
+	loops := 0
+	if named == nil {
+		loops = ChosenLoops(options, defers, read)
+	}
+	set, err := BindClaims(tuneFiles, lists, loops)
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +426,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		pcrel = ymxr.GetWord(core, CoreFlagsAt)&corePcrel != 0
 	}
 	if core == nil {
-		core, err = chosen(options, pcrel, defers, maps, read)
+		core, err = chosen(options, pcrel, defers, maps, read, loops)
 		if err != nil {
 			return nil, err
 		}
@@ -443,7 +447,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 			parts, fronts = near, len(front)
 		} else if named == nil && options.Ticks == Chosen {
 			pcrel = false
-			core, err = chosen(options, false, defers, maps, read)
+			core, err = chosen(options, false, defers, maps, read, loops)
 			if err != nil {
 				return nil, err
 			}
@@ -652,6 +656,22 @@ func checkCore(core []byte, monitor, lean, pcrel, defers, maps bool, binds int) 
 			" value, cuts a source or copies from frame needs bit 4 set", CoreFlagsAt, flags)
 	}
 	return nil
+}
+
+// OneTimer reports whether a program plays these tunes with lean ticks
+// without -lean: one of them uses a timer, and none uses two or more
+// (tools.md 13.1). A lean tick cannot be interrupted, so with several timers
+// the ticks of the others would wait for it. For tunes without effects the
+// lean core is a little larger. An error in a tune file is for Of, which
+// reads all of it.
+func OneTimer(tuneFiles [][]byte) bool {
+	most := 0
+	for _, tune := range tuneFiles {
+		if len(tune) > ymxr.EffectsAt {
+			most = max(most, bits.OnesCount8(tune[ymxr.EffectsAt]&0x0F))
+		}
+	}
+	return most == 1
 }
 
 // Claims returns the timers of a tune with these effects, a bit for each of A
@@ -1005,9 +1025,22 @@ func Clean(said string) string {
 	return string(out)
 }
 
+// ChosenLoops returns the effects with a handler for each row of a short loop
+// in the core that chosen returns for these tunes (LoopsOf). It is 0 for a
+// complete core, and for one with deferred starts or with the ring, which does
+// not have these handlers.
+func ChosenLoops(options Options, defers bool, tunes []ymxr.File) int {
+	if !options.Link || defers || options.Buffered {
+		return 0
+	}
+	return LoopsOf(tunes)
+}
+
 // chosen returns the core that the options select, and with Link the same
-// core with only the blocks that the set needs (doc/LINKER.md).
-func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File) ([]byte, error) {
+// core with only the blocks that the set needs (doc/LINKER.md). loops is the
+// result of ChosenLoops.
+func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
+	loops int) ([]byte, error) {
 	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks,
 		options.Buffered)
 	core, err := binaries.Read(name)
@@ -1018,5 +1051,5 @@ func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	return Link(core, table, BlocksOf(tunes))
+	return Link(core, table, BlocksOf(tunes, loops))
 }

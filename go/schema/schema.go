@@ -136,6 +136,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 			" column numbers %d", len(list), ymxr.MostTransformations)
 	}
 	synced := syncedOf(rows, passes)
+	quiet := silent(tune, rows, passes, used)
 	column := make([][]byte, ymxr.Whole)
 	for c := range column {
 		column[c] = make([]byte, size)
@@ -151,7 +152,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 			kept.wrap()
 		}
 		out := make([]byte, ymxr.Whole)
-		registers(rows[f], out)
+		registers(rows[f], quiet, out)
 		syncs(rows[f], out)
 		if err := lengths(passes, f, synced, out, frames[f]); err != nil {
 			return Made{}, err
@@ -1353,12 +1354,80 @@ func (r *reader) row(column [][]byte, f int) {
 	}
 }
 
+// noiseOff has the bits of R7 that turn the noise of a voice off, and
+// envelopeOn the bit of R8 to R10 that uses the envelope as the volume.
+const (
+	noiseOff   = 0x38
+	envelopeOn = 0x10
+)
+
+// silent returns the registers through which the tune is never heard: R6 if
+// the noise of every voice is off, and R11 to R13 if no voice uses the
+// envelope. The first frame of a dump sets them in every case. Their columns
+// stay unset, so that they are constant, and a player does not unpack them.
+//
+// The chip keeps R7 to R10 from before the tune, so row 0 must set them, or
+// start an effect on them. An effect that writes R6 or R7 counts as noise,
+// and one that writes R11 to R13 as the envelope. A transformation counts as
+// the envelope if one of its entries has the bit that a volume needs for it.
+func silent(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int) [14]bool {
+	noise, envelope := false, false
+	for _, number := range used {
+		for _, entry := range tune.Transformations[number-1].Entries {
+			envelope = envelope || entry&envelopeOn != 0
+		}
+	}
+	var first [14]bool // what row 0 sets, or starts an effect on
+	volumes := map[int]bool{}
+	for f, row := range rows {
+		for _, one := range ymxs.Registered(row) {
+			n := ymxs.Number(one.Register)
+			first[n] = first[n] || f == 0
+			noise = noise || n == 7 && one.Value&noiseOff != noiseOff
+			envelope = envelope || n >= 8 && n <= 10 && one.Value&envelopeOn != 0
+		}
+		for _, one := range ymxs.Operations(row) {
+			start, is := one.Operation.(ymxs.Start)
+			if !is {
+				continue
+			}
+			for _, target := range passes.targets(f, one.Timer) {
+				for _, register := range ymxs.TargetRegisters(target) {
+					n := ymxs.Number(register)
+					first[n] = first[n] || f == 0
+					noise = noise || n == 6 || n == 7
+					envelope = envelope || n >= 11
+					if n >= 8 && n <= 10 && start.Source != ymxs.Frame {
+						volumes[start.Source] = true
+					}
+				}
+			}
+		}
+	}
+	// the volume is the last value of every target that has one
+	for number := range volumes {
+		for _, values := range tune.Sources[number-1].Table.Rows {
+			envelope = envelope || values[len(values)-1]&envelopeOn != 0
+		}
+	}
+	var out [14]bool
+	out[6] = !noise && first[7]
+	for n := 11; n <= 13; n++ {
+		out[n] = !envelope && first[8] && first[9] && first[10]
+	}
+	return out
+}
+
 // registers writes the registers that the row sets into their columns, with
 // the bit that marks the column as set. For a register that needs all eight
-// bits, that bit is in another column (SPEC.md 1.1).
-func registers(row ymxs.Row, out []byte) {
+// bits, that bit is in another column (SPEC.md 1.1). The registers in quiet
+// stay unset.
+func registers(row ymxs.Row, quiet [14]bool, out []byte) {
 	for _, one := range ymxs.Registered(row) {
 		c := ymxs.Number(one.Register)
+		if quiet[c] {
+			continue
+		}
 		value := one.Value
 		if c < len(ymxr.BesideColumn) && ymxr.BesideColumn[c] >= 0 {
 			out[c] = byte(value)

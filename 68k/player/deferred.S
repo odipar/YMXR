@@ -273,53 +273,48 @@ ymxr_arm_look2  equ     *
                 bra.w   .single
 .shaped:        addq.l  #1,d0
                 bne.w   .notsq
-; A square: its register, the difference between its two rows, the
-; marker, and the row where the place is. With the lookup these are the
-; entries of the two rows in the armed mapping. The entry of row 0 is
-; also kept, since the switch copies it into the record.
-                ECALL   ymxr_ps0a
+; A square: the code writes the register and the two rows into its two
+; handlers (buffer.S, ymxr_esrows), or with the lookup their entries in the
+; armed mapping. The handler of the row where the place is goes into
+; ymxr_parmh, as a writer stores it.
+                move.w  d6,d5
+                add.w   d5,d5
                 lea     ymxr_at_square(pc),a5
-                AHANDLER
-                move.b  FX_TARGET(a3),(a6)+
-                move.b  (a4),d5
-                move.b  1(a4),d0
+                adda.w  (a5,d5.w),a5
+                adda.w  FX_ABANK(a3),a5         ; the handler of row 0
+                move.b  1(a4),d0                ; row 1
                 .if     YMXR_MAP
                 moveq   #0,d4
-                move.b  d5,FX_ALEVEL(a3)
                 move.b  FX_AMAP(a3),d4
                 beq.s   .levels
                 move.l  a2,-(sp)
-                move.w  d0,-(sp)                ; row 1
-                move.b  d5,d1                   ; row 0
+                move.b  d0,d1
                 move.w  d4,d0
                 bsr.w   ymxr_tab
                 move.b  d1,d0
                 bsr.w   ymxr_entry
-                move.b  d0,FX_ALEVEL(a3)        ; row 0's entry
-                move.w  (sp)+,d0
-                bsr.w   ymxr_entry              ; row 1's
-                move.b  FX_ALEVEL(a3),d5
+                move.b  d0,d1                   ; row 1's entry
+                move.b  (a4),d0
+                bsr.w   ymxr_entry              ; row 0's
                 movea.l (sp)+,a2
-.levels:        move.b  d5,d4
-                eor.b   d0,d5
-                move.b  d5,(a6)+
-                move.b  d0,(a6)+
-                btst    #0,d3                   ; the row the place is at
-                bne.s   .row1
-                move.b  d4,d0
-.row1:          move.b  d0,(a6)+
-                .else
-                eor.b   d0,d5
-                move.b  d5,(a6)+
-                move.b  d0,(a6)+
-                move.b  (a4,d3.w),(a6)+
+                bra.s   .rows
+.levels:
                 .endif
+                move.b  d0,d1
+                move.b  (a4),d0                 ; row 0
+.rows:          bsr.w   ymxr_esrows
+                btst    #0,d3                   ; the row the place is at
+                beq.s   .half
+                lea     SQ_OTHER(a5),a5
+.half:          move.w  #$297C,(a6)+            ; move.l #handler,ymxr_parmh(a4)
+                move.l  a5,(a6)+
+                move.w  #ymxr_parmh-ymxr_bbase,(a6)+
                 st      FX_SHAPE+ARMOFF(a3)
                 .if     YMXR_MAP
                 sf      FX_BLOOK+ARMOFF(a3)     ; the model, the identity's
                 move.b  FX_TARGET(a3),FX_BSEL+ARMOFF(a3)    ; handler
                 .endif
-                bra.s   .single
+                bra.s   .put
 .notsq:         addq.l  #1,d0
                 bne.s   .wide
 ; A source of one row. With the lookup it is the entry of that row in
@@ -348,7 +343,7 @@ ymxr_arm_look2  equ     *
                 .endif
                 move.b  #1,FX_SHAPE+ARMOFF(a3)
 .single:        move.w  (a1),(a6)+              ; which the writer aims
-                move.l  a4,FX_FIRST+ARMOFF(a3)
+.put:           move.l  a4,FX_FIRST+ARMOFF(a3)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
                 ECALL   ymxr_ptail
                 movea.l a1,a5
@@ -398,8 +393,6 @@ ymxr_arm_wide   equ     *
 ; - the address of the word that the hook replaces, which is where the
 ;   running handler begins the path that ends its source;
 ; - the branch to the stub of that handler;
-; - a word that is not 0 if the handler is a square, because the eori of
-;   the hook then needs the other row (SQ_HMASK);
 ; - the offset in the workspace of FX_HOOKW of the record, where the
 ;   window keeps the branch for a stop (ticks.S, UNHOOK).
 ;
@@ -438,10 +431,6 @@ ymxr_arm_wide   equ     *
                 lea     0(a5,d0.w),a5
                 move.l  a5,(a6)+                ; the word's address
                 move.w  (a4),(a6)+              ; the branch
-                moveq   #0,d0                   ; d5 below 0 for a square
-                tst.w   d5
-                smi     d0
-                move.w  d0,(a6)+
                 move.w  a3,d0
                 sub.w   a0,d0
                 add.w   #FX_HOOKW,d0
@@ -595,38 +584,45 @@ ymxr_brehw:     ECALL   ymxr_prehook
 
 ; For a row that uses an effect with a pending start (SPEC.md 4.8). It
 ; runs at level 7, so that the tick that would make the start comes
-; before the test or after the row. If the vector points to the armed
-; handler, the switch has happened, and the record becomes that of the
-; armed start. If not, and d5 is 1, the start is dropped, and the word
-; that the hook replaced is written back.
+; before the test or after the row. If the word that the hook replaced is
+; back in its place, the installer has made the switch, and the record
+; becomes that of the armed start. If not, and d5 is 1, the start is
+; dropped, and the word is written back here.
 ;
 ; d4 is the effect. Returns Z if no start is pending after it, and a3 is
-; the record. a5 is clobbered.
-ymxr_pend:      movem.l d4/a6,-(sp)
-                lea     ymxr_timers(pc),a6
-                lsl.w   #3,d4
-                adda.w  d4,a6                   ; the effect's timer
-                lsr.w   #3,d4
+; the record. a5 is clobbered. ymxr_pend0 is the same with 0 in d5.
+ymxr_pend0:     moveq   #0,d5
+ymxr_pend:      move.w  d4,-(sp)
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; its record
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-                movea.w (a6),a5
-                movea.l (a5),a5                 ; the handler the vector names
-                cmpa.l  FX_ARMED(a3),a5
+                movea.l FX_HOOK(a3),a5
+                move.w  FX_HOOKW(a3),d4
+                cmp.w   (a5),d4
                 bne.s   .still
                 bsr.s   ymxr_take
                 bra.s   .done
 .still:         tst.w   d5
                 beq.s   .done                   ; left pending
-                movea.l FX_HOOK(a3),a5          ; dropped
-                move.w  FX_HOOKW(a3),(a5)
+                move.w  d4,(a5)                 ; dropped
                 clr.b   FX_PENDING(a3)
 .done:          move.w  (sp)+,sr
-                movem.l (sp)+,d4/a6
+                move.w  (sp)+,d4
                 tst.b   FX_PENDING(a3)
                 rts
+
+; Resets the place of a running square (effect.S, _reset). It aims the
+; vector at the handler of row 0, in the bank of the handler that the
+; vector names. The caller has set level 7, because a tick moves the
+; vector. a5 is the address of the vector, and a4 is clobbered.
+ymxr_sqreset:   movea.l (a5),a4
+                tst.b   SQ_VAL(a4)
+                bpl.s   .out                    ; at row 0
+                lea     -SQ_OTHER(a4),a4
+                move.l  a4,(a5)
+.out:           rts
 
 ; Arms a deferred start on a running timer (SPEC.md 4.8). It writes the
 ; handler in the bank that does not run, at the row count of the running
@@ -693,9 +689,9 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
 .filled:
                 .endif
                 ori.w   #$0700,sr               ; a start pending: replaced,
-                movea.w (a6),a5                 ; unless the tick performed it
-                movea.l (a5),a5                 ; since the frame read it
-                cmpa.l  FX_ARMED(a3),a5
+                movea.l FX_HOOK(a3),a5          ; unless the tick performed it
+                move.w  FX_HOOKW(a3),d5         ; since the frame read it
+                cmp.w   (a5),d5                 ; (ymxr_pend)
                 bne.s   .live
                 bsr.w   ymxr_take
                 .if     YMXR_MAP
@@ -853,42 +849,36 @@ ymxr_arm_look2  equ     *
                 .endif
 .shaped:        addq.l  #1,d0
                 bne.s   .notsq
-; A square: its two rows, and the row where the place is.
-                move.w  d6,d5                   ; this effect's handler, out
+; A square: its two rows go into its two handlers, or with a
+; transformation their entries (1.10.2). The switch aims the vector at the
+; handler of the row where the place is. Bit 6 of the shape is 0, because
+; that handler can be in bank 1 (effect.S, _square).
+                move.w  d6,d5                   ; this effect's handlers, out
                 add.w   d5,d5                   ; of the kind's table
                 lea     ymxr_at_square(pc),a5
                 adda.w  (a5,d5.w),a5
                 adda.w  d4,a5
                 move.b  FX_TARGET(a3),SQ_SEL(a5)
-                move.b  (a4),d5
-                move.b  1(a4),d0
-                eor.b   d0,d5
-                move.b  d5,SQ_MASK(a5)
-                move.b  (a4,d3.w),SQ_VAL(a5)
-                st      FX_SHAPE+ARMOFF(a3)
+                move.b  FX_TARGET(a3),SQ_OTHER+SQ_SEL(a5)
+                move.b  (a4),SQ_VAL(a5)
+                move.b  1(a4),SQ_OTHER+SQ_VAL(a5)
+                move.b  #$BF,FX_SHAPE+ARMOFF(a3)
                 .if     YMXR_MAP
-                move.b  (a4),FX_ALEVEL(a3)      ; row 0's level, which the
-                tst.b   FX_AMAP(a3)             ; switch makes the record's;
-                beq.s   .single                 ; through a transformation the
-                move.b  (a4),d1                 ; entries of the two rows in
-                move.b  1(a4),d4                ; their place (1.10.2)
                 moveq   #0,d0
                 move.b  FX_AMAP(a3),d0
+                beq.s   .half
                 bsr.w   ymxr_tab
-                move.b  d1,d0
+                move.b  (a4),d0
                 bsr.w   ymxr_entry
-                move.b  d0,d1                   ; row 0's
-                move.b  d4,d0
-                bsr.w   ymxr_entry              ; row 1's
-                move.b  d1,FX_ALEVEL(a3)
-                move.b  d1,d5
-                eor.b   d0,d5
-                move.b  d5,SQ_MASK(a5)
-                tst.l   d3                      ; the row the place is at
-                beq.s   .row0
-                move.b  d0,d1
-.row0:          move.b  d1,SQ_VAL(a5)
+                move.b  d0,SQ_VAL(a5)
+                move.b  1(a4),d0
+                bsr.w   ymxr_entry
+                move.b  d0,SQ_OTHER+SQ_VAL(a5)
+.half:
                 .endif
+                tst.l   d3
+                beq.s   .single
+                lea     SQ_OTHER(a5),a5         ; the handler of row 1
                 bra.s   .single
 .notsq:         addq.l  #1,d0
                 bne.s   .wide
@@ -975,8 +965,10 @@ ymxr_arm_wide   equ     *
                 bra.s   .hook
                 .endif
 .h1:            bpl.s   .h2
-                move.b  SQ_MASK(a5),SQ_HMASK(a5)    ; the square's other row
-                lea     SQ_LAST(a5),a2
+                tst.b   SQ_VAL(a5)              ; a square: from the handler
+                bpl.s   .hrow0                  ; that the vector names to that
+                lea     -SQ_OTHER(a5),a5        ; of row 0
+.hrow0:         lea     SQ_LAST(a5),a2
                 move.w  #SQ_HOOKW,d4
                 bra.s   .hook
 .h2:

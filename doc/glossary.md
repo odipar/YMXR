@@ -45,6 +45,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | front | Code before an SNDH core that prepares the subtune at init: it sets the period of a shared reader, or copies a subtune into the room. Bit 8 of the descriptor flags marks it. | BINARIES.md 3.5 |
 | G | The number of MFP cycles by which a play call can start too early or too late. A host writes it to word 22 of the ring header. The size of a slot depends on it. | BINARIES.md 2.12, 4.11; buffered.md |
 | generator | One of the five parts of the YM2149 that make a signal: three for tones, one for noise and one for the envelope. | terminology.md, 1. The sound chip |
+| highest effect | The effect of a tune whose timer has the highest priority. Its ticks leave the interrupt level as it is, unless it has a callback. The order of the effects is 0, 2, 3 and 1, for Timers A, B, C and D. | performance.md, A tick |
 | host | The program that calls the player in each frame. It provides the workspace, and manages the timers that the tune does not use. | BINARIES.md 5 |
 | host player | One player for tunes a host loads at any even address, written by `ymxr-sndh -host`. | BINARIES.md 7.1 |
 | host tune | One tune for a host player, written by `ymxr-bind -host`. | BINARIES.md 7.2 |
@@ -101,6 +102,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | schema | The columns that every tune on the ST has: 30 in the base, 34 with mappings in version 10, up to 41 in version 15, and 42 with the bar in version 16. | requirements.md R3 |
 | select | Bits 2 to 0 of the control. The numbers 1 to 7 select a prescaler. | SPEC.md 1.9 |
 | set bit | Bit 7 of a column. If it is 1 the row writes the value, and if it is 0 the value is ignored. A column that needs all eight bits has 0 for unset, and a bit in a related column marks a 0 that is a value. | requirements.md R3.6, R3.7 |
+| short loop | A source of 3 to 16 rows, with one column and a marker, that repeats from row 0. A linked player can have a handler for each of its rows. | LINKER.md |
 | SID voice | A square wave on a volume register, at a rate that follows the pitch of the note. | terminology.md, 5. Effects |
 | signal | A series of values at some rate, such as a square wave, noise or a sample. | terminology.md, 1. The sound chip |
 | slot | One prepared frame of a buffered core: a block of register values, and 68000 code for the other writes. Init calculates the size S from the effects of the tune and from G. | BINARIES.md 2.12; buffered.md |

@@ -51,7 +51,7 @@ func Main() {
 		t.WriteBytes(player)
 		return
 	}
-	out := Linked(t, options, read, said)
+	out := Linked(t, options, read, said, false)
 	flags.Warn(t, out, nil)
 	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
 		report.Count(len(read.Tunes), "subtune", "subtunes"))
@@ -212,8 +212,12 @@ func TunesOfFiles(t *tool.Tool, files []string) Tunes {
 
 // Linked returns the SNDH file for these subtunes, and prints its report. The
 // title is that of -t, or else the name of the first subtune. If there are
-// several subtunes, the file has the name of each.
-func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
+// several subtunes, the file has the name of each. If the file is for a
+// program, the tunes can select the lean ticks (sndh.OneTimer).
+func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report,
+	program bool) []byte {
+	asked := options.Lean
+	options.Lean = asked || program && !options.Buffered && sndh.OneTimer(read.Tunes)
 	if options.Title == "" {
 		options.Title = "(untitled)"
 		if ymxr.Strip(read.Names[0]) != "" {
@@ -227,14 +231,15 @@ func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	made(said, options, read.Names, read.Tunes, out)
+	made(said, options, asked, read.Names, read.Tunes, out)
 	return out
 }
 
 // made reports how the file was made: the core, which it reads from the flags
-// in the file, the tags, and the bound tune of each subtune.
-func made(said *report.Report, options sndh.Options, names []string, tunes [][]byte,
-	file []byte) {
+// in the file, the tags, and the bound tune of each subtune. asked is whether
+// the call has -lean.
+func made(said *report.Report, options sndh.Options, asked bool, names []string,
+	tunes [][]byte, file []byte) {
 	if !said.Says() {
 		return
 	}
@@ -263,18 +268,20 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		read = append(read, one)
 		lists = append(lists, one.Claims)
 	}
+	loops := sndh.ChosenLoops(options, deferred, read)
 	if options.Link && sndh.Links(deferred, mapped) {
 		table, err := sndh.CarriedPieces(carried)
 		if err != nil {
 			return
 		}
-		linked, err := sndh.Link(whole, table, sndh.BlocksOf(read))
+		blocks := sndh.BlocksOf(read, loops)
+		linked, err := sndh.Link(whole, table, blocks)
 		if err != nil {
 			return
 		}
 		core = len(linked)
 		kept := ", every block kept"
-		if out := sndh.LeftOut(table, sndh.BlocksOf(read)); len(out) > 0 {
+		if out := sndh.LeftOut(table, blocks); len(out) > 0 {
 			kept = ", the blocks left out: " + strings.Join(out, ", ")
 		}
 		said.Say(fmt.Sprintf("the core: %s linked for the set, %s of %d%s", carried,
@@ -288,8 +295,13 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		switches = append(switches, "-raster, the raster monitor in")
 	}
 	if lean {
-		switches = append(switches, "-lean, ticks that neither drop the interrupt level"+
-			" nor write an end of interrupt")
+		ticks := "ticks that neither drop the interrupt level nor write an end of interrupt"
+		if asked {
+			ticks = "-lean, " + ticks
+		} else {
+			ticks += ": a tune uses one timer at most"
+		}
+		switches = append(switches, ticks)
 	}
 	if pcrel {
 		switches = append(switches, "ticks that read a row through the program counter")
@@ -306,6 +318,16 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if mapped {
 		switches = append(switches, "the lookup in: a subtune maps a value, cuts a"+
 			" source or copies from frame")
+	}
+	if loops != 0 {
+		var timers []string
+		for i, timer := range sndh.EffectTimers {
+			if loops&(1<<i) != 0 {
+				timers = append(timers, "Timer "+timer)
+			}
+		}
+		switches = append(switches, "a handler for each row of the short loops on "+
+			strings.Join(timers, ", "))
 	}
 	if callbacks {
 		switches = append(switches, "-callbacks, the room after each handler's rte for a"+
@@ -344,7 +366,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	}
 	said.Say(fmt.Sprintf("the tags: TITL %s%s, CONV %s, %s%d, FLAG ~%s%s", options.Title,
 		composer, sndh.Conv(options), tags.Clock, tags.Rate, tags.Flag, named))
-	set, err := sndh.BindClaims(tunes, lists)
+	set, err := sndh.BindClaims(tunes, lists, loops)
 	if err != nil {
 		return
 	}

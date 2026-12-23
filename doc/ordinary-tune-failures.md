@@ -203,7 +203,7 @@ the same.
 
 After 0.40.0 the tools [warn about the load](tools.md#12-ymxr-sndh)
 (tools.md 12.6). They still write the file, because a faster machine can
-play it. For 8 MHz the warning has 119% for `P32.json`, and 110% for
+play it. For 8 MHz the warning has 115% for `P32.json`, and 107% for
 `P40.json`, the latter only with `-perf`. With Timer A alone there is no
 warning for either.
 

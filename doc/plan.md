@@ -12,9 +12,9 @@ ticks.
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
-| Mean call | 1,098 | 2,035 | 44% to 51% |
-| Peak call | 1,658 | 5,072 | 46% to 85% |
-| Mean frame procedure | 551 | 1,132 | Excluded |
+| Mean call | 880 | 1,842 | 49% to 58% |
+| Peak call | 1,470 | 4,630 | 52% to 87% |
+| Mean frame procedure | 397 | 939 | Excluded |
 
 **Where should I look first?** If the longest call is the problem, look
 at the refill of ST4. If a tune has many ticks, compare the paths
@@ -35,30 +35,30 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 58% | 94% | 100% | 0.6 |
+| Big - Samantha Fox Strip Poker 6 | 58% | 94% | 100% | 0.5 |
 | Chambers of Shaolin 5 - you blew it! | 21% | 86% | 100% | 2.4 |
-| Circus Attractions 2 | 0% | 0% | 75% | 6.5 |
+| Circus Attractions 2 | 0% | 0% | 100% | 6.0 |
 | DBA 2 | 23% | 56% | 98% | 2.2 |
 | DBA 5 | 31% | 51% | 95% | 2.8 |
-| Digidrum preempt, built | 0% | 100% | 0% | 5.1 |
-| Retrigger retune, built | 0% | 98% | 0% | 5.0 |
+| Digidrum preempt, built | 0% | 100% | 100% | 3.1 |
+| Retrigger retune, built | 0% | 98% | 0% | 4.0 |
 | Synergy Credits | 26% | 82% | 62% | 3.2 |
 | Turrican - world 4-3 | 0% | 40% | 94% | 3.7 |
-| Turrican 2 - world completed 1 | 0% | 0% | 0% | 13.0 |
+| Turrican 2 - world completed 1 | 0% | 0% | 100% | 10.0 |
 | capture | 27% | 42% | 88% | 3.3 |
 
 | Register tests | Unset column | Tone pair | Volume group |
 |---|---|---|---|
-| Cycles per test | 22 | 46 | 66 |
+| Cycles per test | 22 | 42 | 66 |
 
 | Rows by tune | Low | Median | High |
 |---|---|---|---|
-| Registers set | 0.6 | 3.3 | 13.0 |
+| Registers set | 0.5 | 3.2 | 10.0 |
 
 | Group | Minimum unset share | Tunes reaching it |
 |---|---|---|
 | Volume | 40% | 9 |
-| Envelope | 62% | 8 |
+| Envelope | 62% | 10 |
 
 ---
 
@@ -66,14 +66,16 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | Handler | Instructions | With entry and `rte` |
 |---|---|---|
-| Square | 80 | 144 |
+| Square | 72 | 136 |
 | Row (digidrum) | 96 | 160 |
 | Loop marker | 82 | 146 |
 
-A digidrum plays each row of its source once. The lean core leaves out
-the lower interrupt level and the end of interrupt, which saves 32
-cycles. A read with `move.b (a0)+,YM_SELECT+2.w` would be faster still,
-but needs four registers that the host must then leave free.
+These are the ticks below another effect. A digidrum plays each row of
+its source once. For the [highest effect](performance.md#a-tick) of a
+tune such a tick leaves the interrupt level as it is, which saves 16
+cycles. The lean core also leaves out the end of interrupt, and saves
+32. A read with `move.b (a0)+,YM_SELECT+2.w` would be faster still, but
+needs four registers that the host must then leave free.
 
 | Tick | Chip writes | Step | End of interrupt | Level drop | Marker test |
 |---|---|---|---|---|---|
@@ -103,23 +105,27 @@ At step 6 the only data of the row still in a register is column 13, in
 `d2`. The gate for the volumes would be a bit there. Steps 6 and 7 are
 in the player once (sizes.md), so the gate costs one test.
 
+The bit also makes column 13 nonzero. In a row that sets a volume and
+leaves R11, R12 and the shape, the shared test of these three then
+fails, and the player tests R11 and R12 separately.
+
 | tune | rows with the volume unset | net a frame |
 |---|---|---|
 | Retrigger retune, built | 98% | -45 |
-| Big - Samantha Fox Strip Poker 6 | 94% | -42 |
 | Digidrum preempt, built | 100% | -42 |
+| Big - Samantha Fox Strip Poker 6 | 94% | -42 |
 | Chambers of Shaolin 5 - you blew it! | 86% | -37 |
-| Synergy Credits | 82% | -34 |
-| DBA 2 | 56% | -18 |
-| DBA 5 | 51% | -15 |
-| capture | 42% | -9 |
-| Turrican - world 4-3 | 40% | -8 |
-| Circus Attractions 2 | 0% | **+18** |
+| Synergy Credits | 82% | -32 |
+| DBA 2 | 56% | **+7** |
+| DBA 5 | 51% | **+11** |
+| capture | 42% | **+17** |
 | Turrican 2 - world completed 1 | 0% | **+18** |
+| Circus Attractions 2 | 0% | **+18** |
+| Turrican - world 4-3 | 40% | **+24** |
 
 | Gate | Extra read | Skip | Continue | Mean change | Slower tunes |
 |---|---|---|---|---|---|
-| Volume in column 13 | 0 | 20 | 18 | -19 | 2 |
+| Volume in column 13 | 0 | 20 | 18 | -9 | 6 |
 | Volume in column 6 | 12 | 20 | 18 | -7 | 4 |
 
 | Column 6 | Slower tunes |
@@ -128,7 +134,7 @@ in the player once (sizes.md), so the gate costs one test.
 
 | Gate | Idle rows | Mean idle share | Saved on skip | Cost otherwise | Mean change |
 |---|---|---|---|---|---|
-| Six tone columns | 0% to 58% | 1/6 | 106 | 30 | +7 |
+| Six tone columns | 0% to 58% | 1/6 | 94 | 30 | +9 |
 
 Even the faster gate would need a new version of the file, with changes
 to SPEC.md 1.5 and 1.7, to the converter and to the tunes of the kit.
@@ -171,7 +177,7 @@ All of these changes are in the player. Later, [one copy of steps 6 and
 | one branch over a run of effects | 19 | 30, 20 or 10 by the effects a tune runs |
 | an effect's head is its first read | 8 an effect | 16, 8 or 0 |
 | the shape's test dropped | 14 | 12 to 14, no tune more |
-| a separate tick for a square | 31 a tick | 80 against 96 and 82 |
+| a separate tick for a square | 31 a tick | 72 against 96 and 82 |
 | every source resolved at init | 52 a start | 21 to 38 a frame |
 | DTX's state block in a6 | 36 | 36 off the advance, 12 off the call |
 | a separate tick for a one-row source | 74 a tick | 506 a frame on the kit's retune |
@@ -181,7 +187,7 @@ The rig measured savings with `-cycles`.
 | Synergy Credits | Play | Ticks | Frame |
 |---|---|---|---|
 | Before changes | 2,469 | 5,380 | 7,849 |
-| After changes | 2,035 | 4,250 | 6,285 |
+| After changes | 1,842 | 3,792 | 5,634 |
 
 A refill does at most one ST4 operation for each unit in its window
 (ST4, research.md). The last column is how much larger the window would

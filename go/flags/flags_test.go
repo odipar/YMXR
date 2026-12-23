@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/ymxr/go/schema"
 	"github.com/odipar/ymxs/go/tool"
 )
 
@@ -59,6 +60,34 @@ func TestPalWithAnotherClockNamesTwoClocks(t *testing.T) {
 		}
 		if want := "ymxr-prg: " + one.said + " name two clocks\n"; said.String() != want {
 			t.Fatalf("%s reports %q, and reads %q", one.args, said.String(), want)
+		}
+	}
+}
+
+// The last of -share and -separate counts. The bytes for the lookups depend on
+// the player that the other flags select (tools.md 7.8).
+func TestSharingIsReadFromTheFlags(t *testing.T) {
+	for _, one := range []struct {
+		args    string
+		share   schema.ShareWhen
+		lookups int
+	}{
+		{"", schema.ShareSmaller, 6144},
+		{"-share", schema.ShareAlways, 6144},
+		{"-separate", schema.ShareNever, 6144},
+		{"-separate -share", schema.ShareAlways, 6144},
+		{"-share -separate", schema.ShareNever, 6144},
+		{"-buffered", schema.ShareSmaller, 6144 + 8192},
+		{"-fill4", schema.ShareSmaller, 6144 + 8192},
+		{"-buffered -fill", schema.ShareSmaller, 6144 + 8192},
+		{"-carried", schema.ShareSmaller, 6144 + 14336},
+		{"-carried -buffered", schema.ShareSmaller, 6144 + 14336 + 8192},
+	} {
+		tl, rest := tool.Of("ymxs-to-prg", strings.Fields(one.args), "-")
+		got := PackingOf(tl, rest)
+		if got.Share != one.share || got.Lookups != one.lookups {
+			t.Errorf("%q: sharing %v with %d bytes, not %v with %d", one.args, got.Share,
+				got.Lookups, one.share, one.lookups)
 		}
 	}
 }

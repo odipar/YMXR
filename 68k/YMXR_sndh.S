@@ -69,6 +69,10 @@
 
 ; The switches that this file itself needs, before it includes the player
 ; below.
+                .if     ^^defined YMXR_NEST
+                .else
+YMXR_NEST       equ     1
+                .endif
                 .if     ^^defined YMXR_MAP
                 .else
 YMXR_MAP        equ     0
@@ -80,6 +84,20 @@ YMXR_CALLBACKS  equ     0
                 .if     ^^defined YMXR_BUFFERED
                 .else
 YMXR_BUFFERED   equ     0
+                .endif
+                .if     ^^defined YMXR_DEFER
+                .else
+YMXR_DEFER      equ     0
+                .endif
+; The pieces for the short loops, in every core that can have them
+; (switches.S).
+                .if     ^^defined YMXR_LOOPS
+                .else
+                .if     YMXR_BUFFERED|YMXR_DEFER
+YMXR_LOOPS      equ     0
+                .else
+YMXR_LOOPS      equ     2
+                .endif
                 .endif
 
 ; The macros for the pieces, for the code here that comes before the player:
@@ -194,6 +212,15 @@ sndh_workspace:
 
 ; ------------------------------------------------------------------ play
 
+; While no tune plays, the first word of play is an rts, and play returns at
+; once. Init writes four things here, so that a call does not have to look
+; them up: the first word of the movem, the address of the workspace, the
+; byte for ISRB (see below), and the routine for a row. That is ymxr_row of
+; the player, or sndh_once for a tune that plays once.
+;
+; Play saves the registers that the player clobbers. With the ring the player
+; keeps a6 as well.
+;
 ; A host can call play from its handler of Timer C. In software end of
 ; interrupt mode, the in-service bit of Timer C then stays set until that
 ; handler ends. Timer D has a lower priority, so it would have to wait until
@@ -201,20 +228,42 @@ sndh_workspace:
 ; row. $DF clears bit 5 of ISRB. A 1 that is written to an in-service bit does
 ; not change it. If the host clears the bit again after play, that has no
 ; effect.
-sndh_play:
-                movem.l d0-d7/a0-a6,-(sp)
-                lea     sndh_state(pc),a6
-                btst    #0,(a6)
-                beq.s   .done
+;
+; If the tune uses Timer C, the host calls play from another handler. One of
+; Timer A or B can have interrupted a tick of Timer C, and that tick still
+; needs its bit. In such a tune init writes $FF here, which leaves every bit.
+PLAY_ON         equ     $48E7                   ; movem.l registers,-(sp)
+PLAY_OFF        equ     $4E75                   ; rts
+sndh_play:      dc.w    PLAY_OFF
+                .if     YMXR_BUFFERED
+                dc.w    $FCFC                   ; d0-d5/a0-a5
+                .else
+                dc.w    $FCFE                   ; d0-d5/a0-a6
+                .endif
+sndh_pwork:     lea     ($12345678).l,a0        ; the workspace
                 move.b  #$DF,$FFFFFA11.w
-                bsr     sndh_workspace
-                movea.l a1,a0
-                bsr     YMXR_play
-                tst.l   d0
-                bpl.s   .done
-                bset    #1,(a6)                 ; the last row has played
-.done:          movem.l (sp)+,d0-d7/a0-a6
+sndh_prow:      jsr     ($12345678).l           ; ymxr_row, or sndh_once
+                .if     YMXR_BUFFERED
+                movem.l (sp)+,d0-d5/a0-a5
+                .else
+                movem.l (sp)+,d0-d5/a0-a6
+                .endif
                 rts
+
+; A row of a tune that plays once. After the last row, each call sets bit 1 of
+; the state, and leaves the chip and the MFP as they are.
+sndh_once:
+                .if     YMXR_BUFFERED
+                bsr     YMXR_play
+                tst.l   d0                      ; -1 after the last row
+                bpl.s   .played
+                .else
+                tst.l   WS_ROWS(a0)             ; 0 after the last row
+                bne     ymxr_row
+                .endif
+                lea     sndh_state(pc),a0
+                bset    #1,(a0)
+.played:        rts
 
                 .if     YMXR_BUFFERED
 ; sndh_advance: advance, for the main loop of the host. d0.w is the highest
@@ -253,8 +302,7 @@ sndh_advance:
                 moveq   #0,d7
                 move.w  d0,d7                   ; 0 counts down from 2^32
                 moveq   #0,d6
-.frame:         bsr     sndh_workspace
-                movea.l a1,a0
+.frame:         movea.l sndh_pwork+2(pc),a0     ; the workspace
                 bsr     YMXR_advance            ; keeps d6, d7 and a6
                 add.l   d0,d6
                 tst.l   d0
@@ -388,9 +436,15 @@ sndh_init:
 ; The implicit timers that the player has claimed. Effects 0 to 3 use Timers
 ; A, D, B and C. The player restores each explicit timer itself (SPEC.md 4.7).
 ; The instructions that leave these out are a piece of the claims block.
-.playing:
+.playing:       bsr     sndh_workspace
+                .if     YMXR_NEST
+                moveq   #-33,d3                 ; $DF, for the write in play
+                btst    #3,d6
+                beq.s   .clears
+                moveq   #-1,d3                  ; the tune uses Timer C
+.clears:
+                .endif
                 PIECE   claims_8
-                bsr     sndh_workspace
                 move.b  WS_CLAIM+CL_EXPLICIT(a1),d0
                 not.b   d0
                 and.b   d0,d6
@@ -409,7 +463,21 @@ sndh_init:
                 CLAIMS  3,2
                 ENDPIECE effect3_6
                 move.b  d2,sndh_claims-sndh_state(a6)
+; The play call: the workspace, the routine for a row, and last the movem over
+; the rts.
+                lea     sndh_play(pc),a2
+                move.l  a1,sndh_pwork+2-sndh_play(a2)
+                .if     YMXR_NEST
+                move.b  d3,sndh_pwork+9-sndh_play(a2)
+                .endif
+                lea     ymxr_row(pc),a3
+                move.l  WS_RR(a1),d0
+                cmp.l   WS_R(a1),d0             ; RR is R where a tune plays
+                bne.s   .repeats                ; once
+                lea     sndh_once(pc),a3
+.repeats:       move.l  a3,sndh_prow+2-sndh_play(a2)
                 move.b  #1,(a6)
+                move.w  #PLAY_ON,(a2)
                 .if     YMXR_BUFFERED
                 cmpi.l  #MAGIC_YMXR,4(sp)       ; the advance's address in a0
                 bne.s   .done                   ; where the call passed the
@@ -426,9 +494,10 @@ sndh_init:
 ; sndh_stop: stops the player, and restores the timers that it had claimed. a6
 ; is the state byte.
 sndh_stop:
+                lea     sndh_play(pc),a0
+                move.w  #PLAY_OFF,(a0)
                 clr.b   (a6)
-                bsr     sndh_workspace
-                movea.l a1,a0
+                movea.l sndh_pwork+2(pc),a0     ; the workspace
                 bsr     YMXR_stop
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr

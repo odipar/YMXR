@@ -36,13 +36,21 @@ flags:
   -perf       add the bar column, and show each play call in red and
               then the cycles of its ticks in yellow. The program plays
               from the VBL at 50 Hz
+  -share      use one source for a sample that plays at several volumes,
+              with a transformation for each of the other volumes. By
+              default the tool does this if the tune and the player are
+              smaller together. The ticks of these volumes need more
+              cycles. This is for samples of 1024 rows or more
+  -separate   keep a separate source for each volume of a sample
   -tTITLE     the title. The default is that of the first tune
   -cCOMPOSER  the composer. The default is that of the first tune
   -wWRITER    the converter. The default is the writer of the first tune
   -raster     the core with the raster monitor, which shows each tick on
               the screen
   -lean       the core whose ticks do not lower the interrupt level and
-              do not write the end of the interrupt
+              do not write the end of the interrupt. Without -buffered,
+              this is the default if a tune uses a timer and no tune
+              uses two or more
   -pcrel      the core whose ticks read a row through the program
               counter
   -abs        the core whose ticks read a row through an absolute

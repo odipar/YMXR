@@ -118,6 +118,9 @@ ymxr_base:      bra.w   YMXR_init
                 .endif
 
                 .include "player/start.S"
+                .if     YMXR_LOOPS
+                .include "player/loops.S"
+                .endif
 
                 .if     YMXR_DEFER
                 .include "player/deferred.S"
