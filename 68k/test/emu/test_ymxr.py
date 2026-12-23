@@ -11947,8 +11947,9 @@ def drawn_source(rng, lane, name, marked):
 
     For a player with short loops (-loops, -linked), a source of 3 to 6 rows
     with one marked column that loops is one: it loops to row 0, and has up
-    to 16 rows. This draws no more numbers, so the rest of the tune is that
-    of the other players."""
+    to 16 rows. With -linked only one with an odd second row is, and the
+    others are for the general handler. This draws no more numbers, so the
+    rest of the tune is that of the other players."""
     _, most, _, _ = LANES[lane]
     shape = rng.choice(("square", "one", "rows")) if lane in ("low", "volume") else "rows"
     if shape == "square":
@@ -11962,7 +11963,8 @@ def drawn_source(rng, lane, name, marked):
     rows = [[rng.randint(0, high) for high in highs] for _ in range(count)]
     if lane == "keys" and all(row[0] < 128 for row in rows):
         rows[rng.randrange(count)][0] = rng.randint(128, 255)
-    if (LOOPS or LINKED) and lane in ("low", "volume") and count > 2 and repeat is not None:
+    if lane in ("low", "volume") and count > 2 and repeat is not None \
+            and (LOOPS or LINKED and rows[1][0] & 1):
         # up to three times the rows, each time with other values
         repeat, times = 0, 1 + rows[0][0] % 3
         rows = [[(row[0] + 3 * k) % (highs[0] + 1)] for k in range(times) for row in rows][:16]

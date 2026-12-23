@@ -705,6 +705,21 @@ final class RigCallsTest {
                                 + " does not play the short loops:\n" + said));
     }
 
+    /** Random tunes on the complete player with a handler for each row of
+     *  the short loops of every effect. A linked player only has these
+     *  handlers if they save enough cycles in its tunes. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysGeneratedTunesWithShortLoops() {
+        return played(List.of(List.of("-loops", "-generated40", "-seed9000"),
+                List.of("-loops", "-generated40", "-seed9040", "-map", "-lean")), "the plain core",
+                set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("40 generated tunes, tunes "
+                                + argv.get(2).substring("-seed".length()) + " to ")
+                        && said.contains("play as the specification reads"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the generated tunes:\n" + said));
+    }
+
     /** The tunes of the kit, loaded one after another for one host player
      *  (BINARIES.md 7), each at another address, on the cores that the
      *  switches for the ticks select. The writes to the chip in each frame

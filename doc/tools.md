@@ -1731,6 +1731,9 @@ repeats or plays once. The tunes have:
 - Changes of the rate, stops, and changes of the mapping, also to the
   identity. Cuts and recuts are made in a separate step, so that a tune
   without cuts stays the same for a seed.
+- With `-loops` and `-linked`, also [short
+  loops](LINKER.md#short-loops). The rest of a tune is the same as
+  without these flags.
 
 **Checks.** A subtune plays one pass and one loop, or `-framesN` frames
 if that is fewer. The frames are compared with the record, and the ticks
