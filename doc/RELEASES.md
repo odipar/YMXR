@@ -115,6 +115,13 @@ byte. The summary line now comes after the record.
 an offset or a size of 2 GB or more it wrote a negative number, and for
 an SNDH file without a subtune it printed a stack trace.
 
+**`-unheard` leaves out what nobody hears.** `ymxs-to-ymxr`,
+`ymxs-to-sndh` and `ymxs-to-prg` have this new flag. It leaves out the
+periods that rows set while the tone or the noise is silent, and the first
+row after the silence sets the period where it has changed. Each heard row
+keeps its pitch. The four YMXS tools for structures have the same flag
+([tools.md 7.2](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg)).
+
 ### 0.43.0, 2026-12-22
 
 [v0.43.0](https://github.com/odipar/YMXR/releases/tag/v0.43.0)

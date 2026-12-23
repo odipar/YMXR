@@ -399,6 +399,9 @@ func Files(args []string) (files, rest []string) {
 // The warnings of YMXS go to standard error (YMXS, SPEC.md 6). They are for a
 // structure that can be played, but not exactly as it is written. Every tool
 // that reads a tune prints them, because many people never run the check.
+//
+// With -unheard the tunes are those without the periods of silent voices, and
+// so are the warnings (YMXS, doc/tools.md 3.9).
 func Read(t *tool.Tool, files []string) ymxs.Multi {
 	var tunes []ymxs.Tune
 	if len(files) == 0 {
@@ -415,7 +418,7 @@ func Read(t *tool.Tool, files []string) ymxs.Multi {
 		}
 		tunes = append(tunes, tunesOf(t, name+": ", said)...)
 	}
-	multi := ymxs.Multi{Tunes: tunes}
+	multi := t.Heard(ymxs.Multi{Tunes: tunes})
 	t.Warnings(multi)
 	return multi
 }

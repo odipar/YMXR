@@ -86,7 +86,7 @@ files, or one file on standard input.
 |---|---|---|---|
 | `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
-| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-unheard`, `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
@@ -96,10 +96,10 @@ files, or one file on standard input.
 | `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT` |
 | `ymxr-sndh` | Tunes or multis | SNDH, host player or resident bank (BINARIES.md 7) | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried`, `-host`, `-bank[N]`, `-useFILE` |
 | `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, `-noteTEXT`, plus `ymxr-sndh` except `-host`, `-bank[N]` and `-useFILE` for tunes and multis |
-| `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
-| `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | - |
-| `ymxs-json-to-csv` | JSON | CSV (YMXS tools.md 7) | - |
-| `ymxs-csv-to-json` | CSV | JSON (YMXS tools.md 7) | - |
+| `ymxs-check` | Structure | Original text, or with `-unheard` the filtered structure (YMXS tools.md 6) | `-unheard` |
+| `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | `-unheard` |
+| `ymxs-json-to-csv` | JSON | CSV (YMXS tools.md 7) | `-unheard` |
+| `ymxs-csv-to-json` | CSV | JSON (YMXS tools.md 7) | `-unheard` |
 
 **2.1** In the Java tree, the script `bin/<tool>` calls `bin/run` with
 the class in this table. In the Go tree the program has the same name,
@@ -589,6 +589,14 @@ comes before the finding. The tools for SNDH files and programs also
 have warnings after the report: about the load of the ticks (12.6), and
 for a buffered core about its model of the ticks (12.5, 13.1). `-silent`
 does not remove warnings.
+
+**`-unheard`** leaves out the periods that rows set while the tone or the
+noise is silent, by the filter of YMXS (YMXS tools.md 3.9). The file and
+the warnings are those of the structure that `ymxs-check -unheard` writes.
+Before the warnings comes a line with the number of values that the
+filter left out, which `-silent` removes.
+
+    <tool>: N period values of silent voices left out
 
 `placeReset` of a start is bit 5 of the control. If it is 0, the new
 source goes on from the place modulo its length (SPEC.md 1.8.4).

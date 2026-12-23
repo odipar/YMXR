@@ -2088,6 +2088,31 @@ final class ParityTest {
         }
     }
 
+    /** The flag -unheard (tools.md 7.2). Each of the three tools must write
+     *  the file of the structure that ymxs-check -unheard writes. In the
+     *  second row of this tune voice A has volume 0. */
+    @Test
+    void thePeriodsOfASilentVoiceAreLeftOutInBothTrees() throws Exception {
+        byte[] structure = """
+                {"format": "ymxs", "version": 15, "tunes": [{"title": "silent",
+                 "composer": "", "writer": "", "rate": 50, "rows": 3, "repeat": 0,
+                 "sources": [], "transformations": [],
+                 "registers": {"r0": [1, 2, -1], "r7": [56, -1, -1], "r8": [0, -1, 12]}}]}
+                """.getBytes(StandardCharsets.UTF_8);
+        byte[] heard = both("ymxs-check", structure, "-unheard");
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            Ran all = same(tool, structure);
+            Ran less = same(tool, structure, "-unheard");
+            assertEquals(0, less.exit(), less.said());
+            assertFalse(Arrays.equals(all.out(), less.out()), tool);
+            assertArrayEquals(both(tool, heard), less.out(), tool);
+            assertTrue(all.said().contains(": warning: row 1: "), all.said());
+            assertTrue(less.said().startsWith(tool + ": 1 period value of silent voices left"
+                    + " out\n"), less.said());
+            assertFalse(less.said().contains("warning"), less.said());
+        }
+    }
+
     /**
      * A byte order mark at the start of a structure (YMXS, json.md 1.3,
      * csv.md 1.2). Each tool must write the same as without it, from standard

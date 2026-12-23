@@ -25,7 +25,7 @@ func Main() {
 // invocation returns the tool, the files and the flags of the call.
 func invocation() (*tool.Tool, []string, []string) {
 	help.Of("ymxs-to-prg", os.Args[1:])
-	t, args := tool.Of("ymxs-to-prg", os.Args[1:], append(append([]string(nil),
+	t, args := tool.Of("ymxs-to-prg", os.Args[1:], append(append([]string{tool.Unheard},
 		flags.PackingFlags...), flags.Fill...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Fills,
