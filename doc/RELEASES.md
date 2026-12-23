@@ -145,7 +145,8 @@ seconds, and 2.3 to 192 on one thread. The workers need more memory: in
 Chrome, a set of five tunes needed 580 MB, and 208 MB on one thread.
 
 **An export continues if a worker does not load.** One thread then packs
-the columns. In 0.43.0, `ymxs-to-prg` in a browser ended with an error.
+the columns, and the report has a warning. In 0.43.0, `ymxs-to-prg` in a
+browser ended with an error.
 
 **Init reads a DTX7 table.** It finds the column map and the rings of
 such a table, and the program stub the bar column. This makes each core

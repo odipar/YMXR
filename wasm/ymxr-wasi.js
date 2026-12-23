@@ -506,7 +506,8 @@ async function packRows(tables, run, workers, progress) {
 /** Runs a tool, with its columns packed in workers if it is a large export:
  *  run runs a tool in this thread or in the worker of the page, and start
  *  starts a worker for the module. If a worker does not load or fails, the
- *  tool packs the columns itself. */
+ *  tool packs the columns itself, after a warning. onProgress gets the lines
+ *  that are not from the tool. */
 export async function runParallel(run, start, cores, tool, flags, options, onProgress) {
   const size = Math.min(cores, mostWorkers);
   const ordinary = () => run(tool, flags, options);
@@ -536,15 +537,20 @@ export async function runParallel(run, start, cores, tool, flags, options, onPro
   };
   const workers = workersOf(size, () => start(planned.module));
   let packed;
+  let failure = "a job ended with an error";
   try {
     packed = await (rows ? packRows(jobs, run, workers, progress)
       : packColumns(jobs, size, workers, progress));
   } catch (error) {
     if (error?.name === "AbortError") throw error; // the run was stopped
+    failure = String(error?.message ?? error).split("\n")[0];
   } finally {
     await workers.end();
   }
-  if (!packed) return ordinary();
+  if (!packed) {
+    onProgress?.(`${tool}: warning: one thread packs the columns, because a worker failed: ${failure}`);
+    return ordinary();
+  }
   return run(...rows ? ["_ymxr-assemble-rows", [tool, ...flags]] : ["_ymxr-assemble-prg", flags],
     { ...options, files: { ...files, ...packed } });
 }

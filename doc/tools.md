@@ -2465,8 +2465,14 @@ rounds of jobs. A round starts after the last job of the round before.
 | Each of the four passes of the packer | One |
 
 A worker runs all its jobs in one instance of the module, and sets the
-memory back to its first bytes before each of them. If a worker does not
-load or a job fails, one tool packs all columns.
+memory back to its first bytes before each of them. The report of an
+export can have two warnings about the workers, with `-silent` too. The
+output is right in both cases.
+
+| Warning | Cause |
+|---|---|
+| `one thread packs the columns, because a worker failed` | A worker did not load, or a job ended with an error. The reason is behind it. |
+| `the tool packed a table again that the workers had packed` | The tool did not find a table of the workers, a fault in the module. |
 
 `src/test/js/ymxr.test.mjs` tests the interface for pages under Node,
 with worker threads: the output, the reports, the order of the calls,

@@ -48,7 +48,7 @@ another. On a computer with two cores or more, a large export with
 threads in Node. With `-dtx7` this is also true for `ymxs-to-sndh` and
 `ymxs-to-ymxr`, and with `-dtx4` to `-dtx6` one thread packs the columns
 of every export. If a worker does not load, the export continues on one
-thread.
+thread, and the report has a warning.
 
 Workers need more memory than one thread. In Chrome, a set of five tunes
 with `-dtx7` needed 580 MB with eight workers, and 208 MB on one thread.

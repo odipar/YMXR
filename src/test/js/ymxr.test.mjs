@@ -241,10 +241,13 @@ test("the tool packs the columns itself only if a step of the packing fails", as
         };
         let ended = 0;
         const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end: () => ended++ });
-        const ran = await wasi.runParallel(run, start, 3, tool, flags, { input });
+        const lines = [];
+        const ran = await wasi.runParallel(run, start, 3, tool, flags, { input }, line => lines.push(line));
         assert.deepEqual(ran.output, expected.output, `${failing} ${what}`);
         assert.equal(called.at(-1), failing ? tool : assembly, `${failing} ${what}`);
         assert.equal(ended, 3, `${failing} ${what}`);
+        assert.deepEqual(lines, failing ? [`${tool}: warning: one thread packs the columns, because a worker`
+          + ` failed: ${what === "does not run" ? "out of memory" : "a job ended with an error"}`] : []);
       }
     }
   }
@@ -263,6 +266,7 @@ test("an export has the same output if the script of a worker does not load", as
     assert.equal(started - before, 8, tool);
     assert.equal(ran.exitCode, 0, ran.report);
     assert.deepEqual(ran.output, (await direct(tool, flags, input)).output, tool);
+    assert.match(ran.report, new RegExp(`^${tool}: warning: one thread packs the columns, because a worker failed: `, "m"));
     assert.equal((await page.run("ymxs-check", ["-silent"], shorter[0])).exitCode, 0);
     assert.equal(started - before, 8, `${tool}: the worker of the page is still the same`);
   }
