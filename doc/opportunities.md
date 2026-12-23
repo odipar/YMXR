@@ -267,11 +267,9 @@ with a higher priority than the timers of the tune waits up to 20 cycles
 longer.
 
 **Which cores have it?** Every core has the single entry, the shorter
-ticks of the highest effect and the cheaper register steps. A linked
-player without a ring has the shorter tests of the effects. A core with
-deferred starts, the lookup or a ring still has one handler for both rows
-of a square. There a tick of a square costs 8 cycles more, and a start
-over a running square about 200 more.
+ticks of the highest effect, the two handlers of a square and the
+cheaper register steps. A linked player without a ring has the shorter
+tests of the effects.
 
 </details>
 

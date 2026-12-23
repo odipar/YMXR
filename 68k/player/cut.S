@@ -1139,8 +1139,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
 ; the running cut, so it is now L + 1 of the new cut, modulo R of the
 ; armed source and inside the armed cut. d1 is L of the new cut. This
 ; writes the place of each column, and the place of the last row for a
-; counted kind. A square gets the level of the row. a3 is the record. It
-; must be called at level 7.
+; counted kind. For a square, the installer gets the handler of the row. a3
+; is the record, and d6 the effect. It must be called at level 7.
 ymxr_xplace:    btst    #7,FX_ACUT(a3)
                 bne.w   .kept                   ; at its cut's first row
                 movem.l d0-d5/a1-a2/a4-a5,-(sp)
@@ -1164,12 +1164,18 @@ ymxr_xplace:    btst    #7,FX_ACUT(a3)
                 movea.l FX_ARMED(a3),a5
                 move.b  FX_SHAPE+ARMOFF(a3),d5
                 bpl.s   .steps
-                move.b  FX_ALEVEL(a3),d0        ; a square: row 0's level, or
-                btst    #0,d3                   ; row 1's, the difference of
-                beq.s   .sq                     ; the two away
-                move.b  SQ_MASK(a5),d2
-                eor.b   d2,d0
-.sq:            move.b  d0,SQ_VAL(a5)
+                tst.b   SQ_VAL(a5)              ; a square: the handler of
+                bpl.s   .row0                   ; row 0, and from it that of
+                lea     -SQ_OTHER(a5),a5        ; the row
+.row0:          btst    #0,d3
+                beq.s   .sq
+                lea     SQ_OTHER(a5),a5
+.sq:            move.l  a5,FX_ARMED(a3)
+                lea     ymxr_timers(pc),a1
+                move.w  d6,d0
+                lsl.w   #3,d0
+                adda.w  4(a1,d0.w),a1           ; the effect's installer
+                move.l  a5,INST_VEC(a1)
                 bra.s   .done
 .steps:         cmp.b   #1,d5
                 beq.s   .done                   ; a source of one row is at 0

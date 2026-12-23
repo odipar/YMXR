@@ -1271,31 +1271,14 @@ TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0
 TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
                 .endif
 
-; The same offsets for the handler of a square: the register that it selects,
-; and its row. With SQ_TWO, also the write of the vector, and the second of the
-; two handlers. Otherwise the difference between the two rows, the address of
-; the current row, which init writes once, and the end.
+; The same offsets for the two handlers of a square: in each, the register that
+; it selects, its row and the write of the vector, and the distance from the
+; handler of row 0 to that of row 1.
 SQ_SEL          equ     ymxr_sq0_sel-ymxr_sq0+2
 SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
-                .if     SQ_TWO
 SQ_AIM          equ     ymxr_sq0_aim-ymxr_sq0
 SQ_OTHER        equ     ymxr_sq0_other-ymxr_sq0
-                .else
-SQ_MASK         equ     ymxr_sq0_tog-ymxr_sq0+3
-SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
-SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0
-                .endif
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
-                .if     YMXR_BUFFERED&YMXR_DEFER
-SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's
-                                                      ; address
-; The test for the end of a pass, and the two words that init can write there.
-; If the effect counts its passes (init.S, ymxr_counts), it is a bmi.s past
-; the add. Otherwise it is a bra.s, which always goes past it.
-SQ_PTEST        equ     ymxr_sq0_ptest-ymxr_sq0
-SQ_PTESTW       equ     $6B00|(ymxr_sq0_after-ymxr_sq0_pass)
-SQ_PSKIP        equ     $6000|(ymxr_sq0_after-ymxr_sq0_pass)
-                .endif
 
 ; The handler for a source of one row: the register that it selects, and the
 ; value that it writes. A start writes only these two immediates.
@@ -1424,15 +1407,14 @@ TWS_COPYW       equ     $6000|(ymxr_syn0_lend-ymxr_syn0_last-2)
 ; - BANK: the fixed distance from bank 0 to bank 1.
 ; - In each handler, the word that the hook replaces, where the end of the
 ;   source begins, and the code to which the hook branches.
-; - In a square, the copy of the eori that moves it to its other row.
+; - For a square, both from its handler of row 0. The word is in the handler
+;   of row 1, which plays the last row.
 ; - The operands of the installer.
 BANK            equ     ymxr_bank1-ymxr_tick0
 TICK_HOOK       equ     ymxr_tick0_hook-ymxr_tick0
 TICKC_HOOK      equ     ymxr_cnt0_hook-ymxr_cnt0
-SQ_LAST         equ     ymxr_sq0_tog-ymxr_sq0
+SQ_LAST         equ     ymxr_sq0_other_aim-ymxr_sq0
 SQ_HOOK         equ     ymxr_sq0_hook-ymxr_sq0
-SQ_HMASK        equ     ymxr_sq0_htog-ymxr_sq0+3
-SQ_HPTR         equ     ymxr_sq0_htog-ymxr_sq0+4
 ONE_LAST        equ     ymxr_one0_end-ymxr_one0
 ONE_HOOK        equ     ymxr_one0_hook-ymxr_one0
                 .if     YMXR_BUFFERED

@@ -32,12 +32,9 @@ final class Load extends Ticked.Plain {
     /** The cycles of a tick on the ST. They include the interrupt entry, the
      *  {@code rte} and the waits for the bus. The first of each pair is for
      *  the normal core, and the second for the lean core. These are for a
-     *  source of one row and for a square. A core with deferred starts, the
-     *  lookup or a ring has the second figure for a square, because one
-     *  handler writes both of its rows there. */
+     *  source of one row and for a square. */
     static final int[] ONE = {140, 104};
     static final int[] SQUARE = {156, 120};
-    static final int[] SQUARE_SWITCHED = {164, 128};
 
     /** A pair for a row of one, two and three columns: for a source with a
      *  marker on its last row, for a counted source or a source with a cut,
@@ -72,7 +69,6 @@ final class Load extends Ticked.Plain {
     private final TuneFile tune;
     private final String[] kinds;
     private final int lean;
-    private final int[] square;
     private final int highest;
     private final int monitor;
     private final int absolute;
@@ -88,8 +84,6 @@ final class Load extends Ticked.Plain {
             kinds[s] = Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1));
         }
         lean = (flags & Sndh.CORE_LEAN) != 0 ? 1 : 0;
-        square = (flags & (Sndh.CORE_DEFER | Sndh.CORE_MAP | Sndh.CORE_BUFFERED)) != 0
-                ? SQUARE_SWITCHED : SQUARE;
         highest = lean != 0 ? -1 : Arrays.stream(PRIORITY)
                 .filter(i -> (tune.effects() >> i & 1) != 0).findFirst().orElse(-1);
         monitor = (flags & Sndh.CORE_MONITOR) != 0 ? MONITOR : 0;
@@ -137,7 +131,7 @@ final class Load extends Ticked.Plain {
             return ONE[lean];
         }
         if (!mapped && kind.equals("square") && effect.crun == 0) {
-            return square[lean];
+            return SQUARE[lean];
         }
         int columns = copied ? Link.copyColumns(effect.using)
                 : tune.sources().get(effect.source - 1).columns();

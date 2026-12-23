@@ -789,14 +789,12 @@ LEAN = "-lean" in sys.argv
 # effects byte has bit 4 set.
 DEFER = "-defer" in sys.argv
 
-# The row in the table of performance.md for each kind of tick (tick_read), and
-# the row for a square in a core with one handler for both of its rows.
+# The row in the table of performance.md for each kind of tick (tick_read).
 TICK_ROW = {"on": "a row written, the place stepped",
             "loop": "the marker, the place to row `RR`",
             "stop": "the marker, the timer stopped",
             "square": "a square's two rows, no place stepped",
             "one": "a source of one row, no place stepped"}
-SQUARE_ROW = "a square's two rows, one handler for both"
 # A kind of tick that ends in HIGHEST is for the highest effect of the tune.
 # Its ticks do not have the instruction that lowers the interrupt level, of
 # LOWERS cycles (68k/player/init.S, ymxr_tail). A lean tick never has it. Only
@@ -3229,8 +3227,9 @@ def reaches(model, i, kind):
     the effects and the end of the last one are reached in every row.
 
     With the lookup these are the switch from one page to another, the
-    window at the start of a lookup, and a remap of a square. All of these
-    need a timer that runs and is not reset.
+    window at the start of a lookup, and the point between the two writes in
+    a remap of a square. All of these need a timer that runs and is not
+    reset.
 
     A start with the identity has windows in ymxr_widestart, for a source
     that is counted or has several columns, and in the start of the general
@@ -3259,12 +3258,12 @@ def reaches(model, i, kind):
     fx = model.fx[i]
     if r[t + 2] & 0x80 and r[t + 2] & 0x40:
         return False
-    if kind in ("page", "square"):
+    if kind in ("page", "square row 0", "square row 1"):
         if r[t + 1] & 0x80 or not m & 0x80 or not fx["running"] or fx["pending"]:
             return False
         n = m & 0x7F
-        if kind == "square":
-            return model.square(i) and n != fx["run"]
+        if kind != "page":
+            return model.square(i) and n != fx["run"] and fx["place"] == int(kind[-1])
         return (not model.square(i) and not model.onerow(i)
                 and n != 0 and fx["run"] != 0 and n != fx["run"])
     source = r[t + 1] & 0x7F
@@ -3317,9 +3316,11 @@ def inside(code, symbols, bound, tune, workspace):
     that is due in the window comes after it, with the new source.
 
     With the lookup there are three more kinds: the switch to another page,
-    which is one write, the window at the start of a lookup, and the window
-    in a remap of a square. A tick before the switch uses the old mapping.
-    A tick that a window delays uses the new values of the effect.
+    which is one write, the window at the start of a lookup, and the point
+    between the two writes in a remap of a square. A tick before the switch
+    uses the old mapping. A tick that a window delays uses the new values of
+    the effect. A tick between the two writes for a square uses the new
+    mapping on row 0, whose write is the first, and the old one on row 1.
     """
     if not tune.effects:
         return []
@@ -3340,7 +3341,8 @@ def inside(code, symbols, bound, tune, workspace):
                 # frame writes its select.
                 at.insert(0, (i, i + 1, CODE + symbols["ymxr_lwindow"], "window counted once"))
                 at.append((i, i + 1, CODE + symbols["ymxr_lkwindow"], "window one"))
-                at.append((i, i + 1, CODE + symbols["ymxr_rlevel"], "square"))
+                at.append((i, i + 1, CODE + symbols["ymxr_rlevel"], "square row 0"))
+                at.append((i, i, CODE + symbols["ymxr_rlevel"], "square row 1"))
             if any(widens(tune, r, i) for r in tune.rows):
                 # the window in the start of a source with several columns, if
                 # the player has that routine: a linked player for a tune
@@ -3398,8 +3400,8 @@ def inside(code, symbols, bound, tune, workspace):
                    until=None if kind in (None, "aim", "aim end") else
                    (lambda mu: mu.reg_read(UC_M68K_REG_A3) == record))
             level = (m.status() >> 8) & 7
-            if kind in ("window", "window counted once", "window one", "square",
-                        "wide end", "aim end"):
+            if kind in ("window", "window counted once", "window one", "wide end",
+                        "aim end"):
                 assert level == 7, \
                     "frame %d: effect %d's %s boundary is at level %d, not inside its window" % (
                         f, i, kind, level)
@@ -3686,7 +3688,8 @@ def cut_cases():
       handler to which the first one has switched.
     - Deferred starts between a cut and the whole table.
     - Recuts while a start is pending, on the general handler and on a
-      square.
+      square. For a pending square, one recut moves the start from row 0
+      to row 1, and another from row 1 to row 0.
     - Marked and counted sources of two and three columns, with a cut, and
       marked ones with the whole table, which a recut moves to the counted
       handler.
@@ -3785,7 +3788,10 @@ def cut_cases():
          {"A": {0: start(1), 2: start(2, (0, 3), pr=0, deferred=1), 3: recut(0, 2),
                 8: start(1, pr=0, deferred=1), 9: recut(1, 4), 14: start(2, (2, 5))},
           "B": {0: start(3, target=9), 2: start(1, (1, 6), target=9, pr=0, deferred=1),
-                3: recut(1, 1)}}),
+                3: recut(1, 1)},
+          "D": {0: start(1, target=10), 2: start(3, target=10, pr=0, deferred=1),
+                3: recut(0, 0), 7: start(1, (0, 2), target=10),
+                8: start(3, target=10, tr=0, pr=0, deferred=1), 9: recut(0, 1)}}),
         ("sources of two and three columns under a cut and under the whole table, recut, and a"
          " place's reset", [tone, voice, envelope, noise],
          {"A": {0: start(1, (1, 3), target=14), 4: recut(0, 2),
@@ -4794,7 +4800,8 @@ def mapped_tunes():
         ("a fade of setVoiceA's volume", [voice], [("V15", V15), ("V10", V10), ("V5", V5)],
          {"A": {0: start(1, 17, [0, 0, 1]), 6: remap([0, 0, 2]), 12: remap([0, 0, 3]),
                 18: remap(0), 20: remap([0, 0, 1])}}, None, {"lv"}),
-        ("a mapped square and its remap", [square], [("V10", V10), ("V5", V5)],
+        ("a mapped square and its remap", [("square", [15, 6], 0)],
+         [("V10", V10), ("V5", V5)],
          {"A": {0: start(1, 8, [1]), 6: remap([2]), 12: remap(0), 18: remap([1])}},
          None, {"sq"}),
         ("a mapped source of one row and its remap", [held], [("V10", V10), ("V5", V5)],
@@ -4973,7 +4980,7 @@ def mapped(code, symbols):
                 & 0xFFFFFFFF == 0xFFFFFFFF, "%s: init of a player without the lookup took it" % title
         tunes = tunes[:1]
     played = 0
-    inner = {"page": 0, "window": 0, "window one": 0, "square": 0}
+    inner = {"page": 0, "window": 0, "window one": 0, "square row 0": 0, "square row 1": 0}
     for title, at, kinds in tunes:
         ticked = []
         RAN.clear()
@@ -4992,10 +4999,10 @@ def mapped(code, symbols):
     assert all(inner.values()), "a tick fell inside the boundaries of the lookup %s times" % inner
     return ("tunes that map a value: %d tunes, every tick against the model and every"
             " frame against the reader's record, a tick inside a remap's page switch at %d"
-            " rows, in a start's window at %d, %d of them the general kind's, and between a"
-            " square's mask and level at %d"
+            " rows, in a start's window at %d, %d of them the general kind's, and between the"
+            " two writes for a square at %d"
             % (played, inner["page"], inner["window"] + inner["window one"],
-               inner["window one"], inner["square"]))
+               inner["window one"], inner["square row 0"] + inner["square row 1"]))
 
 
 # The tune whose pages do not all fit in the reach (fallback_tune), made once
@@ -5926,16 +5933,18 @@ def bank_of(symbols):
 
 def handler_at(m, symbols, name, i):
     """The address of effect i's handler with this name: tick, sq, one, cnt,
-    two, three, env, cwide or syn, or a kind of lookup. It is in the bank
-    to which the vector points, or in bank 0 if the vector points to
-    another handler (68k/player/handlers.S, BANK).
+    two, three, env, cwide or syn, or a kind of lookup. For a square it is
+    the one for row 0. It is in the bank to which the vector points, or in
+    bank 0 if the vector points to another handler (68k/player/handlers.S,
+    BANK).
     """
     at = CODE + symbols["ymxr_%s%d" % (name, i)]
     if "ymxr_bank1" not in symbols:
         # a player without the deferred start only has bank 0
         return at
     bank = bank_of(symbols)
-    return at + bank if vector_of(m, symbols, i) == at + bank else at
+    named = (0, symbols["SQ_OTHER"]) if name == "sq" else (0,)
+    return at + bank if vector_of(m, symbols, i) - at - bank in named else at
 
 
 def lookup_kind(model, i):
@@ -6242,28 +6251,21 @@ def pairs(m, symbols):
     return count
 
 
-def square_other(symbols):
-    """The offset from the handler for row 0 of a square to the one for row 1,
-    or 0 for a player that has one handler for both rows (68k/player/ticks.S,
-    SQUARE). A run can have players of both kinds."""
-    return symbols.get("SQ_OTHER", 0)
-
-
 def running(m, symbols, model, i, said, ticked=False):
     """Compares the handler of effect i with the model: the immediate values
     for a square and for one row, the place and the rows left for other
     sources, the lookup handler and its page, the first register of the
     target, and the vector. After a tick (ticked) the last two are left
-    out, because a tick only changes the vector of a square with two
-    handlers. For such a square, all of it is compared each time. said is
-    put before the message of an error. The kinds of handlers with a mapping
-    are added to RAN.
+    out, because a tick only changes the vector of a square. For a square,
+    all of it is compared each time: the register and the value in each of
+    its two handlers, and the vector, which names the one of its row
+    (68k/player/ticks.S, SQUARE). said is put before the message of an
+    error. The kinds of handlers with a mapping are added to RAN.
     """
     fx = model.fx[i]
     first = TARGETS[fx["using"]][0][0]
-    other = square_other(symbols)
-    if model.square(i) and other:
-        at = handler_at(m, symbols, "sq", i)
+    if model.square(i):
+        at, other = handler_at(m, symbols, "sq", i), symbols["SQ_OTHER"]
         for row in (0, 1):
             half = at + row * other
             got = m.byte(half + SQ_SEL), m.byte(half + SQ_VAL)
@@ -6273,21 +6275,10 @@ def running(m, symbols, model, i, said, ticked=False):
         assert vector_of(m, symbols, i) == at + fx["place"] * other, \
             "%seffect %d's vector is at %x, not at row %d of its square at %x" % (
                 said, i, vector_of(m, symbols, i), fx["place"], at)
+        if fx["run"]:
+            RAN.add("sq")
         return
-    if model.square(i):
-        name = "sq"
-        at = handler_at(m, symbols, "sq", i)
-        assert m.byte(at + SQ_VAL) == model.value(i), \
-            "%seffect %d's square is at %02x, not %02x" % (
-                said, i, m.byte(at + SQ_VAL), model.value(i))
-        # the difference between the two rows, with which the handler changes
-        # its value
-        mask = model.value(i, 0) ^ model.value(i, 1)
-        moves = m.byte(at + equate("SQ_MASK", symbols))
-        assert moves == mask, "%seffect %d's square moves by %02x, not %02x" % (
-            said, i, moves, mask)
-        sel = SQ_SEL
-    elif model.onerow(i):
+    if model.onerow(i):
         name = "one"
         at = handler_at(m, symbols, "one", i)
         assert m.byte(at + ONE_VAL) == model.value(i), \
@@ -7095,7 +7086,7 @@ def steps(spans):
 ROM = 0xE00000
 
 
-def tick_read(tick_cost, symbols):
+def tick_read(tick_cost):
     """Compares the ticks of a tune (levelled) with the table of performance.md
     for the general handler, a square and a source of one row. It has a
     column for the highest effect of a tune, for every other effect, and for
@@ -7106,8 +7097,6 @@ def tick_read(tick_cost, symbols):
         text = text.split("## A tick through an absolute address")[1]
     stale = []
     for then, name in TICK_ROW.items():
-        if then == "square" and not square_other(symbols):
-            name = SQUARE_ROW
         row = re.search(r"^\| %s \| (\d+) \| (\d+) \| (\d+) \|$" % re.escape(name), text, re.M)
         for column, kind in ((3, then),) if LEAN else ((1, then + HIGHEST), (2, then)):
             spent = tick_cost.get(kind)
@@ -7757,12 +7746,6 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         return next(iter(paths[name])) if len(paths.get(name, ())) == 1 else None
     fixture = next(((patched, effects) for _, _, patched, effects, _ in plays.values()
                     if effects & 0x0F), None)
-    # With two handlers for a square, a row that sets the target also clears
-    # a bit in the record of the effect (68k/player/effect.S). The first
-    # start of a source sets the target, and a start at the running row
-    # leaves it unset. The core with the lookup does not have this bit.
-    noted = counted(module, assemble_text("        bclr    #6,3(a0)\n"), False) \
-        if square_other(plain[1]) and not square_other(symbols) else 0
     if fixture is None:
         stale.append("no fixture runs an effect on the core with the lookup in")
     else:
@@ -7775,13 +7758,13 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         now = symbols["ymxr_tick0_now"]
         aimed = now + 2 + struct.unpack(">h", patched[now + 2:now + 4])[0]
         branch = numbers(frame_at, "a path of the frame", "a start at row 0")[0]
-        added = instructions(module, patched, now, 1, to=aimed)[0] - noted
+        added = instructions(module, patched, now, 1, to=aimed)[0]
         if not near(branch, added):
             stale.append("identity start branch")
         if aimed != symbols["ymxr_tick0_start"] or path("start") != added:
             stale.append("init aims a start of a tune that maps no value at %x, not at _start"
                          % aimed)
-    vector = (path("start kept") or 0) - (path("start") or 0) - noted
+    vector = (path("start kept") or 0) - (path("start") or 0)
     compare_row(stale, frame_at, "a path of the frame", "a place's reset", vector)
     if path("reset") != vector:
         stale.append("a place's reset is %s more, and a start at the running row %d"
@@ -7942,7 +7925,7 @@ def cut_read(code, symbols, cycles_of, general):
     compare_row(stale, section, "Tick cost", "Square after one-row cut",
                 span(square[0] or {0}), span(square[1] or {0}))
     plain = numbers(text[:text.index("## A tick through an absolute address")],
-                    "tick", SQUARE_ROW)[1]
+                    "tick", TICK_ROW["square"])[1]
     if not near(plain, general.get("square", {0})):
         stale.append("ordinary square tick")
     same = all(ticked.get("counted " + then) == ticked.get("cut counted one column " + then)
@@ -10215,8 +10198,8 @@ def hatari(ym, code, symbols, perf=False):
     handler = symbols["ymxr_tick1"] - symbols["ymxr_tick0"]
     ticks = [(base + symbols["ymxr_tick%d" % i], base + symbols["ymxr_tick%d" % i] + handler)
              for i in range(4)]
-    # the four handlers for a square come after these, one for each effect,
-    # and then those for a source of one row
+    # the handlers for a square come after these, two for each effect, and
+    # then those for a source of one row
     square = symbols["ymxr_sq1"] - symbols["ymxr_sq0"]
     squares = [(base + symbols["ymxr_sq%d" % i], base + symbols["ymxr_sq%d" % i] + square)
                for i in range(4)]
@@ -15311,14 +15294,14 @@ def host_report(model, frames, every):
 #   tail
 # - "tail": the end to which all other paths branch (68k/player/ticks.S,
 #   PASSEND)
-# - "square": the test for the end of a pass in a square
+# - "square": the handler for row 1 of a square, which ends a pass
 # - "copy": the add for copy from frame
 #
 # The path of a tick is the first of these, in this order, whose label it
 # runs.
 PASS_PATHS = (("halt", r"ymxr_tick\d+b?_halt$"), ("start", r"ymxr_inst\d+_zero$"),
               ("one", r"ymxr_one\d+b?_sel$"), ("tail", r"ymxr_tick\d+b?_padd$"),
-              ("square", r"ymxr_sq\d+b?_ptest$"), ("copy", r"ymxr_cx\d+_pass$"))
+              ("square", r"ymxr_sq\d+b?_other$"), ("copy", r"ymxr_cx\d+_pass$"))
 
 
 def pass_paths(m):
@@ -15366,13 +15349,10 @@ def pass_read(costs):
         read = numbers(text, "Extra cycles over unbuffered", label)
         for column, (top, counts) in enumerate(((False, False), (False, True),
                                                 (True, False), (True, True))):
-            # the tick of a square that does not end a pass costs as many
-            # cycles on an effect that counts as on one that does not
-            also = {read[column - 1]} if path == "square" and counts else set()
             figures.append(("%s %s on %s" % (
                 name, "counted" if counts else "past the add",
                 "the highest effect" if top else "another effect"),
-                of(path, counts, top), {read[column]} | also))
+                of(path, counts, top), {read[column]}))
     stale = []
     for name, spent, figure in figures + [
             ("a tick that makes a deferred start", of("start", True) | of("start", False),
@@ -16748,7 +16728,7 @@ def near_runs(names):
                 found, at = {}, c.find(tailn) if tailn else -1
                 while at >= 0:
                     if at % 2 == 0:
-                        found[c[at + 26] >> 3] = c[at + 27]
+                        found[c[at + 24] >> 3] = c[at + 25]
                     at = c.find(tailn, at + 1)
                 return found
 
@@ -17985,7 +17965,7 @@ def main():
                         stale.append("Synergy Credits peak at frame %d, measured %d" % (nth, where[0] + 1))
                     compare_row(stale, read_doc("plan"), "Synergy Credits", "After changes",
                                 average, ticked, average + ticked)
-                stale += tick_read(tick_cost, played)
+                stale += tick_read(tick_cost)
             if refills_of:
                 # the parts from the same pass, after the numbers for the call
                 line += ("; a refill %4d cycles outside the decoder and %4d"

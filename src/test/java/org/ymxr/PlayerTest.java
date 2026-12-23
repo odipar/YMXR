@@ -369,7 +369,6 @@ final class PlayerTest {
             "the marker, the place to row `RR`", 0,
             "the marker, the timer stopped", 0,
             "a square's two rows, no place stepped", 16,
-            "a square's two rows, one handler for both", 16,
             "a source of one row, no place stepped", 16);
 
     /** The cycles for the end of the interrupt, if the handler does it

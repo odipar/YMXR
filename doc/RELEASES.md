@@ -153,9 +153,9 @@ such a table, and the program stub the bar column. This makes each core
 | The envelope, in a row that leaves it as it is | 34 |
 | The same in a tune that never sets it | 94 |
 | Each effect that a row leaves as it is, in a linked player | 12 to 44, or 56 with the lookup |
-| A square that starts over a running one | 176, except in a core with deferred starts, the lookup or a ring |
+| A square that starts over a running one, in a core without a ring | 174 to 186 |
 | A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
-| A tick of a square | Another 8, except in a core with deferred starts, the lookup or a ring |
+| A tick of a square | Another 8 |
 | The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |
 
 A linked player is 198 bytes larger, and one with effects 454 to 560 in

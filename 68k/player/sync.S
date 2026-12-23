@@ -82,11 +82,12 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 
 ; SKEEP: with deferred starts, stores the target of the running handler of
 ; effect \i in ymxr_srun, at 6 + \i from a4. If no start is deferred, that is
-; the current target. It is also that if a tick has performed the start,
-; because the vector then points at its handler (deferred.S). In the buffered
-; player, a start is deferred at play if it is so in the model. The pass of
-; its switch clears FX_PENDING (buffer.S, ymxr_mperf).
-                .macro  SKEEP   i,fx,vector
+; the current target. It is also that if a tick has performed the start: the
+; word that the hook replaced is then back in its place (deferred.S,
+; ymxr_pend). In the buffered player, a start is deferred at play if it is so
+; in the model. The pass of its switch clears FX_PENDING (buffer.S,
+; ymxr_mperf).
+                .macro  SKEEP   i,fx
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 tst.b   \fx+FX_PENDING(a0)
@@ -94,8 +95,11 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 bne.s   .no\~
                 .else
                 beq.s   .set\~
-                move.l  \vector.w,d0
-                cmp.l   \fx+FX_ARMED(a0),d0
+                move.l  a3,-(sp)
+                movea.l \fx+FX_HOOK(a0),a3
+                move.w  \fx+FX_HOOKW(a0),d0
+                cmp.w   (a3),d0
+                movea.l (sp)+,a3
                 bne.s   .no\~
                 .endif
 .set\~:         move.b  \fx+FX_TARGET(a0),6+\i(a4)
@@ -161,10 +165,10 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 move.w  10(a4),14(a4)
                 move.b  12(a4),16(a4)
                 .if     YMXR_DEFER
-                SKEEP   0,WS_FX,$134
-                SKEEP   1,WS_FX+FX_SIZE,$110
-                SKEEP   2,WS_FX+FX_SIZE+FX_SIZE,$120
-                SKEEP   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$114
+                SKEEP   0,WS_FX
+                SKEEP   1,WS_FX+FX_SIZE
+                SKEEP   2,WS_FX+FX_SIZE+FX_SIZE
+                SKEEP   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE
                 .endif
                 .endm
 
