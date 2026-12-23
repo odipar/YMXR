@@ -2,10 +2,10 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"os"
 
@@ -21,7 +21,20 @@ const (
 	packedFile = "/.ymxr-packed-columns"
 	maxPlan    = 32 << 20
 	settings   = 12
+	hashSize   = 16
 )
+
+// hashOf returns the hash of the columns of a job, by which the tool finds
+// their result. It is FNV-1a, because each program that links a crypto
+// package has the 32 MB buffer of its random generator, and the memory of
+// every instance of the module begins with it.
+func hashOf(columns ...[]byte) [hashSize]byte {
+	hash := fnv.New128a()
+	for _, column := range columns {
+		hash.Write(column)
+	}
+	return [hashSize]byte(hash.Sum(nil))
+}
 
 func columnTool(name string) bool {
 	var err error
@@ -93,7 +106,7 @@ func packColumns() error {
 		if err != nil {
 			return err
 		}
-		hash := sha256.Sum256(column)
+		hash := hashOf(column)
 		var length [4]byte
 		binary.BigEndian.PutUint32(length[:], uint32(settings+len(hash)+len(packed)))
 		for _, part := range [][]byte{length[:], job[:settings], hash[:], packed} {
@@ -111,10 +124,10 @@ func assembleColumns() error {
 		return err
 	}
 	packed := packedColumns{}
-	err = readRecords(data, settings+sha256.Size+1, func(record []byte) error {
+	err = readRecords(data, settings+hashSize+1, func(record []byte) error {
 		unit, ring, loop := readSettings(record)
-		hash := [sha256.Size]byte(record[settings : settings+sha256.Size])
-		packed[columnKey{hash, unit, ring, loop}] = record[settings+sha256.Size:]
+		hash := [hashSize]byte(record[settings:])
+		packed[columnKey{hash, unit, ring, loop}] = record[settings+hashSize:]
 		return nil
 	})
 	if err != nil {
@@ -125,14 +138,14 @@ func assembleColumns() error {
 }
 
 type columnKey struct {
-	hash             [sha256.Size]byte
+	hash             [hashSize]byte
 	unit, ring, loop int
 }
 
 type packedColumns map[columnKey][]byte
 
 func (p packedColumns) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
-	if bytes, ok := p[columnKey{sha256.Sum256(column), unit, ring, loop}]; ok {
+	if bytes, ok := p[columnKey{hashOf(column), unit, ring, loop}]; ok {
 		return bytes, nil
 	}
 	return (st4.Packer{}).Pack(column, unit, ring, loop)

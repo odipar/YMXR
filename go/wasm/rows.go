@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -26,7 +25,7 @@ import (
 // the state itself. The output of a job is a record too.
 const (
 	packedRows = "/.ymxr-packed-rows"
-	rowState   = 8 + sha256.Size
+	rowState   = 8 + hashSize
 )
 
 // exports has the tools whose tables are packed in this way.
@@ -52,7 +51,7 @@ func planRows() error {
 			if err != nil {
 				return err
 			}
-			return writeRows(hashOf(columns, o), packed)
+			return writeRows(tableOf(columns, o), packed)
 		})
 }
 
@@ -100,7 +99,7 @@ func assembleRows() error {
 	if err != nil {
 		return err
 	}
-	tables := map[[sha256.Size]byte]*maat.RowPacking{}
+	tables := map[[hashSize]byte]*maat.RowPacking{}
 	if err := readRecords(data, rowState+1, func(record []byte) error {
 		hash, packed, err := rowsOf(record)
 		tables[hash] = packed
@@ -112,7 +111,7 @@ func assembleRows() error {
 	os.Args = os.Args[1:]
 	run(ymxr.Maat{Variant: ymxr.Variant{DTX: dtx.DTX7},
 		Rows: func(columns [][]byte, o maat.RowOptions) (maat.RowResult, error) {
-			if packed := tables[hashOf(columns, o)]; packed != nil {
+			if packed := tables[tableOf(columns, o)]; packed != nil {
 				return packed.Result()
 			}
 			return maat.PackRows(columns, o)
@@ -120,19 +119,14 @@ func assembleRows() error {
 	return nil
 }
 
-// hashOf returns the hash of a table with its options.
-func hashOf(columns [][]byte, o maat.RowOptions) [sha256.Size]byte {
-	hash := sha256.New()
-	fmt.Fprintf(hash, "%+v", o)
-	for _, column := range columns {
-		hash.Write(column)
-	}
-	return [sha256.Size]byte(hash.Sum(nil))
+// tableOf returns the hash of a table with its options.
+func tableOf(columns [][]byte, o maat.RowOptions) [hashSize]byte {
+	return hashOf(append([][]byte{fmt.Appendf(nil, "%+v", o)}, columns...)...)
 }
 
 // readRows reads the state at the start of standard input, and returns the
 // rest too.
-func readRows() (hash [sha256.Size]byte, packed *maat.RowPacking, rest []byte, err error) {
+func readRows() (hash [hashSize]byte, packed *maat.RowPacking, rest []byte, err error) {
 	data, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return hash, nil, nil, err
@@ -148,12 +142,12 @@ func readRows() (hash [sha256.Size]byte, packed *maat.RowPacking, rest []byte, e
 	return hash, packed, data[end:], err
 }
 
-func rowsOf(record []byte) ([sha256.Size]byte, *maat.RowPacking, error) {
+func rowsOf(record []byte) ([hashSize]byte, *maat.RowPacking, error) {
 	packed := &maat.RowPacking{}
-	return [sha256.Size]byte(record[8:]), packed, packed.UnmarshalBinary(record[rowState:])
+	return [hashSize]byte(record[8:]), packed, packed.UnmarshalBinary(record[rowState:])
 }
 
-func writeRows(hash [sha256.Size]byte, packed *maat.RowPacking) error {
+func writeRows(hash [hashSize]byte, packed *maat.RowPacking) error {
 	state, err := packed.MarshalBinary()
 	if err != nil {
 		return err

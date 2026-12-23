@@ -83,6 +83,34 @@ function concat(chunks) {
   return out;
 }
 
+// The tools that a packing runs many times in a thread.
+const repeated = ["_ymxr-run-job", "_ymxr-end-round"];
+
+// the instance of the last of those runs, with its module and first memory
+let kept;
+
+/** The instance for a run of such a tool, with wasi as its imports. Each run
+ *  is in the same one: the program starts again after its memory is set back
+ *  to the first bytes. With a new instance for each run, the memory of the
+ *  finished ones is in use until the next garbage collection, which can be
+ *  many runs later. */
+function startAgain(module, wasi) {
+  if (kept?.module !== module) {
+    const now = { module };
+    const imports = Object.fromEntries(Object.keys(wasi).map(
+      name => [name, (...values) => now.wasi[name](...values)]));
+    now.instance = new WebAssembly.Instance(module, { wasi_snapshot_preview1: imports });
+    now.first = new Uint8Array(now.instance.exports.memory.buffer).slice();
+    kept = now;
+  } else {
+    const memory = new Uint8Array(kept.instance.exports.memory.buffer);
+    memory.set(kept.first);
+    memory.fill(0, kept.first.length);
+  }
+  kept.wasi = wasi;
+  return kept.instance;
+}
+
 /**
  * Runs the tool {@code tool} of the compiled ymxr.wasm {@code module} once.
  *
@@ -361,13 +389,19 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
     },
   };
 
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi });
+  // From here on a repeated tool runs without an await, so that the next run
+  // begins after this one.
+  const again = repeated.includes(tool);
+  if (!again) kept = undefined;
+  const instance = again ? startAgain(module, wasi)
+    : await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi });
   memory = instance.exports.memory;
   let exitCode = 0;
   try {
     instance.exports._start();
   } catch (thrown) {
     if (!(thrown instanceof Exit)) {
+      kept = undefined;
       throw thrown;
     }
     exitCode = thrown.code;
@@ -408,8 +442,10 @@ function workersOf(size, start) {
   const all = [];
   const free = [];
   const waiting = [];
+  let ended = false;
   return {
     async run(tool, flags, input) {
+      if (ended) throw new Error("the workers have ended");
       let worker = free.pop();
       if (!worker && all.length < size) all.push(worker = start());
       worker ??= await new Promise(resolve => waiting.push(resolve));
@@ -419,7 +455,10 @@ function workersOf(size, start) {
       else free.push(worker);
       return result;
     },
-    end: () => Promise.all(all.map(worker => worker.end())),
+    end() {
+      ended = true;
+      return Promise.all(all.map(worker => worker.end()));
+    },
   };
 }
 
@@ -466,7 +505,8 @@ async function packRows(tables, run, workers, progress) {
 
 /** Runs a tool, with its columns packed in workers if it is a large export:
  *  run runs a tool in this thread or in the worker of the page, and start
- *  starts a worker for the module. */
+ *  starts a worker for the module. If a worker does not load or fails, the
+ *  tool packs the columns itself. */
 export async function runParallel(run, start, cores, tool, flags, options, onProgress) {
   const size = Math.min(cores, mostWorkers);
   const ordinary = () => run(tool, flags, options);
@@ -499,6 +539,8 @@ export async function runParallel(run, start, cores, tool, flags, options, onPro
   try {
     packed = await (rows ? packRows(jobs, run, workers, progress)
       : packColumns(jobs, size, workers, progress));
+  } catch (error) {
+    if (error?.name === "AbortError") throw error; // the run was stopped
   } finally {
     await workers.end();
   }

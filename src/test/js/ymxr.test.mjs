@@ -39,13 +39,15 @@ await import(workerData.script);
 for (const data of early) self.onmessage({ data });
 `);
 
-// The Web Workers that ymxr.js starts, one for each thread.
+// The Web Workers that ymxr.js starts, one for each thread. The script of the
+// worker with the number absent does not load.
 Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 12 } });
 let started = 0;
 let terminated = 0;
+let absent;
 globalThis.Worker = class {
   constructor(script) {
-    started++;
+    if (++started === absent) script = new URL("absent.js", script);
     this.thread = new Thread(pathToFileURL(prelude), { workerData: { script: String(script) } });
     // In a page the worker runs as long as the page. Here the process must be
     // able to end after the tests.
@@ -187,23 +189,73 @@ test("the workers pack the DTX7 table of the tune that -unheard leaves", async (
   assert.deepEqual(await plan(input, "-unheard"), await plan(heard));
 });
 
-test("the tool packs a DTX7 table where a job or the end of a round fails", async () => {
-  const flags = ["-dtx7", "-k2", "-silent"];
-  const expected = await direct("ymxs-to-ymxr", flags, shorter[0]);
-  for (const failing of ["_ymxr-run-job", "_ymxr-end-round"]) {
-    const called = [];
-    const run = async (tool, flags, options) => {
-      called.push(tool);
-      return tool === failing ? { exitCode: 1, output: new Uint8Array(0), report: new Uint8Array(0) }
-        : wasi.run(module, tool, flags, options);
-    };
-    let ended = 0;
-    const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end: () => ended++ });
-    const ran = await wasi.runParallel(run, start, 3, "ymxs-to-ymxr", flags, { input: shorter[0] });
-    assert.deepEqual(ran.output, expected.output, failing);
-    assert.equal(called.at(-1), "ymxs-to-ymxr", failing);
-    assert.equal(ended, 3, failing);
+test("the tool packs the columns itself if a step of the packing fails", async () => {
+  const failures = {
+    "ends with an error": () => ({ exitCode: 1, output: new Uint8Array(0), report: new Uint8Array(0) }),
+    "does not run": () => {
+      throw new RangeError("out of memory");
+    },
+  };
+  for (const [tool, flags, input, steps] of [
+    ["ymxs-to-ymxr", ["-dtx7", "-k2", "-silent"], shorter[0], ["_ymxr-run-job", "_ymxr-end-round"]],
+    ["ymxs-to-prg", ["-silent"], structure, ["_ymxr-pack-columns"]],
+  ]) {
+    const expected = await direct(tool, flags, input);
+    for (const failing of steps) {
+      for (const [what, failure] of Object.entries(failures)) {
+        const called = [];
+        const run = async (tool, flags, options) => {
+          called.push(tool);
+          return tool === failing ? failure() : wasi.run(module, tool, flags, options);
+        };
+        let ended = 0;
+        const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end: () => ended++ });
+        const ran = await wasi.runParallel(run, start, 3, tool, flags, { input });
+        assert.deepEqual(ran.output, expected.output, `${failing} ${what}`);
+        assert.equal(called.at(-1), tool, `${failing} ${what}`);
+        assert.equal(ended, 3, `${failing} ${what}`);
+      }
+    }
   }
+});
+
+test("an export has the same output if the script of a worker does not load", async () => {
+  for (const [tool, flags, input] of [
+    ["ymxs-to-ymxr", ["-dtx7"], shorter[0]],
+    ["ymxs-to-prg", [], structure],
+  ]) {
+    assert.equal((await page.run("ymxs-check", ["-silent"], shorter[0])).exitCode, 0);
+    const before = started;
+    absent = before + 2;
+    const ran = await page.run(tool, flags, input);
+    absent = undefined;
+    assert.equal(started - before, 8, tool);
+    assert.equal(ran.exitCode, 0, ran.report);
+    assert.deepEqual(ran.output, (await direct(tool, flags, input)).output, tool);
+    assert.equal((await page.run("ymxs-check", ["-silent"], shorter[0])).exitCode, 0);
+    assert.equal(started - before, 8, `${tool}: the worker of the page is still the same`);
+  }
+});
+
+test("a thread packs in one instance, which begins with less than 16 MB", async () => {
+  const { Instance } = WebAssembly;
+  const first = [];
+  WebAssembly.Instance = function (...values) {
+    const instance = new Instance(...values);
+    first.push(instance.exports.memory.buffer.byteLength);
+    return instance;
+  };
+  const flags = ["-dtx7", "-silent"];
+  try {
+    const run = (tool, flags, options) => wasi.run(module, tool, flags, options);
+    const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end() {} });
+    const ran = await wasi.runParallel(run, start, 4, "ymxs-to-ymxr", flags, { input: pair });
+    assert.deepEqual(ran.output, (await direct("ymxs-to-ymxr", flags, pair)).output);
+  } finally {
+    WebAssembly.Instance = Instance;
+  }
+  assert.equal(first.length, 1);
+  assert.ok(first[0] < 16 << 20, `${first[0]} bytes`);
 });
 
 test("stopping a parallel export ends its workers", async () => {
