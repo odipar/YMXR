@@ -69,7 +69,7 @@ tune, and DTX6 for a set. A [longer refill period](#sets-of-tunes) saves
 cycles there with equal memory.
 
 **What can the projects do without?** Mostly work in the build and the
-tests. With its cache switched on, the rig needs 82% less CPU time for
+tests. The cache of the rig is on now, and saves 82% of the CPU time of
 the test matrix. The 96 cores can become 24. See [simpler
 projects](#simpler-projects).
 
@@ -684,8 +684,8 @@ The first six rows leave every tune file and every cycle as it is.
 
 | Change | What goes | Work and risk |
 |---|---|---|
-| Switch on the cache of the rig, `YMXR_CACHE`, which every caller leaves unset | 82% of the CPU time of the matrix, from 78.6 to 14.4 seconds | Small. The key has to include the bytes of the core and the tune |
-| Move several pads at once when the build makes the tables of the linker | 37,200 runs of the assembler become 4,876 | Small. The tables of all 96 cores were equal |
+| Switch on the cache of the rig, `YMXR_CACHE` | 82% of the CPU time of the matrix, from 78.6 to 14.4 seconds | Done: `RigCallsTest` and [the jobs on GitHub](tools.md#19-the-two-trees) set it |
+| Move several pads at once when the build makes the tables of the linker | 37,200 runs of the assembler became 2,890 | Done, with [16 sets of pieces](LINKER.md#the-library) |
 | Test every combination of three switches, in place of all six | 64 runs of the matrix become 12 | Small. A fault that needs four switches together would pass |
 | Use the document checks in the jar of YMXS | 929 lines in YMXR, and 2,610 in DTX, ST4 and MAAT | Small. The other three need the jar for their tests |
 | Make raster and callbacks a choice of the linker | 96 cores become 24: 144 files, 5.3 of 7.0 MB | Medium. Two more choices in the linkers of Java, Go and RhYMe |
