@@ -99,19 +99,23 @@ For the structure version YMXS 0.19.0 writes see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
-### After 0.43.0, not yet released
+### 0.44.0, 2026-12-23
 
-DTX7, a table format with a shorter mean play call, and smaller tunes
-from dumps. YMXR requires DTX 0.19.4, which packs with MAAT 0.5.4, and
+[v0.44.0](https://github.com/odipar/YMXR/releases/tag/v0.44.0)
+
+DTX7, a table format for less memory and fewer cycles, a shorter play
+call and shorter ticks, and smaller tunes from dumps. YMXR requires DTX
+0.19.4, which packs with MAAT 0.5.4, and
 [YMXS 0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0). An
 SNDH file or a program that was made with 0.43.0 plays as before.
 
 **DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.4. All
 columns that change are then in one MAAT file of format version 5
-([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)), and the mean play call is
-the shortest of all variants. The longest call can be shorter with DTX6.
-[dtx7.md](dtx7.md) compares them. Without a flag the table is still
-DTX3.
+([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)). Ten tunes together needed
+17.7% less memory than with DTX3, and a play call 25.0% fewer cycles on
+average ([dtx7.md](dtx7.md#summary)). The mean play call is the shortest
+of all variants, but the longest call can be shorter with DTX6. Without
+a flag the table is still DTX3.
 
 With `-dtx7` these flags differ
 ([tools.md 4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)):
