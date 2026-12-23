@@ -7562,8 +7562,10 @@ CYCLE = re.compile(r"video_cyc=(\d+)")
 ACCESS = re.compile(r"instr_cycle (\d+)")
 
 # The cycles of a video frame of the ST under Hatari, at 50 Hz: 313 lines of
-# 512 cycles. After these, video_cyc starts again at 0.
+# 512 cycles. After these, video_cyc starts again at 0. The trace has the VBL
+# line of a frame at cycle VBL_AT, after the instruction that then runs.
 VIDEO_FRAME = 313 * 512
+VBL_AT = 64
 
 # Hatari 2.6.1 writes a time that is too late for some writes on lines 260 and
 # 310 of a frame (src/video.c). On both lines its HBL interrupt also comes at
@@ -9032,21 +9034,28 @@ def under_hatari(work, name, vbls, trace_kinds="psg_write,video_vbl"):
     at = int(said.group(1), 16)
     writes = []
     frame = 0
-    clock = 0
+    # The cycle of the run at which the video frame began. This counts the
+    # video frames and not the VBL exceptions: a handler of a higher level
+    # delays the exception of a frame, and at level 7 a frame has none.
+    began = 0
+
+    def run_cycle(video_cyc):
+        """The cycle of the run for a cycle of the video frame. Before
+        VBL_AT the trace does not have the line of the new frame yet."""
+        return began + video_cyc + (VIDEO_FRAME if video_cyc < VBL_AT else 0)
+
     for line in open(trace, errors="replace"):
-        v = VBLA.match(line)
-        if v:
+        if VBLV.match(line):
+            began += VIDEO_FRAME
+            continue
+        if VBLA.match(line):
             frame += 1
-            clock = int(v.group(2))
             continue
         w = WRITE.search(line)
         if w and int(w.group(3), 16) < ROM:
-            # video_cyc is the number of cycles in the frame, and the VBL line
-            # has the cycle at which the frame began
-            cyc = CYCLE.search(line)
             writes.append((frame, int(w.group(1), 16), int(w.group(2), 16),
                            int(w.group(3), 16),
-                           clock + (int(cyc.group(1)) if cyc else 0)))
+                           run_cycle(int(CYCLE.search(line).group(1)))))
             continue
         w = MFPW.search(line)
         if w and int(w.group(4), 16) < ROM:
@@ -9055,7 +9064,7 @@ def under_hatari(work, name, vbls, trace_kinds="psg_write,video_vbl"):
             # code of the frame begins.
             writes.append((frame, 0xFF000000 | int(w.group(1), 16),
                            int(w.group(2), 16), int(w.group(4), 16),
-                           clock + int(w.group(3))))
+                           run_cycle(int(w.group(3)))))
     return writes, at
 
 
