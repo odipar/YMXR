@@ -32,9 +32,9 @@ flags:
               to 256. -copies and -periodQ are ignored
   -pairs      for -dtx7 and one tune, and there the default: two rings
               of 128 bytes or less are in one page of 256 bytes, and the
-              state block is smaller. The writer then chooses the ring
-              for the size of the table and the state block together.
-              With two tunes or more, and without -dtx7, it is ignored
+              state block is smaller. Its bytes then also count when the
+              writer chooses a ring. With two tunes or more, and without
+              -dtx7, the flag is ignored
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
               tokens. There is no limit by default. -dtx3, -dtx6 and
               -dtx7 ignore it
