@@ -13648,11 +13648,13 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
     slot_code = CODE + buffered[1]["ymxr_bframe"]
 
     def frame(at):
+        then = other.call("play", a0=BUFFERED_WS, stops=(slot_code,))
+        # The model compares some rows with the head of their frame
+        # (read_row). If the ring is empty, the play call prepares that head.
         said = []
         model.rows(at, said)
         for line in said:
             print("%-40s %s" % (name[:40], line))
-        then = other.call("play", a0=BUFFERED_WS, stops=(slot_code,))
         if then is None:
             halted(at, True)
             then = other.go_on("play")
@@ -14113,9 +14115,12 @@ class TickModel:
         return tune.rows[f if f < tune.R else tune.RR + (f - tune.R) % (tune.R - tune.RR)]
 
     def rows(self, f, said):
-        """Reads the row of frame f for each effect (read_row). Then keeps
-        what the record in the next head must follow: (J, halt) for each
-        effect, or None if it is not followed."""
+        """Reads the row of frame f for each effect (read_row), which compares
+        some rows with the head of that frame. Then keeps what the record
+        in the next head must follow: (J, halt) for each effect, or None if
+        it is not followed."""
+        assert f < len(self.heads) or self.row_of(f) is None, \
+            "frame %d: the rig reads the row before the head" % f
         self.frame = f
         self.read_row(f, said)
         if self.recuts is not None:
@@ -14139,7 +14144,7 @@ class TickModel:
             src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
             x = row[tune.cut_at + e] if tune.cut_at is not None else 0
             cut = x & 0x80
-            if count and not (src | ctl) & 0x80 and f < len(self.heads):
+            if count and not (src | ctl) & 0x80:
                 # a row with only a count that the timer already has (emits.S,
                 # ECOUNT) does not change its ticks or what is followed
                 record = self.heads[f][e]
@@ -14157,7 +14162,7 @@ class TickModel:
             # a deferred start for which the model has made the switch, and
             # which it follows from the anchor
             resumed = False
-            if self.armed[e] and self.loose[e] and f < len(self.heads):
+            if self.armed[e] and self.loose[e]:
                 record = self.heads[f][e]
                 resumed = not record["FX_PENDING"] and \
                     record["FX_MARK"] & ~self.MARK_DONE in (self.MARK_SWITCH, self.MARK_LSWITCH)
