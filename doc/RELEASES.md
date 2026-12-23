@@ -130,9 +130,9 @@ program is 106 bytes larger than in 0.44.0, or with different rates 134
 bytes and another 14 for each tune. Programs and SNDH files from earlier
 releases play as before.
 
-**The stripe of Timer C is pale yellow.** With `-raster`, a tick on
-Timer C was white over black, and so is the text of a program. The
-colours of the other timers are the same as before ([the raster
+**The stripe of Timer C is cyan.** With `-raster`, a tick on Timer C was
+white over black, and so is the text of a program. The colours of the
+other timers are the same as before ([the raster
 monitor](performance.md#the-raster-monitor)).
 
 **A program with `-perf` plays every frame.** The yellow band of a frame

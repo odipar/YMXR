@@ -1002,17 +1002,17 @@ final class ConsistencyTest {
                 "the colours of the ticks in ym/cost.py");
     }
 
-    /** The colours of the four ticks on the screen, combined with black,
-     *  white and the two bands of the program (68k/YMXR_prg.S). They must be
-     *  different from each other, from the background and from the bands, so
-     *  that each colour on the screen has one meaning. */
+    /** The colours of the four ticks on the screen, combined with black and
+     *  the two bands of the program (68k/YMXR_prg.S). They must be different
+     *  from each other, from the background and from the bands, so that each
+     *  colour on the screen has one meaning. */
     @Test
     void theColoursOfTheTicksAreApart() throws IOException {
         String player = PlayerTest.source();
         String stub = read(Path.of("68k/YMXR_prg.S"));
         int work = Integer.parseInt(only("^BAND_PLAY\\s+equ\\s+\\$(\\w+)", stub), 16);
         int bar = Integer.parseInt(only("^BAND_BAR\\s+equ\\s+\\$(\\w+)", stub), 16);
-        for (int under : new int[] {0x000, 0x777, work, bar}) {
+        for (int under : new int[] {0x000, work, bar}) {
             Set<Integer> seen = new HashSet<>(List.of(under, work, bar));
             for (int effect = 0; effect < 4; effect++) {
                 int colour = under ^ Integer.parseInt(

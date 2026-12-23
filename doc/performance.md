@@ -261,15 +261,15 @@ The raster monitor shows each tick as a stripe of colour. Use
 The clock stays the same. Each handler changes the background colour
 with an exclusive or at its entry, and changes it back before the end of
 interrupt. When one tick interrupts another, their colours combine. The
-four colours are easy to tell apart on black, on white, and on the red
-and yellow bands.
+four colours are easy to tell apart on black, and on the red and yellow
+bands.
 
-| Effect | Timer | On black | On white |
-|---|---|---|---|
-| 0 | A | Dark green | Pink |
-| 1 | D | Pink | Dark green |
-| 2 | B | Orange | Blue |
-| 3 | C | Pale yellow | Dark blue |
+| Effect | Timer | On black |
+|---|---|---|
+| 0 | A | Dark green |
+| 1 | D | Pink |
+| 2 | B | Orange |
+| 3 | C | Cyan |
 
 ### Reading the bar
 
