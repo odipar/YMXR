@@ -9,8 +9,16 @@ import (
 	"io"
 	"os"
 
+	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/dtx/go/st4"
+	"github.com/odipar/ymxs/go/tool"
+	"github.com/odipar/ymxs/go/ymxs"
+
+	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
+	"github.com/odipar/ymxr/go/report"
+	"github.com/odipar/ymxr/go/ymxr"
 )
 
 // The runner and this program exchange records. Each has its length before
@@ -41,15 +49,15 @@ func columnTool(name string) bool {
 	switch name {
 	case "_ymxr-plan-prg":
 		os.Args = os.Args[1:]
-		err = planColumns()
+		plan(ymxstoprg.Run, planColumns)
 	case "_ymxr-pack-columns":
 		err = packColumns()
 	case "_ymxr-assemble-prg":
 		os.Args = os.Args[1:]
 		err = assembleColumns()
 	case "_ymxr-plan-rows":
-		os.Args = os.Args[1:]
-		err = planRows()
+		os.Args = os.Args[2:]
+		plan(exports[os.Args[0]], planRows)
 	case "_ymxr-run-job":
 		os.Args = os.Args[1:]
 		err = runJob()
@@ -68,10 +76,24 @@ func columnTool(name string) bool {
 	return true
 }
 
-func planColumns() error {
-	var plan bytes.Buffer
-	err := ymxstoprg.Plan(func(column []byte, unit, ring, loop int) error {
-		if plan.Len()+4+settings+len(column) > maxPlan {
+// plan runs a tool until it packs the first table, and writes the jobs for
+// the workers there. A wrong call or a wrong tune ends the tool before that,
+// and for -help the plan is empty. The runner then runs the tool itself.
+func plan(run func(dtx.Packer), jobs flags.Plan) {
+	if !help.Asked(os.Args[1:]) {
+		run(jobs)
+	}
+}
+
+// planColumns writes the columns of a DTX3 table that the packer without
+// copies packs. For DTX4 to DTX7 the plan is empty.
+func planColumns(t *tool.Tool, multi ymxs.Multi, packing flags.Packing) error {
+	if packing.Variant.MAAT() {
+		return nil
+	}
+	var jobs bytes.Buffer
+	job := func(column []byte, unit, ring, loop int) error {
+		if jobs.Len()+4+settings+len(column) > maxPlan {
 			return errors.New("column jobs exceed the worker plan limit")
 		}
 		var header [4 + settings]byte
@@ -79,14 +101,18 @@ func planColumns() error {
 		binary.BigEndian.PutUint32(header[4:], uint32(unit))
 		binary.BigEndian.PutUint32(header[8:], uint32(ring))
 		binary.BigEndian.PutUint32(header[12:], uint32(loop))
-		plan.Write(header[:])
-		plan.Write(column)
+		jobs.Write(header[:])
+		jobs.Write(column)
 		return nil
-	})
-	if err != nil {
-		return err
 	}
-	_, err = plan.WriteTo(os.Stdout)
+	for _, tune := range flags.Shared(multi.Tunes, packing, report.Quiet()) {
+		made := flags.PreparedTune(t, tune, packing, report.Quiet())
+		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
+			job); err != nil {
+			return err
+		}
+	}
+	_, err := jobs.WriteTo(os.Stdout)
 	return err
 }
 

@@ -400,11 +400,22 @@ final class WasmTest {
     }
 
     /** Errors in a call: for a flag that the tool does not have, the message
-     *  must be that of the program. For a first argument that is not one of
-     *  the sixteen tools, the message must list them. */
+     *  must be that of the program. A wrong call and -help of an export end
+     *  before the workers pack the table, so the report is only that message.
+     *  For a first argument that is not one of the sixteen tools, the message
+     *  must list them. */
     @Test
     void aWrongCallIsTheExecutablesLine() throws Exception {
         both("ymxs-to-sndh", new byte[0], "-z");
+        byte[] structure = executable("ym-to-ymxs", Files.readAllBytes(
+                Path.of("ym/test/Turrican - world 4-3.ym")), "-silent").out();
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            for (String flag : List.of("-z", "-help")) {
+                both(tool, structure, "-dtx7", flag);
+                assertEquals(executable(tool, structure, "-dtx7", flag).said(),
+                        module(tool, structure, "-dtx7", flag).said(), tool + " " + flag);
+            }
+        }
         Ran none = module("ymxs-to-wav", new byte[0]);
         assertEquals(2, none.exit(), none.said());
         assertEquals("ymxr: the first argument names a tool: ym-to-ymxr, ym-to-ymxs,"

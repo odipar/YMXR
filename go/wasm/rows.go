@@ -10,6 +10,7 @@ import (
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/maat/go/maat"
 	"github.com/odipar/ymxs/go/tool"
+	"github.com/odipar/ymxs/go/ymxs"
 
 	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
@@ -36,16 +37,12 @@ var exports = map[string]func(dtx.Packer){
 }
 
 // planRows writes the state of each table of an export before its first
-// round. The arguments are the name of the tool and its flags.
-func planRows() error {
-	t, args := tool.Of(os.Args[1], os.Args[2:], append([]string{tool.Unheard},
-		flags.PackingFlags...)...)
-	files, args := flags.Files(args)
-	packing := flags.PackingOf(t, args)
+// round.
+func planRows(t *tool.Tool, multi ymxs.Multi, packing flags.Packing) error {
 	if packing.Variant.DTX != dtx.DTX7 {
 		return nil
 	}
-	return flags.RowTables(t, flags.Read(t, files), packing,
+	return flags.RowTables(t, multi, packing,
 		func(columns [][]byte, o maat.RowOptions) error {
 			packed, err := maat.NewRowPacking(columns, o)
 			if err != nil {

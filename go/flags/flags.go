@@ -483,9 +483,15 @@ func tunesOf(t *tool.Tool, named, said string) []ymxs.Tune {
 
 // TuneFiles returns a tune file for each tune, in the same order. For a set
 // without -m, the size of the ring is chosen for all tunes together (tools.md
-// 4.7).
+// 4.7). A Plan in the place of the packer ends the program here.
 func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	said *report.Report) [][]byte {
+	if plan, ok := packing.Plain.(Plan); ok {
+		if err := plan(t, multi, packing); err != nil {
+			t.Wrong(tool.Failed, err.Error())
+		}
+		os.Exit(tool.Done)
+	}
 	tunes := Shared(multi.Tunes, packing, said)
 	var out [][]byte
 	if len(tunes) == 1 || packing.Ring != ymxr.Choose {

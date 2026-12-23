@@ -133,6 +133,20 @@ test("a wrong call exits 2 as the executable does", async () => {
   assert.equal(ran.output.length, 0);
 });
 
+test("a wrong call and -help of a DTX7 export end before the workers start", async () => {
+  for (const [tool, ...flags] of [
+    ["ymxs-to-ymxr", "-z"], ["ymxs-to-ymxr", "-help"], ["ymxs-to-ymxr", "-k3"],
+    ["ymxs-to-sndh", "-z"], ["ymxs-to-sndh", "-help"], ["ymxs-to-sndh", "-vbl", "-tc"],
+    ["ymxs-to-prg", "-z"], ["ymxs-to-prg", "-help"], ["ymxs-to-prg", "-rX"], ["ymxs-to-prg", "-fillX"],
+  ]) {
+    const called = [tool, "-dtx7", ...flags].join(" ");
+    const before = started;
+    const ran = await page.run(tool, ["-dtx7", ...flags], shorter[0]);
+    assert.deepEqual(ran, await direct(tool, ["-dtx7", ...flags], shorter[0]), called);
+    assert.equal(started, before, called);
+  }
+});
+
 test("PRG workers preserve the selected ring, output and report", async () => {
   const files = { "tune.json": structure };
   for (const [input, ...flags] of [[structure], [undefined, "-m960", "tune.json"]]) {
