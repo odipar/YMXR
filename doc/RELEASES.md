@@ -135,6 +135,13 @@ Timer C was white over black, and so is the text of a program. The
 colours of the other timers are the same as before ([the raster
 monitor](performance.md#the-raster-monitor)).
 
+**A program with `-perf` plays every frame.** The yellow band of a frame
+with many ticks lasts until the VBL. If that came while the program
+counted a line of the band, the next frame did not play. One tune lost 8
+of 3,936 play calls in this way. The HBL handler now runs at level 4, so
+that the VBL waits for it ([BINARIES.md
+4.12](BINARIES.md#4-the-program-stub)).
+
 ### 0.44.0, 2026-12-23
 
 [v0.44.0](https://github.com/odipar/YMXR/releases/tag/v0.44.0)
