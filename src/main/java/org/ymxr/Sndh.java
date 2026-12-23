@@ -759,6 +759,22 @@ final class Sndh {
         }
     }
 
+    /** Whether a program plays these tunes with lean ticks without
+     *  {@code -lean}: one of them uses a timer, and none uses two or more
+     *  (tools.md 13.1). A lean tick cannot be interrupted, so with several
+     *  timers the ticks of the others would wait for it. For tunes without
+     *  effects the lean core is a little larger. An error in a tune file is
+     *  for {@link #of}, which reads all of it. */
+    static boolean oneTimer(List<byte[]> tuneFiles) {
+        int most = 0;
+        for (byte[] tune : tuneFiles) {
+            if (tune.length > Tune.EFFECTS_AT) {
+                most = Math.max(most, Integer.bitCount(tune[Tune.EFFECTS_AT] & 0x0F));
+            }
+        }
+        return most == 1;
+    }
+
     /** The timers of a tune with these effects, a bit for each of A to D. */
     static int claims(int effects) {
         int claimed = 0;
@@ -1175,7 +1191,7 @@ final class Sndh {
             Out.write(tool, player);
             return;
         }
-        byte[] sndh = linked(tool, call, read, report);
+        byte[] sndh = linked(tool, call, read, report, false);
         Ticked.print("ymxr-sndh", Ticked.warnings(sndh, null));
         tool.report(Report.count(sndh.length, "byte", "bytes") + ", "
                 + Report.count(read.tunes().size(), "subtune", "subtunes"));
@@ -1303,16 +1319,18 @@ final class Sndh {
 
     /** The SNDH file for these subtunes and flags, with a report. The title
      *  is that of {@code -t}, or else the name of the first subtune. The
-     *  subtunes only get names if there are several. */
-    static byte[] linked(Tool tool, Call call, Tunes read, Report report) {
+     *  subtunes only get names if there are several. If the file is for a
+     *  {@code program}, the tunes can select the lean ticks (oneTimer). */
+    static byte[] linked(Tool tool, Call call, Tunes read, Report report, boolean program) {
         List<byte[]> tunes = read.tunes();
         List<String> names = read.names();
         String title = call.title();
         if (title == null) {
             title = names.get(0).isBlank() ? "(untitled)" : names.get(0);
         }
+        boolean lean = call.lean() || program && !call.buffered() && oneTimer(tunes);
         Options options = new Options(title, call.composer(),
-                tunes.size() > 1 ? names : null, call.monitor(), call.lean(), call.ticks(),
+                tunes.size() > 1 ? names : null, call.monitor(), lean, call.ticks(),
                 call.asked(), call.link(), call.writer(), call.fill(), call.callbacks(),
                 call.buffered());
         byte[] sndh;
@@ -1321,13 +1339,14 @@ final class Sndh {
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
-        made(report, options, names, tunes, sndh);
+        made(report, options, call.lean(), names, tunes, sndh);
         return sndh;
     }
 
     /** Reports what is in the file: the core, as its flags tell it, the tags,
-     *  the bound tune of each subtune, and the workspace. */
-    private static void made(Report report, Options options, List<String> names,
+     *  the bound tune of each subtune, and the workspace. {@code asked} is
+     *  whether the call has {@code -lean}. */
+    private static void made(Report report, Options options, boolean asked, List<String> names,
                              List<byte[]> tunes, byte[] sndh) {
         if (!report.says()) {
             return;
@@ -1368,8 +1387,9 @@ final class Sndh {
             switches.add("-raster, the raster monitor in");
         }
         if (lean) {
-            switches.add("-lean, ticks that neither drop the interrupt level nor write"
-                    + " an end of interrupt");
+            switches.add((asked ? "-lean, " : "") + "ticks that neither drop the interrupt"
+                    + " level nor write an end of interrupt"
+                    + (asked ? "" : ": a tune uses one timer at most"));
         }
         if (pcrel) {
             switches.add("ticks that read a row through the program counter");

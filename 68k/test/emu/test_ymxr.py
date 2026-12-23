@@ -9066,7 +9066,9 @@ def program():
       plays or when it ends, whose release TOS must read
     - on each display: the rows at the rate of the tune, from the clock
       that the claims of the set leave free, the message if they do not
-      leave one, and the machine as it was before after the program ends"""
+      leave one, and the machine as it was before after the program ends
+    - which programs have lean ticks (tools.md 13.1), and the vector
+      register of the MFP after each way in which such a program ends"""
     def tune(title, rate, repeat, values, timers=""):
         """A tune with these values of R0, and for each timer in timers a
         source of two volumes at 75 ticks a second."""
@@ -9194,10 +9196,12 @@ def program():
     # a tune of 101 rows on each display: how long its rows last at its rate,
     # the clock that plays them, and the machine after them
     values, needs = [64 + i for i in range(101)], "This tune needs a 50 Hz colour display"
-    timed, turned = 0, 0
-    for claims, free in (("", "C"), ("AD", "C"), ("C", "D"), ("ABC", "D"), ("CD", None),
-                         ("ABCD", None)):
-        for rate in (50,) if not free else (50, 60, 88, 56) if claims in ("", "C") else (50, 60):
+    timed, turned, modes = 0, 0, {False: Program.SOFTWARE, True: Program.AUTOMATIC}
+    for claims, free, rates in (("", "C", (50, 60, 88, 56)), ("A", "C", (60,)),
+                                ("D", "C", (60,)), ("AD", "C", (50, 60)),
+                                ("C", "D", (50, 60, 88, 56)), ("ABC", "D", (50, 60)),
+                                ("CD", None, (50,)), ("ABCD", None, (50,))):
+        for rate in rates:
             for flags in ([], ["-buffered"], ["-pal"], ["-vbl"])[:4 if rate == 50 else 2]:
                 prg = written([tune("One", rate, 0, values, claims)], "-r101", *flags)
                 for display in Program.DISPLAYS:
@@ -9209,6 +9213,8 @@ def program():
                     # so an effect on that timer changes it
                     last = -1 if "D" in claims else None
                     assert one.ended and one.machine[:last] == before[:last], at
+                    lean = len(claims) == 1 and flags != ["-buffered"]
+                    assert one.modes <= {modes[lean]}, "%s: a tick at %s" % (at, one.modes)
                     fifty = display == "colour at 50 Hz"
                     if not fifty and (flags == ["-vbl"] or not free):
                         assert needs in one.said and one.waited and not one.rows, at
@@ -9237,12 +9243,47 @@ def program():
         assert one.ended and [value for _, value in one.rows] == values[:30] + values[:71] \
             and 99 <= rows_of(one) <= 103 and one.served["D"] > 200 and not one.served["B"], \
             (flags, rows_of(one), one.served)
+        assert one.modes == {modes[not flags]}, (flags, one.modes)
+    # The ends of a program with lean ticks, from the frame timer and from the
+    # VBL. A bound tune with an unknown version is one for which init returns
+    # -1. The rows of a set begin with those of the first subtune that plays.
+    plays, once, ends = tune("Plays", 50, 0, first, "A"), tune("Once", 50, None, second, "B"), 0
+    for how, tunes, limit, key, wrong, rows in (
+            ("SPACE in a tune", [plays], 0, None, False, first),
+            ("the last of the rows", [plays], 11, None, False, first),
+            ("SPACE after a tune that plays once", [once], 0, None, False, second),
+            ("SPACE in the next subtune", [plays, once], 0, RIGHT_KEY, False, first),
+            ("the rows after an init that returns -1", [plays], 11, None, True, []),
+            ("SPACE after an init that returns -1", [plays], 0, None, True, []),
+            ("SPACE in the subtune after one", [plays, once], 0, RIGHT_KEY, True, second)):
+        for clock in ("-tc", "-vbl"):
+            prg = written(tunes, clock, "-r%d" % limit)
+            if wrong:
+                version = re.search(rb"YMXB\0[\7-\x0b]", prg).start() + 4
+                prg = prg[:version] + b"\0\x63" + prg[version + 2:]
+            one = Program(prg)
+            before = one.machine
+            assert one.run(20) == bool(limit), (how, clock)
+            if not limit:
+                one.keys += [key, key | RELEASED] if key else []
+                one.run(20)
+                one.keys.append(SPACE_KEY)
+                one.run(5)
+            wrote = [value for _, value in one.rows]
+            assert one.ended and one.machine == before and wrote[:4] == rows \
+                and (not key or set(second) <= set(wrote)), \
+                "%s, %s: %s, %s" % (how, clock, "ended" if one.ended else "plays on", wrote)
+            seen = {modes[False]} if wrong and clock == "-tc" else set()
+            seen |= {modes[True]} if rows else set()
+            assert one.modes == seen, "%s, %s: a tick at %s" % (how, clock, one.modes)
+            ends += 1
     return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
             " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
-            " and %d that print the display they need; the bar column of %d programs on DTX3 to"
+            " and %d that print the display they need; lean ticks for one timer, and the vector"
+            " register after %d ends of such a program; the bar column of %d programs on DTX3 to"
             " DTX7 tables; %d screens of the details of sets of 1 to 99 subtunes" % (
-                limits, len(names), min(pauses), max(pauses), released, timed, turned,
+                limits, len(names), min(pauses), max(pauses), released, timed, turned, ends,
                 program_bars(), program_details(written)))
 
 

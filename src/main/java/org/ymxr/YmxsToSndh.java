@@ -38,7 +38,7 @@ public final class YmxsToSndh {
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS);
         Report report = new Report(tool.reports());
         Multi multi = Ymxs.read(tool, files);
-        byte[] sndh = sndh(tool, multi, flags, report);
+        byte[] sndh = sndh(tool, multi, flags, report, false);
         Ticked.print("ymxs-to-sndh", Ticked.warnings(sndh, null));
         Out.write(tool, sndh);
         for (String note : report.unsaid()) {
@@ -46,8 +46,11 @@ public final class YmxsToSndh {
         }
     }
 
-    /** The SNDH file for these tunes, according to the flags. */
-    static byte[] sndh(Tool tool, Multi multi, List<String> flags, Report report) {
+    /** The SNDH file for these tunes, according to the flags. If it is for a
+     *  {@code program}, the tunes can select the lean ticks
+     *  ({@link Sndh#oneTimer}). */
+    static byte[] sndh(Tool tool, Multi multi, List<String> flags, Report report,
+                       boolean program) {
         @Nullable String title = null;
         @Nullable String composer = null;
         @Nullable String writer = null;
@@ -108,6 +111,7 @@ public final class YmxsToSndh {
             names.add(Ymxs.title(tune));
         }
         List<byte[]> tunes = Ymxs.tuneFiles(tool, multi, Ymxs.Packing.of(tool, flags), report);
+        lean |= program && !buffered && Sndh.oneTimer(tunes);
         try {
             return Sndh.of(tunes, new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,

@@ -792,10 +792,11 @@ final class RigCallsTest {
      *  68000 with the TOS calls that they make. The test checks the limit of
      *  the rows after a change of the subtune, the names in the list, the
      *  digits of a typed number, and that a key which is down at the start
-     *  must be released first. It checks the column of the performance bar
-     *  with a table of each variant, and compares the screens of the details
-     *  with a model of their text. The rig only does this check if -only
-     *  names it. */
+     *  must be released first. It checks which programs have lean ticks, and
+     *  that they leave the MFP as it was. It checks the column of the
+     *  performance bar with a table of each variant, and compares the screens
+     *  of the details with a model of their text. The rig only does this check
+     *  if -only names it. */
     @Test
     void theRigRunsTheProgramsOfSeveralSubtunes() throws Exception {
         theRigRuns();
@@ -805,6 +806,8 @@ final class RigCallsTest {
                                 + " 16 names in the list")
                         && said.contains("a digit kept where a subtune ends;"
                                 + " 20 keys down at the start and released")
+                        && said.contains("lean ticks for one timer, and the vector register"
+                                + " after 14 ends of such a program")
                         && said.contains("the bar column of 10 programs on DTX3 to DTX7 tables")
                         && said.contains("574 screens of the details of sets of 1 to 99"
                                 + " subtunes"),

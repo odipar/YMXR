@@ -1307,8 +1307,9 @@ final class ParityTest {
         assertEquals(300, Prg.tags(direct).rate());
         byte[] program = both("ymxr-prg", sndh, "-r20");
         assertEquals(Prg.MIXED_STUB_VERSION, Tune.getWord(program, Prg.HEADER + Prg.STUB_VERSION_AT));
-        assertArrayEquals(both("ymxr-prg", direct, "-silent", "-r20"),
-                both("ymxs-to-prg", json, "-silent", "-r20"));
+        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-lean"),
+                "-silent", "-r20"), both("ymxs-to-prg", json, "-silent", "-r20"),
+                "each tune uses one timer");
         both("ymxr-layout", sndh);
         both("ymxr-layout", program);
     }
@@ -1511,7 +1512,8 @@ final class ParityTest {
     /** {@code -lazy -restore2} (tools.md 4.8): ymxs-to-sndh must write a
      *  different file with these flags, and bit 5 in the flags of the core
      *  must be clear in both files. ymxs-to-prg must write the program that
-     *  ymxr-prg makes from that file. */
+     *  ymxr-prg makes from that file with -lean, because the tune uses one
+     *  timer. */
     @Test
     void theFillIsTheSameInBothTrees() throws Exception {
         byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
@@ -1523,7 +1525,8 @@ final class ParityTest {
             int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
             assertEquals(0, Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_LAZY);
         }
-        assertArrayEquals(both("ymxr-prg", filled, "-silent"),
+        byte[] lean = both("ymxs-to-sndh", json, "-silent", "-lazy", "-restore2", "-lean");
+        assertArrayEquals(both("ymxr-prg", lean, "-silent"),
                 both("ymxs-to-prg", json, "-silent", "-lazy", "-restore2"));
     }
 
@@ -1598,7 +1601,7 @@ final class ParityTest {
         assertArrayEquals(both("ymxs-to-prg", json, "-silent", "-cNobody", "-wNo program",
                         "-noteOne"),
                 both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-cNobody",
-                        "-wNo program"), "-silent", "-noteOne"),
+                        "-wNo program", "-lean"), "-silent", "-noteOne"),
                 "a note is the same beside an SNDH file");
         for (Map.Entry<String, byte[]> tool : Map.of("ymxr-prg", sndh, "ymxs-to-prg", json)
                 .entrySet()) {
@@ -1631,8 +1634,8 @@ final class ParityTest {
         Version12.Tune fade = YmxsTest.fade();
         byte[] json = org.ymxs.Text.write(Version12.multi(fade))
                 .getBytes(StandardCharsets.UTF_8);
-        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent"), "-silent",
-                "-pal"), both("ymxs-to-prg", json, "-pal"));
+        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-lean"),
+                "-silent", "-pal"), both("ymxs-to-prg", json, "-pal"));
         Map<String, byte[]> inputs = Map.of("ymxr-prg", sndh, "ymxs-to-prg", json);
         for (Map.Entry<String, byte[]> tool : inputs.entrySet()) {
             for (String[] flags : List.of(new String[] {"-pal", "-vbl"},
@@ -2244,6 +2247,54 @@ final class ParityTest {
         assertEquals(2, wrong.exit(), wrong.said());
         assertTrue(wrong.said().contains("-lazy is a flag of a tune file or a multi file"),
                 wrong.said());
+    }
+
+    /**
+     * The ticks of a program (tools.md 13.1). They are lean if a tune uses a
+     * timer and no tune uses two or more, and the program is then that of the
+     * SNDH file with -lean. With -buffered they are nested. An SNDH file and a
+     * host player only have lean ticks with -lean, for these tunes too.
+     */
+    @Test
+    void aProgramForOneTimerHasLeanTicksInBothTrees() throws Exception {
+        String kit = "doc/conformance/tunes/";
+        String lean = "ticks that neither drop the interrupt level nor write an end of"
+                + " interrupt: a tune uses one timer at most";
+        Map<String, Boolean> sets = Map.of("plays-once", false, "turrican", true, "cut", true,
+                "synergy", false, "plays-once envelope", true, "envelope synergy", false);
+        for (Map.Entry<String, Boolean> set : sets.entrySet()) {
+            List<String> tunes = new ArrayList<>(Arrays.stream(set.getKey().split(" "))
+                    .map(name -> kit + name + ".ymxr").toList());
+            Ran program = same("ymxr-prg", new byte[0], tunes.toArray(String[]::new));
+            assertEquals(set.getValue(), program.said().contains(lean), program.said());
+            assertEquals(set.getValue(), lean(program.out()), set.getKey());
+            byte[] sndh = both("ymxr-sndh", new byte[0], tunes.toArray(String[]::new));
+            assertFalse(lean(sndh), set.getKey());
+            if (set.getValue()) {
+                tunes.add("-lean");
+                sndh = both("ymxr-sndh", new byte[0], tunes.toArray(String[]::new));
+                assertTrue(lean(sndh), set.getKey());
+            }
+            assertArrayEquals(both("ymxr-prg", sndh, "-silent"), program.out(), set.getKey());
+        }
+        byte[] one = Files.readAllBytes(Path.of(kit, "turrican.ymxr"));
+        assertFalse(lean(both("ymxr-sndh", one, "-host")), "a host player");
+        assertTrue(lean(both("ymxr-sndh", one, "-host", "-lean")), "a host player with -lean");
+        assertFalse(lean(both("ymxr-prg", one, "-buffered")), "a ring of slots");
+        assertFalse(lean(both("ymxr-prg", one, "-fill4f")), "a ring of slots");
+        byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
+                .getBytes(StandardCharsets.UTF_8);
+        assertFalse(lean(both("ymxs-to-sndh", json, "-silent")), "an SNDH file");
+        assertTrue(lean(both("ymxs-to-prg", json, "-silent")), "a program");
+        assertFalse(lean(both("ymxs-to-prg", json, "-silent", "-buffered")), "a ring of slots");
+    }
+
+    /** Whether the core in this file has lean ticks (BINARIES.md 2.3). In a
+     *  file with a front, the core is the last one with a descriptor. */
+    private static boolean lean(byte[] file) {
+        int core = new String(file, StandardCharsets.ISO_8859_1).lastIndexOf("YMXS")
+                - Sndh.CORE_MAGIC_AT;
+        return (Tune.getWord(file, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_LEAN) != 0;
     }
 
     /**
