@@ -15323,6 +15323,17 @@ def pass_path(paths):
     return next((path for path, _ in PASS_PATHS if path in paths), "within")
 
 
+# In a tune with cuts, the buffered core can run a source on the counted
+# handler of one column where the plain core has it on the general one. The
+# paths of its ticks have this after their name.
+ON_COUNTED = ", counted handler"
+
+
+def counted_handlers(m):
+    """The addresses of the counted handlers of one column in machine m."""
+    return {CODE + at for name, at in m.symbols.items() if re.match(r"ymxr_cnt\d+b?$", name)}
+
+
 def pass_read(costs):
     """Compares the numbers of -passcost with performance.md. costs has a set
     of cycles more than on the plain core, by (path, whether the effect
@@ -15337,6 +15348,7 @@ def pass_read(costs):
         "the highest effect" if top else "another effect", ", ".join(map(str, sorted(spent))))
         for (path, counts, top), spent in sorted(costs.items())]
     text = read_doc()
+    longer = numbers(text, "Special cases", "Counted handler in place of the general one")[0]
     # a row for each path, with four cells: past the add and counted, for the
     # other effects and then for the highest one
     figures = []
@@ -15353,11 +15365,16 @@ def pass_read(costs):
                 name, "counted" if counts else "past the add",
                 "the highest effect" if top else "another effect"),
                 of(path, counts, top), {read[column]}))
+            if path == "tail":
+                figures.append((figures[-1][0] + ON_COUNTED,
+                                of(path + ON_COUNTED, counts, top), {read[column] + longer}))
     stale = []
     for name, spent, figure in figures + [
             ("a tick that makes a deferred start", of("start", True) | of("start", False),
              set(numbers(text, "Special cases", "Clear count on deferred start"))),
-            ("a tick within a pass", of("within", False) | of("within", True), {0})]:
+            ("a tick within a pass", of("within", False) | of("within", True), {0}),
+            ("a tick within a pass" + ON_COUNTED, of("within" + ON_COUNTED, False)
+             | of("within" + ON_COUNTED, True), {longer})]:
         if spent and spent != figure:
             stale.append("performance.md reads %s as %s more cycles, and the rig counts %s" % (
                 name, sorted(figure), sorted(spent)))
@@ -15437,6 +15454,7 @@ def ticked_runs(names):
                     CyclesOn(test_dtx).attach(m)
             if costing:
                 pass_paths(other)
+                on_counted = counted_handlers(one), counted_handlers(other)
                 mask = other.word(CODE + buffered[1]["ymxr_k_defer"]) \
                     if tune.effects & 0x10 else 0
                 top = highest(tune.effects)
@@ -15512,14 +15530,18 @@ def ticked_runs(names):
                             m.counter._settle(None)
                         before = [m.counter.cycles for m in (one, other)]
                         other.paths = []
+                        runs = [m.long(TIMER[i]["vector"]) in handlers
+                                for m, handlers in zip((one, other), on_counted)]
                     one.interrupt(TIMER[i]["vector"])
                     other.interrupt(TIMER[i]["vector"])
                     if costing:
                         for m in (one, other):
                             m.counter._settle(None)
                         spent = [m.counter.cycles - b for m, b in zip((one, other), before)]
-                        costs.setdefault((pass_path(other.paths), bool(mask >> i & 1),
-                                          i == top), set()).add(spent[1] - spent[0])
+                        taken = pass_path(other.paths) + (ON_COUNTED if runs == [False, True]
+                                                          else "")
+                        costs.setdefault((taken, bool(mask >> i & 1), i == top),
+                                         set()).add(spent[1] - spent[0])
                     ticks += 1
                     fired[i] += 1
                     if (one.psg, one.mfp) != (other.psg, other.mfp):
