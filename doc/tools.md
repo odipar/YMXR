@@ -2079,7 +2079,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
    with code 2 and `run: a build has kept <lock> for three minutes`.
 2. Run `mvn -q process-classes dependency:build-classpath`, with
    standard input closed, and remove the lock.
-3. Run the class with `java -ea`.
+3. Run the class with `java -ea`. The flags send a warning of the JVM to
+   standard error, because a tool writes its file to standard output.
 
 | Dependency | Maven version | Go module |
 |---|---|---|
