@@ -102,11 +102,11 @@ include the original timings, sizes and test results for each release.
 ### After 0.43.0, not yet released
 
 DTX7, a table format with a shorter mean play call, and smaller tunes
-from dumps. YMXR requires DTX 0.19.0, which packs with MAAT 0.5.0, and
+from dumps. YMXR requires DTX 0.19.2, which packs with MAAT 0.5.2, and
 [YMXS 0.19.0](https://github.com/odipar/YMXS/releases/tag/v0.19.0). An
 SNDH file or a program that was made with 0.43.0 plays as before.
 
-**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.0. All
+**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.2. All
 columns that change are then in one MAAT file of format version 5
 ([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)), and the mean play call is
 the shortest of all variants. The longest call can be shorter with DTX6.

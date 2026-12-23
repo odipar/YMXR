@@ -66,7 +66,11 @@ func runJob() error {
 	if err != nil {
 		return err
 	}
-	return writeRecord(packed.Run(job))
+	output, err := packed.Run(job)
+	if err != nil {
+		return err
+	}
+	return writeRecord(output)
 }
 
 // endRound reads a state and the outputs of its jobs, and writes the state

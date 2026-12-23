@@ -49,9 +49,10 @@ smaller, and packing faster.
 columns (SPEC.md 3.3.3). A test tune with 34 live columns needed 2,797
 cycles on average and 6,208 at most, against 3,038 and 6,354 with DTX6.
 
-**Is packing slower?** At unit 1, yes. Dopaminehufter needed 30 seconds
-of processor time, against 9 with DTX6 and 9 at unit 2. Eeyore, with
-98,304 rows, needed 13 minutes, against 1.7 with DTX6 and 1.1 at unit 2.
+**Is packing slower?** It is about as fast as with DTX6. Dopaminehufter
+needed 5.0 seconds of processor time, against 4.5 with DTX6 and 2.1 at
+unit 2. Eeyore, with 98,304 rows, needed 77 seconds, against 103 with
+DTX6.
 
 **Which flags are ignored?** `-copies`, `-capT` and `-periodQ`. With
 `-mN` the ring is a multiple of 32 bytes from 64 to 256, and packing is

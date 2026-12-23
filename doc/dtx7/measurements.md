@@ -7,7 +7,8 @@
 YMXR after 0.43.0 with DTX 0.19.0 and MAAT 0.5.0, on the same [ten
 tunes](../dtx4/measurements.md#the-tunes) as DTX4 to DTX6. The figures
 of DTX3 and DTX6 are the same as in the [DTX6
-measurements](../dtx6/measurements.md).
+measurements](../dtx6/measurements.md). DTX 0.19.2 with MAAT 0.5.2 writes
+the same files, and the packing time is of these two.
 
 ## How the figures were made
 
@@ -211,18 +212,18 @@ columns.
 
 ## Packing time
 
-Processor time of the conversion of Dopaminehufter, 9,954 rows. Each
-figure is the median of three runs. All runs followed each other, on a
-computer that also did other work.
+Processor time of the conversion of Dopaminehufter, 9,954 rows, on two
+processors. Each figure is the median of three runs. All runs followed
+each other, on a computer that also did other work.
 
 | Format | Unit | Processor time (seconds) |
 |---|---:|---:|
-| DTX3 | 2 | 4.4 |
-| DTX6 | 1 | 17.7 |
-| DTX6 | 2 | 8.8 |
-| DTX7 | 1 | 29.7 |
-| DTX7 | 2 | 9.0 |
+| DTX3 | 2 | 2.0 |
+| DTX6 | 1 | 9.0 |
+| DTX6 | 2 | 4.5 |
+| DTX7 | 1 | 5.0 |
+| DTX7 | 2 | 2.1 |
 
-Eeyore has 98,304 rows, the most of the ten tunes. At unit 2, DTX6 needed
-103 seconds and DTX7 66, the medians of three runs. At unit 1, DTX7 needed
-789 seconds in one run.
+Eeyore has 98,304 rows, the most of the ten tunes. On ten processors DTX6
+needed 103 seconds at unit 2, the median of three runs, and DTX7 77 at
+unit 1, in one run.
