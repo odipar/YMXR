@@ -64,8 +64,7 @@ function call(at, tool, flags, { input, files, onReport }, signal, module) {
     at.addEventListener("messageerror", failed);
     signal.addEventListener("abort", abort, { once: true });
     try {
-      at.postMessage({ id, wasm, module, tool, flags: [...flags], input, files },
-        module ? [input.buffer] : []);
+      at.postMessage({ id, wasm, module, tool, flags: [...flags], input, files });
     } catch (error) {
       end();
       reject(error);
@@ -102,21 +101,20 @@ export function run(tool, flags = [], input = new Uint8Array(0), { onReport, fil
       worker = undefined;
     };
     const invoke = (tool, flags, options) => call(at, tool, flags, options, controller.signal);
-    const pack = async (input, module) => {
+    const start = module => {
       controller.signal.throwIfAborted();
       const packer = new Worker(script, { type: "module" });
-      try {
-        return await call(packer, "_ymxr-pack-columns", [], { input }, controller.signal, module);
-      } finally {
-        packer.terminate();
-      }
+      return {
+        run: (tool, flags, input) => call(packer, tool, flags, { input }, controller.signal, module),
+        end: () => packer.terminate(),
+      };
     };
     const progress = [];
     running = stop;
     signal?.addEventListener("abort", stop, { once: true });
     try {
       const cores = globalThis.navigator?.hardwareConcurrency ?? 1;
-      const { exitCode, output, report } = await runParallel(invoke, pack, cores,
+      const { exitCode, output, report } = await runParallel(invoke, start, cores,
         tool, flags, { input: bytes, files, onReport }, line => {
           progress.push(line + "\n");
           onReport?.(line);

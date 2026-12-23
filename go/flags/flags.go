@@ -30,7 +30,8 @@ import (
 // period, the size of the ring, whether and how long to search for copies,
 // the DTX variant with its cap, whether the table gets the bar column, when
 // the volumes of a sample share one source, and the bytes of the lookups that
-// the player then needs.
+// the player then needs. Plain, if it is set, is the packer for the columns
+// without copies in place of the default.
 type Packing struct {
 	Unit     int
 	Multiple int
@@ -41,7 +42,7 @@ type Packing struct {
 	Bar      bool
 	Share    schema.ShareWhen
 	Lookups  int
-	plain    dtx.Packer
+	Plain    dtx.Packer
 }
 
 // Bar is the flag for the bar column (SPEC.md 1.13).
@@ -363,8 +364,8 @@ func lookupsOf(args []string) int {
 // and -copies is ignored.
 func (p Packing) Packers() []dtx.Packer {
 	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)
-	if p.plain != nil && !p.Variant.MAAT() {
-		packers[0] = p.plain
+	if p.Plain != nil {
+		packers[0] = p.Plain
 	}
 	return packers
 }
@@ -720,7 +721,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 		names = append(names, Title(tune))
 	}
 	packing := PackingOf(t, args)
-	packing.plain = plain
+	packing.Plain = plain
 	tunes := TuneFiles(t, multi, packing, said)
 	options.Lean = options.Lean || program && !options.Buffered && sndh.OneTimer(tunes)
 	if len(tunes) > 1 {

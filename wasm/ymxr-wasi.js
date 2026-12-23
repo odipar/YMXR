@@ -375,51 +375,134 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
   return { exitCode, output: concat(output), report: concat(report) };
 }
 
-// The Go writer has two steps for an export to a program, before and after
-// the packing. Between them, workers pack groups of columns, all with the
-// same compiled module.
+// The Go writer has two steps for an export, before and after the packing.
+// Between them, workers pack the columns, all with the same compiled module.
 
 const packedFile = "/.ymxr-packed-columns";
+const packedRows = "/.ymxr-packed-rows";
+const mostWorkers = 8;
 
-function columnBatches(plan, size) {
-  const parts = Array.from({ length: size }, () => []);
-  const lengths = new DataView(plan.buffer, plan.byteOffset, plan.byteLength);
-  for (let at = 0, index = 0; at < plan.length; index++) {
-    if (at + 4 > plan.length) throw new Error("short column job length");
-    const end = at + 4 + lengths.getUint32(at);
-    if (end > plan.length) throw new Error("short column job");
-    parts[index % size].push(plan.subarray(at, end));
+// With fewer bytes in the columns, one tool is as fast as the workers.
+const leastColumns = 32768;
+const leastRows = 16384;
+
+const longAt = (bytes, at) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at);
+
+/** The records in the output of a tool, each with its length before it. */
+function records(output) {
+  const all = [];
+  for (let at = 0; at < output.length;) {
+    if (at + 4 > output.length) throw new Error("short record length");
+    const end = at + 4 + longAt(output, at);
+    if (end > output.length) throw new Error("short record");
+    all.push(output.subarray(at, end));
     at = end;
   }
-  return parts.filter(part => part.length).map(part => ({ input: concat(part), jobs: part.length }));
+  return all;
 }
 
-export async function runParallel(run, pack, cores, tool, flags, options, onProgress) {
-  const size = Math.min(cores, 8);
-  const ordinary = () => run(tool, flags, options);
-  if (tool !== "ymxs-to-prg" || size < 2 || options.input.byteLength < 4096) return ordinary();
-
-  const planned = await run("_ymxr-plan-prg", [...flags, "-silent"], { input: options.input });
-  if (planned.exitCode !== 0 || planned.output.length < 32768) return ordinary();
-  const batches = columnBatches(planned.output, size);
-  if (batches.length < 2) return ordinary();
-
-  const total = batches.reduce((sum, batch) => sum + batch.jobs, 0);
-  let done = 0;
-  const progress = () => {
-    if (!flags.includes("-silent")) {
-      onProgress?.(`  packing the columns ${done} of ${total} (${Math.floor(100 * done / total)}%)`);
-    }
+/** The workers of an export, at most size of them. start starts one, with the
+ *  functions run and end. A job runs on the next worker that is free, in the
+ *  order in which the jobs were passed. */
+function workersOf(size, start) {
+  const all = [];
+  const free = [];
+  const waiting = [];
+  return {
+    async run(tool, flags, input) {
+      let worker = free.pop();
+      if (!worker && all.length < size) all.push(worker = start());
+      worker ??= await new Promise(resolve => waiting.push(resolve));
+      const result = await worker.run(tool, flags, input);
+      const next = waiting.shift();
+      if (next) next(worker);
+      else free.push(worker);
+      return result;
+    },
+    end: () => Promise.all(all.map(worker => worker.end())),
   };
-  progress();
-  const packed = await Promise.all(batches.map(async batch => {
-    const result = await pack(batch.input, planned.module);
-    done += batch.jobs;
-    progress();
+}
+
+/** Packs the columns in groups, one for each worker, and returns the file with
+ *  the results, or undefined if a tool ends with an error. */
+async function packColumns(jobs, size, workers, progress) {
+  const groups = Array.from({ length: Math.min(size, jobs.length) }, () => []);
+  jobs.forEach((job, index) => groups[index % size].push(job));
+  progress(0, jobs.length);
+  const packed = await Promise.all(groups.map(async group => {
+    const result = await workers.run("_ymxr-pack-columns", [], concat(group));
+    progress(group.length, jobs.length);
     return result;
   }));
-  if (packed.some(result => result.exitCode !== 0)) return ordinary();
+  return packed.every(result => result.exitCode === 0)
+    ? { [packedFile]: concat(packed.map(result => result.output)) } : undefined;
+}
 
-  const files = { ...options.files, [packedFile]: concat(packed.map(result => result.output)) };
-  return run("_ymxr-assemble-prg", flags, { ...options, files });
+/** Packs the tables of DTX7 in rounds, and returns the file with the results,
+ *  or undefined if a tool ends with an error. Each table has a state, with the
+ *  number of jobs of its next round and of all rounds left. The workers run
+ *  the jobs of a round, and a run of the tool ends it with their outputs. */
+async function packRows(tables, run, workers, progress) {
+  const jobsOf = state => longAt(state, 4);
+  const total = tables.reduce((sum, state) => sum + longAt(state, 8), 0);
+  progress(0, total);
+  const packed = await Promise.all(tables.map(async state => {
+    while (state && jobsOf(state) > 0) {
+      const outputs = await Promise.all(Array.from({ length: jobsOf(state) }, async (_, job) => {
+        const result = await workers.run("_ymxr-run-job", [String(job)], state);
+        progress(1, total);
+        return result;
+      }));
+      if (outputs.some(result => result.exitCode !== 0)) return undefined;
+      const ended = await run("_ymxr-end-round", [], {
+        input: concat([state, ...outputs.map(result => result.output)]),
+      });
+      state = ended.exitCode === 0 ? ended.output : undefined;
+    }
+    return state;
+  }));
+  return packed.every(Boolean) ? { [packedRows]: concat(packed) } : undefined;
+}
+
+/** Runs a tool, with its columns packed in workers if it is a large export:
+ *  run runs a tool in this thread or in the worker of the page, and start
+ *  starts a worker for the module. */
+export async function runParallel(run, start, cores, tool, flags, options, onProgress) {
+  const size = Math.min(cores, mostWorkers);
+  const ordinary = () => run(tool, flags, options);
+  const rows = flags.includes("-dtx7");
+  const { input, files = {} } = options;
+  const bytes = Object.values(files).reduce((sum, file) => sum + file.length, input.length);
+  if (!(rows ? ["ymxs-to-prg", "ymxs-to-sndh", "ymxs-to-ymxr"] : ["ymxs-to-prg"]).includes(tool)
+      || size < 2 || bytes < 4096) return ordinary();
+
+  const planned = await run(...rows ? ["_ymxr-plan-rows", [tool, ...flags, "-silent"]]
+    : ["_ymxr-plan-prg", [...flags, "-silent"]], { input, files });
+  if (planned.exitCode !== 0 || planned.output.length < (rows ? leastRows : leastColumns)) {
+    return ordinary();
+  }
+  const jobs = records(planned.output);
+  if (jobs.length < 2 && !rows) return ordinary();
+
+  // a line when another tenth of the jobs is done
+  let done = 0;
+  let tenth = -1;
+  const progress = (jobs, total) => {
+    done += jobs;
+    const now = Math.floor(10 * done / total);
+    if (now === tenth || flags.includes("-silent")) return;
+    tenth = now;
+    onProgress?.(`  packing the columns ${done} of ${total} (${Math.floor(100 * done / total)}%)`);
+  };
+  const workers = workersOf(size, () => start(planned.module));
+  let packed;
+  try {
+    packed = await (rows ? packRows(jobs, run, workers, progress)
+      : packColumns(jobs, size, workers, progress));
+  } finally {
+    await workers.end();
+  }
+  if (!packed) return ordinary();
+  return run(...rows ? ["_ymxr-assemble-rows", [tool, ...flags]] : ["_ymxr-assemble-prg", flags],
+    { ...options, files: { ...files, ...packed } });
 }

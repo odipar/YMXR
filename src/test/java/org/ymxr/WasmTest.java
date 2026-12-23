@@ -253,10 +253,10 @@ final class WasmTest {
     }
 
     /** A dump in DTX7 through the tools that write a tune, with the report,
-     *  at unit 2 with the flags that are ignored, and through the tool that a
-     *  page uses for a program, which packs it in one run (tools.md 4.9,
-     *  20.6). DTX7 needs more time to pack a table, so this is a shorter dump
-     *  than for the other variants. */
+     *  and at unit 2 with the flags that are ignored. The three tools that a
+     *  page uses for an export pack it in rounds of jobs (tools.md 4.9, 20.6).
+     *  DTX7 needs more time to pack a table, so this is a shorter dump than
+     *  for the other variants. */
     @Test
     void aDtx7TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -265,7 +265,8 @@ final class WasmTest {
         assertEquals(org.dtx.Dtx.DTX7, TuneFile.read(tune).packed()[3], "the table is DTX7");
         both("ym-to-ymxr", dump, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
         both("ymxs-to-ymxr", structure, "-dtx7", "-silent");
-        both("ymxs-to-prg", structure, "-dtx7", "-silent");
+        both("ymxs-to-sndh", structure, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
+        both("ymxs-to-prg", structure, "-dtx7", "-m96", "-silent");
         both("ymxr-sndh", tune, "-silent");
     }
 

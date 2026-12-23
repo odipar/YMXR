@@ -135,6 +135,13 @@ without a [front](BINARIES.md#3-the-sndh-file).
 together with the DTX7 tunes, because a host player has the reader of
 one variant.
 
+**In a browser or Node, workers pack a DTX7 table.** For a large tune,
+`ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` of the WebAssembly
+module divide the work over up to eight workers ([tools.md
+20.6](tools.md#20-a-release)). The file is the same byte for byte. In a
+browser on a computer with ten processors, five tunes needed 0.8 to 67
+seconds, and 2.3 to 192 on one thread.
+
 **Init reads a DTX7 table.** It finds the column map and the rings of
 such a table, and the program stub the bar column. This makes each core
 12 bytes longer, and each stub 14.

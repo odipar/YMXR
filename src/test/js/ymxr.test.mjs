@@ -79,6 +79,12 @@ const module = await WebAssembly.compile(await readFile(join(served, "ymxr.wasm"
 const dump = await readFile("ym/test/DBA 2.ym");
 const structure = (await page.run("ym-to-ymxs", ["-silent"], dump)).output;
 
+// DTX7 needs more time to pack a table, so its tests use shorter dumps: one
+// tune, and a set of two.
+const shorter = await Promise.all(["Turrican - world 4-3", "capture"].map(async (name) =>
+  (await page.run("ym-to-ymxs", ["-silent"], await readFile(`ym/test/${name}.ym`))).output));
+const pair = (await page.run("ymxs-merge", ["-silent"], Buffer.concat(shorter))).output;
+
 /** A report without its lines of progress, whose number depends on the time
  *  (WasmTest). */
 const steady = (report) =>
@@ -86,8 +92,8 @@ const steady = (report) =>
 
 /** A run in this thread, with only the WASI functions. The run in the worker
  *  is compared with it. */
-async function direct(tool, flags, input) {
-  const ran = await wasi.run(module, tool, flags, { input });
+async function direct(tool, flags, input, files) {
+  const ran = await wasi.run(module, tool, flags, { input, files });
   return { exitCode: ran.exitCode, output: ran.output, report: new TextDecoder().decode(ran.report) };
 }
 
@@ -126,11 +132,12 @@ test("a wrong call exits 2 as the executable does", async () => {
 });
 
 test("PRG workers preserve the selected ring, output and report", async () => {
-  for (const flags of [[], ["-m960"]]) {
+  const files = { "tune.json": structure };
+  for (const [input, ...flags] of [[structure], [undefined, "-m960", "tune.json"]]) {
     const before = started;
     const lines = [];
-    const ran = await page.run("ymxs-to-prg", flags, structure, { onReport: line => lines.push(line) });
-    const expected = await direct("ymxs-to-prg", flags, structure);
+    const ran = await page.run("ymxs-to-prg", flags, input, { files, onReport: line => lines.push(line) });
+    const expected = await direct("ymxs-to-prg", flags, input, files);
     assert.equal(started - before, 8);
     assert.equal(ran.exitCode, 0);
     assert.deepEqual(ran.output, expected.output);
@@ -139,15 +146,60 @@ test("PRG workers preserve the selected ring, output and report", async () => {
   }
 });
 
+test("DTX7 workers preserve the output and report of each export", async () => {
+  const files = { "tune.json": shorter[0] };
+  for (const [input, tool, ...flags] of [
+    [shorter[0], "ymxs-to-ymxr", "-dtx7"],
+    [shorter[0], "ymxs-to-sndh", "-dtx7", "-k2"],
+    [undefined, "ymxs-to-prg", "-dtx7", "-m96", "-perf", "tune.json"],
+    [pair, "ymxs-to-ymxr", "-dtx7"],
+  ]) {
+    const called = [tool, ...flags].join(" ");
+    const before = started;
+    const lines = [];
+    const ran = await page.run(tool, flags, input, { files, onReport: line => lines.push(line) });
+    const expected = await direct(tool, flags, input, files);
+    assert.equal(started - before, 8, called);
+    assert.equal(ran.exitCode, 0, ran.report);
+    assert.deepEqual(ran.output, expected.output, called);
+    assert.equal(steady(ran.report), steady(expected.report), called);
+    assert.equal(lines.join("\n") + "\n", ran.report, called);
+    const jobs = lines.flatMap(line => line.match(/packing the columns (\d+) of (\d+) /)?.slice(1) ?? []);
+    assert.equal(jobs[0], "0", called);
+    assert.equal(jobs.at(-2), jobs.at(-1), `${called}: the last line has all jobs`);
+  }
+});
+
+test("the tool packs a DTX7 table where a job or the end of a round fails", async () => {
+  const flags = ["-dtx7", "-k2", "-silent"];
+  const expected = await direct("ymxs-to-ymxr", flags, shorter[0]);
+  for (const failing of ["_ymxr-run-job", "_ymxr-end-round"]) {
+    const called = [];
+    const run = async (tool, flags, options) => {
+      called.push(tool);
+      return tool === failing ? { exitCode: 1, output: new Uint8Array(0), report: new Uint8Array(0) }
+        : wasi.run(module, tool, flags, options);
+    };
+    let ended = 0;
+    const start = () => ({ run: (tool, flags, input) => run(tool, flags, { input }), end: () => ended++ });
+    const ran = await wasi.runParallel(run, start, 3, "ymxs-to-ymxr", flags, { input: shorter[0] });
+    assert.deepEqual(ran.output, expected.output, failing);
+    assert.equal(called.at(-1), "ymxs-to-ymxr", failing);
+    assert.equal(ended, 3, failing);
+  }
+});
+
 test("stopping a parallel export ends its workers", async () => {
-  const before = terminated;
-  const stopped = page.run("ymxs-to-prg", [], structure, {
-    onReport: line => {
-      if (/packing the columns 0 of /.test(line)) setTimeout(() => page.stop(), 10);
-    },
-  });
-  await assert.rejects(stopped, { name: "AbortError" });
-  assert.equal(terminated - before, 9);
+  for (const [input, flags] of [[structure, []], [shorter[0], ["-dtx7"]]]) {
+    const before = terminated;
+    const stopped = page.run("ymxs-to-prg", flags, input, {
+      onReport: line => {
+        if (/packing the columns 0 of /.test(line)) setTimeout(() => page.stop(), 10);
+      },
+    });
+    await assert.rejects(stopped, { name: "AbortError" });
+    assert.equal(terminated - before, 9, flags.join(" "));
+  }
   assert.equal((await page.run("ymxs-to-prg", ["-silent", "-m960"], structure)).exitCode, 0);
 });
 

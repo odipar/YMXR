@@ -1423,6 +1423,8 @@ final class ConsistencyTest {
         }
         assertEquals(List.of(dtx, "`github.com/odipar/dtx/go v" + dtx + "`"),
                 Figures.row(tools, "Dependency", "DTX"));
+        assertEquals(List.of("Included in DTX", "`github.com/odipar/maat/go " + module(mod, "maat")
+                + "`"), Figures.row(tools, "Dependency", "MAAT"));
         assertEquals(List.of(ymxs, "`github.com/odipar/ymxs/go v" + ymxs + "`"),
                 Figures.row(tools, "Dependency", "YMXS"));
     }

@@ -34,6 +34,17 @@ func columnTool(name string) bool {
 	case "_ymxr-assemble-prg":
 		os.Args = os.Args[1:]
 		err = assembleColumns()
+	case "_ymxr-plan-rows":
+		os.Args = os.Args[1:]
+		err = planRows()
+	case "_ymxr-run-job":
+		os.Args = os.Args[1:]
+		err = runJob()
+	case "_ymxr-end-round":
+		err = endRound()
+	case "_ymxr-assemble-rows":
+		os.Args = os.Args[1:]
+		err = assembleRows()
 	default:
 		return false
 	}
