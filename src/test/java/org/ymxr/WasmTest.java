@@ -2,6 +2,7 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -10,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -270,6 +272,33 @@ final class WasmTest {
         both("ymxs-to-sndh", structure, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
         both("ymxs-to-prg", structure, "-dtx7", "-m96", "-silent");
         both("ymxr-sndh", tune, "-silent");
+    }
+
+    /** A DTX7 tune that has the player for itself, so the ring is chosen for
+     *  a reader with two rings in a page (tools.md 4.9): in an SNDH file and
+     *  a program of one tune, and in a tune file with -pairs. For this dump
+     *  that is another ring than for a reader with one. Workers pack it, and
+     *  if they pack for the other reader, the tool packs the table again, and
+     *  its warning makes the reports differ. A set has one ring in a page,
+     *  and the table of the small dump is packed on one thread. */
+    @Test
+    void aDtx7TuneWithItsPlayerIsTheSameAsTheExecutables() throws Exception {
+        byte[] large = both("ym-to-ymxs", Files.readAllBytes(
+                Path.of("ym/test/Synergy Credits.ym")), "-silent");
+        byte[] small = both("ym-to-ymxs", Files.readAllBytes(Path.of("ym/test/capture.ym")),
+                "-silent");
+        both("ymxs-to-sndh", large, "-dtx7", "-k2");
+        both("ymxs-to-prg", large, "-dtx7", "-k2", "-silent");
+        byte[] tune = both("ymxs-to-ymxr", large, "-dtx7", "-k2", "-pairs");
+        assertTrue(Tune.payload(TuneFile.read(tune).packed()).ring() <= 128,
+                "the ring is one of two in a page");
+        assertFalse(Arrays.equals(tune, both("ymxs-to-ymxr", large, "-dtx7", "-k2")),
+                "the ring is the same for both readers");
+        both("ymxr-sndh", tune);
+        byte[] set = Arrays.copyOf(large, large.length + small.length);
+        System.arraycopy(small, 0, set, large.length, small.length);
+        both("ymxs-to-sndh", set, "-dtx7", "-k2");
+        both("ymxs-to-sndh", small, "-dtx7");
     }
 
     /**
