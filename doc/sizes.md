@@ -135,9 +135,9 @@ thousands of ticks a second, so there every cycle counts.
 |---|---|
 | Plain | 1,564 |
 | Plain with two copies | 1,676 |
-| Deferred | 2,362 |
+| Deferred | 2,400 |
 | Lookup | 2,710 |
-| Lookup and deferred | 3,980 |
+| Lookup and deferred | 3,984 |
 
 ## The cores with the lookup
 
@@ -149,11 +149,11 @@ which starts and changes of the cut use.
 
 | Linked bytes | Lookup only | Lookup and deferred |
 |---|---|---|
-| `lookup` block | 2,710 | 3,034 |
+| `lookup` block | 2,696 | 3,016 |
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 7,780 | 10,490 |
+| `cut.ymxr` | 7,784 | 10,480 |
 
 ## The check
 

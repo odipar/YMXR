@@ -3,10 +3,10 @@
 This document has thirteen proposals that make playback cheaper or tunes
 smaller, in order of gain against work. A second list has ways to make
 the projects simpler. Proposals 1, 2 and 4 are [in the
-player](#in-the-player) now, proposal 6 is in the tools, and proposal 7
-is [DTX7](dtx7.md). Those marked *built* ran in a test copy of the
-player or the DTX reader. The figures of the others come from test
-packers or were counted, and each table has the basis.
+player](#in-the-player) now, proposals 3 and 6 are in the tools, and
+proposal 7 is [DTX7](dtx7.md). Those marked *built* ran in a test copy
+of the player or the DTX reader. The figures of the others come from
+test packers or were counted, and each table has the basis.
 
 The figures are of December 2026, from YMXR after 0.42.0 with DTX
 0.18.0. DTX7 came later, and only its [table](#in-the-player) and the
@@ -260,6 +260,16 @@ never heard: R6 in a tune without noise, and R11 to R13 in one without
 an envelope. Of 68 dumps, 55 have no envelope and 15 no noise. Their
 files become 2% smaller and their state blocks 6%, and the table above
 includes the shorter play call.
+
+**And with the next release of YMXS?** It also leaves out the period of a
+tone while that tone is silent, and the period of the noise while no
+voice has noise. In another sample of 68 dumps the files then become 5%
+smaller, 470,536 bytes instead of 496,636. Without the SNDH entry, a
+play call of Big - Samantha Fox Strip Poker 6 costs 728 cycles instead
+of 880, one of Turrican - world 4-3 7% less, and one of Synergy Credits
+3% less. Every heard row has the same registers as before. The phase in
+which a tone returns after a silence can be another one, as it is
+between two starts of the same tune.
 
 **What does it cost?** Every linked player is 198 bytes larger, and one
 with effects 454 to 560 in the tunes of `ym/test`. A handler of the host
