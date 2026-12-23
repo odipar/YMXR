@@ -312,7 +312,7 @@ final class ShareTest {
         Tool tool = Tool.of("ymxs-to-sndh", all, Ymxs.PACKING);
         ByteArrayOutputStream said = new ByteArrayOutputStream();
         byte[] sndh = YmxsToSndh.sndh(tool, Tunes.multi(tune), all,
-                new Report(true, new PrintStream(said, true, StandardCharsets.UTF_8)));
+                new Report(true, new PrintStream(said, true, StandardCharsets.UTF_8)), false);
         return new Written(sndh, said.toString(StandardCharsets.UTF_8).lines()
                 .filter(line -> line.startsWith("the samples:"))
                 .collect(Collectors.joining("\n")));
