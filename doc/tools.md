@@ -2276,7 +2276,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 | Dependency | Maven version | Go module |
 |---|---|---|
 | DTX | 0.19.0 | `github.com/odipar/dtx/go v0.19.0` |
-| YMXS | 0.18.0 | `github.com/odipar/ymxs/go v0.18.0` |
+| YMXS | 0.19.0 | `github.com/odipar/ymxs/go v0.19.0` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
