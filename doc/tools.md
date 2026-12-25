@@ -1946,6 +1946,10 @@ from `ymxr_handlers` to the code of a start or the end of the core. In
 buffered play a start is written earlier, so a tick can read another
 row.
 
+The plain player masks the timer of a start while it writes the
+operands, and the buffered player does not. The rig leaves out the
+writes of these masks.
+
 In the other writes, the one to ISRB marks a call of play. Before the
 first mark, the registers, the values, the order and the frames must be
 the same. After it they must be the same for each call, and so must the

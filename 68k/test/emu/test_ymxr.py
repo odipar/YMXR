@@ -14254,16 +14254,23 @@ RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
 RING_MARK = 0xFFFFFA11
 
 
-def ring_calls(writes, first, last, at):
+def ring_calls(writes, first, last, at, masks):
     """Divides the writes of a -ring run by play call. The result has first
     the writes of the frame and those of ticks before the first play call,
     each as (frame, register, value), with the frames counted from the
     first write. Then it has for each play call its writes of the frame and
     of ticks, from its mark to the next one, each as (frames since the
-    mark, register, value), and the frame of its mark."""
+    mark, register, value), and the frame of its mark.
+
+    The writes at the offsets in masks are left out. These are the writes of
+    MASK and UNMASK (68k/player/effect.S): the core without the ring masks
+    the timer of a start while it writes the operands, and the buffered core
+    does not."""
     zero = writes[0][0]
     head, calls = ([], []), []
     for f, reg, value, pc, _ in writes:
+        if pc - at in masks:
+            continue
         tick = first <= pc - at < last
         if not tick and reg == RING_MARK:
             calls.append(([], [], f))
@@ -14340,7 +14347,8 @@ def ring_runs(names):
             # RING_PAST that comes after them and that the link keeps
             spans[buffered] = (player, ticks_at(symbols),
                                min(symbols[k] for k in RING_PAST if k in symbols
-                                   and symbols[k] > symbols["ymxr_handlers"]))
+                                   and symbols[k] > symbols["ymxr_handlers"]),
+                               [at for k, at in symbols.items() if MASK_LABEL.match(k)])
         played = {}
         # The program without the ring is made from an SNDH file. One that is
         # made from a tune with one timer has lean ticks (tools.md 13.1), and
@@ -14358,7 +14366,7 @@ def ring_runs(names):
             # the SNDH file comes after the stub, and the long at 20 of the
             # stub has the place of the core in it
             sndh = 28 + stub
-            player, first, last = spans[kind != "plain"]
+            player, first, last, masks = spans[kind != "plain"]
             found = prg.find(player)
             assert found > sndh, "%s, %s: the linked player is not in the program" % (
                 name, kind)
@@ -14370,7 +14378,8 @@ def ring_runs(names):
             writes, at = under_hatari(work, program, RING_VBLS,
                                       "psg_write,video_vbl,mfp_write")
             assert writes, "%s, %s: the run wrote no register" % (name, kind)
-            played[kind] = ring_calls(writes, first, last, at)
+            played[kind] = ring_calls(writes, first, last, at,
+                                      {one + found - sndh for one in masks})
         (base_head, base_head_ticks), base = played["plain"]
         said = ["%d play calls, %d frame writes, %d tick writes"
                 % (len(base), len(base_head) + sum(len(c[0]) for c in base),
