@@ -38,7 +38,7 @@ R_READ          equ     8               ; the read index
 R_WRITE         equ     10              ; the write index
 
 ; The variables, O_SIZE bytes. The host clears them before the first play call
-; of the tune.
+; of the tune, and then sets O_R7 to $FF, the value that a stop leaves in R7.
 O_FRAME         equ     0               ; long: the effect's next frame, or 0
 O_AFTER         equ     4               ; byte: -1 after the effect's last frame
 O_EMPTY         equ     5               ; byte: -1 where the ring is empty
@@ -46,7 +46,7 @@ O_SLOT          equ     6               ; word: the read index of that call
 O_R0            equ     8               ; the music's last value of R0
 O_R1            equ     9               ; of R1
 O_R8            equ     10              ; of R8
-O_R7            equ     11              ; and of R7
+O_R7            equ     11              ; and of R7, $FF at first
 O_SIZE          equ     12
 
                 bra.w   sfx_over
@@ -205,8 +205,9 @@ sfx_find:       move.w  BS_COUNT(a3),d1
                 swap    d2
                 move.w  d0,d2
                 swap    d2
-; This goes back from the last word. The byte before the first word is the
-; high byte of the count, $FF, which is not equal to any of these registers.
+; This goes back from the last word, and reads the high byte of each. The word
+; before the first one is the count, whose high byte is $FF. That is not equal
+; to any of these registers.
 .back:          movea.l a5,a4
                 cmp.b   #13,-2(a4)
                 bne.s   .r7

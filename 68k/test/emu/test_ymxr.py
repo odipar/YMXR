@@ -14561,6 +14561,8 @@ def sfx_tune(path, work, plain, buffered, example, test_dtx):
     a, b = pairs[0][2], pairs[1][2]
     b.mu.mem_write(SFX_AT, code)
     b.mu.mem_write(SFX_VARIABLES, bytes(symbols["O_SIZE"]))
+    b.mu.mem_write(SFX_VARIABLES + symbols["O_R7"], b"\xff")
+    a.regs[7] = b.regs[7] = 0xFF        # the value that a stop leaves
     counter = CyclesOn(test_dtx)
     counter.attach(b)
     tone = [struct.unpack(">HHH", code[at:at + 6])
@@ -14662,6 +14664,13 @@ def sfx_runs(names):
     import test_dtx
     with_movep(test_dtx)
     work = tempfile.mkdtemp(prefix="ymxr-sfx")
+    # a tune that sets R7 only in row 60, after the first effect
+    columns = {"r%d" % r: [-1] * 100 for r in range(14)}
+    columns["r2"][0], columns["r3"][0], columns["r9"][0] = 0x40, 1, 12
+    columns["r7"][60] = 0x3D
+    names = names + [os.path.join(work, "late mixer.ymxs")]
+    with open(names[-1], "w") as f:
+        json.dump(effects_tune("late mixer", 100, [], {}, registers=columns), f)
     played, left = 0, 0
     most = [0, 0, 0]
 

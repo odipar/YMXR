@@ -2093,9 +2093,9 @@ whole core, reads or writes a byte of such a block. With
 `-sfx` tests [the example that plays sound effects on voice
 A](../68k/examples/sfx.S). It compares two buffered players, one of them
 with the example, without ticks. The tunes are those of `-advance`, or
-the files you name, for as many frames as `-split` plays. A tune that
-writes to voice A outside the register block, as a sync does, is
-skipped.
+the files you name, and one that sets R7 only after the first effect.
+Each plays for as many frames as `-split` plays. A tune that writes to
+voice A outside the register block, as a sync does, is skipped.
 
 The rig starts an effect from time to time. Now and then it does not
 advance until the ring is empty, with busy set at the first call after
