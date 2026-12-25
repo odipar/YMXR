@@ -156,9 +156,9 @@ public final class YmDump {
 
     /**
      * Reads a YM3 dump: the four bytes of the format, and then fourteen
-     * vectors, one for each register from R0 to R13. YM3b has a long after
-     * these, with the frame to which the dump repeats. The format does not
-     * have a header. The number of frames follows from the size, the rate is
+     * vectors, one for each register from R0 to R13. YM3b has four bytes
+     * after these, the frame to which the dump repeats, least significant
+     * byte first (YMXS, ym.md 2.6). The format does not have a header. The number of frames follows from the size, the rate is
      * 50 Hz, and the clock 2,000,000 Hz. R14 and R15 are 0, so there are no
      * effects.
      */
@@ -180,7 +180,7 @@ public final class YmDump {
         }
         long loopFrame = 0;
         if (trailing > 0) {
-            loopFrame = u32();
+            loopFrame = Integer.toUnsignedLong(Integer.reverseBytes((int) u32()));
         }
         return new Song(format, frames, YM3_HZ, YM3_CLOCK, loopFrame, true, 1,
                 new byte[0][], "", "", "", registers);

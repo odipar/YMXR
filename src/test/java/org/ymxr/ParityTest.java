@@ -2783,21 +2783,28 @@ final class ParityTest {
         assertTrue(java.said().contains("tune 1 is at 42781"), java.said());
     }
 
-    /** A YM3 dump, which does not have a header: both must read the same
-     *  fourteen vectors. */
+    /** Two YM3 dumps, which do not have a header: both trees must read the
+     *  same fourteen vectors. In YM3b the loop frame comes after them, least
+     *  significant byte first. */
     @Test
     void aYm3DumpConvertsTheSameInBothTrees() throws Exception {
-        byte[] data = new byte[4 + 14 * 40];
-        System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, data, 0, 4);
-        for (int r = 0; r < 14; r++) {
-            for (int frame = 0; frame < 40; frame++) {
-                data[4 + r * 40 + frame] = (byte) ((r * 7 + frame * 3) & 0x0F);
+        for (String format : List.of("YM3!", "YM3b")) {
+            int loop = format.equals("YM3b") ? 5 : 0;
+            byte[] data = new byte[4 + 14 * 40 + (loop > 0 ? 4 : 0)];
+            System.arraycopy(format.getBytes(StandardCharsets.US_ASCII), 0, data, 0, 4);
+            for (int r = 0; r < 14; r++) {
+                for (int frame = 0; frame < 40; frame++) {
+                    data[4 + r * 40 + frame] = (byte) ((r * 7 + frame * 3) & 0x0F);
+                }
             }
+            if (loop > 0) {
+                data[data.length - 4] = (byte) loop;
+            }
+            byte[] tune = both("ym-to-ymxr", data, "-silent");
+            assertEquals(loop, TuneFile.read(tune).table().repeat(), format + ": the repeat row");
+            both("ym-to-ymxs", data, "-silent");
+            assertEquals(0, same("ymxr-check", data, "-silent").exit(), format);
         }
-        byte[] tune = both("ym-to-ymxr", data, "-silent");
-        assertTrue(tune.length > 0, "a YM3 dump converts");
-        both("ym-to-ymxs", data, "-silent");
-        both("ymxr-check", data, "-silent");
     }
 
     @Test

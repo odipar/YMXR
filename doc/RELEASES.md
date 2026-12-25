@@ -81,7 +81,7 @@ stores L at 16 and G at 22.
 
 **Which imports changed?** From 0.42.0, `ym-to-ymxs`, `ym-to-ymxr` and
 `ymxr-check` follow the import rules of YMXS (doc/ym.md 8, doc/tools.md
-9). The tune files of the `ym/test` dumps are those of 0.41.1.
+9). The tune files of the `ym/test` dumps were those of 0.41.1.
 
 | Input | Through 0.41.1 | From 0.42.0 |
 |---|---|---|
@@ -96,7 +96,13 @@ stores L at 16 and G at 22.
 | Report of `ym-to-ymxs` | One line, then counted notes | One line with the counts in it |
 | A dump that does not read | The messages of YMXR | The messages of YMXS (doc/ym.md 3) |
 
-For the structure version YMXS 0.19.0 writes see [claims](claims.md) 3.5.
+From 0.46.0 they follow YMXS 0.19.2. The level of a byte in an 8-bit
+sample is the one with the nearest amplitude (doc/ym.md 2.2), where it
+was the high four bits. The loop frame of YM3b has its least significant
+byte first (doc/ym.md 2.6). A tune file of a dump with such a sample or
+loop is therefore different from that of 0.45.0.
+
+For the structure version YMXS 0.19.2 writes see [claims](claims.md) 3.5.
 
 ## Published
 

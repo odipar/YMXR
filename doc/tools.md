@@ -2399,7 +2399,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 |---|---|---|
 | DTX | 0.19.4 | `github.com/odipar/dtx/go v0.19.4` |
 | MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.4` |
-| YMXS | 0.19.0 | `github.com/odipar/ymxs/go v0.19.0` |
+| YMXS | 0.19.2 | `github.com/odipar/ymxs/go v0.19.2` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with

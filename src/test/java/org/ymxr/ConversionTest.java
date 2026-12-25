@@ -69,7 +69,8 @@ final class ConversionTest {
             }
         }
         if (format.equals("YM3b")) {
-            Tune.putLong(data, data.length - 4, loop);
+            // least significant byte first (YMXS, ym.md 2.6)
+            Tune.putLong(data, data.length - 4, Integer.reverseBytes(loop));
         }
         return data;
     }

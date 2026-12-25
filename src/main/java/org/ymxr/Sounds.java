@@ -17,11 +17,15 @@ final class Sounds {
      *  that there is no click when a frame sets the register again. */
     private static final int PARK = 13;
 
+    /** The level of each byte of an 8-bit sample. */
+    private static final byte[] LEVELS = levels();
+
     private final byte[][] drums;
 
-    /** Reads the digidrums of the song as levels of 4 bits: the high four
-     *  bits of an 8-bit sample, or the byte as it is if the file has values
-     *  of 4 bits. */
+    /** Reads the digidrums of the song as levels of 4 bits. If the file has
+     *  values of 4 bits, the level is the byte as it is. An 8-bit sample is
+     *  linear sound, and its level is the one with the nearest amplitude
+     *  (YMXS, ym.md 2.2). */
     Sounds(YmDump.Song song) {
         boolean fourBit = (song.attributes() & YmDump.Song.A_DRUM4BITS) != 0;
         byte[][] source = song.drums();
@@ -29,9 +33,29 @@ final class Sounds {
         for (int i = 0; i < source.length; i++) {
             drums[i] = new byte[source[i].length];
             for (int j = 0; j < source[i].length; j++) {
-                drums[i][j] = (byte) (fourBit ? source[i][j] & 15 : (source[i][j] & 0xFF) >> 4);
+                drums[i][j] = fourBit ? (byte) (source[i][j] & 15)
+                        : LEVELS[source[i][j] & 0xFF];
             }
         }
+    }
+
+    private static byte[] levels() {
+        byte[] out = new byte[256];
+        for (int sample = 0; sample < out.length; sample++) {
+            for (byte level = 1; level < 16; level++) {
+                if (Math.abs(amplitude(level) - sample)
+                        < Math.abs(amplitude(out[sample]) - sample)) {
+                    out[sample] = level;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The amplitude of a level: 0 for level 0, 255 for level 15, and a
+     *  factor of the square root of 2 between two levels above 0. */
+    private static double amplitude(int level) {
+        return level == 0 ? 0 : 255 * Math.pow(2, (level - 15) / 2.0);
     }
 
     /** The source for a slot, or null if the slot is empty, for a sinus SID,
