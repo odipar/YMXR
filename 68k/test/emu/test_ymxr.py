@@ -11249,10 +11249,10 @@ def hatari(ym, code, symbols, perf=False):
                                         # cycle at which its instruction
                                         # starts
     stamped_frame = []                  # the frame of each write
-    # The bus access of each chip write and of each write to the control
-    # register of a timer, in cycles from the first video frame of the trace.
-    # video_cyc starts again at 0 in each video frame. This is seen from a
-    # value that is more than half a frame below the one before.
+    # The bus access of each chip write and of each write to the control or
+    # data register of a timer, in cycles from the first video frame of the
+    # trace. video_cyc starts again at 0 in each video frame. This is seen
+    # from a value that is more than half a frame below the one before.
     stamped_at = []
     controls = []                       # (register, value, cycle)
     wraps, seen = 0, 0
@@ -11313,7 +11313,7 @@ def hatari(ym, code, symbols, perf=False):
                 # frame
                 reg, value = 0xFF000000 | int(w.group(1), 16), int(w.group(2), 16)
                 access = ACCESS.search(line)
-                if access and any(reg == t["ctrl"] for t in TIMER):
+                if access and any(reg in (t["ctrl"], t["data"]) for t in TIMER):
                     controls.append((reg, value, wraps * VIDEO_FRAME + int(w.group(3))
                                      + int(access.group(1))))
                 at = where(pc)
@@ -11763,26 +11763,27 @@ def hatari(ym, code, symbols, perf=False):
     # The first is the cycles from the bus access of the write that starts its
     # timer to that of write 1. The second is the time from write 1 to write 1
     # of the first tick, less a period. This is 0 if the sync is timed as that
-    # of a tick at the start of the period would be. The period is the median
-    # of the times between the next PERIODS ticks, because each tick can be
-    # late.
+    # of a tick at the start of the period would be. The period is that of the
+    # prescaler and the count that the start writes.
     timed = []
     for f, i, at in starts_timed:
         timer = TIMER[i]
-        control = [c for reg, value, c in controls if reg == timer["ctrl"] and c < at
-                   and (value >> timer["shift"]) & 0x0F]
-        after = [c for c in tick_times.get(i, []) if c > at][:PERIODS + 1]
-        if control and len(after) == PERIODS + 1:
-            period = sorted(b - a for a, b in zip(after, after[1:]))[PERIODS // 2]
-            timed.append((f, i, at - control[-1], after[0] - at - period))
+        control = [(c, value >> timer["shift"] & 7) for reg, value, c in controls
+                   if reg == timer["ctrl"] and c < at and value >> timer["shift"] & 7]
+        count = [value or 256 for reg, value, c in controls if reg == timer["data"] and c < at]
+        after = next((c for c in tick_times.get(i, []) if c > at), None)
+        if control and count and after is not None:
+            select, mode = control[-1]
+            period = round(PRESCALER[mode] * count[-1] / MFP_PER_CPU)
+            timed.append((f, i, at - select, after - at - period))
     # The player makes write 1 SSTART_CYCLES after the write of the select
     # (68k/player/sync.S), and SSTART_COPIED after it for copy from frame,
     # whose ticks do not read a row. The first tick comes a period later, plus
     # the latency of its interrupt, less that of a tick at the start of the
     # period. A tick of another timer, or a sync of the frame at level 7, can
     # make this longer, so the median must be within 5 steps of 0. In the
-    # tunes of STARTS_ALONE few starts have such a tick or sync, and there
-    # the median for each kind of source must be within one step.
+    # tunes of STARTS_ALONE the lower quartile for each kind of source must
+    # be within one step.
     kinds = {}
     for f, i, offset, late in timed:
         copied = rows_made[f][1][i][3]
@@ -11795,20 +11796,19 @@ def hatari(ym, code, symbols, perf=False):
         assert abs(middle) <= 5 * 32, "the first tick after a sync at a start is a median" \
             " of %d cycles from a period after it" % middle
     for kind, late in kinds.items() if os.path.basename(ym) in STARTS_ALONE else ():
-        middle = sorted(late)[len(late) // 2]
-        assert abs(middle) <= 32, "the first tick after a sync at a start of %s is a median" \
-            " of %d cycles from a period after it" % (kind, middle)
+        quarter = sorted(late)[len(late) // 4]
+        assert abs(quarter) <= 32, "the first tick after a sync at a start of %s is at the" \
+            " lower quartile %d cycles from a period after it" % (kind, quarter)
     return played, sum(counted), waits, apart, timed
 
 
-# The number of times between ticks after a sync at a start from which its
-# period is measured.
-PERIODS = 7
-
-# The tunes in which few first ticks after a sync at a start wait for a tick
-# of another timer or for a sync of the frame. sync-copies.ymxr is not one.
-STARTS_ALONE = ("square-sync.ymxr", "sync-start-copies.ymxr", "sync-targets.ymxr",
-                "sync-starts.ymxr")
+# The tunes in which, for each kind of source, more than a quarter of the
+# first ticks after a sync at a start come without a wait for a tick of
+# another timer or for a sync of the frame. In sync-copies.ymxr most of those
+# of copy from frame wait. In sync-targets.ymxr the starts of an effect all
+# have the same phase to the other timers, so a change of a few cycles in the
+# player can make all of them wait.
+STARTS_ALONE = ("square-sync.ymxr", "sync-start-copies.ymxr", "sync-starts.ymxr")
 
 
 def one_state(tick_syncs, rows_made):
