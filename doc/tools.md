@@ -2493,7 +2493,8 @@ and the assembled cores for the other tests in the run, in the folder in
 **20.1** `release/publish.sh [version]` builds the sixteen Go tools for
 every platform, and writes one `ymxr-tools-<platform>-v<version>.zip`
 for each to `dist/release`. Without an argument the version is the first
-`<version>` in `pom.xml`.
+`<version>` in `pom.xml`. Each archive also has the licence,
+`LICENSE.txt`.
 
 - The platforms are `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`,
   `linux-x64` and `linux-arm64`. The tools for Windows end in `.exe`.
@@ -2603,7 +2604,8 @@ wrong calls and cancelling.
 
 **20.7** `ymxr-tools-wasm-v<version>.zip` has the module, the four
 scripts, a `package.json`, by which Node reads the scripts as ES modules,
-and a [README](../wasm/README.md) about how to serve and use them.
+the licence, and a [README](../wasm/README.md) about how to serve and use
+them.
 
 ---
 
