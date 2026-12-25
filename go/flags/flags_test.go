@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
 	"github.com/odipar/ymxs/go/tool"
 )
@@ -89,5 +90,22 @@ func TestSharingIsReadFromTheFlags(t *testing.T) {
 			t.Errorf("%q: sharing %v with %d bytes, not %v with %d", one.args, got.Share,
 				got.Lookups, one.share, one.lookups)
 		}
+	}
+}
+
+// The sample is the output of the command in its README. Where a change of the
+// writer has other bytes for it, write the file again.
+func TestTheSampleWithSquareSyncIsTheOutputOfTheTool(t *testing.T) {
+	const sample = "../../ym/square-sync/"
+	want, err := os.ReadFile(sample + "square-sync.ymxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl, rest := tool.Of("ymxs-to-ymxr", []string{"-dtx3", "-silent"}, "-")
+	multi := Read(tl, []string{sample + "square-sync.json"})
+	made := TuneFiles(tl, multi, PackingOf(tl, rest), report.Quiet())
+	if len(made) != 1 || !bytes.Equal(made[0], want) {
+		t.Errorf("the tool writes %d bytes for square-sync.json, and the file has %d",
+			len(made[0]), len(want))
 	}
 }

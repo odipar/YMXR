@@ -11,7 +11,7 @@ the others length 1 (YMXS, SPEC.md 1.6, 3.9).
 |---|---|
 | `square-sync.rhs` | the [RhYMe](https://rhyme.st/) song |
 | `square-sync.json` | the YMXS structure [RhYMe](https://rhyme.st/) exports from it, version 11 |
-| `square-sync.ymxr` | `bin/ymxs-to-ymxr < square-sync.json`, a tune file of version 15 |
+| `square-sync.ymxr` | `bin/ymxs-to-ymxr -dtx3 < square-sync.json`, a tune file of version 15 |
 
 `test_ymxr.py -hatari` plays the tune file after the conformance kit's
 tunes (tools.md).

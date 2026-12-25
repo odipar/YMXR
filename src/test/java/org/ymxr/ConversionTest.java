@@ -845,6 +845,21 @@ final class ConversionTest {
         return rows;
     }
 
+    /** The sample is the output of the command in its README. Where a change
+     *  of the writer has other bytes for it, write the file again. */
+    @Test
+    void theSampleWithSquareSyncIsTheOutputOfTheTool() throws IOException {
+        Path sample = Path.of("ym/square-sync");
+        List<String> flags = new ArrayList<>(List.of("-dtx3"));
+        assertTrue(Files.readString(sample.resolve("README.md"))
+                .contains("`bin/ymxs-to-ymxr -dtx3 < square-sync.json`"), "the command");
+        org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
+        assertArrayEquals(Files.readAllBytes(sample.resolve("square-sync.ymxr")),
+                Ymxs.tuneFiles(tool, org.ymxs.Text.read(Files.readString(
+                        sample.resolve("square-sync.json"))), Ymxs.Packing.of(tool, flags),
+                        report(new ByteArrayOutputStream())).get(0));
+    }
+
     @Test
     void oneLiveColumnHasOneRingInAPage() {
         // With one live column, the state block for two rings in a page is
