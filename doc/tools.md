@@ -1266,7 +1266,8 @@ in a frame, as this core needs them for each handler, transformation and
 sync length (performance.md). The frame has
 `floor(L × 8,021,247 / 2,457,600)` cycles. If fewer than 6,656 remain,
 there is a warning (requirements.md R4.5). P is the highest percentage
-for the ticks, rounded.
+for the ticks, rounded. A row with a [sync](performance.md#a-sync-at-a-start)
+can need more than 6,656 cycles.
 
 `<tool>: warning: the ticks use up to P% of the cycles of an 8 MHz ST
 and leave the play call less than 6656 cycles in <frames>`
@@ -2287,7 +2288,7 @@ the runs are divided over jobs is in 19.2 and 19.6.
 The two linked rows are run for all sixteen combinations of `-abs`,
 `-lean`, `-perf` and the fill. The workflow also runs `-refill` on the
 eleven fixtures, `-cycles -abs` for the build with absolute addresses,
-and `-cycles -map` for lookups and cuts.
+`-cycles -map` for lookups and cuts, and `-cycles -kit` for syncs.
 
 For `-stub`, `-hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and
 `-xpatch` the workflow uses Hatari 2.6.1, built from its tag, with the
@@ -2407,8 +2408,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
 `gh workflow run test.yml`. The first job saves the plugins and
-libraries from Maven Central for the others. The other sixteen jobs then
-run at the same time: GitHub runs at most twenty for a public
+libraries from Maven Central for the others. The other seventeen jobs
+then run at the same time: GitHub runs at most twenty for a public
 repository. Each has four processors, Go, rmac, unicorn and the
 `dtx-write` of DTX.
 
@@ -2424,6 +2425,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
+| 1 | `-cycles -kit` for syncs and the longest calls with one |
 | 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes each

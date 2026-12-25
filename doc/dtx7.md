@@ -16,8 +16,9 @@ The table compares the formats on ten tunes. The sizes are the sum of
 the files, each with a separate state block. The mean is that of the ten
 mean play calls, and the peak the highest of all ten tunes. DTX3 and
 DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
-The figures are from DTX 0.19.0, and the state blocks and the reader
-code of DTX7 from 0.19.3.
+The play calls are those of the first 3,000 frames of each tune, and a
+longer tune can have a longer call after them. The figures are from DTX
+0.19.0, and the state blocks and the reader code of DTX7 from 0.19.3.
 
 | Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|---:|

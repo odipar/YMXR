@@ -109,9 +109,11 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 
 - **R4.5** The limit is for the most expensive frame. It does not
   include ticks, and neither the extra cost of a start with a mapping,
-  under a cut or of copy from frame, nor that of a remap or a recut.
-  Those are measured separately, in [playback costs](performance.md).
-  For the mean see R4.4.
+  under a cut, of copy from frame, on a sync target or of a source with
+  two or three columns, nor that of a sync at a start, a remap, a recut
+  or the sync lengths that the frame writes for the next ticks. Those
+  are measured separately, in [playback costs](performance.md). For the
+  mean see R4.4.
 
   | Call limit | Cycles | Scanlines | Cycles per line |
   |---|---|---|---|

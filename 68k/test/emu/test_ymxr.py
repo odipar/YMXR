@@ -6726,6 +6726,10 @@ CUT_ROUTINES = ("ymxr_kone", "ymxr_kstart", "ymxr_recut")
 # that call, separately from ROUTINES, which has ymxr_copylook for a start
 # with a transformation. R4.5 has both separately.
 COPY_ROUTINES = ("ymxr_copystart",)
+# The routines for a sync, each counted from its call to its return
+# (performance.md, A sync at a start). R4.5 has them separately.
+SYNC_ROUTINES = ("ymxr_syncwide", "ymxr_ssel0", "ymxr_ssel1", "ymxr_ssel2", "ymxr_ssel3",
+                 "ymxr_sfirst")
 
 
 def routine_calls(code, symbols):
@@ -6733,14 +6737,19 @@ def routine_calls(code, symbols):
     to which that routine returns, and the end of each effect's remap
     (REMAPS).
     """
-    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES if name in symbols}
-    if "ymxr_copystart" in symbols:
-        # ymxr_copystart returns to the same address as ymxr_widestart
+    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES + SYNC_ROUTINES
+              if name in symbols}
+    if "ymxr_widestart" in symbols:
+        # ymxr_copystart and ymxr_syncwide return to the same address as
+        # ymxr_widestart
         called.add(symbols["ymxr_widestart"])
     return [at + 4 for at in range(0, len(code) - 3, 2)
             if code[at:at + 2] == b"\x61\x00"
             and at + 2 + struct.unpack(">h", code[at + 2:at + 4])[0] in called] + [
-        symbols[REMAPS[1] % i] for i in range(4) if REMAPS[1] % i in symbols]
+        symbols[REMAPS[1] % i] for i in range(4) if REMAPS[1] % i in symbols] + [
+        # init writes the call of ymxr_ssel over the two instructions here
+        symbols["ymxr_tick%d_sel" % i] + 4 for i in range(4)
+        if "ymxr_ssel" in symbols and "ymxr_tick%d_sel" % i in symbols]
 
 
 def shape_of(model, i):
@@ -7139,10 +7148,13 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # Count each call of a routine in ROUTINES from its entry after the bsr to
     # the instruction after its rts (routine_calls). The calls of CUT_ROUTINES
     # are counted separately in "cut", and those of COPY_ROUTINES in "copy".
-    routine = {"cycles": 0, "cut": 0, "copy": 0, "at": None, "into": "cycles"}
+    routine = {"cycles": 0, "cut": 0, "copy": 0, "sync": 0, "at": None, "into": "cycles"}
     looking = ()
+    # the cycles of each call as R4.5 counts it
+    counted_apart = []
     if cycles and "copy" in cycles.regions:
         looking = tuple(lookup_regions(symbols)) + ("routine", "cut routine", "copy routine")
+    if cycles and cycles.regions:
 
         def entering(into):
             def entered(mu, address, size, data):
@@ -7157,7 +7169,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 routine[routine["into"]] += cycles.counter.cycles - routine["at"]
                 routine["at"] = None
         for names, into in ((ROUTINES + tuple(REMAPS[0] % i for i in range(4)), "cycles"),
-                            (CUT_ROUTINES, "cut"), (COPY_ROUTINES, "copy")):
+                            (CUT_ROUTINES, "cut"), (COPY_ROUTINES, "copy"),
+                            (SYNC_ROUTINES, "sync")):
             for name in names:
                 if name in symbols:
                     m.mu.hook_add(UC_HOOK_CODE, entering(into), begin=CODE + symbols[name],
@@ -7403,6 +7416,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         spent_before["routine"] = routine["cycles"]
         spent_before["cut routine"] = routine["cut"]
         spent_before["copy routine"] = routine["copy"]
+        apart_before = sum(routine[into] for into in ("cycles", "cut", "copy", "sync"))
         copies.clear()
         before = cycles.cycles if cycles else 0
         image_before = cycles.image if cycles else 0
@@ -7413,6 +7427,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             cycles._settle(None)
             cost.append(cycles.cycles - before)
             advance.append(cycles.image - image_before)
+            counted_apart.append(cost[-1] + apart_before - sum(
+                routine[into] for into in ("cycles", "cut", "copy", "sync")))
             if parts and d0 == 0:
                 # the call after the last row of a tune that plays once does
                 # not use a decoder, so it is left out here
@@ -7648,7 +7664,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     assert m.byte(MFP + 0x1D) & 0x70 == nibble, "stop moved Timer C's nibble"
     return (frames, ticks, cost, levelled(tick_cost), tick_cycles,
             (costliest[0], tune.R, tune.RR, advance, steps, tune.effects, patched,
-             (len(bound), long_at(bound, 12)), lookups, len(tune.rows[0]), copied, symbols),
+             (len(bound), long_at(bound, 12)), lookups, len(tune.rows[0]), copied, symbols,
+             counted_apart),
             boundaries, refill_parts(refills_of, file, bound, tune))
 
 
@@ -8768,7 +8785,7 @@ def synced_read(general):
     return stale
 
 
-def start_read(symbols):
+def start_read(symbols, peaks):
     """Compares the section on a sync at a start in performance.md with the
     starts on a sync target in the kit (START_COSTS), on the normal player
     (68k/player/sync.S, ymxr_ssel). One table has a start of a source with
@@ -8821,6 +8838,30 @@ def start_read(symbols):
              "reset map": apart((0, 2), True, True), "other": START_COSTS["other"],
              "counts": START_COSTS["counts"]}
     empty = [name for name, values in parts.items() if not values]
+    # the most expensive call of each tune with a sync that passes the limit,
+    # complete and as R4.5 counts it, and that of voices
+    budget = numbers(read_doc("requirements"), "Call limit", "R4.5")[0]
+    table = {title: (int(whole.replace(",", "")), int(own.replace(",", "")))
+             for title, whole, own in re.findall(
+        r"^\| ([^|]+?) \| ([\d,]+) \| ([\d,]+) \|$",
+        section[section.index("| tune | the costliest call |"):], re.M)} \
+        if "| tune | the costliest call |" in section else {}
+    past = {title: at for title, at in peaks.items()
+            if title.startswith(("sync", "square-sync")) and at[0] > budget}
+    if set(table) != set(past):
+        stale.append("performance.md's calls with a sync are of %s, and the rig counts %s"
+                     % (sorted(table), sorted(past)))
+    for title, at in past.items():
+        if not near(table.get(title), at):
+            stale.append("performance.md reads the costliest call of %s as %s, and the rig"
+                         " counts %s" % (title, table.get(title), at))
+        if at[1] > budget:
+            stale.append("%s passes R4.5 with the routines of its syncs apart, at %d" % (
+                title, at[1]))
+    said = re.search(r"That call costs ([\d,]+) cycles", " ".join(text.split()))
+    if not said or not near(int(said.group(1).replace(",", "")), {peaks["voices"][0]}):
+        stale.append("performance.md reads the costliest call of voices as %s, and the rig"
+                     " counts %d" % (said and said.group(1), peaks["voices"][0]))
     if empty:
         return stale + ["the kit makes no sync at a start that reads %s" % ", ".join(empty)]
     for header, keys in (("Start overhead", ("read", "C", "D", "reset", "reset map")),
@@ -18890,6 +18931,8 @@ def main():
     measured = {}
     # by tune, the play call in the table and that of the lookup core
     plays = {}
+    # by tune, the most expensive call, complete and as R4.5 counts it
+    peaks = {}
     another = []
 
     def played_tune(ym):
@@ -18962,6 +19005,8 @@ def main():
                 line += ", a tick at %d boundaries of the frame" % len(boundaries)
             if refills_of:
                 measured[os.path.basename(ym)[:-3].replace("  ", " ")] = refills_of
+            if cost and not perf:
+                peaks[os.path.basename(ym)[:-5]] = (max(cost), max(where[12]))
             if kit:
                 line += ", the player's frames are the reader's entries"
             if cost and perf:
@@ -19102,7 +19147,16 @@ def main():
         # the ticks of a sync target and the syncs at a start in the kit,
         # compared with performance.md
         stale += synced_read(general)
-        stale += start_read(symbols)
+        with tempfile.TemporaryDirectory(prefix="ymxr68") as work:
+            # square-sync, converted by the writer as it is now
+            song = os.path.join(ROOT, "ym", "square-sync", "square-sync.json")
+            file = os.path.join(work, "square-sync.ymxr")
+            with open(song, "rb") as have, open(file, "wb") as out:
+                subprocess.run([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3"],
+                               stdin=have, stdout=out, check=True, stderr=subprocess.DEVNULL)
+            ran = check(file, code, symbols, CyclesOn(cycles_of))
+        peaks["square-sync, DTX3"] = (max(ran[2]), max(ran[5][12]))
+        stale += start_read(symbols, peaks)
     if costs and fixtures and PCREL and not LEAN:
         # the shares, gates and parts in plan.md for the eleven fixtures
         stale += plan_read(walker or FrameWalk(cycles_of, code, symbols), tunes, measured)

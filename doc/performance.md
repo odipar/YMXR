@@ -16,8 +16,9 @@ tick on the ST](#the-cycles-of-a-tick-on-the-st), which include entry,
 return and waits for the bus. With buffering, add the advance.
 
 R4.5 counts some parts of the play call separately: mapped starts,
-remaps, starts under a cut, recuts and starts of copy from frame. Count
-them once in the total.
+remaps, starts under a cut, recuts, starts of copy from frame, starts of
+sources with two or three columns, and the [work for a
+sync](#a-sync-at-a-start). Count them once in the total.
 
 **What if the peak is too high?** Use [buffering](buffered.md). The main
 loop then prepares frames in advance and puts them in a ring, and the
@@ -584,6 +585,11 @@ timer.
 | Two columns | 1,158 | - |
 | Counted, one column | 846 | - |
 
+The kit's tune voices starts four sources of two and three columns in
+row 32. That call costs 7,768 cycles in DTX3 at unit 2, and it is the
+only one of the kit over the limit of R4.5 without a mapping, a cut,
+copy from frame or a sync.
+
 **Loops of one row.** For a source of one row that repeats, `ONEROW`
 (68k/player/ticks.S) has the value of row 0 in an instruction (SPEC.md
 3.2). A tick then costs 40 cycles for the highest effect, or 56 for
@@ -1082,8 +1088,8 @@ cycles.
 
 | the start | 1 | 8 | 16 |
 |---|---|---|---|
-| a source's rows | 1,138 | 1,586 | 2,098 |
-| copy from frame | 1,112 | 1,560 | 2,072 |
+| a source's rows | 1,146 | 1,594 | 2,106 |
+| copy from frame | 1,082 | 1,530 | 2,042 |
 
 | Start overhead | Select to write 1, rows (ST) | Select to write 1, copy (ST) | Voice read | Timer C | Timer D | Reset | Reset with lookup |
 |---|---|---|---|---|---|---|---|
@@ -1092,6 +1098,23 @@ cycles.
 | Caller sets select | Other handler | Counting timer |
 |---|---|---|
 | Cycles | 170 | 208 |
+
+R4.5 counts three routines of a sync separately: `ymxr_syncwide`, the
+start on a sync target, `ymxr_ssel`, the sync at a start, and
+`ymxr_sfirst`, which writes the sync length and the frame values for the
+next tick. The first call of `square-sync` is its longest. The row sets
+every register and starts an effect that syncs at once.
+
+| tune | the costliest call | as R4.5 counts it |
+|---|---|---|
+| sync | 6,680 | 6,168 |
+| sync-volume | 6,746 | 3,400 |
+| sync-starts | 7,984 | 3,342 |
+| sync-copies | 9,164 | 5,958 |
+| sync-start-copies | 11,564 | 6,184 |
+| sync-heads | 8,560 | 4,338 |
+| sync-targets | 8,498 | 4,270 |
+| square-sync, DTX3 | 8,990 | 5,526 |
 
 ## A tick through an absolute address
 

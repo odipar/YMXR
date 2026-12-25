@@ -8,10 +8,10 @@
 # - the matrix with the sixteen sets of switches for linked players, in two
 #   jobs of eight
 # - the matrix with the random tunes for these sets, in one job
-# - the three runs that check performance.md, with a job each
+# - the four runs that check performance.md, with a job each
 # - the runs in Hatari
 #
-# Before these sixteen jobs, the job maven fills the cache with the local
+# Before these seventeen jobs, the job maven fills the cache with the local
 # Maven repository that they all use. doc/tools.md 19.2 lists the jobs.
 #
 # A job has four processors. The tests of a job start other programs, and run
@@ -175,13 +175,15 @@ jobs:
   # - -cycles -abs checks the tables for the player with absolute addresses.
   # - -cycles -map checks the ticks with lookups, the remaps in a frame, and
   #   the cycles for 34 columns.
+  # - -cycles -kit checks the ticks of a sync target, the syncs at a start,
+  #   and the longest calls with a sync.
   figures:
     needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        run: ['-refill', '-cycles -abs', '-cycles -map']
+        run: ['-refill', '-cycles -abs', '-cycles -map', '-cycles -kit']
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
