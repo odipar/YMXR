@@ -181,7 +181,7 @@ final class TickedTest {
             files = at.filter(one -> one.toString().endsWith(".ymxr")
                     && !one.endsWith("wrong-version.ymxr")).sorted().toList();
         }
-        assertEquals(28, files.size(), "the kit's tunes");
+        assertEquals(29, files.size(), "the kit's tunes");
         for (Path file : files) {
             String name = file.getFileName().toString();
             TuneFile tune = TuneFile.read(Files.readAllBytes(file));

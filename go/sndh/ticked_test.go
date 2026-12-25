@@ -203,7 +203,7 @@ func TestTheKitHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T) {
 	names = slices.DeleteFunc(names, func(name string) bool {
 		return filepath.Base(name) == "wrong-version.ymxr"
 	})
-	if len(names) != 28 {
+	if len(names) != 29 {
 		t.Fatalf("the kit has %d tunes", len(names))
 	}
 	for _, name := range names {

@@ -161,8 +161,8 @@ the entry. The test of the state, one call and most of the work to count
 rows then go.
 
 **The tunes.** The next two tables have all these changes and the
-cheaper ticks together. The tunes are packed as DTX3, the default, and
-play includes the SNDH entry.
+cheaper ticks together. The tunes are packed as DTX3, and play includes
+the SNDH entry.
 
 | Cost of a frame | Frames | Today | New code | Saved | With lean ticks | Saved |
 |---|---:|---:|---:|---:|---:|---:|
@@ -231,9 +231,9 @@ player](LINKER.md#blocks) if they have effects.
 | Synergy Credits | 2,475 | 2,027 | 4,250 | 3,792 | 13% |
 | Turrican - world 4-3 | 1,987 | 1,638 | 1,866 | 1,768 | 12% |
 
-**And with DTX7?** The tables above are for DTX3, the default. The next
-one has the same tunes and the same player, packed with `-dtx7` at unit
-1. The shorter reader and the shorter frame procedure add up.
+**And with DTX7?** The tables above are for DTX3. The next one has the
+same tunes and the same player, packed with `-dtx7` at unit 1. The
+shorter reader and the shorter frame procedure add up.
 
 | With DTX7, a frame | Play before, DTX3 | Play now | Ticks now | Play saved | Frame saved |
 |---|---:|---:|---:|---:|---:|

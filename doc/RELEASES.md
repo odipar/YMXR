@@ -49,10 +49,14 @@ DTX compression option do not select the tune version.
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
 [DTX4](dtx4.md), [DTX5](dtx5.md), [DTX6](dtx6.md) and [DTX7](dtx7.md)
-use MAAT. Releases up to 0.41.1 report a DTX6 table as an error, and
-releases up to 0.43.0 a DTX7 table. DTX5 from 0.29.0 predates per-column
-depths. On the following error, reconvert from YMXS or the dump. Release
-0.31.0 reads 0.30.0 DTX5 and writes stream version 3.
+use MAAT. Without a format flag the tools write DTX7 since 0.46.0, and
+DTX3 in earlier releases. A host player reads one format, so write all
+its tunes again with the player, or use `-dtx3`.
+
+Releases up to 0.41.1 report a DTX6 table as an error, and releases up
+to 0.43.0 a DTX7 table. DTX5 from 0.29.0 predates per-column depths. On
+the following error, reconvert from YMXS or the dump. Release 0.31.0
+reads 0.30.0 DTX5 and writes stream version 3.
 
     D is X, the deepest of the slots' depths or 1, not Y
 

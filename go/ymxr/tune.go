@@ -280,8 +280,8 @@ func Packers(seconds float64) []dtx.Packer {
 const Refill = 32
 
 // Variant is the format of a tune's table, DTX3 to DTX7, as selected by
-// -dtx3, the default, to -dtx7, with the limit T of -capT and the limit D of
-// -dD, or 0 without these flags.
+// -dtx3 to -dtx7, which is the default, with the limit T of -capT and the
+// limit D of -dD, or 0 without these flags.
 //
 // Pairs is for the DTX7 table of a tune that has the player for itself. The
 // bytes of its state block are then in the price of each ring, and the reader
@@ -308,7 +308,7 @@ func IsDepth(flag string) bool {
 	return strings.HasPrefix(flag, DepthFlag) && !strings.HasPrefix(flag, "-dtx")
 }
 
-// DTX3 is the default variant.
+// DTX3 is the variant whose columns are packed with ST4.
 var DTX3 = Variant{DTX: dtx.DTX3}
 
 // MAAT reports whether this variant packs with MAAT: DTX4 to DTX7.
@@ -396,11 +396,11 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 }
 
 // VariantOf returns the variant that the flags select: the last of -dtx3 to
-// -dtx7, or DTX3 without any. The cap is the T of -capT, or 0, and the depth
+// -dtx7, or DTX7 without any. The cap is the T of -capT, or 0, and the depth
 // the D of -dD, or 0. The cap is ignored for DTX3, DTX6 and DTX7, the depth
 // for DTX3 and DTX4, and -pairs for DTX3 to DTX6.
 func VariantOf(args []string) (Variant, error) {
-	variant, cap, depth, pairs := dtx.DTX3, 0, 0, false
+	variant, cap, depth, pairs := dtx.DTX7, 0, 0, false
 	for _, flag := range args {
 		switch {
 		case flag == PairsFlag:

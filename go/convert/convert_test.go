@@ -20,7 +20,7 @@ func TestAUnitOtherThan12And4IsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, flag := range []string{"-k0", "-k3", "-k8", "-k-1"} {
-		_, err := Of(dump, []string{flag}, report.Quiet())
+		_, err := Of(dump, []string{flag, "-dtx3"}, report.Quiet())
 		if err == nil || !strings.HasPrefix(err.Error(), "the unit is 1, 2 or 4, not ") {
 			t.Errorf("%s reports %v", flag, err)
 		}
@@ -93,7 +93,7 @@ func TestTheReportHasTwoRingsAPage(t *testing.T) {
 		{"-dtx7 -m160 -pairs", "yes: two rings in a page of 256 bytes, if they are 128 bytes" +
 			" or less", false},
 		{"-dtx6 -pairs", "ignored: two rings in a page are DTX7's, and the table is DTX6", false},
-		{"-pairs", "ignored: two rings in a page are DTX7's, and the table is DTX3", false},
+		{"-dtx3 -pairs", "ignored: two rings in a page are DTX7's, and the table is DTX3", false},
 	} {
 		_, said := reported(t, strings.Fields(one.flags)...)
 		if one.row == "" && strings.Contains(said, "-pairs") ||

@@ -130,12 +130,12 @@ final class Ymxs {
         }
 
         /** The variant that the flags select: the last one of {@code -dtx3}
-         *  to {@code -dtx7}, or DTX3 by default. {@code -capT} sets the cap
+         *  to {@code -dtx7}, or DTX7 by default. {@code -capT} sets the cap
          *  for DTX4 and DTX5, which is 0 by default, and {@code -dD} the
          *  depth for DTX5 to DTX7. The other variants ignore them, and all
          *  except DTX7 ignore {@code -pairs}. */
         static Tune.Variant variant(List<String> flags) {
-            int variant = org.dtx.Dtx.DTX3;
+            int variant = org.dtx.Dtx.DTX7;
             int cap = 0;
             int depth = org.dtx.Dtx4.DEPTH;
             for (String flag : flags) {

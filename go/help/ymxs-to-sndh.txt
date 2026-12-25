@@ -9,7 +9,8 @@ the same order. The file has one player core, which is linked for them.
 flags:
   -unheard    leave out the periods that rows set while the tone or the
               noise is silent (YMXS, SPEC.md 6, rule 5)
-  -kK         the unit of the table: 1, 2 or 4. The default is 2
+  -kK         the unit of the table: 1 or 2, and 1 by default. For -dtx3
+              to -dtx6 it is 1, 2 or 4, and the default is 2
   -periodQ    the period is Q times the number of columns: 1, 2 or 4.
               The default is 1
   -mN         the ring: the multiple of the period that is closest to N
@@ -17,8 +18,7 @@ flags:
   -copies[S]  also try copies from the literal stream for each column
               that changes, and use the smaller result. With S it
               searches S seconds for a better one
-  -dtx3       pack the columns that change with ST4 (DTX3). This is the
-              default
+  -dtx3       pack the columns that change with ST4 (DTX3)
   -dtx4       pack the columns that change with MAAT (DTX4). -copies is
               ignored
   -dtx5       pack the columns that change with MAAT, with nested calls
@@ -27,14 +27,15 @@ flags:
               with a ring of 256 bytes (DTX6). The play call needs fewer
               cycles than with -dtx5. -copies and -m are ignored
   -dtx7       pack the columns that change with MAAT as one table (DTX7).
-              The play call needs the fewest cycles. The unit is 1 or 2,
-              and the default is 1. -mN is a multiple of 32 bytes from 64
-              to 256. -copies and -periodQ are ignored
-  -pairs      for -dtx7 and one tune, and there the default: two rings
-              of 128 bytes or less are in one page of 256 bytes, and the
+              This is the default. The play call needs the fewest cycles.
+              The unit is 1 or 2, and the default is 1. -mN is a multiple
+              of 32 bytes from 64 to 256. -copies and -periodQ are
+              ignored
+  -pairs      for -dtx7 and one tune, and there the default: two rings of
+              128 bytes or less are in one page of 256 bytes, and the
               state block is smaller. Its bytes then also count when the
-              writer chooses a ring. With two tunes or more, and without
-              -dtx7, the flag is ignored
+              writer chooses a ring. With two tunes or more, and with
+              -dtx3 to -dtx6, the flag is ignored
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
               tokens. There is no limit by default. -dtx3, -dtx6 and
               -dtx7 ignore it

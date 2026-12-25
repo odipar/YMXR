@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import org.dtx.Dtx;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,13 +28,15 @@ final class FrontTest {
     private static final Path DOC = Path.of("doc/performance.md");
     private static final String TABLE = "file";
 
-    /** The tune files of the kit at 50 Hz, by name. */
+    /** The DTX3 tune files of the kit at 50 Hz, by name. */
     private static List<Path> kit() throws IOException {
         List<Path> out = new ArrayList<>();
         try (Stream<Path> at = Files.list(KIT)) {
             for (Path one : at.filter(p -> p.toString().endsWith(".ymxr")
                     && !p.endsWith("wrong-version.ymxr")).sorted().toList()) {
-                if (Tune.getWord(Files.readAllBytes(one), Tune.FRAME_RATE_AT) == 50) {
+                byte[] file = Files.readAllBytes(one);
+                if (Tune.getWord(file, Tune.FRAME_RATE_AT) == 50
+                        && TuneFile.read(file).packed()[3] == Dtx.DTX3) {
                     out.add(one);
                 }
             }

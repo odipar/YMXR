@@ -223,7 +223,7 @@ test("the plan of a program has the columns that the tool packs, for each flag",
       .map(flag => [shorter[0], flag]),
     [pair, "-perf"],
   ]) {
-    flags.push("-silent");
+    flags.push("-dtx3", "-silent");
     const { output: jobs } = await direct("_ymxr-plan-prg", flags, input);
     assert.ok(jobs.length > 0, flags[0]);
     const { output: packed } = await direct("_ymxr-pack-columns", [], jobs);

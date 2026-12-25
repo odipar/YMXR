@@ -144,12 +144,12 @@ See [effect encoding](doc/ymxs.md),
 | Synchronise a voice | [Square sync](doc/sync.md) |
 | Use a browser or Node | [WebAssembly](wasm/README.md) |
 
-For lower memory use, compare the default DTX3
-([ST4](https://github.com/odipar/ST4)) with [DTX4](doc/dtx4.md),
-[DTX5](doc/dtx5.md) and [DTX7](doc/dtx7.md). For smaller files and fewer
-cycles a play call, see [DTX6](doc/dtx6.md) and DTX7, which needs the
-fewest on average. DTX4 to DTX7 use
-[MAAT](https://github.com/odipar/MAAT).
+The default format is [DTX7](doc/dtx7.md), with the fewest cycles a play
+call on average. The flags `-dtx3` to `-dtx6` select another one, such as
+[DTX4](doc/dtx4.md) or [DTX6](doc/dtx6.md). For a short tune with its
+player DTX3 ([ST4](https://github.com/odipar/ST4)) can be smaller, and so
+can [DTX5](doc/dtx5.md) with `-k1` for one tune in a host player. DTX4 to
+DTX7 use [MAAT](https://github.com/odipar/MAAT).
 
 See the [glossary](doc/glossary.md) and
 [chip terminology](doc/terminology.md).

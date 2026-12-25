@@ -65,6 +65,7 @@ exercise.
 | `plays-once.ymxr` | 9 | 50 | 30 | 6 |
 | `turrican.ymxr` | 9 | 50 | 30 | 3,681 |
 | `turrican-2.ymxr` | 9 | 50 | 30 | 183 |
+| `turrican-2-dtx7.ymxr` | 9 | 50 | 30 | 180 |
 | `synergy.ymxr` | 9 | 50 | 30 | 10,757 |
 | `preempt.ymxr` | 9 | 50 | 30 | 801 |
 | `retune.ymxr` | 9 | 50 | 30 | 1,201 |

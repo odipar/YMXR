@@ -4,8 +4,8 @@ under emulation.
 Usage: set_front.py [-framesN] [flag ...]
 
 ymxr-sndh writes two files, with the flags in the arguments. The first has
-the tunes of the conformance kit at 50 Hz, whose tables need each reader at
-several periods. The second has six synthetic tunes with two rates that are
+the DTX3 tunes of the conformance kit at 50 Hz, whose tables need one reader
+at several periods. The second has six synthetic tunes with two rates that are
 out of the reach of the ticks (source_sharing.py). Each has a different
 sample, so the file has a room and the clock for mixed rates.
 
@@ -102,7 +102,7 @@ def main():
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
     files = []
     for one in sorted(os.listdir(kit)):
-        if one.endswith(".ymxr") and one != "wrong-version.ymxr":
+        if one.endswith(".ymxr") and not one.endswith(("-dtx7.ymxr", "wrong-version.ymxr")):
             with open(os.path.join(kit, one), "rb") as file:
                 if struct.unpack(">H", file.read(8)[6:])[0] == 50:
                     files.append(os.path.join(kit, one))

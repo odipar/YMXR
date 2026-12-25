@@ -1212,7 +1212,7 @@ def convert(ym, work):
         assert code == 0, err.decode()
         return out, ""
     flags = os.environ.get("YMXR_FLAGS", "").split()
-    code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr")] + flags,
+    code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"] + flags,
                          open(ym, "rb").read())
     if code != 0 and "not a YM3!/YM3b/YM5!/YM6! file" in err.decode():
         raise AnotherFormat(err.decode().strip().splitlines()[-1])
@@ -3574,7 +3574,7 @@ def built(name, tune, checked=False):
     must follow the writing rules that YMXS checks (YMXS, SPEC.md 6.3;
     tools.md 7.2). Rule 5 is the exception. The player writes a period in
     silence as it writes any other, and the tunes here test the player."""
-    code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent"],
+    code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3", "-silent"],
                          json.dumps(tune).encode())
     assert code == 0, err.decode()
     warned = [line for line in err.decode().splitlines()
@@ -10718,7 +10718,8 @@ def monitor_run(ym, vbls, first, unit=None):
     sys.path.insert(0, os.path.join(ROOT, "ym"))
     import cost as raster
     work = tempfile.mkdtemp(prefix="ymxr68")
-    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + (["-k%d" % unit] if unit else []),
+    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"]
+                       + (["-k%d" % unit] if unit else []),
                        stdin=open(ym, "rb"), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-raster"], ["-perf"])
@@ -10743,7 +10744,7 @@ def entry_cycles(ym):
     the bus of the ST. As in clock_profile, a first run is needed to get the
     address of the program."""
     work = tempfile.mkdtemp(prefix="ymxr68")
-    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")], stdin=open(ym, "rb"),
+    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"], stdin=open(ym, "rb"),
                 capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     sndh = cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-raster"], ["-perf"])

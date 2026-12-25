@@ -6,8 +6,9 @@ memory than with DTX3 or [DTX6](dtx6.md).
 
     ymxs-to-ymxr -dtx7 < tune.ymxs > tune.ymxr
 
-The unit is 1 by default, and `-k2` selects 2. Every tool with `-dtx6`
-has `-dtx7` ([command guide](tools.md), 4.9).
+DTX7 is the default since 0.46.0, so the flag can be left out. The unit
+is 1 by default, and `-k2` selects 2. Every tool with `-dtx6` has `-dtx7`
+([command guide](tools.md), 4.9).
 
 ## Summary
 

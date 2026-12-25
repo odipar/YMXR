@@ -24,10 +24,10 @@
 # These options are for the converter. A tune file is already packed, so they
 # are an error for one:
 #
-#   -kK        the unit of the table: 1, 2 or 4. The default is 2. For
-#              -dtx7 it is 1 or 2, and the default is 1. If the number of
-#              rows or the repeat row is not a multiple of K, rows are
-#              added (SPEC.md 6, rule 6)
+#   -kK        the unit of the table: 1 or 2, and 1 by default. For
+#              -dtx3 to -dtx6 it is 1, 2 or 4, and the default is 2. If the
+#              number of rows or the repeat row is not a multiple of K, rows
+#              are added (SPEC.md 6, rule 6)
 #   -mN        the ring in bytes. By default the tools choose the ring
 #              (tools.md 4.2)
 #   -rRR       the row to which the tune repeats. With only -r it plays
@@ -38,7 +38,7 @@
 #              limit, the result can differ from run to run
 #   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
 #              columns, 1, 2 or 4
-#   -dtxV      the variant of the table, 3 to 7. The default is 3
+#   -dtxV      the variant of the table, 3 to 7. The default is 7
 #              (tools.md 4.9)
 #   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
 #              tokens
@@ -264,19 +264,20 @@ while [ "$left" -gt 0 ]; do
             mkdir -p "$work/$at"
             file=$work/$at/${name%.*}.ymxr
             # the tables of a set are packed again for its rings, so only
-            # ymxr-multi gets -mN, -copies and the variant with its limits. It
-            # keeps the unit of each tune, and that of -dtx7 is 1 by default. One
-            # tune has the player for itself, and ymxs-to-prg also packs it
-            # with -pairs.
+            # ymxr-multi gets -mN, -copies and the variant with its limits.
+            # The table here is DTX3, which has every unit and period
+            # multiple. ymxr-multi keeps the unit of each tune, and that of
+            # DTX7, the default format, is 1 by default. One tune has the
+            # player for itself, and ymxs-to-prg also packs it with -pairs.
             if [ "$tunes" -gt 1 ]; then
-                if [ "$variant" = -dtx7 ] && [ -z "$unit" ]; then
+                if [ "${variant:--dtx7}" = -dtx7 ] && [ -z "$unit" ]; then
                     unit=-k1
                 fi
-                "$here/bin/ym-to-ymxr" ${unit:+"$unit"} \
+                "$here/bin/ym-to-ymxr" -dtx3 ${unit:+"$unit"} \
                     ${repeat:+"$repeat"} ${period:+"$period"} $silent \
                     < "$tune" > "$file"
             else
-                if [ "$variant" = -dtx7 ]; then
+                if [ "${variant:--dtx7}" = -dtx7 ]; then
                     pairs=-pairs
                 fi
                 "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \

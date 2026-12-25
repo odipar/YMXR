@@ -22,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.dtx.Dtx;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -322,7 +323,8 @@ final class ParityTest {
         }
         both("ymxs-to-prg", structure, "-dtx7", "-perf");
         both("ymxr-check", dump, "-dtx7", "-pairs");
-        assertArrayEquals(both("ym-to-ymxr", dump, "-silent"), both("ym-to-ymxr", dump, "-pairs"),
+        assertArrayEquals(both("ym-to-ymxr", dump, "-dtx3", "-silent"),
+                both("ym-to-ymxr", dump, "-dtx3", "-pairs"),
                 "-pairs is ignored under -dtx3");
         both("ymxs-to-sndh", structure, "-dtx6", "-pairs");
         // one live column, for which one ring in a page needs fewer bytes
@@ -569,7 +571,7 @@ final class ParityTest {
     @Test
     void theKitsMappedTuneConvertsAndReadsTheSameInBothTrees() throws Exception {
         byte[] kit = Files.readAllBytes(ConformanceTest.TUNES.resolve("mapped.ymxr"));
-        assertArrayEquals(kit, both("ymxs-to-ymxr", json(ConformanceTest.mapped()), "-silent"),
+        assertArrayEquals(kit, both("ymxs-to-ymxr", json(ConformanceTest.mapped()), "-dtx3", "-silent"),
                 "the kit's mapped.ymxr");
         assertEquals(Tune.VERSION, Tune.getWord(kit, 4), "the version of mapped.ymxr");
         byte[] record = both("ymxr-trace", kit, "-silent");
@@ -634,7 +636,7 @@ final class ParityTest {
      */
     @Test
     void aRateAtTheRepeatRowConvertsTheSameInBothTrees() throws Exception {
-        byte[] tune = both("ymxs-to-ymxr", json(YmxsTest.repeatCount()), "-silent");
+        byte[] tune = both("ymxs-to-ymxr", json(YmxsTest.repeatCount()), "-dtx3", "-silent");
         String[] record = new String(both("ymxr-trace", tune), StandardCharsets.US_ASCII)
                 .split("\n");
         // Unit 2 adds an empty row before row 1, so that the repeat row is
@@ -658,7 +660,7 @@ final class ParityTest {
     @Test
     void theFadeBindsTheSameInBothTrees() throws Exception {
         byte[] structure = json(YmxsTest.fade());
-        byte[] tune = both("ymxs-to-ymxr", structure, "-silent");
+        byte[] tune = both("ymxs-to-ymxr", structure, "-dtx3", "-silent");
         Ran bind = same("ymxr-bind", tune);
         byte[] bound = bind.out();
         assertEquals(Tune.VERSION, Tune.getWord(bound, 4), "the bound tune's version");
@@ -672,8 +674,8 @@ final class ParityTest {
         assertTrue(record.contains(",\"transformations\":" + block + "}\n")
                 && record.contains("{\"part\":\"transformations\",\"at\":" + block + ","),
                 record);
-        byte[] dump = both("ym-to-ymxr", Files.readAllBytes(dumps().get(0)), "-silent");
-        byte[] multi = multiOf(List.of(tune, dump));
+        byte[] dump = both("ym-to-ymxr", Files.readAllBytes(dumps().get(0)), "-dtx3", "-silent");
+        byte[] multi = multiOf(List.of(tune, dump), "-dtx3");
         assertEquals(Tune.VERSION, Tune.getWord(multi, 4), "a set with the fade");
         both("ymxr-layout", multi);
         for (byte[] in : List.of(tune, multi)) {
@@ -1198,11 +1200,11 @@ final class ParityTest {
                     new String(both("ymxr-check", one.getValue()), StandardCharsets.UTF_8));
             both("ymxr-trace", one.getValue());
         }
-        byte[] dump = both("ym-to-ymxr", Files.readAllBytes(dumps().get(0)), "-silent");
+        byte[] dump = both("ym-to-ymxr", Files.readAllBytes(dumps().get(0)), "-dtx3", "-silent");
         assertEquals(Tune.VERSION, Tune.getWord(multiOf(List.of(mapped)), 4), "a set of one");
-        byte[] multi = multiOf(List.of(dump, mapped));
+        byte[] multi = multiOf(List.of(dump, mapped), "-dtx3");
         assertEquals(Tune.VERSION, Tune.getWord(multi, 4), "a set with a mapped tune");
-        multiOf(List.of(dump, mapped), "-m480");
+        multiOf(List.of(dump, mapped), "-dtx3", "-m480");
         assertEquals(Tune.UNMAPPED, Tune.getWord(multiOf(List.of(dump, dump)), 4));
         assertEquals(1, same("ymxr-trace", multi).exit(), "a record is of one tune file");
         assertEquals(1, same("ymxr-check", multi).exit(),
@@ -1368,7 +1370,7 @@ final class ParityTest {
                 {"-lazy", "-restore2"}}) {
             List<String> argv = new ArrayList<>(List.of("-host"));
             argv.addAll(List.of(flags));
-            argv.addAll(kit);
+            argv.addAll(ofDtx3(kit));
             calls.add(() -> {
                 Ran player = same("ymxr-sndh", new byte[0], argv.toArray(new String[0]));
                 assertEquals(0, player.exit());
@@ -1423,7 +1425,7 @@ final class ParityTest {
                     {"-buffered"}, {"-callbacks", "-lazy"}}) {
                 List<String> argv = new ArrayList<>(List.of("-host", use));
                 argv.addAll(List.of(flags));
-                argv.addAll(kit);
+                argv.addAll(ofDtx3(kit));
                 calls.add(() -> {
                     assertEquals(0, same("ymxr-sndh", new byte[0],
                             argv.toArray(new String[0])).exit());
@@ -2027,11 +2029,11 @@ final class ParityTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
         byte[] tune = both("ym-to-ymxs", dump, "-silent");
         for (String flag : List.of("-k0", "-k3")) {
-            Ran wrong = same("ym-to-ymxr", dump, flag);
+            Ran wrong = same("ym-to-ymxr", dump, flag, "-dtx3");
             assertEquals(2, wrong.exit());
             assertTrue(wrong.said().contains("the unit is 1, 2 or 4, not "), wrong.said());
-            assertEquals(2, same("ymxr-check", dump, flag).exit());
-            assertEquals(2, same("ymxs-to-ymxr", tune, flag).exit());
+            assertEquals(2, same("ymxr-check", dump, flag, "-dtx3").exit());
+            assertEquals(2, same("ymxs-to-ymxr", tune, flag, "-dtx3").exit());
         }
         for (String flag : List.of("-k0", "-k3", "-k4")) {
             Ran wrong = same("ym-to-ymxr", dump, flag, "-dtx7");
@@ -2222,7 +2224,7 @@ final class ParityTest {
         for (String name : List.of("Big - Samantha Fox Strip Poker 6.ym",
                 "Turrican 2 - world completed 1.ym")) {
             byte[] dump = Files.readAllBytes(Path.of("ym", "test", name));
-            tunes.add(both("ym-to-ymxr", dump, "-silent"));
+            tunes.add(both("ym-to-ymxr", dump, "-dtx3", "-silent"));
             structures.add(org.ymxs.Text.read(new String(both("ym-to-ymxs", dump, "-silent"),
                     StandardCharsets.UTF_8)).tunes().get(0));
         }
@@ -2236,7 +2238,7 @@ final class ParityTest {
         byte[] turrican = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         List<Integer> units = new ArrayList<>();
         for (byte[] one : Multi.read(multiOf(List.of(tunes.get(0),
-                both("ym-to-ymxr", turrican, "-k4", "-silent"),
+                both("ym-to-ymxr", turrican, "-dtx3", "-k4", "-silent"),
                 both("ym-to-ymxr", turrican, "-dtx7", "-silent")), "-dtx7")).tunes()) {
             units.add(Tune.payload(TuneFile.read(one).packed()).unit());
         }
@@ -2296,6 +2298,17 @@ final class ParityTest {
             }
         }
         run(calls);
+    }
+
+    /** The files of {@code kit} with a DTX3 table: a host player has one reader. */
+    private static List<String> ofDtx3(List<String> kit) throws IOException {
+        List<String> out = new ArrayList<>();
+        for (String one : kit) {
+            if (TuneFile.read(Files.readAllBytes(Path.of(one))).packed()[3] == Dtx.DTX3) {
+                out.add(one);
+            }
+        }
+        return out;
     }
 
     /** Makes the calls, four at the same time. */
@@ -2940,14 +2953,16 @@ final class ParityTest {
         List<Path> two = twoDumps();
         // the flags for ym-to-ymxr, for ymxr-multi and for ymxr-sndh
         for (String[] flags : new String[][] {{"", "", ""}, {"", "", "-carried"},
-                {"-k1 -period2", "-dtx5 -cap40 -d1", ""}, {"-k1", "-dtx7 -d1", ""}}) {
+                {"-dtx3 -k1 -period2", "-dtx5 -cap40 -d1", ""}, {"-k1", "-dtx7 -d1", ""}}) {
             List<byte[]> tunes = new ArrayList<>();
             for (Path dump : two) {
                 tunes.add(both("ym-to-ymxr", Files.readAllBytes(dump), silent(flags[0])));
             }
             byte[] sndh = both("ymxr-sndh", multiOf(tunes, silent(flags[1])), silent(flags[2]));
-            List<String> args = new ArrayList<>(List.of(silent(flags[1] + " " + flags[2]
-                    + (flags[1].startsWith("-dtx7") ? "" : " " + flags[0]))));
+            // the last format flag of the script's call is that of ymxr-multi
+            List<String> args = new ArrayList<>(List.of(silent(
+                    (flags[1].startsWith("-dtx7") ? "" : flags[0] + " ") + flags[1] + " "
+                    + flags[2])));
             two.forEach(dump -> args.add(dump.toString()));
             Ran script = ran(Path.of("bin"), "ymxr-set", new byte[0], args.toArray(String[]::new));
             assertEquals(0, script.exit(), "the script runs: " + script.said());
@@ -2973,7 +2988,7 @@ final class ParityTest {
         for (String flags : List.of("", "-dtx5 -k1 -cap40 -period2 -d1", "-dtx7 -d1",
                 "-dtx7 -k2 -m96", "-dtx6 -pairs")) {
             byte[] tune = both("ym-to-ymxr", dump, silent(flags
-                    + (flags.startsWith("-dtx7") ? " -pairs" : "")));
+                    + (flags.isEmpty() || flags.startsWith("-dtx7") ? " -pairs" : "")));
             byte[] sndh = both("ymxr-sndh", tune, "-t" + stems.get(0), "-silent");
             assertArrayEquals(both("ymxr-prg", sndh, "-silent"),
                     played("play.sh", flags, two.get(0)), "play.sh " + flags);
@@ -3027,7 +3042,8 @@ final class ParityTest {
     void theNotesOfASetAreAlsoPrintedWithSilent() throws Exception {
         String tune = "doc/conformance/tunes/synergy.ymxr";
         for (Path tools : List.of(Path.of("bin"), built())) {
-            Ran ran = ran(tools, "ymxr-multi", new byte[0], "-silent", "-m100", tune);
+            Ran ran = ran(tools, "ymxr-multi", new byte[0], "-silent", "-dtx3", "-m100",
+                    tune);
             assertEquals(0, ran.exit(), ran.said());
             assertEquals("  the ring is 90 bytes: a multiple of the period within the player's reach",
                     ran.said().stripTrailing(), tools.toString());

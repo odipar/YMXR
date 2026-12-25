@@ -82,14 +82,15 @@ final class ConformanceTest {
 
     /** The rows of SOURCES.md, one for each tune. */
     static final List<Fixture> FIXTURES = List.of(
-            Fixture.of("chambers", "Chambers of Shaolin 5 - you blew it!.ym", ""),
-            Fixture.of("circus", "Circus Attractions  2.ym", ""),
-            Fixture.of("plays-once", "Circus Attractions  2.ym", "-r"),
-            Fixture.of("turrican", "Turrican - world 4-3.ym", ""),
-            Fixture.of("turrican-2", "Turrican 2 - world completed 1.ym", ""),
-            Fixture.of("synergy", "Synergy Credits.ym", ""),
-            Fixture.of("preempt", "Digidrum preempt, built.ym", ""),
-            Fixture.of("retune", "Retrigger retune, built.ym", ""),
+            Fixture.of("chambers", "Chambers of Shaolin 5 - you blew it!.ym", "-dtx3"),
+            Fixture.of("circus", "Circus Attractions  2.ym", "-dtx3"),
+            Fixture.of("plays-once", "Circus Attractions  2.ym", "-dtx3 -r"),
+            Fixture.of("turrican", "Turrican - world 4-3.ym", "-dtx3"),
+            Fixture.of("turrican-2", "Turrican 2 - world completed 1.ym", "-dtx3"),
+            Fixture.of("turrican-2-dtx7", "Turrican 2 - world completed 1.ym", "-dtx7"),
+            Fixture.of("synergy", "Synergy Credits.ym", "-dtx3"),
+            Fixture.of("preempt", "Digidrum preempt, built.ym", "-dtx3"),
+            Fixture.of("retune", "Retrigger retune, built.ym", "-dtx3"),
             Fixture.built("fine-zero", "`BuiltTunes.fineZero`", BuiltTunes::fineZero),
             Fixture.built("four-timers", "`BuiltTunes.fourTimers`", BuiltTunes::fourTimers),
             Fixture.built("voices", "`BuiltTunes.voices`", BuiltTunes::voices),
@@ -119,7 +120,7 @@ final class ConformanceTest {
     static Tune.Written wrongVersion() {
         try {
             byte[] dump = Files.readAllBytes(Path.of("ym", "test", "Chambers of Shaolin 5 - you blew it!.ym"));
-            Tune.Written it = YmToYmxr.convert(dump, List.of(), new Report()).written();
+            Tune.Written it = YmToYmxr.convert(dump, List.of("-dtx3"), new Report()).written();
             byte[] file = it.file().clone();
             Tune.putWord(file, 4, WRONG_VERSION);
             return it.withFile(file);

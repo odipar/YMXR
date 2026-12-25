@@ -79,7 +79,7 @@ final class SetRingsTest {
     }
 
     private static Tune.Written converted(String dump) throws IOException {
-        return YmToYmxr.convert(Files.readAllBytes(Path.of("ym/test", dump)), List.of(),
+        return YmToYmxr.convert(Files.readAllBytes(Path.of("ym/test", dump)), List.of("-dtx3"),
                 new Report()).written();
     }
 
