@@ -364,12 +364,24 @@ func Kind(source *dtx.Table, counted bool) string {
 //
 // The effects in loops have a handler for each row of a short loop (LoopsOf).
 // If there are any, the player also needs:
-//   - loop, and loop0 to loop3 for each effect that starts such a short loop or
-//     a square
-//   - for each effect with such a short loop, the handlers of a square, and the
-//     blocks of LoopRows up to its last row
-func BlocksOf(tunes []ymxr.File, loops int) []string {
+//   - loop, and loop0 to loop3 for each effect that starts a short loop or a
+//     square
+//   - for each effect with handlers for its short loops, the handlers of a
+//     square, and the blocks of LoopRows up to its last row
+//
+// buffered is true for a core with the ring. A tune with cuts can then need a
+// counted handler because of a cut in another tune (CountedOf).
+func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 	needed := map[string]bool{"align": true}
+	// with the ring, the effects that any tune of the set cuts
+	cutting := 0
+	for _, tune := range tunes {
+		for i := 0; buffered && i < 4; i++ {
+			if tune.Effects&(1<<i) != 0 && CutsOf(tune, i) {
+				cutting |= 1 << i
+			}
+		}
+	}
 	for _, tune := range tunes {
 		if tune.Version == ymxr.Version || ymxr.HasMapping(tune.Effects) {
 			needed["lookup"] = true
@@ -402,7 +414,7 @@ func BlocksOf(tunes []ymxr.File, loops int) []string {
 			needed[lookup] = true
 			needed[lookup[:2]] = true
 		}
-		for _, block := range CountedOf(tune) {
+		for _, block := range CountedOf(tune, cutting) {
 			needed[block] = true
 		}
 		for i := 0; i < 4; i++ {
@@ -457,6 +469,11 @@ func BlocksOf(tunes []ymxr.File, loops int) []string {
 				if synced {
 					needed["synced"] = true
 					needed[fmt.Sprintf("synced%d", i)] = true
+				}
+				// init tags each short loop as a square, so an effect without
+				// the handlers for short loops needs the test of LP_MOST
+				if loops != 0 && other && ShortLoop(tune, s) {
+					needed[fmt.Sprintf("loop%d", i)] = true
 				}
 				if kind != "general" && other {
 					needed[kind] = true
@@ -625,6 +642,17 @@ func CutsOf(tune ymxr.File, i int) bool {
 	return ymxr.HasCuts(tune.Effects) && sets(tune, tune.CutColumn(i), 0)
 }
 
+// endsAlone reports whether source s has one column with a marker and plays
+// once. With the ring the player starts it on the counted handler also under
+// cut 0 (68k/player/effect.S, _xnow).
+func endsAlone(tune ymxr.File, s int) bool {
+	if s < 1 || s > len(tune.Sources) || tune.Counted[s-1] {
+		return false
+	}
+	source := tune.Sources[s-1]
+	return source.Columns() == 1 && source.Repeat() == source.Rows()
+}
+
 // sets reports whether a row sets column c and has all of these bits in it.
 // For the mapping column this tells whether an effect needs its code for a
 // remap, and for the control column whether it needs that for a deferred
@@ -771,15 +799,22 @@ func mapped(tune ymxr.File, s, target, i, loops int, add func(string)) {
 //     the counted handler. The exception is a square or a source of one row if
 //     the new cut is its whole table. It then keeps its handler, unless a start
 //     is still pending.
-//   - After a recut to cut 0 the source stays on the counted handler. That
-//     needs several, which has the routine ymxr_widereset for this.
+//   - After a recut to cut 0 the source stays on the counted handler. In a core
+//     without the ring that needs several, which has the routine ymxr_widereset
+//     for this.
 //   - A remap changes between the counted handler without and with a
 //     transformation.
+//   - A row with a recut and a remap makes the recut first, so it uses the
+//     counted handlers of both mappings.
+//   - With the ring, a source of one column that plays once also starts on the
+//     counted handler, if no mapping runs. This is so on the effects in
+//     cutting, which are those that any tune of the set cuts. For a core
+//     without the ring cutting is 0.
 //   - A deferred start on a running timer has the cut and the mapping of its
 //     row, and can happen at any later row. Until then both sources are
 //     followed.
 //   - A Stop ends the source of the effect.
-func CountedOf(tune ymxr.File) []string {
+func CountedOf(tune ymxr.File, cutting int) []string {
 	var out []string
 	if !ymxr.HasCuts(tune.Effects) {
 		return out
@@ -798,7 +833,7 @@ func CountedOf(tune ymxr.File) []string {
 	table := tune.Table
 	columns := ymxr.TableColumns(table)
 	for row := 0; row < table.Rows(); row++ {
-		countedRow(tune, columns, row, &all, add)
+		countedRow(tune, columns, row, cutting, &all, add)
 	}
 	states := map[string]bool{}
 	for table.Repeat() < table.Rows() {
@@ -812,7 +847,7 @@ func CountedOf(tune ymxr.File) []string {
 		}
 		states[state.String()] = true
 		for row := table.Repeat(); row < table.Rows(); row++ {
-			countedRow(tune, columns, row, &all, add)
+			countedRow(tune, columns, row, cutting, &all, add)
 		}
 	}
 	return out
@@ -845,7 +880,7 @@ func (u under) String() string {
 }
 
 // countedRow handles the effect columns of one row for CountedOf.
-func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
+func countedRow(tune ymxr.File, columns [][]byte, row, cutting int, all *[4]under,
 	add func(string)) {
 	for i := 0; i < 4; i++ {
 		if tune.Effects&(1<<i) == 0 {
@@ -881,19 +916,10 @@ func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
 			if !pending {
 				one.runs = map[runs]bool{}
 			}
-			one.runs[runs{s, one.target, one.cut != 0, one.mapping, one.cut != 0, pending}] = true
+			counting := one.cut != 0 ||
+				cutting&(1<<i) != 0 && one.mapping == 0 && endsAlone(tune, s)
+			one.runs[runs{s, one.target, one.cut != 0, one.mapping, counting, pending}] = true
 		} else {
-			if m&0x80 != 0 {
-				one.mapping = m & 0x7F
-				next := map[runs]bool{}
-				for r := range one.runs {
-					if r.pending {
-						next[r] = true
-					}
-					next[runs{r.source, r.target, r.cut, one.mapping, r.counting, false}] = true
-				}
-				one.runs = next
-			}
 			if x&0x80 != 0 {
 				one.cut = x & 0x7F
 				pending := false
@@ -912,33 +938,55 @@ func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
 					next[runs{r.source, r.target, one.cut != 0, r.mapping, counting, false}] = true
 				}
 				one.runs = next
+				// the remap of this row comes after the recut
+				// (68k/player/effect.S, _remapck)
+				handlers(tune, i, cutting, one, add)
+			}
+			if m&0x80 != 0 {
+				one.mapping = m & 0x7F
+				next := map[runs]bool{}
+				for r := range one.runs {
+					if r.pending {
+						next[r] = true
+					}
+					next[runs{r.source, r.target, r.cut, one.mapping, r.counting, false}] = true
+				}
+				one.runs = next
 			}
 		}
-		for r := range one.runs {
-			if !r.counting {
-				continue
+		handlers(tune, i, cutting, one, add)
+	}
+}
+
+// handlers adds the counted handlers of the sources of effect i, for
+// CountedOf. A reset of the place without a cut calls ymxr_widereset. That is
+// in several, and in a core with the ring it is outside the blocks
+// (68k/player/buffer.S). With the ring cutting is not 0.
+func handlers(tune ymxr.File, i, cutting int, one *under, add func(string)) {
+	for r := range one.runs {
+		if !r.counting {
+			continue
+		}
+		var kind string
+		switch {
+		case tune.Copies() && r.source == tune.Count():
+			kind = CopyKind(r.target)
+			if r.mapping != 0 {
+				kind = CopyLookup(r.target)
 			}
-			var kind string
-			switch {
-			case tune.Copies() && r.source == tune.Count():
-				kind = CopyKind(r.target)
-				if r.mapping != 0 {
-					kind = CopyLookup(r.target)
-				}
-			case r.source >= 1 && r.source <= len(tune.Sources):
-				source := tune.Sources[r.source-1]
-				kind = Kind(source, true)
-				if r.mapping != 0 {
-					kind = countedLookup(source.Columns(), r.target)
-				}
-			default:
-				continue
+		case r.source >= 1 && r.source <= len(tune.Sources):
+			source := tune.Sources[r.source-1]
+			kind = Kind(source, true)
+			if r.mapping != 0 {
+				kind = countedLookup(source.Columns(), r.target)
 			}
-			add(kind)
-			add(fmt.Sprintf("%s%d", kind, i))
-			if !r.cut {
-				add("several")
-			}
+		default:
+			continue
+		}
+		add(kind)
+		add(fmt.Sprintf("%s%d", kind, i))
+		if !r.cut && cutting == 0 {
+			add("several")
 		}
 	}
 }

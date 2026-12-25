@@ -144,7 +144,7 @@ final class Link {
      * always needed.
      */
     static Set<String> blocks(List<TuneFile> tunes) {
-        return blocks(tunes, 0);
+        return blocks(tunes, 0, false);
     }
 
     /**
@@ -152,14 +152,27 @@ final class Link {
      * row of a short loop ({@link Loops#effects}). It also needs:
      * <ul>
      * <li>{@code loop}, and {@code loop0} to {@code loop3} for each effect
-     *     that starts such a short loop or a square
-     * <li>for each effect with such a short loop, the handlers of a square,
-     *     and the blocks of {@link #ROWS} up to its last row
+     *     that starts a short loop or a square
+     * <li>for each effect with handlers for its short loops, the handlers of
+     *     a square, and the blocks of {@link #ROWS} up to its last row
      * </ul>
+     *
+     * <p>{@code buffered} is true for a core with the ring. A tune with cuts
+     * can then need a counted handler because of a cut in another tune
+     * ({@link #counted}).
      */
-    static Set<String> blocks(List<TuneFile> tunes, int loops) {
+    static Set<String> blocks(List<TuneFile> tunes, int loops, boolean buffered) {
         Set<String> needed = new LinkedHashSet<>();
         needed.add("align");
+        // with the ring, the effects that any tune of the set cuts
+        int cutting = 0;
+        for (TuneFile tune : tunes) {
+            for (int i = 0; buffered && i < 4; i++) {
+                if ((tune.effects() & 1 << i) != 0 && cuts(tune, i)) {
+                    cutting |= 1 << i;
+                }
+            }
+        }
         for (TuneFile tune : tunes) {
             if (tune.version() == Tune.VERSION || Columns.maps(tune.effects())) {
                 needed.add("lookup");
@@ -192,7 +205,7 @@ final class Link {
                 needed.add(lookup);
                 needed.add(lookup.substring(0, 2));
             }
-            needed.addAll(counted(tune));
+            needed.addAll(counted(tune, cutting));
             for (int i = 0; i < 4; i++) {
                 if ((tune.effects() & 1 << i) == 0) {
                     continue;
@@ -238,8 +251,13 @@ final class Link {
                         needed.add("synced");
                         needed.add("synced" + i);
                     }
-                    if (KINDS.contains(kind)
-                            && on.stream().anyMatch(n -> n < Columns.SYNC_TARGET)) {
+                    boolean other = on.stream().anyMatch(n -> n < Columns.SYNC_TARGET);
+                    // init tags each short loop as a square, so an effect without
+                    // the handlers for short loops needs the test of LP_MOST
+                    if (loops != 0 && other && Loops.in(tune, s)) {
+                        needed.add("loop" + i);
+                    }
+                    if (KINDS.contains(kind) && other) {
                         needed.add(kind);
                         needed.add(kind + i);
                         if (loops != 0 && kind.equals("square")) {
@@ -387,6 +405,17 @@ final class Link {
         return Columns.cuts(tune.effects()) && sets(tune, tune.cut(i), 0);
     }
 
+    /** Whether source {@code s} has one column with a marker and plays once.
+     *  With the ring the player starts it on the counted handler also under
+     *  cut 0 (68k/player/effect.S, {@code _xnow}). */
+    private static boolean endsAlone(TuneFile tune, int s) {
+        if (s < 1 || s > tune.sources().size() || tune.counted().get(s - 1)) {
+            return false;
+        }
+        Table source = tune.sources().get(s - 1);
+        return source.columns() == 1 && source.repeat() == source.rows();
+    }
+
     /** Whether a row sets column {@code c} and has all of these bits in it.
      *  For the mapping column this tells whether an effect needs its code for
      *  a remap, and for the control column whether it needs that for a
@@ -526,18 +555,24 @@ final class Link {
      *     it to the counted handler. The exception is a square or a source of
      *     one row if the new cut is its whole table. It then keeps its
      *     handler, unless a start is still pending.
-     * <li>After a recut to cut 0 the source stays on the counted handler.
-     *     That needs {@code several}, which has the routine ymxr_widereset
-     *     for this.
+     * <li>After a recut to cut 0 the source stays on the counted handler. In
+     *     a core without the ring that needs {@code several}, which has the
+     *     routine ymxr_widereset for this.
      * <li>A remap changes between the counted handler without and with a
      *     transformation.
+     * <li>A row with a recut and a remap makes the recut first, so it uses
+     *     the counted handlers of both mappings.
+     * <li>With the ring, a source of one column that plays once also starts
+     *     on the counted handler, if no mapping runs. This is so on the
+     *     effects in {@code cutting}, which are those that any tune of the set
+     *     cuts. For a core without the ring {@code cutting} is 0.
      * <li>A deferred start on a running timer has the cut and the mapping of
      *     its row, and can happen at any later row. Until then both sources
      *     are followed.
      * <li>A Stop ends the source of the effect.
      * </ul>
      */
-    static Set<String> counted(TuneFile tune) {
+    static Set<String> counted(TuneFile tune, int cutting) {
         Set<String> out = new LinkedHashSet<>();
         if (!Columns.cuts(tune.effects())) {
             return out;
@@ -546,7 +581,7 @@ final class Link {
         byte[][] columns = Columns.of(table);
         Under[] under = {new Under(), new Under(), new Under(), new Under()};
         for (int row = 0; row < table.rows(); row++) {
-            countedRow(tune, columns, row, under, out);
+            countedRow(tune, columns, row, cutting, under, out);
         }
         Set<String> seen = new java.util.HashSet<>();
         while (table.repeat() < table.rows()) {
@@ -554,7 +589,7 @@ final class Link {
                 break;
             }
             for (int row = table.repeat(); row < table.rows(); row++) {
-                countedRow(tune, columns, row, under, out);
+                countedRow(tune, columns, row, cutting, under, out);
             }
         }
         return out;
@@ -587,8 +622,8 @@ final class Link {
     }
 
     /** Handles the effect columns of one row for {@link #counted}. */
-    private static void countedRow(TuneFile tune, byte[][] columns, int row, Under[] under,
-                                   Set<String> out) {
+    private static void countedRow(TuneFile tune, byte[][] columns, int row, int cutting,
+                                   Under[] under, Set<String> out) {
         for (int i = 0; i < 4; i++) {
             if ((tune.effects() & 1 << i) == 0) {
                 continue;
@@ -620,21 +655,11 @@ final class Link {
                 if (!pending) {
                     one.runs.clear();
                 }
-                one.runs.add(new Runs(s, one.target, one.cut != 0, one.mapping, one.cut != 0,
+                boolean counting = one.cut != 0
+                        || (cutting & 1 << i) != 0 && one.mapping == 0 && endsAlone(tune, s);
+                one.runs.add(new Runs(s, one.target, one.cut != 0, one.mapping, counting,
                         pending));
             } else {
-                if ((map & 0x80) != 0) {
-                    one.mapping = map & 0x7F;
-                    Set<Runs> next = new LinkedHashSet<>();
-                    for (Runs r : one.runs) {
-                        if (r.pending()) {
-                            next.add(r);
-                        }
-                        next.add(new Runs(r.source(), r.target(), r.cut(), one.mapping,
-                                r.counting(), false));
-                    }
-                    one.runs = next;
-                }
                 if ((cut & 0x80) != 0) {
                     one.cut = cut & 0x7F;
                     boolean pending = one.runs.stream().anyMatch(Runs::pending);
@@ -649,23 +674,48 @@ final class Link {
                                 false));
                     }
                     one.runs = next;
+                    // the remap of this row comes after the recut
+                    // (68k/player/effect.S, _remapck)
+                    handlers(tune, i, cutting, one, out);
+                }
+                if ((map & 0x80) != 0) {
+                    one.mapping = map & 0x7F;
+                    Set<Runs> next = new LinkedHashSet<>();
+                    for (Runs r : one.runs) {
+                        if (r.pending()) {
+                            next.add(r);
+                        }
+                        next.add(new Runs(r.source(), r.target(), r.cut(), one.mapping,
+                                r.counting(), false));
+                    }
+                    one.runs = next;
                 }
             }
-            for (Runs r : one.runs) {
-                String kind = null;
-                if (tune.copies() && r.source() == tune.count()) {
-                    kind = r.mapping() == 0 ? copyKind(r.target()) : copyLookup(r.target());
-                } else if (r.source() >= 1 && r.source() <= tune.sources().size()) {
-                    Table source = tune.sources().get(r.source() - 1);
-                    kind = r.mapping() == 0 ? kind(source, true)
-                            : countedLookup(source.columns(), r.target());
-                }
-                if (r.counting() && kind != null) {
-                    out.add(kind);
-                    out.add(kind + i);
-                    if (!r.cut()) {
-                        out.add("several");
-                    }
+            handlers(tune, i, cutting, one, out);
+        }
+    }
+
+    /** Adds the counted handlers of the sources of effect {@code i}, for
+     *  {@link #counted}. A reset of the place without a cut calls
+     *  ymxr_widereset. That is in {@code several}, and in a core with the ring
+     *  it is outside the blocks (68k/player/buffer.S). With the ring
+     *  {@code cutting} is not 0. */
+    private static void handlers(TuneFile tune, int i, int cutting, Under one,
+            Set<String> out) {
+        for (Runs r : one.runs) {
+            String kind = null;
+            if (tune.copies() && r.source() == tune.count()) {
+                kind = r.mapping() == 0 ? copyKind(r.target()) : copyLookup(r.target());
+            } else if (r.source() >= 1 && r.source() <= tune.sources().size()) {
+                Table source = tune.sources().get(r.source() - 1);
+                kind = r.mapping() == 0 ? kind(source, true)
+                        : countedLookup(source.columns(), r.target());
+            }
+            if (r.counting() && kind != null) {
+                out.add(kind);
+                out.add(kind + i);
+                if (!r.cut() && cutting == 0) {
+                    out.add("several");
                 }
             }
         }

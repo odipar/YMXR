@@ -1061,5 +1061,5 @@ func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
 	if err != nil {
 		return nil, err
 	}
-	return Link(core, table, BlocksOf(tunes, loops))
+	return Link(core, table, BlocksOf(tunes, loops, options.Buffered))
 }

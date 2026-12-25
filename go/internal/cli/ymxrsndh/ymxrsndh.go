@@ -275,7 +275,7 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 		if err != nil {
 			return
 		}
-		blocks := sndh.BlocksOf(read, loops)
+		blocks := sndh.BlocksOf(read, loops, options.Buffered)
 		linked, err := sndh.Link(whole, table, blocks)
 		if err != nil {
 			return

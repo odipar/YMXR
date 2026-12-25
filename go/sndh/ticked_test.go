@@ -117,7 +117,13 @@ func tickedFiles(t *testing.T, name string) [][]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	multis, err := text.ReadAll(string(read))
+	return filesOf(t, string(read))
+}
+
+// filesOf returns the tune file of each tune in a text of YMXS structures.
+func filesOf(t *testing.T, structures string) [][]byte {
+	t.Helper()
+	multis, err := text.ReadAll(structures)
 	if err != nil {
 		t.Fatal(err)
 	}

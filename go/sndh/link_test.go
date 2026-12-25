@@ -1,11 +1,13 @@
 package sndh_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/ymxr"
 )
 
 // The text of every table of pieces must be the same after it is read and
@@ -51,6 +53,26 @@ func TestPiecesRun(t *testing.T) {
 	for _, bad := range []string{"b_1..a_1+1", "a_1..d_1+1", "d_1+1"} {
 		if _, err := sndh.ReadPieces("piece a_1 0 2\npiece b_1 2 4\nfield 8 2 " + bad + "\n"); err == nil {
 			t.Errorf("%s reads", bad)
+		}
+	}
+}
+
+// A row with a recut and a remap makes the recut first, so the link needs the
+// counted handlers of both mappings. The six tunes have such a row for a
+// source of one, two and three columns, to a transformation and to the
+// identity.
+func TestARecutWithARemapNeedsTheHandlersOfBothMappings(t *testing.T) {
+	pairs := [][]string{{"counted", "lc"}, {"envelope", "lf"}, {"countedthree", "lg"}}
+	tunes := tickedTunes(t, "recut-remap.json")
+	if len(tunes) != 6 {
+		t.Fatalf("%d tunes", len(tunes))
+	}
+	for k, tune := range tunes {
+		blocks := sndh.BlocksOf([]ymxr.File{tune}, 0, false)
+		for _, kind := range pairs[k/2] {
+			if !slices.Contains(blocks, kind) || !slices.Contains(blocks, kind+"0") {
+				t.Errorf("r%d does not have %s: %v", k+1, kind, blocks)
+			}
 		}
 	}
 }

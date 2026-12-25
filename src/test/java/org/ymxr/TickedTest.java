@@ -120,7 +120,7 @@ final class TickedTest {
 
     /** The tune file of each structure in a file of ym/ticked, as
      *  {@code ymxs-to-ymxr} writes it. */
-    private static List<byte[]> files(String name) throws IOException {
+    static List<byte[]> files(String name) throws IOException {
         return files(name, Tune.DTX3);
     }
 

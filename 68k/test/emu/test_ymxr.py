@@ -4225,6 +4225,13 @@ def dropped_starts():
     return ticked_tunes("dropped-starts")
 
 
+def once_and_cuts():
+    """The tunes in ym/ticked/once-and-cuts.json, as (title, path) in a list.
+    One starts a source that plays once beside a mapped cut on one timer.
+    The other two are a set for LinkTest."""
+    return ticked_tunes("once-and-cuts")
+
+
 # The tunes of sweep_cases, each made once in a run, and for each path the
 # length of a frame in MFP cycles.
 _SWEEPS = []
@@ -5718,6 +5725,23 @@ def loop_tune(mapped, linked=False):
     return tune, rows
 
 
+def rare_loop_tune(mapped):
+    """A tune with a short loop of 4 rows on each of two timers, for
+    short_loops. One is quick, on Timer A. The other is at 50 Hz, on Timer D,
+    so a link has the handlers for the quick one alone (doc/LINKER.md, Short
+    loops). With mapped the quick one is on Timer D. The other is on Timer B,
+    in 10 of the 40 rows, and through a transformation."""
+    sources = [("a quick loop", [15, 10, 5, 0], 0), ("a rare loop", [12, 9, 6, 3], 0)]
+    quick = {0: ("start", 1, 8, 50, 100, 0, 0, 0)}
+    rare = {0: ("start", 2, 9, 200, 246, 0, 0, 0) + (([1],) if mapped else ())}
+    if mapped:
+        rare[10] = ("stop",)
+    return effects_tune("A rare short loop", 40, sources,
+                        {"D": quick, "B": rare} if mapped else {"A": quick, "D": rare},
+                        transformations=[("half", [v // 2 for v in range(16)])] if mapped
+                        else None)
+
+
 def loop_ticks(at, code, symbols, every, first):
     """Plays a tune, and runs ticks between the rows that a start or a remap
     of a short loop writes (68k/player/loops.S, ymxr_lprows): before each of
@@ -5831,8 +5855,10 @@ def short_loops(defines):
     (YMXR_LOOPS=2), where every short loop is on the general handler.
 
     With -linked, the players are those that ymxr-sndh links for the two tunes.
-    Each effect must have the handlers for its longest short loop. Without
-    -linked and without other switches, loop_costs counts the starts."""
+    Each effect must have the handlers for its longest short loop. In two more
+    tunes, one effect has these handlers and another one does not
+    (rare_loop_tune). Without -linked and without other switches, loop_costs
+    counts the starts."""
     out = [] if LINKED or defines else [loop_costs()]
     for mapped in (False, True) if LINKED else ():
         at = built("linked-loops", loop_tune(mapped, linked=True)[0])[0]
@@ -5842,6 +5868,13 @@ def short_loops(defines):
         out.append("%s%d frames, %d ticks, on %s" % (
             ("through transformations: " if mapped else "",) + check(at, code, symbols)[:2]
             + (said.split(",")[0],)))
+    for mapped, most in ((False, [4, 2, 2, 2]), (True, [2, 4, 2, 2])) if LINKED else ():
+        at = built("rare-loop", rare_loop_tune(mapped))[0]
+        code, symbols = linked_player(at, defines)[:2]
+        assert row_handlers(code, symbols) == most, \
+            "the link has handlers for %s rows" % row_handlers(code, symbols)
+        out.append("without its handlers on one of two timers%s: %d frames, %d ticks" % (
+            (", through a transformation" if mapped else "",) + check(at, code, symbols)[:2]))
     for mapped in () if LINKED else (False, True):
         code, symbols = build(switched(defines, lookup=mapped) + [LOOPS_ON])
         assert row_handlers(code, symbols) == [16] * 4, "the player has handlers for 16 rows"
@@ -13518,10 +13551,11 @@ def buffered_names(args, wide, swept=False):
 
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
-    near_starts, near_switches, late_calls, pending_rows, dropped_starts
-    and cut_cases, with a copy of each that has a deferred start. With
-    swept also those of sweep_cases. An argument that is not a path selects
-    the one of these tunes with that file name, with or without .ymxr."""
+    near_starts, near_switches, late_calls, pending_rows, dropped_starts,
+    once_and_cuts and cut_cases, with a copy of each that has a deferred
+    start. With swept also those of sweep_cases. An argument that is not a
+    path selects the one of these tunes with that file name, with or without
+    .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -13537,6 +13571,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
+        made += [at for _, at in once_and_cuts()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
