@@ -949,7 +949,7 @@ final class ConversionTest {
                 .contains("`bin/ymxs-to-ymxr -dtx3 < square-sync.json`"), "the command");
         org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
         assertArrayEquals(Files.readAllBytes(sample.resolve("square-sync.ymxr")),
-                Ymxs.tuneFiles(tool, org.ymxs.Text.read(Files.readString(
+                Ymxs.tuneFiles("test", tool, org.ymxs.Text.read(Files.readString(
                         sample.resolve("square-sync.json"))), Ymxs.Packing.of(tool, flags),
                         report(new ByteArrayOutputStream())).get(0));
     }
@@ -966,7 +966,7 @@ final class ConversionTest {
             ByteArrayOutputStream said = new ByteArrayOutputStream();
             org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags,
                     Ymxs.PACKING);
-            byte[] file = Ymxs.tuneFiles(tool, org.ymxs.Text.read(oneLive()),
+            byte[] file = Ymxs.tuneFiles("ymxs-to-ymxr", tool, org.ymxs.Text.read(oneLive()),
                     Ymxs.Packing.of(tool, flags), report(said)).get(0);
             byte[] table = TuneFile.read(file).packed();
             assertEquals(1, Tune.payload(table).live(), ring);

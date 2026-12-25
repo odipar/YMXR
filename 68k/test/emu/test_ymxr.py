@@ -12540,7 +12540,7 @@ def drawn_source(rng, lane, name, marked):
     return name, [row[0] if len(row) == 1 else row for row in rows], repeat
 
 
-def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None):
+def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, ends=None):
     """Generates a tune on the timers in `letters`. Returns its structure, the
     edits of its rows and the forms of its sources, for effects_tune,
     edited and reformed.
@@ -12566,7 +12566,7 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None):
       in the check of YMXS: with a source that loops, or with a deferred
       start of one that is pending. A source that plays once can end on the
       player before the row that the check calculates (YMXS, SPEC.md 6.4),
-      and a retune after that would start a timer without a source.
+      and the writer then prints a warning about the retune.
     - a stop, if the check has an effect there (YMXS, SPEC.md 6.3 and 6.4)
 
     The repeat row starts or stops every timer, so that the settings after
@@ -12595,6 +12595,14 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None):
       those that no row before it has set. A deferred start of it on a
       running timer therefore comes after a row that sets each of them
       (YMXS, SPEC.md rules 1(e) and 7).
+
+    - ends is a fourth random generator, for retunes after the end of a
+      source that plays once. They come from the second row after the one
+      that the check calculates, because a start without a reset of the
+      timer first plays the rest of a period. The timer is idle, so the
+      writer leaves the rate columns unset, and the player must not start
+      it. They have no reset of the timer, because the model finds a timer
+      without a source by a retune that has none.
 
     Because cuts and copies have separate generators, a tune without them
     is the same as before these were added. A subtune without copy from
@@ -12764,6 +12772,12 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None):
                 one = dict(kind="recut", first=low, last=low + cuts.randrange(most - low))
                 s["cut"] = True
                 ops[letter][n] = one
+            elif ends and effect is not None and not s["pending"] and n != repeat \
+                    and n >= effect["until"] + 2 and ends.random() < 0.4:
+                # a retune on a timer whose source has ended
+                by, count = drawn_rate(ends)
+                ops[letter][n] = dict(kind="retune", by=by, count=count, tr=0,
+                                      pr=ends.randint(0, 1))
             if kind:
                 ops[letter][n] = one
             if kind in (None, "retune", "remap") and rng.random() < 0.1:
@@ -12868,11 +12882,12 @@ def generated_song(number):
              for _ in range(count)]
     titles = (["generated %d" % number] if count == 1
               else ["generated %d.%d" % (number, k + 1) for k in range(count)])
-    # cuts and copy from frame each have a separate generator for every
-    # subtune
+    # cuts, copy from frame and the retunes after the end of a source each
+    # have a separate generator for every subtune
     return [(title,) + generated_tune(rng, title, maps, defers, letters,
                                       Draws(2 ** 32 + 4 * number + k),
-                                      Draws(2 ** 33 + 4 * number + k))
+                                      Draws(2 ** 33 + 4 * number + k),
+                                      Draws(2 ** 34 + 4 * number + k))
             for k, (title, (maps, defers, letters)) in enumerate(zip(titles, drawn))]
 
 

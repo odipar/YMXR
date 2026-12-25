@@ -109,8 +109,19 @@ var markerReads = []int{0, 0, 0, 0, 500, 500, 376, 751}
 // marked is the row of the falling source with the extra marker in e1 to e8.
 const marked = 5
 
+// late has the changes after the end of a source that plays once: the first
+// word of the title, the effect, the row, the control and the count. The
+// converter leaves their columns unset, and the one of release 0.45.0 set
+// them, so the model still has to follow such rows.
+var late = []struct {
+	named          string
+	effect, row    int
+	control, count byte
+}{{"s12", 0, 4, 0xA7, 255}, {"s2", 0, 2, 0xA7, 255}, {"s15", 0, 5, 0xA7, 255},
+	{"e2", 0, 6, 0, 100}, {"q4", 0, 5, 0xC4, 100}, {"q7", 2, 5, 0, 40}}
+
 // tickedFiles returns the tune file of each structure in a file of ym/ticked,
-// as ymxs-to-ymxr writes it.
+// as ymxs-to-ymxr writes it, with the rows of late.
 func tickedFiles(t *testing.T, name string) [][]byte {
 	t.Helper()
 	read, err := os.ReadFile(filepath.Join("../../ym/ticked", name))
@@ -135,6 +146,13 @@ func filesOf(t *testing.T, structures string) [][]byte {
 			made, err := schema.Padded(padded, frames)
 			if err != nil {
 				t.Fatal(err)
+			}
+			for _, one := range late {
+				if strings.HasPrefix(tune.Title, one.named+" ") {
+					at := ymxr.Effect + 4*one.effect
+					made.Columns.Column[at+2][one.row] = one.control
+					made.Columns.Column[at+3][one.row] = one.count
+				}
 			}
 			written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate, 2, 1,
 				ymxr.Choose, ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX3}, false, 0), said,

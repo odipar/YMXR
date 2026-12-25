@@ -64,9 +64,10 @@ final class Schema {
     /**
      * An encoded tune: the columns, with the tables of the transformations if
      * there are any, the sources in the order in which they first start, and
-     * the frame rate (SPEC.md 3.1, 3.4).
+     * the frame rate (SPEC.md 3.1, 3.4). The warnings are about changes on a
+     * timer whose source can have ended (doc/tools.md 7.2).
      */
-    record Made(Columns columns, Sources sources, int rate) {
+    record Made(Columns columns, Sources sources, int rate, List<String> warnings) {
     }
 
     private Schema() {
@@ -161,6 +162,7 @@ final class Schema {
             if (f == repeat) {
                 kept.wrap();
             }
+            kept.rate.row();
             Row row = rows.get(f);
             byte[] out = new byte[Columns.WHOLE];
             registers(row, quiet, out);
@@ -212,7 +214,8 @@ final class Schema {
                         | (lengths ? Columns.LENGTHS : 0),
                 maps ? tables(list) : List.of(), cutting ? cuts : List.of(), claims);
         return new Made(columns, new Sources(sources(sources,
-                markers(rows, passes, started, sources))), tune.rate());
+                markers(rows, passes, started, sources))), tune.rate(),
+                List.copyOf(kept.warnings));
     }
 
     /**
@@ -503,6 +506,134 @@ final class Schema {
         return out;
     }
 
+    /** The time of a source that repeats. */
+    private static final long FOREVER = Long.MAX_VALUE;
+
+    /** The rate of a timer in all passes: the shortest and the longest
+     *  period, the largest divisor, in the units of {@link Life}, and the
+     *  largest count. */
+    private record Pace(long low, long high, long divisor, long count) {
+
+        static final Pace NONE = new Pace(0, 0, 0, 0);
+
+        /** The two rates together. */
+        Pace or(Pace other) {
+            return new Pace(low == 0 ? other.low : other.low == 0 ? low
+                    : Math.min(low, other.low), Math.max(high, other.high),
+                    Math.max(divisor, other.divisor), Math.max(count, other.count));
+        }
+    }
+
+    /** The time that the source of an effect can still play. A frame is
+     *  {@link Chip#CLOCK} units. */
+    private static final class Life {
+
+        /** Both are 0 after the source has ended, and FOREVER for one that
+         *  repeats. */
+        long least;
+        long most;
+        /** The rows of the running cut, or of the longer one while a start
+         *  can be pending. */
+        long rows;
+        Pace at = Pace.NONE;
+        /** The most time that the period that runs can still have. */
+        long first;
+
+        /** The next row begins. Returns whether the source ends before it. */
+        boolean row() {
+            first = Math.max(at.high, first - Chip.CLOCK);
+            if (least != FOREVER) {
+                least = Math.max(0, least - Chip.CLOCK);
+            }
+            if (most == FOREVER || most == 0) {
+                return false;
+            }
+            most = Math.max(0, most - Chip.CLOCK);
+            return most == 0;
+        }
+
+        /** The most time of the period that runs, after a row that sets the
+         *  rate to {@code p} and does not reset the timer. A new prescaler
+         *  applies to the rest of the period (YMXS, SPEC.md 3.3.5). */
+        private long goes(Pace p) {
+            long steps = at.divisor == 0 ? at.count
+                    : Math.max(at.count, up(first, at.divisor));
+            return Math.max(Math.max(first, p.high), steps * p.divisor);
+        }
+
+        /** The time after a start of {@code size} rows. Without a reset of
+         *  the timer the period that runs goes on, and without one of the
+         *  place the source can begin at any row. */
+        void plays(boolean runs, boolean pends, boolean repeats, Change resets, long size,
+                   Pace p) {
+            long few = resets.placeReset() ? size : 1;
+            if (pends) {
+                least = (least == FOREVER ? 0 : least) + few * p.low;
+                most = Math.min(most, first + rows * at.high) + size * p.high
+                        + Chip.CLOCK / 16;
+                rows = Math.max(rows, size);
+                at = at.or(p);
+            } else {
+                boolean goes = runs && !resets.timerReset();
+                first = goes ? goes(p) : p.high;
+                least = (goes ? few - 1 : few) * p.low;
+                most = first + (size - 1) * p.high + Chip.CLOCK / 16;
+                rows = size;
+                at = p;
+            }
+            if (repeats) {
+                least = FOREVER;
+                most = FOREVER;
+            }
+        }
+
+        /** The time after a change on a timer that runs. {@code size} is the
+         *  number of rows of a new cut, or 0. */
+        void lasts(boolean pends, Change change, long size, Pace p) {
+            long next = change.timerReset() ? p.high : goes(p);
+            if (size > 0 && (!pends || size > rows)) {
+                rows = size;
+            }
+            if (least != most && (pends || most == FOREVER)) {
+                // The rows do not determine which source plays.
+                least = 0;
+            }
+            if (pends) {
+                next = Math.max(next, first);
+                if (most != FOREVER) {
+                    most += next + rows * p.high;
+                }
+                at = at.or(p);
+            } else {
+                if (most != FOREVER) {
+                    long few = change.placeReset() ? rows : size > 0 ? 1
+                            : 1 + up(Math.max(0, least - first), at.high);
+                    long many = change.placeReset() || size > 0 ? rows
+                            : Math.min(rows, up(most, at.low));
+                    if (least > 0) {
+                        least = (change.timerReset() ? few : few - 1) * p.low;
+                    }
+                    most = next + (many - 1) * p.high + Chip.CLOCK / 16;
+                }
+                at = p;
+            }
+            first = next;
+        }
+
+        /** The time in the first pass and the loop together. */
+        void wrap(Life last) {
+            least = Math.min(least, last.least);
+            most = Math.max(most, last.most);
+            rows = Math.max(rows, last.rows);
+            at = at.or(last.at);
+            first = Math.max(first, last.first);
+        }
+
+        private static long up(long value, long by) {
+            return (value + by - 1) / by;
+        }
+    }
+
     /**
      * The tables of the transformations, in the order of their numbers. The
      * entry for key k is at k (SPEC.md 3.4.1).
@@ -527,11 +658,12 @@ final class Schema {
     private static final int OPEN = -1;
 
     /** The timer has not been started in any pass, or was stopped or
-     *  restored since (YMXS, SPEC.md 6.2 c). */
+     *  restored since, or its source has ended (YMXS, SPEC.md 5.2, 6.2 c). */
     private static final int IDLE = 0;
 
     /** The timer was started in every pass and not stopped or restored
-     *  since. A source that plays once can have ended. */
+     *  since. A source that plays once can have ended if {@link Life#least}
+     *  is 0. */
     private static final int RUNS = 1;
 
     /** The timer is idle in one pass and running in the other. */
@@ -558,6 +690,19 @@ final class Schema {
          *  differ. */
         final int[] pendingSelect = new int[4];
         final int[] pendingCount = new int[4];
+        /** How long the source of each effect can still play. */
+        final Life[] life = {new Life(), new Life(), new Life(), new Life()};
+
+        /** The next row begins. After the most time that it can play, a
+         *  source has ended and its timer is idle (YMXS, SPEC.md 5.2). */
+        void row() {
+            for (int i = 0; i < 4; i++) {
+                if (life[i].row()) {
+                    counting[i] = false;
+                    idle[i] = IDLE;
+                }
+            }
+        }
 
         Rate() {
             Arrays.fill(pendingSelect, NONE);
@@ -609,6 +754,8 @@ final class Schema {
         void stop(int i) {
             counting[i] = false;
             idle[i] = IDLE;
+            life[i].least = 0;
+            life[i].most = 0;
         }
 
         /** Makes the rates those at the repeat row, for the first pass and
@@ -633,6 +780,7 @@ final class Schema {
                 if (idle[i] != last.idle[i]) {
                     idle[i] = MIXED;
                 }
+                life[i].wrap(last.life[i]);
             }
         }
 
@@ -721,6 +869,8 @@ final class Schema {
         final boolean[] cutting = new boolean[4];
         /** The columns that starts leave unset, for {@link #verify}. */
         final List<Rely> relies = new ArrayList<>();
+        /** The changes on a timer whose source can have ended. */
+        final List<String> warnings = new ArrayList<>();
 
         Kept(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes, List<Integer> used,
              Set<Timer> timers, List<Cut> cuts) {
@@ -739,9 +889,11 @@ final class Schema {
                 claimed[effect(timer)] = true;
             }
             for (int f = 0; f < rows.size(); f++) {
+                last.row();
                 for (Map.Entry<Timer, Operation> one
                         : Tunes.operations(rows.get(f)).entrySet()) {
                     int i = effect(one.getKey());
+                    times(last, i, f, one.getKey(), one.getValue());
                     Tunes.Kept first = Passes.of(passes.first().get(f), one.getKey());
                     switch (one.getValue()) {
                         case Start start -> {
@@ -841,6 +993,30 @@ final class Schema {
             }
         }
 
+        /** Follows how long the source of effect {@code i} can still play. */
+        private void times(Rate rate, int i, int f, Timer timer, Operation operation) {
+            Pace p = Pace.NONE;
+            for (Tunes.Kept one : passes.after(f, timer)) {
+                if (one.prescaler().isPresent() && one.count().isPresent()) {
+                    long divisor = (long) Chip.divides(one.prescaler().get()) * tune.rate();
+                    long count = Chip.ticks(one.count().getAsInt());
+                    p = p.or(new Pace(divisor * count, divisor * count, divisor, count));
+                }
+            }
+            boolean runs = rate.idle[i] != IDLE;
+            if (operation instanceof Start start) {
+                rate.life[i].plays(runs, start.deferred() && runs,
+                        Tunes.repeats(tune, start.source()), start.change(),
+                        Tunes.size(Tunes.cut(tune, start)), p);
+            } else if (operation instanceof Change change && runs
+                    && (change.prescaler().isPresent() || change.count().isPresent()
+                    || change.cut().isPresent() || change.timerReset()
+                    || change.placeReset())) {
+                rate.life[i].lasts(rate.pendingSelect[i] != NONE, change,
+                        change.cut().map(Tunes::size).orElse(0), p);
+            }
+        }
+
         /** The number of the cut that a start or a change on effect {@code i}
          *  selects. It is 0 for a start with the whole table, and -1 for
          *  another operation or a timer that the tune does not use (rule
@@ -867,6 +1043,7 @@ final class Schema {
          */
         int encode(byte[] out, int i, Timer timer, Operation operation, int f, int at,
                    List<Integer> started, int tables) {
+            times(rate, i, f, timer, operation);
             return switch (operation) {
                 case Stop ignored -> {
                     // A stop is source 0, with the rate and mapping columns
@@ -1048,6 +1225,11 @@ final class Schema {
                                 + " changes the effect with timerReset at the count it counts"
                                 + " at, which the rows leave open, and bit 6 of the control"
                                 + " column writes the kept count");
+                    }
+                    if (rate.life[i].least == 0) {
+                        warnings.add("row " + at + ": Timer " + timer + " changes the rate of a"
+                                + " source that can have ended before this row, and a select"
+                                + " written to an idle timer starts it");
                     }
                     out[t + 2] = (byte) (0x80 | resets | mark | now);
                 }

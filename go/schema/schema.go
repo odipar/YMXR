@@ -27,6 +27,7 @@ package schema
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,11 +46,13 @@ func Timer(i int) ymxs.Timer {
 
 // Made is an encoded tune: the columns, with the tables of the
 // transformations if there are any, the sources in the order in which they
-// first start, and the frame rate (SPEC.md 3.1, 3.4).
+// first start, and the frame rate (SPEC.md 3.1, 3.4). The warnings are about
+// changes on a timer whose source can have ended (doc/tools.md 7.2).
 type Made struct {
-	Columns ymxr.Columns
-	Sources *ymxr.Sources
-	Rate    int
+	Columns  ymxr.Columns
+	Sources  *ymxr.Sources
+	Rate     int
+	Warnings []string
 }
 
 // Of encodes a tune. A row number in an error is a row of this tune.
@@ -152,6 +155,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		if f == repeat {
 			kept.wrap()
 		}
+		kept.rate.row()
 		out := make([]byte, ymxr.Whole)
 		registers(rows[f], quiet, out)
 		syncs(rows[f], out)
@@ -229,7 +233,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err != nil {
 		return Made{}, err
 	}
-	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate}, nil
+	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate,
+		Warnings: kept.warnings}, nil
 }
 
 // claimsOf returns the claim list of the rows (doc/claims.md 4.1). repeat is
@@ -598,15 +603,19 @@ const (
 )
 
 // These describe a timer over all passes. An idle timer has not been
-// started in any pass, or was stopped or restored since (YMXS, SPEC.md 6.2
-// c). A running one was started in every pass and not stopped or restored
-// since, though a source that plays once can have ended. A mixed one is idle
-// in one pass and running in the other.
+// started in any pass, or was stopped or restored since, or its source has
+// ended (YMXS, SPEC.md 5.2, 6.2 c). A running one was started in every pass
+// and not stopped or restored since, though a source that plays once can
+// have ended if life.least is 0. A mixed one is idle in one pass and running
+// in the other.
 const (
 	idle = iota
 	running
 	mixed
 )
+
+// forever is the time of a source that repeats.
+const forever = math.MaxInt64
 
 // rates is the rate of each effect, as far as the rows determine it (SPEC.md
 // 6, rule 4(e)). The kept select and count are open after a deferred start,
@@ -627,6 +636,143 @@ type rates struct {
 
 	// idle is idle, running or mixed.
 	idle [4]int
+
+	// life is how long the source of each effect can still play.
+	life [4]life
+}
+
+// life is the time that the source of an effect can still play. A frame is
+// ymxs.Clock units.
+type life struct {
+	// least and most are 0 after the source has ended, and forever for one
+	// that repeats.
+	least, most int64
+
+	// rows has the rows of the running cut, or of the longer one while a
+	// start can be pending.
+	rows int64
+
+	// at is the rate, and first the most time that the period that runs can
+	// still have.
+	at    pace
+	first int64
+}
+
+// pace is the rate of a timer in all passes: the shortest and the longest
+// period, the largest divisor, in the units of life, and the largest count.
+type pace struct {
+	low, high, divisor, count int64
+}
+
+// or returns the two rates together.
+func (p pace) or(q pace) pace {
+	if p.low == 0 || q.low > 0 && q.low < p.low {
+		p.low = q.low
+	}
+	return pace{p.low, max(p.high, q.high), max(p.divisor, q.divisor), max(p.count, q.count)}
+}
+
+// row is the beginning of the next row. After the most time that it can play,
+// a source has ended and its timer is idle (YMXS, SPEC.md 5.2).
+func (r *rates) row() {
+	for i := range r.life {
+		l := &r.life[i]
+		l.first = max(l.at.high, l.first-ymxs.Clock)
+		if l.least != forever {
+			l.least = max(0, l.least-ymxs.Clock)
+		}
+		if l.most != forever && l.most > 0 {
+			l.most = max(0, l.most-ymxs.Clock)
+			if l.most == 0 {
+				r.counting[i] = false
+				r.idle[i] = idle
+			}
+		}
+	}
+}
+
+// goes returns the most time of the period that runs, after a row that sets
+// the rate to p and does not reset the timer. A new prescaler applies to the
+// rest of the period (YMXS, SPEC.md 3.3.5).
+func (l *life) goes(p pace) int64 {
+	steps := l.at.count
+	if l.at.divisor > 0 {
+		steps = max(steps, up(l.first, l.at.divisor))
+	}
+	return max(l.first, p.high, steps*p.divisor)
+}
+
+// plays sets the time after a start of size rows, before the call of start.
+// Without a reset of the timer the period that runs goes on, and without one
+// of the place the source can begin at any row.
+func (l *life) plays(runs, pends, repeats, timer, place bool, size int64, p pace) {
+	few := size
+	if !place {
+		few = 1
+	}
+	if pends {
+		if l.least == forever {
+			l.least = 0
+		}
+		l.least += few * p.low
+		l.most = min(l.most, l.first+l.rows*l.at.high) + size*p.high + ymxs.Clock/16
+		l.rows, l.at = max(l.rows, size), l.at.or(p)
+	} else {
+		first := p.high
+		if !timer && runs {
+			first = l.goes(p)
+			few--
+		}
+		*l = life{few * p.low, first + (size-1)*p.high + ymxs.Clock/16, size, p, first}
+	}
+	if repeats {
+		l.least, l.most = forever, forever
+	}
+}
+
+// lasts sets the time after a change on a timer that runs. size is the number
+// of rows of a new cut, or 0.
+func (l *life) lasts(pends, timer, place bool, size int64, p pace) {
+	first := p.high
+	if !timer {
+		first = l.goes(p)
+	}
+	if size > 0 && (!pends || size > l.rows) {
+		l.rows = size
+	}
+	if l.least != l.most && (pends || l.most == forever) {
+		// The rows do not determine which source plays.
+		l.least = 0
+	}
+	if pends {
+		if l.most != forever {
+			l.most += max(first, l.first) + l.rows*p.high
+		}
+		l.at, l.first = l.at.or(p), max(first, l.first)
+		return
+	}
+	if l.most != forever {
+		few, many := l.rows, l.rows
+		if !place && size > 0 {
+			few = 1
+		} else if !place {
+			few = 1 + up(max(0, l.least-l.first), l.at.high)
+			many = min(many, up(l.most, l.at.low))
+		}
+		if !timer {
+			few--
+		}
+		if l.least > 0 {
+			l.least = few * p.low
+		}
+		l.most = first + (many-1)*p.high + ymxs.Clock/16
+	}
+	l.at, l.first = p, first
+}
+
+// up returns value divided by by, rounded up.
+func up(value, by int64) int64 {
+	return (value + by - 1) / by
 }
 
 // start is a start on effect i, with the select now and the count rate, each
@@ -676,6 +822,7 @@ func known(value, pending int) int {
 func (r *rates) stop(i int) {
 	r.counting[i] = false
 	r.idle[i] = idle
+	r.life[i].least, r.life[i].most = 0, 0
 }
 
 // wrap makes the rates those at the repeat row, for the first pass and the
@@ -699,6 +846,9 @@ func (r *rates) wrap(last rates) {
 		if r.idle[i] != last.idle[i] {
 			r.idle[i] = mixed
 		}
+		one, other := r.life[i], last.life[i]
+		r.life[i] = life{min(one.least, other.least), max(one.most, other.most),
+			max(one.rows, other.rows), one.at.or(other.at), max(one.first, other.first)}
 	}
 }
 
@@ -797,6 +947,9 @@ type kept struct {
 
 	// relies has the columns that starts leave unset, for verify.
 	relies []rely
+
+	// warnings are the changes on a timer whose source can have ended.
+	warnings []string
 }
 
 // keptOf returns the values before row 0, with the rates after the last row
@@ -813,8 +966,10 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes, used []i
 		out.claimed[i] = claimed[timers[i]]
 	}
 	for f, row := range rows {
+		out.last.row()
 		for _, one := range ymxs.Operations(row) {
 			i := effectOf(one.Timer)
+			out.times(&out.last, i, f, one.Timer, one.Operation)
 			first := passes.first[f][one.Timer]
 			switch o := one.Operation.(type) {
 			case ymxs.Start:
@@ -929,6 +1084,37 @@ func (k *kept) wrap() {
 	}
 }
 
+// times follows how long the source of effect i can still play.
+func (k *kept) times(r *rates, i, f int, timer ymxs.Timer, operation ymxs.Operation) {
+	if _, stops := operation.(ymxs.Stop); stops {
+		return
+	}
+	var p pace
+	for _, one := range k.passes.after(f, timer) {
+		if one.Prescaler != nil && one.Count != nil {
+			divisor := int64(ymxs.Divides(*one.Prescaler)) * int64(k.tune.Rate)
+			count := int64(ymxs.Ticks(*one.Count))
+			p = p.or(pace{divisor * count, divisor * count, divisor, count})
+		}
+	}
+	runs, l := r.idle[i] != idle, &r.life[i]
+	switch o := operation.(type) {
+	case ymxs.Start:
+		l.plays(runs, o.Deferred && runs, ymxs.RepeatsOf(k.tune, o.Source), o.Change.TimerReset,
+			o.Change.PlaceReset, int64(ymxs.CutSize(ymxs.StartCut(k.tune, o))), p)
+	case ymxs.Change:
+		if !runs || o.Prescaler == nil && o.Count == nil && o.Cut == nil && !o.TimerReset &&
+			!o.PlaceReset {
+			return
+		}
+		size := 0
+		if o.Cut != nil {
+			size = ymxs.CutSize(*o.Cut)
+		}
+		l.lasts(r.pendingSelect[i] != none, o.TimerReset, o.PlaceReset, int64(size), p)
+	}
+}
+
 // value returns the number of the cut that a start or a change on effect i
 // selects. It is 0 for a start with the whole table, and -1 for another
 // operation or a timer that the tune does not use (rule 2(i)).
@@ -956,6 +1142,7 @@ func (k *kept) value(i int, operation ymxs.Operation) int {
 // tables is their count.
 func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operation,
 	f, at int, started []int, tables int) (int, error) {
+	k.times(&k.rate, i, f, timer, operation)
 	switch o := operation.(type) {
 	case ymxs.Stop:
 		// A stop is source 0, with the rate and mapping columns unset
@@ -1156,6 +1343,11 @@ func (k *kept) retune(out []byte, i int, timer ymxs.Timer, change ymxs.Change, a
 				return fmt.Errorf("row %d: Timer %s changes the effect with timerReset at the"+
 					" count it counts at, which the rows leave open, and bit 6 of the control"+
 					" column writes the kept count", at, timer)
+			}
+			if k.rate.life[i].least == 0 {
+				k.warnings = append(k.warnings, fmt.Sprintf("row %d: Timer %s changes the rate"+
+					" of a source that can have ended before this row, and a select written to"+
+					" an idle timer starts it", at, timer))
 			}
 			out[t+2] = byte(0x80 | reset | mark | now)
 		}

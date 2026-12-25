@@ -108,7 +108,8 @@ they are after each row. It then compares them with what the player has.
 
 - On a running timer, a change of only the count sets only the count
   column. A reset and a count of 0 need the control column too.
-- On an idle timer, a change is written at the next start.
+- On an idle timer, a change is written at the next start. A timer is
+  also idle after a source that plays once has ended.
 
 **What happens at the repeat row?** The player can reach it in two ways:
 from the row before it, and from the last row. A value can be left out

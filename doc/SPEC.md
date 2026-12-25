@@ -1841,9 +1841,11 @@ open.
 | Immediate | Start rate | Absent | True for repeating sources only |
 | Deferred | Both open | Start rate unless previously idle, then absent | False (4(d)) |
 
-**Change.** On an idle timer, leave both columns unset. The five values
-do not change, and the timer stays idle. The next start then writes the
-values that YMXS has kept (YMXS, SPEC.md 4.3). On a timer that runs:
+**Change.** On an idle timer, leave both columns unset. A timer is also
+idle after the last tick of a source that plays once (YMXS, SPEC.md 5.2).
+The five values do not change, and the timer stays idle. The next start
+then writes the values that YMXS has kept (YMXS, SPEC.md 4.3). On a timer
+that runs:
 
 - If the change has a count that differs from the kept one, write it.
 - Write the control if the change has a reset, if its select differs

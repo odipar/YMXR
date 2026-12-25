@@ -156,8 +156,8 @@ final class YmxsTest {
     static Tune deferred() {
         Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Version12.Single fall = Version12.once("fall", List.of(15, 10, 5, 0));
-        Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
-        Timing same = new Timing(Chip.prescaler(4), 100, false, true);
+        Timing stopped = new Timing(Chip.prescaler(200), 100, true, true);
+        Timing same = new Timing(Chip.prescaler(200), 100, false, true);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, stopped, false)));
         rows.add(row(Map.of(), Timer.A, start(Register.R8, fall, same, true)));

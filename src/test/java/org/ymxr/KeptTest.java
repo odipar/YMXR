@@ -378,6 +378,74 @@ final class KeptTest {
         assertEquals(0, column[Columns.MAPPING][4], "row 4 keeps the mapping");
     }
 
+    /** A start of a source that plays once, in row 0, and changes in later
+     *  rows, by row. */
+    private static Tune ended(int values, int prescaler, int count, int size, int repeat,
+                              Map<Integer, Operation> later) {
+        Source fall = Tunes.once("fall", List.of(9, 6, 3, 1).subList(0, values));
+        List<Row> rows = new ArrayList<>();
+        rows.add(row(Timer.A, Tunes.starting(1, Tunes.setting(Register.R8),
+                Chip.prescaler(prescaler), count, true, true, false, Map.of(),
+                Tunes.whole(fall))));
+        for (int f = 1; f < size; f++) {
+            Operation one = later.get(f);
+            rows.add(one == null ? new Row(Map.of(), Map.of(), Set.of(), Map.of(), Set.of(),
+                    Set.of()) : row(Timer.A, one));
+        }
+        return tune(List.of(fall), List.of(), rows, repeat);
+    }
+
+    private static Change rated(int prescaler, int count, boolean timer, boolean place) {
+        return new Change(Optional.of(Chip.prescaler(prescaler)), OptionalInt.of(count),
+                Map.of(), Optional.empty(), timer, place);
+    }
+
+    /** A timer is idle after the last row of a source that plays once (YMXS,
+     *  SPEC.md 5.2), so a change after it leaves the rate columns unset. The
+     *  end depends on each change of the rate before it, and comes later after
+     *  a deferred start. */
+    @Test
+    void aChangeAfterTheEndOfASourceLeavesTheRateColumnsUnset() {
+        for (Change change : List.of(rated(100, 50, false, false), rated(100, 50, false, true),
+                new Change(Optional.empty(), OptionalInt.empty(), Map.of(), Optional.empty(),
+                        true, false), bend(50))) {
+            for (int repeat : new int[] {0, 4, 8}) {
+                Schema.Made made = Schema.of(ended(3, 50, 100, 8, repeat, repeat == 4
+                        ? Map.of(4, struck(1, Chip.prescaler(50), 100), 6, change)
+                        : Map.of(5, change)));
+                int f = repeat == 4 ? 6 : 5;
+                assertEquals(0, column(made.columns().column, 2, f), change + ": the control");
+                assertEquals(0, column(made.columns().column, 3, f), change + ": the count");
+                assertEquals(List.of(), made.warnings());
+            }
+        }
+        Tune faster = ended(3, 200, 250, 8, 0, Map.of(1, rated(4, 100, false, false),
+                3, rated(100, 50, false, false)));
+        assertEquals(0, column(columns(faster), 2, 3), "the end after the change in row 1");
+        Tune deferred = ended(3, 50, 100, 8, 0, Map.of(1, later(1, Chip.prescaler(200), 250),
+                2, bend(100), 6, rated(100, 50, false, false)));
+        assertEquals(100, column(columns(deferred), 3, 2), "the deferred source runs in row 2");
+        assertEquals(0, column(columns(deferred), 2, 6), "and has ended before row 6");
+    }
+
+    /** Between the least and the most time of a source the converter writes
+     *  the change, with a warning. If the source has ended in one pass and
+     *  not in the other, the change is an error. */
+    @Test
+    void aChangeAroundTheEndOfASourceHasAWarningOrIsAnError() {
+        Schema.Made made = Schema.of(ended(3, 64, 250, 8, 0,
+                Map.of(1, rated(100, 50, false, false))));
+        assertEquals((byte) (0x80 | select(Chip.prescaler(100))),
+                column(made.columns().column, 2, 1), "the control");
+        assertEquals(List.of("row 1: Timer A changes the rate of a source that can have ended"
+                + " before this row, and a select written to an idle timer starts it"),
+                made.warnings());
+        assertEquals("row 2: Timer A changes the rate of an effect that runs in one pass and"
+                + " is idle in the other, and a select written to an idle timer starts it",
+                assertThrows(IllegalArgumentException.class, () -> Schema.of(ended(4, 200, 250,
+                        8, 1, Map.of(2, rated(100, 50, false, false))))).getMessage());
+    }
+
     /** A start without a cut uses all rows of its source, so it writes cut 0
      *  if the kept cut is another one (SPEC.md 1.11.2). */
     @Test

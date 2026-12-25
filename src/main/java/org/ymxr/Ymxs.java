@@ -274,14 +274,15 @@ final class Ymxs {
 
     /** A tune file for each tune, in the same order. For a set without
      *  {@code -m}, the size of the ring is chosen for all tunes together
-     *  (tools.md 4.7). */
-    static List<byte[]> tuneFiles(Tool tool, Multi multi, Packing call, Report report) {
+     *  (tools.md 4.7). {@code named} is the tool, for the warnings. */
+    static List<byte[]> tuneFiles(String named, Tool tool, Multi multi, Packing call,
+                                  Report report) {
         Packing packing = call.shared(multi.tunes().size());
         List<org.ymxs.YMXS.Tune> tunes = shared(multi.tunes(), packing, report);
         List<byte[]> out = new ArrayList<>();
         if (tunes.size() == 1 || packing.ring() != Tune.CHOOSE) {
-            for (org.ymxs.YMXS.Tune tune : tunes) {
-                out.add(tuneFile(tool, tune, packing, report));
+            for (int i = 0; i < tunes.size(); i++) {
+                out.add(tuneFile(warning(named, tunes, i), tool, tunes.get(i), packing, report));
             }
             return out;
         }
@@ -289,8 +290,10 @@ final class Ymxs {
         List<Tune.Written> written = new ArrayList<>();
         List<Tune.Written> set;
         try {
-            for (org.ymxs.YMXS.Tune tune : tunes) {
-                Schema.Made one = bar(prepared(tune, packing, report), packing, tune.title());
+            for (int i = 0; i < tunes.size(); i++) {
+                org.ymxs.YMXS.Tune tune = tunes.get(i);
+                Schema.Made one = bar(prepared(warning(named, tunes, i), tune, packing, report),
+                        packing, tune.title());
                 made.add(one);
                 // Without copies here. They depend on the size of the ring,
                 // which is chosen after this, and then the tunes are packed
@@ -312,12 +315,19 @@ final class Ymxs {
         return out;
     }
 
-    /** A tune file for one tune: its columns, packed. */
-    static byte[] tuneFile(Tool tool, org.ymxs.YMXS.Tune tune, Packing packing, Report report) {
+    /** The beginning of a warning about tune {@code i} (tools.md 7.2). */
+    private static String warning(String named, List<org.ymxs.YMXS.Tune> tunes, int i) {
+        return named + ": warning: " + (tunes.size() == 1 ? "" : "tune " + (i + 1) + ": ");
+    }
+
+    /** A tune file for one tune: its columns, packed. Each warning begins
+     *  with {@code warning}. */
+    private static byte[] tuneFile(String warning, Tool tool, org.ymxs.YMXS.Tune tune,
+                                   Packing packing, Report report) {
         Schema.Made made;
         Tune.Written written;
         try {
-            made = bar(prepared(tune, packing, report), packing, tune.title());
+            made = bar(prepared(warning, tune, packing, report), packing, tune.title());
             // A structure can have more than the columns or the header can
             // store. This is an error in the tune, so it is reported in the
             // same way as an error of the schema, with exit 1.
@@ -356,10 +366,12 @@ final class Ymxs {
     }
 
     /** The columns of a tune, with rows added until the length fits the
-     *  unit. */
-    private static Schema.Made prepared(org.ymxs.YMXS.Tune tune, Packing packing,
-                                        Report report) {
-        return Schema.of(Padding.toUnit(tune, packing.unit(), report));
+     *  unit. Prints the warnings about them, each after {@code warning}. */
+    private static Schema.Made prepared(String warning, org.ymxs.YMXS.Tune tune,
+                                        Packing packing, Report report) {
+        Schema.Made made = Schema.of(Padding.toUnit(tune, packing.unit(), report));
+        made.warnings().forEach(one -> System.err.println(warning + one));
+        return made;
     }
 
     /** {@code made} with the bar column added if {@code packing} has it. The
@@ -382,7 +394,7 @@ final class Ymxs {
         column[columns.count()] = bar;
         return new Schema.Made(new Columns(column, columns.repeat,
                 columns.effects | Columns.BAR, columns.transformations, columns.cuts,
-                columns.claims), made.sources(), made.rate());
+                columns.claims), made.sources(), made.rate(), made.warnings());
     }
 
     /** Prints the row of a tune in the report (tools.md 7.3). */

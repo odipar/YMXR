@@ -632,7 +632,7 @@ final class RigCallsTest {
             List<String> flags = new ArrayList<>(List.of("-dtx3", "-silent"));
             org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
             Path file = kept.resolve("restored" + argv.size() + ".ymxr");
-            Files.write(file, Ymxs.tuneFiles(tool, org.ymxs.Text.read(text),
+            Files.write(file, Ymxs.tuneFiles("test", tool, org.ymxs.Text.read(text),
                     Ymxs.Packing.of(tool, flags), new Report()).get(0));
             argv.add(file.toString());
         }
@@ -655,7 +655,7 @@ final class RigCallsTest {
                 "-dtx7 -k2 -m64")) {
             List<String> all = new ArrayList<>(List.of((flags + " -d12 -silent").split(" ")));
             org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", all, Ymxs.PACKING);
-            byte[] tune = Ymxs.tuneFiles(tool, org.ymxs.Text.read(ConversionTest.nested()),
+            byte[] tune = Ymxs.tuneFiles("ymxs-to-ymxr", tool, org.ymxs.Text.read(ConversionTest.nested()),
                     Ymxs.Packing.of(tool, all), new Report()).get(0);
             assertTrue(Tune.payload(TuneFile.read(tune).packed()).depth() > org.dtx.Dtx4.DEPTH,
                     flags);

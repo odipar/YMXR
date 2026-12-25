@@ -1623,7 +1623,7 @@ final class ParityTest {
                 Files.readAllBytes(Path.of("ym/ticked/pending-rows.json"))),
                 Files.readAllBytes(Path.of("ym/ticked/dropped-starts.json")));
         assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
-                .contains("warning"), "the probes of a deferred start");
+                .contains("model of the ticks"), "the probes of a deferred start");
         byte[] copies = concat(concat(
                 Files.readAllBytes(Path.of("ym/ticked/copies.json")),
                 Files.readAllBytes(Path.of("ym/ticked/columns.json"))),

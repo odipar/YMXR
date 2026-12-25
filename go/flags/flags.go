@@ -509,15 +509,16 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	tunes := Shared(multi.Tunes, packing, said)
 	var out [][]byte
 	if len(tunes) == 1 || packing.Ring != ymxr.Choose {
-		for _, tune := range tunes {
-			out = append(out, TuneFile(t, tune, packing, said))
+		for i, tune := range tunes {
+			out = append(out, tuneFile(t, tune, packing, said, warning(t, tunes, i)))
 		}
 		return out
 	}
 	made := make([]schema.Made, len(tunes))
 	written := make([]ymxr.Written, len(tunes))
 	for i, tune := range tunes {
-		one := Barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
+		one := Barred(t, warned(PreparedTune(t, tune, packing, said), warning(t, tunes, i)),
+			packing, tune.Title)
 		// Without copies here. They depend on the size of the ring, which is
 		// chosen after this, and then the tunes are packed again.
 		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
@@ -544,10 +545,27 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	return out
 }
 
-// TuneFile returns a tune file for one tune: its columns, packed.
-func TuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing,
-	said *report.Report) []byte {
-	made := Barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
+// warning returns the beginning of a warning about tune i (tools.md 7.2).
+func warning(t *tool.Tool, tunes []ymxs.Tune, i int) string {
+	if len(tunes) == 1 {
+		return t.Named() + ": warning: "
+	}
+	return fmt.Sprintf("%s: warning: tune %d: ", t.Named(), i+1)
+}
+
+// warned prints the warnings about made, each after begin, and returns made.
+func warned(made schema.Made, begin string) schema.Made {
+	for _, one := range made.Warnings {
+		fmt.Fprintln(os.Stderr, begin+one)
+	}
+	return made
+}
+
+// tuneFile returns a tune file for one tune: its columns, packed. Each
+// warning begins with begin.
+func tuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing, said *report.Report,
+	begin string) []byte {
+	made := Barred(t, warned(PreparedTune(t, tune, packing, said), begin), packing, tune.Title)
 	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
 		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
 	if err != nil {

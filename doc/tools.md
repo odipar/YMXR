@@ -674,10 +674,16 @@ Without one, and without a later feature, it is version 9 (SPEC.md
 **7.2 The warnings.** If a tune breaks a rule for writers of YMXS (YMXS,
 SPEC.md 6.3), the tool prints `<tool>: warning: <finding>`, after the
 check and before the report. If there are several tunes, `tune N: `
-comes before the finding. The tools for SNDH files and programs also
-have warnings after the report: about the load of the ticks (12.6), and
-for a buffered core about its model of the ticks (12.5, 13.1). `-silent`
-does not remove warnings.
+comes before the finding. During the report comes a warning for a change
+of the rate in a row where a source that plays once can already have
+ended. The converter calculates the end from the rate, and the result is
+not exact. If the source has ended, the player starts its timer again:
+
+    <tool>: warning: row N: Timer T changes the rate of a source that can have ended before this row, and a select written to an idle timer starts it
+
+The tools for SNDH files and programs also have warnings after the
+report: about the load of the ticks (12.6), and for a buffered core about
+its model of the ticks (12.5, 13.1). `-silent` does not remove warnings.
 
 **`-unheard`** leaves out the periods that rows set while the tone or the
 noise is silent, by the filter of YMXS (YMXS tools.md 3.9). The file and
