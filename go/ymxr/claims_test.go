@@ -141,6 +141,47 @@ func TestAGapEndsAtTheWrap(t *testing.T) {
 	}
 }
 
+// Each pass needs the claims in the call for the repeat row, so they stay
+// there, also where the call has another entry (tools.md 4.8).
+func TestAClaimAtTheRepeatRowStaysInTheLoop(t *testing.T) {
+	fill := ymxr.Fill{Lazy: true, Restores: true, Gap: 1}
+	later := map[int]byte{0: 0x81, 1: 0x80, 5: 0x81, 6: 0x80}
+	for _, one := range []struct {
+		list    ymxr.Claims
+		table   *dtx.Table
+		init    int
+		entries []ymxr.ClaimEntry
+	}{
+		// Both effects start in row 1 and stop in row 2, and the tune repeats
+		// to row 0. Each pass claims both timers in call 0, the only call
+		// between the repeat and row 1.
+		{ymxr.Claims{}, runsTable(t, 5, 0, map[int]map[int]byte{
+			0: {1: 0x81, 2: 0x80}, 1: {1: 0x81, 2: 0x80}}), 0, []ymxr.ClaimEntry{
+			{Row: 0, Effect: 0}, {Row: 0, Effect: 1},
+			{Row: 2, Effect: 0, Restore: true}, {Row: 3, Effect: 1, Restore: true}}},
+		// The repeat row is row 4. Call 3 is idle and has no entry, but it is
+		// before the loop.
+		{ymxr.Claims{}, runsTable(t, 9, 4, map[int]map[int]byte{0: later, 1: later}), 3,
+			[]ymxr.ClaimEntry{
+				{Row: 1, Effect: 0, Restore: true}, {Row: 2, Effect: 1, Restore: true},
+				{Row: 4, Effect: 0}, {Row: 4, Effect: 1},
+				{Row: 6, Effect: 0, Restore: true}, {Row: 7, Effect: 1, Restore: true}}},
+		// The tune claims or restores the timer of effect 1 in every row.
+		{ymxr.Claims{Entries: []ymxr.ClaimEntry{{Row: 0, Effect: 1},
+			{Row: 1, Effect: 1, Restore: true}, {Row: 2, Effect: 1},
+			{Row: 3, Effect: 1, Restore: true}}},
+			runsTable(t, 4, 0, map[int]map[int]byte{0: {1: 0x81, 2: 0x80}}), 0,
+			[]ymxr.ClaimEntry{{Row: 0, Effect: 0}, {Row: 0, Effect: 1},
+				{Row: 1, Effect: 1, Restore: true}, {Row: 2, Effect: 0, Restore: true},
+				{Row: 2, Effect: 1}, {Row: 3, Effect: 1, Restore: true}}},
+	} {
+		got := filled(t, one.list, one.table, 3, fill)
+		if want := (ymxr.Claims{Init: one.init, Entries: one.entries}); !reflect.DeepEqual(got, want) {
+			t.Errorf("-lazy -restore1 fills %+v, not %+v", got, want)
+		}
+	}
+}
+
 func TestAListReadsBackFromItsBytes(t *testing.T) {
 	list := ymxr.Claims{Init: 5, Entries: []ymxr.ClaimEntry{
 		{Row: 3, Effect: 2, Restore: true}, {Row: 3, Effect: 1}, {Row: 70000, Effect: 3}}}

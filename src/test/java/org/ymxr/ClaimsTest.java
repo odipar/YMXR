@@ -231,6 +231,36 @@ final class ClaimsTest {
         assertEquals(1, got.wrap(4), "every entry is before row 4");
     }
 
+    /** Each pass needs the claims in the call for the repeat row, so they stay
+     *  there, also where the call has another entry (tools.md 4.8). */
+    @Test
+    void aClaimAtTheRepeatRowStaysInTheLoop() {
+        // Both effects start in row 1 and stop in row 2, and the tune repeats
+        // to row 0. Each pass claims both timers in call 0, the only call
+        // between the repeat and row 1.
+        Table table = runs(5, 0, Map.of(0, Map.of(1, 0x81, 2, 0x80),
+                1, Map.of(1, 0x81, 2, 0x80)));
+        assertEquals(new Claims(0, List.of(new Entry(0, 0, false), new Entry(0, 1, false),
+                new Entry(2, 0, true), new Entry(3, 1, true))),
+                Claims.fill(Claims.NONE, table, 3, new Fill(true, 1)));
+        // The repeat row is row 4. Call 3 is idle and has no entry, but it is
+        // before the loop.
+        Map<Integer, Integer> later = Map.of(0, 0x81, 1, 0x80, 5, 0x81, 6, 0x80);
+        assertEquals(new Claims(3, List.of(new Entry(1, 0, true), new Entry(2, 1, true),
+                new Entry(4, 0, false), new Entry(4, 1, false),
+                new Entry(6, 0, true), new Entry(7, 1, true))),
+                Claims.fill(Claims.NONE, runs(9, 4, Map.of(0, later, 1, later)), 3,
+                        new Fill(true, 1)));
+        // The tune claims or restores the timer of effect 1 in every row.
+        Claims list = new Claims(0, List.of(new Entry(0, 1, false), new Entry(1, 1, true),
+                new Entry(2, 1, false), new Entry(3, 1, true)));
+        assertEquals(new Claims(0, List.of(new Entry(0, 0, false), new Entry(0, 1, false),
+                new Entry(1, 1, true), new Entry(2, 0, true), new Entry(2, 1, false),
+                new Entry(3, 1, true))),
+                Claims.fill(list, runs(4, 0, Map.of(0, Map.of(1, 0x81, 2, 0x80))), 3,
+                        new Fill(true, 1)));
+    }
+
     @Test
     void aListReadsBackFromItsBytes() {
         Claims list = new Claims(5, List.of(new Entry(3, 2, true), new Entry(3, 1, false),

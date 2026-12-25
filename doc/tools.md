@@ -407,8 +407,9 @@ last. A call gets at most one entry, if possible. The entries of the
 tune are placed first, and then the added ones, row by row, and in a row
 effects 0 to 3 in turn. If the call already has an entry, the tool looks
 further within the stretch, later for a restore and earlier for a claim.
-If every call has one, it uses the first choice. A claim before row 0
-becomes one at init.
+If every call has one, it uses the first choice. A claim in the call for
+row RR stays there, because an earlier call is not in the loop. A claim
+before row 0 becomes one at init.
 
 - With more than 65,535 entries the tool exits with code 1 and `the tune
   claims and restores a timer N times, and a claim list has 65535
