@@ -1315,6 +1315,7 @@ one of these operations:
 6. Writing select including shared register read-modify-write (4.3 step
    5).
 7. Steps 5 to 7 together, for an effect with a sync at its start.
+8. The five writes of the sync of one voice (1.12.3).
 
 A stop is two writes (2.3.3). A tick that was already pending can come
 between them. An immediate start on an effect with a pending start is
@@ -1450,9 +1451,10 @@ step 1 of 4.4.
    where a column is unset. Step 1 of 4.4 then skips both registers of
    these voices.
 
-A tick that is due during a sync comes after its writes (4.2.1). On a
-68000, prepare the row and the values before going to level 7, so that
-ticks wait only for the writes.
+A tick that is due during a sync comes after its writes (4.2.1). It can
+come between the syncs of two voices. On a 68000, prepare the row and
+the values of a voice before going to level 7, so that ticks wait only
+for the writes.
 
 ### 4.5 The wrap
 

@@ -173,10 +173,10 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .endm
 
 ; SSYNC: syncs the voices that are left in d4 after the tests of the effects
-; (1.12.3). They are done at level 7, one after the other, in the order A, B,
-; C, each by SYNC1. The frame values are at a3, \stride bytes apart. \p begins
-; the labels of the masks in the four tests, which the claims write (ticks.S,
-; SELBUSY).
+; (1.12.3). SYNC1 does them one after the other, in the order A, B, C. Each
+; sync is at level 7, and a tick can come between two of them (4.2.1). The
+; frame values are at a3, \stride bytes apart. \p begins the labels of the
+; masks in the four tests, which the claims write (ticks.S, SELBUSY).
 ;
 ; The buffered player appends a call of ymxr_psync to the code of the frame at
 ; a6, followed by the values of each voice, as SYNC1 appends them, and -1.
@@ -201,12 +201,9 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 SYNC1   2,\stride
                 move.w  #-1,(a6)+
                 .else
-                move.w  sr,-(sp)
-                move.w  #$2700,sr
                 SYNC1   0,\stride
                 SYNC1   1,\stride
                 SYNC1   2,\stride
-                move.w  (sp)+,sr
                 .endif
 .done\~:
                 .endm
@@ -245,7 +242,10 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 movep.w (2*\v+1)*\stride(a3),d0 ; the coarse, bits 15 to 8
                 move.l  #(2*\v)<<24,d1
                 movep.w 2*\v*\stride(a3),d1     ; the fine, bits 15 to 8
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
                 bsr.w   ymxr_ssync
+                move.w  (sp)+,sr
                 move.l  (sp)+,d3
                 .endif
 .no\~:
@@ -405,14 +405,13 @@ ymxr_ssync:     move.l  d2,(a2)                 ; the fine register's 2
                 .if     YMXR_BUFFERED
 ; ymxr_psync: the sync of a frame at play (SSYNC). The code of the frame calls
 ; it, with the values of each voice after the call, as SYNC1 appends them, and
-; -1 after the last one. At level 7 it calls ymxr_ssync for each voice. d3 and
-; d2 are made from the registers in d0 and d1, with the values 0 and 2. It
-; returns after the values. d0 to d3, a1 and a2 are clobbered.
+; -1 after the last one. For each voice it makes d3 and d2 from the registers
+; in d0 and d1, with the values 0 and 2, and calls ymxr_ssync at level 7. A
+; tick can come between two voices. It returns after the values. d0 to d3, a1
+; and a2 are clobbered.
 ymxr_psync:     movea.l (sp)+,a1
                 move.l  a5,-(sp)
                 lea     YM_SELECT.w,a2
-                move.w  sr,-(sp)
-                move.w  #$2700,sr
 .voice:         move.w  (a1)+,d1                ; the pads to leave out, or
                 bmi.s   .end                    ; -1 past the last voice
                 movea.w d1,a5
@@ -422,10 +421,12 @@ ymxr_psync:     movea.l (sp)+,a1
                 clr.w   d3                      ; the coarse register and 0
                 move.l  d1,d2
                 move.w  #$0200,d2               ; the fine register and 2
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
                 bsr.w   ymxr_ssync
+                move.w  (sp)+,sr
                 bra.s   .voice
-.end:           move.w  (sp)+,sr
-                movea.l (sp)+,a5
+.end:           movea.l (sp)+,a5
                 jmp     (a1)
                 .endif
 
