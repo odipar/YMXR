@@ -2301,6 +2301,7 @@ class Machine:
         # register returns that of the selected register, because a sync reads
         # the value of the coarse register (68k/player/ticks.S, sync.S).
         self.regs = [0] * 16
+        self.counts_read = set()
         self.stray = []
         self.palette = []
         # Where the images of bound tunes are. For a table with copies, init
@@ -2390,9 +2391,21 @@ class Machine:
         for at, bits in zip((MFP + 0x0F, MFP + 0x11), self.service):
             mu.mem_write(at, bytes([bits]))
 
+    def _prescaled(self, address, byte):
+        """A write of a new select to a running timer must come after a read
+        of its data register (SPEC.md 1.9.4)."""
+        for data, control, shift in ((0x1F, 0x19, 0), (0x21, 0x1B, 0), (0x23, 0x1D, 4),
+                                     (0x25, 0x1D, 0)):
+            if address == MFP + control:
+                old, new = self.byte(address) >> shift & 7, byte >> shift & 7
+                assert not old or not new or old == new or data in self.counts_read, \
+                    "select %d after %d without a read of %06X" % (new, old, MFP + data & 0xFFFFFF)
+                self.counts_read.discard(data)
+
     def _count(self, mu, access, address, size, value, data):
         """A read of a timer's data register returns its main counter
         (Timers.counter), which is 0 for a count of 256."""
+        self.counts_read.add(address - MFP)
         if self.timers is not None:
             if self.clock is not None:
                 self.timers.now = self.clock()
@@ -2532,6 +2545,7 @@ class Machine:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
                 self.mfp.append((address + lane, byte))
+                self._prescaled(address + lane, byte)
                 if address + lane in (MFP + 0x0F, MFP + 0x11):
                     self.service[address + lane - MFP - 0x0F >> 1] &= byte
                 if self.counter is not None:
@@ -2647,6 +2661,7 @@ class Machine:
         for low, data in memory:
             self.mu.mem_write(low, data)
         self.mu.ctl_flush_tb()
+        self.counts_read = set()
         self.regs, self.stale = list(regs), False
 
     def go_on(self, name="play"):
@@ -13229,6 +13244,7 @@ def switches(defines):
             self.timers.__dict__.update(copy.deepcopy(timers))
             self.m.select = select
             self.m.regs = list(regs)
+            self.m.counts_read = set()
 
     count = len(files)
     alone = {}

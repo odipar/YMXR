@@ -86,6 +86,14 @@ and a mapped cut on one timer (o1). For `LinkTest` and `loops_test.go`,
 o2 and o3 are a set: o2 has a cut on Timer A, and o3 has a source that
 plays once on Timer A and a cut on Timer B.
 
+## A new prescaler on a running timer
+
+`prescalers.json` has two tunes for each timer. In t1 to t4 a row sets
+another prescaler on the running timer. In t5 to t8 deferred starts do
+that, in a play call and in the routine for a late one. Before such a
+write the player reads the data register (SPEC.md 1.9.4). The rig
+requires that read of both players, in every tune.
+
 ## Comparison
 
 `-ticked` reports each read of a select where the timer and the model of

@@ -1031,6 +1031,32 @@ final class RigCallsTest {
                 () -> RIG + " " + String.join(" ", argv) + " does not play the tunes:\n" + said);
     }
 
+    /** The tunes that set another prescaler on a running timer, two for each
+     *  timer (ym/ticked/prescalers.json). Both players must read the data
+     *  register before that write (SPEC.md 1.9.4). In the last four a
+     *  deferred start makes it, in the play call or in the routine for a
+     *  late one. */
+    @TestFactory
+    Stream<DynamicTest> theRigReadsTheCountBeforeANewPrescaler() throws Exception {
+        List<byte[]> files = TickedTest.files("prescalers.json");
+        List<String> names = new ArrayList<>();
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("prescalers-t" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            names.add(file.toString());
+        }
+        return played(List.of(List.of(), List.of("-defer", "-near", "-frames600")),
+                "in the frame", late -> {
+                    List<String> argv = new ArrayList<>(List.of("-ticked", "-j1"));
+                    argv.addAll(late);
+                    argv.addAll(late.isEmpty() ? names.subList(0, 4) : names.subList(4, 8));
+                    return argv;
+                }, (argv, said) -> assertTrue(
+                        said.startsWith("0\n") && said.contains("4 tunes, 0 left out"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the tunes:\n" + said));
+    }
+
     /** The tunes with a source that plays once and with cuts
      *  (ym/ticked/once-and-cuts.json), on the buffered player that ymxr-sndh
      *  links for each, with the ticks running. */

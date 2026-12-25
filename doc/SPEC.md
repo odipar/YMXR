@@ -315,9 +315,9 @@ on. The row can then still change the count, to 1 to 255 (rule 4).
   the select, with a 0 before its three bits, and write it back. The
   other nibble stays as it is.
 
-Directly before this write, read the data register of the timer. Some
-emulators load the last count that was read when the control changes,
-and with this read that is the current one.
+If the timer is running, read its data register directly before this
+write. Some emulators load the last count that was read when the control
+of a running timer changes, and with this read that is the current one.
 
 A select of 0 would stop the timer, but a file does not use it: a stop
 is source 0 (1.8.3). For the order of the writes see 4.3, and for what a

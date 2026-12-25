@@ -1012,7 +1012,12 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 move.w  d1,(a6)+
                 .else
-                EMB     d1,\ctrl
+                .if     (\ctrl)=$FFFFFA19
+                ECALL   ymxr_pcda
+                .else
+                ECALL   ymxr_pcdb
+                .endif
+                move.w  d1,(a6)+
                 .endif
                 .else
 ; The data register is read just before the write. On the MC68901 such a
