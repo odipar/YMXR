@@ -1763,7 +1763,7 @@ pages, must be the same.
 | `-advance` | [Buffered 68000 playback](#buffered-playback) without ticks |
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. |
-| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play. |
+| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |

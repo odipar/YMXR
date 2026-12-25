@@ -1057,6 +1057,27 @@ final class RigCallsTest {
                                 + " does not play the tunes:\n" + said));
     }
 
+    /** How long interrupts wait at most in a frame, on both players, beside
+     *  syncs of three voices and beside long operations of an effect
+     *  (ym/ticked/masked.json). A tick of another timer can come between two
+     *  voices and during such an operation (SPEC.md 4.2.1). */
+    @Test
+    void theRigMeasuresHowLongInterruptsWait() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = new ArrayList<>(List.of("-masked", "-map", "-defer", "-frames40",
+                "-j1"));
+        List<byte[]> files = TickedTest.files("masked.json");
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("masked-m" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            argv.add(file.toString());
+        }
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n4 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv) + " measures more:\n" + said);
+    }
+
     /** The tunes with a source that plays once and with cuts
      *  (ym/ticked/once-and-cuts.json), on the buffered player that ymxr-sndh
      *  links for each, with the ticks running. */

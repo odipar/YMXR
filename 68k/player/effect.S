@@ -34,6 +34,51 @@
                 .endif
                 .endm
 
+; Masks the timer of one effect while the frame changes what its ticks
+; read. The ticks of the other timers go on. The MFP still latches a
+; timeout of the masked timer, so that tick comes once its mask bit is
+; set again.
+;
+; MASK clears the mask bit. bit is a data register with that bit as a
+; word, imr the operand of IMRA or IMRB, and old a data register for the
+; level. If the bit was 0 already, bit is 0 afterwards, so that a timer
+; which the host has masked stays masked. The level is 7 for this only,
+; so that the 68000 does not begin an interrupt that the MFP then drops
+; (a spurious one, SPEC.md 2.3.4).
+;
+; UNMASK sets the bit again. UNMASKP first pops the address of the mask
+; register and the bit, two words. The rig leaves the writes at the two
+; labels out of its comparisons.
+                .macro  MASK    bit,imr,old
+                move.w  sr,\old
+                move.w  #$2700,sr
+                and.b   \imr,\bit
+ymxr_mask\~     equ     *
+                eor.b   \bit,\imr
+                move.w  \old,sr
+                .endm
+                .macro  UNMASK  bit,imr
+ymxr_unmask\~   equ     *
+                or.b    \bit,\imr
+                .endm
+                .macro  UNMASKP bit,imr
+                movea.w (sp)+,\imr
+                move.w  (sp)+,\bit
+                UNMASK  \bit,(\imr)
+                .endm
+; MASKOF reads both operands of MASK from the table by vector (tables.S,
+; ymxr_masks), for code that all effects share. vector is a data register
+; with the address of the vector as a word.
+                .macro  MASKOF  vector,bit,imr
+                lea     ymxr_masks-$110(pc),\imr
+                movem.w (\imr,\vector.w),\bit/\imr
+                .endm
+; IMROF reads the mask register only, for an UNMASK.
+                .macro  IMROF   vector,imr
+                lea     ymxr_masks-$110+2(pc),\imr
+                movea.w (\imr,\vector.w),\imr
+                .endm
+
 ; Loads a5 with the counted instance for one column of the effect with
 ; its record at fx, in bank 0. The offset of the record selects the
 ; instance, since EFFECT already has the twenty arguments that rmac
@@ -298,8 +343,18 @@ q\{ct}:         bra.w   \{tick}_done
 ; loaded here. The branch above has a displacement of one byte, and
 ; could not reach the routine itself. The routine aims the vector at the
 ; handler for these columns. It returns Z if the source has one row.
-\{tick}_widen:  moveq   #(\fx-WS_FX)/FX_SIZE,d4
-                bsr.w   ymxr_widestart
+;
+; It masks the timer of the effect (MASK), whose mask register and bit
+; it gets in d3. The high word of d4 has the address of the vector.
+\{tick}_widen:
+                .if     YMXR_BUFFERED
+                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                .else
+                move.l  #(\vector<<16)|((\fx-WS_FX)/FX_SIZE),d4
+                move.l  #(((\ier+12)&$FFFF)<<16)|(1<<\bit),d3
+                .endif
+\{tick}_wstart  equ     *                       ; aimed at ymxr_copywide in a
+                bsr.w   ymxr_widestart          ; tune that copies from frame
                 beq.w   \{tick}_one
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
@@ -570,10 +625,11 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 CNTOF   \fx                    ; the counted instance of
                 move.w  d3,d1                   ; one column in bank 0
-                moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 .if     YMXR_BUFFERED
+                moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 bsr.w   ymxr_bkone              ; appended (buffer.S)
                 .else
+                move.l  #(\vector<<16)|((\fx-WS_FX)/FX_SIZE),d4
                 bsr.w   ymxr_kone
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
@@ -1043,15 +1099,16 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_done                ; handler that runs
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
 ; A tick can make a pending start after the row has tested for one
-; (_retune). The reset is then for the new source. So the row tests the
-; record again here, and the level is 7 from this test to the end of the
-; reset (_rend).
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+; (_retune). The reset is then for the new source. So with a start
+; pending, the row tests the record again here, and the timer is masked
+; from before this test to the end of the reset (_rend).
+                clr.w   -(sp)                   ; no bit to set again
                 tst.b   \fx+FX_PENDING(a0)
                 beq.s   .now\~
+                move.l  #(((\ier+12)&$FFFF)<<16)|(1<<\bit),d3
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
-                bsr.w   ymxr_pend0
+                bsr.w   ymxr_pendm
+                move.w  d3,(sp)
 .now\~:
                 .endif
                 tst.b   \fx+FX_SHAPE(a0)
@@ -1138,7 +1195,8 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
 \{tick}_rend:
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
-                move.w  (sp)+,sr
+                move.w  (sp)+,d3
+                UNMASK  d3,(\ier+12).w
                 .endif
 \{tick}_done:
                 .endm

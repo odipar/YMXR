@@ -700,7 +700,7 @@ ymxr_syncwide:  move.w  d4,d5
                 move.l  a6,(a2)
                 .else
                 move.l  d6,-(sp)                ; the effect, as the two starts
-                move.w  d4,d6                   ; keep it
+                move.l  d4,d6                   ; keep it
 ; Writes the immediates in the head of the handler. For voice v of the target,
 ; the fine register is 2v and the coarse one 2v + 1. The two words for the
 ; sync length get the current one of the voice. Then the voice and the start
@@ -842,7 +842,7 @@ ymxr_syncwide:  move.w  d4,d5
 ; which the start has written at TWC_PTR2, to the move for the coarse value.
 ; With YMXR_PCREL it also moves the second loop cell by the same distance.
 ; Then it makes the handler one for the rows of a source (ticks.S, TICKW).
-; This is at level 7, which the start has set. d4 is clobbered.
+; The start has masked the timer (effect.S, MASK). d4 is clobbered.
 ;
 ; In the buffered player, if a5 is that handler:
 ;

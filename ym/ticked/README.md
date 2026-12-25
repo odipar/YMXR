@@ -94,6 +94,15 @@ that, in a play call and in the routine for a late one. Before such a
 write the player reads the data register (SPEC.md 1.9.4). The rig
 requires that read of both players, in every tune.
 
+## The time that interrupts wait
+
+`masked.json` has four tunes for `-masked`, each with an operation in
+every row beside a sample of 7,979 Hz on Timer A. In m1 that is a sync
+of length 16 on three voices. In the others it is an operation on Timer
+B: a recut beside a pending start (m2), a start of three columns with a
+cut and a transformation (m3), and a deferred start that replaces a
+pending one (m4).
+
 ## Comparison
 
 `-ticked` reports each read of a select where the timer and the model of

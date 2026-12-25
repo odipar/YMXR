@@ -118,6 +118,20 @@ ymxr_timers:    TIMERAT $134,$FA19,ymxr_inst0,$07,$00
                 .if     YMXR_CALLBACKS
 ymxr_jumps:     dc.l    -1,-1,-1,-1
                 .endif
+; The bit of each timer in its mask register, and the address of that register,
+; for MASK (effect.S). The entry of a timer is at the address of its vector less
+; $110 (MASKOF). From ymxr_emasks on, there is also one for each effect, eight
+; bytes apart as in ymxr_timers. The buffered player does not use these tables.
+                .if     (YMXR_MAP|YMXR_DEFER)&(YMXR_BUFFERED=0)
+ymxr_masks:     dc.w    $10,$FA15,$20,$FA15     ; $110 and $114, Timers D and C
+                dc.w    0,0,0,0
+                dc.w    $01,$FA13               ; $120, Timer B
+                dc.w    0,0,0,0,0,0,0,0
+ymxr_emasks:    dc.w    $20,$FA13               ; $134, Timer A, and effect 0
+                .if     YMXR_DEFER
+                dc.w    0,0,$10,$FA15,0,0,$01,$FA13,0,0,$20,$FA15
+                .endif
+                .endif
                 ENDPIECE effects_9
 
                 PIECE   several_2

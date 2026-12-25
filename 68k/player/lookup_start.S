@@ -21,10 +21,11 @@
 ; (FX_LOK). A square and a source of one row have the mapped values in the
 ; immediates of their normal handler.
 ;
-; The operands and the vector are written at level 7. If the row does not
-; reset the place, the current row is also read there, and calculated modulo
-; the length of the new source, because a tick could step the place between
-; the read and the write (1.8.4).
+; The operands and the vector are written while no tick of the effect can come:
+; at level 7 for the general kind, and with the timer masked for the others
+; (effect.S, MASK). If the row does not reset the place, the current row is
+; also read there, and calculated modulo the length of the new source, because
+; a tick could step the place between the read and the write (1.8.4).
 ;
 ; For a deferred start (SPEC.md 4.8), ymxr_arm calls this without the
 ; constants of the frame. It then uses the bank in FX_ABANK, the mapping in
@@ -295,20 +296,31 @@ ymxr_lwmap      equ     *                       ; ymxr_copylook's map instead
                 lea     ymxr_wide-(14*8)(pc),a1
                 adda.w  d6,a1
                 move.w  KD_CELLS(a2),d7
-.level:         move.w  sr,-(sp)
-                ori.w   #$0700,sr
-ymxr_lwindow    equ     *                       ; inside the window: the rig's
-                                                ; boundary (inside)
-                moveq   #0,d3                   ; the place: row 0, an
-                .if     YMXR_DEFER              ; arming's at FX_APLACE, or the
-                tst.b   WS_ARMING(a0)           ; row the running handler is
-                beq.s   .now                    ; at modulo R of this source,
-                move.l  FX_APLACE-ARMOFF(a3),d3 ; out of the record before
-                bra.s   .first                  ; the columns below write it
+; An arming writes the bank that does not run, so it does not mask the timer.
+; Its place is at FX_APLACE.
+.level:
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)
+                beq.s   .now
+                move.l  FX_APLACE-ARMOFF(a3),d3
+                bra.s   .first
 .now:
                 .endif
-                btst    #5,d2
-                bne.s   .first
+                move.l  a2,d3                   ; the descriptor, kept
+                MASKOF  d1,d4,a2
+                swap    d5                      ; and the page byte
+                MASK    d4,(a2),d5
+                swap    d5
+                move.w  d4,-(sp)                ; for UNMASKP
+                move.w  a2,-(sp)
+                movea.l d3,a2
+ymxr_lwindow    equ     *                       ; inside the window: the rig's
+                                                ; boundary (inside)
+                moveq   #0,d3                   ; the place: row 0, or the row
+                btst    #5,d2                   ; the running handler is at
+                bne.s   .first                  ; modulo R of this source, out
+                                                ; of the record before the
+                                                ; columns below write it
                 move.l  a2,-(sp)
                 movea.w d1,a2
                 bsr     ymxr_runrow
@@ -359,15 +371,10 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 .endif
                 movea.w d1,a4
                 move.l  a5,(a4)                 ; the vector
-                move.w  (sp)+,sr
+                UNMASKP d4,a4
                 st      FX_LOK(a3)
-                lea     YM_SELECT.w,a2
+.armed1:        lea     YM_SELECT.w,a2
                 rts
-                .if     YMXR_DEFER
-.armed1:        move.w  (sp)+,sr
-                lea     YM_SELECT.w,a2
-                rts
-                .endif
 ; Several columns: a register, a place and a loop cell for each, as in a start
 ; without a mapping.
 .cols:          move.l  a6,d2                   ; the loop word, before the
@@ -423,9 +430,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 .endif
                 movea.w d1,a4
                 move.l  a5,(a4)                 ; the vector
+                UNMASKP d4,a4
                 st      FX_LOK(a3)
-.armed:         move.w  (sp)+,sr
-                move.b  KD_SHAPE(a2),FX_SHAPE(a3)
+.armed:         move.b  KD_SHAPE(a2),FX_SHAPE(a3)
                 movem.l (sp)+,d2/d6-d7/a1/a6
 .started:       lea     YM_SELECT.w,a2
                 rts

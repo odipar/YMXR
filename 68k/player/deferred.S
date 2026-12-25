@@ -539,8 +539,8 @@ ymxr_bhooks:    dc.w    SQ_LAST,SQ_HOOKW        ; -1
 
 ; If a start is pending on the record a3, adds level 7 to the code at
 ; a6. This is for a move of the running source, after which the hook is
-; moved too (ymxr_brehook). The player without the ring also does both
-; at level 7 (lookup_remap.S, cut.S).
+; moved too (ymxr_brehook). The player without the ring does both with
+; the timer masked (lookup_remap.S, cut.S).
 ymxr_belock:    tst.b   FX_PENDING(a3)
                 beq.s   .none
                 ELOCK
@@ -591,6 +591,13 @@ ymxr_brehw:     ECALL   ymxr_prehook
 ;
 ; d4 is the effect. Returns Z if no start is pending after it, and a3 is
 ; the record. a5 is clobbered. ymxr_pend0 is the same with 0 in d5.
+; ymxr_pendm first masks the timer (effect.S, MASK). It gets the mask
+; register and the bit in d3 as ymxr_widestart does (start.S), and
+; returns the bit to set again.
+ymxr_pendm:     swap    d3
+                movea.w d3,a5
+                swap    d3
+                MASK    d3,(a5),d5
 ymxr_pend0:     moveq   #0,d5
 ymxr_pend:      move.w  d4,-(sp)
                 mulu    #FX_SIZE,d4
@@ -615,8 +622,8 @@ ymxr_pend:      move.w  d4,-(sp)
 
 ; Resets the place of a running square (effect.S, _reset). It aims the
 ; vector at the handler of row 0, in the bank of the handler that the
-; vector names. The caller has set level 7, because a tick moves the
-; vector. a5 is the address of the vector, and a4 is clobbered.
+; vector names. A tick between the read and the write also aims it at
+; that handler. a5 is the address of the vector, and a4 is clobbered.
 ymxr_sqreset:   movea.l (a5),a4
                 tst.b   SQ_VAL(a4)
                 bpl.s   .out                    ; at row 0
@@ -630,7 +637,8 @@ ymxr_sqreset:   movea.l (a5),a4
 ; reset of the timer go into the installer. The word where the running
 ; handler begins the path that ends its source is replaced by a branch
 ; to its hook. If another start was pending, its hook stays, and the
-; installer is changed at level 7.
+; installer is changed with the timer masked (effect.S, MASK). The bit
+; to set again is then in the high word of d7.
 ;
 ; d1 is the count column, d2 the control byte, d3 the source and d4 the
 ; effect. Returns Z if the start is pending. Returns NZ if the timer is
@@ -688,15 +696,16 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
                 move.w  (sp)+,d1
 .filled:
                 .endif
-                ori.w   #$0700,sr               ; a start pending: replaced,
-                movea.l FX_HOOK(a3),a5          ; unless the tick performed it
-                move.w  FX_HOOKW(a3),d5         ; since the frame read it
-                cmp.w   (a5),d5                 ; (ymxr_pend)
-                bne.s   .live
+                movem.w ymxr_emasks-ymxr_timers(a6),d7/a2
+                MASK    d7,(a2),d5
+                swap    d7
+                movea.l FX_HOOK(a3),a5          ; a start pending: replaced,
+                move.w  FX_HOOKW(a3),d5         ; unless the tick performed it
+                cmp.w   (a5),d5                 ; since the frame read it
+                bne.s   .live                   ; (ymxr_pend)
                 bsr.w   ymxr_take
-                .if     YMXR_MAP
-                move.w  (sp),sr                 ; none pending: the arming
-                .endif                          ; runs with interrupts on
+                swap    d7
+                UNMASK  d7,(a2)
 .first:         lea     ymxr_park(pc),a4        ; no source connected before
                 cmpa.l  FX_FIRST(a3),a4         ; the first start
                 beq.w   .stopped
@@ -937,7 +946,12 @@ ymxr_arm_wide   equ     *
                 beq.s   .reset
                 move.w  #$4E71,INST_SKIP(a4)    ; a nop: the stop runs
 .reset:         tst.b   FX_PENDING(a3)
-                bne.w   .hooked                 ; replaced: the hook stays
+                beq.s   .unhooked
+                movea.w ymxr_emasks-ymxr_timers+2(a6),a2
+                swap    d7                      ; replaced: the hook stays
+                UNMASK  d7,(a2)
+                bra.w   .hooked
+.unhooked:
 ; The hook: the word where the running handler begins the path that ends
 ; its source, which depends on its shape, and the branch to its stub.
                 movea.w (a6),a5

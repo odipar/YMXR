@@ -767,8 +767,9 @@ A start and a remap prepare the lookup in the frame, at the step of the
 effect (SPEC.md 1.10.2). Init has filled pages, and a table has a byte
 for each of them, by effect, fill kind and transformation (BINARIES.md
 5.6). A page that is missing is copied at this point, with interrupts
-enabled. The operands and the vector are written at level 7
-(68k/player/lookup_start.S to lookup_kinds.S).
+enabled. The operands and the vector are written at level 7, or for a
+counted source and for several columns with the timer of the effect
+masked (68k/player/lookup_start.S to lookup_kinds.S).
 
 **The cache.** The record of an effect ends with a cache for the lookup.
 Init writes the three table addresses and the first fallback page in it.

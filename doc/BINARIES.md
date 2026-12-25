@@ -499,10 +499,10 @@ the following:
    returns the address of advance in `a0` (2.12).
 
 Note: vector $60 is needed because a timer can interrupt while init or
-exit switches it off. If the pending or enable bit is cleared after the
-MFP has made its request, the 68000 can already be acknowledging it,
-also at level 7. The MFP then has no vector to supply, and the 68000
-processes exception 24, the spurious interrupt, at $60.
+exit switches it off. If the pending, enable or mask bit is cleared
+after the MFP has made its request, the 68000 can already be
+acknowledging it, also at level 7. The MFP then has no vector to supply,
+and the 68000 processes exception 24, the spurious interrupt, at $60.
 
 **2.8 Exit.** Exit preserves all registers. If bit 0 of the state byte
 is 0 it returns at once.
@@ -1663,6 +1663,12 @@ end of a play call (SPEC.md 3.6, 4.1.1).
   restore the enable bit, the mask bit, and last the control nibble. The
   other nibble of a shared control register stays as it is.
 - **Stop.** Restore the explicit timers that the tune still has.
+
+During a play call, a core without buffering can clear the mask bit of a
+claimed timer while it changes the handler of the effect, and then sets
+it again. An interrupt of the host can make this time longer. A mask bit
+that is 0 stays 0. A host that masks this timer does that outside a play
+call.
 
 **5.4 SNDH host.** To play an SNDH file, load it at an even address.
 Call init with the subtune, 1 to N, in `d0.w`. Call play at the rate of

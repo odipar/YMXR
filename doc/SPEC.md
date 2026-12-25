@@ -627,7 +627,7 @@ it, as 1 to 256 (BINARIES.md 5.2). A restore then writes it to the data
 register, with 256 as 0. Since the timer is stopped, it begins with that
 count and also repeats with it.
 
-**2.3.4** If a pending or enable bit is cleared after the MFP has
+**2.3.4** If a pending, enable or mask bit is cleared after the MFP has
 requested an interrupt, and before the 68000 has acknowledged it, there
 is a spurious interrupt, at vector `$60`. During playback that vector
 must therefore be the address of an `rte`. Save the handler of the host
@@ -1317,6 +1317,9 @@ one of these operations:
 7. Steps 5 to 7 together, for an effect with a sync at its start.
 8. The five writes of the sync of one voice (1.12.3).
 
+For operations 3 to 5, this is a rule for the ticks of the same effect
+only.
+
 A stop is two writes (2.3.3). A tick that was already pending can come
 between them. An immediate start on an effect with a pending start is
 two operations: discard the pending start (4.8), then connect the
@@ -1362,13 +1365,13 @@ its flags count as 0 and the select does not change.
 | Other start (1 to 127) | Discard any pending start and connect this source immediately. |
 | Unset | Apply any remap (4.3.1), then any recut (4.3.2). |
 
-An immediate start installs, at level 7, the registers of the kept
-target, the kept mapping, the kept cut, and the last row and the loop
-row of that cut (1.11.4). The source begins at F if bit 5 of K is 1.
-Otherwise it goes on at the place modulo the new R, or at F if that is
-outside the cut (1.8.4). From then on the ticks read the new source, or
-for copy from frame the frame values of the registers of the target
-(3.1.7).
+An immediate start installs, without a tick of the same effect in
+between, the registers of the kept target, the kept mapping, the kept
+cut, and the last row and the loop row of that cut (1.11.4). The source
+begins at F if bit 5 of K is 1. Otherwise it goes on at the place modulo
+the new R, or at F if that is outside the cut (1.8.4). From then on the
+ticks read the new source, or for copy from frame the frame values of
+the registers of the target (3.1.7).
 
 **Step 7.** The sync has the length of this row, and the period that the
 next tick will write. The place does not change (1.12.2, 1.12.3, YMXS,

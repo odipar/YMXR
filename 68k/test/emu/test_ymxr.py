@@ -107,8 +107,7 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        buffered and on the plain player,
                                        with each tick at its cycle. A frame
                                        fails if that time is more than
-                                       MASKED_SLACK cycles longer on the
-                                       buffered player
+                                       MASKED_MOST cycles on one of them
        test_ymxr.py -split [tunes]     the cycles of the advance and the
                                        play call of the buffered player,
                                        against those of the plain play call
@@ -564,9 +563,9 @@ HATARI_ENV.setdefault("SDL_AUDIODRIVER", "dummy")
 STUB_FRAMES = 2000
 
 # -masked compares the longest time at an interrupt mask of 6 or 7 in a frame
-# on both players. The frame fails if that time is more than this many cycles
-# longer on the buffered player.
-MASKED_SLACK = 64
+# with this many cycles, on both players. The second number is for a tune with
+# syncs: a start with a sync of length 16 is at level 7 for about 1,320 cycles.
+MASKED_MOST = (1200, 1400)
 
 # How many frames -stub plays from each clock. It compares the rows, not the
 # whole tune.
@@ -2191,6 +2190,10 @@ def with_heads(code, symbols, bound):
     return bytes(made)
 
 
+# The labels of the writes of MASK and UNMASK, with the number that rmac adds.
+MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
+
+
 class Machine:
     """An emulated 68000 that records the writes to the chip and the MFP for
     each call.
@@ -2379,6 +2382,27 @@ class Machine:
         # for -masked: the times at an interrupt mask of 6 or 7 (Levels)
         self.levels = None
         mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
+        # The effects whose timers the frame code has masked, by the writes at
+        # the labels of MASK and UNMASK (68k/player/effect.S). masking is True
+        # from the instruction at such a label to its write, which is not in
+        # mfp and timed. on_mask is called for these writes.
+        self.masked_timers, self.masking, self.on_mask = set(), False, None
+        marks = {name: CODE + at for name, at in symbols.items() if MASK_LABEL.match(name)}
+        self.unmasks = {at for name, at in marks.items() if name.startswith("ymxr_un")}
+        for at in marks.values():
+            mu.hook_add(UC_HOOK_CODE, self._masking, begin=at, end=at)
+
+    def _masking(self, mu, address, size, data):
+        self.masking = True
+
+    def _mask(self, address, value):
+        """The write of a mask bit by MASK or UNMASK."""
+        self.masking = False
+        changed = self.byte(address) ^ value
+        self.masked_timers ^= {i for i, t in enumerate(TIMER)
+                               if t["ier"] + 12 == address and changed & 1 << t["bit"]}
+        if self.on_mask is not None:
+            self.on_mask(address, value)
 
     def _register(self, mu, access, address, size, value, data):
         """A read of the select register returns the value of the selected
@@ -2457,7 +2481,7 @@ class Machine:
         elif self.ending == "next":
             self.ending = None          # the window has ended (window_end)
             mu.emu_stop()
-        elif self.ending and self.word(address) == 0x46DF:
+        elif self.ending and (self.word(address) == 0x46DF or address in self.unmasks):
             self.ending = "next"
 
     def _key(self, mu, address, size, data):
@@ -2541,6 +2565,8 @@ class Machine:
                                            ("psg", self.select, byte)))
                     if self.select is not None:
                         self.regs[self.select & 0x0F] = byte
+        elif self.masking and address in (MFP + 0x13, MFP + 0x15):
+            self._mask(address, value & 0xFF)
         elif MFP <= address < MFP + 0x40:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
@@ -2663,6 +2689,7 @@ class Machine:
         self.mu.ctl_flush_tb()
         self.counts_read = set()
         self.regs, self.stale = list(regs), False
+        self.masked_timers, self.masking = set(), False
 
     def go_on(self, name="play"):
         """Continues a call that is stopped at a wait (stops of call) for one
@@ -2714,10 +2741,11 @@ class Machine:
 
     def window_end(self):
         """Continues a stopped call up to the instruction after the move.w
-        (sp)+,sr that ends its window at level 7. A tick that is due in the
-        window is served there. This is one emu_start. With single steps, a
-        read of the status register between two of them leaves wrong flags
-        in Unicorn for the branch after it."""
+        (sp)+,sr that ends its window at level 7, or after the UNMASK that
+        ends it if the timer is masked. A tick that is due in the window is
+        served there. This is one emu_start. With single steps, a read of
+        the status register between two of them leaves wrong flags in Unicorn
+        for the branch after it."""
         mu = self.mu
         assert self.every, "a window's end is found on a machine that hooks every instruction"
         self.stopped, self.until, self.ending = None, None, True
@@ -2772,6 +2800,7 @@ class Machine:
         keep. Returns d0."""
         pc, d6, d7, a6, d0 = self._call_out.read()
         assert pc == DONE, name + " did not return"
+        assert not self.masked_timers, name + " left a timer masked"
         assert not self.stray, name + " wrote outside its memory: " + repr(self.stray[:4])
         assert d6 == 0x6D6D6D6D, name + " moved d6"
         assert d7 == 0x7D7D7D7D, name + " moved d7"
@@ -3361,10 +3390,11 @@ def inside(code, symbols, bound, tune, workspace):
     as usual. Returns the kinds of the points that were tested, with None
     for the head of an effect and for the end of the last one.
 
-    A start has a window at level 7 in ymxr_widestart, and in the start of
-    the general handler, in which it reads and writes the place. A tick
-    before the window moves the old place before the start reads it. A tick
-    that is due in the window comes after it, with the new source.
+    A start has a window in which it reads and writes the place: at level 7
+    in the start of the general handler, and with the timer masked in
+    ymxr_widestart. A tick before the window moves the old place before the
+    start reads it. A tick that is due in the window comes after it, with
+    the new source.
 
     With the lookup there are three more kinds: the switch to another page,
     which is one write, the window at the start of a lookup, and the point
@@ -3399,10 +3429,12 @@ def inside(code, symbols, bound, tune, workspace):
             if any(widens(tune, r, i) for r in tune.rows):
                 # the window in the start of a source with several columns, if
                 # the player has that routine: a linked player for a tune
-                # without such a source does not (doc/LINKER.md)
-                wide = CODE + window(code, symbols["ymxr_widestart"])
-                at.append((i, i, wide, "wide"))
-                at.append((i, i + 1, wide + 6, "wide end"))
+                # without such a source does not (doc/LINKER.md). MASK begins 8
+                # bytes before its label, and ends 4 bytes after it.
+                wide = CODE + min(at for name, at in symbols.items() if MASK_LABEL.match(name)
+                                  and at > symbols["ymxr_widestart"])
+                at.append((i, i, wide - 8, "wide"))
+                at.append((i, i + 1, wide + 4, "wide end"))
             if any(aims(tune, r, i, most[i]) for r in tune.rows):
                 aim = CODE + window(code, symbols["ymxr_tick%d_aim" % i])
                 at.append((i, i, aim, "aim"))
@@ -3456,7 +3488,7 @@ def inside(code, symbols, bound, tune, workspace):
             level = (m.status() >> 8) & 7
             if kind in ("window", "window counted once", "window one", "wide end",
                         "aim end"):
-                assert level == 7, \
+                assert level == 7 or i in m.masked_timers, \
                     "frame %d: effect %d's %s boundary is at level %d, not inside its window" % (
                         f, i, kind, level)
                 m.window_end()
@@ -4662,7 +4694,7 @@ def pending_ticks(code, symbols):
             passes = itertools.count(1)
             nth = run[:n + 1].count(address)
             m.call("play", a0=workspace, at=address, until=lambda mu: next(passes) == nth)
-            if m.status() & 0x0700 >= 0x0600:
+            if m.status() & 0x0700 >= 0x0600 or 0 in m.masked_timers:
                 continue
             m.psg = []
             m.fire(vector)
@@ -16639,6 +16671,7 @@ class TimedTicks:
         self.changes = {}
         m.timers = timers
         m.clock, m.on_mfp, m.between = self.now, self.wrote, self.between
+        m.on_mask = self.masks
         m.mu.hook_add(UC_HOOK_CODE, self.code)
         self.soonest()
 
@@ -16669,6 +16702,11 @@ class TimedTicks:
                 self.changes[len(self.m.timed) - 1] = (address, was ^ value)
         t.now = self.now()
         t.apply([(address, value)])
+        self.soonest()
+
+    def masks(self, address, value):
+        """The tick of a timer that MASK masks comes after its UNMASK."""
+        self.timers.imr[address] = value
         self.soonest()
 
     def code(self, mu, address, size, data):
@@ -16850,6 +16888,8 @@ class PlacedTicks(TimedTicks):
         self.spot = len(self.m.timed), self.stores
         while self.due and self.due[0][0][3] == self.spot[0]:
             (i, *_), over, seen = self.due[0]
+            if i in self.m.masked_timers:
+                return                  # its tick waits
             if self.passed < over:
                 self.passed += 1
                 return
@@ -16860,6 +16900,10 @@ class PlacedTicks(TimedTicks):
                 self.fire(i, self.now(), self.spot[0])
             else:
                 self.ticks.append((i, None, None, self.spot[0]))
+
+    def masks(self, address, value):
+        super().masks(address, value)
+        self.spot = None                # a place after UNMASK
 
     def early(self, seen):
         """Stores the frame values of the row for the keys in seen that the
@@ -17320,11 +17364,9 @@ def masked_runs(names):
     handlers, and in the buffered player also the advance. A frame is the
     advance, the play call, and the ticks up to the next frame.
 
-    A tune fails if the longest stretch of the buffered player in a frame
-    is more than MASKED_SLACK cycles longer than that of the plain player
-    in the same frame. The line has the number of such frames, the number
-    of frames that are longer by at most MASKED_SLACK, and the frame with
-    the largest difference, with each stretch by label."""
+    A tune fails if the longest stretch of a player in a frame is more than
+    MASKED_MOST cycles. The line has the number of such frames, and the
+    longest stretch of each player in the worst of them by label."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
@@ -17353,7 +17395,7 @@ def masked_runs(names):
             pass
         for one in levels:
             one.frame()
-        over, within, worst = 0, 0, None
+        limit, over, worst = MASKED_MOST[bool(tune.syncs)], 0, None
         for frame in range(most):
             watch.advance(name)
             for t in timed:
@@ -17361,22 +17403,17 @@ def masked_runs(names):
             for t in timed:
                 t.after(clocks)
             pair = [one.frame() for one in levels]
-            if pair[1][0] > pair[0][0]:
-                if pair[1][0] - pair[0][0] > MASKED_SLACK:
-                    over += 1
-                else:
-                    within += 1
-                if worst is None or pair[1][0] - pair[0][0] > worst[2][0] - worst[1][0]:
-                    worst = (frame, pair[0], pair[1])
+            longer = max(one[0] for one in pair)
+            over += longer > limit
+            if longer > max(limit, worst[0] if worst else 0):
+                worst = (longer, frame, pair)
         longest = [one.longest for one in levels]
         print("%-40s interrupts masked: %d cycles at most by the plain player (%s), %d by"
-              " the buffered player (%s); %d of %d frames longer in the buffered player by"
-              " more than %d cycles, %d by %d or less" % (
+              " the buffered player (%s); %d of %d frames above %d cycles" % (
                   name[:40], longest[0], levels[0].where(plain[1]), longest[1],
-                  levels[1].where(buffered[1]), over, most, MASKED_SLACK, within,
-                  MASKED_SLACK))
+                  levels[1].where(buffered[1]), over, most, limit))
         if worst is not None:
-            frame, p, b = worst
+            _, frame, (p, b) = worst
             for who, one, stretch, symbols in (("buffered", levels[1], b, buffered[1]),
                                                ("plain", levels[0], p, plain[1])):
                 print("%-40s   frame %d, the %s player: %d (%s): %s" % (
@@ -17395,8 +17432,8 @@ def masked_runs(names):
         raise SystemExit("-masked: %d of %d frames: %s" % (over, frames, ", ".join(failed)))
     return ("%d tunes, %d left out, %d frames, the advance once a frame, each tick at its MFP"
             " cycle: the buffered player masks the MFP's interrupts %d cycles at most, the plain"
-            " player %d, and in each frame at most %d cycles longer than the plain player" % (
-                played, left, frames, longest[1], longest[0], MASKED_SLACK))
+            " player %d, and each at most %d cycles, or %d in a tune with syncs" % (
+                played, left, frames, longest[1], longest[0], *MASKED_MOST))
 
 
 class CallCycles:

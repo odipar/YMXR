@@ -42,8 +42,8 @@ WIDE_AT         equ     ymxr_tick0_wide-ymxr_tick0_over+2
 ; The displacement of the call of ymxr_widestart, in the start of a source of
 ; several columns. In a tune that copies from frame, init aims it at
 ; ymxr_copywide (copy.S).
-WIDEN_CALL      equ     ymxr_tick0_widen-ymxr_tick0_over+4
-                .if     (ymxr_tick3_widen-ymxr_tick3_over+4)<>WIDEN_CALL
+WIDEN_CALL      equ     ymxr_tick0_wstart-ymxr_tick0_over+2
+                .if     (ymxr_tick3_wstart-ymxr_tick3_over+2)<>WIDEN_CALL
                 .error  "effect 3 lays its start of several columns out apart from effect 0"
                 .endif
 ; The first read of the code for a row that sets a column of the effect. In a
@@ -640,26 +640,30 @@ ymxr_widereset:
 ;
 ; - d4 is the effect, d0 the loop cell or tag from init, d1 the number of the
 ;   source times eight, d2 the control byte of the row, and a4 the first row
-;   of the source.
+;   of the source. For a start in the frame, the high word of d4 has the
+;   address of the vector, and d3 the mask register and the bit of the timer
+;   as two words, for UNMASKP.
 ; - On return a5 is the new handler. Z is set if the source has one row, and
 ;   the caller then uses the handler for that shape.
 ;
-; The writes are at level 7, like the three writes for the general handler. A
+; The timer of the effect is masked during the writes (effect.S, MASK). A
 ; tick between the write of a register and that of a place would write the
 ; value of one column to the register of another, and a tick between two
-; places would read two different rows.
+; places would read two different rows. A tick of another timer does not read
+; what is written here.
 ;
-; Level 7 begins before the current place is read, for a row that does not
+; The mask begins before the current place is read, for a row that does not
 ; reset it, because a tick between that read and the writes would step it
 ; (SPEC.md 1.8.4). It ends after the vector is aimed at the new handler. A
 ; tick that is due in the meantime then happens at the end, and runs the new
 ; handler from the place that was read. For a deferred start, the installer
-; aims the vector (4.8).
+; aims the vector (4.8). Its writes go to the bank that does not run, so the
+; timer is not masked.
 ymxr_widestart:
                 addq.l  #1,d0                   ; -1: a source of one row, at
                 beq.w   .one                    ; any columns
                 move.l  d6,-(sp)                ; the effect, kept while the
-                move.w  d4,d6                   ; handlers are resolved
+                move.l  d4,d6                   ; handlers are resolved
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; the effect's record
@@ -688,16 +692,15 @@ ymxr_wstart_handler equ *
                 add.w   d0,d0                   ; of the kind's table
                 adda.w  (a5,d0.w),a5
                 move.l  d5,d0                   ; the loop cell
-; Stores R, which a deferred start and a reset of the place read. Then level
-; 7, from the read of the place to the write of the vector.
+; Stores R, which a deferred start and a reset of the place read. Then the
+; timer is masked, from the read of the place to the write of the vector.
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; a deferred start: the bank and
                 beq.s   .running                ; the row the arming chose (4.8)
                 adda.w  FX_ABANK-ARMOFF(a3),a5
                 move.l  FX_APLACE-ARMOFF(a3),d3
+                subq.l  #4,sp                   ; no timer masked
                 bra.w   .at
                 .endif
 ; If the row does not reset the place, the start begins at the current row of
@@ -705,13 +708,17 @@ ymxr_wstart_handler equ *
 ; points at that handler. Every handler that steps a place has it at the same
 ; offset, a square has its row in bit 7 of its immediate, and a source of one
 ; row is always at row 0.
-.running:       moveq   #0,d3
+.running:       move.l  d3,d5
+                swap    d5
+                movea.w d5,a2                   ; its mask register
+                MASK    d3,(a2),d5
+                move.l  d3,-(sp)                ; for UNMASKP
+                moveq   #0,d3
                 btst    #5,d2
                 bne.w   .at
-                lea     ymxr_timers(pc),a2
-                move.w  d6,d5
-                lsl.w   #3,d5
-                movea.w (a2,d5.w),a2
+                swap    d6
+                movea.w d6,a2
+                swap    d6
                 movea.l (a2),a2                 ; the running handler
                 move.b  FX_SHAPE(a3),d5
                 beq.s   .steps
@@ -771,23 +778,26 @@ ymxr_wstart_handler equ *
                 tst.l   d0
                 LOOPHD  TW3_CELLS,TW3_ONCEW
                 move.b  #3,FX_SHAPE(a3)
-; Writes the vector, at level 7. A tick that was due in the meantime then runs
-; the new handler.
+; Writes the vector, with the timer masked. A tick that was due in the meantime
+; then runs the new handler.
 ymxr_waimed     equ     *
 .aimed:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an armed start (4.8)
-                bne.s   .level
+                bne.s   .armed
                 .endif
-                lea     ymxr_timers(pc),a2
-                lsl.w   #3,d6                   ; the effect's, eight bytes a
-                movea.w (a2,d6.w),a2            ; timer
+                swap    d6
+                movea.w d6,a2
                 move.l  a5,(a2)
-.level:         move.w  (sp)+,sr
-                lea     YM_SELECT.w,a2          ; the chip's select register,
+                UNMASKP d3,a2
+.out:           lea     YM_SELECT.w,a2          ; the chip's select register,
                 move.l  (sp)+,d6                ; which the frame reads it in
                 moveq   #1,d0                   ; a source of several columns:
 .one:           rts                             ; Z where it is one row
+                .if     YMXR_DEFER
+.armed:         addq.l  #4,sp
+                bra.s   .out
+                .endif
 
 ; A counted source of one column. The place of its last row is the current
 ; place, plus R, less 1, less the current row. Init has stored R beside the
@@ -855,13 +865,14 @@ ymxr_waimed     equ     *
                 WSLOT   TWC_SEL2,TWC_PTR2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
                 tst.l   d0
                 LOOPHD  TWC_CELLS,TWC_ONCEW
-                move.w  2(sp),d4                ; R, under the level pushed
+                move.w  4(sp),d4                ; R, under the two words
                 sub.w   d3,d4                   ; the rows from the place on,
                 subq.w  #1,d4                   ; past the place: the last
                 add.w   TWC_PTR1+PLACE_LO(a5),d4 ; row's place
                 move.w  d4,TWC_LASTP(a5)
                 move.b  #5,FX_SHAPE(a3)
-                move.w  (sp)+,(sp)              ; the level pushed, over R
+                move.l  (sp),2(sp)              ; the two words, over R
+                addq.l  #2,sp
 ; The branch to the write of the vector. In a tune that syncs a voice, init
 ; aims it at ymxr_syncenv (sync.S, ymxr_syncaim).
 ymxr_wenv       equ     *
@@ -877,13 +888,14 @@ ymxr_wenv       equ     *
                 WSLOT   TWCT_SEL3,TWCT_PTR3,2*CELL_STRIDE+TWCT_CELLS,FX_FIRST3,4
                 tst.l   d0
                 LOOPHD  TWCT_CELLS,TWCT_ONCEW
-                move.w  2(sp),d4                ; R, under the level pushed
+                move.w  4(sp),d4                ; R, under the two words
                 sub.w   d3,d4                   ; the rows from the place on,
                 subq.w  #1,d4                   ; past the place: the last
                 add.w   TWCT_PTR1+PLACE_LO(a5),d4 ; row's place
                 move.w  d4,TWCT_LASTP(a5)
                 move.b  #6,FX_SHAPE(a3)
-                move.w  (sp)+,(sp)              ; the level pushed, over R
+                move.l  (sp),2(sp)              ; the two words, over R
+                addq.l  #2,sp
                 bra.w   .aimed
                 .endif
 
