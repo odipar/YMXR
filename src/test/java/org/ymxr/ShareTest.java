@@ -272,7 +272,7 @@ final class ShareTest {
         }
         assertTrue(doc.replaceAll("\\s+", " ").contains("The sum is above the real cost, by"
                 + " less than " + (ABOVE >> 10) + " KB in the tunes of `ShareTest`, or "
-                + (ABOVE_BOTH >> 10) + " KB with `-buffered -carried`,"),
+                + (ABOVE_BOTH >> 10) + " KB with `-buffered -carried`."),
                 "the difference to a real file");
     }
 

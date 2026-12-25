@@ -162,11 +162,12 @@ final class Share {
 
     /**
      * Whether the tunes of a call need at most as many bytes with the shared
-     * samples as without. This is calculated from the tunes, before they are
-     * packed. A set has the table of a source once, and one player and one
-     * workspace for all its tunes. {@code lookups} is the number of bytes by
-     * which a player with transformations is larger. It counts if the shared
-     * samples bring the first transformation of the call.
+     * samples as without. This is an estimate from the tunes, before they are
+     * packed, and it can be too low (tools.md 7.8). A set has the table of a
+     * source once, and one player and one workspace for all its tunes.
+     * {@code lookups} is the number of bytes by which a player with
+     * transformations is larger. It counts if the shared samples bring the
+     * first transformation of the call.
      */
     static boolean saves(List<Tune> tunes, List<Shared> shared, int lookups) {
         Set<Table<List<Integer>>> before = new HashSet<>();
