@@ -119,10 +119,14 @@ func assembleRows() error {
 			return maat.PackRows(columns, o)
 		}})
 	if read == 0 || packs > 0 {
-		fmt.Fprintln(os.Stderr, os.Args[0]+
-			": warning: the tool packed a table again that the workers had packed")
+		warnAgain(os.Args[0])
 	}
 	return nil
+}
+
+func warnAgain(tool string) {
+	fmt.Fprintln(os.Stderr, tool+
+		": warning: the tool packed a table again that the workers had packed")
 }
 
 // tableOf returns the hash of a table with its options.

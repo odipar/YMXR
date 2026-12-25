@@ -24,7 +24,7 @@ func RowTables(t *tool.Tool, multi ymxs.Multi, packing Packing,
 			return maat.RowResult{}, cmp.Or(visit(columns, o), visited)
 		}}}
 	for _, tune := range Shared(multi.Tunes, packing, report.Quiet()) {
-		made := barred(t, PreparedTune(t, tune, packing, report.Quiet()), packing, tune.Title)
+		made := Barred(t, PreparedTune(t, tune, packing, report.Quiet()), packing, tune.Title)
 		_, err := ymxr.PackPeriod(made.Columns, made.Sources, made.Rate, packing.Unit,
 			packing.Multiple, packing.Ring, packers, report.Quiet(), tune.Title)
 		if err != nil && !errors.Is(err, visited) {

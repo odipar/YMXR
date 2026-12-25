@@ -39,8 +39,8 @@ Exit 2 indicates an invalid invocation or I/O failure.
 | Option | Use |
 |---|---|
 | `onReport` | Receive each diagnostic line as it arrives. |
-| `files` | Map input paths to bytes for named files. |
-| `signal` | Cancel with an `AbortSignal`. The `Promise` rejects with `AbortError`. |
+| `files` | Map input paths to a string or bytes for named files. |
+| `signal` | Cancel the call with an `AbortSignal`. The `Promise` rejects with `AbortError`. |
 
 The module is compiled once, in a worker, and runs your calls one after
 another. On a computer with two cores or more, a large export with
@@ -74,7 +74,8 @@ The runtime resolves relative paths against `_framework/`.
 
 `runTool` accepts the report callback as its fourth argument and
 also accepts a byte array for input. Read `exitCode`, `output` and
-`report` on the returned object. Use `stop()` to cancel.
+`report` on the returned object. Use `stop()` to cancel the
+oldest call that has not ended.
 
 ```csharp
 [JSImport("runTool", "ymxr")]
@@ -89,6 +90,7 @@ static partial void Stop();
 
 ## Under Node
 
+The scripts need Node 18.14 or later, and the `package.json` beside them.
 Put the tune beside `ymxr-node.mjs` and run from the extracted folder.
 
 ```sh

@@ -7,13 +7,13 @@
 // Standard input, standard output, standard error and the exit code are those
 // of the process. If an argument is the name of a file or a directory, the
 // tool can read it. Of a directory, these are the files directly in it.
-// ymxr-multi and ymxr-check therefore find their files. In that case standard
-// input is not read. ymxr.wasm is the one beside this file, or the one in
+// ymxr-multi and ymxr-check therefore find their files. Standard input is read
+// when the tool reads it. ymxr.wasm is the one beside this file, or the one in
 // YMXR_WASM if that is set.
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { sep } from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import { run, runParallel } from "./ymxr-wasi.js";
@@ -28,47 +28,66 @@ setFlagsFromString("--no-maglev --no-turbofan --no-concurrent-sparkplug");
 
 const [tool, ...flags] = process.argv.slice(2);
 const files = {};
-let named = false;
-for (const arg of flags) {
-  if (arg.startsWith("-use")) {
-    // -useFILE: FILE is the bank for a host player (go/sndh/bank.go)
-    try {
-      files[arg.slice(4)] = readFileSync(arg.slice(4));
-    } catch {
-      // the tool reports the missing file
-    }
-    continue;
-  }
-  if (arg.startsWith("-")) {
-    continue;
-  }
-  named = true;
+
+/** What made returns, or null if it throws. */
+function attempt(made) {
   try {
-    if (statSync(arg).isDirectory()) {
-      for (const name of readdirSync(arg)) {
-        const path = join(arg, name);
-        if (statSync(path).isFile()) {
-          files[path] = readFileSync(path);
-        }
-      }
-    } else {
-      files[arg] = readFileSync(arg);
-    }
+    return made();
   } catch {
-    // if the file does not exist here, the tool reports that itself
+    return null;
   }
 }
-/** Reads all of standard input as a stream. A single read can fail for a pipe
- *  that is still empty. */
-async function standardInput() {
-  if (process.stdin.isTTY) {
-    return new Uint8Array(0);
+
+/** Adds the file or the directory at path to the files of the tool. For one
+ *  that does not exist, the tool reports that itself. */
+function add(path) {
+  const status = attempt(() => statSync(path));
+  if (!status?.isDirectory()) {
+    if (status) files[path] = attempt(() => readFileSync(path));
+    return;
   }
+  const names = attempt(() => readdirSync(path));
+  files[path + "/"] = names && new Uint8Array(0);
+  for (const name of names ?? []) {
+    const file = path + "/" + name;
+    // without a status it is a link to a file that does not exist
+    if (attempt(() => statSync(file))?.isFile() ?? true) {
+      files[file] = attempt(() => readFileSync(file));
+    }
+  }
+}
+
+for (const arg of flags) {
+  if (arg.startsWith("-use")) {
+    add(arg.slice(4)); // the bank for a host player (go/sndh/bank.go)
+  } else if (!arg.startsWith("-")) {
+    add(arg);
+  }
+}
+
+let whole;
+/** All of standard input. The first read of a run calls this, so -help and a
+ *  wrong call end before it. An export has several runs with the same input. */
+function standardInput() {
   const chunks = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(chunk);
+  while (!whole) {
+    const chunk = Buffer.alloc(65536);
+    let length = 0;
+    try {
+      length = readSync(0, chunk);
+    } catch (error) {
+      if (error.code === "EAGAIN") {
+        // a non-blocking pipe or terminal that is empty now
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        continue;
+      }
+      // Windows reports the end of a pipe as an error
+      if (error.code !== "EOF") throw error;
+    }
+    if (length === 0) whole = Buffer.concat(chunks);
+    else chunks.push(chunk.subarray(0, length));
   }
-  return Buffer.concat(chunks);
+  return whole;
 }
 
 const wasm = process.env.YMXR_WASM ?? new URL("./ymxr.wasm", import.meta.url);
@@ -91,8 +110,9 @@ const start = () => {
   };
 };
 const result = await runParallel(invoke, start, availableParallelism(), tool ?? "", flags, {
-  input: named ? new Uint8Array(0) : await standardInput(),
+  input: standardInput,
   files,
+  cwd: process.cwd().split(sep).join("/"),
   onReport: (chunk) => process.stderr.write(chunk),
 }, line => process.stderr.write(line + "\n"));
 process.stdout.write(result.output);

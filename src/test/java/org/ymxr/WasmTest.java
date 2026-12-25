@@ -371,6 +371,59 @@ final class WasmTest {
         assertEquals(native_.said().toLowerCase(), wasm.said().toLowerCase());
     }
 
+    /** Paths with "..", a directory without files, and one with a file that
+     *  cannot be read and a link to a file that does not exist. */
+    @Test
+    void aPathOfTheModuleIsThatOfTheExecutable() throws Exception {
+        Path dump = Path.of("ym/test/capture.ym");
+        Path at = Files.createTempDirectory(scratch, "ymxr-paths");
+        Path empty = Files.createDirectory(at.resolve("empty"));
+        Files.createSymbolicLink(at.resolve("a.ym"), at.resolve("absent.ym"));
+        Files.copy(dump, at.resolve("b.ym"));
+        assertTrue(Files.copy(dump, at.resolve("c.ym")).toFile().setReadable(false));
+        String above = "../" + Path.of("").toAbsolutePath().getFileName() + "/" + dump;
+        both("ymxr-check", new byte[0], above);
+        both("ymxr-check", new byte[0], empty + "/../b.ym", above);
+        both("ymxr-check", new byte[0], empty.toString());
+        both("ymxr-check", new byte[0], at.toString());
+    }
+
+    /** A call that does not read its input ends while the input is open
+     *  (tools.md 3.2, 3.8). */
+    @Test
+    void aCallThatReadsNoInputDoesNotWaitForIt() throws Exception {
+        for (List<String> call : List.of(List.of("ymxs-to-sndh", "-help"),
+                List.of("ymxs-to-sndh", "-z"), List.of("ymxr-multi"), List.of("ymxs-to-wav"))) {
+            List<String> command = new ArrayList<>(List.of("node", "wasm/ymxr-node.mjs"));
+            command.addAll(call);
+            ProcessBuilder program = new ProcessBuilder(command).redirectErrorStream(true)
+                    .redirectOutput(Files.createTempFile(scratch, "said", ".txt").toFile());
+            program.environment().put("YMXR_WASM", built().resolve("ymxr.wasm").toString());
+            // the input is a pipe, which is open until the program has ended
+            Process ran = program.start();
+            try {
+                assertTrue(ran.waitFor(60, TimeUnit.SECONDS), call + " waits for its input");
+            } finally {
+                ran.destroyForcibly();
+            }
+            assertEquals(call.contains("-help") ? 0 : 2, ran.exitValue(), call.toString());
+        }
+    }
+
+    /** The scripts are ES modules also in a project of CommonJS modules. */
+    @Test
+    void theScriptsRunInAProjectWithAnotherType() throws Exception {
+        Path project = Files.createTempDirectory(scratch, "project");
+        Files.writeString(project.resolve("package.json"), "{ \"type\": \"commonjs\" }");
+        Path at = Files.createDirectory(project.resolve("ymxr"));
+        for (String file : List.of("package.json", "ymxr-node.mjs", "ymxr-wasi.js", "ymxr-worker.js")) {
+            Files.copy(Path.of("wasm", file), at.resolve(file));
+        }
+        Ran ran = ran(List.of("node", at.resolve("ymxr-node.mjs").toString(), "ymxs-to-sndh",
+                "-help"), new byte[0]);
+        assertEquals(0, ran.exit(), ran.said());
+    }
+
     /** The test cases of YMXS for ym-to-ymxs, with the module. */
     @Test
     void theSharedCasesPassInTheModule() throws Exception {

@@ -517,7 +517,7 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	made := make([]schema.Made, len(tunes))
 	written := make([]ymxr.Written, len(tunes))
 	for i, tune := range tunes {
-		one := barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
+		one := Barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
 		// Without copies here. They depend on the size of the ring, which is
 		// chosen after this, and then the tunes are packed again.
 		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
@@ -547,7 +547,7 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 // TuneFile returns a tune file for one tune: its columns, packed.
 func TuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing,
 	said *report.Report) []byte {
-	made := barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
+	made := Barred(t, PreparedTune(t, tune, packing, said), packing, tune.Title)
 	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
 		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
 	if err != nil {
@@ -596,10 +596,10 @@ func PreparedTune(t *tool.Tool, tune ymxs.Tune, packing Packing,
 	return made
 }
 
-// barred returns made with the bar column added if the settings have it. The
+// Barred returns made with the bar column added if the settings have it. The
 // load model reads a tune file, so the columns are first packed as DTX3 for
 // it (sndh.LoadBar).
-func barred(t *tool.Tool, made schema.Made, packing Packing, title string) schema.Made {
+func Barred(t *tool.Tool, made schema.Made, packing Packing, title string) schema.Made {
 	if !packing.Bar {
 		return made
 	}

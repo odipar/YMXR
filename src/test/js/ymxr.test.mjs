@@ -99,6 +99,14 @@ async function direct(tool, flags, input, files) {
   return { exitCode: ran.exitCode, output: ran.output, report: new TextDecoder().decode(ran.report) };
 }
 
+/** Compares two runs. The exit code and the report come first, because the
+ *  difference of two long outputs needs much memory to print. */
+function same(ran, expected, what) {
+  assert.equal(ran.exitCode, expected.exitCode, what);
+  assert.equal(ran.report, expected.report, what);
+  assert.ok(Buffer.from(ran.output).equals(expected.output), what ?? "the output");
+}
+
 test("a run writes the bytes, the report and the exit code of the run in this thread", async () => {
   const lines = [];
   const ran = await page.run("ymxs-to-sndh", [], structure, { onReport: (line) => lines.push(line) });
@@ -127,6 +135,24 @@ test("runTool reads an array of byte values and calls back with each line", asyn
   assert.match(lines.at(-1), /every rule of SPEC\.md 6 is satisfied/);
 });
 
+test("a call uses the bytes and the flags at the time of the call", async () => {
+  const expected = await direct("ymxs-check", ["-silent"], structure);
+  for (const input of [new Uint8Array(structure), new Uint8Array(structure).buffer]) {
+    const flags = ["-silent"];
+    const running = page.run("ymxs-check", flags, input);
+    new Uint8Array(input.buffer ?? input).fill(0);
+    flags.push("-z");
+    same(await running, expected);
+  }
+  const files = { "tune.json": new Uint8Array(shorter[0]) };
+  const running = page.run("ymxs-to-ymxr", ["-silent", "tune.json"], "", { files });
+  files["tune.json"].fill(0);
+  const named = await direct("ymxs-to-ymxr", ["-silent"], shorter[0]);
+  same(await running, named);
+  const text = { "tune.json": new TextDecoder().decode(shorter[0]) };
+  same(await page.run("ymxs-to-ymxr", ["-silent", "tune.json"], "", { files: text }), named);
+});
+
 test("a wrong call exits 2 as the executable does", async () => {
   const ran = await page.run("ymxs-to-sndh", ["-z"], structure);
   assert.equal(ran.exitCode, 2);
@@ -149,7 +175,7 @@ test("a wrong call and -help of a DTX7 export end before the workers start", asy
 
 test("PRG workers preserve the selected ring, output and report", async () => {
   const files = { "tune.json": structure };
-  for (const [input, ...flags] of [[structure], [undefined, "-m960", "tune.json"]]) {
+  for (const [input, ...flags] of [[structure], [structure, "-perf"], [undefined, "-m960", "tune.json"]]) {
     const before = started;
     const lines = [];
     const ran = await page.run("ymxs-to-prg", flags, input, { files, onReport: line => lines.push(line) });
@@ -186,6 +212,23 @@ test("DTX7 workers preserve the output and report of each export", async () => {
     const jobs = lines.flatMap(line => line.match(/packing the columns (\d+) of (\d+) /)?.slice(1) ?? []);
     assert.equal(jobs[0], "0", called);
     assert.equal(jobs.at(-2), jobs.at(-1), `${called}: the last line has all jobs`);
+  }
+});
+
+// The tool reports a column that the plan does not have, so the reports are the
+// same only if the plan has every column with every ring that the tool uses.
+test("the plan of a program has the columns that the tool packs, for each flag", async () => {
+  for (const [input, ...flags] of [
+    ...["-k1", "-k4", "-m96", "-period2", "-copies", "-perf", "-share", "-separate", "-unheard", "-raster"]
+      .map(flag => [shorter[0], flag]),
+    [pair, "-perf"],
+  ]) {
+    flags.push("-silent");
+    const { output: jobs } = await direct("_ymxr-plan-prg", flags, input);
+    assert.ok(jobs.length > 0, flags[0]);
+    const { output: packed } = await direct("_ymxr-pack-columns", [], jobs);
+    const ran = await direct("_ymxr-assemble-prg", flags, input, { "/.ymxr-packed-columns": packed });
+    same(ran, await direct("ymxs-to-prg", flags, input), flags[0]);
   }
 });
 
@@ -328,6 +371,25 @@ test("a signal stops a run, and one aborted already stops it before it starts", 
   await assert.rejects(page.run("ymxs-to-sndh", [], structure, { signal: AbortSignal.abort() }),
     { name: "AbortError" });
   assert.equal((await page.run("ymxs-to-prg", ["-silent"], structure)).exitCode, 0);
+});
+
+test("stop() cancels a call in the turn in which it is made", async () => {
+  const stopped = page.run("ymxs-to-sndh", ["-silent"], structure);
+  const next = page.run("ymxs-check", ["-silent"], structure);
+  page.stop();
+  await assert.rejects(stopped, { name: "AbortError" });
+  assert.equal((await next).exitCode, 0);
+});
+
+test("a call that waits for another one ends when its signal is aborted", async () => {
+  const controller = new AbortController();
+  const ended = [];
+  const first = page.run("ymxs-to-sndh", ["-silent"], structure).then(() => ended.push("first"));
+  const waiting = page.run("ymxs-check", [], structure, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(waiting, { name: "AbortError" });
+  assert.deepEqual(ended, []);
+  await first;
 });
 
 test("stop() with no run in progress leaves the next run as it is", async () => {

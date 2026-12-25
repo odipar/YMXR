@@ -73,7 +73,7 @@ for target in $TARGETS; do
         (cd go && GOOS=wasip1 GOARCH=wasm \
             go build -ldflags="-s -w" -o "$OUT/wasm/ymxr.wasm" ./wasm)
         cp wasm/ymxr.js wasm/ymxr-worker.js wasm/ymxr-wasi.js wasm/ymxr-node.mjs \
-           wasm/README.md "$OUT/wasm/"
+           wasm/package.json wasm/README.md "$OUT/wasm/"
         zip="ymxr-tools-wasm-v$VERSION.zip"
         (cd "$OUT/wasm" && zip -q -X "../release/$zip" *)
         echo "$OUT/release/$zip: $(wc -c < "$OUT/release/$zip" | tr -d ' ') bytes"

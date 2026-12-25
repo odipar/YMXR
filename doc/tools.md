@@ -2543,8 +2543,9 @@ for mappings, a warning, and input with an error.
 A call that needs more than 600 seconds is ended, and the test fails,
 with the command in its message.
 
-One message differs: WASI has `No such file or directory`, and macOS and
-Linux `no such file or directory`.
+The messages of the system for a file differ in the first letter: WASI
+has `No such file or directory`, and macOS and Linux `no such file or
+directory`.
 
 **20.6 Scripts in `wasm/`.**
 
@@ -2559,9 +2560,11 @@ Linux `no such file or directory`.
 `{ exitCode, output, report }`. The options are `onReport`, `files` and
 `signal`. If you need only the callback,
 `runTool(tool, flags, input, onReport)` is shorter. The calls of a page
-run one after another, in the order in which they were made. `signal` or
-`stop()` cancels them and ends the workers, and the next call starts a
-new one.
+run one after another, in the order in which they were made. A call
+copies its input, its flags and its files, so the page can change them at
+once. `signal` cancels its call, and `stop()` the oldest call that has
+not ended. If that call has started, its workers end, and the next call
+starts a new one.
 
 For a large `ymxs-to-prg`, both runners divide the live columns over up
 to eight workers. The tool then chooses the ring and writes the program.
@@ -2584,15 +2587,15 @@ output is right in both cases.
 | Warning | Cause |
 |---|---|
 | `one thread packs the columns, because a worker failed` | A worker did not load, or a job ended with an error. The reason is behind it. |
-| `the tool packed a table again that the workers had packed` | The tool did not find a table of the workers, a fault in the module. |
+| `the tool packed a table again that the workers had packed` | The tool did not find a table or a column of the workers, a fault in the module. |
 
 `src/test/js/ymxr.test.mjs` tests the interface for pages under Node,
 with worker threads: the output, the reports, the order of the calls,
 wrong calls and cancelling.
 
 **20.7** `ymxr-tools-wasm-v<version>.zip` has the module, the four
-scripts, and a [README](../wasm/README.md) about how to serve and use
-them.
+scripts, a `package.json`, by which Node reads the scripts as ES modules,
+and a [README](../wasm/README.md) about how to serve and use them.
 
 ---
 
