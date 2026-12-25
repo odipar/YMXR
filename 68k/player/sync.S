@@ -1167,19 +1167,26 @@ XCALL           equ     ymxr_tick0_xcall-ymxr_tick0_reset+2
 ; there, so that the code has the same bytes in both cases. The rig measures
 ; the cycles in the trace of Hatari (68k/test/emu/test_ymxr.py).
 SSTART_CYCLES   equ     168+(20*YMXR_PERF)
-; SWAIT: waits SSTART_CYCLES. On the bus of the ST, an instruction is rounded
-; up to a multiple of 4 cycles. The moveq is 4, the dbra 12 for each turn and
-; 16 at the end, a nop 4, and from the bsr.w to the bus access of write 1
-; there are 36. d4 is clobbered.
+; A tick of copy from frame has a branch to write 1 at the head of its handler
+; (TWS_ENTRYC). It leaves out the read of a row, which is about 64 cycles. The
+; wait after its start is therefore SSTART_COPY turns of the loop shorter.
+SSTART_COPY     equ     5
+SSTART_COPIED   equ     SSTART_CYCLES-(12*SSTART_COPY)
+; SWAIT: waits SSTART_CYCLES, or SSTART_COPIED for copy from frame. The upper
+; word of \turns is the number of turns, SSTART_K or SSTART_K-SSTART_COPY. It
+; is written before the select, so that the wait is the same on both paths. On
+; the bus of the ST, an instruction is rounded up to a multiple of 4 cycles.
+; The swap is 4, the dbra 12 for each turn and 16 at the end, a nop 4, and from
+; the bsr.w to the bus access of write 1 there are 36. \turns is clobbered.
 SSTART_X        equ     SSTART_CYCLES-36-16-4
 SSTART_K        equ     SSTART_X/12
 SSTART_M        equ     (SSTART_X-(12*SSTART_K))/4
                 .if     (SSTART_X-(12*SSTART_K)-(4*SSTART_M))<>0
                 .error  "the wait of the sync at a start is no whole loop and nops"
                 .endif
-                .macro  SWAIT
-                moveq   #SSTART_K,d4
-.turn\~:        dbra    d4,.turn\~
+                .macro  SWAIT   turns
+                swap    \turns
+.turn\~:        dbra    \turns,.turn\~
                 NOPS    SSTART_M
                 .endm
 
@@ -1202,9 +1209,10 @@ SSTART_M        equ     (SSTART_X-(12*SSTART_K))/4
 ; - It reads the columns of the voice from the row, and its sync length
 ;   (ymxr_srds).
 ; - At level 7 it writes the select, and SSTART_CYCLES later write 1 of the
-;   sync (ymxr_ssync). The sync has the length from this row. Its values are
-;   those that the next tick writes: the row at the places, or for copy from
-;   frame the frame values of the voice after this row.
+;   sync (ymxr_ssync), or SSTART_COPIED later for copy from frame. The sync has
+;   the length from this row. Its values are those that the next tick writes:
+;   the row at the places, or for copy from frame the frame values of the voice
+;   after this row.
 ; - It marks the start, so that the first tick after the register steps of the
 ;   frame uses the sync length of this row (ymxr_sfirst).
 ;
@@ -1334,10 +1342,13 @@ ymxr_ssel:
 ; timer, and a 0 byte. It does the same writes as ymxr_ssel below in the
 ; player without the ring. It reads the row at the two places of the handler,
 ; and makes the registers for ymxr_ssync. Then, at level 7, it does the write
-; that starts the timer, and SSTART_CYCLES later write 1 of the sync. d0 to
-; d5, a1 and a2 are clobbered.
+; that starts the timer, and SSTART_CYCLES later write 1 of the sync. After
+; ymxr_pssc, for copy from frame, that is SSTART_COPIED later. d0 to d5, a1 and
+; a2 are clobbered.
 ymxr_pss:       movea.l (sp)+,a1
                 movem.l a4-a5,-(sp)
+                moveq   #SSTART_K,d5
+                swap    d5
                 movea.l (a1)+,a2                ; the handler
                 .if     YMXR_PCREL
                 move.w  TWC_PTR1(a2),d0         ; the row at the first place
@@ -1378,7 +1389,7 @@ ymxr_pss1:      movea.w (a1)+,a5                ; the pads to leave out
                 and.b   (a4),d5
                 or.b    d5,d4
 .alone:         move.b  d4,(a4)                 ; the timer starts its period
-                SWAIT
+                SWAIT   d5
                 bsr.w   ymxr_ssync
                 move.w  (sp)+,sr
                 movem.l (sp)+,a4-a5
@@ -1389,6 +1400,8 @@ ymxr_pss1:      movea.w (a1)+,a5                ; the pads to leave out
 ; fine and coarse. The other values are those of ymxr_pss.
 ymxr_pssc:      movea.l (sp)+,a1
                 movem.l a4-a5,-(sp)
+                moveq   #SSTART_K-SSTART_COPY,d5
+                swap    d5
                 move.b  (a1)+,d1                ; the fine
                 move.b  (a1)+,d4                ; the coarse
                 bra.s   ymxr_pss1
@@ -1417,6 +1430,8 @@ ymxr_pssc:      movea.l (sp)+,a1
 .start:         movem.l d6-d7/a6,-(sp)
                 movea.l a5,a6                   ; the timer
                 move.w  d3,d6                   ; the effect
+                moveq   #SSTART_K,d7
+                swap    d7
                 move.b  d1,d7                   ; the select
                 move.w  d3,d0
                 mulu    #FX_SIZE,d0
@@ -1459,7 +1474,10 @@ ymxr_pssc:      movea.l (sp)+,a1
                 move.b  (a4),d4                 ; the coarse
                 .endif
                 bra.s   .values
-.copy:          lea     ymxr_sfv(pc),a4         ; the frame values after
+.copy:          swap    d7
+                subq.w  #SSTART_COPY,d7
+                swap    d7
+                lea     ymxr_sfv(pc),a4         ; the frame values after
                 move.w  d5,d0                   ; the row
                 add.w   d0,d0
                 move.b  (a4,d0.w),d1            ; the fine
@@ -1496,7 +1514,7 @@ ymxr_pssc:      movea.l (sp)+,a1
                 and.b   #$F0,d4                 ; Timer C's kept
 .both:          or.b    d4,d7
 .alone:         move.b  d7,(a4)                 ; the timer starts its period
-                SWAIT
+                SWAIT   d7
                 bsr.w   ymxr_ssync
                 move.w  (sp)+,sr
                 lea     ymxr_sfresh(pc),a3

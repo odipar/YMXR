@@ -2182,14 +2182,20 @@ a separate rule.
 
 A sync at a start counts as one of the frame, within the step of the
 effect (SPEC.md 4.3 step 7). The rig measures the time from the write of
-the select to write 1 (`SSTART_CYCLES`). For the first tick it measures
-to write 1 of that tick and subtracts one period, which is the median
-distance of the next seven ticks. A tick between the two writes of a
-stop still reads the source that ends.
+the select to write 1 (`SSTART_CYCLES`, and `SSTART_COPIED` for copy
+from frame). For the first tick it measures to write 1 of that tick and
+subtracts one period, which is the median distance of the next seven
+ticks. A tick between the two writes of a stop still reads the source
+that ends.
 
 | Start sync | Default cycles | `-perf` cycles | Median tolerance across starts |
 |---|---|---|---|
-| Write 1 | 168 | 200 | 5 steps |
+| Write 1, a source's rows | 168 | 188 | 5 steps |
+| Write 1, copy from frame | 108 | 128 | 5 steps |
+
+In the four tunes of `STARTS_ALONE` in the rig, few of these first ticks
+wait for a tick of another timer or for a sync of the frame. There the
+median for each kind of source is within one step.
 
 On two lines of a frame the times in the trace are not exact. Hatari
 2.6.1 (`src/video.c`) has an interrupt at cycle 56 of these lines, at

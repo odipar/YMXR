@@ -1350,7 +1350,7 @@ its flags count as 0 and the select does not change.
    row of the running cut of the source that was started last, which is
    0 for cut 0.
 7. If the tune has syncs (1.12.1), and step 5 started a stopped timer on
-   a sync target, make a sync (4.4.1).
+   a sync target, make a sync (1.12.3), as below.
 
 **Step 3.** The first row that applies:
 

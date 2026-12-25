@@ -1070,8 +1070,9 @@ select to its caller. Otherwise it applies the place reset, reads the
 columns of the voice and the sync length, and then writes the select at
 level 7. Write 1 comes after the select in about the time that it comes
 after a timeout in a tick, plus the colour change of the raster monitor,
-if any. In a tune without a sync, the two instructions of the select are
-as before.
+if any. For copy from frame that time is 60 cycles shorter, because its
+tick does not read a row. In a tune without a sync, the two instructions
+of the select are as before.
 
 The table has starts of the kit on Timer A or B, at sync lengths 1, 8
 and 16, from the `bsr.w` to the return. Each figure is the lowest of all
@@ -1083,9 +1084,9 @@ cycles.
 | a source's rows | 1,138 | 1,586 | 2,098 |
 | copy from frame | 1,112 | 1,560 | 2,072 |
 
-| Start overhead | Select to write 1 (ST) | Voice read | Timer C | Timer D | Reset | Reset with lookup |
-|---|---|---|---|---|---|---|
-| Cycles | 168 | 132 to 160 | 50 | 40 | 706 | 990 |
+| Start overhead | Select to write 1, rows (ST) | Select to write 1, copy (ST) | Voice read | Timer C | Timer D | Reset | Reset with lookup |
+|---|---|---|---|---|---|---|---|
+| Cycles | 168 | 108 | 132 to 160 | 50 | 40 | 706 | 990 |
 
 | Caller sets select | Other handler | Counting timer |
 |---|---|---|

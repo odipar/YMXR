@@ -8738,7 +8738,8 @@ def start_read(symbols):
                          ("Caller sets select", ("other", "counts"))):
         expected = tuple(span(parts[key]) for key in keys)
         if header == "Start overhead":
-            expected = (str(equate("SSTART_CYCLES", symbols)),) + expected
+            expected = (str(equate("SSTART_CYCLES", symbols)),
+                        str(equate("SSTART_COPIED", symbols))) + expected
         if doc_row(section, header, "Cycles") != expected:
             stale.append("%s differs from %s" % (header, expected))
     return stale
@@ -11712,24 +11713,39 @@ def hatari(ym, code, symbols, perf=False):
             period = sorted(b - a for a, b in zip(after, after[1:]))[PERIODS // 2]
             timed.append((f, i, at - control[-1], after[0] - at - period))
     # The player makes write 1 SSTART_CYCLES after the write of the select
-    # (68k/player/sync.S). The first tick comes a period later, plus the
-    # latency of its interrupt, less that of a tick at the start of the
+    # (68k/player/sync.S), and SSTART_COPIED after it for copy from frame,
+    # whose ticks do not read a row. The first tick comes a period later, plus
+    # the latency of its interrupt, less that of a tick at the start of the
     # period. A tick of another timer, or a sync of the frame at level 7, can
-    # make this longer, so the median must be within 5 steps of 0.
-    wait = equate("SSTART_CYCLES", symbols) if "SSTART_CYCLES" in symbols else None
-    for f, i, offset, _ in timed:
+    # make this longer, so the median must be within 5 steps of 0. In the
+    # tunes of STARTS_ALONE few starts have such a tick or sync, and there
+    # the median for each kind of source must be within one step.
+    kinds = {}
+    for f, i, offset, late in timed:
+        copied = rows_made[f][1][i][3]
+        wait = equate("SSTART_COPIED" if copied else "SSTART_CYCLES", symbols)
         assert offset == wait, "frame %d: write 1 of effect %d's sync at a start is %d" \
             " cycles after the timer's start, not %d" % (f, i, offset, wait)
+        kinds.setdefault("copy from frame" if copied else "a source's rows", []).append(late)
     if timed:
         middle = sorted(one[3] for one in timed)[len(timed) // 2]
         assert abs(middle) <= 5 * 32, "the first tick after a sync at a start is a median" \
             " of %d cycles from a period after it" % middle
+    for kind, late in kinds.items() if os.path.basename(ym) in STARTS_ALONE else ():
+        middle = sorted(late)[len(late) // 2]
+        assert abs(middle) <= 32, "the first tick after a sync at a start of %s is a median" \
+            " of %d cycles from a period after it" % (kind, middle)
     return played, sum(counted), waits, apart, timed
 
 
 # The number of times between ticks after a sync at a start from which its
 # period is measured.
 PERIODS = 7
+
+# The tunes in which few first ticks after a sync at a start wait for a tick
+# of another timer or for a sync of the frame. sync-copies.ymxr is not one.
+STARTS_ALONE = ("square-sync.ymxr", "sync-start-copies.ymxr", "sync-targets.ymxr",
+                "sync-starts.ymxr")
 
 
 def one_state(tick_syncs, rows_made):

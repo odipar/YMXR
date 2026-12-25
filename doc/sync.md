@@ -33,12 +33,15 @@ voice A. n is the sync length.
 | `c2` | Write 5 after 28 cycles | Set R1 to the row's coarse value. Continue at the new period. |
 | `rowl` | Copy the frame's immediate length to `first` | Set the displacement for subsequent ticks. |
 
-A start and a frame write the register numbers, the bytes of the period
-and the length into this code (`ymxr_sfirst` in `sync.S`). At a start,
-`ymxr_scopy` also sets the first branch of the handler to write 1. All
-five writes are always made, in this order, and they do not need a
-register of the 68000. The rig checks the distances between them in
-Hatari: 28, 64n - 28, 28 and 28 cycles.
+A start writes the register numbers and the length into this code
+(`ymxr_syncwide` in `sync.S`), and each frame writes the length again
+(`ymxr_sfirst`). For copy from frame both also write the bytes of the
+period. At a start, `ymxr_scopy` also sets the first branch of the
+handler to write 1. All five writes are always made, in this order, and
+they do not need a register of the 68000. In Hatari the distances
+between them are 28, 64n - 28, 28 and 28 cycles. The rig checks that
+write 3 comes 64n cycles after write 1, and that the other distances are
+below 32.
 
 ## Why write 3 comes 2n steps after write 1
 
