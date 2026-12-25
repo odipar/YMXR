@@ -9,7 +9,8 @@ runs:
   steps:
     - uses: actions/setup-java@v4
       with:
-        distribution: temurin
+        # the service for Temurin is offline since 24 December 2026
+        distribution: zulu
         java-version: '23'
     # The local Maven repository, which the job maven of test.yml fills before
     # every other job starts. If all jobs download the plugins and libraries
