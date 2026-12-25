@@ -1957,13 +1957,27 @@ arithmetic (YMXS, SPEC.md 6.4):
 
     r + (J × D × counted(C) × H + 153,600 + 2,457,599) / 2,457,600
 
+The active interval of the drum is from row r to the row before this
+end. It ends earlier at a row with the frame of the repeat row, where
+every drum is cut (YMXS, doc/ym.md 7.4). It also ends at a flag with a
+source of another kind, except a SID under a drum of the other effect
+(below).
+
+A recording marks only the start of a digidrum. If the flag is absent,
+does not have a source, or is a SID under a drum of the other effect, an
+active drum goes on, and S must not be 0. The exception is a row in which
+the other effect runs on the register of the drum. The interval ends at
+an S of 0, so a drum that stops too early is reported only at the first
+row without it. While the drum goes on, a row must not start a source,
+set bit 5 or 6 of the control, or change S, Rt, P or C.
+
 For effect i, the played tune has source S on register Rt, with select P
 and count C. The flag has N, Rt2, P2 and C2. K and V are the kind and
 the value of S, and K2 and V2 those of N. In the message for a missing
 source, K is the kind of the flag. If the flag is a SID, and the other
 effect plays a drum on the same voice, effect i counts as off (YMXS,
-doc/ym.md 7.3). S is then 0, or a drum that effect i started before and
-that has not ended. The rest of the flag is not compared.
+doc/ym.md 7.3). S is then the active drum of effect i, or 0 without
+one. The rest of the flag is not compared.
 
 For R0 to R12, V is the value of the played tune and W that of the
 recording. They are compared for the registers without an effect. In R7,
@@ -2000,7 +2014,9 @@ The comparison therefore has these exceptions.
 | A SID flag on Rt, effect 1 - i playing a drum on Rt, and S ≠ 0 outside an active drum interval of effect i | `F: effect i runs source S under a drum on its voice` |
 | Otherwise a flag with a source and S = 0 | `F: effect i runs no source where the dump flags kind K` |
 | Otherwise a flag with a source, S nonzero and a different source, target, select or count | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
-| Drum flag with a source, S nonzero but no start on i | `F: the drum is not started` |
+| Drum flag with a source, S nonzero, and no start on i or a start with bit 5 of the control clear | `F: the drum is not started` |
+| Absent flag, a flag without a source, or a SID flag on Rt with effect 1 - i playing a drum on Rt, with S = 0 in an active drum interval of effect i, and effect 1 - i not on the register of that drum | `F: effect i runs no source, and its drum has not ended` |
+| Absent flag, a flag without a source, or a SID flag on Rt2 with effect 1 - i playing a drum on Rt2, with S a drum in an active drum interval of effect i, and a row that starts a source on i, sets bit 5 or 6 of its control, or changes S, Rt, P or C | `F: effect i changes a drum that has not ended` |
 | Absent flag or a flag without a source, with S ≠ 0 outside an active drum interval | `F: effect i runs source S where the dump flags no effect` |
 | A row writes V to R8, R9 or R10 under an effect (rule 1) | `F: Rn's column is set to V while an effect runs on it` |
 | Uncontrolled Rn (0 to 12), model V ≠ expected W | `F: Rn is V, not W` |

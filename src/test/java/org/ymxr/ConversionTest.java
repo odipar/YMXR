@@ -15,11 +15,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Random;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
@@ -28,6 +33,7 @@ import org.dtx.Table;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.ymxs.YMXS;
 import org.ymxs.ym.Dump;
 import org.ymxs.ym.Read;
 
@@ -111,6 +117,94 @@ final class ConversionTest {
     /** What the check of a dump reports for the conversion of another one. */
     private static List<String> against(byte[] dump, byte[] converted) {
         return Check.of(dump, YmToYmxr.convert(converted, List.of("-r"), new Report()));
+    }
+
+    /** A YM6 dump of 40 frames, with a digidrum of 20 frames on voice A from
+     *  frame {@code at}. */
+    private static byte[] drum(int at) {
+        ByteArrayOutputStream dump = new ByteArrayOutputStream();
+        dump.writeBytes("YM6!LeOnArD!".getBytes(StandardCharsets.US_ASCII));
+        dump.writeBytes(new byte[] {0, 0, 0, 40, 0, 0, 0, 5, 0, 1, 0, 0x1e, (byte) 0x84,
+            (byte) 0x80, 0, 50, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0x2c});
+        for (int i = 0; i < 300; i++) {
+            dump.write(i % 15);
+        }
+        dump.writeBytes(new byte[3]);
+        Map<Integer, Integer> rest = Map.of(7, 0x39, 8, 9, 13, 255);
+        Map<Integer, Integer> start = Map.of(1, 0x50, 6, 0x60, 7, 0x39, 13, 255, 14, 200);
+        for (int r = 0; r < 16; r++) {
+            for (int f = 0; f < 40; f++) {
+                dump.write((f == at ? start : rest).getOrDefault(r, 0));
+            }
+        }
+        dump.writeBytes("End!".getBytes(StandardCharsets.US_ASCII));
+        return dump.toByteArray();
+    }
+
+    /** What the check of a dump reports for its conversion, if {@code change}
+     *  edits the rows between the import and the encoding. The tune repeats
+     *  to row 2. */
+    private static List<String> changed(byte[] dump, Consumer<List<YMXS.Row>> change) {
+        Dump.Song song = Dump.read(dump);
+        YMXS.Tune tune = tune(song, OptionalInt.of(2));
+        List<YMXS.Row> rows = new ArrayList<>(tune.table().rows());
+        change.accept(rows);
+        YMXS.Tune edited = new YMXS.Tune(tune.title(), tune.composer(), tune.writer(),
+                tune.rate(), tune.sources(), tune.transformations(),
+                new YMXS.Table<>(rows, tune.table().repeat()));
+        Report report = new Report();
+        Padding.Padded padded = Padding.toUnit(edited, 1, report);
+        Schema.Made made = Schema.of(padded);
+        Tune.Written written = Tune.write(made.columns(), made.sources(), song.playerHz(), 1,
+                Tune.CHOOSE, report);
+        return Check.of(dump, new YmToYmxr.Converted(written, made.sources(), "",
+                padded.frames()));
+    }
+
+    /** A row with these registers and operations. */
+    private static YMXS.Row row(Map<YMXS.Register, Integer> registers,
+                                Map<YMXS.Timer, YMXS.Operation> operations) {
+        return new YMXS.Row(registers, operations, Set.of(), Map.of(), Set.of(), Set.of());
+    }
+
+    /** The check of a dump with a digidrum against a conversion in which the
+     *  drum is played wrongly (SPEC.md 6.4). */
+    @Test
+    void aDrumPlaysFromItsFirstRowToItsEnd() {
+        Map<YMXS.Timer, YMXS.Operation> stop = Map.of(YMXS.Timer.A, new YMXS.Stop());
+        assertEquals(List.of(), changed(drum(4), rows -> { }), "as converted");
+        String early = "5: effect 0 runs no source, and its drum has not ended";
+        assertEquals(List.of(early, early), changed(drum(4), rows -> {
+            rows.set(5, row(rows.get(24).registers(), stop));
+            rows.set(24, row(rows.get(24).registers(), Map.of()));
+        }), "stopped after one frame of 20");
+        String start = "4: the drum is not started";
+        assertEquals(List.of(start, start), changed(drum(4), rows -> {
+            YMXS.Start one = (YMXS.Start) Objects.requireNonNull(
+                    rows.get(4).operations().get(YMXS.Timer.A));
+            YMXS.Change all = one.change();
+            rows.set(4, row(rows.get(4).registers(), Map.of(YMXS.Timer.A,
+                    new YMXS.Start(one.source(), one.target(), one.deferred(),
+                            new YMXS.Change(all.prescaler(), all.count(), all.mapping(),
+                                    all.cut(), all.timerReset(), false)))));
+        }), "started without placeReset");
+        String changes = "10: effect 0 changes a drum that has not ended";
+        assertEquals(List.of(changes, changes), changed(drum(4), rows -> rows.set(10,
+                row(rows.get(10).registers(), Map.of(YMXS.Timer.A, new YMXS.Change(
+                        Optional.of(YMXS.Prescaler.BY_4), OptionalInt.of(7), Map.of(),
+                        Optional.empty(), false, false))))), "at another rate from row 10");
+        assertEquals(List.of(changes, changes), changed(drum(4), rows -> rows.set(10,
+                row(rows.get(10).registers(), rows.get(4).operations()))),
+                "started again at row 10");
+        assertEquals(List.of(), changed(drum(30), rows -> { }), "cut at the repeat row");
+        assertEquals(List.of("2: effect 0 runs source 1 where the dump flags no effect",
+                "3: effect 0 runs source 1 where the dump flags no effect"),
+                changed(drum(30), rows -> {
+                    Map<YMXS.Register, Integer> kept = new HashMap<>(rows.get(2).registers());
+                    int volume = kept.remove(YMXS.Register.R8);
+                    rows.set(2, row(kept, Map.of()));
+                    rows.set(4, row(Map.of(YMXS.Register.R8, volume), stop));
+                }), "runs on past the repeat row");
     }
 
     /** A YM3 dump of six frames with these values of R0, R6 and R8. The tone
