@@ -152,9 +152,9 @@ final class Link {
      * row of a short loop ({@link Loops#effects}). It also needs:
      * <ul>
      * <li>{@code loop}, and {@code loop0} to {@code loop3} for each effect
-     *     that starts such a short loop or a square
-     * <li>for each effect with such a short loop, the handlers of a square,
-     *     and the blocks of {@link #ROWS} up to its last row
+     *     that starts a short loop or a square
+     * <li>for each effect with handlers for its short loops, the handlers of
+     *     a square, and the blocks of {@link #ROWS} up to its last row
      * </ul>
      */
     static Set<String> blocks(List<TuneFile> tunes, int loops) {
@@ -238,8 +238,13 @@ final class Link {
                         needed.add("synced");
                         needed.add("synced" + i);
                     }
-                    if (KINDS.contains(kind)
-                            && on.stream().anyMatch(n -> n < Columns.SYNC_TARGET)) {
+                    boolean other = on.stream().anyMatch(n -> n < Columns.SYNC_TARGET);
+                    // init tags each short loop as a square, so an effect without
+                    // the handlers for short loops needs the test of LP_MOST
+                    if (loops != 0 && other && Loops.in(tune, s)) {
+                        needed.add("loop" + i);
+                    }
+                    if (KINDS.contains(kind) && other) {
                         needed.add(kind);
                         needed.add(kind + i);
                         if (loops != 0 && kind.equals("square")) {

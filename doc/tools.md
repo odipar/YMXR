@@ -1861,7 +1861,8 @@ tunes after them.
   handlers. Without other flags the check also counts the starts and the
   remaps on Timer A, and compares them with
   [performance.md](performance.md#short-loops). With `-linked`, each
-  effect must have the handlers for its longest short loop.
+  effect must have the handlers for its longest short loop. In two more
+  tunes, one effect has these handlers and another one does not.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-6-and-7).

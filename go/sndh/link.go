@@ -364,10 +364,10 @@ func Kind(source *dtx.Table, counted bool) string {
 //
 // The effects in loops have a handler for each row of a short loop (LoopsOf).
 // If there are any, the player also needs:
-//   - loop, and loop0 to loop3 for each effect that starts such a short loop or
-//     a square
-//   - for each effect with such a short loop, the handlers of a square, and the
-//     blocks of LoopRows up to its last row
+//   - loop, and loop0 to loop3 for each effect that starts a short loop or a
+//     square
+//   - for each effect with handlers for its short loops, the handlers of a
+//     square, and the blocks of LoopRows up to its last row
 func BlocksOf(tunes []ymxr.File, loops int) []string {
 	needed := map[string]bool{"align": true}
 	for _, tune := range tunes {
@@ -457,6 +457,11 @@ func BlocksOf(tunes []ymxr.File, loops int) []string {
 				if synced {
 					needed["synced"] = true
 					needed[fmt.Sprintf("synced%d", i)] = true
+				}
+				// init tags each short loop as a square, so an effect without
+				// the handlers for short loops needs the test of LP_MOST
+				if loops != 0 && other && ShortLoop(tune, s) {
+					needed[fmt.Sprintf("loop%d", i)] = true
 				}
 				if kind != "general" && other {
 					needed[kind] = true

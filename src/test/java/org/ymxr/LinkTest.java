@@ -362,8 +362,9 @@ final class LinkTest {
         assertEquals(List.of("square", "square0", "square1", "loop", "loop0", "loop1", "four0",
                 "four1", "eight1", "effect0", "effect1", "effects", "align"),
                 List.copyOf(Link.blocks(List.of(tune), 3)));
-        assertEquals(List.of("square", "square1", "loop", "loop1", "four1", "eight1", "effect0",
-                "effect1", "effects", "align"), List.copyOf(Link.blocks(List.of(tune), 2)));
+        assertEquals(List.of("square", "square1", "loop", "loop0", "loop1", "four1", "eight1",
+                "effect0", "effect1", "effects", "align"),
+                List.copyOf(Link.blocks(List.of(tune), 2)));
         // a square beside a loop of 4 rows on effect 3
         TuneFile beside = TuneFile.read(ConformanceTest.schema(
                 LoopsTest.cases().get(7).tune()).file());

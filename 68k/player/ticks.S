@@ -723,8 +723,9 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ;
 ; - LP_ROWS, the distance from that handler to that of the last row in this
 ;   player. A link corrects it.
-; - LP_MOST, the number of the last row that the effect uses. Init writes it.
-;   It is 1 if the effect has squares and no short loops.
+; - LP_MOST, the number of the last row that the effect uses. Init writes it
+;   for an effect with handlers for a square or a short loop. It is 1 if the
+;   effect has squares alone, and 0 if it has none of these handlers.
 ; - LP_COUNT, the number of the row that now aims at row 0.
 ; - LP_LAST, the distance to the handler of that row.
 ; - LP_AIM, the address of the next handler for that row, in the form of the

@@ -84,7 +84,7 @@ timer](#cheaper-ticks), under TOS.
 | | Change | Cycles a frame | Memory | Work |
 |---|---|---|---|---|
 | 1 | [One entry for play](#cheaper-code-in-the-same-format) | 272 fewer, or 190 in a tune that plays once | 110 bytes more | [In the player](#in-the-player) |
-| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, two handlers for a square, and one for each row of a short loop | 97 to 458 fewer in six tunes with effects. With short loops, another 216 in Imperium and 1,917 in Eeyore | 54 to 158 bytes more. With short loops, another 1,140 in Imperium, but 6,392 less in Eeyore | [In the player](#in-the-player) |
+| 2 | [Cheaper ticks](#cheaper-ticks): the level lowered only where it helps, two handlers for a square, and one for each row of a short loop | 97 to 458 fewer in six tunes with effects. With short loops, another 216 in Imperium and 1,917 in Eeyore | 54 to 158 bytes more. With short loops, another 1,140 in Imperium, but 6,340 less in Eeyore | [In the player](#in-the-player) |
 | 3 | [Lean ticks](#cheaper-ticks) in the programs that the tools write | 196 to 722 fewer, after 2 | 92 to 156 bytes less | In the tools, for tunes with one timer |
 | 4 | [Three saved registers](#cheaper-code-in-the-same-format) in the program stub | 192 fewer, in programs only | the same | [In the player](#in-the-player) |
 | 5 | [A longer refill period](#refills-that-can-be-skipped-or-spread): `-period2` with DTX6, and with DTX5 in a set | 48 to 205 fewer, with a higher peak | the same | A choice in the tools |
@@ -276,8 +276,8 @@ can be another one, as it is between two starts of the same tune.
 **What does it cost?** Every linked player is 198 bytes larger, and one
 with effects 454 to 560 in the tunes of `ym/test`. As SNDH files, 14 of
 17 songs are 212 to 624 bytes larger, and Imperium is 1,736 larger with
-the handlers of its short loops. Eeyore is 5,832 bytes smaller, and
-Dopaminehufter 35,764 with its [shared samples](#smaller-files), so all
+the handlers of its short loops. Eeyore is 5,776 bytes smaller, and
+Dopaminehufter 35,768 with its [shared samples](#smaller-files), so all
 17 together are 3.8% smaller. A handler of the host with a higher
 priority than the timers of the tune waits up to 20 cycles longer.
 
@@ -316,7 +316,7 @@ player with short loops.
 
 | SNDH file, in bytes | Core before | Core now | File before | File now |
 |---|---:|---:|---:|---:|
-| Eeyore | 9,972 | 10,604 | 136,308 | 129,916 |
+| Eeyore | 9,976 | 10,660 | 136,312 | 129,972 |
 | Imperium | 5,094 | 6,234 | 49,214 | 50,354 |
 
 The file of Eeyore becomes smaller, because a short loop does not need a

@@ -120,6 +120,11 @@ in a frame. The sum over these effects, less the cycles that the starts
 of squares add, must be 100 or more. Otherwise the player gets none of
 this code. A tune plays the same writes in both cases.
 
+In a player with this code, an effect without the handlers plays its
+short loops on the general handler. The player has its block out of
+`loop0` to `loop3` as well, because init writes the tag of a square for
+each short loop.
+
 The general handler plays every other source of one column: one of more
 than 16 rows, one that repeats from another row than 0, and one in a
 tune with cuts. A core with deferred starts or with the ring does not
