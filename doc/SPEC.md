@@ -1705,7 +1705,13 @@ rows leave that register unset (YMXS rule 1).
   part for the last register of the target is written. For a start it is
   the part that applies after the row (3.4.1, YMXS, SPEC.md 1.7). For a
   change it is the part that the change has for the last register of the
-  running target, if it has one.
+  running target, if it has one. In the loop the running target can be
+  another one than in the first pass. If the two need different numbers,
+  the column is unset where the change leaves the part of each as it was,
+  and otherwise the tune is an error (6.5). From a deferred start to the
+  next stop or immediate start, a change with a part for the last
+  register of one possible target needs the same part for that of every
+  other.
 
 **When is a mapping or a cut written (2(g), 2(i))?** Only if the player
 does not have it already. For each of the two columns of an effect, a
@@ -2058,7 +2064,8 @@ also those to the whole source (3.5.1).
 | Start writes control with retained divisors D ≠ E across passes (rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
 | Start omits FIELD and playback differs from required A or B on either pass (rule 2(l)) | `row N: Timer X starts with FIELD, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
 | Row N syncs voice V, or the tune has an effect on its sync target, with lengths A ≠ B across passes (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
-| Remap sets unequal parts for possible last registers or updates only one (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
+| Remap while a deferred start can be pending, with unequal parts for the last registers of the possible targets, or a part for only one of them (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
+| Remap that changes the part of at least one target, where the targets of the two passes need unequal numbers (rule 2(g)) | The same message |
 | Rate change writes control on a timer idle on only one pass (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
 | Otherwise rate change writes control with prescaler omitted and select open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
 | Otherwise rate change sets `timerReset` with count omitted and kept count open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |

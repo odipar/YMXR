@@ -7,6 +7,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -398,15 +399,9 @@ final class Schema {
                     }
                 }
                 if (operation instanceof Start start) {
-                    List<Target> after = new ArrayList<>(start.deferred() ? before : List.of());
-                    for (Target target : on) {
-                        // Until the switch of a deferred start the effect
-                        // before it runs, and the rows do not show when that is.
-                        if (!after.contains(target)) {
-                            after.add(target);
-                        }
-                    }
-                    runs.put(one.getKey(), after);
+                    // Until the switch of a deferred start the effect before
+                    // it runs, and the rows do not show when that is.
+                    runs.put(one.getKey(), start.deferred() ? union(before, on) : on);
                 }
             }
             // A restore comes after the operations of its row, and ends the
@@ -692,10 +687,18 @@ final class Schema {
         /**
          * The targets that the effect can run on: that of the last start, and
          * that of the start before it while a deferred start can be pending.
-         * Before the first start they are those of the first one. A change of
-         * the mapping depends on them.
+         * Before the first start they are those of the first one. From the
+         * repeat row they include {@code ends}. A change of the mapping
+         * depends on them.
          */
         final List<List<Target>> runs = new ArrayList<>();
+        /** The targets that the effect can run on after the last row, so in
+         *  the loop at the repeat row. The list is empty after a stop. */
+        final List<List<Target>> ends = new ArrayList<>();
+        /** Whether the last start of the effect is a deferred one, which can
+         *  be pending, after the rows so far and after the last row. */
+        final boolean[] late = new boolean[4];
+        final boolean[] endsLate = new boolean[4];
         final org.ymxs.YMXS.Tune tune;
         final Passes passes;
         /** The numbers of the transformations that are used, mapping n at n -
@@ -725,6 +728,7 @@ final class Schema {
             Arrays.fill(cutPending, NONE);
             for (int i = 0; i < 4; i++) {
                 runs.add(List.of());
+                ends.add(List.of());
             }
             for (Timer timer : timers) {
                 claimed[effect(timer)] = true;
@@ -746,9 +750,12 @@ final class Schema {
                                 Target on = after.target().orElseThrow();
                                 maps[i] |= !Tunes.isIdentity(after.parts(on));
                             }
+                            List<Target> ons = passes.targets(f, one.getKey());
                             if (runs.get(i).isEmpty()) {
-                                runs.set(i, passes.targets(f, one.getKey()));
+                                runs.set(i, ons);
                             }
+                            ends.set(i, start.deferred() ? union(ends.get(i), ons) : ons);
+                            endsLate[i] = start.deferred();
                         }
                         case Change change -> {
                             last.change(i, change);
@@ -757,7 +764,11 @@ final class Schema {
                                         change.mapping().values()));
                             }
                         }
-                        case Stop ignored -> last.stop(i);
+                        case Stop ignored -> {
+                            last.stop(i);
+                            ends.set(i, List.of());
+                            endsLate[i] = false;
+                        }
                     }
                     cutting[i] |= value(i, one.getValue()) > 0;
                 }
@@ -777,10 +788,20 @@ final class Schema {
          * so that the rows after it write them again. These are the targets,
          * the three mappings of an effect with a transformation, and a rate
          * that differs at the end of the tune. An effect with only the
-         * identity keeps mapping 0 (SPEC.md 6, rules 2(g), 4(e)).
+         * identity keeps mapping 0 (SPEC.md 6, rules 2(g), 4(e)). The loop
+         * comes from the last row, so an effect can also run on the targets
+         * of that row. Those of the first pass are left out if the timer is
+         * idle in it.
          */
         void wrap() {
             Arrays.fill(target, OPEN);
+            for (int i = 0; i < 4; i++) {
+                if (!ends.get(i).isEmpty()) {
+                    runs.set(i, rate.idle[i] == IDLE ? ends.get(i)
+                            : union(runs.get(i), ends.get(i)));
+                }
+                late[i] |= endsLate[i];
+            }
             rate.wrap(last);
             for (int i = 0; i < 4; i++) {
                 if (maps[i]) {
@@ -829,6 +850,7 @@ final class Schema {
                     // still uses the kept mapping (SPEC.md 6, rule 3(c)).
                     out[Columns.EFFECT + 4 * i + 1] = (byte) 0x80;
                     rate.stop(i);
+                    late[i] = false;
                     pending[i] = NONE;
                     running[i] = mapping[i];
                     cutPending[i] = NONE;
@@ -839,7 +861,7 @@ final class Schema {
                     // A change on a timer without a start in the whole tune
                     // leaves every column unset (SPEC.md 6, rule 2(a)).
                     if (claimed[i]) {
-                        remap(out, i, timer, change, at);
+                        remap(out, i, timer, change, f, at);
                         recut(out, i, change);
                         retune(out, i, timer, change, at);
                     }
@@ -855,15 +877,21 @@ final class Schema {
          * that the effect runs on. It is compared with the running mapping
          * and not with the kept one, since a deferred start can have changed
          * the running one (SPEC.md 6, rule 2(g)). It is an error if the part
-         * for another register is not the identity, or if the effect can run
-         * on two targets that need different numbers.
+         * for another register is not the identity.
+         *
+         * <p>The effect can run on two targets that need different numbers.
+         * The column is then unset if the timer is idle, since the next start
+         * writes its mapping, or if the change leaves the part of each target
+         * as it was. Otherwise it is an error. While a deferred start can be
+         * pending, a part for one of the targets needs the same part for the
+         * others.
          */
-        private void remap(byte[] out, int i, Timer timer, Change change, int at) {
+        private void remap(byte[] out, int i, Timer timer, Change change, int f, int at) {
             if (change.mapping().isEmpty()) {
                 return;
             }
             Set<Integer> numbers = new TreeSet<>();
-            boolean leaves = false;
+            List<Target> left = new ArrayList<>();
             for (Target on : runs.get(i)) {
                 if (isSync(on) && rate.idle[i] == IDLE) {
                     continue;       // after a stop, the next start writes its mapping
@@ -880,7 +908,7 @@ final class Schema {
                 }
                 Integer part = change.mapping().get(registers.get(last));
                 if (part == null) {
-                    leaves = true;
+                    left.add(on);
                 } else {
                     numbers.add(number(part, on, at));
                 }
@@ -888,7 +916,23 @@ final class Schema {
             if (numbers.isEmpty()) {
                 return;
             }
-            if (numbers.size() > 1 || leaves) {
+            if (!late[i]) {
+                // A target without a part in the change has the number of the
+                // part that applies to it already.
+                for (Target on : left) {
+                    for (Tunes.Kept one : passes.after(f, timer)) {
+                        if (one.target().equals(Optional.of(on))) {
+                            numbers.add(mapped(one, on, at));
+                        }
+                    }
+                }
+                boolean differ = numbers.size() > 1;
+                if (differ && rate.idle[i] == IDLE
+                        || (differ || rate.idle[i] == MIXED) && steady(f, i, timer)) {
+                    return;
+                }
+            }
+            if (numbers.size() > 1 || late[i] && !left.isEmpty()) {
                 throw new IllegalArgumentException("row " + at + ": Timer " + timer
                         + " changes the parts of an effect on " + names(runs.get(i))
                         + " to other parts for their last values, and a mapping column is"
@@ -901,6 +945,34 @@ final class Schema {
             out[Columns.MAPPING + i] = (byte) (0x80 | m);
             mapping[i] = m;
             running[i] = pending[i] == NONE || pending[i] == m ? m : OPEN;
+        }
+
+        /** Whether the change at row {@code f} leaves the part for the last
+         *  register of the running target as it was, in the first pass and in
+         *  the loop. In the loop the row before the repeat row is the last
+         *  row. */
+        private boolean steady(int f, int i, Timer timer) {
+            List<Map<Timer, Tunes.Kept>> first = passes.first();
+            List<Map<Timer, Tunes.Kept>> loop = passes.loop();
+            if (f > 0 && !same(i, timer, first.get(f - 1), first.get(f))) {
+                return false;
+            }
+            if (f == tune.table().repeat().orElse(first.size())) {
+                return same(i, timer, first.getLast(), loop.get(f));
+            }
+            return f == 0 || same(i, timer, loop.get(f - 1), loop.get(f));
+        }
+
+        /** Whether the part for the last register of the target after a row is
+         *  the same as before it. */
+        private boolean same(int i, Timer timer, Map<Timer, Tunes.Kept> before,
+                             Map<Timer, Tunes.Kept> after) {
+            Tunes.Kept now = Passes.of(after, timer);
+            if (now.target().isEmpty() || !runs.get(i).contains(now.target().get())) {
+                return true;
+            }
+            Target on = now.target().get();
+            return Passes.of(before, timer).parts(on).getLast().equals(now.parts(on).getLast());
         }
 
         /** Writes the cut column of a change, if its cut differs from the
@@ -1072,18 +1144,13 @@ final class Schema {
             }
             rate.start(i, deferred, deferred && rate.idle[i] != IDLE, now, value,
                     Tunes.repeats(tune, start.source()));
+            late[i] = deferred;
             if (deferred) {
                 // The ticks go on with the old mapping until the switch, and
                 // the rows do not show when that is.
                 running[i] = running[i] == m ? m : OPEN;
                 pending[i] = m;
-                List<Target> either = new ArrayList<>(runs.get(i));
-                for (Target on : ons) {
-                    if (!either.contains(on)) {
-                        either.add(on);
-                    }
-                }
-                runs.set(i, either);
+                runs.set(i, union(runs.get(i), ons));
             } else {
                 running[i] = m;
                 pending[i] = NONE;
@@ -1127,6 +1194,17 @@ final class Schema {
             }
             return number;
         }
+    }
+
+    /** The targets of both lists, each once. */
+    private static List<Target> union(List<Target> one, List<Target> other) {
+        List<Target> out = new ArrayList<>(one);
+        for (Target on : other) {
+            if (!out.contains(on)) {
+                out.add(on);
+            }
+        }
+        return out;
     }
 
     /** The names of the targets, joined with "or". */

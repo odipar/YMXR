@@ -1113,3 +1113,83 @@ func TestACutAfterASyncIsAnErrorUntilTheSyncHasEnded(t *testing.T) {
 		}
 	}
 }
+
+// moving returns a tune of four rows as YMXS text, in which Timer A starts
+// source 1 and later source 2, in the rows where targets has a target. second
+// has the values of source 2, and parts the other columns of the timer.
+func moving(repeat int, targets [4]int, second, parts string) string {
+	column := func(value func(started int) int) string {
+		var out [4]string
+		started := 0
+		for f, on := range targets {
+			out[f] = "-1"
+			if on >= 0 {
+				started++
+				out[f] = fmt.Sprint(value(started))
+			}
+		}
+		return "[" + strings.Join(out[:], ",") + "]"
+	}
+	always := func(value int) string {
+		return column(func(int) int { return value })
+	}
+	target := fmt.Sprintf("[%d,%d,%d,%d]", targets[0], targets[1], targets[2], targets[3])
+	return fmt.Sprintf(`{"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"",`+
+		`"writer":"","rate":50,"rows":4,"repeat":%d,"sources":[{"name":"a","repeat":0,`+
+		`"values":[15,13,11,9]},{"name":"b","repeat":0,"values":%s}],"transformations":[`+
+		`{"name":"half","entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],`+
+		`"registers":{"r7":[56,-3]},"timerA":{"source":%s,"target":%s,"prescaler":%s,`+
+		`"count":%s,"timerReset":%s,"placeReset":%s,%s}}]}`, repeat, second,
+		column(func(started int) int { return started }), target, always(50), always(200),
+		always(1), always(1), parts)
+}
+
+// At the repeat row the timer comes from the last row, on the target of its
+// last start. A change of the mapping in the loop has one number for both
+// passes (SPEC.md 6, rule 2(g)). While a deferred start can be pending, also
+// over the wrap, it needs the same part for each target.
+func TestARemapInTheLoopIsForTheTargetsOfBothPasses(t *testing.T) {
+	const second = "[14,12,10,8]"
+	up := [4]int{8, -1, 9, -1}
+	const deferred = `"deferred":[-1,-1,1,-1],"mapping":{"r8":[1,0,-1,-1]`
+	for _, one := range []struct {
+		structure string
+		wrong     string // the targets in the error
+		want      []byte // the mapping column without an error
+	}{
+		{moving(1, up, second, `"mapping":{"r8":[0,1,-1,-1]}`), "setR8 or setR9", nil},
+		{moving(1, up, second, `"mapping":{"r9":[-1,1,0,-1]}`), "setR8 or setR9", nil},
+		{moving(1, [4]int{8, -1, 25, -1}, "[[200,0],[201,0],[202,0],[203,0]]",
+			`"mapping":{"r8":[0,1,-1,-1]}`), "setR8 or syncToneA", nil},
+		// Both targets have the identity after row 1.
+		{moving(1, up, second, `"mapping":{"r8":[1,0,-1,-1]}`), "", []byte{0x81, 0x80, 0, 0}},
+		// The first pass runs on R9, and R8 has its part already in the loop.
+		{moving(1, [4]int{9, -1, 8, -1}, second, `"mapping":{"r8":[-1,1,-1,-1]}`), "",
+			[]byte{0, 0, 0x81, 0}},
+		// The timer is idle in row 0 of the first pass. A number there is also
+		// for the start in row 1, which needs the identity in that pass.
+		{moving(0, [4]int{-1, 9, 8, -1}, second,
+			`"mapping":{"r8":[1,-1,-1,-1],"r9":[-1,-1,1,-1]}`), "", []byte{0, 0, 0x81, 0}},
+		{moving(1, up, second, deferred+"}"), "setR8 or setR9", nil},
+		{moving(1, up, second, deferred+`,"r9":[-1,0,-1,-1]}`), "", []byte{0x81, 0x80, 0, 0}},
+	} {
+		multi, err := text.Read(one.structure)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made, err := schema.Of(multi.Tunes[0])
+		if one.wrong != "" {
+			want := "row 1: Timer A changes the parts of an effect on " + one.wrong + " to other" +
+				" parts for their last values, and a mapping column is one number a row"
+			if err == nil || err.Error() != want {
+				t.Errorf("%s: the error is %v, not %q", one.structure, err, want)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", one.structure, err)
+			continue
+		}
+		expect(t, one.structure, mapping(made, 0), one.want)
+	}
+}

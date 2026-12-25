@@ -213,7 +213,9 @@ column for all of them (rule 2(d)). A source of one column can be shared
 by all registers except R7: a source on `setR7` also sets the direction
 of the ports, and cannot be used for another register (rule 2(f)). A
 remap can come where more than one target is possible. It then has to
-select the same transformation for the last register of each.
+select the same transformation for the last register of each. If no
+deferred start can be pending, it can also leave the part of each as it
+was.
 
 **Which sync targets can be used?** `syncToneA` to `syncToneC`, 25 to 27.
 Their starts cannot be deferred, and play the whole source with the
@@ -226,10 +228,14 @@ example, because it maps `syncToneC`. The
 [case in the YMXR kit](conformance/README.md) uses the identity instead,
 with a prescaler of 10 on Timers A and C.
 
-**What can go wrong in a loop?** Two things. The length of a sync has to be
-the same in the first pass and in the loop (1.12.2). And where a change
+**What can go wrong in a loop?** Three things. The length of a sync has to
+be the same in the first pass and in the loop (1.12.2). Where a change
 writes the control column, the timer has to run in both passes, because
-that write starts an idle timer (rule 4(e)).
+that write starts an idle timer (rule 4(e)). And if the timer runs on
+another target in the loop, a change of the mapping has to select the same
+transformation for both, or leave the part of each as it was. While a
+deferred start can be pending, it has to select the same transformation
+(rule 2(g)).
 
 ## The tools
 
