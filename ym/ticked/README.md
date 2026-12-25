@@ -79,6 +79,13 @@ the identity to a transformation in r1, r3 and r5, and back in the
 others. They play on linked players, and are not part of the buffered
 tick check.
 
+## Sources that play once, beside cuts
+
+`once-and-cuts.json` has a source that plays once, a reset of its place
+and a mapped cut on one timer (o1). For `LinkTest` and `loops_test.go`,
+o2 and o3 are a set: o2 has a cut on Timer A, and o3 has a source that
+plays once on Timer A and a cut on Timer B.
+
 ## Comparison
 
 `-ticked` reports each read of a select where the timer and the model of

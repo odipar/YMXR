@@ -1031,6 +1031,23 @@ final class RigCallsTest {
                 () -> RIG + " " + String.join(" ", argv) + " does not play the tunes:\n" + said);
     }
 
+    /** The tunes with a source that plays once and with cuts
+     *  (ym/ticked/once-and-cuts.json), on the buffered player that ymxr-sndh
+     *  links for each, with the ticks running. */
+    @Test
+    void theRigPlaysASourceThatPlaysOnceBesideCuts() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-linked", "-frames120", "-j1",
+                "o1-a-drum-that-plays-once-and-a-mapped-cut",
+                "o2-a-cut-on-timer-a",
+                "o3-a-drum-on-timer-a-and-a-cut-on-timer-b");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n3 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the tunes:\n" + said);
+    }
+
     /** The two tunes of the kit with cuts, on the buffered player that
      *  ymxr-sndh links for each, with the ticks running. Every frame and
      *  every tick must write the same as on the player without the ring. A

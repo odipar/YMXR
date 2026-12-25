@@ -35,14 +35,14 @@ func TestTheShortLoopsOfTheLoads(t *testing.T) {
 func TestTheBlocksOfAShortLoop(t *testing.T) {
 	tune := tickedTunes(t, loads)[16]
 	tunes := []ymxr.File{tune}
-	with := sndh.BlocksOf(tunes, 1)
+	with := sndh.BlocksOf(tunes, 1, false)
 	for _, block := range []string{"square", "square0", "loop", "loop0", "four0", "eight0",
 		"twelve0", "sixteen0"} {
 		if !slices.Contains(with, block) {
 			t.Errorf("the link does not have %s: %v", block, with)
 		}
 	}
-	without := sndh.BlocksOf(tunes, 0)
+	without := sndh.BlocksOf(tunes, 0, false)
 	for _, block := range []string{"lk", "lk0"} {
 		if slices.Contains(with, block) || !slices.Contains(without, block) {
 			t.Errorf("the lookup handler %s: %v and %v", block, with, without)
@@ -75,7 +75,7 @@ func TestTheBlocksOfAShortLoopWithoutItsHandlers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	with := sndh.BlocksOf([]ymxr.File{tune}, 1)
+	with := sndh.BlocksOf([]ymxr.File{tune}, 1, false)
 	for _, block := range []string{"square0", "loop0", "four0", "loop1"} {
 		if !slices.Contains(with, block) {
 			t.Errorf("the link does not have %s: %v", block, with)
@@ -86,10 +86,30 @@ func TestTheBlocksOfAShortLoopWithoutItsHandlers(t *testing.T) {
 			t.Errorf("the link has %s: %v", block, with)
 		}
 	}
-	without := sndh.BlocksOf([]ymxr.File{tune}, 0)
+	without := sndh.BlocksOf([]ymxr.File{tune}, 0, false)
 	if slices.ContainsFunc(without, func(block string) bool {
 		return strings.HasPrefix(block, "loop")
 	}) {
 		t.Errorf("a link without the short loops: %v", without)
+	}
+}
+
+// With the ring, a source of one column that plays once needs the counted
+// handler on each effect that any tune of the set cuts. In o1 one effect has
+// both. In the set of o2 and o3 the cut on Timer A is in o2, and the source
+// that plays once is in o3, which has its cut on Timer B.
+func TestTheRingKeepsTheCountedKindOfASourceThatPlaysOnce(t *testing.T) {
+	tunes := tickedTunes(t, "once-and-cuts.json")
+	for _, set := range [][]ymxr.File{tunes[:1], tunes[1:], {tunes[2], tunes[1]}} {
+		with := sndh.BlocksOf(set, 0, true)
+		if !slices.Contains(with, "counted") || !slices.Contains(with, "counted0") {
+			t.Errorf("with the ring: %v", with)
+		}
+		if without := sndh.BlocksOf(set, 0, false); slices.Contains(without, "counted0") {
+			t.Errorf("without the ring: %v", without)
+		}
+	}
+	if alone := sndh.BlocksOf(tunes[2:], 0, true); slices.Contains(alone, "counted0") {
+		t.Errorf("o3 alone: %v", alone)
 	}
 }

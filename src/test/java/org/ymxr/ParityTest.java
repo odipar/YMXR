@@ -1028,6 +1028,11 @@ final class ParityTest {
         for (byte[] file : TickedTest.files("recut-remap.json")) {
             both("ymxr-sndh", file, "-silent");
         }
+        // with the ring also a source that plays once, in one tune and in a
+        // set of which another tune has the cut
+        List<byte[]> once = TickedTest.files("once-and-cuts.json");
+        both("ymxr-sndh", once.getFirst(), "-silent", "-buffered");
+        both("ymxr-sndh", multiOf(once.subList(1, 3)), "-silent", "-buffered");
         for (java.util.Map.Entry<String, byte[]> one : CutTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());

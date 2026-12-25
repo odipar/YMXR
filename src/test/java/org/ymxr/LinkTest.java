@@ -361,16 +361,16 @@ final class LinkTest {
                 List.copyOf(Link.blocks(List.of(tune))));
         assertEquals(List.of("square", "square0", "square1", "loop", "loop0", "loop1", "four0",
                 "four1", "eight1", "effect0", "effect1", "effects", "align"),
-                List.copyOf(Link.blocks(List.of(tune), 3)));
+                List.copyOf(Link.blocks(List.of(tune), 3, false)));
         assertEquals(List.of("square", "square1", "loop", "loop0", "loop1", "four1", "eight1",
                 "effect0", "effect1", "effects", "align"),
-                List.copyOf(Link.blocks(List.of(tune), 2)));
+                List.copyOf(Link.blocks(List.of(tune), 2, false)));
         // a square beside a loop of 4 rows on effect 3
         TuneFile beside = TuneFile.read(ConformanceTest.schema(
                 LoopsTest.cases().get(7).tune()).file());
         assertEquals(List.of("square", "square2", "square3", "loop", "loop2", "loop3", "four3",
                 "effect2", "effect3", "effects", "align"),
-                List.copyOf(Link.blocks(List.of(beside), 8)));
+                List.copyOf(Link.blocks(List.of(beside), 8, false)));
     }
 
     /** The tests that the head of each effect needs besides that of the source
@@ -438,6 +438,25 @@ final class LinkTest {
         assertTrue(!blocks.contains("lc0") && !blocks.contains("lc"), blocks.toString());
     }
 
+    /** With the ring, the linker must keep the counted handler for a source of
+     *  one column that plays once, on each effect that any tune of the set
+     *  cuts (Link.counted). In o1 one effect has both. In the set of o2 and o3
+     *  the cut on Timer A is in o2, and the source that plays once is in o3,
+     *  which has its cut on Timer B. */
+    @Test
+    void theRingKeepsTheCountedKindOfASourceThatPlaysOnce() throws IOException {
+        List<TuneFile> tunes = TickedTest.tunes("once-and-cuts.json");
+        for (List<TuneFile> set : List.of(tunes.subList(0, 1), tunes.subList(1, 3),
+                List.of(tunes.get(2), tunes.get(1)))) {
+            Set<String> with = Link.blocks(set, 0, true);
+            assertTrue(with.containsAll(List.of("counted", "counted0")), with.toString());
+            Set<String> without = Link.blocks(set, 0, false);
+            assertTrue(!without.contains("counted0"), without.toString());
+        }
+        Set<String> alone = Link.blocks(tunes.subList(2, 3), 0, true);
+        assertTrue(!alone.contains("counted0"), alone.toString());
+    }
+
     /** The tune file for that test: effect 0 starts a source with a mapping
      *  and all its rows, and then another with a cut and the identity.
      *  ParityTest links it in both trees. */
@@ -486,11 +505,12 @@ final class LinkTest {
      *  it must leave it out. Effect 0 starts a source of one column with a
      *  cut, and recuts it to all its rows, which the converter writes as a
      *  cut from 1 to 127. The same file with cut 0 in that column must keep
-     *  {@code several}. */
+     *  {@code several}. With the ring, that routine is outside the block. */
     @Test
     void aLinkKeepsSeveralWhereARecutToCutZeroLeavesTheCountedHandler() {
         assertTrue(!Link.blocks(List.of(TuneFile.read(recut(false)))).contains("several"));
         assertTrue(Link.blocks(List.of(TuneFile.read(recut(true)))).contains("several"));
+        assertTrue(!Link.blocks(List.of(TuneFile.read(recut(true))), 0, true).contains("several"));
     }
 
     /** The tune file for that test, with cut 0 for the recut if {@code zero}
@@ -579,7 +599,7 @@ final class LinkTest {
         int at = Tune.getWord(sndh, 2) + 2;
         List<TuneFile> tunes = List.of(TuneFile.read(file));
         byte[] linked = Link.link(Binaries.core(), Pieces.carried(Binaries.CORE),
-                Link.blocks(tunes, Loops.effects(tunes)));
+                Link.blocks(tunes, Loops.effects(tunes), false));
         assertTrue(linked.length < Binaries.core().length);
         assertArrayEquals(Arrays.copyOf(linked, 28), Arrays.copyOfRange(sndh, at, at + 28));
         assertArrayEquals(Arrays.copyOfRange(linked, 36, linked.length),
@@ -713,7 +733,7 @@ final class LinkTest {
                 has.add(piece.block());
             }
             Set<String> blocks = Link.blocks(List.of(tune), Link.loops(pieces)
-                    ? Loops.effects(List.of(tune)) : 0);
+                    ? Loops.effects(List.of(tune)) : 0, false);
             List<String> kept = new ArrayList<>(blocks);
             kept.retainAll(has);
             byte[] linked = Link.link(carried, pieces, blocks);

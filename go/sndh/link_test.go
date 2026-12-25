@@ -68,7 +68,7 @@ func TestARecutWithARemapNeedsTheHandlersOfBothMappings(t *testing.T) {
 		t.Fatalf("%d tunes", len(tunes))
 	}
 	for k, tune := range tunes {
-		blocks := sndh.BlocksOf([]ymxr.File{tune}, 0)
+		blocks := sndh.BlocksOf([]ymxr.File{tune}, 0, false)
 		for _, kind := range pairs[k/2] {
 			if !slices.Contains(blocks, kind) || !slices.Contains(blocks, kind+"0") {
 				t.Errorf("r%d does not have %s: %v", k+1, kind, blocks)

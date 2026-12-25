@@ -647,7 +647,8 @@ final class Sndh {
                 defers, maps, options.callbacks(), options.buffered());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
-            core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes, loops));
+            core = Link.link(core, Pieces.carried(binary),
+                    Link.blocks(tunes, loops, options.buffered()));
         }
         return core;
     }
@@ -1400,7 +1401,7 @@ final class Sndh {
         int loops = loops(options, defer, read);
         if (options.link() && Link.links(defer, map)) {
             Pieces table = Pieces.carried(binary);
-            Set<String> blocks = Link.blocks(read, loops);
+            Set<String> blocks = Link.blocks(read, loops, options.buffered());
             core = Link.link(Binaries.carried(binary.name()), table, blocks).length;
             List<String> out = Link.leftOut(table, blocks);
             report.say("the core: " + binary.name() + " linked for the set, "

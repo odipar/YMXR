@@ -142,13 +142,19 @@ shorter head (see [Pieces](#pieces)).
 remap block of the effect, and the counted handler for that number of
 columns, with its loop in init. With a transformation it is the lookup
 instance of that handler. If a counted handler remains after a recut to
-0, `several` is needed as well, since a place reset then calls
-`ymxr_widereset`.
+0, a core without the ring needs `several` as well, since a place reset
+then calls `ymxr_widereset`. With the ring that routine is outside the
+blocks.
 
 If a row sets the cut and the mapping of a running source, the player
 makes the recut before the remap. The link then needs two handlers: the
 one for the mapping before the row, and the one for the mapping after
 it.
+
+With the ring, a tune with cuts also starts a source of one column that
+plays once on the counted handler, if no mapping runs. This is so on
+each effect that any tune of the file cuts. It needs `counted` and the
+counted handler of the effect.
 
 For a source under a cut, a buffered core reads `ymxr_at_counted`, the
 table of the counted handlers of one column. In such a core the table is

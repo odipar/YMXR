@@ -4225,6 +4225,13 @@ def dropped_starts():
     return ticked_tunes("dropped-starts")
 
 
+def once_and_cuts():
+    """The tunes in ym/ticked/once-and-cuts.json, as (title, path) in a list.
+    One starts a source that plays once beside a mapped cut on one timer.
+    The other two are a set for LinkTest."""
+    return ticked_tunes("once-and-cuts")
+
+
 # The tunes of sweep_cases, each made once in a run, and for each path the
 # length of a frame in MFP cycles.
 _SWEEPS = []
@@ -13544,10 +13551,11 @@ def buffered_names(args, wide, swept=False):
 
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
-    near_starts, near_switches, late_calls, pending_rows, dropped_starts
-    and cut_cases, with a copy of each that has a deferred start. With
-    swept also those of sweep_cases. An argument that is not a path selects
-    the one of these tunes with that file name, with or without .ymxr."""
+    near_starts, near_switches, late_calls, pending_rows, dropped_starts,
+    once_and_cuts and cut_cases, with a copy of each that has a deferred
+    start. With swept also those of sweep_cases. An argument that is not a
+    path selects the one of these tunes with that file name, with or without
+    .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -13563,6 +13571,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
+        made += [at for _, at in once_and_cuts()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
