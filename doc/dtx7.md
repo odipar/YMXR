@@ -6,8 +6,9 @@ memory than with DTX3 or [DTX6](dtx6.md).
 
     ymxs-to-ymxr -dtx7 < tune.ymxs > tune.ymxr
 
-The unit is 1 by default, and `-k2` selects 2. Every tool with `-dtx6`
-has `-dtx7` ([command guide](tools.md), 4.9).
+DTX7 is the default since 0.46.0, so the flag can be left out. The unit
+is 1 by default, and `-k2` selects 2. Every tool with `-dtx6` has `-dtx7`
+([command guide](tools.md), 4.9).
 
 ## Summary
 
@@ -15,8 +16,9 @@ The table compares the formats on ten tunes. The sizes are the sum of
 the files, each with a separate state block. The mean is that of the ten
 mean play calls, and the peak the highest of all ten tunes. DTX3 and
 DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
-The figures are from DTX 0.19.0, and the state blocks and the reader
-code of DTX7 from 0.19.3.
+The play calls are those of the first 3,000 frames of each tune, and a
+longer tune can have a longer call after them. The figures are from DTX
+0.19.0, and the state blocks and the reader code of DTX7 from 0.19.3.
 
 | Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|---:|

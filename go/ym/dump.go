@@ -14,6 +14,7 @@ package ym
 
 import (
 	"fmt"
+	"math/bits"
 	"os"
 
 	"github.com/odipar/ymxs/go/ym"
@@ -205,10 +206,11 @@ func (d *dump) run() (Song, error) {
 }
 
 // ym3 reads a YM3 dump: the four bytes of the format, and then fourteen
-// vectors, one for each register from R0 to R13. YM3b has a long after these,
-// with the frame to which the dump repeats. The format does not have a
-// header. The number of frames follows from the size, the rate is 50 Hz, and
-// the clock 2,000,000 Hz. R14 and R15 are 0, so there are no effects.
+// vectors, one for each register from R0 to R13. YM3b has four bytes after
+// these, the frame to which the dump repeats, least significant byte first
+// (YMXS, ym.md 2.6). The format does not have a header. The number of frames
+// follows from the size, the rate is 50 Hz, and the clock 2,000,000 Hz. R14
+// and R15 are 0, so there are no effects.
 func (d *dump) ym3(format string) (Song, error) {
 	trailing := 0
 	if format == "YM3b" {
@@ -234,7 +236,7 @@ func (d *dump) ym3(format string) (Song, error) {
 		if err != nil {
 			return Song{}, err
 		}
-		loopFrame = one
+		loopFrame = int64(bits.ReverseBytes32(uint32(one)))
 	}
 	return Song{Format: format, Frames: frames, PlayerHz: ym3Hz, MasterClock: ym3Clock,
 		LoopFrame: loopFrame, Interleaved: true, Attributes: 1, Drums: [][]byte{},

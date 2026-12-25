@@ -315,7 +315,7 @@ final class WasmTest {
     void aMappedTuneIsOnTheSameCoreAsTheExecutables() throws Exception {
         byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
                 .getBytes(StandardCharsets.UTF_8);
-        byte[] tune = both("ymxs-to-ymxr", structure, "-silent");
+        byte[] tune = both("ymxs-to-ymxr", structure, "-dtx3", "-silent");
         both("ymxs-to-sndh", structure);
         both("ymxs-to-prg", structure, "-r100", "-perf");
         byte[] sndh = both("ymxr-sndh", tune);

@@ -252,7 +252,9 @@ call (BINARIES.md 2.12):
 2. That long is the address of the block: 56, then -6 × n, and then n
    words with a register and its value. Save the values of the music in
    every frame. For a register that is not in the block, keep the last
-   value.
+   value. Until the tune has set a register, use the value that a stop
+   leaves: 0, and `$FF` for R7. With `$FF` every tone and noise is off,
+   and both ports are outputs.
 3. For an effect on voice A, replace the low bytes of the words for R0,
    R1 and R8. In R7 change only the bits of voice A, so that the other
    voices play on. This is also so if the block does not have R7, and
@@ -328,10 +330,13 @@ advance](performance.md#a-period-multiple).
 ## Against the core without the ring
 
 The [complete tables](performance.md#a-buffered-core) cover 3,000 frames
-of each tune, without ticks (`-split`, tools.md 17.1).
+of each tune, without ticks (`-split`, tools.md 17.1). They are for DTX7
+and for DTX3. The three figures below are for DTX3 at unit 2.
 
 **How far did the peak of play fall?** To less than a third, on all
-eleven tunes of `ym/test`.
+eleven tunes of `ym/test`, in DTX7 at unit 1 as well as in DTX3 at unit
+2. The buffered play call costs the same in both formats. The advance
+needs 755 to 1,636 cycles on average in DTX7, and 916 to 2,176 in DTX3.
 
 ![Figure 1. Peak play cycles before and after buffering for each dump](buffered/1-play-call-at-most.svg)
 

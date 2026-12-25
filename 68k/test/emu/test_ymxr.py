@@ -12,6 +12,11 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        fixtures, 40 tunes unless N sets it
        test_ymxr.py -framesN [tunes]   each tune for at most N frames, for
                                        a short run over every shape
+       test_ymxr.py -passes [tunes]    each tune that repeats, until its
+                                       refills are at the same rows and in
+                                       the same place of the ring again.
+                                       With -cycles that is the longest
+                                       call of all passes
        test_ymxr.py -onlyNAMES         only the checks in NAMES, a list with
                                        commas, after one build of the
                                        player. The names are in CHECKS
@@ -265,7 +270,7 @@ import fcntl
 import hashlib
 import io
 import itertools
-import json, os
+import json, math, os
 import pickle
 from collections import Counter
 import random
@@ -1143,6 +1148,15 @@ SET_TUNES = 10
 # The largest number of frames for each tune, which -frames sets. With None
 # every tune is played completely.
 MOST_FRAMES = None
+# With -passes, a tune that repeats is played until its refills meet the same
+# rows at the same place in the ring again, for R + lcm(R - RR, P, N) frames.
+# The calls after them are the same again, so the longest call of the run is
+# that of all passes. A loop that is shorter than the ring is one match in
+# DTX3 to DTX5, of at most 65,535 units. At unit 2 these are 131,070 rows, and
+# every second match begins at the same place in a ring of 60 rows, after
+# 262,140 frames. PASSES_FRAMES is the minimum for such a loop.
+PASSES = "-passes" in sys.argv
+PASSES_FRAMES = 262200
 # With -length, the length of a frame of the host in MFP cycles. The rig
 # writes it in the header of the ring, and the play calls of -ticked are that
 # far apart. With None the length is L0, 2,457,600 divided by the rate of the
@@ -1203,16 +1217,17 @@ class AnotherFormat(Exception):
 def convert(ym, work):
     """The bytes of a tune file, and the last report of the converter. A YM
     dump goes through the converter, and a YMXS structure as JSON through
-    bin/ymxs-to-ymxr. A tune file is read as it is."""
+    bin/ymxs-to-ymxr, both to DTX3 and with the flags in YMXR_FLAGS. A tune
+    file is read as it is."""
     if ym.endswith(".ymxr"):
         return open(ym, "rb").read(), ""
+    flags = os.environ.get("YMXR_FLAGS", "").split()
     if ym.endswith(".ymxs"):
-        code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", ym],
-                             reads=(ym,))
+        code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", "-dtx3"]
+                             + flags + [ym], reads=(ym,))
         assert code == 0, err.decode()
         return out, ""
-    flags = os.environ.get("YMXR_FLAGS", "").split()
-    code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr")] + flags,
+    code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"] + flags,
                          open(ym, "rb").read())
     if code != 0 and "not a YM3!/YM3b/YM5!/YM6! file" in err.decode():
         raise AnotherFormat(err.decode().strip().splitlines()[-1])
@@ -3574,7 +3589,7 @@ def built(name, tune, checked=False):
     must follow the writing rules that YMXS checks (YMXS, SPEC.md 6.3;
     tools.md 7.2). Rule 5 is the exception. The player writes a period in
     silence as it writes any other, and the tunes here test the player."""
-    code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent"],
+    code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3", "-silent"],
                          json.dumps(tune).encode())
     assert code == 0, err.decode()
     warned = [line for line in err.decode().splitlines()
@@ -6609,12 +6624,11 @@ def copy_regions(symbols):
       ymxr_csome)
     - "copy aim": ymxr_cxon, which the steps call to test a vector and to
       set it to a handler for copy from frame"""
-    return {"copy bit": (CODE + symbols["ymxr_cbit"], CODE + symbols["ymxr_cregs"]),
-            "copy test": (CODE + symbols["ymxr_cregs"], CODE + symbols["ymxr_cread"]),
-            "copy records": (CODE + symbols["ymxr_cread"], CODE + symbols["ymxr_csteps"]),
-            "copy registers": (CODE + symbols["ymxr_csteps"], CODE + symbols["ymxr_copysites"]),
-            "copy marks": (CODE + symbols["ymxr_csome"], CODE + symbols["ymxr_csomeend"]),
-            "copy aim": (CODE + symbols["ymxr_cxon"], CODE + symbols["ymxr_e_copy_4"])}
+    return between(symbols, sorted((n for n in symbols if n.startswith("ymxr_")), key=symbols.get), {
+        "copy bit": ("ymxr_cbit", "ymxr_cregs"), "copy test": ("ymxr_cregs", "ymxr_cread"),
+        "copy records": ("ymxr_cread", "ymxr_csteps"),
+        "copy registers": ("ymxr_csteps", "ymxr_copysites"),
+        "copy marks": ("ymxr_csome", "ymxr_csomeend"), "copy aim": ("ymxr_cxon", "ymxr_e_copy_4")})
 
 
 def highest(effects):
@@ -6660,6 +6674,23 @@ def copy_kind(model, i, deferred=True):
     return "%s%d" % ("mapped " if fx["run"] else "", model.wide(i) or 1)
 
 
+def between(symbols, order, ends):
+    """The regions of ends, name to (first label, label behind it), each up to
+    the next label of order that the player has. A linked player does not have
+    the labels of the routines that its tune does not use (doc/LINKER.md), so
+    a region without its first label is left out."""
+    out = {}
+    for name, (first, last) in ends.items():
+        if first not in symbols:
+            continue
+        behind = last if last in symbols else min(
+            (n for n in symbols if n.startswith("ymxr_") and symbols[n] > symbols[first]),
+            key=symbols.get, default=None)
+        if behind:
+            out[name] = (CODE + symbols[first], CODE + symbols[behind])
+    return out
+
+
 def lookup_regions(symbols):
     """The regions of the work for a lookup, for the cycle counter:
 
@@ -6677,22 +6708,19 @@ def lookup_regions(symbols):
     Whole starts and remaps are counted separately, from call to return
     (check), because starts with the identity also use ymxr_rem.
     """
-    at = {name: CODE + symbols[name] for name in (
-        "ymxr_page", "ymxr_lfill", "ymxr_tab", "ymxr_fill", "ymxr_runrow",
-        "ymxr_move", "ymxr_widereset", "ymxr_widestart")}
     # The write of the page byte by a remap, in the code of each effect. A
     # linked player only has it for an effect that maps a value
     # (doc/LINKER.md).
     switches = {"switch%d" % i: (CODE + symbols["ymxr_tick%d_rpage" % i],
                                  CODE + symbols["ymxr_tick%d_remapped" % i])
                 for i in range(4) if "ymxr_tick%d_rpage" % i in symbols}
-    return dict(switches, **{
-        "page": (at["ymxr_page"], at["ymxr_tab"]),
-        "fill": (at["ymxr_lfill"], at["ymxr_page"]),
-        "table": (at["ymxr_tab"], at["ymxr_fill"]),
-        "copy": (at["ymxr_fill"], at["ymxr_runrow"]),
-        "move": (at["ymxr_move"], at["ymxr_lfill"]),
-        "reset": (at["ymxr_widereset"], at["ymxr_widestart"])})
+    order = ("ymxr_move", "ymxr_lfill", "ymxr_page", "ymxr_tab", "ymxr_fill", "ymxr_runrow",
+             "ymxr_widereset", "ymxr_widestart")
+    return dict(switches, **between(symbols, order, {
+        "page": ("ymxr_page", "ymxr_tab"), "fill": ("ymxr_lfill", "ymxr_page"),
+        "table": ("ymxr_tab", "ymxr_fill"), "copy": ("ymxr_fill", "ymxr_runrow"),
+        "move": ("ymxr_move", "ymxr_lfill"),
+        "reset": ("ymxr_widereset", "ymxr_widestart")}))
 
 
 # The routines for a start or a remap with a transformation, each counted from
@@ -6712,6 +6740,10 @@ CUT_ROUTINES = ("ymxr_kone", "ymxr_kstart", "ymxr_recut")
 # that call, separately from ROUTINES, which has ymxr_copylook for a start
 # with a transformation. R4.5 has both separately.
 COPY_ROUTINES = ("ymxr_copystart",)
+# The routines for a sync, each counted from its call to its return
+# (performance.md, A sync at a start). R4.5 has them separately.
+SYNC_ROUTINES = ("ymxr_syncwide", "ymxr_ssel0", "ymxr_ssel1", "ymxr_ssel2", "ymxr_ssel3",
+                 "ymxr_sfirst")
 
 
 def routine_calls(code, symbols):
@@ -6719,14 +6751,19 @@ def routine_calls(code, symbols):
     to which that routine returns, and the end of each effect's remap
     (REMAPS).
     """
-    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES if name in symbols}
-    if "ymxr_copystart" in symbols:
-        # ymxr_copystart returns to the same address as ymxr_widestart
+    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES + SYNC_ROUTINES
+              if name in symbols}
+    if "ymxr_widestart" in symbols:
+        # ymxr_copystart and ymxr_syncwide return to the same address as
+        # ymxr_widestart
         called.add(symbols["ymxr_widestart"])
     return [at + 4 for at in range(0, len(code) - 3, 2)
             if code[at:at + 2] == b"\x61\x00"
             and at + 2 + struct.unpack(">h", code[at + 2:at + 4])[0] in called] + [
-        symbols[REMAPS[1] % i] for i in range(4) if REMAPS[1] % i in symbols]
+        symbols[REMAPS[1] % i] for i in range(4) if REMAPS[1] % i in symbols] + [
+        # init writes the call of ymxr_ssel over the two instructions here
+        symbols["ymxr_tick%d_sel" % i] + 4 for i in range(4)
+        if "ymxr_ssel" in symbols and "ymxr_tick%d_sel" % i in symbols]
 
 
 def shape_of(model, i):
@@ -7000,11 +7037,12 @@ def pages(m, symbols, model, i, at, name, said):
 
 
 def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
-          ticked=None, spans=None, kinds=None, cuts=None):
+          ticked=None, spans=None, kinds=None, cuts=None, passes=False):
     """Plays a tune on the player, and compares each frame and each tick with
     the model. With kit it also compares each frame with the entry of the
     reader, and plays a tune that plays once up to the call that reports
-    its end.
+    its end. With passes it plays a tune that repeats until its refills
+    repeat (PASSES).
 
     These arguments collect results:
 
@@ -7098,7 +7136,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # each copy into a page, as (fill kind, E), kept for a frame together with
     # its starts and remaps (lookup_events)
     copies = []
-    if cycles and not perf and "ymxr_look" in symbols:
+    if cycles and not perf and "ymxr_fill" in symbols:
         def copied(mu, address, size, data):
             table = mu.reg_read(UC_M68K_REG_A2)
             copies.append((mu.reg_read(UC_M68K_REG_D5) & 0xFF,
@@ -7125,10 +7163,13 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # Count each call of a routine in ROUTINES from its entry after the bsr to
     # the instruction after its rts (routine_calls). The calls of CUT_ROUTINES
     # are counted separately in "cut", and those of COPY_ROUTINES in "copy".
-    routine = {"cycles": 0, "cut": 0, "copy": 0, "at": None, "into": "cycles"}
+    routine = {"cycles": 0, "cut": 0, "copy": 0, "sync": 0, "at": None, "into": "cycles"}
     looking = ()
+    # the cycles of each call as R4.5 counts it
+    counted_apart = []
     if cycles and "copy" in cycles.regions:
         looking = tuple(lookup_regions(symbols)) + ("routine", "cut routine", "copy routine")
+    if cycles and cycles.regions:
 
         def entering(into):
             def entered(mu, address, size, data):
@@ -7143,7 +7184,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 routine[routine["into"]] += cycles.counter.cycles - routine["at"]
                 routine["at"] = None
         for names, into in ((ROUTINES + tuple(REMAPS[0] % i for i in range(4)), "cycles"),
-                            (CUT_ROUTINES, "cut"), (COPY_ROUTINES, "copy")):
+                            (CUT_ROUTINES, "cut"), (COPY_ROUTINES, "copy"),
+                            (SYNC_ROUTINES, "sync")):
             for name in names:
                 if name in symbols:
                     m.mu.hook_add(UC_HOOK_CODE, entering(into), begin=CODE + symbols[name],
@@ -7178,7 +7220,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 # needed.
                 if "read" not in calling:
                     vector = struct.unpack(">I", bytes(mu.mem_read(TIMER[i]["vector"], 4)))[0]
-                    START_COSTS["other" if vector != CODE + symbols["ymxr_syn%d" % i]
+                    START_COSTS["other" if vector != CODE + symbols.get("ymxr_syn%d" % i, -CODE)
                                 else "counts"].add(spent)
                 else:
                     v = m.byte(CODE + symbols["ymxr_sv"] + i)
@@ -7191,6 +7233,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 calling.clear()
             return hook
         for i in range(4):
+            if "ymxr_tick%d_sel" % i not in symbols:
+                continue
             at = CODE + symbols["ymxr_tick%d_sel" % i]
             m.mu.hook_add(UC_HOOK_CODE, ssel, begin=at, end=at)
         for name, after in (("ymxr_srd0", "ymxr_srd1"), ("ymxr_srd1", "ymxr_srd2"),
@@ -7200,6 +7244,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             m.mu.hook_add(UC_HOOK_CODE, read_out, begin=CODE + symbols[after] - 2,
                           end=CODE + symbols[after] - 2)
         for i in range(4):
+            if "ymxr_tick%d_sel" % i not in symbols:
+                continue
             at = CODE + symbols["ymxr_tick%d_sel" % i] + 4
             m.mu.hook_add(UC_HOOK_CODE, ssel_out(i), begin=at, end=at)
     lookups = []
@@ -7232,10 +7278,13 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             for name, hook in (("ymxr_tick%d_mapped", mapped_start),
                                ("ymxr_tick%d_start", through("identity")),
                                ("ymxr_tick%d_rate", started)):
+                if name % i not in symbols:
+                    continue
                 m.mu.hook_add(UC_HOOK_CODE, hook, begin=CODE + symbols[name % i],
                               end=CODE + symbols[name % i])
-        m.mu.hook_add(UC_HOOK_CODE, through("lookup"), begin=CODE + symbols["ymxr_lstart"],
-                      end=CODE + symbols["ymxr_lstart"])
+        if "ymxr_lstart" in symbols:
+            m.mu.hook_add(UC_HOOK_CODE, through("lookup"), begin=CODE + symbols["ymxr_lstart"],
+                          end=CODE + symbols["ymxr_lstart"])
     # each start and remap in a frame, from _now and from _unset to _rate, by
     # the number of the frame
     playing = {"frame": None, "at": {}}
@@ -7331,6 +7380,11 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     clocks = MFP_CLOCK / tune.rate
     once = tune.RR == tune.R
     frames = tune.R + 1 if once else min(tune.R + tune.R - tune.RR, 4 * tune.R)
+    if passes and not once:
+        ring = image_ring(bound)
+        frames = tune.R + math.lcm(tune.R - tune.RR, image_period(bound)[0], ring)
+        if tune.R - tune.RR < ring:
+            frames = max(frames, PASSES_FRAMES)
     # -frames limits a long tune, because every frame is emulated, and a tune
     # of ten thousand rows needs minutes. The frames that are played are
     # compared as in a full run, but the wrap and the end are not reached.
@@ -7382,6 +7436,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         spent_before["routine"] = routine["cycles"]
         spent_before["cut routine"] = routine["cut"]
         spent_before["copy routine"] = routine["copy"]
+        apart_before = sum(routine[into] for into in ("cycles", "cut", "copy", "sync"))
         copies.clear()
         before = cycles.cycles if cycles else 0
         image_before = cycles.image if cycles else 0
@@ -7392,13 +7447,15 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             cycles._settle(None)
             cost.append(cycles.cycles - before)
             advance.append(cycles.image - image_before)
+            counted_apart.append(cost[-1] + apart_before - sum(
+                routine[into] for into in ("cycles", "cut", "copy", "sync")))
             if parts and d0 == 0:
                 # the call after the last row of a tune that plays once does
                 # not use a decoder, so it is left out here
                 within = cycles.decoder - decoder_before
                 refills_of.append((cycles.image - image_before - within, within,
                                    sum(cycles.hits.values()) - parsed_before))
-            if cost[-1] == max(cost):
+            if cost[-1] >= cost[costliest[0]]:
                 costliest[0] = f
         if once and f == tune.R:
             # the call after the last row must report the end and may not
@@ -7444,7 +7501,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                         "frame %d: the claim of effect %d aims its vector at %x, not %x" % (
                             f, i, m.long(TIMER[i]["vector"]), handler)
             for i in sorted(restored(tune, f)):
-                host_kept(m, i, host, host_mfp, "frame %d: the restore of effect %d" % (f, i))
+                if not owners(tune, f) >> i & 1:
+                    host_kept(m, i, host, host_mfp, "frame %d: the restore of effect %d" % (f, i))
                 # the restore stops the timer and drops a pending start, and
                 # the effect ends with this frame (YMXS, SPEC.md 4.7)
                 model.fx[i]["running"] = False
@@ -7465,7 +7523,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                           any(model.fx[i]["set"] for i in range(4)), model.playing))
         if cycles and "copy records" in cycles.regions:
             def spent_in(*names):
-                return sum(cycles.spent[name] - spent_before[name] for name in names)
+                return sum(cycles.spent.get(name, 0) - spent_before.get(name, 0)
+                           for name in names)
             copied.append((spent_in("registers", "copy test", "copy bit", "copy records",
                                     "copy registers"),
                            spent_in("copy bit", "copy records"),
@@ -7625,7 +7684,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     assert m.byte(MFP + 0x1D) & 0x70 == nibble, "stop moved Timer C's nibble"
     return (frames, ticks, cost, levelled(tick_cost), tick_cycles,
             (costliest[0], tune.R, tune.RR, advance, steps, tune.effects, patched,
-             (len(bound), long_at(bound, 12)), lookups, len(tune.rows[0]), copied, symbols),
+             (len(bound), long_at(bound, 12)), lookups, len(tune.rows[0]), copied, symbols,
+             counted_apart),
             boundaries, refill_parts(refills_of, file, bound, tune))
 
 
@@ -7656,6 +7716,13 @@ def image_period(bound):
     of the image is at 16 (BINARIES.md 1.1)."""
     block = long_at(bound, 16) + 16
     return struct.unpack(">H", bound[block + 14:block + 16])[0], bound[block + 18]
+
+
+def image_ring(bound):
+    """N from the same format block, at 16: the bytes of the ring of a column
+    (DTX, abi.md 1). A value of a tune is one byte, so these are N rows."""
+    block = long_at(bound, 16) + 16
+    return struct.unpack(">H", bound[block + 16:block + 18])[0]
 
 
 WRITE = re.compile(r"ym write data reg=0x([0-9a-f]+) val=0x([0-9a-f]+) .* pc=([0-9a-f]+)")
@@ -7762,6 +7829,19 @@ def period_read(stem, multiple, counted, footprint):
         return ["performance.md says %s for %s at a period multiple of %d, and the rig counts"
                 " %s" % (said, stem, multiple, counted + tuple(footprint))]
     return []
+
+
+def format_read(stem, unit, counted):
+    """Compares the row of performance.md for a fixture in DTX7 at this unit
+    with what was counted (The play call): the number of frames, and within
+    CYCLES_WITHIN the cycles of the play call and of the advance."""
+    rows = {row[0]: row[1:] for row in table_rows(
+        read_doc(), "tune, DTX7 at unit %d" % unit, "frames")}
+    said = tuple(int(cell.replace(",", "")) for cell in rows.get(stem, ()))
+    if said and said[0] == counted[0] and near(said[1:], counted[1:]):
+        return []
+    return ["performance.md says %s for %s in DTX7 at unit %d, and the rig counts %s"
+            % (said, stem, unit, counted)]
 
 
 def footprint_read(footprints):
@@ -8745,7 +8825,7 @@ def synced_read(general):
     return stale
 
 
-def start_read(symbols):
+def start_read(symbols, peaks):
     """Compares the section on a sync at a start in performance.md with the
     starts on a sync target in the kit (START_COSTS), on the normal player
     (68k/player/sync.S, ymxr_ssel). One table has a start of a source with
@@ -8798,6 +8878,30 @@ def start_read(symbols):
              "reset map": apart((0, 2), True, True), "other": START_COSTS["other"],
              "counts": START_COSTS["counts"]}
     empty = [name for name, values in parts.items() if not values]
+    # the most expensive call of each tune with a sync that passes the limit,
+    # complete and as R4.5 counts it, and that of voices
+    budget = numbers(read_doc("requirements"), "Call limit", "R4.5")[0]
+    table = {title: (int(whole.replace(",", "")), int(own.replace(",", "")))
+             for title, whole, own in re.findall(
+        r"^\| ([^|]+?) \| ([\d,]+) \| ([\d,]+) \|$",
+        section[section.index("| tune | the costliest call |"):], re.M)} \
+        if "| tune | the costliest call |" in section else {}
+    past = {title: at for title, at in peaks.items()
+            if title.startswith(("sync", "square-sync")) and at[0] > budget}
+    if set(table) != set(past):
+        stale.append("performance.md's calls with a sync are of %s, and the rig counts %s"
+                     % (sorted(table), sorted(past)))
+    for title, at in past.items():
+        if not near(table.get(title), at):
+            stale.append("performance.md reads the costliest call of %s as %s, and the rig"
+                         " counts %s" % (title, table.get(title), at))
+        if at[1] > budget:
+            stale.append("%s passes R4.5 with the routines of its syncs apart, at %d" % (
+                title, at[1]))
+    said = re.search(r"That call costs ([\d,]+) cycles", " ".join(text.split()))
+    if not said or not near(int(said.group(1).replace(",", "")), {peaks["voices"][0]}):
+        stale.append("performance.md reads the costliest call of voices as %s, and the rig"
+                     " counts %d" % (said and said.group(1), peaks["voices"][0]))
     if empty:
         return stale + ["the kit makes no sync at a start that reads %s" % ", ".join(empty)]
     for header, keys in (("Start overhead", ("read", "C", "D", "reset", "reset map")),
@@ -8965,6 +9069,9 @@ def decoder_of(file, bound, tune, dtx):
     is an operation: a new offset or a run of literals.
     """
     image, labels = dtx.package(file[long_at(file, 12):])
+    if "ST4_resume" not in labels:
+        raise SystemExit("-refill counts the parts of a refill of ST4, so the table must be"
+                         " DTX3: leave -dtx4 to -dtx7 out of YMXR_FLAGS")
     at = FILE + tune.image_at
     # The packager gets the end of the tune file, which includes the sources,
     # and the binder packages the table separately. So only the part with the
@@ -10718,7 +10825,8 @@ def monitor_run(ym, vbls, first, unit=None):
     sys.path.insert(0, os.path.join(ROOT, "ym"))
     import cost as raster
     work = tempfile.mkdtemp(prefix="ymxr68")
-    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + (["-k%d" % unit] if unit else []),
+    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"]
+                       + (["-k%d" % unit] if unit else []),
                        stdin=open(ym, "rb"), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-raster"], ["-perf"])
@@ -10743,7 +10851,7 @@ def entry_cycles(ym):
     the bus of the ST. As in clock_profile, a first run is needed to get the
     address of the program."""
     work = tempfile.mkdtemp(prefix="ymxr68")
-    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")], stdin=open(ym, "rb"),
+    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"], stdin=open(ym, "rb"),
                 capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     sndh = cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-raster"], ["-perf"])
@@ -14560,6 +14668,8 @@ def sfx_tune(path, work, plain, buffered, example, test_dtx):
     a, b = pairs[0][2], pairs[1][2]
     b.mu.mem_write(SFX_AT, code)
     b.mu.mem_write(SFX_VARIABLES, bytes(symbols["O_SIZE"]))
+    b.mu.mem_write(SFX_VARIABLES + symbols["O_R7"], b"\xff")
+    a.regs[7] = b.regs[7] = 0xFF        # the value that a stop leaves
     counter = CyclesOn(test_dtx)
     counter.attach(b)
     tone = [struct.unpack(">HHH", code[at:at + 6])
@@ -14661,6 +14771,13 @@ def sfx_runs(names):
     import test_dtx
     with_movep(test_dtx)
     work = tempfile.mkdtemp(prefix="ymxr-sfx")
+    # a tune that sets R7 only in row 60, after the first effect
+    columns = {"r%d" % r: [-1] * 100 for r in range(14)}
+    columns["r2"][0], columns["r3"][0], columns["r9"][0] = 0x40, 1, 12
+    columns["r7"][60] = 0x3D
+    names = names + [os.path.join(work, "late mixer.ymxs")]
+    with open(names[-1], "w") as f:
+        json.dump(effects_tune("late mixer", 100, [], {}, registers=columns), f)
     played, left = 0, 0
     most = [0, 0, 0]
 
@@ -18384,8 +18501,9 @@ def split_runs(names):
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
       and the advance, each as the mean and the maximum. The cell for the
-      core has the switches of the run, with -periodQ from YMXR_FLAGS, or
-      "plain".
+      core has the switches of the run, and for a tune that is converted
+      the flags in YMXR_FLAGS, or "plain". For a tune file it has the
+      format of the table, if that is not DTX3.
 
     If a table in the sections A buffered core or A period multiple has a
     line for the tune on the same core, its frames must be the same, and
@@ -18396,10 +18514,19 @@ def split_runs(names):
     import test_dtx
     with_movep(test_dtx)
     plain, buffered = buffered_builds()
-    periods = [f for f in os.environ.get("YMXR_FLAGS", "").split()
-               if re.match(r"-period\d+$", f)]
-    core = " ".join((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
-                    + (["-map"] if MAP else []) + periods) or "plain"
+    switches = ((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
+                + (["-map"] if MAP else []))
+
+    def core_of(path):
+        """The cell for the core: the switches of the run, and for a tune that
+        is converted the flags in YMXR_FLAGS. A tune file is read as it is, and
+        its cell has the format of its table, if that is not DTX3."""
+        flags = os.environ.get("YMXR_FLAGS", "").split()
+        if path.endswith(".ymxr"):
+            file = open(path, "rb").read()
+            table = file[long_at(file, 12):][:4]
+            flags = ["-dtx%d" % table[3]] if table[:3] == b"DTX" and table[3] != 3 else []
+        return " ".join(switches + flags) or "plain"
     text = read_doc()
     said = {}
     said_f = int(doc_row(text, "Split limit", "`-split`")[0])
@@ -18412,7 +18539,7 @@ def split_runs(names):
                               section, re.M):
             said[(row[0], row[1])] = [int(f.replace(",", "")) for f in row[2].split("|")
                                       if f.strip()]
-    lines, differ = [], []
+    lines, wrong, differ, compared = [], [], [], 0
     work = tempfile.mkdtemp(prefix="ymxr-split")
     print("%-34s %6s %6s %6s %6s %6s %6s %6s %6s" % (
         "tune", "plain", "most", "adv", "most", "play", "most", "sum", "most"))
@@ -18440,11 +18567,16 @@ def split_runs(names):
         counted = [n] + [f(v) for v in (plays, rings, advances)
                          for f in (lambda v: round(sum(v) / n), max)]
         stem = os.path.splitext(name)[0]
-        lines.append("| %s | %s | %s |" % (stem, core, " | ".join("{:,}".format(c)
-                                                                 for c in counted)))
+        core = core_of(path)
+        line = "| %s | %s | %s |" % (stem, core, " | ".join("{:,}".format(c)
+                                                            for c in counted))
+        lines.append(line)
         doc = said.get((stem, core))
+        compared += doc is not None
         if doc is not None and not (doc[0] == counted[0] and near(doc[1:], counted[1:])):
             differ.append(stem)
+            wrong.append("performance.md reads %s as %s, and the run counts %s" % (
+                stem, doc, line))
     measured = "the tunes"
     if not fixed:
         reference = split_reference()
@@ -18455,7 +18587,7 @@ def split_runs(names):
     f = min(fixed)
     print("F: %d cycles, the least over %d frames of %s without code and without a register"
           " write, the most %d" % (f, len(fixed), measured, max(fixed)))
-    if any((os.path.splitext(t[0])[0], core) in said for t in tunes) and not near(said_f, f):
+    if compared and not near(said_f, f):
         differ.append("F")
         print("performance.md lists F as %d cycles, measured %d" % (said_f, f))
     if NEAR is not None:
@@ -18478,12 +18610,7 @@ def split_runs(names):
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
                " and F + %d at most" % (len(tunes), left, f, len(tunes) - len(set(past)),
                                         SPLIT_MEAN, SPLIT_MOST))
-    print("\n".join(lines))
-    for stem in differ:
-        if stem != "F":
-            print("performance.md reads %s as %s, and the run counts %s" % (
-                stem, said[(stem, core)],
-                next(l for l in lines if l.startswith("| %s |" % stem))))
+    print("\n".join(lines + wrong))
     if differ:
         raise SystemExit("-split: %s; %s differ from performance.md" % (
             summary, ", ".join(differ)))
@@ -18493,7 +18620,30 @@ def split_runs(names):
     return summary
 
 
+# The flags of this rig (doc/tools.md 17). Those in VALUED have a value, and
+# are compared by their first letters, so that -jx gets the message of -j.
+WHOLE = ("-abs", "-advance", "-blocks", "-cb", "-clock", "-cost", "-cycles", "-defer", "-hatari",
+         "-heads", "-kdefer", "-kit", "-lazy", "-lean", "-linked", "-loops", "-map", "-masked",
+         "-mixed-clock", "-passcost", "-passes", "-perf", "-refill", "-ring", "-sfx", "-split",
+         "-stub", "-ticked", "-xpatch")
+VALUED = ("-corpus", "-frames", "-generated", "-hostc", "-j", "-length", "-near", "-only",
+          "-restore", "-seed", "-timed")
+
+
+def known_flags(argv):
+    """Ends the run with exit code 2 if an argument begins with - and is not a
+    flag of this rig. loaded_tunes.py and the others that import this file
+    have other flags, so only main calls it."""
+    for flag in argv:
+        if flag.startswith("-") and flag not in WHOLE and not flag.startswith(VALUED):
+            print("test_ymxr.py: no flag %s (doc/tools.md 17)%s" % (
+                flag, "; -ticked and -advance play the buffered core"
+                if flag == "-buffered" else ""), file=sys.stderr)
+            raise SystemExit(2)
+
+
 def main():
+    known_flags(sys.argv[1:])
     flags_check()
     if "-mixed-clock" in sys.argv:
         print(mixed_clock())
@@ -18805,22 +18955,28 @@ def main():
     # A run with a period multiple, which is Q of -periodQ in YMXR_FLAGS, only
     # compares the play call with the section on the period multiple in
     # performance.md, for every Q, because all other tables are for a Q of 1.
-    # The numbers in the documents are for complete tunes that are packed with
-    # the defaults of the writer. A run with -frames, or with any other flag
-    # in YMXR_FLAGS, such as -k1, therefore also only prints its numbers.
+    # The numbers in the documents are for complete tunes in DTX3 at unit 2,
+    # and for the play call also in DTX7 at both units (seven). A run with
+    # -frames or -passes, or with any other flag in YMXR_FLAGS, such as -k1,
+    # therefore also only prints its numbers.
     named = re.search(r"(?:^| )-period(\d+)(?: |$)", os.environ.get("YMXR_FLAGS", ""))
     multiple = int(named.group(1)) if named else 1
     packing = [flag for flag in os.environ.get("YMXR_FLAGS", "").split()
-               if not re.fullmatch(r"-period\d+", flag)]
-    documented = not packing and MOST_FRAMES is None
+               if not re.fullmatch(r"-period\d+|-dtx3", flag)]
+    documented = not packing and MOST_FRAMES is None and not PASSES
     periodic = not args and wide is None and not kit and documented
     fixtures = periodic and multiple == 1
+    # the unit of a run with -dtx7 or -dtx7 -k2, which has separate tables
+    seven = None if args or wide is not None or kit or MOST_FRAMES or PASSES or named else {
+        ("-dtx7",): 1, ("-dtx7", "-k2"): 2}.get(tuple(packing))
     stale = []
     wrong = []
     # by tune, the parts of a refill, with -refill
     measured = {}
     # by tune, the play call in the table and that of the lookup core
     plays = {}
+    # by tune, the most expensive call, complete and as R4.5 counts it
+    peaks = {}
     another = []
 
     def played_tune(ym):
@@ -18838,7 +18994,7 @@ def main():
                 playing = linked_player(ym, defines)
                 print("%-45s %s" % (os.path.basename(ym), playing[2]))
             return check(ym, playing[0], playing[1], cycles_of and CyclesOn(cycles_of),
-                         kit, perf, parts), None
+                         kit, perf, parts, passes=PASSES), None
         except (AnotherFormat, AssertionError) as failed:
             return None, failed
     items += [lambda ym=ym: played_tune(ym) for ym in tunes]
@@ -18893,6 +19049,8 @@ def main():
                 line += ", a tick at %d boundaries of the frame" % len(boundaries)
             if refills_of:
                 measured[os.path.basename(ym)[:-3].replace("  ", " ")] = refills_of
+            if cost and not perf:
+                peaks[os.path.basename(ym)[:-5]] = (max(cost), max(where[12]))
             if kit:
                 line += ", the player's frames are the reader's entries"
             if cost and perf:
@@ -18942,10 +19100,9 @@ def main():
                     line += ", a tick %s %s" % (then, "/".join(str(c) for c in sorted(tick_cost[then])))
                 stem = os.path.basename(ym)[:-3].replace("  ", " ")
                 footprints[stem] = where[7]
-                row = re.search(r"^\| %s \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$"
-                                % re.escape(stem),
-                                open(os.path.join(ROOT, "doc", "performance.md")).read(), re.M)
-                said = row and tuple(int(x) for x in row.groups())
+                # the table for DTX3 has the heading tune
+                said = next((tuple(int(cell) for cell in row[1:]) for row in table_rows(
+                    read_doc(), "tune", "frames") if row[0] == stem), None)
                 counted = (frames, average, max(cost), int(sum(adv) / len(adv)), adv[where[0]])
                 if fixtures and PCREL and not DEFER and not MAP:
                     calls[stem] = counted
@@ -18958,6 +19115,8 @@ def main():
                 # remap at the frame (plays).
                 if PCREL and MAP and not DEFER and not LEAN and said:
                     plays[stem] = (said, counted, where[6], where[5], where[9])
+                if seven and PCREL and not DEFER and not MAP and not LEAN:
+                    stale += format_read(stem, seven, counted)
                 if periodic and PCREL and not DEFER and not MAP and not LEAN \
                         and not where[5] & 0x20:
                     stale += period_read(stem, multiple, counted, where[7])
@@ -19033,7 +19192,16 @@ def main():
         # the ticks of a sync target and the syncs at a start in the kit,
         # compared with performance.md
         stale += synced_read(general)
-        stale += start_read(symbols)
+        with tempfile.TemporaryDirectory(prefix="ymxr68") as work:
+            # square-sync, converted by the writer as it is now
+            song = os.path.join(ROOT, "ym", "square-sync", "square-sync.json")
+            file = os.path.join(work, "square-sync.ymxr")
+            with open(song, "rb") as have, open(file, "wb") as out:
+                subprocess.run([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3"],
+                               stdin=have, stdout=out, check=True, stderr=subprocess.DEVNULL)
+            ran = check(file, code, symbols, CyclesOn(cycles_of))
+        peaks["square-sync, DTX3"] = (max(ran[2]), max(ran[5][12]))
+        stale += start_read(symbols, peaks)
     if costs and fixtures and PCREL and not LEAN:
         # the shares, gates and parts in plan.md for the eleven fixtures
         stale += plan_read(walker or FrameWalk(cycles_of, code, symbols), tunes, measured)

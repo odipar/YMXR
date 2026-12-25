@@ -284,7 +284,7 @@ final class Tune {
     static final int REFILL = 32;
 
     /** The format of a tune's table, DTX3 to DTX7, as selected by
-     *  {@code -dtx3}, the default, to {@code -dtx7}, with two limits. The cap
+     *  {@code -dtx3} to {@code -dtx7}, the default, with two limits. The cap
      *  is the T of {@code -capT}, or 0 without one, which only DTX4 and DTX5
      *  have. The depth is the D of {@code -dD}, the most calls that are open
      *  at once. DTX5 to DTX7 have it, and it is {@link Dtx4#DEPTH} by
@@ -376,7 +376,7 @@ final class Tune {
         return packers.get(0) instanceof Maat maat ? maat.variant() : DTX3;
     }
 
-    /** The default variant. */
+    /** The variant whose columns are packed with ST4. */
     static final Variant DTX3 = new Variant(Dtx.DTX3, 0);
 
     /** The packers for a variant: for DTX4 to DTX7 a {@link Maat}, for which

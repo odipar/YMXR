@@ -8,7 +8,18 @@ prototypes](68k-optimizations.md) and [the
 opportunities](opportunities.md).
 
 All times are in cycles of the 68000. The play call does not include
-ticks.
+ticks. The tables have the smallest and the largest figure of the eleven
+tunes of `ym/test`, each counted over the tune and its loop once more.
+
+In DTX7 at unit 1, the default:
+
+| Across tunes in DTX7 | Minimum | Maximum | DTX share |
+|---|---|---|---|
+| Mean call | 565 | 1,242 | 24% to 40% |
+| Peak call | 884 | 3,394 | 39% to 85% |
+| Mean frame procedure | 377 | 922 | Excluded |
+
+In DTX3 at unit 2:
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
@@ -17,8 +28,9 @@ ticks.
 | Mean frame procedure | 377 | 922 | Excluded |
 
 **Where should I look first?** If the longest call is the problem, look
-at the refill of ST4. If a tune has many ticks, compare the paths
-through the handlers. See [what each change saved](#measured-savings).
+at the refill: that of ST4 in DTX3, and that of MAAT in the other
+formats. If a tune has many ticks, compare the paths through the
+handlers. See [what each change saved](#measured-savings).
 
 ## Appendix - estimates and results
 
@@ -159,7 +171,7 @@ requirements.md R3.5 does not allow.
 **ST4 decoder.** Three attempts to combine two steps at the end of a
 gamma code all decoded wrongly: a literal run of one unit, a repeated
 match of one unit, and a new match of two units. See [refill
-costs](performance.md#dtx-advance).
+costs](performance.md#the-advance-of-dtx3).
 
 </details>
 
@@ -187,7 +199,8 @@ All of these changes are in the player. Later, [one copy of steps 6 and
 | DTX's state block in a6 | 36 | 36 off the advance, 12 off the call |
 | a separate tick for a one-row source | 74 a tick | 506 a frame on the kit's retune |
 
-The rig measured savings with `-cycles`.
+The rig measured savings with `-cycles`. The play call after the changes
+is that of a DTX3 table at unit 2.
 
 | Synergy Credits | Play | Ticks | Frame |
 |---|---|---|---|
@@ -197,9 +210,9 @@ The rig measured savings with `-cycles`.
 Of the difference, 55 cycles come from the tune, whose rows no longer set
 the periods of silent voices.
 
-A refill does at most one ST4 operation for each unit in its window
-(ST4, research.md). The last column is how much larger the window would
-be with the mask column.
+In DTX3 a refill does at most one ST4 operation for each unit in its
+window (ST4, research.md). The last column is how much larger the window
+would be with the mask column.
 
 | Peak refill (#171) | Window (units) | Cycles | R4.5 share | Extra units |
 |---|---|---|---|---|

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import org.dtx.Dtx;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,13 +28,15 @@ final class FrontTest {
     private static final Path DOC = Path.of("doc/performance.md");
     private static final String TABLE = "file";
 
-    /** The tune files of the kit at 50 Hz, by name. */
+    /** The DTX3 tune files of the kit at 50 Hz, by name. */
     private static List<Path> kit() throws IOException {
         List<Path> out = new ArrayList<>();
         try (Stream<Path> at = Files.list(KIT)) {
             for (Path one : at.filter(p -> p.toString().endsWith(".ymxr")
                     && !p.endsWith("wrong-version.ymxr")).sorted().toList()) {
-                if (Tune.getWord(Files.readAllBytes(one), Tune.FRAME_RATE_AT) == 50) {
+                byte[] file = Files.readAllBytes(one);
+                if (Tune.getWord(file, Tune.FRAME_RATE_AT) == 50
+                        && TuneFile.read(file).packed()[3] == Dtx.DTX3) {
                     out.add(one);
                 }
             }
@@ -78,9 +81,9 @@ final class FrontTest {
         Bound.Set apart = Bound.of(files);
         Bound.Set one = Front.oneReader(apart, files);
         String doc = Files.readString(DOC);
-        assertEquals(kit.size() + "", doc.replaceAll("(?s).*\\*\\*The kit's (\\d+) tunes at"
-                + " 50 Hz.*", "$1"), "the count of the kit's tunes at 50 Hz");
-        List<String> with = Figures.row(doc, TABLE, "with a front");
+        assertEquals(kit.size() + "", doc.replaceAll("(?s).*\\*\\*The kit's (\\d+) DTX3"
+                + " tunes at 50 Hz.*", "$1"), "the count of the kit's DTX3 tunes at 50 Hz");
+        List<String> with = Figures.row(doc, TABLE, "DTX3 at unit 2, with a front");
         assertEquals(List.of(number(one.images().size()), number(bytes(one)),
                 number(sndh.length)), with);
         assertTrue(report.contains("the images: 1 image of " + bytes(one) + " bytes"), report);
@@ -95,7 +98,7 @@ final class FrontTest {
         byte[] without = Sndh.combine(carried, apart, Arrays.copyOfRange(sndh, 12, header),
                 sndh.length - work);
         assertEquals(Sndh.even(Tune.getWord(without, 2) + 2), header, "the tags of both");
-        List<String> apartRow = Figures.row(doc, TABLE, "without a front");
+        List<String> apartRow = Figures.row(doc, TABLE, "DTX3 at unit 2, without a front");
         assertEquals(List.of(number(apart.images().size()), number(bytes(apart)),
                 number(without.length)), apartRow);
         long saved = without.length - sndh.length;

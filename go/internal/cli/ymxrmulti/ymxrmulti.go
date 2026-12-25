@@ -95,5 +95,8 @@ func Main() {
 	}
 	t.Report(report.Count(len(tunes), "tune", "tunes") + ", " +
 		report.Count(len(file), "byte", "bytes"))
+	for _, note := range said.Unsaid() {
+		t.Note(note)
+	}
 	t.WriteBytes(file)
 }

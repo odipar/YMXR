@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -97,7 +98,7 @@ final class ReportTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Chambers of Shaolin 5 -"
                 + " you blew it!.ym"));
         Caught c = caught(true);
-        YmToYmxr.Converted converted = YmToYmxr.convert(dump, List.of(), c.report());
+        YmToYmxr.Converted converted = YmToYmxr.convert(dump, List.of("-dtx3"), c.report());
         String said = c.said();
         // all figures come from the conversion, so the test fails if they
         // change
@@ -161,11 +162,11 @@ final class ReportTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican 2 -"
                 + " world completed 1.ym"));
         Caught c = caught(true);
-        YmToYmxr.convert(dump, List.of("-k1", "-m1920", "-r10"), c.report());
+        YmToYmxr.convert(dump, List.of("-dtx3", "-k1", "-m1920", "-r10"), c.report());
         String said = c.said();
         // the report has the flags as they were passed, and the number of
         // sources of each kind with their rows
-        assertTrue(said.contains("the flags: -k1 -m1920 -r10"), said);
+        assertTrue(said.contains("the flags: -dtx3 -k1 -m1920 -r10"), said);
         assertTrue(said.contains("-k, the unit           1, asked for"), said);
         assertTrue(said.contains("-m, the ring           1920 bytes, asked for"), said);
         assertTrue(said.contains("-r, the repeat row     10, asked for"), said);
@@ -178,7 +179,7 @@ final class ReportTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Chambers of Shaolin 5 -"
                 + " you blew it!.ym"));
         Caught c = caught(true);
-        byte[] file = YmToYmxr.convert(dump, List.of(), c.report()).written().file();
+        byte[] file = YmToYmxr.convert(dump, List.of("-dtx3"), c.report()).written().file();
         // The report has a row for each column, and the file has the offset
         // of the streams of each column that changes, and the value of each
         // constant one. The two are compared (DTX, SPEC.md 2.4).
@@ -187,9 +188,9 @@ final class ReportTest {
         String said = c.said();
         for (int i = 0; i < Columns.C; i++) {
             String row = payload.live(i)
-                    ? String.format("  %-22s %7d -> %6d bytes", Tune.name(i), 500,
+                    ? String.format(Locale.ROOT, "  %-22s %7d -> %6d bytes", Tune.name(i), 500,
                             payload.bytes(payload.map()[i], table.length - org.dtx.Dtx.HEADER))
-                    : String.format("  %-22s %7d -> constant %d", Tune.name(i), 500,
+                    : String.format(Locale.ROOT, "  %-22s %7d -> constant %d", Tune.name(i), 500,
                             payload.constants()[i]);
             assertTrue(said.contains(row), "no row " + row + " in " + said);
         }
@@ -208,7 +209,7 @@ final class ReportTest {
         for (int i = 0; i < names.size(); i++) {
             Path at = work.resolve(i + ".ymxr");
             Files.write(at, YmToYmxr.convert(Files.readAllBytes(Path.of("ym/test", names.get(i))),
-                    List.of(), new Report()).written().file());
+                    List.of("-dtx3"), new Report()).written().file());
             files[i] = at.toString();
         }
         ByteArrayOutputStream o = new ByteArrayOutputStream();
@@ -218,7 +219,7 @@ final class ReportTest {
         try {
             System.setOut(new PrintStream(o, true, StandardCharsets.UTF_8));
             System.setErr(new PrintStream(e, true, StandardCharsets.UTF_8));
-            Multi.main(files);
+            Multi.main(new String[] {"-dtx3", files[0], files[1]});
         } finally {
             System.setOut(wasOut);
             System.setErr(wasErr);

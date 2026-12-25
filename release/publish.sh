@@ -74,6 +74,7 @@ for target in $TARGETS; do
             go build -ldflags="-s -w" -o "$OUT/wasm/ymxr.wasm" ./wasm)
         cp wasm/ymxr.js wasm/ymxr-worker.js wasm/ymxr-wasi.js wasm/ymxr-node.mjs \
            wasm/package.json wasm/README.md "$OUT/wasm/"
+        cp LICENSE "$OUT/wasm/LICENSE.txt"
         zip="ymxr-tools-wasm-v$VERSION.zip"
         (cd "$OUT/wasm" && zip -q -X "../release/$zip" *)
         echo "$OUT/release/$zip: $(wc -c < "$OUT/release/$zip" | tr -d ' ') bytes"
@@ -95,6 +96,9 @@ for target in $TARGETS; do
     # with an empty one.
     rm -rf "$OUT/$target"
     mkdir -p "$OUT/$target"
+    # The archive has the licence, with the notices that a copy of the ST4,
+    # MAAT and LHA code and of the Go runtime needs.
+    cp LICENSE "$OUT/$target/LICENSE.txt"
     for tool in $TOOLS; do
         # Without CGO the program is static, and can be built for another
         # platform. -s -w leave out the symbols and the debug information,

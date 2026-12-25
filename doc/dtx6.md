@@ -14,7 +14,9 @@ Every tool with `-dtx5` has `-dtx6`. With it, `-m`, `-copies` and
 The table compares the formats on ten tunes at unit 2. The sizes are the
 sum of the files, each with a separate state block. The mean is that of
 the ten mean play calls, and the peak the highest of all ten tunes. DTX3
-and DTX5 use automatic rings. The figures are from DTX 0.18.0.
+and DTX5 use automatic rings. The figures are from DTX 0.18.0. The play
+calls are those of the first 3,000 frames of each tune, and a longer
+tune can have a longer call after them.
 
 | Format | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|

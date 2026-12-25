@@ -5,9 +5,9 @@
 [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
 macOS or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md)
 in browsers and Node. Each of the six native packages includes
-sixteen tools (eleven YMXR, five YMXS), the 68000 binaries and DTX's
-ninety-one images. Only the assembly step requires rmac. `BinariesTest`
-compares `go/binaries/data` with the assembly output.
+sixteen tools (eleven YMXR, five YMXS), the 68000 binaries, DTX's
+ninety-one images and the licence. Only the assembly step requires rmac.
+`BinariesTest` compares `go/binaries/data` with the assembly output.
 
 For flags in your release, run the command with `-help`. See the
 [command guide](tools.md), [packaging and manifests](tools.md#20-a-release),
@@ -49,10 +49,14 @@ DTX compression option do not select the tune version.
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
 [DTX4](dtx4.md), [DTX5](dtx5.md), [DTX6](dtx6.md) and [DTX7](dtx7.md)
-use MAAT. Releases up to 0.41.1 report a DTX6 table as an error, and
-releases up to 0.43.0 a DTX7 table. DTX5 from 0.29.0 predates per-column
-depths. On the following error, reconvert from YMXS or the dump. Release
-0.31.0 reads 0.30.0 DTX5 and writes stream version 3.
+use MAAT. Without a format flag the tools write DTX7 since 0.46.0, and
+DTX3 in earlier releases. A host player reads one format, so write all
+its tunes again with the player, or use `-dtx3`.
+
+Releases up to 0.41.1 report a DTX6 table as an error, and releases up
+to 0.43.0 a DTX7 table. DTX5 from 0.29.0 predates per-column depths. On
+the following error, reconvert from YMXS or the dump. Release 0.31.0
+reads 0.30.0 DTX5 and writes stream version 3.
 
     D is X, the deepest of the slots' depths or 1, not Y
 
@@ -77,7 +81,7 @@ stores L at 16 and G at 22.
 
 **Which imports changed?** From 0.42.0, `ym-to-ymxs`, `ym-to-ymxr` and
 `ymxr-check` follow the import rules of YMXS (doc/ym.md 8, doc/tools.md
-9). The tune files of the `ym/test` dumps are those of 0.41.1.
+9). The tune files of the `ym/test` dumps were those of 0.41.1.
 
 | Input | Through 0.41.1 | From 0.42.0 |
 |---|---|---|
@@ -92,7 +96,13 @@ stores L at 16 and G at 22.
 | Report of `ym-to-ymxs` | One line, then counted notes | One line with the counts in it |
 | A dump that does not read | The messages of YMXR | The messages of YMXS (doc/ym.md 3) |
 
-For the structure version YMXS 0.19.0 writes see [claims](claims.md) 3.5.
+From 0.46.0 they follow YMXS 0.19.2. The level of a byte in an 8-bit
+sample is the one with the nearest amplitude (doc/ym.md 2.2), where it
+was the high four bits. The loop frame of YM3b has its least significant
+byte first (doc/ym.md 2.6). A tune file of a dump with such a sample or
+loop is therefore different from that of 0.45.0.
+
+For the structure version YMXS 0.19.2 writes see [claims](claims.md) 3.5.
 
 ## Published
 

@@ -69,7 +69,8 @@ final class ConversionTest {
             }
         }
         if (format.equals("YM3b")) {
-            Tune.putLong(data, data.length - 4, loop);
+            // least significant byte first (YMXS, ym.md 2.6)
+            Tune.putLong(data, data.length - 4, Integer.reverseBytes(loop));
         }
         return data;
     }
@@ -429,8 +430,8 @@ final class ConversionTest {
         // and the binder uses them to select the reader for such a table.
         // This test checks that the two always agree.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
-        byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
-        byte[] copies = YmToYmxr.convert(dump, List.of("-copies"), new Report())
+        byte[] plain = YmToYmxr.convert(dump, List.of("-dtx3"), new Report()).written().file();
+        byte[] copies = YmToYmxr.convert(dump, List.of("-dtx3", "-copies"), new Report())
                 .written().file();
         assertEquals(0, TuneFile.read(plain).packed()[Dtx.HEADER + 3] & 1,
                 "the default packs no copies");
@@ -442,14 +443,14 @@ final class ConversionTest {
 
     @Test
     void theVariantFlagsPackTheTableAsDtx3ToDtx7() throws IOException {
-        // The variant of the table (tools.md 4.9). The default is -dtx3. With
+        // The variant of the table (tools.md 4.9). The default is -dtx7. With
         // -dtx4 to -dtx7 the tool packs every column that changes as a MAAT
         // stream, and ignores -copies. -capT sets the cap T in the payload of
         // DTX4 and DTX5. DTX6 always has a ring of 256 bytes and a cap of 0,
         // and ignores -m and -cap. DTX7 has a ring that DTX chooses. Each
         // table must have the same rows after unpacking (SPEC.md 3.3.3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
-        byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
+        byte[] plain = YmToYmxr.convert(dump, List.of("-dtx3"), new Report()).written().file();
         byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
                 .written().file();
         byte[] dtx4 = YmToYmxr.convert(dump, List.of("-dtx4"), new Report()).written().file();
@@ -457,9 +458,9 @@ final class ConversionTest {
                 .written().file();
         byte[] capped = YmToYmxr.convert(dump, List.of("-dtx4", "-cap40"), new Report())
                 .written().file();
-        byte[] ignored = YmToYmxr.convert(dump, List.of("-cap40"), new Report())
+        byte[] ignored = YmToYmxr.convert(dump, List.of("-dtx3", "-cap40"), new Report())
                 .written().file();
-        assertArrayEquals(plain, dtx3, "-dtx3 is the default, the last flag named applies");
+        assertArrayEquals(plain, dtx3, "the last flag named applies");
         assertArrayEquals(plain, ignored, "-cap is ignored under -dtx3");
         TuneFile three = TuneFile.read(plain);
         TuneFile four = TuneFile.read(dtx4);
@@ -540,7 +541,7 @@ final class ConversionTest {
                         at + ": " + report.notes());
             }
         }
-        byte[] four = YmToYmxr.convert(dump, List.of("-k4"), new Report()).written().file();
+        byte[] four = YmToYmxr.convert(dump, List.of("-dtx3", "-k4"), new Report()).written().file();
         assertEquals(4, Tune.payload(TuneFile.read(four).packed()).unit());
         Report report = new Report();
         Tune.Written two = SetRings.ofFiles(List.of(four), Tune.packers(dtx7, false, 0),
@@ -557,7 +558,7 @@ final class ConversionTest {
         for (String unit : List.of("0", "3", "8")) {
             assertEquals("the unit is 1, 2 or 4, not " + unit,
                     assertThrows(IllegalArgumentException.class, () -> YmToYmxr.convert(dump,
-                            List.of("-k" + unit), new Report())).getMessage());
+                            List.of("-k" + unit, "-dtx3"), new Report())).getMessage());
         }
         for (String unit : List.of("0", "3", "4")) {
             assertEquals("the unit of DTX7 is 1 or 2, not " + unit,
@@ -657,7 +658,7 @@ final class ConversionTest {
         String ignored = "ignored: two rings in a page are DTX7's, and the table is DTX";
         for (String[] one : new String[][] {{"-dtx7 -m128", "", ""},
                 {"-dtx7 -m128 -pairs", yes, "two"}, {"-dtx7 -m160 -pairs", yes, ""},
-                {"-dtx6 -pairs", ignored + "6", ""}, {"-pairs", ignored + "3", ""}}) {
+                {"-dtx6 -pairs", ignored + "6", ""}, {"-dtx3 -pairs", ignored + "3", ""}}) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             YmToYmxr.convert(dump, List.of(one[0].split(" ")), report(out));
             String said = out.toString(StandardCharsets.UTF_8);
@@ -902,7 +903,7 @@ final class ConversionTest {
         // at least two periods. The default is -period1, and every table must
         // have the same rows after unpacking.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
-        for (List<String> variant : List.of(List.<String>of(), List.of("-dtx4"),
+        for (List<String> variant : List.of(List.of("-dtx3"), List.of("-dtx4"),
                 List.of("-dtx5"), List.of("-dtx6"))) {
             byte[] plain = YmToYmxr.convert(dump, variant, new Report()).written().file();
             TuneFile first = TuneFile.read(plain);
@@ -955,7 +956,7 @@ final class ConversionTest {
             assertThrows(IllegalArgumentException.class,
                     () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
         }
-        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of()));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0), Ymxs.Packing.variant(List.of()));
         assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-dtx4", "-cap9", "-dtx3")));
         assertEquals(new Tune.Variant(Dtx.DTX4, 0), Ymxs.Packing.variant(List.of("-dtx4")));
         assertEquals(new Tune.Variant(Dtx.DTX4, 65535),
@@ -977,7 +978,7 @@ final class ConversionTest {
                 Ymxs.Packing.variant(List.of("-pairs", "-dtx7")));
         assertEquals(new Tune.Variant(Dtx.DTX6, 0),
                 Ymxs.Packing.variant(List.of("-dtx7", "-pairs", "-dtx6")));
-        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-pairs")));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-pairs", "-dtx3")));
         assertEquals(new Tune.Variant(Dtx.DTX5, 9, 3, false),
                 Ymxs.Packing.variant(List.of("-dtx5", "-cap9", "-d3")));
         assertEquals(new Tune.Variant(Dtx.DTX6, 0, 255, false),
@@ -986,7 +987,7 @@ final class ConversionTest {
                 Ymxs.Packing.variant(List.of("-d4", "-dtx7", "-d1")));
         assertEquals(new Tune.Variant(Dtx.DTX4, 0),
                 Ymxs.Packing.variant(List.of("-dtx4", "-d3")));
-        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-d3")));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-dtx3", "-d3")));
     }
 
     @Test

@@ -7,9 +7,9 @@ go 1.26
 // releases the pom names for their Java artifacts. The packer of DTX7 is in
 // MAAT, and the WebAssembly module divides its work over several programs.
 require (
-	github.com/odipar/dtx/go v0.19.4
-	github.com/odipar/maat/go v0.5.4
-	github.com/odipar/ymxs/go v0.19.0
+	github.com/odipar/dtx/go v0.19.5
+	github.com/odipar/maat/go v0.5.5
+	github.com/odipar/ymxs/go v0.19.2
 )
 
 require github.com/odipar/st4/go v0.1.11 // indirect

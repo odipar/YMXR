@@ -280,19 +280,23 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 		said.Row("-m, the ring", "the one the writer chooses, the default")
 	}
 	said.Row("-r, the repeat row", repeat)
+	packs := ", the default"
+	for _, flag := range args {
+		if strings.HasPrefix(flag, "-dtx") {
+			packs = ", asked for"
+		}
+	}
+	if variant.Cap > 0 {
+		packs += fmt.Sprintf(", under a cap of %d tokens a refill", variant.Cap)
+	} else if variant.Capped() {
+		packs += ", without a cap"
+	}
+	if variant.Nested() {
+		packs += ", at most " + report.Count(variant.Open(), "call", "calls") + " open at once"
+	}
+	said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
+		fmt.Sprintf("DTX%d%s", variant.DTX, packs))
 	if variant.MAAT() {
-		packs := ""
-		if variant.Cap > 0 {
-			packs = fmt.Sprintf(", under a cap of %d tokens a refill", variant.Cap)
-		} else if variant.Capped() {
-			packs = ", without a cap"
-		}
-		if variant.Nested() {
-			packs += ", at most " + report.Count(variant.Open(), "call", "calls") +
-				" open at once"
-		}
-		said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
-			fmt.Sprintf("DTX%d, asked for%s", variant.DTX, packs))
 		capIgnored(said, args, variant)
 		depthIgnored(said, args, variant)
 		pairsRead(said, args, variant)

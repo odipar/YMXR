@@ -636,6 +636,7 @@ tune without effects needs only the common code.
 | `preempt.ymxr` | plain | square, square0, effect0, effect1, effects | 4,108 |
 | `retune.ymxr` | plain | one, one0, effect0, effects | 3,248 |
 | `synergy.ymxr` | plain | square, square0, square1, effect0, effect1, effects | 4,284 |
+| `turrican-2-dtx7.ymxr` | plain | effect1, effects | 3,174 |
 | `turrican-2.ymxr` | plain | effect1, effects | 3,174 |
 | `turrican.ymxr` | plain | effect1, effects | 3,174 |
 | `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 7,250 |
@@ -676,7 +677,7 @@ tunes are:
 
 | Input | Tunes | Options |
 |---|---|---|
-| Kit | 28 | Each combination below, full length |
+| Kit | 29 | Each combination below, full length |
 | `ym/test` | 11 | Plain core |
 | Deferred starts | 20 | `-defer -map`, each combination, every tick |
 | Mappings | 33 | `-map`, each combination, every tick |

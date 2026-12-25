@@ -2,6 +2,7 @@ package check
 
 import (
 	"bytes"
+	"math"
 
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxr/go/ym"
@@ -21,9 +22,34 @@ type sounds struct {
 	drums [][]byte
 }
 
-// soundsOf returns the digidrums of the song as levels of 4 bits: the high
-// four bits of an 8-bit sample, or the byte as it is if the file has values
-// of 4 bits.
+// levels has the level of each byte of an 8-bit sample.
+var levels = levelsOf()
+
+func levelsOf() (out [256]byte) {
+	for sample := range out {
+		for level := byte(1); level < 16; level++ {
+			if math.Abs(amplitude(level)-float64(sample)) <
+				math.Abs(amplitude(out[sample])-float64(sample)) {
+				out[sample] = level
+			}
+		}
+	}
+	return out
+}
+
+// amplitude returns the amplitude of a level: 0 for level 0, 255 for level
+// 15, and a factor of the square root of 2 between two levels above 0.
+func amplitude(level byte) float64 {
+	if level == 0 {
+		return 0
+	}
+	return 255 * math.Pow(2, (float64(level)-15)/2)
+}
+
+// soundsOf returns the digidrums of the song as levels of 4 bits. If the file
+// has values of 4 bits, the level is the byte as it is. An 8-bit sample is
+// linear sound, and its level is the one with the nearest amplitude (YMXS,
+// ym.md 2.2).
 func soundsOf(song ym.Song) sounds {
 	fourBit := song.Attributes&ym.Drums4Bit != 0
 	out := sounds{drums: make([][]byte, len(song.Drums))}
@@ -33,7 +59,7 @@ func soundsOf(song ym.Song) sounds {
 			if fourBit {
 				out.drums[i][j] = level & 15
 			} else {
-				out.drums[i][j] = level >> 4
+				out.drums[i][j] = levels[level]
 			}
 		}
 	}

@@ -23,11 +23,11 @@ determines which columns a row has (3.3.5). Every column is one byte
 4.3 step 2, or a rule of section 6, such as rule 1 or rule 1(a). A
 reference to another specification begins with its project: YMXS,
 SPEC.md 3.4, or DTX, SPEC.md 1. `Note:` marks text that explains and
-does not define. The version of DTX is 0.19.4, with its [table
+does not define. The version of DTX is 0.19.5, with its [table
 format][dtx] and [calling convention][abi].
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.19.4/doc/SPEC.md
-[abi]: https://github.com/odipar/DTX/blob/v0.19.4/doc/abi.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.19.5/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.19.5/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bit 7 of a byte is the most significant. A word is two bytes and a

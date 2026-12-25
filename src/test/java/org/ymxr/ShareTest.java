@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -255,15 +256,18 @@ final class ShareTest {
                 "| A transformation that a tune adds | " + Share.TRANSFORMATION + " |",
                 "| A timer with its first mapping, in the tune file | 1 for each "
                         + Share.ROWS_A_BYTE + " rows of the tune |",
-                String.format("| A timer with its first mapping, in the workspace | %,d |",
+                String.format(Locale.ROOT,
+                        "| A timer with its first mapping, in the workspace | %,d |",
                         Share.COLUMN),
                 "| A transformation that a timer adds, in the workspace | " + Sndh.PAGE_BYTES
                         + " |",
-                String.format("| The lookups in the player, if these samples bring the first"
+                String.format(Locale.ROOT,
+                        "| The lookups in the player, if these samples bring the first"
                         + " transformation of the call | %,d |", Share.LOOKUPS),
-                String.format("| The same with `-buffered` or `-fill` | %,d more |",
+                String.format(Locale.ROOT, "| The same with `-buffered` or `-fill` | %,d more |",
                         Share.BUFFERED),
-                String.format("| The same with `-carried` | %,d more |", Share.CARRIED))) {
+                String.format(Locale.ROOT,
+                        "| The same with `-carried` | %,d more |", Share.CARRIED))) {
             assertEquals(2, doc.split(Pattern.quote(row), -1).length, row);
         }
         assertTrue(doc.replaceAll("\\s+", " ").contains("The sum is above the real cost, by"

@@ -56,7 +56,8 @@ final class YmxsTest {
 
     /** The tune file that the converter writes for a dump. */
     private static byte[] converted(Path dump) throws IOException {
-        return YmToYmxr.convert(Files.readAllBytes(dump), List.of(), new Report()).written().file();
+        return YmToYmxr.convert(Files.readAllBytes(dump), List.of("-dtx3"), new Report())
+                .written().file();
     }
 
     /** The tune file for the same dump through the structure and its JSON. */

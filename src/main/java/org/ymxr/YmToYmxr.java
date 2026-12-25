@@ -227,13 +227,15 @@ public final class YmToYmxr {
                 : "the one the writer chooses, the default"
                 : Report.count(ring, "byte", "bytes") + ", asked for");
         report.row("-r, the repeat row", repeat);
+        int cap = variant.cap();
+        report.row("-dtx" + variant.dtx() + ", the variant", "DTX" + variant.dtx()
+                + (flags.stream().anyMatch(f -> f.startsWith("-dtx")) ? ", asked for"
+                : ", the default")
+                + (!variant.capped() ? "" : cap == 0 ? ", without a cap"
+                : ", under a cap of " + cap + " tokens a refill")
+                + (variant.nested() ? ", at most " + Report.count(variant.depth(),
+                "call", "calls") + " open at once" : ""));
         if (variant.maat()) {
-            int cap = variant.cap();
-            report.row("-dtx" + variant.dtx() + ", the variant", "DTX" + variant.dtx()
-                    + ", asked for" + (!variant.capped() ? "" : cap == 0 ? ", without a cap"
-                    : ", under a cap of " + cap + " tokens a refill")
-                    + (variant.nested() ? ", at most " + Report.count(variant.depth(),
-                    "call", "calls") + " open at once" : ""));
             capIgnored(report, flags, variant);
             depthIgnored(report, flags, variant);
             pairsRead(report, flags, variant);

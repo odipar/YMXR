@@ -8,7 +8,7 @@ The table counts the lines of all records, with their first lines.
 
 | Kit | Tunes | Entries |
 |---|---:|---:|
-| Total | 29 | 18,923 |
+| Total | 30 | 19,103 |
 
 **2. Coverage.** The record is defined in section 7 of
 [SPEC.md](../SPEC.md), which builds on the [YMXS
@@ -30,11 +30,13 @@ ticks. For those there is a test of a player, in section 7 below.
 | `MANIFEST.txt` | `# sha256  bytes  file`, then a line each for `tunes/X.ymxr`, `tunes/X.rows` and `X.jsonl` of every tune |
 | [SOURCES.md](SOURCES.md) | Inputs, credits, flags, byte counts, first 16 SHA256 digits and coverage |
 
-Seven `ym/test` dumps yield eight tunes. Five published dumps credit
+Seven `ym/test` dumps yield nine tunes. Five published dumps credit
 Jochen Hippel, Mad Max and Scavenger. One provides both `circus` and
-`plays-once`. The two built dumps are `preempt` and `retune`. Published
-music belongs to the composers. LICENSE excludes it. Use kit copies only
-for the exercise.
+`plays-once`, and one both `turrican-2` and `turrican-2-dtx7`. The table
+of `turrican-2-dtx7` is DTX7, and those of the other tunes are DTX3. The
+two built dumps are `preempt` and `retune`. Published music belongs to
+the composers. LICENSE excludes it. Use kit copies only for the
+exercise.
 
 The tunes from `fine-zero` to `deferred` in [SOURCES.md](SOURCES.md)
 were built for the kit, column by column. Those from `mapped` to

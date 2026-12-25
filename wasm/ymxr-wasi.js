@@ -533,7 +533,9 @@ async function packRows(tables, run, workers, progress) {
 export async function runParallel(run, start, cores, tool, flags, options, onProgress) {
   const size = Math.min(cores, mostWorkers);
   const ordinary = () => run(tool, flags, options);
-  const rows = flags.includes("-dtx7");
+  // the last format flag counts, and DTX7 is the default
+  const format = flags.filter(flag => /^-dtx[3-7]$/.test(flag)).pop();
+  const rows = (format ?? "-dtx7") === "-dtx7";
   const { input, files = {}, cwd } = options;
   // the size of an input that is not read yet is unknown
   const bytes = Object.values(files).reduce((sum, file) => sum + (file?.length ?? 0),

@@ -8,8 +8,9 @@ Without tunes in the arguments, these are the tunes of the conformance kit.
 ymxr-sndh -host writes one player for them, with the flags in the
 arguments, and ymxr-bind -host makes a host tune of each.
 
-The tunes of the kit are DTX3. With -dtx7 the tunes are the dumps in DUMPS
-and the one of wide_tune, packed as DTX7 at unit K, 1 or 2. The reader
+The tunes of the kit are DTX3, except turrican-2-dtx7, for which there is a
+second player with the reader of DTX7. With -dtx7 the tunes are the dumps in
+DUMPS and the one of wide_tune, packed as DTX7 at unit K, 1 or 2. The reader
 places its data in the workspace by the number of live columns, the ring
 and the depth of the tune, and these tunes differ in all three. With -mN
 all have a ring of N bytes. The rings are 256 bytes apart in the host

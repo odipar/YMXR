@@ -40,7 +40,8 @@ as one PSG write.
 | sync-copies | 6,537.7 | 9,292 | 9,292 | 1.98 |
 
 The longest calls are not those with the most writes. `voices` has a
-higher peak than all four dumps, with fewer writes in each call.
+higher peak than all four dumps, with fewer writes in each call. Its
+longest call starts four sources of two and three columns.
 
 ### PRG register save
 

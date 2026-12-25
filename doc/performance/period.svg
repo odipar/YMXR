@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 498" width="960" height="498" role="img" aria-labelledby="title info" font-family="Helvetica,Arial,sans-serif">
 <title id="title">Refill period and peak cost</title>
-<desc id="info">Peak play call in cycles  /  one wrap  /  Q multiplies the period at unit 2. Each row compares Q = 1, 2 and 4 on the same scale. The vertical line marks the R4.5 budget of 6,656 cycles.</desc>
+<desc id="info">Peak play call in cycles  /  the tune and one repeat  /  Q multiplies the period of DTX3 at unit 2. Each row compares Q = 1, 2 and 4 on the same scale. The vertical line marks the R4.5 budget of 6,656 cycles.</desc>
 <rect x="0" y="0" width="960" height="498" fill="#f9fbfd"/>
 <text x="24" y="36" font-size="24" fill="#162e48" font-weight="700" text-anchor="start">Refill period and peak cost</text>
-<text x="24" y="62" font-size="16" fill="#44586b" font-weight="400" text-anchor="start">Peak play call in cycles  /  one wrap  /  Q multiplies the period at unit 2</text>
+<text x="24" y="62" font-size="16" fill="#44586b" font-weight="400" text-anchor="start">Peak play call in cycles  /  the tune and one repeat  /  Q multiplies the period of DTX3 at unit 2</text>
 <rect x="12" y="115" width="936" height="31" fill="#edf3f8"/>
 <rect x="12" y="177" width="936" height="31" fill="#edf3f8"/>
 <rect x="12" y="239" width="936" height="31" fill="#edf3f8"/>

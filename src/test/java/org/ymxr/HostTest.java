@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import org.dtx.Dtx;
 import org.dtx.Packager;
 import org.junit.jupiter.api.Test;
 
@@ -26,13 +27,17 @@ final class HostTest {
     private static final Path KIT = Path.of("doc/conformance/tunes");
     private static final int FRONT = 276;
 
-    /** The tune files of the kit, without the one of another version. */
+    /** The DTX3 tune files of the kit, because a host player has one reader,
+     *  without the one of another version. */
     private static List<byte[]> kit() throws IOException {
         List<byte[]> out = new ArrayList<>();
         try (Stream<Path> at = Files.list(KIT)) {
             for (Path one : at.filter(p -> p.toString().endsWith(".ymxr")
                     && !p.endsWith("wrong-version.ymxr")).sorted().toList()) {
-                out.add(Files.readAllBytes(one));
+                byte[] file = Files.readAllBytes(one);
+                if (TuneFile.read(file).packed()[3] == Dtx.DTX3) {
+                    out.add(file);
+                }
             }
         }
         return out;
@@ -168,7 +173,7 @@ final class HostTest {
     @Test
     void aSetOfTwoReadersIsAnError() throws IOException {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym"));
-        byte[] three = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
+        byte[] three = YmToYmxr.convert(dump, List.of("-dtx3"), new Report()).written().file();
         byte[] four = YmToYmxr.convert(dump, List.of("-dtx4"), new Report()).written().file();
         assertEquals("a host player has one reader, of DTX3 at unit 2 here, and tune 2 is DTX4"
                 + " at unit 2: pack each tune with the same -dtx and -k",

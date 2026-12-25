@@ -378,7 +378,7 @@ func TestThePackingReportReadsTheColumnCount(t *testing.T) {
 	}
 }
 
-// The variant of the table (tools.md 4.9). The default is -dtx3. With -dtx4
+// The variant of the table (tools.md 4.9). The default is -dtx7. With -dtx4
 // to -dtx7 the tool packs every column that changes as a MAAT stream, and
 // ignores -copies. -capT sets the cap T in the payload of DTX4 and DTX5. In
 // DTX5 and DTX6 the payload has a D from 1 to the 6 of the writer, and in DTX7
@@ -722,7 +722,7 @@ func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 		args []string
 		want ymxr.Variant
 	}{
-		{nil, ymxr.DTX3},
+		{nil, ymxr.Variant{DTX: dtx.DTX7}},
 		{[]string{"-dtx4", "-cap9", "-dtx3"}, ymxr.DTX3},
 		{[]string{"-dtx4"}, ymxr.Variant{DTX: dtx.DTX4}},
 		{[]string{"-cap65535", "-dtx4"}, ymxr.Variant{DTX: dtx.DTX4, Cap: 65535}},
@@ -736,12 +736,12 @@ func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 		{[]string{"-dtx7", "-cap9"}, ymxr.Variant{DTX: dtx.DTX7}},
 		{[]string{"-pairs", "-dtx7"}, ymxr.Variant{DTX: dtx.DTX7, Pairs: true}},
 		{[]string{"-dtx7", "-pairs", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
-		{[]string{"-pairs"}, ymxr.DTX3},
+		{[]string{"-dtx3", "-pairs"}, ymxr.DTX3},
 		{[]string{"-dtx5", "-cap9", "-d3"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9, Depth: 3}},
 		{[]string{"-d255", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6, Depth: 255}},
 		{[]string{"-d4", "-dtx7", "-d1"}, ymxr.Variant{DTX: dtx.DTX7, Depth: 1}},
 		{[]string{"-dtx4", "-d3"}, ymxr.Variant{DTX: dtx.DTX4}},
-		{[]string{"-d3"}, ymxr.DTX3},
+		{[]string{"-dtx3", "-d3"}, ymxr.DTX3},
 	} {
 		if got, err := ymxr.VariantOf(one.args); err != nil || got != one.want {
 			t.Fatalf("%v reads as %v, %v, not %v", one.args, got, err, one.want)

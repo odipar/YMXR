@@ -100,8 +100,10 @@ block for all of them.
 
 Mean and p99 are averages of the ten tunes' figures, and the peak is the
 costliest frame of all ten. The first frame of `square-sync` set every
-peak. Without that tune the peak at unit 2 with automatic rings was 5,282
-cycles under DTX5, and under DTX6 it was 4,194.
+peak. Its row sets every register and starts an effect that syncs at
+once (performance.md, A sync at a start). Without that tune the peak at
+unit 2 with automatic rings was 5,282 cycles under DTX5, and under DTX6
+it was 4,194.
 
 <details>
 <summary>Mean, p99 and peak by unit</summary>

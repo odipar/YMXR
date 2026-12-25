@@ -127,7 +127,9 @@ all of them.
 
 Mean and p99 are averages of the ten tunes' figures, and the peak is the
 costliest frame of all ten. The first frame of `square-sync` set every
-peak. The last column is the peak of the other nine tunes.
+peak. Its row sets every register and starts an effect that syncs at
+once (performance.md, A sync at a start). The last column is the peak of
+the other nine tunes.
 
 <details>
 <summary>Mean, p99 and peak by unit</summary>

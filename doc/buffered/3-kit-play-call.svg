@@ -1,9 +1,9 @@
 <svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="344" viewBox="0 0 820 344">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
 <title id="title">Mean play call for seven conformance tunes</title>
-<desc id="description">Horizontal bars of the play call on average, without the ring and on the buffered core, for seven tunes of the conformance kit under -defer -map.</desc>
+<desc id="description">Horizontal bars of the play call on average, without the ring and on the buffered core, for seven tunes of the conformance kit under -defer -map, in DTX3 at unit 2.</desc>
 <text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mean play call for seven conformance tunes</text>
-<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">Mean cost in 68000 cycles. Compare YMXR_sndh-defer-map.bin with YMXR_sndh-defer-map-buf.bin.</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">Mean cost in 68000 cycles, DTX3 at unit 2. Compare YMXR_sndh-defer-map.bin with YMXR_sndh-defer-map-buf.bin.</text>
 <rect x="12" y="50" width="12" height="9" rx="2" fill="#2457a5"/>
 <text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the ring</text>
 <rect x="140.2" y="50" width="12" height="9" rx="2" fill="#b9470a"/>

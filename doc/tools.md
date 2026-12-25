@@ -195,8 +195,8 @@ is `cannot write standard output`, with exit code 2.
 
 **3.7 The order on standard error** is: the warnings about the input
 (7.2), the report in the order of the work, the summary, the notes that
-`-silent` moved to the end (1.5), and the counted notes. In 5, 6 and 7.4
-these notes come before the file is written, and in 7.5 and 7.6 after
+`-silent` moved to the end (1.5), and the counted notes. In 5, 6, 7.4 and
+11 these notes come before the file is written, and in 7.5 and 7.6 after
 it. For the warnings about load and ticks see 7.2.
 
 **3.8 `-help`.** If one of the arguments is `-help`, `-h` or `--help`,
@@ -228,9 +228,9 @@ system, with exit code 2. An error in a structure (7) or in a multi file
 | Repack with the recorded unit and period multiple (11.1) | `ymxr-multi` with `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT` or `-dD` |
 | Add claims and restores when binding (4.8) | `ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-bind`, `ymxr-sndh`, `ymxr-prg` when linking tune files |
 
-**4.1 `-kK`.** K is the unit the table packs at, DTX's `k` (DTX, SPEC.md
-2.4). It is 1, 2 or 4, and 2 by default. In DTX7 it is 1 or 2, and 1 by
-default (DTX, SPEC.md 2.8).
+**4.1 `-kK`.** K is the unit the table packs at, DTX's `k`. In DTX7 it
+is 1 or 2, and 1 by default (DTX, SPEC.md 2.8). In DTX3 to DTX6 it is 1,
+2 or 4, and 2 by default (DTX, SPEC.md 2.4 to 2.7).
 
 **4.2 `-mN`** sets the size of the ring in bytes. In DTX3 to DTX5 the
 ring must be a multiple of the period P, at least 2P (4.4), and within
@@ -418,7 +418,7 @@ becomes one at init.
 
 **4.9 `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-pairs`, `-capT` and
 `-dD`.** The flags `-dtx3` to `-dtx7` select the variant of DTX in which
-the table is packed (SPEC.md 3.3.3). The default is `-dtx3`, and if
+the table is packed (SPEC.md 3.3.3). The default is `-dtx7`, and if
 there are several, the last one counts.
 
 | Flag | Live column | `-kK` | `-periodQ` | `-mN` | `-copies[S]` | `-capT` | `-dD` | `-pairs` |
@@ -501,9 +501,11 @@ Those from `-dtxV` on come after the row `-r, the repeat row`.
 |---|---|---|
 | `-period`, only if the flag was used | DTX7 | `ignored: a DTX7 table does not have a period multiple` |
 | `-m, the ring` without `-m` | DTX6 | `256 bytes, the ring of DTX6` |
+| `-dtxV, the variant` | DTX3 | `DTX3, asked for` |
 | `-dtxV, the variant` | DTX4 | `DTX4, asked for, without a cap` or `DTX4, asked for, under a cap of T tokens a refill` |
 | `-dtxV, the variant` | DTX5 | As for DTX4, followed by `, at most D calls open at once` |
-| `-dtxV, the variant` | DTX6, DTX7 | `DTXV, asked for, at most D calls open at once` |
+| `-dtxV, the variant` | DTX6 | `DTX6, asked for, at most D calls open at once` |
+| `-dtxV, the variant` | DTX7 | `DTX7, the default, at most D calls open at once`, or with `asked for` if the call has the flag |
 | `-cap`, only if the flag was used | DTX3, DTX6, DTX7 | `ignored: the cap is DTX4's and DTX5's, and the table is DTXV` |
 | `-d`, only if the flag was used | DTX3, DTX4 | `ignored: nested calls are those of DTX5 to DTX7, and the table is DTXV` |
 | `-pairs`, only if the flag was used | DTX7 | `yes: two rings in a page of 256 bytes, if they are 128 bytes or less` |
@@ -512,10 +514,10 @@ Those from `-dtxV` on come after the row `-r, the repeat row`.
 | `-copies` with the flag | DTX4 to DTX7 | `ignored: DTXV packs a live column with MAAT` |
 
 **4.10 `-periodQ`** makes the period longer. Q is 1, 2 or 4, with 1 as
-the default, for DTX3 to DTX6 (DTX, SPEC.md 2.4 to 2.7). The period is
-then Q × C rows, rounded up to a multiple of the unit K (DTX, abi.md 4).
-Rings are again 2 to 64 periods (4.2, 4.7), and for `-mN` the nearest
-multiple of the period.
+the default, for DTX3 to DTX6 (DTX, SPEC.md 2.4 to 2.7), which need the
+format flag (4.9). The period is then Q × C rows, rounded up to a
+multiple of the unit K (DTX, abi.md 4). Rings are again 2 to 64 periods
+(4.2, 4.7), and for `-mN` the nearest multiple of the period.
 
 A DTX7 table does not have a period multiple. Its period is always the
 32 rows of a refill (SPEC.md 3.3.3), so `-dtx7` ignores the flag (4.9).
@@ -582,9 +584,8 @@ call, or `none, so the defaults below`.
 | `-m, the ring` | `the one the writer chooses, the default` | `N bytes, asked for` |
 | `-r, the repeat row` | `RR, the dump's loop frame`, or `0, the first row` for L ≥ F | `RR, asked for` or `none, the tune plays once` for bare `-r` |
 
-In DTX7 the row `-period, the multiple` is left out. For DTX4 to DTX7
-the rows of 4.9 follow. For DTX3 there are the rows `-cap`, `-d` and
-`-pairs` (4.9) if these flags were used, and then `-copies`, with one of
+In DTX7 the row `-period, the multiple` is left out. The rows of 4.9
+about the variant follow. The last row is `-copies`, for DTX3 with one of
 these values:
 
 - Without the flag,
@@ -707,7 +708,7 @@ an error, with exit code 1 (11.2).
 
 **7.5 `ymxs-to-sndh`** makes the tune files of 7.3 and puts them in one
 SNDH file (12), with a subtune for each tune, in the order of the input.
-One tune with `-dtx7` is packed with `-pairs` (4.9). To the flags of 7.4
+One tune in DTX7 is packed with `-pairs` (4.9). To the flags of 7.4
 the tool adds `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`,
 `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`
 (4.8), `-vbl`, `-tc` and `-carried` (the whole core, 12.1).
@@ -1031,7 +1032,7 @@ the i-th `-nNAME`. Without that flag it is the name in the tune file
 last `/` to before the last `.`.
 
 Each table is packed again, at the unit that it has. DTX7 does not have
-a unit of 4, so with `-dtx7` such a table is packed at 2, and the tool
+a unit of 4, so in DTX7 such a table is packed at 2, and the tool
 reports `packed at unit 2: the unit of DTX7 is 1 or 2`. The rings are
 chosen for the set (4.7), unless `-mN` sets their size (4.2). For
 `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-dtx7`, `-capT` and
@@ -1265,7 +1266,8 @@ in a frame, as this core needs them for each handler, transformation and
 sync length (performance.md). The frame has
 `floor(L × 8,021,247 / 2,457,600)` cycles. If fewer than 6,656 remain,
 there is a warning (requirements.md R4.5). P is the highest percentage
-for the ticks, rounded.
+for the ticks, rounded. A row with a [sync](performance.md#a-sync-at-a-start)
+can need more than 6,656 cycles.
 
 `<tool>: warning: the ticks use up to P% of the cycles of an 8 MHz ST
 and leave the play call less than 6656 cycles in <frames>`
@@ -1601,16 +1603,20 @@ name is a file to record to. `ym/avi.py` then writes the sound to it as
 WAV, and the last frame of the screen to a PNG with the same name.
 
 Several inputs become a set, through `ymxr-multi`, in which each subtune
-has the name of its file. With `-dtx7` and without `-kK` the dumps of a
-set are converted at unit 1, as a single dump is. The keys are those of
-13.1. The files are made in a temporary directory, which is reported on
-standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
+has the name of its file. In DTX7 and without `-kK` the dumps of a set
+are converted at unit 1, as a single dump is. The converter writes them
+as DTX3, and `ymxr-multi` packs them again. The keys are those of 13.1.
+The files are made in a temporary directory, which is reported on
+standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`. A
+set does not have a `TUNE.SND` if a subtune is not at 50 Hz and one uses
+Timer C (BINARIES.md 3.3). Its program is made from the tune files, with
+lean ticks as in 13.1.
 
 | Options | Destination |
 |---|---|
-| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV`, `-capT` and `-dD` only there. |
-| `-pairs` | `ym-to-ymxr` for one dump. With `-dtx7` it is the default there. For sets it is ignored. |
-| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
+| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets pass `-mN`, `-copies[S]`, `-dtxV`, `-capT` and `-dD` only to `ymxr-multi`. |
+| `-pairs` | `ym-to-ymxr` for one dump. In DTX7 it is the default there. For sets it is ignored. |
+| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`, and `ymxr-prg` for a set without an SNDH file. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
 | `-h` | Print script header and exit 0. Missing input prints it and exits 2. |
@@ -1706,8 +1712,8 @@ program is `-rowsN` here.
 
 | option | reaches |
 |---|---|
-| `-kK`, `-periodQ`, `-rRR`, `-r` | `ym-to-ymxr` (4, 5). With `-dtx7` and without `-kK` it gets `-k1` |
-| `-mN` | `ym-to-ymxr` and `ymxr-multi` (4.2, 11.1) |
+| `-kK`, `-periodQ`, `-rRR`, `-r` | `ym-to-ymxr` with `-dtx3` (4, 5). In DTX7 and without `-kK` it gets `-k1` |
+| `-mN` | `ymxr-multi` (4.2, 11.1) |
 | `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ymxr-multi`, which packs each table again through the set's ring (4.3, 4.7, 4.9) |
 | `-nNAME`, the i-th naming the i-th dump | `ymxr-multi` (11.1) |
 | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh` (12) |
@@ -1731,8 +1737,9 @@ the code of that tool, and standard output is empty.
 ## 17. The rigs
 
 **17.1 `68k/test/emu/test_ymxr.py [mode] [tune ...]`** tests the player,
-by running it on an emulated 68000 (Unicorn). The tunes are dumps, which
-it converts (5.1), or `.ymxr` files, and it binds them with `ymxr-bind`.
+by running it on an emulated 68000 (Unicorn). The tunes are dumps (5.1)
+and `.ymxs` files (7), which it converts, or `.ymxr` files, and it binds
+them with `ymxr-bind`.
 It compares what the player does with a model that plays the table by
 SPEC.md 4 and 5. After a failure it reports the tune and goes on with
 the next. A format that the player does not support is reported
@@ -1772,11 +1779,12 @@ pages, must be the same.
 | `-generated[N]` | [Generate N tunes](#generated-tunes) instead of fixtures. Skip preliminary checks. |
 | `-seedS` | Tune I uses seed S + I from I = 0. |
 | `-framesN` | Limit each tune to N frames. |
+| `-passes` | Play a tune that repeats until its refills meet the same rows at the same place in the ring again, for R + lcm(R - RR, P, N) frames, and at least 262,200 if the loop is shorter than the ring. With `-cycles` that is the longest call of all passes. A long dump needs over an hour. |
 | `-onlyNAMES` | [Select checks](#selecting-checks) for one build. |
 | `-cycles` | [Compare cycles](#cycle-counts). |
 | `-heads` | Give the player the constants for the [shorter effect heads](LINKER.md#pieces), as a link does for the tune. |
 | `-loops` | Build with a handler for each row of the [short loops](LINKER.md#short-loops) on every effect (`YMXR_LOOPS=1`) versus model. |
-| `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. |
+| `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. Needs a DTX3 table. |
 | `-hatari` | [VBL writes versus model](#hatari-trace-checks) |
 | `-stub` | [Timer C versus VBL at 50 Hz, timer at 60 Hz](#program-clocks) |
 | `-ring` | [Buffered versus plain Hatari traces](#ring-traces) |
@@ -1787,7 +1795,7 @@ pages, must be the same.
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
-| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
+| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries, and as a Hatari program. Check rates, switches and row limit. Then check the time between rows in a Hatari program at 124, 50, 88 and 60 Hz, with two subtunes on Timer D. |
 | `-clock` | [Timer C profile](#program-clocks) |
 | `-blocks` | [Linked buffered player versus whole core](#linked-players) at init, stop, switch and restore |
@@ -1804,7 +1812,8 @@ pages, must be the same.
 | `-linked` | [Embedded SNDH player](#linked-players) versus model (LINKER.md) |
 
 The number after `-corpus`, `-generated` and `-seed` can be attached or
-a separate argument.
+a separate argument. An unknown flag is an error before the first check,
+with exit code 2.
 
 ### Generated tunes
 
@@ -1914,8 +1923,9 @@ tunes after them.
 
 `-cycles` counts the cycles of the player, with the counter in
 `DTX_REPO/68k/test/emu`, and compares them with performance.md. That is
-done for the whole default tunes. With `-frames`, or with `YMXR_FLAGS`
-other than `-periodQ`, it only reports them.
+done for the whole default tunes. With `-frames` or `-passes`, or with
+`YMXR_FLAGS` other than `-periodQ`, `-dtx3`, `-dtx7` and `-dtx7 -k2`, it
+only reports them.
 
 | Case | Comparison |
 |---|---|
@@ -2088,9 +2098,9 @@ whole core, reads or writes a byte of such a block. With
 `-sfx` tests [the example that plays sound effects on voice
 A](../68k/examples/sfx.S). It compares two buffered players, one of them
 with the example, without ticks. The tunes are those of `-advance`, or
-the files you name, for as many frames as `-split` plays. A tune that
-writes to voice A outside the register block, as a sync does, is
-skipped.
+the files you name, and one that sets R7 only after the first effect.
+Each plays for as many frames as `-split` plays. A tune that writes to
+voice A outside the register block, as a sync does, is skipped.
 
 The rig starts an effect from time to time. Now and then it does not
 advance until the ring is empty, with busy set at the first call after
@@ -2118,13 +2128,15 @@ through [the example host](../68k/examples/game.S). For the whole kit
 nearly every block is linked. To test a player with fewer, pass one
 tune.
 
-The tunes of the kit are DTX3. With `-dtx7` the program packs six other
-tunes in DTX7, at unit 1, or at 2 with `-k2`: five dumps of `ym/test`,
-and a tune with more live columns than a refill has rows. Their columns,
-rings and depths differ, and so do the places of the reader's data. With
-`-mN` they all have a ring of N bytes. Up to 128 the SNDH file of a tune
-has two rings in a page (SPEC.md 3.3.3) and the host player has one, so
-the two readers are compared.
+The tunes of the kit are DTX3, except `turrican-2-dtx7`. The program
+makes a player for each format and unit, because a host player has one
+reader. With `-dtx7` it packs six other tunes in DTX7, at unit 1, or at
+2 with `-k2`: five dumps of `ym/test`, and a tune with more live columns
+than a refill has rows. Their columns, rings and depths differ, and so
+do the places of the reader's data. With `-mN` they all have a ring of N
+bytes. Up to 128 the SNDH file of a tune has two rings in a page
+(SPEC.md 3.3.3) and the host player has one, so the two readers are
+compared.
 
 `resident_bank.py` makes the same comparison with a resident bank
 (BINARIES.md 7.7), once below the player in memory and once above it. It
@@ -2135,11 +2147,11 @@ through the example host. For another bank init must return -1. With
 ### A set with a front
 
 `set_front.py` tests SNDH files with a front (BINARIES.md 3.5). It makes
-two. The first has the tunes of the kit at 50 Hz, which share one reader
-at several periods. The second has six tunes made for the test, with two
-rates, some of them out of the reach of the ticks, so that the file has
-a room. The arguments are flags of `ymxr-sndh`, or `-framesN`. With
-`-abs` there is only the first file.
+two. The first has the DTX3 tunes of the kit at 50 Hz, which share one
+reader at several periods. The second has six tunes made for the test,
+with two rates, some of them out of the reach of the ticks, so that the
+file has a room. The arguments are flags of `ymxr-sndh`, or `-framesN`.
+With `-abs` there is only the first file.
 
 1. Init each subtune in turn, every second one after an exit.
 2. Play 24 frames and fire the ticks.
@@ -2260,9 +2272,10 @@ not start, and 1 if a key does not have its effect.
 
 ### Build checks
 
-The build runs the rigs through `RigCallsTest`, as in this table.
-`YMXR_FLAGS` adds flags to the conversion. How the runs are divided over
-jobs is in 19.2 and 19.6.
+The build runs the rigs through `RigCallsTest`, as in this table. The
+rig converts dumps and `.ymxs` files to DTX3. `YMXR_FLAGS` adds flags to
+that conversion, for example `-dtx7`. A tune file is read as it is. How
+the runs are divided over jobs is in 19.2 and 19.6.
 
 | Input | Run |
 |---|---|
@@ -2277,7 +2290,8 @@ jobs is in 19.2 and 19.6.
 The two linked rows are run for all sixteen combinations of `-abs`,
 `-lean`, `-perf` and the fill. The workflow also runs `-refill` on the
 eleven fixtures, `-cycles -abs` for the build with absolute addresses,
-and `-cycles -map` for lookups and cuts.
+`-cycles -map` for lookups and cuts, `-cycles -kit` for syncs, and
+`-cycles -onlytunes` in DTX7 for the play call.
 
 For `-stub`, `-hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and
 `-xpatch` the workflow uses Hatari 2.6.1, built from its tag, with the
@@ -2390,15 +2404,15 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.4 | `github.com/odipar/dtx/go v0.19.4` |
-| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.4` |
-| YMXS | 0.19.0 | `github.com/odipar/ymxs/go v0.19.0` |
+| DTX | 0.19.5 | `github.com/odipar/dtx/go v0.19.5` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.5` |
+| YMXS | 0.19.2 | `github.com/odipar/ymxs/go v0.19.2` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
 `gh workflow run test.yml`. The first job saves the plugins and
-libraries from Maven Central for the others. The other sixteen jobs then
-run at the same time: GitHub runs at most twenty for a public
+libraries from Maven Central for the others. The other eighteen jobs
+then run at the same time: GitHub runs at most twenty for a public
 repository. Each has four processors, Go, rmac, unicorn and the
 `dtx-write` of DTX.
 
@@ -2414,6 +2428,8 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
+| 1 | `-cycles -kit` for syncs and the longest calls with one |
+| 1 | `-cycles -onlytunes` with `-dtx7` in `YMXR_FLAGS`, for the play calls in DTX7 |
 | 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes each
@@ -2486,7 +2502,8 @@ and the assembled cores for the other tests in the run, in the folder in
 **20.1** `release/publish.sh [version]` builds the sixteen Go tools for
 every platform, and writes one `ymxr-tools-<platform>-v<version>.zip`
 for each to `dist/release`. Without an argument the version is the first
-`<version>` in `pom.xml`.
+`<version>` in `pom.xml`. Each archive also has the licence,
+`LICENSE.txt`.
 
 - The platforms are `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`,
   `linux-x64` and `linux-arm64`. The tools for Windows end in `.exe`.
@@ -2596,7 +2613,8 @@ wrong calls and cancelling.
 
 **20.7** `ymxr-tools-wasm-v<version>.zip` has the module, the four
 scripts, a `package.json`, by which Node reads the scripts as ES modules,
-and a [README](../wasm/README.md) about how to serve and use them.
+the licence, and a [README](../wasm/README.md) about how to serve and use
+them.
 
 ---
 
