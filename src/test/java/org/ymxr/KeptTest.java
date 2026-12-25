@@ -462,6 +462,24 @@ final class KeptTest {
                 "voice B, which no row syncs");
     }
 
+    /** Row 0 has the length 1 in the first pass and 5 in the loop, and it does
+     *  not sync the voice. Row 1 sets the length again before its sync, so the
+     *  difference is not an error. */
+    @Test
+    void aSyncLengthThatDiffersInARowWithoutASyncIsThatOfTheFirstPass() {
+        Row quiet = new Row(Map.of(), Map.of(), Set.of(), Map.of(), Set.of(), Set.of());
+        Row synced = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(Voice.A, 5), Set.of(),
+                Set.of());
+        Columns columns = Schema.of(tune(List.of(quiet, synced, quiet, quiet), 0)).columns();
+        assertArrayEquals(new byte[] {0, 4, 4, 4},
+                columns.column[Columns.length(columns.effects, 0)], "voice A");
+        Row first = new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of());
+        assertEquals("row 0: voice A has a sync length of 1 in the first pass and of 5 in"
+                + " the loop, and a row has one sync length column a voice",
+                assertThrows(IllegalArgumentException.class, () -> Schema.of(
+                        tune(List.of(first, synced, quiet, quiet), 0))).getMessage());
+    }
+
     /** The player does not have a routine for targets 28 to 30, a voice with
      *  a sync. A start on one of them must be an error, both if the start
      *  sets it and if it is the kept one. */

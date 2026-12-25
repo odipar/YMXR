@@ -146,7 +146,8 @@ final class Schema {
                     + " transformations, and a mapping column numbers "
                     + Columns.MOST_TRANSFORMATIONS);
         }
-        boolean[] synced = synced(rows, passes);
+        boolean[] ticked = ticked(rows, passes);
+        boolean[] synced = synced(rows, ticked);
         Set<Register> quiet = silent(tune, rows, passes, used);
         byte[][] column = new byte[Columns.WHOLE][size];
         int effects = 0;
@@ -163,7 +164,11 @@ final class Schema {
             byte[] out = new byte[Columns.WHOLE];
             registers(row, quiet, out);
             syncs(row, out);
-            lengths(passes, f, synced, out, frames[f]);
+            boolean[] read = ticked.clone();
+            for (Voice voice : row.syncs()) {
+                read[voice.ordinal()] = true;
+            }
+            lengths(passes, f, read, out, frames[f]);
             for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
                 int i = effect(one.getKey());
                 effects |= kept.encode(out, i, one.getKey(), one.getValue(), f, frames[f],
@@ -413,12 +418,21 @@ final class Schema {
     /** For each voice, whether the tune syncs it: at a frame, or by a start
      *  on a sync target. Only for these voices is the sync length read
      *  (SPEC.md 1.12, 3.3.5). */
-    private static boolean[] synced(List<Row> rows, Passes passes) {
-        boolean[] out = new boolean[Voice.values().length];
-        for (int f = 0; f < rows.size(); f++) {
-            for (Voice voice : rows.get(f).syncs()) {
+    private static boolean[] synced(List<Row> rows, boolean[] ticked) {
+        boolean[] out = ticked.clone();
+        for (Row row : rows) {
+            for (Voice voice : row.syncs()) {
                 out[voice.ordinal()] = true;
             }
+        }
+        return out;
+    }
+
+    /** The voices that a start on a sync target syncs. Its ticks can read the
+     *  sync length of any row. */
+    private static boolean[] ticked(List<Row> rows, Passes passes) {
+        boolean[] out = new boolean[Voice.values().length];
+        for (int f = 0; f < rows.size(); f++) {
             for (Map.Entry<Timer, Operation> one : rows.get(f).operations().entrySet()) {
                 if (!(one.getValue() instanceof Start)) {
                     continue;
@@ -1347,14 +1361,14 @@ final class Schema {
      * columns (SPEC.md 1.12.2). It is the length that the row sets, or
      * otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has
      * one length for both passes. If the first pass and the loop differ, that
-     * is an error for a voice in {@code synced}, whose length is read. For
-     * another voice the length of the first pass is written.
+     * is an error for a voice in {@code read}, whose length this row or a tick
+     * reads. For another voice the length of the first pass is written.
      */
-    private static void lengths(Passes passes, int f, boolean[] synced, byte[] out, int at) {
+    private static void lengths(Passes passes, int f, boolean[] read, byte[] out, int at) {
         for (Voice voice : Voice.values()) {
             int length = passes.lengths()[f][voice.ordinal()];
             int loop = passes.loopLengths()[f][voice.ordinal()];
-            if (length != loop && synced[voice.ordinal()]) {
+            if (length != loop && read[voice.ordinal()]) {
                 throw new IllegalArgumentException("row " + at + ": voice " + voice
                         + " has a sync length of " + length + " in the first pass and of "
                         + loop + " in the loop, and a row has one sync length column a voice");

@@ -135,7 +135,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		return Made{}, fmt.Errorf("the tune maps through %d transformations, and a mapping"+
 			" column numbers %d", len(list), ymxr.MostTransformations)
 	}
-	synced := syncedOf(rows, passes)
+	ticked := tickedOf(rows, passes)
+	synced := syncedOf(rows, ticked)
 	quiet := silent(tune, rows, passes, used)
 	column := make([][]byte, ymxr.Whole)
 	for c := range column {
@@ -154,7 +155,11 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		out := make([]byte, ymxr.Whole)
 		registers(rows[f], quiet, out)
 		syncs(rows[f], out)
-		if err := lengths(passes, f, synced, out, frames[f]); err != nil {
+		read := ticked
+		for v := range read {
+			read[v] = read[v] || rows[f].Syncs[v]
+		}
+		if err := lengths(passes, f, read, out, frames[f]); err != nil {
 			return Made{}, err
 		}
 		for _, one := range ymxs.Operations(rows[f]) {
@@ -476,12 +481,21 @@ func anyOf(values [3]bool) bool {
 // syncedOf returns, for each voice, whether the tune syncs it: at a frame, or
 // by a start on a sync target. Only for these voices is the sync length read
 // (SPEC.md 1.12, 3.3.5).
-func syncedOf(rows []ymxs.Row, passes passes) [3]bool {
-	var out [3]bool
-	for f, row := range rows {
+func syncedOf(rows []ymxs.Row, ticked [3]bool) [3]bool {
+	out := ticked
+	for _, row := range rows {
 		for v := range ymxs.Voices {
 			out[v] = out[v] || row.Syncs[v]
 		}
+	}
+	return out
+}
+
+// tickedOf returns the voices that a start on a sync target syncs. Its ticks
+// can read the sync length of any row.
+func tickedOf(rows []ymxs.Row, passes passes) [3]bool {
+	var out [3]bool
+	for f, row := range rows {
 		for _, one := range ymxs.Operations(row) {
 			if _, starts := one.Operation.(ymxs.Start); !starts {
 				continue
@@ -1454,13 +1468,13 @@ func syncs(row ymxs.Row, out []byte) {
 // of 41 columns (SPEC.md 1.12.2). It is the length that the row sets, or
 // otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has one
 // length for both passes. If the first pass and the loop differ, that is an
-// error for a voice in synced, whose length is read. For another voice the
-// length of the first pass is written.
-func lengths(passes passes, f int, synced [3]bool, out []byte, at int) error {
+// error for a voice in read, whose length this row or a tick reads. For
+// another voice the length of the first pass is written.
+func lengths(passes passes, f int, read [3]bool, out []byte, at int) error {
 	for v, voice := range ymxs.Voices {
 		length := passes.lengths[f][v]
 		loop := passes.loopLengths[f][v]
-		if length != loop && synced[v] {
+		if length != loop && read[v] {
 			return fmt.Errorf("row %d: voice %s has a sync length of %d in the first pass and"+
 				" of %d in the loop, and a row has one sync length column a voice", at, voice,
 				length, loop)

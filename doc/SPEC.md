@@ -409,7 +409,9 @@ that register.
 and a wrap leaves it as it is. In YMXS a row has only the changes of a
 length, but in a file every row has the current length. A writer
 therefore applies the changes row by row, also in rows without a sync
-(YMXS, SPEC.md 1.6, 3.9).
+(YMXS, SPEC.md 1.6, 3.9). If the length of a row differs between the
+first pass and the loop, and that is not an error (6.5), the column has
+the length of the first pass.
 
 | Version | Length |
 |---|---|
@@ -2052,7 +2054,7 @@ also those to the whole source (3.5.1).
 | Timer X starts `syncVoiceA`, `syncVoiceB` or `syncVoiceC` (28 to 30, rule 2(k)) | `row N: Timer X starts on TARGET, and the player has no routine for targets 28 to 30` |
 | Start writes control with retained divisors D ≠ E across passes (rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
 | Start omits FIELD and playback differs from required A or B on either pass (rule 2(l)) | `row N: Timer X starts with FIELD, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
-| Frame or tick syncs voice V with lengths A ≠ B across passes (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
+| Row N syncs voice V, or the tune has an effect on its sync target, with lengths A ≠ B across passes (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
 | Remap sets unequal parts for possible last registers or updates only one (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
 | Rate change writes control on a timer idle on only one pass (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
 | Otherwise rate change writes control with prescaler omitted and select open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |

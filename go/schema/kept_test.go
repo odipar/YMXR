@@ -505,6 +505,24 @@ func TestASyncLengthThatDiffersInTheLoopIsAnErrorWhereTheVoiceSyncs(t *testing.T
 		columns.Column[ymxr.LengthColumnOf(columns.Effects, 1)], []byte{2, 2, 1})
 }
 
+// Row 0 has the length 1 in the first pass and 5 in the loop, and it does not
+// sync the voice. Row 1 sets the length again before its sync, so the
+// difference is not an error.
+func TestASyncLengthThatDiffersInARowWithoutASyncIsThatOfTheFirstPass(t *testing.T) {
+	synced := ymxs.Row{Syncs: [3]bool{true, false, false},
+		SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 5}}
+	columns := madeOf(t, keptOf([]ymxs.Row{{}, synced, {}, {}}, 0)).Columns
+	expect(t, "voice A", columns.Column[ymxr.LengthColumnOf(columns.Effects, 0)],
+		[]byte{0, 4, 4, 4})
+	first := ymxs.Row{Syncs: [3]bool{true, false, false}}
+	said := lineOf(t, keptOf([]ymxs.Row{first, synced, {}, {}}, 0))
+	want := "row 0: voice A has a sync length of 1 in the first pass and of 5 in the loop," +
+		" and a row has one sync length column a voice"
+	if said != want {
+		t.Fatalf("the tune reports %q, and the line is %q", said, want)
+	}
+}
+
 // The player does not have a routine for targets 28 to 30, a voice with a
 // sync. A start on one of them must be an error, both if the start sets it
 // and if it is the kept one.
