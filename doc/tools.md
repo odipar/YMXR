@@ -802,7 +802,8 @@ workspace. `ymxr-multi` combines tune files as they are.
 For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
 writes a tune file alone, and counts the player that `ymxs-to-sndh` links
 by default. The sum is above the real cost, by less than 5 KB in the
-tunes of `ShareTest`, so an SNDH file does not become larger.
+tunes of `ShareTest`, or 7 KB with `-buffered -carried`, so an SNDH file
+does not become larger.
 
 The report begins with one of these lines, where N is for all tunes of
 the call. If the tunes have no such sample, the first one is present with
@@ -1763,7 +1764,7 @@ pages, must be the same.
 | `-advance` | [Buffered 68000 playback](#buffered-playback) without ticks |
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. |
-| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play. |
+| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
@@ -1944,6 +1945,10 @@ The writes of the ticks are counted separately. These are the ones made
 from `ymxr_handlers` to the code of a start or the end of the core. In
 buffered play a start is written earlier, so a tick can read another
 row.
+
+The plain player masks the timer of a start while it writes the
+operands, and the buffered player does not. The rig leaves out the
+writes of these masks.
 
 In the other writes, the one to ISRB marks a call of play. Before the
 first mark, the registers, the values, the order and the frames must be
@@ -2182,14 +2187,20 @@ a separate rule.
 
 A sync at a start counts as one of the frame, within the step of the
 effect (SPEC.md 4.3 step 7). The rig measures the time from the write of
-the select to write 1 (`SSTART_CYCLES`). For the first tick it measures
-to write 1 of that tick and subtracts one period, which is the median
-distance of the next seven ticks. A tick between the two writes of a
-stop still reads the source that ends.
+the select to write 1 (`SSTART_CYCLES`, and `SSTART_COPIED` for copy
+from frame). For the first tick it measures to write 1 of that tick and
+subtracts one period, from the prescaler and the count of the start. A
+tick between the two writes of a stop still reads the source that ends.
 
 | Start sync | Default cycles | `-perf` cycles | Median tolerance across starts |
 |---|---|---|---|
-| Write 1 | 168 | 200 | 5 steps |
+| Write 1, a source's rows | 168 | 188 | 5 steps |
+| Write 1, copy from frame | 108 | 128 | 5 steps |
+
+A first tick can wait for a tick of another timer or for a sync of the
+frame. In the three tunes of `STARTS_ALONE` in the rig, more than a
+quarter of the first ticks of each kind of source come without such a
+wait. There the lower quartile for each kind is within one step.
 
 On two lines of a frame the times in the trace are not exact. Hatari
 2.6.1 (`src/video.c`) has an interrupt at cycle 56 of these lines, at

@@ -441,7 +441,7 @@ final class RigCallsTest {
                         && said.contains("28 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
-                        && said.contains("cuts: 17 tunes")
+                        && said.contains("cuts: 18 tunes")
                         && said.contains("copy from frame: 5 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"
@@ -1029,6 +1029,53 @@ final class RigCallsTest {
         assertTrue(said.startsWith("0\n")
                         && said.contains("\n6 tunes play as the specification reads"),
                 () -> RIG + " " + String.join(" ", argv) + " does not play the tunes:\n" + said);
+    }
+
+    /** The tunes that set another prescaler on a running timer, two for each
+     *  timer (ym/ticked/prescalers.json). Both players must read the data
+     *  register before that write (SPEC.md 1.9.4). In the last four a
+     *  deferred start makes it, in the play call or in the routine for a
+     *  late one. */
+    @TestFactory
+    Stream<DynamicTest> theRigReadsTheCountBeforeANewPrescaler() throws Exception {
+        List<byte[]> files = TickedTest.files("prescalers.json");
+        List<String> names = new ArrayList<>();
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("prescalers-t" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            names.add(file.toString());
+        }
+        return played(List.of(List.of(), List.of("-defer", "-near", "-frames600")),
+                "in the frame", late -> {
+                    List<String> argv = new ArrayList<>(List.of("-ticked", "-j1"));
+                    argv.addAll(late);
+                    argv.addAll(late.isEmpty() ? names.subList(0, 4) : names.subList(4, 8));
+                    return argv;
+                }, (argv, said) -> assertTrue(
+                        said.startsWith("0\n") && said.contains("4 tunes, 0 left out"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the tunes:\n" + said));
+    }
+
+    /** How long interrupts wait at most in a frame, on both players, beside
+     *  syncs of three voices and beside long operations of an effect
+     *  (ym/ticked/masked.json). A tick of another timer can come between two
+     *  voices and during such an operation (SPEC.md 4.2.1). */
+    @Test
+    void theRigMeasuresHowLongInterruptsWait() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = new ArrayList<>(List.of("-masked", "-map", "-defer", "-frames40",
+                "-j1"));
+        List<byte[]> files = TickedTest.files("masked.json");
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("masked-m" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            argv.add(file.toString());
+        }
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n4 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv) + " measures more:\n" + said);
     }
 
     /** The tunes with a source that plays once and with cuts

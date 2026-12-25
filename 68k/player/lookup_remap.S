@@ -30,10 +30,10 @@ ymxr_sels:      dc.b    $07,$07,$07,$70
 ;
 ; A deferred start keeps the mapping that it had when it was deferred. The
 ; record is first updated if a tick has performed the start, and then the
-; remap is done at level 7. Interrupts are only enabled while a page is
-; filled. If the start is performed during that time, the source that is then
-; running is remapped. If the source moves to another handler, the hook moves
-; too (ymxr_rehook).
+; remap is done with the timer masked (effect.S, MASK), except while a page
+; is filled. If the start is performed during that time, the source that is
+; then running is remapped. If the source moves to another handler, the hook
+; moves too (ymxr_rehook).
 ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a3)          ; a start pending: below
@@ -77,7 +77,7 @@ ymxr_rmove      equ     *
                 .else
                 movem.l d2/d6-d7/a1/a6,-(sp)
                 .if     YMXR_DEFER
-                move.w  sr,-(sp)
+                clr.w   -(sp)                   ; no bit to set again
                 .endif
                 move.w  d4,d6                   ; the effect
                 move.b  FX_RUN(a3),d7
@@ -90,18 +90,20 @@ ymxr_rmove      equ     *
 ; If a start is deferred, the record is first updated if a tick has performed
 ; it. Then the bits of the select are read as above.
 .slow:          movem.l d2/d6-d7/a1/a6,-(sp)
-                move.w  sr,-(sp)
                 move.w  d4,d6                   ; the effect
-                ori.w   #$0700,sr
+                lea     ymxr_timers(pc),a6
+                move.w  d4,d0
+                lsl.w   #3,d0
+                adda.w  d0,a6                   ; its timer
+                movem.w ymxr_emasks-ymxr_timers(a6),d7/a2
+                MASK    d7,(a2),d5
+                move.w  d7,-(sp)                ; the bit to set again
                 moveq   #0,d5                   ; left pending
                 bsr.w   ymxr_pend
                 bne.s   .on
-                move.w  (sp),sr                 ; the tick has performed it
-.on:            lea     ymxr_timers(pc),a6
-                move.w  d6,d0
-                lsl.w   #3,d0
-                adda.w  d0,a6                   ; its timer
-                movea.w 2(a6),a4                ; the select bits of its
+                UNMASK  d7,(a2)                 ; the tick has performed it
+                clr.w   (sp)
+.on:            movea.w 2(a6),a4                ; the select bits of its
                 move.b  (a4),d5                 ; control register: 0 on a
                 tst.b   d2                      ; stopped timer, and as they
                 bpl.s   .sel                    ; were before the reset where
@@ -109,12 +111,12 @@ ymxr_rmove      equ     *
                 beq.s   .sel
                 move.b  d3,d5
 .sel:           and.b   6(a6),d5
+                movea.w (a6),a6                 ; the vector
                 beq     .done
                 move.b  FX_RUN(a3),d7           ; the mapping it runs
                 cmp.b   d7,d1
                 beq     .done
                 move.b  d1,FX_RUN(a3)
-                movea.w (a6),a6                 ; the vector
                 .endif
 .vec:           movea.l (a6),a5                 ; the running handler
                 moveq   #0,d4                   ; and its bank
@@ -274,16 +276,23 @@ ymxr_rmove      equ     *
                 .endif
                 bra     .done
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
-; Fills the page with interrupts enabled, and then reads the vector again at
-; level 7. If a tick has performed the deferred start in the meantime, the
-; record is updated, and the remap is done for the new source.
-.pfill:         move.w  (sp),sr
+; Fills the page without the mask, and then masks the timer and reads the
+; vector again. If a tick has performed the deferred start in the meantime,
+; the record is updated, and the remap is done for the new source.
+.pfill:         move.w  a6,d1
+                IMROF   d1,a1
+                move.w  (sp),d1
+                UNMASK  d1,(a1)
                 bsr     ymxr_page
-                ori.w   #$0700,sr
+                swap    d0                      ; the page, kept
+                MASK    d1,(a1),d0
+                swap    d0
+                move.w  d1,(sp)
                 cmpa.l  (a6),a5
                 beq     .cache
                 bsr.w   ymxr_take
-                move.w  (sp),sr
+                UNMASK  d1,(a1)
+                clr.w   (sp)
                 move.b  FX_MAP(a3),d1
                 move.b  FX_RUN(a3),d7
                 cmp.b   d7,d1
@@ -383,7 +392,12 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 .endif
 .done:
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
-                move.w  (sp)+,sr
+                move.w  (sp)+,d0                ; the bit to set again
+                beq.s   .unmasked
+                move.w  a6,d1
+                IMROF   d1,a2
+                UNMASK  d0,(a2)
+.unmasked:
                 .endif
                 .if     YMXR_BUFFERED
                 movem.l (sp)+,d2/d6-d7/a1
@@ -492,8 +506,8 @@ ymxr_move:      move.w  KD_COLS(a2),d4
 ;
 ; It restores the hooked word in the old handler and writes the hook in a4.
 ; The word that this replaces is saved, for the installer and for a row that
-; drops the start. All is at level 7, so that a tick cannot use either handler
-; before a4 has the hook.
+; drops the start. The caller has masked the timer, so that no tick uses
+; either handler before a4 has the hook.
 ;
 ; If a4 is the handler that had the hook, a cut change may have written a new
 ; loop word over it. That word is then saved and the hook written again. If

@@ -89,8 +89,9 @@ ymxr_xpass:     move.l  DT_REPEAT-DT_PAYLOAD(a4),d3     ; RR
                 moveq   #1,d6
                 rts
 
-; Writes the operands of a counted kind for a cut. It must be called at
-; level 7. a5 is the handler, and the descriptor a2 describes it.
+; Writes the operands of a counted kind for a cut. The caller has masked
+; the timer of the effect (effect.S, MASK). a5 is the handler, and the
+; descriptor a2 describes it.
 ;
 ; Each column gets its place at row d3 and its loop cell at row d5, or 0
 ; if d5 is -1. They are counted from row 0 of the column, which is in
@@ -203,11 +204,11 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 movem.l (sp)+,d1/a4
                 rts
 
-; Writes the operands of the counted kind of one column for a cut, at
-; level 7, as ymxr_xput does. In the instance a5, the place becomes row
-; d0 and the loop cell row d3, or 0 if d3 is -1. Row 0 is at a4. The
-; place of the last row becomes that of row L, which is in d1. d1 and d4
-; are clobbered.
+; Writes the operands of the counted kind of one column for a cut, as
+; ymxr_xput does. In the instance a5, the place becomes row d0 and the
+; loop cell row d3, or 0 if d3 is -1. Row 0 is at a4. The place of the
+; last row becomes that of row L, which is in d1. d1 and d4 are
+; clobbered.
                 .macro  KPUT1
                 sub.l   d0,d1                   ; the rows past the place
                 move.l  a4,d4
@@ -268,11 +269,16 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
 .loop\~:
                 .endm
 
+; The next four routines are for the player without the ring. The
+; buffered player has routines of buffer.S instead.
+                .if     YMXR_BUFFERED=0
+
 ; Starts a source with a cut from 1 to 127, for the frame code of an
 ; effect (_xcut). a3 is the record, which already has the running cut
 ; and the running mapping. a5 is the counted instance of the effect for
-; one column in bank 0, d1 the source, d2 the control byte and d4 the
-; effect.
+; one column in bank 0, d1 the source and d2 the control byte. d4 has
+; the address of the vector in its high word and the effect in its low
+; word.
 ;
 ; A source of one column through the identity runs that instance. A
 ; source of two or three columns through the identity runs env or cwide,
@@ -282,7 +288,8 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
 ;
 ; If the row sets bit 5, the place is row F. Otherwise it is the row
 ; where the running handler is, modulo R, or row F if that row is
-; outside the cut.
+; outside the cut. The timer is masked (effect.S, MASK) from the read of
+; that row to the write of the vector.
 ;
 ; Returns the handler in a5, the record in a3, and the address of the
 ; select register of the YM in a2. d0, d1, d3 to d5 and a4 are
@@ -302,11 +309,19 @@ ymxr_kone:      tst.b   FX_RUN(a3)
 .rows:          XROWS
                 movea.l a4,a2
                 XLOOP
-                lea     ymxr_timers(pc),a2
-                lsl.w   #3,d4
-                movea.w (a2,d4.w),a2            ; the vector's address
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                swap    d4                      ; the vector's address, and
+                lea     ymxr_masks-$110(pc),a2  ; then the bit of its timer
+                adda.w  d4,a2                   ; (MASKOF)
+                swap    d4
+                move.w  (a2)+,d4
+                movea.w (a2),a2
+                swap    d5                      ; the shape, kept
+                MASK    d4,(a2),d5
+                swap    d5
+                move.w  d4,-(sp)                ; for UNMASKP
+                move.w  a2,-(sp)
+                swap    d4
+                movea.w d4,a2                   ; the vector's address
                 btst    #5,d2
                 bne.s   .placed                 ; row F
                 movem.l d0-d1/d3/d5/a2,-(sp)
@@ -325,7 +340,7 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 move.b  FX_TARGET(a3),TICKC_SEL(a5)
                 KPUT1
                 move.l  a5,(a2)                 ; the vector
-                move.w  (sp)+,sr
+                UNMASKP d4,a2
                 move.l  a4,FX_FIRST(a3)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 move.b  d5,FX_SHAPE(a3)
@@ -430,7 +445,7 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 add.w   d1,(a5,d5.w)            ; the last row's place
                 movea.l (sp)+,a2
                 move.l  a5,(a2)                 ; the vector
-                move.w  (sp)+,sr
+                UNMASKP d4,a2
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 sf      FX_LOK(a3)
                 movem.l (sp)+,d6-d7/a1/a6
@@ -445,13 +460,14 @@ ymxr_kone:      tst.b   FX_RUN(a3)
 ; the row where the running handler is, modulo R of this source, or row
 ; F if that row is outside the cut. ymxr_xput writes the operands. For a
 ; start in the frame, the running cut is the kept one (_xnow), and the
-; mapping is the running one. It uses the handler in bank 0, and aims
-; the vector in the same window in which it reads the place.
+; mapping is the running one. It uses the handler in bank 0. The timer
+; is masked from the read of the place to the write of the vector, as in
+; ymxr_kone.
 ;
 ; If WS_ARMING is set, this is the armed start (4.8). It then uses the
 ; cut FX_CUT, the mapping FX_MAP, the place FX_APLACE and the bank
 ; FX_ABANK, and writes into the mirror of the record. The installer aims
-; the vector later.
+; the vector later, and the timer is not masked.
 ;
 ; d1 is the source, d2 the control byte and d4 the effect. Returns the
 ; handler in a5, the record in a3, and the address of the select
@@ -588,9 +604,7 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 bra.s   .xpass
 .xonce:         moveq   #-1,d5
                 moveq   #1,d6
-.xpass:         move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.l  d0,d3                   ; row F where the row resets
+.xpass:         move.l  d0,d3                   ; row F where the row resets
                 .if     YMXR_DEFER              ; the place, or the arming's
                 tst.b   WS_ARMING(a0)
                 beq.s   .now
@@ -599,6 +613,11 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 bra.s   .placed
 .now:
                 .endif
+                move.w  XS_VECTOR(a6),d4
+                MASKOF  d4,d4,a1
+                MASK    d4,(a1),d6
+                move.w  d4,-(sp)                ; for UNMASKP
+                move.w  a1,-(sp)
                 btst    #5,d2
                 bne.s   .placed
                 movem.l d0/d5/a2,-(sp)
@@ -653,10 +672,10 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 .endif
                 movea.w XS_VECTOR(a6),a1
                 move.l  a5,(a1)                 ; the vector
+                UNMASKP d4,a1
                 cmp.w   #LOOK_KINDS,XS_KIND(a6) ; the cache of a lookup
                 scs     FX_LOK(a3)              ; instance in force
-.armed:         move.w  (sp)+,sr
-                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+.armed:         move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 move.b  XS_SHAPE+1(a6),FX_SHAPE(a3)
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)
@@ -677,11 +696,14 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
 ; recut from cut 0 to cut 0 leaves the handler as it is, and before the
 ; first start there is no source to cut.
 ;
+; The timer is masked (effect.S, MASK) from the read of the running row
+; to the write of the vector, except in .fone, which is short and runs
+; at level 7.
+;
 ; If a start is still pending after ymxr_pend has settled the record,
-; the recut runs at level 7 until the vector is written, even if it has
-; to fill a page. The switch is then either before the recut or after
-; it. The hook (ymxr_rehook) and the armed place (ymxr_xplace) follow
-; the new cut.
+; the timer is masked from then on, even if the recut has to fill a
+; page. The switch is then either before the recut or after it. The hook
+; (ymxr_rehook) and the armed place (ymxr_xplace) follow the new cut.
 ;
 ; If no start is pending, these cases are faster:
 ;
@@ -712,6 +734,8 @@ XR_KIND         equ     -8                      ; the counted kind
 XR_RUNNING      equ     -10                     ; the running kind, or -1
 XR_PAGE         equ     -12                     ; the page byte
 XR_BANK         equ     -14                     ; the running bank, 0 or 1
+XR_MASK         equ     -18                     ; the bit to set again, and the
+                                                ; mask register
 ymxr_recut:     lea     ymxr_park(pc),a4
                 cmpa.l  FX_FIRST(a3),a4
                 beq.w   .none                   ; no source to cut yet
@@ -838,8 +862,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 beq.s   .fwrows
                 XROWS
 .fwrows:        bsr     ymxr_xpass              ; the loop row and a pass
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                MASKOF  d2,d6,a2                ; d6 keeps the bit to set
+                MASK    d6,(a2),d4              ; again
                 move.l  d3,-(sp)
                 movea.w d2,a2
                 bsr     ymxr_runrow             ; the running row
@@ -903,7 +927,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 add.w   d1,(a5,d5.w)            ; the last row's place
                 movea.w d2,a2
                 move.l  a5,(a2)                 ; the vector
-                move.w  (sp)+,sr
+                IMROF   d2,a2
+                UNMASK  d6,(a2)
                 sf      FX_LOK(a3)
                 movem.l (sp)+,d2-d3/d6-d7/a1/a6
                 lea     YM_SELECT.w,a2
@@ -916,8 +941,10 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
                 lea     ymxr_timers(pc),a4
                 lsl.w   #3,d4
-                movea.w (a4,d4.w),a4
+                move.w  (a4,d4.w),d4            ; the vector's address
+                movea.w d4,a4
                 movea.l (a4),a5                 ; the running handler
+                MASKOF  d4,d7,a1
                 bsr     ymxr_kindof             ; d0 the lookup kind, d1 the
                 tst.b   FX_RUN(a3)              ; identity's
                 bne.s   .wkind
@@ -937,8 +964,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
 .wpass:         lsl.w   #KD_SHIFT,d4
                 lea     ymxr_kinds(pc),a2
                 adda.w  d4,a2                   ; the descriptor
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                MASK    d7,(a1),d3
                 .if     YMXR_PCREL              ; the running row, at the
                 move.w  TICK_PTR(a5),d3         ; first column's place
                 lea     TICK_PTR(a5,d3.w),a4
@@ -952,38 +978,47 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 cmp.l   d1,d3                   ; it, and row F where it
                 bls.s   .wput                   ; excludes it
 .wout:          move.l  d0,d3
-.wput:          bsr     ymxr_xput
-                move.w  (sp)+,sr
+.wput:          movea.l a1,a4                   ; ymxr_xput keeps a4
+                move.w  d7,-(sp)
+                bsr     ymxr_xput
+                move.w  (sp)+,d7
+                UNMASK  d7,(a4)
                 movem.l (sp)+,d3/d6-d7/a1
                 lea     YM_SELECT.w,a2
                 rts
 .general:       movem.l d2-d3/d6-d7/a1-a2/a6,-(sp)
-                move.w  sr,-(sp)
-                link    a6,#-14
+                link    a6,#XR_MASK
                 move.w  d4,XR_EFFECT(a6)
-                lea     ymxr_park(pc),a4
-                cmpa.l  FX_FIRST(a3),a4
-                beq.w   .kept
+                lea     ymxr_timers(pc),a4
+                move.w  d4,d0
+                lsl.w   #3,d0
+                movea.w (a4,d0.w),a4            ; the vector's address
+                move.w  a4,XR_VECTOR(a6)
                 .if     YMXR_DEFER
+; With a start pending, the tick of the switch comes before the test of
+; the hook in ymxr_pend, or after the recut. The record may only now have
+; its running cut, so the test for cut 0 to cut 0 is here again.
                 tst.b   FX_PENDING(a3)
                 beq.s   .settled
-                ori.w   #$0700,sr
-                move.w  XR_EFFECT(a6),d4
+                move.w  sr,d3
+                move.w  #$2700,sr
                 moveq   #0,d5
                 bsr.w   ymxr_pend
-                bne.s   .settled                ; still pending: level 7
-                move.w  4(a6),sr
+                bne.s   .waits
+                move.w  d3,sr                   ; the tick has performed it
+.waits:         move.b  FX_CRUN(a3),d0
+                or.b    FX_CUT(a3),d0
+                beq.w   .same                   ; cut 0 to cut 0
+                tst.b   FX_PENDING(a3)
+                beq.s   .settled
+                move.w  a4,d0
+                MASKOF  d0,d0,a1
+                MASK    d0,(a1),d5
+                movem.w d0/a1,XR_MASK(a6)
+                move.w  d3,sr
 .settled:
                 .endif
-                move.b  FX_CRUN(a3),d0
-                or.b    FX_CUT(a3),d0
-                beq.w   .kept                   ; cut 0 to cut 0
                 move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
-                lea     ymxr_timers(pc),a4
-                move.w  XR_EFFECT(a6),d0
-                lsl.w   #3,d0
-                move.w  (a4,d0.w),XR_VECTOR(a6)
-                movea.w XR_VECTOR(a6),a4
                 movea.l (a4),a4                 ; the running handler
                 clr.w   XR_BANK(a6)
                 .if     YMXR_DEFER
@@ -1074,8 +1109,15 @@ ymxr_recut:     lea     ymxr_park(pc),a4
 .rows:          bsr.w   ymxr_xpass              ; the loop row and a pass
                 move.l  d3,d5
                 movea.l (sp)+,a4
-                ori.w   #$0700,sr
-                movem.l d0/d5/a2,-(sp)
+                .if     YMXR_DEFER
+                tst.b   FX_PENDING(a3)          ; masked above
+                bne.s   .masked
+                .endif
+                move.w  XR_VECTOR(a6),d4
+                MASKOF  d4,d4,a1
+                MASK    d4,(a1),d6
+                movem.w d4/a1,XR_MASK(a6)
+.masked:        movem.l d0/d5/a2,-(sp)
                 movea.w XR_VECTOR(a6),a2
                 bsr     ymxr_runrow             ; the running row
                 movem.l (sp)+,d0/d5/a2
@@ -1119,6 +1161,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 .endif
                 movea.w XR_VECTOR(a6),a1
                 move.l  a5,(a1)                 ; the vector
+                movem.w XR_MASK(a6),d0/a1
+                UNMASK  d0,(a1)
                 move.b  XR_SHAPE(a6),FX_SHAPE(a3)
                 sf      FX_LOK(a3)
                 cmp.w   #LOOK_KINDS,XR_KIND(a6) ; a lookup instance's cache,
@@ -1129,9 +1173,12 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 .endif
                 st      FX_LOK(a3)
 .kept:          unlk    a6
-                move.w  (sp)+,sr
                 movem.l (sp)+,d2-d3/d6-d7/a1-a2/a6
                 rts
+                .if     YMXR_DEFER
+.same:          move.w  d3,sr
+                bra.s   .kept
+                .endif
 
                 .if     YMXR_DEFER
 ; For a recut while a start is pending: moves the place of the armed
@@ -1140,7 +1187,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
 ; armed source and inside the armed cut. d1 is L of the new cut. This
 ; writes the place of each column, and the place of the last row for a
 ; counted kind. For a square, the installer gets the handler of the row. a3
-; is the record, and d6 the effect. It must be called at level 7.
+; is the record, and d6 the effect. The timer of the effect is masked.
 ymxr_xplace:    btst    #7,FX_ACUT(a3)
                 bne.w   .kept                   ; at its cut's first row
                 movem.l d0-d5/a1-a2/a4-a5,-(sp)
@@ -1212,6 +1259,7 @@ ymxr_xplace:    btst    #7,FX_ACUT(a3)
                 move.w  d1,(a5,d5.w)            ; the last row's place
 .done:          movem.l (sp)+,d0-d5/a1-a2/a4-a5
 .kept:          rts
+                .endif
                 .endif
 
 ; Resets the place in a tune that cuts a source (SPEC.md 4.3 step 6).

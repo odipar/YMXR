@@ -214,6 +214,20 @@ returns without a write (BINARIES.md 2.12). A host that never calls
 advance still hears the tune, because play then prepares every frame
 itself.
 
+Do not call init or exit from an interrupt while advance runs. After the
+interrupt, advance goes on with the old tune, and writes its rows and
+predictions over those of the new one. The new tune is then wrong, or
+the program crashes. Change the tune in one of these ways:
+
+- The interrupt sets a flag. The main loop reads the flag before it
+  calls advance, and calls init or exit itself.
+- The interrupt reads the busy byte, at 12 of the header. If it is 0,
+  the interrupt calls init or exit. If it is -1, the interrupt leaves
+  the change to its next call.
+
+After an init or exit from an interrupt, keep the old file, header and
+ring in place until the call of advance has returned.
+
 | Clock source | L | Shortfall |
 |---|---|---|
 | PAL VBL | 49,100.24 MFP cycles | - |

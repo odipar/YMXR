@@ -71,7 +71,11 @@
 ;
 ; The mouse is switched off in the keyboard chip while the program runs. At
 ; the end it is set to report its movements again. Before that, TOS reads the
-; bytes that the chip has already sent.
+; bytes of the keyboard and of the MIDI port, because both share one input of
+; the MFP.
+;
+; The VBL handler of TOS deselects the floppy drives when the motor has
+; stopped. That handler is replaced, so the main loop does this.
 ;
 ; With bit 3, the core of the SNDH file is buffered (BINARIES.md 2.12). The
 ; ring is in the BSS of the program. The tool makes that two bytes larger than
@@ -124,7 +128,8 @@ Bconin          equ     2
 Bconout         equ     3
 CON             equ     2                       ; the BIOS's device of keys
 Kbdvbase        equ     34
-IKBDSYS         equ     32                      ; its vector of the keyboard
+MIDISYS         equ     28                      ; its vectors of the MIDI port
+IKBDSYS         equ     32                      ; and of the keyboard
 conterm         equ     $484                    ; bit 0 the key click
 Getrez          equ     4
 v_bas_ad        equ     $44E                    ; the screen TOS writes
@@ -504,6 +509,15 @@ play:
                 move.b  conterm.w,(a5)+
                 move.b  VIDEO.w,(a5)+
                 move.b  VIDEO+2.w,(a5)+
+; The data register of a timer that runs reads as the count down, so the
+; largest of many reads is the count with which TOS sets the serial port.
+                lea     baud(pc),a0
+                move.w  #511,d0
+.count:         move.b  $FFFFFA25.w,d1
+                cmp.b   (a0),d1
+                bls.s   .less
+                move.b  d1,(a0)
+.less:          dbra    d0,.count
                 clr.b   $FFFFFA07.w
                 clr.b   $FFFFFA09.w
                 clr.b   $FFFFFA13.w
@@ -519,6 +533,7 @@ play:
                 moveq   #1,d0
                 bsr     select
 .wait:          bsr     fill
+                bsr     parked
                 lea     unread(pc),a0
                 btst    #0,$FFFFFC00.w
                 beq.s   .none
@@ -600,13 +615,8 @@ play:
 .stop:          move.w  #$2700,sr
                 movea.l entries(pc),a0
                 jsr     4(a0)                   ; exit
-; TOS reads the bytes that the chip has already sent, before the mouse is
-; switched on.
-.drain:         btst    #0,$FFFFFC00.w
-                beq.s   .drained
-                bsr     heard
-                bra.s   .drain
-.drained:       moveq   #8,d0                   ; the mouse on, reporting
+                bsr     drained                 ; before the mouse is on
+                moveq   #8,d0                   ; the mouse on, reporting
                 bsr     ikbd                    ; where it moves, as it was
                 lea     saved(pc),a5
                 move.l  (a5)+,VBL.w
@@ -623,12 +633,10 @@ play:
                 move.b  (a5)+,$FFFFFA19.w
                 move.b  (a5)+,$FFFFFA1B.w
                 move.b  #192,$FFFFFA23.w        ; the system's 200 Hz count
-                move.b  on_d(pc),d0
-                beq.s   .rated
-                move.b  #2,$FFFFFA25.w          ; and its 9,600 baud, where
-.rated:                                         ; rows ran on Timer D
+                move.b  baud(pc),$FFFFFA25.w    ; the speed of the serial port
                 move.b  (a5)+,$FFFFFA1D.w
                 move.b  (a5)+,conterm.w
+                bsr     drained                 ; now that a byte interrupts
                 moveq   #0,d0                   ; the list, where a page is
                 bsr     turned                  ; shown
                 move.w  (sp)+,sr
@@ -843,6 +851,10 @@ written:        movem.l d0-d7/a0-a6,-(sp)
                 lea     PAGE(a5),a5
                 bra.s   .page
 .ended:         move.l  (sp)+,v_bas_ad.w
+                lea     line(pc),a1             ; TOS has its cursor as an
+                moveq   #SCREEN_ROWS-1,d0       ; address, and that is still
+                bsr     placed                  ; in the page. This move puts
+                bsr     printed                 ; it on the screen
                 lea     pages(pc),a0
                 move.w  d6,(a0)
                 move.w  page(pc),d0             ; the list is left shown
@@ -1149,6 +1161,43 @@ take:
 .no:            movem.l (sp)+,d0-d1/a0
                 rts
 
+; drained: lets the routines of TOS read the bytes in the two ACIAs, of the
+; keyboard and of the MIDI port. Both share one input of the MFP, which
+; interrupts when it goes low: with a byte left in either, no later byte
+; interrupts.
+drained:        btst    #4,$FFFFFA01.w
+                bne.s   .none
+                movem.l d0-d7/a0-a6,-(sp)
+                movea.l vectors(pc),a0
+                movea.l MIDISYS(a0),a0
+                suba.l  a5,a5
+                jsr     (a0)
+                movem.l (sp)+,d0-d7/a0-a6
+                bsr.s   heard
+                bra.s   drained
+.none:          rts
+
+; parked: deselects both floppy drives once their motor has stopped, as TOS
+; does. While the motor turns, the drive stays selected, because the
+; controller stops it by the index pulses of the selected drive. a0 and d0 are
+; clobbered.
+parked:         lea     off(pc),a0
+                tst.b   (a0)
+                bne.s   .out
+                move.w  #$80,$FFFF8606.w        ; the status of the controller
+                move.w  $FFFF8604.w,d0
+                btst    #7,d0                   ; the motor
+                bne.s   .out
+                st      (a0)
+                move.w  sr,-(sp)
+                move.w  #$2700,sr               ; a tick selects a register too
+                move.b  #14,$FFFF8800.w
+                moveq   #%111,d0                ; side 0 and neither drive
+                or.b    $FFFF8800.w,d0
+                move.b  d0,$FFFF8802.w
+                move.w  (sp)+,sr
+.out:           rts
+
 ; heard: lets the routine of TOS read the byte in the ACIA of the keyboard.
 ; TOS calls that routine with 0 in a5. Every register is kept.
 heard:          movem.l d0-d7/a0-a6,-(sp)
@@ -1275,19 +1324,18 @@ start:
                 lsl.b   #4,d0
                 andi.b  #$0F,$FFFFFA1D.w
                 or.b    d0,$FFFFFA1D.w
-                bclr    #5,$FFFFFA0D.w
+                move.b  #255-(1<<5),$FFFFFA0D.w
                 bset    #5,$FFFFFA09.w
                 bset    #5,$FFFFFA15.w
                 rts
-.timer_d:       lea     on_d(pc),a0             ; for the end of the program
-                st      (a0)
-                move.b  #255-(1<<4),ended-on_d(a0)
+.timer_d:       lea     ended(pc),a0
+                move.b  #255-(1<<4),(a0)
                 lea     row_tick(pc),a0
                 move.l  a0,$110.w
                 move.b  counted+1(pc),$FFFFFA25.w
                 andi.b  #$F0,$FFFFFA1D.w
                 or.b    d0,$FFFFFA1D.w
-                bclr    #4,$FFFFFA0D.w
+                move.b  #255-(1<<4),$FFFFFA0D.w
                 bset    #4,$FFFFFA09.w
                 bset    #4,$FFFFFA15.w
                 rts
@@ -1794,7 +1842,9 @@ done:           dc.b    0
 over:           dc.b    0
 busy:           dc.b    0
 vbled:          dc.b    0
-on_d:           dc.b    0                       ; -1 after a start on Timer D
+off:            dc.b    0                       ; -1 after parked has deselected
+                                                ; the drives
+baud:           dc.b    0                       ; the count of Timer D found
 ended:          dc.b    0                       ; ends the frame timer's
                                                 ; interrupt, in ISRB
 unread:         dc.b    0                       ; -1 where the BIOS's buffer

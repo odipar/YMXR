@@ -357,13 +357,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 2,866 | - |
-| `YMXR_sndh-map.bin` | 20 | 19,482 | - |
+| `YMXR_sndh-defer.bin` | 12 | 3,016 | - |
+| `YMXR_sndh-map.bin` | 20 | 19,590 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
-| `YMXR_sndh-map-cb.bin` | 84 | 900 | 512 |
-| `YMXR_sndh-buf.bin` | 132 | 3,484 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 19,096 | - |
+| `YMXR_sndh-map-cb.bin` | 84 | 1,156 | 768 |
+| `YMXR_sndh-buf.bin` | 132 | 3,444 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 15,466 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -454,7 +454,7 @@ init returns -1 (1.5).
 | Map | 4 | `YMXR_MAP=1`. Reads bound versions through 11. Lookup ticks write transformed entries. Supports starts under cuts, recuts and copy from frame (SPEC.md 1.10, 1.11, 3.1.7). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward). |
 | Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
 | Callbacks | 6 | `YMXR_CALLBACKS=1`. Init reads callbacks (2.7). Handler paths reserve four bytes after `rte` (2.11). | Callbacks preserve modified registers and end in `rte`. |
-| Ring | 7 | `YMXR_BUFFERED=1`. Init returns the address of advance in `a0` if the host passes the signatures (2.7). Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play. |
+| Ring | 7 | `YMXR_BUFFERED=1`. Init returns the address of advance in `a0` if the host passes the signatures (2.7). Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play, and init and exit outside advance (2.12). |
 | Front | 8 | Set in the descriptor of a front, clear in the core after it (3.5). | None. |
 
 **2.4 State byte.** Field 24 is the offset of this byte. Bit 0 is 1
@@ -499,10 +499,10 @@ the following:
    returns the address of advance in `a0` (2.12).
 
 Note: vector $60 is needed because a timer can interrupt while init or
-exit switches it off. If the pending or enable bit is cleared after the
-MFP has made its request, the 68000 can already be acknowledging it,
-also at level 7. The MFP then has no vector to supply, and the 68000
-processes exception 24, the spurious interrupt, at $60.
+exit switches it off. If the pending, enable or mask bit is cleared
+after the MFP has made its request, the 68000 can already be
+acknowledging it, also at level 7. The MFP then has no vector to supply,
+and the 68000 processes exception 24, the spurious interrupt, at $60.
 
 **2.8 Exit.** Exit preserves all registers. If bit 0 of the state byte
 is 0 it returns at once.
@@ -717,6 +717,13 @@ following:
    For claim entries append a block write call then entry calls
    in order (5.3, SPEC.md 4.2).
 4. Advance write index.
+
+**Init and exit during advance.** An interrupt must not call init or
+exit while the busy byte is -1, because advance then goes on with the
+old tune in the workspace and the ring of the new one. Call both from
+the main loop, or from an interrupt that has read 0 in the busy byte.
+After a call from an interrupt, the old file, header and ring are
+reserved until advance has returned.
 
 **Play.** If the ring is empty, there are two cases. If advance is
 running, play interrupted it, and returns without a change to the chip
@@ -1156,23 +1163,31 @@ the keyboard processor.
    line and the list below. For bit 6 place the details (4.13).
 3. Under Supexec at level 7 save VBL vector $70, HBL vector $68, the
    background colour, four timer vectors, IERA, IERB, IMRA, IMRB, TACR,
-   TBCR and TCDCR. Clear those seven registers. Save conterm at $484 and
-   clear bit 0 (YM2149 key click). Save the video base bytes at
-   $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12). Drain BIOS
-   keyboard buffer (Bconstat and Bconin, device 2). Start subtune 1
-   (4.7) and set level 3.
-4. For bit 3 call advance (4.11). If ACIA bit 0 at $FFFFFC00 is
-   set, call ikbdsys (vector offset 32) outside interrupts with
-   `a5` = 0. TOS processes all bytes including repeat and Shift
-   releases, mouse and joystick reports. While the BIOS buffer has
-   a key, read one scan code a pass and apply controls below.
+   TBCR and TCDCR, and the count of Timer D: the largest value that
+   $FFFFFA25 reads as in 512 reads. Clear those seven registers. Save
+   conterm at $484 and clear bit 0 (YM2149 key click). Save the video
+   base bytes at $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12).
+   Drain BIOS keyboard buffer (Bconstat and Bconin, device 2). Start
+   subtune 1 (4.7) and set level 3.
+4. For bit 3 call advance (4.11). Until the drives are deselected,
+   write $80 to $FFFF8606 and read the status of the floppy controller
+   at $FFFF8604. If its bit 7 is 0, the motor has stopped: set bits 0
+   to 2 of register 14 of the YM2149 at level 7, which deselects both
+   drives. If ACIA bit 0 at $FFFFFC00 is set, call ikbdsys (vector
+   offset 32) outside interrupts with `a5` = 0. TOS processes all bytes
+   including repeat and Shift releases, mouse and joystick reports.
+   While the BIOS buffer has a key, read one scan code a pass and apply
+   controls below.
 5. If *over* (4.8), advance subtune, wrapping after N to 1.
    Repeat step 4 unless *done*.
-6. At level 7 call core exit. Drain ACIA via ikbdsys as in step 4.
-   Resume mouse reports (IKBD $08). Restore saved vectors, registers,
-   conterm and video base. Before TCDCR write 192 to C data and, if a
-   subtune played from D, 2 to D data for 9,600 baud. Leave Supexec,
-   restore the palette and exit (`Pterm0`).
+6. At level 7 call core exit. Call midisys (vector offset 28) and
+   ikbdsys with `a5` = 0 until bit 4 of $FFFFFA01 is 1. Resume mouse
+   reports (IKBD $08). Restore saved vectors, registers, conterm and
+   video base. Before TCDCR write 192 to C data, and the saved count to
+   D data, which is the clock of the serial port. Then call midisys and
+   ikbdsys again until that bit is 1, because the input only interrupts
+   when it goes low. Leave Supexec, restore the palette and exit
+   (`Pterm0`).
 
 **Colours (step 1).** The palette is 16 words from $FFFF8240, one for
 each colour, from 0. The program changes only these:
@@ -1242,7 +1257,8 @@ Why does step 5 replace the VBL handler? In TOS 2.06 the VBL handler of
 the system can wait for the floppy, by reading the counter of Timer C.
 If an effect stops that timer, this wait can go on at level 4, and the
 key loop at level 3 does not run. The handler must therefore be replaced
-before the timer starts.
+before the timer starts. The handler of the system also deselects the
+floppy drives, so the key loop does that in its place (4.6 step 4).
 
 Why does the VBL handler write the background? In a core with the raster
 monitor a tick changes it, and changes it back at its end. If a tick
@@ -1479,7 +1495,10 @@ there is room for floor((S - 4,096 - A) / 32,000) pages.
 **Pages.** At each start (4.7 step 1), before init of the core, the
 program writes all pages of the subtune over those of the previous one.
 While it writes a page, the address of the screen at $44E is that page.
-Empty rows at the top of a page are left out.
+After the last page the program restores $44E and moves the cursor to row
+24 with ESC Y. TOS computes the address of the cursor only at a move, so
+without this step the cursor stays in the page. Empty rows at the top of
+a page are left out.
 
 | Row | Content |
 |---|---|
@@ -1652,6 +1671,12 @@ end of a play call (SPEC.md 3.6, 4.1.1).
   other nibble of a shared control register stays as it is.
 - **Stop.** Restore the explicit timers that the tune still has.
 
+During a play call, a core without buffering can clear the mask bit of a
+claimed timer while it changes the handler of the effect, and then sets
+it again. An interrupt of the host can make this time longer. A mask bit
+that is 0 stays 0. A host that masks this timer does that outside a play
+call.
+
 **5.4 SNDH host.** To play an SNDH file, load it at an even address.
 Call init with the subtune, 1 to N, in `d0.w`. Call play at the rate of
 the clock tag, and exit at the end. If a subtune plays once, bit 1 of
@@ -1677,7 +1702,8 @@ come closer (4.10).
 
 For [buffered playback](buffered.md), pass the header of a ring in `a4`
 at init (2.7, 2.12). Init returns the address of advance in `a0`. Call
-it from the main loop.
+it from the main loop. Call init and exit from the main loop too, or
+from an interrupt that has read 0 in the busy byte (2.12).
 
 **5.5 PC-relative reads.** A tick can read its row through a
 displacement from the instruction, which saves [12
@@ -2048,7 +2074,8 @@ of version 2, `d3.l` is the address of its bank. A core with callbacks
 also reads `a0` to `a3`, and a buffered core `a4` (2.7). Init returns 0
 in `d0.l` if the tune plays, and otherwise -1. A buffered core returns
 the address of advance in `a0`. All other registers are preserved. Do
-not call play before init has returned. Init does the following:
+not call play before init has returned, and do not call init or exit of a
+buffered core while its advance runs (2.12). Init does the following:
 
 1. Without the two signatures return -1.
 2. Exit the tune that plays (2.8).

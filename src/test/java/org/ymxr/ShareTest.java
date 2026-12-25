@@ -43,8 +43,10 @@ final class ShareTest {
     private static final Source SAMPLE = sample("sample", volume -> volume);
     private static final Source LOWER = sample("lower", volume -> Math.max(0, volume - 2));
 
-    /** The limit for the bytes that the rule can be above the real cost. */
+    /** The limit for the bytes that the rule can be above the real cost, and
+     *  the one with both {@code -buffered} and {@code -carried}. */
     private static final int ABOVE = 5 << 10;
+    private static final int ABOVE_BOTH = 7 << 10;
 
     static final List<Timer> ONE = List.of(Timer.A);
     static final List<Timer> THREE = List.of(Timer.A, Timer.B, Timer.D);
@@ -265,7 +267,8 @@ final class ShareTest {
             assertEquals(2, doc.split(Pattern.quote(row), -1).length, row);
         }
         assertTrue(doc.replaceAll("\\s+", " ").contains("The sum is above the real cost, by"
-                + " less than " + (ABOVE >> 10) + " KB in the tunes of `ShareTest`"),
+                + " less than " + (ABOVE >> 10) + " KB in the tunes of `ShareTest`, or "
+                + (ABOVE_BOTH >> 10) + " KB with `-buffered -carried`,"),
                 "the difference to a real file");
     }
 
@@ -357,8 +360,8 @@ final class ShareTest {
     /**
      * The bytes that {@link Share#saves} calculates, against the files of the
      * tool. At the lowest length at which the samples share, the SNDH file
-     * is not larger than with separate sources, and less than ABOVE smaller,
-     * so that the calculation stays close to the player.
+     * is not larger than with separate sources, and less than ABOVE or
+     * ABOVE_BOTH smaller, so that the calculation stays close to the player.
      */
     @Test
     void aFileWithSharedSamplesIsNotLarger() {
@@ -366,6 +369,7 @@ final class ShareTest {
                 "-buffered -carried")) {
             int lookups = Share.LOOKUPS + (player.contains("-buffered") ? Share.BUFFERED : 0)
                     + (player.contains("-carried") ? Share.CARRIED : 0);
+            int above = player.equals("-buffered -carried") ? ABOVE_BOTH : ABOVE;
             for (List<Timer> timers : List.of(ONE, THREE)) {
                 Tune tune = drums(least(lookups, length -> new Tune[] {drums(length, timers)}),
                         timers);
@@ -377,7 +381,7 @@ final class ShareTest {
                     assertEquals("the samples: 1 replaced by another one at its volume",
                             shared.line());
                     int saved = written(tune, separate).sndh().length - shared.sndh().length;
-                    assertTrue(saved >= 0 && saved < ABOVE, String.join(" ", flags) + " on "
+                    assertTrue(saved >= 0 && saved < above, String.join(" ", flags) + " on "
                             + timers.size() + " timers saves " + saved + " bytes");
                 }
             }

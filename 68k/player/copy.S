@@ -142,6 +142,7 @@ ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
 ; those of the effects and that of a deferred start. The buffered player has
 ; its versions of this routine, ymxr_csome, ymxr_copystart and ymxr_cxon in
 ; buffer.S.
+                .if     YMXR_BUFFERED=0
 ymxr_copywide:  cmp.l   #-7,d0
                 beq.s   ymxr_copystart
                 bra.w   ymxr_widestart
@@ -150,12 +151,12 @@ ymxr_copywide:  cmp.l   #-7,d0
 ; sets the counted handler for the number of columns of the current target,
 ; with each column at its frame value. The source has one row, which repeats.
 ;
-; It returns the same as ymxr_widestart: a3 is the record, or its mirror for a
-; deferred start (4.8), a5 is the handler, and NZ is set, as for a source of
-; several columns. d0, d1, d3 to d5, a2 and a4 are clobbered.
+; It gets and returns the same as ymxr_widestart: a3 is the record, or its
+; mirror for a deferred start (4.8), a5 is the handler, and NZ is set, as for a
+; source of several columns. d0, d1, d3 to d5, a2 and a4 are clobbered.
 ymxr_copystart:
                 move.l  d6,-(sp)                ; the effect, kept while the
-                move.w  d4,d6                   ; handler is resolved
+                move.l  d4,d6                   ; handler is resolved
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; the effect's record
@@ -168,7 +169,6 @@ ymxr_copystart:
                 move.l  d0,FX_ROWS(a3)          ; R, one row
                 lea     ymxr_fv(pc),a4          ; row 0 of the column of each
                 move.l  a4,d0                   ; register, the loop cell
-                moveq   #0,d3                   ; the place, row 0
                 moveq   #FV_STRIDE,d1           ; a column a frame value apart
                 moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
@@ -182,8 +182,7 @@ ymxr_copystart:
                 move.l  a4,d0
                 lea     ymxr_at_counted(pc),a5
                 bsr.w   .instance
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                move.l  d3,-(sp)                ; for UNMASKP
                 move.b  d5,TICKC_SEL(a5)
                 .if     YMXR_PCREL
                 move.l  a4,d1
@@ -216,8 +215,8 @@ ymxr_copystart:
                 bhi.w   .two
                 lea     ymxr_at_countedthree(pc),a5 ; setVoice and setBuzzer
                 bsr.w   .instance
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                move.l  d3,-(sp)                ; for UNMASKP
+                moveq   #0,d3                   ; the place, row 0
                 WSLOT   TWCT_SEL1,TWCT_PTR1,TWCT_CELLS,FX_FIRST,0
                 WSLOT   TWCT_SEL2,TWCT_PTR2,TWCT_CELLS+CELL_STRIDE,FX_FIRST2,2
                 WSLOT   TWCT_SEL3,TWCT_PTR3,2*CELL_STRIDE+TWCT_CELLS,FX_FIRST3,4
@@ -231,31 +230,35 @@ ymxr_copystart:
 ; (sync.S).
 ymxr_copy_twoat equ *
                 bsr.w   .instance               ; setEnvelope
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                move.l  d3,-(sp)
+                moveq   #0,d3                   ; the place, row 0
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWC_PTR2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #LOOPW,TWC_LAST(a5)     ; repeating
                 move.b  #5,FX_SHAPE(a3)
-; The vector is written at interrupt level 7, as in ymxr_widestart.
+; The vector is written with the timer masked, as in ymxr_widestart.
 .aimed:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an armed start (4.8)
-                bne.s   .level
+                bne.s   .armed
                 .endif
-                lea     ymxr_timers(pc),a2
-                lsl.w   #3,d6                   ; the effect's, eight bytes a
-                movea.w (a2,d6.w),a2            ; timer
+                swap    d6
+                movea.w d6,a2
                 move.l  a5,(a2)
-.level:         move.w  (sp)+,sr
-                lea     YM_SELECT.w,a2          ; the chip's select register,
+                UNMASKP d3,a2
+.out:           lea     YM_SELECT.w,a2          ; the chip's select register,
                 move.l  (sp)+,d6                ; which the frame reads it in
                 moveq   #1,d0                   ; NZ: several columns' return
                 rts
+                .if     YMXR_DEFER
+.armed:         addq.l  #4,sp
+                bra.s   .out
+                .endif
 ; .instance: returns in a5 the handler of this effect for the kind of the
-; table at a5. For a deferred start it is the one in the other bank. d4 is
-; clobbered.
+; table at a5, and masks its timer (effect.S, MASK). d3 is then the two words
+; for UNMASKP. For a deferred start it is the handler in the other bank, and
+; the timer is not masked. d4 is clobbered.
 .instance:      move.w  d6,d4
                 add.w   d4,d4
                 adda.w  (a5,d4.w),a5
@@ -263,9 +266,19 @@ ymxr_copy_twoat equ *
                 tst.b   WS_ARMING(a0)
                 beq.s   .bank
                 adda.w  FX_ABANK-ARMOFF(a3),a5
+                rts
 .bank:
                 .endif
+                move.l  a2,d4                   ; the map's row, kept
+                swap    d3
+                movea.w d3,a2                   ; the mask register
+                swap    d3
+                swap    d5                      ; the target, kept
+                MASK    d3,(a2),d5
+                swap    d5
+                movea.l d4,a2
                 rts
+                .endif
 
 ; A start with a mapping, in a tune that copies from frame (3.1.7, 2.1.5).
 ; Init aims each call of ymxr_lstart here, both those of the effects and those

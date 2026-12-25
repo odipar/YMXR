@@ -315,9 +315,9 @@ on. The row can then still change the count, to 1 to 255 (rule 4).
   the select, with a 0 before its three bits, and write it back. The
   other nibble stays as it is.
 
-Directly before this write, read the data register of the timer. Some
-emulators load the last count that was read when the control changes,
-and with this read that is the current one.
+If the timer is running, read its data register directly before this
+write. Some emulators load the last count that was read when the control
+of a running timer changes, and with this read that is the current one.
 
 A select of 0 would stop the timer, but a file does not use it: a stop
 is source 0 (1.8.3). For the order of the writes see 4.3, and for what a
@@ -347,7 +347,7 @@ has a kept mapping and a kept cut, both 0 at first.
 | Unset | Replace kept value. If running, remap or recut. | Preserve value |
 | Stop (0) | Ignore. Writers must leave unset (rule 3(c)). | Preserve value |
 
-If a row leaves the source unset, the remap comes first, then the recut,
+If a row leaves the source unset, the recut comes first, then the remap,
 and then the count and the select (4.3). A remap does not change the
 source, the target, the place or the rate. If the timer is stopped, only
 the kept value changes.
@@ -627,7 +627,7 @@ it, as 1 to 256 (BINARIES.md 5.2). A restore then writes it to the data
 register, with 256 as 0. Since the timer is stopped, it begins with that
 count and also repeats with it.
 
-**2.3.4** If a pending or enable bit is cleared after the MFP has
+**2.3.4** If a pending, enable or mask bit is cleared after the MFP has
 requested an interrupt, and before the 68000 has acknowledged it, there
 is a spurious interrupt, at vector `$60`. During playback that vector
 must therefore be the address of an `rte`. Save the handler of the host
@@ -1315,6 +1315,10 @@ one of these operations:
 6. Writing select including shared register read-modify-write (4.3 step
    5).
 7. Steps 5 to 7 together, for an effect with a sync at its start.
+8. The five writes of the sync of one voice (1.12.3).
+
+For operations 3 to 5, this is a rule for the ticks of the same effect
+only.
 
 A stop is two writes (2.3.3). A tick that was already pending can come
 between them. An immediate start on an effect with a pending start is
@@ -1350,7 +1354,7 @@ its flags count as 0 and the select does not change.
    row of the running cut of the source that was started last, which is
    0 for cut 0.
 7. If the tune has syncs (1.12.1), and step 5 started a stopped timer on
-   a sync target, make a sync (4.4.1).
+   a sync target, make a sync (1.12.3), as below.
 
 **Step 3.** The first row that applies:
 
@@ -1359,15 +1363,15 @@ its flags count as 0 and the select does not change.
 | Set to 0 | Discard any pending start and stop the timer (2.3.3). |
 | 1 to 127, K set with bit 3 set, running timer with a connected source | Save a pending start (4.8). In steps 4 and 5 update the kept count and select only. Skip steps 6 and 7. Preserve the running effect and place. |
 | Other start (1 to 127) | Discard any pending start and connect this source immediately. |
-| Unset | Apply any remap (4.3.1), then any recut (4.3.2). |
+| Unset | Apply any recut (4.3.2), then any remap (4.3.1). |
 
-An immediate start installs, at level 7, the registers of the kept
-target, the kept mapping, the kept cut, and the last row and the loop
-row of that cut (1.11.4). The source begins at F if bit 5 of K is 1.
-Otherwise it goes on at the place modulo the new R, or at F if that is
-outside the cut (1.8.4). From then on the ticks read the new source, or
-for copy from frame the frame values of the registers of the target
-(3.1.7).
+An immediate start installs, without a tick of the same effect in
+between, the registers of the kept target, the kept mapping, the kept
+cut, and the last row and the loop row of that cut (1.11.4). The source
+begins at F if bit 5 of K is 1. Otherwise it goes on at the place modulo
+the new R, or at F if that is outside the cut (1.8.4). From then on the
+ticks read the new source, or for copy from frame the frame values of
+the registers of the target (3.1.7).
 
 **Step 7.** The sync has the length of this row, and the period that the
 next tick will write. The place does not change (1.12.2, 1.12.3, YMXS,
@@ -1384,7 +1388,7 @@ Note: the count is written before the select, so that a stopped timer
 starts with the new count (YMXS, SPEC.md 3.4.1, 8.4). Without step 7 the
 voice would keep the old period until the first tick.
 
-**4.3.1** If S is unset, step 3 applies M and then X, if they are set
+**4.3.1** If S is unset, step 3 applies X and then M, if they are set
 (1.10.2). On a stopped timer only the kept values change. A row with a
 stop ignores both columns (rule 3(c)). The kept values stay as they are
 at a stop and at a wrap. A remap or a recut does not change the values
@@ -1450,9 +1454,10 @@ step 1 of 4.4.
    where a column is unset. Step 1 of 4.4 then skips both registers of
    these voices.
 
-A tick that is due during a sync comes after its writes (4.2.1). On a
-68000, prepare the row and the values before going to level 7, so that
-ticks wait only for the writes.
+A tick that is due during a sync comes after its writes (4.2.1). It can
+come between the syncs of two voices. On a 68000, prepare the row and
+the values of a voice before going to level 7, so that ticks wait only
+for the writes.
 
 ### 4.5 The wrap
 

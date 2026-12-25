@@ -107,8 +107,7 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        buffered and on the plain player,
                                        with each tick at its cycle. A frame
                                        fails if that time is more than
-                                       MASKED_SLACK cycles longer on the
-                                       buffered player
+                                       MASKED_MOST cycles on one of them
        test_ymxr.py -split [tunes]     the cycles of the advance and the
                                        play call of the buffered player,
                                        against those of the plain play call
@@ -564,9 +563,9 @@ HATARI_ENV.setdefault("SDL_AUDIODRIVER", "dummy")
 STUB_FRAMES = 2000
 
 # -masked compares the longest time at an interrupt mask of 6 or 7 in a frame
-# on both players. The frame fails if that time is more than this many cycles
-# longer on the buffered player.
-MASKED_SLACK = 64
+# with this many cycles, on both players. The second number is for a tune with
+# syncs: a start with a sync of length 16 is at level 7 for about 1,320 cycles.
+MASKED_MOST = (1200, 1400)
 
 # How many frames -stub plays from each clock. It compares the rows, not the
 # whole tune.
@@ -1703,7 +1702,7 @@ class Model:
             # mapping column is ignored (SPEC.md 1.10.3).
             fx["mapping"] = m & 0x7F
         if not r[t + 1] & 0x80 and x & 0x80:
-            # A recut, which comes after the remap (SPEC.md 4.3.2). It changes
+            # A recut, which comes before the remap (SPEC.md 4.3.2). It changes
             # the kept cut. If the timer runs, it also changes the running
             # cut, and moves the place to the first row of the cut if it is
             # outside the cut. A stopped timer keeps its running cut and its
@@ -2191,6 +2190,10 @@ def with_heads(code, symbols, bound):
     return bytes(made)
 
 
+# The labels of the writes of MASK and UNMASK, with the number that rmac adds.
+MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
+
+
 class Machine:
     """An emulated 68000 that records the writes to the chip and the MFP for
     each call.
@@ -2301,6 +2304,7 @@ class Machine:
         # register returns that of the selected register, because a sync reads
         # the value of the coarse register (68k/player/ticks.S, sync.S).
         self.regs = [0] * 16
+        self.counts_read = set()
         self.stray = []
         self.palette = []
         # Where the images of bound tunes are. For a table with copies, init
@@ -2378,6 +2382,27 @@ class Machine:
         # for -masked: the times at an interrupt mask of 6 or 7 (Levels)
         self.levels = None
         mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
+        # The effects whose timers the frame code has masked, by the writes at
+        # the labels of MASK and UNMASK (68k/player/effect.S). masking is True
+        # from the instruction at such a label to its write, which is not in
+        # mfp and timed. on_mask is called for these writes.
+        self.masked_timers, self.masking, self.on_mask = set(), False, None
+        marks = {name: CODE + at for name, at in symbols.items() if MASK_LABEL.match(name)}
+        self.unmasks = {at for name, at in marks.items() if name.startswith("ymxr_un")}
+        for at in marks.values():
+            mu.hook_add(UC_HOOK_CODE, self._masking, begin=at, end=at)
+
+    def _masking(self, mu, address, size, data):
+        self.masking = True
+
+    def _mask(self, address, value):
+        """The write of a mask bit by MASK or UNMASK."""
+        self.masking = False
+        changed = self.byte(address) ^ value
+        self.masked_timers ^= {i for i, t in enumerate(TIMER)
+                               if t["ier"] + 12 == address and changed & 1 << t["bit"]}
+        if self.on_mask is not None:
+            self.on_mask(address, value)
 
     def _register(self, mu, access, address, size, value, data):
         """A read of the select register returns the value of the selected
@@ -2390,9 +2415,21 @@ class Machine:
         for at, bits in zip((MFP + 0x0F, MFP + 0x11), self.service):
             mu.mem_write(at, bytes([bits]))
 
+    def _prescaled(self, address, byte):
+        """A write of a new select to a running timer must come after a read
+        of its data register (SPEC.md 1.9.4)."""
+        for data, control, shift in ((0x1F, 0x19, 0), (0x21, 0x1B, 0), (0x23, 0x1D, 4),
+                                     (0x25, 0x1D, 0)):
+            if address == MFP + control:
+                old, new = self.byte(address) >> shift & 7, byte >> shift & 7
+                assert not old or not new or old == new or data in self.counts_read, \
+                    "select %d after %d without a read of %06X" % (new, old, MFP + data & 0xFFFFFF)
+                self.counts_read.discard(data)
+
     def _count(self, mu, access, address, size, value, data):
         """A read of a timer's data register returns its main counter
         (Timers.counter), which is 0 for a count of 256."""
+        self.counts_read.add(address - MFP)
         if self.timers is not None:
             if self.clock is not None:
                 self.timers.now = self.clock()
@@ -2444,7 +2481,7 @@ class Machine:
         elif self.ending == "next":
             self.ending = None          # the window has ended (window_end)
             mu.emu_stop()
-        elif self.ending and self.word(address) == 0x46DF:
+        elif self.ending and (self.word(address) == 0x46DF or address in self.unmasks):
             self.ending = "next"
 
     def _key(self, mu, address, size, data):
@@ -2528,10 +2565,13 @@ class Machine:
                                            ("psg", self.select, byte)))
                     if self.select is not None:
                         self.regs[self.select & 0x0F] = byte
+        elif self.masking and address in (MFP + 0x13, MFP + 0x15):
+            self._mask(address, value & 0xFF)
         elif MFP <= address < MFP + 0x40:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
                 self.mfp.append((address + lane, byte))
+                self._prescaled(address + lane, byte)
                 if address + lane in (MFP + 0x0F, MFP + 0x11):
                     self.service[address + lane - MFP - 0x0F >> 1] &= byte
                 if self.counter is not None:
@@ -2647,7 +2687,9 @@ class Machine:
         for low, data in memory:
             self.mu.mem_write(low, data)
         self.mu.ctl_flush_tb()
+        self.counts_read = set()
         self.regs, self.stale = list(regs), False
+        self.masked_timers, self.masking = set(), False
 
     def go_on(self, name="play"):
         """Continues a call that is stopped at a wait (stops of call) for one
@@ -2699,10 +2741,11 @@ class Machine:
 
     def window_end(self):
         """Continues a stopped call up to the instruction after the move.w
-        (sp)+,sr that ends its window at level 7. A tick that is due in the
-        window is served there. This is one emu_start. With single steps, a
-        read of the status register between two of them leaves wrong flags
-        in Unicorn for the branch after it."""
+        (sp)+,sr that ends its window at level 7, or after the UNMASK that
+        ends it if the timer is masked. A tick that is due in the window is
+        served there. This is one emu_start. With single steps, a read of
+        the status register between two of them leaves wrong flags in Unicorn
+        for the branch after it."""
         mu = self.mu
         assert self.every, "a window's end is found on a machine that hooks every instruction"
         self.stopped, self.until, self.ending = None, None, True
@@ -2757,6 +2800,7 @@ class Machine:
         keep. Returns d0."""
         pc, d6, d7, a6, d0 = self._call_out.read()
         assert pc == DONE, name + " did not return"
+        assert not self.masked_timers, name + " left a timer masked"
         assert not self.stray, name + " wrote outside its memory: " + repr(self.stray[:4])
         assert d6 == 0x6D6D6D6D, name + " moved d6"
         assert d7 == 0x7D7D7D7D, name + " moved d7"
@@ -3262,9 +3306,9 @@ def reaches(model, i, kind):
     the effects and the end of the last one are reached in every row.
 
     With the lookup these are the switch from one page to another, the
-    window at the start of a lookup, and the point between the two writes in
-    a remap of a square. All of these need a timer that runs and is not
-    reset.
+    window at the start of a lookup, the point between the two writes in a
+    remap of a square, and the point between a recut and a remap in one row.
+    All of these need a timer that runs and is not reset.
 
     A start with the identity has windows in ymxr_widestart, for a source
     that is counted or has several columns, and in the start of the general
@@ -3293,9 +3337,14 @@ def reaches(model, i, kind):
     fx = model.fx[i]
     if r[t + 2] & 0x80 and r[t + 2] & 0x40:
         return False
-    if kind in ("page", "square row 0", "square row 1"):
+    if kind in ("page", "square row 0", "square row 1", "recut"):
         if r[t + 1] & 0x80 or not m & 0x80 or not fx["running"] or fx["pending"]:
             return False
+        # A recut in the same row comes first (SPEC.md 4.3). The other three
+        # points then have the new cut, and are left out here.
+        recut = model.tune.cut_at is not None and bool(r[model.tune.cut_at + i] & 0x80)
+        if recut or kind == "recut":
+            return recut and kind == "recut"
         n = m & 0x7F
         if kind != "page":
             return model.square(i) and n != fx["run"] and fx["place"] == int(kind[-1])
@@ -3346,10 +3395,11 @@ def inside(code, symbols, bound, tune, workspace):
     as usual. Returns the kinds of the points that were tested, with None
     for the head of an effect and for the end of the last one.
 
-    A start has a window at level 7 in ymxr_widestart, and in the start of
-    the general handler, in which it reads and writes the place. A tick
-    before the window moves the old place before the start reads it. A tick
-    that is due in the window comes after it, with the new source.
+    A start has a window in which it reads and writes the place: at level 7
+    in the start of the general handler, and with the timer masked in
+    ymxr_widestart. A tick before the window moves the old place before the
+    start reads it. A tick that is due in the window comes after it, with
+    the new source.
 
     With the lookup there are three more kinds: the switch to another page,
     which is one write, the window at the start of a lookup, and the point
@@ -3357,6 +3407,8 @@ def inside(code, symbols, bound, tune, workspace):
     uses the old mapping. A tick that a window delays uses the new values of
     the effect. A tick between the two writes for a square uses the new
     mapping on row 0, whose write is the first, and the old one on row 1.
+    With a cut there is also the point between a recut and a remap in one
+    row, where a tick plays the new cut with the old mapping (4.3).
     """
     if not tune.effects:
         return []
@@ -3381,13 +3433,17 @@ def inside(code, symbols, bound, tune, workspace):
                 if "ymxr_rlevel" in symbols:
                     at.append((i, i + 1, CODE + symbols["ymxr_rlevel"], "square row 0"))
                     at.append((i, i, CODE + symbols["ymxr_rlevel"], "square row 1"))
+                if "ymxr_tick%d_remapck" % i in symbols:
+                    at.append((i, i + 1, CODE + symbols["ymxr_tick%d_remapck" % i], "recut"))
             if any(widens(tune, r, i) for r in tune.rows):
                 # the window in the start of a source with several columns, if
                 # the player has that routine: a linked player for a tune
-                # without such a source does not (doc/LINKER.md)
-                wide = CODE + window(code, symbols["ymxr_widestart"])
-                at.append((i, i, wide, "wide"))
-                at.append((i, i + 1, wide + 6, "wide end"))
+                # without such a source does not (doc/LINKER.md). MASK begins 8
+                # bytes before its label, and ends 4 bytes after it.
+                wide = CODE + min(at for name, at in symbols.items() if MASK_LABEL.match(name)
+                                  and at > symbols["ymxr_widestart"])
+                at.append((i, i, wide - 8, "wide"))
+                at.append((i, i + 1, wide + 4, "wide end"))
             if any(aims(tune, r, i, most[i]) for r in tune.rows):
                 aim = CODE + window(code, symbols["ymxr_tick%d_aim" % i])
                 at.append((i, i, aim, "aim"))
@@ -3436,12 +3492,12 @@ def inside(code, symbols, bound, tune, workspace):
             # whose record is in a3
             record = workspace + equate("WS_FX", symbols) + i * equate("FX_SIZE", symbols)
             m.call("play", a0=workspace, at=address,
-                   until=None if kind in (None, "aim", "aim end") else
+                   until=None if kind in (None, "aim", "aim end", "recut") else
                    (lambda mu: mu.reg_read(UC_M68K_REG_A3) == record))
             level = (m.status() >> 8) & 7
             if kind in ("window", "window counted once", "window one", "wide end",
                         "aim end"):
-                assert level == 7, \
+                assert level == 7 or i in m.masked_timers, \
                     "frame %d: effect %d's %s boundary is at level %d, not inside its window" % (
                         f, i, kind, level)
                 m.window_end()
@@ -3449,8 +3505,12 @@ def inside(code, symbols, bound, tune, workspace):
             assert level < 6, "frame %d: effect %d's boundary at %x is at level %d" % (
                 f, i, address, level)
             model.begin()
+            before_row = model.fx[i]["run"]
             for j in range(step):
                 model.step(j)
+            after_row = model.fx[i]["run"]
+            if kind == "recut":
+                model.fx[i]["run"] = before_row
             within = kind is not None and step > i
             if within:
                 # A point inside step i, after its window. The sync at a start
@@ -3459,7 +3519,8 @@ def inside(code, symbols, bound, tune, workspace):
                 model.starts = [one for one in model.starts if one[0] != i]
             pre = model.started_writes()
             write, ended = model.tick(i)    # the place moves as in a tick
-            assert write == (was if step <= i else then), \
+            model.fx[i]["run"] = after_row
+            assert kind == "recut" or write == (was if step <= i else then), \
                 "frame %d: the model reads effect %d at boundary %d as %s, not %s" % (
                     f, i, step, write, (was, then))
             if within and ended == "stop" and model.fx[i]["selected"]:
@@ -3743,6 +3804,8 @@ def cut_cases():
       and a square. Also remaps with a cut to and from the identity, and
       recuts on a lookup handler, beside a timer that maps a source with
       the whole table.
+    - A recut and a remap in one row of a running source, on two timers.
+      The remap of the second one is from the identity.
     - Deferred starts with a mapping and a cut, and of two columns, with a
       recut while they are pending.
     - Deferred starts with a mapping and the whole table, of marked
@@ -3856,6 +3919,10 @@ def cut_cases():
           "B": {0: start(2, (1, 3), target=9, mapping=[3]), 5: recut(0, 4), 9: remap([3])},
           "C": {0: start(4, target=11, mapping=[2]), 6: remap([1])},
           "D": {0: start(3, target=10, mapping=[1]), 3: recut(1, 1), 7: recut(0, 1)}}, maps),
+        ("a recut and a remap in one row", [loop],
+         {"A": {0: start(1, (0, 1), mapping=[1]), 4: recut(6, 7), 9: remap([2])},
+          "D": {0: start(1, (0, 1), target=9), 6: recut(5, 7), 11: remap([1])}}, maps[:2],
+         {(4, 30 + 0): 0x80 | 2, (6, 30 + 1): 0x80 | 1}),
         ("deferred starts under a cut through a transformation and of two columns, recut while"
          " pending", [loop, six, tone, tones],
          {"A": {0: start(1, mapping=[1]), 2: start(2, (0, 3), pr=0, deferred=1, mapping=[2]),
@@ -3897,10 +3964,18 @@ def cut_cases():
     for title, sources, timers, *more in cases:
         through = next((one for one in more if isinstance(one, list)), None)
         rows = next((one for one in more if isinstance(one, int)), 18)
+        edits = next((one for one in more if isinstance(one, dict)), None)
         tune = effects_tune(title, rows, sources, timers, cuts=True, transformations=through)
         at, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune,
                             checked="warned" not in more)
         assert version == CUT, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+        if edits:
+            # effects_tune has one operation for each timer and row, so the
+            # mapping column of a recut is set in the file
+            with open(at, "rb") as f:
+                file = edited(f.read(), edits)
+            with open(at, "wb") as f:
+                f.write(file)
         deferred = any(op[0] == "start" and op[7] for ops in timers.values()
                        for op in ops.values())
         _CUT_TUNES.append((title, at, deferred))
@@ -3910,15 +3985,18 @@ def cut_cases():
 def cutting(code, symbols):
     """Plays the tunes of cut_cases, which have starts, recuts and resets of
     the place with a cut. It compares every tick with the model and every
-    frame with the record of the reader (SPEC.md 1.11, 4.3.2, 5.1)."""
-    played = 0
+    frame with the record of the reader (SPEC.md 1.11, 4.3.2, 5.1). A tick
+    must also come between a recut and a remap in one row (inside)."""
+    played, between = 0, 0
     for title, at, _ in cut_cases():
         try:
-            frames, ticks = check(at, *played_on(at, code, symbols), kit=True)[:2]
+            result = check(at, *played_on(at, code, symbols), kit=True)
         except AssertionError as e:
             raise AssertionError("%s: %s" % (title, e))
-        assert ticks, "%s: no tick" % title
+        assert result[1], "%s: no tick" % title
+        between += result[6].count("recut")
         played += 1
+    assert between, "no tick came between a recut and a remap in one row"
     return ("cuts: %d tunes, every tick against the model and every frame against the"
             " reader's record" % played)
 
@@ -4647,7 +4725,7 @@ def pending_ticks(code, symbols):
             passes = itertools.count(1)
             nth = run[:n + 1].count(address)
             m.call("play", a0=workspace, at=address, until=lambda mu: next(passes) == nth)
-            if m.status() & 0x0700 >= 0x0600:
+            if m.status() & 0x0700 >= 0x0600 or 0 in m.masked_timers:
                 continue
             m.psg = []
             m.fire(vector)
@@ -8723,7 +8801,8 @@ def start_read(symbols):
                          ("Caller sets select", ("other", "counts"))):
         expected = tuple(span(parts[key]) for key in keys)
         if header == "Start overhead":
-            expected = (str(equate("SSTART_CYCLES", symbols)),) + expected
+            expected = (str(equate("SSTART_CYCLES", symbols)),
+                        str(equate("SSTART_COPIED", symbols))) + expected
         if doc_row(section, header, "Cycles") != expected:
             stale.append("%s differs from %s" % (header, expected))
     return stale
@@ -9328,7 +9407,7 @@ class Program:
     # a trap for the model and an rts, and the byte for the key click. REPORTS
     # has for each first byte of a report, $F6 to $FF, how many bytes come
     # after it.
-    VECTORS, IKBDSYS, CONTERM = 0x900, 0x940, 0x484
+    VECTORS, IKBDSYS, CONTERM, MIDISYS = 0x900, 0x940, 0x484, 0x950
     REPORTS = [7, 5, 2, 2, 2, 2, 6, 2, 1, 1]
 
     # a display: the slots for each VBL, the result of Getrez, the resolution
@@ -9382,6 +9461,7 @@ class Program:
         mu.mem_write(self.VIDEO + 2, bytes([self.SCREEN >> 8 & 0xFF]))
         mu.mem_write(PALETTE, struct.pack(">16H", *self.DESKTOP))
         self.cursor, self.pen, self.escape = [0, 0], 15, b""
+        self.cell = self.SCREEN                 # the address of the cursor
         self.pc, self.raised, self.ended = self.BASE, False, False
         self.slot, self.vbl = 0, False
         self.vbls, self.getrez, resolution, sync = self.DISPLAYS.get(display, display)
@@ -9406,6 +9486,14 @@ class Program:
         mu.mem_write(0xFFFFFA25, b"\x02")
         mu.mem_write(self.VECTORS + 32, struct.pack(">I", self.IKBDSYS))
         mu.mem_write(self.IKBDSYS, b"\x4e\x4f\x4e\x75")
+        mu.mem_write(self.VECTORS + 28, struct.pack(">I", self.MIDISYS))
+        mu.mem_write(self.MIDISYS, b"\x4e\x4f\x4e\x75")
+        self.midi = []
+        # register 14 of the YM2149 with drive A selected, and whether the
+        # motor of the drive turns. A handler that selects a register between
+        # the select and the write of the program would change another one, so
+        # the program writes at level 7.
+        self.port, self.motor = 0x25, False
         mu.mem_write(self.CONTERM, b"\x07")
         self.said, self.keys, self.select, self.waited = "", [], 0, False
         # the keys that are down for TOS, those in the buffer of the BIOS, how
@@ -9425,7 +9513,10 @@ class Program:
         self.rows, self.slots = [], []
         mu.hook_add(UC_HOOK_INTR, self._raised)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
-        mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
+        mu.hook_add(UC_HOOK_MEM_READ, self._read_port, begin=PSG, end=PSG)
+        mu.hook_add(UC_HOOK_MEM_READ, self._floppy, begin=0xFFFF8604, end=0xFFFF8605)
+        mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC06)
+        mu.hook_add(UC_HOOK_MEM_READ, self._gpip, begin=0xFFFFFA01, end=0xFFFFFA01)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=self.VECTOR)
         mu.hook_add(UC_HOOK_MEM_READ, self._service, begin=0xFFFFFA0F, end=0xFFFFFA12)
 
@@ -9474,12 +9565,32 @@ class Program:
             elif address + lane == PSG + 2 and self.select == 0 and byte:
                 self.rows.append((self.frame, byte))
                 self.slots.append(self.slot)
+            elif address + lane == PSG + 2 and self.select == 14:
+                assert not self.motor, "the drive is deselected while its motor turns"
+                assert mu.reg_read(UC_M68K_REG_SR) >> 8 & 7 == 7, "register 14 below level 7"
+                self.port = byte
+
+    def _read_port(self, mu, access, address, size, value, data):
+        if self.select == 14:
+            mu.mem_write(address, bytes([self.port]))
+
+    def _floppy(self, mu, access, address, size, value, data):
+        """A read of the status of the floppy controller, for which the DMA
+        chip has $80 in its mode. Bit 7 is 1 while the motor turns."""
+        assert mu.mem_read(0xFFFF8606, 2) == b"\x00\x80", "not the status of the controller"
+        mu.mem_write(0xFFFF8604, bytes([0, 128 * self.motor]))
 
     def _acia(self, mu, access, address, size, value, data):
         if address == 0xFFFFFC00:
             mu.mem_write(address, bytes([2 | bool(self.keys)]))
+        elif address == 0xFFFFFC04:
+            mu.mem_write(address, bytes([2 | bool(self.midi)]))
         else:
             raise AssertionError("the program reads the keyboard's byte, which is TOS's to read")
+
+    def _gpip(self, mu, access, address, size, value, data):
+        """Bit 4 is low while one of the two ACIAs has a byte."""
+        mu.mem_write(address, bytes([0xFF - 16 * bool(self.keys or self.midi)]))
 
     def _keyboard(self):
         """Does what the keyboard routine of TOS does: it reads the byte in
@@ -9499,6 +9610,12 @@ class Program:
             self.buffer.append(byte)
             self.clicked |= bool(self.mu.mem_read(self.CONTERM, 1)[0] & 1)
 
+    def _moved(self, row, column):
+        """Moves the cursor of TOS. TOS computes the address of the cursor from
+        $44E here, and a character adds 1 to it."""
+        base = struct.unpack(">I", self.mu.mem_read(self.V_BAS_AD, 4))[0]
+        self.cursor, self.cell = [row, column], base + row * self.ROW + column
+
     def _written(self, byte):
         """Handles a byte that is written to the screen of TOS: a character at
         the cursor, a carriage return, a line feed, or a byte of one of the
@@ -9507,7 +9624,7 @@ class Program:
         mu, base = self.mu, struct.unpack(">I", self.mu.mem_read(self.V_BAS_AD, 4))[0]
         assert base == self.SCREEN or self.free[0] <= base <= self.free[1] - 4096 \
             - self.SCREEN_BYTES and not base & 255, "TOS writes a screen at $%X" % base
-        at = base + self.cursor[0] * self.ROW + self.cursor[1]
+        at = self.cell
         if self.escape or byte == 27:
             self.escape += bytes([byte])
             kind, more = self.escape[1:2], self.escape[2:]
@@ -9515,20 +9632,20 @@ class Program:
                 return
             if kind == b"E":
                 mu.mem_write(base, bytes(self.SCREEN_BYTES))
-                self.cursor = [0, 0]
+                self._moved(0, 0)
             elif kind == b"K":
                 mu.mem_write(at, bytes(self.wide - self.cursor[1]))
             elif kind == b"b":
                 self.pen = more[0] & 15
             else:
                 assert kind == b"Y", "the escape %s" % self.escape
-                self.cursor = [more[0] - 32, more[1] - 32]
+                self._moved(more[0] - 32, more[1] - 32)
                 assert 0 <= self.cursor[0] < 25 and 0 <= self.cursor[1] < self.wide, self.cursor
             self.escape = b""
         elif byte == 13:
-            self.cursor[1] = 0
+            self._moved(self.cursor[0], 0)
         elif byte == 10:
-            self.cursor[0] += 1
+            self._moved(self.cursor[0] + 1, self.cursor[1])
             assert self.cursor[0] < 25, "the screen scrolls: %r" % self.said[-160:]
         else:
             assert byte >= 32, "the character %d" % byte
@@ -9537,6 +9654,7 @@ class Program:
             mu.mem_write(at, bytes([byte]))
             mu.mem_write(at + 80, bytes([self.pen]))
             self.cursor[1] += 1
+            self.cell += 1
 
     @property
     def inks(self):
@@ -9589,7 +9707,11 @@ class Program:
                          UC_M68K_REG_A2):
             mu.reg_write(register, 0x5A5A5A5A)
         if at == 0x4E4F:
-            self._keyboard()
+            if self.pc - 2 == self.MIDISYS:
+                assert mu.reg_read(UC_M68K_REG_A5) == 0, "midisys called with a5 other than 0"
+                self.midi = self.midi[1:]
+            else:
+                self._keyboard()
             return
         mu.reg_write(UC_M68K_REG_D0, self.getrez)
         if (at, call) == (0x4E41, 9):
@@ -9600,6 +9722,8 @@ class Program:
             self.waited = True
         elif (at, call) == (0x4E41, 0):
             self.ended = True
+            assert self.SCREEN <= self.cell < self.SCREEN + self.SCREEN_BYTES, \
+                "the cursor of TOS is at $%X after the program, not on the screen" % self.cell
         elif (at, call) == (0x4E4E, 38):
             self._push(">I", self.pc)
             self.pc = value
@@ -9821,6 +9945,29 @@ def program():
                     "%s: %s down, %s" % (at, one.down, one.buffer)
                 released += 1
 
+    # A byte of the MIDI port while the tune plays, or in the row of its end.
+    # The two ACIAs share an input of the MFP, so TOS must have read it.
+    for flags in ([], ["-buffered"]):
+        for late in (False, True):
+            one = Program(written([tune("Midi", 50, 0, first)], *flags))
+            assert not one.run(20)
+            one.midi = [0xFE]
+            if not late:
+                assert not one.run(20)
+            one.keys.append(SPACE_KEY)
+            one.run(5)
+            assert one.ended and not one.midi and not one.keys, \
+                "a MIDI byte is left at the end of the program, %s" % flags
+
+    # A program from a floppy: the motor stops while the tune plays, and only
+    # then the program deselects the drive.
+    for flags in ([], ["-buffered"]):
+        one = Program(written([tune("Floppy", 50, 0, first)], *flags))
+        one.motor = True
+        assert not one.run(20) and one.port == 0x25, "the drive is deselected too early"
+        one.motor = False
+        assert not one.run(2) and one.port == 0x27, "the drive stays selected"
+
     def rows_of(one):
         """The fiftieths of a second from the first row to the last."""
         return one.rows[-1][0] - one.rows[0][0]
@@ -9841,10 +9988,7 @@ def program():
                     before = one.machine
                     at = "%s claimed, %d Hz, %s, %s" % (claims or "none", rate, display, flags)
                     one.run(200)
-                    # the count of Timer D reads as the count that is running,
-                    # so an effect on that timer changes it
-                    last = -1 if "D" in claims else None
-                    assert one.ended and one.machine[:last] == before[:last], at
+                    assert one.ended and one.machine == before, at
                     lean = len(claims) == 1 and flags != ["-buffered"]
                     assert one.modes <= {modes[lean]}, "%s: a tick at %s" % (at, one.modes)
                     fifty = display == "colour at 50 Hz"
@@ -11105,10 +11249,10 @@ def hatari(ym, code, symbols, perf=False):
                                         # cycle at which its instruction
                                         # starts
     stamped_frame = []                  # the frame of each write
-    # The bus access of each chip write and of each write to the control
-    # register of a timer, in cycles from the first video frame of the trace.
-    # video_cyc starts again at 0 in each video frame. This is seen from a
-    # value that is more than half a frame below the one before.
+    # The bus access of each chip write and of each write to the control or
+    # data register of a timer, in cycles from the first video frame of the
+    # trace. video_cyc starts again at 0 in each video frame. This is seen
+    # from a value that is more than half a frame below the one before.
     stamped_at = []
     controls = []                       # (register, value, cycle)
     wraps, seen = 0, 0
@@ -11169,7 +11313,7 @@ def hatari(ym, code, symbols, perf=False):
                 # frame
                 reg, value = 0xFF000000 | int(w.group(1), 16), int(w.group(2), 16)
                 access = ACCESS.search(line)
-                if access and any(reg == t["ctrl"] for t in TIMER):
+                if access and any(reg in (t["ctrl"], t["data"]) for t in TIMER):
                     controls.append((reg, value, wraps * VIDEO_FRAME + int(w.group(3))
                                      + int(access.group(1))))
                 at = where(pc)
@@ -11619,37 +11763,52 @@ def hatari(ym, code, symbols, perf=False):
     # The first is the cycles from the bus access of the write that starts its
     # timer to that of write 1. The second is the time from write 1 to write 1
     # of the first tick, less a period. This is 0 if the sync is timed as that
-    # of a tick at the start of the period would be. The period is the median
-    # of the times between the next PERIODS ticks, because each tick can be
-    # late.
+    # of a tick at the start of the period would be. The period is that of the
+    # prescaler and the count that the start writes.
     timed = []
     for f, i, at in starts_timed:
         timer = TIMER[i]
-        control = [c for reg, value, c in controls if reg == timer["ctrl"] and c < at
-                   and (value >> timer["shift"]) & 0x0F]
-        after = [c for c in tick_times.get(i, []) if c > at][:PERIODS + 1]
-        if control and len(after) == PERIODS + 1:
-            period = sorted(b - a for a, b in zip(after, after[1:]))[PERIODS // 2]
-            timed.append((f, i, at - control[-1], after[0] - at - period))
+        control = [(c, value >> timer["shift"] & 7) for reg, value, c in controls
+                   if reg == timer["ctrl"] and c < at and value >> timer["shift"] & 7]
+        count = [value or 256 for reg, value, c in controls if reg == timer["data"] and c < at]
+        after = next((c for c in tick_times.get(i, []) if c > at), None)
+        if control and count and after is not None:
+            select, mode = control[-1]
+            period = round(PRESCALER[mode] * count[-1] / MFP_PER_CPU)
+            timed.append((f, i, at - select, after - at - period))
     # The player makes write 1 SSTART_CYCLES after the write of the select
-    # (68k/player/sync.S). The first tick comes a period later, plus the
-    # latency of its interrupt, less that of a tick at the start of the
+    # (68k/player/sync.S), and SSTART_COPIED after it for copy from frame,
+    # whose ticks do not read a row. The first tick comes a period later, plus
+    # the latency of its interrupt, less that of a tick at the start of the
     # period. A tick of another timer, or a sync of the frame at level 7, can
-    # make this longer, so the median must be within 5 steps of 0.
-    wait = equate("SSTART_CYCLES", symbols) if "SSTART_CYCLES" in symbols else None
-    for f, i, offset, _ in timed:
+    # make this longer, so the median must be within 5 steps of 0. In the
+    # tunes of STARTS_ALONE the lower quartile for each kind of source must
+    # be within one step.
+    kinds = {}
+    for f, i, offset, late in timed:
+        copied = rows_made[f][1][i][3]
+        wait = equate("SSTART_COPIED" if copied else "SSTART_CYCLES", symbols)
         assert offset == wait, "frame %d: write 1 of effect %d's sync at a start is %d" \
             " cycles after the timer's start, not %d" % (f, i, offset, wait)
+        kinds.setdefault("copy from frame" if copied else "a source's rows", []).append(late)
     if timed:
         middle = sorted(one[3] for one in timed)[len(timed) // 2]
         assert abs(middle) <= 5 * 32, "the first tick after a sync at a start is a median" \
             " of %d cycles from a period after it" % middle
+    for kind, late in kinds.items() if os.path.basename(ym) in STARTS_ALONE else ():
+        quarter = sorted(late)[len(late) // 4]
+        assert abs(quarter) <= 32, "the first tick after a sync at a start of %s is at the" \
+            " lower quartile %d cycles from a period after it" % (kind, quarter)
     return played, sum(counted), waits, apart, timed
 
 
-# The number of times between ticks after a sync at a start from which its
-# period is measured.
-PERIODS = 7
+# The tunes in which, for each kind of source, more than a quarter of the
+# first ticks after a sync at a start come without a wait for a tick of
+# another timer or for a sync of the frame. In sync-copies.ymxr most of those
+# of copy from frame wait. In sync-targets.ymxr the starts of an effect all
+# have the same phase to the other timers, so a change of a few cycles in the
+# player can make all of them wait.
+STARTS_ALONE = ("square-sync.ymxr", "sync-start-copies.ymxr", "sync-starts.ymxr")
 
 
 def one_state(tick_syncs, rows_made):
@@ -13164,6 +13323,7 @@ def switches(defines):
             self.timers.__dict__.update(copy.deepcopy(timers))
             self.m.select = select
             self.m.regs = list(regs)
+            self.m.counts_read = set()
 
     count = len(files)
     alone = {}
@@ -14094,16 +14254,23 @@ RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
 RING_MARK = 0xFFFFFA11
 
 
-def ring_calls(writes, first, last, at):
+def ring_calls(writes, first, last, at, masks):
     """Divides the writes of a -ring run by play call. The result has first
     the writes of the frame and those of ticks before the first play call,
     each as (frame, register, value), with the frames counted from the
     first write. Then it has for each play call its writes of the frame and
     of ticks, from its mark to the next one, each as (frames since the
-    mark, register, value), and the frame of its mark."""
+    mark, register, value), and the frame of its mark.
+
+    The writes at the offsets in masks are left out. These are the writes of
+    MASK and UNMASK (68k/player/effect.S): the core without the ring masks
+    the timer of a start while it writes the operands, and the buffered core
+    does not."""
     zero = writes[0][0]
     head, calls = ([], []), []
     for f, reg, value, pc, _ in writes:
+        if pc - at in masks:
+            continue
         tick = first <= pc - at < last
         if not tick and reg == RING_MARK:
             calls.append(([], [], f))
@@ -14180,7 +14347,8 @@ def ring_runs(names):
             # RING_PAST that comes after them and that the link keeps
             spans[buffered] = (player, ticks_at(symbols),
                                min(symbols[k] for k in RING_PAST if k in symbols
-                                   and symbols[k] > symbols["ymxr_handlers"]))
+                                   and symbols[k] > symbols["ymxr_handlers"]),
+                               [at for k, at in symbols.items() if MASK_LABEL.match(k)])
         played = {}
         # The program without the ring is made from an SNDH file. One that is
         # made from a tune with one timer has lean ticks (tools.md 13.1), and
@@ -14198,7 +14366,7 @@ def ring_runs(names):
             # the SNDH file comes after the stub, and the long at 20 of the
             # stub has the place of the core in it
             sndh = 28 + stub
-            player, first, last = spans[kind != "plain"]
+            player, first, last, masks = spans[kind != "plain"]
             found = prg.find(player)
             assert found > sndh, "%s, %s: the linked player is not in the program" % (
                 name, kind)
@@ -14210,7 +14378,8 @@ def ring_runs(names):
             writes, at = under_hatari(work, program, RING_VBLS,
                                       "psg_write,video_vbl,mfp_write")
             assert writes, "%s, %s: the run wrote no register" % (name, kind)
-            played[kind] = ring_calls(writes, first, last, at)
+            played[kind] = ring_calls(writes, first, last, at,
+                                      {one + found - sndh for one in masks})
         (base_head, base_head_ticks), base = played["plain"]
         said = ["%d play calls, %d frame writes, %d tick writes"
                 % (len(base), len(base_head) + sum(len(c[0]) for c in base),
@@ -16542,6 +16711,7 @@ class TimedTicks:
         self.changes = {}
         m.timers = timers
         m.clock, m.on_mfp, m.between = self.now, self.wrote, self.between
+        m.on_mask = self.masks
         m.mu.hook_add(UC_HOOK_CODE, self.code)
         self.soonest()
 
@@ -16572,6 +16742,11 @@ class TimedTicks:
                 self.changes[len(self.m.timed) - 1] = (address, was ^ value)
         t.now = self.now()
         t.apply([(address, value)])
+        self.soonest()
+
+    def masks(self, address, value):
+        """The tick of a timer that MASK masks comes after its UNMASK."""
+        self.timers.imr[address] = value
         self.soonest()
 
     def code(self, mu, address, size, data):
@@ -16753,6 +16928,8 @@ class PlacedTicks(TimedTicks):
         self.spot = len(self.m.timed), self.stores
         while self.due and self.due[0][0][3] == self.spot[0]:
             (i, *_), over, seen = self.due[0]
+            if i in self.m.masked_timers:
+                return                  # its tick waits
             if self.passed < over:
                 self.passed += 1
                 return
@@ -16763,6 +16940,10 @@ class PlacedTicks(TimedTicks):
                 self.fire(i, self.now(), self.spot[0])
             else:
                 self.ticks.append((i, None, None, self.spot[0]))
+
+    def masks(self, address, value):
+        super().masks(address, value)
+        self.spot = None                # a place after UNMASK
 
     def early(self, seen):
         """Stores the frame values of the row for the keys in seen that the
@@ -17223,11 +17404,9 @@ def masked_runs(names):
     handlers, and in the buffered player also the advance. A frame is the
     advance, the play call, and the ticks up to the next frame.
 
-    A tune fails if the longest stretch of the buffered player in a frame
-    is more than MASKED_SLACK cycles longer than that of the plain player
-    in the same frame. The line has the number of such frames, the number
-    of frames that are longer by at most MASKED_SLACK, and the frame with
-    the largest difference, with each stretch by label."""
+    A tune fails if the longest stretch of a player in a frame is more than
+    MASKED_MOST cycles. The line has the number of such frames, and the
+    longest stretch of each player in the worst of them by label."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
@@ -17256,7 +17435,7 @@ def masked_runs(names):
             pass
         for one in levels:
             one.frame()
-        over, within, worst = 0, 0, None
+        limit, over, worst = MASKED_MOST[bool(tune.syncs)], 0, None
         for frame in range(most):
             watch.advance(name)
             for t in timed:
@@ -17264,22 +17443,17 @@ def masked_runs(names):
             for t in timed:
                 t.after(clocks)
             pair = [one.frame() for one in levels]
-            if pair[1][0] > pair[0][0]:
-                if pair[1][0] - pair[0][0] > MASKED_SLACK:
-                    over += 1
-                else:
-                    within += 1
-                if worst is None or pair[1][0] - pair[0][0] > worst[2][0] - worst[1][0]:
-                    worst = (frame, pair[0], pair[1])
+            longer = max(one[0] for one in pair)
+            over += longer > limit
+            if longer > max(limit, worst[0] if worst else 0):
+                worst = (longer, frame, pair)
         longest = [one.longest for one in levels]
         print("%-40s interrupts masked: %d cycles at most by the plain player (%s), %d by"
-              " the buffered player (%s); %d of %d frames longer in the buffered player by"
-              " more than %d cycles, %d by %d or less" % (
+              " the buffered player (%s); %d of %d frames above %d cycles" % (
                   name[:40], longest[0], levels[0].where(plain[1]), longest[1],
-                  levels[1].where(buffered[1]), over, most, MASKED_SLACK, within,
-                  MASKED_SLACK))
+                  levels[1].where(buffered[1]), over, most, limit))
         if worst is not None:
-            frame, p, b = worst
+            _, frame, (p, b) = worst
             for who, one, stretch, symbols in (("buffered", levels[1], b, buffered[1]),
                                                ("plain", levels[0], p, plain[1])):
                 print("%-40s   frame %d, the %s player: %d (%s): %s" % (
@@ -17298,8 +17472,8 @@ def masked_runs(names):
         raise SystemExit("-masked: %d of %d frames: %s" % (over, frames, ", ".join(failed)))
     return ("%d tunes, %d left out, %d frames, the advance once a frame, each tick at its MFP"
             " cycle: the buffered player masks the MFP's interrupts %d cycles at most, the plain"
-            " player %d, and in each frame at most %d cycles longer than the plain player" % (
-                played, left, frames, longest[1], longest[0], MASKED_SLACK))
+            " player %d, and each at most %d cycles, or %d in a tune with syncs" % (
+                played, left, frames, longest[1], longest[0], *MASKED_MOST))
 
 
 class CallCycles:

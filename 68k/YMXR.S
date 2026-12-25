@@ -47,12 +47,13 @@
 ; 0.
 ;
 ; While this player runs, the host also needs a handler at $60, which can be
-; an rte. The player sometimes clears a pending or an enable bit just after
-; the MFP has raised that interrupt, and before the 68000 acknowledges it. The
-; MFP then has no vector to put on the bus, and the 68000 runs exception 24
-; instead of the handler of the timer. An rte is enough, because the write was
-; meant to cancel that tick. YMXR_sndh.S puts an rte there while a tune plays,
-; and restores the vector of the host afterwards.
+; an rte. The player sometimes clears a pending, an enable or a mask bit just
+; after the MFP has raised that interrupt, and before the 68000 acknowledges
+; it. The MFP then has no vector to put on the bus, and the 68000 runs
+; exception 24 instead of the handler of the timer. An rte is enough: a tick
+; whose pending or enable bit is cleared is cancelled, and that of a masked
+; timer comes when the bit is 1 again. YMXR_sndh.S puts an rte there while a
+; tune plays, and restores the vector of the host afterwards.
 ;
 ; The player patches itself. Init writes the displacements in the row, and
 ; branches over the effects that the tune does not use. Every start writes the

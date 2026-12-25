@@ -677,9 +677,13 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 move.b  (a5),d0                 ; the other timer's bits kept
                 and.b   3(a3),d0
                 or.b    INSTS_SEL(a1),d0
+                movea.w 4(a3),a3
+                tst.b   (a3)                    ; the count read (effect.S)
                 move.b  d0,(a5)
                 bra.s   .out
-.alone:         move.b  INST_SEL(a1),(a5)       ; the select
+.alone:         movea.w 4(a3),a3
+                tst.b   (a3)
+                move.b  INST_SEL(a1),(a5)       ; the select
 .out:           movem.l (sp)+,a2-a3/a5
                 rts
 
@@ -971,9 +975,11 @@ ymxr_pntab:     PNTAB   $FA0B,$DF,$F0,$FA1F,ymxr_late0     ; Timer A
                 move.b  \ctrl.w,d0              ; the other timer's bits kept
                 and.b   #\keep,d0
                 or.b    3(a0),d0
+                tst.b   \data.w
                 move.b  d0,\ctrl.w
                 move.w  (sp)+,d0
                 .else
+                tst.b   \data.w
                 move.b  3(a0),\ctrl.w           ; the select
                 .endif
 \{name}_vec:    move.l  4(a0),\vector.w         ; the armed handler
@@ -2904,19 +2910,32 @@ ymxr_pxp:       movea.l (sp)+,a2
 ; in. The select is the low byte of the word after the call. ymxr_pcdd
 ; writes the select of Timer D, and ymxr_pcdc that of Timer C. d0 keeps
 ; the status register.
-                .macro  PCD     keep
+                .macro  PCD     keep,data
                 movea.l (sp)+,a2
                 move.w  sr,d0
                 ori.w   #$0700,sr
                 move.b  $FFFFFA1D.w,d1
                 and.b   #\keep,d1
                 or.b    1(a2),d1
+                tst.b   \data.w
                 move.b  d1,$FFFFFA1D.w
                 move.w  d0,sr
                 jmp     2(a2)
                 .endm
-ymxr_pcdd:      PCD     $F0
-ymxr_pcdc:      PCD     $0F
+ymxr_pcdd:      PCD     $F0,$FFFFFA25
+ymxr_pcdc:      PCD     $0F,$FFFFFA23
+
+; Writes the select of Timer A or B, after a read of the data register
+; (effect.S, _sel). The select is the low byte of the word after the call,
+; as with ymxr_pcdd.
+                .macro  PCA     data,ctrl
+                movea.l (sp)+,a2
+                tst.b   \data.w
+                move.b  1(a2),\ctrl.w
+                jmp     2(a2)
+                .endm
+ymxr_pcda:      PCA     $FFFFFA1F,$FFFFFA19
+ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
 
 ; ---------------------------------------------------------------- the model
 
