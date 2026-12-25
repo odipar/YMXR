@@ -371,14 +371,13 @@ the middle twelve seconds.
 | 1 | the rows alone, voice A at 440 Hz | none | 9.1% |
 | 2 | `setR0`, the tone's fine byte | 768 a second, then 3,072 | 6.7% |
 | 3 | `setR4`, voice C's fine byte | 1,536 a second, then 6,144 | 8.1% |
-| 4 | `setR11`, the envelope period's low byte | 320 a second | 3.8% |
+| 4 | `setR11`, the envelope period's low byte | 320 a second | 5.5% |
 | 5 | `setR7`, the mixer gating voice A | 384 a second | 4.2% |
 | 6 | `setEnvelope`, both period bytes | 64 a second | 4.8% |
 
 The faster and wider a sweep is, the more it spreads over the spectrum,
-and the smaller the share of the strongest bins. The sweep of the
-envelope from 1,953 Hz to 30 Hz, five times a second, spreads the most.
-The loudness of the sections is about the same, 3,292 to 4,317 rms.
+and the smaller the share of the strongest bins. The loudness of the
+sections is about the same, 3,292 to 4,317 rms.
 
 In section six a two-column `setEnvelope` source wrote 512 periods
 from 64 to 65,535 in Hatari (64 ticks per second for eight seconds).

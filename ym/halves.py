@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Measures the halves of the square waves in a Hatari trace.
 
-  hatari --trace psg_write,video_vbl --trace-file trace.txt TUNE.PRG
-  python3 ym/halves.py trace.txt
+  hatari --fast-boot on --trace psg_write,video_vbl --trace-file a.txt A.PRG
+  python3 ym/halves.py a.txt
 
 For a square wave on a voice, a timer changes its volume register between a
 level and 0, and you hear the length of each half. If you only compare the
@@ -76,7 +76,7 @@ def main(argv):
     if not all:
         print("no write to a volume register in " + argv[1])
         return 1
-    frames = all[-1][0] // FRAME + 1
+    frames = all[-1][0] // FRAME - all[0][0] // FRAME + 1
     print("%d frames" % frames)
     for reg in (8, 9, 10):
         of = [w for w in all if w[1] == reg]

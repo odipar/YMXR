@@ -2,8 +2,8 @@
 """Compares the writes to the chip in two runs, register by register, from two
 Hatari traces.
 
-  hatari --trace psg_write,video_vbl --trace-file a.txt A.PRG
-  hatari --trace psg_write,video_vbl --trace-file b.txt B.PRG
+  hatari --fast-boot on --trace psg_write,video_vbl --trace-file a.txt A.PRG
+  hatari --fast-boot on --trace psg_write,video_vbl --trace-file b.txt B.PRG
   python3 ym/writes.py a.txt b.txt
 
 The cores of BINARIES.md have the same player, so a tune must result in the

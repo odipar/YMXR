@@ -34,13 +34,20 @@ TOS=${TOS:-$HOME/hatari-2.6.1_macos/tos-2.06.rom}
 VBLS=${VBLS:-1500}
 lean=
 silent=
+tunes=
 for arg do
     case $arg in
         -lean) lean=-lean ;;
         -silent) silent=-silent ;;
         -*) echo "ym/cost.sh does not read $arg" >&2; exit 2 ;;
+        *) tunes=1 ;;
     esac
 done
+if [ -z "$tunes" ]; then
+    # the top of this file, up to the first line that is not a comment
+    sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3-
+    exit 2
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 for tune in "$@"; do
@@ -49,7 +56,10 @@ for tune in "$@"; do
         /*) path=$tune ;;
         *) path=$(pwd)/$tune ;;
     esac
-    "$here/bin/ymxr-sndh" -carried -raster $lean $silent -t"$(basename "$tune" .ymxr)" \
+    # -tc is the flag for Timer C, so the title of c.ymxr is C.
+    title=$(basename "$tune" .ymxr)
+    [ "$title" != c ] || title=C
+    "$here/bin/ymxr-sndh" -carried -raster $lean $silent "-t$title" \
         < "$path" > "$work/COST.SND"
     "$here/bin/ymxr-prg" -perf $silent < "$work/COST.SND" > "$work/COST.PRG"
     (cd "$work" && SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy} \

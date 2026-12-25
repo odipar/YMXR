@@ -78,7 +78,8 @@ def m(r, v):
 
 def main():
     tmp = tempfile.mkdtemp()
-    files = sorted(f for f in os.listdir(CORPUS) if f.lower().endswith(".ym"))
+    files = sorted(f for f in os.listdir(CORPUS) if f.lower().endswith(".ym")
+                   and os.path.isfile(os.path.join(CORPUS, f)))
     read = unread = 0
     frames = 0
     coarse_alone = [0, 0, 0]        # per voice: coarse moved, fine did not
@@ -148,12 +149,13 @@ def main():
                 for v, lo in enumerate((0, 2, 4)):
                     if g(lo, f) == 0 and g(lo, f - 1) != 0:
                         fine_zero[v] += 1
-            shape = g(13, f)
-            if shape != 0xFF:
+            written = g(13, f)
+            if written != 0xFF:
+                shape = written & 0x0F
                 env_writes += 1
-                if shape == last_shape:
+                if written == last_shape:
                     env_restates += 1
-                last_shape = shape
+                last_shape = written
         tunes_env_fixed   += not env_period_moved
         tunes_noise_fixed += not noise_moved
 
@@ -164,7 +166,7 @@ def main():
     print(f"volume level moved        A {pc(level_moved[0])}  B {pc(level_moved[1])}  C {pc(level_moved[2])}")
     print(f"follow bit moved alone    A {pc(follow_alone[0])}  B {pc(follow_alone[1])}  C {pc(follow_alone[2])}")
     print(f"envelope shape writes     {env_writes:,}; of those repeating the shape already set {env_restates:,}"
-          f" ({100.0 * env_restates / env_writes:.1f}%)")
+          f" ({100.0 * env_restates / max(1, env_writes):.1f}%)")
     print(f"tunes with one envelope period throughout  {tunes_env_fixed} of {read}")
     print(f"tunes with one noise period throughout     {tunes_noise_fixed} of {read}")
     print(f"envelope period 0 frames  {p0_frames:,}; with a voice following"

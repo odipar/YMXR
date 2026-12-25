@@ -31,6 +31,11 @@ if ! python3 -c "import unicorn" >/dev/null 2>&1; then
     echo "suite: RigCallsTest plays the player under unicorn: pip install unicorn" >&2
     exit 2
 fi
+if ! command -v 7z >/dev/null 2>&1; then
+    echo "suite: RigCallsTest unpacks the dumps for ym/convert.py with 7z,"\
+         "which is not on the path" >&2
+    exit 2
+fi
 if ! command -v "${RMAC:-rmac}" >/dev/null 2>&1; then
     echo "suite: the cores are assembled by ${RMAC:-rmac}, which is not on the"\
          "path; RMAC names another" >&2

@@ -200,7 +200,7 @@ while [ "$left" -gt 0 ]; do
         continue
     fi
     case $arg in
-        *.ym|*.YM|*.ymxr|*.YMXR) set -- "$@" "$arg" ;;
+        *.[Yy][Mm]|*.[Yy][Mm][Xx][Rr]) set -- "$@" "$arg" ;;
         *)
             if [ -n "$out" ]; then
                 echo "ym/play.sh: $out and $arg both name a file to record to" >&2
@@ -223,7 +223,7 @@ if [ -n "$unit$ring$repeat$copies$period$variant$cap$depth$pairs" ]; then
         shift
         left=$((left - 1))
         case $arg in
-            *.ymxr|*.YMXR)
+            *.[Yy][Mm][Xx][Rr])
                 echo "ym/play.sh: $(basename "$arg") is a tune file, and -k, -m and -r" \
                     "pack one" >&2
                 exit 2
@@ -253,7 +253,7 @@ while [ "$left" -gt 0 ]; do
     at=$((at + 1))
     [ -n "$stem" ] || stem=${name%.*}
     case $tune in
-        *.ymxr|*.YMXR)
+        *.[Yy][Mm][Xx][Rr])
             file=$tune
             ;;
         *)
@@ -300,6 +300,8 @@ if [ "$tunes" -gt 1 ]; then
 else
     cp "$1" "$work/TUNE.YMXR"
 fi
+# -tc is the flag for Timer C, so the title of c.ym is C.
+[ "$stem" != c ] || stem=C
 "$here/bin/ymxr-sndh" $raster $lean $clock $carried $silent "-t${title:-$stem}" \
     ${composer:+"-c$composer"} < "$work/TUNE.YMXR" > "$work/TUNE.SND"
 "$here/bin/ymxr-prg" $silent < "$work/TUNE.SND" > "$work/TUNE.PRG"

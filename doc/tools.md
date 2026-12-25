@@ -1610,7 +1610,7 @@ standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
 |---|---|
 | `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV`, `-capT` and `-dD` only there. |
 | `-pairs` | `ym-to-ymxr` for one dump. With `-dtx7` it is the default there. For sets it is ignored. |
-| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
+| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
 | `-h` | Print script header and exit 0. Missing input prints it and exits 2. |
@@ -1625,9 +1625,9 @@ These errors have exit code 2.
 | Unknown flag | `ym/play.sh does not read <option>` |
 
 **16.2 `ym/play-ymxs.sh [options] [tune.ymxs] [out.wav]`** plays a
-structure, from a `.ymxs` or `.json` file or from standard input. It
-runs `ymxs-to-prg`, and then Hatari as in 16.1. Two errors have exit
-code 2: a second input,
+structure, from a `.ymxs` or `.json` file, in upper or lower case, or
+from standard input. It runs `ymxs-to-prg`, and then Hatari as in 16.1.
+Two errors have exit code 2: a second input,
 `<a> and <b> both name a structure; a multi's tunes are its subtunes`,
 and a second name for a recording,
 `<a> and <b> both name a file to record to`.
@@ -1658,7 +1658,9 @@ pass it, and a program from that with `ymxr-prg -perf`. Hatari runs it
 for `VBLS` frames, 1,500 by default, with both drives off, and traces
 the writes of the background colour, from which `ym/cost.py` computes
 the cost. The message for an unknown option is `ym/cost.sh does not read
-<option>`, with exit code 2.
+<option>`, with exit code 2. Without a tune the script prints its header
+and exits with code 2. For a tune with the name `c.ymxr` the title in
+the program is `C` (16.1).
 
 **16.5 `Binaries DIR... [-aRMAC] [-sSOURCES]`** is the class
 `org.ymxr.Binaries`. It assembles the cores, the stub and the clock,
@@ -2232,11 +2234,12 @@ R0 which subtune plays.
   before. Both go around at the end.
 - Two digits within the pause select subtune 12. A digit that cannot be
   the first of two selects a subtune at once.
+- SPACE ends the program: the writes to R0 stop.
 
 Hatari ends at its limit of VBLs, without a dialog, and a run that is
 much longer is killed. With `--keep` the working directory stays. The
-exit code is 2 without `HATARI` or `TOS` (16.3), and 1 if a key selected
-the wrong subtune.
+exit code is 2 without `HATARI` or `TOS` (16.3) or if the program does
+not start, and 1 if a key does not have its effect.
 
 ### Build checks
 
@@ -2432,11 +2435,11 @@ tests on your computer. The dependencies must be the releases in
 `pom.xml` (19.2), because another DTX packer can write other bytes.
 
 1. It checks that everything is there: `go`, `node`, `python3` with
-   unicorn, rmac (on the path or in `RMAC`), the packer (on the path or
-   in `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout of YMXS
-   in `YMXS_REPO`, for the conformance checks in both languages. If
-   something is missing, or if `gofmt -l go` lists a file, the exit code
-   is 2.
+   unicorn, `7z`, rmac (on the path or in `RMAC`), the packer (on the
+   path or in `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout
+   of YMXS in `YMXS_REPO`, for the conformance checks in both languages.
+   If something is missing, or if `gofmt -l go` lists a file, the exit
+   code is 2.
 2. It runs `go test ./...` in `go/`. If that fails, the exit code is 1.
 3. If `clean` is an argument, it runs `mvn clean` first, before there
    are logs in `target/`. Then it builds the cores, the classpath and

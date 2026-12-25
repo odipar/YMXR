@@ -1216,6 +1216,17 @@ final class RigCallsTest {
         assertEquals(one, rigWith(parts), "the lines of " + RIG + " with -j2");
     }
 
+    /** ym/convert.py packs the dumps in this repository with dtx-write. */
+    @Test
+    void theColumnsAreMeasured() {
+        theRigRuns();
+        Assumptions.assumeTrue(runs("7z", "i"), "no 7z");
+        for (String mode : List.of("corpus", "envelope", "frame")) {
+            assertTrue(runs("env", "YM_CORPUS=ym/test", "python3", "ym/convert.py", mode),
+                    "ym/convert.py " + mode);
+        }
+    }
+
     /** The path of a tool in an environment variable, or else its name. */
     private static String named(String variable, String plain) {
         String said = System.getenv(variable);
