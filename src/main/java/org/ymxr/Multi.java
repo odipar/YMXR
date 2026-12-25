@@ -231,6 +231,9 @@ final class Multi {
         }
         tool.report(Report.count(tunes.size(), "tune", "tunes") + ", "
                 + Report.count(file.length, "byte", "bytes"));
+        for (String note : report.unsaid()) {
+            System.err.println("  " + note);
+        }
         Out.write(tool, file);
     }
 }

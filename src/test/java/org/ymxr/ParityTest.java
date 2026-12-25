@@ -2994,6 +2994,44 @@ final class ParityTest {
                 "-dtx7", "-d1", "-silent"), "-t" + stems.get(0), "-silent");
         assertArrayEquals(both("ymxr-prg", set, "-silent"),
                 played("play.sh", "-dtx7 -d1 -pairs", two.get(0), two.get(1)), "a set");
+        aSetWithoutAnSndhFileHasAProgram();
+    }
+
+    /** A set with a rate other than 50 Hz and an effect on Timer C does not
+     *  have an SNDH file (BINARIES.md 3.3). ym/play.sh makes its program from
+     *  the tune files. */
+    private void aSetWithoutAnSndhFileHasAProgram() throws Exception {
+        List<Path> files = new ArrayList<>();
+        List<byte[]> tunes = new ArrayList<>();
+        for (String[] of : new String[][] {{"fifty", "50", "timerA"}, {"sixty", "60", "timerC"}}) {
+            byte[] tune = both("ymxs-to-ymxr", """
+                    {"format": "ymxs", "version": 15, "tunes": [{"title": "%s",
+                      "composer": "", "writer": "", "rate": %s, "rows": 2, "repeat": 0,
+                      "sources": [{"name": "s", "repeat": 0, "values": [12, 0]}],
+                      "transformations": [], "registers": {},
+                      "%s": {"source": [1, -1], "target": [8, -1],
+                        "prescaler": [200, -1], "count": [100, -1]}}]}
+                    """.formatted((Object[]) of).getBytes(StandardCharsets.UTF_8), "-silent");
+            tunes.add(tune);
+            files.add(Files.write(scratch.resolve(of[0] + ".ymxr"), tune));
+        }
+        byte[] multi = multiOf(tunes, "-nfifty", "-nsixty", "-silent");
+        assertEquals(1, ran(Path.of("bin"), "ymxr-sndh", multi, "-silent").exit());
+        assertArrayEquals(both("ymxr-prg", multi, "-tfifty", "-silent"),
+                played("play.sh", "", files.toArray(Path[]::new)), "a set without an SNDH file");
+    }
+
+    /** {@code -silent} leaves out the report, and not its notes (tools.md
+     *  3.3). */
+    @Test
+    void theNotesOfASetAreAlsoPrintedWithSilent() throws Exception {
+        String tune = "doc/conformance/tunes/synergy.ymxr";
+        for (Path tools : List.of(Path.of("bin"), built())) {
+            Ran ran = ran(tools, "ymxr-multi", new byte[0], "-silent", "-m100", tune);
+            assertEquals(0, ran.exit(), ran.said());
+            assertEquals("  the ring is 90 bytes: a multiple of the period within the player's reach",
+                    ran.said().stripTrailing(), tools.toString());
+        }
     }
 
     /** Two dumps for the scripts. Each flag for the packer in these tests

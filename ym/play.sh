@@ -1,8 +1,8 @@
 #!/bin/sh
 # Plays or records a tune with its sound on in Hatari. The script makes an
 # SNDH file and a program from one or more YM dumps or tune files, and runs
-# the program. tools.md describes the tools that it uses, and BINARIES.md the
-# files that they write.
+# the program. Some sets have only the program (BINARIES.md 3.3). tools.md
+# describes the tools that it uses, and BINARIES.md the files that they write.
 #
 #   ym/play.sh [options] tune.ym [more.ym ...] [out.wav]
 #   ym/play.sh [options] tune.ymxr [more.ymxr ...] [out.wav]
@@ -18,7 +18,8 @@
 # number of one or two digits select a subtune (BINARIES.md 4.6). By default
 # the program runs from Timer C. If the tunes use that timer, it runs from
 # Timer D, or from the VBL if they have 50 Hz and the display is 50 Hz colour
-# (BINARIES.md 4.3).
+# (BINARIES.md 4.3). If the rates differ, each tune has a timer setting for
+# its rate (BINARIES.md 4.15).
 #
 # These options are for the converter. A tune file is already packed, so they
 # are an error for one:
@@ -47,8 +48,8 @@
 #              in a page of 256 bytes. This is the default for a dump
 #
 # For several tunes, ymxr-multi chooses the rings for the set (tools.md 4.7).
-# It then gets -mN as well as the converter, and -copies[S], -dtxV, -capT and
-# -dD instead of the converter. -pairs is ignored.
+# It then gets -mN, -copies[S], -dtxV, -capT and -dD instead of the
+# converter. -pairs is ignored.
 #
 # The tags:
 #
@@ -239,7 +240,7 @@ fi
 work=$(mktemp -d)
 echo "ym/play.sh: TUNE.SND and TUNE.PRG are under $work" >&2
 # Convert each dump, and use a tune file as it is. The results are the
-# arguments for ymxr-sndh, one for each subtune, in the same order. If there
+# arguments for ymxr-multi, one for each subtune, in the same order. If there
 # are several, each has the name of its file.
 tunes=$#
 stem=
@@ -263,15 +264,15 @@ while [ "$left" -gt 0 ]; do
             mkdir -p "$work/$at"
             file=$work/$at/${name%.*}.ymxr
             # the tables of a set are packed again for its rings, so only
-            # ymxr-multi gets -copies and the variant with its limits. It keeps
-            # the unit of each tune, and that of -dtx7 is 1 by default. One
+            # ymxr-multi gets -mN, -copies and the variant with its limits. It
+            # keeps the unit of each tune, and that of -dtx7 is 1 by default. One
             # tune has the player for itself, and ymxs-to-prg also packs it
             # with -pairs.
             if [ "$tunes" -gt 1 ]; then
                 if [ "$variant" = -dtx7 ] && [ -z "$unit" ]; then
                     unit=-k1
                 fi
-                "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
+                "$here/bin/ym-to-ymxr" ${unit:+"$unit"} \
                     ${repeat:+"$repeat"} ${period:+"$period"} $silent \
                     < "$tune" > "$file"
             else
@@ -304,6 +305,14 @@ fi
 # -tc is the flag for Timer C, so the title of c.ym is C.
 [ "$stem" != c ] || stem=C
 "$here/bin/ymxr-sndh" $raster $lean $clock $carried $silent "-t${title:-$stem}" \
-    ${composer:+"-c$composer"} < "$work/TUNE.YMXR" > "$work/TUNE.SND"
-"$here/bin/ymxr-prg" $silent < "$work/TUNE.SND" > "$work/TUNE.PRG"
+    ${composer:+"-c$composer"} < "$work/TUNE.YMXR" > "$work/TUNE.SND" \
+    || rm "$work/TUNE.SND"
+if [ -f "$work/TUNE.SND" ]; then
+    "$here/bin/ymxr-prg" $silent < "$work/TUNE.SND" > "$work/TUNE.PRG"
+else
+    # some sets have a program but no SNDH file (BINARIES.md 3.3)
+    "$here/bin/ymxr-prg" $raster $lean $clock $carried $silent \
+        "-t${title:-$stem}" ${composer:+"-c$composer"} \
+        < "$work/TUNE.YMXR" > "$work/TUNE.PRG"
+fi
 "$here/ym/hatari.sh" "$work" "$vbls" "$out"

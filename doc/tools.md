@@ -195,8 +195,8 @@ is `cannot write standard output`, with exit code 2.
 
 **3.7 The order on standard error** is: the warnings about the input
 (7.2), the report in the order of the work, the summary, the notes that
-`-silent` moved to the end (1.5), and the counted notes. In 5, 6 and 7.4
-these notes come before the file is written, and in 7.5 and 7.6 after
+`-silent` moved to the end (1.5), and the counted notes. In 5, 6, 7.4 and
+11 these notes come before the file is written, and in 7.5 and 7.6 after
 it. For the warnings about load and ticks see 7.2.
 
 **3.8 `-help`.** If one of the arguments is `-help`, `-h` or `--help`,
@@ -1604,13 +1604,16 @@ Several inputs become a set, through `ymxr-multi`, in which each subtune
 has the name of its file. With `-dtx7` and without `-kK` the dumps of a
 set are converted at unit 1, as a single dump is. The keys are those of
 13.1. The files are made in a temporary directory, which is reported on
-standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
+standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`. A
+set does not have a `TUNE.SND` if a subtune is not at 50 Hz and one uses
+Timer C (BINARIES.md 3.3). Its program is made from the tune files, with
+lean ticks as in 13.1.
 
 | Options | Destination |
 |---|---|
-| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV`, `-capT` and `-dD` only there. |
+| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets pass `-mN`, `-copies[S]`, `-dtxV`, `-capT` and `-dD` only to `ymxr-multi`. |
 | `-pairs` | `ym-to-ymxr` for one dump. With `-dtx7` it is the default there. For sets it is ignored. |
-| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
+| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`, and `ymxr-prg` for a set without an SNDH file. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
 | `-h` | Print script header and exit 0. Missing input prints it and exits 2. |
@@ -1707,7 +1710,7 @@ program is `-rowsN` here.
 | option | reaches |
 |---|---|
 | `-kK`, `-periodQ`, `-rRR`, `-r` | `ym-to-ymxr` (4, 5). With `-dtx7` and without `-kK` it gets `-k1` |
-| `-mN` | `ym-to-ymxr` and `ymxr-multi` (4.2, 11.1) |
+| `-mN` | `ymxr-multi` (4.2, 11.1) |
 | `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ymxr-multi`, which packs each table again through the set's ring (4.3, 4.7, 4.9) |
 | `-nNAME`, the i-th naming the i-th dump | `ymxr-multi` (11.1) |
 | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh` (12) |

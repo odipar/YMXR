@@ -20,8 +20,6 @@
 #
 #   -kK        the unit of the table: 1, 2 or 4. The default is 2. For
 #              -dtx7 it is 1 or 2, and the default is 1
-#   -mN        the ring in bytes, which ymxr-multi gets too. By default
-#              the rings are chosen for the set (tools.md 4.7)
 #   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
 #              columns, 1, 2 or 4
 #   -rRR       the row to which the tune repeats. With only -r it plays
@@ -31,6 +29,8 @@
 #
 #   -nNAME     the name of a subtune: the first -n is for the first one,
 #              and so on
+#   -mN        the ring in bytes. By default the rings are chosen for the
+#              set (tools.md 4.7)
 #   -copies[S] also try copies from the literal stream for each column
 #              that changes, with the ring of the set, and use the
 #              smaller result. -copiesS searches S seconds
@@ -197,9 +197,9 @@ while [ "$left" -gt 0 ]; do
     at=$((at + 1))
     name=$(basename "$arg")
     mkdir "$work/$at"
-    # only ymxr-multi gets -copies and the variant with its limits, because it
-    # packs each table again for the ring of the set (tools.md 4.7)
-    "$tools/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} ${repeat:+"$repeat"} \
+    # only ymxr-multi gets -mN, -copies and the variant with its limits,
+    # because it packs each table again for the ring of the set (tools.md 4.7)
+    "$tools/ym-to-ymxr" ${unit:+"$unit"} ${repeat:+"$repeat"} \
         ${period:+"$period"} $silent < "$arg" > "$work/$at/${name%.*}.ymxr"
     set -- "$@" "$work/$at/${name%.*}.ymxr"
 done
