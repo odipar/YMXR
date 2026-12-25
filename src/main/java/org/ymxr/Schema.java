@@ -175,6 +175,10 @@ final class Schema {
                 effects |= kept.encode(out, i, one.getKey(), one.getValue(), f, frames[f],
                         started, sources.size());
             }
+            // A restore comes after the operation of its row (SPEC.md 4.1.1).
+            for (Timer timer : row.restores()) {
+                kept.stop(effect(timer));
+            }
             for (int c = 0; c < Columns.WHOLE; c++) {
                 column[c][f] = out[c];
             }
@@ -522,12 +526,12 @@ final class Schema {
      *  of several. */
     private static final int OPEN = -1;
 
-    /** The timer has not been started in any pass, or was stopped since
-     *  (YMXS, SPEC.md 6.2 c). */
+    /** The timer has not been started in any pass, or was stopped or
+     *  restored since (YMXS, SPEC.md 6.2 c). */
     private static final int IDLE = 0;
 
-    /** The timer was started in every pass and not stopped since. A source
-     *  that plays once can have ended. */
+    /** The timer was started in every pass and not stopped or restored
+     *  since. A source that plays once can have ended. */
     private static final int RUNS = 1;
 
     /** The timer is idle in one pass and running in the other. */
@@ -543,7 +547,7 @@ final class Schema {
         final int[] select = new int[4];
         final int[] count = new int[4];
         /** Whether the timer certainly counts: it was started with a source
-         *  that repeats, and not stopped since. */
+         *  that repeats, and not stopped or restored since. */
         final boolean[] counting = new boolean[4];
         /** IDLE, RUNS or MIXED. */
         final int[] idle = new int[4];
@@ -600,7 +604,8 @@ final class Schema {
             return pending == NONE || pending == value ? value : OPEN;
         }
 
-        /** A stop on effect {@code i}: the timer is idle after it. */
+        /** A stop or a restore on effect {@code i}: the timer is idle after
+         *  it. */
         void stop(int i) {
             counting[i] = false;
             idle[i] = IDLE;
@@ -764,15 +769,34 @@ final class Schema {
                                         change.mapping().values()));
                             }
                         }
-                        case Stop ignored -> {
-                            last.stop(i);
-                            ends.set(i, List.of());
-                            endsLate[i] = false;
-                        }
+                        case Stop ignored -> ended(i);
                     }
                     cutting[i] |= value(i, one.getValue()) > 0;
                 }
+                for (Timer timer : rows.get(f).restores()) {
+                    ended(effect(timer));
+                }
             }
+        }
+
+        /** A stop or a restore on effect {@code i} in the walk to the last
+         *  row. */
+        private void ended(int i) {
+            last.stop(i);
+            ends.set(i, List.of());
+            endsLate[i] = false;
+        }
+
+        /** A stop or a restore on effect {@code i}. It cancels a pending
+         *  start, but the next start still uses the kept mapping and cut
+         *  (SPEC.md 6, rules 2(g), 2(i)). */
+        void stop(int i) {
+            rate.stop(i);
+            late[i] = false;
+            pending[i] = NONE;
+            running[i] = mapping[i];
+            cutPending[i] = NONE;
+            cutRunning[i] = cut[i];
         }
 
         /**
@@ -846,15 +870,9 @@ final class Schema {
             return switch (operation) {
                 case Stop ignored -> {
                     // A stop is source 0, with the rate and mapping columns
-                    // unset. It cancels a pending start, but the next start
-                    // still uses the kept mapping (SPEC.md 6, rule 3(c)).
+                    // unset (SPEC.md 6, rule 3(c)).
                     out[Columns.EFFECT + 4 * i + 1] = (byte) 0x80;
-                    rate.stop(i);
-                    late[i] = false;
-                    pending[i] = NONE;
-                    running[i] = mapping[i];
-                    cutPending[i] = NONE;
-                    cutRunning[i] = cut[i];
+                    stop(i);
                     yield 0;
                 }
                 case Change change -> {

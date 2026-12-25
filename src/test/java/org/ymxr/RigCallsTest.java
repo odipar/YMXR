@@ -622,6 +622,26 @@ final class RigCallsTest {
         }
     }
 
+    /** Two tunes with a start at the same rate after a restore and a claim
+     *  (SPEC.md 6, rule 3(b)). */
+    @Test
+    void theRigPlaysTheStartsAfterARestore() throws Exception {
+        theRigRuns();
+        List<String> argv = new ArrayList<>(List.of("-onlytunes"));
+        for (String text : ClaimsTest.RESTORED) {
+            List<String> flags = new ArrayList<>(List.of("-dtx3", "-silent"));
+            org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
+            Path file = kept.resolve("restored" + argv.size() + ".ymxr");
+            Files.write(file, Ymxs.tuneFiles(tool, org.ymxs.Text.read(text),
+                    Ymxs.Packing.of(tool, flags), new Report()).get(0));
+            argv.add(file.toString());
+        }
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n")
+                        && said.contains("2 tunes play as the specification reads"),
+                () -> RIG + " " + String.join(" ", argv) + ":\n" + said);
+    }
+
     /** All rows of a tune whose tables have more calls open at once than the
      *  default of the tools allows (tools.md 4.9), in DTX5 to DTX7. The reader
      *  has a stack for each live column, and its size follows the depth in

@@ -1074,8 +1074,9 @@ func pulse(repeat string, divisor int, targets []int, parts string) string {
 
 // A new cut is an error where the effect can run on a sync target. In "wrap"
 // the sync runs over the wrap to the cut, and in "defer" it can run until the
-// switch of the deferred start before the cut. In the two others a stop has
-// ended the sync, and the cut and the mapping are for the next start.
+// switch of the deferred start before the cut. In the others a stop or a
+// restore has ended the sync, and the cut and the mapping are for the next
+// start.
 func TestACutAfterASyncIsAnErrorUntilTheSyncHasEnded(t *testing.T) {
 	cut := `"first":[-1,-1,1,-1],"last":[-1,-1,2,-1]`
 	const wrong = "row 2: syncToneA runs under a cut, which this version leaves to a later one" +
@@ -1092,6 +1093,8 @@ func TestACutAfterASyncIsAnErrorUntilTheSyncHasEnded(t *testing.T) {
 			`"stop":[-1,1,-1,-1],`+cut), "", 1, 0},
 		{"mapped", pulse("null", 64, []int{25, -1, -1, 14},
 			`"stop":[-1,1,-1,-1],"mapping":{"r1":[-1,-1,1,-1]}`), "", 0, 1},
+		{"restored", pulse("null", 64, []int{25, -1, -1, 14},
+			`"claimRestore":[1,2,1,-1],"mapping":{"r1":[-1,-1,1,-1]},`+cut), "", 1, 1},
 	} {
 		multi, err := text.Read(one.structure)
 		if err != nil {

@@ -1,6 +1,7 @@
 package schema_test
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -148,5 +149,40 @@ func TestTheRecordOfAVersion16TuneHasTheClaimsAndTheRestores(t *testing.T) {
 	want := []string{" ", "[3] ", "[1] [1]", " [3]", " ", "[3] ", "[1] [1]", " [3]"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Fatalf("the claims and the restores of the record are %q, not %q", keys, want)
+	}
+}
+
+// A restore stops the timer, so a start after it writes the control and the
+// count, also at the rate from before (SPEC.md 6, rule 3(b)). Each tune
+// restores Timer A while an effect runs on it, claims it again and starts the
+// source at the same rate. The start is in row 4 of the first one. In the
+// second one it is in the repeat row, after a restore and a claim in the loop.
+func TestAStartAfterARestoreWritesItsRate(t *testing.T) {
+	for _, one := range []struct {
+		repeat, source, claims string
+		row                    int
+	}{
+		{"null", "[1,-3,1,-3]", "[1,-1,2,-1,1,-1,2,-1]", 4},
+		{"2", "[1,-1,1,-5]", "[1,-4,2,-1,1]", 2},
+	} {
+		multi, err := text.Read(fmt.Sprintf(`{"format":"ymxs","version":15,"tunes":[{`+
+			`"title":"t","composer":"","writer":"","rate":50,"rows":8,"repeat":%s,`+
+			`"sources":[{"name":"square","repeat":0,"values":[15,0]}],"transformations":[],`+
+			`"registers":{"r0":[200,-7],"r1":[0,-7],"r7":[62,-7]},"timerA":{"source":%s,`+
+			`"target":[8,-7],"prescaler":[64,-7],"count":[96,-7],"claimRestore":%s}}]}`,
+			one.repeat, one.source, one.claims))
+		if err != nil {
+			t.Fatal(err)
+		}
+		made, err := schema.Of(multi.Tunes[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		control := made.Columns.Column[ymxr.Effect+2][one.row]
+		count := made.Columns.Column[ymxr.Effect+3][one.row]
+		if control != 0x85 || count != 96 {
+			t.Errorf("row %d with repeat %s: the control is %#x and the count is %d",
+				one.row, one.repeat, control, count)
+		}
 	}
 }

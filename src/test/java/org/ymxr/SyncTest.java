@@ -616,10 +616,10 @@ class SyncTest {
                 + "\"timerA\":{" + timer + "\"target\":" + targets + "," + parts + "}}]}";
     }
 
-    /** Four tunes with a cut or a mapping after a sync. In {@code wrap} the
+    /** Five tunes with a cut or a mapping after a sync. In {@code wrap} the
      *  sync runs over the wrap to the cut, and in {@code defer} it can run
-     *  until the switch of the deferred start before the cut. In the two
-     *  others a stop has ended the sync. */
+     *  until the switch of the deferred start before the cut. In the others
+     *  a stop or a restore has ended the sync. */
     static Map<String, String> cutsAfterASync() {
         String cut = "\"first\":[-1,-1,1,-1],\"last\":[-1,-1,2,-1]";
         Map<String, String> out = new LinkedHashMap<>();
@@ -631,12 +631,14 @@ class SyncTest {
                 "\"stop\":[-1,1,-1,-1]," + cut));
         out.put("mapped", pulse("null", 64, List.of(25, -1, -1, 14),
                 "\"stop\":[-1,1,-1,-1],\"mapping\":{\"r1\":[-1,-1,1,-1]}"));
+        out.put("restored", pulse("null", 64, List.of(25, -1, -1, 14),
+                "\"claimRestore\":[1,2,1,-1],\"mapping\":{\"r1\":[-1,-1,1,-1]}," + cut));
         return out;
     }
 
     /** A new cut is an error where the effect can run on a sync target, in the
-     *  first pass or in the loop. After a stop a cut and a mapping are for the
-     *  next start. */
+     *  first pass or in the loop. After a stop or a restore, a cut and a
+     *  mapping are for the next start. */
     @Test
     void aCutAfterASyncIsAnErrorUntilTheSyncHasEnded() {
         cutsAfterASync().forEach((name, structure) -> {
@@ -650,8 +652,8 @@ class SyncTest {
                                     () -> Schema.of(padded), name).getMessage(), name);
                 } else {
                     Columns columns = Schema.of(padded).columns();
-                    assertEquals(name.equals("stopped"), columns.cuts.size() == 1, name);
-                    assertEquals(name.equals("mapped"),
+                    assertEquals(!name.equals("mapped"), columns.cuts.size() == 1, name);
+                    assertEquals(!name.equals("stopped"),
                             columns.transformations.size() == 1, name);
                 }
             }

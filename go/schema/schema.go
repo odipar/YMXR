@@ -170,6 +170,12 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 			}
 			effects |= bits
 		}
+		// A restore comes after the operation of its row (SPEC.md 4.1.1).
+		for i, timer := range timers {
+			if rows[f].Restores[timer] {
+				kept.stop(i)
+			}
+		}
 		for c := 0; c < ymxr.Whole; c++ {
 			column[c][f] = out[c]
 		}
@@ -592,10 +598,10 @@ const (
 )
 
 // These describe a timer over all passes. An idle timer has not been
-// started in any pass, or was stopped since (YMXS, SPEC.md 6.2 c). A running
-// one was started in every pass and not stopped since, though a source that
-// plays once can have ended. A mixed one is idle in one pass and running in
-// the other.
+// started in any pass, or was stopped or restored since (YMXS, SPEC.md 6.2
+// c). A running one was started in every pass and not stopped or restored
+// since, though a source that plays once can have ended. A mixed one is idle
+// in one pass and running in the other.
 const (
 	idle = iota
 	running
@@ -616,7 +622,7 @@ type rates struct {
 	pendingSelect, pendingCount [4]int
 
 	// counting reports whether the timer certainly counts: it was started
-	// with a source that repeats, and not stopped since.
+	// with a source that repeats, and not stopped or restored since.
 	counting [4]bool
 
 	// idle is idle, running or mixed.
@@ -666,7 +672,7 @@ func known(value, pending int) int {
 	return open
 }
 
-// stop is a stop on effect i: the timer is idle after it.
+// stop is a stop or a restore on effect i: the timer is idle after it.
 func (r *rates) stop(i int) {
 	r.counting[i] = false
 	r.idle[i] = idle
@@ -833,13 +839,35 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes, used []i
 					out.maps[i] = out.maps[i] || !isIdentity(slices.Collect(maps.Values(o.Mapping)))
 				}
 			case ymxs.Stop:
-				out.last.stop(i)
-				out.ends[i], out.endsLate[i] = nil, false
+				out.ended(i)
 			}
 			out.cutting[i] = out.cutting[i] || out.value(i, one.Operation) > 0
 		}
+		for i, timer := range timers {
+			if row.Restores[timer] {
+				out.ended(i)
+			}
+		}
 	}
 	return out
+}
+
+// ended is a stop or a restore on effect i in the walk to the last row.
+func (k *kept) ended(i int) {
+	k.last.stop(i)
+	k.ends[i], k.endsLate[i] = nil, false
+}
+
+// stop is a stop or a restore on effect i. It cancels a pending start, but the
+// next start still uses the kept mapping and cut (SPEC.md 6, rules 2(g),
+// 2(i)).
+func (k *kept) stop(i int) {
+	k.rate.stop(i)
+	k.late[i] = false
+	k.pending[i] = none
+	k.running[i] = k.mapping[i]
+	k.cutPending[i] = none
+	k.cutRunning[i] = k.cut[i]
 }
 
 // union returns the targets of both lists, each once.
@@ -930,16 +958,10 @@ func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operat
 	f, at int, started []int, tables int) (int, error) {
 	switch o := operation.(type) {
 	case ymxs.Stop:
-		// A stop is source 0, with the rate and mapping columns unset. It
-		// cancels a pending start, but the next start still uses the kept
-		// mapping (SPEC.md 6, rule 3(c)).
+		// A stop is source 0, with the rate and mapping columns unset
+		// (SPEC.md 6, rule 3(c)).
 		out[ymxr.Effect+4*i+1] = 0x80
-		k.rate.stop(i)
-		k.late[i] = false
-		k.pending[i] = none
-		k.running[i] = k.mapping[i]
-		k.cutPending[i] = none
-		k.cutRunning[i] = k.cut[i]
+		k.stop(i)
 		return 0, nil
 	case ymxs.Change:
 		// A change on a timer without a start in the whole tune leaves every

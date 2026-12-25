@@ -1709,9 +1709,9 @@ rows leave that register unset (YMXS rule 1).
   another one than in the first pass. If the two need different numbers,
   the column is unset where the change leaves the part of each as it was,
   and otherwise the tune is an error (6.5). From a deferred start to the
-  next stop or immediate start, a change with a part for the last
-  register of one possible target needs the same part for that of every
-  other.
+  next stop, restore or immediate start, a change with a part for the
+  last register of one possible target needs the same part for that of
+  every other.
 
 **When is a mapping or a cut written (2(g), 2(i))?** Only if the player
 does not have it already. For each of the two columns of an effect, a
@@ -1740,6 +1740,8 @@ it is written, the set bit is 1.
   pending one is absent or v, and otherwise open.
 - **Stop.** Leave the column unset (3(c)). The pending value is absent,
   and the running value is the kept one.
+- **Restore.** After the operation of its row, the pending value is
+  absent, and the running value is the kept one (4.1.1).
 - **Repeat row.** Before this row all three values become open, so that
   the next start or change writes its number. For the mapping this is
   done only if the effect uses a transformation somewhere in the tune,
@@ -1788,10 +1790,10 @@ it is written, the set bit is 1.
 - 3(a) If bit 5 is 0, the source goes on from the place, with the modulo
   and the cut of 1.8.4. This does not depend on the target. A stop does
   not change the place (YMXS, SPEC.md 3.4.3).
-- 3(b) A timer is stopped before its first start, after a stop, and when
-  its source has ended (5.1 step 5). A start on a stopped timer writes
-  both rate columns (4(e)). The select starts the timer, also if bit 6
-  is 0 (4.3 step 5).
+- 3(b) A timer is stopped before its first start, after a stop or a
+  restore (4.1.1), and when its source has ended (5.1 step 5). A start on
+  a stopped timer writes both rate columns (4(e)). The select starts the
+  timer, also if bit 6 is 0 (4.3 step 5).
 - 3(c) A row with a stop leaves the control, the count, the mapping and
   the cut unset.
 
@@ -1858,6 +1860,9 @@ kept count is open.
 
 **Stop.** Leave both columns unset (3(c)). Counting becomes false.
 
+**Restore.** After the operation of its row, counting becomes false
+(4.1.1). The timer is idle until the next start.
+
 **Repeat row.** Row RR comes after row RR - 1, and in the loop after row
 R - 1. Compare the five values at those two points. A value that is the
 same stays. For one that differs, use this table:
@@ -1865,7 +1870,7 @@ same stays. For one that differs, use this table:
 | Field | Final value comes from | If different |
 |---|---|---|
 | Kept select or count | Last start or change on a running timer | Mark open |
-| Counting | Last start or stop | Set false |
+| Counting | Last start, stop or restore | Set false |
 | Pending select or count | Last start | If one is absent use the other, else mark open |
 
 A value that was never set has its first value. The pending pair at the

@@ -241,4 +241,37 @@ final class ClaimsTest {
         assertEquals(2, list.claimed(3));
         assertEquals(4, list.restored(3));
     }
+
+    /** Two tunes that restore Timer A while an effect runs on it, claim it
+     *  again and start the source at the same rate, without a reset. The
+     *  start is in row 4 of the first one. In the second one it is in the
+     *  repeat row, after a restore and a claim in the loop. */
+    static final List<String> RESTORED = List.of(
+            restored("null", "[1,-3,1,-3]", "[1,-1,2,-1,1,-1,2,-1]"),
+            restored("2", "[1,-1,1,-5]", "[1,-4,2,-1,1]"));
+
+    private static String restored(String repeat, String source, String claims) {
+        return """
+                {"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"",
+                "writer":"","rate":50,"rows":8,"repeat":R,
+                "sources":[{"name":"square","repeat":0,"values":[15,0]}],"transformations":[],
+                "registers":{"r0":[200,-7],"r1":[0,-7],"r7":[62,-7]},
+                "timerA":{"source":S,"target":[8,-7],"prescaler":[64,-7],"count":[96,-7],
+                "claimRestore":C}}]}
+                """.replace("R,", repeat + ",").replace("S,", source + ",")
+                .replace("C}", claims + "}");
+    }
+
+    /** A restore stops the timer, so a start after it writes the control and
+     *  the count, also at the rate from before (SPEC.md 6, rule 3(b)). */
+    @Test
+    void aStartAfterARestoreWritesItsRate() {
+        for (int n = 0; n < 2; n++) {
+            byte[][] column = Schema.of(Padding.toUnit(Text.read(RESTORED.get(n)).tunes().get(0),
+                    1, new Report())).columns().column;
+            int row = n == 0 ? 4 : 2;
+            assertEquals(0x85, column[Columns.EFFECT + 2][row] & 0xFF, "the control of tune " + n);
+            assertEquals(96, column[Columns.EFFECT + 3][row], "the count of tune " + n);
+        }
+    }
 }
