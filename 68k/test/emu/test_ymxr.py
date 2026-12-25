@@ -1203,15 +1203,16 @@ class AnotherFormat(Exception):
 def convert(ym, work):
     """The bytes of a tune file, and the last report of the converter. A YM
     dump goes through the converter, and a YMXS structure as JSON through
-    bin/ymxs-to-ymxr. A tune file is read as it is."""
+    bin/ymxs-to-ymxr, both to DTX3 and with the flags in YMXR_FLAGS. A tune
+    file is read as it is."""
     if ym.endswith(".ymxr"):
         return open(ym, "rb").read(), ""
+    flags = os.environ.get("YMXR_FLAGS", "").split()
     if ym.endswith(".ymxs"):
-        code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", ym],
-                             reads=(ym,))
+        code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", "-dtx3"]
+                             + flags + [ym], reads=(ym,))
         assert code == 0, err.decode()
         return out, ""
-    flags = os.environ.get("YMXR_FLAGS", "").split()
     code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"] + flags,
                          open(ym, "rb").read())
     if code != 0 and "not a YM3!/YM3b/YM5!/YM6! file" in err.decode():
@@ -6609,12 +6610,11 @@ def copy_regions(symbols):
       ymxr_csome)
     - "copy aim": ymxr_cxon, which the steps call to test a vector and to
       set it to a handler for copy from frame"""
-    return {"copy bit": (CODE + symbols["ymxr_cbit"], CODE + symbols["ymxr_cregs"]),
-            "copy test": (CODE + symbols["ymxr_cregs"], CODE + symbols["ymxr_cread"]),
-            "copy records": (CODE + symbols["ymxr_cread"], CODE + symbols["ymxr_csteps"]),
-            "copy registers": (CODE + symbols["ymxr_csteps"], CODE + symbols["ymxr_copysites"]),
-            "copy marks": (CODE + symbols["ymxr_csome"], CODE + symbols["ymxr_csomeend"]),
-            "copy aim": (CODE + symbols["ymxr_cxon"], CODE + symbols["ymxr_e_copy_4"])}
+    return between(symbols, sorted((n for n in symbols if n.startswith("ymxr_")), key=symbols.get), {
+        "copy bit": ("ymxr_cbit", "ymxr_cregs"), "copy test": ("ymxr_cregs", "ymxr_cread"),
+        "copy records": ("ymxr_cread", "ymxr_csteps"),
+        "copy registers": ("ymxr_csteps", "ymxr_copysites"),
+        "copy marks": ("ymxr_csome", "ymxr_csomeend"), "copy aim": ("ymxr_cxon", "ymxr_e_copy_4")})
 
 
 def highest(effects):
@@ -6660,6 +6660,23 @@ def copy_kind(model, i, deferred=True):
     return "%s%d" % ("mapped " if fx["run"] else "", model.wide(i) or 1)
 
 
+def between(symbols, order, ends):
+    """The regions of ends, name to (first label, label behind it), each up to
+    the next label of order that the player has. A linked player does not have
+    the labels of the routines that its tune does not use (doc/LINKER.md), so
+    a region without its first label is left out."""
+    out = {}
+    for name, (first, last) in ends.items():
+        if first not in symbols:
+            continue
+        behind = last if last in symbols else min(
+            (n for n in symbols if n.startswith("ymxr_") and symbols[n] > symbols[first]),
+            key=symbols.get, default=None)
+        if behind:
+            out[name] = (CODE + symbols[first], CODE + symbols[behind])
+    return out
+
+
 def lookup_regions(symbols):
     """The regions of the work for a lookup, for the cycle counter:
 
@@ -6677,22 +6694,19 @@ def lookup_regions(symbols):
     Whole starts and remaps are counted separately, from call to return
     (check), because starts with the identity also use ymxr_rem.
     """
-    at = {name: CODE + symbols[name] for name in (
-        "ymxr_page", "ymxr_lfill", "ymxr_tab", "ymxr_fill", "ymxr_runrow",
-        "ymxr_move", "ymxr_widereset", "ymxr_widestart")}
     # The write of the page byte by a remap, in the code of each effect. A
     # linked player only has it for an effect that maps a value
     # (doc/LINKER.md).
     switches = {"switch%d" % i: (CODE + symbols["ymxr_tick%d_rpage" % i],
                                  CODE + symbols["ymxr_tick%d_remapped" % i])
                 for i in range(4) if "ymxr_tick%d_rpage" % i in symbols}
-    return dict(switches, **{
-        "page": (at["ymxr_page"], at["ymxr_tab"]),
-        "fill": (at["ymxr_lfill"], at["ymxr_page"]),
-        "table": (at["ymxr_tab"], at["ymxr_fill"]),
-        "copy": (at["ymxr_fill"], at["ymxr_runrow"]),
-        "move": (at["ymxr_move"], at["ymxr_lfill"]),
-        "reset": (at["ymxr_widereset"], at["ymxr_widestart"])})
+    order = ("ymxr_move", "ymxr_lfill", "ymxr_page", "ymxr_tab", "ymxr_fill", "ymxr_runrow",
+             "ymxr_widereset", "ymxr_widestart")
+    return dict(switches, **between(symbols, order, {
+        "page": ("ymxr_page", "ymxr_tab"), "fill": ("ymxr_lfill", "ymxr_page"),
+        "table": ("ymxr_tab", "ymxr_fill"), "copy": ("ymxr_fill", "ymxr_runrow"),
+        "move": ("ymxr_move", "ymxr_lfill"),
+        "reset": ("ymxr_widereset", "ymxr_widestart")}))
 
 
 # The routines for a start or a remap with a transformation, each counted from
@@ -7098,7 +7112,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # each copy into a page, as (fill kind, E), kept for a frame together with
     # its starts and remaps (lookup_events)
     copies = []
-    if cycles and not perf and "ymxr_look" in symbols:
+    if cycles and not perf and "ymxr_fill" in symbols:
         def copied(mu, address, size, data):
             table = mu.reg_read(UC_M68K_REG_A2)
             copies.append((mu.reg_read(UC_M68K_REG_D5) & 0xFF,
@@ -7178,7 +7192,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 # needed.
                 if "read" not in calling:
                     vector = struct.unpack(">I", bytes(mu.mem_read(TIMER[i]["vector"], 4)))[0]
-                    START_COSTS["other" if vector != CODE + symbols["ymxr_syn%d" % i]
+                    START_COSTS["other" if vector != CODE + symbols.get("ymxr_syn%d" % i, -CODE)
                                 else "counts"].add(spent)
                 else:
                     v = m.byte(CODE + symbols["ymxr_sv"] + i)
@@ -7191,6 +7205,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 calling.clear()
             return hook
         for i in range(4):
+            if "ymxr_tick%d_sel" % i not in symbols:
+                continue
             at = CODE + symbols["ymxr_tick%d_sel" % i]
             m.mu.hook_add(UC_HOOK_CODE, ssel, begin=at, end=at)
         for name, after in (("ymxr_srd0", "ymxr_srd1"), ("ymxr_srd1", "ymxr_srd2"),
@@ -7200,6 +7216,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             m.mu.hook_add(UC_HOOK_CODE, read_out, begin=CODE + symbols[after] - 2,
                           end=CODE + symbols[after] - 2)
         for i in range(4):
+            if "ymxr_tick%d_sel" % i not in symbols:
+                continue
             at = CODE + symbols["ymxr_tick%d_sel" % i] + 4
             m.mu.hook_add(UC_HOOK_CODE, ssel_out(i), begin=at, end=at)
     lookups = []
@@ -7232,10 +7250,13 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             for name, hook in (("ymxr_tick%d_mapped", mapped_start),
                                ("ymxr_tick%d_start", through("identity")),
                                ("ymxr_tick%d_rate", started)):
+                if name % i not in symbols:
+                    continue
                 m.mu.hook_add(UC_HOOK_CODE, hook, begin=CODE + symbols[name % i],
                               end=CODE + symbols[name % i])
-        m.mu.hook_add(UC_HOOK_CODE, through("lookup"), begin=CODE + symbols["ymxr_lstart"],
-                      end=CODE + symbols["ymxr_lstart"])
+        if "ymxr_lstart" in symbols:
+            m.mu.hook_add(UC_HOOK_CODE, through("lookup"), begin=CODE + symbols["ymxr_lstart"],
+                          end=CODE + symbols["ymxr_lstart"])
     # each start and remap in a frame, from _now and from _unset to _rate, by
     # the number of the frame
     playing = {"frame": None, "at": {}}
@@ -7444,7 +7465,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                         "frame %d: the claim of effect %d aims its vector at %x, not %x" % (
                             f, i, m.long(TIMER[i]["vector"]), handler)
             for i in sorted(restored(tune, f)):
-                host_kept(m, i, host, host_mfp, "frame %d: the restore of effect %d" % (f, i))
+                if not owners(tune, f) >> i & 1:
+                    host_kept(m, i, host, host_mfp, "frame %d: the restore of effect %d" % (f, i))
                 # the restore stops the timer and drops a pending start, and
                 # the effect ends with this frame (YMXS, SPEC.md 4.7)
                 model.fx[i]["running"] = False
@@ -7465,7 +7487,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                           any(model.fx[i]["set"] for i in range(4)), model.playing))
         if cycles and "copy records" in cycles.regions:
             def spent_in(*names):
-                return sum(cycles.spent[name] - spent_before[name] for name in names)
+                return sum(cycles.spent.get(name, 0) - spent_before.get(name, 0)
+                           for name in names)
             copied.append((spent_in("registers", "copy test", "copy bit", "copy records",
                                     "copy registers"),
                            spent_in("copy bit", "copy records"),
@@ -8965,6 +8988,9 @@ def decoder_of(file, bound, tune, dtx):
     is an operation: a new offset or a run of literals.
     """
     image, labels = dtx.package(file[long_at(file, 12):])
+    if "ST4_resume" not in labels:
+        raise SystemExit("-refill counts the parts of a refill of ST4, so the table must be"
+                         " DTX3: leave -dtx4 to -dtx7 out of YMXR_FLAGS")
     at = FILE + tune.image_at
     # The packager gets the end of the tune file, which includes the sources,
     # and the binder packages the table separately. So only the part with the
@@ -18394,8 +18420,9 @@ def split_runs(names):
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
       and the advance, each as the mean and the maximum. The cell for the
-      core has the switches of the run, with -periodQ from YMXR_FLAGS, or
-      "plain".
+      core has the switches of the run, and for a tune that is converted
+      the flags in YMXR_FLAGS, or "plain". For a tune file it has the
+      format of the table, if that is not DTX3.
 
     If a table in the sections A buffered core or A period multiple has a
     line for the tune on the same core, its frames must be the same, and
@@ -18406,10 +18433,19 @@ def split_runs(names):
     import test_dtx
     with_movep(test_dtx)
     plain, buffered = buffered_builds()
-    periods = [f for f in os.environ.get("YMXR_FLAGS", "").split()
-               if re.match(r"-period\d+$", f)]
-    core = " ".join((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
-                    + (["-map"] if MAP else []) + periods) or "plain"
+    switches = ((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
+                + (["-map"] if MAP else []))
+
+    def core_of(path):
+        """The cell for the core: the switches of the run, and for a tune that
+        is converted the flags in YMXR_FLAGS. A tune file is read as it is, and
+        its cell has the format of its table, if that is not DTX3."""
+        flags = os.environ.get("YMXR_FLAGS", "").split()
+        if path.endswith(".ymxr"):
+            file = open(path, "rb").read()
+            table = file[long_at(file, 12):][:4]
+            flags = ["-dtx%d" % table[3]] if table[:3] == b"DTX" and table[3] != 3 else []
+        return " ".join(switches + flags) or "plain"
     text = read_doc()
     said = {}
     said_f = int(doc_row(text, "Split limit", "`-split`")[0])
@@ -18422,7 +18458,7 @@ def split_runs(names):
                               section, re.M):
             said[(row[0], row[1])] = [int(f.replace(",", "")) for f in row[2].split("|")
                                       if f.strip()]
-    lines, differ = [], []
+    lines, wrong, differ, compared = [], [], [], 0
     work = tempfile.mkdtemp(prefix="ymxr-split")
     print("%-34s %6s %6s %6s %6s %6s %6s %6s %6s" % (
         "tune", "plain", "most", "adv", "most", "play", "most", "sum", "most"))
@@ -18450,11 +18486,16 @@ def split_runs(names):
         counted = [n] + [f(v) for v in (plays, rings, advances)
                          for f in (lambda v: round(sum(v) / n), max)]
         stem = os.path.splitext(name)[0]
-        lines.append("| %s | %s | %s |" % (stem, core, " | ".join("{:,}".format(c)
-                                                                 for c in counted)))
+        core = core_of(path)
+        line = "| %s | %s | %s |" % (stem, core, " | ".join("{:,}".format(c)
+                                                            for c in counted))
+        lines.append(line)
         doc = said.get((stem, core))
+        compared += doc is not None
         if doc is not None and not (doc[0] == counted[0] and near(doc[1:], counted[1:])):
             differ.append(stem)
+            wrong.append("performance.md reads %s as %s, and the run counts %s" % (
+                stem, doc, line))
     measured = "the tunes"
     if not fixed:
         reference = split_reference()
@@ -18465,7 +18506,7 @@ def split_runs(names):
     f = min(fixed)
     print("F: %d cycles, the least over %d frames of %s without code and without a register"
           " write, the most %d" % (f, len(fixed), measured, max(fixed)))
-    if any((os.path.splitext(t[0])[0], core) in said for t in tunes) and not near(said_f, f):
+    if compared and not near(said_f, f):
         differ.append("F")
         print("performance.md lists F as %d cycles, measured %d" % (said_f, f))
     if NEAR is not None:
@@ -18488,12 +18529,7 @@ def split_runs(names):
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
                " and F + %d at most" % (len(tunes), left, f, len(tunes) - len(set(past)),
                                         SPLIT_MEAN, SPLIT_MOST))
-    print("\n".join(lines))
-    for stem in differ:
-        if stem != "F":
-            print("performance.md reads %s as %s, and the run counts %s" % (
-                stem, said[(stem, core)],
-                next(l for l in lines if l.startswith("| %s |" % stem))))
+    print("\n".join(lines + wrong))
     if differ:
         raise SystemExit("-split: %s; %s differ from performance.md" % (
             summary, ", ".join(differ)))
@@ -18503,7 +18539,30 @@ def split_runs(names):
     return summary
 
 
+# The flags of this rig (doc/tools.md 17). Those in VALUED have a value, and
+# are compared by their first letters, so that -jx gets the message of -j.
+WHOLE = ("-abs", "-advance", "-blocks", "-cb", "-clock", "-cost", "-cycles", "-defer", "-hatari",
+         "-heads", "-kdefer", "-kit", "-lazy", "-lean", "-linked", "-loops", "-map", "-masked",
+         "-mixed-clock", "-passcost", "-perf", "-refill", "-ring", "-sfx", "-split", "-stub",
+         "-ticked", "-xpatch")
+VALUED = ("-corpus", "-frames", "-generated", "-hostc", "-j", "-length", "-near", "-only",
+          "-restore", "-seed", "-timed")
+
+
+def known_flags(argv):
+    """Ends the run with exit code 2 if an argument begins with - and is not a
+    flag of this rig. loaded_tunes.py and the others that import this file
+    have other flags, so only main calls it."""
+    for flag in argv:
+        if flag.startswith("-") and flag not in WHOLE and not flag.startswith(VALUED):
+            print("test_ymxr.py: no flag %s (doc/tools.md 17)%s" % (
+                flag, "; -ticked and -advance play the buffered core"
+                if flag == "-buffered" else ""), file=sys.stderr)
+            raise SystemExit(2)
+
+
 def main():
+    known_flags(sys.argv[1:])
     flags_check()
     if "-mixed-clock" in sys.argv:
         print(mixed_clock())

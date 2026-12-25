@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -1214,6 +1215,72 @@ final class RigCallsTest {
         List<String> parts = new ArrayList<>(List.of("-j2"));
         parts.addAll(argv);
         assertEquals(one, rigWith(parts), "the lines of " + RIG + " with -j2");
+    }
+
+    /** {@code YMXR_FLAGS} reaches the conversion of a {@code .ymxs} file and
+     *  the core column of {@code -split}: in DTX7 the calls have other cycles,
+     *  and the row is not compared with that of DTX3 (doc/tools.md 17). */
+    @Test
+    void theFlagsReachAStructureAndTheRowOfSplit() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        Path square = kept.resolve("square-sync.ymxs");
+        Files.copy(Path.of("ym/square-sync/square-sync.json"), square);
+        List<String> argv = List.of("-onlytunes", "-frames200", "-cycles", square.toString());
+        Pattern most = Pattern.compile("play +(\\d+) cycles on average, +(\\d+) at most");
+        List<String> found = new ArrayList<>();
+        for (String flags : List.of("", "-dtx7")) {
+            String said = rigWith(argv, flags);
+            Matcher cycles = most.matcher(said);
+            assertTrue(said.startsWith("0\n") && cycles.find(),
+                    () -> RIG + " with YMXR_FLAGS=" + flags + ":\n" + said);
+            found.add(cycles.group());
+        }
+        assertNotEquals(found.get(0), found.get(1), "the cycles of DTX3 and DTX7");
+        String said = rigWith(List.of("-split", COUNTED), "-dtx7");
+        assertTrue(said.startsWith("0\n") && said.contains(" | -dtx7 | "),
+                () -> RIG + " -split in DTX7:\n" + said);
+    }
+
+    /** The cycles of a linked player, which does not have the routines that
+     *  its tune does not use (doc/LINKER.md). */
+    @Test
+    void theCyclesOfALinkedPlayerAreCounted() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        String said = rigWith(List.of("-onlytunes", "-linked", "-frames40", "-cycles",
+                "doc/conformance/tunes/sync.ymxr"));
+        assertTrue(said.startsWith("0\n") && said.contains(" cycles on average"),
+                () -> RIG + " -linked -cycles:\n" + said);
+    }
+
+    /** A restore with a claim of the same timer in the next row: the player
+     *  performs both in one call (SPEC.md 3.6.3). */
+    @Test
+    void aRestoreWithAClaimInTheNextRowPlays() throws Exception {
+        theRigRuns();
+        Path tune = kept.resolve("restore-claim.ymxs");
+        Files.writeString(tune, """
+                {"format":"ymxs","version":15,"tunes":[{
+                 "title":"A restore, and a claim in the next row","composer":"",
+                 "writer":"by hand","rate":50,"rows":4,"repeat":null,
+                 "sources":[{"name":"square","repeat":0,"values":[15,0]}],
+                 "transformations":[],"registers":{"r7":[62,-3]},
+                 "timerA":{"source":[1,-1,1,-1],"target":[8,-3],"prescaler":[64,-3],
+                  "count":[96,-3],"timerReset":[1,-1,1,-1],"claimRestore":[1,2,1,2]}}]}
+                """);
+        String said = rigWith(List.of("-onlytunes", tune.toString()));
+        assertTrue(said.startsWith("0\n") && said.contains(" 14 ticks"),
+                () -> RIG + " on a restore with a claim:\n" + said);
+    }
+
+    @Test
+    void aFlagThatTheRigDoesNotHaveIsAnError() throws Exception {
+        theRigRuns();
+        String said = rigWith(List.of("-onlytunes", "-buffered",
+                "doc/conformance/tunes/plays-once.ymxr"));
+        assertTrue(said.startsWith("2\ntest_ymxr.py: no flag -buffered (doc/tools.md 17);"
+                + " -ticked and -advance play the buffered core\n"), said);
     }
 
     /** ym/convert.py packs the dumps in this repository with dtx-write. */

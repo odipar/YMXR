@@ -1736,8 +1736,9 @@ the code of that tool, and standard output is empty.
 ## 17. The rigs
 
 **17.1 `68k/test/emu/test_ymxr.py [mode] [tune ...]`** tests the player,
-by running it on an emulated 68000 (Unicorn). The tunes are dumps, which
-it converts (5.1), or `.ymxr` files, and it binds them with `ymxr-bind`.
+by running it on an emulated 68000 (Unicorn). The tunes are dumps (5.1)
+and `.ymxs` files (7), which it converts, or `.ymxr` files, and it binds
+them with `ymxr-bind`.
 It compares what the player does with a model that plays the table by
 SPEC.md 4 and 5. After a failure it reports the tune and goes on with
 the next. A format that the player does not support is reported
@@ -1781,7 +1782,7 @@ pages, must be the same.
 | `-cycles` | [Compare cycles](#cycle-counts). |
 | `-heads` | Give the player the constants for the [shorter effect heads](LINKER.md#pieces), as a link does for the tune. |
 | `-loops` | Build with a handler for each row of the [short loops](LINKER.md#short-loops) on every effect (`YMXR_LOOPS=1`) versus model. |
-| `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. |
+| `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. Needs a DTX3 table. |
 | `-hatari` | [VBL writes versus model](#hatari-trace-checks) |
 | `-stub` | [Timer C versus VBL at 50 Hz, timer at 60 Hz](#program-clocks) |
 | `-ring` | [Buffered versus plain Hatari traces](#ring-traces) |
@@ -1792,7 +1793,7 @@ pages, must be the same.
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
-| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
+| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries, and as a Hatari program. Check rates, switches and row limit. Then check the time between rows in a Hatari program at 124, 50, 88 and 60 Hz, with two subtunes on Timer D. |
 | `-clock` | [Timer C profile](#program-clocks) |
 | `-blocks` | [Linked buffered player versus whole core](#linked-players) at init, stop, switch and restore |
@@ -1809,7 +1810,8 @@ pages, must be the same.
 | `-linked` | [Embedded SNDH player](#linked-players) versus model (LINKER.md) |
 
 The number after `-corpus`, `-generated` and `-seed` can be attached or
-a separate argument.
+a separate argument. An unknown flag is an error before the first check,
+with exit code 2.
 
 ### Generated tunes
 
@@ -2267,9 +2269,10 @@ not start, and 1 if a key does not have its effect.
 
 ### Build checks
 
-The build runs the rigs through `RigCallsTest`, as in this table.
-`YMXR_FLAGS` adds flags to the conversion. How the runs are divided over
-jobs is in 19.2 and 19.6.
+The build runs the rigs through `RigCallsTest`, as in this table. The
+rig converts dumps and `.ymxs` files to DTX3. `YMXR_FLAGS` adds flags to
+that conversion, for example `-dtx7`. A tune file is read as it is. How
+the runs are divided over jobs is in 19.2 and 19.6.
 
 | Input | Run |
 |---|---|
