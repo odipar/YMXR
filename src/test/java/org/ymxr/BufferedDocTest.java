@@ -38,18 +38,34 @@ final class BufferedDocTest {
     private static final int WITHOUT_AVG = 1, WITHOUT_MAX = 2, PLAY_AVG = 3, PLAY_MAX = 4,
             ADVANCE_AVG = 5, ADVANCE_MAX = 6;
 
-    /** The rows of each table in the section A buffered core of
+    /** The formats with tables in the section A buffered core. */
+    private static final List<String> FORMATS = List.of("DTX3", "DTX7");
+
+    /** The rows of each table for DTX3 in the section A buffered core of
      *  performance.md, by tune. */
     private static List<Map<String, int[]>> tables() throws IOException {
-        List<Map<String, int[]>> tables = tablesOf("## A buffered core");
-        assertEquals(2, tables.size(), "performance.md, A buffered core, has two tables");
+        List<Map<String, int[]>> tables = tablesOf("## A buffered core", "tune");
+        assertEquals(2, tables.size(), "performance.md, A buffered core, has two tables for DTX3");
+        return tables;
+    }
+
+    /** The two tables of that section for this format: the eleven dumps, and
+     *  the tunes of the kit. */
+    private static List<Map<String, int[]>> tables(String format) throws IOException {
+        if (format.equals("DTX3")) {
+            return tables();
+        }
+        List<Map<String, int[]>> tables = new ArrayList<>(
+                tablesOf("## A buffered core", "tune, in " + format));
+        tables.addAll(tablesOf("## A buffered core", "kit tune, in " + format));
+        assertEquals(2, tables.size(), "performance.md, A buffered core, has two tables for " + format);
         return tables;
     }
 
     /** The rows of each table about a buffered core in a section of
-     *  performance.md, by tune. In such a table the second column is the
-     *  core. */
-    private static List<Map<String, int[]>> tablesOf(String heading) throws IOException {
+     *  performance.md, by tune. In such a table the first column has this
+     *  heading, and the second column is the core. */
+    private static List<Map<String, int[]>> tablesOf(String heading, String first) throws IOException {
         String text = Files.readString(PERFORMANCE);
         int at = text.indexOf(heading);
         assertTrue(at >= 0, "performance.md has a section " + heading);
@@ -58,7 +74,7 @@ final class BufferedDocTest {
         List<Map<String, int[]>> tables = new ArrayList<>();
         Map<String, int[]> table = null;
         for (String line : section.split("\n")) {
-            if (line.startsWith("| tune | core |")) {
+            if (line.startsWith("| " + first + " | core |")) {
                 table = new LinkedHashMap<>();
                 tables.add(table);
             } else if (!line.startsWith("|")) {
@@ -115,10 +131,16 @@ final class BufferedDocTest {
 
     @Test
     void bufferingReducesInterruptTimeButAddsWork() throws IOException {
-        var tables = tables();
+        for (String format : FORMATS) {
+            bufferingReducesInterruptTimeButAddsWork(format);
+        }
+    }
+
+    private static void bufferingReducesInterruptTimeButAddsWork(String format) throws IOException {
+        var tables = tables(format);
         String perf = Files.readString(PERFORMANCE);
         var synergy = Objects.requireNonNull(tables.get(0).get("Synergy Credits"));
-        String header = "Synergy Credits, first 3,000 frames without ticks";
+        String header = "Synergy Credits in " + format + ", first 3,000 frames without ticks";
         assertEquals(List.of(cycles(synergy[WITHOUT_MAX]), cycles(synergy[PLAY_MAX])),
                 Figures.row(perf, header, "Peak play call (cycles)"));
         assertEquals(List.of(cycles(synergy[WITHOUT_AVG]), cycles(synergy[PLAY_AVG])),
@@ -158,11 +180,17 @@ final class BufferedDocTest {
      *  eleven dumps. */
     @Test
     void advanceRangesMatchBothSamples() throws IOException {
-        var tables = tables();
+        for (String format : FORMATS) {
+            advanceRangesMatchBothSamples(tables(format), format.equals("DTX3") ? "" : " in " + format);
+        }
+    }
+
+    private static void advanceRangesMatchBothSamples(List<Map<String, int[]>> tables, String in)
+            throws IOException {
         String text = Files.readString(PERFORMANCE);
         String header = "Advance minus unbuffered play";
         for (int i = 0; i < 2; i++) {
-            String sample = List.of("Eleven dumps", "Kit").get(i);
+            String sample = List.of("Eleven dumps", "Kit").get(i) + in;
             int[] avg = over(tables.get(i), ADVANCE_AVG, WITHOUT_AVG);
             int[] most = over(tables.get(i), ADVANCE_MAX, WITHOUT_MAX);
             assertEquals(List.of(cycles(avg[0]) + " to " + cycles(avg[1]),
@@ -172,11 +200,35 @@ final class BufferedDocTest {
         }
     }
 
+    /** The buffered play call must be the same in both formats, and the range
+     *  of the advance on average must be that in buffered.md. */
+    @Test
+    void theBufferedPlayCallIsTheSameInBothFormats() throws IOException {
+        List<Map<String, int[]>> three = tables("DTX3");
+        List<Map<String, int[]>> seven = tables("DTX7");
+        for (int i = 0; i < 2; i++) {
+            assertEquals(three.get(i).keySet(), seven.get(i).keySet(), "the tunes of both formats");
+            for (Map.Entry<String, int[]> row : seven.get(i).entrySet()) {
+                int[] of3 = Objects.requireNonNull(three.get(i).get(row.getKey()));
+                assertEquals(of3[PLAY_AVG], row.getValue()[PLAY_AVG], row.getKey() + ": on average");
+                assertEquals(of3[PLAY_MAX], row.getValue()[PLAY_MAX], row.getKey() + ": at most");
+            }
+        }
+        List<String> ranges = new ArrayList<>();
+        for (Map<String, int[]> dumps : List.of(seven.get(0), three.get(0))) {
+            var advance = dumps.values().stream().mapToInt(n -> n[ADVANCE_AVG]).summaryStatistics();
+            ranges.add(cycles(advance.getMin()) + " to " + cycles(advance.getMax()));
+        }
+        String said = "The advance needs " + ranges.get(0) + " cycles on average in DTX7, and "
+                + ranges.get(1) + " in DTX3.";
+        assertTrue(Files.readString(BUFFERED).replaceAll("\\s+", " ").contains(said), said);
+    }
+
     /** Compares Q = 4 with the same dumps at Q = 1. */
     @Test
     void aPeriodMultipleReadsItsTable() throws IOException {
         Map<String, int[]> one = tables().get(0);
-        List<Map<String, int[]>> period = tablesOf("## A period multiple");
+        List<Map<String, int[]>> period = tablesOf("## A period multiple", "tune");
         assertEquals(1, period.size(), "performance.md, A period multiple, has a table of a buffered core");
         Map<String, int[]> four = period.get(0);
         assertEquals(one.keySet(), four.keySet(), "the eleven at a Q of 4");
@@ -223,11 +275,13 @@ final class BufferedDocTest {
         int f = Integer.parseInt(limits.getFirst());
         assertEquals(List.of(cycles(mean), cycles(ofTheRig("SPLIT_MOST"))),
                 limits.subList(1, limits.size()));
-        for (Map<String, int[]> table : tables()) {
-            for (Map.Entry<String, int[]> row : table.entrySet()) {
-                // the averages in the table are rounded
-                assertTrue(overhead(row.getValue()) <= f + mean + 2,
-                        row.getKey() + ": the overhead is within the limit");
+        for (String format : FORMATS) {
+            for (Map<String, int[]> table : tables(format)) {
+                for (Map.Entry<String, int[]> row : table.entrySet()) {
+                    // the averages in the table are rounded
+                    assertTrue(overhead(row.getValue()) <= f + mean + 2,
+                            row.getKey() + " in " + format + ": the overhead is within the limit");
+                }
             }
         }
         assertTrue(Files.readString(TOOLS).contains("(performance.md#a-buffered-core)"));
@@ -238,7 +292,7 @@ final class BufferedDocTest {
     @Test
     void theOverheadIsTheSameAtALongerPeriod() throws IOException {
         Map<String, int[]> one = tables().get(0);
-        for (Map.Entry<String, int[]> row : tablesOf("## A period multiple").get(0).entrySet()) {
+        for (Map.Entry<String, int[]> row : tablesOf("## A period multiple", "tune").get(0).entrySet()) {
             int[] q1 = Objects.requireNonNull(one.get(row.getKey()));
             int[] q4 = row.getValue();
             assertTrue(q4[WITHOUT_AVG] < q1[WITHOUT_AVG], row.getKey() + ": the call without the ring");

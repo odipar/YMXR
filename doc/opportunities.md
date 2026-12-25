@@ -410,7 +410,7 @@ Turrican - world 4-3 would become 125 cycles a frame slower.
 ## Refills that can be skipped or spread
 
 In each frame the DTX reader has one *turn*, in which it
-[refills](performance.md#dtx-advance) one live column. A turn without a
+[refills](performance.md#the-advance-of-dtx3) one live column. A turn without a
 column is idle. A third of the refills write rows that the ring has
 already, because the ring keeps the last rows of a column. An unset
 column, a steady value and a short pattern all come out equal to the

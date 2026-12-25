@@ -12,6 +12,11 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        fixtures, 40 tunes unless N sets it
        test_ymxr.py -framesN [tunes]   each tune for at most N frames, for
                                        a short run over every shape
+       test_ymxr.py -passes [tunes]    each tune that repeats, until its
+                                       refills are at the same rows and in
+                                       the same place of the ring again.
+                                       With -cycles that is the longest
+                                       call of all passes
        test_ymxr.py -onlyNAMES         only the checks in NAMES, a list with
                                        commas, after one build of the
                                        player. The names are in CHECKS
@@ -265,7 +270,7 @@ import fcntl
 import hashlib
 import io
 import itertools
-import json, os
+import json, math, os
 import pickle
 from collections import Counter
 import random
@@ -1143,6 +1148,15 @@ SET_TUNES = 10
 # The largest number of frames for each tune, which -frames sets. With None
 # every tune is played completely.
 MOST_FRAMES = None
+# With -passes, a tune that repeats is played until its refills meet the same
+# rows at the same place in the ring again, for R + lcm(R - RR, P, N) frames.
+# The calls after them are the same again, so the longest call of the run is
+# that of all passes. A loop that is shorter than the ring is one match in
+# DTX3 to DTX5, of at most 65,535 units. At unit 2 these are 131,070 rows, and
+# every second match begins at the same place in a ring of 60 rows, after
+# 262,140 frames. PASSES_FRAMES is the minimum for such a loop.
+PASSES = "-passes" in sys.argv
+PASSES_FRAMES = 262200
 # With -length, the length of a frame of the host in MFP cycles. The rig
 # writes it in the header of the ring, and the play calls of -ticked are that
 # far apart. With None the length is L0, 2,457,600 divided by the rate of the
@@ -7023,11 +7037,12 @@ def pages(m, symbols, model, i, at, name, said):
 
 
 def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
-          ticked=None, spans=None, kinds=None, cuts=None):
+          ticked=None, spans=None, kinds=None, cuts=None, passes=False):
     """Plays a tune on the player, and compares each frame and each tick with
     the model. With kit it also compares each frame with the entry of the
     reader, and plays a tune that plays once up to the call that reports
-    its end.
+    its end. With passes it plays a tune that repeats until its refills
+    repeat (PASSES).
 
     These arguments collect results:
 
@@ -7365,6 +7380,11 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     clocks = MFP_CLOCK / tune.rate
     once = tune.RR == tune.R
     frames = tune.R + 1 if once else min(tune.R + tune.R - tune.RR, 4 * tune.R)
+    if passes and not once:
+        ring = image_ring(bound)
+        frames = tune.R + math.lcm(tune.R - tune.RR, image_period(bound)[0], ring)
+        if tune.R - tune.RR < ring:
+            frames = max(frames, PASSES_FRAMES)
     # -frames limits a long tune, because every frame is emulated, and a tune
     # of ten thousand rows needs minutes. The frames that are played are
     # compared as in a full run, but the wrap and the end are not reached.
@@ -7435,7 +7455,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 within = cycles.decoder - decoder_before
                 refills_of.append((cycles.image - image_before - within, within,
                                    sum(cycles.hits.values()) - parsed_before))
-            if cost[-1] == max(cost):
+            if cost[-1] >= cost[costliest[0]]:
                 costliest[0] = f
         if once and f == tune.R:
             # the call after the last row must report the end and may not
@@ -7698,6 +7718,13 @@ def image_period(bound):
     return struct.unpack(">H", bound[block + 14:block + 16])[0], bound[block + 18]
 
 
+def image_ring(bound):
+    """N from the same format block, at 16: the bytes of the ring of a column
+    (DTX, abi.md 1). A value of a tune is one byte, so these are N rows."""
+    block = long_at(bound, 16) + 16
+    return struct.unpack(">H", bound[block + 16:block + 18])[0]
+
+
 WRITE = re.compile(r"ym write data reg=0x([0-9a-f]+) val=0x([0-9a-f]+) .* pc=([0-9a-f]+)")
 MFPW = re.compile(r"mfp write \S+ ([0-9a-f]+)=0x([0-9a-f]+) video_cyc=(\d+) .* pc=([0-9a-f]+)")
 VBLA = re.compile(r"^VBL=(\d+) clock=(\d+)")
@@ -7802,6 +7829,19 @@ def period_read(stem, multiple, counted, footprint):
         return ["performance.md says %s for %s at a period multiple of %d, and the rig counts"
                 " %s" % (said, stem, multiple, counted + tuple(footprint))]
     return []
+
+
+def format_read(stem, unit, counted):
+    """Compares the row of performance.md for a fixture in DTX7 at this unit
+    with what was counted (The play call): the number of frames, and within
+    CYCLES_WITHIN the cycles of the play call and of the advance."""
+    rows = {row[0]: row[1:] for row in table_rows(
+        read_doc(), "tune, DTX7 at unit %d" % unit, "frames")}
+    said = tuple(int(cell.replace(",", "")) for cell in rows.get(stem, ()))
+    if said and said[0] == counted[0] and near(said[1:], counted[1:]):
+        return []
+    return ["performance.md says %s for %s in DTX7 at unit %d, and the rig counts %s"
+            % (said, stem, unit, counted)]
 
 
 def footprint_read(footprints):
@@ -18584,8 +18624,8 @@ def split_runs(names):
 # are compared by their first letters, so that -jx gets the message of -j.
 WHOLE = ("-abs", "-advance", "-blocks", "-cb", "-clock", "-cost", "-cycles", "-defer", "-hatari",
          "-heads", "-kdefer", "-kit", "-lazy", "-lean", "-linked", "-loops", "-map", "-masked",
-         "-mixed-clock", "-passcost", "-perf", "-refill", "-ring", "-sfx", "-split", "-stub",
-         "-ticked", "-xpatch")
+         "-mixed-clock", "-passcost", "-passes", "-perf", "-refill", "-ring", "-sfx", "-split",
+         "-stub", "-ticked", "-xpatch")
 VALUED = ("-corpus", "-frames", "-generated", "-hostc", "-j", "-length", "-near", "-only",
           "-restore", "-seed", "-timed")
 
@@ -18915,16 +18955,20 @@ def main():
     # A run with a period multiple, which is Q of -periodQ in YMXR_FLAGS, only
     # compares the play call with the section on the period multiple in
     # performance.md, for every Q, because all other tables are for a Q of 1.
-    # The numbers in the documents are for complete tunes that are packed with
-    # the defaults of the writer. A run with -frames, or with any other flag
-    # in YMXR_FLAGS, such as -k1, therefore also only prints its numbers.
+    # The numbers in the documents are for complete tunes in DTX3 at unit 2,
+    # and for the play call also in DTX7 at both units (seven). A run with
+    # -frames or -passes, or with any other flag in YMXR_FLAGS, such as -k1,
+    # therefore also only prints its numbers.
     named = re.search(r"(?:^| )-period(\d+)(?: |$)", os.environ.get("YMXR_FLAGS", ""))
     multiple = int(named.group(1)) if named else 1
     packing = [flag for flag in os.environ.get("YMXR_FLAGS", "").split()
-               if not re.fullmatch(r"-period\d+", flag)]
-    documented = not packing and MOST_FRAMES is None
+               if not re.fullmatch(r"-period\d+|-dtx3", flag)]
+    documented = not packing and MOST_FRAMES is None and not PASSES
     periodic = not args and wide is None and not kit and documented
     fixtures = periodic and multiple == 1
+    # the unit of a run with -dtx7 or -dtx7 -k2, which has separate tables
+    seven = None if args or wide is not None or kit or MOST_FRAMES or PASSES or named else {
+        ("-dtx7",): 1, ("-dtx7", "-k2"): 2}.get(tuple(packing))
     stale = []
     wrong = []
     # by tune, the parts of a refill, with -refill
@@ -18950,7 +18994,7 @@ def main():
                 playing = linked_player(ym, defines)
                 print("%-45s %s" % (os.path.basename(ym), playing[2]))
             return check(ym, playing[0], playing[1], cycles_of and CyclesOn(cycles_of),
-                         kit, perf, parts), None
+                         kit, perf, parts, passes=PASSES), None
         except (AnotherFormat, AssertionError) as failed:
             return None, failed
     items += [lambda ym=ym: played_tune(ym) for ym in tunes]
@@ -19056,10 +19100,9 @@ def main():
                     line += ", a tick %s %s" % (then, "/".join(str(c) for c in sorted(tick_cost[then])))
                 stem = os.path.basename(ym)[:-3].replace("  ", " ")
                 footprints[stem] = where[7]
-                row = re.search(r"^\| %s \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$"
-                                % re.escape(stem),
-                                open(os.path.join(ROOT, "doc", "performance.md")).read(), re.M)
-                said = row and tuple(int(x) for x in row.groups())
+                # the table for DTX3 has the heading tune
+                said = next((tuple(int(cell) for cell in row[1:]) for row in table_rows(
+                    read_doc(), "tune", "frames") if row[0] == stem), None)
                 counted = (frames, average, max(cost), int(sum(adv) / len(adv)), adv[where[0]])
                 if fixtures and PCREL and not DEFER and not MAP:
                     calls[stem] = counted
@@ -19072,6 +19115,8 @@ def main():
                 # remap at the frame (plays).
                 if PCREL and MAP and not DEFER and not LEAN and said:
                     plays[stem] = (said, counted, where[6], where[5], where[9])
+                if seven and PCREL and not DEFER and not MAP and not LEAN:
+                    stale += format_read(stem, seven, counted)
                 if periodic and PCREL and not DEFER and not MAP and not LEAN \
                         and not where[5] & 0x20:
                     stale += period_read(stem, multiple, counted, where[7])

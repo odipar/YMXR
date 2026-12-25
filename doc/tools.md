@@ -1779,6 +1779,7 @@ pages, must be the same.
 | `-generated[N]` | [Generate N tunes](#generated-tunes) instead of fixtures. Skip preliminary checks. |
 | `-seedS` | Tune I uses seed S + I from I = 0. |
 | `-framesN` | Limit each tune to N frames. |
+| `-passes` | Play a tune that repeats until its refills meet the same rows at the same place in the ring again, for R + lcm(R - RR, P, N) frames, and at least 262,200 if the loop is shorter than the ring. With `-cycles` that is the longest call of all passes. A long dump needs over an hour. |
 | `-onlyNAMES` | [Select checks](#selecting-checks) for one build. |
 | `-cycles` | [Compare cycles](#cycle-counts). |
 | `-heads` | Give the player the constants for the [shorter effect heads](LINKER.md#pieces), as a link does for the tune. |
@@ -1922,8 +1923,9 @@ tunes after them.
 
 `-cycles` counts the cycles of the player, with the counter in
 `DTX_REPO/68k/test/emu`, and compares them with performance.md. That is
-done for the whole default tunes. With `-frames`, or with `YMXR_FLAGS`
-other than `-periodQ`, it only reports them.
+done for the whole default tunes. With `-frames` or `-passes`, or with
+`YMXR_FLAGS` other than `-periodQ`, `-dtx3`, `-dtx7` and `-dtx7 -k2`, it
+only reports them.
 
 | Case | Comparison |
 |---|---|
@@ -2288,7 +2290,8 @@ the runs are divided over jobs is in 19.2 and 19.6.
 The two linked rows are run for all sixteen combinations of `-abs`,
 `-lean`, `-perf` and the fill. The workflow also runs `-refill` on the
 eleven fixtures, `-cycles -abs` for the build with absolute addresses,
-`-cycles -map` for lookups and cuts, and `-cycles -kit` for syncs.
+`-cycles -map` for lookups and cuts, `-cycles -kit` for syncs, and
+`-cycles -onlytunes` in DTX7 for the play call.
 
 For `-stub`, `-hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and
 `-xpatch` the workflow uses Hatari 2.6.1, built from its tag, with the
@@ -2408,7 +2411,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
 `gh workflow run test.yml`. The first job saves the plugins and
-libraries from Maven Central for the others. The other seventeen jobs
+libraries from Maven Central for the others. The other eighteen jobs
 then run at the same time: GitHub runs at most twenty for a public
 repository. Each has four processors, Go, rmac, unicorn and the
 `dtx-write` of DTX.
@@ -2426,6 +2429,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
 | 1 | `-cycles -kit` for syncs and the longest calls with one |
+| 1 | `-cycles -onlytunes` with `-dtx7` in `YMXR_FLAGS`, for the play calls in DTX7 |
 | 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes each

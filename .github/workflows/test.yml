@@ -8,10 +8,10 @@
 # - the matrix with the sixteen sets of switches for linked players, in two
 #   jobs of eight
 # - the matrix with the random tunes for these sets, in one job
-# - the four runs that check performance.md, with a job each
+# - the five runs that check performance.md, with a job each
 # - the runs in Hatari
 #
-# Before these seventeen jobs, the job maven fills the cache with the local
+# Before these eighteen jobs, the job maven fills the cache with the local
 # Maven repository that they all use. doc/tools.md 19.2 lists the jobs.
 #
 # A job has four processors. The tests of a job start other programs, and run
@@ -177,6 +177,8 @@ jobs:
   #   the cycles for 34 columns.
   # - -cycles -kit checks the ticks of a sync target, the syncs at a start,
   #   and the longest calls with a sync.
+  # - -cycles -onlytunes checks the play calls in DTX7. The other runs convert
+  #   the tunes to DTX3.
   figures:
     needs: maven
     runs-on: ubuntu-latest
@@ -184,11 +186,16 @@ jobs:
       fail-fast: false
       matrix:
         run: ['-refill', '-cycles -abs', '-cycles -map', '-cycles -kit']
+        include:
+          - run: '-cycles -onlytunes'
+            flags: '-dtx7'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: test_ymxr.py ${{ matrix.run }} over the whole set
         run: python3 68k/test/emu/test_ymxr.py -j4 ${{ matrix.run }}
+        env:
+          YMXR_FLAGS: ${{ matrix.flags }}
 
   # -stub, -hatari and -ring play tunes on the MFP that Hatari emulates. The
   # version of Hatari is fixed. It is built from its tag and kept between
