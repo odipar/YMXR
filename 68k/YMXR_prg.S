@@ -1324,7 +1324,7 @@ start:
                 lsl.b   #4,d0
                 andi.b  #$0F,$FFFFFA1D.w
                 or.b    d0,$FFFFFA1D.w
-                bclr    #5,$FFFFFA0D.w
+                move.b  #255-(1<<5),$FFFFFA0D.w
                 bset    #5,$FFFFFA09.w
                 bset    #5,$FFFFFA15.w
                 rts
@@ -1335,7 +1335,7 @@ start:
                 move.b  counted+1(pc),$FFFFFA25.w
                 andi.b  #$F0,$FFFFFA1D.w
                 or.b    d0,$FFFFFA1D.w
-                bclr    #4,$FFFFFA0D.w
+                move.b  #255-(1<<4),$FFFFFA0D.w
                 bset    #4,$FFFFFA09.w
                 bset    #4,$FFFFFA15.w
                 rts

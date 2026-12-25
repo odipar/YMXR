@@ -342,6 +342,17 @@ final class BinariesTest {
         }
     }
 
+    /** A bclr on a pending register of the MFP can lose an interrupt
+     *  (SPEC.md 2.3.2), so its bytes are in none of the binaries. */
+    @Test
+    void noBinaryClearsAPendingBitWithABclr() throws IOException {
+        Pattern bclr = Pattern.compile("\\x08\\xB8\\x00.\\xFA[\\x0B\\x0D]", Pattern.DOTALL);
+        for (Binaries.Binary binary : Binaries.all()) {
+            byte[] bytes = Files.readAllBytes(Path.of("go/binaries/data", binary.name()));
+            assertFalse(bclr.matcher(ascii(bytes, 0, bytes.length)).find(), binary.name());
+        }
+    }
+
     /** The list of the binaries in the Go tree, which release/publish.sh
      *  reads, must be that of the build, in the same order. */
     @Test

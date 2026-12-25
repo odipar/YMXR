@@ -140,7 +140,8 @@ SAV_SIZE        equ     28
 ; the other timer in the control register, \slot is the index in the saved
 ; control bytes, and \ier is the enable register, IERA or IERB, whose saved
 ; byte is at \kept. The mask register is 12 bytes after \ier, and its saved
-; byte 2 after \kept.
+; byte 2 after \kept. The pending register is 4 bytes after \ier. A bclr on it
+; can lose an interrupt (SPEC.md 2.3.2).
                 .macro  PUTBACK i,vector,ctrl,keep,slot,ier,bit,kept
                 btst    #\i,d2
                 beq.s   .no\~
@@ -151,7 +152,7 @@ SAV_SIZE        equ     28
                 and.b   #$FF-\keep,d1
                 or.b    d1,d0
                 move.b  d0,\ctrl.w
-                bclr    #\bit,(\ier+4).w
+                move.b  #255-(1<<\bit),(\ier+4).w
                 btst    #\bit,\kept(a5)
                 beq.s   .ier\~
                 bset    #\bit,\ier.w
