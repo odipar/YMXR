@@ -7023,8 +7023,9 @@ def pages(m, symbols, model, i, at, name, said):
     fill = model.fill(i)
     form = {"plain": 0, "mirror": 1, "ports": 2}[fill]
     # a start with a transformation finds its page in the list of the binder,
-    # for which init has made the area (BINARIES.md 1.2, 3.1)
-    assert (i, form, fx["run"]) in model.tune.pages, \
+    # for which init has made the area (BINARIES.md 1.2, 3.1). A full list can
+    # be without the page, which is then in the fallback of the effect (5.6)
+    assert (i, form, fx["run"]) in model.tune.pages or len(model.tune.pages) == 255, \
         "%seffect %d runs transformation %d in form %d, outside the list %s" % (
             said, i, fx["run"], form, model.tune.pages)
     want = page_at(symbols, m.area, model.tune, i, form, fx["run"], m.reach)

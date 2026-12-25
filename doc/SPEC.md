@@ -1142,7 +1142,9 @@ and there is a form.
 
 The list has the pairs of effect 0 first, then those of 1, 2 and 3.
 Within an effect they are in the order in which they were found, each
-once. The list has at most 255 pages (BINARIES.md 1.1).
+once. The list has at most 255 pages. A page of an effect is added while
+the list has fewer than 255 - m pages, where m is the number of later
+effects that need a page (BINARIES.md 1.1).
 
 <a id="cut-index"></a>
 

@@ -114,11 +114,23 @@ func Pages(tune ymxr.File, loops int) []byte {
 			pagesPlay(tune, columns, row, effects, loops, add)
 		}
 	}
+	// The list keeps a place for each later effect that needs a page. An
+	// effect without a page in the list has no fallback pages (BINARIES.md
+	// 1.1, 5.6).
+	later := 0
+	for _, one := range pages {
+		if len(one) > 0 {
+			later++
+		}
+	}
 	list := append(append([]byte{}, PagesTag...), 0)
 	n := len(PagesTag)
 	for i := 0; i < 4; i++ {
+		if len(pages[i]) > 0 {
+			later--
+		}
 		for _, key := range pages[i] {
-			if int(list[n]) < MostPages {
+			if int(list[n]) < MostPages-later {
 				list = append(list, byte(i), byte(key&0xFF), byte(key>>8))
 				list[n]++
 			}

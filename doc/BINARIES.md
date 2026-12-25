@@ -184,7 +184,9 @@ After the block, at its offset M - O, comes the *list* of the pages that
 the tune needs. It is `YP`, a byte N (0 to 255), and then N entries of
 three bytes, in the order of SPEC.md 3.4.4: the effect (0 to 3), the
 form (0 to 2) and the transformation (1 to T). If a tune needs more than
-255 pages, the list has the first 255. Without `YP` there is no list. A
+255 pages, the list has 255 of them: the first ones, and at least one
+page for each effect that needs one, since an effect without a page in
+the list has no fallback pages (5.6). Without `YP` there is no list. A
 reader that only uses the index skips it. In an SNDH file whose player
 has a handler for each row of a [short loop](LINKER.md#short-loops), the
 list does not have the pages for these loops.

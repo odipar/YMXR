@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -351,5 +352,57 @@ final class MappedTest {
         assertEquals(Tune.VERSION, Tune.getWord(multi, 4), "the multi file's version");
         Multi.Read read = Multi.read(multi);
         assertArrayEquals(file(), read.tunes().get(1));
+    }
+
+    /** The columns of a timer that starts source 1 on {@code target} in row 0,
+     *  with these transformations. */
+    private static String timer(int target, String mapping) {
+        return """
+                {"source":[1,-126],"target":[T,-126],"prescaler":[50,-126],"count":[200,-126],
+                 "timerReset":[1,-126],"placeReset":[1,-126],"mapping":{"rT":M}}
+                """.replace("T,", target + ",").replace("rT", "r" + target)
+                .replace("M}", mapping + "}");
+    }
+
+    /** A tune as YMXS text, in which each timer plays one source through
+     *  transformations. Timer A and Timer D have another one in each of the
+     *  127 rows, and Timer B and Timer C have one. */
+    private static String manyPages() {
+        List<Integer> each = new ArrayList<>();
+        List<String> transformations = new ArrayList<>();
+        for (int i = 1; i <= 127; i++) {
+            each.add(i);
+            List<Integer> entries = new ArrayList<>();
+            for (int v = 0; v < 16; v++) {
+                entries.add((i + (2 * (i / 16) + 1) * v) % 16);
+            }
+            transformations.add("{\"name\":\"t" + i + "\",\"entries\":" + entries + "}");
+        }
+        return "{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\",\"composer\":\"\","
+                + "\"writer\":\"\",\"rate\":50,\"rows\":127,\"repeat\":null,\"sources\":["
+                + "{\"name\":\"s\",\"repeat\":0,\"values\":[3,8,13,2,7]}],\"transformations\":"
+                + transformations + ",\"registers\":{\"r7\":[56,-126]},\"timerA\":"
+                + timer(8, each.toString()) + ",\"timerB\":" + timer(6, "[1,-126]")
+                + ",\"timerC\":" + timer(10, "[1,-126]") + ",\"timerD\":"
+                + timer(9, each.toString()) + "}]}";
+    }
+
+    /** The tune needs 127, 127, 1 and 1 pages for the effects 0 to 3, one more
+     *  than a list can have. Each effect has a page in the list (BINARIES.md
+     *  1.1). */
+    @Test
+    void aFullListHasAPageForEachEffect() {
+        org.ymxs.YMXS.Tune tune = org.ymxs.Text.read(manyPages()).tunes().get(0);
+        Report report = new Report(false);
+        Schema.Made made = Schema.of(Padding.toUnit(tune, Tune.DTX3.unit(), report));
+        byte[] list = Pages.of(TuneFile.read(Tune.write(made.columns(), made.sources(),
+                made.rate(), Tune.DTX3.unit(), 1, Tune.CHOOSE, Tune.packers(Tune.DTX3, false, 0),
+                report, tune.title()).file()));
+        int[] count = new int[4];
+        for (int k = Pages.TAG.length + 1; k < list.length; k += 3) {
+            count[list[k]]++;
+        }
+        assertArrayEquals(new int[] {127, 126, 1, 1}, count, "the pages of each effect");
+        assertEquals(255, list[Pages.TAG.length] & 0xFF, "the count of the list");
     }
 }

@@ -112,10 +112,15 @@ final class Pages {
                 play(tune, columns, row, effects, loops, pages);
             }
         }
+        // The list keeps a place for each later effect that needs a page. An
+        // effect without a page in the list has no fallback pages (BINARIES.md
+        // 1.1, 5.6).
+        int later = (int) pages.stream().filter(one -> !one.isEmpty()).count();
         List<Integer> listed = new ArrayList<>();
         for (int i = 0; i < 4; i++) {
+            later -= pages.get(i).isEmpty() ? 0 : 1;
             for (int key : pages.get(i)) {
-                if (listed.size() / 3 < MOST) {
+                if (listed.size() / 3 < MOST - later) {
                     listed.add(i);
                     listed.add(key & 0xFF);
                     listed.add(key >> 8);
