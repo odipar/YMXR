@@ -780,6 +780,8 @@ func mapped(tune ymxr.File, s, target, i, loops int, add func(string)) {
 //     needs several, which has the routine ymxr_widereset for this.
 //   - A remap changes between the counted handler without and with a
 //     transformation.
+//   - A row with a recut and a remap makes the recut first, so it uses the
+//     counted handlers of both mappings.
 //   - A deferred start on a running timer has the cut and the mapping of its
 //     row, and can happen at any later row. Until then both sources are
 //     followed.
@@ -888,17 +890,6 @@ func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
 			}
 			one.runs[runs{s, one.target, one.cut != 0, one.mapping, one.cut != 0, pending}] = true
 		} else {
-			if m&0x80 != 0 {
-				one.mapping = m & 0x7F
-				next := map[runs]bool{}
-				for r := range one.runs {
-					if r.pending {
-						next[r] = true
-					}
-					next[runs{r.source, r.target, r.cut, one.mapping, r.counting, false}] = true
-				}
-				one.runs = next
-			}
 			if x&0x80 != 0 {
 				one.cut = x & 0x7F
 				pending := false
@@ -917,33 +908,53 @@ func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
 					next[runs{r.source, r.target, one.cut != 0, r.mapping, counting, false}] = true
 				}
 				one.runs = next
+				// the remap of this row comes after the recut
+				// (68k/player/effect.S, _remapck)
+				handlers(tune, i, one, add)
+			}
+			if m&0x80 != 0 {
+				one.mapping = m & 0x7F
+				next := map[runs]bool{}
+				for r := range one.runs {
+					if r.pending {
+						next[r] = true
+					}
+					next[runs{r.source, r.target, r.cut, one.mapping, r.counting, false}] = true
+				}
+				one.runs = next
 			}
 		}
-		for r := range one.runs {
-			if !r.counting {
-				continue
+		handlers(tune, i, one, add)
+	}
+}
+
+// handlers adds the counted handlers of the sources of effect i, for
+// CountedOf.
+func handlers(tune ymxr.File, i int, one *under, add func(string)) {
+	for r := range one.runs {
+		if !r.counting {
+			continue
+		}
+		var kind string
+		switch {
+		case tune.Copies() && r.source == tune.Count():
+			kind = CopyKind(r.target)
+			if r.mapping != 0 {
+				kind = CopyLookup(r.target)
 			}
-			var kind string
-			switch {
-			case tune.Copies() && r.source == tune.Count():
-				kind = CopyKind(r.target)
-				if r.mapping != 0 {
-					kind = CopyLookup(r.target)
-				}
-			case r.source >= 1 && r.source <= len(tune.Sources):
-				source := tune.Sources[r.source-1]
-				kind = Kind(source, true)
-				if r.mapping != 0 {
-					kind = countedLookup(source.Columns(), r.target)
-				}
-			default:
-				continue
+		case r.source >= 1 && r.source <= len(tune.Sources):
+			source := tune.Sources[r.source-1]
+			kind = Kind(source, true)
+			if r.mapping != 0 {
+				kind = countedLookup(source.Columns(), r.target)
 			}
-			add(kind)
-			add(fmt.Sprintf("%s%d", kind, i))
-			if !r.cut {
-				add("several")
-			}
+		default:
+			continue
+		}
+		add(kind)
+		add(fmt.Sprintf("%s%d", kind, i))
+		if !r.cut {
+			add("several")
 		}
 	}
 }

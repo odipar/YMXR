@@ -536,6 +536,8 @@ final class Link {
      *     for this.
      * <li>A remap changes between the counted handler without and with a
      *     transformation.
+     * <li>A row with a recut and a remap makes the recut first, so it uses
+     *     the counted handlers of both mappings.
      * <li>A deferred start on a running timer has the cut and the mapping of
      *     its row, and can happen at any later row. Until then both sources
      *     are followed.
@@ -628,18 +630,6 @@ final class Link {
                 one.runs.add(new Runs(s, one.target, one.cut != 0, one.mapping, one.cut != 0,
                         pending));
             } else {
-                if ((map & 0x80) != 0) {
-                    one.mapping = map & 0x7F;
-                    Set<Runs> next = new LinkedHashSet<>();
-                    for (Runs r : one.runs) {
-                        if (r.pending()) {
-                            next.add(r);
-                        }
-                        next.add(new Runs(r.source(), r.target(), r.cut(), one.mapping,
-                                r.counting(), false));
-                    }
-                    one.runs = next;
-                }
                 if ((cut & 0x80) != 0) {
                     one.cut = cut & 0x7F;
                     boolean pending = one.runs.stream().anyMatch(Runs::pending);
@@ -654,23 +644,44 @@ final class Link {
                                 false));
                     }
                     one.runs = next;
+                    // the remap of this row comes after the recut
+                    // (68k/player/effect.S, _remapck)
+                    handlers(tune, i, one, out);
+                }
+                if ((map & 0x80) != 0) {
+                    one.mapping = map & 0x7F;
+                    Set<Runs> next = new LinkedHashSet<>();
+                    for (Runs r : one.runs) {
+                        if (r.pending()) {
+                            next.add(r);
+                        }
+                        next.add(new Runs(r.source(), r.target(), r.cut(), one.mapping,
+                                r.counting(), false));
+                    }
+                    one.runs = next;
                 }
             }
-            for (Runs r : one.runs) {
-                String kind = null;
-                if (tune.copies() && r.source() == tune.count()) {
-                    kind = r.mapping() == 0 ? copyKind(r.target()) : copyLookup(r.target());
-                } else if (r.source() >= 1 && r.source() <= tune.sources().size()) {
-                    Table source = tune.sources().get(r.source() - 1);
-                    kind = r.mapping() == 0 ? kind(source, true)
-                            : countedLookup(source.columns(), r.target());
-                }
-                if (r.counting() && kind != null) {
-                    out.add(kind);
-                    out.add(kind + i);
-                    if (!r.cut()) {
-                        out.add("several");
-                    }
+            handlers(tune, i, one, out);
+        }
+    }
+
+    /** Adds the counted handlers of the sources of effect {@code i}, for
+     *  {@link #counted}. */
+    private static void handlers(TuneFile tune, int i, Under one, Set<String> out) {
+        for (Runs r : one.runs) {
+            String kind = null;
+            if (tune.copies() && r.source() == tune.count()) {
+                kind = r.mapping() == 0 ? copyKind(r.target()) : copyLookup(r.target());
+            } else if (r.source() >= 1 && r.source() <= tune.sources().size()) {
+                Table source = tune.sources().get(r.source() - 1);
+                kind = r.mapping() == 0 ? kind(source, true)
+                        : countedLookup(source.columns(), r.target());
+            }
+            if (r.counting() && kind != null) {
+                out.add(kind);
+                out.add(kind + i);
+                if (!r.cut()) {
+                    out.add("several");
                 }
             }
         }

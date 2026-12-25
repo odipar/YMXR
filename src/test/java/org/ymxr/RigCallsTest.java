@@ -1012,6 +1012,25 @@ final class RigCallsTest {
                         + " does not play on after the drop:\n" + said);
     }
 
+    /** The six tunes in which a row has a recut and a remap
+     *  (ym/ticked/recut-remap.json), on the player that ymxr-sndh links for
+     *  each. It must have the handlers of both mappings. */
+    @Test
+    void theRigPlaysARecutWithARemapOnLinkedPlayers() throws Exception {
+        theRigRuns();
+        List<String> argv = new ArrayList<>(List.of("-onlytunes", "-linked"));
+        List<byte[]> files = TickedTest.files("recut-remap.json");
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("recut-remap-r" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            argv.add(file.toString());
+        }
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n")
+                        && said.contains("\n6 tunes play as the specification reads"),
+                () -> RIG + " " + String.join(" ", argv) + " does not play the tunes:\n" + said);
+    }
+
     /** The two tunes of the kit with cuts, on the buffered player that
      *  ymxr-sndh links for each, with the ticks running. Every frame and
      *  every tick must write the same as on the player without the ring. A

@@ -70,6 +70,15 @@ to m4 drop by start (play once or loop) or stop after a rate write,
 beside a play-once source or after switching. Case m5 adds a cut,
 recut while pending and Timer D start resetting timer and place.
 
+## A recut and a remap in one row
+
+`recut-remap.json` has six tunes for the linker: r1 to r6. In each, a
+row sets the cut and the mapping of a running source. The source has one
+column (r1, r2), two (r3, r4) or three (r5, r6). The mapping goes from
+the identity to a transformation in r1, r3 and r5, and back in the
+others. They play on linked players, and are not part of the buffered
+tick check.
+
 ## Comparison
 
 `-ticked` reports each read of a select where the timer and the model of

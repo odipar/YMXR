@@ -145,6 +145,11 @@ instance of that handler. If a counted handler remains after a recut to
 0, `several` is needed as well, since a place reset then calls
 `ymxr_widereset`.
 
+If a row sets the cut and the mapping of a running source, the player
+makes the recut before the remap. The link then needs two handlers: the
+one for the mapping before the row, and the one for the mapping after
+it.
+
 For a source under a cut, a buffered core reads `ymxr_at_counted`, the
 table of the counted handlers of one column. In such a core the table is
 a piece of `counted`, and in the others a part of `several`.

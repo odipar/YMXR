@@ -1025,6 +1025,9 @@ final class ParityTest {
         for (int columns = 1; columns <= 3; columns++) {
             both("ymxr-sndh", LinkTest.oneRow(columns), "-silent");
         }
+        for (byte[] file : TickedTest.files("recut-remap.json")) {
+            both("ymxr-sndh", file, "-silent");
+        }
         for (java.util.Map.Entry<String, byte[]> one : CutTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());

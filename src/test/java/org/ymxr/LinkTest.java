@@ -461,6 +461,25 @@ final class LinkTest {
         return ConformanceTest.schema(tune).file();
     }
 
+    /** A row with a recut and a remap makes the recut first, so the link must
+     *  keep the counted handlers of both mappings (Link.counted). The six
+     *  tunes have such a row for a source of one, two and three columns, to a
+     *  transformation and to the identity. */
+    @Test
+    void aLinkKeepsTheHandlersOfBothMappingsOfARecutWithARemap() throws IOException {
+        List<List<String>> pairs = List.of(List.of("counted", "lc"), List.of("envelope", "lf"),
+                List.of("countedthree", "lg"));
+        List<TuneFile> tunes = TickedTest.tunes("recut-remap.json");
+        assertEquals(6, tunes.size());
+        for (int k = 0; k < tunes.size(); k++) {
+            Set<String> blocks = Link.blocks(List.of(tunes.get(k)));
+            for (String kind : pairs.get(k / 2)) {
+                assertTrue(blocks.containsAll(List.of(kind, kind + 0)),
+                        "r" + (k + 1) + " does not have " + kind + ": " + blocks);
+            }
+        }
+    }
+
     /** The linker must keep {@code several} beside the cut block of an effect
      *  if a recut to cut 0 leaves a source on the counted handler, because a
      *  reset of the place then runs ymxr_widereset (Link.counted). Otherwise
