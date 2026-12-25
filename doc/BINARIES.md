@@ -1488,7 +1488,10 @@ there is room for floor((S - 4,096 - A) / 32,000) pages.
 **Pages.** At each start (4.7 step 1), before init of the core, the
 program writes all pages of the subtune over those of the previous one.
 While it writes a page, the address of the screen at $44E is that page.
-Empty rows at the top of a page are left out.
+After the last page the program restores $44E and moves the cursor to row
+24 with ESC Y. TOS computes the address of the cursor only at a move, so
+without this step the cursor stays in the page. Empty rows at the top of
+a page are left out.
 
 | Row | Content |
 |---|---|

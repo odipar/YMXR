@@ -9382,6 +9382,7 @@ class Program:
         mu.mem_write(self.VIDEO + 2, bytes([self.SCREEN >> 8 & 0xFF]))
         mu.mem_write(PALETTE, struct.pack(">16H", *self.DESKTOP))
         self.cursor, self.pen, self.escape = [0, 0], 15, b""
+        self.cell = self.SCREEN                 # the address of the cursor
         self.pc, self.raised, self.ended = self.BASE, False, False
         self.slot, self.vbl = 0, False
         self.vbls, self.getrez, resolution, sync = self.DISPLAYS.get(display, display)
@@ -9530,6 +9531,12 @@ class Program:
             self.buffer.append(byte)
             self.clicked |= bool(self.mu.mem_read(self.CONTERM, 1)[0] & 1)
 
+    def _moved(self, row, column):
+        """Moves the cursor of TOS. TOS computes the address of the cursor from
+        $44E here, and a character adds 1 to it."""
+        base = struct.unpack(">I", self.mu.mem_read(self.V_BAS_AD, 4))[0]
+        self.cursor, self.cell = [row, column], base + row * self.ROW + column
+
     def _written(self, byte):
         """Handles a byte that is written to the screen of TOS: a character at
         the cursor, a carriage return, a line feed, or a byte of one of the
@@ -9538,7 +9545,7 @@ class Program:
         mu, base = self.mu, struct.unpack(">I", self.mu.mem_read(self.V_BAS_AD, 4))[0]
         assert base == self.SCREEN or self.free[0] <= base <= self.free[1] - 4096 \
             - self.SCREEN_BYTES and not base & 255, "TOS writes a screen at $%X" % base
-        at = base + self.cursor[0] * self.ROW + self.cursor[1]
+        at = self.cell
         if self.escape or byte == 27:
             self.escape += bytes([byte])
             kind, more = self.escape[1:2], self.escape[2:]
@@ -9546,20 +9553,20 @@ class Program:
                 return
             if kind == b"E":
                 mu.mem_write(base, bytes(self.SCREEN_BYTES))
-                self.cursor = [0, 0]
+                self._moved(0, 0)
             elif kind == b"K":
                 mu.mem_write(at, bytes(self.wide - self.cursor[1]))
             elif kind == b"b":
                 self.pen = more[0] & 15
             else:
                 assert kind == b"Y", "the escape %s" % self.escape
-                self.cursor = [more[0] - 32, more[1] - 32]
+                self._moved(more[0] - 32, more[1] - 32)
                 assert 0 <= self.cursor[0] < 25 and 0 <= self.cursor[1] < self.wide, self.cursor
             self.escape = b""
         elif byte == 13:
-            self.cursor[1] = 0
+            self._moved(self.cursor[0], 0)
         elif byte == 10:
-            self.cursor[0] += 1
+            self._moved(self.cursor[0] + 1, self.cursor[1])
             assert self.cursor[0] < 25, "the screen scrolls: %r" % self.said[-160:]
         else:
             assert byte >= 32, "the character %d" % byte
@@ -9568,6 +9575,7 @@ class Program:
             mu.mem_write(at, bytes([byte]))
             mu.mem_write(at + 80, bytes([self.pen]))
             self.cursor[1] += 1
+            self.cell += 1
 
     @property
     def inks(self):
@@ -9635,6 +9643,8 @@ class Program:
             self.waited = True
         elif (at, call) == (0x4E41, 0):
             self.ended = True
+            assert self.SCREEN <= self.cell < self.SCREEN + self.SCREEN_BYTES, \
+                "the cursor of TOS is at $%X after the program, not on the screen" % self.cell
         elif (at, call) == (0x4E4E, 38):
             self._push(">I", self.pc)
             self.pc = value

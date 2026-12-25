@@ -851,6 +851,10 @@ written:        movem.l d0-d7/a0-a6,-(sp)
                 lea     PAGE(a5),a5
                 bra.s   .page
 .ended:         move.l  (sp)+,v_bas_ad.w
+                lea     line(pc),a1             ; TOS has its cursor as an
+                moveq   #SCREEN_ROWS-1,d0       ; address, and that is still
+                bsr     placed                  ; in the page. This move puts
+                bsr     printed                 ; it on the screen
                 lea     pages(pc),a0
                 move.w  d6,(a0)
                 move.w  page(pc),d0             ; the list is left shown
