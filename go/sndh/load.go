@@ -99,10 +99,8 @@ func newLoad(tune ymxr.File, s *song, length int64, flags, loops int) *load {
 		l.absolute = LoadAbsolute
 	}
 	l.highest = -1
-	for _, i := range loadPriority {
-		if l.lean == 0 && l.highest < 0 && tune.Effects>>i&1 != 0 {
-			l.highest = i
-		}
+	if l.lean == 0 {
+		l.highest = highestOf(tune.Effects)
 	}
 	l.due = func(i int) {
 		if fx := &l.fx[i]; fx.connected {
@@ -113,6 +111,17 @@ func newLoad(tune ymxr.File, s *song, length int64, flags, loops int) *load {
 		}
 	}
 	return l
+}
+
+// highestOf returns the highest effect of a tune with these effects, or -1
+// without any.
+func highestOf(effects int) int {
+	for _, i := range loadPriority {
+		if effects>>i&1 != 0 {
+			return i
+		}
+	}
+	return -1
 }
 
 // next returns the cycles of the ticks in the next frame.

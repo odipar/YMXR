@@ -5781,7 +5781,7 @@ def loop_tune(mapped, linked=False):
             else:
                 path.append(stack.pop())
         return path
-    every = 5 if linked else 3
+    every = 7 if linked else 3
     rates = ((50, 61), (64, 40), (16, 200), (100, 30)) if linked else (
         (50, 97), (64, 151), (50, 219), (100, 60))
     paths = [circuit([s for s, (name, values, _) in enumerate(sources, 1)

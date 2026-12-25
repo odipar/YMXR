@@ -22,16 +22,42 @@ final class Loops extends Ticked.Plain {
     /** The highest number of rows of a short loop. */
     static final int MOST = 16;
 
-    /** The cycles that a tick saves, without and with a transformation
-     *  (performance.md, Short loops). */
-    static final int TICK = 24;
-    static final int MAPPED = 48;
+    // Cycles close to those of performance.md, Short loops. In each array, the
+    // first number is without a transformation and the second is with one.
 
-    /** The cycles that a start or a remap adds, and those for each row. They
-     *  are about those of the start of one source over another, which adds the
-     *  most (performance.md, Short loops). */
-    static final int START = 300;
-    static final int ROW = 64;
+    /** The cycles that a tick saves, and those that the tick of the last row
+     *  saves. For the highest effect the last row saves {@link Load#HIGHEST}
+     *  cycles more. */
+    static final int[] TICK = {24, 48};
+    static final int[] LAST = {10, 34};
+
+    /** The cycles that a start or a remap adds for each row. */
+    static final int[] ROW = {42, 64};
+
+    /** What a start adds to the cycles of the rows. The first is for a start
+     *  over a short loop or a square with as many rows, without a reset of the
+     *  place. The second is for any other start. */
+    static final int[] OVER = {-110, -224};
+    static final int[] START = {190, 240};
+
+    /** What any other start adds as well: if it does not reset the place, if
+     *  the place is then another row than 0, and if the last short loop or
+     *  square of the effect had another number of rows. */
+    static final int KEPT = 60;
+    static final int INSIDE = 200;
+    static final int CLOSED = 200;
+
+    /** What a remap adds to the cycles of the rows: one to the identity, one
+     *  from the identity, and one between two transformations. The first two
+     *  move the general handler to another one, which costs more. */
+    static final int TO_IDENTITY = -690;
+    static final int FROM_IDENTITY = -1030;
+    static final int REMAP = 410;
+
+    /** The cycles that a square adds: a start over a square without a reset of
+     *  the place, and a remap. */
+    static final int[] SQUARE_OVER = {240, -150};
+    static final int SQUARE_REMAP = 100;
 
     /** The cycles that the short loops of a player must save in a frame, and
      *  those of each effect. An effect with them has about 100 to 450 bytes
@@ -43,12 +69,15 @@ final class Loops extends Ticked.Plain {
     private final boolean[] square;
     private final int[] running = new int[4];
     private final int[] mapping = new int[4];
+    private final int[] closed = new int[4];
+    private final int highest;
     private final long[] saved = new long[4];
     private long squares;
 
     private Loops(TuneFile tune, Ticked.Song song) {
         super(song, tune.frameRate() == Load.VBL_RATE ? Ticked.VBL_LENGTH
                 : Ticked.length(tune.frameRate()));
+        highest = Load.highest(song.effects);
         looped = new boolean[song.sources.length];
         square = new boolean[song.sources.length];
         for (int s = 1; s <= tune.sources().size(); s++) {
@@ -77,34 +106,68 @@ final class Loops extends Ticked.Plain {
                 continue;
             }
             int s = song.at(row, Columns.EFFECT + 4 * i + 1);
+            int k = song.at(row, Columns.EFFECT + 4 * i + 2);
             int m = song.mappingAt >= 0 ? song.at(row, song.mappingAt + i) : 0;
             if (s == 0x80) {
                 // a stop, which ignores its mapping column
                 running[i] = 0;
                 continue;
             }
+            int before = mapping[i];
             if ((m & 0x80) != 0) {
                 mapping[i] = m & 0x7F;
             }
             if ((s & 0x80) != 0) {
                 running[i] = s & 0x7F;
             }
-            if (((s | m) & 0x80) != 0) {
-                long cost = START + ROW * song.rowsOf(running[i]);
-                if (looped[running[i]]) {
-                    saved[i] -= cost;
-                } else if (square[running[i]]) {
-                    squares += cost;
-                }
+            long cost = 0;
+            if (!looped[running[i]] && !square[running[i]]) {
+                continue;
+            } else if ((s & 0x80) != 0) {
+                cost = start(i, running[i], (k & 0xA0) == 0xA0);
+            } else if (mapping[i] != before) {
+                cost = remap(i, running[i], before);
+            }
+            if (looped[running[i]]) {
+                saved[i] -= cost;
+            } else {
+                squares += cost;
             }
         }
         frame();
     }
 
+    /** The cycles that a start of source {@code s} on effect {@code i} adds.
+     *  The source before it is still in {@code fx[i]}. */
+    private long start(int i, int s, boolean reset) {
+        int mapped = mapping[i] != 0 ? 1 : 0;
+        int rows = song.rowsOf(s);
+        int last = fx[i].connected ? fx[i].source : 0;
+        boolean same = closed[i] == rows;
+        closed[i] = rows;
+        if (same && !reset && (looped[last] || square[last])) {
+            return square[s] ? SQUARE_OVER[mapped] : ROW[mapped] * rows + OVER[mapped];
+        }
+        return ROW[mapped] * rows + START[mapped] + (same ? 0 : CLOSED)
+                + (reset ? 0 : fx[i].place % rows == 0 ? KEPT : KEPT + INSIDE);
+    }
+
+    /** The cycles that a remap of source {@code s} on effect {@code i} adds.
+     *  {@code before} is the mapping before it. */
+    private long remap(int i, int s, int before) {
+        if (square[s]) {
+            return SQUARE_REMAP;
+        }
+        return mapping[i] == 0 ? ROW[0] * song.rowsOf(s) + TO_IDENTITY
+                : ROW[1] * song.rowsOf(s) + (before == 0 ? FROM_IDENTITY : REMAP);
+    }
+
     @Override
     void due(int i) {
         if (fx[i].connected && looped[fx[i].source]) {
-            saved[i] += mapping[i] != 0 ? MAPPED : TICK;
+            int mapped = mapping[i] != 0 ? 1 : 0;
+            saved[i] += fx[i].place < song.rowsOf(fx[i].source) - 1 ? TICK[mapped]
+                    : LAST[mapped] + (i == highest ? Load.HIGHEST : 0);
         }
     }
 

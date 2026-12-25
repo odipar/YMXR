@@ -106,14 +106,35 @@ that this saves in a frame. The number is the mean of all frames that
 the model plays: the first pass and one pass of the loop of each tune,
 and at least 3,000 frames.
 
-| Short loop | Cycles |
+| Short loop | Cycles | Through a transformation |
+|---|---:|---:|
+| Saved by a tick | 24 | 48 |
+| Saved by the tick of the last row | 10 | 34 |
+| The same for the highest effect | 26 | 50 |
+| Added by a start or a remap, for each row | 42 | 64 |
+| Added by a start over a loop with as many rows | -110 | -224 |
+| Added by any other start | 190 | 240 |
+| Added if that start does not reset the place | 60 | 60 |
+| Added if the place is then not row 0 | 200 | 200 |
+| Added if the last loop had another number of rows | 200 | 200 |
+| Added by a remap to the identity | -690 | |
+| Added by a remap from the identity | | -1,030 |
+| Added by a remap between two transformations | | 410 |
+| Added by a start of a square over a square | 240 | -150 |
+| Added by a remap of a square | 100 | 100 |
+
+The figures are close to the [table of the
+starts](performance.md#short-loops). The largest difference is at the
+first start of an effect. A start or a remap adds the cycles for each row
+and those of its case. The case of a loop with as many rows is a start
+that does not reset the place. For the last two lines, about squares, the
+cycles for each row are included. A remap to or from the identity saves
+cycles, because without these handlers it replaces the general handler.
+
+| Least saving | Cycles |
 |---|---:|
-| Saved by a tick | 24 |
-| Saved by a tick through a transformation | 48 |
-| Added by a start or a remap | 300 |
-| Added for each row of the source | 64 |
-| Least saving of an effect in a frame | 25 |
-| Least saving of a player in a frame | 100 |
+| Of an effect in a frame | 25 |
+| Of a player in a frame | 100 |
 
 An effect gets these handlers if its short loops save 25 cycles or more
 in a frame. The sum over these effects, less the cycles that the starts

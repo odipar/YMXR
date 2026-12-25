@@ -19,19 +19,45 @@ import "github.com/odipar/ymxr/go/ymxr"
 // LoopMost is the highest number of rows of a short loop.
 const LoopMost = 16
 
-// LoopTick and LoopMapped are the cycles that a tick saves, without and with
-// a transformation (performance.md, Short loops).
-const (
-	LoopTick   = 24
-	LoopMapped = 48
+// Cycles close to those of performance.md, Short loops. In each array, the
+// first number is without a transformation and the second is with one.
+var (
+	// A tick saves LoopTick, and the tick of the last row saves LoopLast. For
+	// the highest effect the last row saves LoadHighest cycles more.
+	LoopTick = [2]int64{24, 48}
+	LoopLast = [2]int64{10, 34}
+
+	// A start or a remap adds LoopRow for each row.
+	LoopRow = [2]int64{42, 64}
+
+	// A start over a short loop or a square with as many rows, without a reset
+	// of the place, adds LoopOver to the cycles of the rows. Any other start
+	// adds LoopStart.
+	LoopOver  = [2]int64{-110, -224}
+	LoopStart = [2]int64{190, 240}
+
+	// A start of a square over a square, without a reset of the place, adds
+	// SquareOver.
+	SquareOver = [2]int64{240, -150}
 )
 
-// LoopStart is the number of cycles that a start or a remap adds, and LoopRow
-// that for each row. They are about those of the start of one source over
-// another, which adds the most (performance.md, Short loops).
 const (
-	LoopStart = 300
-	LoopRow   = 64
+	// Any other start also adds LoopKept if it does not reset the place,
+	// LoopInside if the place is then another row than 0, and LoopClosed if
+	// the last short loop or square of the effect had another number of rows.
+	LoopKept   = 60
+	LoopInside = 200
+	LoopClosed = 200
+
+	// A remap adds one of these to the cycles of the rows: to the identity,
+	// from the identity, and between two transformations. The first two
+	// move the general handler to another one, which costs more.
+	LoopToIdentity   = -690
+	LoopFromIdentity = -1030
+	LoopRemap        = 410
+
+	// A remap of a square adds SquareRemap.
+	SquareRemap = 100
 )
 
 // LoopLeast is the number of cycles that the short loops of a player must save
@@ -49,6 +75,8 @@ type loopModel struct {
 	*plain
 	looped, square   []bool
 	running, mapping [4]int
+	closed           [4]int
+	highest          int
 	saved            [4]int64
 	squares          int64
 }
@@ -59,21 +87,33 @@ func newLoopModel(tune ymxr.File, s *song) *loopModel {
 		length = VBLLength
 	}
 	l := &loopModel{plain: newPlain(s, length), looped: make([]bool, len(s.sources)),
-		square: make([]bool, len(s.sources))}
+		square: make([]bool, len(s.sources)), highest: highestOf(s.effects)}
 	for i, source := range tune.Sources {
 		l.looped[i+1] = ShortLoop(tune, i+1)
 		l.square[i+1] = Kind(source, tune.Counted[i]) == "square"
 	}
 	l.due = func(i int) {
 		if fx := &l.fx[i]; fx.connected && l.looped[fx.source] {
-			if l.mapping[i] != 0 {
-				l.saved[i] += LoopMapped
+			mapped := l.mapped(i)
+			if fx.place < int64(s.rowsOf(fx.source))-1 {
+				l.saved[i] += LoopTick[mapped]
 			} else {
-				l.saved[i] += LoopTick
+				l.saved[i] += LoopLast[mapped]
+				if i == l.highest {
+					l.saved[i] += LoadHighest
+				}
 			}
 		}
 	}
 	return l
+}
+
+// mapped returns 1 if effect i has a transformation, and 0 otherwise.
+func (l *loopModel) mapped(i int) int {
+	if l.mapping[i] != 0 {
+		return 1
+	}
+	return 0
 }
 
 // ShortLoop returns whether source s is a short loop.
@@ -104,22 +144,75 @@ func (l *loopModel) next() {
 			l.running[i] = 0
 			continue
 		}
+		before := l.mapping[i]
 		if mapping&0x80 != 0 {
 			l.mapping[i] = mapping & 0x7F
 		}
 		if source&0x80 != 0 {
 			l.running[i] = source & 0x7F
 		}
-		if (source|mapping)&0x80 != 0 {
-			cost := int64(LoopStart + LoopRow*s.rowsOf(l.running[i]))
-			if l.looped[l.running[i]] {
-				l.saved[i] -= cost
-			} else if l.square[l.running[i]] {
-				l.squares += cost
-			}
+		var cost int64
+		if !l.looped[l.running[i]] && !l.square[l.running[i]] {
+			continue
+		} else if source&0x80 != 0 {
+			cost = l.start(i, l.running[i], s.at(l.row, ymxr.Effect+4*i+2)&0xA0 == 0xA0)
+		} else if l.mapping[i] != before {
+			cost = l.remap(i, l.running[i], before)
+		}
+		if l.looped[l.running[i]] {
+			l.saved[i] -= cost
+		} else {
+			l.squares += cost
 		}
 	}
 	l.step()
+}
+
+// start returns the cycles that a start of source s on effect i adds. The
+// source before it is still in fx[i].
+func (l *loopModel) start(i, s int, reset bool) int64 {
+	mapped := l.mapped(i)
+	count := l.song.rowsOf(s)
+	rows := LoopRow[mapped] * int64(count)
+	last := 0
+	if l.fx[i].connected {
+		last = l.fx[i].source
+	}
+	same := l.closed[i] == count
+	l.closed[i] = count
+	if same && !reset && (l.looped[last] || l.square[last]) {
+		if l.square[s] {
+			return SquareOver[mapped]
+		}
+		return rows + LoopOver[mapped]
+	}
+	cost := rows + LoopStart[mapped]
+	if !reset {
+		cost += LoopKept
+		if l.fx[i].place%int64(count) != 0 {
+			cost += LoopInside
+		}
+	}
+	if !same {
+		cost += LoopClosed
+	}
+	return cost
+}
+
+// remap returns the cycles that a remap of source s on effect i adds. before
+// is the mapping before it.
+func (l *loopModel) remap(i, s, before int) int64 {
+	rows := LoopRow[l.mapped(i)] * int64(l.song.rowsOf(s))
+	switch {
+	case l.square[s]:
+		return SquareRemap
+	case l.mapping[i] == 0:
+		return rows + LoopToIdentity
+	case before == 0:
+		return rows + LoopFromIdentity
+	default:
+		return rows + LoopRemap
+	}
 }
 
 // LoopsOf returns the effects with a handler for each row of a short loop in
