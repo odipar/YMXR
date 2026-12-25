@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.ymxr.Details.Credits;
 
@@ -113,9 +114,10 @@ class DetailsTest {
             int repeat = Tune.getLong(tune, table + 10);
             int rate = Tune.getWord(tune, Tune.FRAME_RATE_AT);
             int seconds = (rows + rate - 1) / rate;
-            assertEquals(String.format("%d:%02d at %d Hz, %s", seconds / 60, seconds % 60,
+            assertEquals(String.format(Locale.ROOT, "%d:%02d at %d Hz, %s", seconds / 60,
+                    seconds % 60,
                     rate, repeat == rows ? "once" : repeat == 0 ? "loops"
-                    : String.format("loops to %d:%02d", repeat / rate / 60,
+                    : String.format(Locale.ROOT, "loops to %d:%02d", repeat / rate / 60,
                     repeat / rate % 60)), Details.length(sndh, core, 0), name);
         }
     }

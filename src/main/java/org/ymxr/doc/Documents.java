@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -123,8 +124,8 @@ public final class Documents {
     public static List<String> outOfOrder(List<String[]> rows) {
         List<String> wrong = new ArrayList<>();
         for (int i = 1; i < rows.size(); i++) {
-            String before = rows.get(i - 1)[0].replace("`", "").toLowerCase();
-            String after = rows.get(i)[0].replace("`", "").toLowerCase();
+            String before = rows.get(i - 1)[0].replace("`", "").toLowerCase(Locale.ROOT);
+            String after = rows.get(i)[0].replace("`", "").toLowerCase(Locale.ROOT);
             if (before.compareTo(after) > 0) {
                 wrong.add('"' + before + "\" comes before \"" + after + '"');
             }

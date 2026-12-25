@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -187,9 +188,9 @@ final class ReportTest {
         String said = c.said();
         for (int i = 0; i < Columns.C; i++) {
             String row = payload.live(i)
-                    ? String.format("  %-22s %7d -> %6d bytes", Tune.name(i), 500,
+                    ? String.format(Locale.ROOT, "  %-22s %7d -> %6d bytes", Tune.name(i), 500,
                             payload.bytes(payload.map()[i], table.length - org.dtx.Dtx.HEADER))
-                    : String.format("  %-22s %7d -> constant %d", Tune.name(i), 500,
+                    : String.format(Locale.ROOT, "  %-22s %7d -> constant %d", Tune.name(i), 500,
                             payload.constants()[i]);
             assertTrue(said.contains(row), "no row " + row + " in " + said);
         }
