@@ -9328,7 +9328,7 @@ class Program:
     # a trap for the model and an rts, and the byte for the key click. REPORTS
     # has for each first byte of a report, $F6 to $FF, how many bytes come
     # after it.
-    VECTORS, IKBDSYS, CONTERM = 0x900, 0x940, 0x484
+    VECTORS, IKBDSYS, CONTERM, MIDISYS = 0x900, 0x940, 0x484, 0x950
     REPORTS = [7, 5, 2, 2, 2, 2, 6, 2, 1, 1]
 
     # a display: the slots for each VBL, the result of Getrez, the resolution
@@ -9406,6 +9406,14 @@ class Program:
         mu.mem_write(0xFFFFFA25, b"\x02")
         mu.mem_write(self.VECTORS + 32, struct.pack(">I", self.IKBDSYS))
         mu.mem_write(self.IKBDSYS, b"\x4e\x4f\x4e\x75")
+        mu.mem_write(self.VECTORS + 28, struct.pack(">I", self.MIDISYS))
+        mu.mem_write(self.MIDISYS, b"\x4e\x4f\x4e\x75")
+        self.midi = []
+        # register 14 of the YM2149 with drive A selected, and whether the
+        # motor of the drive turns. A handler that selects a register between
+        # the select and the write of the program would change another one, so
+        # the program writes at level 7.
+        self.port, self.motor = 0x25, False
         mu.mem_write(self.CONTERM, b"\x07")
         self.said, self.keys, self.select, self.waited = "", [], 0, False
         # the keys that are down for TOS, those in the buffer of the BIOS, how
@@ -9425,7 +9433,10 @@ class Program:
         self.rows, self.slots = [], []
         mu.hook_add(UC_HOOK_INTR, self._raised)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
-        mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
+        mu.hook_add(UC_HOOK_MEM_READ, self._read_port, begin=PSG, end=PSG)
+        mu.hook_add(UC_HOOK_MEM_READ, self._floppy, begin=0xFFFF8604, end=0xFFFF8605)
+        mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC06)
+        mu.hook_add(UC_HOOK_MEM_READ, self._gpip, begin=0xFFFFFA01, end=0xFFFFFA01)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=self.VECTOR)
         mu.hook_add(UC_HOOK_MEM_READ, self._service, begin=0xFFFFFA0F, end=0xFFFFFA12)
 
@@ -9474,12 +9485,32 @@ class Program:
             elif address + lane == PSG + 2 and self.select == 0 and byte:
                 self.rows.append((self.frame, byte))
                 self.slots.append(self.slot)
+            elif address + lane == PSG + 2 and self.select == 14:
+                assert not self.motor, "the drive is deselected while its motor turns"
+                assert mu.reg_read(UC_M68K_REG_SR) >> 8 & 7 == 7, "register 14 below level 7"
+                self.port = byte
+
+    def _read_port(self, mu, access, address, size, value, data):
+        if self.select == 14:
+            mu.mem_write(address, bytes([self.port]))
+
+    def _floppy(self, mu, access, address, size, value, data):
+        """A read of the status of the floppy controller, for which the DMA
+        chip has $80 in its mode. Bit 7 is 1 while the motor turns."""
+        assert mu.mem_read(0xFFFF8606, 2) == b"\x00\x80", "not the status of the controller"
+        mu.mem_write(0xFFFF8604, bytes([0, 128 * self.motor]))
 
     def _acia(self, mu, access, address, size, value, data):
         if address == 0xFFFFFC00:
             mu.mem_write(address, bytes([2 | bool(self.keys)]))
+        elif address == 0xFFFFFC04:
+            mu.mem_write(address, bytes([2 | bool(self.midi)]))
         else:
             raise AssertionError("the program reads the keyboard's byte, which is TOS's to read")
+
+    def _gpip(self, mu, access, address, size, value, data):
+        """Bit 4 is low while one of the two ACIAs has a byte."""
+        mu.mem_write(address, bytes([0xFF - 16 * bool(self.keys or self.midi)]))
 
     def _keyboard(self):
         """Does what the keyboard routine of TOS does: it reads the byte in
@@ -9589,7 +9620,11 @@ class Program:
                          UC_M68K_REG_A2):
             mu.reg_write(register, 0x5A5A5A5A)
         if at == 0x4E4F:
-            self._keyboard()
+            if self.pc - 2 == self.MIDISYS:
+                assert mu.reg_read(UC_M68K_REG_A5) == 0, "midisys called with a5 other than 0"
+                self.midi = self.midi[1:]
+            else:
+                self._keyboard()
             return
         mu.reg_write(UC_M68K_REG_D0, self.getrez)
         if (at, call) == (0x4E41, 9):
@@ -9821,6 +9856,29 @@ def program():
                     "%s: %s down, %s" % (at, one.down, one.buffer)
                 released += 1
 
+    # A byte of the MIDI port while the tune plays, or in the row of its end.
+    # The two ACIAs share an input of the MFP, so TOS must have read it.
+    for flags in ([], ["-buffered"]):
+        for late in (False, True):
+            one = Program(written([tune("Midi", 50, 0, first)], *flags))
+            assert not one.run(20)
+            one.midi = [0xFE]
+            if not late:
+                assert not one.run(20)
+            one.keys.append(SPACE_KEY)
+            one.run(5)
+            assert one.ended and not one.midi and not one.keys, \
+                "a MIDI byte is left at the end of the program, %s" % flags
+
+    # A program from a floppy: the motor stops while the tune plays, and only
+    # then the program deselects the drive.
+    for flags in ([], ["-buffered"]):
+        one = Program(written([tune("Floppy", 50, 0, first)], *flags))
+        one.motor = True
+        assert not one.run(20) and one.port == 0x25, "the drive is deselected too early"
+        one.motor = False
+        assert not one.run(2) and one.port == 0x27, "the drive stays selected"
+
     def rows_of(one):
         """The fiftieths of a second from the first row to the last."""
         return one.rows[-1][0] - one.rows[0][0]
@@ -9841,10 +9899,7 @@ def program():
                     before = one.machine
                     at = "%s claimed, %d Hz, %s, %s" % (claims or "none", rate, display, flags)
                     one.run(200)
-                    # the count of Timer D reads as the count that is running,
-                    # so an effect on that timer changes it
-                    last = -1 if "D" in claims else None
-                    assert one.ended and one.machine[:last] == before[:last], at
+                    assert one.ended and one.machine == before, at
                     lean = len(claims) == 1 and flags != ["-buffered"]
                     assert one.modes <= {modes[lean]}, "%s: a tick at %s" % (at, one.modes)
                     fifty = display == "colour at 50 Hz"

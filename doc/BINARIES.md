@@ -1156,23 +1156,31 @@ the keyboard processor.
    line and the list below. For bit 6 place the details (4.13).
 3. Under Supexec at level 7 save VBL vector $70, HBL vector $68, the
    background colour, four timer vectors, IERA, IERB, IMRA, IMRB, TACR,
-   TBCR and TCDCR. Clear those seven registers. Save conterm at $484 and
-   clear bit 0 (YM2149 key click). Save the video base bytes at
-   $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12). Drain BIOS
-   keyboard buffer (Bconstat and Bconin, device 2). Start subtune 1
-   (4.7) and set level 3.
-4. For bit 3 call advance (4.11). If ACIA bit 0 at $FFFFFC00 is
-   set, call ikbdsys (vector offset 32) outside interrupts with
-   `a5` = 0. TOS processes all bytes including repeat and Shift
-   releases, mouse and joystick reports. While the BIOS buffer has
-   a key, read one scan code a pass and apply controls below.
+   TBCR and TCDCR, and the count of Timer D: the largest value that
+   $FFFFFA25 reads as in 512 reads. Clear those seven registers. Save
+   conterm at $484 and clear bit 0 (YM2149 key click). Save the video
+   base bytes at $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12).
+   Drain BIOS keyboard buffer (Bconstat and Bconin, device 2). Start
+   subtune 1 (4.7) and set level 3.
+4. For bit 3 call advance (4.11). Until the drives are deselected,
+   write $80 to $FFFF8606 and read the status of the floppy controller
+   at $FFFF8604. If its bit 7 is 0, the motor has stopped: set bits 0
+   to 2 of register 14 of the YM2149 at level 7, which deselects both
+   drives. If ACIA bit 0 at $FFFFFC00 is set, call ikbdsys (vector
+   offset 32) outside interrupts with `a5` = 0. TOS processes all bytes
+   including repeat and Shift releases, mouse and joystick reports.
+   While the BIOS buffer has a key, read one scan code a pass and apply
+   controls below.
 5. If *over* (4.8), advance subtune, wrapping after N to 1.
    Repeat step 4 unless *done*.
-6. At level 7 call core exit. Drain ACIA via ikbdsys as in step 4.
-   Resume mouse reports (IKBD $08). Restore saved vectors, registers,
-   conterm and video base. Before TCDCR write 192 to C data and, if a
-   subtune played from D, 2 to D data for 9,600 baud. Leave Supexec,
-   restore the palette and exit (`Pterm0`).
+6. At level 7 call core exit. Call midisys (vector offset 28) and
+   ikbdsys with `a5` = 0 until bit 4 of $FFFFFA01 is 1. Resume mouse
+   reports (IKBD $08). Restore saved vectors, registers, conterm and
+   video base. Before TCDCR write 192 to C data, and the saved count to
+   D data, which is the clock of the serial port. Then call midisys and
+   ikbdsys again until that bit is 1, because the input only interrupts
+   when it goes low. Leave Supexec, restore the palette and exit
+   (`Pterm0`).
 
 **Colours (step 1).** The palette is 16 words from $FFFF8240, one for
 each colour, from 0. The program changes only these:
@@ -1242,7 +1250,8 @@ Why does step 5 replace the VBL handler? In TOS 2.06 the VBL handler of
 the system can wait for the floppy, by reading the counter of Timer C.
 If an effect stops that timer, this wait can go on at level 4, and the
 key loop at level 3 does not run. The handler must therefore be replaced
-before the timer starts.
+before the timer starts. The handler of the system also deselects the
+floppy drives, so the key loop does that in its place (4.6 step 4).
 
 Why does the VBL handler write the background? In a core with the raster
 monitor a tick changes it, and changes it back at its end. If a tick
