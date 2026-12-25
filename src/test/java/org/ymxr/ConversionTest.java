@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,6 +125,48 @@ final class ConversionTest {
             data[4 + 8 * 6 + f] = (byte) volumes[f];
         }
         return data;
+    }
+
+    /** Slot 0 starts a drum on voice A at frame 0, and slot 1 one on voice C
+     *  at frame 1. At frame 2 slot 1 has a square wave on voice A, where the
+     *  drum of slot 0 still runs. The slot counts as off there, so the drum on
+     *  voice C goes on (YMXS, doc/ym.md 7.3, 7.4). */
+    @Test
+    void aSquareWaveUnderADrumLeavesTheOtherDrumOfItsSlotOn() {
+        byte[][] rows = new byte[6][16];
+        for (byte[] row : rows) {
+            row[7] = 0x38;
+            row[13] = (byte) 255;
+        }
+        rows[0][1] = 0x50;
+        rows[0][6] = 0x20;
+        rows[0][14] = 50;
+        rows[1][3] = 0x70;
+        rows[1][8] = 0x20;
+        rows[1][15] = 50;
+        rows[2][3] = 0x10;
+        rows[2][8] = 0x2C;
+        rows[2][15] = (byte) 200;
+        assertEquals(List.of(), Check.of(ym6(rows, 1_000)));
+    }
+
+    /** A YM6 dump at 50 Hz of these rows of 16 registers, with one drum of
+     *  {@code samples} bytes. */
+    private static byte[] ym6(byte[][] rows, int samples) {
+        ByteBuffer out = ByteBuffer.allocate(34 + 4 + samples + 3 + 16 * rows.length);
+        out.put("YM6!LeOnArD!".getBytes(StandardCharsets.US_ASCII));
+        out.putInt(rows.length).putInt(1).putShort((short) 1).putInt(2_000_000);
+        out.putShort((short) 50).putInt(0).putShort((short) 0).putInt(samples);
+        for (int i = 0; i < samples; i++) {
+            out.put((byte) (i % 200));
+        }
+        out.put(new byte[3]);
+        for (int register = 0; register < 16; register++) {
+            for (byte[] row : rows) {
+                out.put(row[register]);
+            }
+        }
+        return out.array();
     }
 
     @Test

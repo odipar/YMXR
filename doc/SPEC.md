@@ -1945,8 +1945,9 @@ For effect i, the played tune has source S on register Rt, with select P
 and count C. The flag has N, Rt2, P2 and C2. K and V are the kind and
 the value of S, and K2 and V2 those of N. In the message for a missing
 source, K is the kind of the flag. If the flag is a SID, and the other
-effect plays a drum on the same voice, S must be 0, and the rest of the
-flag is not compared.
+effect plays a drum on the same voice, effect i counts as off (YMXS,
+doc/ym.md 7.3). S is then 0, or a drum that effect i started before and
+that has not ended. The rest of the flag is not compared.
 
 For R0 to R12, V is the value of the played tune and W that of the
 recording. They are compared for the registers without an effect. In R7,
@@ -1980,7 +1981,7 @@ The comparison therefore has these exceptions.
 | Source N last row R has bit 7 clear | `source N row R is not the marker` |
 | Unset padding row N writes Rn (0 to 12) | `N: a row that sets no column wrote Rn` |
 | Unset padding row N writes R13 | `N: a row that sets no column wrote R13` |
-| A SID flag on Rt, effect 1 - i playing a drum on Rt and S ≠ 0 | `F: effect i runs source S under a drum on its voice` |
+| A SID flag on Rt, effect 1 - i playing a drum on Rt, and S ≠ 0 outside an active drum interval of effect i | `F: effect i runs source S under a drum on its voice` |
 | Otherwise a flag with a source and S = 0 | `F: effect i runs no source where the dump flags kind K` |
 | Otherwise a flag with a source, S nonzero and a different source, target, select or count | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
 | Drum flag with a source, S nonzero but no start on i | `F: the drum is not started` |

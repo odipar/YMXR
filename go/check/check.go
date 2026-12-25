@@ -130,14 +130,17 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 			slot := slots[i]
 			// A drum has priority over a SID on the same voice. While the
 			// other effect plays a drum on the voice of this slot, the SID of
-			// the dump does not run.
+			// the dump does not run, and the slot counts as off. An earlier
+			// drum of the slot on another voice goes on.
 			o := model.Effect[1-i]
 			preempted := slot.Kind == ymxr.SID && o.Source != 0 &&
 				kindOf(tune.Sources[o.Source-1]) == ymxr.Drum && o.Target == slot.Target
 			flagged, sounds := from.of(slot)
 			switch {
 			case preempted:
-				if e.Source != 0 {
+				own := e.Source != 0 && r < drumEnd[i] &&
+					kindOf(tune.Sources[e.Source-1]) == ymxr.Drum
+				if e.Source != 0 && !own {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d under"+
 						" a drum on its voice", f, i, e.Source))
 				}

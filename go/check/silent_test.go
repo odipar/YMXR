@@ -1,6 +1,7 @@
 package check
 
 import (
+	"encoding/binary"
 	"strings"
 	"testing"
 
@@ -73,4 +74,51 @@ func TestASilentPeriodCanBeOlderThanThatOfTheDump(t *testing.T) {
 			t.Errorf("%s: %q, not %q: %v", one.named, got, one.want, err)
 		}
 	}
+}
+
+// Slot 0 starts a drum on voice A at frame 0, and slot 1 one on voice C at
+// frame 1. At frame 2 slot 1 has a square wave on voice A, where the drum of
+// slot 0 still runs. The slot counts as off there, so the drum on voice C goes
+// on (YMXS, doc/ym.md 7.3, 7.4).
+func TestASquareWaveUnderADrumLeavesTheOtherDrumOfItsSlotOn(t *testing.T) {
+	var rows [6][16]byte
+	for f := range rows {
+		rows[f][7], rows[f][13] = 0x38, 255
+	}
+	rows[0][1], rows[0][6], rows[0][14] = 0x50, 0x20, 50
+	rows[1][3], rows[1][8], rows[1][15] = 0x70, 0x20, 50
+	rows[2][3], rows[2][8], rows[2][15] = 0x10, 0x2C, 200
+	dump := ym6(rows[:], 1000)
+	made, err := convert.Of(dump, nil, report.Quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wrong, err := converted(dump, made); err != nil || len(wrong) != 0 {
+		t.Errorf("the check reports %q: %v", wrong, err)
+	}
+}
+
+// ym6 returns a YM6 dump at 50 Hz of these rows of 16 registers, with one drum
+// of this number of bytes.
+func ym6(rows [][16]byte, samples int) []byte {
+	at := binary.BigEndian
+	out := []byte("YM6!LeOnArD!")
+	out = at.AppendUint32(out, uint32(len(rows)))
+	out = at.AppendUint32(out, 1)
+	out = at.AppendUint16(out, 1)
+	out = at.AppendUint32(out, 2_000_000)
+	out = at.AppendUint16(out, 50)
+	out = at.AppendUint32(out, 0)
+	out = at.AppendUint16(out, 0)
+	out = at.AppendUint32(out, uint32(samples))
+	for i := range samples {
+		out = append(out, byte(i%200))
+	}
+	out = append(out, 0, 0, 0)
+	for register := range 16 {
+		for _, row := range rows {
+			out = append(out, row[register])
+		}
+	}
+	return out
 }

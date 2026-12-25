@@ -137,14 +137,17 @@ final class Check {
                 Effects.Slot slot = slots[i];
                 // A drum has priority over a SID on the same voice. While the
                 // other effect plays a drum on the voice of this slot, the
-                // SID of the dump does not run.
+                // SID of the dump does not run, and the slot counts as off.
+                // An earlier drum of the slot on another voice goes on.
                 Replay.Effect o = model.effect[1 - i];
                 boolean preempted = slot.kind() == Effects.SID && o.source() != 0
                         && Sounds.kind(tune.sources().get(o.source() - 1)) == Effects.DRUM
                         && o.target() == slot.target();
                 Sources.Source flagged = sounds.of(slot);
                 if (preempted) {
-                    if (e.source() != 0) {
+                    boolean own = e.source() != 0 && r < drumEnd[i]
+                            && Sounds.kind(tune.sources().get(e.source() - 1)) == Effects.DRUM;
+                    if (e.source() != 0 && !own) {
                         wrong.add(f + ": effect " + i + " runs source " + e.source()
                                 + " under a drum on its voice");
                     }
