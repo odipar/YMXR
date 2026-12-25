@@ -21,7 +21,8 @@
 ; at 16 and 20, and G at 22. Init then returns the address of advance in a0. A
 ; host calls advance with the highest number of frames in d0.w, or 0 for as
 ; many as fit in the ring. It appends each frame for which the ring has room,
-; and returns their number in d0.l. Every other register is kept. Without
+; and returns their number in d0.l. Every other register is kept. An interrupt
+; must not call init or exit while advance is busy (BINARIES.md 2.12). Without
 ; 'YMXR' the ring has two slots in the workspace.
 ;
 ; Init saves the vectors, the control and the interrupt bits of the timers,
