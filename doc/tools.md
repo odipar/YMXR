@@ -802,7 +802,8 @@ workspace. `ymxr-multi` combines tune files as they are.
 For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
 writes a tune file alone, and counts the player that `ymxs-to-sndh` links
 by default. The sum is above the real cost, by less than 5 KB in the
-tunes of `ShareTest`, so an SNDH file does not become larger.
+tunes of `ShareTest`, or 7 KB with `-buffered -carried`, so an SNDH file
+does not become larger.
 
 The report begins with one of these lines, where N is for all tunes of
 the call. If the tunes have no such sample, the first one is present with
