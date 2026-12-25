@@ -551,12 +551,11 @@ q\{ct}:         bra.w   \{tick}_done
 ;
 ; First a row that leaves the source column unset (SPEC.md 4.3.2). If it
 ; sets the cut column, it is a recut. After that comes the test for a
-; remap below. The recut is made first here. This does not matter for
-; the result: a recut writes the place and the loop of the running
-; handler, and a remap writes its page. If the timer was stopped before
-; the row, its running cut, its place and its handler stay as they are.
-; If the row resets the timer, d3 has the control register from before
-; that (_rmk).
+; remap below. The recut comes first (SPEC.md 1.10.2). A tick between the
+; two plays the new cut with the old mapping (4.2.1). If the timer was
+; stopped before the row, its running cut, its place and its handler stay
+; as they are. If the row resets the timer, d3 has the control register
+; from before that (_rmk).
 \{tick}_xunset: MREAD   \cx                     ; the cut column
                 bpl.w   \{tick}_remapck
                 and.b   #$7F,d1

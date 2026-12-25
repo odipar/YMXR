@@ -1702,7 +1702,7 @@ class Model:
             # mapping column is ignored (SPEC.md 1.10.3).
             fx["mapping"] = m & 0x7F
         if not r[t + 1] & 0x80 and x & 0x80:
-            # A recut, which comes after the remap (SPEC.md 4.3.2). It changes
+            # A recut, which comes before the remap (SPEC.md 4.3.2). It changes
             # the kept cut. If the timer runs, it also changes the running
             # cut, and moves the place to the first row of the cut if it is
             # outside the cut. A stopped timer keeps its running cut and its
@@ -3306,9 +3306,9 @@ def reaches(model, i, kind):
     the effects and the end of the last one are reached in every row.
 
     With the lookup these are the switch from one page to another, the
-    window at the start of a lookup, and the point between the two writes in
-    a remap of a square. All of these need a timer that runs and is not
-    reset.
+    window at the start of a lookup, the point between the two writes in a
+    remap of a square, and the point between a recut and a remap in one row.
+    All of these need a timer that runs and is not reset.
 
     A start with the identity has windows in ymxr_widestart, for a source
     that is counted or has several columns, and in the start of the general
@@ -3337,9 +3337,14 @@ def reaches(model, i, kind):
     fx = model.fx[i]
     if r[t + 2] & 0x80 and r[t + 2] & 0x40:
         return False
-    if kind in ("page", "square row 0", "square row 1"):
+    if kind in ("page", "square row 0", "square row 1", "recut"):
         if r[t + 1] & 0x80 or not m & 0x80 or not fx["running"] or fx["pending"]:
             return False
+        # A recut in the same row comes first (SPEC.md 4.3). The other three
+        # points then have the new cut, and are left out here.
+        recut = model.tune.cut_at is not None and bool(r[model.tune.cut_at + i] & 0x80)
+        if recut or kind == "recut":
+            return recut and kind == "recut"
         n = m & 0x7F
         if kind != "page":
             return model.square(i) and n != fx["run"] and fx["place"] == int(kind[-1])
@@ -3402,6 +3407,8 @@ def inside(code, symbols, bound, tune, workspace):
     uses the old mapping. A tick that a window delays uses the new values of
     the effect. A tick between the two writes for a square uses the new
     mapping on row 0, whose write is the first, and the old one on row 1.
+    With a cut there is also the point between a recut and a remap in one
+    row, where a tick plays the new cut with the old mapping (4.3).
     """
     if not tune.effects:
         return []
@@ -3426,6 +3433,8 @@ def inside(code, symbols, bound, tune, workspace):
                 if "ymxr_rlevel" in symbols:
                     at.append((i, i + 1, CODE + symbols["ymxr_rlevel"], "square row 0"))
                     at.append((i, i, CODE + symbols["ymxr_rlevel"], "square row 1"))
+                if "ymxr_tick%d_remapck" % i in symbols:
+                    at.append((i, i + 1, CODE + symbols["ymxr_tick%d_remapck" % i], "recut"))
             if any(widens(tune, r, i) for r in tune.rows):
                 # the window in the start of a source with several columns, if
                 # the player has that routine: a linked player for a tune
@@ -3483,7 +3492,7 @@ def inside(code, symbols, bound, tune, workspace):
             # whose record is in a3
             record = workspace + equate("WS_FX", symbols) + i * equate("FX_SIZE", symbols)
             m.call("play", a0=workspace, at=address,
-                   until=None if kind in (None, "aim", "aim end") else
+                   until=None if kind in (None, "aim", "aim end", "recut") else
                    (lambda mu: mu.reg_read(UC_M68K_REG_A3) == record))
             level = (m.status() >> 8) & 7
             if kind in ("window", "window counted once", "window one", "wide end",
@@ -3496,8 +3505,12 @@ def inside(code, symbols, bound, tune, workspace):
             assert level < 6, "frame %d: effect %d's boundary at %x is at level %d" % (
                 f, i, address, level)
             model.begin()
+            before_row = model.fx[i]["run"]
             for j in range(step):
                 model.step(j)
+            after_row = model.fx[i]["run"]
+            if kind == "recut":
+                model.fx[i]["run"] = before_row
             within = kind is not None and step > i
             if within:
                 # A point inside step i, after its window. The sync at a start
@@ -3506,7 +3519,8 @@ def inside(code, symbols, bound, tune, workspace):
                 model.starts = [one for one in model.starts if one[0] != i]
             pre = model.started_writes()
             write, ended = model.tick(i)    # the place moves as in a tick
-            assert write == (was if step <= i else then), \
+            model.fx[i]["run"] = after_row
+            assert kind == "recut" or write == (was if step <= i else then), \
                 "frame %d: the model reads effect %d at boundary %d as %s, not %s" % (
                     f, i, step, write, (was, then))
             if within and ended == "stop" and model.fx[i]["selected"]:
@@ -3790,6 +3804,8 @@ def cut_cases():
       and a square. Also remaps with a cut to and from the identity, and
       recuts on a lookup handler, beside a timer that maps a source with
       the whole table.
+    - A recut and a remap in one row of a running source, on two timers.
+      The remap of the second one is from the identity.
     - Deferred starts with a mapping and a cut, and of two columns, with a
       recut while they are pending.
     - Deferred starts with a mapping and the whole table, of marked
@@ -3903,6 +3919,10 @@ def cut_cases():
           "B": {0: start(2, (1, 3), target=9, mapping=[3]), 5: recut(0, 4), 9: remap([3])},
           "C": {0: start(4, target=11, mapping=[2]), 6: remap([1])},
           "D": {0: start(3, target=10, mapping=[1]), 3: recut(1, 1), 7: recut(0, 1)}}, maps),
+        ("a recut and a remap in one row", [loop],
+         {"A": {0: start(1, (0, 1), mapping=[1]), 4: recut(6, 7), 9: remap([2])},
+          "D": {0: start(1, (0, 1), target=9), 6: recut(5, 7), 11: remap([1])}}, maps[:2],
+         {(4, 30 + 0): 0x80 | 2, (6, 30 + 1): 0x80 | 1}),
         ("deferred starts under a cut through a transformation and of two columns, recut while"
          " pending", [loop, six, tone, tones],
          {"A": {0: start(1, mapping=[1]), 2: start(2, (0, 3), pr=0, deferred=1, mapping=[2]),
@@ -3944,10 +3964,18 @@ def cut_cases():
     for title, sources, timers, *more in cases:
         through = next((one for one in more if isinstance(one, list)), None)
         rows = next((one for one in more if isinstance(one, int)), 18)
+        edits = next((one for one in more if isinstance(one, dict)), None)
         tune = effects_tune(title, rows, sources, timers, cuts=True, transformations=through)
         at, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune,
                             checked="warned" not in more)
         assert version == CUT, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+        if edits:
+            # effects_tune has one operation for each timer and row, so the
+            # mapping column of a recut is set in the file
+            with open(at, "rb") as f:
+                file = edited(f.read(), edits)
+            with open(at, "wb") as f:
+                f.write(file)
         deferred = any(op[0] == "start" and op[7] for ops in timers.values()
                        for op in ops.values())
         _CUT_TUNES.append((title, at, deferred))
@@ -3957,15 +3985,18 @@ def cut_cases():
 def cutting(code, symbols):
     """Plays the tunes of cut_cases, which have starts, recuts and resets of
     the place with a cut. It compares every tick with the model and every
-    frame with the record of the reader (SPEC.md 1.11, 4.3.2, 5.1)."""
-    played = 0
+    frame with the record of the reader (SPEC.md 1.11, 4.3.2, 5.1). A tick
+    must also come between a recut and a remap in one row (inside)."""
+    played, between = 0, 0
     for title, at, _ in cut_cases():
         try:
-            frames, ticks = check(at, *played_on(at, code, symbols), kit=True)[:2]
+            result = check(at, *played_on(at, code, symbols), kit=True)
         except AssertionError as e:
             raise AssertionError("%s: %s" % (title, e))
-        assert ticks, "%s: no tick" % title
+        assert result[1], "%s: no tick" % title
+        between += result[6].count("recut")
         played += 1
+    assert between, "no tick came between a recut and a remap in one row"
     return ("cuts: %d tunes, every tick against the model and every frame against the"
             " reader's record" % played)
 

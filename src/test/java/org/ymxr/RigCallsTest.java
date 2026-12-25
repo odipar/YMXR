@@ -441,7 +441,7 @@ final class RigCallsTest {
                         && said.contains("28 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
-                        && said.contains("cuts: 17 tunes")
+                        && said.contains("cuts: 18 tunes")
                         && said.contains("copy from frame: 5 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"

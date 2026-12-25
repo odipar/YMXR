@@ -347,7 +347,7 @@ has a kept mapping and a kept cut, both 0 at first.
 | Unset | Replace kept value. If running, remap or recut. | Preserve value |
 | Stop (0) | Ignore. Writers must leave unset (rule 3(c)). | Preserve value |
 
-If a row leaves the source unset, the remap comes first, then the recut,
+If a row leaves the source unset, the recut comes first, then the remap,
 and then the count and the select (4.3). A remap does not change the
 source, the target, the place or the rate. If the timer is stopped, only
 the kept value changes.
@@ -1363,7 +1363,7 @@ its flags count as 0 and the select does not change.
 | Set to 0 | Discard any pending start and stop the timer (2.3.3). |
 | 1 to 127, K set with bit 3 set, running timer with a connected source | Save a pending start (4.8). In steps 4 and 5 update the kept count and select only. Skip steps 6 and 7. Preserve the running effect and place. |
 | Other start (1 to 127) | Discard any pending start and connect this source immediately. |
-| Unset | Apply any remap (4.3.1), then any recut (4.3.2). |
+| Unset | Apply any recut (4.3.2), then any remap (4.3.1). |
 
 An immediate start installs, without a tick of the same effect in
 between, the registers of the kept target, the kept mapping, the kept
@@ -1388,7 +1388,7 @@ Note: the count is written before the select, so that a stopped timer
 starts with the new count (YMXS, SPEC.md 3.4.1, 8.4). Without step 7 the
 voice would keep the old period until the first tick.
 
-**4.3.1** If S is unset, step 3 applies M and then X, if they are set
+**4.3.1** If S is unset, step 3 applies X and then M, if they are set
 (1.10.2). On a stopped timer only the kept values change. A row with a
 stop ignores both columns (rule 3(c)). The kept values stay as they are
 at a stop and at a wrap. A remap or a recut does not change the values
