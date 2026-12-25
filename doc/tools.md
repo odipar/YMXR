@@ -1643,24 +1643,40 @@ Hatari. Both play scripts call it. Hatari has these options:
 
 ```sh
 --tos $TOS --machine st --cpuclock 8 --cpu-exact on --compatible on
---memsize 4 --sound 44100 --ym-mixing model --disk-a "" --disk-b ""
---confirm-quit off --alert-level fatal --log-level fatal
+--memsize 4 --sound 44100 --ym-mixing model --fast-boot on
+--fastfdc on --disk-a "" --disk-b "" --confirm-quit off
+--alert-level fatal --log-level fatal
 ```
+
+With `--fast-boot on` TOS 2.06 skips its test of the memory, which lasts
+more than a minute.
 
 With VBLS there is also `--run-vbls VBLS`. To record, the script adds
 `--fast-forward on --avirecord --avi-vcodec png --png-level 1 --avi-file
 WORK/run.avi`, and then writes the WAV as in 16.1.
 
+These errors have exit code 2. `ym/cost.sh` has the first three, with
+its name in the message. If Hatari reports an error, the script ends
+with the exit code of Hatari.
+
+| Condition | Message |
+|---|---|
+| Hatari is missing | `ym/hatari.sh: no <HATARI> on the path` |
+| The TOS image is missing | `ym/hatari.sh: no TOS image at <TOS>` |
+| VBLS is not a number | `ym/hatari.sh: <VBLS> is not a number of frames` |
+| The program is missing | `ym/hatari.sh: no TUNE.PRG in <WORK>` |
+
 **16.4 `ym/cost.sh [-lean] [-silent] tune.ymxr [more ...]`** measures
 the cost of play for each tune (performance.md). It makes an SNDH file
 with `-carried -raster`, so with the whole core, and with `-lean` if you
 pass it, and a program from that with `ymxr-prg -perf`. Hatari runs it
-for `VBLS` frames, 1,500 by default, with both drives off, and traces
-the writes of the background colour, from which `ym/cost.py` computes
-the cost. The message for an unknown option is `ym/cost.sh does not read
-<option>`, with exit code 2. Without a tune the script prints its header
-and exits with code 2. For a tune with the name `c.ymxr` the title in
-the program is `C` (16.1).
+for `VBLS` frames, 1,500 by default, with fast boot and fast access to
+the drives on and both drives off. It traces the writes of the
+background colour, from which `ym/cost.py` computes the cost. The
+message for an unknown option is `ym/cost.sh does not read <option>`,
+with exit code 2. Without a tune the script prints its header and exits
+with code 2. For a tune with the name `c.ymxr` the title in the program
+is `C` (16.1).
 
 **16.5 `Binaries DIR... [-aRMAC] [-sSOURCES]`** is the class
 `org.ymxr.Binaries`. It assembles the cores, the stub and the clock,
@@ -2270,7 +2286,8 @@ Hatari:
 
 - `--fast-boot on` skips the memory test of TOS 2.06, so that the
   program starts within the limit of VBLs. `--drive-a off --drive-b off`
-  turns the disk drives off.
+  turns the disk drives off. TOS 2.06 also waits for drives that are
+  off, and with `--fastfdc on` that wait is shorter.
 - `--confirm-quit off --alert-level fatal` leaves only dialogs for fatal
   errors. Standard input is closed, and a run that hangs is ended after
   a time.
@@ -2396,7 +2413,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
-| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
+| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes each
 run a part of one method of `RigCallsTest`, through `bin/suite` with

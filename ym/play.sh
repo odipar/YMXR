@@ -99,13 +99,14 @@
 #       the same with unit 1 and with the two tags
 #
 #   ym/play.sh -v3000 tune.ym run.wav
-#       record sixty seconds to run.wav, with run.png beside it
+#       record 3,000 frames to run.wav, a minute from the start of the
+#       computer, with run.png beside it
 #
 #   ym/play.sh a.ym b.ym c.ym
 #       the three as subtunes 1, 2 and 3 of one file, which starts with
 #       the first; the keys 1 to 3 select one
 #
-#   ym/play.sh -raster -v300 tune.ym ticks.wav
+#   ym/play.sh -raster -v600 tune.ym ticks.wav
 #       record with the raster monitor, so that ticks.png shows the ticks
 #       of a frame
 #
@@ -115,7 +116,7 @@
 #   ym/play.sh -lean tune.ymxr
 #       play a tune file on the core with the shorter ticks
 #
-#   ym/play.sh -raster -lean -v300 tune.ym lean.wav
+#   ym/play.sh -raster -lean -v600 tune.ym lean.wav
 #       record the lean ticks, to compare them with a run without -lean
 #
 #   TOS=~/tos206.rom HATARI=~/bin/hatari ym/play.sh tune.ym

@@ -93,8 +93,10 @@ final class ParityTest {
         Parallel.PROGRAMS.acquire();
         try {
             ProcessBuilder process = new ProcessBuilder(command).redirectInput(input.toFile());
-            // the play scripts run this in place of the emulator
+            // the play scripts run this in place of the emulator. For the
+            // TOS image any file is right, because this command ignores it
             process.environment().put("HATARI", "true");
+            process.environment().put("TOS", "pom.xml");
             Process ran = process.start();
             byte[] out = ran.getInputStream().readAllBytes();
             String said = new String(ran.getErrorStream().readAllBytes());

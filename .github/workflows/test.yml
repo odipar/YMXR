@@ -243,3 +243,14 @@ jobs:
         run: >-
           printf '%s\n' -clock -mixed-clock -cost -xpatch
           | xargs -P4 -I'{}' python3 68k/test/emu/test_ymxr.py '{}'
+      # The scripts of ym/ that start Hatari. The recording must have sound in
+      # it, and each key its effect.
+      - name: a recording, the cost of a tune and the keys of a program
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          ym/play.sh -silent -v300 "ym/test/Turrican - world 4-3.ym" run.wav
+          python3 -c 'import sys, wave; sys.exit(not any(wave.open("run.wav").readframes(900000)) and "run.wav is silent")'
+          VBLS=700 ym/cost.sh -silent doc/conformance/tunes/chambers.ymxr
+          python3 ym/keys.py

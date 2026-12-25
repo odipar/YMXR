@@ -100,7 +100,7 @@ def main() -> int:
          '--cpu-exact', 'on', '--compatible', 'on', '--memsize', '4',
          '--sound', 'off', '--log-level', 'fatal', '--alert-level', 'fatal',
          '--confirm-quit', 'off', '--fast-boot', 'on', '--run-vbls', str(VBLS),
-         '--disk-a', '', '--disk-b', '',
+         '--fastfdc', 'on', '--disk-a', '', '--disk-b', '',
          '--cmd-fifo', str(fifo),
          '--trace', 'psg_write', '--trace-file', str(trace),
          str(work / 'TUNE.PRG')],

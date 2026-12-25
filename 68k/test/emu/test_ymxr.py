@@ -545,17 +545,20 @@ RMAC = os.environ.get("RMAC", "rmac")
 DTX_WRITE = os.environ.get("DTX_WRITE", "dtx-write")
 DTX_REPO = os.environ.get("DTX_REPO", os.path.join(ROOT, "..", "DTX"))
 HATARI = os.environ.get("HATARI", "hatari")
-TOS = os.environ.get("TOS", os.path.expanduser("~/hatari-2.6.1_macos/tos-2.06.rom"))
+# an absolute path, because Hatari runs in the directory of the program
+TOS = os.path.abspath(os.environ.get(
+    "TOS", os.path.expanduser("~/hatari-2.6.1_macos/tos-2.06.rom")))
 # The options for every run of Hatari. With fast boot, TOS 2.06 skips its test
 # of the 4 MB of memory. Without it, that test can last longer than the VBLs
-# that a run waits for the program to start. Both floppy drives are off, so
+# that a run waits for the program to start. Fast access to the floppy drives
+# is on, because TOS 2.06 also waits for drives that are off. Both are off, so
 # TOS does not look for a disk. Hatari quits without a question, and shows a
 # dialog only for a fatal message, the lowest level that it knows. If
 # SDL_VIDEODRIVER and SDL_AUDIODRIVER are not set, a run has no window and no
 # sound, by the dummy drivers of SDL. Its input is closed, and a time limit
 # ends a run that waits for a dialog.
-HATARI_FLAGS = ["--fast-boot", "on", "--drive-a", "off", "--drive-b", "off",
-                "--confirm-quit", "off", "--alert-level", "fatal"]
+HATARI_FLAGS = ["--fast-boot", "on", "--fastfdc", "on", "--drive-a", "off",
+                "--drive-b", "off", "--confirm-quit", "off", "--alert-level", "fatal"]
 HATARI_ENV = dict(os.environ)
 HATARI_ENV.setdefault("SDL_VIDEODRIVER", "dummy")
 HATARI_ENV.setdefault("SDL_AUDIODRIVER", "dummy")

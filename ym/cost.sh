@@ -21,6 +21,8 @@
 #
 # - Fast boot is on, so that TOS 2.06 skips its test of the memory. With the
 #   test, a run of this length ends before the first call.
+# - Fast access to the floppy drives is on. Without it TOS 2.06 waits longer
+#   for the drives, and the run has fewer calls.
 # - Both floppy drives are off, as in test_ymxr.py -cost. With a drive on, the
 #   figures for a tune with TOS 2.06 depend on the length of the title of the
 #   program.
@@ -48,6 +50,14 @@ if [ -z "$tunes" ]; then
     sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3-
     exit 2
 fi
+command -v "$HATARI" >/dev/null 2>&1 \
+    || { echo "ym/cost.sh: no $HATARI on the path" >&2; exit 2; }
+[ -f "$TOS" ] || { echo "ym/cost.sh: no TOS image at $TOS" >&2; exit 2; }
+case $VBLS in
+    *[!0-9]*) echo "ym/cost.sh: $VBLS is not a number of frames" >&2; exit 2 ;;
+esac
+case $HATARI in /*) ;; */*) HATARI=$(pwd)/$HATARI ;; esac
+case $TOS in /*) ;; *) TOS=$(pwd)/$TOS ;; esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 for tune in "$@"; do
@@ -67,10 +77,10 @@ for tune in "$@"; do
         --machine st --cpuclock 8 --cpu-exact on --compatible on \
         --memsize 4 --sound off --conout 2 --fast-forward on \
         --disable-video 1 --run-vbls "$VBLS" --fast-boot on \
-        --drive-a off --drive-b off --confirm-quit off --alert-level fatal \
-        --log-level fatal \
+        --fastfdc on --drive-a off --drive-b off --confirm-quit off \
+        --alert-level fatal --log-level fatal \
         --trace video_color --trace-file trace.txt COST.PRG \
-        </dev/null >/dev/null 2>&1)
+        </dev/null >/dev/null)
     printf '%-40s ' "$(basename "$tune" .ymxr)"
     python3 "$here/ym/cost.py" "$work/trace.txt"
 done
