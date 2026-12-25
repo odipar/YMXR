@@ -1515,9 +1515,9 @@ type marks struct {
 // their starts in both passes (SPEC.md 2.1, 3.2.1). sources has the sources
 // in the order of their first start, and started their numbers in the tune.
 //
-// It is an error if two targets of one source need the marker in different
-// columns (rule 2(d)), or if a source is used on setR7 and on another target
-// (rule 2(f)).
+// It is an error if two targets of a source of two or three columns need the
+// marker in different columns (rule 2(d)), or if a source is used on setR7 and
+// on another target (rule 2(f)).
 func markers(rows []ymxs.Row, passes passes, started []int,
 	sources []ymxs.Source) (marks, error) {
 	out := marks{column: make([]int, len(sources)), target: make([]int, len(sources)),
@@ -1552,7 +1552,11 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 				// rows do not have room for a marker, so the player counts
 				// them (SPEC.md 3.1).
 				at := ymxr.Marker[number]
-				if out.column[n] != unstarted && out.column[n] != at {
+				// The marker of a source of one column is in column 0 for
+				// every other target. If one target needs eight bits, the rows
+				// are counted for all of them (SPEC.md 3.1.6).
+				if out.column[n] != unstarted && out.column[n] != at &&
+					ymxs.SourceColumns(sources[n]) > 1 {
 					return marks{}, fmt.Errorf("the source %s runs on targets that mark"+
 						" column %d and column %d, and a source has one marker column"+
 						" (SPEC.md rule 2(d))", name, out.column[n], at)
@@ -1570,7 +1574,9 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 						" every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule"+
 						" 2(f))", name, ymxs.TargetName(other))
 				}
-				out.column[n] = at
+				if out.column[n] != -1 {
+					out.column[n] = at
+				}
 				out.target[n] = number
 				last[n] = on
 			}

@@ -6477,6 +6477,9 @@ def wholebyte(code, symbols):
     version before 7 could have this tune. The model counts the rows as the
     handler does. check compares the player with it: the handler, the
     place, the counter and the vector.
+
+    In a second tune one source plays on setR8 and on setR0. setR8 has room
+    for a marker, but the source is counted for both (SPEC.md 3.1.6).
     """
     rows = 24
     def column(ats, value):
@@ -6503,8 +6506,21 @@ def wholebyte(code, symbols):
     assert version == WRITTEN, \
         "a tune with a counted source is version 7 (SPEC.md 3.3.5)"
     frames, ticks = check(at, code, symbols)[:2]
-    return ("a column that fills its byte: %d frames, %d ticks"
-            % (frames, ticks))
+    shared = {"format": "ymxs", "version": 15, "tunes": [{
+        "title": "One source on R8 and R0", "composer": "",
+        "writer": "68k/test/emu/test_ymxr.py", "rate": 50, "rows": 4,
+        "repeat": None,
+        "sources": [{"name": "ramp", "repeat": 0, "values": [0, 5, 10, 15]}],
+        "transformations": [], "registers": {"r7": [56, -3]},
+        "timerA": {"source": [1, -3], "target": [8, -3],
+                   "prescaler": [64, -3], "count": [96, -3]},
+        "timerB": {"source": [1, -3], "target": [0, -3],
+                   "prescaler": [64, -3], "count": [96, -3]}}]}
+    at, _ = built("wholebyte-shared", shared)
+    more = check(at, code, symbols)[:2]
+    assert more[1] > 0, "the source on two registers has no tick"
+    return ("a column that fills its byte: %d frames, %d ticks, and one source on R8"
+            " and R0: %d frames, %d ticks" % (frames, ticks, *more))
 
 
 def aimed(m, symbols, i):

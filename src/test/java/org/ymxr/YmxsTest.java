@@ -1000,6 +1000,35 @@ final class YmxsTest {
         }
     }
 
+    /** A source of one column on these registers, with Timer A and Timer B. */
+    private static Tune shared(Register first, Register second) {
+        Single ramp = Version12.repeating("ramp", List.of(0, 5, 10, 15), 0);
+        return built(List.of(row(Map.of(), Timer.A, start(first, ramp, STOPPED, false)),
+                row(Map.of(), Timer.B, start(second, ramp, STOPPED, false))), 0);
+    }
+
+    /**
+     * The marker of a source of one column is in column 0 for each target. If
+     * one of its targets needs all eight bits, the source is counted for all
+     * of them (SPEC.md 3.1.6, rule 2(d)). setR7 cannot be one of two targets
+     * (rule 2(f)).
+     */
+    @Test
+    void aSourceOfOneColumnForTwoRegistersIsCounted() {
+        for (Register[] pair : new Register[][] {{Register.R0, Register.R8},
+                {Register.R8, Register.R0}, {Register.R11, Register.R6},
+                {Register.R2, Register.R13}}) {
+            assertTrue(TuneFile.read(file(shared(pair[0], pair[1]))).counted().get(0),
+                    "a source on " + pair[0] + " and " + pair[1]);
+        }
+        assertFalse(TuneFile.read(file(shared(Register.R8, Register.R6))).counted().get(0),
+                "a source on R8 and R6 is marked");
+        String line = "the source ramp runs on setR7 and on setR8, and every row of a source"
+                + " on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))";
+        assertEquals(line, reported(shared(Register.R7, Register.R8)));
+        assertEquals(line, reported(shared(Register.R8, Register.R7)));
+    }
+
     @Test
     void aSourceOnTheMixerThroughATransformationKeepsThePortDirections() {
         Single gate = Version12.repeating("gate", List.of(56, 57), 0);

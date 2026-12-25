@@ -1456,9 +1456,9 @@ final class Schema {
      *  sources in the order of their first start, and {@code started} their
      *  numbers in the tune.
      *
-     *  @throws IllegalArgumentException if two targets of one source need the
-     *      marker in different columns (rule 2(d)), or if a source is used on
-     *      setR7 and on another target (rule 2(f)) */
+     *  @throws IllegalArgumentException if two targets of a source of two or
+     *      three columns need the marker in different columns (rule 2(d)), or
+     *      if a source is used on setR7 and on another target (rule 2(f)) */
     private static Marks markers(List<Row> rows, Passes passes, List<Integer> started,
                                  List<Source> sources) {
         int count = sources.size();
@@ -1482,6 +1482,7 @@ final class Schema {
                 }
                 int n = started.indexOf(start.source());
                 String name = sources.get(n).name();
+                boolean single = Tunes.columns(sources.get(n)) == 1;
                 for (Tunes.Kept one : passes.after(f, op.getKey())) {
                     Target on = one.target().orElseThrow();
                     int number = Tunes.number(on);
@@ -1492,7 +1493,10 @@ final class Schema {
                     // rows do not have room for a marker, so the player
                     // counts them (SPEC.md 3.1).
                     int at = Columns.MARKER[number];
-                    if (marker[n] != UNSTARTED && marker[n] != at) {
+                    // The marker of a source of one column is in column 0 for
+                    // every other target. If one target needs eight bits, the
+                    // rows are counted for all of them (SPEC.md 3.1.6).
+                    if (marker[n] != UNSTARTED && marker[n] != at && !single) {
                         throw new IllegalArgumentException("the source " + name
                                 + " runs on targets that mark column " + marker[n]
                                 + " and column " + at + ", and a source has one"
@@ -1510,7 +1514,7 @@ final class Schema {
                                 + ", and every row of a source on setR7 has bits 7 and 6 set"
                                 + " (SPEC.md rule 2(f))");
                     }
-                    marker[n] = at;
+                    marker[n] = marker[n] == -1 ? -1 : at;
                     target[n] = number;
                     last[n] = on;
                 }

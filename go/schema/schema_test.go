@@ -692,6 +692,37 @@ func TestASourceOnSetR7AndOnAnotherTargetIsALine(t *testing.T) {
 	}
 }
 
+// The marker of a source of one column is in column 0 for each target. If one
+// of its targets needs all eight bits, the source is counted for all of them
+// (SPEC.md 3.1.6, rule 2(d)). setR7 cannot be one of two targets (rule 2(f)).
+func TestASourceOfOneColumnForTwoRegistersIsCounted(t *testing.T) {
+	ramp := RepeatingSource("ramp", []int{0, 5, 10, 15}, 0)
+	shared := func(first, second ymxs.Register) Tune {
+		return tune([]Row{on(ymxs.TimerA, struck(t, first, ramp, Mapping{})),
+			on(ymxs.TimerB, struck(t, second, ramp, Mapping{}))}, 0)
+	}
+	for _, one := range []struct {
+		first, second ymxs.Register
+		counted       bool
+	}{
+		{ymxs.R0, ymxs.R8, true}, {ymxs.R8, ymxs.R0, true}, {ymxs.R11, ymxs.R6, true},
+		{ymxs.R2, ymxs.R13, true}, {ymxs.R8, ymxs.R6, false},
+	} {
+		source := made(t, shared(one.first, one.second)).Sources.At(1)
+		if source.Counted != one.counted {
+			t.Errorf("a source on R%d and R%d is counted %v, not %v", one.first, one.second,
+				source.Counted, one.counted)
+		}
+	}
+	want := "the source ramp runs on setR7 and on setR8, and every row of a source on" +
+		" setR7 has bits 7 and 6 set (SPEC.md rule 2(f))"
+	for _, one := range []Tune{shared(ymxs.R7, ymxs.R8), shared(ymxs.R8, ymxs.R7)} {
+		if said := reported(t, one); said != want {
+			t.Errorf("the source reports %q, and the line is %q", said, want)
+		}
+	}
+}
+
 // rate returns a rate with this divisor and count, without resets.
 func rate(t *testing.T, by, count int) Timing {
 	t.Helper()

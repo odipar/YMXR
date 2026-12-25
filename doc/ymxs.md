@@ -209,11 +209,11 @@ and one of [these messages](SPEC.md#65-errors-of-a-writer).
 | Source value | 255 | One byte per column (3.1.3) |
 
 **Can several targets share a source?** Yes, if the marker is in the same
-column for all of them (rule 2(d)). `setR7` cannot share one with `setR0`,
-`setR2`, `setR4`, `setR11` or `setR12`, because its source also sets the
-direction of the ports (rule 2(f)). A remap can come where more than one
-target is possible. It then has to select the same transformation for the
-last register of each.
+column for all of them (rule 2(d)). A source of one column can be shared
+by all registers except R7: a source on `setR7` also sets the direction
+of the ports, and cannot be used for another register (rule 2(f)). A
+remap can come where more than one target is possible. It then has to
+select the same transformation for the last register of each.
 
 **Which sync targets can be used?** `syncToneA` to `syncToneC`, 25 to 27.
 Their starts cannot be deferred, and play the whole source with the

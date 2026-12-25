@@ -1684,10 +1684,12 @@ rows leave that register unset (YMXS rule 1).
   differs from every number. If a start of the tune structure does not
   have a target, the column is unset (2(l)).
 - 2(d) All targets of a source must have the marker in the same column
-  (2.1). For two columns there are three groups: the tones with the
-  syncs, the noises, and `setEnvelope`. A source can be used only in one
-  of them. A source of three columns can be for `setBuzzer`, or for
-  `setVoiceA`, `setVoiceB` and `setVoiceC`, but not for both (6.5).
+  (2.1). The targets of one column all have it in column 0, and if one of
+  them needs eight bits, the source is counted for all of them (3.1.6).
+  For two columns there are three groups: the tones with the syncs, the
+  noises, and `setEnvelope`. A source can be used only in one of them. A
+  source of three columns can be for `setBuzzer`, or for `setVoiceA`,
+  `setVoiceB` and `setVoiceC`, but not for both (6.5).
 - 2(e) A value in the column with the marker has at most seven bits. In
   every other column, and in all columns of a counted source, it can
   have eight (3.1.6). A source for `setEnvelope` is counted, except in
@@ -1696,8 +1698,7 @@ rows leave that register unset (YMXS rule 1).
   is written as k + 192. Bits 7 and 6 are then 1, for the direction of
   the ports, and a tick writes them as they are (1.4.2, 2.1.5, YMXS,
   SPEC.md 5.1, 3.6.5). A key of 64 or more is an error. So is a source
-  that is also used for `setR0`, `setR2`, `setR4`, `setR11` or `setR12`
-  (6.5).
+  that is also used for another register (6.5).
 - 2(g) In YMXS a mapping has a part for each register, and here only the
   part for the last register of the target is written. For a start it is
   the part that applies after the row (3.4.1, YMXS, SPEC.md 1.7). For a
@@ -2059,8 +2060,8 @@ also those to the whole source (3.5.1).
 | Rate change writes control on a timer idle on only one pass (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
 | Otherwise rate change writes control with prescaler omitted and select open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
 | Otherwise rate change sets `timerReset` with count omitted and kept count open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
-| Targets require different marker columns A and B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
-| Shared `setR7` source with TARGET = `setR0`, `setR2`, `setR4`, `setR11` or `setR12` (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
+| Targets of a source of two or three columns require different marker columns A and B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
+| Shared `setR7` source with another TARGET (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
 | Marker column C, row R, value V > 127 (3.2.1) | `the source NAME has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
 | Transformed `setR7` key K > 63 at row R (rule 2(f)) | `the source NAME has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
 | Column C, row R, value V > 255 (3.2.1) | `the source NAME has the value V in row R of column C, and a column is one byte` |
