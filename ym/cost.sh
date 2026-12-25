@@ -21,6 +21,8 @@
 #
 # - Fast boot is on, so that TOS 2.06 skips its test of the memory. With the
 #   test, a run of this length ends before the first call.
+# - Fast access to the floppy drives is on. Without it TOS 2.06 waits longer
+#   for the drives, and the run has fewer calls.
 # - Both floppy drives are off, as in test_ymxr.py -cost. With a drive on, the
 #   figures for a tune with TOS 2.06 depend on the length of the title of the
 #   program.
@@ -34,13 +36,28 @@ TOS=${TOS:-$HOME/hatari-2.6.1_macos/tos-2.06.rom}
 VBLS=${VBLS:-1500}
 lean=
 silent=
+tunes=
 for arg do
     case $arg in
         -lean) lean=-lean ;;
         -silent) silent=-silent ;;
         -*) echo "ym/cost.sh does not read $arg" >&2; exit 2 ;;
+        *) tunes=1 ;;
     esac
 done
+if [ -z "$tunes" ]; then
+    # the top of this file, up to the first line that is not a comment
+    sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3-
+    exit 2
+fi
+command -v "$HATARI" >/dev/null 2>&1 \
+    || { echo "ym/cost.sh: no $HATARI on the path" >&2; exit 2; }
+[ -f "$TOS" ] || { echo "ym/cost.sh: no TOS image at $TOS" >&2; exit 2; }
+case $VBLS in
+    *[!0-9]*) echo "ym/cost.sh: $VBLS is not a number of frames" >&2; exit 2 ;;
+esac
+case $HATARI in /*) ;; */*) HATARI=$(pwd)/$HATARI ;; esac
+case $TOS in /*) ;; *) TOS=$(pwd)/$TOS ;; esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 for tune in "$@"; do
@@ -49,7 +66,10 @@ for tune in "$@"; do
         /*) path=$tune ;;
         *) path=$(pwd)/$tune ;;
     esac
-    "$here/bin/ymxr-sndh" -carried -raster $lean $silent -t"$(basename "$tune" .ymxr)" \
+    # -tc is the flag for Timer C, so the title of c.ymxr is C.
+    title=$(basename "$tune" .ymxr)
+    [ "$title" != c ] || title=C
+    "$here/bin/ymxr-sndh" -carried -raster $lean $silent "-t$title" \
         < "$path" > "$work/COST.SND"
     "$here/bin/ymxr-prg" -perf $silent < "$work/COST.SND" > "$work/COST.PRG"
     (cd "$work" && SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy} \
@@ -57,10 +77,10 @@ for tune in "$@"; do
         --machine st --cpuclock 8 --cpu-exact on --compatible on \
         --memsize 4 --sound off --conout 2 --fast-forward on \
         --disable-video 1 --run-vbls "$VBLS" --fast-boot on \
-        --drive-a off --drive-b off --confirm-quit off --alert-level fatal \
-        --log-level fatal \
+        --fastfdc on --drive-a off --drive-b off --confirm-quit off \
+        --alert-level fatal --log-level fatal \
         --trace video_color --trace-file trace.txt COST.PRG \
-        </dev/null >/dev/null 2>&1)
+        </dev/null >/dev/null)
     printf '%-40s ' "$(basename "$tune" .ymxr)"
     python3 "$here/ym/cost.py" "$work/trace.txt"
 done

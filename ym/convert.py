@@ -231,22 +231,18 @@ def padded(cols, nf, k):
     more = k - nf % k
     return [col + col[-1:] * more for col in cols], nf + more
 
-def dtx2(cols, rn, k, work):
+def dtx2(cols, rn, k):
     """Writes the columns as a DTX2 file with dtx-write and unit k. Returns
     its size, and the size of the data set of each column, with the padding
     to the next multiple of 4 (DTX SPEC.md 2.3)."""
-    src, dst = os.path.join(work, "t.csv"), os.path.join(work, "t.dtx")
-    with open(src, "w") as out:
-        out.write(f"# {rn} rows, {len(cols)} columns, width 1, RR {rn}\n")
-        for row in zip(*cols):
-            out.write(",".join(map(str, row)))
-            out.write("\n")
-    r = subprocess.run([DTX_WRITE, src, dst, "-v2", "-w1", f"-k{k}",
-                        f"-m{RING}"] + ([COPIES] if COPIES else []),
-                       capture_output=True)
-    if r.returncode or not os.path.exists(dst):
+    text = f"# {rn} rows, {len(cols)} columns, width 1, RR {rn}\n" + "".join(
+        ",".join(map(str, row)) + "\n" for row in zip(*cols))
+    r = subprocess.run([DTX_WRITE, "-v2", "-w1", f"-k{k}", f"-m{RING}"]
+                       + ([COPIES] if COPIES else []),
+                       input=text.encode(), capture_output=True)
+    if r.returncode or not r.stdout:
         raise SystemExit(f"dtx-write did not run: {r.stderr.decode()[:300]}")
-    d = open(dst, "rb").read()
+    d = r.stdout
     c = struct.unpack(">H", d[8:10])[0]
     offsets = struct.unpack(f">{c}I", d[20:20 + 4 * c])
     spans = [(offsets[i + 1] if i + 1 < c else len(d) - 16) - offsets[i]
@@ -256,7 +252,7 @@ def dtx2(cols, rn, k, work):
 def one(args):
     """All figures of a mode for one tune."""
     path, mode = args
-    tmp, work = tempfile.mkdtemp(), tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp()
     try:
         got = load(path, tmp)
         if not got:
@@ -269,18 +265,17 @@ def one(args):
             out["files"] = {}
             for k in (1, 2, 4):
                 pc, rn = padded(cols, nf, k)
-                size, spans = dtx2(pc, rn, k, work)
+                size, spans = dtx2(pc, rn, k)
                 out["files"][k] = (size, rn - nf, spans)
         elif mode == "envelope":
             spec, hosted = envelope_designs(nf, g, ym6)
-            out["spec"] = sum(dtx2(spec, nf, 1, work)[1])
-            out["hosted"] = sum(dtx2(hosted, nf, 1, work)[1])
+            out["spec"] = sum(dtx2(spec, nf, 1)[1])
+            out["hosted"] = sum(dtx2(hosted, nf, 1)[1])
         elif mode == "frame":
             cols, _, _ = rows(nf, g, ym6)
             out["frames"] = frame_work(cols, nf)
         return out
     finally:
-        shutil.rmtree(work, ignore_errors=True)
         shutil.rmtree(tmp, ignore_errors=True)
 
 def each(paths, mode):

@@ -8,6 +8,7 @@ import (
 	"hash/fnv"
 	"io"
 	"os"
+	"sync/atomic"
 
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/dtx/go/st4"
@@ -106,7 +107,7 @@ func planColumns(t *tool.Tool, multi ymxs.Multi, packing flags.Packing) error {
 		return nil
 	}
 	for _, tune := range flags.Shared(multi.Tunes, packing, report.Quiet()) {
-		made := flags.PreparedTune(t, tune, packing, report.Quiet())
+		made := flags.Barred(t, flags.PreparedTune(t, tune, packing, report.Quiet()), packing, tune.Title)
 		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
 			job); err != nil {
 			return err
@@ -144,22 +145,28 @@ func packColumns() error {
 	})
 }
 
+// assembleColumns runs the tool with the columns of the file. The tool packs a
+// column itself that the file does not have. As for a table of DTX7
+// (assembleRows), that is a fault, and the tool reports it as a warning.
 func assembleColumns() error {
 	data, err := os.ReadFile(packedFile)
 	if err != nil {
 		return err
 	}
-	packed := packedColumns{}
+	packed := packedColumns{results: map[columnKey][]byte{}, again: new(atomic.Bool)}
 	err = readRecords(data, settings+hashSize+1, func(record []byte) error {
 		unit, ring, loop := readSettings(record)
 		hash := [hashSize]byte(record[settings:])
-		packed[columnKey{hash, unit, ring, loop}] = record[settings+hashSize:]
+		packed.results[columnKey{hash, unit, ring, loop}] = record[settings+hashSize:]
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	ymxstoprg.Run(packed)
+	if packed.again.Load() {
+		warnAgain("ymxs-to-prg")
+	}
 	return nil
 }
 
@@ -168,12 +175,18 @@ type columnKey struct {
 	unit, ring, loop int
 }
 
-type packedColumns map[columnKey][]byte
+// packedColumns is a packer with the results of the workers. again is set if
+// it had to pack a column itself.
+type packedColumns struct {
+	results map[columnKey][]byte
+	again   *atomic.Bool
+}
 
 func (p packedColumns) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
-	if bytes, ok := p[columnKey{hashOf(column), unit, ring, loop}]; ok {
+	if bytes, ok := p.results[columnKey{hashOf(column), unit, ring, loop}]; ok {
 		return bytes, nil
 	}
+	p.again.Store(true)
 	return (st4.Packer{}).Pack(column, unit, ring, loop)
 }
 

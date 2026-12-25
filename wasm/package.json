@@ -1,0 +1,8 @@
+{
+  "name": "ymxr",
+  "description": "The YMXR and YMXS tools as WebAssembly, for a web page and for Node",
+  "private": true,
+  "type": "module",
+  "exports": "./ymxr.js",
+  "bin": "./ymxr-node.mjs"
+}

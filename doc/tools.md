@@ -1610,7 +1610,7 @@ standard error: `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
 |---|---|
 | `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV`, `-capT` and `-dD` only there. |
 | `-pairs` | `ym-to-ymxr` for one dump. With `-dtx7` it is the default there. For sets it is ignored. |
-| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
+| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
 | `-h` | Print script header and exit 0. Missing input prints it and exits 2. |
@@ -1625,9 +1625,9 @@ These errors have exit code 2.
 | Unknown flag | `ym/play.sh does not read <option>` |
 
 **16.2 `ym/play-ymxs.sh [options] [tune.ymxs] [out.wav]`** plays a
-structure, from a `.ymxs` or `.json` file or from standard input. It
-runs `ymxs-to-prg`, and then Hatari as in 16.1. Two errors have exit
-code 2: a second input,
+structure, from a `.ymxs` or `.json` file, in upper or lower case, or
+from standard input. It runs `ymxs-to-prg`, and then Hatari as in 16.1.
+Two errors have exit code 2: a second input,
 `<a> and <b> both name a structure; a multi's tunes are its subtunes`,
 and a second name for a recording,
 `<a> and <b> both name a file to record to`.
@@ -1643,22 +1643,41 @@ Hatari. Both play scripts call it. Hatari has these options:
 
 ```sh
 --tos $TOS --machine st --cpuclock 8 --cpu-exact on --compatible on
---memsize 4 --sound 44100 --ym-mixing model --disk-a "" --disk-b ""
---confirm-quit off --alert-level fatal --log-level fatal
+--memsize 4 --sound 44100 --ym-mixing model --fast-boot on
+--fastfdc on --disk-a "" --disk-b "" --confirm-quit off
+--alert-level fatal --log-level fatal
 ```
+
+With `--fast-boot on` TOS 2.06 skips its test of the memory, which lasts
+more than a minute.
 
 With VBLS there is also `--run-vbls VBLS`. To record, the script adds
 `--fast-forward on --avirecord --avi-vcodec png --png-level 1 --avi-file
 WORK/run.avi`, and then writes the WAV as in 16.1.
 
+These errors have exit code 2. `ym/cost.sh` has the first three, with
+its name in the message. If Hatari reports an error, the script ends
+with the exit code of Hatari.
+
+| Condition | Message |
+|---|---|
+| Hatari is missing | `ym/hatari.sh: no <HATARI> on the path` |
+| The TOS image is missing | `ym/hatari.sh: no TOS image at <TOS>` |
+| VBLS is not a number | `ym/hatari.sh: <VBLS> is not a number of frames` |
+| The program is missing | `ym/hatari.sh: no TUNE.PRG in <WORK>` |
+| Hatari does not record, because it was built without libpng | `ym/hatari.sh: Hatari did not record the run. A recording needs a Hatari with libpng` |
+
 **16.4 `ym/cost.sh [-lean] [-silent] tune.ymxr [more ...]`** measures
 the cost of play for each tune (performance.md). It makes an SNDH file
 with `-carried -raster`, so with the whole core, and with `-lean` if you
 pass it, and a program from that with `ymxr-prg -perf`. Hatari runs it
-for `VBLS` frames, 1,500 by default, with both drives off, and traces
-the writes of the background colour, from which `ym/cost.py` computes
-the cost. The message for an unknown option is `ym/cost.sh does not read
-<option>`, with exit code 2.
+for `VBLS` frames, 1,500 by default, with fast boot and fast access to
+the drives on and both drives off. It traces the writes of the
+background colour, from which `ym/cost.py` computes the cost. The
+message for an unknown option is `ym/cost.sh does not read <option>`,
+with exit code 2. Without a tune the script prints its header and exits
+with code 2. For a tune with the name `c.ymxr` the title in the program
+is `C` (16.1).
 
 **16.5 `Binaries DIR... [-aRMAC] [-sSOURCES]`** is the class
 `org.ymxr.Binaries`. It assembles the cores, the stub and the clock,
@@ -2232,11 +2251,12 @@ R0 which subtune plays.
   before. Both go around at the end.
 - Two digits within the pause select subtune 12. A digit that cannot be
   the first of two selects a subtune at once.
+- SPACE ends the program: the writes to R0 stop.
 
 Hatari ends at its limit of VBLs, without a dialog, and a run that is
 much longer is killed. With `--keep` the working directory stays. The
-exit code is 2 without `HATARI` or `TOS` (16.3), and 1 if a key selected
-the wrong subtune.
+exit code is 2 without `HATARI` or `TOS` (16.3) or if the program does
+not start, and 1 if a key does not have its effect.
 
 ### Build checks
 
@@ -2267,7 +2287,8 @@ Hatari:
 
 - `--fast-boot on` skips the memory test of TOS 2.06, so that the
   program starts within the limit of VBLs. `--drive-a off --drive-b off`
-  turns the disk drives off.
+  turns the disk drives off. TOS 2.06 also waits for drives that are
+  off, and with `--fastfdc on` that wait is shorter.
 - `--confirm-quit off --alert-level fatal` leaves only dialogs for fatal
   errors. Standard input is closed, and a run that hangs is ended after
   a time.
@@ -2393,7 +2414,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
-| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
+| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes each
 run a part of one method of `RigCallsTest`, through `bin/suite` with
@@ -2432,11 +2453,11 @@ tests on your computer. The dependencies must be the releases in
 `pom.xml` (19.2), because another DTX packer can write other bytes.
 
 1. It checks that everything is there: `go`, `node`, `python3` with
-   unicorn, rmac (on the path or in `RMAC`), the packer (on the path or
-   in `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout of YMXS
-   in `YMXS_REPO`, for the conformance checks in both languages. If
-   something is missing, or if `gofmt -l go` lists a file, the exit code
-   is 2.
+   unicorn, `7z`, rmac (on the path or in `RMAC`), the packer (on the
+   path or in `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout
+   of YMXS in `YMXS_REPO`, for the conformance checks in both languages.
+   If something is missing, or if `gofmt -l go` lists a file, the exit
+   code is 2.
 2. It runs `go test ./...` in `go/`. If that fails, the exit code is 1.
 3. If `clean` is an argument, it runs `mvn clean` first, before there
    are logs in `target/`. Then it builds the cores, the classpath and
@@ -2523,8 +2544,9 @@ for mappings, a warning, and input with an error.
 A call that needs more than 600 seconds is ended, and the test fails,
 with the command in its message.
 
-One message differs: WASI has `No such file or directory`, and macOS and
-Linux `no such file or directory`.
+The messages of the system for a file differ in the first letter: WASI
+has `No such file or directory`, and macOS and Linux `no such file or
+directory`.
 
 **20.6 Scripts in `wasm/`.**
 
@@ -2539,9 +2561,11 @@ Linux `no such file or directory`.
 `{ exitCode, output, report }`. The options are `onReport`, `files` and
 `signal`. If you need only the callback,
 `runTool(tool, flags, input, onReport)` is shorter. The calls of a page
-run one after another, in the order in which they were made. `signal` or
-`stop()` cancels them and ends the workers, and the next call starts a
-new one.
+run one after another, in the order in which they were made. A call
+copies its input, its flags and its files, so the page can change them at
+once. `signal` cancels its call, and `stop()` the oldest call that has
+not ended. If that call has started, its workers end, and the next call
+starts a new one.
 
 For a large `ymxs-to-prg`, both runners divide the live columns over up
 to eight workers. The tool then chooses the ring and writes the program.
@@ -2564,15 +2588,15 @@ output is right in both cases.
 | Warning | Cause |
 |---|---|
 | `one thread packs the columns, because a worker failed` | A worker did not load, or a job ended with an error. The reason is behind it. |
-| `the tool packed a table again that the workers had packed` | The tool did not find a table of the workers, a fault in the module. |
+| `the tool packed a table again that the workers had packed` | The tool did not find a table or a column of the workers, a fault in the module. |
 
 `src/test/js/ymxr.test.mjs` tests the interface for pages under Node,
 with worker threads: the output, the reports, the order of the calls,
 wrong calls and cancelling.
 
 **20.7** `ymxr-tools-wasm-v<version>.zip` has the module, the four
-scripts, and a [README](../wasm/README.md) about how to serve and use
-them.
+scripts, a `package.json`, by which Node reads the scripts as ES modules,
+and a [README](../wasm/README.md) about how to serve and use them.
 
 ---
 

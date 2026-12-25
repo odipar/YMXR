@@ -1,15 +1,16 @@
 // The WASI host for ymxr.wasm (doc/tools.md 20). Standard input is a buffer,
-// and standard output and standard error are written into buffers. It also
-// has the arguments, the clocks, random bytes, and a read-only directory with
-// the files of the caller, which is open as "/". A run makes an instance of
-// the module, runs it to its end, and returns the exit code and the output. A
-// Web Worker (ymxr-worker.js) and Node (ymxr-node.mjs) use the same file. It
-// therefore only uses what both have: WebAssembly, TextEncoder, crypto and
-// performance.
+// or a function that returns one. Standard output and standard error are
+// written into buffers. It also has the arguments, the clocks, random bytes,
+// PWD, and a read-only directory with the files of the caller, which is open
+// as "/". A run makes an instance of the module, runs it to its end, and
+// returns the exit code and the output. A Web Worker (ymxr-worker.js) and Node
+// (ymxr-node.mjs) use the same file. It therefore only uses what both have:
+// WebAssembly, TextEncoder, crypto and performance.
 
 const SUCCESS = 0;
+const ACCES = 2;
 const BADF = 8;
-const INVAL = 28;
+const IO = 29;
 const ISDIR = 31;
 const NOENT = 44;
 const NOTDIR = 54;
@@ -33,19 +34,23 @@ class Exit {
 
 /** The files as a tree, from a path to the names in a directory or to the
  *  bytes of a file. The path "" is the root. A key "a/b.ym" makes the
- *  directory "a". */
-function tree(files) {
+ *  directory "a", and a key "a/" also an empty one. The value null is for a
+ *  file or a directory that cannot be read. A key without "/" at its start is
+ *  relative to cwd, as an argument of the tool is. */
+function tree(files, cwd) {
   const nodes = new Map([["", { names: new Set() }]]);
   for (const [path, data] of Object.entries(files)) {
-    const parts = path.split("/").filter((part) => part !== "" && part !== ".");
+    const parts = join(path.startsWith("/") ? "" : join("", cwd), path).split("/").filter(Boolean);
     let at = "";
     parts.forEach((part, i) => {
       const next = at === "" ? part : at + "/" + part;
       nodes.get(at).names.add(part);
-      if (i === parts.length - 1) {
-        nodes.set(next, { data: data instanceof Uint8Array ? data : new Uint8Array(data) });
+      const last = i === parts.length - 1;
+      const unreadable = last && data === null;
+      if (last && !path.endsWith("/")) {
+        nodes.set(next, { data: data instanceof Uint8Array ? data : new Uint8Array(data ?? 0), unreadable });
       } else if (!nodes.has(next)) {
-        nodes.set(next, { names: new Set() });
+        nodes.set(next, { names: new Set(), unreadable });
       }
       at = next;
     });
@@ -54,7 +59,8 @@ function tree(files) {
 }
 
 /** The path of {@code name}, starting from the directory {@code from}, after
- *  ".." and "." are resolved. It is null if it would go above the root. */
+ *  ".." and "." are resolved. Above the root is the root, as in the Go
+ *  runtime. */
 function join(from, name) {
   const parts = from === "" ? [] : from.split("/");
   for (const part of name.split("/")) {
@@ -62,9 +68,6 @@ function join(from, name) {
       continue;
     }
     if (part === "..") {
-      if (parts.length === 0) {
-        return null;
-      }
       parts.pop();
     } else {
       parts.push(part);
@@ -117,15 +120,19 @@ function startAgain(module, wasi) {
  * @param module a WebAssembly.Module of ymxr.wasm
  * @param tool the name of the tool, such as ymxs-to-sndh
  * @param flags the arguments of the tool, as for its program
- * @param options input, the bytes of standard input; files, an object with
- *     the bytes of each file that the tool can read, by path; onReport, a
- *     function that gets each part of standard error when the tool writes it
+ * @param options input, the bytes of standard input, or a function that
+ *     returns them: the first read calls it, and fails if it throws; files, an
+ *     object with the bytes of each file that the tool can read, by path; cwd,
+ *     the current directory of the tool; onReport, a function that gets each
+ *     part of standard error when the tool writes it
  * @returns the exit code, standard output and standard error
  */
-export async function run(module, tool, flags = [], { input = new Uint8Array(0), files = {}, onReport } = {}) {
+export async function run(module, tool, flags = [], { input = new Uint8Array(0), files = {}, cwd = "/", onReport } = {}) {
   const encoder = new TextEncoder();
   const args = ["ymxr", tool, ...flags].map((arg) => encoder.encode(arg + "\0"));
-  const nodes = tree(files);
+  // the Go runtime reads its current directory from PWD
+  const environment = encoder.encode("PWD=/" + join("", cwd) + "\0");
+  const nodes = tree(files, cwd);
   const output = [];
   const report = [];
   // the open files: 0 to 2 are the standard streams, and 3 is the root,
@@ -181,11 +188,13 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
       return SUCCESS;
     },
     environ_sizes_get(count, size) {
-      view().setUint32(count, 0, true);
-      view().setUint32(size, 0, true);
+      view().setUint32(count, 1, true);
+      view().setUint32(size, environment.length, true);
       return SUCCESS;
     },
-    environ_get() {
+    environ_get(variables, buffer) {
+      view().setUint32(variables, buffer, true);
+      bytes().set(environment, buffer);
       return SUCCESS;
     },
     clock_time_get(id, precision, at) {
@@ -230,6 +239,13 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
       }
       if (node(fd)?.names) {
         return ISDIR;
+      }
+      if (typeof open.data === "function") {
+        try {
+          open.data = open.data();
+        } catch {
+          return IO;
+        }
       }
       const data = open.device ? open.data : node(fd).data;
       let total = 0;
@@ -303,9 +319,12 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
         return from ? NOTDIR : BADF;
       }
       const path = join(fds.get(fd).path, text(at, length));
-      const entry = path === null ? undefined : nodes.get(path);
+      const entry = nodes.get(path);
       if (!entry) {
         return oflags & CREAT ? ROFS : NOENT;
+      }
+      if (entry.unreadable) {
+        return ACCES;
       }
       if (oflags & TRUNC) {
         return ROFS;
@@ -323,8 +342,7 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
       if (!from?.names) {
         return from ? NOTDIR : BADF;
       }
-      const path = join(fds.get(fd).path, text(at, length));
-      const entry = path === null ? undefined : nodes.get(path);
+      const entry = nodes.get(join(fds.get(fd).path, text(at, length)));
       if (!entry) {
         return NOENT;
       }
@@ -381,7 +399,9 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
         v.setBigUint64(event, v.getBigUint64(at, true), true);
         v.setUint16(event + 8, SUCCESS, true);
         v.setUint8(event + 10, kind);
-        v.setBigUint64(event + 16, kind === 1 ? BigInt(Math.max(0, input.length - fds.get(0).at)) : 0n, true);
+        const { data, at: from } = fds.get(0);
+        const ready = kind === 1 && typeof data !== "function" ? Math.max(0, data.length - from) : 0;
+        v.setBigUint64(event + 16, BigInt(ready), true);
         v.setUint16(event + 24, 0, true);
       }
       v.setUint32(done, count, true);
@@ -419,6 +439,8 @@ const mostWorkers = 8;
 // With fewer bytes in the columns, one tool is as fast as the workers.
 const leastColumns = 32768;
 const leastRows = 16384;
+// With fewer bytes of input, the tool runs without a plan.
+const leastInput = 4096;
 
 const longAt = (bytes, at) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at);
 
@@ -512,13 +534,15 @@ export async function runParallel(run, start, cores, tool, flags, options, onPro
   const size = Math.min(cores, mostWorkers);
   const ordinary = () => run(tool, flags, options);
   const rows = flags.includes("-dtx7");
-  const { input, files = {} } = options;
-  const bytes = Object.values(files).reduce((sum, file) => sum + file.length, input.length);
+  const { input, files = {}, cwd } = options;
+  // the size of an input that is not read yet is unknown
+  const bytes = Object.values(files).reduce((sum, file) => sum + (file?.length ?? 0),
+    typeof input === "function" ? leastInput : input.length);
   if (!(rows ? ["ymxs-to-prg", "ymxs-to-sndh", "ymxs-to-ymxr"] : ["ymxs-to-prg"]).includes(tool)
-      || size < 2 || bytes < 4096) return ordinary();
+      || size < 2 || bytes < leastInput) return ordinary();
 
   const planned = await run(...rows ? ["_ymxr-plan-rows", [tool, ...flags, "-silent"]]
-    : ["_ymxr-plan-prg", [...flags, "-silent"]], { input, files });
+    : ["_ymxr-plan-prg", [...flags, "-silent"]], { input, files, cwd });
   if (planned.exitCode !== 0 || planned.output.length < (rows ? leastRows : leastColumns)) {
     return ordinary();
   }

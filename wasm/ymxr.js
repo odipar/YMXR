@@ -20,8 +20,8 @@ const script = new URL("./ymxr-worker.js", import.meta.url);
 let worker;
 let runs = 0;
 let queue = Promise.resolve();
-// the function that stops the current run, which stop() calls
-let running;
+// the functions that cancel the calls that have not ended, the oldest first
+const calls = new Set();
 
 function started() {
   worker ??= new Worker(script, { type: "module" });
@@ -72,6 +72,12 @@ function call(at, tool, flags, { input, files, onReport }, signal, module) {
   });
 }
 
+/** The bytes of data in new memory. The caller can change its memory before
+ *  the run starts. */
+function copy(data) {
+  return typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data).slice();
+}
+
 /**
  * Runs a tool once.
  *
@@ -79,24 +85,39 @@ function call(at, tool, flags, { input, files, onReport }, signal, module) {
  *     ymxs-check or any other of the sixteen
  * @param flags the arguments of the tool, as for its program
  * @param input standard input: a Uint8Array, a string, an ArrayBuffer or an
- *     array of byte values
+ *     array of byte values. The call copies it, and the files too, so the
+ *     caller can change them at once.
  * @param options onReport, a function that gets each line of standard error
- *     when the tool writes it; files, an object with the bytes of each file
- *     that the tool can read, by path; signal, an AbortSignal that stops the
- *     run, after which its {@code Promise} is rejected with an AbortError
+ *     when the tool writes it; files, an object with each file that the tool
+ *     can read, by path, in one of the forms of input; signal, an AbortSignal
+ *     that cancels this call, also before it has started, after which its
+ *     {@code Promise} is rejected with an AbortError
  * @returns a {@code Promise} of { exitCode, output: Uint8Array, report:
  *     string }
  */
 export function run(tool, flags = [], input = new Uint8Array(0), { onReport, files = {}, signal } = {}) {
-  const bytes = typeof input === "string" ? new TextEncoder().encode(input)
-      : input instanceof Uint8Array ? input : new Uint8Array(input);
-  const one = async () => {
-    if (signal?.aborted) throw new DOMException("The run was stopped before it started", "AbortError");
-    const controller = new AbortController();
-    const at = started();
-    const stop = () => {
-      if (controller.signal.aborted) return;
+  const bytes = copy(input);
+  const args = Array.from(flags, String);
+  const read = Object.fromEntries(Object.entries(files).map(([path, data]) => [path, copy(data)]));
+  const controller = new AbortController();
+  // ends the worker of the page, after this run has started in it
+  let end;
+  let cancel;
+  const cancelled = new Promise((_, reject) => {
+    cancel = () => {
+      calls.delete(cancel);
       controller.abort();
+      if (end) end();
+      else reject(new DOMException("The run was stopped before it started", "AbortError"));
+    };
+  });
+  calls.add(cancel);
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
+  const one = async () => {
+    if (controller.signal.aborted) return undefined;
+    const at = started();
+    end = () => {
       at.terminate();
       worker = undefined;
     };
@@ -110,27 +131,25 @@ export function run(tool, flags = [], input = new Uint8Array(0), { onReport, fil
       };
     };
     const progress = [];
-    running = stop;
-    signal?.addEventListener("abort", stop, { once: true });
     try {
       const cores = globalThis.navigator?.hardwareConcurrency ?? 1;
       const { exitCode, output, report } = await runParallel(invoke, start, cores,
-        tool, flags, { input: bytes, files, onReport }, line => {
+        tool, args, { input: bytes, files: read, onReport }, line => {
           progress.push(line + "\n");
           onReport?.(line);
         });
       return { exitCode, output, report: progress.join("") + report };
     } catch (error) {
-      stop();
+      if (!controller.signal.aborted) end();
       throw error;
     } finally {
-      signal?.removeEventListener("abort", stop);
-      running = undefined;
+      calls.delete(cancel);
+      signal?.removeEventListener("abort", cancel);
     }
   };
-  const done = queue.then(one, one);
+  const done = queue.then(one);
   queue = done.catch(() => undefined);
-  return done;
+  return Promise.race([done, cancelled]);
 }
 
 /**
@@ -143,10 +162,11 @@ export function runTool(tool, flags, input, onReport) {
 }
 
 /**
- * Stops the current run in the same way as its signal, for a language that
- * cannot pass an AbortSignal. Its {@code Promise} is rejected with an
- * AbortError, and the runs after it start as usual.
+ * Cancels the oldest call that has not ended in the same way as its signal,
+ * for a language that cannot pass an AbortSignal. Its {@code Promise} is
+ * rejected with an AbortError, and the calls after it run as usual.
  */
 export function stop() {
-  running?.();
+  const [oldest] = calls;
+  oldest?.();
 }

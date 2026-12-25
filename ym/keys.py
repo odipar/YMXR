@@ -31,8 +31,9 @@ REPO = Path(__file__).resolve().parents[1]
 HATARI = os.environ.get('HATARI', 'hatari')
 # Hatari ends the run after this many VBLs, so that it does not need a dialog
 # or a key press. There are 50 in a second, and the start of TOS with its
-# patch and the keys below need eight seconds.
-VBLS = 400
+# patch and the keys below need eight seconds. The rest is for the check that
+# the program has ended.
+VBLS = 700
 TOS = os.environ.get('TOS', str(Path.home() / 'hatari-2.6.1_macos/tos-2.06.rom'))
 TUNES = 12
 
@@ -99,7 +100,7 @@ def main() -> int:
          '--cpu-exact', 'on', '--compatible', 'on', '--memsize', '4',
          '--sound', 'off', '--log-level', 'fatal', '--alert-level', 'fatal',
          '--confirm-quit', 'off', '--fast-boot', 'on', '--run-vbls', str(VBLS),
-         '--disk-a', '', '--disk-b', '',
+         '--fastfdc', 'on', '--disk-a', '', '--disk-b', '',
          '--cmd-fifo', str(fifo),
          '--trace', 'psg_write', '--trace-file', str(trace),
          str(work / 'TUNE.PRG')],
@@ -107,6 +108,10 @@ def main() -> int:
         stderr=subprocess.DEVNULL)
 
     def press(*keys):
+        """Sends the keys, if the run has not ended. Opening the FIFO waits
+        until Hatari reads it."""
+        if hatari.poll() is not None:
+            return
         with fifo.open('w') as to:
             for key in keys:
                 to.write(f'hatari-event keypress {key}\n')
@@ -149,10 +154,19 @@ def main() -> int:
             seen = playing(trace)
             wrong.append(f'{what}: subtune {seen[-1] if seen else "none"}'
                          f' plays, not {expect}')
-    last = playing(trace)[-1]
+
+    def writes():
+        """The number of writes to R0, which the program makes in each frame."""
+        return trace.read_text(errors='replace').count('ym write data reg=0x0 ')
+
     press(KEY['SPACE'])
-    time.sleep(2.0)
-    ended = playing(trace)
+    time.sleep(1.0)
+    before = writes()
+    time.sleep(1.0)
+    if hatari.poll() is not None:
+        wrong.append('the run ended before the check of SPACE')
+    elif writes() != before:
+        wrong.append('the program plays on after SPACE')
     # Hatari ends the run at its last VBL. If it is still running some time
     # later, it is stopped here.
     try:
@@ -161,8 +175,6 @@ def main() -> int:
         hatari.kill()
         hatari.wait(timeout=10)
         print('ym/keys.py: Hatari was killed rather than ending at its VBLs')
-    if ended and ended[-1] != last:
-        wrong.append(f'SPACE left subtune {ended[-1]} playing')
     print(f'the subtunes played, in order: {playing(trace)}')
     for line in wrong:
         print('FAIL', line)

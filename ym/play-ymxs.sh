@@ -11,9 +11,10 @@
 #
 #   bin/ym-to-ymxs < tune.ym | ym/play-ymxs.sh
 #
-# With a name that does not end in .ymxs, the run is recorded: Hatari writes
-# an AVI with video and sound, and ym/avi.py makes a WAV from it. The last
-# frame of the run is stored beside it as a PNG with the same name.
+# A name that ends in .ymxs or .json, in small or capital letters, is the
+# structure. With any other name the run is recorded: Hatari writes an AVI
+# with video and sound, and ym/avi.py makes a WAV from it. The last frame of
+# the run is stored beside it as a PNG with the same name.
 #
 # If the structure has several tunes, they become the subtunes, in the same
 # order, and each has its title as its name. In the program, the arrow keys or
@@ -115,8 +116,8 @@ if [ -n "$help" ]; then
     exit 0
 fi
 # The flags stay in the parameters, and the names are removed: at most one
-# .ymxs, because without one the structure comes from standard input, and any
-# other name for the recording.
+# .ymxs or .json, because without one the structure comes from standard
+# input, and any other name for the recording.
 tune=
 left=$#
 while [ "$left" -gt 0 ]; do
@@ -125,7 +126,7 @@ while [ "$left" -gt 0 ]; do
     left=$((left - 1))
     case $arg in
         -*) set -- "$@" "$arg" ;;
-        *.ymxs|*.YMXS|*.json)
+        *.[Yy][Mm][Xx][Ss]|*.[Jj][Ss][Oo][Nn])
             if [ -n "$tune" ]; then
                 echo "ym/play-ymxs.sh: $tune and $arg both name a structure;" \
                     "a multi's tunes are its subtunes" >&2

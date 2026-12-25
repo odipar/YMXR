@@ -162,7 +162,7 @@ print(json.dumps({"format": "ymxs", "version": 4, "tunes": [{
         {"name": "the fine byte swept", "repeat": 0, "values": sweep},
         {"name": "voice C's fine byte swept", "repeat": 0, "values": lead},
         {"name": "the envelope period swept", "repeat": 0,
-         "values": [(i * 4 + 4) & 255 for i in range(64)]},
+         "values": [min(i * 4 + 4, 255) for i in range(64)]},
         {"name": "the mixer gating voice A", "repeat": 0, "values": gate},
         {"name": "the envelope period over its whole range", "repeat": None,
          "values": descent}],

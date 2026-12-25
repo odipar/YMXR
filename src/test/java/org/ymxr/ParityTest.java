@@ -93,8 +93,10 @@ final class ParityTest {
         Parallel.PROGRAMS.acquire();
         try {
             ProcessBuilder process = new ProcessBuilder(command).redirectInput(input.toFile());
-            // the play scripts run this in place of the emulator
+            // the play scripts run this in place of the emulator. For the
+            // TOS image any file is right, because this command ignores it
             process.environment().put("HATARI", "true");
+            process.environment().put("TOS", "pom.xml");
             Process ran = process.start();
             byte[] out = ran.getInputStream().readAllBytes();
             String said = new String(ran.getErrorStream().readAllBytes());
@@ -2978,6 +2980,12 @@ final class ParityTest {
             assertArrayEquals(both("ymxs-to-prg", structure, silent(flags)),
                     played("play-ymxs.sh", flags, file), "play-ymxs.sh " + flags);
         }
+        Path capitals = Files.write(scratch.resolve("CAPITALS.JSON"), structure);
+        assertArrayEquals(both("ymxs-to-prg", structure, "-silent"),
+                played("play-ymxs.sh", "", capitals), "a structure in capital letters");
+        assertEquals(2, ran(Path.of("ym"), "play-ymxs.sh", new byte[0], capitals.toString(),
+                file.toString()).exit(), "two structures");
+        assertArrayEquals(structure, Files.readAllBytes(capitals), "the structure is not written");
         List<byte[]> tunes = new ArrayList<>();
         for (Path one : two) {
             tunes.add(both("ym-to-ymxr", Files.readAllBytes(one), "-k1", "-silent"));
