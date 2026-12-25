@@ -1143,6 +1143,10 @@ final class ParityTest {
                 + " version leaves to a later one (SPEC.md section 8)");
         assertWrong(SyncTest.deferred(), "row 3: syncToneB starts deferred, which this"
                 + " version leaves to a later one (SPEC.md section 8)");
+        for (String one : SyncTest.cutsAfterASync().values()) {
+            same("ymxs-to-ymxr", one.getBytes(StandardCharsets.UTF_8), "-silent");
+            same("ymxs-to-ymxr", one.getBytes(StandardCharsets.UTF_8), "-dtx3", "-silent");
+        }
         byte[] frames = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 SyncTest.frames())).getBytes(StandardCharsets.UTF_8), "-silent");
         both("ymxr-trace", frames);

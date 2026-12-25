@@ -15,6 +15,7 @@ import (
 	"github.com/odipar/ymxr/go/trace"
 	"github.com/odipar/ymxr/go/ymxr"
 	"github.com/odipar/ymxs/go/check"
+	"github.com/odipar/ymxs/go/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
@@ -1041,4 +1042,74 @@ func TestARecutOutsideTheTuneIsLeftOut(t *testing.T) {
 		on(ymxs.TimerD, Recut{Cut: low})}, 0))
 	without := made(t, tune([]Row{on(ymxs.TimerA, triangleUnder(t, low)), {}}, 0))
 	expect(t, "the tune file", file(t, with), file(t, without))
+}
+
+// pulse returns a tune as YMXS text, in which Timer A plays a source of two
+// columns, with a start in each row where targets has a target and with parts
+// as its other columns.
+func pulse(repeat string, divisor int, targets []int, parts string) string {
+	timer := ""
+	for _, one := range []struct {
+		name  string
+		value int
+	}{{"source", 1}, {"prescaler", divisor}, {"count", 250}, {"timerReset", 1},
+		{"placeReset", 1}} {
+		column := make([]string, len(targets))
+		for f, on := range targets {
+			column[f] = "-1"
+			if on >= 0 {
+				column[f] = fmt.Sprint(one.value)
+			}
+		}
+		timer += fmt.Sprintf(`"%s":[%s],`, one.name, strings.Join(column, ","))
+	}
+	target := strings.Join(strings.Fields(strings.Trim(fmt.Sprint(targets), "[]")), ",")
+	return fmt.Sprintf(`{"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"",`+
+		`"writer":"","rate":50,"rows":%d,"repeat":%s,"sources":[{"name":"s","repeat":0,`+
+		`"values":[[200,1],[100,1],[150,2],[80,1]]}],"transformations":[{"name":"half",`+
+		`"entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],"registers":{"r7":[62,%d],`+
+		`"r8":[15,%d]},"timerA":{%s"target":[%s],%s}}]}`, len(targets), repeat,
+		1-len(targets), 1-len(targets), timer, target, parts)
+}
+
+// A new cut is an error where the effect can run on a sync target. In "wrap"
+// the sync runs over the wrap to the cut, and in "defer" it can run until the
+// switch of the deferred start before the cut. In the two others a stop has
+// ended the sync, and the cut and the mapping are for the next start.
+func TestACutAfterASyncIsAnErrorUntilTheSyncHasEnded(t *testing.T) {
+	cut := `"first":[-1,-1,1,-1],"last":[-1,-1,2,-1]`
+	const wrong = "row 2: syncToneA runs under a cut, which this version leaves to a later one" +
+		" (SPEC.md section 8)"
+	for _, one := range []struct {
+		name, structure, fault string
+		cuts, transformations  int
+	}{
+		{"wrap", pulse("2", 64, []int{14, -1, -1, -1, 25, -1},
+			`"first":[-1,-1,1,-3],"last":[-1,-1,2,-3]`), wrong, 0, 0},
+		{"defer", pulse("null", 200, []int{25, 14, -1, -1},
+			`"deferred":[-1,1,-1,-1],`+cut), wrong, 0, 0},
+		{"stopped", pulse("null", 64, []int{25, -1, -1, 14},
+			`"stop":[-1,1,-1,-1],`+cut), "", 1, 0},
+		{"mapped", pulse("null", 64, []int{25, -1, -1, 14},
+			`"stop":[-1,1,-1,-1],"mapping":{"r1":[-1,-1,1,-1]}`), "", 0, 1},
+	} {
+		multi, err := text.Read(one.structure)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for unit := 1; unit <= 2; unit++ {
+			padded, frames := ymxr.PadToUnit(multi.Tunes[0], unit, report.Of(false))
+			made, err := schema.Padded(padded, frames)
+			fault := ""
+			if err != nil {
+				fault = err.Error()
+			}
+			if fault != one.fault || len(made.Columns.Cuts) != one.cuts ||
+				len(made.Columns.Transformations) != one.transformations {
+				t.Errorf("%s at unit %d: %d cuts, %d transformations and the error %q",
+					one.name, unit, len(made.Columns.Cuts),
+					len(made.Columns.Transformations), fault)
+			}
+		}
+	}
 }

@@ -217,7 +217,9 @@ select the same transformation for the last register of each.
 
 **Which sync targets can be used?** `syncToneA` to `syncToneC`, 25 to 27.
 Their starts cannot be deferred, and play the whole source with the
-identity, and later changes leave the cut as it is (rule 2(k)).
+identity, and later changes leave the cut as it is (rule 2(k)). If a
+deferred start follows a sync on the same timer, a new cut is an error
+until the next immediate start, stop or restore of that timer.
 `syncVoiceA` to `syncVoiceC`, 28 to 30, are in the reserved range 28 to 127
 (2.1, 8). The tune `sync.json` of the YMXS kit cannot be converted, for
 example, because it maps `syncToneC`. The

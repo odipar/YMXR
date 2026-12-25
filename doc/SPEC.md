@@ -2049,7 +2049,7 @@ also those to the whole source (3.5.1).
 | N > 127 started sources (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
 | N > 127 selected transformations and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
 | N > 127 distinct numbered cuts among partial starts and cut changes (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
-| Sync start under a partial cut or cut change after a sync start (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
+| Sync start under a partial cut, or a cut change where the effect can run on a sync target, also in the loop (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | Deferred sync start (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
 | Count C outside 0 to 255 (1.9.1) | `row N: a count of C, and the count column reaches 0 to 255` |
 | Start or remap transforms value I before last value J. Report the first such I per possible target (1.10.1). | `row N: the mapping maps value I of TARGET, and a mapping column maps its value J alone` |

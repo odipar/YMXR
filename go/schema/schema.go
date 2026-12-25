@@ -112,7 +112,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	// then by timer, A to D. A start with the whole table of its source has
 	// cut 0 (SPEC.md 3.5.1).
 	cuts := cutsOf(tune, rows, claimed)
-	if err := syncCuts(tune, rows, passes, frames); err != nil {
+	if err := syncCuts(tune, rows, repeat, passes, frames); err != nil {
 		return Made{}, err
 	}
 	if len(cuts) > ymxr.MostCuts {
@@ -432,13 +432,22 @@ func targets(rows []ymxs.Row, passes passes, frames []int) error {
 
 // syncCuts reports an error for a sync target with a cut or a deferred start,
 // which are for a later version (SPEC.md rule 2(k), section 8). These are a
-// start with a cut that is not the whole table, a change of the cut on a
-// timer whose last start is on a sync target, and a deferred start.
-func syncCuts(tune ymxs.Tune, rows []ymxs.Row, passes passes, frames []int) error {
+// start with a cut that is not the whole table, a deferred start, and a change
+// of the cut where the effect can run on a sync target. The rows of the loop
+// are read twice, the second time with the effects that run at the end.
+func syncCuts(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes,
+	frames []int) error {
 	runs := map[ymxs.Timer][]ymxs.Target{}
-	for f, row := range rows {
-		at := frames[f]
-		for _, one := range ymxs.Operations(row) {
+	for n := range 2*len(rows) - repeat {
+		f := n
+		if f >= len(rows) {
+			f += repeat - len(rows)
+		}
+		for _, one := range ymxs.Operations(rows[f]) {
+			if _, stops := one.Operation.(ymxs.Stop); stops {
+				delete(runs, one.Timer)
+				continue
+			}
 			start, starts := one.Operation.(ymxs.Start)
 			change, changes := one.Operation.(ymxs.Change)
 			on := runs[one.Timer]
@@ -451,15 +460,31 @@ func syncCuts(tune ymxs.Tune, rows []ymxs.Row, passes passes, frames []int) erro
 				}
 				if starts && !whole(tune, start) || changes && change.Cut != nil {
 					return fmt.Errorf("row %d: %s runs under a cut, which this version leaves"+
-						" to a later one (SPEC.md section 8)", at, ymxs.TargetName(target))
+						" to a later one (SPEC.md section 8)", frames[f], ymxs.TargetName(target))
 				}
 				if starts && start.Deferred {
 					return fmt.Errorf("row %d: %s starts deferred, which this version leaves"+
-						" to a later one (SPEC.md section 8)", at, ymxs.TargetName(target))
+						" to a later one (SPEC.md section 8)", frames[f], ymxs.TargetName(target))
 				}
 			}
-			if starts {
+			if starts && start.Deferred {
+				// The effect before it runs until the switch, and the rows do
+				// not show when that is.
+				either := slices.Clone(runs[one.Timer])
+				for _, target := range on {
+					if !slices.Contains(either, target) {
+						either = append(either, target)
+					}
+				}
+				runs[one.Timer] = either
+			} else if starts {
 				runs[one.Timer] = on
+			}
+		}
+		// A restore comes after the operations of its row, and ends the effect.
+		for _, timer := range ymxs.Timers {
+			if rows[f].Restores[timer] {
+				delete(runs, timer)
 			}
 		}
 	}
@@ -913,6 +938,9 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at
 	var numbers []int
 	leaves := false
 	for _, on := range k.runs[i] {
+		if isSync(on) && k.rate.idle[i] == idle {
+			continue // after a stop, the next start writes its mapping
+		}
 		registers := ymxs.TargetRegisters(on)
 		last := len(registers) - 1
 		for v := 0; v < last; v++ {

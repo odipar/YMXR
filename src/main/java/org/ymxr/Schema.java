@@ -122,7 +122,7 @@ final class Schema {
         // and then by timer, A to D. A start with the whole table of its
         // source has cut 0 (SPEC.md 3.5.1).
         List<Cut> cuts = cuts(tune, rows, timers);
-        syncCuts(tune, rows, passes, frames);
+        syncCuts(tune, rows, repeat, passes, frames);
         if (cuts.size() > Columns.MOST_CUTS) {
             throw new IllegalArgumentException("the tune cuts through " + cuts.size()
                     + " cuts, and a cut column numbers " + Columns.MOST_CUTS);
@@ -363,39 +363,55 @@ final class Schema {
 
     /** Reports an error for a sync target with a cut or a deferred start,
      *  which are for a later version (SPEC.md rule 2(k), section 8). These
-     *  are a start with a cut that is not the whole table, a change of the
-     *  cut on a timer whose last start is on a sync target, and a deferred
-     *  start. */
-    private static void syncCuts(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes,
-                                 int[] frames) {
+     *  are a start with a cut that is not the whole table, a deferred start,
+     *  and a change of the cut where the effect can run on a sync target. The
+     *  rows of the loop are read twice, the second time with the effects that
+     *  run at the end. */
+    private static void syncCuts(org.ymxs.YMXS.Tune tune, List<Row> rows, int repeat,
+                                 Passes passes, int[] frames) {
         Map<Timer, List<Target>> runs = new EnumMap<>(Timer.class);
-        for (int f = 0; f < rows.size(); f++) {
-            int at = frames[f];
+        for (int n = 0; n < 2 * rows.size() - repeat; n++) {
+            int f = n < rows.size() ? n : n - rows.size() + repeat;
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
                 Operation operation = one.getValue();
+                if (operation instanceof Stop) {
+                    runs.remove(one.getKey());
+                    continue;
+                }
+                List<Target> before = runs.getOrDefault(one.getKey(), List.of());
                 List<Target> on = operation instanceof Start
-                        ? passes.targets(f, one.getKey())
-                        : runs.getOrDefault(one.getKey(), List.of());
+                        ? passes.targets(f, one.getKey()) : before;
                 for (Target target : on) {
                     if (!isSync(target)) {
                         continue;
                     }
                     if (operation instanceof Start start && !whole(tune, start)
                             || operation instanceof Change change && change.cut().isPresent()) {
-                        throw new IllegalArgumentException("row " + at + ": "
+                        throw new IllegalArgumentException("row " + frames[f] + ": "
                                 + Tunes.name(target) + " runs under a cut, which this version"
                                 + " leaves to a later one (SPEC.md section 8)");
                     }
                     if (operation instanceof Start start && start.deferred()) {
-                        throw new IllegalArgumentException("row " + at + ": "
+                        throw new IllegalArgumentException("row " + frames[f] + ": "
                                 + Tunes.name(target) + " starts deferred, which this version"
                                 + " leaves to a later one (SPEC.md section 8)");
                     }
                 }
-                if (operation instanceof Start) {
-                    runs.put(one.getKey(), on);
+                if (operation instanceof Start start) {
+                    List<Target> after = new ArrayList<>(start.deferred() ? before : List.of());
+                    for (Target target : on) {
+                        // Until the switch of a deferred start the effect
+                        // before it runs, and the rows do not show when that is.
+                        if (!after.contains(target)) {
+                            after.add(target);
+                        }
+                    }
+                    runs.put(one.getKey(), after);
                 }
             }
+            // A restore comes after the operations of its row, and ends the
+            // effect.
+            runs.keySet().removeAll(rows.get(f).restores());
         }
     }
 
@@ -849,6 +865,9 @@ final class Schema {
             Set<Integer> numbers = new TreeSet<>();
             boolean leaves = false;
             for (Target on : runs.get(i)) {
+                if (isSync(on) && rate.idle[i] == IDLE) {
+                    continue;       // after a stop, the next start writes its mapping
+                }
                 List<Register> registers = Tunes.registers(on);
                 int last = registers.size() - 1;
                 for (int v = 0; v < last; v++) {
