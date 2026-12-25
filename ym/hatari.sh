@@ -18,9 +18,9 @@
 # empty, also if the configuration of the emulator has a disk. Hatari ends
 # without a question, and only opens a dialog for a fatal error.
 #
-# If HATARI, TOS or TUNE.PRG is missing, or VBLS is not a number, the script
-# prints a message and ends with exit code 2. If Hatari reports an error, the
-# exit code is that of Hatari.
+# If HATARI, TOS or TUNE.PRG is missing, VBLS is not a number, or Hatari does
+# not record the run, the script prints a message and ends with exit code 2. If
+# Hatari reports an error, the exit code is that of Hatari.
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 HATARI=${HATARI:-hatari}
@@ -55,6 +55,11 @@ if [ -n "$out" ]; then
 fi
 (cd "$work" && "$HATARI" "$@" TUNE.PRG </dev/null >/dev/null)
 if [ -n "$out" ]; then
+    if [ ! -f "$work/run.avi" ]; then
+        echo "ym/hatari.sh: Hatari did not record the run. A recording needs a" \
+            "Hatari with libpng" >&2
+        exit 2
+    fi
     # The extension is removed from the name and not from the path. Otherwise,
     # for a name without a dot in a directory with one, the PNG would be in
     # another directory.

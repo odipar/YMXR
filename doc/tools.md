@@ -1665,6 +1665,7 @@ with the exit code of Hatari.
 | The TOS image is missing | `ym/hatari.sh: no TOS image at <TOS>` |
 | VBLS is not a number | `ym/hatari.sh: <VBLS> is not a number of frames` |
 | The program is missing | `ym/hatari.sh: no TUNE.PRG in <WORK>` |
+| Hatari does not record, because it was built without libpng | `ym/hatari.sh: Hatari did not record the run. A recording needs a Hatari with libpng` |
 
 **16.4 `ym/cost.sh [-lean] [-silent] tune.ymxr [more ...]`** measures
 the cost of play for each tune (performance.md). It makes an SNDH file

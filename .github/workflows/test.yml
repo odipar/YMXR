@@ -193,7 +193,8 @@ jobs:
   # runs, because the rig reads the trace of Hatari, and 2.4.1, the version in
   # Ubuntu, writes the lines in another form. TOS 2.06, which users have,
   # belongs to Atari. EmuTOS is free, and its PAL image starts the ST at the
-  # 50 Hz that these three modes need.
+  # 50 Hz that these three modes need. Hatari is built with libpng, because
+  # ym/hatari.sh records the video as PNG.
   hatari:
     needs: maven
     runs-on: ubuntu-latest
@@ -203,13 +204,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: /opt/hatari
-          key: hatari-2.6.1-${{ runner.os }}
+          key: hatari-2.6.1-png-${{ runner.os }}
       - name: Hatari 2.6.1 and EmuTOS 1.4
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libsdl2-2.0-0
+          sudo apt-get install -y -q libsdl2-2.0-0 libpng16-16
           if [ ! -x /opt/hatari/bin/hatari ]; then
-              sudo apt-get install -y -q cmake libsdl2-dev zlib1g-dev
+              sudo apt-get install -y -q cmake libsdl2-dev zlib1g-dev libpng-dev
               git clone -q --depth 1 --branch v2.6.1 https://github.com/hatari/hatari /tmp/hatari
               cmake -S /tmp/hatari -B /tmp/hatari/build -DCMAKE_BUILD_TYPE=Release > /dev/null
               cmake --build /tmp/hatari/build -j4 --target hatari > /dev/null
@@ -244,13 +245,15 @@ jobs:
           printf '%s\n' -clock -mixed-clock -cost -xpatch
           | xargs -P4 -I'{}' python3 68k/test/emu/test_ymxr.py '{}'
       # The scripts of ym/ that start Hatari. The recording must have sound in
-      # it, and each key its effect.
+      # it, and each key its effect. If one fails, the others still run.
       - name: a recording, the cost of a tune and the keys of a program
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          ym/play.sh -silent -v300 "ym/test/Turrican - world 4-3.ym" run.wav
-          python3 -c 'import sys, wave; sys.exit(not any(wave.open("run.wav").readframes(900000)) and "run.wav is silent")'
-          VBLS=700 ym/cost.sh -silent doc/conformance/tunes/chambers.ymxr
-          python3 ym/keys.py
+          failed=0
+          ym/play.sh -silent -v300 "ym/test/Turrican - world 4-3.ym" run.wav || failed=1
+          python3 -c 'import sys, wave; sys.exit(not any(wave.open("run.wav").readframes(900000)) and "run.wav is silent")' || failed=1
+          VBLS=700 ym/cost.sh -silent doc/conformance/tunes/chambers.ymxr || failed=1
+          python3 ym/keys.py || failed=1
+          exit $failed
