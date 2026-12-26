@@ -422,7 +422,7 @@ the length of the first pass.
 | 13 | 1 |
 | 14 | 1 plus bit 4 of the voice's coarse column (1.1.4) |
 | 15 | 1 plus bits 3 to 0 of the voice's *sync length column* |
-| 16 | As in 15 if bit 14 of the word at 10 is set, otherwise 1 |
+| 16 | As in 15 if bits 15 and 14 of the word at 10 are set, otherwise 1 |
 
 The length columns are K, K + 1 and K + 2, for voices A, B and C. K is
 30, plus 4 for the mappings and 4 for the cuts, if the file has them
@@ -1709,7 +1709,7 @@ rows leave that register unset (YMXS rule 1).
 - 2(f) A source for `setR7` is counted, and its value or key k, 0 to 63,
   is written as k + 192. Bits 7 and 6 are then 1, for the direction of
   the ports, and a tick writes them as they are (1.4.2, 2.1.5, YMXS,
-  SPEC.md 5.1, 3.6.5). A key of 64 or more is an error. So is a source
+  SPEC.md 2.4, 3.6.5). A key of 64 or more is an error. So is a source
   that is also used for another register (6.5).
 - 2(g) In YMXS a mapping has a part for each register, and here only the
   part for the last register of the target is written. For a start it is
@@ -1798,7 +1798,7 @@ it is written, the set bit is 1.
 
 - 3(a) If bit 5 is 0, the source goes on from the place, with the modulo
   and the cut of 1.8.4. This does not depend on the target. A stop does
-  not change the place (YMXS, SPEC.md 3.4.3).
+  not change the place (YMXS, SPEC.md 3.4.2).
 - 3(b) A timer is stopped before its first start, after a stop or a
   restore (4.1.1), and when its source has ended (5.1 step 5). A start on
   a stopped timer writes both rate columns (4(e)). The select starts the
@@ -1983,18 +1983,24 @@ set bit 5 or 6 of the control, or change S, Rt, P or C.
 
 For effect i, the played tune has source S on register Rt, with select P
 and count C. The flag has N, Rt2, P2 and C2. K and V are the kind and
-the value of S, and K2 and V2 those of N. In the message for a missing
-source, K is the kind of the flag. If the flag is a SID, and the other
-effect plays a drum on the same voice, effect i counts as off (YMXS,
-doc/ym.md 7.3). S is then the active drum of effect i, or 0 without
-one. The rest of the flag is not compared.
+the value of S, and K2 and V2 those of the flag. In the message for a
+missing source, K is the kind of the flag. If the flag is a SID, and the
+other effect plays a drum on the same voice, effect i counts as off
+(YMXS, doc/ym.md 7.3). S is then the active drum of effect i, or 0
+without one. The rest of the flag is not compared.
+
+The kind of a source of the file follows from its form: 2 if it plays
+once, 4 if it repeats one row, and otherwise 1. Its value is row 0
+without bit 7. For kind 2 it is the number of the first digidrum with
+the same rows, or -1 if the recording does not have one.
 
 For R0 to R12, V is the value of the played tune and W that of the
-recording. They are compared for the registers without an effect. In R7,
-a voice v, 0 to 2, with a drum on its volume register must have bits v
-and v + 3 set. So for each such voice, W is first ORed with `$09`
-shifted left by v. For R13, both the value and whether it is written are
-compared.
+recording. V is -1 if a row has not set the register yet, or not since
+the last effect on it. V and W are compared for the registers without an
+effect. In R7, a voice v, 0 to 2, with a drum on its volume register
+must have bits v and v + 3 set. So for each such voice, W is first ORed
+with `$09` shifted left by v. For R13, both the value and whether it is
+written are compared.
 
 A writer can leave out registers through which the tune is not heard.
 The comparison therefore has these exceptions.
@@ -2105,6 +2111,10 @@ also those to the whole table (3.5.1).
 | Marker column C, row R, value V > 127 (3.2.1) | `the source NAME has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
 | Transformed `setR7` key K > 63 at row R (rule 2(f)) | `the source NAME has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
 | Column C, row R, value V > 255 (3.2.1) | `the source NAME has the value V in row R of column C, and a column is one byte` |
+| A numbered cut F to L of N > 65,535 rows (8) | `the tune cuts rows F to L, N rows, and a cut is 65535 rows at most` |
+| A source of C = 2 or 3 columns and N > 65,534 rows (3.1.3, 8) | `the source NAME has C columns and N rows, and such a source is 65534 rows at most` |
+| A counted source of N > 65,535 rows (3.1.6, 8) | `the source NAME fills its byte and has N rows, and such a source is 65535 rows at most` |
+| N > 65,535 entries of the claim list (3.6) | `the tune claims and restores a timer N times, and a claim list has 65535 entries` |
 | Rate H outside 1 to 65,535 at offset 6 (3.3) | `a frame rate of H, and the frame rate is a word, 1 to 65535` |
 | R > 1,048,768, padding included (3.3.3) | `the table is R rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)` |
 
@@ -2188,7 +2198,7 @@ Effects are the numbers 0 to 3, in ascending order. The bits of version
 |---|---|---|
 | `s` | Versions 13 to 15, or 16 with bit 15 set | Array of voices with coarse bit 5 set (1.12.1), including syncs left to effects (4.4.1) |
 | `even` | Version 14 | Array of voices with coarse bit 4 set (1.12.2) |
-| `lengths` | Version 15, or 16 with bit 14 set | Object keyed by voice for lengths above 1, with values 2 to 16 (1.12.2) |
+| `lengths` | Version 15, or 16 with bits 15 and 14 set | Object keyed by voice for lengths above 1, with values 2 to 16 (1.12.2) |
 | `claims` | Version 16 | Array of effects claimed before the frame, at init for frame 0 or at the end of the preceding call (3.6) |
 | `restores` | Version 16 | Array of effects restored at the end of this call (3.6) |
 

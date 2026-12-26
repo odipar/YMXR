@@ -1109,7 +1109,7 @@ final class ParityTest {
      * Version 12: a tune with copy from frame, converted and read back, with
      * its record, its check, its bound tune and its SNDH file. Also files of
      * version 12 with errors, and the message about copy from frame through a
-     * transformation (SPEC.md 3.1.7, 3.3.4, 3.3.5, rule 2(j), 8.9;
+     * transformation (SPEC.md 3.1.7, 3.3.4, 3.3.5, rule 2(j), 2.1.5;
      * BINARIES.md 1.2).
      */
     @Test

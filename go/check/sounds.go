@@ -16,7 +16,7 @@ const park = 13
 // sounds makes the sources for the slots of a dump, from the dump alone. A
 // SID voice has two rows, its level and 0. A sync buzzer has one row, its
 // shape. A digidrum has the levels of the recording, and a last row in the
-// middle of the scale (YMXS, SPEC.md 3.2). The converter gets its sources
+// middle of the scale (YMXS, doc/ym.md 5.1). The converter gets its sources
 // from YMXS, so the check compares two independent readings of a dump.
 type sounds struct {
 	drums [][]byte

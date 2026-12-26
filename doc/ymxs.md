@@ -205,6 +205,7 @@ and one of [these messages](SPEC.md#65-errors-of-a-writer).
 | Rows in a numbered cut | 65,535 | Word count (section 8) |
 | Rows in a counted source | 65,535 | Word count (section 8) |
 | Rows in a source with two or three columns | 65,534 | Column stride align(R) must fit a word (3.1.3, section 8) |
+| Entries of the claim list | 65,535 | Word count (3.6) |
 | Timer count | 0 to 255 | One byte in the data register (1.9) |
 | Value in a marked source's marker column | 127 | Bit 7 marks the end (3.2) |
 | Transformed `setR7` key | 63 | Bits 7 and 6 set the port directions (6, rule 2(f)) |
@@ -230,14 +231,22 @@ example, because it maps `syncToneC`. The
 [case in the YMXR kit](conformance/README.md) uses the identity instead,
 with a prescaler of 10 on Timers A and C.
 
-**What can go wrong in a loop?** Three things. The length of a sync has to
-be the same in the first pass and in the loop (1.12.2). Where a change
-writes the control column, the timer has to run in both passes, because
-that write starts an idle timer (rule 4(e)). And if the timer runs on
-another target in the loop, a change of the mapping has to select the same
-transformation for both, or leave the part of each as it was. While a
-deferred start can be pending, it has to select the same transformation
-(rule 2(g)).
+**What can go wrong in a loop?** A row of the file has one value for the
+first pass and for the loop. If the two passes need different values, the
+tune can be an error ([SPEC.md 6.5](SPEC.md#65-errors-of-a-writer)):
+
+- A start leaves out its target, prescaler, count or mapping, and the
+  timer keeps another value in the loop.
+- A change needs the kept prescaler or count, and the timer keeps another
+  one in the loop.
+- A change of the mapping needs unequal numbers for the targets of the two
+  passes (rule 2(g)).
+- A change writes the control column, and the timer runs in only one of
+  the passes. That write starts an idle timer (rule 4(e)).
+- The length of a sync is different in the loop (1.12.2).
+
+To prevent the first two, begin the loop of a timer with an immediate
+start that sets all four values.
 
 ## The tools
 
