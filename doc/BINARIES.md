@@ -892,10 +892,11 @@ that is blank. Where the names come from depends on the input:
   file (SPEC.md 3.3). If that is empty, use the name of the file without
   its extension. A single tune from standard input has an empty name,
   also if the file has one.
-- For a YMXS file, use the titles without the spaces around them, and
-  `(untitled)` for a blank one. `COMM` and `CONV` are the composer and
-  the writer of the first tune, also without the spaces around them, if
-  they are not blank.
+- For a YMXS file, remove the characters below a space from each title,
+  and then the spaces around it. Use `(untitled)` for an empty result.
+  `COMM` is the author of the first tune, or its composer for a blank
+  author, and `CONV` is its writer, each without the spaces around it and
+  only if it is not blank.
 
 **3.3 Writing.** The input is a core and N tune files. Follow these
 steps:

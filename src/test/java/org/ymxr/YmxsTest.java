@@ -1585,4 +1585,16 @@ final class YmxsTest {
         assertArrayEquals(new byte[] {(byte) 0x81, (byte) 0x80, 0, 0}, mapping(madeOf(
                 moving(1, up, "[14,12,10,8]", deferred + ",\"r9\":[-1,0,-1,-1]}")), 0));
     }
+
+    /** A title is without the characters below a space (tools.md 4.6): a zero
+     *  byte ends a name in a multi file, and the names after it would move. */
+    @Test
+    void aTitleIsWithoutTheCharactersBelowASpace() {
+        Map<String, String> titles = Map.of("First\\u0000part", "Firstpart",
+                "\\u0001 Second", "Second", "\\u0000", "(untitled)");
+        titles.forEach((title, expected) -> assertEquals(expected, Ymxs.title(Text.read("""
+                {"format":"ymxs","version":15,"tunes":[{"title":"%s","composer":"","writer":"",
+                "rate":50,"rows":1,"repeat":0,"sources":[],"transformations":[],"registers":{}}]}
+                """.formatted(title)).tunes().get(0)), title));
+    }
 }

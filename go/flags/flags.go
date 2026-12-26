@@ -653,12 +653,20 @@ func row(said *report.Report, tune ymxs.Tune, made schema.Made, file []byte) {
 		report.Count(len(file), "byte", "bytes")))
 }
 
-// Title returns the title of a tune, or "(untitled)".
+// Title returns the title of a tune without the characters below a space
+// (tools.md 4.6), or "(untitled)". In a multi file and in an SNDH file a zero
+// byte ends a name.
 func Title(tune ymxs.Tune) string {
-	if ymxr.Strip(tune.Title) == "" {
+	title := ymxr.Strip(strings.Map(func(one rune) rune {
+		if one < ' ' {
+			return -1
+		}
+		return one
+	}, tune.Title))
+	if title == "" {
 		return "(untitled)"
 	}
-	return ymxr.Strip(tune.Title)
+	return title
 }
 
 func number(t *tool.Tool, said, flag string) int {

@@ -711,9 +711,10 @@ for itself, add `-pairs` (4.9). With `-perf` each tune also has the bar
 column (SPEC.md 1.13). `-share` and `-separate` are for samples that play
 at several volumes (7.8). For one tune the output is a tune file, without
 a summary. For several it is a multi file (BINARIES.md 0), in the order of
-the input, with the title of each, or `(untitled)`. The summary is then
-`ymxs-to-ymxr: N tunes in a multi file, B bytes`. 100 tunes or more are
-an error, with exit code 1 (11.2).
+the input, with the title of each, without the characters below a space
+(4.6), or `(untitled)`. The summary is then `ymxs-to-ymxr: N tunes in a
+multi file, B bytes`. 100 tunes or more are an error, with exit code 1
+(11.2).
 
 **7.5 `ymxs-to-sndh`** makes the tune files of 7.3 and puts them in one
 SNDH file (12), with a subtune for each tune, in the order of the input.

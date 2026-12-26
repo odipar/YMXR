@@ -406,9 +406,14 @@ final class Ymxs {
                 + Report.count(file.length, "byte", "bytes"));
     }
 
-    /** The title of a tune, or {@code (untitled)}. */
+    /** The title of a tune without the characters below a space (tools.md
+     *  4.6), or {@code (untitled)}. In a multi file and in an SNDH file a zero
+     *  byte ends a name. */
     static String title(org.ymxs.YMXS.Tune tune) {
-        return tune.title().isBlank() ? "(untitled)" : tune.title().strip();
+        String title = tune.title().codePoints().filter(one -> one >= ' ')
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint,
+                        StringBuilder::append).toString().strip();
+        return title.isEmpty() ? "(untitled)" : title;
     }
 
     /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
