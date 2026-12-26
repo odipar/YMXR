@@ -1373,7 +1373,7 @@ Hatari at 8 MHz, with ticks of one kind that came as fast as the CPU
 could run them. The time of a tick is that between two writes by the
 same instruction.
 
-![Cost of a tick by source: highest effect, other effects and lean core, without sync targets](performance/ticks.svg)
+![Without a sync target a tick costs 104 to 332 cycles, and each column after the first adds 64.](performance/ticks.svg)
 
 **All ST tick costs, including sync targets (cycles)**
 

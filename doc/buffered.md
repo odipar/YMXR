@@ -342,19 +342,19 @@ eleven tunes of `ym/test`, in DTX7 at unit 1 as well as in DTX3 at unit
 2. The buffered play call costs the same in both formats. The advance
 needs 755 to 1,636 cycles on average in DTX7, and 916 to 2,176 in DTX3.
 
-![Figure 1. Peak play cycles before and after buffering for each dump](buffered/1-play-call-at-most.svg)
+![Figure 1. Buffering lowers the longest play call of every dump to less than a third](buffered/1-play-call-at-most.svg)
 
 **Does total work fall?** No. Compare the mean of normal play with the
 sum of the means of buffered play and advance. The peaks of those two
 can be in different frames, so do not add them.
 
-![Figure 2. Stacked bars split the mean frame cost into play and advance](buffered/2-frame-on-average.svg)
+![Figure 2. With buffering a frame costs more in all, and most of it is outside the interrupt](buffered/2-frame-on-average.svg)
 
 **And on the tunes of the kit?** Buffering lowered both the mean and the
 peak of play on all seven. Play and the advance together have [a
 limit](performance.md#a-buffered-core).
 
-![Figure 3. Mean play cycles with and without buffering on the seven conformance tunes](buffered/3-kit-play-call.svg)
+![Figure 3. Buffering lowers the mean play call of all seven tunes of the kit](buffered/3-kit-play-call.svg)
 
 ## Tests
 

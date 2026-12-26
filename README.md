@@ -105,9 +105,9 @@ See the [command guide](doc/tools.md) or use `-help` for options.
 
 [![At each frame the player writes a row of the tune from the workspace to the chips, and at each timer tick a handler writes a row of an uncompressed source to the YM2149](doc/memory.svg)](doc/memory.svg)
 
-`TUNE.PRG` is the player, the tune and the workspace in one block. A set,
-buffered playback and a game have
-[the same parts in another order](doc/BINARIES.md#the-parts-in-memory).
+`TUNE.PRG` is the player, the tune and the workspace in one block. A set
+and buffered playback add parts to it, and a game has
+[the parts in three blocks](doc/BINARIES.md#the-parts-in-memory).
 
 **Where does each part come from?** The tools on the PC write it.
 [YMX's diagram][projects] shows how YMXS, YMXR, DTX, ST4 and MAAT bring a

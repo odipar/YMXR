@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 556" role="img" aria-labelledby="title desc" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">
   <title id="title">The parts of YMXR in memory: one tune, a set, buffered playback and a game</title>
-  <desc id="desc">Four rows of blocks in memory order. One tune: tags, player, bound tune, source tables, table reader, packed table, workspace. A set: the stub, tags, a front, the player, a room, the bound tunes, shared sources, one table reader, the packed tables, one workspace and the details. With -buffered: the player has Advance, and a ring of frames follows the program. A game: the player, a room and the table reader in one file, each tune in another file with its bound tune, sources and packed table, and one workspace the game allocates.</desc>
+  <desc id="desc">Four rows of blocks in memory order. One tune: the stub, tags, player, bound tune, source tables, table reader, packed table, workspace and the details. A set: the stub, tags, a front, the player, a room, the bound tunes, shared sources, one table reader, the packed tables, one workspace and the details. With -buffered: the player has Advance, and a ring of frames follows the program. A game: the player, a room and the table reader in one file, each tune in another file with its bound tune, sources and packed table, and one workspace the game allocates.</desc>
   <style>
       .m{font-family:Menlo,Consolas,'Courier New',monospace;font-size:13.5px}
       .ground{fill:#fdfcf8;stroke:#d9d6cc}
@@ -67,29 +67,33 @@
   </defs>
   <rect x="1" y="1" width="1198" height="554" rx="12" class="ground"/>
   <text x="28" y="36" class="ink" font-size="20" font-weight="800">The same parts in each output</text>
-  <text x="28" y="57" class="mut" font-size="14">Low addresses are at the left. A part with a thick border is one the output adds.</text>
+  <text x="28" y="57" class="mut" font-size="14">Low addresses are at the left, and the widths are not to scale. A thick border marks a part that one tune does not have.</text>
 
-  <!-- one tune as an SNDH file -->
+  <!-- the program of one tune -->
   <text x="28" y="104" class="ink" font-size="16" font-weight="700">One tune</text>
-  <text x="28" y="124" class="mut m" font-size="14">tune.sndh</text>
-  <rect x="246" y="84" width="76" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
-  <text x="284.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Tags</text>
-  <rect x="327" y="84" width="150" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
-  <text x="402.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Player</text>
-  <rect x="482" y="84" width="110" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
-  <text x="537.0" y="109" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Bound</text>
-  <text x="537.0" y="127" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">tune</text>
-  <rect x="597" y="84" width="120" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
-  <text x="657.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Source</text>
-  <text x="657.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">tables</text>
-  <rect x="722" y="84" width="120" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
-  <text x="782.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Table</text>
-  <text x="782.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">reader</text>
-  <rect x="847" y="84" width="160" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
-  <text x="927.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Packed</text>
-  <text x="927.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">table</text>
-  <rect x="1012" y="84" width="148" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
-  <text x="1086.0" y="118" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Workspace</text>
+  <text x="28" y="124" class="mut m" font-size="14">TUNE.PRG</text>
+  <rect x="246" y="84" width="52" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="272.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Stub</text>
+  <rect x="303" y="84" width="52" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="329.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Tags</text>
+  <rect x="360" y="84" width="96" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="408.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Player</text>
+  <rect x="461" y="84" width="74" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="498.0" y="109" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Bound</text>
+  <text x="498.0" y="127" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">tune</text>
+  <rect x="540" y="84" width="74" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="577.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Source</text>
+  <text x="577.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">tables</text>
+  <rect x="619" y="84" width="70" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="654.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Table</text>
+  <text x="654.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">reader</text>
+  <rect x="694" y="84" width="74" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="731.0" y="109" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Packed</text>
+  <text x="731.0" y="127" class="dtx" font-size="14" font-weight="700" text-anchor="middle">table</text>
+  <rect x="773" y="84" width="96" height="58" rx="5" class="box s-dtx" stroke-width="1.5"/>
+  <text x="821.0" y="118" class="dtx" font-size="14" font-weight="700" text-anchor="middle">Workspace</text>
+  <rect x="874" y="84" width="66" height="58" rx="5" class="box s-ymxr" stroke-width="1.5"/>
+  <text x="907.0" y="118" class="ymxr" font-size="14" font-weight="700" text-anchor="middle">Details</text>
 
   <!-- a set of tunes -->
   <text x="28" y="192" class="ink" font-size="16" font-weight="700">A set of tunes</text>

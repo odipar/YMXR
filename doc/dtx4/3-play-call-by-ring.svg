@@ -1,9 +1,9 @@
 <svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="300" viewBox="0 0 820 300">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
 <title id="title">Mean and p99 play cost for ten tunes at unit 2</title>
-<desc id="description">Two line charts of the mean and the p99 play call under DTX3 and DTX4 at rings 64 to 1,024, unit 2.</desc>
+<desc id="description">Two line charts of the mean and the p99 play call under DTX3 and DTX4 at rings of 64 to 1,024 bytes, unit 2. The axes begin at 1,800 and 3,000 cycles.</desc>
 <text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mean and p99 play cost for ten tunes at unit 2</text>
-<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">68000 cycles over the first 3,000 frames. Each point averages ten per-tune results.</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">68000 cycles by ring size, averaged over the ten tunes. The axes begin at 1,800 and 3,000 cycles.</text>
 <line x1="12" x2="30" y1="54" y2="54" stroke="#2457a5" stroke-width="2.5"/>
 <circle cx="21" cy="54" r="3" fill="#2457a5" stroke="#fcfcfb" stroke-width="1.5"/>
 <text x="36.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3</text>
@@ -27,6 +27,7 @@
 <text x="224.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">256</text>
 <text x="307.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">512</text>
 <text x="390.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="224.0" y="295.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">ring size (bytes)</text>
 <polyline fill="none" stroke="#2457a5" stroke-width="2" stroke-linejoin="round" points="58.0,119.5 141.0,161.8 224.0,191.9 307.0,206.8 390.0,222.1"/>
 <circle cx="58.0" cy="119.5" r="3.2" fill="#2457a5" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 64: 2,130</title></circle>
 <circle cx="141.0" cy="161.8" r="3.2" fill="#2457a5" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 128: 2,036</title></circle>
@@ -60,6 +61,7 @@
 <text x="595.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">256</text>
 <text x="661.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">512</text>
 <text x="727.0" y="282.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">1,024</text>
+<text x="595.0" y="295.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#495665" text-anchor="middle" font-weight="normal">ring size (bytes)</text>
 <polyline fill="none" stroke="#2457a5" stroke-width="2" stroke-linejoin="round" points="463.0,115.3 529.0,135.1 595.0,161.9 661.0,172.6 727.0,195.6"/>
 <circle cx="463.0" cy="115.3" r="3.2" fill="#2457a5" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 64: 4,018</title></circle>
 <circle cx="529.0" cy="135.1" r="3.2" fill="#2457a5" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 128: 3,886</title></circle>

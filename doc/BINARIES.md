@@ -73,8 +73,9 @@ These are the registers of the MC68901 for each timer:
 
 [![At each frame the player writes a row of the tune from the workspace to the chips, and at each timer tick a handler writes a row of an uncompressed source to the YM2149](memory.svg)](memory.svg)
 
-The figure is the program of one tune (4.4). The other outputs have the
-same parts in another order, and add those with a thick border.
+The figure is the program of one tune (4.4). A set and buffered playback
+have the same parts in the same order, and add those with a thick border.
+For a game they are in three blocks.
 
 [![A set adds a front and a room, buffered playback a ring of frames, and a game has one player for tunes it loads](memory-outputs.svg)](memory-outputs.svg)
 

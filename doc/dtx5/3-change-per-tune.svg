@@ -1,8 +1,8 @@
 <svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="410" viewBox="0 0 820 410">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title id="title">Change in file and state block size with DTX5 at unit 2, writer-selected rings</title>
-<desc id="description">A bar chart, two bars a tune, of the percent change in the bytes of the file and the state block from DTX3 to DTX5 and from DTX4 to DTX5 at unit 2 on the writer&#39;s ring.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Change in file and state block size with DTX5 at unit 2, writer-selected rings</text>
+<title id="title">Change in file and state block size with DTX5 at unit 2, automatic rings</title>
+<desc id="description">A bar chart, two bars a tune, of the percent change in the bytes of the file and the state block from DTX3 to DTX5 and from DTX4 to DTX5 at unit 2 with automatic rings.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Change in file and state block size with DTX5 at unit 2, automatic rings</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">Negative percentages mean less RAM with DTX5. Each format uses its automatic ring size.</text>
 <rect x="12" y="49" width="12" height="10" rx="2" fill="#2457a5"/>
 <text x="29.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">from DTX3</text>

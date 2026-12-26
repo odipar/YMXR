@@ -12,7 +12,8 @@ of stack.
 **Which uses the least memory?** DTX5, on the ten tunes together, except
 at unit 1 with a ring of 1,024 bytes. The table is for unit 2 with
 automatic rings. It has the total memory, the mean of the ten mean play
-calls, and the highest peak. The DTX5 figures are from release 0.31.0.
+calls, and the highest peak. The DTX5 figures are from release 0.31.0,
+and the others from 0.28.2.
 
 | Format | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|

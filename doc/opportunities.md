@@ -36,7 +36,7 @@ routine saves 447 cycles a frame against DTX3, and 261 against DTX6. In
 the player of today a play call with `-dtx7` is 38% to 45% cheaper than
 before, and a frame with its ticks 22% to 45%.
 
-![The new code lowers the cost of a frame in every tune, and lean ticks lower it further.](opportunities/frame.svg)
+![The new code lowers the cost of a frame in all seven tunes, and lean ticks lower it further in the six that were measured.](opportunities/frame.svg)
 
 **What do they save together?** With lean ticks and grouped columns as
 well, a play call becomes 41% to 48% cheaper, and a frame with its ticks
@@ -168,7 +168,7 @@ rows then go.
 cheaper ticks together. The tunes are packed as DTX3, and play includes
 the SNDH entry.
 
-| Cost of a frame | Frames | Today | New code | Saved | With lean ticks | Saved |
+| Cost of a frame | Frames | 0.42.0 | New code | Saved | With lean ticks | Saved |
 |---|---:|---:|---:|---:|---:|---:|
 | Synergy Credits | 5,378 | 6,723 | 5,860 | 13% | 5,138 | 24% |
 | DBA 2 | 20,000 | 5,224 | 4,432 | 15% | 4,046 | 23% |
@@ -178,7 +178,7 @@ the SNDH entry.
 | Turrican - world 4-3 | 3,840 | 3,851 | 3,379 | 12% | 3,183 | 17% |
 | Turrican 2 - world completed 1 | 3,840 | 2,029 | 1,705 | 16% | not run | |
 
-| Play call and ticks | Play today | Play, new code | Ticks today | Ticks, new code |
+| Play call and ticks | Play, 0.42.0 | Play, new code | Ticks, 0.42.0 | Ticks, new code |
 |---|---:|---:|---:|---:|
 | Synergy Credits | 2,472 | 2,068 | 4,250 | 3,792 |
 | DBA 2 | 1,938 | 1,533 | 3,286 | 2,899 |
@@ -188,10 +188,10 @@ the SNDH entry.
 | Turrican - world 4-3 | 1,986 | 1,611 | 1,865 | 1,768 |
 | Turrican 2 - world completed 1 | 1,959 | 1,639 | 70 | 66 |
 
-Four dumps without ticks cost 1,523 to 1,731 cycles today and 1,142 to
-1,361 with the new code, 21% to 25% less. With DTX5 the savings are the
-same to within one percent of the frame. With DTX6 the three dumps that
-were run save 18% to 28%.
+Four dumps without ticks cost 1,523 to 1,731 cycles with 0.42.0 and
+1,142 to 1,361 with the new code, 21% to 25% less. With DTX5 the savings
+are the same to within one percent of the frame. With DTX6 the three
+dumps that were run save 18% to 28%.
 
 **The shorter DTX reader.** An idle turn only moves the pointer on. It
 costs 92 cycles in place of 154, or 84 with DTX6. The state of a column

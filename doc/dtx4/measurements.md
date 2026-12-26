@@ -78,7 +78,7 @@ With equal rings, both formats need the same state block. At 64 bytes,
 the files of DTX4 are about a fifth smaller at unit 2 and a third at
 unit 4.
 
-![Figure 1. DTX4 saves the most space at small rings. At 1,024 bytes DTX3 is smaller for units 1 and 2.](1-ten-tunes-by-ring.svg)
+![Figure 1. DTX4 saves the most space at small rings. DTX3 is smaller at 1,024 bytes for units 1 and 2, and at 512 bytes for unit 1.](1-ten-tunes-by-ring.svg)
 
 ## The size of each tune
 
@@ -180,7 +180,7 @@ defined above.
 | 512 | 3,625 | 3,625 | 3,264 | 3,139 | 3,008 |
 | 1,024 | 3,462 | 3,476 | 3,136 | 3,054 | 2,930 |
 
-![Figure 4. At unit 2, DTX4 -cap2 has the lowest mean p99 across the nine tunes.](4-copies-and-caps.svg)
+![Figure 4. At unit 2 with automatic rings, DTX4 -cap2 has the lowest mean p99 across the nine tunes.](4-copies-and-caps.svg)
 
 **Peak call (cycles)**
 
@@ -270,7 +270,8 @@ made with `-copies`.
 | 2,048 | 35,984 | 35,224 | 42,268 | 43,144 | 48,780 | 35,112 |
 | 4,096 | 35,984 | 35,224 | 42,268 | 43,144 | 48,780 | 36,650 |
 
-![Figure 5. At unit 2, file sizes level off as the ring grows in all three sets.](5-multi-files.svg)
+Above a ring of 1,024 bytes the size of a DTX4 file without a cap changes
+by less than 2%.
 
 **Automatic rings, multi file versus separate files (bytes)**
 
@@ -342,7 +343,7 @@ p99 is the average of those of the four tunes.
 | Mixed | 1,024 | 3,251 | 3,256 | 2,844 | 2,748 | 2,537 |
 | Mixed | 2,048 | 3,224 | 3,266 | 2,803 | 2,708 | 2,520 |
 
-![Figure 6. At unit 2, DTX4 -cap2 has the lowest mean p99 in all three sets.](6-multi-play-call.svg)
+![Figure 5. At unit 2 with automatic rings, DTX4 -cap2 has a lower mean p99 than DTX3 in all three sets.](5-multi-play-call.svg)
 
 **Peak by set and ring (cycles)**
 

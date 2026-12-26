@@ -1,0 +1,26 @@
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="174" viewBox="0 0 820 174">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<title id="title">With -cap2 the mean p99 of DTX4 is 10% to 23% lower than that of DTX3</title>
+<desc id="description">Two bars from 0 for each of three sets of tunes, the mean p99 of the play call in 68000 cycles at unit 2 with automatic rings: Effects 3,536 with DTX3 and 3,184 with DTX4 -cap2, SID and buzzer 3,336 with DTX3 and 2,920 with DTX4 -cap2, Mixed 3,402 with DTX3 and 2,632 with DTX4 -cap2.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">With -cap2 the mean p99 of DTX4 is 10% to 23% lower than that of DTX3</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">The mean p99 of the play call in 68000 cycles for three sets, at unit 2 with automatic rings.</text>
+<rect x="12.0" y="49" width="12" height="10" rx="2" fill="#2457a5"/>
+<text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3</text>
+<rect x="75.4" y="49" width="12" height="10" rx="2" fill="#b9470a"/>
+<text x="92.4" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX4 -cap2</text>
+<text x="12.0" y="85.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">Effects</text>
+<rect x="120" y="70.0" width="565.8" height="11" rx="2" fill="#2457a5"><title>Effects, DTX3: mean p99 3,536 cycles</title></rect>
+<text x="689.8" y="79.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,536  DTX3</text>
+<rect x="120" y="82.0" width="509.4" height="11" rx="2" fill="#b9470a"><title>Effects, DTX4 -cap2: mean p99 3,184 cycles</title></rect>
+<text x="633.4" y="91.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,184  DTX4 -cap2</text>
+<text x="12.0" y="117.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">SID and buzzer</text>
+<rect x="120" y="102.0" width="533.8" height="11" rx="2" fill="#2457a5"><title>SID and buzzer, DTX3: mean p99 3,336 cycles</title></rect>
+<text x="657.8" y="111.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,336</text>
+<rect x="120" y="114.0" width="467.2" height="11" rx="2" fill="#b9470a"><title>SID and buzzer, DTX4 -cap2: mean p99 2,920 cycles</title></rect>
+<text x="591.2" y="123.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">2,920</text>
+<text x="12.0" y="149.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">Mixed</text>
+<rect x="120" y="134.0" width="544.3" height="11" rx="2" fill="#2457a5"><title>Mixed, DTX3: mean p99 3,402 cycles</title></rect>
+<text x="668.3" y="143.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,402</text>
+<rect x="120" y="146.0" width="421.1" height="11" rx="2" fill="#b9470a"><title>Mixed, DTX4 -cap2: mean p99 2,632 cycles</title></rect>
+<text x="545.1" y="155.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">2,632</text>
+</svg>
