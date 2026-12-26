@@ -919,16 +919,36 @@ final class ParityTest {
                 && said.contains("  the source tables      5 of 140 bytes\n"), said);
         byte[] dba = both("ym-to-ymxr", Files.readAllBytes(Path.of("ym/test/DBA 2.ym")),
                 "-silent");
-        for (byte[] tune : List.of(fourTimers, dba)) {
+        // two tunes of version 15 and 16 without mappings and cuts: their bound
+        // tunes have version 9
+        byte[] claims = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
+        byte[] starts = Files.readAllBytes(Path.of("doc/conformance/tunes/sync-starts.ymxr"));
+        for (byte[] tune : List.of(fourTimers, dba, claims, starts)) {
             Ran bind = same("ymxr-bind", tune);
             byte[] bound = bind.out();
             int image = Tune.getLong(bound, Bound.IMAGE_AT);
             assertEquals(bound.length - image, imageBytes(bind.said()), bind.said());
+            assertFalse(bind.said().contains("the transformations"), bind.said());
             int sources = TuneFile.read(tune).sources().size();
             assertTrue(sources > 0, "a tune with sources");
             assertTrue(steady(bind.said()).contains("  the source tables      " + sources
                     + " of " + Report.count(image - Tune.getLong(bound, Bound.INDEX_AT),
                             "byte", "bytes") + "\n"), bind.said());
+        }
+        // the same with a counted source 1, and without a source
+        for (String parts : List.of("""
+                "sources":[{"name":"","repeat":0,"values":[1,2]}],"timerA":{"source":[1,1],
+                "target":[0,0],"prescaler":[200,200],"count":[100,100]},""", """
+                "sources":[],""")) {
+            byte[] tune = both("ymxs-to-ymxr", ("""
+                    {"format":"ymxs","version":15,"tunes":[{"title":"","composer":"","writer":"",
+                    "rate":50,"rows":2,"repeat":0,""" + parts + """
+                    "transformations":[],"registers":{},"syncs":{"b":[1,1]}}]}
+                    """).getBytes(StandardCharsets.UTF_8), "-silent");
+            Ran bind = same("ymxr-bind", tune);
+            assertEquals(bind.out().length - Tune.getLong(bind.out(), Bound.IMAGE_AT),
+                    imageBytes(bind.said()), bind.said());
+            assertFalse(bind.said().contains("the transformations"), bind.said());
         }
         byte[] counted = both("ymxr-bind",
                 Files.readAllBytes(Path.of("doc/conformance/tunes/counted.ymxr")), "-silent");
@@ -2711,8 +2731,9 @@ final class ParityTest {
     /**
      * A file with a damaged long: an offset or a size near the largest value,
      * or an SNDH file without a subtune. Both must write the same record, or
-     * the message of tools.md 9.7. Each row has the file, the offset of the
-     * long, and its value.
+     * the message of tools.md 9.7, which for a multi file is that of
+     * BINARIES.md 0.4. Each row has the file, the offset of the long, and its
+     * value.
      */
     @Test
     void aDamagedOffsetReadsTheSameInBothTrees() throws Exception {
@@ -2741,13 +2762,38 @@ final class ParityTest {
             Ran java = ran(Path.of("bin"), "ymxr-layout", in);
             Ran go = ran(built(), "ymxr-layout", in);
             String where = c.toString();
-            assertTrue(java.exit() == 0 || java.said().contains(
-                    "the record runs past the file's " + in.length + " bytes"),
+            boolean multi = c.name().equals("named.ymxr");
+            assertTrue(java.exit() == 0 && !multi || java.said().contains(multi
+                    ? "tune 1 is at " : "the record runs past the file's " + in.length + " bytes"),
                     where + ": " + java.said());
             assertEquals(java.exit(), go.exit(), where + " exits the same: " + go.said());
             assertArrayEquals(java.out(), go.out(), where + " writes the same bytes");
             assertEquals(java.said(), go.said(), where + " reports the same");
         }
+    }
+
+    /** Multi files with an error (BINARIES.md 0.4): without a tune, and with
+     *  one outside the file. ymxr-layout has the message of ymxr-sndh and does
+     *  not write a record. A file that ends after its entries has empty
+     *  names. */
+    @Test
+    void aDamagedMultiFileReadsTheSameInBothTrees() throws Exception {
+        byte[] none = {'Y', 'M', 'X', 'M', 0, 9, 0, 0};
+        byte[] outside = {'Y', 'M', 'X', 'M', 0, 9, 0, 1, -1, -1, -1, -1, 0, 0, 0, 4, 'a', 0, 0, 0};
+        for (byte[] file : List.of(none, outside)) {
+            Ran sndh = same("ymxr-sndh", file, "-silent");
+            Ran layout = same("ymxr-layout", file, "-silent");
+            assertEquals(1, sndh.exit(), sndh.said());
+            assertEquals(1, layout.exit(), layout.said());
+            assertEquals(sndh.said().replace("ymxr-sndh:", "ymxr-layout:"), layout.said());
+            assertEquals(0, layout.out().length);
+        }
+        byte[] ends = Arrays.copyOf(new byte[] {'Y', 'M', 'X', 'M', 0, 9, 0, 99}, 8 + 8 * 99);
+        Ran sndh = same("ymxr-sndh", ends, "-silent");
+        assertEquals(1, sndh.exit(), sndh.said());
+        assertTrue(sndh.said().contains("subtune 1: not a YMXR file"), sndh.said());
+        String record = new String(both("ymxr-layout", ends, "-silent"), StandardCharsets.US_ASCII);
+        assertEquals(99, record.split("\"name\":\"\"", -1).length - 1, record);
     }
 
     /** Where the last two zero bytes at an even offset of a file are. */

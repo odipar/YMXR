@@ -137,7 +137,7 @@ func ReadMulti(file []byte) (MultiRead, error) {
 	for i := 0; i < count; i++ {
 		at := GetLong(file, MultiIndexAt+entry*i)
 		bytes := GetLong(file, MultiIndexAt+entry*i+4)
-		if at < 0 || bytes < 0 || at+bytes > len(file) {
+		if at+bytes > len(file) {
 			return MultiRead{}, fmt.Errorf("tune %d is at %d for %d bytes, and the"+
 				" file has %d", i+1, at, bytes, len(file))
 		}
@@ -149,7 +149,7 @@ func ReadMulti(file []byte) (MultiRead, error) {
 			end++
 		}
 		out.Names = append(out.Names, string(file[name:end]))
-		name = end + 1
+		name = min(end+1, len(file))
 	}
 	return out, nil
 }

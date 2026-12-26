@@ -41,6 +41,20 @@ func TestTheImageOfFourTimersIsItsBytesToTheEnd(t *testing.T) {
 	}
 }
 
+// claims.ymxr has version 16 and becomes a bound tune of version 9, which does
+// not have the offset of a transformation block.
+func TestATuneOfVersion16WithoutMappingsHasNoTransformations(t *testing.T) {
+	tune, err := os.ReadFile("../../../../doc/conformance/tunes/claims.ymxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := said(t, tune)
+	if !strings.Contains(got, "  the reader's image     at 88, 1928 bytes\n") ||
+		strings.Contains(got, "the transformations") {
+		t.Fatalf("ymxr-bind reports\n%sand the image is 1928 bytes, to the end", got)
+	}
+}
+
 func TestTheImageOfVersion10EndsAtTheTransformationBlock(t *testing.T) {
 	tune, err := built.File(built.Mapped(), "")
 	if err != nil {

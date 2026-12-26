@@ -80,10 +80,13 @@ final class Bind {
         int image = Tune.getLong(bound, Bound.IMAGE_AT);
         // The sources are between their first table and the image. The image
         // ends at the transformation block if there is one, and otherwise at
-        // the end of the file (BINARIES.md 1.3).
+        // the end of the file (BINARIES.md 1.3). The version of the bound tune
+        // determines whether its header has the offset of the block, and not
+        // that of the tune file: a tune of version 12 to 16 without mappings
+        // and cuts becomes a bound tune of version 9.
         TuneFile file = TuneFile.read(tune);
         int sources = file.sources().size();
-        int block = file.version() >= Tune.VERSION
+        int block = Tune.getWord(bound, 4) >= Tune.VERSION
                 ? Tune.getLong(bound, Bound.TRANSFORMATIONS_AT) : 0;
         int ends = block > 0 ? block : bound.length;
         report.say("bound: DTX's reader for the table in place of the table");

@@ -168,6 +168,23 @@ final class LoadTest {
                 Load.warnings(List.of(fast, slow), lengths, PC, 0));
     }
 
+    /** The targets above 27 are left to a later version (SPEC.md 8.2). A tune
+     *  with one has no warning, and each value of its bar column is 0. Byte 388
+     *  of claims.ymxr is the target of a start. */
+    @Test
+    void aTargetAbove27HasNoWarningAndNoBar() throws IOException {
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
+        assertEquals(0x89, file[388] & 0xFF, "setR9");
+        for (int target : new int[] {0x9C, 0xFF}) {
+            file[388] = (byte) target;
+            TuneFile tune = TuneFile.read(file);
+            assertEquals("null", warning(tune, PC), "target " + (target & 0x7F));
+            for (byte value : Load.bar(tune)) {
+                assertEquals(0, value, "target " + (target & 0x7F));
+            }
+        }
+    }
+
     /** An 8 MHz ST can play the tunes of the kit, so they must not get a
      *  warning. */
     @Test

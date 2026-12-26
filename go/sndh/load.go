@@ -198,7 +198,7 @@ const LoadVBLRate = 50
 // The model plays at least 3,000 frames, and at least the first pass and one
 // pass of the loop. A frame of a tune at 50 Hz has the length of a PAL VBL.
 // All values are 0 if a row starts a source or selects a cut that the file
-// does not have.
+// does not have, or has a target above 27.
 func LoadBar(tune ymxr.File) []byte {
 	rows := tune.Table.Rows()
 	most := make([]int64, rows)
@@ -244,7 +244,7 @@ func LoadCycles(length int64) int64 {
 // and with frames of this length. The effects in loops have a handler for each
 // row of a short loop. It returns "" if every frame leaves LoadCall cycles or
 // more. It also does so if a row starts a source or selects a cut that the
-// file does not have.
+// file does not have, or has a target above 27.
 func LoadWarning(tune ymxr.File, length int64, flags, loops int) string {
 	s, ok := songOf(tune)
 	if !ok {

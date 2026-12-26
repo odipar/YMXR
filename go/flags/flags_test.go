@@ -11,6 +11,7 @@ import (
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
 	"github.com/odipar/ymxs/go/tool"
+	"github.com/odipar/ymxs/go/ymxs"
 )
 
 // palArgs is the environment variable with the arguments for PalOf in a
@@ -89,6 +90,20 @@ func TestSharingIsReadFromTheFlags(t *testing.T) {
 		if got.Share != one.share || got.Lookups != one.lookups {
 			t.Errorf("%q: sharing %v with %d bytes, not %v with %d", one.args, got.Share,
 				got.Lookups, one.share, one.lookups)
+		}
+	}
+}
+
+// A title is without the characters below a space (tools.md 4.6): a zero byte
+// ends a name in a multi file, and the names after it would move.
+func TestATitleIsWithoutTheCharactersBelowASpace(t *testing.T) {
+	for title, want := range map[string]string{
+		"First\x00part": "Firstpart",
+		"\x01 Second":   "Second",
+		"\x00":          "(untitled)",
+	} {
+		if got := Title(ymxs.Tune{Title: title}); got != want {
+			t.Errorf("the title %q is %q, not %q", title, got, want)
 		}
 	}
 }

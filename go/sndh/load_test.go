@@ -8,6 +8,7 @@ package sndh_test
 import (
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"testing"
 
@@ -136,6 +137,34 @@ func TestAShortLoopCostsASquareInAPlayerWithItsHandlers(t *testing.T) {
 			if got := sndh.LoadWarning(tune, length, flags, 2); got != want {
 				t.Errorf("l%d with the handlers of another effect, flags %d: %q, want %q",
 					i+1, flags, got, want)
+			}
+		}
+	}
+}
+
+// The targets above 27 are left to a later version (SPEC.md 8.2). A tune with
+// one has no warning, and each value of its bar column is 0. Byte 388 of
+// claims.ymxr is the target of a start.
+func TestATargetAbove27HasNoWarningAndNoBar(t *testing.T) {
+	file, err := os.ReadFile("../../doc/conformance/tunes/claims.ymxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file[388] != 0x89 {
+		t.Fatalf("byte 388 is %#x, and setR9 is 0x89", file[388])
+	}
+	for _, target := range []byte{0x9C, 0xFF} {
+		file[388] = target
+		tune, err := ymxr.Read(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := loadWarning(tune, 0); got != "" {
+			t.Errorf("target %d has the warning %q", target&0x7F, got)
+		}
+		for row, value := range sndh.LoadBar(tune) {
+			if value != 0 {
+				t.Errorf("target %d: row %d of the bar is %d", target&0x7F, row, value)
 			}
 		}
 	}

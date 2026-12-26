@@ -130,7 +130,8 @@ func TickedFramesOf(tune ymxr.File) int {
 
 // Ticked runs the first frames of a tune on this core. length is the length
 // of a frame in units of 1/65,536 MFP cycle. It returns false if a row starts
-// a source or selects a cut that the file does not have.
+// a source or selects a cut that the file does not have, or has a target above
+// 27.
 func Ticked(tune ymxr.File, length int64, core TickedCore, frames int) (TickedRun, bool) {
 	song, ok := songOf(tune)
 	if !ok {
@@ -398,7 +399,7 @@ type song struct {
 }
 
 // songOf returns the tune, or false if a row starts a source or selects a cut
-// that the file does not have.
+// that the file does not have, or has a target above 27.
 func songOf(tune ymxr.File) (*song, bool) {
 	table := tune.Table
 	s := &song{rows: table.Rows(), repeat: table.Repeat(), effects: tune.Effects & 0xFF,
@@ -425,6 +426,9 @@ func songOf(tune ymxr.File) (*song, bool) {
 	}
 	for r := 0; r < s.rows; r++ {
 		for e := 0; e < 4; e++ {
+			if v := s.at(r, ymxr.Effect+4*e); v&0x80 != 0 && v&0x7F > ymxr.SyncTarget+2 {
+				return nil, false
+			}
 			if v := s.at(r, ymxr.Effect+4*e+1); v&0x80 != 0 && v&0x7F >= len(s.sources) {
 				return nil, false
 			}

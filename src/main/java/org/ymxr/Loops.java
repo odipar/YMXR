@@ -188,7 +188,7 @@ final class Loops extends Ticked.Plain {
         long[] saved = new long[4];
         for (TuneFile tune : any(tunes) ? tunes : List.<TuneFile>of()) {
             // null if a row starts a source or selects a cut that the file
-            // does not have
+            // does not have, or has a target above 27
             Ticked.Song song = Ticked.Song.of(tune);
             if (song == null) {
                 continue;

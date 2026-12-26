@@ -97,7 +97,7 @@ tunes (1).
 | 0 | 4 | `YMXM` |
 | 4 | 2 | Highest bound version (1.1), minimum `$0009`, maximum `$000B` |
 | 6 | 2 | N tunes (1 to 99) |
-| 8 | 8N | Entries 1 to N, each two signed longs (file offset A, byte count B) |
+| 8 | 8N | Entries 1 to N, each two unsigned longs (file offset A, byte count B) |
 | 8 + 8N | M | Names 1 to N (0.3) |
 | align(8 + 8N + M) | Variable | Unchanged tune files in order |
 
@@ -124,7 +124,7 @@ file. In place of `<versions>` write
 | Version V outside 3 to 16 | `version V is not <versions>` |
 | `N` is outside 1 to 99 | `N tunes, and a multi file has 1 to 99` |
 | 8 + 8N > F | `the entries of N tunes end past the file's F bytes` |
-| Entry i has A < 0, B < 0 or A + B > F | `tune i is at A for B bytes, and the file has F` |
+| Entry i has A + B > F | `tune i is at A for B bytes, and the file has F` |
 
 **0.5 Writing.** First check the numbers, in the order of the table.
 Then read each tune file (SPEC.md 3.3). Report the first error. Without
@@ -892,10 +892,11 @@ that is blank. Where the names come from depends on the input:
   file (SPEC.md 3.3). If that is empty, use the name of the file without
   its extension. A single tune from standard input has an empty name,
   also if the file has one.
-- For a YMXS file, use the titles without the spaces around them, and
-  `(untitled)` for a blank one. `COMM` and `CONV` are the composer and
-  the writer of the first tune, also without the spaces around them, if
-  they are not blank.
+- For a YMXS file, remove the characters below a space from each title,
+  and then the spaces around it. Use `(untitled)` for an empty result.
+  `COMM` is the author of the first tune, or its composer for a blank
+  author, and `CONV` is its writer, each without the spaces around it and
+  only if it is not blank.
 
 **3.3 Writing.** The input is a core and N tune files. Follow these
 steps:

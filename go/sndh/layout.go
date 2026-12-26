@@ -56,7 +56,7 @@ func layoutOf(file []byte) (string, error) {
 	fmt.Fprintf(&out, "{\"kind\":\"%s\",\"bytes\":%d}\n", kind, len(file))
 	switch kind {
 	case "multi":
-		layoutMulti(&out, file)
+		err = layoutMulti(&out, file)
 	case "bound":
 		layoutBound(&out, file)
 	case "hosttune":
@@ -103,18 +103,19 @@ func kindOf(file []byte) (string, error) {
 
 // layoutMulti reports a tune set (6.2): the header, and then a line for each
 // tune.
-func layoutMulti(out *bytes.Buffer, file []byte) {
-	tunes := ymxr.GetWord(file, 6)
+func layoutMulti(out *bytes.Buffer, file []byte) error {
+	read, err := ymxr.ReadMulti(file)
+	if err != nil {
+		return err
+	}
 	fmt.Fprintf(out, "{\"part\":\"header\",\"version\":%d,\"tunes\":%d}\n",
-		ymxr.GetWord(file, 4), tunes)
-	name := 8 + 8*tunes
-	for i := 0; i < tunes; i++ {
-		to := zeroFrom(file, name)
+		ymxr.GetWord(file, 4), len(read.Names))
+	for i, name := range read.Names {
 		fmt.Fprintf(out, "{\"part\":\"tune\",\"number\":%d,\"at\":%d,\"bytes\":%d,"+
 			"\"name\":%s}\n", i+1, ymxr.GetLong(file, 8+8*i),
-			ymxr.GetLong(file, 12+8*i), jsonText(string(file[name:to])))
-		name = to + 1
+			ymxr.GetLong(file, 12+8*i), jsonText(name))
 	}
+	return nil
 }
 
 // layoutBound reports a bound tune (6.3): the header, the cut index in
