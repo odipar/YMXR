@@ -260,7 +260,7 @@ final class ReportTest {
         // The report, the progress and the notes go to standard error, and
         // the file to standard output. A program that reads the output
         // through a pipe therefore gets the same bytes with and without the
-        // report (doc/tools.md, What a tool reports).
+        // report (doc/tools.md 3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican 2 - world completed 1.ym"));
         byte[][] out = new byte[2][];
         String[] err = new String[2];

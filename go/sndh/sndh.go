@@ -11,7 +11,7 @@ import (
 )
 
 // An SNDH file made from tune files (doc/BINARIES.md 3). Any SNDH host can
-// play it, and the prg package makes a program of it. The file has, in this
+// play it, and Program makes a program of it. The file has, in this
 // order: the three entries of an SNDH file, the tags, the player core, the
 // subtune table, the bound tunes, each at an even address, and the workspace.
 // The workspace is two bytes larger than needed, because init rounds its

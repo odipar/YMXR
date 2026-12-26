@@ -22,9 +22,9 @@ defined with the [format](SPEC.md) and the [binary
 layouts](BINARIES.md).
 
 **Conventions.** A number such as 8.3 is a clause of this document. In a
-quoted line a capital letter is a decimal number, and `<x>` a text that
-the clause explains. A format such as `%7d` is that of `printf` in C.
-`Note:` marks text that explains and does not define.
+quoted line a capital letter is a value and `<x>` a text, and the clause
+explains both. A number is decimal. A format such as `%7d` is that of
+`printf` in C. `Note:` marks text that explains and does not define.
 
 ---
 
@@ -304,10 +304,10 @@ row is a row in which all columns are unset.
    - Otherwise append `N = K - (R mod K)` unset rows. Report `padded: N
      unset rows at row R, so the table packs at unit K`.
 
-The period P is the number of columns C, rounded up to a multiple of K
-(DTX, abi.md 4). With `-periodQ` it is Q × C, rounded up (4.10). In DTX7
-it is 32 for every number of columns. For examples at unit 2 see SPEC.md
-3.3.3.
+In DTX3 to DTX5 the period P is the number of columns C, rounded up to a
+multiple of K (DTX, abi.md 4). With `-periodQ` it is Q × C, rounded up
+(4.10). In DTX6 it is rounded up to a power of two, and in DTX7 it is 32
+for every number of columns. For examples at unit 2 see SPEC.md 3.3.3.
 
 **4.5 The packing report.** For each tune the first line begins with
 `the table: C columns of R rows, B bytes, packed at unit K`, where B = C
@@ -425,7 +425,7 @@ there are several, the last one counts.
 | Flag | Live column | `-kK` | `-periodQ` | `-mN` | `-copies[S]` | `-capT` | `-dD` | `-pairs` |
 |---|---|---|---|---|---|---|---|---|
 | `-dtx3` | ST4 (DTX, SPEC.md 2.4) | 1, 2 or 4, default 2 | Available | Available | Available | Ignored | Ignored | Ignored |
-| `-dtx4` | MAAT (DTX, SPEC.md 2.5) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Ignored | Ignored |
+| `-dtx4` | MAAT format version 1 (DTX, SPEC.md 2.5) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Ignored | Ignored |
 | `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Available | Ignored |
 | `-dtx6` | MAAT format version 4 (DTX, SPEC.md 2.7) | 1, 2 or 4, default 2 | Available | Ignored, 256 bytes | Ignored | Ignored | Available | Ignored |
 | `-dtx7` | MAAT format version 5 (DTX, SPEC.md 2.8) | 1 or 2, default 1 | Ignored | 64 to 256 bytes (4.2) | Ignored | Ignored | Available | Available for one tune |
@@ -546,7 +546,9 @@ comparison](performance.md#a-period-multiple).
 the dump as `ym-to-ymxs` does (6), adds the padding (4.4), and encodes
 the tune. The name is the song name of the dump (4.6). With the same
 repeat option and packing flags, the result is the same as that of
-`ym-to-ymxs | ymxs-to-ymxr -separate`, byte for byte. Each volume of a
+`ym-to-ymxs | ymxs-to-ymxr -separate`, byte for byte. The exception is a
+dump with a timer above 125,000 ticks a second: this tool converts it,
+and `ymxs-to-ymxr` has an error (YMXS, SPEC.md 3.3.4). Each volume of a
 sample is a separate source here (7.8).
 
 Every frame of a dump has values for all registers. In the tune, the
@@ -1433,10 +1435,12 @@ The stub works with both kinds of ticks (BINARIES.md 4.14).
 band is the time of play, and a yellow one the time that the ticks of
 the frame are estimated to need, from the bar column of the tune
 (BINARIES.md 4.12). In a tune without that column the yellow band has
-height 0. The column has the cost of ticks that are not lean, so with
-lean ticks the band is 16 cycles a tick too high. `ymxs-to-prg -perf`
-writes the column and shows the bands. The program needs a colour
-display at 50 Hz, and the default clock or `-vbl`.
+height 0. The column has the cost of ticks that are not lean. With lean
+ticks the band is 20 cycles too high for each tick, and 36 for a tick
+that lowers the interrupt level without `-lean` ([The cycles of a tick on
+the ST](performance.md#the-cycles-of-a-tick-on-the-st)).
+`ymxs-to-prg -perf` writes the column and shows the bands. The program
+needs a colour display at 50 Hz, and the default clock or `-vbl`.
 
 **`-fill`** makes a program that prepares frames in advance. For tune
 and multi files it includes `-buffered`. An SNDH file must already have
@@ -1458,11 +1462,11 @@ the bar. The data have the G of each subtune (BINARIES.md 4.11). The MFP
 cycles of a frame of the timer are at 34 (4.10), and if the rates differ
 also in the clock of each subtune (4.15).
 
-A size F that is not valid is an error, with exit code 2. For `-fillNf`
-these messages have `frames` in place of `bytes`.
+A flag X with a size that is not valid is an error, with exit code 2. For
+`-fillNf` these messages have `frames` in place of `bytes`.
 
-- If F is not a number: `-fill reads a number of bytes: F`
-- If F is below 1: `-fill reads a number of bytes, 1 or more: F`
+- If the size is not a number: `-fill reads a number of bytes: X`
+- If it is below 1: `-fill reads a number of bytes, 1 or more: X`
 
 If the ring for `-fillNf` would be above 32,766 bytes, the exit code
 is 1. In the message, a [ring error](BINARIES.md#ring-errors), M is S
@@ -1553,7 +1557,8 @@ stops, and `w["8"]` is 12, so the frame sets the volume of voice A.
 
 A YM dump can be converted directly, or through JSON. Both ways have the
 same tune file as their result, if all three commands are from the same
-YMXR package. In another package the [default for the loop can
+YMXR package. A timer above 125,000 ticks a second is an error in the
+second way only (5.1). In another package the [default for the loop can
 differ](#ym-import). `ym-to-ymxr` has a separate source for each volume
 of a sample (7.8), so the second way needs `-separate`.
 
@@ -2547,7 +2552,8 @@ SHA256 hashes, contents and commit (`COMMIT` or `HEAD`) to
 
 **20.3 To make a release,** first set the version in `pom.xml` and in
 the banner of `68k/YMXR_prg.S`. `BinariesTest` checks that the two are
-the same. Then tag the commit with `v<version>`, with the message `YMXR
+the same. If a screen of the program changed, make the picture of 13.1
+again. Then tag the commit with `v<version>`, with the message `YMXR
 <version>`, and with `go/v<version>` for the Go module (19.1). Publish
 all seven archives and `MANIFEST.txt`.
 

@@ -210,10 +210,10 @@ const (
 // 3.3.3).
 const Choose = 0
 
-// Period returns the period of a table with this number of columns at this
-// unit: the number of columns, rounded up to a multiple of the unit. This is
-// the shortest that DTX's packager writes (DTX abi.md 4). For example, 33
-// columns at unit 2 have a period of 34 rows.
+// Period returns the period of a DTX3, DTX4 or DTX5 table with this number of
+// columns at this unit: the number of columns, rounded up to a multiple of the
+// unit. This is the shortest that DTX's packager writes (DTX abi.md 4). For
+// example, 33 columns at unit 2 have a period of 34 rows.
 func Period(columns, unit int) int {
 	return PeriodAt(columns, unit, 1)
 }
@@ -513,10 +513,11 @@ type Written struct {
 // padded before the columns are made (SPEC.md 6, rule 6). A table for which
 // they are not is packed at unit 1.
 //
-// A constant column is stored as its value. A live column is packed by each
-// of the packers, and the smallest result is used. The period is the shortest
-// that DTX permits, because a refill unpacks a period of one column at once,
-// so a longer one costs more in a frame.
+// A constant column is stored as its value. In DTX3 a live column is packed by
+// each of the packers, and the smallest result is used. MAAT packs each live
+// column separately for DTX4 to DTX6, and all of them together for DTX7. The
+// period is the shortest that DTX permits, because a refill unpacks a period
+// of one column at once, so a longer one costs more in a frame.
 //
 // If the writer chooses the ring, it packs the table with the first packer
 // through each of the rings that the player can reach. It uses the one for

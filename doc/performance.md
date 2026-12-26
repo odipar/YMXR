@@ -1398,6 +1398,7 @@ length 1. Add the following where they apply:
 | the raster monitor | 40 |
 | a column read through an absolute address | 12 |
 
+Sources of one row and squares cost the same through a transformation.
 Sources of one row, squares, and copy from frame on a sync cost the same
 with absolute addresses. For the two columns of the default player see [A
 tick](#a-tick).
@@ -1902,10 +1903,11 @@ the effects that defer a start (buffered.md).
 
 ## A period multiple
 
-With `-periodQ` the period is the number of columns times Q, rounded up
-to the packing unit (tools.md 4.10). Each live column is refilled once
-in a period, and the turns that are left are idle. The flag is for DTX3
-to DTX6. In DTX7 the period is 32 rows.
+In DTX3 to DTX5 the period with `-periodQ` is the number of columns times
+Q, rounded up to the packing unit (tools.md 4.10). DTX6 rounds it up to a
+power of two. A DTX7 table always has a period of 32 rows, and `-dtx7`
+ignores the flag. Each live column is refilled once in a period, and the
+turns that are left are idle.
 
 The table has the tunes of `ym/test` in DTX3 at unit 2, each played over
 the tune and its loop once more, on `YMXR_sndh.bin`, with

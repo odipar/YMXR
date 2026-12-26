@@ -36,8 +36,8 @@
 #              that changes, and use the smaller result. -copiesS
 #              searches S seconds for a better one. With such a time
 #              limit, the result can differ from run to run
-#   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
-#              columns, 1, 2 or 4
+#   -periodQ   for -dtx3 to -dtx6: a period of at least Q times the
+#              number of columns, with Q 1, 2 or 4
 #   -dtxV      the variant of the table, 3 to 7. The default is 7
 #              (tools.md 4.9)
 #   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
@@ -60,14 +60,14 @@
 # The core, which is the plain one by default:
 #
 #   -raster    the core with the raster monitor, which shows each tick on
-#              the screen (performance.md, Measure)
+#              the screen (performance.md, The raster monitor)
 #   -vbl       play from the VBL. Every subtune must have 50 Hz
 #   -tc        play from Timer C, if the tunes do not use it
 #   -lean      the core whose ticks do not lower the interrupt level and
-#              do not write the end of the interrupt. A tick that writes
-#              a row is 32 cycles shorter, and one that ends a source 16.
-#              No other MFP interrupt may then interrupt a tick, and the
-#              vector register of the MFP must be that of the player
+#              do not write the end of the interrupt. A tick is 16 cycles
+#              shorter, and 32 where a tick of the plain core lowers the
+#              level. No other MFP interrupt may then interrupt a tick, and
+#              the vector register of the MFP must be that of the player
 #              (performance.md, BINARIES.md)
 #
 # With both -raster and -lean, the monitor shows the lean ticks.

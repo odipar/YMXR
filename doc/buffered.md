@@ -321,11 +321,14 @@ The sections below have the measurements for each setting, and the tests.
 
 ## A period multiple
 
-`-periodQ` makes the period of the table Q times the number of columns,
-rounded up to the packing unit (tools.md 4.10). With Q at 2 or 4 each
-packed column is refilled once in that longer period. The cost of play
-is the same as with 1. [Compare the mean and the peak of
+In DTX3 to DTX6 `-periodQ` makes the period of the table about Q times as
+long (tools.md 4.10). With Q at 2 or 4 each packed column is refilled
+once in that longer period. The cost of play is the same as with 1.
+[Compare the mean and the peak of
 advance](performance.md#a-period-multiple).
+
+A DTX7 table always has a period of 32 rows, and `-dtx7` ignores the
+flag.
 
 ## Against the core without the ring
 

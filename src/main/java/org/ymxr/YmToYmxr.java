@@ -14,7 +14,8 @@ import org.ymxs.ym.Read;
  * {@code ym-to-ymxr}: converts a YM3!, YM3b, YM5! or YM6! dump to a tune
  * file. The frames of the dump become a YMXS tune first, and the schema
  * converts that to columns (doc/ymxs.md). The result is therefore the same as
- * that of {@code ym-to-ymxs} and {@code ymxs-to-ymxr} together.
+ * that of {@code ym-to-ymxs | ymxs-to-ymxr -separate}, except for a timer
+ * above 125,000 ticks a second (doc/tools.md 5.1).
  *
  * <p>The flags are those of {@code go/help/ym-to-ymxr.txt}. The report has
  * what was read, the flags, the sources that were found, and the packed size

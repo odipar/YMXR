@@ -11,8 +11,8 @@ flags:
               noise is silent (YMXS, SPEC.md 6, rule 5)
   -kK         the unit of the table: 1 or 2, and 1 by default. For -dtx3
               to -dtx6 it is 1, 2 or 4, and the default is 2
-  -periodQ    the period is Q times the number of columns: 1, 2 or 4.
-              The default is 1
+  -periodQ    for -dtx3 to -dtx6: a period of at least Q times the number
+              of columns, with Q 1, 2 or 4. The default is 1
   -mN         the ring: the multiple of the period that is closest to N
               bytes. By default the writer chooses it
   -copies[S]  also try copies from the literal stream for each column
@@ -99,7 +99,8 @@ flags:
   -noteTEXT   the note of a subtune, which the program prints below its
               composer, writer and length. The first -note is for the
               first subtune, the second for the next one, and so on. An
-              empty one skips a subtune
+              empty one skips a subtune. The default is the comments of
+              the tune
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
 

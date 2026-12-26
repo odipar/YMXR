@@ -678,6 +678,14 @@ final class LinkTest {
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
+        // the frame code of an effect is in two pieces, before and after the
+        // starts of the handlers
+        var frame = java.util.stream.IntStream.range(0, 4).map(i -> plain.entrySet().stream()
+                .filter(e -> e.getKey().matches("effect" + i + "_[15]"))
+                .mapToInt(java.util.Map.Entry::getValue).sum()).summaryStatistics();
+        String range = "each effect needs " + frame.getMin() + " to " + frame.getMax()
+                + " bytes of frame code in the plain core";
+        assertTrue(doc.replace('\n', ' ').contains(range), range);
         java.util.Map<String, Integer> mapped =
                 sizes(Pieces.carried(Binaries.binary(false, false, true, false, true)));
         for (String kind : Link.LOOKUPS) {
@@ -709,7 +717,7 @@ final class LinkTest {
         byte[] core = Binaries.core();
         int least = Link.link(core, Pieces.carried(Binaries.CORE), Set.of()).length;
         assertEquals(List.of(grouped(least), Math.round(100.0 * least / core.length) + "%",
-                grouped(core.length - least)), Figures.row(doc, "Plain core", "General sources without effects"));
+                grouped(core.length - least)), Figures.row(doc, "Plain core", "Tune without effects"));
         List<String> names = new ArrayList<>();
         try (Stream<Path> files = Files.list(KIT)) {
             files.map(path -> path.getFileName().toString())

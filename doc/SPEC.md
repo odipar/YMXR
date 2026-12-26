@@ -15,9 +15,9 @@ timers of the MC68901 (MFP) play the effects.
 What a tune is, which values a register can have, and how a tune plays,
 is defined by
 [YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md). This
-document defines how that is written in a file. The version of the file
-determines which columns a row has (3.3.5). Every column is one byte
-(R1.1).
+document defines how that is written in a file. The version and the flags
+of the file determine which columns a row has (3.3.5). Every column is
+one byte (R1.1).
 
 **Conventions.** A reference is the number of a clause, a step such as
 4.3 step 2, or a rule of section 6, such as rule 1 or rule 1(a). A
@@ -35,8 +35,9 @@ format][dtx] and [calling convention][abi].
 - An offset is a number of bytes from the start of the file. *On a long*
   means at a multiple of 4.
 - Whether a column is *set* or *unset* in a row is defined in 1.1.
-- In a message, `Rn` is a register. Another capital letter is a decimal
-  number, which is explained with the message.
+- In a message, `Rn` is a register. Another capital letter is a value,
+  which is explained with the message. X in `Timer X` is A to D, and V in
+  `voice V` is A to C. A number is decimal.
 
 **Roles.**
 
@@ -104,13 +105,15 @@ the effect, 0 to 3.
 | Sync length | Next three, one per voice (1.12.2) | - | 15 |
 | Bar | Last (1.13) | - | 16 |
 
-| Layout | Bytes per row | Limit |
-|---|---:|---|
-| Full version 15 | 41 | R3.4 |
-| Full version 16 with bar | 42 | 1.13 |
+| Layout | Bytes per row |
+|---|---:|
+| Full version 15 | 41 |
+| Full version 16 with bar (1.13) | 42 |
 
-A writer writes 0 to unassigned bits, and a player ignores them (R6.2,
-section 8).
+A table has at most 128 columns (R3.4).
+
+A writer writes 0 to unassigned bits. This version does not define what a
+player does with a 1 there (section 8).
 
 | column | what it reaches |
 |---|---|
@@ -335,7 +338,8 @@ which leaves the values as they are. So `$80` selects the identity, and
 Only the last value of a row can be transformed, in the order of the
 source columns (2.1). The values before it are written as they are. A
 YMXS tune with a transformation on an earlier value, at a start or a
-remap on any timer, cannot be converted, and is an error (6.5).
+remap on any timer of the tune, cannot be converted, and is an error
+(6.5).
 
 **1.10.2** What a mapping column does depends on the source column of
 the same row. The same table is for the cut column (1.11.2). Each effect
@@ -349,8 +353,8 @@ has a kept mapping and a kept cut, both 0 at first.
 
 If a row leaves the source unset, the recut comes first, then the remap,
 and then the count and the select (4.3). A remap does not change the
-source, the target, the place or the rate. If the timer is stopped, only
-the kept value changes.
+source, the target, the place or the rate. If the timer was stopped
+before the row, only the kept value changes.
 
 **1.10.3** A stop and a wrap leave the *kept mapping* as it is. A
 deferred start saves a copy of it, with the change of its row. Until the
@@ -376,8 +380,8 @@ effect has cut 0.
 **1.11.2** What a cut column does is in the table of 1.10.2. A recut
 does not change the source, the target, the mapping or the rate. If the
 timer runs, its ticks use the new cut, and the place moves to F only if
-it is outside that cut (4.3.2). If the timer is stopped, only the kept
-cut changes.
+it is outside that cut (4.3.2). If the timer was stopped before the row,
+only the kept cut changes.
 
 **1.11.3** An effect has a *kept cut*, the last one that a row set, and
 a *running cut*, the one that its ticks use. Both are 0 at first, and a
@@ -466,7 +470,7 @@ period. For the level at that point see YMXS, SPEC.md 3.9.
 Note: on an STE the two chips have separate clocks, and a step is
 32.0425 cycles of the CPU. If write 2 comes within 30 cycles of write 1,
 there are n changes of level too, with one exception. From a count of 0,
-in 0.266n% of the cases, there are n - 1.
+in 0.265n% of the cases, there are n - 1.
 
 ### 1.13 The bar
 
@@ -488,15 +492,21 @@ the first pass and one loop if that is longer (4.5). A frame at 50 Hz is
 the time between two VBLs on a PAL display, 49,100 + 15,729 / 65,536 MFP
 cycles. At another rate it is 2,457,600 divided by the rate. The cost of
 a tick is the entry, the handler for the target and the source with
-PC-relative reads (BINARIES.md 5.5), and the return. If any row selects
-a source or a cut that is not in the file, the whole column is 0.
+PC-relative reads (BINARIES.md 5.5), and the return. The figures are in
+[performance.md](performance.md#the-cycles-of-a-tick-on-the-st): the
+column `highest effect` for the timer with the highest priority, the
+first of A, B, C and D that the tune uses, and `other effects` for the
+other timers. A longer sync and a transformation add the cycles of the
+second table there. If any row selects a source or a cut that is not in
+the file, the whole column is 0.
 
 ---
 
 ## 2. The maps
 
-These are the numbers for targets, sources and timers. They are the same
-in every tune (R3.2).
+These are the numbers for targets, sources and timers. Those of the
+targets and the timers are the same in every tune. The sources are
+numbered in each file (3.1.5).
 
 ### 2.1 The targets
 
@@ -526,8 +536,9 @@ For example, `setVoiceA` writes columns 0, 2 and 1, and a transformation
 can only change column 2 (2.1.5). A tick writes whole bytes, and a
 register ignores the bits that it does not have (4.4). The marker is bit
 7 of the column in the table (3.2). For `setToneA` that is the coarse
-column, where the bit is free, and R0 has all eight bits. `setR0` alone
-needs all eight for the value.
+column, where the bit is free, and R0 has all eight bits. A source for
+`setR0` has only that column and needs all eight bits, so its rows are
+counted (2.1.2).
 
 **2.1.2** A source has one column for each register of the target
 (3.1.3, YMXS, SPEC.md 3.2.1). For a target of one register, the register
@@ -683,7 +694,9 @@ stops if RR = R, and goes on at the loop row if not (1.11.4, 5.1).
 **3.1.5** A writer numbers the sources in the order of their first use,
 from 1. It goes through the rows, and in each row through Timers A to D.
 A source that is never started is left out. Two sources of the YMXS tune
-with the same content stay two (YMXS, SPEC.md 1.9). YMXS source 0 is
+with the same content stay two (YMXS, SPEC.md 1.9), except long samples
+on the volume registers: a tool can replace one by another that differs
+only in its volume, or has the same rows (tools.md 7.8). YMXS source 0 is
 copy from frame. If a row starts it, one entry of 0 is added at the end
 of the index and counted in S, and every such start is written as S.
 
@@ -827,8 +840,8 @@ determines how, and a decoder unpacks them in units of k bytes.
 | Variant | Live columns |
 |---|---|
 | DTX3 | ST4 with copies if payload flags bit 0 is set (DTX, SPEC.md 2.4) |
-| DTX4 | MAAT with a token limit per refill for a positive payload cap (DTX, SPEC.md 2.5) |
-| DTX5 | MAAT format version 3 as in DTX4, at most D frames open at once (DTX, SPEC.md 2.6) |
+| DTX4 | MAAT format version 1, with a token limit per refill for a positive payload cap (DTX, SPEC.md 2.5) |
+| DTX5 | MAAT format version 3, with the token limit of DTX4, at most D frames open at once (DTX, SPEC.md 2.6) |
 | DTX6 | MAAT format version 4, at most D frames open at once, through a ring N of 256 without a token limit (DTX, SPEC.md 2.7) |
 | DTX7 | MAAT format version 5, all live columns in one MAAT file, at most D frames open at once, without a token limit (DTX, SPEC.md 2.8) |
 
@@ -890,6 +903,7 @@ stops, and reports the line of that error. The record is then empty
 
 The offsets are those of 3.3. The transformation index is read only if
 bit 5 of the effects byte is set, and the cut index only if bit 6 is.
+In place of `<X>` write the variant.
 The offset of the table at 12, the offsets of transformations, Q, G, L,
 P and the rows of claims are unsigned longs, 0 to 4,294,967,295.
 
@@ -953,7 +967,7 @@ have a table.
 | Bit 7 set and (S = 0 or entry S ≠ 0) (3.1.7) | `version V with source S other than copy from frame` |
 | Effects bit 7 set, entry N = 0 for N < S (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
-| DTX header variant X outside 3 to 7 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 to DTX7 (SPEC.md 3.3.3)` |
+| DTX header variant X outside 3 to 7 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX<X>, and a tune's table is DTX3 to DTX7 (SPEC.md 3.3.3)` |
 | Header of the tune table not valid, for example RR > R (DTX, SPEC.md 1) | The message of the DTX reader |
 | Tune table differs from K one-byte columns (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
 | R > 1,048,768 (3.3.3) | `the table is R rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)` |
@@ -1107,8 +1121,8 @@ when the tune is bound, and comes after the block, with `YP` before it
 | Form | Entry k |
 |---|---|
 | 0 | At k |
-| 1 | At k and, with bit 7 set, at k + 128 |
-| 2 | At k + 192 with bits 7 and 6 set |
+| 1 | At k and, with bit 7 set, at k + 128, for k up to 127 |
+| 2 | At k + 192 with bits 7 and 6 set, for k up to 63 |
 
 | Source | Form |
 |---|---|
@@ -1261,9 +1275,11 @@ to 1.5):
    the place therefore begins at row 0 (1.8.4). For a tick before the
    first start see 5.2.1.
 5. Read row 0, which is then the current row.
-6. At level 7, claim the implicit timers that the tune uses, for effects
-   0 to 3 in turn. Then keep and claim the timers that the claim list
-   has for init, in the same order (2.3.3).
+6. With automatic end of interrupt (5.1.1), keep the vector register
+   `$FFFA17` and clear its bit 3. Then, at level 7, claim the implicit
+   timers that the tune uses, for effects 0 to 3 in turn. Then keep and
+   claim the timers that the claim list has for init, in the same order
+   (2.3.3).
 
 All other timers stay as they are, and a register of the YM2149 keeps
 its value until a row sets it. The host saves the vector, the control,
@@ -1320,6 +1336,8 @@ one of these operations:
    5).
 7. Steps 5 to 7 together, for an effect with a sync at its start.
 8. The five writes of the sync of one voice (1.12.3).
+9. The test and the save of a deferred start (4.8).
+10. An entry of the claim list (4.1.1).
 
 For operations 3 to 5, this is a rule for the ticks of the same effect
 only.
@@ -1393,16 +1411,18 @@ starts with the new count (YMXS, SPEC.md 3.4.1, 8.4). Without step 7 the
 voice would keep the old period until the first tick.
 
 **4.3.1** If S is unset, step 3 applies X and then M, if they are set
-(1.10.2). On a stopped timer only the kept values change. A row with a
-stop ignores both columns (rule 3(c)). The kept values stay as they are
-at a stop and at a wrap. A remap or a recut does not change the values
-that a pending start has saved. At the switch those are installed for
-the ticks, and the kept values do not change (1.10.3, 1.11.3).
+(1.10.2). If the timer was stopped before this row, only the kept values
+change. The mapping and the cut of a timer that step 1 of this row stops
+are replaced as on a running timer. A row with a stop ignores both
+columns (rule 3(c)). The kept values stay as they are at a stop and at a
+wrap. A remap or a recut does not change the values that a pending start
+has saved. At the switch those are installed for the ticks, and the kept
+values do not change (1.10.3, 1.11.3).
 
 **4.3.2** A recut of an effect that runs replaces the cut, with its last
 row and its loop row (1.11.4). If the place is outside the new cut, it
-goes to F before the next tick. On a stopped timer a recut leaves the
-timer and the place as they are.
+goes to F before the next tick. If the timer was stopped before this row,
+a recut leaves the timer and the place as they are.
 
 ### 4.4 The register columns
 

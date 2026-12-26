@@ -18,8 +18,9 @@
 #
 # If the structure has several tunes, they become the subtunes, in the same
 # order, and each has its title as its name. In the program, the arrow keys or
-# a number of one or two digits select a subtune (BINARIES.md 4.6). Tunes with
-# different rates are called at one common rate (BINARIES.md 3.4).
+# a number of one or two digits select a subtune (BINARIES.md 4.6). Each tune
+# plays at its rate: the program sets its frame timer for each subtune
+# (BINARIES.md 4.15).
 #
 # The options for the packer:
 #
@@ -32,8 +33,8 @@
 #   -copies[S] also try copies from the literal stream for each column
 #              that changes, and use the smaller result. -copiesS
 #              searches S seconds for a better one
-#   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
-#              columns, 1, 2 or 4
+#   -periodQ   for -dtx3 to -dtx6: a period of at least Q times the
+#              number of columns, with Q 1, 2 or 4
 #   -dtxV      the variant of the table, 3 to 7. The default is 7
 #              (tools.md 4.9)
 #   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
@@ -43,15 +44,17 @@
 #   -pairs     for -dtx7 and one tune: pack it for a player with two rings
 #              in a page of 256 bytes. This is the default
 #
-# The tags, which by default are the title and the composer of the first tune:
+# The tags. By default they are the title of the first tune, and its author,
+# or its composer where the author is empty:
 #
 #   -tTITLE    the title
 #   -cCOMPOSER the composer
 #
-# The core, which is the plain one by default:
+# The core. The default is the core of -lean if a tune uses a timer and no
+# tune uses two or more, and otherwise the plain one:
 #
 #   -raster    the core with the raster monitor, which shows each tick on
-#              the screen (performance.md, Measure)
+#              the screen (performance.md, The raster monitor)
 #   -perf      the bar column: each play call is shown in red, and then
 #              the cycles of its ticks in yellow (BINARIES.md 4.12).
 #              Every subtune must have 50 Hz, and plays from the VBL

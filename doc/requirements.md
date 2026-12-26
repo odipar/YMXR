@@ -72,8 +72,9 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   the columns, so that the player only writes what a row has.
 
 - **R3.4** The number of columns is limited. The player reaches each
-  ring with a 16-bit displacement, and the last one must be in reach
-  even with the smallest rings, of 2C bytes (DTX, abi.md 4).
+  ring with a 16-bit displacement, and the last one must be in reach in
+  the smallest layout, where the rings of 128 columns are at most 256
+  bytes apart (DTX, abi.md 4).
 
   | Schema limit | Columns | Last slot offset | Maximum offset |
   |---|---|---|---|

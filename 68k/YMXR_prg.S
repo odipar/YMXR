@@ -35,14 +35,15 @@
 ;   With bit 7, each start of a subtune writes bit 4 of the flags, and the
 ;   fields at +14, +24, +26, +28 and +34.
 ;
-; What the program does: it saves the state of the machine under Supexec,
-; which is the VBL vector, the vectors of the four timers, and the enable,
-; mask and control registers. It switches off every interrupt of the MFP and
-; stops every timer. Then it calls the init of the core, and plays the rows
-; from the VBL or the frame timer. SPACE or ESC ends the program, and so does
-; the end of the number of rows at +16. It then restores the state. Timer C
-; gets the count 192, that of the 200 Hz of the system, because a read of that
-; register returns the current count and not the value it starts from.
+; What the program does: it saves the state of the machine under Supexec:
+; the vectors of the VBL, the HBL and the four timers, the palette, the
+; enable, mask and control registers of the MFP, conterm and the video base.
+; It switches off every interrupt of the MFP and stops every timer. Then it
+; calls the init of the core, and plays the rows from the VBL or the frame
+; timer. SPACE or ESC ends the program, and so does the end of the number of
+; rows at +16. It then restores the state. Timer C gets the count 192, that of
+; the 200 Hz of the system, because a read of that register returns the current
+; count and not the value it starts from.
 ;
 ; The program calls the init, exit and play of the core (BINARIES.md 2.2), and
 ; not the entries of the SNDH file. In a file with different rates those are
@@ -144,8 +145,8 @@ P_DBASE         equ     16                      ; the basepage's data address
 P_BBASE         equ     24                      ; the basepage's BSS address
 P_BLEN          equ     28                      ; and its bytes
 ; A PAL VBL in MFP cycles: the 160,256 CPU cycles of a frame, times 2,457,600
-; and divided by the 8,021,247 CPU cycles of a second. That is 49,100 and
-; 15,729/65,536.
+; and divided by the 8,021,247 CPU cycles of a second. That is 49,100.24,
+; here 49,100 and 15,729/65,536.
 PAL_VBL         equ     49100
 PAL_VBLF        equ     15729
 VBL             equ     $70
@@ -169,14 +170,10 @@ RIGHT           equ     $4D
 UP              equ     $48
 DOWN            equ     $50
 
-; The size of the buffer in which a line is made. The longest line is either a
-; name of LIST_WIDE with six columns before it, or a name of eighty columns,
-; the row before it, and the bytes for the position and the colour of the two.
+; The size of the buffer in which a line is made. The longest line is the
+; playing line of eighty columns with the name under it: 13 and 79 characters,
+; the bytes for two positions and two colours, and a zero byte, 107 bytes.
 LINE_WIDE       equ     128
-
-; The longest name in a line of the list. The list writes complete names, so
-; this protects the buffer. It is not a width of the screen.
-LIST_WIDE       equ     96
 
 ; The number of rows of the screen. It is twenty-five in every resolution.
 SCREEN_ROWS     equ     25
@@ -1085,10 +1082,10 @@ wrapped:        lea     indent(pc),a3
 .indent:        cmp.w   (a3),d4
                 bcs.s   .space_in
 .begins:        move.w  d4,d0
-                suba.l  a3,a3                   ; the space the row may end
-                                                ; at which the row can end, or
-                                                ; 0. d4 is the number of
-                                                ; characters before it
+                suba.l  a3,a3                   ; the space at which the row
+                                                ; can end, or 0. d4 is the
+                                                ; number of characters
+                                                ; before it
 .byte:          move.b  (a0),d1
                 beq.s   .out
                 cmp.b   #10,d1

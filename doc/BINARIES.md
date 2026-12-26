@@ -24,8 +24,9 @@ the block, as each table says. even(A) is A rounded up to a multiple of
 4.
 
 In a message, i is the number of an item, counted from 1, and a capital
-letter is a decimal number. A clause number without a document is one of
-this document. `Note:` marks text that explains and does not define.
+letter is a value, which is explained with the message. A number is
+decimal. A clause number without a document is one of this document.
+`Note:` marks text that explains and does not define.
 
 **Roles.** A tool puts tunes and assembled binaries together (2.1, 4.1).
 At an error it reports the line that this document has for it, and exits

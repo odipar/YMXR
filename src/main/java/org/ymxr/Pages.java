@@ -28,9 +28,9 @@ final class Pages {
 
     /** The form of a page, which tells where the entry for the value k is
      *  (SPEC.md 3.4.4). In this one it is at k. In {@link #MARKED}, for a
-     *  column with a marker, it is at k, and at k + 128 with bit 7 set. In
-     *  {@link #PORTS}, for a counted source on setR7, it is at k + 192 with
-     *  bits 7 and 6 set. */
+     *  column with a marker, it is at k, and for k up to 127 at k + 128 with
+     *  bit 7 set. In {@link #PORTS}, for a counted source on setR7, it is
+     *  for k up to 63 at k + 192 with bits 7 and 6 set. */
     static final int PLAIN = 0;
     static final int MARKED = 1;
     static final int PORTS = 2;

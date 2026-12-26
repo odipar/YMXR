@@ -409,6 +409,25 @@ final class ParityTest {
         return false;
     }
 
+    /** A timer above 125,000 ticks a second is an error of a tune (YMXS,
+     *  SPEC.md 3.3.4). The direct conversion of a dump accepts it (tools.md
+     *  5.1). Here Timer A counts 1 at the prescaler 4. */
+    @Test
+    void aDumpWithATimerAboveTheLimitConvertsDirectlyAlone() throws Exception {
+        java.io.ByteArrayOutputStream dump = new java.io.ByteArrayOutputStream();
+        dump.write("YM6!LeOnArD!".getBytes(StandardCharsets.US_ASCII));
+        dump.write(java.nio.ByteBuffer.allocate(25).putInt(1).putInt(1).putShort((short) 0)
+                .putInt(2_000_000).putShort((short) 50).putInt(0).putShort((short) 0).array());
+        for (int value : new int[] {0, 16, 0, 0, 0, 0, 0x20, 0x38, 12, 0, 0, 0, 0, 255, 1, 0}) {
+            dump.write(value);
+        }
+        assertEquals(0, same("ym-to-ymxr", dump.toByteArray(), "-silent").exit());
+        byte[] structure = both("ym-to-ymxs", dump.toByteArray(), "-silent");
+        Ran staged = same("ymxs-to-ymxr", structure, "-silent", "-separate");
+        assertEquals(1, staged.exit(), staged.said());
+        assertTrue(staged.said().contains("614400 ticks a second"), staged.said());
+    }
+
     /** Tune files with a DTX7 table that a tune cannot have (SPEC.md 3.3.3).
      *  Both trees must report the same error. */
     @Test
@@ -423,7 +442,7 @@ final class ParityTest {
         }
     }
 
-    /** A dump with each multiple of the period in each variant, with its
+    /** A dump with each multiple of the period in DTX3 to DTX6, with its
      *  report, in one step and in two steps. Also the errors in the flag
      *  (tools.md 3.2, 4.10). */
     @Test

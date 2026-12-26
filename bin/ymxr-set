@@ -20,8 +20,8 @@
 #
 #   -kK        the unit of the table: 1 or 2, and 1 by default. For
 #              -dtx3 to -dtx6 it is 1, 2 or 4, and the default is 2
-#   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
-#              columns, 1, 2 or 4
+#   -periodQ   for -dtx3 to -dtx6: a period of at least Q times the
+#              number of columns, with Q 1, 2 or 4
 #   -rRR       the row to which the tune repeats. With only -r it plays
 #              once
 #

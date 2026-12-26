@@ -85,11 +85,11 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | rate | The ticks of a timer in each second (terminology.md 2.2), or the frames of a tune in each second. | terminology.md, 2. The timers |
 | reader | A program that reports the writes of a tune and does not make them. YMXS calls it a recorder (YMXS, SPEC.md 7.1). | requirements.md R2.4 |
 | record | What a reader reports: a first line about the tune, and then a line for each frame. | SPEC.md 7 |
-| recut | To change the cut of an effect that runs, without a start. If the place is outside the new cut it goes to its first row. A pending start does not change, and on a stopped timer only the kept cut does. | SPEC.md 1.11.2 |
+| recut | To change the cut of an effect that runs, without a start. If the place is outside the new cut it goes to its first row. A pending start does not change, and if the timer was stopped before the row, only the kept cut does. | SPEC.md 1.11.2 |
 | refill | One run of the decoder of a live column, which writes the values of the next rows to the ring. Each live column has one in every period. In the DTX7 table of a tune it is 32 bytes. | SPEC.md 3.3.3 |
 | register | One byte of the YM2149. Fourteen are for sound and two are ports. | terminology.md, 1. The sound chip |
 | release | To give up an implicit timer at the stop: stop it, and clear its enable, mask and pending bits. | terminology.md, 2. The timers |
-| remap | To change the mapping of an effect that runs, without a start. A pending start does not change, and on a stopped timer only the kept mapping does. | SPEC.md 1.10.2 |
+| remap | To change the mapping of an effect that runs, without a start. A pending start does not change, and if the timer was stopped before the row, only the kept mapping does. | SPEC.md 1.10.2 |
 | resident bank | A file with the source tables that several tunes of a host player share. `ymxr-sndh -bank` writes it, and the host loads it once. | BINARIES.md 7.7 |
 | restore | To give an explicit timer back to the host: stop it, write the count that the host supplied, if any, and then the saved vector, enable, mask and control bits. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | ring | The buffer of a decoder, one for each live column of DTX3 to DTX7, all of the same size. In DTX6 it is 256 bytes, and in DTX7 a multiple of 32 from 64 to 256. In the others the default is the size for which the table and the state block together are the smallest, within the reach of 16 bits (tools.md 4.2). With 30 columns the period there is 30 rows and the smallest ring 60 bytes, and in version 10 with 34 columns 34 and 68. In DTX7 a player for one tune can have two rings of 128 bytes or less in a page of 256 bytes (tools.md 4.9). Compare ring of slots. | tools.md |

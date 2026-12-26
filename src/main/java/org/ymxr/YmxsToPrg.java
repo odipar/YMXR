@@ -13,8 +13,8 @@ import org.ymxs.tool.Tool;
  *
  * <p>The program is the SNDH file of {@code ymxs-to-sndh} with a stub before
  * it (doc/BINARIES.md 4). It plays the tune from the VBL or a timer in
- * supervisor mode. The keys 1 to 9 select a subtune, and SPACE or ESC ends
- * the program and restores the machine.
+ * supervisor mode. In a set, LEFT, RIGHT or a number selects a subtune, and
+ * SPACE or ESC ends the program and restores the machine.
  *
  * <p>{@code -rROWS} stops the program after this number of rows. With 0 it
  * plays until a key stops it. With {@code -pal} it plays from the VBL on a

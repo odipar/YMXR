@@ -37,11 +37,11 @@ different places, and means something else in each:
 | Tune row 6, column 15 | `80` | Stop Timer A |
 
 **What happens at a tick?** At each start the
-[frame code](../68k/player/effect.S) reads the two bytes of the source. At
-each tick the [square handler](../68k/player/ticks.S) writes one of them to
-R8, and changes it to the other with an XOR. After row 4 the volume
-therefore alternates between 13 and 0, and the tick does not read the
-table again.
+[frame code](../68k/player/effect.S) writes the two bytes of the source
+into the two [square handlers](../68k/player/ticks.S). At each tick one of
+them writes its byte to R8 and sets the vector of the timer to the other.
+After row 4 the volume therefore alternates between 13 and 0, and the tick
+does not read the table again.
 
 See [four rows in hex](SPEC.md#square-example) for a smaller example, in
 version 9.
@@ -248,9 +248,10 @@ deferred start can be pending, it has to select the same transformation
 
 Each tune is a subtune. The rings are chosen for the whole set, and can
 differ from tune to tune (tools.md 4.7).
-Reports go to standard error. The title and the composer come from the
-export, and `-tTitle` replaces the title. The README has the commands for
-[a program](../README.md#getting-started) and
+Reports go to standard error. The title comes from the export, and so does
+the composer: it is the author, or the composer of the export where the
+author is empty. `-tTitle` and `-cName` replace them. The README has the
+commands for [a program](../README.md#getting-started) and
 [an SNDH file](../README.md#music-in-a-game-or-demo). In a built checkout,
 put `bin/` before them.
 

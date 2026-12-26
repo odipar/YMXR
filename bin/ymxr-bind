@@ -1,3 +1,3 @@
 #!/bin/sh
-# The bound tune of a tune file, the layout the player reads. doc/tools.md, Bind.
+# The bound tune of a tune file, the layout the player reads. doc/tools.md 10.
 exec "$(dirname -- "$0")/run" org.ymxr.Bind "$@"

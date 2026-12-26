@@ -9,8 +9,9 @@ import (
 
 // The form of a page, which tells where the entry for the value k is (SPEC.md
 // 3.4.4). In PagePlain it is at k. In PageMarked, for a column with a marker,
-// it is at k, and at k + 128 with bit 7 set. In PagePorts, for a counted
-// source on setR7, it is at k + 192 with bits 7 and 6 set.
+// it is at k, and for k up to 127 at k + 128 with bit 7 set. In PagePorts,
+// for a counted source on setR7, it is for k up to 63 at k + 192 with bits 7
+// and 6 set.
 const (
 	PagePlain  = 0
 	PageMarked = 1
