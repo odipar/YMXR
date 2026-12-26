@@ -87,9 +87,10 @@ YMXR_VERSION    equ     $000B           ; the descriptor's version:
                                         ; mapping and cut columns
                 .else
 YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
-                                        ; whose table is DTX3 (SPEC.md 3.3.5),
-                                        ; and 8, read as 9, and 7, whose
-                                        ; control columns have bit 3 at 0
+                                        ; with a table in DTX3 to DTX7
+                                        ; (SPEC.md 3.3.5), and 8, read as 9,
+                                        ; and 7, whose control columns have
+                                        ; bit 3 at 0
                 .endif
 ; How a tick reads its row, relative to the program counter by default. The
 ; place is then a displacement in the instruction that reads the row. The read

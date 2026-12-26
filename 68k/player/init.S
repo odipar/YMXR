@@ -39,10 +39,10 @@
 YMXR_init:
                 cmp.l   #YMXR_MAGIC,(a0)
                 bne     .bad
-                move.w  TF_VERSION(a0),d0               ; version 7 to 9, a
-                .if     YMXR_MAP                        ; DTX3 table (SPEC.md
-                subq.w  #7,d0                           ; 3.3.5), and 10 and
-                cmp.w   #4,d0                           ; 11
+                move.w  TF_VERSION(a0),d0               ; version 7 to 9, and
+                .if     YMXR_MAP                        ; with a mapping 10
+                subq.w  #7,d0                           ; and 11 (SPEC.md
+                cmp.w   #4,d0                           ; 3.3.5)
                 .else
                 subq.w  #YMXR_VERSION-2,d0
                 cmp.w   #2,d0

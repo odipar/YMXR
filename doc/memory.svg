@@ -230,7 +230,7 @@
   <text x="39" y="716" class="num" font-size="14" font-weight="700" text-anchor="middle">4</text>
   <text x="58" y="716" class="ink" font-size="16" font-weight="700">The reader prepares the next</text>
   <text x="58" y="736" class="ink" font-size="15">row. It refills one ring at most,</text>
-  <text x="58" y="755" class="ink" font-size="15">which limits the cycles of a call.</text>
+  <text x="58" y="755" class="ink" font-size="15">or two in some DTX7 tables.</text>
 
   <!-- the tick, on the right -->
   <path d="M798 1096H858V88H806" class="flow" fill="none" stroke-width="2.25" stroke-linejoin="round" marker-end="url(#thin)"/>

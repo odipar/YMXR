@@ -304,10 +304,10 @@ row is a row in which all columns are unset.
    - Otherwise append `N = K - (R mod K)` unset rows. Report `padded: N
      unset rows at row R, so the table packs at unit K`.
 
-The period P is the number of columns C, rounded up to a multiple of K
-(DTX, abi.md 4). With `-periodQ` it is Q × C, rounded up (4.10). In DTX7
-it is 32 for every number of columns. For examples at unit 2 see SPEC.md
-3.3.3.
+In DTX3 to DTX5 the period P is the number of columns C, rounded up to a
+multiple of K (DTX, abi.md 4). With `-periodQ` it is Q × C, rounded up
+(4.10). In DTX6 it is rounded up to a power of two, and in DTX7 it is 32
+for every number of columns. For examples at unit 2 see SPEC.md 3.3.3.
 
 **4.5 The packing report.** For each tune the first line begins with
 `the table: C columns of R rows, B bytes, packed at unit K`, where B = C

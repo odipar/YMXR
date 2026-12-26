@@ -32,8 +32,8 @@
 #   -copies[S] also try copies from the literal stream for each column
 #              that changes, and use the smaller result. -copiesS
 #              searches S seconds for a better one
-#   -periodQ   for -dtx3 to -dtx6: a period of Q times the number of
-#              columns, 1, 2 or 4
+#   -periodQ   for -dtx3 to -dtx6: a period of at least Q times the
+#              number of columns, with Q 1, 2 or 4
 #   -dtxV      the variant of the table, 3 to 7. The default is 7
 #              (tools.md 4.9)
 #   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T

@@ -228,9 +228,10 @@ marker (SPEC.md 3.1.6):
 
 **6.1** Most of a tune table is empty or repeated, and packing makes use
 of that. A column that has the same value in every row is stored once.
-Every other column is packed separately, and at playback is unpacked into
-a small buffer, its *ring*. All rings are at the same position, so that
-the player reads one row across them.
+Every other column is packed, in DTX3 to DTX6 separately and in DTX7
+together with the others, and at playback is unpacked into a small
+buffer, its *ring*. All rings are at the same position, so that the
+player reads one row across them.
 
 These are the first rows of the two tone columns of voice A, as register
 values, so without the set bits (SPEC.md 1.1):

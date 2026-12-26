@@ -26,8 +26,8 @@ var Unset = ymxs.Row{}
 // DTX packs a column in units of k bytes, so the number of rows and the
 // repeat row must both be multiples of k (DTX R5.6, R5.11). If they are not,
 // the table can only be packed at unit 1, which costs more in the player: a
-// refill then has twice as many rows as at unit 2, and up to twice as many
-// blocks to read (experiments.md).
+// refill then has about twice as many units as at unit 2, and up to twice as
+// many operations to read (experiments.md).
 //
 // Empty rows are therefore added in two places. The first is before the
 // repeat row, until that is a multiple of the unit. The second is the end of

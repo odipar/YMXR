@@ -442,7 +442,7 @@ final class ParityTest {
         }
     }
 
-    /** A dump with each multiple of the period in each variant, with its
+    /** A dump with each multiple of the period in DTX3 to DTX6, with its
      *  report, in one step and in two steps. Also the errors in the flag
      *  (tools.md 3.2, 4.10). */
     @Test

@@ -1049,7 +1049,7 @@ final class ConversionTest {
 
     @Test
     void thePeriodFlagSetsThePayloadsMultipleAndItsPeriod() throws IOException {
-        // -periodQ writes Q into the payload in each variant (tools.md 4.10).
+        // -periodQ writes Q into the payload in DTX3 to DTX6 (tools.md 4.10).
         // The period of the table is then the smallest one of at least Q C
         // rows, which the format block of the image records, and the ring has
         // at least two periods. The default is -period1, and every table must
