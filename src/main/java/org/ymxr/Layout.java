@@ -102,19 +102,15 @@ final class Layout {
 
     /** Reports a tune set (6.2): the header, and then a line for each tune. */
     private static void multi(StringBuilder out, byte[] file) {
-        int tunes = word(file, 6);
+        List<String> names = Multi.read(file).names();
         out.append("{\"part\":\"header\",\"version\":").append(word(file, 4))
-                .append(",\"tunes\":").append(tunes).append("}\n");
-        int name = 8 + 8 * tunes;
-        for (int i = 0; i < tunes; i++) {
-            int to = zero(file, name);
+                .append(",\"tunes\":").append(names.size()).append("}\n");
+        for (int i = 0; i < names.size(); i++) {
             out.append("{\"part\":\"tune\",\"number\":").append(i + 1)
                     .append(",\"at\":").append(unsigned(file, 8 + 8 * i))
                     .append(",\"bytes\":").append(unsigned(file, 12 + 8 * i))
-                    .append(",\"name\":").append(text(new String(file, name, to - name,
-                            StandardCharsets.UTF_8)))
+                    .append(",\"name\":").append(text(names.get(i)))
                     .append("}\n");
-            name = to + 1;
         }
     }
 

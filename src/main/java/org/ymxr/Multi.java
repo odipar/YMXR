@@ -139,7 +139,7 @@ final class Multi {
                 end++;
             }
             names.add(new String(file, name, end - name, StandardCharsets.UTF_8));
-            name = end + 1;
+            name = Math.min(end + 1, file.length);
         }
         return new Read(tunes, names);
     }

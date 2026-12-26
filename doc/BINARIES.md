@@ -97,7 +97,7 @@ tunes (1).
 | 0 | 4 | `YMXM` |
 | 4 | 2 | Highest bound version (1.1), minimum `$0009`, maximum `$000B` |
 | 6 | 2 | N tunes (1 to 99) |
-| 8 | 8N | Entries 1 to N, each two signed longs (file offset A, byte count B) |
+| 8 | 8N | Entries 1 to N, each two unsigned longs (file offset A, byte count B) |
 | 8 + 8N | M | Names 1 to N (0.3) |
 | align(8 + 8N + M) | Variable | Unchanged tune files in order |
 
@@ -124,7 +124,7 @@ file. In place of `<versions>` write
 | Version V outside 3 to 16 | `version V is not <versions>` |
 | `N` is outside 1 to 99 | `N tunes, and a multi file has 1 to 99` |
 | 8 + 8N > F | `the entries of N tunes end past the file's F bytes` |
-| Entry i has A < 0, B < 0 or A + B > F | `tune i is at A for B bytes, and the file has F` |
+| Entry i has A + B > F | `tune i is at A for B bytes, and the file has F` |
 
 **0.5 Writing.** First check the numbers, in the order of the table.
 Then read each tune file (SPEC.md 3.3). Report the first error. Without

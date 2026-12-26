@@ -965,6 +965,8 @@ and for 1 the name is singular. The summary is `ymxr-layout: N lines`.
 - For a file of another kind (BINARIES.md 6.1) the message is `not a
   file BINARIES.md defines: no YMXM, YMXB, YMXT, YMXI, $601A, YMXH or
   SNDH`.
+- For a multi file with an error it is the line in [BINARIES.md
+  0.4](BINARIES.md#multi-errors).
 - For a file that is cut off it is
   `the record runs past the file's B bytes`.
 - For a tag that fails [the check of an SNDH

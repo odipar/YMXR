@@ -79,6 +79,15 @@ final class MultiTest {
         assertEquals("", read.names().get(0), "and no name for it");
     }
 
+    /** A file with 99 entries of 0 bytes that ends before the names. The end
+     *  of the file can end a name (BINARIES.md 0.3), so each one is empty. */
+    @Test
+    void aFileThatEndsAfterItsEntriesHasEmptyNames() {
+        byte[] file = Arrays.copyOf(new byte[] {'Y', 'M', 'X', 'M', 0, 9, 0, Multi.MOST},
+                8 + 8 * Multi.MOST);
+        assertEquals(Collections.nCopies(Multi.MOST, ""), Multi.read(file).names());
+    }
+
     @Test
     void aFileThisDoesNotReadIsAnError() throws IOException {
         byte[] tune = tune("Circus Attractions  2.ym");

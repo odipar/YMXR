@@ -2711,8 +2711,9 @@ final class ParityTest {
     /**
      * A file with a damaged long: an offset or a size near the largest value,
      * or an SNDH file without a subtune. Both must write the same record, or
-     * the message of tools.md 9.7. Each row has the file, the offset of the
-     * long, and its value.
+     * the message of tools.md 9.7, which for a multi file is that of
+     * BINARIES.md 0.4. Each row has the file, the offset of the long, and its
+     * value.
      */
     @Test
     void aDamagedOffsetReadsTheSameInBothTrees() throws Exception {
@@ -2741,13 +2742,38 @@ final class ParityTest {
             Ran java = ran(Path.of("bin"), "ymxr-layout", in);
             Ran go = ran(built(), "ymxr-layout", in);
             String where = c.toString();
-            assertTrue(java.exit() == 0 || java.said().contains(
-                    "the record runs past the file's " + in.length + " bytes"),
+            boolean multi = c.name().equals("named.ymxr");
+            assertTrue(java.exit() == 0 && !multi || java.said().contains(multi
+                    ? "tune 1 is at " : "the record runs past the file's " + in.length + " bytes"),
                     where + ": " + java.said());
             assertEquals(java.exit(), go.exit(), where + " exits the same: " + go.said());
             assertArrayEquals(java.out(), go.out(), where + " writes the same bytes");
             assertEquals(java.said(), go.said(), where + " reports the same");
         }
+    }
+
+    /** Multi files with an error (BINARIES.md 0.4): without a tune, and with
+     *  one outside the file. ymxr-layout has the message of ymxr-sndh and does
+     *  not write a record. A file that ends after its entries has empty
+     *  names. */
+    @Test
+    void aDamagedMultiFileReadsTheSameInBothTrees() throws Exception {
+        byte[] none = {'Y', 'M', 'X', 'M', 0, 9, 0, 0};
+        byte[] outside = {'Y', 'M', 'X', 'M', 0, 9, 0, 1, -1, -1, -1, -1, 0, 0, 0, 4, 'a', 0, 0, 0};
+        for (byte[] file : List.of(none, outside)) {
+            Ran sndh = same("ymxr-sndh", file, "-silent");
+            Ran layout = same("ymxr-layout", file, "-silent");
+            assertEquals(1, sndh.exit(), sndh.said());
+            assertEquals(1, layout.exit(), layout.said());
+            assertEquals(sndh.said().replace("ymxr-sndh:", "ymxr-layout:"), layout.said());
+            assertEquals(0, layout.out().length);
+        }
+        byte[] ends = Arrays.copyOf(new byte[] {'Y', 'M', 'X', 'M', 0, 9, 0, 99}, 8 + 8 * 99);
+        Ran sndh = same("ymxr-sndh", ends, "-silent");
+        assertEquals(1, sndh.exit(), sndh.said());
+        assertTrue(sndh.said().contains("subtune 1: not a YMXR file"), sndh.said());
+        String record = new String(both("ymxr-layout", ends, "-silent"), StandardCharsets.US_ASCII);
+        assertEquals(99, record.split("\"name\":\"\"", -1).length - 1, record);
     }
 
     /** Where the last two zero bytes at an even offset of a file are. */
