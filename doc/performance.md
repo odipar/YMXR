@@ -1398,6 +1398,7 @@ length 1. Add the following where they apply:
 | the raster monitor | 40 |
 | a column read through an absolute address | 12 |
 
+Sources of one row and squares cost the same through a transformation.
 Sources of one row, squares, and copy from frame on a sync cost the same
 with absolute addresses. For the two columns of the default player see [A
 tick](#a-tick).

@@ -22,9 +22,9 @@ defined with the [format](SPEC.md) and the [binary
 layouts](BINARIES.md).
 
 **Conventions.** A number such as 8.3 is a clause of this document. In a
-quoted line a capital letter is a decimal number, and `<x>` a text that
-the clause explains. A format such as `%7d` is that of `printf` in C.
-`Note:` marks text that explains and does not define.
+quoted line a capital letter is a value and `<x>` a text, and the clause
+explains both. A number is decimal. A format such as `%7d` is that of
+`printf` in C. `Note:` marks text that explains and does not define.
 
 ---
 
@@ -425,7 +425,7 @@ there are several, the last one counts.
 | Flag | Live column | `-kK` | `-periodQ` | `-mN` | `-copies[S]` | `-capT` | `-dD` | `-pairs` |
 |---|---|---|---|---|---|---|---|---|
 | `-dtx3` | ST4 (DTX, SPEC.md 2.4) | 1, 2 or 4, default 2 | Available | Available | Available | Ignored | Ignored | Ignored |
-| `-dtx4` | MAAT (DTX, SPEC.md 2.5) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Ignored | Ignored |
+| `-dtx4` | MAAT format version 1 (DTX, SPEC.md 2.5) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Ignored | Ignored |
 | `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Available | Ignored |
 | `-dtx6` | MAAT format version 4 (DTX, SPEC.md 2.7) | 1, 2 or 4, default 2 | Available | Ignored, 256 bytes | Ignored | Ignored | Available | Ignored |
 | `-dtx7` | MAAT format version 5 (DTX, SPEC.md 2.8) | 1 or 2, default 1 | Ignored | 64 to 256 bytes (4.2) | Ignored | Ignored | Available | Available for one tune |
