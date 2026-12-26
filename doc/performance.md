@@ -928,8 +928,7 @@ in such a player.
 | A remap from the identity | 42 | -774 | -518 | -6 |
 
 The rig counts these on Timer A (`-onlyloops`). The model of the linker
-adds 300 cycles and 64 a row for every start and remap. For a loop of 8
-rows that is 812.
+has [figures](LINKER.md#short-loops) close to these.
 
 **Can a tick come between two rows?** Yes, because interrupts stay
 enabled while most of the rows are written, in the order in which the

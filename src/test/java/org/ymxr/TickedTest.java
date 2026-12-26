@@ -118,8 +118,22 @@ final class TickedTest {
     /** The row of the falling source with the extra marker in e1 to e8. */
     private static final int MARKED = 5;
 
+    /** A row that sets rate columns after the end of a source that plays
+     *  once: the first word of the title, the effect, the row, the control
+     *  and the count. */
+    private record Late(String named, int effect, int row, int control, int count) {
+    }
+
+    /** The changes after the end of a source. The converter leaves their
+     *  columns unset, and the one of release 0.45.0 set them, so the model
+     *  still has to follow such rows. */
+    private static final List<Late> LATE = List.of(new Late("s12", 0, 4, 0xA7, 255),
+            new Late("s2", 0, 2, 0xA7, 255), new Late("s15", 0, 5, 0xA7, 255),
+            new Late("e2", 0, 6, 0, 100), new Late("q4", 0, 5, 0xC4, 100),
+            new Late("q7", 2, 5, 0, 40));
+
     /** The tune file of each structure in a file of ym/ticked, as
-     *  {@code ymxs-to-ymxr} writes it. */
+     *  {@code ymxs-to-ymxr} writes it, with the rows of {@link #LATE}. */
     static List<byte[]> files(String name) throws IOException {
         return files(name, Tune.DTX3);
     }
@@ -131,6 +145,13 @@ final class TickedTest {
             for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
                 Report report = new Report(false);
                 Schema.Made made = Schema.of(Padding.toUnit(tune, variant.unit(), report));
+                for (Late one : LATE) {
+                    if (tune.title().startsWith(one.named() + " ")) {
+                        int at = Columns.EFFECT + 4 * one.effect();
+                        made.columns().column[at + 2][one.row()] = (byte) one.control();
+                        made.columns().column[at + 3][one.row()] = (byte) one.count();
+                    }
+                }
                 out.add(Tune.write(made.columns(), made.sources(), made.rate(),
                         variant.unit(), 1, Tune.CHOOSE, Tune.packers(variant, false, 0),
                         report, tune.title()).file());

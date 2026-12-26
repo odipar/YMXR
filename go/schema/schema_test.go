@@ -15,6 +15,7 @@ import (
 	"github.com/odipar/ymxr/go/trace"
 	"github.com/odipar/ymxr/go/ymxr"
 	"github.com/odipar/ymxs/go/check"
+	"github.com/odipar/ymxs/go/text"
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
@@ -692,6 +693,37 @@ func TestASourceOnSetR7AndOnAnotherTargetIsALine(t *testing.T) {
 	}
 }
 
+// The marker of a source of one column is in column 0 for each target. If one
+// of its targets needs all eight bits, the source is counted for all of them
+// (SPEC.md 3.1.6, rule 2(d)). setR7 cannot be one of two targets (rule 2(f)).
+func TestASourceOfOneColumnForTwoRegistersIsCounted(t *testing.T) {
+	ramp := RepeatingSource("ramp", []int{0, 5, 10, 15}, 0)
+	shared := func(first, second ymxs.Register) Tune {
+		return tune([]Row{on(ymxs.TimerA, struck(t, first, ramp, Mapping{})),
+			on(ymxs.TimerB, struck(t, second, ramp, Mapping{}))}, 0)
+	}
+	for _, one := range []struct {
+		first, second ymxs.Register
+		counted       bool
+	}{
+		{ymxs.R0, ymxs.R8, true}, {ymxs.R8, ymxs.R0, true}, {ymxs.R11, ymxs.R6, true},
+		{ymxs.R2, ymxs.R13, true}, {ymxs.R8, ymxs.R6, false},
+	} {
+		source := made(t, shared(one.first, one.second)).Sources.At(1)
+		if source.Counted != one.counted {
+			t.Errorf("a source on R%d and R%d is counted %v, not %v", one.first, one.second,
+				source.Counted, one.counted)
+		}
+	}
+	want := "the source ramp runs on setR7 and on setR8, and every row of a source on" +
+		" setR7 has bits 7 and 6 set (SPEC.md rule 2(f))"
+	for _, one := range []Tune{shared(ymxs.R7, ymxs.R8), shared(ymxs.R8, ymxs.R7)} {
+		if said := reported(t, one); said != want {
+			t.Errorf("the source reports %q, and the line is %q", said, want)
+		}
+	}
+}
+
 // rate returns a rate with this divisor and count, without resets.
 func rate(t *testing.T, by, count int) Timing {
 	t.Helper()
@@ -1010,4 +1042,157 @@ func TestARecutOutsideTheTuneIsLeftOut(t *testing.T) {
 		on(ymxs.TimerD, Recut{Cut: low})}, 0))
 	without := made(t, tune([]Row{on(ymxs.TimerA, triangleUnder(t, low)), {}}, 0))
 	expect(t, "the tune file", file(t, with), file(t, without))
+}
+
+// pulse returns a tune as YMXS text, in which Timer A plays a source of two
+// columns, with a start in each row where targets has a target and with parts
+// as its other columns.
+func pulse(repeat string, divisor int, targets []int, parts string) string {
+	timer := ""
+	for _, one := range []struct {
+		name  string
+		value int
+	}{{"source", 1}, {"prescaler", divisor}, {"count", 250}, {"timerReset", 1},
+		{"placeReset", 1}} {
+		column := make([]string, len(targets))
+		for f, on := range targets {
+			column[f] = "-1"
+			if on >= 0 {
+				column[f] = fmt.Sprint(one.value)
+			}
+		}
+		timer += fmt.Sprintf(`"%s":[%s],`, one.name, strings.Join(column, ","))
+	}
+	target := strings.Join(strings.Fields(strings.Trim(fmt.Sprint(targets), "[]")), ",")
+	return fmt.Sprintf(`{"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"",`+
+		`"writer":"","rate":50,"rows":%d,"repeat":%s,"sources":[{"name":"s","repeat":0,`+
+		`"values":[[200,1],[100,1],[150,2],[80,1]]}],"transformations":[{"name":"half",`+
+		`"entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],"registers":{"r7":[62,%d],`+
+		`"r8":[15,%d]},"timerA":{%s"target":[%s],%s}}]}`, len(targets), repeat,
+		1-len(targets), 1-len(targets), timer, target, parts)
+}
+
+// A new cut is an error where the effect can run on a sync target. In "wrap"
+// the sync runs over the wrap to the cut, and in "defer" it can run until the
+// switch of the deferred start before the cut. In the others a stop or a
+// restore has ended the sync, and the cut and the mapping are for the next
+// start.
+func TestACutAfterASyncIsAnErrorUntilTheSyncHasEnded(t *testing.T) {
+	cut := `"first":[-1,-1,1,-1],"last":[-1,-1,2,-1]`
+	const wrong = "row 2: syncToneA runs under a cut, which this version leaves to a later one" +
+		" (SPEC.md section 8)"
+	for _, one := range []struct {
+		name, structure, fault string
+		cuts, transformations  int
+	}{
+		{"wrap", pulse("2", 64, []int{14, -1, -1, -1, 25, -1},
+			`"first":[-1,-1,1,-3],"last":[-1,-1,2,-3]`), wrong, 0, 0},
+		{"defer", pulse("null", 200, []int{25, 14, -1, -1},
+			`"deferred":[-1,1,-1,-1],`+cut), wrong, 0, 0},
+		{"stopped", pulse("null", 64, []int{25, -1, -1, 14},
+			`"stop":[-1,1,-1,-1],`+cut), "", 1, 0},
+		{"mapped", pulse("null", 64, []int{25, -1, -1, 14},
+			`"stop":[-1,1,-1,-1],"mapping":{"r1":[-1,-1,1,-1]}`), "", 0, 1},
+		{"restored", pulse("null", 64, []int{25, -1, -1, 14},
+			`"claimRestore":[1,2,1,-1],"mapping":{"r1":[-1,-1,1,-1]},`+cut), "", 1, 1},
+	} {
+		multi, err := text.Read(one.structure)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for unit := 1; unit <= 2; unit++ {
+			padded, frames := ymxr.PadToUnit(multi.Tunes[0], unit, report.Of(false))
+			made, err := schema.Padded(padded, frames)
+			fault := ""
+			if err != nil {
+				fault = err.Error()
+			}
+			if fault != one.fault || len(made.Columns.Cuts) != one.cuts ||
+				len(made.Columns.Transformations) != one.transformations {
+				t.Errorf("%s at unit %d: %d cuts, %d transformations and the error %q",
+					one.name, unit, len(made.Columns.Cuts),
+					len(made.Columns.Transformations), fault)
+			}
+		}
+	}
+}
+
+// moving returns a tune of four rows as YMXS text, in which Timer A starts
+// source 1 and later source 2, in the rows where targets has a target. second
+// has the values of source 2, and parts the other columns of the timer.
+func moving(repeat int, targets [4]int, second, parts string) string {
+	column := func(value func(started int) int) string {
+		var out [4]string
+		started := 0
+		for f, on := range targets {
+			out[f] = "-1"
+			if on >= 0 {
+				started++
+				out[f] = fmt.Sprint(value(started))
+			}
+		}
+		return "[" + strings.Join(out[:], ",") + "]"
+	}
+	always := func(value int) string {
+		return column(func(int) int { return value })
+	}
+	target := fmt.Sprintf("[%d,%d,%d,%d]", targets[0], targets[1], targets[2], targets[3])
+	return fmt.Sprintf(`{"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"",`+
+		`"writer":"","rate":50,"rows":4,"repeat":%d,"sources":[{"name":"a","repeat":0,`+
+		`"values":[15,13,11,9]},{"name":"b","repeat":0,"values":%s}],"transformations":[`+
+		`{"name":"half","entries":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],`+
+		`"registers":{"r7":[56,-3]},"timerA":{"source":%s,"target":%s,"prescaler":%s,`+
+		`"count":%s,"timerReset":%s,"placeReset":%s,%s}}]}`, repeat, second,
+		column(func(started int) int { return started }), target, always(50), always(200),
+		always(1), always(1), parts)
+}
+
+// At the repeat row the timer comes from the last row, on the target of its
+// last start. A change of the mapping in the loop has one number for both
+// passes (SPEC.md 6, rule 2(g)). While a deferred start can be pending, also
+// over the wrap, it needs the same part for each target.
+func TestARemapInTheLoopIsForTheTargetsOfBothPasses(t *testing.T) {
+	const second = "[14,12,10,8]"
+	up := [4]int{8, -1, 9, -1}
+	const deferred = `"deferred":[-1,-1,1,-1],"mapping":{"r8":[1,0,-1,-1]`
+	for _, one := range []struct {
+		structure string
+		wrong     string // the targets in the error
+		want      []byte // the mapping column without an error
+	}{
+		{moving(1, up, second, `"mapping":{"r8":[0,1,-1,-1]}`), "setR8 or setR9", nil},
+		{moving(1, up, second, `"mapping":{"r9":[-1,1,0,-1]}`), "setR8 or setR9", nil},
+		{moving(1, [4]int{8, -1, 25, -1}, "[[200,0],[201,0],[202,0],[203,0]]",
+			`"mapping":{"r8":[0,1,-1,-1]}`), "setR8 or syncToneA", nil},
+		// Both targets have the identity after row 1.
+		{moving(1, up, second, `"mapping":{"r8":[1,0,-1,-1]}`), "", []byte{0x81, 0x80, 0, 0}},
+		// The first pass runs on R9, and R8 has its part already in the loop.
+		{moving(1, [4]int{9, -1, 8, -1}, second, `"mapping":{"r8":[-1,1,-1,-1]}`), "",
+			[]byte{0, 0, 0x81, 0}},
+		// The timer is idle in row 0 of the first pass. A number there is also
+		// for the start in row 1, which needs the identity in that pass.
+		{moving(0, [4]int{-1, 9, 8, -1}, second,
+			`"mapping":{"r8":[1,-1,-1,-1],"r9":[-1,-1,1,-1]}`), "", []byte{0, 0, 0x81, 0}},
+		{moving(1, up, second, deferred+"}"), "setR8 or setR9", nil},
+		{moving(1, up, second, deferred+`,"r9":[-1,0,-1,-1]}`), "", []byte{0x81, 0x80, 0, 0}},
+	} {
+		multi, err := text.Read(one.structure)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made, err := schema.Of(multi.Tunes[0])
+		if one.wrong != "" {
+			want := "row 1: Timer A changes the parts of an effect on " + one.wrong + " to other" +
+				" parts for their last values, and a mapping column is one number a row"
+			if err == nil || err.Error() != want {
+				t.Errorf("%s: the error is %v, not %q", one.structure, err, want)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", one.structure, err)
+			continue
+		}
+		expect(t, one.structure, mapping(made, 0), one.want)
+	}
 }

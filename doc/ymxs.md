@@ -108,7 +108,8 @@ they are after each row. It then compares them with what the player has.
 
 - On a running timer, a change of only the count sets only the count
   column. A reset and a count of 0 need the control column too.
-- On an idle timer, a change is written at the next start.
+- On an idle timer, a change is written at the next start. A timer is
+  also idle after a source that plays once has ended.
 
 **What happens at the repeat row?** The player can reach it in two ways:
 from the row before it, and from the last row. A value can be left out
@@ -209,25 +210,33 @@ and one of [these messages](SPEC.md#65-errors-of-a-writer).
 | Source value | 255 | One byte per column (3.1.3) |
 
 **Can several targets share a source?** Yes, if the marker is in the same
-column for all of them (rule 2(d)). `setR7` cannot share one with `setR0`,
-`setR2`, `setR4`, `setR11` or `setR12`, because its source also sets the
-direction of the ports (rule 2(f)). A remap can come where more than one
-target is possible. It then has to select the same transformation for the
-last register of each.
+column for all of them (rule 2(d)). A source of one column can be shared
+by all registers except R7: a source on `setR7` also sets the direction
+of the ports, and cannot be used for another register (rule 2(f)). A
+remap can come where more than one target is possible. It then has to
+select the same transformation for the last register of each. If no
+deferred start can be pending, it can also leave the part of each as it
+was.
 
 **Which sync targets can be used?** `syncToneA` to `syncToneC`, 25 to 27.
 Their starts cannot be deferred, and play the whole source with the
-identity, and later changes leave the cut as it is (rule 2(k)).
+identity, and later changes leave the cut as it is (rule 2(k)). If a
+deferred start follows a sync on the same timer, a new cut is an error
+until the next immediate start, stop or restore of that timer.
 `syncVoiceA` to `syncVoiceC`, 28 to 30, are in the reserved range 28 to 127
 (2.1, 8). The tune `sync.json` of the YMXS kit cannot be converted, for
 example, because it maps `syncToneC`. The
 [case in the YMXR kit](conformance/README.md) uses the identity instead,
 with a prescaler of 10 on Timers A and C.
 
-**What can go wrong in a loop?** Two things. The length of a sync has to be
-the same in the first pass and in the loop (1.12.2). And where a change
+**What can go wrong in a loop?** Three things. The length of a sync has to
+be the same in the first pass and in the loop (1.12.2). Where a change
 writes the control column, the timer has to run in both passes, because
-that write starts an idle timer (rule 4(e)).
+that write starts an idle timer (rule 4(e)). And if the timer runs on
+another target in the loop, a change of the mapping has to select the same
+transformation for both, or leave the part of each as it was. While a
+deferred start can be pending, it has to select the same transformation
+(rule 2(g)).
 
 ## The tools
 

@@ -631,3 +631,51 @@ func TestTwoPeriodMultiplesBindToTwoImages(t *testing.T) {
 		t.Fatalf("%d images, shapes %q", len(set.Images), set.Shapes)
 	}
 }
+
+// manyPages returns a tune as YMXS text, in which each timer plays one source
+// through transformations. Timer A and Timer D have another one in each of the
+// 127 rows, and Timer B and Timer C have one.
+func manyPages() string {
+	timer := func(target int, mapping string) string {
+		return fmt.Sprintf(`{"source":[1,-126],"target":[%d,-126],"prescaler":[50,-126],`+
+			`"count":[200,-126],"timerReset":[1,-126],"placeReset":[1,-126],`+
+			`"mapping":{"r%d":%s}}`, target, target, mapping)
+	}
+	each := "[1"
+	var transformations []string
+	for i := 1; i <= 127; i++ {
+		if i > 1 {
+			each += fmt.Sprint(",", i)
+		}
+		entries := make([]string, 16)
+		for v := range entries {
+			entries[v] = fmt.Sprint((i + (2*(i/16)+1)*v) % 16)
+		}
+		transformations = append(transformations, fmt.Sprintf(`{"name":"t%d","entries":[%s]}`,
+			i, strings.Join(entries, ",")))
+	}
+	return `{"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"","writer":"",` +
+		`"rate":50,"rows":127,"repeat":null,"sources":[{"name":"s","repeat":0,` +
+		`"values":[3,8,13,2,7]}],"transformations":[` + strings.Join(transformations, ",") +
+		`],"registers":{"r7":[56,-126]},"timerA":` + timer(8, each+"]") + `,"timerB":` +
+		timer(6, "[1,-126]") + `,"timerC":` + timer(10, "[1,-126]") + `,"timerD":` +
+		timer(9, each+"]") + `}]}`
+}
+
+// The tune needs 127, 127, 1 and 1 pages for the effects 0 to 3, one more than
+// a list can have. Each effect has a page in the list (BINARIES.md 1.1).
+func TestAFullListHasAPageForEachEffect(t *testing.T) {
+	tune, err := ymxr.Read(filesOf(t, manyPages())[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := sndh.Pages(tune, 0)
+	at := len(sndh.PagesTag)
+	var count [4]int
+	for k := at + 1; k < len(list); k += 3 {
+		count[list[k]]++
+	}
+	if want := [4]int{127, 126, 1, 1}; count != want || list[at] != 255 {
+		t.Errorf("the list of %d pages has %v of the four effects, not %v", list[at], count, want)
+	}
+}

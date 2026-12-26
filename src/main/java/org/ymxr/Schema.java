@@ -7,6 +7,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -63,9 +64,10 @@ final class Schema {
     /**
      * An encoded tune: the columns, with the tables of the transformations if
      * there are any, the sources in the order in which they first start, and
-     * the frame rate (SPEC.md 3.1, 3.4).
+     * the frame rate (SPEC.md 3.1, 3.4). The warnings are about changes on a
+     * timer whose source can have ended (doc/tools.md 7.2).
      */
-    record Made(Columns columns, Sources sources, int rate) {
+    record Made(Columns columns, Sources sources, int rate, List<String> warnings) {
     }
 
     private Schema() {
@@ -122,7 +124,7 @@ final class Schema {
         // and then by timer, A to D. A start with the whole table of its
         // source has cut 0 (SPEC.md 3.5.1).
         List<Cut> cuts = cuts(tune, rows, timers);
-        syncCuts(tune, rows, passes, frames);
+        syncCuts(tune, rows, repeat, passes, frames);
         if (cuts.size() > Columns.MOST_CUTS) {
             throw new IllegalArgumentException("the tune cuts through " + cuts.size()
                     + " cuts, and a cut column numbers " + Columns.MOST_CUTS);
@@ -146,7 +148,8 @@ final class Schema {
                     + " transformations, and a mapping column numbers "
                     + Columns.MOST_TRANSFORMATIONS);
         }
-        boolean[] synced = synced(rows, passes);
+        boolean[] ticked = ticked(rows, passes);
+        boolean[] synced = synced(rows, ticked);
         Set<Register> quiet = silent(tune, rows, passes, used);
         byte[][] column = new byte[Columns.WHOLE][size];
         int effects = 0;
@@ -159,15 +162,24 @@ final class Schema {
             if (f == repeat) {
                 kept.wrap();
             }
+            kept.rate.row();
             Row row = rows.get(f);
             byte[] out = new byte[Columns.WHOLE];
             registers(row, quiet, out);
             syncs(row, out);
-            lengths(passes, f, synced, out, frames[f]);
+            boolean[] read = ticked.clone();
+            for (Voice voice : row.syncs()) {
+                read[voice.ordinal()] = true;
+            }
+            lengths(passes, f, read, out, frames[f]);
             for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
                 int i = effect(one.getKey());
                 effects |= kept.encode(out, i, one.getKey(), one.getValue(), f, frames[f],
                         started, sources.size());
+            }
+            // A restore comes after the operation of its row (SPEC.md 4.1.1).
+            for (Timer timer : row.restores()) {
+                kept.stop(effect(timer));
             }
             for (int c = 0; c < Columns.WHOLE; c++) {
                 column[c][f] = out[c];
@@ -202,7 +214,8 @@ final class Schema {
                         | (lengths ? Columns.LENGTHS : 0),
                 maps ? tables(list) : List.of(), cutting ? cuts : List.of(), claims);
         return new Made(columns, new Sources(sources(sources,
-                markers(rows, passes, started, sources))), tune.rate());
+                markers(rows, passes, started, sources))), tune.rate(),
+                List.copyOf(kept.warnings));
     }
 
     /**
@@ -358,39 +371,49 @@ final class Schema {
 
     /** Reports an error for a sync target with a cut or a deferred start,
      *  which are for a later version (SPEC.md rule 2(k), section 8). These
-     *  are a start with a cut that is not the whole table, a change of the
-     *  cut on a timer whose last start is on a sync target, and a deferred
-     *  start. */
-    private static void syncCuts(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes,
-                                 int[] frames) {
+     *  are a start with a cut that is not the whole table, a deferred start,
+     *  and a change of the cut where the effect can run on a sync target. The
+     *  rows of the loop are read twice, the second time with the effects that
+     *  run at the end. */
+    private static void syncCuts(org.ymxs.YMXS.Tune tune, List<Row> rows, int repeat,
+                                 Passes passes, int[] frames) {
         Map<Timer, List<Target>> runs = new EnumMap<>(Timer.class);
-        for (int f = 0; f < rows.size(); f++) {
-            int at = frames[f];
+        for (int n = 0; n < 2 * rows.size() - repeat; n++) {
+            int f = n < rows.size() ? n : n - rows.size() + repeat;
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
                 Operation operation = one.getValue();
+                if (operation instanceof Stop) {
+                    runs.remove(one.getKey());
+                    continue;
+                }
+                List<Target> before = runs.getOrDefault(one.getKey(), List.of());
                 List<Target> on = operation instanceof Start
-                        ? passes.targets(f, one.getKey())
-                        : runs.getOrDefault(one.getKey(), List.of());
+                        ? passes.targets(f, one.getKey()) : before;
                 for (Target target : on) {
                     if (!isSync(target)) {
                         continue;
                     }
                     if (operation instanceof Start start && !whole(tune, start)
                             || operation instanceof Change change && change.cut().isPresent()) {
-                        throw new IllegalArgumentException("row " + at + ": "
+                        throw new IllegalArgumentException("row " + frames[f] + ": "
                                 + Tunes.name(target) + " runs under a cut, which this version"
                                 + " leaves to a later one (SPEC.md section 8)");
                     }
                     if (operation instanceof Start start && start.deferred()) {
-                        throw new IllegalArgumentException("row " + at + ": "
+                        throw new IllegalArgumentException("row " + frames[f] + ": "
                                 + Tunes.name(target) + " starts deferred, which this version"
                                 + " leaves to a later one (SPEC.md section 8)");
                     }
                 }
-                if (operation instanceof Start) {
-                    runs.put(one.getKey(), on);
+                if (operation instanceof Start start) {
+                    // Until the switch of a deferred start the effect before
+                    // it runs, and the rows do not show when that is.
+                    runs.put(one.getKey(), start.deferred() ? union(before, on) : on);
                 }
             }
+            // A restore comes after the operations of its row, and ends the
+            // effect.
+            runs.keySet().removeAll(rows.get(f).restores());
         }
     }
 
@@ -413,12 +436,21 @@ final class Schema {
     /** For each voice, whether the tune syncs it: at a frame, or by a start
      *  on a sync target. Only for these voices is the sync length read
      *  (SPEC.md 1.12, 3.3.5). */
-    private static boolean[] synced(List<Row> rows, Passes passes) {
-        boolean[] out = new boolean[Voice.values().length];
-        for (int f = 0; f < rows.size(); f++) {
-            for (Voice voice : rows.get(f).syncs()) {
+    private static boolean[] synced(List<Row> rows, boolean[] ticked) {
+        boolean[] out = ticked.clone();
+        for (Row row : rows) {
+            for (Voice voice : row.syncs()) {
                 out[voice.ordinal()] = true;
             }
+        }
+        return out;
+    }
+
+    /** The voices that a start on a sync target syncs. Its ticks can read the
+     *  sync length of any row. */
+    private static boolean[] ticked(List<Row> rows, Passes passes) {
+        boolean[] out = new boolean[Voice.values().length];
+        for (int f = 0; f < rows.size(); f++) {
             for (Map.Entry<Timer, Operation> one : rows.get(f).operations().entrySet()) {
                 if (!(one.getValue() instanceof Start)) {
                     continue;
@@ -474,6 +506,134 @@ final class Schema {
         return out;
     }
 
+    /** The time of a source that repeats. */
+    private static final long FOREVER = Long.MAX_VALUE;
+
+    /** The rate of a timer in all passes: the shortest and the longest
+     *  period, the largest divisor, in the units of {@link Life}, and the
+     *  largest count. */
+    private record Pace(long low, long high, long divisor, long count) {
+
+        static final Pace NONE = new Pace(0, 0, 0, 0);
+
+        /** The two rates together. */
+        Pace or(Pace other) {
+            return new Pace(low == 0 ? other.low : other.low == 0 ? low
+                    : Math.min(low, other.low), Math.max(high, other.high),
+                    Math.max(divisor, other.divisor), Math.max(count, other.count));
+        }
+    }
+
+    /** The time that the source of an effect can still play. A frame is
+     *  {@link Chip#CLOCK} units. */
+    private static final class Life {
+
+        /** Both are 0 after the source has ended, and FOREVER for one that
+         *  repeats. */
+        long least;
+        long most;
+        /** The rows of the running cut, or of the longer one while a start
+         *  can be pending. */
+        long rows;
+        Pace at = Pace.NONE;
+        /** The most time that the period that runs can still have. */
+        long first;
+
+        /** The next row begins. Returns whether the source ends before it. */
+        boolean row() {
+            first = Math.max(at.high, first - Chip.CLOCK);
+            if (least != FOREVER) {
+                least = Math.max(0, least - Chip.CLOCK);
+            }
+            if (most == FOREVER || most == 0) {
+                return false;
+            }
+            most = Math.max(0, most - Chip.CLOCK);
+            return most == 0;
+        }
+
+        /** The most time of the period that runs, after a row that sets the
+         *  rate to {@code p} and does not reset the timer. A new prescaler
+         *  applies to the rest of the period (YMXS, SPEC.md 3.3.5). */
+        private long goes(Pace p) {
+            long steps = at.divisor == 0 ? at.count
+                    : Math.max(at.count, up(first, at.divisor));
+            return Math.max(Math.max(first, p.high), steps * p.divisor);
+        }
+
+        /** The time after a start of {@code size} rows. Without a reset of
+         *  the timer the period that runs goes on, and without one of the
+         *  place the source can begin at any row. */
+        void plays(boolean runs, boolean pends, boolean repeats, Change resets, long size,
+                   Pace p) {
+            long few = resets.placeReset() ? size : 1;
+            if (pends) {
+                least = (least == FOREVER ? 0 : least) + few * p.low;
+                most = Math.min(most, first + rows * at.high) + size * p.high
+                        + Chip.CLOCK / 16;
+                rows = Math.max(rows, size);
+                at = at.or(p);
+            } else {
+                boolean goes = runs && !resets.timerReset();
+                first = goes ? goes(p) : p.high;
+                least = (goes ? few - 1 : few) * p.low;
+                most = first + (size - 1) * p.high + Chip.CLOCK / 16;
+                rows = size;
+                at = p;
+            }
+            if (repeats) {
+                least = FOREVER;
+                most = FOREVER;
+            }
+        }
+
+        /** The time after a change on a timer that runs. {@code size} is the
+         *  number of rows of a new cut, or 0. */
+        void lasts(boolean pends, Change change, long size, Pace p) {
+            long next = change.timerReset() ? p.high : goes(p);
+            if (size > 0 && (!pends || size > rows)) {
+                rows = size;
+            }
+            if (least != most && (pends || most == FOREVER)) {
+                // The rows do not determine which source plays.
+                least = 0;
+            }
+            if (pends) {
+                next = Math.max(next, first);
+                if (most != FOREVER) {
+                    most += next + rows * p.high;
+                }
+                at = at.or(p);
+            } else {
+                if (most != FOREVER) {
+                    long few = change.placeReset() ? rows : size > 0 ? 1
+                            : 1 + up(Math.max(0, least - first), at.high);
+                    long many = change.placeReset() || size > 0 ? rows
+                            : Math.min(rows, up(most, at.low));
+                    if (least > 0) {
+                        least = (change.timerReset() ? few : few - 1) * p.low;
+                    }
+                    most = next + (many - 1) * p.high + Chip.CLOCK / 16;
+                }
+                at = p;
+            }
+            first = next;
+        }
+
+        /** The time in the first pass and the loop together. */
+        void wrap(Life last) {
+            least = Math.min(least, last.least);
+            most = Math.max(most, last.most);
+            rows = Math.max(rows, last.rows);
+            at = at.or(last.at);
+            first = Math.max(first, last.first);
+        }
+
+        private static long up(long value, long by) {
+            return (value + by - 1) / by;
+        }
+    }
+
     /**
      * The tables of the transformations, in the order of their numbers. The
      * entry for key k is at k (SPEC.md 3.4.1).
@@ -497,12 +657,13 @@ final class Schema {
      *  of several. */
     private static final int OPEN = -1;
 
-    /** The timer has not been started in any pass, or was stopped since
-     *  (YMXS, SPEC.md 6.2 c). */
+    /** The timer has not been started in any pass, or was stopped or
+     *  restored since, or its source has ended (YMXS, SPEC.md 5.2, 6.2 c). */
     private static final int IDLE = 0;
 
-    /** The timer was started in every pass and not stopped since. A source
-     *  that plays once can have ended. */
+    /** The timer was started in every pass and not stopped or restored
+     *  since. A source that plays once can have ended if {@link Life#least}
+     *  is 0. */
     private static final int RUNS = 1;
 
     /** The timer is idle in one pass and running in the other. */
@@ -518,7 +679,7 @@ final class Schema {
         final int[] select = new int[4];
         final int[] count = new int[4];
         /** Whether the timer certainly counts: it was started with a source
-         *  that repeats, and not stopped since. */
+         *  that repeats, and not stopped or restored since. */
         final boolean[] counting = new boolean[4];
         /** IDLE, RUNS or MIXED. */
         final int[] idle = new int[4];
@@ -529,6 +690,19 @@ final class Schema {
          *  differ. */
         final int[] pendingSelect = new int[4];
         final int[] pendingCount = new int[4];
+        /** How long the source of each effect can still play. */
+        final Life[] life = {new Life(), new Life(), new Life(), new Life()};
+
+        /** The next row begins. After the most time that it can play, a
+         *  source has ended and its timer is idle (YMXS, SPEC.md 5.2). */
+        void row() {
+            for (int i = 0; i < 4; i++) {
+                if (life[i].row()) {
+                    counting[i] = false;
+                    idle[i] = IDLE;
+                }
+            }
+        }
 
         Rate() {
             Arrays.fill(pendingSelect, NONE);
@@ -575,10 +749,13 @@ final class Schema {
             return pending == NONE || pending == value ? value : OPEN;
         }
 
-        /** A stop on effect {@code i}: the timer is idle after it. */
+        /** A stop or a restore on effect {@code i}: the timer is idle after
+         *  it. */
         void stop(int i) {
             counting[i] = false;
             idle[i] = IDLE;
+            life[i].least = 0;
+            life[i].most = 0;
         }
 
         /** Makes the rates those at the repeat row, for the first pass and
@@ -603,6 +780,7 @@ final class Schema {
                 if (idle[i] != last.idle[i]) {
                     idle[i] = MIXED;
                 }
+                life[i].wrap(last.life[i]);
             }
         }
 
@@ -662,10 +840,18 @@ final class Schema {
         /**
          * The targets that the effect can run on: that of the last start, and
          * that of the start before it while a deferred start can be pending.
-         * Before the first start they are those of the first one. A change of
-         * the mapping depends on them.
+         * Before the first start they are those of the first one. From the
+         * repeat row they include {@code ends}. A change of the mapping
+         * depends on them.
          */
         final List<List<Target>> runs = new ArrayList<>();
+        /** The targets that the effect can run on after the last row, so in
+         *  the loop at the repeat row. The list is empty after a stop. */
+        final List<List<Target>> ends = new ArrayList<>();
+        /** Whether the last start of the effect is a deferred one, which can
+         *  be pending, after the rows so far and after the last row. */
+        final boolean[] late = new boolean[4];
+        final boolean[] endsLate = new boolean[4];
         final org.ymxs.YMXS.Tune tune;
         final Passes passes;
         /** The numbers of the transformations that are used, mapping n at n -
@@ -683,6 +869,8 @@ final class Schema {
         final boolean[] cutting = new boolean[4];
         /** The columns that starts leave unset, for {@link #verify}. */
         final List<Rely> relies = new ArrayList<>();
+        /** The changes on a timer whose source can have ended. */
+        final List<String> warnings = new ArrayList<>();
 
         Kept(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes, List<Integer> used,
              Set<Timer> timers, List<Cut> cuts) {
@@ -695,14 +883,17 @@ final class Schema {
             Arrays.fill(cutPending, NONE);
             for (int i = 0; i < 4; i++) {
                 runs.add(List.of());
+                ends.add(List.of());
             }
             for (Timer timer : timers) {
                 claimed[effect(timer)] = true;
             }
             for (int f = 0; f < rows.size(); f++) {
+                last.row();
                 for (Map.Entry<Timer, Operation> one
                         : Tunes.operations(rows.get(f)).entrySet()) {
                     int i = effect(one.getKey());
+                    times(last, i, f, one.getKey(), one.getValue());
                     Tunes.Kept first = Passes.of(passes.first().get(f), one.getKey());
                     switch (one.getValue()) {
                         case Start start -> {
@@ -716,9 +907,12 @@ final class Schema {
                                 Target on = after.target().orElseThrow();
                                 maps[i] |= !Tunes.isIdentity(after.parts(on));
                             }
+                            List<Target> ons = passes.targets(f, one.getKey());
                             if (runs.get(i).isEmpty()) {
-                                runs.set(i, passes.targets(f, one.getKey()));
+                                runs.set(i, ons);
                             }
+                            ends.set(i, start.deferred() ? union(ends.get(i), ons) : ons);
+                            endsLate[i] = start.deferred();
                         }
                         case Change change -> {
                             last.change(i, change);
@@ -727,11 +921,34 @@ final class Schema {
                                         change.mapping().values()));
                             }
                         }
-                        case Stop ignored -> last.stop(i);
+                        case Stop ignored -> ended(i);
                     }
                     cutting[i] |= value(i, one.getValue()) > 0;
                 }
+                for (Timer timer : rows.get(f).restores()) {
+                    ended(effect(timer));
+                }
             }
+        }
+
+        /** A stop or a restore on effect {@code i} in the walk to the last
+         *  row. */
+        private void ended(int i) {
+            last.stop(i);
+            ends.set(i, List.of());
+            endsLate[i] = false;
+        }
+
+        /** A stop or a restore on effect {@code i}. It cancels a pending
+         *  start, but the next start still uses the kept mapping and cut
+         *  (SPEC.md 6, rules 2(g), 2(i)). */
+        void stop(int i) {
+            rate.stop(i);
+            late[i] = false;
+            pending[i] = NONE;
+            running[i] = mapping[i];
+            cutPending[i] = NONE;
+            cutRunning[i] = cut[i];
         }
 
         /**
@@ -747,10 +964,20 @@ final class Schema {
          * so that the rows after it write them again. These are the targets,
          * the three mappings of an effect with a transformation, and a rate
          * that differs at the end of the tune. An effect with only the
-         * identity keeps mapping 0 (SPEC.md 6, rules 2(g), 4(e)).
+         * identity keeps mapping 0 (SPEC.md 6, rules 2(g), 4(e)). The loop
+         * comes from the last row, so an effect can also run on the targets
+         * of that row. Those of the first pass are left out if the timer is
+         * idle in it.
          */
         void wrap() {
             Arrays.fill(target, OPEN);
+            for (int i = 0; i < 4; i++) {
+                if (!ends.get(i).isEmpty()) {
+                    runs.set(i, rate.idle[i] == IDLE ? ends.get(i)
+                            : union(runs.get(i), ends.get(i)));
+                }
+                late[i] |= endsLate[i];
+            }
             rate.wrap(last);
             for (int i = 0; i < 4; i++) {
                 if (maps[i]) {
@@ -763,6 +990,30 @@ final class Schema {
                     cutRunning[i] = OPEN;
                     cutPending[i] = OPEN;
                 }
+            }
+        }
+
+        /** Follows how long the source of effect {@code i} can still play. */
+        private void times(Rate rate, int i, int f, Timer timer, Operation operation) {
+            Pace p = Pace.NONE;
+            for (Tunes.Kept one : passes.after(f, timer)) {
+                if (one.prescaler().isPresent() && one.count().isPresent()) {
+                    long divisor = (long) Chip.divides(one.prescaler().get()) * tune.rate();
+                    long count = Chip.ticks(one.count().getAsInt());
+                    p = p.or(new Pace(divisor * count, divisor * count, divisor, count));
+                }
+            }
+            boolean runs = rate.idle[i] != IDLE;
+            if (operation instanceof Start start) {
+                rate.life[i].plays(runs, start.deferred() && runs,
+                        Tunes.repeats(tune, start.source()), start.change(),
+                        Tunes.size(Tunes.cut(tune, start)), p);
+            } else if (operation instanceof Change change && runs
+                    && (change.prescaler().isPresent() || change.count().isPresent()
+                    || change.cut().isPresent() || change.timerReset()
+                    || change.placeReset())) {
+                rate.life[i].lasts(rate.pendingSelect[i] != NONE, change,
+                        change.cut().map(Tunes::size).orElse(0), p);
             }
         }
 
@@ -792,24 +1043,20 @@ final class Schema {
          */
         int encode(byte[] out, int i, Timer timer, Operation operation, int f, int at,
                    List<Integer> started, int tables) {
+            times(rate, i, f, timer, operation);
             return switch (operation) {
                 case Stop ignored -> {
                     // A stop is source 0, with the rate and mapping columns
-                    // unset. It cancels a pending start, but the next start
-                    // still uses the kept mapping (SPEC.md 6, rule 3(c)).
+                    // unset (SPEC.md 6, rule 3(c)).
                     out[Columns.EFFECT + 4 * i + 1] = (byte) 0x80;
-                    rate.stop(i);
-                    pending[i] = NONE;
-                    running[i] = mapping[i];
-                    cutPending[i] = NONE;
-                    cutRunning[i] = cut[i];
+                    stop(i);
                     yield 0;
                 }
                 case Change change -> {
                     // A change on a timer without a start in the whole tune
                     // leaves every column unset (SPEC.md 6, rule 2(a)).
                     if (claimed[i]) {
-                        remap(out, i, timer, change, at);
+                        remap(out, i, timer, change, f, at);
                         recut(out, i, change);
                         retune(out, i, timer, change, at);
                     }
@@ -825,16 +1072,25 @@ final class Schema {
          * that the effect runs on. It is compared with the running mapping
          * and not with the kept one, since a deferred start can have changed
          * the running one (SPEC.md 6, rule 2(g)). It is an error if the part
-         * for another register is not the identity, or if the effect can run
-         * on two targets that need different numbers.
+         * for another register is not the identity.
+         *
+         * <p>The effect can run on two targets that need different numbers.
+         * The column is then unset if the timer is idle, since the next start
+         * writes its mapping, or if the change leaves the part of each target
+         * as it was. Otherwise it is an error. While a deferred start can be
+         * pending, a part for one of the targets needs the same part for the
+         * others.
          */
-        private void remap(byte[] out, int i, Timer timer, Change change, int at) {
+        private void remap(byte[] out, int i, Timer timer, Change change, int f, int at) {
             if (change.mapping().isEmpty()) {
                 return;
             }
             Set<Integer> numbers = new TreeSet<>();
-            boolean leaves = false;
+            List<Target> left = new ArrayList<>();
             for (Target on : runs.get(i)) {
+                if (isSync(on) && rate.idle[i] == IDLE) {
+                    continue;       // after a stop, the next start writes its mapping
+                }
                 List<Register> registers = Tunes.registers(on);
                 int last = registers.size() - 1;
                 for (int v = 0; v < last; v++) {
@@ -847,7 +1103,7 @@ final class Schema {
                 }
                 Integer part = change.mapping().get(registers.get(last));
                 if (part == null) {
-                    leaves = true;
+                    left.add(on);
                 } else {
                     numbers.add(number(part, on, at));
                 }
@@ -855,7 +1111,23 @@ final class Schema {
             if (numbers.isEmpty()) {
                 return;
             }
-            if (numbers.size() > 1 || leaves) {
+            if (!late[i]) {
+                // A target without a part in the change has the number of the
+                // part that applies to it already.
+                for (Target on : left) {
+                    for (Tunes.Kept one : passes.after(f, timer)) {
+                        if (one.target().equals(Optional.of(on))) {
+                            numbers.add(mapped(one, on, at));
+                        }
+                    }
+                }
+                boolean differ = numbers.size() > 1;
+                if (differ && rate.idle[i] == IDLE
+                        || (differ || rate.idle[i] == MIXED) && steady(f, i, timer)) {
+                    return;
+                }
+            }
+            if (numbers.size() > 1 || late[i] && !left.isEmpty()) {
                 throw new IllegalArgumentException("row " + at + ": Timer " + timer
                         + " changes the parts of an effect on " + names(runs.get(i))
                         + " to other parts for their last values, and a mapping column is"
@@ -868,6 +1140,34 @@ final class Schema {
             out[Columns.MAPPING + i] = (byte) (0x80 | m);
             mapping[i] = m;
             running[i] = pending[i] == NONE || pending[i] == m ? m : OPEN;
+        }
+
+        /** Whether the change at row {@code f} leaves the part for the last
+         *  register of the running target as it was, in the first pass and in
+         *  the loop. In the loop the row before the repeat row is the last
+         *  row. */
+        private boolean steady(int f, int i, Timer timer) {
+            List<Map<Timer, Tunes.Kept>> first = passes.first();
+            List<Map<Timer, Tunes.Kept>> loop = passes.loop();
+            if (f > 0 && !same(i, timer, first.get(f - 1), first.get(f))) {
+                return false;
+            }
+            if (f == tune.table().repeat().orElse(first.size())) {
+                return same(i, timer, first.getLast(), loop.get(f));
+            }
+            return f == 0 || same(i, timer, loop.get(f - 1), loop.get(f));
+        }
+
+        /** Whether the part for the last register of the target after a row is
+         *  the same as before it. */
+        private boolean same(int i, Timer timer, Map<Timer, Tunes.Kept> before,
+                             Map<Timer, Tunes.Kept> after) {
+            Tunes.Kept now = Passes.of(after, timer);
+            if (now.target().isEmpty() || !runs.get(i).contains(now.target().get())) {
+                return true;
+            }
+            Target on = now.target().get();
+            return Passes.of(before, timer).parts(on).getLast().equals(now.parts(on).getLast());
         }
 
         /** Writes the cut column of a change, if its cut differs from the
@@ -925,6 +1225,11 @@ final class Schema {
                                 + " changes the effect with timerReset at the count it counts"
                                 + " at, which the rows leave open, and bit 6 of the control"
                                 + " column writes the kept count");
+                    }
+                    if (rate.life[i].least == 0) {
+                        warnings.add("row " + at + ": Timer " + timer + " changes the rate of a"
+                                + " source that can have ended before this row, and a select"
+                                + " written to an idle timer starts it");
                     }
                     out[t + 2] = (byte) (0x80 | resets | mark | now);
                 }
@@ -1039,18 +1344,13 @@ final class Schema {
             }
             rate.start(i, deferred, deferred && rate.idle[i] != IDLE, now, value,
                     Tunes.repeats(tune, start.source()));
+            late[i] = deferred;
             if (deferred) {
                 // The ticks go on with the old mapping until the switch, and
                 // the rows do not show when that is.
                 running[i] = running[i] == m ? m : OPEN;
                 pending[i] = m;
-                List<Target> either = new ArrayList<>(runs.get(i));
-                for (Target on : ons) {
-                    if (!either.contains(on)) {
-                        either.add(on);
-                    }
-                }
-                runs.set(i, either);
+                runs.set(i, union(runs.get(i), ons));
             } else {
                 running[i] = m;
                 pending[i] = NONE;
@@ -1094,6 +1394,17 @@ final class Schema {
             }
             return number;
         }
+    }
+
+    /** The targets of both lists, each once. */
+    private static List<Target> union(List<Target> one, List<Target> other) {
+        List<Target> out = new ArrayList<>(one);
+        for (Target on : other) {
+            if (!out.contains(on)) {
+                out.add(on);
+            }
+        }
+        return out;
     }
 
     /** The names of the targets, joined with "or". */
@@ -1347,14 +1658,14 @@ final class Schema {
      * columns (SPEC.md 1.12.2). It is the length that the row sets, or
      * otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has
      * one length for both passes. If the first pass and the loop differ, that
-     * is an error for a voice in {@code synced}, whose length is read. For
-     * another voice the length of the first pass is written.
+     * is an error for a voice in {@code read}, whose length this row or a tick
+     * reads. For another voice the length of the first pass is written.
      */
-    private static void lengths(Passes passes, int f, boolean[] synced, byte[] out, int at) {
+    private static void lengths(Passes passes, int f, boolean[] read, byte[] out, int at) {
         for (Voice voice : Voice.values()) {
             int length = passes.lengths()[f][voice.ordinal()];
             int loop = passes.loopLengths()[f][voice.ordinal()];
-            if (length != loop && synced[voice.ordinal()]) {
+            if (length != loop && read[voice.ordinal()]) {
                 throw new IllegalArgumentException("row " + at + ": voice " + voice
                         + " has a sync length of " + length + " in the first pass and of "
                         + loop + " in the loop, and a row has one sync length column a voice");
@@ -1442,9 +1753,9 @@ final class Schema {
      *  sources in the order of their first start, and {@code started} their
      *  numbers in the tune.
      *
-     *  @throws IllegalArgumentException if two targets of one source need the
-     *      marker in different columns (rule 2(d)), or if a source is used on
-     *      setR7 and on another target (rule 2(f)) */
+     *  @throws IllegalArgumentException if two targets of a source of two or
+     *      three columns need the marker in different columns (rule 2(d)), or
+     *      if a source is used on setR7 and on another target (rule 2(f)) */
     private static Marks markers(List<Row> rows, Passes passes, List<Integer> started,
                                  List<Source> sources) {
         int count = sources.size();
@@ -1468,6 +1779,7 @@ final class Schema {
                 }
                 int n = started.indexOf(start.source());
                 String name = sources.get(n).name();
+                boolean single = Tunes.columns(sources.get(n)) == 1;
                 for (Tunes.Kept one : passes.after(f, op.getKey())) {
                     Target on = one.target().orElseThrow();
                     int number = Tunes.number(on);
@@ -1478,7 +1790,10 @@ final class Schema {
                     // rows do not have room for a marker, so the player
                     // counts them (SPEC.md 3.1).
                     int at = Columns.MARKER[number];
-                    if (marker[n] != UNSTARTED && marker[n] != at) {
+                    // The marker of a source of one column is in column 0 for
+                    // every other target. If one target needs eight bits, the
+                    // rows are counted for all of them (SPEC.md 3.1.6).
+                    if (marker[n] != UNSTARTED && marker[n] != at && !single) {
                         throw new IllegalArgumentException("the source " + name
                                 + " runs on targets that mark column " + marker[n]
                                 + " and column " + at + ", and a source has one"
@@ -1496,7 +1811,7 @@ final class Schema {
                                 + ", and every row of a source on setR7 has bits 7 and 6 set"
                                 + " (SPEC.md rule 2(f))");
                     }
-                    marker[n] = at;
+                    marker[n] = marker[n] == -1 ? -1 : at;
                     target[n] = number;
                     last[n] = on;
                 }

@@ -409,7 +409,9 @@ that register.
 and a wrap leaves it as it is. In YMXS a row has only the changes of a
 length, but in a file every row has the current length. A writer
 therefore applies the changes row by row, also in rows without a sync
-(YMXS, SPEC.md 1.6, 3.9).
+(YMXS, SPEC.md 1.6, 3.9). If the length of a row differs between the
+first pass and the loop, and that is not an error (6.5), the column has
+the length of the first pass.
 
 | Version | Length |
 |---|---|
@@ -1140,7 +1142,9 @@ and there is a form.
 
 The list has the pairs of effect 0 first, then those of 1, 2 and 3.
 Within an effect they are in the order in which they were found, each
-once. The list has at most 255 pages (BINARIES.md 1.1).
+once. The list has at most 255 pages. A page of an effect is added while
+the list has fewer than 255 - m pages, where m is the number of later
+effects that need a page (BINARIES.md 1.1).
 
 <a id="cut-index"></a>
 
@@ -1682,10 +1686,12 @@ rows leave that register unset (YMXS rule 1).
   differs from every number. If a start of the tune structure does not
   have a target, the column is unset (2(l)).
 - 2(d) All targets of a source must have the marker in the same column
-  (2.1). For two columns there are three groups: the tones with the
-  syncs, the noises, and `setEnvelope`. A source can be used only in one
-  of them. A source of three columns can be for `setBuzzer`, or for
-  `setVoiceA`, `setVoiceB` and `setVoiceC`, but not for both (6.5).
+  (2.1). The targets of one column all have it in column 0, and if one of
+  them needs eight bits, the source is counted for all of them (3.1.6).
+  For two columns there are three groups: the tones with the syncs, the
+  noises, and `setEnvelope`. A source can be used only in one of them. A
+  source of three columns can be for `setBuzzer`, or for `setVoiceA`,
+  `setVoiceB` and `setVoiceC`, but not for both (6.5).
 - 2(e) A value in the column with the marker has at most seven bits. In
   every other column, and in all columns of a counted source, it can
   have eight (3.1.6). A source for `setEnvelope` is counted, except in
@@ -1694,13 +1700,18 @@ rows leave that register unset (YMXS rule 1).
   is written as k + 192. Bits 7 and 6 are then 1, for the direction of
   the ports, and a tick writes them as they are (1.4.2, 2.1.5, YMXS,
   SPEC.md 5.1, 3.6.5). A key of 64 or more is an error. So is a source
-  that is also used for `setR0`, `setR2`, `setR4`, `setR11` or `setR12`
-  (6.5).
+  that is also used for another register (6.5).
 - 2(g) In YMXS a mapping has a part for each register, and here only the
   part for the last register of the target is written. For a start it is
   the part that applies after the row (3.4.1, YMXS, SPEC.md 1.7). For a
   change it is the part that the change has for the last register of the
-  running target, if it has one.
+  running target, if it has one. In the loop the running target can be
+  another one than in the first pass. If the two need different numbers,
+  the column is unset where the change leaves the part of each as it was,
+  and otherwise the tune is an error (6.5). From a deferred start to the
+  next stop, restore or immediate start, a change with a part for the
+  last register of one possible target needs the same part for that of
+  every other.
 
 **When is a mapping or a cut written (2(g), 2(i))?** Only if the player
 does not have it already. For each of the two columns of an effect, a
@@ -1729,6 +1740,8 @@ it is written, the set bit is 1.
   pending one is absent or v, and otherwise open.
 - **Stop.** Leave the column unset (3(c)). The pending value is absent,
   and the running value is the kept one.
+- **Restore.** After the operation of its row, the pending value is
+  absent, and the running value is the kept one (4.1.1).
 - **Repeat row.** Before this row all three values become open, so that
   the next start or change writes its number. For the mapping this is
   done only if the effect uses a transformation somewhere in the tune,
@@ -1777,10 +1790,10 @@ it is written, the set bit is 1.
 - 3(a) If bit 5 is 0, the source goes on from the place, with the modulo
   and the cut of 1.8.4. This does not depend on the target. A stop does
   not change the place (YMXS, SPEC.md 3.4.3).
-- 3(b) A timer is stopped before its first start, after a stop, and when
-  its source has ended (5.1 step 5). A start on a stopped timer writes
-  both rate columns (4(e)). The select starts the timer, also if bit 6
-  is 0 (4.3 step 5).
+- 3(b) A timer is stopped before its first start, after a stop or a
+  restore (4.1.1), and when its source has ended (5.1 step 5). A start on
+  a stopped timer writes both rate columns (4(e)). The select starts the
+  timer, also if bit 6 is 0 (4.3 step 5).
 - 3(c) A row with a stop leaves the control, the count, the mapping and
   the cut unset.
 
@@ -1828,9 +1841,11 @@ open.
 | Immediate | Start rate | Absent | True for repeating sources only |
 | Deferred | Both open | Start rate unless previously idle, then absent | False (4(d)) |
 
-**Change.** On an idle timer, leave both columns unset. The five values
-do not change, and the timer stays idle. The next start then writes the
-values that YMXS has kept (YMXS, SPEC.md 4.3). On a timer that runs:
+**Change.** On an idle timer, leave both columns unset. A timer is also
+idle after the last tick of a source that plays once (YMXS, SPEC.md 5.2).
+The five values do not change, and the timer stays idle. The next start
+then writes the values that YMXS has kept (YMXS, SPEC.md 4.3). On a timer
+that runs:
 
 - If the change has a count that differs from the kept one, write it.
 - Write the control if the change has a reset, if its select differs
@@ -1847,6 +1862,9 @@ kept count is open.
 
 **Stop.** Leave both columns unset (3(c)). Counting becomes false.
 
+**Restore.** After the operation of its row, counting becomes false
+(4.1.1). The timer is idle until the next start.
+
 **Repeat row.** Row RR comes after row RR - 1, and in the loop after row
 R - 1. Compare the five values at those two points. A value that is the
 same stays. For one that differs, use this table:
@@ -1854,7 +1872,7 @@ same stays. For one that differs, use this table:
 | Field | Final value comes from | If different |
 |---|---|---|
 | Kept select or count | Last start or change on a running timer | Mark open |
-| Counting | Last start or stop | Set false |
+| Counting | Last start, stop or restore | Set false |
 | Pending select or count | Last start | If one is absent use the other, else mark open |
 
 A value that was never set has its first value. The pending pair at the
@@ -1941,12 +1959,27 @@ arithmetic (YMXS, SPEC.md 6.4):
 
     r + (J × D × counted(C) × H + 153,600 + 2,457,599) / 2,457,600
 
+The active interval of the drum is from row r to the row before this
+end. It ends earlier at a row with the frame of the repeat row, where
+every drum is cut (YMXS, doc/ym.md 7.4). It also ends at a flag with a
+source of another kind, except a SID under a drum of the other effect
+(below).
+
+A recording marks only the start of a digidrum. If the flag is absent,
+does not have a source, or is a SID under a drum of the other effect, an
+active drum goes on, and S must not be 0. The exception is a row in which
+the other effect runs on the register of the drum. The interval ends at
+an S of 0, so a drum that stops too early is reported only at the first
+row without it. While the drum goes on, a row must not start a source,
+set bit 5 or 6 of the control, or change S, Rt, P or C.
+
 For effect i, the played tune has source S on register Rt, with select P
 and count C. The flag has N, Rt2, P2 and C2. K and V are the kind and
 the value of S, and K2 and V2 those of N. In the message for a missing
 source, K is the kind of the flag. If the flag is a SID, and the other
-effect plays a drum on the same voice, S must be 0, and the rest of the
-flag is not compared.
+effect plays a drum on the same voice, effect i counts as off (YMXS,
+doc/ym.md 7.3). S is then the active drum of effect i, or 0 without
+one. The rest of the flag is not compared.
 
 For R0 to R12, V is the value of the played tune and W that of the
 recording. They are compared for the registers without an effect. In R7,
@@ -1980,10 +2013,12 @@ The comparison therefore has these exceptions.
 | Source N last row R has bit 7 clear | `source N row R is not the marker` |
 | Unset padding row N writes Rn (0 to 12) | `N: a row that sets no column wrote Rn` |
 | Unset padding row N writes R13 | `N: a row that sets no column wrote R13` |
-| A SID flag on Rt, effect 1 - i playing a drum on Rt and S ≠ 0 | `F: effect i runs source S under a drum on its voice` |
+| A SID flag on Rt, effect 1 - i playing a drum on Rt, and S ≠ 0 outside an active drum interval of effect i | `F: effect i runs source S under a drum on its voice` |
 | Otherwise a flag with a source and S = 0 | `F: effect i runs no source where the dump flags kind K` |
 | Otherwise a flag with a source, S nonzero and a different source, target, select or count | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
-| Drum flag with a source, S nonzero but no start on i | `F: the drum is not started` |
+| Drum flag with a source, S nonzero, and no start on i or a start with bit 5 of the control clear | `F: the drum is not started` |
+| Absent flag, a flag without a source, or a SID flag on Rt with effect 1 - i playing a drum on Rt, with S = 0 in an active drum interval of effect i, and effect 1 - i not on the register of that drum | `F: effect i runs no source, and its drum has not ended` |
+| Absent flag, a flag without a source, or a SID flag on Rt2 with effect 1 - i playing a drum on Rt2, with S a drum in an active drum interval of effect i, and a row that starts a source on i, sets bit 5 or 6 of its control, or changes S, Rt, P or C | `F: effect i changes a drum that has not ended` |
 | Absent flag or a flag without a source, with S ≠ 0 outside an active drum interval | `F: effect i runs source S where the dump flags no effect` |
 | A row writes V to R8, R9 or R10 under an effect (rule 1) | `F: Rn's column is set to V while an effect runs on it` |
 | Uncontrolled Rn (0 to 12), model V ≠ expected W | `F: Rn is V, not W` |
@@ -2043,7 +2078,7 @@ also those to the whole source (3.5.1).
 | N > 127 started sources (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
 | N > 127 selected transformations and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
 | N > 127 distinct numbered cuts among partial starts and cut changes (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
-| Sync start under a partial cut or cut change after a sync start (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
+| Sync start under a partial cut, or a cut change where the effect can run on a sync target, also in the loop (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | Deferred sync start (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
 | Count C outside 0 to 255 (1.9.1) | `row N: a count of C, and the count column reaches 0 to 255` |
 | Start or remap transforms value I before last value J. Report the first such I per possible target (1.10.1). | `row N: the mapping maps value I of TARGET, and a mapping column maps its value J alone` |
@@ -2051,13 +2086,14 @@ also those to the whole source (3.5.1).
 | Timer X starts `syncVoiceA`, `syncVoiceB` or `syncVoiceC` (28 to 30, rule 2(k)) | `row N: Timer X starts on TARGET, and the player has no routine for targets 28 to 30` |
 | Start writes control with retained divisors D ≠ E across passes (rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
 | Start omits FIELD and playback differs from required A or B on either pass (rule 2(l)) | `row N: Timer X starts with FIELD, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
-| Frame or tick syncs voice V with lengths A ≠ B across passes (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
-| Remap sets unequal parts for possible last registers or updates only one (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
+| Row N syncs voice V, or the tune has an effect on its sync target, with lengths A ≠ B across passes (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
+| Remap while a deferred start can be pending, with unequal parts for the last registers of the possible targets, or a part for only one of them (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
+| Remap that changes the part of at least one target, where the targets of the two passes need unequal numbers (rule 2(g)) | The same message |
 | Rate change writes control on a timer idle on only one pass (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
 | Otherwise rate change writes control with prescaler omitted and select open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
 | Otherwise rate change sets `timerReset` with count omitted and kept count open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
-| Targets require different marker columns A and B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
-| Shared `setR7` source with TARGET = `setR0`, `setR2`, `setR4`, `setR11` or `setR12` (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
+| Targets of a source of two or three columns require different marker columns A and B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
+| Shared `setR7` source with another TARGET (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
 | Marker column C, row R, value V > 127 (3.2.1) | `the source NAME has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
 | Transformed `setR7` key K > 63 at row R (rule 2(f)) | `the source NAME has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
 | Column C, row R, value V > 255 (3.2.1) | `the source NAME has the value V in row R of column C, and a column is one byte` |

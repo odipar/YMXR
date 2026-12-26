@@ -100,11 +100,16 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 	model := trace.Of(tune.Table, tune.Effects)
 	drumEnd := [2]int{-1, -1}
 	calls := trace.Calls(tune.Table)
+	first := -1 // the frame of the repeat row
+	if at := tune.Table.Repeat(); at < rows {
+		first = frames[at]
+	}
 	for call := 0; call < calls && len(wrong) < Most; call++ {
 		r := model.Row()
 		if r == rows {
 			break // the end of a tune that plays once
 		}
+		was := model.Effect
 		model.Step()
 		f := frames[r]
 		if f < 0 {
@@ -130,14 +135,36 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 			slot := slots[i]
 			// A drum has priority over a SID on the same voice. While the
 			// other effect plays a drum on the voice of this slot, the SID of
-			// the dump does not run.
+			// the dump does not run, and the slot counts as off. An earlier
+			// drum of the slot on another voice goes on.
 			o := model.Effect[1-i]
 			preempted := slot.Kind == ymxr.SID && o.Source != 0 &&
 				kindOf(tune.Sources[o.Source-1]) == ymxr.Drum && o.Target == slot.Target
 			flagged, sounds := from.of(slot)
+			if f == first || sounds && !preempted && slot.Kind != ymxr.Drum {
+				drumEnd[i] = -1 // the repeat row and another effect end a drum
+			}
+			if e.Source == 0 {
+				// The dump marks only the start of a drum. The other effect can
+				// replace it on the same register.
+				replaced := o.Source != 0 && o.Target == was[i].Target
+				if (preempted || !sounds) && r < drumEnd[i] && !replaced {
+					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs no source, and"+
+						" its drum has not ended", f, i))
+				}
+				drumEnd[i] = -1
+			}
+			own := e.Source != 0 && r < drumEnd[i] &&
+				kindOf(tune.Sources[e.Source-1]) == ymxr.Drum
+			if own && (preempted || !sounds) && (e.Started || e.Timer || e.Place ||
+				e.Source != was[i].Source || e.Target != was[i].Target ||
+				e.Select != was[i].Select || e.Count != was[i].Count) {
+				wrong = append(wrong, fmt.Sprintf("%d: effect %d changes a drum that"+
+					" has not ended", f, i))
+			}
 			switch {
 			case preempted:
-				if e.Source != 0 {
+				if e.Source != 0 && !own {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d under"+
 						" a drum on its voice", f, i, e.Source))
 				}
@@ -157,7 +184,7 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 							flagged.Data, slot.Target, slot.Select, slot.Count))
 					}
 					if slot.Kind == ymxr.Drum {
-						if !e.Started {
+						if !e.Started || !e.Place {
 							wrong = append(wrong, fmt.Sprintf("%d: the drum is not started",
 								f))
 						}
@@ -165,12 +192,9 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 							slot.Count, song.PlayerHz)
 					}
 				}
-			case e.Source != 0:
-				drum := kindOf(tune.Sources[e.Source-1]) == ymxr.Drum
-				if !drum || r >= drumEnd[i] {
-					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d where"+
-						" the dump flags no effect", f, i, e.Source))
-				}
+			case e.Source != 0 && !own:
+				wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d where"+
+					" the dump flags no effect", f, i, e.Source))
 			}
 			if e.Source != 0 && e.Target < 13 {
 				owned |= 1 << e.Target

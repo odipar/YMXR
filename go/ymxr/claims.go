@@ -191,6 +191,11 @@ func FillClaims(list Claims, table *dtx.Table, effects int, fill Fill) (Claims, 
 				for first > 0 && !tune[first-1] && !(loops && first == repeat+1) {
 					first--
 				}
+				if loops && k-1 == repeat {
+					// Each pass claims the timer in the call for the repeat
+					// row. An earlier call is not in the loop.
+					first = k
+				}
 				changes = append(changes, change{i, false, k - 1, first - 1, k - 1})
 			} else if !tune[k] && tune[k-1] {
 				last := k

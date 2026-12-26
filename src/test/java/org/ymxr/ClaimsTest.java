@@ -231,6 +231,36 @@ final class ClaimsTest {
         assertEquals(1, got.wrap(4), "every entry is before row 4");
     }
 
+    /** Each pass needs the claims in the call for the repeat row, so they stay
+     *  there, also where the call has another entry (tools.md 4.8). */
+    @Test
+    void aClaimAtTheRepeatRowStaysInTheLoop() {
+        // Both effects start in row 1 and stop in row 2, and the tune repeats
+        // to row 0. Each pass claims both timers in call 0, the only call
+        // between the repeat and row 1.
+        Table table = runs(5, 0, Map.of(0, Map.of(1, 0x81, 2, 0x80),
+                1, Map.of(1, 0x81, 2, 0x80)));
+        assertEquals(new Claims(0, List.of(new Entry(0, 0, false), new Entry(0, 1, false),
+                new Entry(2, 0, true), new Entry(3, 1, true))),
+                Claims.fill(Claims.NONE, table, 3, new Fill(true, 1)));
+        // The repeat row is row 4. Call 3 is idle and has no entry, but it is
+        // before the loop.
+        Map<Integer, Integer> later = Map.of(0, 0x81, 1, 0x80, 5, 0x81, 6, 0x80);
+        assertEquals(new Claims(3, List.of(new Entry(1, 0, true), new Entry(2, 1, true),
+                new Entry(4, 0, false), new Entry(4, 1, false),
+                new Entry(6, 0, true), new Entry(7, 1, true))),
+                Claims.fill(Claims.NONE, runs(9, 4, Map.of(0, later, 1, later)), 3,
+                        new Fill(true, 1)));
+        // The tune claims or restores the timer of effect 1 in every row.
+        Claims list = new Claims(0, List.of(new Entry(0, 1, false), new Entry(1, 1, true),
+                new Entry(2, 1, false), new Entry(3, 1, true)));
+        assertEquals(new Claims(0, List.of(new Entry(0, 0, false), new Entry(0, 1, false),
+                new Entry(1, 1, true), new Entry(2, 0, true), new Entry(2, 1, false),
+                new Entry(3, 1, true))),
+                Claims.fill(list, runs(4, 0, Map.of(0, Map.of(1, 0x81, 2, 0x80))), 3,
+                        new Fill(true, 1)));
+    }
+
     @Test
     void aListReadsBackFromItsBytes() {
         Claims list = new Claims(5, List.of(new Entry(3, 2, true), new Entry(3, 1, false),
@@ -240,5 +270,38 @@ final class ClaimsTest {
         assertEquals(0xF, list.effects());
         assertEquals(2, list.claimed(3));
         assertEquals(4, list.restored(3));
+    }
+
+    /** Two tunes that restore Timer A while an effect runs on it, claim it
+     *  again and start the source at the same rate, without a reset. The
+     *  start is in row 4 of the first one. In the second one it is in the
+     *  repeat row, after a restore and a claim in the loop. */
+    static final List<String> RESTORED = List.of(
+            restored("null", "[1,-3,1,-3]", "[1,-1,2,-1,1,-1,2,-1]"),
+            restored("2", "[1,-1,1,-5]", "[1,-4,2,-1,1]"));
+
+    private static String restored(String repeat, String source, String claims) {
+        return """
+                {"format":"ymxs","version":15,"tunes":[{"title":"t","composer":"",
+                "writer":"","rate":50,"rows":8,"repeat":R,
+                "sources":[{"name":"square","repeat":0,"values":[15,0]}],"transformations":[],
+                "registers":{"r0":[200,-7],"r1":[0,-7],"r7":[62,-7]},
+                "timerA":{"source":S,"target":[8,-7],"prescaler":[64,-7],"count":[96,-7],
+                "claimRestore":C}}]}
+                """.replace("R,", repeat + ",").replace("S,", source + ",")
+                .replace("C}", claims + "}");
+    }
+
+    /** A restore stops the timer, so a start after it writes the control and
+     *  the count, also at the rate from before (SPEC.md 6, rule 3(b)). */
+    @Test
+    void aStartAfterARestoreWritesItsRate() {
+        for (int n = 0; n < 2; n++) {
+            byte[][] column = Schema.of(Padding.toUnit(Text.read(RESTORED.get(n)).tunes().get(0),
+                    1, new Report())).columns().column;
+            int row = n == 0 ? 4 : 2;
+            assertEquals(0x85, column[Columns.EFFECT + 2][row] & 0xFF, "the control of tune " + n);
+            assertEquals(96, column[Columns.EFFECT + 3][row], "the count of tune " + n);
+        }
     }
 }

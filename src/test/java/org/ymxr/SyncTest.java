@@ -595,6 +595,71 @@ class SyncTest {
                         () -> ConformanceTest.schema(underACut())).getMessage());
     }
 
+    /** A tune as YMXS text, in which Timer A plays a source of two columns,
+     *  with a start in each row where {@code targets} has a target and with
+     *  {@code parts} as its other columns. */
+    private static String pulse(String repeat, int divisor, List<Integer> targets,
+                                String parts) {
+        String timer = "";
+        for (Map.Entry<String, Integer> one : Map.of("source", 1, "prescaler", divisor,
+                "count", 250, "timerReset", 1, "placeReset", 1).entrySet()) {
+            timer += "\"" + one.getKey() + "\":"
+                    + targets.stream().map(on -> on < 0 ? -1 : one.getValue()).toList() + ",";
+        }
+        String rest = ",-" + (targets.size() - 1) + "]";
+        return "{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\",\"composer\":\"\","
+                + "\"writer\":\"\",\"rate\":50,\"rows\":" + targets.size() + ",\"repeat\":" + repeat
+                + ",\"sources\":[{\"name\":\"s\",\"repeat\":0,"
+                + "\"values\":[[200,1],[100,1],[150,2],[80,1]]}],\"transformations\":["
+                + "{\"name\":\"half\",\"entries\":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],"
+                + "\"registers\":{\"r7\":[62" + rest + ",\"r8\":[15" + rest + "},"
+                + "\"timerA\":{" + timer + "\"target\":" + targets + "," + parts + "}}]}";
+    }
+
+    /** Five tunes with a cut or a mapping after a sync. In {@code wrap} the
+     *  sync runs over the wrap to the cut, and in {@code defer} it can run
+     *  until the switch of the deferred start before the cut. In the others
+     *  a stop or a restore has ended the sync. */
+    static Map<String, String> cutsAfterASync() {
+        String cut = "\"first\":[-1,-1,1,-1],\"last\":[-1,-1,2,-1]";
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put("wrap", pulse("2", 64, List.of(14, -1, -1, -1, 25, -1),
+                "\"first\":[-1,-1,1,-3],\"last\":[-1,-1,2,-3]"));
+        out.put("defer", pulse("null", 200, List.of(25, 14, -1, -1),
+                "\"deferred\":[-1,1,-1,-1]," + cut));
+        out.put("stopped", pulse("null", 64, List.of(25, -1, -1, 14),
+                "\"stop\":[-1,1,-1,-1]," + cut));
+        out.put("mapped", pulse("null", 64, List.of(25, -1, -1, 14),
+                "\"stop\":[-1,1,-1,-1],\"mapping\":{\"r1\":[-1,-1,1,-1]}"));
+        out.put("restored", pulse("null", 64, List.of(25, -1, -1, 14),
+                "\"claimRestore\":[1,2,1,-1],\"mapping\":{\"r1\":[-1,-1,1,-1]}," + cut));
+        return out;
+    }
+
+    /** A new cut is an error where the effect can run on a sync target, in the
+     *  first pass or in the loop. After a stop or a restore, a cut and a
+     *  mapping are for the next start. */
+    @Test
+    void aCutAfterASyncIsAnErrorUntilTheSyncHasEnded() {
+        cutsAfterASync().forEach((name, structure) -> {
+            for (int unit = 1; unit <= 2; unit++) {
+                Padding.Padded padded = Padding.toUnit(org.ymxs.Text.read(structure).tunes()
+                        .get(0), unit, new Report());
+                if (name.equals("wrap") || name.equals("defer")) {
+                    assertEquals("row 2: syncToneA runs under a cut, which this version leaves"
+                            + " to a later one (SPEC.md section 8)",
+                            assertThrows(IllegalArgumentException.class,
+                                    () -> Schema.of(padded), name).getMessage(), name);
+                } else {
+                    Columns columns = Schema.of(padded).columns();
+                    assertEquals(!name.equals("mapped"), columns.cuts.size() == 1, name);
+                    assertEquals(!name.equals("stopped"),
+                            columns.transformations.size() == 1, name);
+                }
+            }
+        });
+    }
+
     /** A start on each target of a sync: the target column must have 25 to
      *  27, the source of two rows must be source 1 and copy from frame source
      *  2, and the record must have the same (SPEC.md 2.1, 7.3). */

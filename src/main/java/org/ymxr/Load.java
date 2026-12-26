@@ -89,10 +89,14 @@ final class Load extends Ticked.Plain {
             kinds[s] = Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1));
         }
         lean = (flags & Sndh.CORE_LEAN) != 0 ? 1 : 0;
-        highest = lean != 0 ? -1 : Arrays.stream(PRIORITY)
-                .filter(i -> (tune.effects() >> i & 1) != 0).findFirst().orElse(-1);
+        highest = lean != 0 ? -1 : highest(tune.effects());
         monitor = (flags & Sndh.CORE_MONITOR) != 0 ? MONITOR : 0;
         absolute = (flags & Sndh.CORE_PCREL) != 0 ? 0 : ABSOLUTE;
+    }
+
+    /** The highest effect of a tune with these effects, or -1 without any. */
+    static int highest(int effects) {
+        return Arrays.stream(PRIORITY).filter(i -> (effects >> i & 1) != 0).findFirst().orElse(-1);
     }
 
     /** The cycles of the ticks in the next frame. */

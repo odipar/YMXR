@@ -92,27 +92,47 @@ final class LoopsTest {
         return new Version12.Tune(title, "", "LoopsTest", 50, Version12.repeating(rows, 0));
     }
 
+    /** A tune in which two loops start in turn on Timer A, one in each row,
+     *  without a reset of the timer or the place. */
+    private static Version12.Tune turns(String title, int one, int two) {
+        Single second = Version12.repeating("the other loop of " + two,
+                IntStream.range(0, two).mapToObj(r -> r % 16).toList(), 0);
+        List<Row> rows = new ArrayList<>();
+        for (int r = 0; r < ROWS; r++) {
+            Single source = r % 2 == 0 ? loop(one) : second;
+            rows.add(new Row(Map.of(), Map.of(Timer.A, new Start(new OneConnection(
+                    Version12.setting(Register.R8), source),
+                    new Timing(Chip.prescaler(50), 66, false, false), false,
+                    Version12.NO_PARTS, Version12.whole(source))), Set.of(), Map.of()));
+        }
+        return new Version12.Tune(title, "", "LoopsTest", 50, Version12.repeating(rows, 0));
+    }
+
     /** A tune, and the effects of a player for it that have the handlers. */
     record Case(Version12.Tune tune, int effects) {
     }
 
     /**
-     * The tunes. A start of a source of 8 rows adds 812 cycles, which are 16
-     * a frame with one start in 50 frames.
+     * The tunes. A start of a source of 8 rows with a reset of the place adds
+     * 526 cycles over the same loop, which are 11 a frame with one start in 50
+     * frames.
      *
      * <ul>
-     * <li>With 6 ticks a frame, 8 rows save 144 cycles less 16, and with 4
-     *     ticks 96 less 16.
-     * <li>An effect with 2 ticks a frame saves 48 cycles less 16, which is
+     * <li>With 6 ticks a frame, 8 rows save 146 cycles less 11, and with 4
+     *     ticks 97 less 11.
+     * <li>An effect with 2 ticks a frame saves 45 cycles less 11, which is
      *     enough beside another effect that saves more. One with 3 ticks and
      *     16 rows that starts in every row saves less than it adds.
-     * <li>With a transformation, 4 ticks save 192 cycles.
+     * <li>With a transformation, 4 ticks save 193 cycles.
      * <li>With 48 ticks a frame, the loop also saves more than a start in
      *     every row adds.
-     * <li>A square that starts in every row adds 428 cycles a frame in a
+     * <li>A square that starts in every row adds 274 cycles a frame in a
      *     player with short loops. This is more than 6 ticks save, and less
      *     than 48.
      * <li>A square and a source of 17 rows are no short loops.
+     * <li>Two loops in turn, with a start in every row and 15 ticks a frame. A
+     *     start over a loop with another number of rows adds more than the
+     *     ticks save. If both have 4 rows, it adds 58.
      * </ul>
      */
     static List<Case> cases() {
@@ -133,7 +153,10 @@ final class LoopsTest {
                 new Case(tune("a square beside 48 ticks", Map.of(Timer.C, voice(4, FAST),
                         Timer.B, again)), 8),
                 new Case(tune("a square", Map.of(Timer.A, voice(2, FAST))), 0),
-                new Case(tune("17 rows", Map.of(Timer.A, voice(17, FAST))), 0));
+                new Case(tune("17 rows", Map.of(Timer.A, voice(17, FAST))), 0),
+                new Case(turns("3 and 4 rows", 3, 4), 0),
+                new Case(turns("4 and 5 rows", 4, 5), 0),
+                new Case(turns("4 and 4 rows", 4, 4), 1));
     }
 
     /** A tune with a source of this many rows at 1,536 ticks a frame. */
@@ -252,18 +275,39 @@ final class LoopsTest {
     @Test
     void theDocumentReadsTheModel() throws IOException {
         String doc = Files.readString(Path.of("doc/LINKER.md"));
-        Map<String, Integer> figures = Map.of(
-                "Saved by a tick", Loops.TICK,
-                "Saved by a tick through a transformation", Loops.MAPPED,
-                "Added by a start or a remap", Loops.START,
-                "Added for each row of the source", Loops.ROW,
-                "Least saving of an effect in a frame", Loops.EACH,
-                "Least saving of a player in a frame", Loops.LEAST);
+        Map<String, int[]> figures = Map.ofEntries(
+                Map.entry("Saved by a tick", Loops.TICK),
+                Map.entry("Saved by the tick of the last row", Loops.LAST),
+                Map.entry("The same for the highest effect", new int[] {
+                    Loops.LAST[0] + Load.HIGHEST, Loops.LAST[1] + Load.HIGHEST}),
+                Map.entry("Added by a start or a remap, for each row", Loops.ROW),
+                Map.entry("Added by a start over a loop with as many rows", Loops.OVER),
+                Map.entry("Added by any other start", Loops.START),
+                Map.entry("Added if that start does not reset the place",
+                        new int[] {Loops.KEPT, Loops.KEPT}),
+                Map.entry("Added if the place is then not row 0",
+                        new int[] {Loops.INSIDE, Loops.INSIDE}),
+                Map.entry("Added if the last loop had another number of rows",
+                        new int[] {Loops.CLOSED, Loops.CLOSED}),
+                Map.entry("Added by a start of a square over a square", Loops.SQUARE_OVER),
+                Map.entry("Added by a remap of a square",
+                        new int[] {Loops.SQUARE_REMAP, Loops.SQUARE_REMAP}));
         for (var one : figures.entrySet()) {
-            assertEquals((int) one.getValue(), Figures.value(doc, "Short loop", one.getKey(), 0),
-                    one.getKey());
+            for (int mapped = 0; mapped < 2; mapped++) {
+                assertEquals(one.getValue()[mapped],
+                        Figures.value(doc, "Short loop", one.getKey(), mapped), one.getKey());
+            }
         }
-        assertEquals(Loops.MAPPED, Loops.TICK + Load.MAPPED);
+        assertEquals(Loops.TO_IDENTITY,
+                Figures.value(doc, "Short loop", "Added by a remap to the identity", 0));
+        assertEquals(Loops.FROM_IDENTITY,
+                Figures.value(doc, "Short loop", "Added by a remap from the identity", 1));
+        assertEquals(Loops.REMAP, Figures.value(doc, "Short loop",
+                "Added by a remap between two transformations", 1));
+        assertEquals(Loops.EACH, Figures.value(doc, "Least saving", "Of an effect in a frame", 0));
+        assertEquals(Loops.LEAST, Figures.value(doc, "Least saving", "Of a player in a frame", 0));
+        assertEquals(Loops.TICK[1], Loops.TICK[0] + Load.MAPPED);
+        assertEquals(Loops.LAST[1], Loops.LAST[0] + Load.MAPPED);
     }
 
     /** performance.md has the cycles of a tick that plays a row of a short
@@ -277,10 +321,10 @@ final class LoopsTest {
             long row = Figures.value(doc, table, "A handler for each row", column);
             long general = Figures.value(doc, table, "The general handler", column);
             long mapped = Figures.value(doc, table, "The handler with the lookup", column);
-            assertEquals(Loops.TICK, general - row);
-            assertEquals(Loops.MAPPED, mapped - row);
-            assertEquals(Loops.TICK, Figures.value(doc, table, "Saved", column));
-            assertEquals(Loops.MAPPED,
+            assertEquals(Loops.TICK[0], general - row);
+            assertEquals(Loops.TICK[1], mapped - row);
+            assertEquals(Loops.TICK[0], Figures.value(doc, table, "Saved", column));
+            assertEquals(Loops.TICK[1],
                     Figures.value(doc, table, "Saved through a transformation", column));
         }
         String ticks = doc.substring(doc.indexOf("\n## A tick\n"),

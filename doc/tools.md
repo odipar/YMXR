@@ -407,8 +407,9 @@ last. A call gets at most one entry, if possible. The entries of the
 tune are placed first, and then the added ones, row by row, and in a row
 effects 0 to 3 in turn. If the call already has an entry, the tool looks
 further within the stretch, later for a restore and earlier for a claim.
-If every call has one, it uses the first choice. A claim before row 0
-becomes one at init.
+If every call has one, it uses the first choice. A claim in the call for
+row RR stays there, because an earlier call is not in the loop. A claim
+before row 0 becomes one at init.
 
 - With more than 65,535 entries the tool exits with code 1 and `the tune
   claims and restores a timer N times, and a claim list has 65535
@@ -673,10 +674,16 @@ Without one, and without a later feature, it is version 9 (SPEC.md
 **7.2 The warnings.** If a tune breaks a rule for writers of YMXS (YMXS,
 SPEC.md 6.3), the tool prints `<tool>: warning: <finding>`, after the
 check and before the report. If there are several tunes, `tune N: `
-comes before the finding. The tools for SNDH files and programs also
-have warnings after the report: about the load of the ticks (12.6), and
-for a buffered core about its model of the ticks (12.5, 13.1). `-silent`
-does not remove warnings.
+comes before the finding. During the report comes a warning for a change
+of the rate in a row where a source that plays once can already have
+ended. The converter calculates the end from the rate, and the result is
+not exact. If the source has ended, the player starts its timer again:
+
+    <tool>: warning: row N: Timer T changes the rate of a source that can have ended before this row, and a select written to an idle timer starts it
+
+The tools for SNDH files and programs also have warnings after the
+report: about the load of the ticks (12.6), and for a buffered core about
+its model of the ticks (12.5, 13.1). `-silent` does not remove warnings.
 
 **`-unheard`** leaves out the periods that rows set while the tone or the
 noise is silent, by the filter of YMXS (YMXS tools.md 3.9). The file and
@@ -803,8 +810,13 @@ workspace. `ymxr-multi` combines tune files as they are.
 For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
 writes a tune file alone, and counts the player that `ymxs-to-sndh` links
 by default. The sum is above the real cost, by less than 5 KB in the
-tunes of `ShareTest`, or 7 KB with `-buffered -carried`, so an SNDH file
-does not become larger.
+tunes of `ShareTest`, or 7 KB with `-buffered -carried`. It is an
+estimate, because the tool does not pack the tunes for it, and in other
+tunes it can be below the real cost. With `-dtx3` to `-dtx6` this can
+happen with many starts at changing volumes, or with a long ring (`-m`).
+In every format it can happen with `-carried`, `-callbacks` and `-raster`
+together. The SNDH file can then be a few KB larger than with
+`-separate`.
 
 The report begins with one of these lines, where N is for all tunes of
 the call. If the tunes have no such sample, the first one is present with

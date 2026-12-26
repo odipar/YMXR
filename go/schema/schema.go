@@ -27,6 +27,7 @@ package schema
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,11 +46,13 @@ func Timer(i int) ymxs.Timer {
 
 // Made is an encoded tune: the columns, with the tables of the
 // transformations if there are any, the sources in the order in which they
-// first start, and the frame rate (SPEC.md 3.1, 3.4).
+// first start, and the frame rate (SPEC.md 3.1, 3.4). The warnings are about
+// changes on a timer whose source can have ended (doc/tools.md 7.2).
 type Made struct {
-	Columns ymxr.Columns
-	Sources *ymxr.Sources
-	Rate    int
+	Columns  ymxr.Columns
+	Sources  *ymxr.Sources
+	Rate     int
+	Warnings []string
 }
 
 // Of encodes a tune. A row number in an error is a row of this tune.
@@ -112,7 +115,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	// then by timer, A to D. A start with the whole table of its source has
 	// cut 0 (SPEC.md 3.5.1).
 	cuts := cutsOf(tune, rows, claimed)
-	if err := syncCuts(tune, rows, passes, frames); err != nil {
+	if err := syncCuts(tune, rows, repeat, passes, frames); err != nil {
 		return Made{}, err
 	}
 	if len(cuts) > ymxr.MostCuts {
@@ -127,7 +130,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 				" rows at most", cut.First, cut.Last, length, ymxr.MostCountedRows)
 		}
 	}
-	kept := keptOf(tune, rows, passes, used, claimed, cuts)
+	kept := keptOf(tune, rows, repeat, passes, used, claimed, cuts)
 	// A remap on a timer that the tune does not use is left out. The limit on
 	// transformations is therefore only for a tune in which a start or a
 	// remap uses one (SPEC.md 6, rule 2(a)).
@@ -135,7 +138,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		return Made{}, fmt.Errorf("the tune maps through %d transformations, and a mapping"+
 			" column numbers %d", len(list), ymxr.MostTransformations)
 	}
-	synced := syncedOf(rows, passes)
+	ticked := tickedOf(rows, passes)
+	synced := syncedOf(rows, ticked)
 	quiet := silent(tune, rows, passes, used)
 	column := make([][]byte, ymxr.Whole)
 	for c := range column {
@@ -151,10 +155,15 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		if f == repeat {
 			kept.wrap()
 		}
+		kept.rate.row()
 		out := make([]byte, ymxr.Whole)
 		registers(rows[f], quiet, out)
 		syncs(rows[f], out)
-		if err := lengths(passes, f, synced, out, frames[f]); err != nil {
+		read := ticked
+		for v := range read {
+			read[v] = read[v] || rows[f].Syncs[v]
+		}
+		if err := lengths(passes, f, read, out, frames[f]); err != nil {
 			return Made{}, err
 		}
 		for _, one := range ymxs.Operations(rows[f]) {
@@ -164,6 +173,12 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 				return Made{}, err
 			}
 			effects |= bits
+		}
+		// A restore comes after the operation of its row (SPEC.md 4.1.1).
+		for i, timer := range timers {
+			if rows[f].Restores[timer] {
+				kept.stop(i)
+			}
 		}
 		for c := 0; c < ymxr.Whole; c++ {
 			column[c][f] = out[c]
@@ -218,7 +233,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err != nil {
 		return Made{}, err
 	}
-	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate}, nil
+	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate,
+		Warnings: kept.warnings}, nil
 }
 
 // claimsOf returns the claim list of the rows (doc/claims.md 4.1). repeat is
@@ -427,13 +443,22 @@ func targets(rows []ymxs.Row, passes passes, frames []int) error {
 
 // syncCuts reports an error for a sync target with a cut or a deferred start,
 // which are for a later version (SPEC.md rule 2(k), section 8). These are a
-// start with a cut that is not the whole table, a change of the cut on a
-// timer whose last start is on a sync target, and a deferred start.
-func syncCuts(tune ymxs.Tune, rows []ymxs.Row, passes passes, frames []int) error {
+// start with a cut that is not the whole table, a deferred start, and a change
+// of the cut where the effect can run on a sync target. The rows of the loop
+// are read twice, the second time with the effects that run at the end.
+func syncCuts(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes,
+	frames []int) error {
 	runs := map[ymxs.Timer][]ymxs.Target{}
-	for f, row := range rows {
-		at := frames[f]
-		for _, one := range ymxs.Operations(row) {
+	for n := range 2*len(rows) - repeat {
+		f := n
+		if f >= len(rows) {
+			f += repeat - len(rows)
+		}
+		for _, one := range ymxs.Operations(rows[f]) {
+			if _, stops := one.Operation.(ymxs.Stop); stops {
+				delete(runs, one.Timer)
+				continue
+			}
 			start, starts := one.Operation.(ymxs.Start)
 			change, changes := one.Operation.(ymxs.Change)
 			on := runs[one.Timer]
@@ -446,15 +471,25 @@ func syncCuts(tune ymxs.Tune, rows []ymxs.Row, passes passes, frames []int) erro
 				}
 				if starts && !whole(tune, start) || changes && change.Cut != nil {
 					return fmt.Errorf("row %d: %s runs under a cut, which this version leaves"+
-						" to a later one (SPEC.md section 8)", at, ymxs.TargetName(target))
+						" to a later one (SPEC.md section 8)", frames[f], ymxs.TargetName(target))
 				}
 				if starts && start.Deferred {
 					return fmt.Errorf("row %d: %s starts deferred, which this version leaves"+
-						" to a later one (SPEC.md section 8)", at, ymxs.TargetName(target))
+						" to a later one (SPEC.md section 8)", frames[f], ymxs.TargetName(target))
 				}
 			}
-			if starts {
+			if starts && start.Deferred {
+				// The effect before it runs until the switch, and the rows do
+				// not show when that is.
+				runs[one.Timer] = union(runs[one.Timer], on)
+			} else if starts {
 				runs[one.Timer] = on
+			}
+		}
+		// A restore comes after the operations of its row, and ends the effect.
+		for _, timer := range ymxs.Timers {
+			if rows[f].Restores[timer] {
+				delete(runs, timer)
 			}
 		}
 	}
@@ -476,12 +511,21 @@ func anyOf(values [3]bool) bool {
 // syncedOf returns, for each voice, whether the tune syncs it: at a frame, or
 // by a start on a sync target. Only for these voices is the sync length read
 // (SPEC.md 1.12, 3.3.5).
-func syncedOf(rows []ymxs.Row, passes passes) [3]bool {
-	var out [3]bool
-	for f, row := range rows {
+func syncedOf(rows []ymxs.Row, ticked [3]bool) [3]bool {
+	out := ticked
+	for _, row := range rows {
 		for v := range ymxs.Voices {
 			out[v] = out[v] || row.Syncs[v]
 		}
+	}
+	return out
+}
+
+// tickedOf returns the voices that a start on a sync target syncs. Its ticks
+// can read the sync length of any row.
+func tickedOf(rows []ymxs.Row, passes passes) [3]bool {
+	var out [3]bool
+	for f, row := range rows {
 		for _, one := range ymxs.Operations(row) {
 			if _, starts := one.Operation.(ymxs.Start); !starts {
 				continue
@@ -559,15 +603,19 @@ const (
 )
 
 // These describe a timer over all passes. An idle timer has not been
-// started in any pass, or was stopped since (YMXS, SPEC.md 6.2 c). A running
-// one was started in every pass and not stopped since, though a source that
-// plays once can have ended. A mixed one is idle in one pass and running in
-// the other.
+// started in any pass, or was stopped or restored since, or its source has
+// ended (YMXS, SPEC.md 5.2, 6.2 c). A running one was started in every pass
+// and not stopped or restored since, though a source that plays once can
+// have ended if life.least is 0. A mixed one is idle in one pass and running
+// in the other.
 const (
 	idle = iota
 	running
 	mixed
 )
+
+// forever is the time of a source that repeats.
+const forever = math.MaxInt64
 
 // rates is the rate of each effect, as far as the rows determine it (SPEC.md
 // 6, rule 4(e)). The kept select and count are open after a deferred start,
@@ -583,11 +631,148 @@ type rates struct {
 	pendingSelect, pendingCount [4]int
 
 	// counting reports whether the timer certainly counts: it was started
-	// with a source that repeats, and not stopped since.
+	// with a source that repeats, and not stopped or restored since.
 	counting [4]bool
 
 	// idle is idle, running or mixed.
 	idle [4]int
+
+	// life is how long the source of each effect can still play.
+	life [4]life
+}
+
+// life is the time that the source of an effect can still play. A frame is
+// ymxs.Clock units.
+type life struct {
+	// least and most are 0 after the source has ended, and forever for one
+	// that repeats.
+	least, most int64
+
+	// rows has the rows of the running cut, or of the longer one while a
+	// start can be pending.
+	rows int64
+
+	// at is the rate, and first the most time that the period that runs can
+	// still have.
+	at    pace
+	first int64
+}
+
+// pace is the rate of a timer in all passes: the shortest and the longest
+// period, the largest divisor, in the units of life, and the largest count.
+type pace struct {
+	low, high, divisor, count int64
+}
+
+// or returns the two rates together.
+func (p pace) or(q pace) pace {
+	if p.low == 0 || q.low > 0 && q.low < p.low {
+		p.low = q.low
+	}
+	return pace{p.low, max(p.high, q.high), max(p.divisor, q.divisor), max(p.count, q.count)}
+}
+
+// row is the beginning of the next row. After the most time that it can play,
+// a source has ended and its timer is idle (YMXS, SPEC.md 5.2).
+func (r *rates) row() {
+	for i := range r.life {
+		l := &r.life[i]
+		l.first = max(l.at.high, l.first-ymxs.Clock)
+		if l.least != forever {
+			l.least = max(0, l.least-ymxs.Clock)
+		}
+		if l.most != forever && l.most > 0 {
+			l.most = max(0, l.most-ymxs.Clock)
+			if l.most == 0 {
+				r.counting[i] = false
+				r.idle[i] = idle
+			}
+		}
+	}
+}
+
+// goes returns the most time of the period that runs, after a row that sets
+// the rate to p and does not reset the timer. A new prescaler applies to the
+// rest of the period (YMXS, SPEC.md 3.3.5).
+func (l *life) goes(p pace) int64 {
+	steps := l.at.count
+	if l.at.divisor > 0 {
+		steps = max(steps, up(l.first, l.at.divisor))
+	}
+	return max(l.first, p.high, steps*p.divisor)
+}
+
+// plays sets the time after a start of size rows, before the call of start.
+// Without a reset of the timer the period that runs goes on, and without one
+// of the place the source can begin at any row.
+func (l *life) plays(runs, pends, repeats, timer, place bool, size int64, p pace) {
+	few := size
+	if !place {
+		few = 1
+	}
+	if pends {
+		if l.least == forever {
+			l.least = 0
+		}
+		l.least += few * p.low
+		l.most = min(l.most, l.first+l.rows*l.at.high) + size*p.high + ymxs.Clock/16
+		l.rows, l.at = max(l.rows, size), l.at.or(p)
+	} else {
+		first := p.high
+		if !timer && runs {
+			first = l.goes(p)
+			few--
+		}
+		*l = life{few * p.low, first + (size-1)*p.high + ymxs.Clock/16, size, p, first}
+	}
+	if repeats {
+		l.least, l.most = forever, forever
+	}
+}
+
+// lasts sets the time after a change on a timer that runs. size is the number
+// of rows of a new cut, or 0.
+func (l *life) lasts(pends, timer, place bool, size int64, p pace) {
+	first := p.high
+	if !timer {
+		first = l.goes(p)
+	}
+	if size > 0 && (!pends || size > l.rows) {
+		l.rows = size
+	}
+	if l.least != l.most && (pends || l.most == forever) {
+		// The rows do not determine which source plays.
+		l.least = 0
+	}
+	if pends {
+		if l.most != forever {
+			l.most += max(first, l.first) + l.rows*p.high
+		}
+		l.at, l.first = l.at.or(p), max(first, l.first)
+		return
+	}
+	if l.most != forever {
+		few, many := l.rows, l.rows
+		if !place && size > 0 {
+			few = 1
+		} else if !place {
+			few = 1 + up(max(0, l.least-l.first), l.at.high)
+			many = min(many, up(l.most, l.at.low))
+		}
+		if !timer {
+			few--
+		}
+		if l.least > 0 {
+			l.least = few * p.low
+		}
+		l.most = first + (many-1)*p.high + ymxs.Clock/16
+	}
+	l.at, l.first = p, first
+}
+
+// up returns value divided by by, rounded up.
+func up(value, by int64) int64 {
+	return (value + by - 1) / by
 }
 
 // start is a start on effect i, with the select now and the count rate, each
@@ -633,10 +818,11 @@ func known(value, pending int) int {
 	return open
 }
 
-// stop is a stop on effect i: the timer is idle after it.
+// stop is a stop or a restore on effect i: the timer is idle after it.
 func (r *rates) stop(i int) {
 	r.counting[i] = false
 	r.idle[i] = idle
+	r.life[i].least, r.life[i].most = 0, 0
 }
 
 // wrap makes the rates those at the repeat row, for the first pass and the
@@ -660,6 +846,9 @@ func (r *rates) wrap(last rates) {
 		if r.idle[i] != last.idle[i] {
 			r.idle[i] = mixed
 		}
+		one, other := r.life[i], last.life[i]
+		r.life[i] = life{min(one.least, other.least), max(one.most, other.most),
+			max(one.rows, other.rows), one.at.or(other.at), max(one.first, other.first)}
 	}
 }
 
@@ -723,12 +912,23 @@ type kept struct {
 
 	// runs has the targets that the effect can run on: that of the last
 	// start, and that of the start before it while a deferred start can be
-	// pending. Before the first start it has those of the first one. A change
-	// of the mapping depends on them.
+	// pending. Before the first start it has those of the first one. From the
+	// repeat row it includes ends. A change of the mapping depends on them.
 	runs [4][]ymxs.Target
+
+	// ends has the targets that the effect can run on after the last row, so
+	// in the loop at the repeat row. It is empty after a stop.
+	ends [4][]ymxs.Target
+
+	// late marks the effects whose last start is a deferred one, which can be
+	// pending, after the rows so far. endsLate marks those after the last row.
+	late, endsLate [4]bool
 
 	tune   ymxs.Tune
 	passes passes
+
+	// repeat is the repeat row, or the number of rows without one.
+	repeat int
 
 	// used has the numbers of the transformations that are used, mapping n at
 	// n - 1 (SPEC.md 3.4.1). cuts is the cut index, cut n at n - 1 (SPEC.md
@@ -747,13 +947,16 @@ type kept struct {
 
 	// relies has the columns that starts leave unset, for verify.
 	relies []rely
+
+	// warnings are the changes on a timer whose source can have ended.
+	warnings []string
 }
 
 // keptOf returns the values before row 0, with the rates after the last row
 // of the first pass.
-func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
+func keptOf(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes, used []int,
 	claimed map[ymxs.Timer]bool, cuts []ymxs.Cut) *kept {
-	out := &kept{tune: tune, passes: passes, used: used, cuts: cuts}
+	out := &kept{tune: tune, repeat: repeat, passes: passes, used: used, cuts: cuts}
 	for i := range out.target {
 		out.target[i] = open
 		out.pending[i] = none
@@ -763,8 +966,10 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
 		out.claimed[i] = claimed[timers[i]]
 	}
 	for f, row := range rows {
+		out.last.row()
 		for _, one := range ymxs.Operations(row) {
 			i := effectOf(one.Timer)
+			out.times(&out.last, i, f, one.Timer, one.Operation)
 			first := passes.first[f][one.Timer]
 			switch o := one.Operation.(type) {
 			case ymxs.Start:
@@ -775,18 +980,57 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
 				for _, after := range passes.after(f, one.Timer) {
 					out.maps[i] = out.maps[i] || !isIdentity(after.PartsOf(after.Target))
 				}
+				ons := passes.targets(f, one.Timer)
 				if len(out.runs[i]) == 0 {
-					out.runs[i] = passes.targets(f, one.Timer)
+					out.runs[i] = ons
 				}
+				if o.Deferred {
+					ons = union(out.ends[i], ons)
+				}
+				out.ends[i], out.endsLate[i] = ons, o.Deferred
 			case ymxs.Change:
 				out.last.change(i, o)
 				if out.claimed[i] {
 					out.maps[i] = out.maps[i] || !isIdentity(slices.Collect(maps.Values(o.Mapping)))
 				}
 			case ymxs.Stop:
-				out.last.stop(i)
+				out.ended(i)
 			}
 			out.cutting[i] = out.cutting[i] || out.value(i, one.Operation) > 0
+		}
+		for i, timer := range timers {
+			if row.Restores[timer] {
+				out.ended(i)
+			}
+		}
+	}
+	return out
+}
+
+// ended is a stop or a restore on effect i in the walk to the last row.
+func (k *kept) ended(i int) {
+	k.last.stop(i)
+	k.ends[i], k.endsLate[i] = nil, false
+}
+
+// stop is a stop or a restore on effect i. It cancels a pending start, but the
+// next start still uses the kept mapping and cut (SPEC.md 6, rules 2(g),
+// 2(i)).
+func (k *kept) stop(i int) {
+	k.rate.stop(i)
+	k.late[i] = false
+	k.pending[i] = none
+	k.running[i] = k.mapping[i]
+	k.cutPending[i] = none
+	k.cutRunning[i] = k.cut[i]
+}
+
+// union returns the targets of both lists, each once.
+func union(one, other []ymxs.Target) []ymxs.Target {
+	out := slices.Clone(one)
+	for _, on := range other {
+		if !slices.Contains(out, on) {
+			out = append(out, on)
 		}
 	}
 	return out
@@ -812,10 +1056,22 @@ func (k *kept) transforms() bool {
 // that the rows after it write them again. These are the targets, the three
 // mappings of an effect with a transformation, and a rate that differs at the
 // end of the tune. An effect with only the identity keeps mapping 0 (SPEC.md
-// 6, rules 2(g), 4(e)).
+// 6, rules 2(g), 4(e)). The loop comes from the last row, so an effect can also
+// run on the targets of that row. Those of the first pass are left out if the
+// timer is idle in it.
 func (k *kept) wrap() {
 	for i := range k.target {
 		k.target[i] = open
+	}
+	for i := range k.runs {
+		if len(k.ends[i]) > 0 {
+			if k.rate.idle[i] == idle {
+				k.runs[i] = k.ends[i]
+			} else {
+				k.runs[i] = union(k.runs[i], k.ends[i])
+			}
+		}
+		k.late[i] = k.late[i] || k.endsLate[i]
 	}
 	k.rate.wrap(k.last)
 	for i := range k.maps {
@@ -825,6 +1081,37 @@ func (k *kept) wrap() {
 		if k.cutting[i] {
 			k.cut[i], k.cutRunning[i], k.cutPending[i] = open, open, open
 		}
+	}
+}
+
+// times follows how long the source of effect i can still play.
+func (k *kept) times(r *rates, i, f int, timer ymxs.Timer, operation ymxs.Operation) {
+	if _, stops := operation.(ymxs.Stop); stops {
+		return
+	}
+	var p pace
+	for _, one := range k.passes.after(f, timer) {
+		if one.Prescaler != nil && one.Count != nil {
+			divisor := int64(ymxs.Divides(*one.Prescaler)) * int64(k.tune.Rate)
+			count := int64(ymxs.Ticks(*one.Count))
+			p = p.or(pace{divisor * count, divisor * count, divisor, count})
+		}
+	}
+	runs, l := r.idle[i] != idle, &r.life[i]
+	switch o := operation.(type) {
+	case ymxs.Start:
+		l.plays(runs, o.Deferred && runs, ymxs.RepeatsOf(k.tune, o.Source), o.Change.TimerReset,
+			o.Change.PlaceReset, int64(ymxs.CutSize(ymxs.StartCut(k.tune, o))), p)
+	case ymxs.Change:
+		if !runs || o.Prescaler == nil && o.Count == nil && o.Cut == nil && !o.TimerReset &&
+			!o.PlaceReset {
+			return
+		}
+		size := 0
+		if o.Cut != nil {
+			size = ymxs.CutSize(*o.Cut)
+		}
+		l.lasts(r.pendingSelect[i] != none, o.TimerReset, o.PlaceReset, int64(size), p)
 	}
 }
 
@@ -855,23 +1142,19 @@ func (k *kept) value(i int, operation ymxs.Operation) int {
 // tables is their count.
 func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operation,
 	f, at int, started []int, tables int) (int, error) {
+	k.times(&k.rate, i, f, timer, operation)
 	switch o := operation.(type) {
 	case ymxs.Stop:
-		// A stop is source 0, with the rate and mapping columns unset. It
-		// cancels a pending start, but the next start still uses the kept
-		// mapping (SPEC.md 6, rule 3(c)).
+		// A stop is source 0, with the rate and mapping columns unset
+		// (SPEC.md 6, rule 3(c)).
 		out[ymxr.Effect+4*i+1] = 0x80
-		k.rate.stop(i)
-		k.pending[i] = none
-		k.running[i] = k.mapping[i]
-		k.cutPending[i] = none
-		k.cutRunning[i] = k.cut[i]
+		k.stop(i)
 		return 0, nil
 	case ymxs.Change:
 		// A change on a timer without a start in the whole tune leaves every
 		// column unset (SPEC.md 6, rule 2(a)).
 		if k.claimed[i] {
-			if err := k.remap(out, i, timer, o, at); err != nil {
+			if err := k.remap(out, i, timer, o, f, at); err != nil {
 				return 0, err
 			}
 			k.recut(out, i, o)
@@ -890,15 +1173,23 @@ func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operat
 // The mapping is the part for the last register of the target that the effect
 // runs on. It is compared with the running mapping and not with the kept one,
 // since a deferred start can have changed the running one (SPEC.md 6, rule
-// 2(g)). It is an error if the part for another register is not the identity,
-// or if the effect can run on two targets that need different numbers.
-func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at int) error {
+// 2(g)). It is an error if the part for another register is not the identity.
+//
+// The effect can run on two targets that need different numbers. The column is
+// then unset if the timer is idle, since the next start writes its mapping, or
+// if the change leaves the part of each target as it was. Otherwise it is an
+// error. While a deferred start can be pending, a part for one of the targets
+// needs the same part for the others.
+func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, f, at int) error {
 	if len(change.Mapping) == 0 {
 		return nil
 	}
 	var numbers []int
-	leaves := false
+	var left []ymxs.Target
 	for _, on := range k.runs[i] {
+		if isSync(on) && k.rate.idle[i] == idle {
+			continue // after a stop, the next start writes its mapping
+		}
 		registers := ymxs.TargetRegisters(on)
 		last := len(registers) - 1
 		for v := 0; v < last; v++ {
@@ -909,7 +1200,7 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at
 		}
 		part, ok := change.Mapping[registers[last]]
 		if !ok {
-			leaves = true
+			left = append(left, on)
 			continue
 		}
 		number, err := k.number(part, on, at)
@@ -923,7 +1214,30 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at
 	if len(numbers) == 0 {
 		return nil
 	}
-	if len(numbers) > 1 || leaves {
+	if !k.late[i] {
+		// A target without a part in the change has the number of the part
+		// that applies to it already.
+		for _, on := range left {
+			for _, one := range k.passes.after(f, timer) {
+				if one.Target != on {
+					continue
+				}
+				number, err := k.mapped(one, on, at)
+				if err != nil {
+					return err
+				}
+				if !slices.Contains(numbers, number) {
+					numbers = append(numbers, number)
+				}
+			}
+		}
+		differ := len(numbers) > 1
+		if differ && k.rate.idle[i] == idle ||
+			(differ || k.rate.idle[i] == mixed) && k.steady(f, i, timer) {
+			return nil
+		}
+	}
+	if len(numbers) > 1 || k.late[i] && len(left) > 0 {
 		return fmt.Errorf("row %d: Timer %s changes the parts of an effect on %s to other"+
 			" parts for their last values, and a mapping column is one number a row", at,
 			timer, names(k.runs[i]))
@@ -939,6 +1253,30 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at
 		k.running[i] = m
 	}
 	return nil
+}
+
+// steady reports whether the change at row f leaves the part for the last
+// register of the running target as it was, in the first pass and in the loop.
+// In the loop the row before the repeat row is the last row.
+func (k *kept) steady(f, i int, timer ymxs.Timer) bool {
+	first, loop := k.passes.first, k.passes.loop
+	if f > 0 && !k.same(i, first[f-1][timer], first[f][timer]) {
+		return false
+	}
+	if f == k.repeat {
+		return k.same(i, first[len(first)-1][timer], loop[f][timer])
+	}
+	return f == 0 || k.same(i, loop[f-1][timer], loop[f][timer])
+}
+
+// same reports whether the part for the last register of the target after a
+// row is the same as before it.
+func (k *kept) same(i int, before, after ymxs.Kept) bool {
+	if !slices.Contains(k.runs[i], after.Target) {
+		return true
+	}
+	was, is := before.PartsOf(after.Target), after.PartsOf(after.Target)
+	return was[len(was)-1] == is[len(is)-1]
 }
 
 // recut writes the cut column of a change, if its cut differs from the
@@ -1005,6 +1343,11 @@ func (k *kept) retune(out []byte, i int, timer ymxs.Timer, change ymxs.Change, a
 				return fmt.Errorf("row %d: Timer %s changes the effect with timerReset at the"+
 					" count it counts at, which the rows leave open, and bit 6 of the control"+
 					" column writes the kept count", at, timer)
+			}
+			if k.rate.life[i].least == 0 {
+				k.warnings = append(k.warnings, fmt.Sprintf("row %d: Timer %s changes the rate"+
+					" of a source that can have ended before this row, and a select written to"+
+					" an idle timer starts it", at, timer))
 			}
 			out[t+2] = byte(0x80 | reset | mark | now)
 		}
@@ -1148,6 +1491,7 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 	}
 	k.rate.start(i, deferred, deferred && k.rate.idle[i] != idle, now, value,
 		ymxs.RepeatsOf(k.tune, start.Source))
+	k.late[i] = deferred
 	if deferred {
 		// The ticks go on with the old mapping until the switch, and the rows
 		// do not show when that is.
@@ -1155,13 +1499,7 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 			k.running[i] = open
 		}
 		k.pending[i] = m
-		either := append([]ymxs.Target(nil), k.runs[i]...)
-		for _, on := range ons {
-			if !slices.Contains(either, on) {
-				either = append(either, on)
-			}
-		}
-		k.runs[i] = either
+		k.runs[i] = union(k.runs[i], ons)
 	} else {
 		k.running[i] = m
 		k.pending[i] = none
@@ -1454,13 +1792,13 @@ func syncs(row ymxs.Row, out []byte) {
 // of 41 columns (SPEC.md 1.12.2). It is the length that the row sets, or
 // otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has one
 // length for both passes. If the first pass and the loop differ, that is an
-// error for a voice in synced, whose length is read. For another voice the
-// length of the first pass is written.
-func lengths(passes passes, f int, synced [3]bool, out []byte, at int) error {
+// error for a voice in read, whose length this row or a tick reads. For
+// another voice the length of the first pass is written.
+func lengths(passes passes, f int, read [3]bool, out []byte, at int) error {
 	for v, voice := range ymxs.Voices {
 		length := passes.lengths[f][v]
 		loop := passes.loopLengths[f][v]
-		if length != loop && synced[v] {
+		if length != loop && read[v] {
 			return fmt.Errorf("row %d: voice %s has a sync length of %d in the first pass and"+
 				" of %d in the loop, and a row has one sync length column a voice", at, voice,
 				length, loop)
@@ -1501,9 +1839,9 @@ type marks struct {
 // their starts in both passes (SPEC.md 2.1, 3.2.1). sources has the sources
 // in the order of their first start, and started their numbers in the tune.
 //
-// It is an error if two targets of one source need the marker in different
-// columns (rule 2(d)), or if a source is used on setR7 and on another target
-// (rule 2(f)).
+// It is an error if two targets of a source of two or three columns need the
+// marker in different columns (rule 2(d)), or if a source is used on setR7 and
+// on another target (rule 2(f)).
 func markers(rows []ymxs.Row, passes passes, started []int,
 	sources []ymxs.Source) (marks, error) {
 	out := marks{column: make([]int, len(sources)), target: make([]int, len(sources)),
@@ -1538,7 +1876,11 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 				// rows do not have room for a marker, so the player counts
 				// them (SPEC.md 3.1).
 				at := ymxr.Marker[number]
-				if out.column[n] != unstarted && out.column[n] != at {
+				// The marker of a source of one column is in column 0 for
+				// every other target. If one target needs eight bits, the rows
+				// are counted for all of them (SPEC.md 3.1.6).
+				if out.column[n] != unstarted && out.column[n] != at &&
+					ymxs.SourceColumns(sources[n]) > 1 {
 					return marks{}, fmt.Errorf("the source %s runs on targets that mark"+
 						" column %d and column %d, and a source has one marker column"+
 						" (SPEC.md rule 2(d))", name, out.column[n], at)
@@ -1556,7 +1898,9 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 						" every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule"+
 						" 2(f))", name, ymxs.TargetName(other))
 				}
-				out.column[n] = at
+				if out.column[n] != -1 {
+					out.column[n] = at
+				}
 				out.target[n] = number
 				last[n] = on
 			}

@@ -156,8 +156,8 @@ final class YmxsTest {
     static Tune deferred() {
         Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Version12.Single fall = Version12.once("fall", List.of(15, 10, 5, 0));
-        Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
-        Timing same = new Timing(Chip.prescaler(4), 100, false, true);
+        Timing stopped = new Timing(Chip.prescaler(200), 100, true, true);
+        Timing same = new Timing(Chip.prescaler(200), 100, false, true);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, stopped, false)));
         rows.add(row(Map.of(), Timer.A, start(Register.R8, fall, same, true)));
@@ -1000,6 +1000,35 @@ final class YmxsTest {
         }
     }
 
+    /** A source of one column on these registers, with Timer A and Timer B. */
+    private static Tune shared(Register first, Register second) {
+        Single ramp = Version12.repeating("ramp", List.of(0, 5, 10, 15), 0);
+        return built(List.of(row(Map.of(), Timer.A, start(first, ramp, STOPPED, false)),
+                row(Map.of(), Timer.B, start(second, ramp, STOPPED, false))), 0);
+    }
+
+    /**
+     * The marker of a source of one column is in column 0 for each target. If
+     * one of its targets needs all eight bits, the source is counted for all
+     * of them (SPEC.md 3.1.6, rule 2(d)). setR7 cannot be one of two targets
+     * (rule 2(f)).
+     */
+    @Test
+    void aSourceOfOneColumnForTwoRegistersIsCounted() {
+        for (Register[] pair : new Register[][] {{Register.R0, Register.R8},
+                {Register.R8, Register.R0}, {Register.R11, Register.R6},
+                {Register.R2, Register.R13}}) {
+            assertTrue(TuneFile.read(file(shared(pair[0], pair[1]))).counted().get(0),
+                    "a source on " + pair[0] + " and " + pair[1]);
+        }
+        assertFalse(TuneFile.read(file(shared(Register.R8, Register.R6))).counted().get(0),
+                "a source on R8 and R6 is marked");
+        String line = "the source ramp runs on setR7 and on setR8, and every row of a source"
+                + " on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))";
+        assertEquals(line, reported(shared(Register.R7, Register.R8)));
+        assertEquals(line, reported(shared(Register.R8, Register.R7)));
+    }
+
     @Test
     void aSourceOnTheMixerThroughATransformationKeepsThePortDirections() {
         Single gate = Version12.repeating("gate", List.of(56, 57), 0);
@@ -1481,5 +1510,79 @@ final class YmxsTest {
         assertEquals(Timer.D, Schema.timer(1));
         assertEquals(Timer.B, Schema.timer(2));
         assertEquals(Timer.C, Schema.timer(3));
+    }
+
+    /** A tune of four rows as YMXS text, in which Timer A starts source 1 and
+     *  later source 2, in the rows where {@code targets} has a target.
+     *  {@code second} has the values of source 2, and {@code parts} the other
+     *  columns of the timer. */
+    private static String moving(int repeat, List<Integer> targets, String second,
+                                 String parts) {
+        List<Integer> sources = new ArrayList<>();
+        int started = 0;
+        for (int on : targets) {
+            sources.add(on < 0 ? -1 : ++started);
+        }
+        String timer = "\"source\":" + sources + ",\"target\":" + targets;
+        for (Map.Entry<String, Integer> one : Map.of("prescaler", 50, "count", 200,
+                "timerReset", 1, "placeReset", 1).entrySet()) {
+            timer += ",\"" + one.getKey() + "\":"
+                    + targets.stream().map(on -> on < 0 ? -1 : one.getValue()).toList();
+        }
+        return "{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\",\"composer\":\"\","
+                + "\"writer\":\"\",\"rate\":50,\"rows\":4,\"repeat\":" + repeat + ",\"sources\":["
+                + "{\"name\":\"a\",\"repeat\":0,\"values\":[15,13,11,9]},"
+                + "{\"name\":\"b\",\"repeat\":0,\"values\":" + second + "}],\"transformations\":["
+                + "{\"name\":\"half\",\"entries\":[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]}],"
+                + "\"registers\":{\"r7\":[56,-3]},\"timerA\":{" + timer + "," + parts + "}}]}";
+    }
+
+    private static Schema.Made madeOf(String structure) {
+        return Schema.of(Padding.toUnit(Text.read(structure).tunes().get(0), 1, new Report()));
+    }
+
+    private static void assertRemapFails(String targets, String structure) {
+        assertEquals("row 1: Timer A changes the parts of an effect on " + targets + " to other"
+                + " parts for their last values, and a mapping column is one number a row",
+                assertThrows(IllegalArgumentException.class, () -> madeOf(structure), structure)
+                        .getMessage());
+    }
+
+    /** At the repeat row the timer comes from the last row, on the target of
+     *  its last start. A change of the mapping in the loop has one number for
+     *  both passes (SPEC.md 6, rule 2(g)). */
+    @Test
+    void aRemapInTheLoopIsForTheTargetsOfBothPasses() {
+        String second = "[14,12,10,8]";
+        List<Integer> up = List.of(8, -1, 9, -1);
+        assertRemapFails("setR8 or setR9",
+                moving(1, up, second, "\"mapping\":{\"r8\":[0,1,-1,-1]}"));
+        assertRemapFails("setR8 or setR9",
+                moving(1, up, second, "\"mapping\":{\"r9\":[-1,1,0,-1]}"));
+        assertRemapFails("setR8 or syncToneA", moving(1, List.of(8, -1, 25, -1),
+                "[[200,0],[201,0],[202,0],[203,0]]", "\"mapping\":{\"r8\":[0,1,-1,-1]}"));
+        // Both targets have the identity after row 1.
+        assertArrayEquals(new byte[] {(byte) 0x81, (byte) 0x80, 0, 0}, mapping(madeOf(
+                moving(1, up, second, "\"mapping\":{\"r8\":[1,0,-1,-1]}")), 0));
+        // The first pass runs on R9, and R8 has its part already in the loop.
+        assertArrayEquals(new byte[] {0, 0, (byte) 0x81, 0}, mapping(madeOf(
+                moving(1, List.of(9, -1, 8, -1), second,
+                        "\"mapping\":{\"r8\":[-1,1,-1,-1]}")), 0));
+        // The timer is idle in row 0 of the first pass. A number there is also
+        // for the start in row 1, which needs the identity in that pass.
+        assertArrayEquals(new byte[] {0, 0, (byte) 0x81, 0}, mapping(madeOf(
+                moving(0, List.of(-1, 9, 8, -1), second,
+                        "\"mapping\":{\"r8\":[1,-1,-1,-1],\"r9\":[-1,-1,1,-1]}")), 0));
+    }
+
+    /** While a deferred start can be pending, also over the wrap, a change
+     *  needs the same part for each target that the effect can run on. */
+    @Test
+    void aRemapWhileADeferredStartCanBePendingNeedsAPartForEachTarget() {
+        List<Integer> up = List.of(8, -1, 9, -1);
+        String deferred = "\"deferred\":[-1,-1,1,-1],\"mapping\":{\"r8\":[1,0,-1,-1]";
+        assertRemapFails("setR8 or setR9", moving(1, up, "[14,12,10,8]", deferred + "}"));
+        assertArrayEquals(new byte[] {(byte) 0x81, (byte) 0x80, 0, 0}, mapping(madeOf(
+                moving(1, up, "[14,12,10,8]", deferred + ",\"r9\":[-1,0,-1,-1]}")), 0));
     }
 }

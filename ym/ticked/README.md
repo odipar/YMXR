@@ -26,6 +26,10 @@ deferred cases also one with deferred starts.
 | `gaps.json` | g1 to g6 | Gaps between play-once and square or one-row sources in both directions. First square can preserve timer and place. |
 | `gaps.json` | g7 | Gap between squares ends the model's count. Check warning reads. |
 
+In s12, s2, s15, q4, q7 and e2 a row changes the rate after the end of a
+source. The converter leaves the columns of that row unset, so the test
+sets them in the tune file, as release 0.45.0 wrote them.
+
 ## Columns and markers
 
 In `columns.json` the first register's place is past the source's

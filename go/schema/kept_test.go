@@ -426,6 +426,77 @@ func TestAChangeOnAnIdleTimerKeepsItsValuesForTheStartAfterIt(t *testing.T) {
 		0)
 }
 
+// ended returns a tune with a start of a source of this many values that
+// plays once, in row 0, and the operations of later, by row.
+func ended(values, by, count, size, repeat int, later map[int]ymxs.Operation) ymxs.Tune {
+	fall := ymxs.OnceSource("fall", []int{9, 6, 3, 1}[:values])
+	rows := make([]ymxs.Row, size)
+	rows[0] = alone(ymxs.TimerA, ymxs.Starting(1, ymxs.Setting(ymxs.R8), prescaler(by), count,
+		true, true, false, nil, ymxs.Whole(fall)))
+	for f, one := range later {
+		rows[f] = alone(ymxs.TimerA, one)
+	}
+	return listing([]ymxs.Source{fall}, nil, rows, repeat)
+}
+
+// rated returns a change of the rate, with these resets.
+func rated(by, count int, timer, place bool) ymxs.Change {
+	change := retuned(prescaler(by), count)
+	change.TimerReset, change.PlaceReset = timer, place
+	return change
+}
+
+// A timer is idle after the last row of a source that plays once (YMXS,
+// SPEC.md 5.2), so a change after it leaves the rate columns unset. The end
+// depends on each change of the rate before it, and comes later after a
+// deferred start.
+func TestAChangeAfterTheEndOfASourceLeavesTheRateColumnsUnset(t *testing.T) {
+	for n, change := range []ymxs.Change{rated(100, 50, false, false),
+		rated(100, 50, false, true), {TimerReset: true}, bend(50)} {
+		for _, repeat := range []int{0, 4, 8} {
+			f, later := 5, map[int]ymxs.Operation{5: change}
+			if repeat == 4 {
+				f, later = 6, map[int]ymxs.Operation{4: strike(1, prescaler(50), 100), 6: change}
+			}
+			made := madeOf(t, ended(3, 50, 100, 8, repeat, later))
+			named := fmt.Sprintf("change %d, repeat %d", n, repeat)
+			expectByte(t, named+": the control", cell(made.Columns.Column, 2, f), 0)
+			expectByte(t, named+": the count", cell(made.Columns.Column, 3, f), 0)
+			if len(made.Warnings) > 0 {
+				t.Errorf("%s: %q", named, made.Warnings)
+			}
+		}
+	}
+	faster := madeOf(t, ended(3, 200, 250, 8, 0, map[int]ymxs.Operation{
+		1: rated(4, 100, false, false), 3: rated(100, 50, false, false)})).Columns.Column
+	expectByte(t, "the end after the change in row 1", cell(faster, 2, 3), 0)
+	deferred := madeOf(t, ended(3, 50, 100, 8, 0, map[int]ymxs.Operation{
+		1: later(1, prescaler(200), 250), 2: bend(100),
+		6: rated(100, 50, false, false)})).Columns.Column
+	expectByte(t, "the deferred source runs in row 2", cell(deferred, 3, 2), 100)
+	expectByte(t, "and has ended before row 6", cell(deferred, 2, 6), 0)
+}
+
+// Between the least and the most time of a source the converter writes the
+// change, with a warning. If the source has ended in one pass and not in the
+// other, the change is an error.
+func TestAChangeAroundTheEndOfASourceHasAWarningOrIsAnError(t *testing.T) {
+	change := map[int]ymxs.Operation{1: rated(100, 50, false, false)}
+	made := madeOf(t, ended(3, 64, 250, 8, 0, change))
+	expectByte(t, "the control", cell(made.Columns.Column, 2, 1), 0x80|selectOf(prescaler(100)))
+	want := "row 1: Timer A changes the rate of a source that can have ended before this row," +
+		" and a select written to an idle timer starts it"
+	if !slices.Equal(made.Warnings, []string{want}) {
+		t.Errorf("the warnings are %q, not %q", made.Warnings, want)
+	}
+	want = "row 2: Timer A changes the rate of an effect that runs in one pass and is idle in" +
+		" the other, and a select written to an idle timer starts it"
+	if got := lineOf(t, ended(4, 200, 250, 8, 1, map[int]ymxs.Operation{
+		2: rated(100, 50, false, false)})); got != want {
+		t.Errorf("the line is %q, not %q", got, want)
+	}
+}
+
 // A start without a cut uses all rows of its source, so it writes cut 0 if
 // the kept cut is another one (SPEC.md 1.11.2).
 func TestAStartWithoutACutAfterACutRunsUnderTheWholeTable(t *testing.T) {
@@ -503,6 +574,24 @@ func TestASyncLengthThatDiffersInTheLoopIsAnErrorWhereTheVoiceSyncs(t *testing.T
 	columns := madeOf(t, keptOf(quiet, 1)).Columns
 	expect(t, "voice B, which no row syncs",
 		columns.Column[ymxr.LengthColumnOf(columns.Effects, 1)], []byte{2, 2, 1})
+}
+
+// Row 0 has the length 1 in the first pass and 5 in the loop, and it does not
+// sync the voice. Row 1 sets the length again before its sync, so the
+// difference is not an error.
+func TestASyncLengthThatDiffersInARowWithoutASyncIsThatOfTheFirstPass(t *testing.T) {
+	synced := ymxs.Row{Syncs: [3]bool{true, false, false},
+		SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 5}}
+	columns := madeOf(t, keptOf([]ymxs.Row{{}, synced, {}, {}}, 0)).Columns
+	expect(t, "voice A", columns.Column[ymxr.LengthColumnOf(columns.Effects, 0)],
+		[]byte{0, 4, 4, 4})
+	first := ymxs.Row{Syncs: [3]bool{true, false, false}}
+	said := lineOf(t, keptOf([]ymxs.Row{first, synced, {}, {}}, 0))
+	want := "row 0: voice A has a sync length of 1 in the first pass and of 5 in the loop," +
+		" and a row has one sync length column a voice"
+	if said != want {
+		t.Fatalf("the tune reports %q, and the line is %q", said, want)
+	}
 }
 
 // The player does not have a routine for targets 28 to 30, a voice with a
