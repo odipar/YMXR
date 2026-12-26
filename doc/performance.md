@@ -123,8 +123,8 @@ is 32 rows in every tune, so the same tunes need 1 reader without a
 front. A set can also be too long for PC-relative ticks to reach all of
 it. Init then copies a subtune that is out of reach into a *room* near
 the player. That saves [12 cycles](#a-tick-through-an-absolute-address)
-in every tick that reads a row. See [a set with a
-front](#a-set-with-a-front).
+for each column that a tick reads, on a step or a loop. See [a set with
+a front](#a-set-with-a-front).
 
 ## Appendix - measurements
 
@@ -348,8 +348,9 @@ The mean of play minus the mean of the advance is the cost of the [frame
 procedure](plan.md): entry and exit, the tests of fourteen registers,
 the writes and the effects. The player saves cycles in it as follows:
 
-- An effect that the tune does not use is skipped. For one that it uses,
-  init replaces the jump with two nops. Three set bits are tested
+- An effect that the tune does not use is skipped with one branch. For
+  one that it uses, init writes the first read of the effect over that
+  branch, so this test costs no cycles. Three set bits are tested
   together, and if they are 0, only the count is read. A [linked
   player](LINKER.md#pieces) tests only the columns that its tunes need.
 - For a tone period the fine column is read first. If it is not 0, only
@@ -594,7 +595,7 @@ registers that are set, and reads the effects. On Turrican - world 4-3:
 | Mean excluding decode | 908 | 659 |
 | Turns per period | 24 | 30 |
 | Live turns | 21 | 15 |
-| Idle turns | 3 | - |
+| Idle turns | 3 | 15 |
 | Bytes per group | 24 | 30 |
 | Two-byte units per refill | 12 | 15 |
 | Operations in the heaviest refill | 12 | 14 |
@@ -653,8 +654,9 @@ higher priority can interrupt the rest of it (SPEC.md 5.1.2). The
 priority. No other timer of the tune can interrupt its ticks, so they
 leave the level as it is and are 16 cycles shorter. The MFP has the
 timers in the order A, B, C and D, which are effects 0, 2, 3 and 1. A
-tick that ends a source never lowers the level. The other tables of
-ticks in this document are for the other effects.
+tick that ends a source never lowers the level. A table of ticks in this
+document without a column for the highest effect is for the other
+effects.
 
 A timer of the host with a higher priority than the highest effect waits
 until that tick returns. That is at most 20 cycles more than it waits
@@ -670,9 +672,10 @@ cost as much as those of the other effects:
   for the next subtune. This lasts until the init after that.
 
 With the default PC-relative addresses, a tick of the highest effect
-that writes one column costs 144 cycles with entry and `rte`. On a 68000
-at 8 MHz, a digidrum at 6,000 ticks a second uses 11% of the time, and
-one at 25,600 ticks 46%.
+that writes one column costs 144 cycles with entry and `rte`, and 168
+[on the ST](#the-cycles-of-a-tick-on-the-st), with the waits for the
+bus. On an ST, a digidrum at 8,000 ticks a second uses 17% of the time,
+or 2.1% for each 1,000 ticks.
 
 A square does not read rows. It has two handlers, one for each row
 (`SQUARE` in 68k/player/ticks.S). Each has the value of its row in an
@@ -699,14 +702,14 @@ together. With the automatic end of interrupt the in-service bit is
 cleared, and then only the level keeps timers of lower priority waiting.
 Init claims the vector register of the MFP, and stop restores it.
 
-**Do the cores write the same values?** Yes, for each register. Four
-cores played Synergy Credits in Hatari, and each made 15,022 writes in
-the 900 frames from the first write. Every register had the same
-sequence, also the two that timers write. Between different registers,
-10 to 18 writes came in another order. If the toggle of a square moves
-across the start of a frame, one half of the wave becomes longer and the
-next one shorter. `ym/writes.py` reports this as a difference of one
-write.
+**Do the cores write the same values?** Yes, but a tick can come before
+a row on one core and after it on another. Four cores of 0.45.0 (the
+default, `-lean`, `-abs` and `-raster`) played Synergy Credits in
+Hatari. Each made about 14,600 writes in the 900 frames from the first
+write. Every register except R10 had the same sequence. On R10, which a
+timer writes, the sequence was different at fewer than 100 places in
+10,800 writes, where a tick and a row came close together.
+`ym/writes.py` reports the first of these places.
 
 **Nesting.** A handler completes its step in the source before it lowers
 the interrupt level (SPEC.md 5.1.2). A frame that interrupts the rest of
@@ -784,18 +787,19 @@ for it, and the kit have such a source. None of the 83 tunes of the
 corpus with sources has one.
 
 **The choice of a handler.** A start writes the target into the handler,
-from the record of the effect. The test for the three shapes costs 16
-cycles. If a tune has only one of the special shapes, squares or sources
-of one row, init selects a direct branch. There are two more tests for a
-start without a place reset. They cost 3 cycles a frame on DBA 2 and DBA
-5 and 5 on Synergy Credits, and 8 at the peaks of the last two. The SNDH
-file grew by 400 bytes, from 4,200 to 4,600.
+from the record of the effect. The test for the three shapes costs 12
+cycles for a source that steps a place, 30 for a square and 28 for a
+source of one row. If a tune has only one of the special shapes, squares
+or sources of one row, init selects a direct branch. There are two more
+tests for a start without a place reset. In 0.1.0 they cost 3 cycles a
+frame on DBA 2 and DBA 5 and 5 on Synergy Credits, and 8 at the peaks of
+the last two.
 
 **The workspace.** For each source, init stores the addresses of the
 first row and of the loop cell in the workspace, in two longs. To find a
 source then costs 48 cycles, instead of 100 through the index and the
-header. For a frame this saved 38 cycles on Synergy Credits, 22 on DBA 2
-and 21 on DBA 5, and 60 to 94 at the peaks.
+header. In 0.1.0 this saved 38 cycles a frame on Synergy Credits, 22 on
+DBA 2 and 21 on DBA 5, and 60 to 94 at the peaks.
 
 The number of a source has seven bits, so there is room for 127. A
 second table of the same size has the loop cells and strides of sources
@@ -1134,7 +1138,8 @@ identity. Version 10 adds the mapping columns (SPEC.md 3.3).
 | Version 10 in DTX7 | 30 | 4 | 1 | 32 | 32 |
 
 R4.5 counts the routines for starts and remaps separately, so the last
-column is the one to compare with the budget.
+column is the one to compare with the budget. The rig makes the tunes of
+the next two tables (tools.md 17.1, `-cycles -map`).
 
 **Peak calls with and without start and remap routines, in DTX3 at unit 2
 (cycles)**
@@ -1177,7 +1182,7 @@ column is the one to compare with the budget.
 
 | Mapped calls | Tunes | Whole calls over budget | Starts at peak | Remapped | Remap cycles |
 |---|---|---|---|---|---|
-| Kit | 33 | 1 | 4 | 4 | 2,820 |
+| Made by the rig | 33 | 1 | 4 | 4 | 2,820 |
 
 Only one tune is over the budget with these routines included, in its
 first row, which starts several mapped sources. In the call with the
@@ -1310,7 +1315,7 @@ every register and starts an effect that syncs at once.
 A PC-relative read reaches a source within a signed word of the player.
 For sources farther away, build with `YMXR_PCREL=0`, which uses absolute
 addresses (`68k/player/switches.S`, BINARIES.md 5.5). An absolute read
-costs 20 cycles instead of 16. The step to the next row costs 28 with
+costs 24 cycles instead of 20. The step to the next row costs 28 with
 `addq.l`, instead of 20 with `addq.w`, and so does the move of the loop
 cell. Squares and loops of one row do not read a row in either build.
 
@@ -1657,7 +1662,8 @@ mask each value to the width of its register. They write it to the chip
 only if copy from frame does not run on that register, which is a bit in
 the *copy mask*.
 
-These are the ticks of the kit, on the core with the lookup.
+These are the ticks of tunes that the rig makes, on the core with the
+lookup.
 
 | tick | cycles |
 |---|---|

@@ -962,8 +962,8 @@ final class ConsistencyTest {
             assertEquals(turns, Figures.value(perf, "Measure", "Bytes per group", i));
             assertEquals(turns, 2 * units);
             assertTrue(live > 0 && live <= turns);
+            assertEquals(turns - live, Figures.value(perf, "Measure", "Idle turns", i));
             if (i == 0) {
-                assertEquals(turns - live, Figures.value(perf, "Measure", "Idle turns", 0));
                 assertEquals(units, peak);
             } else {
                 assertEquals(Columns.C, turns);

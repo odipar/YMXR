@@ -231,6 +231,18 @@ final class LoadTest {
                     Long.parseLong(share.group(4)), share.group());
         }
         assertEquals(6, rows, "the rows of the stack against the load");
+        Matcher drum = Pattern.compile("costs (\\d+) cycles with entry and `rte`, and (\\d+)"
+                + " \\[on the ST\\].*?On an ST, a digidrum at ([\\d,]+) ticks a second uses"
+                + " (\\d+)% of the time, or ([\\d.]+)% for each 1,000 ticks")
+                .matcher(perf.replace('\n', ' '));
+        assertTrue(drum.find(), "performance.md has the share of a digidrum");
+        int one = Load.MARKED[0][0] - Load.HIGHEST;
+        assertEquals(one, Integer.parseInt(drum.group(2)));
+        long rate = Long.parseLong(drum.group(3).replace(",", ""));
+        assertEquals(Math.round(100.0 * rate * one / Load.CPU),
+                Long.parseLong(drum.group(4)), "the share at " + rate);
+        assertEquals(Math.round(1_000_000.0 * one / Load.CPU),
+                Math.round(10 * Double.parseDouble(drum.group(5))), "the share of 1,000 ticks");
         assertEquals(Load.CALL, Figures.value(perf, "Closest to R4.5", "Synergy Credits", 1));
         assertEquals(6_656, Load.CALL);
     }

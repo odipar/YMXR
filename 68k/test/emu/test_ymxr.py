@@ -8560,7 +8560,7 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     remapped = next((frame for frame in frames if len(frame[0]) == 4
                      and all(what == "switch" for _, what, _ in frame[0])), ([], {}, []))
     shapes = {shape for _, what, shape in begun[0] if what == "start"}
-    compare_row(stale, cost_at, "Mapped calls", "Kit", len(played), len(over),
+    compare_row(stale, cost_at, "Mapped calls", "Made by the rig", len(played), len(over),
                 len(begun[0]) if shapes == {"lc"} else shapes, len(remapped[0]), four, cycles=(4,))
     return stale
 
