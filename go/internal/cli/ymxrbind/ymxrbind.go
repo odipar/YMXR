@@ -82,10 +82,13 @@ func bound_(said *report.Report, tune, bound []byte) {
 	image := ymxr.GetLong(bound, sndh.ImageAt)
 	// The sources are between their first table and the image. The image ends
 	// at the transformation block if there is one, and otherwise at the end
-	// of the file (BINARIES.md 1.3).
+	// of the file (BINARIES.md 1.3). The version of the bound tune determines
+	// whether its header has the offset of the block, and not that of the tune
+	// file: a tune of version 12 to 16 without mappings and cuts becomes a
+	// bound tune of version 9.
 	sources := len(file.Sources)
 	block := 0
-	if file.Version >= ymxr.Version {
+	if ymxr.GetWord(bound, 4) >= ymxr.Version {
 		block = ymxr.GetLong(bound, sndh.BoundTransformationsAt)
 	}
 	ends := len(bound)

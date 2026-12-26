@@ -919,16 +919,36 @@ final class ParityTest {
                 && said.contains("  the source tables      5 of 140 bytes\n"), said);
         byte[] dba = both("ym-to-ymxr", Files.readAllBytes(Path.of("ym/test/DBA 2.ym")),
                 "-silent");
-        for (byte[] tune : List.of(fourTimers, dba)) {
+        // two tunes of version 15 and 16 without mappings and cuts: their bound
+        // tunes have version 9
+        byte[] claims = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
+        byte[] starts = Files.readAllBytes(Path.of("doc/conformance/tunes/sync-starts.ymxr"));
+        for (byte[] tune : List.of(fourTimers, dba, claims, starts)) {
             Ran bind = same("ymxr-bind", tune);
             byte[] bound = bind.out();
             int image = Tune.getLong(bound, Bound.IMAGE_AT);
             assertEquals(bound.length - image, imageBytes(bind.said()), bind.said());
+            assertFalse(bind.said().contains("the transformations"), bind.said());
             int sources = TuneFile.read(tune).sources().size();
             assertTrue(sources > 0, "a tune with sources");
             assertTrue(steady(bind.said()).contains("  the source tables      " + sources
                     + " of " + Report.count(image - Tune.getLong(bound, Bound.INDEX_AT),
                             "byte", "bytes") + "\n"), bind.said());
+        }
+        // the same with a counted source 1, and without a source
+        for (String parts : List.of("""
+                "sources":[{"name":"","repeat":0,"values":[1,2]}],"timerA":{"source":[1,1],
+                "target":[0,0],"prescaler":[200,200],"count":[100,100]},""", """
+                "sources":[],""")) {
+            byte[] tune = both("ymxs-to-ymxr", ("""
+                    {"format":"ymxs","version":15,"tunes":[{"title":"","composer":"","writer":"",
+                    "rate":50,"rows":2,"repeat":0,""" + parts + """
+                    "transformations":[],"registers":{},"syncs":{"b":[1,1]}}]}
+                    """).getBytes(StandardCharsets.UTF_8), "-silent");
+            Ran bind = same("ymxr-bind", tune);
+            assertEquals(bind.out().length - Tune.getLong(bind.out(), Bound.IMAGE_AT),
+                    imageBytes(bind.said()), bind.said());
+            assertFalse(bind.said().contains("the transformations"), bind.said());
         }
         byte[] counted = both("ymxr-bind",
                 Files.readAllBytes(Path.of("doc/conformance/tunes/counted.ymxr")), "-silent");
