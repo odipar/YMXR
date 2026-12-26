@@ -8,7 +8,8 @@ order and without a change. The file has one player core, which is
 linked for them.
 
 flags:
-  -tTITLE     the title. The default is the name of the first tune
+  -tTITLE     the title. The default is the name of the first tune, or
+              (untitled) for a tune file on standard input
   -cCOMPOSER  the composer
   -wWRITER    the converter
   -raster     the core with the raster monitor, which shows each tick on
@@ -19,7 +20,8 @@ flags:
               counter
   -abs        the core whose ticks read a row through an absolute
               address. By default the tool selects this core only if the
-              ticks cannot reach the tunes with -pcrel
+              ticks cannot reach the tunes with -pcrel. Of -pcrel and
+              -abs the last one counts
   -callbacks  the core with space after each handler for a jump to a
               callback of the host (BINARIES.md 2.11)
   -buffered   the core with a ring, for which an advance prepares frames

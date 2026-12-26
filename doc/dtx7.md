@@ -70,8 +70,8 @@ DTX6.
 faster.
 
 **Does a limit on nested calls save memory?** Hardly. With `-d3` the ten
-tunes, each with its player, needed as many bytes as by default, and
-with `-d1` 4.6% more. See the
+tunes, each with its player, needed 52 bytes less than by default, of
+392,876, and with `-d1` 4.6% more. See the
 [figures](dtx7/measurements.md#a-limit-on-nested-calls).
 
 **Which players read it?** Those of release 0.44.0 and later. An SNDH

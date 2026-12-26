@@ -13,10 +13,10 @@ import org.dtx.Table;
  * the model, so the source, the target and the rate of an effect are those of
  * the rows, and its place in the source is not known.
  *
- * <p>The model also has what the last row wrote, which a record needs
- * (SPEC.md 7). {@code written} has the value of each register that the row
- * set, and -1 for the others. Each effect tells whether the row set it, and
- * which control bits it had.
+ * <p>The model also has what the last row wrote, which a record needs (SPEC.md
+ * 7). {@code written} has the value of each register that the row set, and -1
+ * for the others. For each effect it has whether the row set it, and which
+ * control bits it had.
  */
 final class Replay {
 
@@ -25,7 +25,7 @@ final class Replay {
      *
      * <ul>
      * <li>{@code source} is 0 if the effect is stopped.
-     * <li>{@code set} tells whether the row sets a column of the effect.
+     * <li>{@code set} is true if the row sets a column of the effect.
      * <li>{@code timer}, {@code place} and {@code deferred} are bits 6, 5 and
      *     3 of the control column.
      * <li>{@code mapping} is the mapping of the last start or remap. It
@@ -64,7 +64,7 @@ final class Replay {
     boolean envelopeWritten;
     private final Table table;
     private final byte[][] columns;
-    /** The effects byte. Its bits 5 and 6 tell which columns come after
+    /** The effects byte. Its bits 5 and 6 mark the columns that come after
      *  column 29 (SPEC.md 3.3.5). */
     private final int effects;
     private int row;
@@ -106,8 +106,8 @@ final class Replay {
             int t = Columns.EFFECT + 4 * i;
             Effect was = effect[i];
             // While an effect writes a volume register, the rows do not set
-            // its column (SPEC.md 6 rule 1), and the model does not know its
-            // value. The row that stops the effect sets the register again.
+            // its column (SPEC.md 6 rule 1), and its value is not in the
+            // model. The row that stops the effect sets the register again.
             if (was.source() != 0 && was.target() < 13) {
                 registers[was.target()] = -1;
             }

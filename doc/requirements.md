@@ -13,7 +13,7 @@ requirement by its number, such as R3.6.
   in review, and reports each match with its file and line.
 - **R0.3** The check reads every document, the help texts of the tools
   and every source file. In a source file it reads the comments and the
-  strings.
+  strings. It does not read the text of the figures.
 - **R0.4** A phrase that is struck is added to the list in the same
   change.
 - **R0.5** A phrase that is allowed again is removed from the list in
@@ -53,7 +53,8 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R2.2** What is written to the YM2149 and the MFP (R4).
 - **R2.3** The sources, their index and the constants of a tune, which
   are outside the DTX table (R5). From version 10 on also the
-  transformations and their index (SPEC.md 3.4).
+  transformations (SPEC.md 3.4), from version 11 on the cuts (SPEC.md
+  3.5), and in version 16 the claim list (SPEC.md 3.6).
 - **R2.4** A player writes to the two chips. A reader does not, and
   reports the writes in a record (SPEC.md 7).
 - **R2.5** The layout and the packing are those of DTX (R1.2).
@@ -65,7 +66,8 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   samples and waveforms. The transformations of YMXS add the volume of a
   sample and fades (YMXS, SPEC.md 3.6). Only a YMXS tune can have them,
   and a dump always uses the identity. An effect that neither the corpus
-  nor YMXS has is left out.
+  nor YMXS has is left out, and so are the YMXS targets 28 to 30,
+  `syncVoiceA` to `syncVoiceC` (SPEC.md 6.5).
 - **R3.2** Each tracker has its terms. They are translated to one
   ubiquitous language, that of the glossary.
 - **R3.3** Every choice about playback is made by the writer and is in
@@ -82,22 +84,25 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 
 - **R3.5** Every value is one byte (R1.1). A register has one column,
   and a period of two bytes has two.
-- **R3.6** Where a column has a spare top bit, that is its set bit. If
-  it is 1 the player writes the value, even if it is the same as before.
-  If it is 0 the value can be anything, and is ignored. Some columns
-  also have flags for other columns. In a register column the player
-  reads them in every row, and in the control column of an effect only
-  where the set bit is 1 (SPEC.md 1.1).
-- **R3.7** A column that needs all eight bits reserves one value for
-  unset. If that value can also be data, a flag in a related column
-  marks it as such (R3.6). Bits that change together are then close
-  together, which packs well. One column with the flags of all others
-  would change whenever any of them does.
+- **R3.6** Where a column that a row can leave unset has a spare top
+  bit, that is its set bit. If it is 1 the player writes the value, even
+  if it is the same as before. If it is 0 the value can be anything, and
+  is ignored. Some columns also have flags for other columns. In a
+  register column the player reads them in every row, and in the control
+  column of an effect only where the set bit is 1 (SPEC.md 1.1).
+- **R3.7** A column that needs all eight bits, and that a row can leave
+  unset, reserves one value for unset. If that value can also be data, a
+  flag in a related column marks it as such (R3.6). Bits that change
+  together are then close together, which packs well. One column with
+  the flags of all others would change whenever any of them does. The
+  sync length columns and the bar column have a value in every row
+  (SPEC.md 1.12.2, 1.13).
 
 ## R4. The player
 
 - **R4.1** The player moves one row of the tune in each frame, and one
-  row of the source at each tick of a timer.
+  row of the source at each tick of a timer. A tick of copy from frame
+  writes the frame values instead (SPEC.md 3.1.7).
 - **R4.2** A column that a row leaves unset costs one test.
 - **R4.3** The frame procedure writes the row of the tune to the chips,
   and the procedure of a target writes the row of its source (R2.2).
@@ -137,13 +142,13 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   transformation. The values that are written in the end must fit the
   registers of the target (R3.3, YMXS, SPEC.md 3.2.2, 3.6.5).
 - **R5.4** A tune file has every source that the tune uses (SPEC.md
-  3.1), and from version 10 on every transformation that a row selects
-  (SPEC.md 3.4).
+  3.1), and from version 10 on every transformation and from version 11
+  on every cut that a row selects (SPEC.md 3.4, 3.5).
 - **R5.5** SPEC.md 3 has the numbers, sizes and indexes for these, and
-  3.4 those for transformations.
+  3.4 to 3.6 those for transformations, cuts and claims.
 - **R5.6** A value that is the same for the whole tune is in the file
   once, and not in every row.
-- **R5.7** The frame rate and the effects used are known before row 0 is
+- **R5.7** The frame rate and the effects byte are known before row 0 is
   read (R5.6, SPEC.md 3.3).
 
 ## R6. Version and extension
@@ -151,6 +156,9 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R6.1** A tune has a version, which readers check as SPEC.md
   requires.
 - **R6.2** A new version uses only columns, bits and values that were
-  unused. Everything else means the same as before.
+  unused. Everything else means the same as before. Exceptions include
+  version 9, which changed the first row after a deferred switch, and
+  version 15, which has length columns in place of the length bit of
+  version 14.
 - **R6.3** The limit of R3.4 can only be raised if the frame procedure
   can reach the extra columns.

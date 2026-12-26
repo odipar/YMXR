@@ -485,10 +485,10 @@ ymxr_cbit:      sub.l   a6,d5
 ; ymxr_regs, only for such a tune.
 ;
 ; First, d3 gets a bit for each register that the ticks of copy from frame
-; write. For each effect with a running timer, this looks at the columns of
-; its handler. If a column is a frame value, it sets the bit of that register.
-; If a tick has already performed a deferred start, the values are in the
-; mirror of the record (4.8), and the word at the hook tells which one to use
+; write. For each effect with a running timer, this looks at the columns of its
+; handler. If a column is a frame value, it sets the bit of that register. If a
+; tick has already performed a deferred start, the values are in the mirror of
+; the record (4.8), and the word at the hook selects the one to use
 ; (deferred.S, ymxr_pend).
 ;
 ; Then the registers are written. For each register that the row sets, the

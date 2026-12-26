@@ -15,10 +15,11 @@ the tunes cost memory each time.
 play call was about a fifth longer at unit 1 than at unit 2. The longest
 call of one tune doubled.
 
-**Does padding change playback?** It can. One more frame makes a short
-loop audibly slower. Where a loop has fewer than 64 rows, the writer
-therefore repeats the loop until its length fits, and its timing stays
-the same (SPEC.md 6, rule 6).
+**Does padding change playback?** A little. One more frame makes a short
+loop longer, by up to a seventh in the corpus, which was not heard in
+Hatari. Where a loop has fewer than 64 rows, the writer therefore
+repeats the loop until its length fits, and its timing stays the same
+(SPEC.md 6, rule 6).
 
 ## Appendix - experiments by topic
 
@@ -38,8 +39,9 @@ four subdirectories whose names look like dumps.
 - Version 9 uses thirty columns, one per sound register plus effect
   columns (SPEC.md 3.3.5). All mappings were identity. Unset values
   encoded as 0 (R3.6).
-- The 411 YM5! and 132 YM6! dumps differ in two of four effect slots.
-  The single YM3! dump ends at R13.
+- The 411 YM5! and the 132 YM6! dumps have two effect slots, which the
+  two formats encode differently. They become two of the four effects of
+  a tune. The single YM3! dump ends at R13.
 
 No tune comes near the limits. The most sources in a tune is 16, where
 127 fit, and the longest drum has a few thousand rows, where 32,768 fit.
@@ -113,7 +115,8 @@ tune that uses them needs another reader, which binding selects
 
 That reader is 32 bytes larger, 1,512 against 1,480. DBA 5 saved more
 than that at every ring size. Packing was 4 to 38 times slower, and
-`-copiesS` searches for another S seconds. Not every tune gains:
+`-copiesS` searches for up to S more seconds for each live column, or up
+to twice S if the loop is packed separately. Not every tune gains:
 
 | Tune at default ring | File size change |
 |---|---:|
@@ -204,8 +207,9 @@ set bit, before all columns were one byte.
 Tunes can share an image, the code that reads a table, only if they have
 the same unit (BINARIES.md 1). Before the writer could add rows, a set
 with odd and even tunes needed two images, unless all of them used
-`-k1`. Now it always needs one. The comparison used twenty tunes, every
-ninth of the corpus.
+`-k1`. Now the writer adds the rows, so that an odd number of rows does
+not need a second image. The comparison used twenty tunes, every ninth
+of the corpus.
 
 | Before padding | Images | File bytes |
 |---|---|---|
@@ -236,8 +240,8 @@ that rows can be added, `-k1` only saves bytes in the table.
 Release 0.3.11 added a frame to 161 of 543 dumps. In 137 of them it was
 inside the loop. In 13 the loop is one row, a note that goes on, where
 one frame more does not matter. In 121 the loop has 95 rows or more, and
-became less than a hundredth longer. In the other three the loop is
-short, and every row of it changes something:
+became at most 1.1% longer. In the other three the loop is short, and
+every row of it changes something:
 
 | Tune | Effect | Rows | Slowdown | Padded bytes | Repeated bytes |
 |---|---|---:|---:|---:|---:|
@@ -262,7 +266,8 @@ to 2,180 bytes). Four loops of one row grew by 0 to 16 bytes.
 ## What a square does when it starts
 
 A SID voice alternates the volume between a level and 0. What happens at
-the change of a note is not in a YM file, so each player decides it.
+the change of a note is not in a YM file, and differs from player to
+player.
 
 - **ym2149-rs** writes 0 at start, then the loud half one period later.
 - **maxYMiser** preserves level and phase. In Hatari, all 218 square
@@ -379,11 +384,11 @@ The faster and wider a sweep is, the more it spreads over the spectrum,
 and the smaller the share of the strongest bins. The loudness of the
 sections is about the same, 3,292 to 4,317 rms.
 
-In section six a two-column `setEnvelope` source wrote 512 periods
-from 64 to 65,535 in Hatari (64 ticks per second for eight seconds).
-Before the last row, 52 exceeded the marked-source limit of 32,767
-(SPEC.md 2.1.4). The final period lasted eight seconds. One cycle
-per 8.39 seconds produced a swell over voice A.
+In section six a two-column `setEnvelope` source wrote 512 periods from
+64 to 65,535 in Hatari (64 ticks per second for eight seconds). Of
+these, 52 are above 32,767, the limit of a marked source (SPEC.md
+2.1.4). The final period lasted eight seconds. One cycle per 8.39
+seconds produced a swell over voice A.
 
 The original 2,804-byte YMXR version 6 file had counted sources of
 32, 16, 64, 2 and 512 rows. Source four used `$FC` and `$FD` (mixer

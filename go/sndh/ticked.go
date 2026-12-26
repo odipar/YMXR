@@ -4,7 +4,7 @@ package sndh
 // tool can warn about them (#473, decision 17).
 //
 // A buffered core prepares a frame before it is played. If the code of the
-// frame needs to know whether a timer runs, it cannot read the timer, because
+// frame depends on whether a timer runs, it cannot read the timer, because
 // that only shows the state now. It reads a model instead, which calculates
 // when a source that plays once will stop its timer (buffered.md). The model
 // follows a source from its start, and again from every row that changes the
@@ -252,8 +252,8 @@ func TickedWarnings(tunes []ymxr.File, lengths [][]int64, core TickedCore) []str
 //
 // The length of a frame depends on the clock (BINARIES.md 4.11). In an SNDH
 // file it is L0 for the rate. A program sets it: to that of the VBL or of the
-// frame timer, or both are tried if the display decides. With different rates
-// it is that of the frame timer of each subtune (4.15).
+// frame timer, or both are tried if the display selects the clock. With
+// different rates it is that of the frame timer of each subtune (4.15).
 func Warnings(file, prg []byte) ([]string, error) {
 	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
 	flags := ymxr.GetWord(file, at+CoreFlagsAt)
@@ -286,8 +286,8 @@ func Warnings(file, prg []byte) ([]string, error) {
 	return append(out, TickedWarnings(tunes, lengths, core)...), nil
 }
 
-// coreOf returns the features of the core at at in the file. The flags tell
-// what kind of core it is. If its bytes after the descriptor are those of the
+// coreOf returns the features of the core at at in the file. The flags mark
+// the kind of the core. If its bytes after the descriptor are those of the
 // complete core of that kind, it is that one, and otherwise it was linked for
 // these tunes.
 func coreOf(file []byte, at, flags int, tunes []ymxr.File) (TickedCore, error) {
@@ -856,11 +856,11 @@ func (p *plain) step() {
 // ------------------------------------------------------------ the buffered core
 
 const (
-	// The values of mark in a record, which tell what the model follows. With
-	// 0 it does not follow the effect. 1 is a source that plays once, from
-	// its start. 3 is one from a row that changed its timer. markRecuts means
-	// that the record has a list of cut changes, for which the time of the
-	// end is not calculated yet.
+	// The values of mark in a record, which mark what the model follows. With 0
+	// it does not follow the effect. 1 is a source that plays once, from its
+	// start. 3 is one from a row that changed its timer. markRecuts means that
+	// the record has a list of cut changes, for which the time of the end is not
+	// calculated yet.
 	markRecuts = 2
 	// markSwitched is for a source that plays once, from the switch of a
 	// deferred start.
@@ -960,9 +960,9 @@ type following struct {
 	mapped, defers bool
 	rec            [4]*record
 	mapE, cutE     [4]bool
-	// deferE tells which effects have deferred starts (FX_DEFERS). On these
-	// the model also follows a source that repeats through every row that
-	// changes its timer.
+	// deferE marks the effects that have deferred starts (FX_DEFERS). On these
+	// the model also follows a source that repeats through every row that changes
+	// its timer.
 	deferE    [4]bool
 	early     bool
 	next      int64
@@ -1485,11 +1485,10 @@ func (f *following) end(r *record) [2]int64 {
 // For a stopped timer, fph gets the count, and fhalt the row. The mark
 // becomes markRow, until the pass of the next frame.
 //
-// If the model cannot tell where the timer is, the mark becomes 0. It then
-// does not follow the effect until its next start. That is so when the source
-// is not the one that it followed. It is also so for a source that repeats,
-// on an effect without deferred starts, if the row does not start another
-// one.
+// If the place of the timer is uncertain, the mark becomes 0. It then does not
+// follow the effect until its next start. That is so when the source is not
+// the one that it followed. It is also so for a source that repeats, on an
+// effect without deferred starts, if the row does not start another one.
 func (f *following) at(e, flags int, n int64) {
 	r := f.rec[e]
 	m := r.mark & 0xFF
@@ -2349,7 +2348,7 @@ func (f *following) selects(e, value, k int, n int64) {
 }
 
 // syncs is for a row with a sync, which reads the select of each effect to
-// know which voices are in use (sync.S, SBUSY).
+// find the voices that are in use (sync.S, SBUSY).
 func (f *following) syncs(row int, n int64) {
 	s := f.song
 	if !s.syncs || (s.at(row, 1)|s.at(row, 3)|s.at(row, 5))&0x20 == 0 {

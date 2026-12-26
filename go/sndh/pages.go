@@ -7,11 +7,11 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The form of a page, which tells where the entry for the value k is (SPEC.md
+// The form of a page, which is the place of the entry for the value k (SPEC.md
 // 3.4.4). In PagePlain it is at k. In PageMarked, for a column with a marker,
-// it is at k, and for k up to 127 at k + 128 with bit 7 set. In PagePorts,
-// for a counted source on setR7, it is for k up to 63 at k + 192 with bits 7
-// and 6 set.
+// it is at k, and for k up to 127 at k + 128 with bit 7 set. In PagePorts, for
+// a counted source on setR7, it is for k up to 63 at k + 192 with bits 7 and 6
+// set.
 const (
 	PagePlain  = 0
 	PageMarked = 1
@@ -64,9 +64,9 @@ func (one *pagesEffect) state() string {
 // The rows are read in the order in which a player reads them. The loop is
 // read again and again, until every effect is at the repeat row in a state
 // that it had there before. The state of an effect has its target, its
-// mapping, whether a source runs on it, and the forms of the handlers that
-// its timer can run. A deferred start adds its form to those before it, since
-// the rows do not tell in which tick it happens.
+// mapping, whether a source runs on it, and the forms of the handlers that its
+// timer can run. A deferred start adds its form to those before it, since the
+// tick in which it happens is not in the rows.
 //
 // The effects in loops have a handler for each row of a short loop (LoopsOf).
 // Such a short loop does not need a page. A list for every player has 0 there.

@@ -196,8 +196,8 @@ func each(clocks []sndh.SubtuneClock, unit string, value func(sndh.SubtuneClock)
 }
 
 // from returns the clock from which the program plays, and why: -perf, the
-// call, the clock tag of the file, or its claims. If the display decides, it
-// returns both clocks.
+// call, the clock tag of the file, or its claims. If the display selects it,
+// the result has both clocks.
 func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
 	if flags&sndh.FlagVBL == 0 {
 		ticks := ymxr.GetWord(prg, sndh.Header+sndh.StubTicksAt)

@@ -252,7 +252,7 @@ func roomEnd(core []byte, set Set, near int) int {
 		ymxr.GetWord(core, coreHandlers)
 }
 
-// HostTune returns the host tune for a tune file. fill tells which claims to
+// HostTune returns the host tune for a tune file. fill selects the claims to
 // add for its implicit timers (doc/claims.md 4.3).
 func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	return HostTuneOf(tuneFile, fill, nil)

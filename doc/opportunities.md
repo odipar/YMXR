@@ -156,6 +156,10 @@ DTX readers unpacked.
 | A shorter DTX reader | 40 to 60 a frame in dumps, 12 to 45 in songs | 194 | 193 |
 | The fine tone column read first, and one test for R11 and R12 | 23 to 54 a frame in dumps, but 24 more in two tunes of the kit | 27 | 13 |
 
+These are the cycles in the test copy. In the player the single entry
+saves 272 a call, 190 in a tune that plays once, and 164 in the buffered
+core.
+
 **One entry for play.** Init writes the address of the workspace into
 the entry. The test of the state, one call and most of the work to count
 rows then go.
@@ -273,13 +277,14 @@ less, and one of Synergy Credits 3% less. Every heard row has the same
 registers as before. The phase in which a tone returns after a silence
 can be another one, as it is between two starts of the same tune.
 
-**What does it cost?** Every linked player is 198 bytes larger, and one
-with effects 454 to 560 in the tunes of `ym/test`. As SNDH files, 14 of
-17 songs are 212 to 624 bytes larger, and Imperium is 1,736 larger with
-the handlers of its short loops. Eeyore is 5,776 bytes smaller, and
-Dopaminehufter 35,768 with its [shared samples](#smaller-files), so all
-17 together are 3.8% smaller. A handler of the host with a higher
-priority than the timers of the tune waits up to 20 cycles longer.
+**What does it cost?** A linked player without the lookup and without
+deferred starts is 198 bytes larger, and one with effects 454 to 560 in
+the tunes of `ym/test`. As SNDH files, 14 of 17 songs are 212 to 624
+bytes larger, and Imperium is 1,736 larger with the handlers of its
+short loops. Eeyore is 5,776 bytes smaller, and Dopaminehufter 35,768
+with its [shared samples](#smaller-files), so all 17 together are 3.8%
+smaller. A handler of the host with a higher priority than the timers of
+the tune waits up to 20 cycles longer.
 
 **Which cores have it?** Every core has the single entry, the shorter
 ticks of the highest effect, the two handlers of a square and the
@@ -548,10 +553,9 @@ prototype leaves out. The prototype has at most 32 rows in a refill, and
 so 32 live columns, while a tune table has up to 42 columns. Above 32
 live columns DTX7 refills two of them in some rows (SPEC.md 3.3.3).
 
-**What can be used today?** A register that nobody hears, such as the
-tone period of a voice at volume 0, can keep the value of the row
-before. The converter would write it that way, and by the measurements
-of MAAT the streams of DTX6 become 3% smaller.
+**What is in use already?** The converter leaves out the period of a
+tone while that tone is silent ([since YMXS 0.19.0](#in-the-player)). By
+the measurements of MAAT this makes the streams of DTX6 3% smaller.
 
 </details>
 
@@ -619,8 +623,8 @@ with `-period2`.
 exception to R3.5 of the [requirements](requirements.md#r3-the-schema),
 one byte a value and one column a register. The writers change in both
 trees, and the frame procedure in all 96 cores. DTX stays as it is. The
-claim lists, the last change to the format, the writers and the player,
-were 4,482 lines.
+claim lists of 0.27.0, which also changed the format, the writers and
+the player, were 4,482 lines.
 
 </details>
 
@@ -793,7 +797,7 @@ were 5,632 and 9,688 lines.
 | Sources packed in the file, and unpacked at init | All tunes of a set share one place for unpacked sources, as large as the largest tune needs. Sources are 174 of the 357 KB of the ten songs | Pack those sources with DTX3 to DTX6, and compare the packed files and the place for them with today |
 | Two YM2149 registers in one `movep.l` | About 34 cycles for each tone period that a row writes (counted). It depends on the mirrored addresses of the YM2149 in the ST and the STE | Run it on both machines, and keep the present code for others |
 | A player that the linker puts together from parts | One set of parts in place of 96 cores and their tables. A new switch then needs only its part | Link one core from parts, and compare it byte by byte with the present one |
-| The program clock at one tick of Timer C a row, in place of three | About 240 cycles a row, in programs only (counted) | Run it in Hatari at 50 and 60 Hz |
+| The program clock at one tick of Timer C a row, in place of three | About 370 cycles a row at 50 Hz, in programs only (counted). The rates become 49.95 and 59.94 Hz | Run it in Hatari at 50 and 60 Hz |
 | One implementation in place of two | 25,000 lines of Java or of Go | Run the tests against the Go tools as WebAssembly, and check their speed and the users of the jar |
 
 </details>
@@ -806,9 +810,9 @@ were 5,632 and 9,688 lines.
 | Idea | Result | Source |
 |---|---|---|
 | A mask column for groups that a row leaves unset | 216 cycles less where a row skips all three groups. It raises the longest refill, and R3.5 does not allow it | [plan.md](plan.md#what-was-measured-and-left) |
-| Two gate bits in columns | 19 cycles less on average, 18 more in two tunes | [plan.md](plan.md#what-was-measured-and-left) |
+| Two gate bits in columns | 9 cycles less on average, but 7 to 24 more in six of eleven tunes | [plan.md](plan.md#what-was-measured-and-left) |
 | Two steps of the ST4 decoder combined at the end of a gamma code | All three attempts decoded wrongly | [plan.md](plan.md#what-was-measured-and-left) |
-| Rings by slot, and more single rings | 3% less memory | [odipar/DTX#145](https://github.com/odipar/DTX/pull/145), a draft |
+| Rings by slot, and more single rings | 3% less memory | [odipar/DTX#145](https://github.com/odipar/DTX/pull/145), closed without a merge |
 | A ring of a different size for each column | Left for a later DTX variant | |
 | Plain timing for the buffered player | Dropped. SPEC.md 4.2.1 allows the difference | [odipar/YMXR#477](https://github.com/odipar/YMXR/issues/477) |
 | A guard against overload in the player | Declined. The tools report a warning | [odipar/YMXR#356](https://github.com/odipar/YMXR/issues/356) |

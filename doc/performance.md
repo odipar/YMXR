@@ -949,8 +949,8 @@ rows are written into them.
 | Rows 4 to 7, 8 to 11 and 12 to 15, each | 112 | 112 |
 
 The start of a square is left out in exchange. A source that has a
-handler for each row does not need a page of its transformation. For
-two songs see the [measured gain](opportunities.md#cheaper-ticks).
+handler for each row does not need a page of its transformation. For two
+songs see the [measured gain](opportunities.md#short-loops).
 
 ## A remap at the frame
 
@@ -1687,9 +1687,9 @@ copy from frame and without ticks.
 | Test handler and set vector | 36 to 1,528 |
 | Mark row and restore vector | 70 to 144 |
 
-Before the writes, the frame must know the copy mask. After a row that
-sets a column of an effect, it reads the records of the effects again.
-It also does so in every frame from the arming of a deferred start until
+Before the writes, the frame needs the copy mask. After a row that sets
+a column of an effect, it reads the records of the effects again. It
+also does so in every frame from the arming of a deferred start until
 that start is settled. In other frames it uses the mask as it is, and in
 a build with deferred starts it tests whether a start is pending.
 

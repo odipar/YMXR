@@ -233,8 +233,8 @@ func SaySet(said *report.Report, set []Written) error {
 	return nil
 }
 
-// Report writes the packing report of a tune. chose is the text that tells
-// how the ring was chosen (tools.md 4.5).
+// Report writes the packing report of a tune. chose is the text on how the
+// ring was chosen (tools.md 4.5).
 func Report(said *report.Report, written Written, chose string) error {
 	return packed(said, written, chose)
 }

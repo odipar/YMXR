@@ -20,17 +20,17 @@ import org.dtx.Table;
  * <p>The rows are read in the order in which a player reads them. The loop is
  * read again and again, until every effect is at the repeat row in a state
  * that it had there before. The state of an effect has its target, its
- * mapping, whether a source runs on it, and the forms of the handlers that
- * its timer can run. A deferred start adds its form to those before it, since
- * the rows do not tell in which tick it happens.
+ * mapping, whether a source runs on it, and the forms of the handlers that its
+ * timer can run. A deferred start adds its form to those before it, since the
+ * tick in which it happens is not in the rows.
  */
 final class Pages {
 
-    /** The form of a page, which tells where the entry for the value k is
+    /** The form of a page, which is the place of the entry for the value k
      *  (SPEC.md 3.4.4). In this one it is at k. In {@link #MARKED}, for a
      *  column with a marker, it is at k, and for k up to 127 at k + 128 with
-     *  bit 7 set. In {@link #PORTS}, for a counted source on setR7, it is
-     *  for k up to 63 at k + 192 with bits 7 and 6 set. */
+     *  bit 7 set. In {@link #PORTS}, for a counted source on setR7, it is for
+     *  k up to 63 at k + 192 with bits 7 and 6 set. */
     static final int PLAIN = 0;
     static final int MARKED = 1;
     static final int PORTS = 2;

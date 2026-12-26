@@ -261,8 +261,8 @@
 .e\~:
                 .endm
 
-; For a start of a source that plays once: tells the model about it
-; (buffer.S, ymxr_mfol). \from is the first row of the source.
+; For a start of a source that plays once: passes it to the model (buffer.S,
+; ymxr_mfol). \from is the first row of the source.
 ;
 ; If the row resets the timer and the place, so with bits 7, 6 and 5 of
 ; control byte d2 set, the next advance reads the start. For that, d2

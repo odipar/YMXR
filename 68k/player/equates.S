@@ -157,12 +157,12 @@ ARMOFF          equ     32              ; the mirror, for a deferred start: its
 FX_APLACE       equ     52              ; the row of the deferred start
 FX_ABANK        equ     56              ; the bank of its handler, 0 or BANK
                 .if     YMXR_MAP
-; The state of the lookup (SPEC.md 1.10.3). There are two mappings: the
-; current one, for later starts, and that of the running source, for its
-; ticks. Mapping 0 is the identity, and 1 to 127 are tables. For each bank,
-; FX_USE tells which fallback page it uses. FX_PAGE has the transformation in
-; each fallback page and how it was filled: 0 plain, 1 with entries for the
-; marker, 2 with the port bits of setR7 (ymxr_fill).
+; The state of the lookup (SPEC.md 1.10.3). There are two mappings: the current
+; one, for later starts, and that of the running source, for its ticks. Mapping
+; 0 is the identity, and 1 to 127 are tables. For each bank, FX_USE is the
+; fallback page that it uses. FX_PAGE has the transformation in each fallback
+; page and how it was filled: 0 plain, 1 with entries for the marker, 2 with
+; the port bits of setR7 (ymxr_fill).
 ;
 ; A start or a remap to a lookup handler fills a cache, so that a later remap
 ; from one transformation to another is fast:
@@ -370,7 +370,7 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ; period and its place. The code calls it a row of pass 3b (effect.S, ETAKEK,
 ; ECOUNT and ETSTOP).
 ;
-; FX_MARK tells what the model follows:
+; FX_MARK is the state of the effect in the model:
 ;
 ;   0            the model does not follow this effect
 ;   1            a source that plays once, from its start. In the frame of
@@ -436,12 +436,12 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;             first entry writes FX_FPH
 ;
 ; A timer change makes FX_MARK MARK_ROW until the pass of the next frame.
-; FX_ROWF then has the flags of the row, and FX_FPH, FX_FPHF and FX_FHALT tell
-; where the timer was at the row (buffer.S, ymxr_mat). The pass makes the mark
-; 3, with the frame after the row in FX_FSTART. If the row stops the timer, it
-; makes the mark MARK_STOP, with the count in FX_FPH and the place in FX_FHALT
-; (ymxr_mnew). Init also writes MARK_STOP, for a timer that is stopped until
-; its first start: place 0, FX_FPH 0, which means a count that no row has
+; FX_ROWF then has the flags of the row, and FX_FPH, FX_FPHF and FX_FHALT have
+; the state of the timer at the row (buffer.S, ymxr_mat). The pass makes the
+; mark 3, with the frame after the row in FX_FSTART. If the row stops the
+; timer, it makes the mark MARK_STOP, with the count in FX_FPH and the place in
+; FX_FHALT (ymxr_mnew). Init also writes MARK_STOP, for a timer that is stopped
+; until its first start: place 0, FX_FPH 0, which means a count that no row has
 ; written, and the parked row in FX_FROM (buffer.S, ymxr_minit).
 ;
 ; One kind of timer change is not calculated at once: a row that only writes
@@ -557,7 +557,7 @@ FX_RQ           equ     FX_MODEL+24
 ; While a start is deferred, a row that writes the count or the select changes
 ; the running timer, and the start keeps its values (SPEC.md 4.8). Such a row
 ; makes FX_PENDING $83, and the next pass predicts the switch at the new rate
-; (buffer.S, ymxr_mprow and ymxr_mprate). FX_ARATE tells what FX_SELECT and
+; (buffer.S, ymxr_mprow and ymxr_mprate). FX_ARATE marks what FX_SELECT and
 ; FX_COUNT belong to:
 ;
 ; - 0: the running timer.

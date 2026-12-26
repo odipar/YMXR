@@ -463,8 +463,8 @@ init returns -1 (1.5).
 **2.4 State byte.** Field 24 is the offset of this byte. Bit 0 is 1
 while a subtune plays, from step 8 of init to step 1 of exit. Play sets
 bit 1 when the player returns -1, at the end of a tune (SPEC.md 4).
-Since play preserves all registers, a host tests this bit to know that a
-tune has ended. Bits 7 to 2 are 0.
+Since play preserves all registers, a host tests this bit to find the
+end of a tune. Bits 7 to 2 are 0.
 
 **2.5 Subtune table.** Field 28 is its offset. It is a word N, and then
 N unsigned longs, the offsets of bound tunes 1 to N from the start of
@@ -1660,12 +1660,12 @@ there (5.3).
 | 52 | 4 | End address of claim list |
 | 56 | 4 | Wrap address, first entry at or after `RR`, or list end if absent |
 
-The player cannot know the count of the host, because a read of the data
-register returns the current count. Between init and stop, the host may
-therefore write its count for an explicit timer to the word at 10i + 8,
-as 1 to 256, where 256 is the hardware count 0. A restore then writes
-it. If the word is 0, the restore leaves the data register as it is
-(5.3).
+The player cannot read the count that the host set, because a read of
+the data register returns the current count. Between init and stop, the
+host may therefore write its count for an explicit timer to the word at
+10i + 8, as 1 to 256, where 256 is the hardware count 0. A restore then
+writes it. If the word is 0, the restore leaves the data register as it
+is (5.3).
 
 **5.3 Timer and register writes.** The player changes a timer at level
 7, with these writes in this order:
@@ -1716,8 +1716,8 @@ rate of the tag, use a free timer, Timer D where the tune claims C
 come closer (4.10).
 
 - If the VBL has another rate and the tune claims both C and D, each
-  clock is in use. The host then decides what to do. The program stub
-  shows which display is needed, and ends (4.6 step 1).
+  clock is in use. What happens then is left to the host. The program
+  stub shows which display is needed, and ends (4.6 step 1).
 - On a timer, the stub adds the rate at each tick, and calls play when
   the sum reaches `ticks` (4.7, 4.8). At the end it restores the vectors
   (4.6 step 6).

@@ -306,7 +306,7 @@ final class Host {
                 - Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
     }
 
-    /** The host tune for a tune file. {@code fill} tells which claims to add
+    /** The host tune for a tune file. {@code fill} selects the claims to add
      *  for its implicit timers (doc/claims.md 4.3). */
     static byte[] tune(byte[] tuneFile, Claims.Fill fill) {
         return tune(tuneFile, fill, null);

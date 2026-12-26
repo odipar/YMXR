@@ -270,7 +270,7 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error)
 // makes.
 func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
 	imagesOf func(tables [][]byte) ([]byte, []int, error)) (Set, error) {
-	// A tune joins the group with the same kind of table. The shape tells the
+	// A tune joins the group with the same kind of table. The shape marks the
 	// kind, and has everything for which DTX's packager would not accept two
 	// tables in one image.
 	var groups [][]int

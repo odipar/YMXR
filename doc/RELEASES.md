@@ -34,6 +34,11 @@ DTX compression option do not select the tune version.
 
 [version]: SPEC.md#33-the-tune-file
 
+The tools of this release read versions 7 to 16. The first release that
+reads each version is 0.5.0 for 7, 0.6.0 for 8, 0.7.0 for 9, 0.8.0 for
+10, 0.16.0 for 11, 0.18.0 for 12 and 13, 0.19.0 for 14, 0.21.0 for 15,
+and 0.27.0 for 16. A file with a bar column needs 0.42.0.
+
 | Input | How to read or convert it |
 |---|---|
 | Old `.ymx` of format 0.9 | Use [0.3.12](https://github.com/odipar/YMXR/releases/tag/v0.3.12), the last release with `ymx-to-ymxs` and `ymx-to-ymxr`. |
@@ -82,7 +87,9 @@ stores L at 16 and G at 22.
 
 **Which imports changed?** From 0.42.0, `ym-to-ymxs`, `ym-to-ymxr` and
 `ymxr-check` follow the import rules of YMXS (doc/ym.md 8, doc/tools.md
-9). The tune files of the `ym/test` dumps were those of 0.41.1.
+9). In 0.42.0 and 0.43.0 the tune files of the `ym/test` dumps are those
+of 0.41.1. Since 0.44.0 the converter also leaves out registers and
+periods that are never heard.
 
 | Input | Through 0.41.1 | From 0.42.0 |
 |---|---|---|
@@ -280,18 +287,18 @@ such a table, and the program stub the bar column. This makes each core
 | The envelope, in a row that leaves it as it is | 34 |
 | The same in a tune that never sets it | 94 |
 | Each effect that a row leaves as it is, in a linked player | 12 to 44, or 56 with the lookup |
-| A square that starts over a running one, in a core without a ring | 174 to 186 |
+| A square that starts over a running one, in a core without a ring | 162 to 186 |
 | A remap of a square, in a core with the lookup | 66 to 70 |
 | A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
 | A tick of a square | Another 8 |
 | The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |
 
 A row that sets the target of an effect costs 20 cycles more. A linked
-player is 198 bytes larger, and one with effects 454 to 560 in the tunes
-of `ym/test`. The entries of a core and the order of the
-writes to the chip are as they were. If a game has a handler with a
-higher priority than the timers of the tune, that handler can start up
-to 20 cycles later than before.
+player without the lookup and without deferred starts is 198 bytes
+larger, and one with effects 454 to 560 in the tunes of `ym/test`. The
+entries of a core and the order of the writes to the chip are as they
+were. If a game has a handler with a higher priority than the timers of
+the tune, that handler can start up to 20 cycles later than before.
 
 In a buffered core the advance now prepares the start of a square. The
 longest play call of `Synergy Credits` is 768 cycles instead of 1,044,

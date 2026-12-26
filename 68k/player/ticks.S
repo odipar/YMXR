@@ -236,11 +236,11 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
 ; halts.
 ;
 ; In a buffered core with deferred starts, it is a branch to code in the
-; general handler of the effect, \inst, in the same bank (TICK). That adds 1
-; to the pass count of the effect before the end of interrupt, so ymxr_ptailn
-; can read whether the tick that ends the running pass has already happened
-; (buffer.S). The second bank comes after ymxr_bank1, so that label tells for
-; which bank this is assembled.
+; general handler of the effect, \inst, in the same bank (TICK). That adds 1 to
+; the pass count of the effect before the end of interrupt, so ymxr_ptailn can
+; read whether the tick that ends the running pass has already happened
+; (buffer.S). The second bank comes after ymxr_bank1, so that label marks the
+; bank for which this is assembled.
 ;
 ; In any other core it is the end of interrupt and the rte, at \at.
                 .macro  PASSEND inst,colour,eoi,eoir,at
@@ -316,7 +316,7 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
 ; The end of a pass, for this effect in this bank. The halt above and every
 ; other handler of the effect branch to it (PASSEND). It adds 1 to the pass
 ; count, a byte in WS_NPASS whose address init writes. Then it lowers the
-; interrupt level, or has two nops there, as init decides, and ends the
+; interrupt level, or has two nops there, which init selects, and ends the
 ; interrupt.
 ;
 ; The writes to the chip and to the count all come before the level is
@@ -670,7 +670,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; row. For any other source one of the handlers above is used.
 ;
 ; The place that SPEC.md 1.9 defines is the row of the handler that the vector
-; names. Bit 7 of the immediate of that handler also tells which row it is,
+; names. Bit 7 of the immediate of that handler also identifies the row,
 ; because the last row of a source has the marker (3.2). The interrupt level is
 ; lowered after the write of the vector.
 ;
@@ -774,8 +774,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; a place, test a marker, or read a row or a loop cell. The place of such a
 ; source is always row 0, so bit 5 of the control column does not change
 ; anything. As in the handlers above, a start writes the register into the
-; select. The shape of the source, and not the register, decides which handler
-; is used.
+; select. The shape of the source, and not the register, selects the handler.
 ;
 ; In a buffered core with deferred starts, every tick ends a pass. For an
 ; effect that counts its passes, init writes two nops here instead of lowering

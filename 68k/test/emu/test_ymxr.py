@@ -256,7 +256,8 @@ The rig needs:
 - unicorn (pip install unicorn)
 - the converter, the binder, the maker of multi files, and the two tools
   for SNDH files and programs, under bin/
-- the rig of DTX, at DTX_REPO/68k/test/emu, to count cycles, if it is found
+- the rig of DTX, at DTX_REPO/68k/test/emu, for each mode and check that
+  counts cycles
 - hatari (HATARI) with a TOS image (TOS), to play a tune on a real MFP and
   to run the real-ST program with -xpatch
 

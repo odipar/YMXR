@@ -216,11 +216,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; A start: uses the source as init has resolved it, and aims the handler
 ; at its rows.
 \{tick}_now:
-; This tells the model about a start that keeps the period or the place
-; (buffer.S, ymxr_mtakes). With the lookup, a start that leaves the
-; select as it is also ends the list of recuts, with the select to which
-; the list resolves. With the deferred start, ymxr_banchor does this,
-; after it has tested the control byte for the anchor.
+; This passes a start that keeps the period or the place to the model
+; (buffer.S, ymxr_mtakes). With the lookup, a start that leaves the select as
+; it is also ends the list of recuts, with the select to which the list
+; resolves. With the deferred start, ymxr_banchor does this, after it has
+; tested the control byte for the anchor.
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)

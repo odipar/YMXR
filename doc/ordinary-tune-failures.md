@@ -286,13 +286,13 @@ and 15%.
 
 ## Shift can stay active after playback ends
 
-If a key was released while a program played, TOS did not always know.
-TOS had read that Shift went down (`$2A`), but the program itself read
-the release (`$AA`), with interrupts off. After the program ended, Shift
-was still active for TOS. In 0.20.0 bit 1 of `Kbshift(-1)` was still set
-after two seconds, in EmuTOS and TOS 2.06. Control and Alternate had the
-same fault. A letter went on repeating: 36 times in two seconds in TOS
-1.04 and 2.06, and 46 times in EmuTOS.
+If a key was released while a program played, TOS did not always read
+the release. TOS had read that Shift went down (`$2A`), but the program
+itself read the release (`$AA`), with interrupts off. After the program
+ended, Shift was still active for TOS. In 0.20.0 bit 1 of `Kbshift(-1)`
+was still set after two seconds, in EmuTOS and TOS 2.06. Control and
+Alternate had the same fault. A letter went on repeating: 36 times in
+two seconds in TOS 1.04 and 2.06, and 46 times in EmuTOS.
 
 **After 0.40.0** TOS receives every byte of the keyboard
 ([BINARIES.md](BINARIES.md) 4.6). In all three systems both Shift keys

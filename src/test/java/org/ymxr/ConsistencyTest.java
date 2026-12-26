@@ -1088,9 +1088,15 @@ final class ConsistencyTest {
     @Test
     void theWritersGuideReadsTheFormatAndTheKit() throws IOException {
         String guide = read(WRITING);
-        assertEquals(Tune.UNMAPPED, Figures.value(guide, "Example", "Without mapping", 0));
-        assertEquals(Tune.VERSION, Figures.value(guide, "Example", "With mapping", 0));
-        assertEquals(Tune.DEFERRED, Figures.value(guide, "Example", "First deferred start support", 0));
+        String has = "The tune has";
+        assertEquals(Tune.UNMAPPED, Figures.value(guide, has,
+                "Any other feature, such as a deferred start", 0));
+        assertEquals(Tune.VERSION, Figures.value(guide, has, "A mapping", 0));
+        assertEquals(Tune.CUT, Figures.value(guide, has, "A partial source", 0));
+        assertEquals(Tune.COPY, Figures.value(guide, has, "Copy from frame", 0));
+        assertEquals(Tune.SYNC, Figures.value(guide, has, "A sync", 0));
+        assertEquals(Tune.LENGTH, Figures.value(guide, has, "A sync length above 1", 0));
+        assertEquals(Tune.CLAIM, Figures.value(guide, has, "Explicit timer ownership, or the bar", 0));
         var versions = Figures.rows(read(SPEC), "Tune table");
         assertEquals(List.of(Tune.VERSION_DTX2 + " to " + Tune.VERSION_DTX2_LAST, "Reject"),
                 versions.get("DTX2"));

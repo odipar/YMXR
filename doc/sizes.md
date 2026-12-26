@@ -31,10 +31,11 @@ core. `YM_CORPUS` is the folder of that corpus.
 | square, square0, square1, effect0, effect1, effects | 2 | 4,284 |
 
 Two changes made the floor smaller. The work for the effects became a
-separate block, `effects`, and steps 3 to 5 are there once. Before
-both, the floor was 2,752 bytes. Release 0.44.0 added 210 bytes to every
-player: 110 for the single entry for play (BINARIES.md 2.9), 88 for
-cheaper steps for the registers, and 12 for DTX7.
+separate block, `effects`, and steps 3 to 5 are there once. Before both,
+the floor was 2,752 bytes. Release 0.44.0 added 210 bytes to the plain
+core: 110 for the single entry for play (BINARIES.md 2.9), 88 for
+cheaper steps for the registers, and 12 for DTX7. The other floors grew
+by 182 to 216 bytes.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|

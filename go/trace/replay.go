@@ -13,7 +13,7 @@ import (
 // Effect is the state of an effect after a frame.
 //
 //   - Source is 0 if the effect is stopped.
-//   - Set tells whether the row sets a column of the effect.
+//   - Set is true if the row sets a column of the effect.
 //   - Timer, Place and Deferred are bits 6, 5 and 3 of the control column.
 //   - Mapping is the mapping of the last start or remap. It begins at 0, which
 //     leaves the values as they are.
@@ -64,7 +64,7 @@ type Replay struct {
 	columns [][]byte
 	row     int
 
-	// effects is the effects byte. Its bits 5 and 6 tell which columns come
+	// effects is the effects byte. Its bits 5 and 6 mark the columns that come
 	// after column 29 (SPEC.md 3.3.5).
 	effects int
 }
@@ -121,9 +121,9 @@ func (m *Replay) Step() {
 	for i := 0; i < 4; i++ {
 		t := ymxr.Effect + 4*i
 		was := m.Effect[i]
-		// While an effect writes a volume register, the rows do not set its
-		// column (SPEC.md 6 rule 1), and the model does not know its value.
-		// The row that stops the effect sets the register again.
+		// While an effect writes a volume register, the rows do not set its column
+		// (SPEC.md 6 rule 1), and its value is not in the model. The row that stops
+		// the effect sets the register again.
 		if was.Source != 0 && was.Target < 13 {
 			m.Registers[was.Target] = -1
 		}

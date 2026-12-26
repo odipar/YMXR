@@ -284,8 +284,8 @@ const (
 	Absolute
 )
 
-// Asked is the clock that the caller wants in the tags: the one that follows
-// from the tunes and the core, the VBL, or Timer C (tools.md 12.1).
+// Asked is the clock that the caller selects for the tags: the one that
+// follows from the tunes and the core, the VBL, or Timer C (tools.md 12.1).
 type Asked int
 
 // The three choices.
@@ -426,7 +426,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	pcrel := options.Ticks != Absolute
 	core := named
 	if core != nil && options.Ticks == Chosen {
-		// with a core of the caller, its flags tell which ticks it has
+		// with a core of the caller, its flags mark the ticks that it has
 		pcrel = ymxr.GetWord(core, CoreFlagsAt)&corePcrel != 0
 	}
 	if core == nil {
@@ -616,15 +616,15 @@ func TunesEnd(core []byte, set Set, tags []byte) int {
 
 // Binds returns the version of these tune files as a set: 11 if a tune has
 // cuts, otherwise 10 if a tune has transformations, and otherwise 9. For a
-// tune of version 12 or higher, the effects used tell this (tools.md 11.1).
+// tune of version 12 or higher, the effects used mark this (tools.md 11.1).
 func Binds(tuneFiles [][]byte) int {
 	return ymxr.BindsAt(tuneFiles)
 }
 
 // CheckCore checks the descriptor of a core, that it can read tunes of this
 // version, and that it has the raster monitor and lean ticks if these are
-// selected. The flags in the core tell what it has, and not the name of the
-// file.
+// selected. What it has is in the flags of the core, and not in the name of
+// the file.
 func CheckCore(core []byte, monitor, lean bool, binds int) error {
 	return checkCore(core, monitor, lean, false, false, false, binds)
 }
@@ -708,7 +708,7 @@ func Flag(claimed int) string {
 	return text + "y"
 }
 
-// Clock returns the clock tag, which tells the host when to call play
+// Clock returns the clock tag, which sets when the host calls play
 // (BINARIES.md 5.4). It is Timer C, 'TC' and the rate, unless the tunes use
 // Timer C or the caller selects the VBL. Then it is the VBL, '!V' and the
 // rate.
@@ -794,10 +794,10 @@ func Conv(options Options) string {
 // is a composer, CONV, '##' with two digits, the clock tag with the rate,
 // FLAG, FRMS with a long for each subtune, '!#SN' if the subtunes have names,
 // and TIME with a word for each subtune. '!#SN' has a word for each subtune,
-// the offset of its name from the start of the tag, and then the names. A
-// text ends with a zero byte, and FRMS, TIME and HDNS are at even addresses.
-// '##' comes before FRMS, the names and TIME, because a reader needs the
-// number of subtunes to know how long these are.
+// the offset of its name from the start of the tag, and then the names. A text
+// ends with a zero byte, and FRMS, TIME and HDNS are at even addresses. '##'
+// comes before FRMS, the names and TIME, because a reader needs the number of
+// subtunes to find the length of these.
 func Tags(options Options, rate, n int, frames []int, claimed int) ([]byte, error) {
 	return tagsOf(options, rate, n, frames, claimed, nil)
 }

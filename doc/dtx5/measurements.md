@@ -193,7 +193,7 @@ Unit 2, automatic rings.
 | Hiscore | 4,280 | 2,720 | 2,112 | 6,400 | 5,236 | 4,044 | -18.2% |
 | square-sync | 2,340 | 2,340 | 2,348 | 1,292 | 1,476 | 1,496 | +14.2% |
 
-The automatic rings of DTX5 were 60 to 144 bytes. Nine tunes needed less
+The automatic rings of DTX5 were 60 to 136 bytes. Nine tunes needed less
 memory in total than with DTX4, from 1.3% less for En Route to 22.6% for
 Hiscore. `square-sync` needed 0.7% more: 20 bytes in the file and 8 for
 the stacks.
@@ -293,6 +293,8 @@ Column numbers identify DTX3, DTX4 and DTX5.
 
 Compared with DTX4, the mean rose by 2.2% to 12.6% on the five tunes
 with a smaller ring, mostly in the advance, and by 0.0% to 0.4% where
-the ring is the same. The largest increases are with a ring of a quarter
-of the size, 60 bytes instead of 240: 11.0% for Dopaminehufter and 12.6%
-for Jazz Type Thing. With equal rings, the means differ by at most 1%.
+the ring is the same. The largest increases are 11.0% for
+Dopaminehufter, with 68 bytes instead of 272, and 12.6% for Jazz Type
+Thing, with 60 instead of 240. Eeyore also has a quarter of the ring,
+but 136 bytes are left, and its mean rose by 2.2%. With equal rings, the
+means differ by at most 1%.

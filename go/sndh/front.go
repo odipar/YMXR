@@ -158,9 +158,9 @@ func (set Set) OneReader(tuneFiles [][]byte) (Set, error) {
 	return out, nil
 }
 
-// arrangement tells where each part of an SNDH file is, up to the images. The
-// offsets count from the first byte of the core, or of the front if there is
-// one.
+// arrangement has the place of each part of an SNDH file, up to the images.
+// The offsets count from the first byte of the core, or of the front if there
+// is one.
 type arrangement struct {
 	pages, area, room, table int
 	// tunes is where the bound tune of each subtune is, tables where each

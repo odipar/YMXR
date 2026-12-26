@@ -31,8 +31,8 @@ every tune.
 **Does it need more memory?** For one tune, usually. The files are 7.0%
 smaller than with DTX5, but the state blocks are twice as large, since
 DTX5 used rings of 60 to 136 bytes. Together they are 3.1% larger. The
-increase is largest for short tunes and tunes with few live columns, at
-35% for Hiscore.
+increase is largest for short tunes and tunes with few live columns: 77%
+for `square-sync` and 35% for Hiscore.
 
 **And for a set of tunes?** There DTX6 needed the least. The subtunes
 share one state block, and for DTX5 the writer selects larger rings in a

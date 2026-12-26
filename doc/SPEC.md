@@ -367,14 +367,14 @@ kept one (4.8).
 ### 1.11 Cuts
 
 **1.11.1** A cut is a part of a source, from row F to row L, both
-included (YMXS, SPEC.md 3.7.1). Cut 0 is the whole source, 0 to R - 1.
+included (YMXS, SPEC.md 3.7.1). Cut 0 is the whole table, 0 to R - 1.
 Cuts 1 to U are in the file (3.5). They are not tied to a source: each
 source that uses cut n plays the same rows F to L.
 
 If bit 6 of the effects byte is set, effect i has a cut column. It is
 30 + i in a file without mappings, and 34 + i in one with mappings
 (3.3.5). Bit 7 is the set bit, and bits 6 to 0 are the cut. So `$80`
-selects the whole source, and `$00` is unset. Without the columns every
+selects the whole table, and `$00` is unset. Without the columns every
 effect has cut 0.
 
 **1.11.2** What a cut column does is in the table of 1.10.2. A recut
@@ -449,28 +449,18 @@ lengths of the row (4.4.1). An effect with target 25 to 27 (2.1) also
 makes a sync when its timer starts, with the length of the row (4.3 step
 7), and at each tick, with the length of 5.1.
 
-Note: why does this work? A tone generator adds 1 to a counter at each
-step. If the counter is then at least the period, where a period of 0
-counts as 1, the wave changes level and the counter goes to 0. Write 1
-sets the fine period to 2, and write 2 the coarse one to 0, so the
-period is 2. From any count and any point of the wave, exactly n changes
-of level come before write 3 on an ST:
-
-| Before write 2 | Steps at period 2 | Flips at period 2 |
-|---|---:|---:|
-| One step flips the wave and clears the count | 2n - 1 | n - 1 |
-| One step leaves the wave unchanged and the count at 1 or more | 2n - 1 | n |
-| No step | 2n | n |
+Note: on an ST the wave flips exactly n times between writes 1 and 3,
+from any count and any point of the wave (YMXS, SPEC.md 3.9.2).
 
 Write 3 makes the period 3,842, and write 4 makes it 3,840 plus the new
-fine value. The counter is still far below both, so the wave does not
-change before write 5. The next change of level comes with the new
-period. For the level at that point see YMXS, SPEC.md 3.9.
+fine value. The count is still far below both, so the wave does not flip
+before write 5. The next flip comes with the new period. For the level
+at that point see YMXS, SPEC.md 3.9.
 
 Note: on an STE the two chips have separate clocks, and a step is
 32.0425 cycles of the CPU. If write 2 comes within 30 cycles of write 1,
-there are n changes of level too, with one exception. From a count of 0,
-in 0.265n% of the cases, there are n - 1.
+there are n flips too, with one exception. From a count of 0, in 0.265n%
+of the cases, there are n - 1.
 
 ### 1.13 The bar
 
@@ -556,7 +546,7 @@ the ports (1.4.2, rule 2(f)).
 **2.1.3** A source for `setEnvelope` is always counted (3.1.6), with the
 low byte for R11 and the high byte for R12, each 0 to 255. A tick can
 therefore write every period from 0 to 65,535, as a frame can (1.1,
-YMXS, SPEC.md 2.5). One cycle of the envelope is 256 × period /
+YMXS, SPEC.md 2.2). One cycle of the envelope is 256 × period /
 2,000,000 seconds (terminology.md 1.4).
 
 | Envelope period | Seconds per cycle |
@@ -635,10 +625,10 @@ above it. The other nibble stays as it is.
 | *Keeping* (3.6, 4.1.1) | Save the vector, control register, enable register and mask register. |
 | *Restoring* (3.6, 4.7) | Stop the timer. Restore the host count as below, then the saved vector, enable bit, mask bit and control nibble. |
 
-The player cannot know the count of the host, but the host can supply
-it, as 1 to 256 (BINARIES.md 5.2). A restore then writes it to the data
-register, with 256 as 0. Since the timer is stopped, it begins with that
-count and also repeats with it.
+The player cannot read the count that the host set, but the host can
+supply it, as 1 to 256 (BINARIES.md 5.2). A restore then writes it to
+the data register, with 256 as 0. Since the timer is stopped, it begins
+with that count and also repeats with it.
 
 **2.3.4** If a pending, enable or mask bit is cleared after the MFP has
 requested an interrupt, and before the 68000 has acknowledged it, there
@@ -651,7 +641,7 @@ first, and restore it afterwards.
 ## 3. Outside the table
 
 What is the same for the whole tune is in the file once, outside the
-table: the version, the frame rate, the effects used, the name, and the
+table: the version, the frame rate, the effects byte, the name, and the
 sources with their index (R5.6, 3.3). A file can also have
 transformations, from version 10 on (3.4), cuts, from version 11 on
 (3.5), and claims, in version 16 (3.6). When it needs them is in 3.3.5.
@@ -750,7 +740,7 @@ does not have (2.1.1). After the writes comes the test for the end
 
 | Case | End of pass |
 |---|---|
-| Cut 0, marked | Bit 7 in the marker column. Test every row. An early marker ends playback of that pass and fails the check (6.4). |
+| Cut 0, marked | Bit 7 in the marker column. Test every row. An early marker ends playback of that pass, and is an error in the check against a recording (6.4). |
 | Cut 0, counted | Row count (3.1.6). |
 | Cuts 1 to 127 | Last row of the cut. Write marker bit 7 as stored (5.1 step 3). |
 
@@ -841,9 +831,9 @@ determines how, and a decoder unpacks them in units of k bytes.
 |---|---|
 | DTX3 | ST4 with copies if payload flags bit 0 is set (DTX, SPEC.md 2.4) |
 | DTX4 | MAAT format version 1, with a token limit per refill for a positive payload cap (DTX, SPEC.md 2.5) |
-| DTX5 | MAAT format version 3, with the token limit of DTX4, at most D frames open at once (DTX, SPEC.md 2.6) |
-| DTX6 | MAAT format version 4, at most D frames open at once, through a ring N of 256 without a token limit (DTX, SPEC.md 2.7) |
-| DTX7 | MAAT format version 5, all live columns in one MAAT file, at most D frames open at once, without a token limit (DTX, SPEC.md 2.8) |
+| DTX5 | MAAT format version 3, with the token limit of DTX4, at most D MAAT frames open at once (DTX, SPEC.md 2.6; MAAT, SPEC.md 3.5) |
+| DTX6 | MAAT format version 4, at most D MAAT frames open at once, through a ring N of 256 without a token limit (DTX, SPEC.md 2.7; MAAT, SPEC.md 3.5) |
+| DTX7 | MAAT format version 5, all live columns in one MAAT file, at most D MAAT frames open at once, without a token limit (DTX, SPEC.md 2.8; MAAT, SPEC.md 3.5) |
 
 For the sizes of the ring that a tool tries, the copies from literals
 and a shared workspace, see tools.md 4.2 to 4.7.
@@ -887,11 +877,11 @@ of columns. Each slot is refilled once in a period. If L is 32 or less,
 at most one slot is refilled in a row, and if L is more, one or two
 (DTX, abi.md 4).
 
-The *stride* is the distance from the ring of a slot to that of the
-next. It depends on the reader and not on N, and it is in the format
-block of the image (DTX, abi.md 1). It is 256 for a reader with one ring
-in a page of 256 bytes, which reads every N. It is 128 for a reader with
-two rings in a page, which reads an N of at most 128.
+The *stride* is the distance from the ring of a slot of a column to that
+of the next. It depends on the reader and not on N, and it is in the
+format block of the image (DTX, abi.md 1). It is 256 for a reader with
+one ring in a page of 256 bytes, which reads every N. It is 128 for a
+reader with two rings in a page, which reads an N of at most 128.
 
 <a id="file-errors"></a>
 
@@ -1167,7 +1157,7 @@ effects that need a page (BINARIES.md 1.1).
 **3.5.1** A file has a cut index if bit 6 of the effects byte is set,
 with U cuts, 1 to 127. A cut is a pair of rows (F, L), with F ≤ L. Each
 different pair is there once, numbered in the order of first use, row by
-row, and in a row Timers A to D in turn. A start on the whole source has
+row, and in a row Timers A to D in turn. A start on the whole table has
 cut 0, which is not in the index (1.11.1). All other starts and recuts
 have the number of their pair.
 
@@ -1264,7 +1254,7 @@ to 1.5):
    version and features (3.3.5), and that the variant of the image is 3
    or more. If not, return -1, and leave the registers and the timers as
    they are. A tool only binds DTX3 to DTX7 (3.3.3).
-2. Read R, RR, the effects used, and the claim list if there is one
+2. Read R, RR, the effects byte, and the claim list if there is one
    (3.6).
 3. For each source, find its first row and its loop row, which is RR, or
    the end for a source that plays once (3.1.4). If bit 7 of the effects
@@ -1736,9 +1726,8 @@ rows leave that register unset (YMXS rule 1).
 **When is a mapping or a cut written (2(g), 2(i))?** Only if the player
 does not have it already. For each of the two columns of an effect, a
 writer follows these three values, row by row. An unset column uses the
-kept value, also from before a wrap. From the rows alone a writer cannot
-know at which tick a deferred start switches, so a value is sometimes
-uncertain.
+kept value, also from before a wrap. The tick at which a deferred start
+switches is not in the rows, so a value is sometimes uncertain.
 
 | Value | Use | Initial |
 |---|---|---|
@@ -1830,13 +1819,12 @@ them only at a start, or while the effect runs (YMXS, SPEC.md 4.3).
   timer that does not have a source (5.2).
 - 4(d) A deferred start writes the control, with bit 3 set. Until the
   switch the timer has the old rate, and then that of the deferred start
-  (4.8). From the rows alone a writer cannot know which of the two it
-  has at a later row. The next start therefore writes both columns, and
-  the next change writes every value that it sets. After a change, a
-  value is certain only if it is the same as in the deferred start
-  (4(e)).
-- 4(e) To know when a column must be written, a writer follows five
-  values for each effect, row by row.
+  (4.8). From the rows alone it is uncertain which of the two it has at
+  a later row. The next start therefore writes both columns, and the
+  next change writes every value that it sets. After a change, a value
+  is certain only if it is the same as in the deferred start (4(e)).
+- 4(e) To find the rows in which a column must be written, a writer
+  follows five values for each effect, row by row.
   - The kept select and the kept count, both 0 at first.
   - The pending select and the pending count, which a deferred start can
     still install. They are absent at first. Each of these four can also
@@ -2079,7 +2067,7 @@ line in place of the tune file. All numbers are decimal, and row N is a
 row of the tune before the padding (6.3). A change counts only if its
 timer is one of the tune. The number of cuts is the number of different
 pairs (first, last), in starts on a part of a source and in all recuts,
-also those to the whole source (3.5.1).
+also those to the whole table (3.5.1).
 
 - NAME is the name of the source, and TARGET the target of the start. A
   remap can apply to several possible targets, and each is checked in
@@ -2284,7 +2272,7 @@ count 60 and both resets. The row also sets columns 0, 2, 4, 10 and 11.
 
 Note: this is the example of [YMXS 7.6][square] as a tune file, with all
 unused bits at 0. Timer A is effect 0. The effect has the identity and
-the whole source, so the file does not need columns for mappings and
+the whole table, so the file does not need columns for mappings and
 cuts, and is version 9. The source is the bytes 13 and 128. The second
 is the value 0 with the marker of the end (3.2.1), which is also in the
 record (7.2). The register writes are the same as in the YMXS example.

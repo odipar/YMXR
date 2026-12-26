@@ -492,9 +492,9 @@ ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
 ; An earlier tune that syncs a voice has a branch in the register steps. In the
 ; buffered player it replaced the lea of the register block (play.S), which is
 ; put back here. In a tune that copies from frame it replaced the first read of
-; ymxr_csteps, whose opcode is put back, because ymxr_col needs it to know the
-; register of the read. The branch in the plain register steps does not need
-; this: ymxr_col reads it as a move into d1, and the read was one. a6 is the
+; ymxr_csteps, whose opcode is put back, because ymxr_col finds the register of
+; the read in it. The branch in the plain register steps does not need this:
+; ymxr_col reads it as a move into d1, and the read was one. a6 is the
 ; workspace. Every register is kept.
 ymxr_syncfix:   move.l  a5,-(sp)
                 .if     YMXR_BUFFERED
@@ -1643,22 +1643,22 @@ ymxr_slots:     ds.b    4*SLOT
 ; SFV will write, and those with a slot are cleared. On return a3 is ymxr_sfv.
 ; d0 to d2, d5 and a5 are clobbered.
 ;
-; The buffered player reads the shape SHAPE_SYNCED in the record of the effect
-; to know that this handler is running (buffer.S, ymxr_bshapes), and does the
-; writes at play. It appends to the code of the frame at a6 a call of
-; ymxr_pfirst, the number of bytes in the slots, the slots as above, and a 0.
-; If there are no slots, it does not append the call.
+; The buffered player finds this handler by the shape SHAPE_SYNCED in the
+; record of the effect (buffer.S, ymxr_bshapes), and does the writes at play.
+; It appends to the code of the frame at a6 a call of ymxr_pfirst, the number
+; of bytes in the slots, the slots as above, and a 0. If there are no slots, it
+; does not append the call.
 ;
 ; - In a tune that copies from frame, the call is of ymxr_pfirstc. Each slot
 ;   then also has the address of the fine frame value and the two frame
 ;   values, which are also stored in ymxr_afv. In other tunes a slot ends at
 ;   SLOT_FV.
 ; - If a start is deferred in the model, bit 0 of the address in the slot is
-;   set. The vector, the word for the current length and that for the length
-;   of the row then come before the immediate, and the call is of ymxr_pfirstp
-;   or ymxr_pfirstcp. At play, the vector tells whether the start has
-;   happened. If it still points at this handler, the length of the row is
-;   used, and otherwise the current one (#473, decision 19).
+;   set. The vector, the word for the current length and that for the length of
+;   the row then come before the immediate, and the call is of ymxr_pfirstp or
+;   ymxr_pfirstcp. At play, the vector shows whether the start has happened. If
+;   it still points at this handler, the length of the row is used, and
+;   otherwise the current one (#473, decision 19).
 ;
 ; a1, a2 and a4 are kept.
 ymxr_sfirst:

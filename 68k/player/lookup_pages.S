@@ -53,8 +53,8 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
 ;   them yet. Only a page that is not in use is filled, so interrupts stay
 ;   enabled.
 ;
-; While a start is deferred, this uses the mapping of the row. FX_USE tells
-; which page an earlier deferred start reads, so that page is not overwritten.
+; While a start is deferred, this uses the mapping of the row. FX_USE marks the
+; page that an earlier deferred start reads, so that page is not overwritten.
 ; The buffered player appends the fill to the code of the frame at a6, like
 ; ymxr_lfill.
 ymxr_page:      movem.l d1/a4,-(sp)

@@ -424,8 +424,8 @@ sixteen:        moveq   #7,d0
                 dbra    d0,.two
                 rts
 
-; arranged: decides where the details are written (BINARIES.md 4.13). Every
-; register is clobbered.
+; arranged: selects the place of the details (BINARIES.md 4.13). Every register
+; is clobbered.
 ;
 ; Normally they begin on the row after the name of the playing subtune, with
 ; an empty row between them if three rows or more are left after it. If a text
@@ -1231,7 +1231,7 @@ ikbd:           btst    #1,$FFFFFC00.w
                 rts
 
 ; start: starts subtune d0.w and its clock, at level 7. That is the VBL or the
-; frame timer, as clock below decides. The previous subtune has already been
+; frame timer, as clock below selects. The previous subtune has already been
 ; stopped (select). The number of rows that are left, the byte done, and a
 ; number that is being typed are not changed, because at the end of a subtune
 ; the next one starts here as well.
@@ -1357,11 +1357,11 @@ timed:          btst    #7,flags+1(pc)
                 movem.l (sp)+,d0/a0-a1
 .out:           rts
 
-; clock: decides from which clock a subtune plays, and stores it in vbled. It
-; is 1 for the VBL. That needs bit 1 or bit 2 of the flags, and a colour
-; display at 50 Hz: bit 1 of the resolution at $FF8260 is clear, for low or
-; medium, and bit 1 of the sync mode at $FF820A is set. Otherwise it is 0, for
-; the frame timer. Every register is kept.
+; clock: selects the clock of a subtune, and stores it in vbled. It is 1 for
+; the VBL. That needs bit 1 or bit 2 of the flags, and a colour display at 50
+; Hz: bit 1 of the resolution at $FF8260 is clear, for low or medium, and bit 1
+; of the sync mode at $FF820A is set. Otherwise it is 0, for the frame timer.
+; Every register is kept.
 clock:          move.l  a0,-(sp)
                 lea     vbled(pc),a0
                 clr.b   (a0)

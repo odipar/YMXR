@@ -87,7 +87,7 @@ q\{col}:
                 .endm
 
 ; A tone period. The fine column comes first, since most rows that set the
-; period set only that one. If it is 0, the coarse column tells whether the row
+; period set only that one. If it is 0, the coarse column shows whether the row
 ; leaves both, or whether bit 6 marks a fine value of 0. The second read of the
 ; coarse column tests its set bit. The two reads of the coarse column are named
 ; with equ, because a label with a colon would end the scope of the labels that

@@ -184,8 +184,9 @@ For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and the
 Java release in [pom.xml](pom.xml). It also has the versions of
 [DTX](https://github.com/odipar/DTX) and
 [YMXS](https://github.com/odipar/YMXS) that you need. Check out both,
-and run `mvn install` in each. Run the [scripts](bin) from the YMXR
-root. See [playing and recording in Hatari](doc/ymxs.md#the-tools).
+and run `mvn install -DskipTests` in each. Run the [scripts](bin) from
+the YMXR root. See [playing and recording in
+Hatari](doc/ymxs.md#the-tools).
 
 For the [Go tools](go), use the versions in [go.mod](go/go.mod).
 From the repository root, save the executables in `dist/`.

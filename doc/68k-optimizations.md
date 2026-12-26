@@ -61,11 +61,13 @@ The [stub](../68k/YMXR_prg.S) has the shorter masks at `tick` since
 
 ### Effect record lookup
 
-A table of offsets took the place of a calculation in [`ymxr_widestart`
-and both versions of `ymxr_widereset`](../68k/player/start.S). It
-added 16 bytes to a core. On eleven dumps and ten tunes of the kit the
-player returned the same values, and wrote to the chips in the same
-order. The dumps were not faster. These tunes of the kit were:
+In the prototype a table of offsets replaced a multiplication in
+[`ymxr_widestart` and both versions of
+`ymxr_widereset`](../68k/player/start.S). The player still has the
+multiplication. The table added 16 bytes to a core. On eleven dumps and
+ten tunes of the kit the player returned the same values, and wrote to
+the chips in the same order. The dumps were not faster. These tunes of
+the kit were:
 
 | Tune | Mean saved | Most saved in one call |
 | --- | ---: | ---: |
@@ -77,13 +79,15 @@ order. The dumps were not faster. These tunes of the kit were:
 
 ### Repeating tunes
 
-[`YMXR_play`](../68k/player/play.S) counts the rows in `WS_ROWS`. It
-tests the number at entry, lowers it after the writes, and sets it again
-when the tune repeats. For a tune that repeats and has no claims this is
-not needed, because [DTX goes to the repeat row by
-itself](../68k/player/init.S). The prototype left the counting out,
-and assumed that every tune was such a tune. Without ticks, the result
-and the order of the writes were the same, also across a repeat.
+Up to 0.43.0 [`YMXR_play`](../68k/player/play.S) counted the rows in
+`WS_ROWS` for every tune. It tested the number at entry, lowered it
+after the writes, and set it again when the tune repeated. For a tune
+that repeats and has no claims this is not needed, because [DTX goes to
+the repeat row by itself](../68k/player/init.S). The prototype left the
+counting out, and assumed that every tune was such a tune. Without
+ticks, the result and the order of the writes were the same, also across
+a repeat. Since 0.44.0 the player leaves the counting out for such a
+tune.
 
 | Tune | DTX image | Calls | Mean cycles saved | Cycles saved at wrap |
 | --- | ---: | ---: | ---: | ---: |

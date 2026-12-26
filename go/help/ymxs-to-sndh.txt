@@ -17,7 +17,8 @@ flags:
               bytes. By default the writer chooses it
   -copies[S]  also try copies from the literal stream for each column
               that changes, and use the smaller result. With S it
-              searches S seconds for a better one
+              searches up to S seconds longer for each of these
+              columns, or twice S if it packs the loop separately
   -dtx3       pack the columns that change with ST4 (DTX3)
   -dtx4       pack the columns that change with MAAT (DTX4). -copies is
               ignored
@@ -64,7 +65,8 @@ flags:
               counter
   -abs        the core whose ticks read a row through an absolute
               address. By default the tool selects this core only if the
-              ticks cannot reach the tunes with -pcrel
+              ticks cannot reach the tunes with -pcrel. Of -pcrel and
+              -abs the last one counts
   -callbacks  the core with space after each handler for a jump to a
               callback of the host (BINARIES.md 2.11)
   -buffered   the core with a ring, for which an advance prepares frames

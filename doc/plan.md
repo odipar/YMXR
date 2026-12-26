@@ -84,10 +84,11 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 These are the ticks below another effect. A digidrum plays each row of
 its source once. For the [highest effect](performance.md#a-tick) of a
-tune such a tick leaves the interrupt level as it is, which saves 16
-cycles. The lean core also leaves out the end of interrupt, and saves
-32. A read with `move.b (a0)+,YM_SELECT+2.w` would be faster still, but
-needs four registers that the host must then leave free.
+tune the square and the row leave the interrupt level as it is, which
+saves 16 cycles, and the lean core saves 32. For the loop marker only
+the lean core saves, 16 cycles. A read with `move.b (a0)+,YM_SELECT+2.w`
+would be faster still, but needs four registers that the host must then
+leave free.
 
 | Tick | Chip writes | Step | End of interrupt | Level drop | Marker test |
 |---|---|---|---|---|---|

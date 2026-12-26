@@ -30,9 +30,9 @@ PICK_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_pick-2      ; and the square
 PICK_BOTH       equ     ymxr_tick0_shaped-ymxr_tick0_pick-2
 
 ; The two branches that go elsewhere in a tune with a source of several
-; columns: the one that tells the two shapes apart, and the one that resets
-; the place of such a source. The first has a word as its displacement, and
-; the second a byte. Every init writes the values that this tune needs.
+; columns: the one that separates the two shapes, and the one that resets the
+; place of such a source. The first has a word as its displacement, and the
+; second a byte. Every init writes the values that this tune needs.
 ;
 ; The first has the same offset from the head in every effect. The second does
 ; not, because the code before it differs for a shared control register and

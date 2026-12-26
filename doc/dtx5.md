@@ -26,8 +26,9 @@ Use a larger ring (`-m`) if CPU time is more important. The peak was the
 same as with DTX4 at every setting.
 
 **Is there a faster format?** Yes, [DTX7](dtx7.md) has the shortest mean
-play call. [DTX6](dtx6.md) lowers the mean by 12.9% against DTX5 at unit
-2, with a ring of 256 bytes.
+play call. At unit 2, [DTX6](dtx6.md) lowers the mean by 12.9% against
+DTX5 with automatic rings, and by 8.6% against DTX5 with rings of about
+256 bytes, the size in DTX6.
 
 **What about short tunes?** They have little to gain. `square-sync`
 needs 20 more bytes in the file and 8 more on the stack than with DTX4.

@@ -55,11 +55,11 @@ at work:
 
 ## The ticks between the two calls
 
-Advance has to know what the timers will have done by the time of play:
-which source runs, and whether it has ended. It therefore models the
-prescaler and the handler of each timer, and predicts the ticks. For
-this it needs L, the time from one frame to the next in MFP cycles. With
-L at 0 it uses 2,457,600 divided by the frame rate of the tune.
+Advance needs the state of the timers at the time of play: which source
+runs, and whether it has ended. It therefore models the prescaler and
+the handler of each timer, and predicts the ticks. For this it needs L,
+the time from one frame to the next in MFP cycles. With L at 0 it uses
+2,457,600 divided by the frame rate of the tune.
 
 ### Events near a frame boundary
 
@@ -182,6 +182,7 @@ The code of the frame has these parts:
 | Slot operation | 68000 code |
 |---|---|
 | Write MFP register | Immediate `move.b` to register address |
+| Write the control register of Timers C and D | `jsr` through `a4` to a core routine that changes the bits of one timer |
 | Patch handler | `lea` of handler, then immediate `move` to operand |
 | Start requiring live timer state | `jsr` through `a4` to core routine, followed by prepared values |
 | Claim list entries | `jsr` to write the block before the first entry. Skip the usual write on return (SPEC.md 4.2 steps 4 and 5). |

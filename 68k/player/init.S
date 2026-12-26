@@ -120,9 +120,10 @@ YMXR_init:
                 bcs     .bad6                   ; more: its rows come round
 ; The table to read. An image can have more than one table: subtunes for which
 ; the fixed parts of the image are the same share one image, so that its code
-; is in the file once, and each bound tune tells which table it uses (DTX
-; abi.md 1). R and RR are therefore read from the header of that table (DTX
-; SPEC.md 1). The metadata call would return those of the first table.
+; is in the file once, and each bound tune has the offset of the table that it
+; uses (DTX abi.md 1). R and RR are therefore read from the header of that
+; table (DTX SPEC.md 1). The metadata call would return those of the first
+; table.
                 movea.l a2,a1
                 adda.l  TF_TABLE(a0),a1
                 move.l  DT_ROWS(a1),d0
@@ -208,8 +209,7 @@ YMXR_init:
                 bra.s   .cell
 ; A counted source of one column uses all bits of its byte, so its rows do not
 ; have a marker. R and its loop cell are in the second table. Its tag, -5,
-; sends a start to the routine for several columns, which tells the tags
-; apart.
+; sends a start to the routine for several columns, which tests the tag.
 ;
 ; A counted source of several columns also has the distance between two
 ; columns there (SPEC.md 3.1.6).
@@ -984,11 +984,11 @@ YMXR_init:
                 bmi     .bad6
                 .endif
 
-; A start has to know whether a source is a square, has one row, or is
-; neither, and it finds that in one cell. If the tune has squares but no
-; sources of one row, or the other way round, one test is enough: the branch
-; out of the path for the general handler then goes directly to that shape. A
-; tune with both, or with neither, keeps both tests.
+; One cell marks a source as a square, as one of one row, or as neither, and a
+; start tests it. If the tune has squares but no sources of one row, or the
+; other way round, one test is enough: the branch out of the path for the
+; general handler then goes directly to that shape. A tune with both, or with
+; neither, keeps both tests.
 ;
 ; Init writes the branch for every subtune, because a set uses one loaded copy
 ; for all of them. Bit 16 of d1 and bit 8 of d0 mark a branch to the start for
@@ -1418,7 +1418,7 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
 ; way. The constant values come after the map, in column order, so the value
 ; of a column is found by counting the constant columns before it.
 ;
-; The old opcode tells what kind of read this is, whichever form init wrote
+; The old opcode identifies the kind of read, in each form that init wrote
 ; before: an or into d1, with bits 14 to 12 clear; a move into d2, with bit 10
 ; set; or otherwise a move into d1. A bra.w at the head of an effect or of the
 ; register steps also counts as the last one.
@@ -1509,8 +1509,8 @@ ymxr_xcol:      cmp.w   #30,d0
                 .endif
 
 ; ymxr_kept: sets Z if a link has left out this read site. The low byte of d0
-; is the column, and the high byte of d1 tells of which optional piece it is a
-; part. d0 is changed.
+; is the column, and the high byte of d1 marks the optional piece of which it
+; is a part. d0 is changed.
 ymxr_kept:      and.w   #$FF,d0
                 sub.w   #14,d0
                 bcs.s   .register
@@ -1551,12 +1551,12 @@ ymxr_kept:      and.w   #$FF,d0
 ; before the first start therefore stops the timer.
                 PIECE   effects_6
                 .if     YMXR_BUFFERED&YMXR_DEFER
-; ymxr_counts: tells whether effect d0 counts its passes (ticks.S, PASSEND).
-; a6 is the workspace. Z is clear if the tune defers starts, which is bit 4 of
-; the effects byte, and the bit of the effect in ymxr_k_defer is 1. In the
-; complete core that is so for every effect, and in a linked core for each
-; effect whose rows defer a start (doc/LINKER.md). Otherwise Z is set. The
-; count is only read when a start of that effect is deferred (ymxr_ptailn).
+; ymxr_counts: tests whether effect d0 counts its passes (ticks.S, PASSEND). a6
+; is the workspace. Z is clear if the tune defers starts, which is bit 4 of the
+; effects byte, and the bit of the effect in ymxr_k_defer is 1. In the complete
+; core that is so for every effect, and in a linked core for each effect whose
+; rows defer a start (doc/LINKER.md). Otherwise Z is set. The count is only
+; read when a start of that effect is deferred (ymxr_ptailn).
 ymxr_counts:    btst    #4,WS_EFFECTS(a6)
                 beq.s   .none
                 btst    d0,ymxr_k_defer+1(pc)

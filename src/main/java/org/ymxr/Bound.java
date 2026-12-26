@@ -257,7 +257,7 @@ final class Bound {
     /** The same with the images that a method of DTX's packager makes. */
     static Set of(List<byte[]> tuneFiles, List<Claims> lists, int loops,
                   Function<List<byte[]>, Packager.Packaged> images) {
-        // A tune joins the group with the same kind of table. The shape tells
+        // A tune joins the group with the same kind of table. The shape marks
         // the kind, and has everything for which DTX's packager would not
         // accept two tables in one image.
         List<List<Integer>> groups = new ArrayList<>();
