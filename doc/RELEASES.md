@@ -36,7 +36,8 @@ DTX compression option do not select the tune version.
 
 | Input | How to read or convert it |
 |---|---|
-| Old `.ymx` | Use [0.3.12](https://github.com/odipar/YMXR/releases/tag/v0.3.12), the last release with `ymx-to-ymxs` and `ymx-to-ymxr`. |
+| Old `.ymx` of format 0.9 | Use [0.3.12](https://github.com/odipar/YMXR/releases/tag/v0.3.12), the last release with `ymx-to-ymxs` and `ymx-to-ymxr`. |
+| Old `.ymx` of formats 0.4 to 0.8 | Convert the YM dump of the tune again. |
 | DTX2, tune versions 3 to 6 | Since 0.5.0, reconvert from the dump or YMXS with `ym-to-ymxr` or `ymxs-to-ymxr`. This also applies to multis. |
 | Versions 7 to 9 | Version 7 introduced DTX3. Read version 8 as 9. On a deferred switch with bit 5 clear, use old length R modulo the new length, replacing R - 1. |
 | Version 10 | Transformations. |
