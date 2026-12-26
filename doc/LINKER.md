@@ -240,7 +240,7 @@ bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 | `synced` | 406 | in `several` | two columns on a target of a sync, at every shape (SPEC.md 5.1) |
 
 The table above has the sizes in bytes of a handler and of its start.
-Besides those, each effect needs 430 to 450 bytes of frame code in the
+Besides those, each effect needs 446 to 466 bytes of frame code in the
 plain core, a general handler of 68 bytes, and [code for its
 timer](sizes.md). `several` is 1,374 bytes of routines and 128 of
 tables.
@@ -611,15 +611,15 @@ itself.
 **The descriptor** is the first 40 bytes of the core, before all pieces,
 and its flags do not change (BINARIES.md 2.2). Init measures the reach
 of the ticks from the first handler that was kept, which can be the head
-of a sync handler, to the last. In a core with the lookup, the offset of
-the first handler, at 26, is changed. The area for the pages comes
-directly after the linked core, in the size that is needed (BINARIES.md
-3.1).
+of a sync handler, to the last. In a core with the lookup and in a
+buffered core, the offset of the first handler, at 26, is changed. The
+area for the pages comes directly after the linked core, in the size that
+is needed (BINARIES.md 3.1).
 
 ## Figures
 
 How much does the link save? The first table has the sizes of the whole
-cores, and the last one the size of the linked core for each tune. A
+cores, and the third one the size of the linked core for each tune. A
 tune without effects needs only the common code.
 
 | Core | Complete bytes |
@@ -631,7 +631,7 @@ tune without effects needs only the common code.
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
-| General sources without effects | 1,564 | 9% | 16,500 |
+| Tune without effects | 1,564 | 9% | 16,500 |
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
@@ -716,9 +716,9 @@ The combinations are plain, `-lean`, `-abs -perf`, `-lean -abs` and
 whether there are deferred starts and the lookup, so this tests all 32
 cores, with and without the fill.
 
-- Four jobs, `linked`, run `-linked -kit -defer -map` with `-frames24`,
+- Two jobs, `linked`, run `-linked -kit -defer -map` with `-frames24`,
   on the kit and the tunes with deferred starts, mappings and cuts.
-- Two jobs, `generated`, run `-linked -generated20 -seed0`. Each tick is
+- One job, `generated`, runs `-linked -generated20 -seed0`. Each tick is
   compared with the model, and each frame with the record of the reader.
   Every operation, shape, effect and target must occur in these tunes.
   How they are made is in [generated tunes](tools.md#generated-tunes).
