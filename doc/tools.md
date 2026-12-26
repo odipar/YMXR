@@ -546,7 +546,9 @@ comparison](performance.md#a-period-multiple).
 the dump as `ym-to-ymxs` does (6), adds the padding (4.4), and encodes
 the tune. The name is the song name of the dump (4.6). With the same
 repeat option and packing flags, the result is the same as that of
-`ym-to-ymxs | ymxs-to-ymxr -separate`, byte for byte. Each volume of a
+`ym-to-ymxs | ymxs-to-ymxr -separate`, byte for byte. The exception is a
+dump with a timer above 125,000 ticks a second: this tool converts it,
+and `ymxs-to-ymxr` has an error (YMXS, SPEC.md 3.3.4). Each volume of a
 sample is a separate source here (7.8).
 
 Every frame of a dump has values for all registers. In the tune, the
@@ -1458,11 +1460,11 @@ the bar. The data have the G of each subtune (BINARIES.md 4.11). The MFP
 cycles of a frame of the timer are at 34 (4.10), and if the rates differ
 also in the clock of each subtune (4.15).
 
-A size F that is not valid is an error, with exit code 2. For `-fillNf`
-these messages have `frames` in place of `bytes`.
+A flag X with a size that is not valid is an error, with exit code 2. For
+`-fillNf` these messages have `frames` in place of `bytes`.
 
-- If F is not a number: `-fill reads a number of bytes: F`
-- If F is below 1: `-fill reads a number of bytes, 1 or more: F`
+- If the size is not a number: `-fill reads a number of bytes: X`
+- If it is below 1: `-fill reads a number of bytes, 1 or more: X`
 
 If the ring for `-fillNf` would be above 32,766 bytes, the exit code
 is 1. In the message, a [ring error](BINARIES.md#ring-errors), M is S
@@ -1553,7 +1555,8 @@ stops, and `w["8"]` is 12, so the frame sets the volume of voice A.
 
 A YM dump can be converted directly, or through JSON. Both ways have the
 same tune file as their result, if all three commands are from the same
-YMXR package. In another package the [default for the loop can
+YMXR package. A timer above 125,000 ticks a second is an error in the
+second way only (5.1). In another package the [default for the loop can
 differ](#ym-import). `ym-to-ymxr` has a separate source for each volume
 of a sample (7.8), so the second way needs `-separate`.
 
@@ -2547,7 +2550,8 @@ SHA256 hashes, contents and commit (`COMMIT` or `HEAD`) to
 
 **20.3 To make a release,** first set the version in `pom.xml` and in
 the banner of `68k/YMXR_prg.S`. `BinariesTest` checks that the two are
-the same. Then tag the commit with `v<version>`, with the message `YMXR
+the same. If a screen of the program changed, make the picture of 13.1
+again. Then tag the commit with `v<version>`, with the message `YMXR
 <version>`, and with `go/v<version>` for the Go module (19.1). Publish
 all seven archives and `MANIFEST.txt`.
 
