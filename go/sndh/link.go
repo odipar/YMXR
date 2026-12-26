@@ -26,7 +26,7 @@ var Lookups = []string{"lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh
 
 // Tests are the tests that the head of an effect can have besides the one of
 // the source column. Each is a block without code, such as target0. The mask
-// for its name tells init of the player which effects need it
+// for its name marks, for init of the player, the effects that need it
 // (68k/player/tables.S, ymxr_k_target).
 var Tests = []string{"target", "control", "count"}
 
@@ -151,8 +151,8 @@ type Align struct {
 	Base, Anchor, Add, Word int
 }
 
-// Pieces has everything that the linker needs to know about a core, each list
-// in the order of the core.
+// Pieces has everything that the linker needs of a core, each list in the
+// order of the core.
 type Pieces struct {
 	Pieces []Piece
 	Masks  []Mask
@@ -654,9 +654,8 @@ func endsAlone(tune ymxr.File, s int) bool {
 }
 
 // sets reports whether a row sets column c and has all of these bits in it.
-// For the mapping column this tells whether an effect needs its code for a
-// remap, and for the control column whether it needs that for a deferred
-// start.
+// For the mapping column this is whether an effect needs its code for a remap,
+// and for the control column whether it needs that for a deferred start.
 func sets(tune ymxr.File, c int, bits byte) bool {
 	if c >= tune.Table.Columns() {
 		return false

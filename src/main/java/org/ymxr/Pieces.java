@@ -18,10 +18,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Everything that the linker needs to know about a core (doc/LINKER.md): the
- * pieces that it can leave out, and the fields, which are the values that
- * change when it does. The build finds these by assembling each core several
- * times, and writes them next to the core as {@code <core>.pieces}.
+ * Everything that the linker needs of a core (doc/LINKER.md): the pieces that
+ * it can leave out, and the fields, which are the values that change when it
+ * does. The build finds these by assembling each core several times, and
+ * writes them next to the core as {@code <core>.pieces}.
  *
  * @param pieces the pieces, in the order of the core
  * @param masks the words in which the linker marks the blocks that it keeps

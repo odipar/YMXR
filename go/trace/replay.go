@@ -13,7 +13,7 @@ import (
 // Effect is the state of an effect after a frame.
 //
 //   - Source is 0 if the effect is stopped.
-//   - Set tells whether the row sets a column of the effect.
+//   - Set is true if the row sets a column of the effect.
 //   - Timer, Place and Deferred are bits 6, 5 and 3 of the control column.
 //   - Mapping is the mapping of the last start or remap. It begins at 0, which
 //     leaves the values as they are.
@@ -47,23 +47,24 @@ type Replay struct {
 	Effect          [4]Effect
 	EnvelopeWritten bool
 	// Syncs has the voices that the last row syncs, voice A in bit 0 to voice
-	// C in bit 2. This is bit 5 of each coarse column in versions 13 to 15
-	// (SPEC.md 1.12).
+	// C in bit 2. This is bit 5 of each coarse column in versions 13 to 15,
+	// and in version 16 with bit 15 of the word at 10 (SPEC.md 1.12, 3.3.5).
 	Syncs int
 	// Evens has the voices with a sync length of 2 in version 14, for which
 	// the last row sets bit 4 of the coarse column, voice A in bit 0 to voice
 	// C in bit 2 (SPEC.md 1.12.2).
 	Evens int
 	// Lengths has the sync length of voices A, B and C in the last row, 1 to
-	// 16. In version 15 it is the sync length column plus 1. In version 14 it
-	// is 2 if bit 4 is set. Otherwise it is 1 (SPEC.md 1.12.2).
+	// 16. In version 15, and in version 16 with bit 14 of the word at 10, it
+	// is the sync length column plus 1. In version 14 it is 2 if bit 4 is
+	// set. Otherwise it is 1 (SPEC.md 1.12.2).
 	Lengths [3]int
 
 	table   *dtx.Table
 	columns [][]byte
 	row     int
 
-	// effects is the effects byte. Its bits 5 and 6 tell which columns come
+	// effects is the effects byte. Its bits 5 and 6 mark the columns that come
 	// after column 29 (SPEC.md 3.3.5).
 	effects int
 }
@@ -120,9 +121,9 @@ func (m *Replay) Step() {
 	for i := 0; i < 4; i++ {
 		t := ymxr.Effect + 4*i
 		was := m.Effect[i]
-		// While an effect writes a volume register, the rows do not set its
-		// column (SPEC.md 6 rule 1), and the model does not know its value.
-		// The row that stops the effect sets the register again.
+		// While an effect writes a volume register, the rows do not set its column
+		// (SPEC.md 6 rule 1), and its value is not in the model. The row that stops
+		// the effect sets the register again.
 		if was.Source != 0 && was.Target < 13 {
 			m.Registers[was.Target] = -1
 		}

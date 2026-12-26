@@ -11,20 +11,25 @@
 ; binary:
 ;
 ;   YMXR_init   a0 is the bound tune, on an even address; a1 is the
-;               workspace, on a long. Returns 0 in d0, or -1 for a tune
-;               that this player cannot read.
+;               workspace, on a long. In a player with the lookup, a2 is
+;               the page area, on an even address (BINARIES.md 5.1).
+;               Returns 0 in d0, or -1 for a tune that this player cannot
+;               read.
 ;   YMXR_play   a0 is the workspace. Plays one row. Returns 0 in d0, or
 ;               -1 without a write to a register, if the tune has played
 ;               its last row and does not repeat.
-;   YMXR_stop   a0 is the workspace. Stops, disables and masks the
-;               claimed timers, and silences the three volumes.
+;   YMXR_stop   a0 is the workspace. Releases the implicit timers, restores
+;               the explicit timers that the player still has, and writes
+;               every register of the chip, so that it is silent (SPEC.md
+;               4.7).
 ;
 ; The buffered player has a fourth, YMXR_advance (player/play.S), and its
 ; other calls are described in player/buffer.S.
 ;
 ; Every call clobbers d0-d5 and a0-a5, and keeps d6, d7 and a6. YMXR_play runs
-; in supervisor mode, at any interrupt level. It writes a register number and
-; its value with one movep, so a tick cannot come between the two.
+; in supervisor mode, at interrupt level 5 or lower (BINARIES.md 5.2). It
+; writes a register number and its value with one movep, so a tick cannot come
+; between the two.
 ;
 ; A call writes the row that the call before it has read, and then reads the
 ; next one. The time to read a row differs, because DTX sometimes has to
@@ -37,14 +42,15 @@
 ; IM_POINTER in the state block (DTX, abi.md 3). An advance leaves it at the
 ; value of column 0, so the player does not need a copy.
 ;
-; The host has the machine. This player does not save or restore a vector, a
-; timer control register or an interrupt enable bit. Before init, and after
-; stop, the host saves and restores what it needs of these: the vectors at
-; $134, $120, $114 and $110, TACR, TBCR and both nibbles of TCDCR, bits 5 and
-; 0 of IERA and IMRA, and bits 5 and 4 of IERB and IMRB. The player does not
-; change a timer that no effect uses. It assumes that the MFP is in software
-; end-of-interrupt mode, as under TOS, and that the vector table is at address
-; 0.
+; The host has the machine. The player saves and restores the vector, the
+; control register and the enable and mask bits of an explicit timer (SPEC.md
+; 3.6), but not those of an implicit timer. Before init, and after stop, the
+; host saves and restores what it needs of the implicit timers of the tune:
+; the vectors at $134, $120, $114 and $110, TACR, TBCR and both nibbles of
+; TCDCR, bits 5 and 0 of IERA and IMRA, and bits 5 and 4 of IERB and IMRB. The
+; player does not change a timer that no effect uses. It assumes that the MFP
+; is in software end-of-interrupt mode, as under TOS, and that the vector
+; table is at address 0.
 ;
 ; While this player runs, the host also needs a handler at $60, which can be
 ; an rte. The player sometimes clears a pending, an enable or a mask bit just

@@ -87,9 +87,9 @@ const (
 	Whole        = 41
 )
 
-// MostSyncLength is the longest sync length, in steps of the voice's period
-// counter at 0. A sync length column has the length minus 1, in four bits
-// (SPEC.md 1.12.2).
+// MostSyncLength is the longest sync length n. A sync waits 2n steps of the
+// tone generator at period 2 (YMXS, SPEC.md 3.9.1). A sync length column has
+// n - 1, in four bits (SPEC.md 1.12.2).
 const MostSyncLength = 16
 
 // MostCuts is the highest cut number. Numbers 1 to 127 select a cut of the

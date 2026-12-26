@@ -79,8 +79,8 @@ final class ReportTest {
     void aLongRunSaysHowFarThroughItIsOnceATenth() throws Exception {
         Caught c = caught(true);
         // A line of progress needs a tenth of the run and also a second since
-        // the last line. The four steps below therefore print three lines and
-        // not four, because the time starts with the report.
+        // the last line. Each of the four steps below comes more than a second
+        // after the last line, so each prints a line.
         for (int done = 1; done <= 4; done++) {
             Thread.sleep(1100);
             c.report().progress("read", done, 4);

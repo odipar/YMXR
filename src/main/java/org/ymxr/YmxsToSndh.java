@@ -8,8 +8,8 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxs-to-sndh}: reads a YMXS structure as JSON on standard input, and
- * writes an SNDH file on standard output.
+ * {@code ymxs-to-sndh}: reads YMXS structures as JSON, from the files in the call
+ * or from standard input, and writes an SNDH file on standard output.
  *
  * <p>Every tune is a subtune, in the same order, behind one core
  * (doc/BINARIES.md 2). The title, the composer and the converter come from

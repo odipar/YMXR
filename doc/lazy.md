@@ -3,9 +3,11 @@
 This document is about files that release 0.26.0 made with `-lazy`. They
 have a player that claims a timer only when a row needs it. Since 0.27.0
 `-lazy` uses [claim lists](claims.md) instead (tools.md 4.8), and the
-lazy player is no longer built. Its source is in the [0.26.0
-archive][archive].
+lazy player is no longer built. Its source is in [release
+0.26.0][source], and an [earlier version of this document][archive] has
+more details.
 
+[source]: https://github.com/odipar/YMXR/tree/v0.26.0/68k
 [archive]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/lazy.md
 
 The switch in the source was `YMXR_LAZY=1`, 0 by default, and bit 5 of
@@ -19,12 +21,12 @@ init (SPEC.md 4.1 step 6). The lazy player claimed each one a call
 before its first use. Until then the system still had its 200 Hz clock
 on Timer C, and the clock of the serial port on Timer D.
 
-**How did it know?** Init examined row 0. In every call, after the last
-write, the player examined the next row, for effects 0 to 3 in turn
-(SPEC.md 4.1.1). It claimed the timer if the row set the source, the
-control, the mapping or the cut, or had a count other than 0. A target
-by itself was not a reason. At the first repeat every effect that runs
-already had its timer.
+**When did it claim a timer?** Init examined row 0. In every call, after
+the last write, the player examined the next row, for effects 0 to 3 in
+turn (SPEC.md 4.1.1). It claimed the timer if the row set the source,
+the control, the mapping or the cut, or had a count other than 0. A
+target by itself was not a reason. At the first repeat every effect that
+runs already had its timer.
 
 ## Timing
 
@@ -68,8 +70,8 @@ at level 7, and 2n steps from write 1 to write 3 (SPEC.md 1.12.3).
 ## Compatibility
 
 - The field at 20 of the descriptor includes 44 more bytes before the
-  state block: 10 for each effect, and the numbers of claimed and
-  remaining effects.
+  state block: 10 for each effect, a byte with a bit for each claimed
+  effect, one with a bit for each remaining effect, and 2 unused bytes.
 - A claim could lose one tick that was pending. At the stop the player
   restored the claimed timers, 0 to 3 in turn, at level 7. If the host
   had set a count from 1 to 256 (with 256 as 0), the timer got that

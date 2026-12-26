@@ -8,7 +8,8 @@ import org.ymxs.YMXS.Cut;
  * The columns of a tune, with a byte for each frame (SPEC.md 1), and what
  * belongs to them: the repeat row, the effects used, and the optional
  * transformations, cuts and claims. {@link Schema} makes them from a YMXS
- * tune, and {@link Ym} makes such a tune from a YM dump (doc/ymxs.md).
+ * tune. For a YM dump, the importer of YMXS makes that tune first
+ * (doc/ymxs.md).
  *
  * <p>Every tune has the first thirty columns. After these come four mapping
  * columns, four cut columns, three sync length columns and the bar column,
@@ -53,9 +54,9 @@ final class Columns {
     static final int LENGTH = 38;
     static final int WHOLE = 41;
 
-    /** The longest sync length, in steps of the voice's period counter at 0.
-     *  A sync length column has the length minus 1, in four bits (SPEC.md
-     *  1.12.2). */
+    /** The longest sync length n. A sync waits 2n steps of the tone generator
+     *  at period 2 (YMXS, SPEC.md 3.9.1). A sync length column has n - 1, in
+     *  four bits (SPEC.md 1.12.2). */
     static final int MOST_SYNC_LENGTH = 16;
 
     /** The highest cut number. Numbers 1 to 127 select a cut of the index,

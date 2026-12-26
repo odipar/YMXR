@@ -21,7 +21,7 @@ YMXR_PIECES     equ     1
 ymxr_p_\name    equ     *
                 .endm
 
-; A piece in the second bank (deferred.S), which is a copy of a piece in the
+; A piece in the second bank (handlers.S), which is a copy of a piece in the
 ; first. The two banks have the same layout, so the tool pads both pieces at
 ; once, and a link leaves both out. The label ymxr_t_<name>__<twin> connects
 ; it to the first one.

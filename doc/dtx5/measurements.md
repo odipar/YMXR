@@ -4,8 +4,10 @@
 [Play calls](#the-play-call-over-the-ten-tunes) ·
 [Per-tune costs](#the-play-call-of-each-tune)
 
-YMXR 0.31.0, DTX 0.16.0 and MAAT 0.3.0, on the same [ten
-tunes](../dtx4/measurements.md#the-tunes) as DTX4: nine demo songs of
+The DTX5 figures are from YMXR 0.31.0 with DTX 0.16.0 and MAAT 0.3.0,
+and those of DTX3 and DTX4 from YMXR 0.28.2 with DTX 0.13.2 and MAAT
+0.1.3. All are of the same [ten
+tunes](../dtx4/measurements.md#the-tunes): nine demo songs of
 [RhYMe](https://rhyme.st/) and `square-sync`.
 
 ## The tunes
@@ -103,7 +105,7 @@ writer chose the ring size (tools.md 4.2).
 DTX3 has smaller files than DTX5 in only one case: at unit 1 with a ring
 of 1,024 bytes, by 0.5%.
 
-![Figure 1. Total file size for ten tunes by ring size at units 1, 2 and 4.](1-ten-tunes-by-ring.svg)
+![Figure 1. DTX5 has the smallest files at every ring size and unit, except at unit 1 with a 1,024-byte ring.](1-ten-tunes-by-ring.svg)
 
 **State block bytes**
 
@@ -193,7 +195,7 @@ Unit 2, automatic rings.
 | Hiscore | 4,280 | 2,720 | 2,112 | 6,400 | 5,236 | 4,044 | -18.2% |
 | square-sync | 2,340 | 2,340 | 2,348 | 1,292 | 1,476 | 1,496 | +14.2% |
 
-The automatic rings of DTX5 were 60 to 144 bytes. Nine tunes needed less
+The automatic rings of DTX5 were 60 to 136 bytes. Nine tunes needed less
 memory in total than with DTX4, from 1.3% less for En Route to 22.6% for
 Hiscore. `square-sync` needed 0.7% more: 20 bytes in the file and 8 for
 the stacks.
@@ -233,7 +235,7 @@ highest cost of any frame.
 | 2 | 512 | 3,636 | 3,287 | 3,305 | -9.6% | +0.5% |
 | 2 | 1,024 | 3,483 | 3,162 | 3,168 | -9.2% | +0.2% |
 
-![Figure 4. At unit 2, DTX4 and DTX5 have nearly equal mean and p99 costs at fixed ring sizes.](4-play-call-by-ring.svg)
+![Figure 4. At unit 2, the mean cost of DTX4 and DTX5 differs by less than 1% at every fixed ring size, and the p99 by up to 2.9%.](4-play-call-by-ring.svg)
 
 **Peak cycles**
 
@@ -293,6 +295,8 @@ Column numbers identify DTX3, DTX4 and DTX5.
 
 Compared with DTX4, the mean rose by 2.2% to 12.6% on the five tunes
 with a smaller ring, mostly in the advance, and by 0.0% to 0.4% where
-the ring is the same. The largest increases are with a ring of a quarter
-of the size, 60 bytes instead of 240: 11.0% for Dopaminehufter and 12.6%
-for Jazz Type Thing. With equal rings, the means differ by at most 1%.
+the ring is the same. The largest increases are 11.0% for
+Dopaminehufter, with 68 bytes instead of 272, and 12.6% for Jazz Type
+Thing, with 60 instead of 240. Eeyore also has a quarter of the ring,
+but 136 bytes are left, and its mean rose by 2.2%. With equal rings, the
+means differ by at most 1%.

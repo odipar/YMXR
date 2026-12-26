@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * tool can warn about them (#473, decision 17).
  *
  * <p>A buffered core prepares a frame before it is played. If the code of the
- * frame needs to know whether a timer runs, it cannot read the timer, because
+ * frame depends on whether a timer runs, it cannot read the timer, because
  * that only shows the state now. It reads a model instead, which calculates
  * when a source that plays once will stop its timer (buffered.md). The model
  * follows a source from its start, and again from every row that changes the
@@ -253,8 +253,9 @@ final class Ticked {
      *
      * <p>The length of a frame depends on the clock (BINARIES.md 4.11). In an
      * SNDH file it is L0 for the rate. A program sets it: to that of the VBL
-     * or of the frame timer, or both are tried if the display decides. With
-     * different rates it is that of the frame timer of each subtune (4.15).
+     * or of the frame timer, or both are tried if the display selects the
+     * clock. With different rates it is that of the frame timer of each
+     * subtune (4.15).
      */
     static List<String> warnings(byte[] sndh, byte @Nullable [] prg) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
@@ -286,10 +287,10 @@ final class Ticked {
         return out;
     }
 
-    /** The features of the core at {@code at} in the file. The flags tell
-     *  what kind of core it is. If its bytes after the descriptor are those
-     *  of the complete core of that kind, it is that one, and otherwise it
-     *  was linked for these tunes. */
+    /** The features of the core at {@code at} in the file. The flags mark the
+     *  kind of the core. If its bytes after the descriptor are those of the
+     *  complete core of that kind, it is that one, and otherwise it was linked
+     *  for these tunes. */
     static Core core(byte[] sndh, int at, int flags, List<TuneFile> tunes) {
         boolean mapped = (flags & Sndh.CORE_MAP) != 0;
         boolean defers = (flags & Sndh.CORE_DEFER) != 0;
@@ -814,11 +815,11 @@ final class Ticked {
 
     // ------------------------------------------------------------ the buffered core
 
-    /** A value of {@code mark} in a record, which tells what the model
-     *  follows. With 0 it does not follow the effect, 1 is a source that
-     *  plays once, from its start, and 3 is one from a row that changed its
-     *  timer. This one means that the record has a list of cut changes, for
-     *  which the time of the end is not calculated yet. */
+    /** A value of {@code mark} in a record, which marks what the model
+     *  follows. With 0 it does not follow the effect, 1 is a source that plays
+     *  once, from its start, and 3 is one from a row that changed its timer.
+     *  This one means that the record has a list of cut changes, for which the
+     *  time of the end is not calculated yet. */
     private static final int RECUTS = 2;
     /** The number of frames to an end that is 2^32 cycles or more away. */
     private static final long FAR = 0x7FFF0000L;
@@ -856,7 +857,7 @@ final class Ticked {
      *  the number of a cut. */
     private static final int XC_SELECT = 0xFF;
     /** The handler for a square. The numbers of the others are in
-     *  {@link #shape}. */
+     *  {@link Record#shape}. */
     private static final int SQUARE = 0xFF;
     /** The first access of a frame's code to a select: there was none, or it
      *  was a write. For a read it is the value, which is 0 or higher. */
@@ -1345,9 +1346,10 @@ final class Ticked {
         }
 
         /** A timer change by a row of frame {@code n} on effect {@code e}
-         *  (emits.S, ETAKE; buffer.S, ymxr_mtake). At the first change in the
-         *  frame it calculates where the timer is. {@code flags} has what the
-         *  row changes, and is added to the record. */
+         *  (emits.S, ETAKEK and ECOUNT; buffer.S, ymxr_mtake). At the first
+         *  change in the frame it calculates where the timer is.
+         *  {@code flags} has what the row changes, and is added to the
+         *  record. */
         void timerRow(int e, int flags, long n) {
             Record r = rec[e];
             if (r.mark == 0) {
@@ -1452,11 +1454,11 @@ final class Ticked {
          *  {@code fhalt} the row. The mark becomes {@link #MARK_ROW}, until
          *  the pass of the next frame.
          *
-         *  <p>If the model cannot tell where the timer is, the mark becomes
-         *  0. It then does not follow the effect until its next start. That
-         *  is so when the source is not the one that it followed. It is also
-         *  so for a source that repeats, on an effect without deferred
-         *  starts, if the row does not start another one. */
+         *  <p>If the place of the timer is uncertain, the mark becomes 0. It
+         *  then does not follow the effect until its next start. That is so
+         *  when the source is not the one that it followed. It is also so for
+         *  a source that repeats, on an effect without deferred starts, if the
+         *  row does not start another one. */
         void at(int e, int flags, long n) {
             Record r = rec[e];
             int m = r.mark & 0xFF;
@@ -2284,8 +2286,8 @@ final class Ticked {
             write(e, value);
         }
 
-        /** A row with a sync, which reads the select of each effect to know
-         *  which voices are in use (sync.S, SBUSY). */
+        /** A row with a sync, which reads the select of each effect to find
+         *  the voices that are in use (sync.S, SBUSY). */
         void syncs(int row, long n) {
             if (!song.syncs) {
                 return;

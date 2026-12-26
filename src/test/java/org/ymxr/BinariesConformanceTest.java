@@ -165,15 +165,17 @@ final class BinariesConformanceTest {
                 "sndh"), kinds);
     }
 
-    /** The names in a multi file are UTF-8 (0.3). Those of the kit are ASCII,
-     *  so every record is too. */
+    /** The names in a multi file are UTF-8 (0.3). Those of set.ymxr are ASCII,
+     *  and those of named.ymxr have characters above $7E, which the record
+     *  escapes (6.1). Both records are ASCII. */
     @Test
-    void theKitsNamesAreAscii() throws IOException {
-        byte[] multi = Files.readAllBytes(FILES.resolve("set.ymxr"));
-        String record = Layout.of(multi);
-        assertTrue(record.contains("\"name\":\"Circus\"") && record.contains("\"name\":\"Once\""),
-                record);
-        assertEquals(record, new String(record.getBytes(StandardCharsets.US_ASCII),
-                StandardCharsets.US_ASCII));
+    void theRecordOfTheNamesIsAscii() throws IOException {
+        for (String file : List.of("set.ymxr", "named.ymxr")) {
+            String record = Layout.of(Files.readAllBytes(FILES.resolve(file)));
+            assertTrue(record.contains(file.equals("set.ymxr") ? "\"name\":\"Circus\""
+                    : "\"name\":\"Na\\u00efve\""), record);
+            assertEquals(record, new String(record.getBytes(StandardCharsets.US_ASCII),
+                    StandardCharsets.US_ASCII));
+        }
     }
 }

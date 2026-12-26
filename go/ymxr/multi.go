@@ -38,7 +38,7 @@ type MultiRead struct {
 // BindsAt returns the version of a set of tune files, in a multi file and
 // when they are bound: 11 if a tune has cuts, otherwise 10 if a tune has
 // transformations, and otherwise 9. For a tune of version 12 or higher, the
-// effects used tell this (tools.md 11.1).
+// effects used mark this (tools.md 11.1).
 func BindsAt(tunes [][]byte) int {
 	most := Unmapped
 	for _, tune := range tunes {

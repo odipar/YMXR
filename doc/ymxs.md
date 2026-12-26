@@ -52,11 +52,10 @@ version 9.
 
 The converter writes the register writes and the effects of each row as
 columns. It then selects the [version](SPEC.md#tune-versions) of the file,
-which is the first one in the list of 3.3.5 that has every feature of the
-tune. A later version includes the earlier features. A tune with an
-explicit claim needs version 16, for example, even if it only plays a
-square wave. So does a tune with the [bar column](SPEC.md#113-the-bar) of
-`-perf`.
+the lowest one that has every feature of the tune (3.3.5). A later version
+includes the earlier features. A tune with an explicit claim needs version
+16, for example, even if it only plays a square wave. So does a tune with
+the [bar column](SPEC.md#113-the-bar) of `-perf`.
 
 **Can I convert a YM file?** Yes. To edit the tune first, use
 [`ym-to-ymxs`](tools.md#ym-import) of YMXS. `ym-to-ymxr` does both steps
@@ -102,14 +101,16 @@ stays unset, which packs well.
 
 ## Kept values
 
-A timer keeps its target, prescaler, count, mapping and cut (YMXS, SPEC.md
-1.7). A start can leave these out, and the converter first works out what
-they are after each row. It then compares them with what the player has.
+A timer keeps its target, prescaler, count and mapping (YMXS, SPEC.md
+1.7). A start can leave these out, and the converter first computes their
+values after each row. It then compares them with what the player has. A
+start without a cut plays the whole table.
 
 - On a running timer, a change of only the count sets only the count
   column. A reset and a count of 0 need the control column too.
-- On an idle timer, a change is written at the next start. A timer is
-  also idle after a source that plays once has ended.
+- On an idle timer, a new prescaler or count is written at the next start,
+  and a new mapping or cut in the row of the change (rules 2(g) and 2(i)).
+  A timer is also idle after a source that plays once has ended.
 
 **What happens at the repeat row?** The player can reach it in two ways:
 from the row before it, and from the last row. A value can be left out
@@ -144,9 +145,9 @@ last row of its cut (4.8). Without `placeReset` its place is then the row
 after that last row, to which the modulo applies as above. YMXS files of
 version 5 are read as version 6, and YMXR files of version 8 as version 9.
 
-The rows do not tell at which tick the switch happens, so after a deferred
-start the converter cannot be certain what the timer uses. Until the next
-start it follows these rules (4(e)):
+The tick of the switch is not in the rows, so after a deferred start it is
+uncertain which values the timer uses. Until the next start the converter
+follows these rules (4(e)):
 
 - The next change writes the prescaler and the count that it has, even
   where they are the same as before. A later change does so again where
@@ -176,12 +177,12 @@ transformation for each other volume ([tools.md
 | Select identity | 0 | `$80` |
 | Select a transformation | Positive index | Set bit and transformation number |
 
-Version 10 is version 9 with transformations (rule 2(g)).
+Version 10 is version 9 with transformations (3.3.5).
 
 ## Cuts
 
-A start that plays its whole source uses cut 0. A change always uses a
-numbered cut, also for the whole source, because a deferred start can
+A start that plays the whole table uses cut 0. A change always uses a
+numbered cut, also for the whole table, because a deferred start can
 have replaced the running source by then, and cut 0 would mean the whole of
 the new one (rule 2(i)).
 
@@ -204,6 +205,7 @@ and one of [these messages](SPEC.md#65-errors-of-a-writer).
 | Rows in a numbered cut | 65,535 | Word count (section 8) |
 | Rows in a counted source | 65,535 | Word count (section 8) |
 | Rows in a source with two or three columns | 65,534 | Column stride align(R) must fit a word (3.1.3, section 8) |
+| Entries of the claim list | 65,535 | Word count (3.6) |
 | Timer count | 0 to 255 | One byte in the data register (1.9) |
 | Value in a marked source's marker column | 127 | Bit 7 marks the end (3.2) |
 | Transformed `setR7` key | 63 | Bits 7 and 6 set the port directions (6, rule 2(f)) |
@@ -219,7 +221,7 @@ deferred start can be pending, it can also leave the part of each as it
 was.
 
 **Which sync targets can be used?** `syncToneA` to `syncToneC`, 25 to 27.
-Their starts cannot be deferred, and play the whole source with the
+Their starts cannot be deferred, and play the whole table with the
 identity, and later changes leave the cut as it is (rule 2(k)). If a
 deferred start follows a sync on the same timer, a new cut is an error
 until the next immediate start, stop or restore of that timer.
@@ -229,14 +231,22 @@ example, because it maps `syncToneC`. The
 [case in the YMXR kit](conformance/README.md) uses the identity instead,
 with a prescaler of 10 on Timers A and C.
 
-**What can go wrong in a loop?** Three things. The length of a sync has to
-be the same in the first pass and in the loop (1.12.2). Where a change
-writes the control column, the timer has to run in both passes, because
-that write starts an idle timer (rule 4(e)). And if the timer runs on
-another target in the loop, a change of the mapping has to select the same
-transformation for both, or leave the part of each as it was. While a
-deferred start can be pending, it has to select the same transformation
-(rule 2(g)).
+**What can go wrong in a loop?** A row of the file has one value for the
+first pass and for the loop. If the two passes need different values, the
+tune can be an error ([SPEC.md 6.5](SPEC.md#65-errors-of-a-writer)):
+
+- A start leaves out its target, prescaler, count or mapping, and the
+  timer keeps another value in the loop.
+- A change needs the kept prescaler or count, and the timer keeps another
+  one in the loop.
+- A change of the mapping needs unequal numbers for the targets of the two
+  passes (rule 2(g)).
+- A change writes the control column, and the timer runs in only one of
+  the passes. That write starts an idle timer (rule 4(e)).
+- The length of a sync is different in the loop (1.12.2).
+
+To prevent the first two, begin the loop of a timer with an immediate
+start that sets all four values.
 
 ## The tools
 
@@ -266,6 +276,6 @@ ym/play-ymxs.sh -v3000 hydrophobic.ymxs run.wav
 
 ## Building
 
-The Java build needs DTX and `org.ymx:ymxs` in the
-[versions that it depends on](tools.md#19-the-two-trees). Run `mvn install`
-in a checkout of each.
+The Java build needs DTX and `org.ymx:ymxs` in the [versions that it
+depends on](tools.md#19-the-two-trees). Run `mvn install -DskipTests` in a
+checkout of each.

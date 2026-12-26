@@ -119,9 +119,9 @@ final class Trace {
                 }
             }
             line.append('}');
-            // After w come, if there are any, the voices with a sync in
-            // versions 13 to 15, then in version 14 those with bit 4 set, and
-            // in version 15 the sync lengths above 1 (SPEC.md 7.3).
+            // After w come, if there are any, the voices with a sync, then in
+            // version 14 those with bit 4 set, and in a file with sync length
+            // columns the lengths above 1 (SPEC.md 7.3).
             voices(line, "s", model.syncs);
             voices(line, "even", model.evens);
             if (Columns.lengths(tune.effects())) {
@@ -210,8 +210,8 @@ final class Trace {
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes")
                     + ", which this reader does not read: " + wrong.getMessage());
             // A file that this reader does not support has no record (SPEC.md
-            // 6). The exit code is then an error, for programs that test it
-            // (R6.1).
+            // 3.3.4, 7.4). The exit code is then an error, for programs that
+            // test it (R6.1).
             throw tool.wrong(Tool.WRONG, "no record: this reader does not read the file");
         }
         Out.Counted rows = new Out.Counted(tool);

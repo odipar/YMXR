@@ -30,12 +30,14 @@ in an emulator (BINARIES.md 2.7 to 2.9, 4.6 to 4.9).
 | [SOURCES.md](SOURCES.md) | Command, input, bytes, first 16 SHA256 digits and coverage |
 
 The tunes come from `circus`, `plays-once`, `four-timers` and `deferred`
-in the [tune kit](../conformance). The files for a host come from five
-tunes of that kit. Fourteen files use the repository tools. `timers.prg`
-uses release 0.4.10 and `armed.prg` uses 0.4.11, for the stub
-descriptors 1 and 2. `rates.prg` has descriptor 7, with a clock for each
-subtune. `named.ymxr` tests escaping characters above $7E. The music
-belongs to its composers and is included only for this exercise.
+in the [tune kit](../conformance). The files for a host come from six
+tunes of that kit: `four-timers`, `mapped`, `retune`, `sync-heads`,
+`sync-starts` and `cuts`. [SOURCES.md](SOURCES.md) has the release of
+the tools for each file. `timers.prg` uses release 0.4.10 and
+`armed.prg` uses 0.4.11, for the stub descriptors 1 and 2. `rates.prg`
+has descriptor 7, with a clock for each subtune. `named.ymxr` tests
+escaping characters above $7E. The music belongs to its composers and is
+included only for this exercise.
 
 **4. Independent implementation.** As with the [tune
 kit](../conformance), an implementer works from the document alone, and

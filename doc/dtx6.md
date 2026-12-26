@@ -2,7 +2,8 @@
 
 DTX6 is [DTX5](dtx5.md) with a faster decoder and a ring of 256 bytes for
 each live column. Its play call needs fewer cycles than that of DTX3 and
-DTX5. The mean play call of [DTX7](dtx7.md) is shorter still.
+DTX5. The mean play call of [DTX7](dtx7.md) is shorter still, and the
+[questions in the README](../README.md#choice) lead to DTX7 or DTX5.
 
     ymxs-to-ymxr -dtx6 < tune.ymxs > tune.ymxr
 
@@ -31,13 +32,14 @@ every tune.
 **Does it need more memory?** For one tune, usually. The files are 7.0%
 smaller than with DTX5, but the state blocks are twice as large, since
 DTX5 used rings of 60 to 136 bytes. Together they are 3.1% larger. The
-increase is largest for short tunes and tunes with few live columns, at
-35% for Hiscore.
+increase is largest for short tunes and tunes with few live columns: 77%
+for `square-sync` and 35% for Hiscore.
 
-**And for a set of tunes?** There DTX6 needed the least. The subtunes
-share one state block, and for DTX5 the writer selects larger rings in a
-set than for one tune. The tables and the shared block came to 192,902
-bytes, 2.2% below DTX5.
+**And for a set of tunes?** At unit 2 DTX6 needed less than DTX3 to
+DTX5. The subtunes share one state block, and for DTX5 the writer
+selects larger rings in a set than for one tune. The tables and the
+shared block came to 192,902 bytes, 2.2% below DTX5. [DTX7](dtx7.md) at
+unit 1 needed 176,269.
 
 **Can a longer period save more?** On average, but not in the longest
 calls. With `-period2` the mean fell by a further 4.4%, and the p99 rose

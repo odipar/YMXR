@@ -28,8 +28,8 @@ final class Link {
 
     /** The tests that the head of an effect can have besides the one of the
      *  source column. Each is a block without code, such as {@code target0}.
-     *  The mask for its name tells init of the player which effects need it
-     *  (68k/player/tables.S, ymxr_k_target). */
+     *  The mask for its name marks, for init of the player, the effects that
+     *  need it (68k/player/tables.S, ymxr_k_target). */
     static final List<String> TESTS = List.of("target", "control", "count");
 
     /** The blocks for the rows of a short loop, each with a number for the
@@ -417,9 +417,9 @@ final class Link {
     }
 
     /** Whether a row sets column {@code c} and has all of these bits in it.
-     *  For the mapping column this tells whether an effect needs its code for
-     *  a remap, and for the control column whether it needs that for a
-     *  deferred start. */
+     *  For the mapping column this is whether an effect needs its code for a
+     *  remap, and for the control column whether it needs that for a deferred
+     *  start. */
     private static boolean sets(TuneFile tune, int c, int bits) {
         if (c >= tune.table().columns()) {
             return false;

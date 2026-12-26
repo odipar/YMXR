@@ -60,8 +60,8 @@ const (
 
 // Timer is a setting of the frame timer for a rate (BINARIES.md 4.10): the
 // prescaler, 1 to 7, the count, 1 to 256, and the ticks a second, which is a
-// multiple of the rate. The program counts these ticks to know when a row is
-// due.
+// multiple of the rate. The program adds the rate at each of these ticks, and
+// a row is due when the sum reaches this number.
 type Timer struct {
 	Prescaler int
 	Count     int
@@ -386,10 +386,9 @@ func Program(sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	return ProgramWith(nil, sndh, rows, asked)
 }
 
-// ProgramPAL does the same. With pal the display decides the clock: the VBL
-// on a colour display at 50 Hz, and otherwise a timer that the set does not
-// use (BINARIES.md 4.3). A subtune with a rate other than 50 Hz is then an
-// error.
+// ProgramPAL does the same. With pal the display selects the clock: the VBL on
+// a colour display at 50 Hz, and otherwise a timer that the set does not use
+// (BINARIES.md 4.3). A subtune with a rate other than 50 Hz is then an error.
 func ProgramPAL(sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
 	return program(nil, sndh, rows, asked, pal, false)
 }

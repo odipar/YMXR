@@ -1,15 +1,15 @@
 #!/bin/sh
 # Converts YM dumps to one TOS program with a subtune for each, and writes it
-# to standard output. tools.md 14.3 defines this script, and BINARIES.md 4 the
+# to standard output. tools.md 16.6 defines this script, and BINARIES.md 4 the
 # program.
 #
 #   bin/ymxr-set [options] tune.ym [more.ym ...] > SET.PRG
 #
-# The script makes the four calls of README.md, Converting and playing. It
-# converts each dump to a tune file, puts these into a multi file, makes an
-# SNDH file from that, and adds the stub of the program. The subtunes are in
-# the order of the names here. Each has the name of the song in its dump, or
-# that of the -nNAME with the same position (tools.md 11.1).
+# The script makes four calls. It converts each dump to a tune file, puts
+# these into a multi file, makes an SNDH file from that, and adds the stub of
+# the program. The subtunes are in the order of the names here. Each has the
+# name of the song in its dump, or that of the -nNAME with the same position
+# (tools.md 11.1).
 #
 # The tools are those of the Go tree (tools.md 19.3). The script builds them
 # with `go build` into target/go in the first run, and again if a Go source, a

@@ -12,8 +12,9 @@ stopped can still belong to the tune.
 
 Before YMXS 0.14.0, a tune had its timers from beginning to end. YMXR
 0.26.0 added 32 [lazy cores](lazy.md), which claimed a timer only when a
-row needed it. To know that in time, they looked one call ahead, which
-cost 100 cycles plus 82 to 106 for each effect that was not claimed yet.
+row needed it. To claim it in time, they read the rows one call ahead,
+which cost 100 cycles plus 82 to 106 for each effect that was not
+claimed yet.
 
 A [claim list](SPEC.md#36-the-claim-list) in the file makes that search
 unnecessary, and a timer can go back and forth any number of times.
@@ -68,8 +69,8 @@ claim, then the operation, then the restore. It is an error to claim a
 timer that the tune has, to restore one that the host has, and to start,
 change or stop one that the host has. In a tune that repeats, each timer
 must have the same owner before the repeat row as after the last row.
-All messages begin with `Timer X: `. [YMXS 1.11 and 1.12][errors] have
-the seven of them.
+[YMXS 1.11 and 1.12][errors] have the seven messages. The five about a
+row begin with `row N: Timer X: `.
 
 [errors]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#structure-errors
 
@@ -90,7 +91,7 @@ implicit, and the columns are an error.
 | Format | Location | Encoding |
 |---|---|---|
 | JSON (YMXS, json.md 6.1) | After `stop` | Emit `claimRestore` where a row claims or restores the timer. 1 claims, 2 restores, 3 claims and restores, and -n is a run of n clear cells (json.md 1.9). |
-| CSV (YMXS, csv.md 3.10) | After `stop` | The same column and values, with a blank for a clear cell. |
+| CSV (YMXS, csv.md 3.9) | After `stop` | The same column and values, with a blank for a clear cell. |
 | Version 14, JSON and CSV | After `stop` | `claim`, then `restore`, each 1 at its rows. |
 | Record (YMXS, SPEC.md 7.4) | After `lengths` | `claims` and `restores` list timer letters. Omit empty arrays. |
 
@@ -129,8 +130,10 @@ the list one row earlier than in the tune (SPEC.md 3.6.3):
 - **At init** it claims the implicit timers that the tune uses (SPEC.md
   4.1 step 6), and the explicit ones that the list has for init. A mask
   for each timer makes the timers of the host look stopped. If the list
-  is empty, a branch of 10 cycles skips the rest of this work in each
-  call.
+  is empty, a branch of 10 cycles skips the rest of this work. A plain
+  core runs it only for a tune that plays once, and the linker leaves it
+  out if all lists of a set are empty
+  ([costs](performance.md#the-claim-list)).
 - **At the end of a call**, after the last write, it compares the row
   with the next entry. It performs each entry for this row at level 7.
   Before a claim it saves the settings of the host, and at a restore it
@@ -147,9 +150,9 @@ and `UNHOOK` are for restores.
 
 `ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` keep the claims that
 are in the tune. For a tune with implicit timers, the last two of these,
-`ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can work out from the table when
+`ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can compute from the table when
 each timer is needed, and add entries for it. They do so for files of
-versions 9 to 16.
+versions 7 to 16.
 
 - `-lazy` makes the first claim as late as possible.
 - `-restore[G]` restores a timer after a `Stop` if it is idle for at
@@ -183,8 +186,9 @@ sizes](performance.md#a-cut) and BINARIES.md 5.2.
 The [measured costs](performance.md#the-claim-list) are for an empty
 list, a comparison, an entry, a change of owner and the masks. Ticks
 wait while the player is at level 7. So that these costs do not add up
-in one call, an added entry shares a call with another one only if the
-tune has both in one row, or if every idle call already has an entry.
+in one call, an added entry shares a call with another one only if every
+call of its idle stretch has an entry, or if it is a claim in the call
+for the repeat row RR.
 
 ### 4.6 Timing
 

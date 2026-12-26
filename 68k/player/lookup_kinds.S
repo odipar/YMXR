@@ -9,10 +9,10 @@
 ; The lookup is for the last value of the target. In the order of the writes
 ; that is the first column for noise, the last one for tone, envelope and
 ; buzzer, and the middle one for voice (SPEC.md 1.10.1). The first register of
-; the running handler, at TICK_SEL, tells these apart: R8 to R10 is noise and
-; not tone or envelope, and R11 is buzzer and not voice (2.1). The target in
-; the record could already be that of a later start. This is the same for a
-; source with a marker and for a counted one.
+; the running handler, at TICK_SEL, separates these: R8 to R10 is noise and not
+; tone or envelope, and R11 is buzzer and not voice (2.1). The target in the
+; record could already be that of a later start. This is the same for a source
+; with a marker and for a counted one.
 ;
 ; The buffered player reads that register from the model in the record,
 ; FX_BSEL, and does not use a5. There, shape 10 is the handler for a sync

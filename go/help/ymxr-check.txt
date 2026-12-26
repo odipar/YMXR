@@ -17,7 +17,8 @@ flags:
               bytes. By default the writer chooses it
   -copies[S]  also try copies from the literal stream for each column
               that changes, and use the smaller result. With S it
-              searches S seconds for a better one
+              searches up to S seconds longer for each of these
+              columns, or twice S if it packs the loop separately
   -dtx3       pack the columns that change with ST4 (DTX3)
   -dtx4       pack the columns that change with MAAT (DTX4). -copies is
               ignored
@@ -46,7 +47,8 @@ flags:
   -rRR        repeat to row RR, counted from 0. The default is the loop
               frame of the dump, or 0 if that is after the last row
   -r          play once. Use either -r or -rRR
-  -silent     do not print the report and the summary line
+  -silent     do not print the report. The verdicts and the totals are
+              still printed
   -help       print this text, as do -h and --help
 
 doc/tools.md 8 defines the tool:

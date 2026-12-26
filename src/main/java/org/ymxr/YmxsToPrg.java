@@ -8,8 +8,8 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxs-to-prg}: reads a YMXS structure as JSON on standard input, and
- * writes a program for TOS on standard output.
+ * {@code ymxs-to-prg}: reads YMXS structures as JSON, from the files in the call
+ * or from standard input, and writes a program for TOS on standard output.
  *
  * <p>The program is the SNDH file of {@code ymxs-to-sndh} with a stub before
  * it (doc/BINARIES.md 4). It plays the tune from the VBL or a timer in

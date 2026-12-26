@@ -30,9 +30,9 @@ PICK_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_pick-2      ; and the square
 PICK_BOTH       equ     ymxr_tick0_shaped-ymxr_tick0_pick-2
 
 ; The two branches that go elsewhere in a tune with a source of several
-; columns: the one that tells the two shapes apart, and the one that resets
-; the place of such a source. The first has a word as its displacement, and
-; the second a byte. Every init writes the values that this tune needs.
+; columns: the one that separates the two shapes, and the one that resets the
+; place of such a source. The first has a word as its displacement, and the
+; second a byte. Every init writes the values that this tune needs.
 ;
 ; The first has the same offset from the head in every effect. The second does
 ; not, because the code before it differs for a shared control register and
@@ -638,11 +638,11 @@ ymxr_widereset:
 ; one, for every effect. It finds the handler for the number of columns, and
 ; writes the register, the place and the loop cell of each column into it.
 ;
-; - d4 is the effect, d0 the loop cell or tag from init, d1 the number of the
-;   source times eight, d2 the control byte of the row, and a4 the first row
-;   of the source. For a start in the frame, the high word of d4 has the
-;   address of the vector, and d3 the mask register and the bit of the timer
-;   as two words, for UNMASKP.
+; - d4 is the effect, d0 the loop cell or tag from init, plus 1, d1 the number
+;   of the source times eight, d2 the control byte of the row, and a4 the
+;   first row of the source. For a start in the frame, the high word of d4 has
+;   the address of the vector, and d3 the mask register and the bit of the
+;   timer as two words, for UNMASKP.
 ; - On return a5 is the new handler. Z is set if the source has one row, and
 ;   the caller then uses the handler for that shape.
 ;

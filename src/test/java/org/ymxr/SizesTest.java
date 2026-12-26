@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test;
 /** Checks doc/sizes.md: the size of the linked core for the dumps of ym/test
  *  and for the corpus, the pieces of the timer code of each effect and of the
  *  block for the effects, and the core with the patch in 68k/test/sizes. That
- *  patch adds a second copy of steps 6 and 7 of a frame. The test applies it
- *  to a copy of 68k and makes the table of the pieces as in the build. The
+ *  patch adds a second copy of steps 3 to 5 of SPEC.md 4.4. The test applies
+ *  it to a copy of 68k and makes the table of the pieces as in the build. The
  *  mode -onlysizes of the rig checks the cycles in the document. */
 class SizesTest {
 
@@ -120,7 +120,7 @@ class SizesTest {
     }
 
     /** The table of the eleven dumps: the blocks, the size of the linked
-     *  core, and its size with the second copy of steps 6 and 7. */
+     *  core, and its size with the second copy of steps 3 to 5. */
     @Test
     void theDocumentReadsTheDumps() throws Exception {
         String doc = Files.readString(DOC);

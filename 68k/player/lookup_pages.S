@@ -10,8 +10,8 @@
 ; - d5 has these two bytes: the transformation and the fill kind. They are
 ;   stored for the page.
 ; - The address of the page is that of the page byte in the handler, FX_LBYTE,
-;   plus 256 times its number. That is FX_LHIGH, plus 2 for bank 1, plus 1 for
-;   page 1 of the bank.
+;   plus 256 times the new page byte. That is FX_LHIGH, plus FX_LFB, plus 2
+;   for bank 1, plus 1 for page 1 of the bank.
 ;
 ; The buffered player fills the page at play. Advance appends the call of
 ; ymxr_pfill to the code of the frame at a6, followed by the page, the
@@ -53,8 +53,8 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
 ;   them yet. Only a page that is not in use is filled, so interrupts stay
 ;   enabled.
 ;
-; While a start is deferred, this uses the mapping of the row. FX_USE tells
-; which page an earlier deferred start reads, so that page is not overwritten.
+; While a start is deferred, this uses the mapping of the row. FX_USE marks the
+; page that an earlier deferred start reads, so that page is not overwritten.
 ; The buffered player appends the fill to the code of the frame at a6, like
 ; ymxr_lfill.
 ymxr_page:      movem.l d1/a4,-(sp)

@@ -71,9 +71,9 @@ YMXR_DEFER      equ     0
 ; for values with a marker, and the port bits of setR7.
 ;
 ; With the lookup, init reads bound tunes of version 7 to 11. Version 11 adds
-; the cut (SPEC.md 1.11), and the descriptor of the core tells this
-; (BINARIES.md 2.2). Without the lookup, init reads versions 7 to 9, and
-; returns -1 for 10 and 11.
+; the cut (SPEC.md 1.11), and the descriptor of the core has the highest
+; version that init reads (BINARIES.md 2.2). Without the lookup, init reads
+; versions 7 to 9, and returns -1 for 10 and 11.
 ;
 ; The handlers, the installers and the padding begin at ymxr_handlers. The
 ; tools measure the distance to a source from there (BINARIES.md 2.1).
@@ -108,9 +108,8 @@ YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
                 .else
 YMXR_PCREL      equ     1
                 .endif
-; The size of a loop cell, which tells a handler the row to which it repeats:
-; the displacement of that row from the instruction that reads it, or its
-; address.
+; The size of a loop cell, which has the row to which a handler repeats: the
+; displacement of that row from the instruction that reads it, or its address.
                 .if     YMXR_PCREL
 CELL_SIZE       equ     2
                 .else

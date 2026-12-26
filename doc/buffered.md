@@ -7,7 +7,10 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. [Compare the costs](#against-the-core-without-the-ring).
+grows, and an SNDH file of one tune is about 7 KB larger, or 15 KB for a
+tune with cuts. If the call is only slightly too long, try `-k2` first
+([which flags](../README.md#choice)). [Compare the
+costs](#against-the-core-without-the-ring).
 
 ## The switch
 
@@ -55,11 +58,11 @@ at work:
 
 ## The ticks between the two calls
 
-Advance has to know what the timers will have done by the time of play:
-which source runs, and whether it has ended. It therefore models the
-prescaler and the handler of each timer, and predicts the ticks. For
-this it needs L, the time from one frame to the next in MFP cycles. With
-L at 0 it uses 2,457,600 divided by the frame rate of the tune.
+Advance needs the state of the timers at the time of play: which source
+runs, and whether it has ended. It therefore models the prescaler and
+the handler of each timer, and predicts the ticks. For this it needs L,
+the time from one frame to the next in MFP cycles. With L at 0 it uses
+2,457,600 divided by the frame rate of the tune.
 
 ### Events near a frame boundary
 
@@ -182,6 +185,7 @@ The code of the frame has these parts:
 | Slot operation | 68000 code |
 |---|---|
 | Write MFP register | Immediate `move.b` to register address |
+| Write the control register of Timers C and D | `jsr` through `a4` to a core routine that changes the bits of one timer |
 | Patch handler | `lea` of handler, then immediate `move` to operand |
 | Start requiring live timer state | `jsr` through `a4` to core routine, followed by prepared values |
 | Claim list entries | `jsr` to write the block before the first entry. Skip the usual write on return (SPEC.md 4.2 steps 4 and 5). |
@@ -341,19 +345,19 @@ eleven tunes of `ym/test`, in DTX7 at unit 1 as well as in DTX3 at unit
 2. The buffered play call costs the same in both formats. The advance
 needs 755 to 1,636 cycles on average in DTX7, and 916 to 2,176 in DTX3.
 
-![Figure 1. Peak play cycles before and after buffering for each dump](buffered/1-play-call-at-most.svg)
+![Figure 1. Buffering lowers the longest play call of every dump to less than a third](buffered/1-play-call-at-most.svg)
 
 **Does total work fall?** No. Compare the mean of normal play with the
 sum of the means of buffered play and advance. The peaks of those two
 can be in different frames, so do not add them.
 
-![Figure 2. Stacked bars split the mean frame cost into play and advance](buffered/2-frame-on-average.svg)
+![Figure 2. With buffering a frame costs more in all, and most of it is outside the interrupt](buffered/2-frame-on-average.svg)
 
 **And on the tunes of the kit?** Buffering lowered both the mean and the
 peak of play on all seven. Play and the advance together have [a
 limit](performance.md#a-buffered-core).
 
-![Figure 3. Mean play cycles with and without buffering on the seven conformance tunes](buffered/3-kit-play-call.svg)
+![Figure 3. Buffering lowers the mean play call of all seven tunes of the kit](buffered/3-kit-play-call.svg)
 
 ## Tests
 

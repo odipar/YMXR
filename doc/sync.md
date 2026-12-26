@@ -13,10 +13,10 @@ and [the waveforms][waves].
 
 Each voice has a counter that goes up by one in every *step*. A step is
 8 cycles of the chip, or 32 cycles of the CPU on an 8 MHz ST. When the
-counter is at the period or past it, the wave changes level and the
-counter goes back to 0. A period of 0 is the same as 1. A write of the
-period does not change the counter or the level until the next
-comparison.
+counter is at the period or past it, the wave *flips* to its other
+level, and the counter goes back to 0. A period of 0 is the same as 1. A
+write of the period does not change the counter or the level until the
+next comparison.
 
 ## The five writes
 
@@ -26,7 +26,7 @@ voice A. n is the sync length.
 | Label | Operation | Result |
 |---|---|---|
 | `f1` | Write 1, `move.l` to $FF8800 | Select R0 and write fine 2. With coarse 0 the period is 2. |
-| `c1` | Write 2 after 28 cycles | Set R1 to 0. The square changes level every second step. |
+| `c1` | Write 2 after 28 cycles | Set R1 to 0. The square flips every second step. |
 | `first` | `bra.w` into 15 pads | Run n - 1 pads, each four `tst.l` on RAM, 64 cycles or two steps. |
 | `w3` | Write 3 after 64n - 28 cycles, 64n after write 1 | `move.b` to $FF8802 sets R1 to 15. Period 3,842 preserves the count. |
 | `f2` | Write 4 after 28 cycles | Set R0 to the row's fine value. Period becomes 3,840 plus fine. |
@@ -47,9 +47,9 @@ below 32.
 
 On an ST the clock of the chip is that of the CPU divided by 4. In 64n
 cycles the generator therefore makes exactly 2n steps. With period 2 the
-level changes n times in them, at any value of the counter:
+wave flips n times in them, at any value of the counter:
 
-| Steps before write 2 | Reversals before write 2 | Reversals at period 2 |
+| Steps before write 2 | Flips before write 2 | Flips at period 2 |
 |---|---|---|
 | 0 | 0 | n |
 | 1 with old coarse and fine 2 | 1 | n - 1 |
@@ -57,24 +57,24 @@ level changes n times in them, at any value of the counter:
 
 Write 3 finds the counter at 0 or 1, and write 5 comes at most two steps
 later. In between the period is 3,842, and then 3,840 plus the fine
-byte. Both are far above the counter, so the level cannot change once
-more. That is why the coarse byte is not written directly: with a coarse
-byte of 0 and a fine byte of 0 to 2 the period could be 2 or less.
+byte. Both are far above the counter, so the wave cannot flip once more.
+That is why the coarse byte is not written directly: with a coarse byte
+of 0 and a fine byte of 0 to 2 the period could be 2 or less.
 
 **And on an STE?** There the two clocks are separate, and a step is
 32.0425 cycles of the CPU. In some cases only 2n - 1 steps fit, all of
-them after write 2. If the counter was 1 or more the level still changes
-n times. If it was 0, it changes n - 1 times. Release 0.24.2 used n
-steps with period 0, where every step changes the level, so one lost
-step always inverted the result.
+them after write 2. If the counter was 1 or more the wave still flips n
+times. If it was 0, it flips n - 1 times. Release 0.24.2 used n steps
+with period 0, where every step flips the wave, so one lost step always
+inverted the result.
 
 ## The sync length
 
 In figure 1, n = 3 inverts the level and n = 4 does not. For a wave that
-always restarts at the same level, the number of level changes between
-two syncs plus n must be even. Choose n from 1 to 16 accordingly, and
-leave room for 5 steps either way, because an interrupt can be late
-(YMXS, SPEC.md 3.9.4).
+always restarts at the same level, the number of flips between two syncs
+plus n must be even. Choose n from 1 to 16 accordingly, and leave room
+for 5 steps either way, because an interrupt can be late (YMXS, SPEC.md
+3.9.4).
 
 Choose the lengths of neighbouring rows together. A frame writes its
 length into `rowl`, and a tick copies it to `first` after its sync. The

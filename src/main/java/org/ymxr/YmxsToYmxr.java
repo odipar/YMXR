@@ -7,8 +7,8 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxs-to-ymxr}: reads a YMXS structure as JSON on standard input, and
- * writes a tune file (SPEC.md 3.3) on standard output.
+ * {@code ymxs-to-ymxr}: reads YMXS structures as JSON, from the files in the call
+ * or from standard input, and writes a tune file (SPEC.md 3.3) on standard output.
  *
  * <p>Every conversion here uses this step (doc/ymxs.md). A tune file has only
  * one tune, so several tunes become a multi file (doc/BINARIES.md 0).

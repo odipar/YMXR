@@ -26,8 +26,8 @@ func Main() {
 		t.Wrong(tool.Wrong, "this is a multi file of several tunes, and a record is of"+
 			" one tune")
 	}
-	// A file that this reader does not support has no record (SPEC.md 6,
-	// R6.1). The report therefore ignores the error here, and the message
+	// A file that this reader does not support has no record (SPEC.md
+	// 3.3.4, 7.4, R6.1). The report therefore ignores the error here, and the message
 	// comes below.
 	file, err := ymxr.Read(tune)
 	if err == nil {

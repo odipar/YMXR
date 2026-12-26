@@ -1,7 +1,7 @@
-; buffer.S - the buffered player (BINARIES.md 2.12): the play call,
-; which executes one slot of the ring that the advance has written
-; (play.S, YMXR_advance), the routines that the code of a slot calls,
-; and the part of init that sets up the ring.
+; buffer.S - the buffered player (BINARIES.md 2.12): the play call, which
+; executes one slot of the ring that the advance has written (play.S,
+; YMXR_advance), the routines that the code of a slot calls, the model of the
+; ticks, which YMXR_advance runs, and the part of init that sets up the ring.
 ;
 ; A slot has the address of its register block, the block, the index of
 ; the next slot, and the 68000 code for the other writes of the frame.
@@ -9,8 +9,8 @@
 ; chip, in the way in which the player without the ring writes the
 ; registers, and moves the read index to the next slot.
 ;
-; The code runs with these registers, and a routine that it calls keeps
-; a0 and a3 to a5:
+; The code runs with these registers. A routine that it calls keeps a0, a3 and
+; a4, and each one except ymxr_bregs keeps a5:
 ;
 ; - a0 is the workspace, and a3 the slot;
 ; - a4 is ymxr_bbase, 32,768 bytes after the first byte of the core. The
@@ -1087,20 +1087,19 @@ ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 bra.s   ymxr_parmt
                 .endif
 
-; The routines of the model for a source that plays once, from ymxr_mone
-; to ymxr_mtimes. They come before the routines for the lookup at play.
-; The calls of copy.S in those go across the pad that the build writes
-; after each piece.
+; The routines of the model, from ymxr_mtakek to ymxr_mtimes. They come before
+; the routines for the lookup at play. The calls of copy.S in those go across
+; the pad that the build writes after each piece.
 ;
 ; First the model at a timer change, which is pass 3b of #473. This is a
 ; row that writes the timer of a source that the model follows, or of
 ; source 0 after one, with a control byte, a count or a stop (effect.S,
-; ETAKE). Before the row makes its writes, the model calculates where
-; the timer is at the play call of its frame, r (ymxr_mat). The record
-; keeps this, with MARK_ROW in FX_MARK and the flags of the row in
-; FX_ROWF. 4 is added to the high byte of WS_LEFT, so that the advance
-; for frame r + 1 makes a pass. That pass follows the timer from there
-; (ymxr_mnew).
+; ETAKEK, ECOUNT and ETSTOP). Before the row makes its writes, the model
+; calculates where the timer is at the play call of its frame, r
+; (ymxr_mat). The record keeps this, with MARK_ROW in FX_MARK and the
+; flags of the row in FX_ROWF. 4 is added to the high byte of WS_LEFT, so
+; that the advance for frame r + 1 makes a pass. That pass follows the
+; timer from there (ymxr_mnew).
 ;
 ; ymxr_mtake has the flags of the row in d0.b. If the model has already
 ; read the timer in this row, it only adds the flags. ymxr_mtakek reads
@@ -5549,9 +5548,10 @@ ymxr_bste       equ     *
 ymxr_bresd:     movem.l (sp)+,d0-d7/a1-a2/a4-a5
                 rts
 
-; For a stop of the record a3 if it lists recuts (effect.S, _stop). A
-; start that the model has not read yet, with XN_START in FX_XN, is
-; dropped. Any other list is resolved for the running cut (ymxr_bres).
+; For a claim that stops the timer of the record a3 while it lists recuts
+; (play.S, ymxr_clentry). A start that the model has not read yet, with
+; XN_START in FX_XN, is dropped. Any other list is resolved for the running cut
+; (ymxr_bres).
 ymxr_bstop:     tst.b   FX_XN(a3)
                 bpl.w   ymxr_bres
                 clr.b   FX_MARK(a3)
@@ -6137,8 +6137,8 @@ ymxr_bkloop:    move.l  DT_REPEAT-DT_PAYLOAD(a4),d5     ; RR
 ; - the record lists a recut before this one (FX_XN 2 or more,
 ;   ymxr_bfol), or the recuts of a start that the model has not read yet
 ;   (XN_LIST, ymxr_bxsel);
-; - the source plays once and the model does not follow it, with FX_MARK
-;   0, so that the model does not know its halt.
+; - the source plays once and the model does not follow it, with FX_MARK 0, so
+;   that its halt is not in the model.
 ;
 ; If the macro has a length, the values are of that length. If not, the
 ; address of the byte for the length, or 0, goes on the stack for BTLEN.

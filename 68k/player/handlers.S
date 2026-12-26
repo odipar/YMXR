@@ -1,6 +1,7 @@
-; handlers.S - the macro HANDLERS, with the tick handlers of each shape and
-; effect, and the macro HANDLEQU, with the offsets of their operands. YMXR.S
-; uses both.
+; handlers.S - the macros with the installers (INSTALLERS), the handlers for a
+; sync target (SYNCED) and the other tick handlers of each shape and effect
+; (HANDLERS), and the macro HANDLEQU, with the offsets of their operands.
+; YMXR.S uses all four.
 
                 .macro  INSTALLERS
 ; The installers, one for each effect. An installer performs a deferred start

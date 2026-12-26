@@ -57,8 +57,8 @@ build/
 /*.prg
 
 # a go build run by hand leaves the executables beside the module. The
-# five 68000 binaries under go/binaries/data are committed, since a Go
-# module fetched by its import path contains what a commit has in it.
+# 68000 binaries under go/binaries/data are committed, since a Go module
+# fetched by its import path contains what a commit has in it.
 /go/ym-to-ymxs
 /go/ym-to-ymxr
 /go/ymxs-to-ymxr
@@ -70,6 +70,11 @@ build/
 /go/ymxr-prg
 /go/ymxr-trace
 /go/ymxr-check
+/go/ymxr-layout
+/go/ymxs-check
+/go/ymxs-merge
+/go/ymxs-json-to-csv
+/go/ymxs-csv-to-json
 
 # The play scripts build <stem>-n<ring>-c<chunk>[-k<unit>]/ beside the tune
 *-n[0-9]*-c[0-9]*/

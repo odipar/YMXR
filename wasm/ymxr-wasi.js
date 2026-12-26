@@ -3,9 +3,10 @@
 // written into buffers. It also has the arguments, the clocks, random bytes,
 // PWD, and a read-only directory with the files of the caller, which is open
 // as "/". A run makes an instance of the module, runs it to its end, and
-// returns the exit code and the output. A Web Worker (ymxr-worker.js) and Node
-// (ymxr-node.mjs) use the same file. It therefore only uses what both have:
-// WebAssembly, TextEncoder, crypto and performance.
+// returns the exit code and the output. The steps of a packing run in one
+// instance (startAgain). A Web Worker (ymxr-worker.js) and Node (ymxr-node.mjs)
+// use the same file. It therefore only uses what both have: WebAssembly,
+// TextEncoder, crypto and performance.
 
 const SUCCESS = 0;
 const ACCES = 2;

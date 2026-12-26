@@ -224,8 +224,8 @@ final class Prg {
 
     /** A setting of the frame timer for a rate (BINARIES.md 4.10): the
      *  prescaler, 1 to 7, the count, 1 to 256, and the ticks a second, which
-     *  is a multiple of the rate. The program counts these ticks to know when
-     *  a row is due. */
+     *  is a multiple of the rate. The program adds the rate at each of these
+     *  ticks, and a row is due when the sum reaches this number. */
     record Timer(int prescaler, int count, int ticks) {
     }
 
@@ -357,9 +357,9 @@ final class Prg {
     }
 
     /**
-     * The same. With {@code pal} the display decides the clock: the VBL on a
-     * colour display at 50 Hz, and otherwise a timer that the set does not
-     * use (BINARIES.md 4.3).
+     * The same. With {@code pal} the display selects the clock: the VBL on a
+     * colour display at 50 Hz, and otherwise a timer that the set does not use
+     * (BINARIES.md 4.3).
      *
      * @throws IllegalArgumentException if a subtune has a rate other than 50
      *     Hz with {@code pal}

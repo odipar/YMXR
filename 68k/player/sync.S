@@ -1,6 +1,6 @@
 ; sync.S - the sync of a voice in a frame (SPEC.md 1.12, 4.4.1). It has the
 ; register steps of R0 to R5 for a tune that syncs a voice, the frame values
-; of those registers, the sync lengths, the handler for a sync target, and the
+; of those registers, the sync lengths, the starts on a sync target, and the
 ; work of init for such a tune. The first part is in the block `sync`, which a
 ; link keeps if a tune of the song syncs a voice (doc/LINKER.md). Init aims a
 ; branch at it only for such a tune, so the frame of any other tune does not
@@ -48,10 +48,11 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ;   d4, with bit 8 for voice A (SFV).
 ; - If bit 5 of the coarse column is 1, the row syncs the voice, and its bit
 ;   is set in d4. This is read on every row (1.12.1).
-; - The sync length less 1 goes to ymxr_snew, also on every row. In a tune of
-;   version 15 it comes from the sync length column of the voice, and
-;   otherwise from bit 4 of the coarse column (1.12.2). The site is \p\len,
-;   and its mask comes after it (ymxr_syncinit).
+; - The sync length less 1 goes to ymxr_snew, also on every row. In a tune
+;   with sync length columns (version 15, or version 16 with bit 14 of the
+;   word at 10) it comes from the column of the voice, and otherwise from bit
+;   4 of the coarse column (1.12.2). The site is \p\len, and its mask comes
+;   after it (ymxr_syncinit).
                 .macro  SVOICE  p,fine,coarse,len,v,ro,mark
 \{p}\{coarse}:  move.b  $7FFF(a1),d2
 \{p}\{fine}:    move.b  $7FFF(a1),d1
@@ -252,7 +253,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .endm
 
 ; SFV: stores the frame values after the row in ymxr_fv, FV_STRIDE bytes a
-; register, in step 1 of the frame (4.4). It does so for the voices in bits 10
+; register, in step 1 of 4.4.1. It does so for the voices in bits 10
 ; to 8 of d4, whose period the row sets. A voice with a running handler for a
 ; sync target is not among them, because ymxr_sfirst has stored its two. a3 is
 ; ymxr_sfv. The buffered player stores them in ymxr_afv, and appends the
@@ -442,8 +443,8 @@ ymxr_psync:     movea.l (sp)+,a1
 ;
 ; A tick of copy from frame reads the frame values in ymxr_fv (copy.S). Those
 ; of a voice with a handler for a sync target change together with the first
-; word of that handler (ymxr_sfirst), and the others in step 1 (SPEC.md 4.4,
-; 4.4.1). In the buffered player the registers are in the high word of d3 and
+; word of that handler (ymxr_sfirst), and the others in step 1 of SPEC.md
+; 4.4.1. In the buffered player the registers are in the high word of d3 and
 ; the count of the register block in its low word, and the frame values are in
 ; ymxr_afv (play.S, ymxr_cregs).
                 PIECE   copysync_1
@@ -491,9 +492,9 @@ ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
 ; An earlier tune that syncs a voice has a branch in the register steps. In the
 ; buffered player it replaced the lea of the register block (play.S), which is
 ; put back here. In a tune that copies from frame it replaced the first read of
-; ymxr_csteps, whose opcode is put back, because ymxr_col needs it to know the
-; register of the read. The branch in the plain register steps does not need
-; this: ymxr_col reads it as a move into d1, and the read was one. a6 is the
+; ymxr_csteps, whose opcode is put back, because ymxr_col finds the register of
+; the read in it. The branch in the plain register steps does not need this:
+; ymxr_col reads it as a move into d1, and the read was one. a6 is the
 ; workspace. Every register is kept.
 ymxr_syncfix:   move.l  a5,-(sp)
                 .if     YMXR_BUFFERED
@@ -579,12 +580,11 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
 ; of the displacement words. d0 to d2, d4, a1 and a5 are clobbered.
 ;
 ; First come six sites for columns 0 to 5, then three for the sync lengths,
-; and then their masks. In a tune of version 15, which has bit 6 of byte 10
-; set in the bound tune (BINARIES.md 1.2), each sync length has a column.
-; These are the last three of the table, or come before the bar column if bit
-; 4 is set, and the mask is 15. Otherwise the site becomes a move of the
-; coarse column and a shift of its bit 4 to bit 0, and the mask is 1 (SPEC.md
-; 1.12.2).
+; and then their masks. If the table has sync length columns, bit 6 of byte 10
+; is set in the bound tune (BINARIES.md 1.1). These columns are the last three
+; of the table, or come before the bar column if bit 4 of that byte is set,
+; and the mask is 15. Otherwise the site becomes a move of the coarse column
+; and a shift of its bit 4 to bit 0, and the mask is 1 (SPEC.md 1.12.2).
 .sites:         moveq   #0,d1
                 moveq   #6-1,d2
 .site:          move.w  (a3)+,d4
@@ -658,8 +658,8 @@ ymxr_sreads:    dc.w    s_0-ymxr_frame+2,s_1-ymxr_frame+2,s_2-ymxr_frame+2
 ; Every other start goes to ymxr_widestart, or in a tune that copies from
 ; frame to ymxr_copywide. That includes a deferred one: a start on a sync
 ; target is never deferred (SPEC.md rule 2(k)), so the target in the mirror
-; (4.8) is below 25. The registers are those of ymxr_widestart. a2, a3, d4 and
-; d5 are clobbered before it.
+; (4.8) is below 25. The registers are those of ymxr_widestart. a3 and d5 are
+; clobbered before it.
 ymxr_syncwide:  move.w  d4,d5
                 mulu    #FX_SIZE,d5
                 lea     WS_FX(a0),a3
@@ -1643,22 +1643,22 @@ ymxr_slots:     ds.b    4*SLOT
 ; SFV will write, and those with a slot are cleared. On return a3 is ymxr_sfv.
 ; d0 to d2, d5 and a5 are clobbered.
 ;
-; The buffered player reads the shape SHAPE_SYNCED in the record of the effect
-; to know that this handler is running (buffer.S, ymxr_bshapes), and does the
-; writes at play. It appends to the code of the frame at a6 a call of
-; ymxr_pfirst, the number of bytes in the slots, the slots as above, and a 0.
-; If there are no slots, it does not append the call.
+; The buffered player finds this handler by the shape SHAPE_SYNCED in the
+; record of the effect (buffer.S, ymxr_bshapes), and does the writes at play.
+; It appends to the code of the frame at a6 a call of ymxr_pfirst, the number
+; of bytes in the slots, the slots as above, and a 0. If there are no slots, it
+; does not append the call.
 ;
 ; - In a tune that copies from frame, the call is of ymxr_pfirstc. Each slot
 ;   then also has the address of the fine frame value and the two frame
 ;   values, which are also stored in ymxr_afv. In other tunes a slot ends at
 ;   SLOT_FV.
 ; - If a start is deferred in the model, bit 0 of the address in the slot is
-;   set. The vector, the word for the current length and that for the length
-;   of the row then come before the immediate, and the call is of ymxr_pfirstp
-;   or ymxr_pfirstcp. At play, the vector tells whether the start has
-;   happened. If it still points at this handler, the length of the row is
-;   used, and otherwise the current one (#473, decision 19).
+;   set. The vector, the word for the current length and that for the length of
+;   the row then come before the immediate, and the call is of ymxr_pfirstp or
+;   ymxr_pfirstcp. At play, the vector shows whether the start has happened. If
+;   it still points at this handler, the length of the row is used, and
+;   otherwise the current one (#473, decision 19).
 ;
 ; a1, a2 and a4 are kept.
 ymxr_sfirst:

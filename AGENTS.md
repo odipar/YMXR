@@ -1,7 +1,8 @@
 # House style
 
 Rules for prose: documents, code comments, strings, commit messages. Each
-appears once.
+appears once. STRUCK.md lists what is struck under each, and the style check
+reads it.
 
 ## Plain words
 
@@ -136,9 +137,11 @@ the thing, that name goes in the heading: `JSON`, not `The text form`.
 
 ## Struck in review
 
-Every remark on a sentence lands here on the day it is made, and in the ban
-list of `HouseStyleTest` where a phrase can be matched. The log is what has
-been struck so far.
+Every remark on a sentence lands in STRUCK.md on the day it is made, under
+the heading of the rule that strikes it: a name, a regular expression over
+lowered prose, and samples. Add an entry to strike a construct, and remove
+one in the same change that uses the construct. The table has examples from
+before that file.
 
 | struck | now |
 |---|---|
@@ -190,7 +193,7 @@ been struck so far.
 | `writes neither the handler's place nor the source's first row` | `leaves the handler's place and the source's first row as they are` |
 | `A loudness metric over a second decides no question` | `A loudness metric over a second measures the wrong thing` |
 | `the YM format defines that movement nowhere` | `the YM format leaves that movement to the player` |
-| `with no code added to the player` | `while the player stands as it is` |
+| `with no code added to the player` | `while the player remains as it is` |
 | `the volume register a square owns` | `the volume register the square runs on` |
 | `What stands today` | `The format today`; *stand* in every form, struck wherever it appeared, `stand-in` the noun excepted |
 | `What building it touches` | `What building it changes`; *touch* in every form, struck wherever it appeared |

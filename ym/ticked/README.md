@@ -6,7 +6,8 @@ case is a situation where that prediction is difficult. A file is a list
 of YMXS structures with one tune each. The [buffered tick
 check](../../doc/buffered.md#tests) converts them with
 `bin/ymxs-to-ymxr`. The rig also makes tunes at random, in
-`effects_tune`, with starts, recuts and remaps together.
+`generated_tune` (`-generated`), with starts, recuts and remaps
+together.
 
 The cases for timer stops and warnings need a core with lookup, and the
 deferred cases also one with deferred starts.

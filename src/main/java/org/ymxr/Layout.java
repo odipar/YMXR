@@ -115,9 +115,9 @@ final class Layout {
     }
 
     /**
-     * Reports a bound tune (6.3): the header, the cut index in version 11,
-     * the sources, the image, and the transformation block if the tune has
-     * mappings.
+     * Reports a bound tune (6.3): the header, the claim list if there is one,
+     * the cut index in version 11, the sources, the image, and the
+     * transformation block if the tune has mappings.
      */
     private static void bound(StringBuilder out, byte[] file) {
         out.append("{\"part\":\"header\"").append(fields(file, 0)).append("}\n");
@@ -194,7 +194,8 @@ final class Layout {
     }
 
     /** Reports an SNDH file (6.4): the three entries, the tags, the core, the
-     *  subtune table, the subtunes with their sources, the tables of shared
+     *  front, the page area and the room if it has them, the subtune table,
+     *  the subtunes with their claims, cuts and sources, the tables of shared
      *  sources, the images, and the workspace.
      *
      *  <p>The SNDH file runs from {@code from} to {@code ends}, and every
@@ -471,8 +472,9 @@ final class Layout {
 
     /** A JSON string, with its quotes. A quote and a backslash get a
      *  backslash before them. A character below a space or above $7E is
-     *  escaped, so that the record is JSON in US-ASCII (6.1). Bytes that are not UTF-8 were read as the
-     *  replacement character, and are written as $FFFD. */
+     *  escaped, so that the record is JSON in US-ASCII (6.1). Bytes that are
+     *  not UTF-8 were read as the replacement character, and are written as
+     *  $FFFD. */
     private static String text(String said) {
         StringBuilder out = new StringBuilder("\"");
         for (int i = 0; i < said.length(); i++) {

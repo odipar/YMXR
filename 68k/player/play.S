@@ -85,7 +85,7 @@ ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
 ; The work of a frame (SPEC.md 4), as part of the call. a1 is the row, a2 the
 ; select register of the chip, and a0 the workspace.
 ymxr_frame:
-; Steps 1 to 3: the effects, each with its four columns.
+; The effects, each with its four columns (SPEC.md 4.2 step 3).
                 PIECE   effect0_1
                 EFFECT  WS_FX,_14,_15,_16,_17,_30,$FFFFFA19,$FFFFFA1F,$FFFFFA07,5,$F0,0,0,ymxr_tick0,ymxr_sq0,ymxr_one0,effect0,$134,ymxr_lk0,_34
                 ENDPIECE effect0_5
@@ -98,8 +98,9 @@ ymxr_frame:
                 PIECE   effect3_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
                 ENDPIECE effect3_5
-; Step 4: the tone periods. Steps 4 to 8 are between this label and
-; ymxr_played, where the rig counts the cycles of the register columns.
+; The register columns (SPEC.md 4.4). Step 1: the tone periods. Steps 1 to 6
+; are between this label and ymxr_played, where the rig counts the cycles of
+; the register columns.
 ymxr_regs:
                 .if     YMXR_BUFFERED
 ; The register block of the slot at a2: a3 is the next word, and d3 is -6
@@ -112,17 +113,17 @@ ymxr_regs:
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
-; Step 5: the noise period and the envelope period. After R0 to R5, the
-; register steps of the sync continue here (sync.S).
+; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
+; the register steps of the sync continue here (sync.S).
 ;
-; The bytes of the envelope period do not have a marker. One is written if it
+; The bytes of the envelope period do not have a set bit. One is written if it
 ; is not 0, or if its bit in the shape column is set, which means that 0 is
 ; the value. In most rows R11, R12 and the shape are all 0, and one test covers
 ; the three. The test of R11 comes first, because more rows set R11 than the
-; other two. d2 is the shape from here to step 8.
+; other two. d2 is the shape from here to step 6.
 ;
-; In a tune that never sets the three, init writes branches past these steps
-; and past step 8 (ymxr_envinit).
+; In a tune that never sets the three, init writes branches past steps 3 and 6
+; (ymxr_envinit).
 ymxr_noise:     WRITE   _6,$0600
                 READ2   _13
                 READ    _11
@@ -137,18 +138,18 @@ ymxr_envfine:   move.w  #$0B00,d0
                 move.b  d1,d0
                 YMW     d0
 ymxr_envcoarse: RESERVED _12,5,$0C00
-; Step 6: the volumes.
+; Step 4: the volumes.
 ymxr_volumes:   WRITE   _8,$0800
                 WRITE   _9,$0900
                 WRITE   _10,$0A00
-; Step 7: the mixer, with the port directions of the host.
+; Step 5: the mixer, with the port directions of the host.
                 READ    _7
                 bpl.s   ymxr_shape
 ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                 or.b    d1,d0
                 YMW     d0
-; Step 8: the shape, which was read into d2 above. If the row leaves this
-; column 0, the marker is clear and the register keeps its value.
+; Step 6: the shape, which was read into d2 above. If the row leaves this
+; column 0, the set bit is 0 and the register keeps its value.
 ymxr_shape:     tst.b   d2
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
@@ -484,10 +485,10 @@ ymxr_cbit:      sub.l   a6,d5
 ; ymxr_regs, only for such a tune.
 ;
 ; First, d3 gets a bit for each register that the ticks of copy from frame
-; write. For each effect with a running timer, this looks at the columns of
-; its handler. If a column is a frame value, it sets the bit of that register.
-; If a tick has already performed a deferred start, the values are in the
-; mirror of the record (4.8), and the word at the hook tells which one to use
+; write. For each effect with a running timer, this looks at the columns of its
+; handler. If a column is a frame value, it sets the bit of that register. If a
+; tick has already performed a deferred start, the values are in the mirror of
+; the record (4.8), and the word at the hook selects the one to use
 ; (deferred.S, ymxr_pend).
 ;
 ; Then the registers are written. For each register that the row sets, the

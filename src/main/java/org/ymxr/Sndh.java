@@ -302,8 +302,8 @@ final class Sndh {
      */
     enum Ticks { CHOSEN, PCREL, ABSOLUTE }
 
-    /** The clock that the caller wants in the tags: the one that follows from
-     *  the tunes and the core, the VBL, or Timer C (tools.md 12.1). */
+    /** The clock that the caller selects for the tags: the one that follows
+     *  from the tunes and the core, the VBL, or Timer C (tools.md 12.1). */
     enum Asked { CHOSEN, VBL, TIMER_C }
 
     /** The texts of the tags and the choice of the core. {@code composer} can
@@ -461,7 +461,7 @@ final class Sndh {
         }
         // The tunes are bound as a set, so tunes with the same kind of table
         // share one image, and the code of its reader is in the file once
-        // (DTX abi.md 1, doc/BINARIES.md 2).
+        // (DTX abi.md 1, doc/BINARIES.md 1.4).
         int loops = named != null ? 0 : loops(options, defers, read);
         Bound.Set set = Bound.of(tuneFiles, lists, loops);
         int state = 0;
@@ -476,7 +476,7 @@ final class Sndh {
         boolean pcrel = options.ticks() != Ticks.ABSOLUTE;
         byte[] core = named;
         if (core != null && options.ticks() == Ticks.CHOSEN) {
-            // with a core of the caller, its flags tell which ticks it has
+            // with a core of the caller, its flags mark the ticks that it has
             pcrel = (Tune.getWord(core, CORE_FLAGS_AT) & CORE_PCREL) != 0;
         }
         if (core == null) {
@@ -639,7 +639,7 @@ final class Sndh {
     }
 
     /** The core that the options select, linked with only the blocks that the
-     *  set needs, unless the caller wants the complete one (doc/LINKER.md).
+     *  set needs, unless the caller selects the complete one (doc/LINKER.md).
      *  {@code loops} is the result of {@link #loops}. */
     static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes, int loops) {
@@ -704,7 +704,7 @@ final class Sndh {
     /** The version of these tune files as a set, which is also that of a
      *  multi file: 11 if a tune has cuts, otherwise 10 if a tune has
      *  transformations, and otherwise 9. For a tune of version 12 or higher,
-     *  the effects used tell this (tools.md 11.1). */
+     *  the effects used mark this (tools.md 11.1). */
     static int binds(List<byte[]> tuneFiles) {
         int most = Tune.UNMAPPED;
         for (byte[] tune : tuneFiles) {
@@ -724,9 +724,9 @@ final class Sndh {
     }
 
     /**
-     * Checks the descriptor of a core, that it can read tunes of this
-     * version, and that it has the features that the caller selects. The
-     * flags in the core tell what it has, and not the name of the file.
+     * Checks the descriptor of a core, that it can read tunes of this version,
+     * and that it has the features that the caller selects. What it has is in
+     * the flags of the core, and not in the name of the file.
      *
      * @throws IllegalArgumentException for a wrong descriptor, a version that
      *     the core cannot read, or a missing feature: raster monitor, lean
@@ -826,9 +826,9 @@ final class Sndh {
         return text.append('y').toString();
     }
 
-    /** The clock tag, which tells the host when to call play (BINARIES.md
-     *  5.4). It is Timer C, 'TC' and the rate, unless the tunes use Timer C
-     *  or the caller selects the VBL. Then it is the VBL, '!V' and the rate.
+    /** The clock tag, which sets when the host calls play (BINARIES.md 5.4).
+     *  It is Timer C, 'TC' and the rate, unless the tunes use Timer C or the
+     *  caller selects the VBL. Then it is the VBL, '!V' and the rate.
      *
      *  @throws IllegalArgumentException if the caller selects Timer C and the
      *      tunes use it */
@@ -845,14 +845,13 @@ final class Sndh {
 
     /**
      * The tags, from 'SNDH' to 'HDNS'. They are TITL, COMM if there is a
-     * composer, CONV, '##' with two digits, the clock tag with the rate,
-     * FLAG, FRMS with a long for each subtune, '!#SN' if the subtunes have
-     * names, and TIME with a word for each subtune. '!#SN' has a word for
-     * each subtune, the offset of its name from the start of the tag, and
-     * then the names. A text ends with a zero byte, and FRMS, TIME and HDNS
-     * are at even addresses. '##' comes before FRMS, the names and TIME,
-     * because a reader needs the number of subtunes to know how long these
-     * are.
+     * composer, CONV, '##' with two digits, the clock tag with the rate, FLAG,
+     * FRMS with a long for each subtune, '!#SN' if the subtunes have names,
+     * and TIME with a word for each subtune. '!#SN' has a word for each
+     * subtune, the offset of its name from the start of the tag, and then the
+     * names. A text ends with a zero byte, and FRMS, TIME and HDNS are at even
+     * addresses. '##' comes before FRMS, the names and TIME, because a reader
+     * needs the number of subtunes to find the length of these.
      */
     static byte[] tags(Options options, int rate, int n, int[] frames, int claimed) {
         return tags(options, rate, n, frames, claimed, null);
@@ -1101,9 +1100,9 @@ final class Sndh {
         return out.toString();
     }
 
-    /** The flags for the choice of the core, in the three tools that write
-     *  SNDH files. {@code -link} is the default, and is only accepted for
-     *  scripts that still use it. */
+    /** The flags for the choice of the core, in the four tools that write SNDH
+     *  files or programs. {@code -link} is the default, and is only accepted
+     *  for scripts that still use it. */
     static final String[] LINKS = {"-carried", "-link"};
 
     /** The flags for the claims of the implicit timers (doc/claims.md 4.3),
@@ -1167,10 +1166,10 @@ final class Sndh {
     }
 
     /**
-     * {@code ymxr-sndh}: reads a tune file or a multi file (doc/BINARIES.md
-     * 0) from standard input and writes an SNDH file to standard output. The
-     * tunes of a multi file become subtunes 1 and up, with the names in that
-     * file.
+     * {@code ymxr-sndh}: reads tune files and multi files (doc/BINARIES.md
+     * 0), from the files in the call or from standard input, and writes an
+     * SNDH file to standard output. The tunes of a multi file become subtunes
+     * 1 and up, with the names in that file.
      *
      * <p>The title is the name of the first tune, or that of {@code -tTITLE}.
      * The CONV tag is {@link #CONVERTER}, or the text of {@code -wWRITER}.
@@ -1371,9 +1370,9 @@ final class Sndh {
         return sndh;
     }
 
-    /** Reports what is in the file: the core, as its flags tell it, the tags,
-     *  the bound tune of each subtune, and the workspace. {@code asked} is
-     *  whether the call has {@code -lean}. */
+    /** Reports what is in the file: the core, by its flags, the tags, the
+     *  bound tune of each subtune, and the workspace. {@code asked} is whether
+     *  the call has {@code -lean}. */
     private static void made(Report report, Options options, boolean asked, List<String> names,
                              List<byte[]> tunes, byte[] sndh) {
         if (!report.says()) {

@@ -118,9 +118,9 @@ func layoutMulti(out *bytes.Buffer, file []byte) error {
 	return nil
 }
 
-// layoutBound reports a bound tune (6.3): the header, the cut index in
-// version 11, the sources, the image, and the transformation block if the
-// tune has mappings.
+// layoutBound reports a bound tune (6.3): the header, the claim list if there
+// is one, the cut index in version 11, the sources, the image, and the
+// transformation block if the tune has mappings.
 func layoutBound(out *bytes.Buffer, file []byte) {
 	fmt.Fprintf(out, "{\"part\":\"header\"%s}\n", boundFields(file, 0))
 	layoutClaims(out, file, 0)
@@ -198,7 +198,8 @@ func layoutClocks(out *bytes.Buffer, file []byte) {
 }
 
 // layoutSndh reports an SNDH file (6.4): the three entries, the tags, the
-// core, the subtune table, the subtunes with their sources, the tables of
+// core, the front, the page area and the room if it has them, the subtune
+// table, the subtunes with their claims, cuts and sources, the tables of
 // shared sources, the images, and the workspace.
 //
 // The SNDH file runs from from to ends, and every offset counts from its

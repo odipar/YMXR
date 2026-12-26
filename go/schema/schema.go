@@ -5,8 +5,10 @@
 //
 // The version of the tune follows from what it uses. Without transformations
 // it is version 9. Version 10 adds a transformation of the last value of a
-// target, version 11 the cut columns and the cut index, and version 12 copy
-// from frame, which is source S, after the tables (SPEC.md 3.1.7).
+// target, version 11 the cut columns and the cut index, version 12 copy from
+// frame, which is source S, after the tables (SPEC.md 3.1.7), version 13 the
+// syncs, version 15 sync lengths above 1, and version 16 the claim list and
+// the bar (SPEC.md 3.3.5).
 //
 // A mapping has three values for each effect: the one the player keeps for
 // the next start, the one the running source uses, and the one of a pending

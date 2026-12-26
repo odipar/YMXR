@@ -4,7 +4,8 @@ DTX4 packs the changing columns of a tune with MAAT, where DTX3 uses
 ST4. The rest of the file is the same. Leave the size of the rings, the
 buffers for unpacked data, to the tool at first. It chooses the size for
 which the packed table and the memory of the decoder, its state block,
-are smallest together.
+are smallest together. The [questions in the README](../README.md#choice)
+lead to DTX7 or DTX5.
 
     ymxs-to-ymxr -dtx4 < tune.ymxs > tune.ymxr
 

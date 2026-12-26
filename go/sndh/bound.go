@@ -157,7 +157,7 @@ func (set Set) TuneBytes(i int) int {
 		return len(tune)
 	}
 	// with shared sources a subtune only has its header, the source index,
-	// the claim list, and in version 11 the cut index (BINARIES.md 1.3)
+	// the claim list, and in version 11 the cut index (BINARIES.md 1.2, 3.1)
 	if ymxr.GetWord(tune, 4) == ymxr.VersionCut {
 		cuts := ymxr.GetLong(tune, BoundCutsAt)
 		return cuts + 2 + 8*ymxr.GetWord(tune, cuts)
@@ -270,7 +270,7 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error)
 // makes.
 func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
 	imagesOf func(tables [][]byte) ([]byte, []int, error)) (Set, error) {
-	// A tune joins the group with the same kind of table. The shape tells the
+	// A tune joins the group with the same kind of table. The shape marks the
 	// kind, and has everything for which DTX's packager would not accept two
 	// tables in one image.
 	var groups [][]int
@@ -399,7 +399,7 @@ func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 
 // Block returns the transformation block of the bound tune, or nil for a tune
 // without transformations. It is the block of the tune file, and then the
-// list of the lookup pages (Pages, BINARIES.md 1.2). The block of the tune
+// list of the lookup pages (Pages, BINARIES.md 1.1). The block of the tune
 // file begins at the offset at 16 in its header and ends after the index or
 // the last table, whichever comes later. The offsets inside it are from its
 // first byte, so they stay correct when it moves. The reader has already
@@ -549,7 +549,7 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	// with a signed word as displacement. The transformation block is last,
 	// because only frames read it. The cut index comes directly after the
 	// source index and the claim list, as it does when the sources are shared
-	// (BINARIES.md 1.3).
+	// (BINARIES.md 1.2, 3.1).
 	here := ymxr.Align(index + 4*count)
 	// The claim list is directly after the source index, at a multiple of
 	// four, also when the sources are shared (BINARIES.md 1.2).

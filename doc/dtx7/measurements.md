@@ -252,7 +252,10 @@ call 4.7% longer. Hiscore, for example, needed 12.5% fewer bytes than
 with `-pairs` alone, and 13.8% more cycles.
 
 **And against DTX5?** At unit 1 the ten tunes needed 396,606 bytes with
-the same tools and automatic rings, more than DTX7 with `-pairs`.
+the same tools and automatic rings, more than DTX7 with `-pairs`. These
+sums are without the reader code: 1,536 bytes in DTX5 at unit 1, and
+2,376 here, or 2,436 with two rings in a page. With it, DTX5 needs
+411,966 bytes and DTX7 416,996, or 411,484 with `-pairs -m96`.
 
 In the headings below, 1 is one ring in a page, 2 is `-pairs`, and 96 is
 `-pairs -m96`.

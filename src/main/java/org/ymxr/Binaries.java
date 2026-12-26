@@ -59,7 +59,8 @@ final class Binaries {
      * All files in the order of the build: the thirty-two cores without
      * callbacks, the same thirty-two with callbacks, the thirty-two buffered
      * cores in the same order, the stub, the clock for mixed rates, the front
-     * of a host player, and the front of a set.
+     * of a host player, the front of a set, and the front of a host player
+     * that can use a resident bank.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -281,11 +282,11 @@ final class Binaries {
     /**
      * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: assembles all files,
      * writes them into each directory, and prints a line with the size of
-     * each. For a core without deferred starts and lookups it also writes the
-     * table of its pieces, which the linker needs (doc/LINKER.md). {@code -a}
-     * sets the assembler, which is {@code rmac} by default, and {@code -s}
-     * the directory of the sources, which is {@code 68k} by default. If a
-     * file cannot be assembled, the build stops with the message.
+     * each. For each core it also writes the table of its pieces, which the
+     * linker needs (doc/LINKER.md). {@code -a} sets the assembler, which is
+     * {@code rmac} by default, and {@code -s} the directory of the sources,
+     * which is {@code 68k} by default. If a file cannot be assembled, the
+     * build stops with the message.
      */
     public static void main(String[] args) throws IOException {
         List<Path> into = new ArrayList<>();

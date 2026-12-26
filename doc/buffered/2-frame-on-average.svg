@@ -1,66 +1,88 @@
 <svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="472" viewBox="0 0 820 472">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title id="title">Mean frame cost for eleven tunes, including advance</title>
+<title id="title">With buffering a frame costs more in all, and most of it is outside the interrupt</title>
 <desc id="description">Compare the unbuffered mean with the buffered play call and advance stacked for each tune, in DTX3 at unit 2.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mean frame cost for eleven tunes, including advance</text>
-<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">Mean over 3,000 frames in 68000 cycles, DTX3 at unit 2. Compare YMXR_sndh.bin with YMXR_sndh-buf.bin.</text>
-<rect x="12" y="50" width="12" height="9" rx="2" fill="#2457a5"/>
-<text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the ring</text>
-<rect x="140.2" y="50" width="12" height="9" rx="2" fill="#b9470a"/>
-<text x="157.2" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">the buffered play call</text>
-<rect x="305.6" y="50" width="12" height="9" rx="2" fill="#007761"/>
-<text x="322.6" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">the advance</text>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">With buffering a frame costs more in all, and most of it is outside the interrupt</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">Mean over 3,000 frames in 68000 cycles, DTX3 at unit 2. Compare YMXR_sndh.bin with YMXR_sndh-buf.bin.</text>
+<rect x="12" y="50" width="12" height="9" rx="2" fill="#7d8a97"/>
+<text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the ring</text>
+<rect x="140.2" y="50" width="12" height="9" rx="2" fill="#162e48"/>
+<text x="157.2" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">the buffered play call</text>
+<rect x="305.6" y="50" width="12" height="9" rx="2" fill="#68a068"/>
+<text x="322.6" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">the advance</text>
 <line x1="232.0" x2="232.0" y1="80" y2="432" stroke="#c2c2c2" stroke-width="1"/>
-<text x="232.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">0</text>
+<text x="232.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">0</text>
 <line x1="408.0" x2="408.0" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="408.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">1,000</text>
+<text x="408.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">1,000</text>
 <line x1="584.0" x2="584.0" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="584.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">2,000</text>
+<text x="584.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">2,000</text>
 <line x1="760.0" x2="760.0" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="760.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">3,000</text>
-<text x="496.0" y="460.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">68000 cycles</text>
-<text x="224.0" y="99.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Big - Samantha Fox Strip Poker 6</text>
-<path d="M232.0,86.0h123.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-123.4z" fill="#2457a5"><title>Big - Samantha Fox Strip Poker 6: without the ring, on average 724 cycles</title></path>
-<path d="M232.0,97.0h34.5v9.0h-34.5z" fill="#b9470a"><title>Big - Samantha Fox Strip Poker 6: the buffered play call, on average 196 cycles</title></path>
-<path d="M268.5,97.0h157.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-157.2z" fill="#007761"><title>Big - Samantha Fox Strip Poker 6: the advance, on average 916 cycles</title></path>
-<text x="224.0" y="131.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Chambers of Shaolin 5 - you blew it!</text>
-<path d="M232.0,118.0h157.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-157.2z" fill="#2457a5"><title>Chambers of Shaolin 5 - you blew it!: without the ring, on average 916 cycles</title></path>
-<path d="M232.0,129.0h37.8v9.0h-37.8z" fill="#b9470a"><title>Chambers of Shaolin 5 - you blew it!: the buffered play call, on average 215 cycles</title></path>
-<path d="M271.8,129.0h190.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-190.5z" fill="#007761"><title>Chambers of Shaolin 5 - you blew it!: the advance, on average 1,105 cycles</title></path>
-<text x="224.0" y="163.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Circus Attractions  2</text>
-<path d="M232.0,150.0h135.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-135.6z" fill="#2457a5"><title>Circus Attractions  2: without the ring, on average 793 cycles</title></path>
-<path d="M232.0,161.0h47.5v9.0h-47.5z" fill="#b9470a"><title>Circus Attractions  2: the buffered play call, on average 270 cycles</title></path>
-<path d="M281.5,161.0h167.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-167.2z" fill="#007761"><title>Circus Attractions  2: the advance, on average 973 cycles</title></path>
-<text x="224.0" y="195.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 2</text>
-<path d="M232.0,182.0h226.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-226.7z" fill="#2457a5"><title>DBA 2: without the ring, on average 1,311 cycles</title></path>
-<path d="M232.0,193.0h46.3v9.0h-46.3z" fill="#b9470a"><title>DBA 2: the buffered play call, on average 263 cycles</title></path>
-<path d="M280.3,193.0h293.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-293.8z" fill="#007761"><title>DBA 2: the advance, on average 1,692 cycles</title></path>
-<text x="224.0" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 5</text>
-<path d="M232.0,214.0h244.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-244.0z" fill="#2457a5"><title>DBA 5: without the ring, on average 1,409 cycles</title></path>
-<path d="M232.0,225.0h48.2v9.0h-48.2z" fill="#b9470a"><title>DBA 5: the buffered play call, on average 274 cycles</title></path>
-<path d="M282.2,225.0h306.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-306.3z" fill="#007761"><title>DBA 5: the advance, on average 1,763 cycles</title></path>
-<text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Digidrum preempt, built</text>
-<path d="M232.0,246.0h228.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-228.3z" fill="#2457a5"><title>Digidrum preempt, built: without the ring, on average 1,320 cycles</title></path>
-<path d="M232.0,257.0h48.2v9.0h-48.2z" fill="#b9470a"><title>Digidrum preempt, built: the buffered play call, on average 274 cycles</title></path>
-<path d="M282.2,257.0h279.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-279.2z" fill="#007761"><title>Digidrum preempt, built: the advance, on average 1,609 cycles</title></path>
-<text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Retrigger retune, built</text>
-<path d="M232.0,278.0h225.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-225.0z" fill="#2457a5"><title>Retrigger retune, built: without the ring, on average 1,301 cycles</title></path>
-<path d="M232.0,289.0h50.7v9.0h-50.7z" fill="#b9470a"><title>Retrigger retune, built: the buffered play call, on average 288 cycles</title></path>
-<path d="M284.7,289.0h256.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-256.7z" fill="#007761"><title>Retrigger retune, built: the advance, on average 1,481 cycles</title></path>
-<text x="224.0" y="323.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Synergy Credits</text>
-<path d="M232.0,310.0h297.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-297.1z" fill="#2457a5"><title>Synergy Credits: without the ring, on average 1,711 cycles</title></path>
-<path d="M232.0,321.0h58.3v9.0h-58.3z" fill="#b9470a"><title>Synergy Credits: the buffered play call, on average 331 cycles</title></path>
-<path d="M292.3,321.0h379.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-379.0z" fill="#007761"><title>Synergy Credits: the advance, on average 2,176 cycles</title></path>
-<text x="224.0" y="355.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican - world 4-3</text>
-<path d="M232.0,342.0h233.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-233.6z" fill="#2457a5"><title>Turrican - world 4-3: without the ring, on average 1,350 cycles</title></path>
-<path d="M232.0,353.0h50.9v9.0h-50.9z" fill="#b9470a"><title>Turrican - world 4-3: the buffered play call, on average 289 cycles</title></path>
-<path d="M284.9,353.0h285.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-285.3z" fill="#007761"><title>Turrican - world 4-3: the advance, on average 1,644 cycles</title></path>
-<text x="224.0" y="387.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican 2 - world completed 1</text>
-<path d="M232.0,374.0h182.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-182.7z" fill="#2457a5"><title>Turrican 2 - world completed 1: without the ring, on average 1,061 cycles</title></path>
-<path d="M232.0,385.0h49.3v9.0h-49.3z" fill="#b9470a"><title>Turrican 2 - world completed 1: the buffered play call, on average 280 cycles</title></path>
-<path d="M283.3,385.0h214.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-214.8z" fill="#007761"><title>Turrican 2 - world completed 1: the advance, on average 1,243 cycles</title></path>
-<text x="224.0" y="419.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">capture</text>
-<path d="M232.0,406.0h208.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-208.6z" fill="#2457a5"><title>capture: without the ring, on average 1,208 cycles</title></path>
-<path d="M232.0,417.0h47.0v9.0h-47.0z" fill="#b9470a"><title>capture: the buffered play call, on average 267 cycles</title></path>
-<path d="M281.0,417.0h240.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-240.3z" fill="#007761"><title>capture: the advance, on average 1,388 cycles</title></path>
+<text x="760.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">3,000</text>
+<text x="496.0" y="460.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">68000 cycles</text>
+<text x="224.0" y="99.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Big - Samantha Fox Strip Poker 6</text>
+<path d="M232.0,86.0h123.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-123.4z" fill="#7d8a97"><title>Big - Samantha Fox Strip Poker 6: without the ring, on average 724 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="363.4" y="94.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">724</text>
+<path d="M232.0,97.0h34.5v9.0h-34.5z" fill="#162e48"><title>Big - Samantha Fox Strip Poker 6: the buffered play call, on average 196 cycles</title></path>
+<path d="M268.5,97.0h157.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-157.2z" fill="#68a068"><title>Big - Samantha Fox Strip Poker 6: the advance, on average 916 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="433.7" y="105.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,112</text>
+<text x="224.0" y="131.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Chambers of Shaolin 5 - you blew it!</text>
+<path d="M232.0,118.0h157.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-157.2z" fill="#7d8a97"><title>Chambers of Shaolin 5 - you blew it!: without the ring, on average 916 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="397.2" y="126.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">916</text>
+<path d="M232.0,129.0h37.8v9.0h-37.8z" fill="#162e48"><title>Chambers of Shaolin 5 - you blew it!: the buffered play call, on average 215 cycles</title></path>
+<path d="M271.8,129.0h190.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-190.5z" fill="#68a068"><title>Chambers of Shaolin 5 - you blew it!: the advance, on average 1,105 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="470.3" y="137.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,320</text>
+<text x="224.0" y="163.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Circus Attractions  2</text>
+<path d="M232.0,150.0h135.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-135.6z" fill="#7d8a97"><title>Circus Attractions  2: without the ring, on average 793 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="375.6" y="158.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">793</text>
+<path d="M232.0,161.0h47.5v9.0h-47.5z" fill="#162e48"><title>Circus Attractions  2: the buffered play call, on average 270 cycles</title></path>
+<path d="M281.5,161.0h167.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-167.2z" fill="#68a068"><title>Circus Attractions  2: the advance, on average 973 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="456.7" y="169.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,243</text>
+<text x="224.0" y="195.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 2</text>
+<path d="M232.0,182.0h226.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-226.7z" fill="#7d8a97"><title>DBA 2: without the ring, on average 1,311 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="466.7" y="190.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,311</text>
+<path d="M232.0,193.0h46.3v9.0h-46.3z" fill="#162e48"><title>DBA 2: the buffered play call, on average 263 cycles</title></path>
+<path d="M280.3,193.0h293.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-293.8z" fill="#68a068"><title>DBA 2: the advance, on average 1,692 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="582.1" y="201.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,955</text>
+<text x="224.0" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 5</text>
+<path d="M232.0,214.0h244.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-244.0z" fill="#7d8a97"><title>DBA 5: without the ring, on average 1,409 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="484.0" y="222.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,409</text>
+<path d="M232.0,225.0h48.2v9.0h-48.2z" fill="#162e48"><title>DBA 5: the buffered play call, on average 274 cycles</title></path>
+<path d="M282.2,225.0h306.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-306.3z" fill="#68a068"><title>DBA 5: the advance, on average 1,763 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="596.5" y="233.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">2,037</text>
+<text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Digidrum preempt, built</text>
+<path d="M232.0,246.0h228.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-228.3z" fill="#7d8a97"><title>Digidrum preempt, built: without the ring, on average 1,320 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="468.3" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,320</text>
+<path d="M232.0,257.0h48.2v9.0h-48.2z" fill="#162e48"><title>Digidrum preempt, built: the buffered play call, on average 274 cycles</title></path>
+<path d="M282.2,257.0h279.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-279.2z" fill="#68a068"><title>Digidrum preempt, built: the advance, on average 1,609 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="569.4" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,883</text>
+<text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Retrigger retune, built</text>
+<path d="M232.0,278.0h225.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-225.0z" fill="#7d8a97"><title>Retrigger retune, built: without the ring, on average 1,301 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="465.0" y="286.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,301</text>
+<path d="M232.0,289.0h50.7v9.0h-50.7z" fill="#162e48"><title>Retrigger retune, built: the buffered play call, on average 288 cycles</title></path>
+<path d="M284.7,289.0h256.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-256.7z" fill="#68a068"><title>Retrigger retune, built: the advance, on average 1,481 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="549.4" y="297.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,769</text>
+<text x="224.0" y="323.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Synergy Credits</text>
+<path d="M232.0,310.0h297.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-297.1z" fill="#7d8a97"><title>Synergy Credits: without the ring, on average 1,711 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="537.1" y="318.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,711</text>
+<path d="M232.0,321.0h58.3v9.0h-58.3z" fill="#162e48"><title>Synergy Credits: the buffered play call, on average 331 cycles</title></path>
+<path d="M292.3,321.0h379.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-379.0z" fill="#68a068"><title>Synergy Credits: the advance, on average 2,176 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="679.3" y="329.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">2,507</text>
+<text x="224.0" y="355.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican - world 4-3</text>
+<path d="M232.0,342.0h233.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-233.6z" fill="#7d8a97"><title>Turrican - world 4-3: without the ring, on average 1,350 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="473.6" y="350.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,350</text>
+<path d="M232.0,353.0h50.9v9.0h-50.9z" fill="#162e48"><title>Turrican - world 4-3: the buffered play call, on average 289 cycles</title></path>
+<path d="M284.9,353.0h285.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-285.3z" fill="#68a068"><title>Turrican - world 4-3: the advance, on average 1,644 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="578.2" y="361.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,933</text>
+<text x="224.0" y="387.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican 2 - world completed 1</text>
+<path d="M232.0,374.0h182.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-182.7z" fill="#7d8a97"><title>Turrican 2 - world completed 1: without the ring, on average 1,061 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="422.7" y="382.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,061</text>
+<path d="M232.0,385.0h49.3v9.0h-49.3z" fill="#162e48"><title>Turrican 2 - world completed 1: the buffered play call, on average 280 cycles</title></path>
+<path d="M283.3,385.0h214.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-214.8z" fill="#68a068"><title>Turrican 2 - world completed 1: the advance, on average 1,243 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="506.1" y="393.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,523</text>
+<text x="224.0" y="419.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">capture</text>
+<path d="M232.0,406.0h208.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-208.6z" fill="#7d8a97"><title>capture: without the ring, on average 1,208 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="448.6" y="414.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,208</text>
+<path d="M232.0,417.0h47.0v9.0h-47.0z" fill="#162e48"><title>capture: the buffered play call, on average 267 cycles</title></path>
+<path d="M281.0,417.0h240.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-240.3z" fill="#68a068"><title>capture: the advance, on average 1,388 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="529.3" y="425.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,655</text>
 </svg>

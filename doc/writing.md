@@ -22,10 +22,10 @@ ymxs-check < hydrophobic.ymxs | ymxs-to-ymxr > tune.ymxr
 ```
 
 **1.3** The other route is to write the file directly, as the rest of this
-guide describes. Choose the [version](SPEC.md#tune-versions) first, because
-it decides which columns the table has. Then encode the registers, the
-effects and the sources, pack the table, and check the result (section 8).
-The examples in section 3 are of versions 9 and 10.
+guide describes. Choose the [version](SPEC.md#tune-versions) first,
+because the columns of the table depend on it. Then encode the registers,
+the effects and the sources, pack the table, and check the result (section
+8). The examples in section 3 are of versions 9 and 10.
 
 ## 2. What a writer produces
 
@@ -110,7 +110,7 @@ selects what the row does:
 | Effect | 14 to 17 | 18 to 29 |
 | Mapping (version 10) | 30 | 31 to 33 |
 
-Rule 2(g) decides when a row sets the mapping column.
+Rule 2(g) defines when a row sets the mapping column.
 
 **4.4** Section 6 of SPEC.md has the rules for which columns a row sets,
 and for the flags of a start. Follow them closely: a player does not check
@@ -132,11 +132,11 @@ them. Where one row starts several, Timer A comes first and Timer D last.
 Copy from frame does not have a table. It is always the last number, and
 its entry in the index is 0 (SPEC.md 3.1.7).
 
-**5.2** A tick has to know when it writes the last row. Where the target
-has a register with a spare bit, bit 7 of that register's column marks the
-last row, and only that row (SPEC.md 2.1, 3.2). Such a source is *marked*.
-Of the targets with one register these are `setR1`, `setR3`, `setR5`,
-`setR6`, `setR8` to `setR10` and `setR13`.
+**5.2** A tick tests whether the row that it writes is the last one. Where
+the target has a register with a spare bit, bit 7 of that register's
+column marks the last row, and only that row (SPEC.md 2.1, 3.2). Such a
+source is *marked*. Of the targets with one register these are `setR1`,
+`setR3`, `setR5`, `setR6`, `setR8` to `setR10` and `setR13`.
 
 **5.3** Where all eight bits are needed, the player counts the rows
 instead. Such a source is *counted*, and has bit 31 of its index entry set
@@ -147,14 +147,18 @@ and 6 set, which keep the two ports as outputs (rule 2(f)).
 Files of versions 4 and 5 marked `setEnvelope` in bit 7 of R12 instead
 (SPEC.md 2.1.3, 2.1.4).
 
-**5.4** SPEC.md 3.3.5 selects the version of a file. For the features in
-this guide:
+**5.4** SPEC.md 3.3.5 selects the version of a file. The last row that
+applies is the version:
 
-| Example | File version |
+| The tune has | File version |
 |---|---|
-| Without mapping | 9 |
-| With mapping | 10 |
-| First deferred start support | 8 |
+| Any other feature, such as a deferred start | 9 |
+| A mapping | 10 |
+| A partial source | 11 |
+| Copy from frame | 12 |
+| A sync | 13 |
+| A sync length above 1 | 15 |
+| Explicit timer ownership, or the bar | 16 |
 
 A player for version 7 ignores the flag for a deferred start, and would
 start the source too early.
@@ -164,7 +168,7 @@ start the source too early.
 | Source | Sound |
 |---|---|
 | One repeating row | Sync buzzer, restart envelope via R13 each tick |
-| Two rows repeating to 0 | SID voice, alternate volume level and 0 |
+| Two rows that repeat from row 0 | SID voice, alternating a volume level and level 0 |
 | Play once | Digidrum, recorded volume sequence |
 
 **5.6** A start uses the values of its source as they are, unless it maps
@@ -210,9 +214,9 @@ A key has to fit the column beside its marker or port bits:
 | `setR7` | 0 to 63 | key k stored as k + 192, port directions set |
 | any other column | 0 to 255 | whole byte |
 
-Every key also needs an entry in the table, so compare the largest key
-with the last entry. A tick leaves the marker and the port bits as they
-are (SPEC.md 2.1.5). A source with one column that is mapped at every
+Every key also needs an entry in the table, so the largest key must be
+below the number of entries. A tick leaves the marker and the port bits as
+they are (SPEC.md 2.1.5). A source with one column that is mapped at every
 start can have larger keys, because it is counted and does not need the
 marker (SPEC.md 3.1.6):
 
@@ -232,6 +236,13 @@ Every other column is packed, in DTX3 to DTX6 separately and in DTX7
 together with the others, and at playback is unpacked into a small
 buffer, its *ring*. All rings are at the same position, so that the
 player reads one row across them.
+
+Sections 1 and 2.2 to 2.8 of [DTX, SPEC.md][dtx] define the layout of a
+packed table. The packed columns are streams of ST4 (DTX3) or MAAT (DTX4
+to DTX7), each with a specification. The libraries of DTX in Java and Go
+write such a table.
+
+[dtx]: https://github.com/odipar/DTX/blob/v0.19.5/doc/SPEC.md
 
 These are the first rows of the two tone columns of voice A, as register
 values, so without the set bits (SPEC.md 1.1):
@@ -290,7 +301,7 @@ a file (SPEC.md 3.3.4), and its record is then empty (SPEC.md 7.4).
 
 **8.1** With the [release tools](../README.md#getting-started), trace the
 first four frames of the `tune.ymxr` from 1.2, and bind the tune to its
-reader:
+DTX reader:
 
 ```bash
 ymxr-trace -r4 < tune.ymxr
@@ -313,7 +324,9 @@ of SPEC.md 4 and 5, and reports each frame and register that differs. With
 **8.3** To test a reader, use the [conformance kit](conformance/TASK.md).
 It has valid files and one invalid file, `wrong-version.ymxr`, whose
 record is empty. Compare the length and the SHA256 of each record with
-`MANIFEST.txt`.
+`MANIFEST.txt`. The file `four-timers.ymxr` breaks two rules for writers,
+to test a reader: a source has early markers, and a row sets a register
+and starts an effect on it.
 
 ---
 
@@ -325,7 +338,9 @@ To write a reader or a writer, read the documents in this order:
 2. SPEC.md, [the columns](SPEC.md#1-the-columns) and
    [the maps](SPEC.md#2-the-maps), for what a row means.
 3. [The layout of the file](SPEC.md#33-the-tune-file), to find the data.
-4. SPEC.md 4 and 5, for what happens in a frame and in a tick, and then
+4. DTX, SPEC.md 1 and 2.2 to 2.8, for the tables, and the specification of
+   ST4 or MAAT for the packed columns.
+5. SPEC.md 4 and 5, for what happens in a frame and in a tick, and then
    section 6, the rules that follow from them.
 
 The [glossary](glossary.md) defines the terms, and

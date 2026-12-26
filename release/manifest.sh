@@ -1,13 +1,13 @@
 #!/bin/sh
-# Writes MANIFEST.txt for the directory of a release: the name, the size and
-# the sha256 of every file. You can then tell the files of two releases apart
-# without opening them.
+# Writes MANIFEST.txt for the directory of a release: the name, the size, the
+# sha256 and a description of each zip. You can then tell the files of two
+# releases apart without opening them.
 #
 #   release/manifest.sh VERSION DIR
 #   COMMIT=e39c110 release/manifest.sh VERSION DIR
 #
-# For a zip, the list has the files in it. The source commit is HEAD, or the
-# one in COMMIT if DIR was built from another.
+# The source commit is HEAD, or the one in COMMIT if DIR was built from
+# another.
 set -e
 VERSION=$1
 DIR=$2

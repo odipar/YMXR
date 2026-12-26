@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 904" role="img" aria-labelledby="title desc" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <title id="title">Which output, and which flags: five questions</title>
+  <desc id="desc">Five questions, each with its answers as arrows to an end or to the next question. 1: What do you make? A program for the ST is end A, ymxs-to-prg. A music file is end B, ymxs-to-sndh. For music in a game or demo go to 2. 2: Are all its tunes in memory together? If they are, or it has one tune, end C is one SNDH file in the game. If it loads one at a time go to 3. 3: Do the tunes share long samples? If not, end D is a host player and a host tune for each tune. If they do, end E is the same with a resident bank. 4: Is the longest play call too long for your interrupt? If it is, end F is -k2, and if it is still too long, end G is -buffered. If not, go to 5. 5: Is memory too short? If not, or for a set of tunes, end H is no flag. For an output of one tune, end I is -m64. For a host player, end J is -dtx5 -k1.</desc>
+  <style>
+      .m{font-family:Menlo,Consolas,'Courier New',monospace;font-size:13.5px}
+      .f{font-family:Menlo,Consolas,'Courier New',monospace;font-size:16px}
+      .ground{fill:#fdfcf8;stroke:#d9d6cc}
+      .ink{fill:#1b2430}
+      .mut{fill:#55606e}
+      .on{fill:#ffffff}
+      .box{fill:#ffffff}
+      .cpu{fill:none;stroke:#55606e}
+      .flow{stroke:#1b2430}
+      .head{fill:#1b2430}
+      .ymxr{fill:#0b7565}
+      .s-ymxr{stroke:#0b7565}
+      .b-ymxr{fill:#e4f3ef}
+    @media (prefers-color-scheme: dark) {
+      .ground{fill:#11161c;stroke:#323c48}
+      .ink{fill:#e9edf2}
+      .mut{fill:#a9b4c1}
+      .on{fill:#11161c}
+      .box{fill:#1a212a}
+      .cpu{fill:none;stroke:#a9b4c1}
+      .flow{stroke:#e9edf2}
+      .head{fill:#e9edf2}
+      .ymxr{fill:#4fc7b2}
+      .s-ymxr{stroke:#4fc7b2}
+      .b-ymxr{fill:#12282a}
+    }
+  </style>
+  <defs>
+    <marker id="end" viewBox="0 0 10 10" refX="3" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0L10 5L0 10z" class="head"/></marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="902" rx="12" class="ground"/>
+  <text x="28" y="36" class="ink" font-size="20" font-weight="700">Which output, and which flags?</text>
+  <text x="28" y="58" class="mut" font-size="14.5">Begin at question 1 for the output, and at question 4 for the flags. The table has the commands for each letter.</text>
+  <rect x="24" y="80" width="300" height="122" rx="8" class="box flow" stroke-width="1.5"/>
+  <circle cx="50" cy="141" r="14" class="ink"/>
+  <text x="50" y="146.5" class="on" font-size="16" font-weight="700" text-anchor="middle">1</text>
+  <text x="76" y="146.5" class="ink" font-size="16" font-weight="700">What do you make?</text>
+  <path d="M324 107L553 107" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="99" class="ink" font-size="15" text-anchor="middle">a program for the ST</text>
+  <rect x="560" y="80" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="93" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="113" class="on" font-size="17" font-weight="700" text-anchor="middle">A</text>
+  <text x="616" y="103" class="ink" font-size="16" font-weight="700">Program</text>
+  <text x="616" y="123" class="mut m" font-size="14">ymxs-to-prg</text>
+  <path d="M324 175L553 175" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="167" class="ink" font-size="15" text-anchor="middle">a music file</text>
+  <rect x="560" y="148" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="161" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="181" class="on" font-size="17" font-weight="700" text-anchor="middle">B</text>
+  <text x="616" y="171" class="ink" font-size="16" font-weight="700">SNDH file</text>
+  <text x="616" y="191" class="mut m" font-size="14">ymxs-to-sndh</text>
+  <path d="M174 202L174 237" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="188" y="228" class="ink" font-size="15">music in a game or demo</text>
+  <rect x="24" y="244" width="300" height="54" rx="8" class="box flow" stroke-width="1.5"/>
+  <circle cx="50" cy="271" r="14" class="ink"/>
+  <text x="50" y="276.5" class="on" font-size="16" font-weight="700" text-anchor="middle">2</text>
+  <text x="76" y="266.5" class="ink" font-size="16" font-weight="700">Are all its tunes in</text>
+  <text x="76" y="286.5" class="ink" font-size="16" font-weight="700">memory together?</text>
+  <path d="M324 271L553 271" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="263" class="ink" font-size="15" text-anchor="middle">yes, or it has one tune</text>
+  <rect x="560" y="244" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="257" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="277" class="on" font-size="17" font-weight="700" text-anchor="middle">C</text>
+  <text x="616" y="267" class="ink" font-size="16" font-weight="700">One SNDH file in the game</text>
+  <text x="616" y="287" class="mut m" font-size="14">ymxs-to-sndh</text>
+  <path d="M174 298L174 333" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="188" y="324" class="ink" font-size="15">no, it loads one at a time</text>
+  <rect x="24" y="340" width="300" height="122" rx="8" class="box flow" stroke-width="1.5"/>
+  <circle cx="50" cy="401" r="14" class="ink"/>
+  <text x="50" y="406.5" class="on" font-size="16" font-weight="700" text-anchor="middle">3</text>
+  <text x="76" y="396.5" class="ink" font-size="16" font-weight="700">Do the tunes share</text>
+  <text x="76" y="416.5" class="ink" font-size="16" font-weight="700">long samples?</text>
+  <path d="M324 367L553 367" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="359" class="ink" font-size="15" text-anchor="middle">no</text>
+  <rect x="560" y="340" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="353" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="373" class="on" font-size="17" font-weight="700" text-anchor="middle">D</text>
+  <text x="616" y="363" class="ink" font-size="16" font-weight="700">A host player, and a host tune for each tune</text>
+  <text x="616" y="383" class="mut m" font-size="14">ymxr-sndh -host, ymxr-bind -host</text>
+  <path d="M324 435L553 435" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="427" class="ink" font-size="15" text-anchor="middle">yes</text>
+  <rect x="560" y="408" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="421" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="441" class="on" font-size="17" font-weight="700" text-anchor="middle">E</text>
+  <text x="616" y="431" class="ink" font-size="16" font-weight="700">The same with a resident bank</text>
+  <text x="616" y="451" class="mut m" font-size="14">ymxr-sndh -bank</text>
+  <path d="M24 486L976 486" class="cpu" stroke-width="1" stroke-dasharray="3 5"/>
+  <rect x="24" y="510" width="300" height="54" rx="8" class="box flow" stroke-width="1.5"/>
+  <circle cx="50" cy="537" r="14" class="ink"/>
+  <text x="50" y="542.5" class="on" font-size="16" font-weight="700" text-anchor="middle">4</text>
+  <text x="76" y="532.5" class="ink" font-size="16" font-weight="700">Is the longest play call too</text>
+  <text x="76" y="552.5" class="ink" font-size="16" font-weight="700">long for your interrupt?</text>
+  <path d="M324 537L553 537" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="529" class="ink" font-size="15" text-anchor="middle">yes</text>
+  <rect x="560" y="510" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="523" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="543" class="on" font-size="17" font-weight="700" text-anchor="middle">F</text>
+  <text x="616" y="533" class="ink f" font-size="16" font-weight="700">-k2</text>
+  <text x="616" y="553" class="mut" font-size="14">a shorter play call, and a larger packed table</text>
+  <path d="M587 564L587 599" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="601" y="590" class="ink" font-size="15">still too long</text>
+  <rect x="560" y="606" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="619" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="639" class="on" font-size="17" font-weight="700" text-anchor="middle">G</text>
+  <text x="616" y="629" class="ink f" font-size="16" font-weight="700">-buffered</text>
+  <text x="616" y="649" class="mut" font-size="14">the main loop prepares the frames, with more memory</text>
+  <path d="M174 564L174 683" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="188" y="590" class="ink" font-size="15">no</text>
+  <rect x="24" y="690" width="300" height="190" rx="8" class="box flow" stroke-width="1.5"/>
+  <circle cx="50" cy="785" r="14" class="ink"/>
+  <text x="50" y="790.5" class="on" font-size="16" font-weight="700" text-anchor="middle">5</text>
+  <text x="76" y="790.5" class="ink" font-size="16" font-weight="700">Is memory too short?</text>
+  <path d="M324 717L553 717" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="709" class="ink" font-size="15" text-anchor="middle">no, or it is a set of tunes</text>
+  <rect x="560" y="690" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="703" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="723" class="on" font-size="17" font-weight="700" text-anchor="middle">H</text>
+  <text x="616" y="713" class="ink" font-size="16" font-weight="700">No flag</text>
+  <text x="616" y="733" class="mut" font-size="14">the default is DTX7 at unit 1</text>
+  <path d="M324 785L553 785" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="777" class="ink" font-size="15" text-anchor="middle">yes, for an output of one tune</text>
+  <rect x="560" y="758" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="771" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="791" class="on" font-size="17" font-weight="700" text-anchor="middle">I</text>
+  <text x="616" y="781" class="ink f" font-size="16" font-weight="700">-m64</text>
+  <text x="616" y="801" class="mut" font-size="14">a smaller workspace, and a longer play call</text>
+  <path d="M324 853L553 853" class="flow" fill="none" stroke-width="2" marker-end="url(#end)"/>
+  <text x="439" y="845" class="ink" font-size="15" text-anchor="middle">yes, for a host player</text>
+  <rect x="560" y="826" width="416" height="54" rx="8" class="b-ymxr s-ymxr" stroke-width="1.5"/>
+  <rect x="573" y="839" width="28" height="28" rx="6" class="ymxr"/>
+  <text x="587" y="859" class="on" font-size="17" font-weight="700" text-anchor="middle">J</text>
+  <text x="616" y="849" class="ink f" font-size="16" font-weight="700">-dtx5 -k1</text>
+  <text x="616" y="869" class="mut" font-size="14">less memory for the tune, and a longer play call</text>
+</svg>

@@ -3,7 +3,8 @@
 // it gets the flags and standard input, and returns standard output and the
 // exit code. The lines of standard error arrive while it runs. The tools run
 // in a Web Worker, one at a time in the order of the calls, from the
-// ymxr.wasm beside this file.
+// ymxr.wasm beside this file. A large export starts up to eight more workers,
+// which pack its tables.
 //
 //   import { run } from "./ymxr/ymxr.js";
 //   const { exitCode, output, report } = await run("ymxs-to-sndh", ["-silent"], json,

@@ -42,10 +42,9 @@ from the tune kit.
 **4. The rules.**
 
 1. Work from `BINARIES.md` alone.
-2. Use the document alone to derive the record. Exclude the YMXR, YMXS and
-   DTX repositories and all local and online implementations of these
-   files, the tune format, DTX and its compression. The *setter*
-   identifies the three repository directories.
+2. Exclude the YMXR, YMXS and DTX repositories and all local and online
+   implementations of these files, the tune format, DTX and its
+   compression. The *setter* identifies the three repository directories.
 3. The reference output is outside the task: the setter checks an
    answer.
 

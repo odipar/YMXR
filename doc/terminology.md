@@ -44,8 +44,10 @@ such as a square wave, noise or a sample. The chip has five
   a shift register. The three voices share it.
 - One **envelope generator**. It goes through one of sixteen shapes.
 
-**1.4 Period.** The **period** of a generator is the number of clock
-steps in one cycle. A longer period is a lower pitch.
+**1.4 Period.** The **period** of a generator is the number to which it
+counts before its next step: a change of level of a tone, a new bit of
+the noise or a new level of the envelope. A longer period is a lower
+pitch.
 
     tone frequency     = 2,000,000 / (16 x tone period)
     noise clock        = 2,000,000 / (16 x noise period)
@@ -180,7 +182,7 @@ Note: YMXS, SPEC.md 8.4 leaves this procedure to the player.
 SPEC.md 1). `R` is the number of rows, `C` the number of columns, and
 `W` the number of bytes in each value, 1, 2 or 4. `RR` is the row from
 which the table repeats, or `R` if it plays once. The variant of DTX
-decides how the rows are stored (R1.2).
+determines how the rows are stored (R1.2).
 
 **3.2 A row.** A **row** has `C` values, one for each **column**. What a
 column means is defined by the format that uses the table (R2.1). An
@@ -218,8 +220,9 @@ of playback. In a tune that repeats, one row can be many frames.
 
 **4.4 What each writes.** A frame writes the registers that its row
 sets, and a tick those of its target. While an effect runs on a
-register, the rows leave it alone, by rule 1 of SPEC.md 6. R13 is the
-exception.
+register, the rows leave it alone, by rule 1 of SPEC.md 6. The
+exceptions are R13, copy from frame, and the sync of a voice (rules
+1(c), 1(e) and 1(f)).
 
 ---
 
@@ -258,8 +261,9 @@ Timer B starts `square 15` on R8, while the buzzer on Timer A goes on.
 
 **5.5 Source kinds.** The tools report three kinds of source: squares,
 drums and buzzers (5.2 to 5.4). Dumps can also have a fourth, the sinus
-SID, which the converter reports and drops (tools.md). A player does not
-know these kinds. It only sees the table of a source (SPEC.md 2.2).
+SID, which the converter reports and drops (tools.md). These kinds are
+not in a tune file, and a player reads only the table of a source
+(SPEC.md 2.2).
 
 **5.6 Fade.** A fade makes a sample softer in steps, without starting it
 again. It uses transformations. For keys 0 to 15,
