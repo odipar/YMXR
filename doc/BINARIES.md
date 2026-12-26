@@ -597,9 +597,10 @@ end with `rte`. A tick costs 12 cycles more for the jump, plus the time
 of the routine.
 
 Note: a handler that lowered the interrupt level enters the routine at
-level 5, where any timer can interrupt it. With buffering and deferral
-this is the case at the end of every pass of a counted source
-(performance.md).
+level 5, where any timer can interrupt it. In a buffered core this is
+also the case at the end of a pass, for an effect that counts its passes
+(performance.md, *Deferred starts in the buffered player*). In a carried
+core these are all effects of a tune with deferred starts.
 
 **2.12 Buffered cores.** A core with bit 7 of the flags (2.3) prepares
 frames before they are played. The routine *advance* does this. It reads
@@ -909,8 +910,8 @@ steps:
 5. Write tags (3.2). Default to `TC` regardless of the raster monitor.
    Multiple subtunes with any rate other than 50 Hz require Timer C,
    except in a file for a program (4.15). Otherwise a Timer C claim
-   selects `!V` unless the caller explicitly selected Timer C
-   (conflict).
+   selects `!V` unless the caller explicitly selected Timer C (an error,
+   below).
 6. Lay out the file (3.1). Check branch reach last.
 
 | Condition | Report |
@@ -920,7 +921,8 @@ steps:
 | Name count differs | `N names for M subtunes` |
 | Rate 0 | `subtune i plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
 | Multiple subtunes, any non-50 Hz, C claimed, and the file is not for a program (4.15) | `a set with a non-50 Hz subtune needs Timer C for playback and a subtune claims it for an effect` |
-| `-vbl`, any non-50 Hz | `-vbl requires every subtune in a set to play at 50 Hz` |
+| Multiple subtunes, any non-50 Hz, and `-vbl` | `-vbl requires every subtune in a set to play at 50 Hz` |
+| `-tc`, and a subtune claims Timer C | `the set claims Timer C and the clock asked for is Timer C: the player's handler has that timer` |
 | Mixed rates, any above 400 Hz | `mixed-rate subtunes need rates at or below 400 Hz` |
 | Callbacks exceed unsigned long | `subtune i exceeds the FRMS callback count` |
 | E - 2 > 32,767 | `the tag block is B bytes, and a bra.w reaches 32767` |
@@ -990,8 +992,10 @@ or that of the clock code (3.4), branches directly to play of the core.
 3. The subtune table, on an even offset.
 4. The bound tunes. Before each write two words: the period of its
    reader, and the longs init copies of the tune, 0 for a subtune that
-   plays in place. With a room, the subtunes that play in place come
-   first, in subtune order, then the others.
+   plays in place. With a room, the tunes come in the order of their
+   size with the shared tables, the largest first, and tunes of the same
+   size in subtune order. Those that play in place are therefore the
+   first ones.
 5. The shared source tables, those of the subtunes in place first. The
    tables of a subtune in place end within the reach.
 6. The images, the transformation blocks and the workspace (3.1).
@@ -1062,7 +1066,7 @@ only for a set in which every subtune has 50 Hz. Bit 5 needs bit 1.
 
 | Stub flag | Bit | Set when | Action |
 |---|---|---|---|
-| Reserved | 0 | Always 0 | Clear the screen (4.6 step 1) |
+| Reserved | 0 | Always 0 | None |
 | VBL | 1 | `-vbl`, both `c` and `d` in `FLAG`, default clock with `!V` and C free, or bit 5 set | Require 50 Hz colour, otherwise display an error and exit |
 | PAL | 2 | Bit 1 clear and either `-pal` or default clock with `c` in `FLAG` | At each start use VBL on 50 Hz colour, frame timer otherwise (4.7 step 4) |
 | Fill | 3 | Buffered core (2.12) | Call advance to fill the ring sized at 30 (4.11) |
@@ -1217,8 +1221,9 @@ and ends with CR LF.
 
 To find the names, read the tags from byte 16 to `HDNS` or the core (4.5
 step 2). The name of subtune i is entry i of `!#SN`. Without that tag it
-is `TITL` for the first subtune, and `subtune` for the others. `FRMS`,
-`!#SN`, `TIME` and `HDNS` are at even addresses (3.2).
+is `TITL` for every subtune if `TITL` is the first tag, at byte 16, and
+`subtune` if it is not. `FRMS`, `!#SN`, `TIME` and `HDNS` are at even
+addresses (3.2).
 
 **Controls (step 4).** If an arrow starts a subtune, a number that was
 typed before is dropped, with its pause.
@@ -1472,10 +1477,10 @@ write `loops`. The length is left out if the image is not a DTX image.
 
 The text can have the characters $20 to $7E, and the 64 letters and
 signs from $80 on in the font of the ST, which begin with
-`ÇüéâäàåçêëèïîìÄÅ`. Typographic quotes and dashes become `'`, `"` and
-`-`, and a tab becomes a space. All other characters are left out, and
-also spaces at the end of a line, and empty lines before and after the
-text.
+`ÇüéâäàåçêëèïîìÄÅ`. The quotes U+2018 and U+2019 become `'`, U+201C and
+U+201D become `"`, the dashes U+2013 and U+2014 become `-`, and a tab
+and U+00A0 become a space. All other characters are left out, and also
+spaces at the end of a line, and empty lines before and after the text.
 
 **Rows.** A row has at most W - 1 characters, where W is the width of
 the screen. It ends at the last space that fits, and the next row begins
@@ -1525,9 +1530,9 @@ these two steps there are only these interrupts:
 | Interrupt | Level of its handler | End of the interrupt |
 |---|---|---|
 | Timers of the effects | 6, or 6 and then 5 (SPEC.md 5.1.2) | In the tick, or by the MFP with lean ticks (SPEC.md 5.1.1) |
-| Frame timer | 6, and 5 while play runs (4.8 step 4) | At the start of its handler (4.8 step 1) |
+| Frame timer | 6 and then 5 (4.8 step 1) | In its handler, before play or at its return (4.8 steps 3 and 4) |
 | VBL | 4 | Not a source of the MFP |
-| HBL, with bit 5 | 2, and 4 while play runs (4.12) | Not a source of the MFP |
+| HBL, with bit 5 | 2 and then 4 (4.12 step 2) | Not a source of the MFP |
 
 **With lean ticks** (2.3) these handlers do the same. The ticks stay at
 level 6. The frame timer clears a bit that is already 0. At level 5
@@ -1577,17 +1582,20 @@ because the program does not use the clock code.
 
 **5.1 Player calls.** This section is for a program that has the
 [player](../68k/YMXR.S) in it without an SNDH core around it. The player
-has three `bra.w` entries at its start. Call them in supervisor mode.
+has three `bra.w` entries at its start, and a buffered player (2.12) has
+a fourth. Call them in supervisor mode.
 
 | Entry | Input | Result |
 |---|---|---|
 | Init, 0 | `a0` even bound tune address (1), `a1` long-aligned workspace | `d0` = 0 on success, -1 on error (1.5) |
 | Play, 4 | `a0` workspace | `d0` = 0, or -1 at tune end with chip and MFP registers unchanged (SPEC.md 4) |
 | Stop, 8 | `a0` workspace | Release implicit timers in the claims byte, restore explicit timers still owned and write registers (5.3) |
+| Advance, 12, buffered only | `a0` workspace | `d0` = 1 if it wrote a frame, 0 if the ring is full or already has the slot of the end |
 
 With lookup, init also needs `a2`, the address of the page area (5.6).
 It is even, and at or after the last byte of the player. If the list of
-pages is empty it can be 0.
+pages is empty it can be 0. A buffered player also reads `a3`: the
+address of the ring's header (2.12), or 0 for the ring in the workspace.
 
 A call changes `d0` to `d5` and `a0` to `a5`, and preserves `d6`, `d7`
 and `a6`. Init reads row 0. Each play call first writes the row that is
@@ -1751,12 +1759,18 @@ pages, is found:
 
 **Placement from `a2`**
 
+The *reference* of an effect is an address in the player. Its remainder
+modulo 256 is that of the instructions with which the lookup handlers of
+the effect read a page. Each page of the effect is a multiple of 256
+bytes after the reference.
+
 1. Write T bytes per pair in effect order from 0 then form order.
    Byte n - 1 locates transformation n's page in 256-byte units
    from the effect reference. Use 0 for unfilled pages.
-2. For each effect find the first offset ≥ Q × T with the required
-   remainder modulo 256. Sort by this offset. Add 256 per page
-   (including fallbacks) of effects with strictly smaller offsets.
+2. For each effect find the first offset ≥ Q × T from `a2` whose address
+   has the remainder of its reference modulo 256. Sort by this offset.
+   Add 256 per page (including fallbacks) of effects with strictly
+   smaller offsets.
 3. At each adjusted offset place filled pages consecutively in
    list order, then fallbacks.
 
@@ -1773,6 +1787,8 @@ PC-relative reads, because the pages and the sources share the reach
 Note: the tools that write the files of this document are
 `bin/ymxr-multi`, `bin/ymxr-bind`, `bin/ymxr-sndh` and `bin/ymxr-prg`,
 and `bin/ymxr-layout` writes the record of 6 ([tools.md](tools.md)).
+`bin/ymxs-to-sndh` and `bin/ymxs-to-prg` write the same SNDH files and
+programs from YMXS structures.
 
 ---
 
@@ -2117,7 +2133,7 @@ a link keeps, the page area, the room and the workspace.
 | With PC-relative reads, N, or in version 2 the long at 32, is at most the room's bytes | Ticks read the sources in the host tune and the bank. Beyond their reach (5.5) init returns -1. |
 | For a tune of version 2, the player can use a bank (7.7), and the host passes the bank of the tune | Init returns -1 (steps 3 and 6). |
 | Each feature of the tune is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
-| Also with `-carried`: mappings, cuts and copy from frame only if a tune named has one of the three, and deferred starts only if a tune named has them | Init returns -1 (1.5). |
+| Also with `-carried`: mappings, cuts and copy from frame only if a tune named has one of the three, and deferred starts only if a tune named has them | Init returns -1 (1.5). A linked player without lookup does not check copy from frame, and the result is then undefined. |
 | The tune is bound with the same `-lazy` and `-restore[G]` as the player | The result is undefined: the claims that these flags add are a feature too, and make N larger. |
 | The page area that the tune needs (5.6) is at most as large as the largest that a tune named needs | The result is undefined: the pages overwrite what follows the page area. If the player has no page area, init returns -1. |
 

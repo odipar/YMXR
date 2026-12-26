@@ -53,7 +53,8 @@ flags:
               cycles. This is for samples of 1024 rows or more
   -separate   keep a separate source for each volume of a sample
   -tTITLE     the title. The default is that of the first tune
-  -cCOMPOSER  the composer. The default is that of the first tune
+  -cCOMPOSER  the composer. The default is the author of the first tune,
+              or its composer if the author is blank
   -wWRITER    the converter. The default is the writer of the first tune
   -raster     the core with the raster monitor, which shows each tick on
               the screen
