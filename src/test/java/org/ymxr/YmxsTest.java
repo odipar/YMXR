@@ -43,8 +43,9 @@ import org.ymxr.Version12.Tune;
  *
  * <p>No part of a tune may get lost on the way. The file from the structure,
  * and the one from its JSON, must be the same as that of the converter, byte
- * for byte. {@code ConformanceTest} has the sha256 of eleven of these files,
- * so the conversion cannot change without a failure in one of the two.
+ * for byte. {@code ConformanceTest} compares the files of seven of these dumps
+ * with the conformance kit, so the conversion of these cannot change without a
+ * failure in one of the two.
  */
 final class YmxsTest {
 

@@ -137,7 +137,7 @@ final class BuiltTunes {
      *     again with the same source. While it runs, its target is set to R1,
      *     which the next start uses.
      * <li>Effect 1, Timer D: a drum of 40 rows on R10 with select 7, from row
-     *     5. It ends at its marker, with the value 5 in the last row.
+     *     5. It ends at row 1, which has bit 7 set.
      * <li>Effect 2, Timer B: a buzzer of one row on R13, from row 3. A row
      *     sets R13 while it runs, and another restarts it with a new rate.
      * <li>Effect 3, Timer C: a source of five rows on R9 that repeats to its
@@ -226,7 +226,7 @@ final class BuiltTunes {
         c[e0 + 1][repeat] = (byte) (0x80 | 1);
         c[e0 + 2][repeat] = (byte) (start | 5);
         c[e0 + 3][repeat] = 100;
-        // effect 1, Timer D: the drum on R10, which ends at its marker
+        // effect 1, Timer D: the drum on R10, which ends at row 1
         c[e1][5] = (byte) (0x80 | 10);
         c[e1 + 1][5] = (byte) (0x80 | 2);
         c[e1 + 2][5] = (byte) (start | 7);
@@ -234,7 +234,7 @@ final class BuiltTunes {
         c[e1 + 1][repeat] = (byte) (0x80 | 2);           // the repeat row starts it again
         c[e1 + 2][repeat] = (byte) (start | 6);
         c[e1 + 3][repeat] = (byte) 100;
-        c[e1 + 1][95] = (byte) (0x80 | 2);               // again, still running at the end
+        c[e1 + 1][95] = (byte) (0x80 | 2);               // again, ends at row 1
         c[e1 + 2][95] = (byte) (start | 7);
         c[e1 + 3][95] = (byte) 200;
         // effect 2, Timer B: the buzzer on R13
@@ -387,7 +387,7 @@ final class BuiltTunes {
     }
 
     /**
-     * `setEnvelope` (SPEC.md 2.1.3). The marker is in the column of the high
+     * `setEnvelope` (SPEC.md 2.1.4). The marker is in the column of the high
      * byte of the envelope period, which can therefore be 0 to 127. The
      * column of the low byte has whole bytes. This is the only target with a
      * marker on a register of eight bits. A reader that does not remove the
@@ -743,8 +743,8 @@ final class BuiltTunes {
     /**
      * `setEnvelope` with a counted source (SPEC.md 2.1.3). Both registers use
      * all bits of their byte, so the rows are whole bytes, and a tick counts
-     * them. The high byte can be up to 255, for an envelope period of 65,323
-     * and a cycle of 8.36 seconds. A source with a marker cannot have this
+     * them. The high byte can be up to 255, for an envelope period of 65,535
+     * and a cycle of 8.39 seconds. A source with a marker cannot have this
      * value, because bit 7 is its marker.
      *
      * <p>There is a counted source of two columns that repeats to a row above

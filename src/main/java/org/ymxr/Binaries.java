@@ -59,7 +59,8 @@ final class Binaries {
      * All files in the order of the build: the thirty-two cores without
      * callbacks, the same thirty-two with callbacks, the thirty-two buffered
      * cores in the same order, the stub, the clock for mixed rates, the front
-     * of a host player, and the front of a set.
+     * of a host player, the front of a set, and the front of a host player
+     * that can use a resident bank.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();

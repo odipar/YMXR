@@ -79,13 +79,13 @@ oldest call that has not ended.
 
 ```csharp
 [JSImport("runTool", "ymxr")]
-static partial Task<JSObject> RunTool(string tool,
+internal static partial Task<JSObject> RunTool(string tool,
     [JSMarshalAs<JSType.Array<JSType.String>>] string[] flags,
     [JSMarshalAs<JSType.Array<JSType.Number>>] byte[] input,
     [JSMarshalAs<JSType.Function<JSType.String>>] Action<string> report);
 
 [JSImport("stop", "ymxr")]
-static partial void Stop();
+internal static partial void Stop();
 ```
 
 ## Under Node

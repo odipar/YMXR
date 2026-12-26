@@ -5,9 +5,9 @@ Usage: set_front.py [-framesN] [flag ...]
 
 ymxr-sndh writes two files, with the flags in the arguments. The first has
 the DTX3 tunes of the conformance kit at 50 Hz, whose tables need one reader
-at several periods. The second has six synthetic tunes with two rates that are
-out of the reach of the ticks (source_sharing.py). Each has a different
-sample, so the file has a room and the clock for mixed rates.
+at several periods. The second has six synthetic tunes with two rates, of
+which two are out of the reach of the ticks (source_sharing.py). Each has a
+different sample, so the file has a room and the clock for mixed rates.
 
 The check calls the entries of the file. It compares the chip writes in the
 frames of each subtune, including those of ticks, with the same tune alone
@@ -30,8 +30,7 @@ FRONT = 256                     # bit 8 of the word of flags: the front
 
 
 def far(work):
-    """Writes the tune files of the six tunes that are out of reach. Returns
-    their paths."""
+    """Writes the tune files of the six tunes. Returns their paths."""
     out = []
     whole = source_sharing(6000)
     for i, tune in enumerate(whole["tunes"]):

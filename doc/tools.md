@@ -1239,6 +1239,9 @@ each image has a row `image I` with `<shape>, N tunes`. The shape is:
 - `, values of W`, with W in bytes,
 - and `, two rings a page`, for a reader with two rings in a page (4.9).
 
+With a front (BINARIES.md 3.5) the row is without the columns and the
+period multiple, because one reader reads tables that differ in both.
+
 **Totals.** The last line is `the file: B bytes, the core C, the images
 I, the tunes T, the workspace and the rest W`, all in bytes. The summary
 is `ymxr-sndh: B bytes, N subtunes`.
@@ -1777,9 +1780,10 @@ separately from an error in playback.
   before the tick also the length in each sync handler (SPEC.md 5.1). A
   tick before the first start must write `$80` to R0 and stop the timer
   (SPEC.md 5.2.1).
-- **Within a frame.** If a row changes what a tick writes, a tick is run
-  before each step of the effects and after the last one. The rig
-  reports how many such points it has tested (SPEC.md 4.2.1).
+- **Within a frame.** If a row changes what a tick writes, the rig runs
+  a tick before the step of its effect or after the last step, once for
+  each such point of the player. It reports how many such points it has
+  tested (SPEC.md 4.2.1).
 - **Made cases.** Some cases do not occur in dumps, so the rig makes
   tunes for them: a first start with `placeReset` at 0 (SPEC.md 4.1 step
   4), and fourteen tunes with deferred starts (SPEC.md 4.8, sizes in
@@ -1815,7 +1819,7 @@ pages, must be the same.
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. |
 | `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. |
-| `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
+| `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
 | `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. |
@@ -2116,10 +2120,10 @@ ticks:
 
 The writes to the chip and the MFP must be the same for each call and
 each tick. If a linked player has a reference into a block that was left
-out, it is to the next byte that was kept. An instruction that reads or
-writes such a byte is therefore an error, and so is one that, in the
-whole core, reads or writes a byte of such a block. With
-`-lazy -restore2` the restores of a claim list are tested too.
+out, it is to the next byte that was kept. The run therefore fails if an
+instruction reads or writes a byte of such a block on the whole core,
+and in the linked player a byte that it does not use on the whole core.
+With `-lazy -restore2` the restores of a claim list are tested too.
 
 ### Sound effects
 

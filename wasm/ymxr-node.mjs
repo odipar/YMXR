@@ -6,8 +6,8 @@
 //
 // Standard input, standard output, standard error and the exit code are those
 // of the process. If an argument is the name of a file or a directory, the
-// tool can read it. Of a directory, these are the files directly in it.
-// ymxr-multi and ymxr-check therefore find their files. Standard input is read
+// tool can read it. Of a directory, these are the files directly in it. The
+// tools of doc/tools.md 3.1 therefore find their files. Standard input is read
 // when the tool reads it. ymxr.wasm is the one beside this file, or the one in
 // YMXR_WASM if that is set.
 

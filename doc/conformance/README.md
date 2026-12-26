@@ -40,10 +40,11 @@ exercise.
 
 The tunes from `fine-zero` to `deferred` in [SOURCES.md](SOURCES.md)
 were built for the kit, column by column. Those from `mapped` to
-`claims` were converted by `ymxs-to-ymxr`. Inputs include YMXS
-`doc/tunes/cut.json` and the kit files `cuts.json`, `sync.json`
-(identity and prescaler 10 on A and C for `sync-targets`) and
-`claims.json`.
+`claims` were converted by `ymxs-to-ymxr`. The tunes `cut` and `cuts`
+have the rows of `doc/tunes/cut.json` of YMXS and of `cuts.json` in its
+kit, with another title. `claims` is `claims.json` of that kit, and
+`sync-targets` is its `sync.json` with the identity and prescaler 10 on
+A and C.
 
 **4. Independent implementation.** The kit is also a test of the
 specification: can somebody write a reader from the documents alone? For

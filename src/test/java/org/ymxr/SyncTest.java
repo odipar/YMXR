@@ -48,9 +48,9 @@ class SyncTest {
      *  <li>Voice C has a source of four rows on setToneC, with Timer B, from
      *      row 2. In row 5, a deferred start of a drum on setR8 waits for the
      *      last row of that source, with about one tick in a frame. The frame
-     *      leaves the syncs in rows 5 to 7 to the source. It does those in
-     *      row 11, when the drum has the timer, and in row 14, after the stop
-     *      in row 13.
+     *      leaves the syncs in rows 5 and 6 to the source. It does those in
+     *      rows 7 and 11, after the drum has replaced that source, and in row
+     *      14, after the stop in row 13.
      *  </ul> */
     static Version12.Tune tune() {
         Pair tone = new Pair("tone C", Version12.repeating(List.of(new Two(50, 2),
@@ -471,7 +471,9 @@ class SyncTest {
      *      10. Copy from frame replaces that source in row 13, with a reset
      *      of the timer, in a row that only sets the coarse register.
      *  <li>Timer C, syncToneC: copy from frame starts in row 2. A retune in
-     *      row 6 does not reset the timer, and one in row 9 does.
+     *      row 6 has the rate that runs already and no reset, so row 6 of the
+     *      tune file does not set a column for it. One in row 9 resets the
+     *      timer.
      *  <li>Timer D, which shares its control register with Timer C, on
      *      syncToneB: a source of four rows starts in row 3, and row 11
      *      resets its timer and place.

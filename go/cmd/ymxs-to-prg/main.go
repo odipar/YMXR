@@ -1,5 +1,5 @@
-// Command ymxs-to-prg reads a YMXS structure as JSON on standard input, and
-// writes a TOS program on standard output.
+// Command ymxs-to-prg reads YMXS structures as JSON, from the files in the call
+// or from standard input, and writes a TOS program on standard output.
 //
 // The program is the SNDH file of ymxs-to-sndh with a stub before it
 // (doc/BINARIES.md 4). It plays the tune from the VBL or a timer in

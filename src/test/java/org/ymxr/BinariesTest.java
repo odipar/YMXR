@@ -178,7 +178,7 @@ final class BinariesTest {
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
         assertEquals(101, Binaries.all().size(), "the ninety-six cores, the stub, the"
-                + " clock, the host's front and the front of a set");
+                + " clock, the two fronts of a host player and the front of a set");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
@@ -1050,8 +1050,8 @@ final class BinariesTest {
                 old.getMessage());
     }
 
-    /** The message in a table of the document that starts with these words,
-     *  which must be in one row only. */
+    /** The message in the first row of a table of the document that starts with
+     *  these words. */
     private static String reported(String document, String opens) {
         Matcher said = Pattern.compile("`(" + Pattern.quote(opens) + "[^`]*)`").matcher(document);
         assertTrue(said.find(), "the document reports no line opening \"" + opens + "\"");

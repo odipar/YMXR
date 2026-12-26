@@ -3,9 +3,9 @@
 **1. Read** `SPEC.md` for the file format and `YMXS-SPEC.md` for playback.
 `(YMXS, SPEC.md 3.4)` refers to section 3.4 of the latter.
 
-Produce the YMXR column record (SPEC.md 7). For version 10 include
-transformations in the header and track each effect's kept mapping. Omit
-ticks and pending snapshots.
+Produce the YMXR column record (SPEC.md 7). Include the transformations,
+cuts, syncs, lengths and claims of the versions that have them, and
+track the kept mapping of each effect. Omit ticks and pending snapshots.
 
 **2. What to produce.** `decode.py` in this directory, run as
 
@@ -49,14 +49,15 @@ available (SPEC.md 1, 3.3.5).
 | 11 | 34, 38 | Cuts, optional mapping |
 | 12 to 14 | 30, 34, 38 | Optional mapping and cuts |
 | 15 | 33, 37, 41 | Three extra sync length columns |
-| 16 | 30, 33, 34, 37, 38, 41 | As 15 if bit 14 of the word at 10 is set, otherwise as 13 |
+| 16 | 30, 33, 34, 37, 38, 41, and one more with a bar | As 15 if bit 14 of the word at 10 is set, otherwise as 13. Bit 13 adds the bar |
 
 **4. The tunes.** Use selects 1 to 7, sources 0 to `S` (0 stops),
-mappings 0 to `T` (0 selects identity) and cuts 0 to `U` (0 selects
-the whole table). Apply SPEC.md 6.4 to two exceptions in one tune.
-A source has bit 7 set before its last row. A row sets a register
-and starts an effect on it. Other malformed inputs are outside this
-exercise.
+mappings 0 to `T` (0 selects identity) and cuts 0 to `U` (0 selects the
+whole table). The tunes follow the rules of SPEC.md 6, with three
+exceptions in two tunes. In `four-timers` a source has bit 7 set before
+its last row, and the repeat row sets the registers of the effects that
+it starts. The sources of `envelope` are marked, as in versions 4 and 5
+(SPEC.md 2.1.4). Other malformed inputs are outside this exercise.
 
 | File | Version | Hz | Columns | Lines |
 |---|---:|---:|---:|---:|

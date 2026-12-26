@@ -1100,9 +1100,9 @@ final class Sndh {
         return out.toString();
     }
 
-    /** The flags for the choice of the core, in the three tools that write
-     *  SNDH files. {@code -link} is the default, and is only accepted for
-     *  scripts that still use it. */
+    /** The flags for the choice of the core, in the four tools that write SNDH
+     *  files or programs. {@code -link} is the default, and is only accepted
+     *  for scripts that still use it. */
     static final String[] LINKS = {"-carried", "-link"};
 
     /** The flags for the claims of the implicit timers (doc/claims.md 4.3),
@@ -1166,10 +1166,10 @@ final class Sndh {
     }
 
     /**
-     * {@code ymxr-sndh}: reads a tune file or a multi file (doc/BINARIES.md
-     * 0) from standard input and writes an SNDH file to standard output. The
-     * tunes of a multi file become subtunes 1 and up, with the names in that
-     * file.
+     * {@code ymxr-sndh}: reads tune files and multi files (doc/BINARIES.md
+     * 0), from the files in the call or from standard input, and writes an
+     * SNDH file to standard output. The tunes of a multi file become subtunes
+     * 1 and up, with the names in that file.
      *
      * <p>The title is the name of the first tune, or that of {@code -tTITLE}.
      * The CONV tag is {@link #CONVERTER}, or the text of {@code -wWRITER}.

@@ -1,8 +1,9 @@
 // The Web Worker in which ymxr.js runs a tool (doc/tools.md 20), so that the
 // page stays responsive. It compiles ymxr.wasm once, from the URL in the
-// first message, and runs one tool for each message. It sends each line of
-// standard error when the tool writes it, and at the end a message with the
-// exit code, standard output and standard error.
+// first message, or uses the compiled module in that message, and runs one
+// tool for each message. It sends each line of standard error when the tool
+// writes it, and at the end a message with the exit code, standard output and
+// standard error.
 
 import { run } from "./ymxr-wasi.js";
 

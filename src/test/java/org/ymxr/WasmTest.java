@@ -349,8 +349,8 @@ final class WasmTest {
         both("ymxr-sndh", new byte[0], "-host", "-abs", "-use" + bank, counted);
     }
 
-    /** The two tools with files as arguments. The host reads these files into
-     *  the directory that the module opens as "/". */
+    /** Two of the tools that read files by name. The host reads these files
+     *  into the directory that the module opens as "/". */
     @Test
     void theFilesAToolReadsByNameReadTheSame() throws Exception {
         Path at = Files.createTempDirectory(scratch, "ymxr-named");

@@ -137,7 +137,7 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
        test_ymxr.py -jN                N checks and tunes at the same time,
                                        each in a forked process, with the
                                        output of a run in one process.
-                                       -generated, -ring, -clock,
+                                       -generated, -near, -ring, -clock,
                                        -mixed-clock, -cost and -xpatch
                                        always run in one process
        test_ymxr.py -hostc[l][200]     with -ticked: the play calls as the
@@ -584,7 +584,7 @@ STUB_CLOCKS = 600
 #
 #   16  a claim list or a bar column
 #   15  a row has a sync length above 1
-#   13  a row syncs a voice
+#   13  a row syncs a voice or starts a sync target
 #   12  a row starts copy from frame
 #   11  a row cuts a source
 #   10  a row maps a value
@@ -3343,7 +3343,7 @@ def reaches(model, i, kind):
     m = r[at + i] if at is not None else 0
     if kind in ("wide", "wide end", "aim", "aim end"):
         # a start with a mapping uses ymxr_lstart instead, and one with a cut
-        # ymxr_xstart (68k/player/cut.S)
+        # ymxr_kstart (68k/player/cut.S)
         if m & 0x7F if m & 0x80 else model.fx[i]["mapping"]:
             return False
         if model.tune.cut_at is not None:
@@ -6092,7 +6092,7 @@ def voices(code, symbols):
                    "placeReset": column(starts, 1)}}]}
     at, version = built("voices", tune)
     assert version == WRITTEN, \
-        "a tune with a source of several columns is version 7 (SPEC.md 3.3.5)"
+        "a tune with a source of several columns is version 9 (SPEC.md 3.3.5)"
     frames, ticks = check(at, code, symbols)[:2]
     return ("a target of three registers and one of two: %d frames, %d ticks"
             % (frames, ticks))
@@ -6180,15 +6180,9 @@ def widekept(code, symbols):
 
 def envelope(code, symbols):
     """Checks setEnvelope (SPEC.md 2.1.3) with a source of two columns on
-    target 20. The marker is bit 7 of the high byte of the envelope period,
-    so that column has values from 0 to 127. The rows change the period
-    with a repeating shape, with voice A on the envelope (R8 bit 4) and its
-    tone on.
-
-    This target writes R11 and R12, which both have eight bits. Every other
-    target of several registers has its marker in a register of seven bits
-    or fewer. The model reads the marker from the high byte, and check
-    compares the player with it.
+    target 20. Such a source is always counted, so both columns have values
+    of eight bits. The rows change the period with a repeating shape, with
+    voice A on the envelope (R8 bit 4) and its tone on.
     """
     rows = 24
     def column(ats, value):
@@ -6210,7 +6204,7 @@ def envelope(code, symbols):
                    "placeReset": column(starts, 1)}}]}
     at, version = built("envelope", tune)
     assert version == WRITTEN, \
-        "a source on setEnvelope is counted, in a tune of version 7 (SPEC.md 3.3.5)"
+        "a source on setEnvelope is counted, in a tune of version 9 (SPEC.md 3.3.5)"
     frames, ticks = check(at, code, symbols)[:2]
     return ("the envelope period a counted source of two columns: %d frames, %d ticks"
             % (frames, ticks))
@@ -6505,7 +6499,7 @@ def wholebyte(code, symbols):
                    "placeReset": column(starts, 1)}}]}
     at, version = built("wholebyte", tune)
     assert version == WRITTEN, \
-        "a tune with a counted source is version 7 (SPEC.md 3.3.5)"
+        "a tune with a counted source is version 9 (SPEC.md 3.3.5)"
     frames, ticks = check(at, code, symbols)[:2]
     shared = {"format": "ymxs", "version": 15, "tunes": [{
         "title": "One source on R8 and R0", "composer": "",
@@ -7058,9 +7052,9 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
           ticked=None, spans=None, kinds=None, cuts=None, passes=False):
     """Plays a tune on the player, and compares each frame and each tick with
     the model. With kit it also compares each frame with the entry of the
-    reader, and plays a tune that plays once up to the call that reports
-    its end. With passes it plays a tune that repeats until its refills
-    repeat (PASSES).
+    reader. A tune that plays once is played up to the call that reports its
+    end. With passes it plays a tune that repeats until its refills repeat
+    (PASSES).
 
     These arguments collect results:
 
@@ -7339,7 +7333,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                                           0xFFFFFA19, 0xFFFFFA1B, 0xFFFFFA1D)}
     assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
     # the code of the frame after init has patched it: a column that is
-    # constant is read as an immediate (68k/player/init.S, ymxr_put)
+    # constant is read as an immediate (68k/player/init.S, ymxr_col)
     patched = bytes(m.mu.mem_read(CODE, len(code)))
     if "ymxr_look" in symbols:
         pairs(m, symbols)
@@ -9945,7 +9939,7 @@ def small_tune(title, rate, repeat, values, timers=""):
 
 def program():
     """Checks exported programs in complete runs (Program), against
-    BINARIES.md 4.3 to 4.10:
+    BINARIES.md 4.3 to 4.15:
 
     - a program with several subtunes: the row limit across a change of
       subtune, the titles in the list, and typing a digit of a number,
@@ -12573,11 +12567,11 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
     The repeat row starts or stops every timer, so that the settings after
     the wrap are defined (rule 1(d)).
 
-    A row can also set only the target column, to any target, as an edit of
-    the tune file. The next start of the timer sets the kept target again,
-    so it plays as the structure has it (SPEC.md 1.8.2, rule 2(c)). A
-    source of REFORMED can be counted, and one for setEnvelope is marked in
-    a lane where all are.
+    A row can also set only the target column, to one of the targets 0 to 24,
+    as an edit of the tune file. The next start of the timer sets the kept
+    target again, so it plays as the structure has it (SPEC.md 1.8.2, rule
+    2(c)). A source of REFORMED can be counted, and one for setEnvelope is
+    marked in a lane where all are.
 
     The other arguments add operations:
 
@@ -13183,11 +13177,11 @@ def from_core(made, defines):
     and ends.
 
     The core in the file must be the same as the assembled one, except for
-    the fields that the tool patches, at 28 and 32. The flags for the
-    deferred start and the lookup must match bits 4 and 5 of the effects
-    bytes. Bits 6 and 7, for a cut and copy from frame, also need the
-    lookup. The table comes after the core, on an even address (BINARIES.md
-    2.1, 3.1).
+    the fields that the tool patches, at 28 and 32, and with the lookup at
+    36. The flags for the deferred start and the lookup must match bits 4
+    and 5 of the effects bytes. Bits 6 and 7, for a cut and copy from frame,
+    also need the lookup. The table comes after the core, on an even address
+    (BINARIES.md 2.1, 3.1).
     """
     at = struct.unpack(">h", made[2:4])[0] + 2
     body = from_front(made[at:])
@@ -13256,7 +13250,8 @@ def patched_code_follows_the_subtune(defines, tunes):
 
     opening makes the set need the deferred start and the lookup if this
     run has them. Tunes with another frame rate than the first one are left
-    out, because an SNDH file has one rate (BINARIES.md 1.4, 2.1, 3.3).
+    out, because a file with several rates has clock code before the core
+    (BINARIES.md 3.4), which mixed_clock checks.
     """
     work = tempfile.mkdtemp()
     first = opening(defines)
@@ -13366,8 +13361,8 @@ def switches(defines):
     the ticks of its timers, with those of the same subtune on a fresh
     machine.
 
-    The set has the tunes of the conformance kit at 50 Hz, because an SNDH
-    file has one rate (BINARIES.md 3.3). The check switches from each
+    The set has the tunes of the conformance kit at 50 Hz, so the file is
+    without clock code (BINARIES.md 3.4). The check switches from each
     subtune to each one, also to itself, at SWITCH_AT, and at the first
     frame of each period in which the hook of a deferred start is in a
     handler (SPEC.md 4.8). Stop must then write the original word back.
@@ -14209,9 +14204,9 @@ def blocks_runs(names):
     bytes of another piece.
 
     The run fails if this happens (CodeAccesses): if an instruction uses a
-    piece that is left out, or if it uses a byte in the linked core that it
-    does not use on the whole one. If a mask sends the linked core on
-    another path, the instructions on that path are not checked."""
+    piece on the whole core that the link leaves out, and in the linked core
+    a byte that it does not use on the whole one. If a mask sends the linked
+    core on another path, the instructions on that path are not checked."""
     work = tempfile.mkdtemp(prefix="ymxr-blocks")
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
     others = {}
@@ -14370,8 +14365,9 @@ def deferring_builds():
     return buffered_builds(switched(DEFINES, defer=True))
 
 
-# The tunes of -ring: tunes of the kit at 50 Hz that have effects, a claim
-# list, a counted source or a source for the envelope, and two dumps.
+# The tunes of -ring: tunes of the kit at 50 Hz with and without effects,
+# among them one with a claim list, two with counted sources and two with a
+# source for the envelope, and two dumps.
 RING_TUNES = [os.path.join(ROOT, "doc", "conformance", "tunes", one)
               for one in ("chambers.ymxr", "claims.ymxr", "counted.ymxr",
                           "envelope.ymxr", "envelope-counted.ymxr", "preempt.ymxr",
@@ -16559,10 +16555,11 @@ def ticked_runs(names):
       (SPEC.md 4.6), and the timers that still run have their ticks.
 
     With -hostc the play calls come when the Timer C handler of the program
-    stub makes them (HostC), and L in the header is 0, or L0 with -hostcl.
-    Each wrong result of the model is listed with its halt and that of the
-    timer, in cycles from the play call, and the tune then fails. The run
-    prints the timer, and how far the play calls are from f times L."""
+    stub makes them (HostC). L in the header is then 0, with -hostcl the
+    frame of the timer, and with -hostcl200 L0. Each wrong result of the
+    model is listed with its halt and that of the timer, in cycles from the
+    play call, and the tune then fails. The run prints the timer, and how
+    far the play calls are from f times L."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
@@ -18514,9 +18511,9 @@ def split_runs(names):
     those of the plain play call (-split), which is check 3 of #473. It
     runs on the emulated 68000 without ticks. The tunes are those of
     buffered_names, for at most buffered_frames frames, with an advance
-    before each play call. With -hostc, L in the header is 0, or L0 with
-    -hostcl. Without ticks, the times of the play calls do not change the
-    cycles.
+    before each play call. With -hostc, L in the header is 0, with -hostcl
+    the frame of the timer, and with -hostcl200 L0. Without ticks, the times
+    of the play calls do not change the cycles.
 
     The line for a tune has the cycles of the plain call, the advance, and
     the play call, each as the mean and the maximum, and the extra cost of
@@ -18822,12 +18819,12 @@ def main():
         # No dump converts to a tune with a target of several registers, a
         # counted source, a deferred start, a mapping, a cut, or copy from
         # frame. A run on a real MFP therefore ends with tunes of the kit:
-        # those of versions 4 to 6, the one with a deferred start, and those
-        # of versions 10 to 14. Together with the dumps, these compare every
-        # kind of handler with the same model as in the other runs, including
-        # the counted handlers for one and for several columns and the lookup
-        # handlers, and also the switches of the cores with the deferred start
-        # and the lookup.
+        # those with several columns and counted sources, the one with a
+        # deferred start, and those of versions 10 to 13 and 15. Together with
+        # the dumps, these compare every kind of handler with the same model
+        # as in the other runs, including the counted handlers for one and for
+        # several columns and the lookup handlers, and also the switches of
+        # the cores with the deferred start and the lookup.
         if real and not args:
             tunes = tunes + [os.path.join(ROOT, "doc", "conformance", "tunes", one)
                              for one in ("voices.ymxr", "counted.ymxr",

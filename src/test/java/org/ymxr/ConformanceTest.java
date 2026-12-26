@@ -606,9 +606,11 @@ final class ConformanceTest {
             String label = version <= Tune.UNMAPPED ? Tune.OLDEST + " to " + Tune.UNMAPPED
                     : version >= Tune.COPY && version < Tune.LENGTH ? Tune.COPY + " to " + (Tune.LENGTH - 1)
                     : Integer.toString(version);
-            assertEquals(String.join(", ", widths.stream().map(String::valueOf).toList()),
+            String bar = version < Tune.CLAIM ? "" : ", and one more with a bar";
+            assertEquals(String.join(", ", widths.stream().map(String::valueOf).toList()) + bar,
                     Figures.row(task, "Version", label).getFirst(), label);
         }
+        assertEquals(Tune.columns(Tune.CLAIM, 0) + 1, Tune.columns(Tune.CLAIM, Columns.BAR));
         int mapped = 0;
         for (Fixture f : FIXTURES) {
             byte[] file = Files.readAllBytes(TUNES.resolve(f.name() + ".ymxr"));

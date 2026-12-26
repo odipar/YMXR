@@ -28,9 +28,9 @@ counts both, and any other byte as X.
 | P | `move.b d16(pc),abs.l` | the read's displacement | adjacent |
 
 Case I has absolute addresses, as the player with `YMXR_PCREL=0`. Case P
-has the two instructions of A inside a tick handler. It selects register
-0 through `$FFFF8800` before the store, writes the byte to `$FFFF8802`,
-and reads it back through `$FFFF8800`.
+has the two instructions of A as a tick handler has them. It selects
+register 0 through `$FFFF8800` before the store, writes the byte to
+`$FFFF8802`, and reads it back through `$FFFF8800`.
 
 Each case runs at five interrupt levels. At 3, the level of TOS, both
 the VBL and the MFP can interrupt, at 4 and 5 only the MFP, and at 6 and

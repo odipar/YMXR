@@ -1,6 +1,6 @@
-// Command ymxr-prg writes a TOS program that plays an SNDH file, which it
-// reads on standard input. It also accepts tune files and multi files, and
-// links these as ymxr-sndh does.
+// Command ymxr-prg writes a TOS program that plays an SNDH file. It reads the
+// files in the call, or else standard input. It also accepts tune files and
+// multi files, and links these as ymxr-sndh does.
 //
 // The program plays until a key stops it, or for ROWS rows with -rROWS. It
 // plays from the clock in the tag of the file, which is a timer or the VBL.
