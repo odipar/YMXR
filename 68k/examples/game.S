@@ -70,7 +70,8 @@ game_tune:      sf      G_PLAYS(a1)
 
 ; game_frame: plays one frame of the tune, if one plays. The core keeps every
 ; register. This routine uses a0 and a1, so the interrupt that calls it saves
-; those.
+; those. A handler of an MFP timer also lowers the interrupt level to 5 before
+; the call (BINARIES.md 5.2).
 game_frame:     tst.b   G_PLAYS(a1)
                 beq.s   .none
                 movea.l G_PLAYER(a1),a0

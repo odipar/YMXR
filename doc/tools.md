@@ -1594,10 +1594,10 @@ calls](BINARIES.md#5-driving-play-the-hosts-side).
 | 8 | `YMXR_stop` | Release or restore timers and silence the chip (15.4) |
 
 **15.2** All calls change `d0` to `d5` and `a0` to `a5`, and keep `d6`,
-`d7` and `a6`. Play can be called at any interrupt level. Init reads row
-0, and claims the first timers at level 7. Play writes the row that was
-read before, and then reads the next one. For buffered play see
-BINARIES.md 2.12.
+`d7` and `a6`. Call play at interrupt level 5 or lower (BINARIES.md
+5.2). Init reads row 0, and claims the first timers at level 7. Play
+writes the row that was read before, and then reads the next one. For
+buffered play see BINARIES.md 2.12.
 
 **15.3 The workspace** must be on a long. Its size is `YMXR_FIXED`,
 which depends on the build (BINARIES.md 2.2), plus the size of the state

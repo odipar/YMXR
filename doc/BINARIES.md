@@ -536,9 +536,10 @@ is 0 it returns at once.
 
 Note: if the host calls play from a handler of Timer C, that timer is
 still in service, and the MFP delays Timer D and everything below it.
-Step 1 ends that, so that their ticks can interrupt play. The host can
-clear bit 5 again afterwards, without harm. In a call from the VBL the
-bit is already 0.
+Step 1 ends that, so that their ticks can interrupt play if the handler
+has lowered the interrupt level to 5 (5.2). The host can clear bit 5
+again afterwards, without harm. In a call from the VBL the bit is
+already 0.
 
 Effect 3 uses Timer C, so with such a tune the host calls play from
 another handler. A handler of Timer A or B can have interrupted a tick
@@ -1619,6 +1620,15 @@ the bound tune. The host also does this:
   level, every timer can interrupt it, also the one that it handles.
 - Call play once in each frame, at the rate in field 6 of the bound
   tune. Call stop before another init with the same workspace.
+- Call play at interrupt level 5 or lower. A handler of an MFP timer
+  begins at level 6, so it first lowers the level (`move.w #$2500,sr`).
+  At level 6 or 7 every tick waits until play returns, and a timer with
+  a shorter period than that loses ticks. With software end of
+  interrupt, timers of lower priority also wait until the handler has
+  ended its interrupt. The handler therefore ends it before the call,
+  and marks that play runs, because its timer can then interrupt it
+  (4.8). With lean ticks the timer can do that as soon as the level is
+  5.
 
 These blocks are at the end of the `YMXR_FIXED` bytes, in this order.
 Init clears the claims block before it reads the claim list.

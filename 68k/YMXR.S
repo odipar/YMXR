@@ -27,8 +27,9 @@
 ; other calls are described in player/buffer.S.
 ;
 ; Every call clobbers d0-d5 and a0-a5, and keeps d6, d7 and a6. YMXR_play runs
-; in supervisor mode, at any interrupt level. It writes a register number and
-; its value with one movep, so a tick cannot come between the two.
+; in supervisor mode, at interrupt level 5 or lower (BINARIES.md 5.2). It
+; writes a register number and its value with one movep, so a tick cannot come
+; between the two.
 ;
 ; A call writes the row that the call before it has read, and then reads the
 ; next one. The time to read a row differs, because DTX sometimes has to
