@@ -7,7 +7,10 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. [Compare the costs](#against-the-core-without-the-ring).
+grows, and an SNDH file of one tune is about 7 KB larger, or 15 KB for a
+tune with cuts. If the call is only slightly too long, try `-k2` first
+([which flags](../README.md#choice)). [Compare the
+costs](#against-the-core-without-the-ring).
 
 ## The switch
 

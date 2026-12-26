@@ -438,9 +438,12 @@ there are several, the last one counts.
 The value of a flag is checked also if the flag is ignored (3.2).
 
 **Which one?** On the ten tunes of the guides, `-dtx7` had the shortest
-mean play call, and needed the least memory for one tune with its
-player. In a host player with one tune, `-dtx5 -k1` with automatic rings
-needed less. The longest call can be shorter with `-dtx6`. See the
+mean play call. For the fewest bytes with one tune in memory use
+`-dtx5 -k1`. For one tune in an SNDH file or a program there is also
+`-dtx7 -m64`: in 0.45.0 twelve tunes of the repositories needed 4% more
+bytes than with `-dtx5 -k1`, and their mean play call was 32% shorter.
+The longest call can be shorter with `-dtx6`. The [questions in the
+README](../README.md#choice) lead to an output and its flags. See the
 comparisons in [dtx5.md](dtx5.md), [dtx6.md](dtx6.md) and
 [dtx7.md](dtx7.md). The last two also have a set of tunes.
 

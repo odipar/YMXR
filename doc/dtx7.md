@@ -2,7 +2,8 @@
 
 DTX7 packs all live columns of a table together, in one MAAT file. Its
 mean play call is the shortest of all formats, and most tunes need less
-memory than with DTX3 or [DTX6](dtx6.md).
+memory than with DTX3 or [DTX6](dtx6.md). The [questions in the
+README](../README.md#choice) lead to the cases for other flags.
 
     ymxs-to-ymxr -dtx7 < tune.ymxs > tune.ymxr
 
@@ -48,8 +49,10 @@ block came to 176,269 bytes, 8.6% below DTX6.
 SNDH file or a program of one tune can be smaller. `ymxs-to-sndh` and
 `ymxs-to-prg` pack one tune for that, and `ymxs-to-ymxr` does so with
 `-pairs`. At unit 1 the files and the state blocks of the ten tunes are
-then 3.4% smaller together, and need fewer bytes than with DTX5. The
-mean play call is 0.9% longer. See the
+then 3.4% smaller together, and the mean play call is 0.9% longer. They
+need fewer bytes than with DTX5, but the reader of DTX7 is 840 to 900
+bytes larger: in 0.45.0 twelve SNDH files of one tune each were 6%
+larger than with `-dtx5 -k1`. See the
 [figures](dtx7/measurements.md#one-tune-with-its-player).
 
 **How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.

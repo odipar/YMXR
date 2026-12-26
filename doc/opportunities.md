@@ -65,9 +65,10 @@ format and the player of today. The tools do this now where it saves
 bytes, and Dopaminehufter becomes 46% smaller.
 
 **Is a set different?** Yes. Its tunes share one state block, so a new
-layout saves mostly in the files. DTX5 needs the least memory for one
-tune, and DTX6 for a set. A [longer refill period](#sets-of-tunes) saves
-cycles there with equal memory.
+layout saves mostly in the files. Of DTX3 to DTX6, DTX5 needs the least
+memory for one tune, and DTX6 for a set at unit 2. DTX7 needs less for a
+set ([measured](dtx7.md#summary)). A [longer refill
+period](#sets-of-tunes) saves cycles there with equal memory.
 
 **What can the projects do without?** Mostly work in the build and the
 tests. The cache of the rig is on now, and saves 82% of the CPU time of

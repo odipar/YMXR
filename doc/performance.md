@@ -58,14 +58,15 @@ remaps, starts under a cut, recuts, starts of copy from frame, starts of
 sources with two or three columns, and the [work for a
 sync](#a-sync-at-a-start). Count them once in the total.
 
-**What if the peak is too high?** Pack the tune with `-k2`. In DTX7 the
-longest call of each of the eleven tunes is then 7% to 29% shorter. If
-it is still too long, use [buffering](buffered.md). The main loop then
-prepares frames in advance and puts them in a ring, and the play call in
-the interrupt only writes the next one to the chip. The main loop must
-keep frames in the ring. If it is empty, play can have to prepare a
-frame as well. These tables are for the default units, 1 in DTX7 and 2
-in DTX3.
+**What if the peak is too high?** Pack the tune with `-k2` ([which
+flags](../README.md#choice)). In DTX7 the longest call of each of the
+eleven tunes is then 7% to 29% shorter. If it is still too long, use
+[buffering](buffered.md), which needs about 7 KB more memory, or 15 KB
+for a tune with cuts. The main loop then prepares frames in advance and
+puts them in a ring, and the play call in the interrupt only writes the
+next one to the chip. The main loop must keep frames in the ring. If it
+is empty, play can have to prepare a frame as well. These tables are for
+the default units, 1 in DTX7 and 2 in DTX3.
 
 | Synergy Credits in DTX7, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|

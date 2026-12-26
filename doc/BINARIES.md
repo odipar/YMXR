@@ -2204,10 +2204,12 @@ from its first byte.
 | 8 | 4 | Id, the CRC-32 (IEEE 802.3) of the bytes from 12 on |
 | 12 | Variable | DTX1 tables, each padded with zeros to a long |
 
-**Does it save memory?** Only if the tunes that share its tables are in
-memory together. If the game loads one tune at a time, a bank saves space
-on disk, but the memory then has every table of the bank. It also depends
-on how the ticks read the rows:
+**Does it save memory?** Only against host tunes without a bank, if the
+tunes that share its tables are in memory together and the second copies
+of these tables are larger than what the bank adds (below). An SNDH file
+of the same tunes (3.1) needs less memory than both. If the game loads
+one tune at a time, a bank saves space on disk, but the memory then has
+every table of the bank. It also depends on how the ticks read the rows:
 
 | Ticks | Where they read a table of the bank | Memory |
 |---|---|---|

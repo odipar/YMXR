@@ -67,6 +67,29 @@ individual timer ticks.
 
 [edit]: https://github.com/odipar/YMXS#edit-loop
 
+<a id="choice"></a>
+
+## Choose an output and its flags
+
+[![Three questions lead to the output, and two to its flags](doc/choice.svg)](doc/choice.svg)
+
+| End | Commands |
+|---|---|
+| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` |
+| A, a set | `ymxs-to-prg a.ymxs b.ymxs > SET.PRG` |
+| B | `ymxs-to-sndh a.ymxs b.ymxs > MUSIC.SND` |
+| C | The command of B. Call init with the number of the tune |
+| D | For each tune `ymxs-to-ymxr a.ymxs > a.ymxr` and `ymxr-bind -host < a.ymxr > A.YMT`. Once, with all tunes, `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` |
+| E | Those of D, with `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` after the tunes are packed, and `-useGAME.YMI` after each `-host` |
+| F | `-k2` on each `ymxs-to-` command |
+| G | `-buffered` on `ymxs-to-prg`, `ymxs-to-sndh` or `ymxr-sndh -host`. A game or demo then calls [the advance](doc/buffered.md) in its main loop |
+| I | `-m64` on `ymxs-to-prg` or `ymxs-to-sndh` with one tune |
+| J | `-dtx5 -k1` on `ymxs-to-ymxr`, for all tunes of the game |
+
+All tunes of one host player have the same format and unit. Samples are
+long if their second copies need more bytes than
+[the bank adds](doc/BINARIES.md#7-the-host-player-and-the-host-tune).
+
 <a id="game-player"></a>
 
 ## Music in a game or demo
@@ -77,7 +100,7 @@ individual timer ticks.
 | Packed tune | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
 | One player for several tunes | `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` |
 | A tune for that player | `ymxr-bind -host < a.ymxr > A.YMT` |
-| The source tables several tunes share | `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` |
+| The source tables several tunes share, once on disk | `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` |
 | Data for the separate 68000 player | `ymxr-bind < tune.ymxr > tune.ymxb` |
 
 For a game that loads its tunes, use the
@@ -86,10 +109,13 @@ tune at any even address, pass that address and a workspace to init, and
 call play at the rate of the tune. [The example](68k/examples/game.S) has
 the three calls.
 
-If all the tunes are in memory together, a [resident
-bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) saves space:
-the source tables that they share are in it once. Add `-useGAME.YMI` to
-both commands with `-host`, and pass the address of the bank to init.
+If all the tunes are in memory together, use one SNDH file:
+`ymxs-to-sndh a.ymxs b.ymxs > MUSIC.SND`. The source tables that the
+tunes share are in it once. If the game loads its tunes one at a time and
+they share long samples, a [resident
+bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) saves space on
+disk. Add `-useGAME.YMI` to both commands with `-host`, and pass the
+address of the bank to init.
 
 For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
 load `tune.ymxb` at any even address, pass that address and a workspace
