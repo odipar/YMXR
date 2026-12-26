@@ -1,7 +1,7 @@
 ; lookup_ticks.S - the macros of the tick handlers with a lookup (SPEC.md
 ; 1.10), those with which init links them, the descriptions of the kinds, the
 ; checks of their layout, the offset of the page read in each kind, and the
-; distance between the handlers of two effects.
+; distance between the references of two effects.
 
 ; The lookup handlers are versions of TICK, TICKC and TICKW. The value of the
 ; row is the key. The tick writes it into the low byte of the displacement of

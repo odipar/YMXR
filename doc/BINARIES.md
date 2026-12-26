@@ -452,7 +452,7 @@ init returns -1 (1.5).
 |---|---|---|---|
 | Monitor | 0 | `YMXR_PERF=1`. Tick handlers change the background colour. | Mark individual ticks. |
 | Lean | 1 | `YMXR_AEOI=1` requires `YMXR_NEST=0`. Ticks retain entry level. Init clears MFP vector bit 3 for automatic end of interrupt. Stop restores it. | Leave the vector register to the player. If an MFP handler lowers the level, every timer can interrupt it, also the one that it handles (5.2). |
-| PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles per tick writing a row. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
+| PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles for each column on a step or a loop. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
 | Defer | 3 | `YMXR_DEFER=1`. Frame arms the start. The tick reading the last row of the current cut performs it (SPEC.md 4.8). | Required for effects bit 4. |
 | Map | 4 | `YMXR_MAP=1`. Reads bound versions through 11. Lookup ticks write transformed entries. Supports starts under cuts, recuts and copy from frame (SPEC.md 1.10, 1.11, 3.1.7). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward). |
 | Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
@@ -584,9 +584,9 @@ fallback of each effect (5.6).
 
 **2.11 Callbacks.** A host can have a routine of its program called at
 every tick of a timer. A core with bit 6 of the flags (2.3) has four
-free bytes after the last `rte` of each handler. For a timer that the
-tune uses, and for which the host passed an address, init (2.7) puts a
-`jmp (xxx).l` to that address there in place of the `rte`. The handler
+free bytes after the `rte` of each path of a handler. For a timer that
+the tune uses, and for which the host passed an address, init (2.7) puts
+a `jmp (xxx).l` to that address in place of each `rte`. The handler
 keeps its `rte` if the address is negative (pass -1), if the tune does
 not use the timer, or if `YMXR` is not in both `d1.l` and `d2.l`.
 
@@ -1719,12 +1719,13 @@ from an interrupt that has read 0 in the busy byte (2.12).
 
 **5.5 PC-relative reads.** A tick can read its row through a
 displacement from the instruction, which saves [12
-cycles](performance.md) against an absolute address. The displacement is
-a signed word. The sources must therefore be within 32,767 bytes of the
-handlers (1.3, 3.1), or init returns -1 (1.5 step 5). If your program
-loads tunes separately, load them within that reach, or use a player
-with absolute addresses (`YMXR_PCREL=0`). In an SNDH file, subtunes that
-are too far away are copied into a room (3.5).
+cycles](performance.md) for each column on a step or a loop, against an
+absolute address. The displacement is a signed word. The sources must
+therefore be within 32,767 bytes of the handlers (1.3, 3.1), or init
+returns -1 (1.5 step 5). If your program loads tunes separately, load
+them within that reach, or use a player with absolute addresses
+(`YMXR_PCREL=0`). In an SNDH file, subtunes that are too far away are
+copied into a room (3.5).
 
 **5.6 Page area.** A tick with a transformation finds the entry for a
 key without a calculation. The transformation is copied into a *page* of
@@ -2164,10 +2165,11 @@ exit or the next init. To load without a pause, use two buffers: load
 into one while the other plays.
 
 **7.6 Tick cost.** Ticks read each row relative to the program counter
-and save 12 cycles (5.5), at any distance between player and tune: the
-sources are in the room. Where the room would end beyond 32,767 bytes
-from the first handler, the tool selects absolute reads and leaves the
-room out. With `-pcrel` this is an error.
+and save 12 cycles for each column on a step or a loop (5.5), at any
+distance between player and tune: the sources are in the room. Where the
+room would end beyond 32,767 bytes from the first handler, the tool
+selects absolute reads and leaves the room out. With `-pcrel` this is an
+error.
 
 **7.7 The resident bank.** Several tunes of a game often have the same
 source tables. A resident bank is one file with those tables, which the

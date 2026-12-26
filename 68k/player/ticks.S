@@ -1,7 +1,8 @@
 ; ticks.S - the macros for the ticks (SPEC.md 5): the claim and the release of
-; a timer, the marks of the raster monitor, every kind of tick handler, the
-; hook of a deferred start, and the installer that performs that start.
-; init.S, stop.S, handlers.S and lookup_checks.S use them.
+; a timer, the marks of the raster monitor, the tick handlers without a
+; lookup, the hook of a deferred start, and the installer that performs that
+; start. The handlers with a lookup are in lookup_ticks.S, and the handler of
+; copy from frame is in copy.S.
 
 ; CLAIM: claims the timer of effect \i, if the tune uses that effect. The
 ; timer is stopped, its vector aimed at its handler, and its interrupt enabled
@@ -352,9 +353,10 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
 \{name}_halt:   andi.b  #\keep,\ctrl.w
 ; The timer can reach zero again while this handler runs. That leaves a
 ; pending tick, which stopping the timer does not remove. It can happen at a
-; rate whose period is about the length of the handler. Such a tick would read
-; past the last row of the source, so it is dropped here. The row that stops
-; an effect does the same (EFFECT, .stop).
+; rate whose period is about the length of the handler. The place is still that
+; of the last row, so such a tick would write this row again and stop the timer
+; again. It is therefore dropped here. The row that stops an effect does the
+; same (effect.S, _stop).
                 move.b  #255-(1<<\bit),(\ier+4).w
                 UNMARK  \colour
                 .if     YMXR_AEOI=0

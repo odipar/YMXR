@@ -972,8 +972,9 @@ Init writes the three table addresses and the first fallback page in it.
 - It begins with the address of the page byte in the instance, the
   transformation, the fill kind and the page byte of the reference.
 - Then there are the flag that it is valid, the address of the table for
-  the fill kind, the three table addresses, the page byte to write, the
-  first fallback page, and two bytes of padding to align the next long.
+  the fill kind, the three table addresses, the page byte to write and
+  the first fallback page. The last two of the 28 bytes are the kept cut
+  and the running cut (SPEC.md 1.11.3).
 - With deferred starts there is also a byte for the bank, before these
   fields.
 
@@ -983,10 +984,10 @@ and the timer, and then only switches the page. Any other remap finds
 the kind and the instance that run, and writes the cache if the source
 goes to the lookup.
 
-For a marked source of one column, a start has the instance, the byte of
-the first fallback page and the vector as constants. For the other kinds
-it reads them by index, from the tables of descriptors, instances and
-page bytes.
+For a marked source of one column, a start has the instance, the page
+byte of the reference and the vector as constants. For the other kinds
+it reads them by index: the instance from the table of descriptors, and
+the page byte from the table of page bytes.
 
 **With one effect**, a remap and a start cost the following. A remap is
 counted up to its last branch, and a start up to its return. The
@@ -1328,8 +1329,9 @@ three times that with two or three columns. The estimate in the bar is
 for PC-relative addresses. With absolute ones, add 12 cycles for each
 column.
 
-With absolute addresses a start is shorter by a dozen instructions at
-level 7, which calculate displacements. It therefore delays a tick less.
+With absolute addresses a start of a source of one column is shorter by
+up to eight instructions at level 7, which calculate displacements. It
+therefore delays a tick less.
 
 If a source is beyond the reach of 32,767 bytes, init of the PC-relative
 player returns -1 (BINARIES.md 1.5). The rows are closer to the player

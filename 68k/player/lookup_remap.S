@@ -191,7 +191,7 @@ ymxr_rmove      equ     *
                 mulu    #LOOK_KINDS,d1
                 add.w   d2,d1
                 lea     ymxr_htab(pc),a4
-                move.b  (a4,d1.w),d5            ; the first fallback page's
+                move.b  (a4,d1.w),d5            ; the page byte of page 0
                 move.b  d5,FX_LHIGH(a3)
                 add.b   d5,d0
                 move.w  KD_PAGE(a2),d1

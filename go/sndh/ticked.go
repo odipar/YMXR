@@ -1376,9 +1376,9 @@ func day(r *record, n int64) int64 {
 }
 
 // timerRow is for a timer change by a row of frame n on effect e (emits.S,
-// ETAKE; buffer.S, ymxr_mtake). At the first change in the frame it
-// calculates where the timer is. flags has what the row changes, and is added
-// to the record.
+// ETAKEK and ECOUNT; buffer.S, ymxr_mtake). At the first change in the frame
+// it calculates where the timer is. flags has what the row changes, and is
+// added to the record.
 func (f *following) timerRow(e, flags int, n int64) {
 	r := f.rec[e]
 	if r.mark == 0 {

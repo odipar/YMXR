@@ -1,6 +1,6 @@
 ; sync.S - the sync of a voice in a frame (SPEC.md 1.12, 4.4.1). It has the
 ; register steps of R0 to R5 for a tune that syncs a voice, the frame values
-; of those registers, the sync lengths, the handler for a sync target, and the
+; of those registers, the sync lengths, the starts on a sync target, and the
 ; work of init for such a tune. The first part is in the block `sync`, which a
 ; link keeps if a tune of the song syncs a voice (doc/LINKER.md). Init aims a
 ; branch at it only for such a tune, so the frame of any other tune does not
@@ -658,8 +658,8 @@ ymxr_sreads:    dc.w    s_0-ymxr_frame+2,s_1-ymxr_frame+2,s_2-ymxr_frame+2
 ; Every other start goes to ymxr_widestart, or in a tune that copies from
 ; frame to ymxr_copywide. That includes a deferred one: a start on a sync
 ; target is never deferred (SPEC.md rule 2(k)), so the target in the mirror
-; (4.8) is below 25. The registers are those of ymxr_widestart. a2, a3, d4 and
-; d5 are clobbered before it.
+; (4.8) is below 25. The registers are those of ymxr_widestart. a3 and d5 are
+; clobbered before it.
 ymxr_syncwide:  move.w  d4,d5
                 mulu    #FX_SIZE,d5
                 lea     WS_FX(a0),a3

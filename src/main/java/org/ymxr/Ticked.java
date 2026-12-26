@@ -1345,9 +1345,10 @@ final class Ticked {
         }
 
         /** A timer change by a row of frame {@code n} on effect {@code e}
-         *  (emits.S, ETAKE; buffer.S, ymxr_mtake). At the first change in the
-         *  frame it calculates where the timer is. {@code flags} has what the
-         *  row changes, and is added to the record. */
+         *  (emits.S, ETAKEK and ECOUNT; buffer.S, ymxr_mtake). At the first
+         *  change in the frame it calculates where the timer is.
+         *  {@code flags} has what the row changes, and is added to the
+         *  record. */
         void timerRow(int e, int flags, long n) {
             Record r = rec[e];
             if (r.mark == 0) {

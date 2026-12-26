@@ -1095,12 +1095,12 @@ ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
 ; First the model at a timer change, which is pass 3b of #473. This is a
 ; row that writes the timer of a source that the model follows, or of
 ; source 0 after one, with a control byte, a count or a stop (effect.S,
-; ETAKE). Before the row makes its writes, the model calculates where
-; the timer is at the play call of its frame, r (ymxr_mat). The record
-; keeps this, with MARK_ROW in FX_MARK and the flags of the row in
-; FX_ROWF. 4 is added to the high byte of WS_LEFT, so that the advance
-; for frame r + 1 makes a pass. That pass follows the timer from there
-; (ymxr_mnew).
+; ETAKEK, ECOUNT and ETSTOP). Before the row makes its writes, the model
+; calculates where the timer is at the play call of its frame, r
+; (ymxr_mat). The record keeps this, with MARK_ROW in FX_MARK and the
+; flags of the row in FX_ROWF. 4 is added to the high byte of WS_LEFT, so
+; that the advance for frame r + 1 makes a pass. That pass follows the
+; timer from there (ymxr_mnew).
 ;
 ; ymxr_mtake has the flags of the row in d0.b. If the model has already
 ; read the timer in this row, it only adds the flags. ymxr_mtakek reads

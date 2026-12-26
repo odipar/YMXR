@@ -1,5 +1,5 @@
-; effect.S - EFFECT, which does the work of one frame for the four
-; columns of one effect. play.S expands it once for each effect.
+; effect.S - EFFECT, which does the work of one frame for the columns of
+; one effect (SPEC.md 1.8.1). play.S expands it once for each effect.
 
 ; Begins a piece: a part of the frame code of an effect that only some
 ; songs run. The piece is \{kind}<e>\n for effect e, whose record is at
@@ -263,7 +263,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; If the row does not reset the place, the place is also read in the
 ; window, since a tick between the read and the write would step it
 ; (1.9). With YMXR_PCREL, the window also has the calculation from the
-; address of a row to a displacement, which is about a dozen
+; address of a row to a displacement, which is at most eight
 ; instructions more.
 ;
 ; The place is the first row, or the row where the running handler is,
@@ -340,9 +340,9 @@ q\{ct}:         bra.w   \{tick}_done
 
 ; The start of a source with several columns (SPEC.md 3.1.3), in a
 ; routine that all effects share. Only the number of the effect is
-; loaded here. The branch above has a displacement of one byte, and
-; could not reach the routine itself. The routine aims the vector at the
-; handler for these columns. It returns Z if the source has one row.
+; loaded here. Init aims the branch at _wide below at this place, if the
+; tune has such a source. The routine aims the vector at the handler for
+; these columns. It returns Z if the source has one row.
 ;
 ; It masks the timer of the effect (MASK), whose mask register and bit
 ; it gets in d3. The high word of d4 has the address of the vector.

@@ -10,8 +10,8 @@
 ; - d5 has these two bytes: the transformation and the fill kind. They are
 ;   stored for the page.
 ; - The address of the page is that of the page byte in the handler, FX_LBYTE,
-;   plus 256 times its number. That is FX_LHIGH, plus 2 for bank 1, plus 1 for
-;   page 1 of the bank.
+;   plus 256 times the new page byte. That is FX_LHIGH, plus FX_LFB, plus 2
+;   for bank 1, plus 1 for page 1 of the bank.
 ;
 ; The buffered player fills the page at play. Advance appends the call of
 ; ymxr_pfill to the code of the frame at a6, followed by the page, the

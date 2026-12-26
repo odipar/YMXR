@@ -1508,9 +1508,9 @@ ymxr_xcol:      cmp.w   #30,d0
 .done:          rts
                 .endif
 
-; ymxr_kept: sets Z if a link has left out this read site. The low byte of d1
-; is the column, and the high byte tells of which optional piece it is a part.
-; d0 is a scratch register.
+; ymxr_kept: sets Z if a link has left out this read site. The low byte of d0
+; is the column, and the high byte of d1 tells of which optional piece it is a
+; part. d0 is changed.
 ymxr_kept:      and.w   #$FF,d0
                 sub.w   #14,d0
                 bcs.s   .register

@@ -168,7 +168,7 @@ FX_ABANK        equ     56              ; the bank of its handler, 0 or BANK
 ; from one transformation to another is fast:
 ;
 ; - FX_LBYTE is the address of the page byte in the handler.
-; - FX_LHIGH is the page byte of the first fallback page of the effect.
+; - FX_LHIGH is the page byte of page 0.
 ; - FX_LBANK is the bank.
 ; - FX_LKEY is the transformation and the kind of fill as one word. A remap
 ;   writes the first byte before it compares the word with a page.
@@ -198,7 +198,7 @@ FX_ACUT         equ     63              ; the cut of a deferred start; bit 7 is
 FX_PAGE         equ     64              ; two bytes a page, 4 a bank
 FX_LBYTE        equ     72              ; the cache: the page byte's address
 FX_LKEY         equ     76              ; a transformation, and the fill kind
-FX_LHIGH        equ     78              ; the page byte of the first fallback
+FX_LHIGH        equ     78              ; the page byte of page 0
 FX_LOK          equ     79              ; the cache is valid
 FX_LMAP         equ     80              ; the table for the kind of fill
 FX_LN           equ     80              ; for init: the number of pages of an
@@ -367,7 +367,8 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ; The buffered player's model of the ticks of a timer (#473; buffer.S,
 ; ymxr_mfol), 28 bytes of the record. In this text, a timer change is a row
 ; that changes the timer of a source without a start that resets both its
-; period and its place. The code calls it a row of pass 3b (effect.S, ETAKE).
+; period and its place. The code calls it a row of pass 3b (effect.S, ETAKEK,
+; ECOUNT and ETSTOP).
 ;
 ; FX_MARK tells what the model follows:
 ;

@@ -6,18 +6,18 @@
 ; - a3 is the record, whose FX_RUN has the number of the transformation. d3 is
 ;   the source, d2 the control byte and d4 the effect.
 ; - A frame also passes a5, the general lookup handler of the effect, d5, the
-;   page byte of its first fallback page, and d1, the address of the vector.
-;   It has these as constants.
+;   page byte of page 0, and d1, the address of the vector. It has these as
+;   constants.
 ; - d0, d1, d3 to d5 and a3 to a5 are clobbered. On return a2 is the select
 ;   register of the chip.
 ;
 ; A source that steps a place gets the lookup handler of its kind, in bank 0.
 ; For the general kind the offsets are constants. For every other kind, the
-; description, the address and the page byte are read from the two tables
-; below and ymxr_htab. The page is the one that the table for the fill kind
-; has for the transformation (FX_LMAPS). If there is none, it is the fallback
-; page that has it. If neither has it, the one that is not in use is filled,
-; with interrupts enabled (ymxr_lfill). The record caches the handler
+; description, which has the address of the handler, is read from ymxr_kinds,
+; and the page byte from ymxr_htab. The page is the one that the table for the
+; fill kind has for the transformation (FX_LMAPS). If there is none, it is the
+; fallback page that has it. If neither has it, the one that is not in use is
+; filled, with interrupts enabled (ymxr_lfill). The record caches the handler
 ; (FX_LOK). A square and a source of one row have the mapped values in the
 ; immediates of their normal handler.
 ;
@@ -35,13 +35,12 @@
 ; record in a3.
 ;
 ; The code of the lookup is in the pieces lookup_1 to lookup_7 of the block
-; lookup. These have this file, the remap without cut_2 and ymxr_rehook, the
-; routines for the pages without ymxr_runrow, the part of ymxr_prefill that
-; fills pages, and the routines for the loops over the lookup kinds. A link
-; keeps the block if a tune is of version 10 or has mappings (doc/LINKER.md).
-; In a player with YMXR_LOOPS, the start and the remap of a square are the
-; pieces lookup_8 and lookup_10. A link with the short loops has loop_4 and
-; loop_6 instead of these two.
+; lookup, and in a player with YMXR_LOOPS in lookup_1 to lookup_11. There the
+; start and the remap of a square are lookup_8 and lookup_10, and the code
+; after them is lookup_9 and lookup_11. doc/LINKER.md has the contents of each
+; piece. A link keeps the block if a tune is of version 10 or has mappings. A
+; link with the short loops has loop_4 and loop_6 instead of lookup_8 and
+; lookup_10.
                 PIECE   lookup_1
 ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
@@ -179,8 +178,7 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
                 addq.w  #1,d5
 ; d5 is the kind, d0 the loop cell, a4 the first row, and the high word of d1
 ; the distance between two columns. This finds the description and the
-; handler, and stores the page byte of the first fallback page for this
-; handler in the cache.
+; handler, and stores the page byte of page 0 for this handler in the cache.
 ;
 ; ymxr_copylook also enters here, with d5, a4 and d0 (copy.S). Its label is an
 ; equate, so that the local labels before and after it stay valid.

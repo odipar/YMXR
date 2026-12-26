@@ -638,11 +638,11 @@ ymxr_widereset:
 ; one, for every effect. It finds the handler for the number of columns, and
 ; writes the register, the place and the loop cell of each column into it.
 ;
-; - d4 is the effect, d0 the loop cell or tag from init, d1 the number of the
-;   source times eight, d2 the control byte of the row, and a4 the first row
-;   of the source. For a start in the frame, the high word of d4 has the
-;   address of the vector, and d3 the mask register and the bit of the timer
-;   as two words, for UNMASKP.
+; - d4 is the effect, d0 the loop cell or tag from init, plus 1, d1 the number
+;   of the source times eight, d2 the control byte of the row, and a4 the
+;   first row of the source. For a start in the frame, the high word of d4 has
+;   the address of the vector, and d3 the mask register and the bit of the
+;   timer as two words, for UNMASKP.
 ; - On return a5 is the new handler. Z is set if the source has one row, and
 ;   the caller then uses the handler for that shape.
 ;

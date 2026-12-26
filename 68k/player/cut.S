@@ -170,11 +170,10 @@ ymxr_xfill:     moveq   #0,d5
 
 ; Finds the page byte for the lookup instance a5 of kind d2, which the
 ; descriptor a2 describes, in bank d4 of effect d6, for fill kind d5.
-; ymxr_page finds the page or fills one. Its number is added to the page
-; byte of the first fallback page of the instance. The result goes into
-; d0 and FX_LCUR. This also sets the cache in the record, which a remap
-; from one transformation to another reads (equates.S). a3 is the
-; record.
+; ymxr_page finds the page or fills one. Its number is added to the page byte
+; of page 0 of the instance. The result goes into d0 and FX_LCUR. This also
+; sets the cache in the record, which a remap from one transformation to
+; another reads (equates.S). a3 is the record.
 ymxr_xpage:     movem.l d1/a4,-(sp)
                 bsr     ymxr_page               ; d0 the page
                 moveq   #0,d1

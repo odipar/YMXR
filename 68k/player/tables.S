@@ -92,11 +92,11 @@ ymxr_k_lh:      dc.w    $000F
                 .endif
 
 ; What a start needs to know about the timer of an effect. The first word is
-; its vector, through which it finds the running handler. With deferred
-; starts, the others are its control register, its installer as an offset from
-; this table, the mask of the select in that register, and the shift of the
-; select to that mask. Bit 7 of the shift is set if two timers share the
-; register.
+; its vector, through which it finds the running handler. The others are its
+; control register, its installer as an offset from this table, which is 0
+; without deferred starts, the mask of the select in that register, and the
+; shift of the select to that mask. Bit 7 of the shift is set if two timers
+; share the register.
                 .macro  TIMERAT vector,ctrl,inst,mask,shift
                 .if     YMXR_DEFER
                 dc.w    \vector,\ctrl,\inst-ymxr_timers

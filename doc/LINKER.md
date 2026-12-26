@@ -401,7 +401,7 @@ at its first test if the tune does not have a block of transformations,
 as in version 11 without mappings (BINARIES.md 1.2).
 
 **Handler banks.** A core with deferred starts has each handler twice,
-in two *banks* with the same layout. In `deferred.S`, `PIECE2` marks a
+in two *banks* with the same layout. In `handlers.S`, `PIECE2` marks a
 handler of the second bank as the *twin* of the one in the first. Either
 both are linked or neither. BANK, the distance between the banks, is
 then smaller by the bytes that were left out of the first one. An

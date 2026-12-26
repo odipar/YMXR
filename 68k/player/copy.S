@@ -15,9 +15,10 @@
 ; of the register.
 ;
 ; Copy from frame is played as a source of one row that repeats, with the
-; frame value as the column of a register. A counted handler plays it, with
-; one row left and one row for each pass. The value therefore does not need a
-; marker, and a mapping can use it as the key without a change (2.1.5).
+; frame value as the column of a register. A counted handler plays it. Its
+; place, the row to which it repeats and its last row are all that value. The
+; value therefore does not need a marker, and a mapping can use it as the key
+; without a change (2.1.5).
 ;
 ; Before each frame value is a header, as for the source of one column (DTX,
 ; SPEC.md 1): R 1, C 1 and RR 0. A start, a cut change and a deferred start
@@ -490,12 +491,11 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 movem.l (sp)+,d0-d4/a1-a4
                 rts
 
-; The handler of copy from frame without a mapping, for effect \i. ymxr_cxon
-; aims the vector at it. It has three writes of a register and its frame
-; value. Each is a move.l in which the frame writes the immediate. A tick
-; enters at the first write for three columns, at the second for two, and at
-; the third for one. It therefore does not read a place, a counter or a row to
-; return to.
+; The handler of copy from frame without a mapping, \name. ymxr_cxon aims the
+; vector at it. It has three writes of a register and its frame value. Each is
+; a move.l in which the frame writes the immediate. A tick enters at the first
+; write for three columns, at the second for two, and at the third for one. It
+; therefore does not read a place or a row to return to.
 ;
 ; With the raster monitor, each entry first changes the colour, and the cycles
 ; of that come before it.

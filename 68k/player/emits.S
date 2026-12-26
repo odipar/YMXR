@@ -1,9 +1,11 @@
 ; emits.S - the macros with which the advance of the buffered player
 ; adds the writes of a frame to the code of its slot, at a6 (buffer.S).
 ; The play call runs that code. An MFP register is written through its
-; absolute word address. A place is reset through a1, which the code
-; first loads with the address of the handler. A start calls a writer of
-; the play call, with the values of the start after the call.
+; absolute word address. The place of a handler of one column is reset at
+; its absolute address. That of a handler of several columns is reset
+; through a1, which the code first loads with the address of the handler.
+; A start calls a writer of the play call, with the values of the start
+; after the call.
 ;
 ; An immediate byte is the low byte of its word, which is the one the
 ; 68000 reads. The high byte is not cleared, and has the other byte of
