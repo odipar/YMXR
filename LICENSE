@@ -18,7 +18,8 @@ readers require only the acknowledgement below.
    68k/, src/, go/, wasm/, bin/, ym/ and release/, the release executables,
    the WebAssembly module and the 68000 binaries.
 
-   Acknowledge YMXR in your documentation. If you ship a DTX image,
+   Acknowledge YMXR in your documentation. If you ship a DTX image, which
+   each program, SNDH file, host player and bound tune contains,
    acknowledge DTX and credit each decoder it includes.
 
    * ST4 decoder (DTX3) - acknowledge ZX1 via ST4.

@@ -12,7 +12,11 @@ one Atari ST program.
 
 1. [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
    macOS or Linux (x64 or arm64). Unzip it and add the tools folder to
-   your `PATH`. The YMXS editing tools are included.
+   your `PATH`. The YMXS editing tools are included. macOS blocks tools
+   that a browser downloaded, because they are not signed by a
+   registered developer. Allow them once, in Terminal, with
+   `xattr -dr com.apple.quarantine FOLDER`, in which FOLDER is the tools
+   folder.
 2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`. To
    play your music, export **YMXS** from [RhYMe](https://rhyme.st/) and
    use the name of that file.
@@ -22,11 +26,16 @@ one Atari ST program.
 ymxs-to-prg hydrophobic.ymxs > TUNE.PRG
 ```
 
+The tool prints a report. The five warnings are about places in this
+tune where two timers write one register, or where a silent voice gets a
+tone period ([the rules of YMXS][rules]). `TUNE.PRG` is complete.
+
 Copy just `TUNE.PRG` to the ST or a drive mounted in Hatari.
 Double-click it on the Atari desktop. *Hydrophobic Sealant* plays
 once. Press SPACE or ESC to exit.
 
 [song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
+[rules]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#6-the-rules-a-writer-satisfies
 
 <a id="converting-and-playing"></a>
 
@@ -73,8 +82,9 @@ individual timer ticks.
 
 For a game that loads its tunes, use the
 [one player](doc/BINARIES.md#7-the-host-player-and-the-host-tune). Load a
-tune anywhere in memory, pass its address to init, and call play once per
-frame. [The example](68k/examples/game.S) has the three calls.
+tune at any even address, pass that address and a workspace to init, and
+call play at the rate of the tune. [The example](68k/examples/game.S) has
+the three calls.
 
 If all the tunes are in memory together, a [resident
 bank](doc/BINARIES.md#7-the-host-player-and-the-host-tune) saves space:
@@ -82,9 +92,10 @@ the source tables that they share are in it once. Add `-useGAME.YMI` to
 both commands with `-host`, and pass the address of the bank to init.
 
 For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
-pass the address of `tune.ymxb` in memory to init and call play once
-per frame. See [sharing timers](doc/claims.md) and
-[preparing frames in the main loop](doc/buffered.md).
+load `tune.ymxb` at any even address, pass that address and a workspace
+to init, and call play at the rate of the tune. See [sharing
+timers](doc/claims.md) and [preparing frames in the main
+loop](doc/buffered.md).
 
 See the [command guide](doc/tools.md) or use `-help` for options.
 
@@ -195,9 +206,12 @@ The [SNDH core](68k/YMXR_sndh.S) calls the player. The
 ## License
 
 You may implement the format and use the player and tools in commercial
-programs. Credit YMXR in your documentation. If you ship a DTX image,
-credit DTX and each decoder included. Credit ZX1 via ST4 for the ST4
-decoder and MAAT for the MAAT decoder.
+programs. Credit YMXR in your documentation. Each program, SNDH file and
+host player that the tools make contains the YMXR player, the DTX reader
+and a decoder. The data for the separate player, `tune.ymxb`, contains
+the reader and the decoder. If you ship one of these files, credit DTX
+and the decoder too: ZX1 via ST4 for DTX3, and MAAT for DTX4 to DTX7.
+Credit YMXS if you use its tools.
 
 See [LICENSE](LICENSE) for the full terms and third-party notices.
 Published music in the test dumps and conformance kits remains outside
