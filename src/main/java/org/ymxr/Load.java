@@ -168,7 +168,7 @@ final class Load extends Ticked.Plain {
      * <p>The model plays at least 3,000 frames, and at least the first pass
      * and one pass of the loop. A frame of a tune at 50 Hz has the length of
      * a PAL VBL. All values are 0 if a row starts a source or selects a cut
-     * that the file does not have.
+     * that the file does not have, or has a target above 27.
      */
     static byte[] bar(TuneFile tune) {
         int rows = tune.table().rows();
@@ -210,7 +210,8 @@ final class Load extends Ticked.Plain {
      *  of this length. The effects in {@code loops} have a handler for each
      *  row of a short loop. The result is null if every frame leaves
      *  {@link #CALL} cycles or more. It is also null if a row starts a source
-     *  or selects a cut that the file does not have. */
+     *  or selects a cut that the file does not have, or has a target above
+     *  27. */
     static @Nullable String warning(TuneFile tune, long length, int flags, int loops) {
         Ticked.Song song = Ticked.Song.of(tune);
         if (song == null) {

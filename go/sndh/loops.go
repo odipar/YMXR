@@ -231,7 +231,7 @@ func LoopsOf(tunes []ymxr.File) int {
 	var saved [4]int64
 	for _, tune := range tunes {
 		// false if a row starts a source or selects a cut that the file does
-		// not have
+		// not have, or has a target above 27
 		s, ok := songOf(tune)
 		if !ok {
 			continue

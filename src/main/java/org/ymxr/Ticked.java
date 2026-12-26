@@ -139,7 +139,8 @@ final class Ticked {
     /**
      * Runs the first frames of a tune on this core. {@code length} is the
      * length of a frame in units of 1/65,536 MFP cycle. The result is null if
-     * a row starts a source or selects a cut that the file does not have.
+     * a row starts a source or selects a cut that the file does not have, or
+     * has a target above 27.
      */
     static @Nullable Run run(TuneFile tune, long length, Core core, int frames) {
         Song song = Song.of(tune);
@@ -422,11 +423,15 @@ final class Ticked {
         }
 
         /** The tune, or null if a row starts a source or selects a cut that
-         *  the file does not have. */
+         *  the file does not have, or has a target above 27. */
         static @Nullable Song of(TuneFile tune) {
             Song song = new Song(tune);
             for (int r = 0; r < song.rows; r++) {
                 for (int e = 0; e < 4; e++) {
+                    int t = song.at(r, EFFECT + 4 * e);
+                    if ((t & 0x80) != 0 && (t & 0x7F) >= MARKER.length) {
+                        return null;
+                    }
                     int s = song.at(r, EFFECT + 4 * e + 1);
                     if ((s & 0x80) != 0 && (s & 0x7F) >= song.sources.length) {
                         return null;

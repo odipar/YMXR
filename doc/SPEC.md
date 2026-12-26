@@ -498,7 +498,7 @@ column `highest effect` for the timer with the highest priority, the
 first of A, B, C and D that the tune uses, and `other effects` for the
 other timers. A longer sync and a transformation add the cycles of the
 second table there. If any row selects a source or a cut that is not in
-the file, the whole column is 0.
+the file, or a target above 27, the whole column is 0.
 
 ---
 
