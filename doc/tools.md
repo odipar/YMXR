@@ -1914,7 +1914,7 @@ tunes after them.
   tunes, one effect has these handlers and another one does not.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
-  ones](sizes.md#one-copy-of-steps-6-and-7).
+  ones](sizes.md#one-copy-of-steps-3-to-5).
 - `switches` puts the kit tunes of 50 Hz in one SNDH file, and switches
   from each to each other one as in BINARIES.md 4.7. It also does so in
   the middle of a play call, and while a deferred start is pending. The

@@ -6,7 +6,7 @@
  
 -; A third read of a column: the mapping column, in the code for a cut
 -; (effect.S).
-+; A third read of a column, in the copy of steps 6 and 7 for a row that does
++; A third read of a column, in the copy of steps 3 to 5 for a row that does
 +; not set an envelope column.
                  .macro  RREAD   col
  r\{col}:
@@ -46,21 +46,21 @@
  ; buffered player adds the word to the register block at a3 instead, and
 --- a/68k/player/play.S
 +++ b/68k/player/play.S
-@@ -115,28 +115,14 @@
- ; Step 5: the noise period and the envelope period. After R0 to R5, the
- ; register steps of the sync continue here (sync.S).
+@@ -116,28 +116,14 @@
+ ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
+ ; the register steps of the sync continue here (sync.S).
  ;
--; The bytes of the envelope period do not have a marker. One is written if it
+-; The bytes of the envelope period do not have a set bit. One is written if it
 -; is not 0, or if its bit in the shape column is set, which means that 0 is
 -; the value. In most rows R11, R12 and the shape are all 0, and one test covers
 -; the three. The test of R11 comes first, because more rows set R11 than the
--; other two. d2 is the shape from here to step 8.
+-; other two. d2 is the shape from here to step 6.
 -;
--; In a tune that never sets the three, init writes branches past these steps
--; and past step 8 (ymxr_envinit).
-+; The bytes of the envelope period do not have a marker. If the shape column is
-+; 0, both bits for a value of 0 are clear, and a byte is written if it is not
-+; 0, without another test.
+-; In a tune that never sets the three, init writes branches past steps 3 and 6
+-; (ymxr_envinit).
++; The bytes of the envelope period do not have a set bit. If the shape column
++; is 0, both bits for a value of 0 are clear, and a byte is written if it is
++; not 0, without another test.
  ymxr_noise:     WRITE   _6,$0600
                  READ2   _13
 -                READ    _11
@@ -78,17 +78,17 @@
 +                beq.w   ymxr_plain
 +                RESERVED _11,6,$0B00
 +                RESERVED _12,5,$0C00
- ; Step 6: the volumes.
+ ; Step 4: the volumes.
  ymxr_volumes:   WRITE   _8,$0800
                  WRITE   _9,$0900
-@@ -147,14 +133,28 @@
+@@ -148,14 +134,28 @@
  ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                  or.b    d1,d0
                  YMW     d0
--; Step 8: the shape, which was read into d2 above. If the row leaves this
--; column 0, the marker is clear and the register keeps its value.
-+; Step 8: the shape, which was read into d2 above. Step 5 found that the
-+; column is not 0, so only its marker is tested here.
+-; Step 6: the shape, which was read into d2 above. If the row leaves this
+-; column 0, the set bit is 0 and the register keeps its value.
++; Step 6: the shape, which was read into d2 above. Step 3 found that the
++; column is not 0, so only its set bit is tested here.
  ymxr_shape:     tst.b   d2
                  bpl.s   ymxr_played
                  move.w  #$0D00,d1
@@ -96,8 +96,8 @@
                  YMW     d1
 +                bra.s   ymxr_played
  
-+; Steps 6 and 7 again, for a row in which step 5 found a shape column of 0.
-+; Step 8 does not write a register for such a row, so this copy ends without
++; Steps 3 to 5 again, for a row in which step 3 found a shape column of 0.
++; Step 6 does not write a register for such a row, so this copy ends without
 +; its test.
 +ymxr_plain:     PLAIN   _11,$0B00
 +                PLAIN   _12,$0C00
@@ -112,7 +112,7 @@
  ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
  ; 4.2), and then the next row is read. The next row is read after all writes
  ; of this call, so that its time does not delay a write to the chip.
-@@ -882,6 +882,9 @@
+@@ -938,6 +938,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29

@@ -46,7 +46,8 @@
 ;          bit 2  rows read relative to the program counter, YMXR_PCREL=1
 ;          bit 3  deferred starts, YMXR_DEFER=1. Bit 4 of the effects byte
 ;                 needs it
-;          bit 4  the lookup, YMXR_MAP=1. Bit 5 of the effects byte needs it
+;          bit 4  the lookup, YMXR_MAP=1. Bits 5, 6 and 7 of the effects byte
+;                 need it
 ;          bit 5  0. In release 0.26.0 it was lazy claims, YMXR_LAZY=1
 ;          bit 6  callbacks, YMXR_CALLBACKS=1
 ;          bit 7  the ring, YMXR_BUFFERED=1

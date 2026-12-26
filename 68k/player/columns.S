@@ -61,9 +61,8 @@ q\{col}:
                 .endif
                 .endm
 
-; A column with a marker: writes the value to its register if the marker is
-; set. The register number goes above the value, so that one movep writes
-; both.
+; A column with a set bit: writes the value to its register if that bit is 1.
+; The register number goes above the value, so that one movep writes both.
                 .macro  WRITE   col,select
                 READ    \col
                 bpl.s   .no\~
@@ -73,9 +72,9 @@ q\{col}:
 .no\~:
                 .endm
 
-; A column that uses all bits of its byte, so that it does not have a marker,
-; and 0 means that the row leaves the register. It is written if it is not 0,
-; or if its bit in d2 is set, which means that 0 is the value.
+; A column that uses all bits of its byte, so that it does not have a set
+; bit, and 0 means that the row leaves the register. It is written if it is
+; not 0, or if its bit in d2 is set, which means that 0 is the value.
                 .macro  RESERVED col,bit,select
                 READ    \col
                 bne.s   .go\~
@@ -90,7 +89,7 @@ q\{col}:
 ; A tone period. The fine column comes first, since most rows that set the
 ; period set only that one. If it is 0, the coarse column tells whether the row
 ; leaves both, or whether bit 6 marks a fine value of 0. The second read of the
-; coarse column tests its marker. The two reads of the coarse column are named
+; coarse column tests its set bit. The two reads of the coarse column are named
 ; with equ, because a label with a colon would end the scope of the labels that
 ; begin with a dot.
                 .macro  TONE    fine,coarse,fsel,csel

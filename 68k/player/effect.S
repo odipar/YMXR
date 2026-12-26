@@ -954,10 +954,9 @@ q\{ct}:         bra.w   \{tick}_done
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
                 move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
                 .endif
-; The count and the select of the row. A row without a start first
-; first a start the model has
-                                                ; not read (emits.S, ETAKEK). A
-; start continues at _rated.
+; The count and the select of the row. In the buffered player with the
+; lookup, a row without a start first resolves a start that the model has not
+; read yet (emits.S, ETAKEK). A start continues at _rated.
 \{tick}_rate:
                 .if     YMXR_BUFFERED
                 ETAKEK  \fx                     ; a timer change

@@ -35,15 +35,15 @@
 ;   With bit 7, each start of a subtune writes bit 4 of the flags, and the
 ;   fields at +14, +24, +26, +28 and +34.
 ;
-; What the program does: it saves the state of the machine under Supexec:
-; the vectors of the VBL, the HBL and the four timers, the palette, the
-; enable, mask and control registers of the MFP, conterm and the video base.
-; It switches off every interrupt of the MFP and stops every timer. Then it
-; calls the init of the core, and plays the rows from the VBL or the frame
-; timer. SPACE or ESC ends the program, and so does the end of the number of
-; rows at +16. It then restores the state. Timer C gets the count 192, that of
-; the 200 Hz of the system, because a read of that register returns the current
-; count and not the value it starts from.
+; What the program does: it saves the state of the machine under Supexec: the
+; vectors of the VBL, the HBL and the four timers, the palette, the enable,
+; mask and control registers of the MFP, the count of Timer D, conterm and the
+; video base (BINARIES.md 4.6). It switches off every interrupt of the MFP and
+; stops every timer. Then it calls the init of the core, and plays the rows
+; from the VBL or the frame timer. SPACE or ESC ends the program, and so does
+; the end of the number of rows at +16. It then restores the state. Timer C
+; gets the count 192, that of the 200 Hz of the system, because a read of that
+; register returns the current count and not the value it starts from.
 ;
 ; The program calls the init, exit and play of the core (BINARIES.md 2.2), and
 ; not the entries of the SNDH file. In a file with different rates those are

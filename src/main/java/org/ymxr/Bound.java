@@ -136,7 +136,7 @@ final class Bound {
             }
             // with shared sources a subtune only has its header, the source
             // index, the claim list, and in version 11 the cut index
-            // (BINARIES.md 1.3)
+            // (BINARIES.md 1.2, 3.1)
             if (Tune.getWord(tune, 4) == Tune.CUT) {
                 int cuts = Tune.getLong(tune, CUTS_AT);
                 return cuts + 2 + 8 * Tune.getWord(tune, cuts);
@@ -346,7 +346,7 @@ final class Bound {
     /**
      * The transformation block of the bound tune, or an empty array for a
      * tune without transformations. It is the block of the tune file, and
-     * then the list of the lookup pages ({@link Pages}, BINARIES.md 1.2). The
+     * then the list of the lookup pages ({@link Pages}, BINARIES.md 1.1). The
      * block of the tune file begins at the offset at 16 in its header and
      * ends after the index or the last table, whichever comes later. The
      * offsets inside it are from its first byte, so they stay correct when it
@@ -593,7 +593,7 @@ final class Bound {
         // them with a signed word as displacement. The transformation block
         // is last, because only frames read it. The cut index comes directly
         // after the source index and the claim list, as it does when the
-        // sources are shared (BINARIES.md 1.3).
+        // sources are shared (BINARIES.md 1.2, 3.1).
         int here = Tune.align(index + 4 * count);
         // The claim list is directly after the source index, at a multiple of
         // four, also when the sources are shared (BINARIES.md 1.2).

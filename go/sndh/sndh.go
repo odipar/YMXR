@@ -392,7 +392,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	}
 	// The tunes are bound as a set, so tunes with the same kind of table
 	// share one image, and the code of its reader is in the file once (DTX
-	// abi.md 1, doc/BINARIES.md 2).
+	// abi.md 1, doc/BINARIES.md 1.4).
 	loops := 0
 	if named == nil {
 		loops = ChosenLoops(options, defers, read)

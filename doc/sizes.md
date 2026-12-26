@@ -8,10 +8,10 @@ every player has, called the *floor*, the code for the effects of the
 tune, the bound tune, and the workspace. Most tunes need little code. Of
 544 dumps, 461 needed only the floor of the plain core, 1,564 bytes.
 
-**What did sharing code save?** Steps 6 and 7 of a play call write the
-last registers. One copy of them instead of two saves 112 bytes in each
-player. The mean play call is up to 24 cycles longer, and ticks cost the
-same.
+**What did sharing code save?** Steps 3 to 5 of the register columns
+(SPEC.md 4.4) write the envelope period, the volumes and the mixer. One
+copy of them instead of two saves 112 bytes in each player. The mean
+play call is up to 24 cycles longer, and ticks cost the same.
 
 ## Appendix - linked bytes and cycle counts
 
@@ -31,7 +31,7 @@ core. `YM_CORPUS` is the folder of that corpus.
 | square, square0, square1, effect0, effect1, effects | 2 | 4,284 |
 
 Two changes made the floor smaller. The work for the effects became a
-separate block, `effects`, and steps 6 and 7 are there once. Before
+separate block, `effects`, and steps 3 to 5 are there once. Before
 both, the floor was 2,752 bytes. Release 0.44.0 added 210 bytes to every
 player: 110 for the single entry for play (BINARIES.md 2.9), 88 for
 cheaper steps for the registers, and 12 for DTX7.
@@ -81,12 +81,13 @@ Each block `effect0` to `effect3` has the code for one timer. The block
 <details>
 <summary>Cost of sharing register writes and other possible savings</summary>
 
-## One copy of steps 6 and 7
+## One copy of steps 3 to 5
 
-Steps 6 and 7 write registers 11, 12, 8 to 10 and 7. Bits of the shape
-column mark a 0 in registers 11 and 12. An earlier player had a second
-copy of the two steps, for rows whose shape byte is 0, which did not
-test these bits. `68k/test/sizes/two-copies.patch` puts that copy back.
+Steps 3 to 5 (SPEC.md 4.4) write registers 11, 12, 8 to 10 and 7. Bits
+of the shape column mark a 0 in registers 11 and 12. An earlier player
+had a second copy of the three steps, for rows whose shape byte is 0,
+which did not test these bits. `68k/test/sizes/two-copies.patch` puts
+that copy back.
 
 With one copy, one test covers registers 11 and 12 and the shape. Only a
 row that sets one of the three tests the bits. A row with a nonzero

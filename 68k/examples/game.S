@@ -50,7 +50,8 @@ MAGIC           equ     $594D5852       ; 'YMXR'
 ; game_tune: plays the host tune at a0. On return d0.l is 0 if it plays. It is
 ; -1 if init cannot play it, and then no tune plays. The tune can, for example,
 ; be packed for another reader, need more workspace, or have tables in another
-; bank than the one at G_BANK (BINARIES.md 7.4). game_frame does not call play until init has returned.
+; bank than the one at G_BANK (BINARIES.md 7.4). game_frame does not call play
+; until init has returned.
 game_tune:      sf      G_PLAYS(a1)
                 movem.l d1-d3/a0/a5-a6,-(sp)
                 movea.l a0,a5                   ; the tune

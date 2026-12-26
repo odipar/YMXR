@@ -27,9 +27,9 @@ const MostPages = 255
 var PagesTag = []byte{'Y', 'P'}
 
 // Targets for which the form of a page is different: setNoiseA is the first
-// target that maps its first value, setBuzzer has three columns and maps its
-// last one (SPEC.md 1.10.1, 2.1), and a counted source on setR7 writes the
-// bits of the ports (2.1.5).
+// target with two columns where the mapped value does not have the marker,
+// setBuzzer is the only one with three where it does (SPEC.md 1.10.1, 2.1),
+// and a counted source on setR7 writes the bits of the ports (2.1.5).
 const (
 	pagesNoise  = 22
 	pagesBuzzer = 21
@@ -213,9 +213,9 @@ func CopyForm(target int) int {
 // it does not need a page (SPEC.md 3.4.4).
 //
 //   - A square or a source of one row does not need a page, because the handler
-//     has the mapped values itself. This is different in version 11, and in
-//     version 12 if a row cuts a source: with a cut, a tick reads such a source
-//     like any other source of one column.
+//     has the mapped values itself. This is different if the tune has cut
+//     columns: with a cut, a tick reads such a source like any other source of
+//     one column.
 //   - A counted source is plain, or has the form of the ports on setR7.
 //   - A source of one column with a marker is marked.
 //   - One of two columns is plain on the targets for noise, and marked on the

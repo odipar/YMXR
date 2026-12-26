@@ -37,9 +37,10 @@ import org.ymxs.YMXS.Voice;
  *
  * <p>The version of the tune follows from what it uses. Without
  * transformations it is version 9. Version 10 adds a transformation of the
- * last value of a target, version 11 the cut columns and the cut index, and
+ * last value of a target, version 11 the cut columns and the cut index,
  * version 12 copy from frame, which is source S, after the tables (SPEC.md
- * 3.1.7).
+ * 3.1.7), version 13 the syncs, version 15 sync lengths above 1, and version
+ * 16 the claim list and the bar (SPEC.md 3.3.5).
  *
  * <p>A mapping has three values for each effect: the one the player keeps for
  * the next start, the one the running source uses, and the one of a pending
@@ -1537,9 +1538,9 @@ final class Schema {
         }
     }
 
-    /** The cut column of effect {@code i} in a row of 38 columns. That is the
-     *  layout in which the rows are written, before the groups that the tune
-     *  does not use are left out (SPEC.md 3.3.5). */
+    /** The cut column of effect {@code i} in a row of {@link Columns#WHOLE}
+     *  columns, 41. That is the layout in which the rows are written, before
+     *  the groups that the tune does not use are left out (SPEC.md 3.3.5). */
     private static int cutColumn(int i) {
         return Columns.CUT + i;
     }

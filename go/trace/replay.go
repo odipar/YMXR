@@ -47,16 +47,17 @@ type Replay struct {
 	Effect          [4]Effect
 	EnvelopeWritten bool
 	// Syncs has the voices that the last row syncs, voice A in bit 0 to voice
-	// C in bit 2. This is bit 5 of each coarse column in versions 13 to 15
-	// (SPEC.md 1.12).
+	// C in bit 2. This is bit 5 of each coarse column in versions 13 to 15,
+	// and in version 16 with bit 15 of the word at 10 (SPEC.md 1.12, 3.3.5).
 	Syncs int
 	// Evens has the voices with a sync length of 2 in version 14, for which
 	// the last row sets bit 4 of the coarse column, voice A in bit 0 to voice
 	// C in bit 2 (SPEC.md 1.12.2).
 	Evens int
 	// Lengths has the sync length of voices A, B and C in the last row, 1 to
-	// 16. In version 15 it is the sync length column plus 1. In version 14 it
-	// is 2 if bit 4 is set. Otherwise it is 1 (SPEC.md 1.12.2).
+	// 16. In version 15, and in version 16 with bit 14 of the word at 10, it
+	// is the sync length column plus 1. In version 14 it is 2 if bit 4 is
+	// set. Otherwise it is 1 (SPEC.md 1.12.2).
 	Lengths [3]int
 
 	table   *dtx.Table

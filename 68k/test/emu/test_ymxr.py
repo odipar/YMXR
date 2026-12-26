@@ -6275,9 +6275,9 @@ def outofreach(code, symbols):
             " handlers' first byte: init reports 0 and -1" % (far - CODE, said[0], said[1]))
 
 
-# The patch in 68k/test/sizes that adds a second copy of steps 6 and 7 of the
-# frame, for a row with 0 in the shape column (sizes.md), and how many frames
-# of each dump the check of sizes counts.
+# The patch in 68k/test/sizes that adds a second copy of steps 3 to 5 of
+# SPEC.md 4.4, for a row with 0 in the shape column (sizes.md), and how many
+# frames of each dump the check of sizes counts.
 SIZES_PATCH = "two-copies.patch"
 SIZES_FRAMES = 1000
 
@@ -6306,7 +6306,7 @@ def sizes(code, symbols):
     """Compares the cycles in sizes.md with a count of every call and every
     tick in the first SIZES_FRAMES frames of the eleven dumps in ym/test.
     The cycle counter of DTX counts them on the player as it is and on the
-    patched one. The player has only one copy of steps 6 and 7. A call on
+    patched one. The player has only one copy of steps 3 to 5. A call on
     it must cost as many more cycles as sizes.md has, and a tick the same."""
     global MOST_FRAMES
     assert not DEFINES, "the check of sizes counts the player as it is, with no switch"
@@ -6329,13 +6329,13 @@ def sizes(code, symbols):
         means.append(sum(more) / len(more))
         calls.extend(more)
         ticks.append(a[1:] == b[1:])
-    assert all(ticks), "the second copy of steps 6 and 7 moves a tick"
+    assert all(ticks), "the second copy of steps 3 to 5 moves a tick"
     expected = (str(len(dumps)), "{:,}".format(SIZES_FRAMES),
                 "%+d to %+d" % (round(min(means)), round(max(means))),
                 "%+d to %+d" % (min(calls), max(calls)), "0")
     row = doc_row(read_doc("sizes"), "Change", "One copy")
     assert row[:5] == expected, (row, expected)
-    return ("one copy of steps 6 and 7 against two: %d dumps, a call %d to %d more on average,"
+    return ("one copy of steps 3 to 5 against two: %d dumps, a call %d to %d more on average,"
             " %+d to %+d, the ticks as they are" % (len(dumps), round(min(means)), round(max(means)),
                                         min(calls), max(calls)))
 
@@ -19350,7 +19350,7 @@ class FrameWalk:
         return total
 
     def tones(self, r):
-        """Step 4: the three pairs of tone columns, TONE fine,coarse."""
+        """Step 1: the three pairs of tone columns, TONE fine,coarse."""
         total = 0
         for fine, coarse, stop in ((0, 1, "c_2"), (2, 3, "c_4"), (4, 5, "c_6")):
             f, c = r[fine], r[coarse]
@@ -19364,13 +19364,13 @@ class FrameWalk:
         return total
 
     def volumes(self, r):
-        """The three volume columns of step 6, each with WRITE."""
+        """The three volume columns of step 4, each with WRITE."""
         return sum(self.walk(self.at["c_%d" % v], self.at["c_%d" % stop],
                              lambda n, v=v: not r[v] & 0x80)
                    for v, stop in ((8, 9), (9, 10), (10, 7)))
 
     def envelope(self, r):
-        """The rest of step 5: the test of R11, R12 and the shape together,
+        """Step 3: the test of R11, R12 and the shape together,
         and the writes of R11 and R12."""
         fine, coarse, shape = r[11:14]
         went = [True] if fine else [False, not coarse | shape, not shape & 0x40]
@@ -19378,7 +19378,7 @@ class FrameWalk:
         return self.walk(self.at["c_13"], self.at["c_8"], lambda n: went[n])
 
     def registers(self, r):
-        """Steps 4 to 8 for the row, from ymxr_regs to ymxr_played."""
+        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played."""
         at = self.at
         # In a tune that never sets the envelope, init has written a moveq over
         # the read of the shape, and branches past the steps (ymxr_envinit).

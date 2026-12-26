@@ -113,9 +113,9 @@ Later changes to the entry, the calls, the branches and the first reads
 made most groups faster anyway. Only the three volume columns were left
 to skip.
 
-At step 6 the only data of the row still in a register is column 13, in
-`d2`. The gate for the volumes would be a bit there. Steps 6 and 7 are
-in the player once (sizes.md), so the gate costs one test.
+At step 4 (SPEC.md 4.4) the only data of the row still in a register is
+column 13, in `d2`. The gate for the volumes would be a bit there. Steps
+3 to 5 are in the player once (sizes.md), so the gate costs one test.
 
 The bit also makes column 13 nonzero. In a row that sets a volume and
 leaves R11, R12 and the shape, the shared test of these three then
@@ -182,10 +182,10 @@ costs](performance.md#the-advance-of-dtx3).
 
 ## Measured savings
 
-All of these changes are in the player. Later, [one copy of steps 6 and
-7][shared] brought the test of the shape back, to save space.
+All of these changes are in the player. Later, [one copy of steps 3 to
+5][shared] brought the test of the shape back, to save space.
 
-[shared]: sizes.md#one-copy-of-steps-6-and-7
+[shared]: sizes.md#one-copy-of-steps-3-to-5
 
 | step | counted | measured |
 |---|---|---|

@@ -856,7 +856,7 @@ final class Ticked {
      *  the number of a cut. */
     private static final int XC_SELECT = 0xFF;
     /** The handler for a square. The numbers of the others are in
-     *  {@link #shape}. */
+     *  {@link Record#shape}. */
     private static final int SQUARE = 0xFF;
     /** The first access of a frame's code to a select: there was none, or it
      *  was a write. For a read it is the value, which is 0 or higher. */

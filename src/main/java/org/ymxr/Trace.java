@@ -119,9 +119,9 @@ final class Trace {
                 }
             }
             line.append('}');
-            // After w come, if there are any, the voices with a sync in
-            // versions 13 to 15, then in version 14 those with bit 4 set, and
-            // in version 15 the sync lengths above 1 (SPEC.md 7.3).
+            // After w come, if there are any, the voices with a sync, then in
+            // version 14 those with bit 4 set, and in a file with sync length
+            // columns the lengths above 1 (SPEC.md 7.3).
             voices(line, "s", model.syncs);
             voices(line, "even", model.evens);
             if (Columns.lengths(tune.effects())) {

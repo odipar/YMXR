@@ -43,8 +43,9 @@ final class Pages {
     static final byte[] TAG = {'Y', 'P'};
 
     /** Targets for which the form of a page is different: setNoiseA is the
-     *  first target that maps its first value, and setBuzzer has three
-     *  columns and maps its last one (SPEC.md 1.10.1, 2.1). */
+     *  first target with two columns where the mapped value does not have the
+     *  marker, and setBuzzer is the only one with three where it does
+     *  (SPEC.md 1.10.1, 2.1). */
     private static final int NOISE = 22;
     private static final int BUZZER = 21;
 
@@ -200,9 +201,9 @@ final class Pages {
      *
      * <ul>
      * <li>A square or a source of one row does not need a page, because the
-     *     handler has the mapped values itself. This is different in version
-     *     11, and in version 12 if a row cuts a source: with a cut, a tick
-     *     reads such a source like any other source of one column.
+     *     handler has the mapped values itself. This is different if the tune
+     *     has cut columns: with a cut, a tick reads such a source like any
+     *     other source of one column.
      * <li>A counted source is plain, or has the form of the ports on setR7.
      * <li>A source of one column with a marker is marked.
      * <li>One of two columns is plain on the targets for noise, and marked on

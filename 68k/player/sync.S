@@ -48,10 +48,11 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ;   d4, with bit 8 for voice A (SFV).
 ; - If bit 5 of the coarse column is 1, the row syncs the voice, and its bit
 ;   is set in d4. This is read on every row (1.12.1).
-; - The sync length less 1 goes to ymxr_snew, also on every row. In a tune of
-;   version 15 it comes from the sync length column of the voice, and
-;   otherwise from bit 4 of the coarse column (1.12.2). The site is \p\len,
-;   and its mask comes after it (ymxr_syncinit).
+; - The sync length less 1 goes to ymxr_snew, also on every row. In a tune
+;   with sync length columns (version 15, or version 16 with bit 14 of the
+;   word at 10) it comes from the column of the voice, and otherwise from bit
+;   4 of the coarse column (1.12.2). The site is \p\len, and its mask comes
+;   after it (ymxr_syncinit).
                 .macro  SVOICE  p,fine,coarse,len,v,ro,mark
 \{p}\{coarse}:  move.b  $7FFF(a1),d2
 \{p}\{fine}:    move.b  $7FFF(a1),d1
@@ -252,7 +253,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .endm
 
 ; SFV: stores the frame values after the row in ymxr_fv, FV_STRIDE bytes a
-; register, in step 1 of the frame (4.4). It does so for the voices in bits 10
+; register, in step 1 of 4.4.1. It does so for the voices in bits 10
 ; to 8 of d4, whose period the row sets. A voice with a running handler for a
 ; sync target is not among them, because ymxr_sfirst has stored its two. a3 is
 ; ymxr_sfv. The buffered player stores them in ymxr_afv, and appends the
@@ -442,8 +443,8 @@ ymxr_psync:     movea.l (sp)+,a1
 ;
 ; A tick of copy from frame reads the frame values in ymxr_fv (copy.S). Those
 ; of a voice with a handler for a sync target change together with the first
-; word of that handler (ymxr_sfirst), and the others in step 1 (SPEC.md 4.4,
-; 4.4.1). In the buffered player the registers are in the high word of d3 and
+; word of that handler (ymxr_sfirst), and the others in step 1 of SPEC.md
+; 4.4.1. In the buffered player the registers are in the high word of d3 and
 ; the count of the register block in its low word, and the frame values are in
 ; ymxr_afv (play.S, ymxr_cregs).
                 PIECE   copysync_1
@@ -579,12 +580,11 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
 ; of the displacement words. d0 to d2, d4, a1 and a5 are clobbered.
 ;
 ; First come six sites for columns 0 to 5, then three for the sync lengths,
-; and then their masks. In a tune of version 15, which has bit 6 of byte 10
-; set in the bound tune (BINARIES.md 1.2), each sync length has a column.
-; These are the last three of the table, or come before the bar column if bit
-; 4 is set, and the mask is 15. Otherwise the site becomes a move of the
-; coarse column and a shift of its bit 4 to bit 0, and the mask is 1 (SPEC.md
-; 1.12.2).
+; and then their masks. If the table has sync length columns, bit 6 of byte 10
+; is set in the bound tune (BINARIES.md 1.1). These columns are the last three
+; of the table, or come before the bar column if bit 4 of that byte is set,
+; and the mask is 15. Otherwise the site becomes a move of the coarse column
+; and a shift of its bit 4 to bit 0, and the mask is 1 (SPEC.md 1.12.2).
 .sites:         moveq   #0,d1
                 moveq   #6-1,d2
 .site:          move.w  (a3)+,d4

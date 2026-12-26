@@ -461,7 +461,7 @@ final class Sndh {
         }
         // The tunes are bound as a set, so tunes with the same kind of table
         // share one image, and the code of its reader is in the file once
-        // (DTX abi.md 1, doc/BINARIES.md 2).
+        // (DTX abi.md 1, doc/BINARIES.md 1.4).
         int loops = named != null ? 0 : loops(options, defers, read);
         Bound.Set set = Bound.of(tuneFiles, lists, loops);
         int state = 0;
