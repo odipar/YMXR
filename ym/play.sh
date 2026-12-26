@@ -60,14 +60,14 @@
 # The core, which is the plain one by default:
 #
 #   -raster    the core with the raster monitor, which shows each tick on
-#              the screen (performance.md, Measure)
+#              the screen (performance.md, The raster monitor)
 #   -vbl       play from the VBL. Every subtune must have 50 Hz
 #   -tc        play from Timer C, if the tunes do not use it
 #   -lean      the core whose ticks do not lower the interrupt level and
-#              do not write the end of the interrupt. A tick that writes
-#              a row is 32 cycles shorter, and one that ends a source 16.
-#              No other MFP interrupt may then interrupt a tick, and the
-#              vector register of the MFP must be that of the player
+#              do not write the end of the interrupt. A tick is 16 cycles
+#              shorter, and 32 where a tick of the plain core lowers the
+#              level. No other MFP interrupt may then interrupt a tick, and
+#              the vector register of the MFP must be that of the player
 #              (performance.md, BINARIES.md)
 #
 # With both -raster and -lean, the monitor shows the lean ticks.

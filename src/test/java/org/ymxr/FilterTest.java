@@ -18,9 +18,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Runs the tools as separate programs (doc/tools.md, The structure): the file
- * is on standard output, the report on standard error, and the exit code
- * shows the result.
+ * Runs the tools as separate programs (doc/tools.md 3): the file is on
+ * standard output, the report on standard error, and the exit code shows the
+ * result.
  *
  * <p>The exit codes are those of {@code org.ymxs.tool.Tool}: 0 for success, 1
  * for an error in the input and 2 for an error in the call. A tool must never

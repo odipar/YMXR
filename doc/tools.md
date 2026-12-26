@@ -1435,10 +1435,12 @@ The stub works with both kinds of ticks (BINARIES.md 4.14).
 band is the time of play, and a yellow one the time that the ticks of
 the frame are estimated to need, from the bar column of the tune
 (BINARIES.md 4.12). In a tune without that column the yellow band has
-height 0. The column has the cost of ticks that are not lean, so with
-lean ticks the band is 16 cycles a tick too high. `ymxs-to-prg -perf`
-writes the column and shows the bands. The program needs a colour
-display at 50 Hz, and the default clock or `-vbl`.
+height 0. The column has the cost of ticks that are not lean. With lean
+ticks the band is 20 cycles too high for each tick, and 36 for a tick
+that lowers the interrupt level without `-lean` ([The cycles of a tick on
+the ST](performance.md#the-cycles-of-a-tick-on-the-st)).
+`ymxs-to-prg -perf` writes the column and shows the bands. The program
+needs a colour display at 50 Hz, and the default clock or `-vbl`.
 
 **`-fill`** makes a program that prepares frames in advance. For tune
 and multi files it includes `-buffered`. An SNDH file must already have

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs TUNE.PRG in Hatari with its sound on, or records it. ym/play.sh and
 # ym/play-ymxs.sh both use this script, so that the options of the emulator
-# and the recording are in one place. doc/tools.md, Play.
+# and the recording are in one place. doc/tools.md 16.3.
 #
 #   ym/hatari.sh WORK [VBLS] [out.wav]
 #

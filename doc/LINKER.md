@@ -476,14 +476,16 @@ writes both for each core, to `go/binaries/data`. Each line of the text
 file is one record, for example:
 
 ```
-piece square_1 1172 1208
-piece square0_1 5626 5654
-mask 8776 square
-zero 12660 synced
+piece square_1 1644 1738
+piece square0_1 9696 9752
+mask 15414 square
+zero 15638 synced
 twin square0_2 square0_1
-align lt0_1 28 13850 0
+align lt0_1 28 21078 0 20942
 field 52 2 claims_8..effect3_6+1
 ```
+
+The offsets differ from release to release.
 
 **Record types.** An offset is counted from the first byte of the core.
 

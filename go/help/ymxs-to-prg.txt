@@ -99,7 +99,8 @@ flags:
   -noteTEXT   the note of a subtune, which the program prints below its
               composer, writer and length. The first -note is for the
               first subtune, the second for the next one, and so on. An
-              empty one skips a subtune
+              empty one skips a subtune. The default is the comments of
+              the tune
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
 
