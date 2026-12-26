@@ -353,8 +353,8 @@ has a kept mapping and a kept cut, both 0 at first.
 
 If a row leaves the source unset, the recut comes first, then the remap,
 and then the count and the select (4.3). A remap does not change the
-source, the target, the place or the rate. If the timer is stopped, only
-the kept value changes.
+source, the target, the place or the rate. If the timer was stopped
+before the row, only the kept value changes.
 
 **1.10.3** A stop and a wrap leave the *kept mapping* as it is. A
 deferred start saves a copy of it, with the change of its row. Until the
@@ -380,8 +380,8 @@ effect has cut 0.
 **1.11.2** What a cut column does is in the table of 1.10.2. A recut
 does not change the source, the target, the mapping or the rate. If the
 timer runs, its ticks use the new cut, and the place moves to F only if
-it is outside that cut (4.3.2). If the timer is stopped, only the kept
-cut changes.
+it is outside that cut (4.3.2). If the timer was stopped before the row,
+only the kept cut changes.
 
 **1.11.3** An effect has a *kept cut*, the last one that a row set, and
 a *running cut*, the one that its ticks use. Both are 0 at first, and a
@@ -1275,9 +1275,11 @@ to 1.5):
    the place therefore begins at row 0 (1.8.4). For a tick before the
    first start see 5.2.1.
 5. Read row 0, which is then the current row.
-6. At level 7, claim the implicit timers that the tune uses, for effects
-   0 to 3 in turn. Then keep and claim the timers that the claim list
-   has for init, in the same order (2.3.3).
+6. With automatic end of interrupt (5.1.1), keep the vector register
+   `$FFFA17` and clear its bit 3. Then, at level 7, claim the implicit
+   timers that the tune uses, for effects 0 to 3 in turn. Then keep and
+   claim the timers that the claim list has for init, in the same order
+   (2.3.3).
 
 All other timers stay as they are, and a register of the YM2149 keeps
 its value until a row sets it. The host saves the vector, the control,
@@ -1334,6 +1336,8 @@ one of these operations:
    5).
 7. Steps 5 to 7 together, for an effect with a sync at its start.
 8. The five writes of the sync of one voice (1.12.3).
+9. The test and the save of a deferred start (4.8).
+10. An entry of the claim list (4.1.1).
 
 For operations 3 to 5, this is a rule for the ticks of the same effect
 only.
@@ -1407,16 +1411,18 @@ starts with the new count (YMXS, SPEC.md 3.4.1, 8.4). Without step 7 the
 voice would keep the old period until the first tick.
 
 **4.3.1** If S is unset, step 3 applies X and then M, if they are set
-(1.10.2). On a stopped timer only the kept values change. A row with a
-stop ignores both columns (rule 3(c)). The kept values stay as they are
-at a stop and at a wrap. A remap or a recut does not change the values
-that a pending start has saved. At the switch those are installed for
-the ticks, and the kept values do not change (1.10.3, 1.11.3).
+(1.10.2). If the timer was stopped before this row, only the kept values
+change. The mapping and the cut of a timer that step 1 of this row stops
+are replaced as on a running timer. A row with a stop ignores both
+columns (rule 3(c)). The kept values stay as they are at a stop and at a
+wrap. A remap or a recut does not change the values that a pending start
+has saved. At the switch those are installed for the ticks, and the kept
+values do not change (1.10.3, 1.11.3).
 
 **4.3.2** A recut of an effect that runs replaces the cut, with its last
 row and its loop row (1.11.4). If the place is outside the new cut, it
-goes to F before the next tick. On a stopped timer a recut leaves the
-timer and the place as they are.
+goes to F before the next tick. If the timer was stopped before this row,
+a recut leaves the timer and the place as they are.
 
 ### 4.4 The register columns
 
