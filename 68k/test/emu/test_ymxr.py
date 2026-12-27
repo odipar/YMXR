@@ -113,6 +113,11 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        with each tick at its cycle. A frame
                                        fails if that time is more than
                                        MASKED_MOST cycles on one of them
+       test_ymxr.py -waits -map -defer
+                                       the longest time that a tick waits
+                                       beside each feature, on the plain and
+                                       on the buffered player, against the
+                                       table in performance.md
        test_ymxr.py -split [tunes]     the cycles of the advance and the
                                        play call of the buffered player,
                                        against those of the plain play call
@@ -11482,11 +11487,11 @@ def monitor_runs():
     it, depending on when the tick comes."""
     text = read_doc()
     vbls, _, counted = numbers(text, "Run", "Hatari")
-    # How much a run may differ from the table under another operating system
-    # or another build of Hatari, measured under TOS 2.06. A single call may
-    # differ by the entry and the rte of a tick, which can be inside a call or
-    # outside it. The longest call may differ by a tick for each of two
-    # timers. For the mean the section has a number.
+    # How much a run may differ from the table, with another TOS or another
+    # build of Hatari. A single call may differ by the entry and the rte of a
+    # tick, which can be inside a call or outside it. The longest call may
+    # differ by a tick for each of two timers. For the mean the section has a
+    # number.
     average_within, call_within, most_within = numbers(text, "Tolerance", "`-cost`")
     assert (call_within, most_within) == (ENTRY, 2 * ENTRY), "performance.md bounds a call by" \
         " %d and %d, and a tick's entry and rte are %d" % (call_within, most_within, ENTRY)
@@ -14410,9 +14415,11 @@ def buffered_names(args, wide, swept=False):
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
     dropped_starts, restored_starts, fractions, near_recuts, reset_recuts,
     once_and_cuts, unset_controls, kept_counts and cut_cases, with a copy
-    of each cut case that has a deferred start. With swept also those of
-    sweep_cases and long_loops. An argument that is not a path selects the
-    one of these tunes with that file name, with or without .ymxr."""
+    of each cut case that has a deferred start. With swept, for -timed,
+    those of sweep_cases and long_loops are added. That of near_switches is
+    left out, because its switches need a G (-near). An argument that is not
+    a path selects the one of these tunes with that file name, with or
+    without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = [at for _, at, lookup in sync_cases() if MAP or not lookup]
@@ -14425,7 +14432,8 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in copy_cases()]
         made += [at for _, at in restored_copies()]
         made += [at for _, at in near_starts()]
-        made += [at for _, at in near_switches()]
+        if not swept:
+            made += [at for _, at in near_switches()]
         made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
@@ -17445,6 +17453,8 @@ class TimedTicks:
     also has the frame values that the call stores, and which of them came
     before each tick in the call."""
 
+    ENTRY = 44                          # the cycles of the exception
+
     def __init__(self, module, m, timers):
         CyclesOn(module).attach(m)
         # The frame values that the call stores, in order. Each has a key
@@ -17489,6 +17499,11 @@ class TimedTicks:
         t = self.timers
         due = [t.phase[i] for i in range(4) if t.live(i)]
         self.next = min(due) if due else None
+        if self.next is None:
+            # Without a live timer, code does not see the writes to the status
+            # register. between therefore reads the mask again at the first
+            # tick after an UNMASK.
+            self.masked = self.wrote_sr = False
 
     def wrote(self, address, value):
         t = self.timers
@@ -17550,7 +17565,7 @@ class TimedTicks:
         those of the call."""
         m, c = self.m, self.c
         self.base, self.at = time, c.cycles
-        c.cycles += 44
+        c.cycles += self.ENTRY
         psg, mfp, timed = len(m.psg), len(m.mfp), len(m.timed)
         m.fire(TIMER[i]["vector"])
         if c.pending is not None:
@@ -18230,6 +18245,256 @@ def masked_runs(names):
             " cycle: the buffered player masks the MFP's interrupts %d cycles at most, the plain"
             " player %d, and each at most %d cycles, or %d in a tune with syncs" % (
                 played, left, frames, longest[1], longest[0], *MASKED_MOST))
+
+
+# -waits: the rates of its effects, each as a prescaler and a count. A
+# digidrum has 7,979 ticks a second. The other effects have 266 a second. No
+# pass of 8 rows then ends within G of a play call. At WAIT_NEAR, 343 a
+# second, some do. A run plays WAIT_FIRST frames and then WAIT_FRAMES that
+# count. WAIT_G is the G of a program (BINARIES.md 4.11), and WAIT_PERIOD
+# the cycles between two ticks at 8,000 a second.
+WAIT_DRUM, WAIT_RATE, WAIT_NEAR = (4, 77), (50, 185), (64, 112)
+WAIT_FIRST, WAIT_FRAMES, WAIT_G = 8, 120, 102
+WAIT_PERIOD = round(CPU_CLOCK / 8000)
+
+# What a tick waits for, one for each row of the table in performance.md: the
+# columns of the source, the operation in every row of the tune, and what it
+# has. A number is the length of a sync.
+WAITS = {
+    "a tick of one column": (1, "once", ()),
+    "a tick of three columns": (3, "once", ()),
+    "a start of one column": (1, "start", ("place",)),
+    "a start of three columns": (3, "start", ("place",)),
+    "a start of one column without a place reset": (1, "start", ()),
+    "a start of three columns without a place reset": (3, "start", ()),
+    "a mapped start of three columns under a cut, without a place reset":
+        (3, "start", ("mapped", "cut")),
+    "a start of copy from frame, three columns": (3, "start", ("place", "copy")),
+    "a recut of one column": (1, "recut", ("cut",)),
+    "a recut of three columns": (3, "recut", ("cut",)),
+    "a deferred start of one column": (1, "start", ("place", "deferred")),
+    "a deferred start of three columns": (3, "start", ("place", "deferred")),
+    "a deferred mapped start of three columns": (3, "start", ("place", "deferred", "mapped")),
+    "the same, with the switch at a play call":
+        (3, "start", ("place", "deferred", "mapped", "near")),
+    "a recut of three columns beside a pending start":
+        (3, "recut", ("place", "deferred", "cut")),
+    "a recut of three columns beside a pending mapped start":
+        (3, "recut", ("place", "deferred", "cut", "mapped")),
+    "a sync of length 1": (0, "sync", 1),
+    "a sync of length 16": (0, "sync", 16),
+    "a start on a sync target, length 1": (2, "start", 1),
+    "a start on a sync target, length 16": (2, "start", 16),
+    "a tick of a sync target, length 1": (2, "once", 1),
+    "a tick of a sync target, length 16": (2, "once", 16),
+}
+
+
+def wait_tune(columns, kind, has, rate):
+    """A tune of 64 rows for -waits, as a YMXS structure. Timers B, C and D
+    each have the feature, at this rate, and Timer A has a digidrum. If the
+    rate is WAIT_DRUM, only Timer A has the feature."""
+    rows, same = 64, rate == WAIT_DRUM
+    first = 1 if same else 2
+    syncs, regs = None, {"r7": [56] + [-1] * (rows - 1)}
+    if kind == "sync" or isinstance(has, int):
+        regs.update({"r%d" % r: [180 - 179 * (r % 2)] * rows for r in range(6)})
+        syncs = {voice: {row: has for row in range(rows)} for voice in "abc"} \
+            if kind == "sync" else {"b": {0: has}}
+        has = ("place", "timer")
+    if "copy" in has:
+        regs.update(r2=[row for row in range(rows)], r3=[1] * rows,
+                    r9=[12 - row % 3 for row in range(rows)])
+    # The passes are short, so that each run has ticks at the end of one. Only
+    # a start that is pending in the rows of a recut waits for a long pass.
+    length = 250 if "deferred" in has and "cut" in has else 8
+    parts = (lambda i: i * 3 % 256, lambda i: i % 4, lambda i: i % 16)
+    sources = [] if kind == "sync" or "copy" in has else [
+        ("s%d" % k, [[f(i + k) for f in parts[:columns]] if columns > 1 else (i + k) % 16
+                     for i in range(length)], 0) for k in range(2 if kind == "start" or
+                                                                "deferred" in has else 1)]
+    ops, started = {}, 0
+    for row in range(rows):
+        cut = (row % 3, length - 4 + row % 4) if "cut" in has else None
+        if row == 0 or kind == "start" or kind == "recut" and "deferred" in has and row % 8 == 0:
+            ops[row] = ("start", 0 if "copy" in has else first + started % len(sources or [0]),
+                        {1: 9, 2: 26, 3: 18}.get(columns), *rate,
+                        int(row == 0 or "timer" in has),
+                        int(row == 0 or "place" in has), int(row > 0 and "deferred" in has),
+                        [0] * (columns - 1) + [1 + started % 2] if "mapped" in has else 0,
+                        cut)
+            started += 1
+        elif kind == "recut":
+            ops[row] = ("recut", *cut)
+    timers = {timer: ops for timer in ("A" if same else "BCD")} if kind != "sync" else {}
+    if not same:
+        timers["A"] = {0: ("start", 1, 8, *WAIT_DRUM, 1, 1, 0, 0, None)}
+        sources.insert(0, ("drum", [i * 7 % 16 for i in range(500)], 0))
+    fades = [("fade%d" % k, [max(0, i - k) for i in range(16)]) for k in (2, 4)]
+    return effects_tune("waits", rows, sources, timers, regs, repeat=1,
+                        transformations=fades if "mapped" in has else None,
+                        cuts="cut" in has, copies="copy" in has, syncs=syncs)
+
+
+def st_cycles(module):
+    """Makes the counter of DTX count the cycles of an ST. Its bus has a slot
+    for the CPU every 4 cycles, so the cycles of an instruction are rounded
+    up to a multiple of 4. An instruction that reads or writes the YM2149 or
+    the MFP needs 4 more. Returns the list to which such an access is added.
+    -waits compares two costs of a tick with those from Hatari."""
+    inner, accesses = module.cycles_of, []
+
+    def cycles_of(*instruction):
+        n, rest = inner(*instruction)
+        n = (n + 3 & ~3) + (4 if accesses else 0)
+        accesses.clear()
+        return n, rest
+    module.cycles_of = cycles_of
+    return accesses
+
+
+class WaitLevels(Levels):
+    """The stretches of Levels, each with the instruction that raises the
+    mask. A timer that runs out during that instruction waits for the whole
+    stretch."""
+    raised = 0
+
+    def step(self, next_pc, done=None, n=0):
+        self.raised = n
+        super().step(next_pc, done, n)
+        self.raised = 0
+
+    def set(self, mask, at):
+        was = self.mask
+        super().set(mask, at)
+        if mask >= 6 > was:
+            self.since -= self.raised
+
+
+class WaitTicks(TimedTicks):
+    """TimedTicks with the cycles of an ST, for the waits of its ticks
+    (-waits). levels has the longest time that a timer waits for the player
+    or for a tick of Timer B, C or D. waited is the longest time that a
+    tick has waited."""
+
+    ENTRY = 56
+
+    def __init__(self, module, m, timers, accesses):
+        super().__init__(module, m, timers)
+        for begin, end in ((PSG, PSG + 3), (MFP, MFP + 0x3F)):
+            m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE,
+                          lambda *access: accesses.append(1), begin=begin, end=end)
+        self.levels = WaitLevels(m)
+        self.begin()
+
+    def begin(self):
+        self.levels.longest, self.waited, self.costs = 0, 0, {}
+
+    def fire(self, i, time, before):
+        levels, start = self.levels, self.c.cycles
+        longest = levels.longest
+        self.waited = max(self.waited, (time - self.timers.now) / MFP_PER_CPU)
+        levels.set(6, None)             # from the exception on
+        super().fire(i, time, before)
+        if i == 0:
+            levels.longest = longest
+        cost = self.c.cycles - start
+        self.costs[i, cost] = self.costs.get((i, cost), 0) + 1
+
+    def cost(self, i):
+        """The most frequent cost of a tick of effect i."""
+        return max((n, cost) for (one, cost), n in self.costs.items() if one == i)[1]
+
+
+def waits_runs():
+    """Measures the longest time that a tick waits for each entry of WAITS
+    (-waits), on the plain and on the buffered player, both with the lookup
+    and deferred starts, and compares it with performance.md, "The longest
+    wait of a tick".
+
+    For the ticks of another timer it is the longest time at an interrupt
+    mask of 6 or more, so it does not depend on when they come. The plain
+    player also masks the timer of the operation alone. The wait on that
+    timer is measured on its ticks. About 160 of them come in each frame,
+    at other places than in the frame before. In the buffered player these
+    ticks wait no longer than those of another timer, except for the rest
+    of the instruction that runs.
+
+    The most frequent cost of a tick is compared with the table of
+    performance.md that has those costs from Hatari. This checks the rule
+    of st_cycles."""
+    if not (MAP and DEFER):
+        raise SystemExit("-waits needs -map and -defer")
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    accesses = st_cycles(test_dtx)
+    global NEAR
+    NEAR = (WAIT_G, False, False, False)
+    builds = buffered_builds()
+    work = tempfile.mkdtemp(prefix="ymxr-waits")
+
+    def measured(item, work):
+        label, rate = item
+        path, _ = built("waits", wait_tune(*WAITS[label], rate))
+        tune, *machines = buffered_pair(path, work, *builds, BUFFERED_AHEAD)
+        watch, timed = Advances(machines[1], machines[1].symbols), []
+        for m in machines:
+            timers = Timers.of_machine(m, tune.effects)
+            timers.apply(m.mfp)
+            timed.append(WaitTicks(test_dtx, m, timers, accesses))
+        clocks = host_length(tune.rate) / 65536.0
+        while watch.advance(label):
+            pass
+        for frame in range(WAIT_FIRST + WAIT_FRAMES):
+            if frame == WAIT_FIRST:
+                for one in timed:
+                    one.begin()
+            watch.advance(label)
+            for one in timed:
+                one.play()
+            for one in timed:
+                one.after(clocks)
+        if rate == WAIT_DRUM:
+            return [round(one.waited) for one in timed], timed[0].cost(0)
+        return [one.levels.longest for one in timed], \
+            timed[0].cost(2 if tune.effects & 4 else 0)
+
+    def has(label, what):
+        return not isinstance(WAITS[label][2], int) and what in WAITS[label][2]
+
+    items = [(label, WAIT_NEAR if has(label, "near") else WAIT_RATE) for label in WAITS] \
+        + [(label, WAIT_DRUM) for label, (_, _, what) in WAITS.items()
+           if not isinstance(what, int) and "near" not in what]
+    result = dict(zip([(label, rate == WAIT_DRUM) for label, rate in items],
+                      in_parts(measured, items, work)))
+    shutil.rmtree(work, ignore_errors=True)
+    text, stale = read_doc(), []
+    longest = max(result[label, False][0][1] for label in WAITS)
+    for label, (_, kind, _) in WAITS.items():
+        plain, buffered = result[label, False][0]
+        own, late = result.get((label, True), (("-", 0),))[0]
+        if kind == "once":
+            own = "-"
+        if has(label, "near"):
+            plain = "-"
+        row = ["**%d**" % n if n != "-" and n > WAIT_PERIOD else str(n)
+               for n in (own, plain, buffered)]
+        print("%-66s plain: %8s on the same timer, %8s on another; buffered: %8s"
+              % (label, *row))
+        compare_row(stale, text, "a tick waits for", label, *row)
+        if late > (longest if has(label, "deferred") else buffered) + 20:
+            stale.append("%s, buffered: %d cycles on the same timer" % (label, late))
+    for label, tick in (("a tick of one column", "one column"),
+                        ("a tick of three columns", "three columns"),
+                        ("a tick of a sync target, length 1", "a target of a sync")):
+        for cost, drum in zip(numbers(text, "a tick of", tick), (True, False)):
+            counted = result.get((label, drum), (None, cost))[1]
+            if counted != cost:
+                stale.append("%s: %d cycles from Hatari, counted %d" % (label, cost, counted))
+    if stale:
+        raise SystemExit("-waits: performance.md differs:\n" + "\n".join(stale))
+    return "%d operations: the longest waits of a tick are those in performance.md" % len(WAITS)
 
 
 class CallCycles:
@@ -19285,7 +19550,7 @@ def split_runs(names):
 WHOLE = ("-abs", "-advance", "-blocks", "-cb", "-clock", "-cost", "-cycles", "-defer", "-hatari",
          "-heads", "-kdefer", "-kit", "-lazy", "-lean", "-linked", "-loops", "-map", "-masked",
          "-mixed-clock", "-passcost", "-passes", "-perf", "-refill", "-ring", "-sfx", "-split",
-         "-stub", "-ticked", "-xpatch")
+         "-stub", "-ticked", "-waits", "-xpatch")
 VALUED = ("-corpus", "-frames", "-generated", "-hostc", "-j", "-length", "-near", "-only",
           "-restore", "-seed", "-timed")
 
@@ -19491,6 +19756,9 @@ def main():
         defines += [LOOPS_ON]
     DEFINES[:] = defines
     code, symbols = placing(defines)
+    if "-waits" in sys.argv:
+        print(waits_runs())
+        return
     for flag, run in zip(BUFFERED_MODES, (
             advance_runs, ticked_runs if NEAR is None else near_runs, timed_runs,
             masked_runs, split_runs, blocks_runs, sfx_runs)):

@@ -58,6 +58,13 @@ remaps, starts under a cut, recuts, starts of copy from frame, starts of
 sources with two or three columns, and the [work for a
 sync](#a-sync-at-a-start). Count them once in the total.
 
+**Can a digidrum lose ticks?** Yes, if its period is shorter than the
+longest time that its interrupt waits. At 8,000 ticks a second the
+period is 1,003 cycles. Beside most effects on other timers a tick waits
+less than that. It can wait longer beside a long sync and, in the
+buffered player, beside a deferred start ([the longest wait of a
+tick](#the-longest-wait-of-a-tick)).
+
 **What if the peak is too high?** Pack the tune with `-k2` ([which
 flags](../README.md#choice)). In DTX7 the longest call of each of the
 eleven tunes is then 7% to 29% shorter. If it is still too long, use
@@ -547,8 +554,8 @@ frame procedure (BINARIES.md 4.8).
 Both players played the same dumps in cycle-exact Hatari, and the times
 are from a trace of the colour palette. For YMX 0.10.1 the time is from
 the end of its first test to yellow. For YMXR it is the whole play
-routine, with a DTX3 table at unit 2 (`ym/cost.sh`, TOS 2.06, Hatari
-2.6.1).
+routine, with a DTX3 table at unit 2 (`ym/cost.sh`). Hatari 2.6.1 ran
+YMX with TOS 2.06, and YMXR with EmuTOS 1.4.
 
 | Run | VBLs | YMX calls | YMXR calls |
 |---|---|---|---|
@@ -561,8 +568,9 @@ program. The longest call of Synergy Credits can also have one tick more
 or less of each of two timers. An earlier player measured 4,597 to 4,849
 cycles for it, depending on the frame in which it started. `-cost`
 starts without the details (BINARIES.md 4.13), because their text moves
-the start frame. The mean of Turrican was 1,432.6 to 1,436.7 cycles in
-runs with a longer title, another TOS and another time for its boot.
+the start frame. In release 0.45.0 the mean of Turrican was 1,432.6 to
+1,436.7 cycles in runs with a longer title, another TOS and another time
+for its boot.
 
 | Tolerance | Mean | 99th call | Longest call |
 |---|---|---|---|
@@ -571,9 +579,9 @@ runs with a longer title, another TOS and another time for its boot.
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1763 | 3223 | 4155 |
+| Synergy Credits | YMXR | 1767 | 3215 | 4171 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
-| Turrican - world 4-3 | YMXR | 1435 | 3471 | 4523 |
+| Turrican - world 4-3 | YMXR | 1439 | 3475 | 4523 |
 
 These figures differ from those of the [play call](#the-play-call) in
 DTX3. There the rig counts whole tunes, without waits. This run in
@@ -1363,7 +1371,7 @@ cycle-exact playback with the MFP.
 </details>
 
 <details>
-<summary>ST tick costs, extra cycles per feature and CPU limits</summary>
+<summary>ST tick costs, extra cycles, CPU limits and waits</summary>
 
 ## The cycles of a tick on the ST
 
@@ -1446,6 +1454,71 @@ These limits are from Hatari, with the default player from the VBL.
 
 The tools print a warning if the ticks leave less time for play than the
 [budget of R4.5](#frame-procedure) (tools.md 12.6).
+
+## The longest wait of a tick
+
+A tick waits while the player changes a timer or a handler with the
+interrupts blocked, and while another tick writes. If its timer runs out
+again before the tick is served, a tick is lost, also at a low load of
+the CPU. The period of a timer must therefore be longer than the longest
+wait. A wait of N cycles allows 8,021,247 / N ticks a second. At 8,000 a
+second the period is 1,003 cycles.
+
+The table has the longest waits in cycles of the ST, in tunes with one
+of these operations in each row. Waits above 1,003 cycles are in bold.
+In the plain player a wait can be longer on the timer of the operation
+itself than on another timer. In the buffered player it is the same on
+all timers.
+
+| a tick waits for | plain, the same timer | plain, another timer | buffered |
+|---|---:|---:|---:|
+| a tick of one column | - | 172 | 196 |
+| a tick of three columns | - | 300 | 324 |
+| a start of one column | 181 | 184 | 144 |
+| a start of three columns | 944 | 272 | 412 |
+| a start of one column without a place reset | 314 | 316 | 288 |
+| a start of three columns without a place reset | **1,185** | 300 | 568 |
+| a mapped start of three columns under a cut, without a place reset | **1,607** | 344 | 936 |
+| a start of copy from frame, three columns | 840 | 320 | 428 |
+| a recut of one column | 342 | 348 | 216 |
+| a recut of three columns | 767 | 320 | 456 |
+| a deferred start of one column | 335 | 336 | 472 |
+| a deferred start of three columns | 328 | 420 | 688 |
+| a deferred mapped start of three columns | 326 | 444 | 952 |
+| the same, with the switch at a play call | - | - | **1,536** |
+| a recut of three columns beside a pending start | **3,616** | 520 | 760 |
+| a recut of three columns beside a pending mapped start | **4,304** | 520 | 948 |
+| a sync of length 1 | - | 184 | 184 |
+| a sync of length 16 | - | **1,144** | **1,144** |
+| a start on a sync target, length 1 | - | 420 | 520 |
+| a start on a sync target, length 16 | - | **1,380** | **1,360** |
+| a tick of a sync target, length 1 | - | 428 | 452 |
+| a tick of a sync target, length 16 | - | **1,388** | **1,412** |
+
+The figures are for the complete core with the lookup and deferred
+starts. A core that a tool links for a tune has the same waits or
+shorter ones. On another timer the ticks are those of a digidrum on
+Timer A, with the operation on Timers B, C and D. Play is called at
+interrupt level 5 or lower (BINARIES.md 5.2).
+
+**What makes a wait shorter?**
+
+- A shorter sync. Each step of the sync length is 64 cycles. A digidrum
+  at 8,000 ticks a second has no lost ticks up to length 13, and beside
+  the ticks of a sync target up to length 9.
+- The buffered player, for an effect with several columns on a fast
+  timer.
+- Timer A for the fastest effect. The MFP serves the timers in the order
+  A, B, C, D, so a tick of Timer D also waits for the ticks of the other
+  three that are due.
+
+**How often does a switch come at a play call?** In the buffered player,
+play makes a deferred start itself if the pass before it ends within G
+of the call ([events near a frame
+boundary](buffered.md#events-near-a-frame-boundary)). With the G of a
+program, 102 MFP cycles, that is one pass in 240 at 50 Hz, if the passes
+end at random times in the frame. If a pass is exactly as long as a
+frame, it can be every pass.
 
 </details>
 
@@ -1837,7 +1910,8 @@ read.
 | Default | 356 | 372 |
 | Lookup | 516 | 540 |
 
-All ticks wait while the player is at level 7.
+All ticks wait while the player is at level 7 ([the longest wait of a
+tick](#the-longest-wait-of-a-tick)).
 
 In release 0.26.0, a player with `-lazy` read the next row in every call
 until all timers were claimed. That cost 100 cycles, plus 26 to 106 for

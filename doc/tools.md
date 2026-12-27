@@ -1326,6 +1326,11 @@ several frames one after another, play cannot finish. With two or more
 timers the supervisor stack then overflows as well, except on a lean
 core. A faster machine can play the file.
 
+**Can a timer lose ticks without a warning?** Yes. Both warnings are
+about the load only. At a lower load a fast timer can lose a tick beside
+some features ([the longest wait of a
+tick](performance.md#the-longest-wait-of-a-tick)).
+
 **Both warnings** are one line for each subtune, on standard error,
 between the report and the summary. The load comes before the timers. If
 there are several subtunes, `tune N: ` comes before `the`. Frames are
@@ -1849,6 +1854,7 @@ pages, must be the same.
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. |
 | `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. |
+| `-waits` | With `-map -defer`, measure how long a tick waits beside each feature, on the plain and the buffered player, and compare with [performance.md](performance.md#the-longest-wait-of-a-tick). |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
@@ -2494,7 +2500,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
 `gh workflow run test.yml`. The first job saves the plugins and
-libraries from Maven Central for the others. The other eighteen jobs
+libraries from Maven Central for the others. The other nineteen jobs
 then run at the same time: GitHub runs at most twenty for a public
 repository. Each has four processors, Go, rmac, unicorn and the
 `dtx-write` of DTX.
@@ -2513,12 +2519,14 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `-cycles -map` for lookup and cuts |
 | 1 | `-cycles -kit` for syncs, the longest calls with one, and deferred starts |
 | 1 | `-cycles -onlytunes` with `-dtx7` in `YMXR_FLAGS`, for the play calls in DTX7 |
+| 1 | `-waits -map -defer` for the longest waits of a tick |
 | 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes
 each run a part of one method of `RigCallsTest`, through `bin/suite`
-with `-Drig.shard=k/n` (19.6). The runs of `-refill`, `-cycles`, `-stub`
-and `-hatari` play four tunes at the same time (`-j4`).
+with `-Drig.shard=k/n` (19.6). The runs of `-refill`, `-cycles`,
+`-waits`, `-stub` and `-hatari` play four tunes at the same time
+(`-j4`).
 
 **19.3 Go.** In `go/`, `go build ./cmd/...` downloads the modules above
 and checks that everything compiles, but does not save the tools. [This
@@ -2725,7 +2733,7 @@ them.
 | `YM_CORPUS` | the corpus directory | `test_ymxr.py -corpus`, `ym/convert.py`, `ym/measure.py`, `SizesTest` |
 | `RMAC` | the assembler, `rmac` by default | `test_ymxr.py`, `68k/test/st/build.py`, `RigCallsTest`, `FieldSearchTest`, `LinkTest`, `ReachTest`, `SizesTest`, `SlotTest`, `bin/suite` |
 | `DTX_WRITE` | DTX's `dtx-write`, `dtx-write` by default | `test_ymxr.py`, `ym/convert.py`, `RigCallsTest`, `bin/suite` |
-| `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py` with `-cycles`, `-refill`, `-ticked`, `-timed`, `-masked`, `-split`, `-sfx` or `-cost`, and its checks `sizes`, `claims` and `loops`; `RigCallsTest`, `bin/suite` |
+| `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py` with `-cycles`, `-refill`, `-ticked`, `-timed`, `-masked`, `-waits`, `-split`, `-sfx` or `-cost`, and its checks `sizes`, `claims` and `loops`; `RigCallsTest`, `bin/suite` |
 | `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ParityTest`, `bin/suite` |
 | `DTX_RING`, `DTX_COPIES`, `JOBS` | 18.1 | `ym/convert.py` |
 | `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
