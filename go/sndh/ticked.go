@@ -1609,7 +1609,7 @@ func (f *following) at(e, flags int, n int64) {
 	}
 	if r.mark&markDone == 0 {
 		ra := n - r.fstart + 1
-		if ra < 0 || ra > 65535 {
+		if ra < 0 || !looped && ra > 65535 {
 			r.mark = 0
 			return
 		}

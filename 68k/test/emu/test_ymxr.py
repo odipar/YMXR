@@ -4488,6 +4488,27 @@ _SWEEPS = []
 SWEEP_LENGTH = {}
 
 
+_LONG = []
+
+
+def long_loops():
+    """A tune with two deferred starts after a loop of 2^31 MFP cycles, as
+    (title, path) in a list. At 1 Hz this is 874 frames. The model has to
+    move the frame from which it follows the loop before that (buffer.S,
+    ymxr_mmove)."""
+    if not _LONG:
+        rows, at = 896, 884
+        sources = [("loop", [1, 2, 3, 4, 5, 6, 7], 1), ("square", [15, 0], 0),
+                   ("third", [12, 11, 10, 9, 8], 0)]
+        tune = effects_tune("Long loop", rows, sources, {"A": {
+            0: ("start", 1, 8, 200, 251, 1, 1, 0),
+            at: ("start", 2, 8, 200, 200, 1, 1, 1),
+            at + 4: ("start", 3, 8, 200, 180, 1, 1, 1)}}, repeat=None)
+        tune["tunes"][0]["rate"] = 1
+        _LONG.append(("a long loop before two deferred starts", built("long-loop", tune)[0]))
+    return _LONG
+
+
 def sweep_cases():
     """The tunes of -timed in which a tick moves through the play call, as
     (title, path) in a list. Those that need the lookup are only there with
@@ -14019,9 +14040,9 @@ def buffered_names(args, wide, swept=False):
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
     dropped_starts, near_recuts, reset_recuts, once_and_cuts,
     unset_controls, kept_counts and cut_cases, with a copy of each cut case
-    that has a deferred start. With swept also those of sweep_cases. An
-    argument that is not a path selects the one of these tunes with that
-    file name, with or without .ymxr."""
+    that has a deferred start. With swept also those of sweep_cases and
+    long_loops. An argument that is not a path selects the one of these
+    tunes with that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -14048,6 +14069,7 @@ def buffered_names(args, wide, swept=False):
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
     if swept:
         made += [at for _, at in sweep_cases()]
+        made += [at for _, at in long_loops()]
     if args:
         by_name = {os.path.basename(at): at for at in made}
         by_name.update({name[:-len(".ymxr")]: at for name, at in list(by_name.items())})
@@ -17523,8 +17545,8 @@ def timed_runs(names):
 
     Otherwise the frame is a fault. The run prints the tick with its writes
     and its place among the writes of the call in each player, and goes on
-    to the next tune. The tunes of sweep_cases come last, each with its
-    length of a frame (host_length)."""
+    to the next tune. The tunes of sweep_cases, each with its length of a
+    frame (host_length), and that of long_loops come last."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)

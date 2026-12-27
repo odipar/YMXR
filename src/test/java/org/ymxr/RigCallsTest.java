@@ -1132,6 +1132,21 @@ final class RigCallsTest {
                         + " does not play the rows of a pending start:\n" + said);
     }
 
+    /** The tune of the rig with two deferred starts after a loop of 2^31 MFP
+     *  cycles, with each tick at its CPU cycle. The model of the buffered
+     *  player has to move the frame from which it follows the loop before
+     *  that (buffer.S, ymxr_mmove), or the second start is lost. */
+    @Test
+    void theRigPlaysDeferredStartsAfterALongLoop() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-timed", "-defer", "-frames890", "-j1", "long-loop");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("1 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not make both starts:\n" + said);
+    }
+
     /** The six tunes in which a row has a recut and a remap
      *  (ym/ticked/recut-remap.json), on the player that ymxr-sndh links for
      *  each. It must have the handlers of both mappings. */

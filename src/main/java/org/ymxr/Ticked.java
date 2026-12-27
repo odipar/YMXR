@@ -1569,7 +1569,7 @@ final class Ticked {
             }
             if ((r.mark & MARK_DONE) == 0) {
                 long ra = n - r.fstart + 1;
-                if (ra < 0 || ra > 65535) {
+                if (ra < 0 || !looped && ra > 65535) {
                     r.mark = 0;
                     return;
                 }

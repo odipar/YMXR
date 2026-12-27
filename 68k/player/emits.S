@@ -224,7 +224,7 @@
 ; A start of $E0 or more resets the timer and the place, and the model
 ; counts the place of a source that loops from there (equates.S,
 ; MARK_LOOP). This sets FX_MARK, and FX_FSTART to s + 1, where s is the
-; frame. WS_LEFT is minus 1 to 65,535 frames here, so its low word is
+; frame. WS_LEFT is minus 1 to 16,384 frames here, so its low word is
 ; enough. For a source that plays once, EMARK writes its mark after this
 ; one. A start of copy from frame on an effect that defers no start sets
 ; FX_MARK to 0 (ymxr_bcopystart).

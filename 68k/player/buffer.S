@@ -1415,10 +1415,10 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 ; as it is.
 ;
 ; FX_MARK becomes 0 if the source is not the one that the model follows,
-; or if it has been followed for 65,536 frames or more. With the
-; deferred start, the row clears the anchor (FX_AOK), and an arming
-; after it derives a new one (ymxr_manch). d0 to d7, a1, a2, a4 and a5
-; are clobbered.
+; or if it plays once and has been followed for 65,536 frames or more.
+; With the deferred start, the row clears the anchor (FX_AOK), and an
+; arming after it derives a new one (ymxr_manch). d0 to d7, a1, a2, a4
+; and a5 are clobbered.
 ymxr_mat:       move.b  d0,d7                   ; the flags
                 move.b  FX_MARK(a3),d0
                 beq.w   .back
@@ -1796,9 +1796,9 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
 ; excludes that row, the place is row F of the new cut. The anchor of a
 ; deferred start gets the same values (ymxr_manch).
 ;
-; FX_MARK becomes 0 after a start of another source, or if the source
-; has been followed for 65,536 frames or more. Every register except d0,
-; d1, d4, d5, a4 and a5 is kept.
+; r - a is below 32,768 (ymxr_mmove). FX_MARK becomes 0 after a start of
+; another source. Every register except d0, d1, d4, d5, a4 and a5 is
+; kept.
 ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
                 MLFIRST FX_MARK(a3)
                 move.l  FX_FIRST(a3),d0
@@ -1826,8 +1826,6 @@ ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
                 move.l  FX_FSTART(a3),d1
                 move.l  d0,FX_FSTART(a3)
                 sub.l   d1,d0                   ; r - a
-                cmp.l   #65535,d0
-                bhi.w   .off
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
                 beq.s   .start
                 bsr.w   ymxr_mtimes             ; (r - a) L: d1.d2
@@ -2963,6 +2961,26 @@ ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
 ; ---------------------------------------------------------------- the model
 
 
+; Moves the frame a of the record a2, whose source loops, to frame n - 1.
+; n is in d2. The model reads the timer at the play call of that frame
+; (ymxr_mat), and follows it from there with MARK_LROW (ymxr_mnew), as
+; for a row that leaves the timer as it is. Every register is kept.
+ymxr_mmove:     movem.l d0-d7/a1-a5,-(sp)
+                move.l  WS_NEXT(a0),-(sp)
+                move.l  WS_LEFT(a0),-(sp)
+                movea.l a2,a3
+                subq.l  #1,d2
+                move.l  d2,WS_NEXT(a0)
+                move.l  #$FF000000,WS_LEFT(a0)
+                moveq   #ROW_START,d0           ; for every effect
+                bsr.w   ymxr_mat
+                move.l  (sp)+,WS_LEFT(a0)
+                move.l  (sp)+,WS_NEXT(a0)
+                movem.l (sp)+,d0-d7/a1-a5
+                cmp.b   #MARK_ROW,FX_MARK(a2)
+                beq.w   ymxr_mnew
+                rts
+
 ; The model of the ticks of the timers (#473). ymxr_mfol is a pass at
 ; the head of the advance, which runs if its count in WS_LEFT has
 ; reached 0 or more (play.S). That is so in the following frames:
@@ -3011,8 +3029,9 @@ ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
 ; timer.
 ;
 ; In all other cases the pass reads each record, and the next event is
-; the earliest FX_FHALT, at most 65,535 frames on (ymxr_mscan). The pass
-; then returns to the advance.
+; the earliest FX_FHALT, at most the frames of MAGE on (ymxr_mscan). The
+; pass also moves the frame a of a source that loops, if it is that many
+; frames back or more (ymxr_mmove). It then returns to the advance.
 ymxr_mfol:      move.b  WS_LEFT(a0),d0          ; the high byte, then $FF
                 st      WS_LEFT(a0)             ; again
                 subq.b  #1,d0                   ; 1: one start, no event
@@ -3056,6 +3075,19 @@ ymxr_mlater:    move.l  WS_LEFT(a0),d0          ; minus the frames to the
 .back:          bra.w   ymxr_bmodeled
                 .endif
 
+; Sets \to to the most frames from one pass of the model to the next:
+; 16,384, or 431 if L is 65,536 cycles or more. A pass moves the frame a
+; of a source that loops if it is \to frames back or more, so a is always
+; less than twice \to frames back. That is less than 2^31 cycles, for L
+; up to 2,457,600 at 1 Hz.
+                .macro  MAGE    to
+                move.l  #16384,\to
+                tst.w   WS_L(a0)
+                beq.s   .f\~
+                move.w  #431,\to
+.f\~:
+                .endm
+
 ; Reads each record (ymxr_mfol). d0.b is the high byte of WS_LEFT less
 ; 1, which is odd if an event is due.
 ;
@@ -3067,8 +3099,8 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 lsr.b   #1,d0                   ; where it is due, and
                 bcs.s   .records                ; otherwise r frames before
                 add.l   WS_LEFT(a0),d2          ; it
-.records:       moveq   #-1,d4                  ; the earliest halt: none yet
-                lea     WS_FX(a0),a2
+.records:       MAGE    d4                      ; the next event, at most
+                lea     WS_FX(a0),a2            ; that many frames on
                 moveq   #3,d5
 .fx:
                 .if     YMXR_DEFER
@@ -3083,7 +3115,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 .mark:          move.b  FX_MARK(a2),d0
                 beq.s   .next                   ; not followed
                 .if     YMXR_MAP=0
-                bmi.s   .start
+                bmi.w   .start
                 .endif
                 cmp.b   #MARK_STOP,d0
                 bcc.s   .rest
@@ -3114,7 +3146,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 bmi.s   .start
                 .endif
                 cmp.b   #MARK_ROW,d0            ; stopped or halted, or a
-                bne.s   .next                   ; timer change
+                bne.w   .loops                  ; timer change
                 bsr.w   ymxr_mnew
                 .if     YMXR_DEFER
 .marked:        move.b  FX_MARK(a2),d0          ; a switch or a row read
@@ -3128,10 +3160,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 .off:           clr.b   FX_MARK(a2)
 .next:          lea     FX_SIZE(a2),a2
                 dbra    d5,.fx
-                cmp.l   #65535,d4               ; the next event, 65,535
-                bls.s   .arm                    ; frames on at most
-                move.l  #65535,d4
-.arm:           add.l   d4,d2
+                add.l   d4,d2
                 move.l  d2,WS_NEXT(a0)
                 neg.l   d4
                 move.l  d4,WS_LEFT(a0)
@@ -3151,6 +3180,25 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 bsr.w   ymxr_mhnow
                 bra.w   .next
                 .endif
+.loops:         subq.b  #MARK_LOOP,d0           ; a source that loops, whose
+                cmp.b   #MARK_LSWITCH-MARK_LOOP,d0 ; timer runs: MARK_LOOP
+                bhi.w   .next                   ; to MARK_LSWITCH
+                move.l  FX_FSTART(a2),d1        ; a + 1
+                .if     YMXR_DEFER
+                subq.b  #MARK_LSWITCH-MARK_LOOP,d0
+                bne.s   .age
+                move.l  FX_AS(a2),d1
+                addq.l  #1,d1
+.age:
+                .endif
+                sub.l   d2,d1                   ; less n
+                cmp.l   #-431,d1                ; more than that: a is not
+                bgt.w   .next                   ; that far back for any L
+                MAGE    d0
+                add.l   d0,d1                   ; more than 0: nor for this
+                bgt.w   .next                   ; one
+                bsr.w   ymxr_mmove
+                bra.w   .next
                 .if     YMXR_DEFER
 ; A pending start, by the value of FX_PENDING:
 ;
@@ -4088,7 +4136,7 @@ ymxr_banchor:   cmp.b   #$E0,d2
 ; becomes MARK_LOOP, and FX_FSTART s + 1, where s is the frame. d0 is
 ; clobbered.
 ymxr_mlfrom:    move.b  #MARK_LOOP,FX_MARK(a3)
-                moveq   #-1,d0                  ; minus 1 to 65,535 frames to
+                moveq   #-1,d0                  ; minus 1 to 16,384 frames to
                 move.w  WS_LEFT+2(a0),d0        ; the next event
                 add.l   WS_NEXT(a0),d0
                 addq.l  #1,d0
@@ -4614,8 +4662,8 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
 ; - G is the word at 22 in the header, up to 32,767.
 ; - WS_EARLY is set if a source that plays once has a marker before its
 ;   last row, in the column that the handler writes last.
-; - The next event is 65,535 frames past frame 0. The count is one more,
-;   for the advance of frame 0.
+; - The next event is the frames of MAGE past frame 0. The count is one
+;   more, for the advance of frame 0.
 ; - The tests and their counts are cleared (#473, decision 1), and with
 ;   the deferred start also the pass counts (WS_NPASS) and WS_XPEND
 ;   (ymxr_bcxon).
@@ -4720,8 +4768,10 @@ ymxr_minit:     moveq   #0,d0
                 tst.w   WS_L(a0)
                 bne.s   .lw
                 move.w  WS_L+2(a0),WS_LW(a0)
-.lw:            move.l  #65535,WS_NEXT(a0)      ; frame 65,535
-                move.l  #-65536,WS_LEFT(a0)
+.lw:            MAGE    d0                      ; the first event
+                move.l  d0,WS_NEXT(a0)
+                not.l   d0
+                move.l  d0,WS_LEFT(a0)
                 rts
 
 ; The list of recuts and its resolve (#473, decisions 18 and 19), with
