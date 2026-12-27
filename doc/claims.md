@@ -201,10 +201,11 @@ to skip timers of the host.
 ### 4.7 What the host sees
 
 After a restore the timer begins a new period, with the count of the
-host. A claim can lose one tick that was pending (SPEC.md 2.3.3). While
-the tune has Timer C, the clock of the system does not count. The clock
-tag and the `FLAG` tag of an SNDH file are for all its tunes together
-(BINARIES.md 3.2).
+host (BINARIES.md 2.8, 5.2). A claim can lose one tick that was pending
+(SPEC.md 2.3.3). While the tune has Timer C, the clock of the system
+does not count, and while it has Timer D, the serial port has another
+speed. The clock tag and the `FLAG` tag of an SNDH file are for all its
+tunes together (BINARIES.md 3.2).
 
 ## 5. Tests
 

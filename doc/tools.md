@@ -1437,6 +1437,11 @@ number selects a subtune. The two digits of a number must come within
 half a second. After a subtune that plays once comes the next one, and
 after the last the first.
 
+**The floppy drives and the serial port.** Change a disk before the
+program starts or after it ends, because TOS does not see a change while
+the program plays (BINARIES.md 4.7). The serial port remains on, except
+in a subtune that uses Timer D (BINARIES.md 4.14).
+
 **Details.** The program shows the author, the composer, the writer, the
 length and the note of the subtune that plays. If the texts of all
 subtunes fit below the list, they are shown there. Otherwise DOWN shows
@@ -1848,6 +1853,9 @@ separately from an error in playback.
   a tick before the step of its effect or after the last step, once for
   each such point of the player. It reports how many such points it has
   tested (SPEC.md 4.2.1).
+- **The hardware of the host.** A write to a port of the YM2149 or to an
+  interrupt of the host is an error in every run, and so is a read of
+  the floppy controller, the serial port or an ACIA (BINARIES.md 2.13).
 - **Made cases.** Some cases do not occur in dumps, so the rig makes
   tunes for them: a first start with `placeReset` at 0 (SPEC.md 4.1 step
   4), and twenty tunes with deferred starts (SPEC.md 4.8, sizes in
@@ -1967,14 +1975,14 @@ and an unknown name is an error. The rig builds the player once and runs
 the checks in the order below. With `tunes` in the list it plays the
 tunes after them.
 
-`cores`, `sets`, `switches`, `unplaced`, `keptcount`, `deferred`,
-`cutting`, `copying`, `mapped`, `syncing`, `fallbacks`, `rejected`,
-`deferred_sizes`, `mapped_sizes`, `absolute_sizes`, `halves`, `loops`,
-`voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`, `heads`,
-`sizes`, `claims`, `program`, `tunes`.
+`cores`, `sets`, `switches`, `serial`, `unplaced`, `keptcount`,
+`deferred`, `cutting`, `copying`, `mapped`, `syncing`, `fallbacks`,
+`rejected`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
+`halves`, `loops`, `voices`, `widekept`, `envelope`, `wholebyte`,
+`outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
 
-`switches`, `loops`, `sizes`, `claims` and `program` run only if NAMES has
-them.
+`switches`, `serial`, `loops`, `sizes`, `claims` and `program` run only
+if NAMES has them.
 
 - `cores` reads the places that init writes in the SNDH core, for each
   subtune, with and without callbacks. It also interrupts a tick after it
@@ -2006,6 +2014,12 @@ them.
   so after frames 1 and 13 of a subtune, and when a deferred start
   becomes pending. The frames after a switch are compared with those of
   the tune alone, with ticks.
+- `serial` calls init, play and exit of the SNDH core with each speed
+  that TOS has for the serial port, while the data registers of Timers C
+  and D count down. After exit, and after each restore of an explicit
+  timer, both must have the count of the host again (BINARIES.md 2.8).
+  The check compares the cycles of the reads with
+  [performance.md](performance.md#the-count-of-timer-d-at-init).
 - `claims` binds seven kit tunes with `-lazy -restore2`, with and
   without the lookup, and with the other flags the same. It compares the
   cycles of the end of a call, of claims and restores, of the times at
@@ -2023,7 +2037,8 @@ them.
   each interrupt, all data and address registers must have the values
   from before it. The check also compares the ticks of each program with
   the rule of 13.1, and at its end the vectors and the registers of the
-  MFP with those from before it.
+  MFP with those from before it. In each subtune the interrupts and the
+  clock of the serial port must be as BINARIES.md 4.14 has them.
 
 ### Cycle counts
 

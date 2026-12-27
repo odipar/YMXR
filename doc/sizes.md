@@ -26,9 +26,9 @@ core. `YM_CORPUS` is the folder of that corpus.
 | blocks kept | dumps | bytes |
 |---|---|---|
 | none | 461 | 1,570 |
-| effect1, effects | 69 | 3,198 |
+| effect1, effects | 69 | 3,260 |
 | square, square0, effect0, effects | 12 | 3,446 |
-| square, square0, square1, effect0, effect1, effects | 2 | 4,322 |
+| square, square0, square1, effect0, effect1, effects | 2 | 4,384 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 3 to 5 are there once. Before both,
@@ -39,7 +39,7 @@ by 182 to 216 bytes.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 994,428 | 86% | 1,543,122 | 36% |
+| Plain core | 544 | 998,830 | 86% | 1,543,122 | 35% |
 
 ## The floor
 
@@ -51,14 +51,19 @@ each tune, so they do not count for the limit of a play call
 ## The work for the effects
 
 Each block `effect0` to `effect3` has the code for one timer. The block
-`effects` has the code of init and stop that all effects share.
+`effects` has the code of init and stop that all effects share. Exit of
+the core also restores the counts of Timers C and D (BINARIES.md 2.8),
+so effects 3 and 1 have more code.
 
 | work | piece | bytes |
 |---|---|---|
 | the SNDH core's claim of the timer | `effectN_6` | 10 |
-| the SNDH core's put-back of the timer | `effectN_7` | 68 |
+| the SNDH core's put-back of Timers A and B | `effectN_7` | 68 |
+| that of Timer D, with the count that init found | `effect1_7` | 80 |
+| that of Timer C, with the count 192 | `effect3_7` | 92 |
 | init's claim of the timer | `effectN_8` | 40 |
 | stop's release of the timer | `effectN_9` | 32 |
+| the SNDH core's reads for the count of Timer D | `effect1_10` | 50 |
 | the loop that resolves the sources | `effects_1` | 170 |
 | the check of a source's reach | `effects_2` | 76 |
 | the highest effect of the tune, and the links of the general handler | `effects_3` | 82 |
@@ -72,9 +77,11 @@ Each block `effect0` to `effect3` has the code for one timer. The block
 
 | Plain core block | Bytes |
 |---|---|
-| Timer per effect | 150 |
+| Timer A or B | 150 |
+| Timer C | 174 |
+| Timer D | 212 |
 | Shared effects | 928 |
-| Frame, handler and timer per effect | 678 to 702 |
+| Frame, handler and timer per effect | 678 to 762 |
 | `several` | 1,516 |
 
 </details>
@@ -126,11 +133,11 @@ thousands of ticks a second, so there every cycle counts.
 | Circus Attractions  2 | none | 1,570 | 1,682 |
 | DBA 2 | square, square0, effect0, effects | 3,446 | 3,558 |
 | DBA 5 | square, square0, effect0, effects | 3,446 | 3,558 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 4,146 | 4,258 |
+| Digidrum preempt, built | square, square0, effect0, effect1, effects | 4,208 | 4,320 |
 | Retrigger retune, built | one, one0, effect0, effects | 3,268 | 3,380 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects | 4,322 | 4,434 |
-| Turrican - world 4-3 | effect1, effects | 3,198 | 3,310 |
-| Turrican 2 - world completed 1 | effect1, effects | 3,198 | 3,310 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects | 4,384 | 4,496 |
+| Turrican - world 4-3 | effect1, effects | 3,260 | 3,372 |
+| Turrican 2 - world completed 1 | effect1, effects | 3,260 | 3,372 |
 | capture | none | 1,570 | 1,682 |
 
 | Floor | Bytes |

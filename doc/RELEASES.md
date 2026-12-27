@@ -122,6 +122,53 @@ For the structure version YMXS 0.19.3 writes see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### 0.47.1, 2026-12-27
+
+[v0.47.1](https://github.com/odipar/YMXR/releases/tag/v0.47.1)
+
+The serial port and the 200 Hz clock of TOS have their speeds again
+after a tune. The format of a tune file and the ticks are those of
+0.47.0.
+
+**Write SNDH files and programs again for this change.** The player is
+in them. Also write the host player again, with the binaries of this
+release. Tune files remain as they are.
+
+**Under TOS two timers have another task.** Timer D is the clock of the
+serial port, and Timer C is the 200 Hz clock, which TOS 1.06 and later
+also use for timeouts of the floppy drives. The player uses Timer D for
+effect 1, such as the second digidrum or square of a dump, and Timer C
+for effect 3. Exit of an SNDH file stopped both and restored their
+prescalers, but not their counts:
+
+| Count after exit | 0.47.0 | 0.47.1 |
+|---|---|---|
+| Timer D, tune with effect 1 | The last one of the tune | The one from before the tune |
+| Timer C, tune with effect 3 | The last one of the tune | 192 if its prescaler is 64, as under TOS |
+
+The core finds the count of Timer D at init ([BINARIES.md
+2.7](BINARIES.md#2-the-sndh-core)). At 9,600 baud this is about 2,200
+cycles, once for each start of such a tune. A timer that a tune claims
+and releases while it plays also has its count again after the release.
+
+**A program keeps the serial port on.** Before, a `.PRG` switched the
+interrupts of the serial port off while it played. Now TOS can receive
+and send bytes during a tune. If a subtune or its frame timer uses Timer
+D, the port has another speed, so the program masks these interrupts
+until the next subtune ([BINARIES.md
+4.14](BINARIES.md#4-the-program-stub)).
+
+**The floppy drives are for the host.** The player writes registers 0 to
+13 of the YM2149 and the timers of the tune. [BINARIES.md
+2.13](BINARIES.md#2-the-sndh-core) lists the hardware that it writes,
+and what a host must know of Timers C and D. The tests now stop at a
+write to the ports of the YM2149 or to an interrupt of the host, and at
+a read of the floppy controller or the serial port.
+
+**Sizes.** A linked player with effect 1 is 62 bytes larger, one with
+effect 3 is 24 larger, and one with a claim list 36. A player without
+them has the same size as before.
+
 ### 0.47.0, 2026-12-27
 
 [v0.47.0](https://github.com/odipar/YMXR/releases/tag/v0.47.0)

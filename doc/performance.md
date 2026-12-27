@@ -2150,6 +2150,28 @@ the advance fell on all eleven tunes, and its peak rose on ten.
 </details>
 
 <details>
+<summary>The start of a tune with Timer D</summary>
+
+## The count of Timer D at init
+
+Timer D is the clock of the serial port under TOS. Init of a tune with
+effect 1 reads its data register until the largest value is the count
+that TOS wrote (BINARIES.md 2.7), so that exit can restore it. A tune
+without that effect starts without these reads. The table has their
+cycles on an ST, where each one is 32 cycles. If the timer is stopped,
+init reads it once.
+
+| Speed of the serial port | Count | Cycles |
+|---|---:|---:|
+| 19,200 baud | 1 | 1,088 |
+| 9,600 baud | 2 | 2,208 |
+| 2,400 baud | 8 | 8,512 |
+| 300 baud | 64 | 71,392 |
+| 110 baud | 175 | 183,776 |
+
+</details>
+
+<details>
 <summary>A set with a front: one reader, a room, init</summary>
 
 ## A set with a front
@@ -2163,16 +2185,16 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 4 | 36,552 | 120,566 |
-| DTX3 at unit 2, with a front | 1 | 32,172 | 116,542 |
-| DTX7 at unit 2, without a front | 1 | 24,228 | 90,806 |
+| DTX3 at unit 2, without a front | 4 | 36,552 | 120,686 |
+| DTX3 at unit 2, with a front | 1 | 32,172 | 116,666 |
+| DTX7 at unit 2, without a front | 1 | 24,228 | 90,926 |
 
 The four readers were of 30, 33, 34 and 37 columns. The file shrank by
-4,024 bytes, 3.3%. In DTX7 the period is 32 rows for each number of
+4,020 bytes, 3.3%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 94,022 bytes in DTX3 with a front, and 90,806
+tunes at unit 2 is then 94,146 bytes in DTX3 with a front, and 90,926
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

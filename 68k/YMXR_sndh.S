@@ -28,11 +28,22 @@
 ; Init saves the vectors, the control and the interrupt bits of the timers,
 ; and the vector at $60. Exit restores that vector and the implicit timers
 ; that this tune claimed. The host can use any timer that the tune does not
-; use. A read of a data register returns the current count and not the value
-; that is loaded for the next period, so a host has to restore that value
-; itself if it needs it. The player saves an explicit timer when it claims it,
-; and restores it at stop (SPEC.md 3.6), before exit restores the vector at
-; $60.
+; use. The player saves an explicit timer when it claims it, and restores it
+; at stop (SPEC.md 3.6), before exit restores the vector at $60.
+;
+; Timers C and D get their counts back too. Under TOS those are the 200 Hz
+; clock and the speed of the serial port. A read of a data register returns
+; the current count and not the value that is loaded for the next period. For
+; Timer D, init reads the register many times, and the largest value is the
+; count. Timer C gets the count 192, if its prescaler is that of the 200 Hz
+; clock. A host that has another count in Timer C, or uses Timer A or B,
+; restores that count itself.
+;
+; The player writes only registers 0 to 13 of the YM2149, and bits 6 and 7 of
+; register 7 are always 1. The ports of the chip, with the lines of the floppy
+; drives, the serial port and the printer, stay as they are. In the MFP it
+; writes the registers and the bits of its timers, and with the lean tick the
+; vector register.
 ;
 ; The descriptor, with offsets from the first byte of the core:
 ;
@@ -134,8 +145,13 @@ SAV_VEC         equ     0               ; four vectors
 SAV_CTRL        equ     16              ; TACR, TBCR, TCDCR
 SAV_IER         equ     19              ; IERA, IERB
 SAV_IMR         equ     21              ; IMRA, IMRB
+SAV_COUNT       equ     23              ; the count of Timer D
 SAV_SPUR        equ     24              ; the vector at $60
 SAV_SIZE        equ     28
+; The 200 Hz clock of TOS: the prescaler of Timer C in TCDCR, 64, and its
+; count.
+CLOCK_CTRL      equ     $50
+CLOCK_COUNT     equ     192
 
 ; PUTBACK: restores timer \i, if its bit in d2 is set: its vector, its bits in
 ; the control register, and its enable and mask bits. \keep has the bits of
@@ -162,6 +178,15 @@ SAV_SIZE        equ     28
                 beq.s   .no\~
                 bset    #\bit,(\ier+12).w
 .no\~:
+                .endm
+
+; ONCLOCK: branches to \other if the saved prescaler of Timer C is not that of
+; the 200 Hz clock. a5 is sndh_saved. d0 is clobbered.
+                .macro  ONCLOCK other
+                moveq   #$70,d0
+                and.b   SAV_CTRL+2(a5),d0
+                cmp.b   #CLOCK_CTRL,d0
+                bne.s   \other
                 .endm
 
 ; 'YMXR'. Init only reads the callbacks if d1.l and d2.l have this value.
@@ -380,6 +405,37 @@ sndh_init:
                 moveq   #0,d6
                 move.b  TF_EFFECTS(a0),d6       ; kept through the call
 
+; The count of Timer D, if the tune uses effect 1. The register returns the
+; count down, so its largest value is the count. It is the largest one if 32
+; times as many reads do not return a larger one. That is long enough for each
+; prescaler, and for each speed of the serial port the reads do not keep in
+; step with the timer. At 9,600 baud the count is 2, and this is about 2,200
+; cycles. In the comparison a value is one less, so that 0, for 256, is the
+; largest. If the timer is stopped, one read returns the count.
+                PIECE   effect1_10
+                btst    #1,d6
+                beq.s   .counted_d
+                lea     $FFFFFA25.w,a2
+                move.b  (a2),d1
+                moveq   #7,d0
+                and.b   SAV_CTRL+2(a5),d0
+                beq.s   .count_d
+                moveq   #0,d2
+.larger:        move.b  d2,d1
+                moveq   #0,d0
+                move.b  d1,d0
+                addq.w  #1,d0
+                lsl.w   #5,d0
+.again:         move.b  (a2),d2
+                subq.b  #1,d2
+                cmp.b   d2,d1
+                dbcs    d0,.again
+                bcs.s   .larger
+                addq.b  #1,d1
+.count_d:       move.b  d1,SAV_COUNT(a5)
+.counted_d:
+                ENDPIECE effect1_10
+
 ; The callbacks, a long for each effect (tables.S, ymxr_jumps), which the init
 ; of the player writes at the end of each handler. If d1.l and d2.l were both
 ; MAGIC_YMXR, a0 to a3 were the addresses for Timers A to D, and each effect
@@ -451,6 +507,16 @@ sndh_init:
                 move.b  WS_CLAIM+CL_EXPLICIT(a1),d0
                 not.b   d0
                 and.b   d0,d6
+; The counts of Timers C and D for the restores of the player, each a word of 1
+; to 256 (BINARIES.md 5.2). An implicit timer does not use its word.
+                lea     sndh_saved(pc),a5
+                ONCLOCK .count_d2
+                move.w  #CLOCK_COUNT,3*CL_STRIDE+WS_CLAIM+CL_COUNT(a1)
+.count_d2:      moveq   #0,d0
+                move.b  SAV_COUNT(a5),d0
+                subq.b  #1,d0
+                addq.w  #1,d0
+                move.w  d0,1*CL_STRIDE+WS_CLAIM+CL_COUNT(a1)
                 ENDPIECE claims_8
                 moveq   #0,d2
                 PIECE   effect0_6
@@ -515,9 +581,21 @@ sndh_stop:
                 PUTBACK 1,$120,$FFFFFA1B,$F0,1,$FFFFFA07,0,SAV_IER
                 ENDPIECE effect2_7
                 PIECE   effect3_7
+; The stop of the player has stopped the timer, so this write to its data
+; register sets both the count and the value for the next periods. So does the
+; one for Timer D below.
+                btst    #2,d2
+                beq.s   .counted_c
+                ONCLOCK .counted_c
+                move.b  #CLOCK_COUNT,$FFFFFA23.w
+.counted_c:
                 PUTBACK 2,$114,$FFFFFA1D,$0F,2,$FFFFFA09,5,SAV_IER+1
                 ENDPIECE effect3_7
                 PIECE   effect1_7
+                btst    #3,d2
+                beq.s   .counted_d2
+                move.b  SAV_COUNT(a5),$FFFFFA25.w
+.counted_d2:
                 PUTBACK 3,$110,$FFFFFA1D,$F0,2,$FFFFFA09,4,SAV_IER+1
                 ENDPIECE effect1_7
                 move.w  (sp)+,sr

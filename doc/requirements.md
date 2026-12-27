@@ -129,6 +129,10 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   the kept value of each field of an effect: the target, the select and
   the count, from version 10 on the mapping, and from version 11 on the
   cut (R3.6, SPEC.md 1.10.3, 1.11.3).
+- **R4.7** The floppy drives and the serial port are for the host. The
+  player leaves the ports of the YM2149, the floppy controller and the
+  serial port as they are. A tune with effect 1 uses Timer D, the clock
+  of the serial port, and restores it at its end (BINARIES.md 2.13).
 
 ## R5. Outside the DTX table
 

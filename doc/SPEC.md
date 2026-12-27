@@ -602,8 +602,10 @@ tick (2.1).
 **2.3.1** The player claims timers in the order of the effects (4.1).
 The bit in the table is the same in all four interrupt registers of the
 row. The addresses of the vectors are for a vector table at 0. Timer C
-is the 200 Hz clock of the operating system, and effect 3 stops it. A
-tune with only effects 0 to 2 leaves that timer to the host.
+is the 200 Hz clock of the operating system, and effect 3 stops it.
+Timer D is the clock of the serial port, and effect 1 changes its speed.
+A tune leaves the timers of the effects that it does not use to the
+host.
 
 **2.3.2** To clear a pending or in-service bit, write a byte with 0 in
 that bit and 1 in all others. A 1 leaves a bit as it is. An enable or

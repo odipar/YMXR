@@ -94,7 +94,8 @@ the first row, unless a tune of version 16 has another moment for it
 
 Timer C is also the 200 Hz clock of the operating system, which stops
 when a tune claims it. The player must then be called from another
-interrupt (BINARIES.md 5).
+interrupt (BINARIES.md 5). Timer D is also the clock of the serial port,
+which has another speed while a tune has that timer.
 
 **2.2 The rate.** The clock is first divided by the **prescaler** of a
 timer. The timer counts down from its **timer count** at that speed. At

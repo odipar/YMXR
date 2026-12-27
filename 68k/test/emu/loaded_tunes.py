@@ -45,7 +45,8 @@ from unicorn.m68k_const import (
     UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7, UC_M68K_REG_D0,
     UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_PC, UC_M68K_REG_SR)
 
-from test_ymxr import MFP_CLOCK, TIMER, Draws, Timers, assemble, effects_tune
+from test_ymxr import (MFP_CLOCK, TIMER, Draws, Timers, assemble, effects_tune, leaves_hosts,
+                       leaves_interrupts, leaves_ports)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
@@ -83,19 +84,22 @@ def tool(name, *args, data=b"", code=0):
 
 
 class Machine:
-    """A 68000 with 8 MB. log has the writes to the chip in order."""
+    """A 68000 with 8 MB. log has the writes to the chip in order. A write to a
+    port of the chip or to an interrupt of the host is an error, and so is a
+    read of the hardware of the host (test_ymxr.py, HOSTS)."""
 
     def __init__(self):
         self.mu = mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
         mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
         for at, size in ((0, 0x800000), (0xFFFF8000, 0x1000), (0xFFFFF000, 0x1000)):
             mu.mem_map(at, size)
-        self.log, self.mfp = [], []
+        self.log, self.mfp, self.select = [], [], 0
         self.timers = Timers.of_machine(self, 0)
         self.data = {timer["data"]: i for i, timer in enumerate(TIMER)}
         mu.hook_add(UC_HOOK_MEM_WRITE, self._chip, begin=0xFFFF8800, end=0xFFFF8803)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._wrote, begin=0xFFFFFA00, end=0xFFFFFA2F)
         mu.hook_add(UC_HOOK_MEM_READ, self._reads, begin=0xFFFFFA00, end=0xFFFFFA2F)
+        leaves_hosts(mu)
 
     def _chip(self, mu, access, at, size, value, data):
         """Logs the bytes at the even addresses. The chip ignores the byte at
@@ -103,11 +107,18 @@ class Machine:
         (ticks.S, SQROW)."""
         for lane in range(size):
             if not (at + lane) & 1:
-                self.log.append(((at + lane) & 0xFFFF, value >> 8 * (size - 1 - lane) & 0xFF))
+                byte = value >> 8 * (size - 1 - lane) & 0xFF
+                if (at + lane) & 2:
+                    leaves_ports(self.select, byte)
+                else:
+                    self.select = byte
+                self.log.append(((at + lane) & 0xFFFF, byte))
 
     def _wrote(self, mu, access, at, size, value, data):
         for lane in range(size):
-            self.mfp.append((at + lane, value >> 8 * (size - 1 - lane) & 0xFF))
+            byte = value >> 8 * (size - 1 - lane) & 0xFF
+            leaves_interrupts(at + lane, byte, self.byte(at + lane))
+            self.mfp.append((at + lane, byte))
 
     def _reads(self, mu, access, at, size, value, data):
         """Sets the MFP registers for a read. The pending and in-service
