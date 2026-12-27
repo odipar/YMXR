@@ -74,34 +74,44 @@ func TestADrumPlaysFromItsFirstRowToItsEnd(t *testing.T) {
 		}, []string{"2: effect 0 runs source 1 where the dump flags no effect",
 			"3: effect 0 runs source 1 where the dump flags no effect"}},
 	} {
-		dump := drumDump(one.at)
-		song, err := ym.Read(dump)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reading, err := ym.AtRow(song, "test", 2, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		one.change(reading.Tune.Table.Rows)
-		padded, frames := ymxr.PadToUnit(reading.Tune, 1, report.Quiet())
-		made, err := schema.Padded(padded, frames)
-		if err != nil {
-			t.Fatal(err)
-		}
-		variant, err := ymxr.VariantOf(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		written, err := ymxr.WritePeriod(made.Columns, made.Sources, song.PlayerHz, 1, 1,
-			ymxr.Choose, ymxr.PackersOf(variant, false, 0), report.Quiet(), "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		wrong, err := converted(dump, convert.Converted{Written: written,
-			Sources: made.Sources, Frames: frames})
-		if err != nil || !slices.Equal(wrong, one.want) {
-			t.Errorf("%s: %q, not %q: %v", one.named, wrong, one.want, err)
+		wrong := changed(t, drumDump(one.at), one.change)
+		if !slices.Equal(wrong, one.want) {
+			t.Errorf("%s: %q, not %q", one.named, wrong, one.want)
 		}
 	}
+}
+
+// changed returns what the check of a dump reports for its conversion, if
+// change edits the rows between the import and the encoding. The tune repeats
+// to row 2.
+func changed(t *testing.T, dump []byte, change func(rows []ymxs.Row)) []string {
+	song, err := ym.Read(dump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reading, err := ym.AtRow(song, "test", 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change(reading.Tune.Table.Rows)
+	padded, frames := ymxr.PadToUnit(reading.Tune, 1, report.Quiet())
+	made, err := schema.Padded(padded, frames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	variant, err := ymxr.VariantOf(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	written, err := ymxr.WritePeriod(made.Columns, made.Sources, song.PlayerHz, 1, 1,
+		ymxr.Choose, ymxr.PackersOf(variant, false, 0), report.Quiet(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong, err := converted(dump, convert.Converted{Written: written,
+		Sources: made.Sources, Frames: frames})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wrong
 }

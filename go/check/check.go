@@ -130,25 +130,38 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 		slots := ym.Slots(song, f)
 		owned := 0
 		mixer := 0
+		// A drum has priority over a SID on the same voice. While the other
+		// effect plays a drum on the voice of a slot, the SID of the dump does
+		// not run, and the slot counts as off. An earlier drum of the slot on
+		// another voice goes on.
+		var under [2]bool
+		for i, slot := range slots {
+			o := model.Effect[1-i]
+			under[i] = slot.Kind == ymxr.SID && o.Source != 0 &&
+				kindOf(tune.Sources[o.Source-1]) == ymxr.Drum && o.Target == slot.Target
+		}
+		// If both slots then have the same target, the second one plays. The
+		// first counts as off, and an earlier drum of it ends (YMXS, ym.md
+		// 7.3).
+		_, sounds0 := from.of(slots[0])
+		_, sounds1 := from.of(slots[1])
+		second := sounds0 && sounds1 && !under[0] && !under[1] &&
+			slots[0].Target == slots[1].Target
 		for i := 0; i < 2; i++ {
 			e := model.Effect[i]
 			slot := slots[i]
-			// A drum has priority over a SID on the same voice. While the
-			// other effect plays a drum on the voice of this slot, the SID of
-			// the dump does not run, and the slot counts as off. An earlier
-			// drum of the slot on another voice goes on.
 			o := model.Effect[1-i]
-			preempted := slot.Kind == ymxr.SID && o.Source != 0 &&
-				kindOf(tune.Sources[o.Source-1]) == ymxr.Drum && o.Target == slot.Target
+			preempted := under[i]
+			replaced := second && i == 0
 			flagged, sounds := from.of(slot)
-			if f == first || sounds && !preempted && slot.Kind != ymxr.Drum {
+			if f == first || replaced || sounds && !preempted && slot.Kind != ymxr.Drum {
 				drumEnd[i] = -1 // the repeat row and another effect end a drum
 			}
 			if e.Source == 0 {
-				// The dump marks only the start of a drum. The other effect can
-				// replace it on the same register.
-				replaced := o.Source != 0 && o.Target == was[i].Target
-				if (preempted || !sounds) && r < drumEnd[i] && !replaced {
+				// The dump marks only the start of a drum. A drum of the other
+				// effect on the same register ends it.
+				ended := o.Source != 0 && o.Target == was[i].Target
+				if (preempted || !sounds) && r < drumEnd[i] && !ended {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs no source, and"+
 						" its drum has not ended", f, i))
 				}
@@ -163,6 +176,11 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 					" has not ended", f, i))
 			}
 			switch {
+			case replaced:
+				if e.Source != 0 {
+					wrong = append(wrong, fmt.Sprintf("%d: effect 0 runs source %d, and"+
+						" effect 1 has the same target", f, e.Source))
+				}
 			case preempted:
 				if e.Source != 0 && !own {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d under"+
@@ -195,6 +213,10 @@ func converted(dumped []byte, made convert.Converted) ([]string, error) {
 			case e.Source != 0 && !own:
 				wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d where"+
 					" the dump flags no effect", f, i, e.Source))
+			}
+			if i == 1 && !second && e.Source != 0 && o.Source != 0 && e.Target == o.Target {
+				wrong = append(wrong, fmt.Sprintf("%d: effect 0 and effect 1 run on R%d",
+					f, e.Target))
 			}
 			if e.Source != 0 && e.Target < 13 {
 				owned |= 1 << e.Target

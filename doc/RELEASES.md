@@ -112,7 +112,10 @@ was the high four bits. The loop frame of YM3b has its least significant
 byte first (doc/ym.md 2.6). A tune file of a dump with such a sample or
 loop is therefore different from that of 0.45.0.
 
-For the structure version YMXS 0.19.2 writes see [claims](claims.md) 3.5.
+From 0.47.0 they follow YMXS 0.19.3. Where two effects of a dump set one
+register, the tune has one of them (doc/ym.md 7.3).
+
+For the structure version YMXS 0.19.3 writes see [claims](claims.md) 3.5.
 
 ## Published
 
@@ -126,7 +129,7 @@ include the original timings, sizes and test results for each release.
 The longest play call of a tune in DTX7, the default format, is shorter.
 YMXR requires [DTX
 0.19.7](https://github.com/odipar/DTX/releases/tag/v0.19.7) and [YMXS
-0.19.2](https://github.com/odipar/YMXS/releases/tag/v0.19.2). The player
+0.19.3](https://github.com/odipar/YMXS/releases/tag/v0.19.3). The player
 and the format of a tune file are those of 0.46.0.
 
 **Pack a tune again for the shorter call.** A play call has the work of
@@ -161,6 +164,23 @@ refills in another order. Those of 0.46.0 read them. The message is:
 **Packing** needs about 6% more processor time, and about 20% for a tune
 with a loop whose length is not a multiple of 32 rows. It also needs
 more memory: 640 MB in place of 407 for Eeyore, which has 98,304 rows.
+
+**With YMXS 0.19.3** the import of a dump and the check of a tune are
+different in these cases:
+
+- A damaged archive is an error. It could become another tune, with exit
+  code 0.
+- Where two effects of a dump set one register, the tune has one of them
+  (YMXS, ym.md 7.3). `ymxr-check` has the same rule. Before, two timers
+  could write the volume of one voice in turn. Convert such a dump again.
+- A tune where a change after a deferred start has a rate above 125,000
+  ticks a second is an error.
+- `ymxs-check` also has the warnings of an effect that goes on in the
+  loop.
+
+The [notes of YMXS 0.19.3][ymxs-0193] have the rest.
+
+[ymxs-0193]: https://github.com/odipar/YMXS/blob/v0.19.3/doc/RELEASES.md#0193-2026-12-27
 
 ### 0.46.0, 2026-12-27
 

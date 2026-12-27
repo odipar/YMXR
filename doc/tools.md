@@ -911,8 +911,9 @@ the 20th error it stops too.
 Each row is compared with its frame in the dump. A row of the padding
 (4.4) must not write any of R0 to R13. The period of a silent tone, or
 of silent noise, is compared only if the row sets it. R11 to R13 are left
-out if they are unset in every row (7.7). For when a drum stops a SID,
-and how long a drum is, see YMXS, ym.md 7.3 and 7.4 step 4.
+out if they are unset in every row (7.7). For which of two effects on
+one register plays, and how long a drum is, see YMXS, ym.md 7.3 and 7.4
+step 4.
 
 **8.4 Files that cannot be read or converted** have one line each:
 
@@ -2542,7 +2543,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 |---|---|---|
 | DTX | 0.19.7 | `github.com/odipar/dtx/go v0.19.7` |
 | MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.7` |
-| YMXS | 0.19.2 | `github.com/odipar/ymxs/go v0.19.2` |
+| YMXS | 0.19.3 | `github.com/odipar/ymxs/go v0.19.3` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with

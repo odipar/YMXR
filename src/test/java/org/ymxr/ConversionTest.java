@@ -26,6 +26,7 @@ import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
@@ -33,6 +34,7 @@ import org.dtx.Dtx3;
 import org.dtx.Dtx4;
 import org.dtx.Dtx7;
 import org.dtx.Table;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -245,6 +247,82 @@ final class ConversionTest {
         rows[2][8] = 0x2C;
         rows[2][15] = (byte) 200;
         assertEquals(List.of(), Check.of(ym6(rows, 1_000)));
+    }
+
+    /** The kinds of an effect in a YM6 dump. */
+    private static final int SQUARE = 0;
+    private static final int DRUM = 1;
+    private static final int SINUS = 2;
+    private static final int BUZZER = 3;
+
+    /** Sets an effect on voice A in one of the two slots of a frame. */
+    private static void slot(byte[] row, int slot, int kind) {
+        row[1 + 2 * slot] |= (byte) (kind << 6 | 0x10);
+        row[6 + 2 * slot] |= 0x20;
+        row[14 + slot] = (byte) (200 - 100 * slot);
+    }
+
+    /** A dump of six frames with volume 12 on voice A, edited by {@code set}. */
+    private static byte[] slots(Consumer<byte[][]> set) {
+        byte[][] rows = new byte[6][16];
+        for (byte[] row : rows) {
+            row[7] = 0x38;
+            row[8] = 12;
+            row[13] = (byte) 255;
+        }
+        set.accept(rows);
+        return ym6(rows, 1_000);
+    }
+
+    /** Two effects of a dump on one register (YMXS, ym.md 7.3): the second of
+     *  one frame plays, a drum that starts ends that of the other slot on its
+     *  voice, and a drum has priority over a square wave, also beside a
+     *  sinus. */
+    @Test
+    void oneOfTwoEffectsOnARegisterPlays() {
+        IntFunction<byte[]> both = kind -> slots(rows -> {
+            rows[1][8] = 0;
+            slot(rows[1], 0, kind);
+            slot(rows[1], 1, kind);
+        });
+        byte[] later = slots(rows -> {
+            rows[0][8] = 0;
+            rows[1][8] = 0;
+            slot(rows[0], 0, DRUM);
+            slot(rows[1], 1, DRUM);
+        });
+        byte[] beside = slots(rows -> {
+            rows[0][8] = 0;
+            slot(rows[0], 1, DRUM);
+            slot(rows[1], 0, SQUARE);
+            slot(rows[1], 1, SINUS);
+        });
+        for (int kind : new int[] {SQUARE, DRUM, BUZZER}) {
+            assertEquals(List.of(), changed(both.apply(kind), rows -> { }), "kind " + kind);
+        }
+        assertEquals(List.of(), changed(later, rows -> { }), "on the voice of the other one");
+        assertEquals(List.of(), changed(beside, rows -> { }), "beside a sinus");
+        assertEquals(List.of("1: effect 0 runs source 1, and effect 1 has the same target"),
+                changed(both.apply(SQUARE), rows -> {
+                    set(rows, 1, rows.get(1).operations().get(YMXS.Timer.D));
+                    set(rows, 2, new YMXS.Stop());
+                }), "the first slot plays too");
+        assertEquals(List.of("1: effect 0 and effect 1 run on R8"), changed(later, rows -> {
+            set(rows, 1, null);
+            set(rows, 2, new YMXS.Stop());
+        }), "the first drum goes on");
+    }
+
+    /** Sets the operation of Timer A in row {@code r}, or removes it where
+     *  {@code one} is null. */
+    private static void set(List<YMXS.Row> rows, int r, YMXS.@Nullable Operation one) {
+        Map<YMXS.Timer, YMXS.Operation> all = new HashMap<>(rows.get(r).operations());
+        if (one == null) {
+            all.remove(YMXS.Timer.A);
+        } else {
+            all.put(YMXS.Timer.A, one);
+        }
+        rows.set(r, row(rows.get(r).registers(), all));
     }
 
     /** A YM6 dump at 50 Hz of these rows of 16 registers, with one drum of

@@ -135,27 +135,38 @@ final class Check {
             Effects.Slot[] slots = Effects.of(song, f);
             int owned = 0;
             int mixer = 0;
+            // A drum has priority over a SID on the same voice. While the
+            // other effect plays a drum on the voice of a slot, the SID of
+            // the dump does not run, and the slot counts as off. An earlier
+            // drum of the slot on another voice goes on.
+            boolean[] under = new boolean[2];
+            for (int i = 0; i < 2; i++) {
+                Replay.Effect o = model.effect[1 - i];
+                under[i] = slots[i].kind() == Effects.SID && o.source() != 0
+                        && Sounds.kind(tune.sources().get(o.source() - 1)) == Effects.DRUM
+                        && o.target() == slots[i].target();
+            }
+            // If both slots then have the same target, the second one plays.
+            // The first counts as off, and an earlier drum of it ends (YMXS,
+            // ym.md 7.3).
+            boolean second = sounds.of(slots[0]) != null && sounds.of(slots[1]) != null
+                    && !under[0] && !under[1] && slots[0].target() == slots[1].target();
             for (int i = 0; i < 2; i++) {
                 Replay.Effect e = model.effect[i];
                 Effects.Slot slot = slots[i];
-                // A drum has priority over a SID on the same voice. While the
-                // other effect plays a drum on the voice of this slot, the
-                // SID of the dump does not run, and the slot counts as off.
-                // An earlier drum of the slot on another voice goes on.
                 Replay.Effect o = model.effect[1 - i];
-                boolean preempted = slot.kind() == Effects.SID && o.source() != 0
-                        && Sounds.kind(tune.sources().get(o.source() - 1)) == Effects.DRUM
-                        && o.target() == slot.target();
+                boolean preempted = under[i];
+                boolean replaced = second && i == 0;
                 Sources.Source flagged = sounds.of(slot);
-                if (f == first || flagged != null && !preempted
+                if (f == first || replaced || flagged != null && !preempted
                         && slot.kind() != Effects.DRUM) {
                     drumEnd[i] = -1;        // the repeat row and another effect end a drum
                 }
                 if (e.source() == 0) {
-                    // The dump marks only the start of a drum. The other
-                    // effect can replace it on the same register.
-                    boolean replaced = o.source() != 0 && o.target() == was[i].target();
-                    if ((preempted || flagged == null) && r < drumEnd[i] && !replaced) {
+                    // The dump marks only the start of a drum. A drum of the
+                    // other effect on the same register ends it.
+                    boolean ended = o.source() != 0 && o.target() == was[i].target();
+                    if ((preempted || flagged == null) && r < drumEnd[i] && !ended) {
                         wrong.add(f + ": effect " + i
                                 + " runs no source, and its drum has not ended");
                     }
@@ -169,7 +180,12 @@ final class Check {
                         || e.count() != was[i].count())) {
                     wrong.add(f + ": effect " + i + " changes a drum that has not ended");
                 }
-                if (preempted) {
+                if (replaced) {
+                    if (e.source() != 0) {
+                        wrong.add(f + ": effect 0 runs source " + e.source()
+                                + ", and effect 1 has the same target");
+                    }
+                } else if (preempted) {
                     if (e.source() != 0 && !own) {
                         wrong.add(f + ": effect " + i + " runs source " + e.source()
                                 + " under a drum on its voice");
@@ -202,6 +218,10 @@ final class Check {
                 } else if (e.source() != 0 && !own) {
                     wrong.add(f + ": effect " + i + " runs source " + e.source()
                             + " where the dump flags no effect");
+                }
+                if (i == 1 && !second && e.source() != 0 && o.source() != 0
+                        && e.target() == o.target()) {
+                    wrong.add(f + ": effect 0 and effect 1 run on R" + e.target());
                 }
                 if (e.source() != 0 && e.target() < 13) {
                     owned |= 1 << e.target();
