@@ -487,8 +487,9 @@ the following:
 1. If state bit 0 is set, perform exit steps 1 to 4 (2.8).
 2. At level 7 save four timer vectors, TACR, TBCR, TCDCR, IERA,
    IERB, IMRA and IMRB. Save vector $60 and install `rte` there.
-3. Replace s outside 1 to N with 1. Add entry s to core address
-   for the bound tune.
+3. Replace s outside 1 to N with 1. Add entry s to core address for the
+   bound tune. If the tune has effect 1, find the count of Timer D
+   (below).
 4. Locate workspace (2.6).
 5. For callbacks use the timer's address if both signatures match
    and byte 8 marks the effect. Otherwise use -1. Effects 0 to 3
@@ -508,23 +509,35 @@ after the MFP has made its request, the 68000 can already be
 acknowledging it, also at level 7. The MFP then has no vector to supply,
 and the 68000 processes exception 24, the spurious interrupt, at $60.
 
+**The count of Timer D (step 3).** Under TOS this timer is the clock of
+the serial port. A read of the data register of a timer returns the
+current count, and not the value that was written. Init therefore reads
+$FFFFFA25 until 32 × n reads in a row return at most n. Here n is the
+largest value so far, with 256 for a 0. Then n is the count. At 9,600
+baud, where the count is 2, this is about 2,200 cycles, and at 110 baud,
+where it is 175, about 184,000 ([playback
+costs](performance.md#the-count-of-timer-d-at-init)). If the timer is
+stopped, init reads the count once.
+
 **2.8 Exit.** Exit preserves all registers. If bit 0 of the state byte
 is 0 it returns at once.
 
 1. Clear state byte.
 2. Call player stop with workspace in `a0` (2.7 step 4, 5.1).
 3. At level 7 restore vector $60 from init step 2.
-4. At level 7 restore timers in the claims byte in A, B, C, D
-   order. Restore vector and control nibble, preserving the other
-   nibble. Clear pending. Reinstate saved IER and IMR bits that
-   were set. Player stop cleared both (5.3).
+4. At level 7 restore timers in the claims byte in A, B, C, D order.
+   Write the count that init found to the data register of Timer D, and
+   192 to that of Timer C if its saved prescaler is 64. Restore vector
+   and control nibble, preserving the other nibble. Clear pending.
+   Reinstate saved IER and IMR bits that were set. Player stop cleared
+   both (5.3).
 
-Step 4 leaves the other timers as they are, and also all data registers.
-A core cannot restore a count: a read of a data register returns the
-current count, and not the value that was written. To have the same rate
-again, the host must write the count that it used. For an explicit timer
-it can put the count in the workspace before exit (5.2). The stop
-restores only the explicit timers that the tune still has.
+Step 4 leaves the other timers as they are. A prescaler of 64 and a
+count of 192 are the 200 Hz clock of TOS. The core does not restore the
+count of Timer A or B, nor another count of Timer C. To have the same
+rate again, the host must write that count. For an explicit timer it can
+put the count in the workspace after init (5.2). The stop restores only
+the explicit timers that the tune still has.
 
 **2.9 Play.** Play preserves all registers. If bit 0 of the state byte
 is 0 it returns at once.
@@ -791,6 +804,38 @@ core without buffering. A tick that comes between these two moments is
 therefore before the start in one core and after it in the other. The
 writes of the frames are the same in both. A write of a tick can come
 one frame earlier or later.
+
+**2.13 The hardware of the host.** The player and the core write only
+these registers:
+
+| Chip | Registers |
+|---|---|
+| YM2149 | 0 to 13. Bits 6 and 7 of register 7 are always 1, for two output ports. |
+| MFP | The data and control registers of the timers of the tune, and the bits of these timers in the enable, pending, in-service and mask registers. |
+| MFP | The in-service bit of Timer C, at each call of play (2.9). |
+| MFP | The vector register, with lean ticks (5.2). |
+| Shifter | The background colour, with the core flag Monitor (2.3). |
+
+The ports of the YM2149 are its registers 14 and 15. They have the lines
+of the floppy drives, the serial port and the printer, and keep their
+values. The player leaves the DMA chip, the floppy controller, the
+serial port of the MFP and the ACIAs to the host. Two timers also have a
+task under TOS:
+
+- **Timer D is the clock of the serial port.** While a tune has this
+  timer, the port has another speed. A host that receives or sends bytes
+  during a tune therefore needs a tune without effect 1. That is the
+  effect of the second digidrum or square of a YM dump. After exit, and
+  after each restore of the timer, the port has its speed again.
+- **Timer C is the 200 Hz clock.** TOS 2.05 and 2.06 also read its count
+  at each access to the floppy controller, and wait until it changes. A
+  host that loads files through TOS during a tune therefore needs a tune
+  without effect 3.
+
+A tick can come between two instructions of the host, and it selects
+another register of the YM2149. A host that selects a drive therefore
+does that at level 7, as TOS does: it selects register 14, reads it and
+writes it.
 
 ---
 
@@ -1618,7 +1663,8 @@ the bound tune. The host also does this:
 
 - Before init, save the vector, the control nibble, and the enable and
   mask bits of every implicit timer in the claims byte. Restore them
-  after the stop (5.3).
+  after the stop (5.3), and before the control nibble also the count
+  (2.8).
 - Do not use an explicit timer between its claim and its restore. The
   player saves and restores it.
 - Have an `rte` at vector $60 during playback (2.7). When init is
@@ -1674,7 +1720,9 @@ the data register returns the current count. Between init and stop, the
 host may therefore write its count for an explicit timer to the word at
 10i + 8, as 1 to 256, where 256 is the hardware count 0. A restore then
 writes it. If the word is 0, the restore leaves the data register as it
-is (5.3).
+is (5.3). Init of the SNDH core writes two of these words: the count
+that it found for Timer D (2.7), and 192 for Timer C if its prescaler is
+64.
 
 **5.3 Timer and register writes.** The player changes a timer at level
 7, with these writes in this order:

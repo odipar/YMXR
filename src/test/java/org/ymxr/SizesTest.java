@@ -38,6 +38,9 @@ class SizesTest {
      *  0. */
     private static final List<String> TIMER =
             List.of("effectN_6", "effectN_7", "effectN_8", "effectN_9");
+    /** The pieces that restore the counts of Timers D and C, which are those
+     *  of effects 1 and 3. */
+    private static final List<String> COUNTS = List.of("effect1_7", "effect3_7", "effect1_10");
 
     /** The plain core with the patch: its bytes and its table of pieces. */
     private record Cut(byte[] core, Pieces table) {
@@ -143,7 +146,7 @@ class SizesTest {
 
     /** The pieces of the timer code of an effect and of the block for the
      *  effects, each in a row with its size, which is the same for each
-     *  effect. Also the smallest size of each core, and the sizes for the
+     *  effect, except for those in COUNTS. Also the smallest size of each core, and the sizes for the
      *  places that would become a few cycles slower. */
     @Test
     void theDocumentReadsThePieces() throws Exception {
@@ -157,7 +160,7 @@ class SizesTest {
         }
         List<String> listed = new ArrayList<>();
         for (String name : pieces.keySet()) {
-            if (name.startsWith(EFFECTS + "_")
+            if (name.startsWith(EFFECTS + "_") || COUNTS.contains(name)
                     || TIMER.contains(name.replace("effect0", "effectN"))) {
                 listed.add(name);
             }
@@ -167,9 +170,11 @@ class SizesTest {
         for (String name : listed) {
             if (name.startsWith("effect0_")) {
                 for (int e = 1; e < 4; e++) {
-                    assertEquals(size(pieces, name),
-                            size(pieces, name.replace("effect0", "effect" + e)),
-                            name + " is another size in effect " + e);
+                    String same = name.replace("effect0", "effect" + e);
+                    if (!COUNTS.contains(same)) {
+                        assertEquals(size(pieces, name), size(pieces, same),
+                                name + " is another size in effect " + e);
+                    }
                 }
                 each += size(pieces, name);
             }
@@ -177,7 +182,12 @@ class SizesTest {
                     + grouped(size(pieces, name)) + " |\n";
             assertTrue(doc.contains(row), "sizes.md has no row ending" + row);
         }
-        assertEquals(each, Figures.value(doc, "Plain core block", "Timer per effect", 0));
+        assertEquals(each, Figures.value(doc, "Plain core block", "Timer A or B", 0));
+        each -= size(pieces, "effect0_7");
+        assertEquals(each + size(pieces, "effect3_7"),
+                Figures.value(doc, "Plain core block", "Timer C", 0));
+        assertEquals(each + size(pieces, "effect1_7") + size(pieces, "effect1_10"),
+                Figures.value(doc, "Plain core block", "Timer D", 0));
         assertEquals(size(blocks, EFFECTS), Figures.value(doc, "Plain core block", "Shared effects", 0));
         Cut copy = patched();
         int floor = floor(Binaries.core(), plain);
