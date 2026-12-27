@@ -12103,15 +12103,22 @@ def hatari(ym, code, symbols, perf=False):
                     # A tick that was pending before a stop or a timer reset
                     # runs between the two writes of the step: the stop of the
                     # timer, and the clear of its pending bit. It reads the
-                    # source that the step has stopped (SPEC.md 2.3.3, 4.2.1).
-                    stopped = model.fx[kind]
-                    model.fx[kind] = copy.deepcopy(prestep[kind])
+                    # source that the step has stopped, and moves the place of
+                    # that source (SPEC.md 2.3.3, 4.2.1). The rest of the step
+                    # and a later start use the moved place (1.8.4), so the
+                    # step is done again after the tick. A stop discards a
+                    # pending start before its two writes (4.3 step 3).
+                    fx = model.fx[kind] = copy.deepcopy(prestep[kind])
+                    if model.playing[EFFECT + 4 * kind + 1] == 0x80:
+                        fx["pending"] = None
                     w, then = model.tick(kind)
                     got = wrote(at, kind, len(w))
-                    model.fx[kind] = stopped
                     assert got is not None and masked(got) == masked(w), \
                         "frame %d: a tick of effect %d after its stop wrote %s, not %s" % (
                             f, kind, got, w)
+                    model.starts = [one for one in model.starts if one[0] != kind]
+                    model.step(kind)
+                    model.starts.sort(key=lambda one: one[0])
                     counted[kind] += 1
                     at += len(w)
                     continue

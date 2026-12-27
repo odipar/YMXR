@@ -2274,6 +2274,10 @@ latest tick that fits the ticks after it. A source that plays once stops
 at its last row. In a frame without writes to the chip, step 4 of the
 frame can be before or after a tick.
 
+A tick between the two writes of a stop still reads the source that
+ends, and moves the place from which a later start can go on (SPEC.md
+1.8.4, 4.2.1).
+
 The five writes of a sync of length n must come at these times (SPEC.md
 1.12.3):
 
@@ -2295,8 +2299,7 @@ A sync at a start counts as one of the frame, within the step of the
 effect (SPEC.md 4.3 step 7). The rig measures the time from the write of
 the select to write 1 (`SSTART_CYCLES`, and `SSTART_COPIED` for copy
 from frame). For the first tick it measures to write 1 of that tick and
-subtracts one period, from the prescaler and the count of the start. A
-tick between the two writes of a stop still reads the source that ends.
+subtracts one period, from the prescaler and the count of the start.
 
 | Start sync | Default cycles | `-perf` cycles | Median tolerance across starts |
 |---|---|---|---|
