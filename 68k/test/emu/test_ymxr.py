@@ -9306,6 +9306,19 @@ def synced_read(general):
     return stale
 
 
+def rows_read(calls):
+    """Compares 68k/test/row-cycles.txt with the play calls of the kit. calls
+    has the cycles of each call without its advance, by tune."""
+    stale = []
+    for line in open(os.path.join(ROOT, "68k", "test", "row-cycles.txt")):
+        if not line.startswith("#"):
+            name, row, cycles = line.split()
+            if calls[name][int(row)] != int(cycles):
+                stale.append("row-cycles.txt lists %s cycles for row %s of %s, and the rig counts"
+                             " %d" % (cycles, row, name, calls[name][int(row)]))
+    return stale
+
+
 def start_read(symbols, peaks):
     """Compares the section on a sync at a start in performance.md with the
     starts on a sync target in the kit (START_COSTS), on the normal player
@@ -19918,6 +19931,8 @@ def main():
     plays = {}
     # by tune, the most expensive call, complete and as R4.5 counts it
     peaks = {}
+    # by tune, each call without its advance
+    rests = {}
     another = []
 
     def played_tune(ym):
@@ -19992,6 +20007,7 @@ def main():
                 measured[os.path.basename(ym)[:-3].replace("  ", " ")] = refills_of
             if cost and not perf:
                 peaks[os.path.basename(ym)[:-5]] = (max(cost), max(where[12]))
+                rests[os.path.basename(ym)[:-5]] = [c - a for c, a in zip(cost, where[3])]
             if kit:
                 line += ", the player's frames are the reader's entries"
             if cost and perf:
@@ -20146,6 +20162,7 @@ def main():
         # the ticks of a sync target and the syncs at a start in the kit,
         # and the cycles of deferred starts, compared with performance.md
         stale += synced_read(general)
+        stale += rows_read(rests)
         stale += deferred_read(cycles_of)
         with tempfile.TemporaryDirectory(prefix="ymxr68") as work:
             # square-sync, converted by the writer as it is now

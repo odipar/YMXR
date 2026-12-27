@@ -43,6 +43,9 @@
 #              once, 1 to 255. The default is 6
 #   -pairs     for -dtx7 and one tune: pack it for a player with two rings
 #              in a page of 256 bytes. This is the default
+#   -extraN    for -dtx7: the longest play call is shorter, in a table with
+#              at most N thousandths more bytes, 0 to 1000. The default is
+#              10, which is 1%
 #
 # The tags. By default they are the title of the first tune, and its author,
 # or its composer where the author is empty:
@@ -107,7 +110,7 @@ while [ "$left" -gt 0 ]; do
         -raster) set -- "$@" "$arg" ;;
         -r*) rows=$arg ;;
         -silent) silent=$arg ;;
-        -k*|-m*|-period*|-copies*|-d*|-t*|-c*) set -- "$@" "$arg" ;;
+        -k*|-m*|-period*|-copies*|-d*|-extra*|-t*|-c*) set -- "$@" "$arg" ;;
         -pairs|-perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;
         -*) echo "ym/play-ymxs.sh does not read $arg" >&2; exit 2 ;;
         *) set -- "$@" "$arg" ;;

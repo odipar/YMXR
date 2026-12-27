@@ -152,10 +152,11 @@ final class FormatCostsTest {
         sentence("The longest call falls from " + string(most(longest, DTX3)) + " cycles in DTX3 to "
                 + string(most(longest, DTX7)) + " in DTX7, "
                 + Math.round(100.0 * most(longest, DTX7) / budget) + "% of the budget.");
-        assertEquals(9, longest.values().stream().filter(c -> c[DTX7] < c[DTX3]).count());
-        sentence("In DTX7 it is shorter than in DTX3 on nine of the eleven tunes, and up to "
+        assertEquals(List.of("Circus Attractions 2"), longest.entrySet().stream()
+                .filter(row -> row.getValue()[DTX7] >= row.getValue()[DTX3]).map(Map.Entry::getKey).toList());
+        sentence("In DTX7 it is shorter than in DTX3 on ten of the eleven tunes, and "
                 + -longest.values().stream().mapToLong(c -> shorter(c[DTX7], c[DTX3])).min().orElseThrow()
-                + "% longer on the other two.");
+                + "% longer on Circus Attractions 2.");
         sentence("no call of the eleven tunes in DTX7 is longer than " + string(most(one, MOST)) + " cycles.");
         sentence("In DTX7 the longest call of each of the eleven tunes is then "
                 + range(longest, t -> shorter(of(longest, t, DTX7_K2), of(longest, t, DTX7))) + " shorter.");

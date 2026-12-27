@@ -288,19 +288,27 @@ const Refill = 32
 // is that of Alone, with two rings in a page of 256 bytes if they are 128
 // bytes or less (tools.md 4.2). The tunes of a set and of a host player share
 // a state block.
+//
+// Extra is by how many thousandths the packer of DTX7 can make the streams
+// longer for a shorter longest play call: the N of -extraN, by default Extra.
 type Variant struct {
 	DTX   int  // dtx.DTX3 to dtx.DTX7
 	Cap   int  // 0 for DTX3, DTX6 and DTX7
 	Depth int  // 0 for DTX3 and DTX4
 	Pairs bool // false for DTX3 to DTX6
+	Extra int  // 0 for DTX3 to DTX6
 }
 
-// PairsFlag is the flag for Variant.Pairs, and DepthFlag the one for
-// Variant.Depth.
+// PairsFlag is the flag for Variant.Pairs, DepthFlag the one for
+// Variant.Depth, and ExtraFlag the one for Variant.Extra.
 const (
 	PairsFlag = "-pairs"
 	DepthFlag = "-d"
+	ExtraFlag = "-extra"
 )
+
+// Extra is Variant.Extra without ExtraFlag: 1% of the streams.
+const Extra = 10
 
 // IsDepth reports whether flag is -dD. The flags for the variants begin with
 // -d too.
@@ -398,9 +406,9 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 // VariantOf returns the variant that the flags select: the last of -dtx3 to
 // -dtx7, or DTX7 without any. The cap is the T of -capT, or 0, and the depth
 // the D of -dD, or 0. The cap is ignored for DTX3, DTX6 and DTX7, the depth
-// for DTX3 and DTX4, and -pairs for DTX3 to DTX6.
+// for DTX3 and DTX4, and -pairs and -extra for DTX3 to DTX6.
 func VariantOf(args []string) (Variant, error) {
-	variant, cap, depth, pairs := dtx.DTX7, 0, 0, false
+	variant, cap, depth, pairs, extra := dtx.DTX7, 0, 0, false, Extra
 	for _, flag := range args {
 		switch {
 		case flag == PairsFlag:
@@ -425,6 +433,15 @@ func VariantOf(args []string) (Variant, error) {
 			if cap < 0 || cap > 65535 {
 				return Variant{}, fmt.Errorf("the cap is 0 to 65535, not %d", cap)
 			}
+		case strings.HasPrefix(flag, ExtraFlag):
+			var err error
+			if extra, err = Number(flag[len(ExtraFlag):]); err != nil {
+				return Variant{}, fmt.Errorf("not a number: %s", flag)
+			}
+			if extra < 0 || extra > maat.RowExtraMost {
+				return Variant{}, fmt.Errorf("the extra is 0 to %d thousandths, not %d",
+					maat.RowExtraMost, extra)
+			}
 		case IsDepth(flag):
 			var err error
 			if depth, err = Number(flag[len(DepthFlag):]); err != nil {
@@ -438,6 +455,9 @@ func VariantOf(args []string) (Variant, error) {
 	}
 	named := Variant{DTX: variant, Cap: cap, Depth: depth,
 		Pairs: pairs && variant == dtx.DTX7}
+	if variant == dtx.DTX7 {
+		named.Extra = extra
+	}
 	if !named.Capped() {
 		named.Cap = 0
 	}
@@ -649,6 +669,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	if chosen {
 		total += live * len(rings)
 	}
+	busy := busyOf(packers, columns.Column, repeat, columns.Effects, sources.All())
 	count := &watched{said: said, total: total}
 	first := []dtx.Packer{around(packers[0], count)}
 	every := make([]dtx.Packer, len(packers))
@@ -661,8 +682,8 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	plain := map[int]Packed{}
 	if chosen {
 		var err error
-		plain, err = Candidates(columns.Column, frames, repeat, unit, multiple, rings, first[0],
-			said)
+		plain, err = Candidates(columns.Column, frames, repeat, busy, unit, multiple, rings,
+			first[0], said)
 		if err != nil {
 			return Written{}, err
 		}
@@ -685,7 +706,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		}
 	}
 	for _, one := range rings {
-		made, err := packTable(columns.Column, frames, repeat, unit, multiple, one, every)
+		made, err := packTable(columns.Column, frames, repeat, busy, unit, multiple, one, every)
 		if err != nil {
 			return Written{}, err
 		}
@@ -841,14 +862,14 @@ func CutIndex(cuts []Cut) []byte {
 
 // Candidates packs the table with packer through each of the rings. A ring
 // for which DTX has an error is left out, with a note. If all are, the error
-// is the last one of DTX.
-func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
-	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
+// is the last one of DTX. busy is that of busyOf.
+func Candidates(column [][]byte, frames, repeat int, busy []int, unit, multiple int,
+	rings []int, packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
 	packers := []dtx.Packer{packer}
 	var reason error
 	for _, one := range rings {
-		made, err := packTable(column, frames, repeat, unit, multiple, one, packers)
+		made, err := packTable(column, frames, repeat, busy, unit, multiple, one, packers)
 		state := 0
 		if err == nil {
 			state, err = State(made, packedAs(packers).Pairs)
@@ -918,8 +939,8 @@ func WithTable(file, table []byte) []byte {
 }
 
 // packTable packs the columns as a DTX3 file, or as a DTX4 to DTX7 file if
-// the first packer is a Maat.
-func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
+// the first packer is a Maat. busy is that of busyOf.
+func packTable(column [][]byte, frames, repeat int, busy []int, unit, multiple, ring int,
 	packers []dtx.Packer) ([]byte, error) {
 	table, err := dtx.NewTable(frames, min(repeat, frames), 1, column)
 	if err != nil {
@@ -936,6 +957,7 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 			options := dtx.DefaultDtx7()
 			options.Unit, options.Ring, options.Refill = unit, ring, Refill
 			options.Depth, options.Pairs, options.Pack = maat.Open(), maat.Pairs, maat.Rows
+			options.Extra, options.Busy = maat.Extra, busy
 			return dtx.WriteDtx7(table, options)
 		case dtx.DTX6:
 			return dtx.WriteDtx6Period(table, unit, maat.Open(), multiple)
@@ -991,14 +1013,17 @@ func PayloadOf(table []byte) (Payload, error) {
 		if err != nil {
 			return Payload{}, err
 		}
-		// the stream of a slot ends where that of the next one begins
-		ends := append(p.Rows.Starts[1:len(p.Rows.Starts):len(p.Rows.Starts)],
-			len(p.Rows.Bytes()))
+		// A stream ends where the next one in the file begins. The slots can be
+		// in another order than their streams.
+		sorted := append(slices.Clone(p.Rows.Starts), len(p.Rows.Bytes()))
+		slices.Sort(sorted)
 		bytes := make([]int, len(p.Map))
 		for c := range bytes {
 			bytes[c] = -1
 			if p.IsLive(c) {
-				bytes[c] = ends[p.Map[c]] - p.Rows.Starts[p.Map[c]]
+				start := p.Rows.Starts[p.Map[c]]
+				next, _ := slices.BinarySearch(sorted, start+1)
+				bytes[c] = sorted[next] - start
 			}
 		}
 		return Payload{dtx.DTX7, p.Rows.Ring, p.Rows.Unit, 1, 0, p.Rows.Depth, p.Constants,

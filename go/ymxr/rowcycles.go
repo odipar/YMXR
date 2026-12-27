@@ -1,0 +1,198 @@
+package ymxr
+
+import (
+	"math/bits"
+
+	"github.com/odipar/dtx/go/dtx"
+)
+
+// RowCycles returns the cycles of the player for each row of a tune, above
+// those of a row that leaves every column unset. The advance to the next row
+// is not in them. They are those of the player without -buffered.
+//
+// The rig counted them for each kind of row (tools.md 17). Some kinds have
+// one average: a sync, a deferred start, a cut, and a start in a tune with a
+// sync, of a counted source, of a source with several columns and of copy
+// from frame.
+func RowCycles(column [][]byte, effects int, sources []Source) []int {
+	kinds := make([]int, len(sources))
+	for n, source := range sources {
+		kinds[n] = startKind(source, effects)
+	}
+	cycles := make([]int, len(column[0]))
+	var running [4]int
+	for row := range cycles {
+		cycles[row] = registerCycles(column, row)
+		if HasSyncs(effects) && (column[1][row]|column[3][row]|column[5][row])&Sync != 0 {
+			cycles[row] += 700
+		}
+		for i := range running {
+			var more int
+			more, running[i] = effectCycles(column, effects, row, i, kinds, running[i])
+			cycles[row] += more
+		}
+	}
+	return cycles
+}
+
+// busyOf returns the cycles of the player beside the advance to each row
+// (tools.md 4.9), or nil if these packers do not write DTX7. The play call of
+// a row ends with the advance to the next one. The advance to the repeat row
+// is in two calls: that of the row before it, and that of the last row.
+func busyOf(packers []dtx.Packer, column [][]byte, repeat, effects int,
+	sources []Source) []int {
+	if packedAs(packers).DTX != dtx.DTX7 {
+		return nil
+	}
+	cycles := RowCycles(column, effects, sources)
+	busy := make([]int, len(cycles))
+	copy(busy[1:], cycles)
+	if repeat < len(cycles) {
+		busy[repeat] = max(busy[repeat], cycles[len(cycles)-1])
+	}
+	return busy
+}
+
+// busyOfFile does the same for the table of a tune file.
+func busyOfFile(packers []dtx.Packer, one File) []int {
+	sources := make([]Source, len(one.Sources))
+	for n, source := range one.Sources {
+		sources[n] = Source{Columns: TableColumns(source), Repeat: source.Repeat(),
+			Counted: one.Counted[n]}
+	}
+	return busyOf(packers, TableColumns(one.Table), one.Table.Repeat(), one.Effects, sources)
+}
+
+// registerCycles returns the cycles for columns 0 to 13 of a row.
+func registerCycles(column [][]byte, row int) int {
+	at := func(c int) byte { return column[c][row] }
+	cycles := 0
+	for _, c := range []int{1, 3, 5, 6, 7, 8, 9, 10, 13} {
+		cycles += 26 * int(at(c)>>7)
+	}
+	for c := 0; c < 6; c += 2 {
+		switch fine, coarse := at(c), at(c+1); {
+		case fine != 0:
+			cycles += 30
+		case coarse&0x40 != 0:
+			cycles += 66
+		case coarse != 0:
+			cycles += 40
+		}
+	}
+	if at(11)|at(12)|at(13) == 0 {
+		return cycles
+	}
+	switch {
+	case at(11) != 0:
+		cycles += 44
+	case at(13)&0x40 != 0:
+		cycles += 88
+	default:
+		cycles += 62
+	}
+	switch {
+	case at(12) != 0:
+		cycles += 10
+	case at(13)&0x20 != 0:
+		cycles += 26
+	}
+	return cycles
+}
+
+// The kinds of a start with exact cycles, by the source: one row, a loop of
+// two rows, and any other. For the other kinds, startKind returns the cycles.
+const (
+	startOne = 1 + iota
+	startSquare
+	startLong
+)
+
+func startKind(source Source, effects int) int {
+	switch {
+	case HasSyncs(effects):
+		return 3000
+	case source.Width() > 1:
+		return 1250
+	case source.Counted:
+		return 850
+	case source.Rows() == 1:
+		return startOne
+	case source.Rows() == 2 && source.Repeat == 0:
+		return startSquare
+	}
+	return startLong
+}
+
+// effectCycles returns the cycles for the columns of effect i in a row, and
+// the kind of the source that runs after it. running is the kind before the
+// row. A kind is 0 while no source runs, and for copy from frame.
+func effectCycles(column [][]byte, effects, row, i int, kinds []int, running int) (int, int) {
+	set := func(c int) int {
+		if c < 0 {
+			return 0
+		}
+		return bits.OnesCount8(column[c][row] & 0x80)
+	}
+	target := Effect + 4*i
+	source, control, counts := target+1, target+2, column[target+3][row] != 0
+	mapped, cut := set(MappingColumnOf(effects, i)), set(CutColumnOf(effects, i))
+	if set(target)+set(source)+set(control)+mapped+cut == 0 {
+		if counts {
+			return 52, running
+		}
+		return 0, running
+	}
+	flags := int(column[control][row])
+	cycles := 98 + 38*set(target) + 18*mapped
+	if set(control) == 1 {
+		// timers C and D have one control register
+		cycles += [4]int{0, 116, 0, 72}[i]
+		switch reset := flags&TimerReset != 0; {
+		case reset && counts:
+			cycles += 160
+		case reset:
+			cycles += 188
+		case counts:
+			cycles += 118
+		default:
+			cycles += 134
+		}
+	}
+	number := int(column[source][row] & 0x7F)
+	switch {
+	case set(source) == 0:
+		return cycles + 240*mapped + 1000*cut, running
+	case number == 0:
+		return cycles + 56, 0
+	case number > len(kinds):
+		return cycles + 2000, 0
+	}
+	kind := kinds[number-1]
+	again := kind == running && flags&PlaceReset == 0
+	tables := HasMapping(effects) || HasCuts(effects)
+	switch {
+	case kind == startOne && tables:
+		cycles += 356
+	case kind == startOne:
+		cycles += 226
+	case kind == startSquare && again && tables:
+		cycles += 306
+	case kind == startSquare && again:
+		cycles += 192
+	case kind == startSquare && tables:
+		cycles += 498
+	case kind == startSquare:
+		cycles += 306
+	case kind == startLong && tables:
+		cycles += 448 + 190*mapped
+	case kind == startLong:
+		cycles += 318
+	default:
+		cycles += kind + 1000*mapped
+	}
+	if flags&Deferred != 0 {
+		cycles += 1000
+	}
+	return cycles + 1000*cut, kind
+}

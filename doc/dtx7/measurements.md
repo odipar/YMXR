@@ -3,6 +3,7 @@
 [DTX7 guide](../dtx7.md) · [Method](#how-the-figures-were-made) ·
 [Memory](#memory) · [A set of tunes](#a-set-of-tunes) ·
 [Play calls](#the-play-call) ·
+[The longest call since 0.47.0](#the-longest-call-since-0470) ·
 [One tune with its player](#one-tune-with-its-player) ·
 [A limit on nested calls](#a-limit-on-nested-calls) ·
 [Packing time](#packing-time)
@@ -224,6 +225,33 @@ columns.
 | DTX6 | 2 | 18,960 | 10,856 | 3,038 | 6,354 | 757 | 2,348 |
 | DTX7 | 1 | 18,360 | 8,878 | 2,797 | 6,208 | 516 | 2,390 |
 | DTX7 | 2 | 18,940 | 8,878 | 2,733 | 5,778 | 452 | 2,206 |
+
+## The longest call since 0.47.0
+
+Since 0.47.0 the tools calculate the cycles of each row, and DTX packs
+the table for them (tools.md 4.9). The table has the longest play call
+of the same frames as above, with the player of 0.47.0. The files are
+from the tools of the two releases, and those in DTX6 are the same in
+both. Dopaminehufter and En Route needed `-abs` again.
+
+| Tune | DTX6 k2 | DTX7 k1, 0.46.0 | DTX7 k1, 0.47.0 | DTX7 k2, 0.46.0 | DTX7 k2, 0.47.0 |
+|---|---:|---:|---:|---:|---:|
+| Dopaminehufter | 4,194 | 3,962 | 3,294 | 3,780 | 3,024 |
+| Eeyore | 4,060 | 3,790 | 3,486 | 3,490 | 3,206 |
+| Imperium | 2,858 | 2,836 | 2,540 | 2,604 | 2,398 |
+| Deeper - DDrums | 3,784 | 4,088 | 3,152 | 3,310 | 3,042 |
+| En Route - The players | 3,648 | 3,452 | 2,804 | 3,282 | 2,742 |
+| Low Signals | 3,696 | 3,916 | 2,994 | 3,542 | 2,830 |
+| Jazz Type Thing | 2,764 | 3,156 | 2,678 | 2,832 | 2,358 |
+| A New Sound | 3,124 | 3,702 | 2,794 | 2,822 | 2,200 |
+| Hiscore | 2,216 | 3,066 | 2,454 | 2,530 | 2,216 |
+| square-sync | 8,108 | 8,518 | 6,992 | 7,078 | 6,992 |
+| Mean of the ten | 3,845 | 4,049 | 3,319 | 3,527 | 3,101 |
+
+The longest call of a tune was 18% shorter on average at unit 1, and 13%
+at unit 2. For this the ten files had 0.4% and 0.3% more bytes together,
+and none more than 0.9%. The mean call of each tune was the same within
+two cycles.
 
 ## One tune with its player
 

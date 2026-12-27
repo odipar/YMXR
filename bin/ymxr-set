@@ -39,6 +39,9 @@
 #              tokens
 #   -dD        for -dtx5 to -dtx7: at most D nested calls are open at
 #              once, 1 to 255. The default is 6
+#   -extraN    for -dtx7: the longest play call is shorter, in a table
+#              with at most N thousandths more bytes, 0 to 1000. The
+#              default is 10, which is 1%
 #
 # The options for the SNDH file (tools.md 12):
 #
@@ -90,6 +93,7 @@ period=
 variant=
 cap=
 depth=
+extra=
 title=
 composer=
 writer=
@@ -130,6 +134,7 @@ while [ "$left" -gt 0 ]; do
         -dtx*) variant=$arg ;;
         -cap*) cap=$arg ;;
         -d*) depth=$arg ;;
+        -extra*) extra=$arg ;;
         -rows*) rows=-r${arg#-rows} ;;
         -r*) repeat=$arg ;;
         -t*) title=${arg#-t} ;;
@@ -213,8 +218,8 @@ while IFS= read -r named; do
     set -- "$@" "$named"
 done < "$work/names"
 "$tools/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} \
-    ${variant:+"$variant"} ${cap:+"$cap"} ${depth:+"$depth"} $silent \
-    > "$work/SET.YMXR"
+    ${variant:+"$variant"} ${cap:+"$cap"} ${depth:+"$depth"} \
+    ${extra:+"$extra"} $silent > "$work/SET.YMXR"
 "$tools/ymxr-sndh" $raster $lean $ticks $clock $carried $silent ${title:+"-t$title"} \
     ${composer:+"-c$composer"} ${writer:+"-w$writer"} < "$work/SET.YMXR" \
     > "$work/SET.SND"

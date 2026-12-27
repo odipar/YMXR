@@ -20,6 +20,8 @@ DTX7 use automatic rings, and unit 2 is the default of DTX3 and DTX6.
 The play calls are those of the first 3,000 frames of each tune, and a
 longer tune can have a longer call after them. The figures are from DTX
 0.19.0, and the state blocks and the reader code of DTX7 from 0.19.3.
+Since 0.47.0 the peak of DTX7 is lower than in the table, 6,992 cycles
+at both units against 8,108 in DTX6.
 
 | Format | Unit | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|---:|
@@ -31,10 +33,12 @@ longer tune can have a longer call after them. The figures are from DTX
 **How much CPU time does it save?** The mean play call fell by 16.1%
 against DTX6 and by 25.0% against DTX3. It fell on every tune.
 
-**Is the longest call shorter too?** Not always. At unit 1 the peak was
-higher than with DTX6 on five of the ten tunes, and rose from 2,312 to
-3,128 cycles for Hiscore. If the longest call is important, use `-k2`.
-The peak was then higher on two tunes, and 2,592 cycles for Hiscore.
+**Is the longest call shorter too?** Since 0.47.0 it is on nine of the
+ten tunes, by 3% to 23% against DTX6. The packer now puts a long refill
+in a row with few other cycles (tools.md 4.9). Hiscore had 2,454 cycles
+in place of 2,216. If the longest call is important, use `-k2`. It was
+then as long as with DTX6 for Hiscore, and 14% to 30% shorter on the
+other nine ([each tune](dtx7/measurements.md#the-longest-call-since-0470)).
 
 **Does it need more memory?** Not for the ten tunes together. Files and
 state blocks are 6.6% smaller than with DTX6, and 17.7% smaller than
@@ -51,7 +55,7 @@ SNDH file or a program of one tune can be smaller. `ymxs-to-sndh` and
 `-pairs`. At unit 1 the files and the state blocks of the ten tunes are
 then 3.4% smaller together, and the mean play call is 0.9% longer. They
 need fewer bytes than with DTX5, but the reader of DTX7 is 840 to 900
-bytes larger: twelve SNDH files of one tune each are 164,938 bytes, and
+bytes larger: twelve SNDH files of one tune each are 165,186 bytes, and
 155,726 with `-dtx5 -k1` ([sizes](choice.md#the-flags)). See the
 [figures](dtx7/measurements.md#one-tune-with-its-player).
 
@@ -86,6 +90,7 @@ file or a program has its player inside.
 [Memory](dtx7/measurements.md#memory) ·
 [A set of tunes](dtx7/measurements.md#a-set-of-tunes) ·
 [Play calls](dtx7/measurements.md#the-play-call) ·
+[The longest call since 0.47.0](dtx7/measurements.md#the-longest-call-since-0470) ·
 [One tune with its player](dtx7/measurements.md#one-tune-with-its-player) ·
 [Nested calls](dtx7/measurements.md#a-limit-on-nested-calls) ·
 [Packing](dtx7/measurements.md#packing-time)

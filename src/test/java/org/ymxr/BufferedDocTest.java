@@ -31,6 +31,7 @@ final class BufferedDocTest {
     private static final Path PERFORMANCE = Path.of("doc/performance.md");
     private static final Path BUFFERED = Path.of("doc/buffered.md");
     private static final Path BINARIES = Path.of("doc/BINARIES.md");
+    private static final Path README = Path.of("README.md");
     private static final Path FIGURES = Path.of("doc/buffered");
     private static final Path EQUATES = Path.of("68k/player/equates.S");
 
@@ -151,10 +152,22 @@ final class BufferedDocTest {
         assertEquals(List.of(cycles(synergy[WITHOUT_AVG]), cycles(synergy[PLAY_AVG])),
                 Figures.row(perf, header, "Mean play call (cycles)"));
         assertEquals(synergy[ADVANCE_AVG], Figures.value(perf, header, "Mean advance outside play (cycles)", 1));
+        var fell = tables.get(0).values().stream().mapToLong(n -> Math.round(100.0
+                * (n[WITHOUT_MAX] - n[PLAY_MAX]) / n[WITHOUT_MAX])).summaryStatistics();
+        String range = fell.getMin() + "% to " + fell.getMax() + "%";
+        assertTrue(Files.readString(BUFFERED).replaceAll("\\s+", " ").contains(format.equals("DTX7")
+                ? "By " + range + " on the eleven tunes of `ym/test` in DTX7 at unit 1"
+                : "and by " + range + " in DTX3 at unit 2."), format + ": the peak of play fell by " + range);
+        if (format.equals("DTX7")) {
+            assertEquals("The longest call is " + range + " shorter. An SNDH file is about 7 KB larger",
+                    Figures.row(Files.readString(README), "End", "G").get(1));
+        } else {
+            // the title of figure 1, which is for DTX3
+            tables.get(0).forEach((tune, n) -> assertTrue(3 * n[PLAY_MAX] < n[WITHOUT_MAX], tune
+                    + ": the buffered play call at most is under a third of the call without the ring"));
+        }
         for (Map.Entry<String, int[]> row : tables.get(0).entrySet()) {
             int[] n = row.getValue();
-            assertTrue(3 * n[PLAY_MAX] < n[WITHOUT_MAX], row.getKey()
-                    + ": the buffered play call at most is under a third of the call without the ring");
             assertTrue(n[PLAY_AVG] + n[ADVANCE_AVG] > n[WITHOUT_AVG], row.getKey()
                     + ": the buffered play call and the advance together cost more than the call without the ring");
         }

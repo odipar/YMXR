@@ -7,22 +7,22 @@ flag selects another format (tools.md 4.9). For the basic call, all
 tunes of `ym/test` stay within the budget of [requirement
 R4.5](requirements.md), 6,656 cycles, in every format.
 
-![The longest call falls from 4,610 cycles in DTX3 to 3,792 in DTX7, 57% of the budget.](performance/play.svg)
+![The longest call falls from 4,610 cycles in DTX3 to 3,786 in DTX7, 57% of the budget.](performance/play.svg)
 
 The chart has the longest call of each tune over [all
 passes](#the-play-call) of its loop. In DTX7 it is shorter than in DTX3
-on nine of the eleven tunes, and up to 10% longer on the other two. The
+on ten of the eleven tunes, and 10% longer on Circus Attractions 2. The
 table is for the same tunes: the mean of their mean calls, and the
 longest call of all, which is one of Synergy Credits in every format.
 The figures are in 68000 cycles, without ticks and waits for the bus.
 
 | flags of `ymxs-to-ymxr` | format | unit | mean call | its advance | longest call | spare to 6,656 |
 |---|---|---:|---:|---:|---:|---:|
-| none | DTX7 | 1 | 886 | 281 | 3,792 | 2,864 |
-| `-k2` | DTX7 | 2 | 853 | 249 | 3,410 | 3,246 |
-| `-pairs` | DTX7 | 1 | 919 | 314 | 4,204 | 2,452 |
-| `-k2 -pairs` | DTX7 | 2 | 879 | 274 | 3,726 | 2,930 |
-| `-m64` | DTX7 | 1 | 965 | 360 | 4,208 | 2,448 |
+| none | DTX7 | 1 | 886 | 281 | 3,786 | 2,870 |
+| `-k2` | DTX7 | 2 | 853 | 249 | 3,124 | 3,532 |
+| `-pairs` | DTX7 | 1 | 919 | 314 | 4,080 | 2,576 |
+| `-k2 -pairs` | DTX7 | 2 | 879 | 274 | 3,384 | 3,272 |
+| `-m64` | DTX7 | 1 | 965 | 360 | 3,878 | 2,778 |
 | `-dtx6` | DTX6 | 2 | 1,092 | 487 | 3,602 | 3,054 |
 | `-dtx5` | DTX5 | 2 | 1,239 | 634 | 5,226 | 1,430 |
 | `-dtx5 -k1` | DTX5 | 1 | 1,384 | 780 | 5,506 | 1,150 |
@@ -32,14 +32,14 @@ The figures are in 68000 cycles, without ticks and waits for the bus.
 **When does the longest call come?** It can be hours after the start.
 Synergy Credits lasts 108 seconds at 50 Hz and repeats, and in each pass
 the refills come at other rows. In DTX7 its longest call comes after
-more than five hours. In the first two passes, no call of the eleven
-tunes in DTX7 is longer than 3,408 cycles.
+more than four hours. In the first two passes, no call of the eleven
+tunes in DTX7 is longer than 3,054 cycles.
 
 **Which rows are for `ymxs-to-sndh`?** Those with `-pairs`.
 `ymxs-to-sndh` and `ymxs-to-prg` pack one tune with this flag, for a
 smaller state block (tools.md 4.9). The writer then chooses shorter
 rings, and a call can need more cycles. On Turrican - world 4-3 the SNDH
-file is 1,504 bytes smaller, 12,290 against 13,794, and the mean call is
+file is 1,496 bytes smaller, 12,298 against 13,794, and the mean call is
 1,061 cycles in place of 866. For the shorter call, pack and link in two
 steps:
 
@@ -69,20 +69,31 @@ tick](#the-longest-wait-of-a-tick)).
 
 **What if the peak is too high?** Pack the tune with `-k2` ([which
 flags](../README.md#choice)). In DTX7 the longest call of each of the
-eleven tunes is then 7% to 29% shorter. If it is still too long, use
-[buffering](buffered.md), which needs about 7 KB more memory, or 12 to
-23 KB with deferred starts, mappings, cuts or copies from frame
-([measured](choice.md#buffered-play)). The main loop then prepares
-frames in advance and puts them in a ring, and the play call in the
-interrupt only writes the next one to the chip. The main loop must keep
-frames in the ring. If it is empty, play can have to prepare a frame as
-well. These tables are for the default units, 1 in DTX7 and 2 in DTX3.
+eleven tunes is then 8% to 32% shorter. A higher `-extraN` also makes it
+shorter (tools.md 4.9). Both make the tune file larger:
+
+| flags, in DTX7 | longest call over all passes, mean of the eleven tunes | their tune files in bytes |
+|---|---:|---:|
+| none, as with `-extra10` | 2,575 | 30,472 |
+| `-extra50` | 2,433 | 31,404 |
+| `-extra100` | 2,410 | 32,304 |
+| `-k2` | 2,160 | 32,980 |
+| `-k2 -extra50` | 2,074 | 33,888 |
+
+If the call is still too long, use [buffering](buffered.md), which needs
+about 7 KB more memory, or 12 to 23 KB with deferred starts, mappings,
+cuts or copies from frame ([measured](choice.md#buffered-play)). The
+main loop then prepares frames in advance and puts them in a ring, and
+the play call in the interrupt only writes the next one to the chip. The
+main loop must keep frames in the ring. If it is empty, play can have to
+prepare a frame as well. These tables are for the default units, 1 in
+DTX7 and 2 in DTX3.
 
 | Synergy Credits in DTX7, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|
-| Peak play call (cycles) | 3,286 | 836 |
+| Peak play call (cycles) | 2,998 | 836 |
 | Mean play call (cycles) | 1,177 | 331 |
-| Mean advance outside play (cycles) | Included in play | 1,653 |
+| Mean advance outside play (cycles) | Included in play | 1,654 |
 
 | Synergy Credits in DTX3, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|
@@ -160,30 +171,30 @@ counted (tools.md 17).
 | Big - Samantha Fox Strip Poker 6 | 430 | 565 | 1,948 | 188 | 1,582 |
 | Chambers of Shaolin 5 - you blew it! | 1,000 | 668 | 2,466 | 252 | 2,084 |
 | Circus Attractions 2 | 8 | 791 | 884 | 316 | 348 |
-| DBA 2 | 19,442 | 959 | 2,880 | 270 | 1,838 |
-| DBA 5 | 22,262 | 1,044 | 2,838 | 339 | 1,714 |
-| Digidrum preempt, built | 800 | 951 | 3,408 | 296 | 1,992 |
-| Retrigger retune, built | 1,200 | 937 | 2,508 | 277 | 1,328 |
-| Synergy Credits | 10,754 | 1,247 | 3,394 | 320 | 1,814 |
-| Turrican - world 4-3 | 3,680 | 866 | 2,360 | 205 | 1,048 |
-| Turrican 2 - world completed 1 | 179 | 898 | 2,492 | 360 | 1,144 |
-| capture | 1,842 | 820 | 2,540 | 270 | 1,904 |
+| DBA 2 | 19,442 | 959 | 2,430 | 270 | 1,858 |
+| DBA 5 | 22,262 | 1,044 | 2,624 | 339 | 1,564 |
+| Digidrum preempt, built | 800 | 951 | 2,578 | 296 | 1,162 |
+| Retrigger retune, built | 1,200 | 938 | 2,320 | 278 | 1,220 |
+| Synergy Credits | 10,754 | 1,247 | 3,054 | 320 | 1,448 |
+| Turrican - world 4-3 | 3,680 | 865 | 2,114 | 205 | 1,540 |
+| Turrican 2 - world completed 1 | 179 | 896 | 1,940 | 358 | 1,482 |
+| capture | 1,842 | 819 | 2,252 | 270 | 1,620 |
 
 **In DTX7 at unit 2, with `-k2`**
 
 | tune, DTX7 at unit 2 | frames | on average | at most | the advance on average | in the costliest frame |
 |---|---:|---:|---:|---:|---:|
-| Big - Samantha Fox Strip Poker 6 | 432 | 542 | 1,422 | 165 | 1,004 |
-| Chambers of Shaolin 5 - you blew it! | 1,000 | 635 | 1,856 | 220 | 1,310 |
+| Big - Samantha Fox Strip Poker 6 | 432 | 543 | 1,422 | 165 | 1,004 |
+| Chambers of Shaolin 5 - you blew it! | 1,000 | 635 | 1,854 | 219 | 1,472 |
 | Circus Attractions 2 | 8 | 791 | 884 | 316 | 348 |
-| DBA 2 | 19,444 | 928 | 2,408 | 239 | 1,240 |
-| DBA 5 | 22,264 | 999 | 2,788 | 294 | 1,638 |
-| Digidrum preempt, built | 800 | 927 | 3,044 | 272 | 1,628 |
-| Retrigger retune, built | 1,200 | 900 | 2,124 | 240 | 1,024 |
-| Synergy Credits | 10,756 | 1,206 | 3,008 | 279 | 1,246 |
-| Turrican - world 4-3 | 3,680 | 850 | 2,168 | 190 | 1,564 |
-| Turrican 2 - world completed 1 | 182 | 829 | 2,258 | 291 | 1,000 |
-| capture | 1,844 | 780 | 2,186 | 230 | 1,490 |
+| DBA 2 | 19,444 | 928 | 2,158 | 239 | 1,452 |
+| DBA 5 | 22,264 | 999 | 2,288 | 294 | 1,364 |
+| Digidrum preempt, built | 800 | 927 | 2,316 | 272 | 900 |
+| Retrigger retune, built | 1,200 | 900 | 1,776 | 240 | 676 |
+| Synergy Credits | 10,756 | 1,205 | 2,720 | 279 | 1,780 |
+| Turrican - world 4-3 | 3,680 | 850 | 1,914 | 190 | 1,340 |
+| Turrican 2 - world completed 1 | 182 | 829 | 1,790 | 291 | 532 |
+| capture | 1,844 | 779 | 2,016 | 230 | 1,562 |
 
 **In DTX3 at unit 2, with `-dtx3`**
 
@@ -213,16 +224,16 @@ those until the refills repeat (`-passes`, tools.md 17.1).
 
 | tune, longest call | DTX7, two passes | DTX7, all passes | DTX7 `-k2`, two passes | DTX7 `-k2`, all passes | DTX3, two passes | DTX3, all passes |
 |---|---:|---:|---:|---:|---:|---:|
-| Synergy Credits | 3,394 | 3,792 | 3,008 | 3,410 | 4,582 | 4,610 |
-| Digidrum preempt, built | 3,408 | 3,408 | 3,044 | 3,044 | 3,612 | 3,612 |
-| DBA 2 | 2,880 | 3,150 | 2,408 | 2,750 | 4,028 | 4,330 |
-| DBA 5 | 2,838 | 3,148 | 2,788 | 2,934 | 3,576 | 3,832 |
-| capture | 2,540 | 2,844 | 2,186 | 2,374 | 3,502 | 3,770 |
-| Retrigger retune, built | 2,508 | 2,808 | 2,124 | 2,204 | 2,746 | 2,746 |
-| Chambers of Shaolin 5 - you blew it! | 2,466 | 2,676 | 1,856 | 2,050 | 3,674 | 3,674 |
-| Turrican 2 - world completed 1 | 2,492 | 2,492 | 2,258 | 2,258 | 3,966 | 3,966 |
-| Turrican - world 4-3 | 2,360 | 2,360 | 2,168 | 2,168 | 4,316 | 4,320 |
-| Big - Samantha Fox Strip Poker 6 | 1,948 | 2,214 | 1,422 | 1,582 | 2,636 | 2,830 |
+| Synergy Credits | 3,054 | 3,786 | 2,720 | 3,124 | 4,582 | 4,610 |
+| DBA 5 | 2,624 | 3,114 | 2,288 | 2,534 | 3,576 | 3,832 |
+| DBA 2 | 2,430 | 2,940 | 2,158 | 2,594 | 4,028 | 4,330 |
+| Digidrum preempt, built | 2,578 | 2,726 | 2,316 | 2,480 | 3,612 | 3,612 |
+| capture | 2,252 | 2,662 | 2,016 | 2,322 | 3,502 | 3,770 |
+| Retrigger retune, built | 2,320 | 2,624 | 1,776 | 2,122 | 2,746 | 2,746 |
+| Chambers of Shaolin 5 - you blew it! | 2,466 | 2,556 | 1,854 | 1,998 | 3,674 | 3,674 |
+| Big - Samantha Fox Strip Poker 6 | 1,948 | 2,214 | 1,422 | 1,500 | 2,636 | 2,830 |
+| Turrican - world 4-3 | 2,114 | 2,114 | 1,914 | 1,914 | 4,316 | 4,320 |
+| Turrican 2 - world completed 1 | 1,940 | 1,940 | 1,790 | 1,790 | 3,966 | 3,966 |
 | Circus Attractions 2 | 884 | 1,650 | 884 | 1,384 | 1,302 | 1,504 |
 
 Circus Attractions 2 and Turrican 2 have a loop that is shorter than the
@@ -249,11 +260,11 @@ need about half of the cycles of the advance.
 |---|---:|---:|---:|---:|
 | idle, no column is refilled | 45.4% | 92 | 45.4% | 92 |
 | the last idle turn of a period | 3.1% | 120 to 152 | 3.1% | 120 to 152 |
-| a refill inside a skip | 22.4% | 124 | 23.9% | 124 |
-| a refill inside a match | 13.3% | 294 to 376 | 11.5% | 294 to 376 |
+| a refill inside a skip | 22.3% | 124 | 23.9% | 124 |
+| a refill inside a match | 13.3% | 294 to 376 | 11.4% | 294 to 376 |
 | the same, with a source across the end of the ring | 0.5% | 492 | 0.5% | 492 to 500 |
-| the other refills, nearly all of which read tokens | 15.3% | 396 to 2,084 | 15.6% | 380 to 1,628 |
-| the mean of these other refills | | 923 | | 734 |
+| the other refills, nearly all of which read tokens | 15.3% | 396 to 2,084 | 15.7% | 380 to 1,628 |
+| the mean of these other refills | | 922 | | 732 |
 
 These are 17,459 rows at unit 1 and 17,466 at unit 2, since short tunes
 have fewer than 3,000 frames.
@@ -330,11 +341,11 @@ and its loop once more.
 
 | measure in DTX7 | unit 1 | unit 2 |
 |---|---:|---:|
-| Bytes of the packed table | 1,161 | 1,318 |
+| Bytes of the packed table | 1,163 | 1,328 |
 | Mean advance | 205 | 190 |
-| Advance in the costliest frame | 1,048 | 1,564 |
-| Mean call | 866 | 850 |
-| Peak call | 2,360 | 2,168 |
+| Advance in the costliest frame | 1,540 | 1,340 |
+| Mean call | 865 | 850 |
+| Peak call | 2,114 | 1,914 |
 
 In DTX7 unit 1 is the default. The eleven tunes of `ym/test` all fit in
 the budget at both units, and `-k2` makes their mean call 4% shorter.
@@ -375,9 +386,9 @@ the writes and the effects. The player saves cycles in it as follows:
   cycles, against 12 through the row pointer.
 
 In DTX3 the refill in the longest call is usually the longest one of the
-tune, or within a few hundred cycles of it. In DTX7 it was up to 740
-cycles shorter than the longest one, because the refill is a smaller
-part of the call.
+tune, or within a few hundred cycles of it. In DTX7 it was up to 830
+cycles shorter than the longest one, because the packer puts a long
+refill in a row with few other cycles (tools.md 4.9).
 
 In DTX3 the state of each decoder is restored at its first refill after
 a repeat, so that there is at most one such copy in a row. In DTX7 a
@@ -392,7 +403,7 @@ The first row is for the tune and its loop once more.
 |---|---|---|---|---|
 | Synergy Credits | 11 | 6,656 | 4,582 | 2,074 |
 | Synergy Credits, all passes | 11 | 6,656 | 4,610 | 2,046 |
-| Synergy Credits in DTX7, all passes | 11 | 6,656 | 3,792 | 2,864 |
+| Synergy Credits in DTX7, all passes | 11 | 6,656 | 3,786 | 2,870 |
 
 ### Comparison with release 0.4.22
 
@@ -1943,16 +1954,16 @@ on `YMXR_sndh-buf.bin` and `YMXR_sndh.bin`.
 | tune, in DTX7 | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Big - Samantha Fox Strip Poker 6 | -dtx7 | 3,000 | 562 | 2,214 | 196 | 330 | 755 | 2,404 |
-| Chambers of Shaolin 5 - you blew it! | -dtx7 | 3,000 | 670 | 2,624 | 215 | 426 | 859 | 2,818 |
+| Chambers of Shaolin 5 - you blew it! | -dtx7 | 3,000 | 670 | 2,556 | 215 | 426 | 859 | 2,750 |
 | Circus Attractions  2 | -dtx7 | 3,000 | 584 | 1,650 | 270 | 330 | 764 | 1,836 |
-| DBA 2 | -dtx7 | 3,000 | 933 | 2,634 | 263 | 678 | 1,323 | 3,276 |
-| DBA 5 | -dtx7 | 3,000 | 1,030 | 2,690 | 274 | 594 | 1,392 | 3,328 |
-| Digidrum preempt, built | -dtx7 | 3,000 | 952 | 3,408 | 274 | 640 | 1,245 | 4,384 |
-| Retrigger retune, built | -dtx7 | 3,000 | 937 | 2,808 | 288 | 562 | 1,117 | 3,306 |
-| Synergy Credits | -dtx7 | 3,000 | 1,177 | 3,286 | 331 | 836 | 1,653 | 4,370 |
-| Turrican - world 4-3 | -dtx7 | 3,000 | 864 | 2,360 | 289 | 724 | 1,163 | 3,232 |
-| Turrican 2 - world completed 1 | -dtx7 | 3,000 | 702 | 2,492 | 280 | 700 | 884 | 2,780 |
-| capture | -dtx7 | 3,000 | 825 | 2,540 | 267 | 474 | 1,006 | 2,710 |
+| DBA 2 | -dtx7 | 3,000 | 935 | 2,308 | 263 | 678 | 1,324 | 2,934 |
+| DBA 5 | -dtx7 | 3,000 | 1,030 | 2,470 | 274 | 594 | 1,392 | 3,108 |
+| Digidrum preempt, built | -dtx7 | 3,000 | 952 | 2,726 | 274 | 640 | 1,245 | 4,236 |
+| Retrigger retune, built | -dtx7 | 3,000 | 937 | 2,358 | 288 | 562 | 1,117 | 2,632 |
+| Synergy Credits | -dtx7 | 3,000 | 1,177 | 2,998 | 331 | 836 | 1,654 | 4,062 |
+| Turrican - world 4-3 | -dtx7 | 3,000 | 864 | 2,114 | 289 | 724 | 1,163 | 3,136 |
+| Turrican 2 - world completed 1 | -dtx7 | 3,000 | 702 | 1,940 | 280 | 700 | 884 | 2,834 |
+| capture | -dtx7 | 3,000 | 825 | 2,272 | 267 | 474 | 1,005 | 2,446 |
 
 **Play and advance for the eleven dumps in DTX3 at unit 2 (cycles)**
 
@@ -1979,9 +1990,9 @@ calculates where the ticks will be.
 | Advance minus unbuffered play | Mean range | Peak range |
 |---|---|---|
 | Eleven dumps | 180 to 476 | 158 to 1,176 |
-| Eleven dumps in DTX7 | 180 to 476 | 170 to 1,084 |
+| Eleven dumps in DTX7 | 180 to 477 | 174 to 1,510 |
 | Kit | 34 to 2,055 | 480 to 3,344 |
-| Kit in DTX7 | 34 to 2,056 | 480 to 3,270 |
+| Kit in DTX7 | 34 to 2,055 | 480 to 3,270 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -2014,9 +2025,9 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | kit tune, in DTX7 | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | deferred | -defer -map -dtx7 | 3,000 | 864 | 3,314 | 269 | 968 | 1,393 | 6,584 |
-| mapped | -defer -map -dtx7 | 3,000 | 1,557 | 6,082 | 387 | 1,586 | 1,932 | 7,518 |
+| mapped | -defer -map -dtx7 | 3,000 | 1,557 | 6,020 | 387 | 1,586 | 1,932 | 7,518 |
 | cut | -defer -map -dtx7 | 3,000 | 1,663 | 2,384 | 388 | 612 | 2,094 | 2,864 |
-| cuts | -defer -map -dtx7 | 3,000 | 2,895 | 5,112 | 643 | 1,016 | 4,951 | 8,290 |
+| cuts | -defer -map -dtx7 | 3,000 | 2,896 | 5,122 | 643 | 1,016 | 4,951 | 8,290 |
 | copy-from-frame | -defer -map -dtx7 | 3,000 | 2,908 | 4,694 | 622 | 1,124 | 3,490 | 5,868 |
 | sync | -defer -map -dtx7 | 3,000 | 3,605 | 6,378 | 526 | 1,296 | 3,827 | 6,962 |
 | sync-copies | -defer -map -dtx7 | 3,000 | 5,745 | 8,944 | 1,104 | 2,052 | 5,779 | 10,382 |
@@ -2154,14 +2165,14 @@ past the front, so a play call costs the same as without one.
 |---|---:|---:|---:|
 | DTX3 at unit 2, without a front | 4 | 36,552 | 120,566 |
 | DTX3 at unit 2, with a front | 1 | 32,172 | 116,542 |
-| DTX7 at unit 2, without a front | 1 | 24,228 | 90,710 |
+| DTX7 at unit 2, without a front | 1 | 24,228 | 90,806 |
 
 The four readers were of 30, 33, 34 and 37 columns. The file shrank by
 4,024 bytes, 3.3%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 94,022 bytes in DTX3 with a front, and 90,710
+tunes at unit 2 is then 94,022 bytes in DTX3 with a front, and 90,806
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

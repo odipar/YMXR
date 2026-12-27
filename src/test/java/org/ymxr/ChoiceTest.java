@@ -208,7 +208,7 @@ class ChoiceTest {
                 "B", "Twelve tunes: " + dtx7.get(1) + " bytes",
                 "C", "The twelve tunes in memory: " + dtx7.get(1) + " bytes",
                 "D", "One of the twelve tunes in memory: " + dtx7.get(2) + " bytes",
-                "F", "The longest call is 7% to 29% shorter. One file of the twelve tunes is "
+                "F", "The longest call is 8% to 32% shorter. One file of the twelve tunes is "
                         + more(at(sizes, "`-k2`").set(), at(sizes, "none").set()) + "% larger",
                 "I", "*Hydrophobic Sealant* as an SNDH file: " + grouped(short64[last])
                         + " bytes, and " + grouped(none[last]) + " without the flag",
@@ -217,7 +217,7 @@ class ChoiceTest {
                         + "% longer");
         measured.forEach((end, said) ->
                 assertEquals(said, Figures.row(readme, "End", end).get(1), "README.md, " + end));
-        has(PERFORMANCE, "In DTX7 the longest call of each of the eleven tunes is then 7% to 29%"
+        has(PERFORMANCE, "In DTX7 the longest call of each of the eleven tunes is then 8% to 32%"
                 + " shorter.");
     }
 

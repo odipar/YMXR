@@ -30,6 +30,9 @@ flags:
               A table has the unit of its tune, and one of unit 4 is
               packed at unit 2. -mN is a multiple of 32 bytes from 64 to
               256. -copies is ignored
+  -extraN     for -dtx7: the longest play call is shorter, in a table
+              with at most N thousandths more bytes, 0 to 1000. The
+              default is 10, which is 1%. -dtx3 to -dtx6 ignore it
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
               tokens. There is no limit by default. -dtx3, -dtx6 and
               -dtx7 ignore it

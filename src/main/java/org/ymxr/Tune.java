@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.SortedMap;
@@ -283,6 +284,9 @@ final class Tune {
      *  its unit, as a host player and a set need (SPEC.md 3.3.3). */
     static final int REFILL = 32;
 
+    /** {@link Variant#extra} without {@code -extraN}: 1% of the streams. */
+    static final int EXTRA = 10;
+
     /** The format of a tune's table, DTX3 to DTX7, as selected by
      *  {@code -dtx3} to {@code -dtx7}, the default, with two limits. The cap
      *  is the T of {@code -capT}, or 0 without one, which only DTX4 and DTX5
@@ -294,22 +298,33 @@ final class Tune {
      *  for itself. The bytes of its state block are then in the price of each
      *  ring, and the reader is that of {@link #alone}, with two rings in a
      *  page of 256 bytes if they are 128 bytes or less (tools.md 4.2). The
-     *  tunes of a set and of a host player share a state block. */
-    record Variant(int dtx, int cap, int depth, boolean pairs) {
+     *  tunes of a set and of a host player share a state block.
+     *
+     *  <p>{@code extra} is by how many thousandths the packer of DTX7 can
+     *  make the streams longer for a shorter longest play call: the N of
+     *  {@code -extraN}, by default {@link #EXTRA}. It is 0 for DTX3 to
+     *  DTX6. */
+    record Variant(int dtx, int cap, int depth, boolean pairs, int extra) {
 
-        /** A variant with the default depth, without {@code pairs}. */
+        /** A variant with the default depth and {@code extra}, without {@code
+         *  pairs}. */
         Variant(int dtx, int cap) {
-            this(dtx, cap, Dtx4.DEPTH, false);
+            this(dtx, cap, Dtx4.DEPTH, false, dtx == Dtx.DTX7 ? EXTRA : 0);
         }
 
         /** This variant with a depth, which only DTX5 to DTX7 have. */
         Variant withDepth(int value) {
-            return nested() ? new Variant(dtx, cap, value, pairs) : this;
+            return nested() ? new Variant(dtx, cap, value, pairs, extra) : this;
         }
 
         /** This variant with {@code pairs}, which only DTX7 has. */
         Variant withPairs(boolean value) {
-            return new Variant(dtx, cap, depth, value && dtx == Dtx.DTX7);
+            return new Variant(dtx, cap, depth, value && dtx == Dtx.DTX7, extra);
+        }
+
+        /** This variant with {@code extra}, which only DTX7 has. */
+        Variant withExtra(int value) {
+            return new Variant(dtx, cap, depth, pairs, dtx == Dtx.DTX7 ? value : 0);
         }
 
         /** Whether this variant packs with MAAT: DTX4 to DTX7. */
@@ -528,13 +543,15 @@ final class Tune {
         for (Packer packer : packers) {
             every.add(watched.around(packer));
         }
+        int[] busy = RowCycles.busy(packers, columns.column, repeat, columns.effects,
+                sources.all());
         List<Integer> kept = rings;
         byte[] table = new byte[0];
         int at = 0;
         long least = Long.MAX_VALUE;
         SortedMap<Integer, Packed> plain = new TreeMap<>();
         if (chosen) {
-            plain = candidates(columns.column, frames, repeat, unit, multiple, rings,
+            plain = candidates(columns.column, frames, repeat, busy, unit, multiple, rings,
                     first.get(0), report);
             // the sort is stable, so of two equal results the smaller ring is
             // first
@@ -556,7 +573,8 @@ final class Tune {
             }
         }
         for (int one : kept) {
-            byte[] made = table(columns.column, frames, repeat, unit, multiple, one, every);
+            byte[] made = table(columns.column, frames, repeat, busy, unit, multiple, one,
+                    every);
             long cost = made.length + state(made, variant.pairs());
             if (cost < least || cost == least && one < at) {
                 least = cost;
@@ -674,19 +692,21 @@ final class Tune {
     }
 
     /** The table packed with {@code packer} through each of the rings. A ring
-     *  for which DTX has an error is left out, with a note.
+     *  for which DTX has an error is left out, with a note. {@code busy} is
+     *  that of {@link RowCycles#busy}.
      *
      *  @throws IllegalArgumentException if all rings are left out. It is the
      *      last error of DTX */
     static SortedMap<Integer, Packed> candidates(byte[][] column, int frames, int repeat,
-                                                 int unit, int multiple, List<Integer> rings,
-                                                 Packer packer, Report report) {
+                                                 int[] busy, int unit, int multiple,
+                                                 List<Integer> rings, Packer packer,
+                                                 Report report) {
         SortedMap<Integer, Packed> plain = new TreeMap<>();
         List<Packer> packers = List.of(packer);
         String reason = "";
         for (int one : rings) {
             try {
-                byte[] made = table(column, frames, repeat, unit, multiple, one, packers);
+                byte[] made = table(column, frames, repeat, busy, unit, multiple, one, packers);
                 plain.put(one, new Packed(made, state(made, variant(packers).pairs())));
             } catch (IllegalArgumentException unbound) {
                 if (rings.size() == 1) {
@@ -800,13 +820,14 @@ final class Tune {
     }
 
     /** Packs the columns as a DTX3 file, or as a DTX4 to DTX7 file if the
-     *  first packer is a {@link Maat}. DTX packs the columns in parallel, and
-     *  Java wraps an error of another thread in a new one. The error here is
-     *  that of DTX, so its message is the same in both trees. */
-    static byte[] table(byte[][] column, int frames, int repeat, int unit, int multiple,
-                        int ring, List<Packer> packers) {
+     *  first packer is a {@link Maat}. {@code busy} is that of {@link
+     *  RowCycles#busy}. DTX packs the columns in parallel, and Java wraps an
+     *  error of another thread in a new one. The error here is that of DTX,
+     *  so its message is the same in both trees. */
+    static byte[] table(byte[][] column, int frames, int repeat, int[] busy, int unit,
+                        int multiple, int ring, List<Packer> packers) {
         try {
-            return packTable(column, frames, repeat, unit, multiple, ring, packers);
+            return packTable(column, frames, repeat, busy, unit, multiple, ring, packers);
         } catch (IllegalArgumentException wrong) {
             IllegalArgumentException first = wrong;
             while (first.getCause() instanceof IllegalArgumentException cause) {
@@ -816,8 +837,8 @@ final class Tune {
         }
     }
 
-    private static byte[] packTable(byte[][] column, int frames, int repeat, int unit,
-                                    int multiple, int ring, List<Packer> packers) {
+    private static byte[] packTable(byte[][] column, int frames, int repeat, int[] busy,
+                                    int unit, int multiple, int ring, List<Packer> packers) {
         int rr = repeat < frames ? repeat : frames;
         Table table = Table.of(frames, rr, 1, column);
         if (packers.get(0) instanceof Maat maat) {
@@ -826,7 +847,7 @@ final class Tune {
             return switch (variant.dtx()) {
                 case Dtx.DTX7 -> Dtx7.write(table, Dtx7.Options.DEFAULT
                         .at(unit, ring, REFILL).withDepth(variant.depth())
-                        .withPairs(variant.pairs()));
+                        .withPairs(variant.pairs()).withExtra(variant.extra(), busy));
                 case Dtx.DTX6 -> Dtx4.write6(table, unit, variant.depth(), multiple);
                 case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(),
                         variant.depth(), multiple);
@@ -870,12 +891,11 @@ final class Tune {
             for (int c = 0; c < bytes.length; c++) {
                 bytes[c] = -1;
                 if (p.live(c)) {
-                    // the stream of a slot ends where that of the next one
-                    // begins
-                    int slot = p.map()[c];
-                    int end = slot + 1 < starts.length ? starts[slot + 1]
-                            : p.rows().bytes().length;
-                    bytes[c] = end - starts[slot];
+                    // A stream ends where the next one in the file begins. The
+                    // slots can be in another order than their streams.
+                    int start = starts[p.map()[c]];
+                    bytes[c] = Arrays.stream(starts).filter(one -> one > start).min()
+                            .orElse(p.rows().bytes().length) - start;
                 }
             }
             return new Payload(variant, p.rows().ring(), p.rows().unit(), 1, 0,

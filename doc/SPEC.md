@@ -23,11 +23,11 @@ one byte (R1.1).
 4.3 step 2, or a rule of section 6, such as rule 1 or rule 1(a). A
 reference to another specification begins with its project: YMXS,
 SPEC.md 3.4, or DTX, SPEC.md 1. `Note:` marks text that explains and
-does not define. The version of DTX is 0.19.6, with its [table
+does not define. The version of DTX is 0.19.7, with its [table
 format][dtx] and [calling convention][abi].
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.19.6/doc/SPEC.md
-[abi]: https://github.com/odipar/DTX/blob/v0.19.6/doc/abi.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.19.7/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.19.7/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bit 7 of a byte is the most significant. A word is two bytes and a
@@ -875,7 +875,8 @@ If every column is constant, column 0 is packed as a live column, so L
 is at least 1. The period P is F / W, so it is 32 rows for every number
 of columns. Each slot is refilled once in a period. If L is 32 or less,
 at most one slot is refilled in a row, and if L is more, one or two
-(DTX, abi.md 4).
+(DTX, abi.md 4). The slots can be in another order than their columns
+(DTX, SPEC.md 2.8), so a tool can choose the rows of a refill.
 
 The *stride* is the distance from the ring of a slot of a column to that
 of the next. It depends on the reader and not on N, and it is in the

@@ -336,7 +336,8 @@ func TestEveryRingPacksAtThePeriod(t *testing.T) {
 			}
 			rings := ymxr.RingsOf(ymxr.Live(column), columns, unit, 1)
 			said := report.Quiet()
-			plain, err := ymxr.Candidates(column, rows, rows, unit, 1, rings, st4.Packer{}, said)
+			plain, err := ymxr.Candidates(column, rows, rows, nil, unit, 1, rings,
+				st4.Packer{}, said)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -377,7 +378,7 @@ func TestACapThatATableCannotKeepIsTheErrorOfDtx(t *testing.T) {
 	copy(column[0], []byte{11, 6, 6, 6, 6, 6})
 	packer := ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX4, Cap: 1}, false, 0)[0]
 	said := report.Quiet()
-	_, err := ymxr.Candidates(column, 6, 4, 2, 1, []int{60, 120}, packer, said)
+	_, err := ymxr.Candidates(column, 6, 4, nil, 2, 1, []int{60, 120}, packer, said)
 	if err == nil || !strings.Contains(err.Error(), "keeps a cap of 1") {
 		t.Fatalf("the error is %v", err)
 	}
@@ -709,7 +710,7 @@ func TestADtx7TableOfATuneHasOneRefillAndASlotForEachColumn(t *testing.T) {
 			live = append(live, c)
 		}
 	}
-	if want := len(of.Rows.Bytes()) - of.Rows.Starts[0]; streams != want ||
+	if want := len(of.Rows.Bytes()) - slices.Min(of.Rows.Starts); streams != want ||
 		len(live) != of.Live() {
 		t.Fatalf("%d live columns have streams of %d bytes, and the file has %d in %d slots",
 			len(live), streams, want, of.Live())
@@ -798,7 +799,8 @@ func TestPairsPacksForAReaderOfOneTune(t *testing.T) {
 
 func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
-		"-capx", "-cap65536", "-cap-1", "-pairsx", "-d", "-dx", "-d0", "-d256", "-d-1"} {
+		"-capx", "-cap65536", "-cap-1", "-pairsx", "-d", "-dx", "-d0", "-d256", "-d-1",
+		"-extra", "-extrax", "-extra-1", "-extra1001"} {
 		if _, err := ymxr.VariantOf([]string{"-dtx4", flag}); err == nil {
 			t.Fatalf("%s reads as a variant or a limit", flag)
 		}
@@ -807,7 +809,7 @@ func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 		args []string
 		want ymxr.Variant
 	}{
-		{nil, ymxr.Variant{DTX: dtx.DTX7}},
+		{nil, ymxr.Variant{DTX: dtx.DTX7, Extra: ymxr.Extra}},
 		{[]string{"-dtx4", "-cap9", "-dtx3"}, ymxr.DTX3},
 		{[]string{"-dtx4"}, ymxr.Variant{DTX: dtx.DTX4}},
 		{[]string{"-cap65535", "-dtx4"}, ymxr.Variant{DTX: dtx.DTX4, Cap: 65535}},
@@ -817,14 +819,19 @@ func TestAVariantFlagOtherThanTheFiveIsAnError(t *testing.T) {
 		{[]string{"-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
 		{[]string{"-dtx5", "-cap9", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
 		{[]string{"-dtx6", "-cap9", "-dtx5"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9}},
-		{[]string{"-dtx7"}, ymxr.Variant{DTX: dtx.DTX7}},
-		{[]string{"-dtx7", "-cap9"}, ymxr.Variant{DTX: dtx.DTX7}},
-		{[]string{"-pairs", "-dtx7"}, ymxr.Variant{DTX: dtx.DTX7, Pairs: true}},
+		{[]string{"-dtx7"}, ymxr.Variant{DTX: dtx.DTX7, Extra: ymxr.Extra}},
+		{[]string{"-dtx7", "-cap9"}, ymxr.Variant{DTX: dtx.DTX7, Extra: ymxr.Extra}},
+		{[]string{"-pairs", "-dtx7"},
+			ymxr.Variant{DTX: dtx.DTX7, Pairs: true, Extra: ymxr.Extra}},
 		{[]string{"-dtx7", "-pairs", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
 		{[]string{"-dtx3", "-pairs"}, ymxr.DTX3},
 		{[]string{"-dtx5", "-cap9", "-d3"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9, Depth: 3}},
 		{[]string{"-d255", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6, Depth: 255}},
-		{[]string{"-d4", "-dtx7", "-d1"}, ymxr.Variant{DTX: dtx.DTX7, Depth: 1}},
+		{[]string{"-d4", "-dtx7", "-d1"},
+			ymxr.Variant{DTX: dtx.DTX7, Depth: 1, Extra: ymxr.Extra}},
+		{[]string{"-extra1000", "-dtx7"}, ymxr.Variant{DTX: dtx.DTX7, Extra: 1000}},
+		{[]string{"-extra5", "-extra0"}, ymxr.Variant{DTX: dtx.DTX7}},
+		{[]string{"-dtx3", "-extra5"}, ymxr.DTX3},
 		{[]string{"-dtx4", "-d3"}, ymxr.Variant{DTX: dtx.DTX4}},
 		{[]string{"-dtx3", "-d3"}, ymxr.DTX3},
 	} {

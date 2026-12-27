@@ -111,7 +111,8 @@ public final class YmToYmxr {
         int unit = variant.unit();
         for (String flag : flags) {
             if (flag.startsWith("-dtx") || flag.startsWith("-cap")
-                    || Ymxs.Packing.isDepth(flag) || flag.equals(Ymxs.Packing.PAIRS)) {
+                    || Ymxs.Packing.isDepth(flag) || flag.equals(Ymxs.Packing.PAIRS)
+                    || flag.startsWith(Ymxs.Packing.EXTRA)) {
                 continue;
             } else if (flag.startsWith("-k")) {
                 unit = Numbers.whole(flag.substring(2));
@@ -241,6 +242,7 @@ public final class YmToYmxr {
             capIgnored(report, flags, variant);
             depthIgnored(report, flags, variant);
             pairsRead(report, flags, variant);
+            extraRead(report, flags, variant);
             report.row("-copies", (copies ? "ignored" : "no") + ": DTX" + variant.dtx()
                     + " packs a live column with MAAT");
             return;
@@ -248,6 +250,7 @@ public final class YmToYmxr {
         capIgnored(report, flags, variant);
         depthIgnored(report, flags, variant);
         pairsRead(report, flags, variant);
+        extraRead(report, flags, variant);
         report.row("-copies", !copies ? "no, the default: a live column packs without copies"
                 : (seconds == 0 ? "yes, the opening passes alone"
                 : "yes, " + plain(seconds)
@@ -288,6 +291,18 @@ public final class YmToYmxr {
         }
     }
 
+    /** Reports {@code -extraN}, which every variant except DTX7 ignores. */
+    private static void extraRead(Report report, List<String> flags, Tune.Variant variant) {
+        if (flags.stream().noneMatch(f -> f.startsWith(Ymxs.Packing.EXTRA))) {
+            return;
+        }
+        report.row(Ymxs.Packing.EXTRA, variant.dtx() == Dtx.DTX7
+                ? "at most " + Report.count(variant.extra(), "thousandth", "thousandths")
+                + " more bytes, for a shorter longest play call"
+                : "ignored: a shorter longest play call is DTX7's, and the table is DTX"
+                + variant.dtx());
+    }
+
     /** Reports the sources and the effects of the dump. */
     private static void found(Report report, Sources sources, Columns columns) {
         if (!report.says()) {
@@ -323,7 +338,8 @@ public final class YmToYmxr {
     /** The flags for a dump. Those for the bar column and for one source at
      *  several volumes are flags of the tools that read a structure. */
     static final String[] FLAGS = {"-k", "-m", "-copies", "-r", "-dtx3", "-dtx4", "-dtx5",
-        "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, "-cap", Ymxs.Packing.DEPTH, Ymxs.Packing.PERIOD};
+        "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, Ymxs.Packing.EXTRA, "-cap", Ymxs.Packing.DEPTH,
+        Ymxs.Packing.PERIOD};
 
     public static void main(String[] args) {
         Help.of("ym-to-ymxr", args);

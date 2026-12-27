@@ -52,7 +52,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 		var err error
 		switch {
 		case strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap") ||
-			ymxr.IsDepth(flag) || flag == ymxr.PairsFlag:
+			ymxr.IsDepth(flag) || flag == ymxr.PairsFlag ||
+			strings.HasPrefix(flag, ymxr.ExtraFlag):
 		case strings.HasPrefix(flag, "-k"):
 			unit, err = ymxr.Number(flag[2:])
 			// the padding adds rows up to a multiple of the unit, so the unit
@@ -300,6 +301,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 		capIgnored(said, args, variant)
 		depthIgnored(said, args, variant)
 		pairsRead(said, args, variant)
+		extraRead(said, args, variant)
 		ignored := "no"
 		if copies {
 			ignored = "ignored"
@@ -311,6 +313,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 	capIgnored(said, args, variant)
 	depthIgnored(said, args, variant)
 	pairsRead(said, args, variant)
+	extraRead(said, args, variant)
 	switch {
 	case !copies:
 		said.Row("-copies", "no, the default: a live column packs without copies")
@@ -355,6 +358,22 @@ func pairsRead(said *report.Report, args []string, variant ymxr.Variant) {
 		said.Row(ymxr.PairsFlag, fmt.Sprintf("ignored: two rings in a page are DTX7's, and"+
 			" the table is DTX%d", variant.DTX))
 	}
+}
+
+// extraRead reports -extraN, which every variant except DTX7 ignores.
+func extraRead(said *report.Report, args []string, variant ymxr.Variant) {
+	if !slices.ContainsFunc(args, func(flag string) bool {
+		return strings.HasPrefix(flag, ymxr.ExtraFlag)
+	}) {
+		return
+	}
+	if variant.DTX == dtx.DTX7 {
+		said.Row(ymxr.ExtraFlag, "at most "+report.Count(variant.Extra, "thousandth",
+			"thousandths")+" more bytes, for a shorter longest play call")
+		return
+	}
+	said.Row(ymxr.ExtraFlag, fmt.Sprintf("ignored: a shorter longest play call is DTX7's,"+
+		" and the table is DTX%d", variant.DTX))
 }
 
 // said2 returns a number of seconds in the form in which Java writes it.

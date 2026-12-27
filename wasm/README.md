@@ -51,7 +51,7 @@ packs the columns of every export. If a worker does not load, the export
 continues on one thread, and the report has a warning.
 
 Workers need more memory than one thread. In Chrome, a set of five tunes
-in DTX7 needed 580 MB with eight workers, and 208 MB on one thread.
+in DTX7 needed 630 MB with eight workers, and 230 MB on one thread.
 
 | file | call |
 |---|---|
