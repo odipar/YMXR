@@ -10,12 +10,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -1079,7 +1082,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : CutTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
         }
         for (java.util.Map.Entry<List<String>, byte[]> one : CutTest.unchecked().entrySet()) {
@@ -1122,7 +1125,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : CopyTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
         }
         both("ymxr-bind", file, "-silent");
@@ -1166,7 +1169,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : SyncTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
         }
         both("ymxr-bind", file, "-silent");
@@ -1231,7 +1234,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : MappedTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
             assertEquals("standard input:\n  the tune file does not read: " + one.getKey()
                     + "\n", new String(both("ymxr-check", one.getValue()),
@@ -2937,6 +2940,151 @@ final class ParityTest {
         }
         assertTrue(same("ymxr-sndh", BinariesTest.longMapped(5000)).said().lines().anyMatch(
                 one -> one.startsWith("  the tune ") && one.contains(" bound to ")));
+    }
+
+    /** A tune file with an error does not have a record. The error must have
+     *  the reason, also with {@code -silent} (tools.md 9.3). */
+    @Test
+    void aTuneFileWithoutARecordHasItsReasonInBothTrees() throws Exception {
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        Tune.putWord(file, 4, 5);
+        String reason = "ymxr-trace: no record: version 5 has a DTX2 table, and this reads 7, 8,"
+                + " 9, 10, 11, 12, 13, 14, 15 or 16: write the tune again with ym-to-ymxr or"
+                + " ymxs-to-ymxr\n";
+        Ran silent = same("ymxr-trace", file, "-silent");
+        assertEquals(1, silent.exit(), silent.said());
+        assertEquals(reason, silent.said());
+        assertEquals("the tune file: " + file.length + " bytes\n" + reason,
+                same("ymxr-trace", file).said());
+    }
+
+    /** The bytes after the frames of a dump are ignored (YMXS, ym.md 2.4), so
+     *  {@code ymxr-check} must not print a message about them. */
+    @Test
+    void theBytesAfterTheFramesAreIgnoredInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (String end : List.of("End!", "xxxx")) {
+            System.arraycopy(end.getBytes(StandardCharsets.US_ASCII), 0, dump, dump.length - 4,
+                    4);
+            Ran ran = same("ymxr-check", dump, "-silent");
+            assertEquals(0, ran.exit(), end);
+            assertEquals("", ran.said(), end);
+            assertEquals("standard input: replays to its dump\n",
+                    new String(ran.out(), StandardCharsets.UTF_8), end);
+        }
+    }
+
+    /**
+     * A file that cannot be read. The message must have its name once, and
+     * then the reason, in the same words in both trees (tools.md 3.9). For
+     * {@code ymxr-check} a file is a wrong dump and a directory ends the
+     * tool. Only the Go tool ends for a file that is not there (19.5).
+     */
+    @Test
+    void aFileThatCannotBeReadHasTheReasonInBothTrees() throws Exception {
+        Path work = Files.createTempDirectory(scratch, "ymxr-parity");
+        Path file = Files.writeString(work.resolve("file"), "text");
+        Path closed = Files.writeString(work.resolve("closed"), "text");
+        Path folder = Files.createDirectory(work.resolve("folder"));
+        Files.setPosixFilePermissions(closed, Set.of());
+        Files.setPosixFilePermissions(folder, Set.of());
+        // root can read them all the same
+        boolean denied = !Files.isReadable(closed) && !Files.isReadable(folder);
+        String missing = work.resolve("missing").toString();
+        Map<String, String> reasons = new TreeMap<>(Map.of(
+                missing, "no such file or directory",
+                work.toString(), "is a directory",
+                file.resolve("below").toString(), "not a directory"));
+        if (denied) {
+            reasons.put(closed.toString(), "permission denied");
+        }
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        for (Map.Entry<String, String> one : reasons.entrySet()) {
+            String message = ": cannot read " + one.getKey() + ": " + one.getValue() + "\n";
+            for (String tool : List.of("ymxr-multi", "ymxr-sndh", "ymxr-prg", "ymxs-to-ymxr",
+                    "ymxs-to-sndh", "ymxs-to-prg")) {
+                Ran ran = same(tool, new byte[0], one.getKey());
+                assertEquals(2, ran.exit(), ran.said());
+                assertEquals(tool + message, ran.said());
+            }
+            for (String tool : List.of("ymxr-sndh", "ymxr-bind")) {
+                Ran ran = same(tool, tune, "-host", "-use" + one.getKey());
+                assertEquals(2, ran.exit(), ran.said());
+                assertEquals(tool + message, ran.said());
+            }
+        }
+        if (denied) {
+            Ran dump = same("ymxr-check", new byte[0], "-silent", closed.toString());
+            assertEquals(1, dump.exit(), dump.said());
+            assertEquals("closed:\n  unreadable: permission denied\n1 dump, 1 wrong\n",
+                    new String(dump.out(), StandardCharsets.UTF_8));
+            Ran listed = same("ymxr-check", new byte[0], folder.toString());
+            assertEquals(2, listed.exit(), listed.said());
+            assertEquals("ymxr-check: cannot read " + folder + ": permission denied\n",
+                    listed.said());
+        }
+        Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+        assertEquals("missing:\n  unreadable: no such file or directory\n1 dump, 1 wrong\n",
+                new String(ran(Path.of("bin"), "ymxr-check", new byte[0], missing).out(),
+                        StandardCharsets.UTF_8));
+        assertEquals("ymxr-check: cannot read " + missing + ": no such file or directory\n",
+                ran(built(), "ymxr-check", new byte[0], missing).said());
+    }
+
+    /** The rows of a claim list are unsigned longs (SPEC.md 3.6), so two of
+     *  2^31 and more in the wrong order are an error of the second one. */
+    @Test
+    void theOrderOfHighClaimRowsIsTheSameInBothTrees() throws Exception {
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
+        int first = Tune.getLong(file, Tune.CLAIMS_AT) + Claims.HEAD;
+        Tune.putLong(file, first, 0x80000005);
+        Tune.putLong(file, first + Claims.ENTRY, 0x80000001);
+        for (String tool : List.of("ymxr-trace", "ymxr-bind")) {
+            Ran wrong = same(tool, file, "-silent");
+            assertEquals(1, wrong.exit(), wrong.said());
+            assertTrue(wrong.said().contains("entry 2 of the claim list comes before entry 1: "),
+                    wrong.said());
+        }
+    }
+
+    /**
+     * Names that are not valid UTF-8. The longest invalid part of a character
+     * is one U+FFFD in both trees (BINARIES.md 6.1): in the multi file of two
+     * tune files, and in the records of a multi file and of an SNDH file.
+     */
+    @Test
+    void aNameThatIsNotUtf8IsTheSameInBothTrees() throws Exception {
+        String first = "\u00FF\u00FEA\0";
+        String second = "A\u00E2\u0082\0";
+        List<byte[]> tunes = new ArrayList<>();
+        for (String name : List.of(first, second)) {
+            byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+            System.arraycopy(name.getBytes(StandardCharsets.ISO_8859_1), 0, tune,
+                    Tune.getWord(tune, Tune.NAME_AT), 4);
+            tunes.add(tune);
+        }
+        byte[] multi = multiOf(tunes);
+        byte[] names = "\uFFFD\uFFFDA\0A\uFFFD\0".getBytes(StandardCharsets.UTF_8);
+        assertArrayEquals(names, Arrays.copyOfRange(multi, 24, 24 + names.length));
+
+        byte[] plain = multiOf(tunes, "-nxyA", "-nAxy");
+        byte[] sndh = both("ymxr-sndh", plain, "-tAxyz", "-silent");
+        String record = record(plain, "xyA\0Axy\0", first + second);
+        assertTrue(record.contains("\"name\":\"\\ufffd\\ufffdA\"}"), record);
+        assertTrue(record.contains("\"name\":\"A\\ufffd\"}"), record);
+        record = record(sndh, "xyA\0Axy\0", first + second);
+        assertTrue(record.contains("[\"\\ufffd\\ufffdA\",\"A\\ufffd\"]"), record);
+        record = record(sndh, "Axyz", "A\u00E2\u0082z");
+        assertTrue(record.contains("\"text\":\"A\\ufffdz\""), record);
+    }
+
+    /** The record of {@code ymxr-layout} for this file, with other bytes in
+     *  place of a text. */
+    private static String record(byte[] file, String text, String bytes) throws Exception {
+        String all = new String(file, StandardCharsets.ISO_8859_1);
+        assertTrue(all.contains(text), "the file has the text");
+        return new String(both("ymxr-layout", all.replace(text, bytes)
+                .getBytes(StandardCharsets.ISO_8859_1), "-silent"), StandardCharsets.US_ASCII);
     }
 
     /** The layout record of every file in the binaries kit, for the seven

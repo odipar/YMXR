@@ -182,6 +182,26 @@ func TestAClaimAtTheRepeatRowStaysInTheLoop(t *testing.T) {
 	}
 }
 
+// The row of an entry is an unsigned long, so the reader must compare the
+// order of two rows of 2^31 and more.
+func TestTheRowsOfAListAreUnsigned(t *testing.T) {
+	list := []byte{0, 2, 0, 0, 0x80, 0, 0, 5, 0, 0, 0x80, 0, 0, 1, 0, 1}
+	_, err := ymxr.ReadClaims(list, 0)
+	if err == nil || err.Error() != "entry 2 of the claim list comes before entry 1: the"+
+		" entries are in row order, and within a row the restores before the claims,"+
+		" effects 0 to 3" {
+		t.Errorf("the rows $80000005 and $80000001 have the error %v", err)
+	}
+	list[7] = 1
+	if _, err := ymxr.ReadClaims(list, 0); err == nil {
+		t.Error("a claim and then a restore in the same row is no error")
+	}
+	list[13] = 5
+	if read, err := ymxr.ReadClaims(list, 0); err != nil || len(read.Entries) != 2 {
+		t.Errorf("the rows $80000001 and $80000005 are %+v, %v", read, err)
+	}
+}
+
 func TestAListReadsBackFromItsBytes(t *testing.T) {
 	list := ymxr.Claims{Init: 5, Entries: []ymxr.ClaimEntry{
 		{Row: 3, Effect: 2, Restore: true}, {Row: 3, Effect: 1}, {Row: 70000, Effect: 3}}}

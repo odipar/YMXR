@@ -15,7 +15,6 @@ package ym
 import (
 	"fmt"
 	"math/bits"
-	"os"
 
 	"github.com/odipar/ymxs/go/ym"
 )
@@ -191,13 +190,6 @@ func (d *dump) run() (Song, error) {
 	}
 	if err != nil {
 		return Song{}, err
-	}
-	// A dump ends with 'End!'. Some programs leave it out. All frames have
-	// been read here, so this is a remark and not an error.
-	if d.at+4 <= len(d.data) {
-		if end, err := d.ascii(4); err == nil && end != "End!" {
-			fmt.Fprintln(os.Stderr, "Warning: no End! marker after the frames")
-		}
 	}
 	return Song{Format: format, Frames: count, PlayerHz: playerHz,
 		MasterClock: masterClock, LoopFrame: loopFrame, Interleaved: interleaved,

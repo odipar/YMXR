@@ -8,6 +8,7 @@ package flags
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"strconv"
@@ -204,7 +205,7 @@ func UseOf(t *tool.Tool, args []string, host bool) *sndh.Bank {
 		}
 		file, err := os.ReadFile(name)
 		if err != nil {
-			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
+			t.Wrong(tool.Failed, "cannot read "+name+": "+Reason(err))
 		}
 		if bank, err = sndh.ReadBank(file); err != nil {
 			t.Wrong(tool.Wrong, name+": "+err.Error())
@@ -473,7 +474,7 @@ func Read(t *tool.Tool, files []string) ymxs.Multi {
 	for _, name := range files {
 		read, err := os.ReadFile(name)
 		if err != nil {
-			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
+			t.Wrong(tool.Failed, "cannot read "+name+": "+Reason(err))
 		}
 		said, err := text.Decoded(read)
 		if err != nil {
@@ -705,6 +706,17 @@ func decimal(t *tool.Tool, said, flag string) float64 {
 func SndhOf(t *tool.Tool, multi ymxs.Multi, args []string,
 	said *report.Report) []byte {
 	return SndhWithPacker(t, multi, args, said, nil, false)
+}
+
+// Reason returns the reason why a file cannot be read, for a message that has
+// the name of the file. The error of package os has the call and the name
+// before the reason.
+func Reason(err error) string {
+	var at *fs.PathError
+	if errors.As(err, &at) {
+		return at.Err.Error()
+	}
+	return err.Error()
 }
 
 // Ended ends the tool with this error of a file that it makes. The exit code

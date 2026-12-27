@@ -913,7 +913,7 @@ final class Prg {
                 one = Files.readAllBytes(Path.of(files.get(0)));
             } catch (IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + files.get(0) + ": "
-                        + failed.getMessage());
+                        + Ymxs.reason(failed));
             }
         }
         byte[] sndh;

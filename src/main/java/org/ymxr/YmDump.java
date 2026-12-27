@@ -144,12 +144,6 @@ public final class YmDump {
         int count = (int) frames;
         boolean interleaved = (attributes & 1) != 0;
         byte[][] registers = interleaved ? readInterleaved(count) : readPerFrame(count);
-
-        // A dump ends with 'End!'. Some programs leave it out. All frames
-        // have been read here, so this is a remark and not an error.
-        if (at + 4 <= data.length && !ascii(4).equals("End!")) {
-            System.err.println("Warning: no End! marker after the frames");
-        }
         return new Song(format, count, playerHz, masterClock, loopFrame, interleaved,
                 attributes, drums, name, author, comment, registers);
     }

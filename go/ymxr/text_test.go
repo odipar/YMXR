@@ -34,6 +34,34 @@ func TestADecimalNumberHasDigitsAPointAndAnExponent(t *testing.T) {
 	}
 }
 
+// The longest invalid part of a character is one U+FFFD, as in Java. A
+// surrogate is one part too, which is three in the Unicode standard (3.9).
+func TestTheLongestInvalidPartOfACharacterIsReplacedOnce(t *testing.T) {
+	const r = "\uFFFD"
+	for said, want := range map[string]string{
+		"":                              "",
+		"A\u00E9\u20AC\uFFFD\U0001F600": "A\u00E9\u20AC\uFFFD\U0001F600",
+		"\xFF\xFEA":                     r + r + "A",
+		"A\xE2\x82":                     "A" + r,
+		"\xE2\x82A":                     r + "A",
+		"\xC3A\xC3":                     r + "A" + r,
+		"\xC0\x80":                      r + r,
+		"\xE0\x9F\x80":                  r + r + r,
+		"\xE0\xA0A":                     r + "A",
+		"\xED\xA0\x80A":                 r + "A",
+		"\xED\xA0A":                     r + "A",
+		"\xF0\x90\x80A":                 r + "A",
+		"\xF0\x8F\x80\x80":              r + r + r + r,
+		"\xF4\x8F\xBF":                  r,
+		"\xF4\x90\x80\x80":              r + r + r + r,
+		"\xF5\x80":                      r + r,
+	} {
+		if got := Text([]byte(said)); got != want {
+			t.Errorf("%q is decoded as %q, not %q", said, got, want)
+		}
+	}
+}
+
 func TestStripRemovesTheWhiteSpaceOfJava(t *testing.T) {
 	for _, one := range " \t\n\v\f\r\x1C\x1D\x1E\x1F\u1680\u2000\u2006\u2008\u200A\u2028\u2029\u205F\u3000" {
 		if got := Strip(string(one) + "A" + string(one) + "B" + string(one)); got !=

@@ -950,9 +950,8 @@ The summary is `ymxr-trace: B bytes of rows`, after the last block.
 
 - For a multi file the message is `this is a multi file of several
   tunes, and a record is of one tune`.
-- For a tune file with an error (SPEC.md 3.3, R6.1) there are two lines,
-  `the tune file: B bytes, which this reader does not read: <message>`
-  and `no record: this reader does not read the file`.
+- For a tune file with an error (SPEC.md 3.3.4, R6.1) it is `no record:
+  <message>`.
 
 **9.4** The records of the [conformance kit](conformance/README.md),
 with which other readers are compared, are made with this tool.
@@ -2531,8 +2530,7 @@ without a Java build, it is skipped.
 
 | input | the Java tree | the Go tree |
 |---|---|---|
-| `ymxr-check` on a named file that is absent | the verdict `unreadable: <message>`, counted as a dump, exit 1 | the error `<stat message>`, exit 2, before any verdict |
-| `ymxr-check` on a named file that is present and fails to read | `unreadable: <message>` | `unreadable: <file name>` |
+| `ymxr-check` on a named file that is absent | the verdict `unreadable: <message>`, counted as a dump, exit 1 | the error `cannot read F: <message>`, exit 2, before any verdict |
 | `ymxr-check` on several files | read in parallel | read in order |
 | invalid JSON, in the tools of section 7 | `this is not JSON: ` and the message of Jackson | `this is not JSON: ` and the message of `encoding/json` |
 

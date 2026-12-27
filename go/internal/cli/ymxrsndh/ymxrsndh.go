@@ -189,7 +189,7 @@ func TunesOfFiles(t *tool.Tool, files []string) Tunes {
 	for _, name := range files {
 		file, err := os.ReadFile(name)
 		if err != nil {
-			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
+			t.Wrong(tool.Failed, "cannot read "+name+": "+flags.Reason(err))
 		}
 		if ymxr.IsMulti(file) {
 			read, err := ymxr.ReadMulti(file)

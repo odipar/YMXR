@@ -385,7 +385,17 @@ final class WasmTest {
         both("ymxr-check", new byte[0], above);
         both("ymxr-check", new byte[0], empty + "/../b.ym", above);
         both("ymxr-check", new byte[0], empty.toString());
-        both("ymxr-check", new byte[0], at.toString());
+        // the reasons, which begin with a capital in WASI (tools.md 20.5)
+        Ran native_ = executable("ymxr-check", new byte[0], at.toString());
+        Ran wasm = module("ymxr-check", new byte[0], at.toString());
+        assertEquals(1, native_.exit(), native_.said());
+        assertEquals(1, wasm.exit(), wasm.said());
+        assertEquals("a.ym:\n  unreadable: no such file or directory\nb.ym: replays to its dump\n"
+                + "c.ym:\n  unreadable: permission denied\n3 dumps, 2 wrong\n",
+                new String(native_.out(), StandardCharsets.UTF_8));
+        assertEquals("a.ym:\n  unreadable: No such file or directory\nb.ym: replays to its dump\n"
+                + "c.ym:\n  unreadable: Permission denied\n3 dumps, 2 wrong\n",
+                new String(wasm.out(), StandardCharsets.UTF_8));
     }
 
     /** A call that does not read its input ends while the input is open

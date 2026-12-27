@@ -380,7 +380,7 @@ final class Check {
         try {
             data = Files.readAllBytes(path);
         } catch (IOException failed) {
-            return new Result(path, Kind.DUMP, List.of("unreadable: " + failed.getMessage()));
+            return new Result(path, Kind.DUMP, List.of("unreadable: " + Ymxs.reason(failed)));
         }
         return of(data, path, flags);
     }
@@ -428,6 +428,9 @@ final class Check {
                     out.addAll(files.filter(p -> !Files.isDirectory(p)
                             && (p.toString().toLowerCase().endsWith(".ym")
                             || p.toString().toLowerCase().endsWith(".ymxr"))).sorted().toList());
+                } catch (IOException failed) {
+                    throw new IOException("cannot read " + arg + ": " + Ymxs.reason(failed),
+                            failed);
                 }
             } else {
                 out.add(path);

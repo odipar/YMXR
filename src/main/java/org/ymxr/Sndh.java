@@ -1383,7 +1383,7 @@ final class Sndh {
                 file = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(name));
             } catch (java.io.IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + name + ": "
-                        + failed.getMessage());
+                        + Ymxs.reason(failed));
             }
             if (Multi.is(file)) {
                 try {

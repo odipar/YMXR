@@ -43,7 +43,7 @@ func Main() {
 	case 1:
 		read, err := os.ReadFile(files[0])
 		if err != nil {
-			t.Wrong(tool.Failed, "cannot read "+files[0]+": "+err.Error())
+			t.Wrong(tool.Failed, "cannot read "+files[0]+": "+flags.Reason(err))
 		}
 		one = read
 	}

@@ -1,9 +1,14 @@
 package org.ymxr;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
+import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.ymxs.Check;
 import org.ymxs.Text;
@@ -229,7 +234,7 @@ final class Ymxs {
             try {
                 read = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(name));
             } catch (java.io.IOException failed) {
-                throw tool.wrong(Tool.FAILED, "cannot read " + name + ": " + failed.getMessage());
+                throw tool.wrong(Tool.FAILED, "cannot read " + name + ": " + reason(failed));
             }
             String text;
             try {
@@ -242,6 +247,22 @@ final class Ymxs {
         Multi multi = tool.heard(new Multi(tunes));
         tool.warnings(multi);
         return multi;
+    }
+
+    /** The reason why a file cannot be read, in the words of the Go tree. The
+     *  message of Java begins with the name of the file, and has only that
+     *  name if the file is not there or may not be read. */
+    static String reason(IOException failed) {
+        if (failed instanceof NoSuchFileException) {
+            return "no such file or directory";
+        }
+        if (failed instanceof AccessDeniedException) {
+            return "permission denied";
+        }
+        String said = failed instanceof FileSystemException at && at.getReason() != null
+                ? at.getReason() : String.valueOf(failed.getMessage());
+        return said.isEmpty() ? said : said.substring(0, 1).toLowerCase(Locale.ROOT)
+                + said.substring(1);
     }
 
     /** The tunes of all structures in {@code text}, after a check of each. If

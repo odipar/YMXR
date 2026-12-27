@@ -72,9 +72,10 @@ func Main() {
 	said.Say(report.Count(len(files), "file", "files") + " to read" + at)
 	dumped, failed, tunes, placed := 0, 0, 0, 0
 	for i, name := range files {
-		data, err := os.ReadFile(name)
-		one := result{file: name, kind: dump, wrong: []string{"unreadable: " + name}}
-		if err == nil {
+		var one result
+		if data, err := os.ReadFile(name); err != nil {
+			one = result{file: name, kind: dump, wrong: []string{"unreadable: " + flags.Reason(err)}}
+		} else {
 			one = of(data, name, reads)
 		}
 		said.Progress("read", i+1, len(files))
@@ -162,7 +163,7 @@ func dumps(named []string) ([]string, error) {
 	for _, name := range named {
 		at, err := os.Stat(name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("cannot read %s: %s", name, flags.Reason(err))
 		}
 		if !at.IsDir() {
 			out = append(out, name)
@@ -170,7 +171,7 @@ func dumps(named []string) ([]string, error) {
 		}
 		read, err := os.ReadDir(name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("cannot read %s: %s", name, flags.Reason(err))
 		}
 		var under []string
 		for _, one := range read {

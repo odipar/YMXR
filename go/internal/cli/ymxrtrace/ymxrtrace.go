@@ -43,11 +43,10 @@ func Main() {
 			said.Row("the rows to record", fmt.Sprintf("%d", calls))
 		}
 	} else {
-		said.Say(fmt.Sprintf("the tune file: %s, which this reader does not read: %s",
-			report.Count(len(tune), "byte", "bytes"), err.Error()))
+		said.Say("the tune file: " + report.Count(len(tune), "byte", "bytes"))
 		// Without a record the exit code is an error, for programs that test
 		// it (R6.1).
-		t.Wrong(tool.Wrong, "no record: this reader does not read the file")
+		t.Wrong(tool.Wrong, "no record: "+err.Error())
 	}
 	if calls < 0 {
 		calls = trace.Calls(file.Table)

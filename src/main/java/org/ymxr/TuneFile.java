@@ -269,6 +269,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                     + " it 0");
         }
         List<Claims.Entry> entries = new ArrayList<>();
+        // the row of the last entry as in the file, because an entry limits a
+        // row to 2,147,483,647
+        long last = 0;
         for (int k = 1; k <= n; k++) {
             int entry = (int) at + Claims.HEAD + Claims.ENTRY * (k - 1);
             long row = Tune.getLong(file, entry) & 0xFFFFFFFFL;
@@ -279,7 +282,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                         + " effect " + effect + " and change " + change + ", and an entry is"
                         + " of effect 0 to 3, a claim 0 or a restore 1");
             }
-            if (!entries.isEmpty() && !after(entries.get(entries.size() - 1), row, effect,
+            if (!entries.isEmpty() && !after(entries.get(entries.size() - 1), last, row, effect,
                     change == 1)) {
                 throw new IllegalArgumentException("entry " + k + " of the claim list comes"
                         + " before entry " + (k - 1) + ": the entries are in row order, and"
@@ -287,15 +290,17 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             }
             entries.add(new Claims.Entry((int) Math.min(row, Integer.MAX_VALUE), effect,
                     change == 1));
+            last = row;
         }
         return new Claims(init, entries);
     }
 
-    /** Whether an entry for this row comes after {@code before} in the order
-     *  of the list (SPEC.md 3.6). */
-    private static boolean after(Claims.Entry before, long row, int effect, boolean restore) {
-        if (row != before.row()) {
-            return row > before.row();
+    /** Whether an entry for this row comes after {@code before}, for row
+     *  {@code last}, in the order of the list (SPEC.md 3.6). */
+    private static boolean after(Claims.Entry before, long last, long row, int effect,
+                                 boolean restore) {
+        if (row != last) {
+            return row > last;
         }
         if (restore != before.restore()) {
             return !restore;

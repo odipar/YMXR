@@ -584,7 +584,7 @@ func TuneName(file []byte) string {
 	for end < len(file) && file[end] != 0 {
 		end++
 	}
-	return string(file[at:end])
+	return Text(file[at:end])
 }
 
 // WriteNamed does the same with a name for the tune.

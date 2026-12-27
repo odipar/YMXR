@@ -432,7 +432,7 @@ func layoutTags(out *bytes.Buffer, file []byte, from int) int {
 					out.WriteString(",")
 				}
 				to := zeroFrom(file, named)
-				out.WriteString(jsonText(string(file[named:to])))
+				out.WriteString(jsonText(ymxr.Text(file[named:to])))
 				named = to + 1
 			}
 			out.WriteString("]}\n")
@@ -440,7 +440,7 @@ func layoutTags(out *bytes.Buffer, file []byte, from int) int {
 		default:
 			to := zeroFrom(file, at+4)
 			fmt.Fprintf(out, "{\"part\":\"tag\",\"name\":\"%s\",\"at\":%d,"+
-				"\"text\":%s}\n", name, at, jsonText(string(file[at+4:to])))
+				"\"text\":%s}\n", name, at, jsonText(ymxr.Text(file[at+4:to])))
 			at = to + 1
 		}
 	}

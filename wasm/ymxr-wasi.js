@@ -36,8 +36,9 @@ class Exit {
 /** The files as a tree, from a path to the names in a directory or to the
  *  bytes of a file. The path "" is the root. A key "a/b.ym" makes the
  *  directory "a", and a key "a/" also an empty one. The value null is for a
- *  file or a directory that cannot be read. A key without "/" at its start is
- *  relative to cwd, as an argument of the tool is. */
+ *  file or a directory that cannot be read, and undefined for a name whose file
+ *  does not exist. A key without "/" at its start is relative to cwd, as an
+ *  argument of the tool is. */
 function tree(files, cwd) {
   const nodes = new Map([["", { names: new Set() }]]);
   for (const [path, data] of Object.entries(files)) {
@@ -47,6 +48,7 @@ function tree(files, cwd) {
       const next = at === "" ? part : at + "/" + part;
       nodes.get(at).names.add(part);
       const last = i === parts.length - 1;
+      if (last && data === undefined) return;
       const unreadable = last && data === null;
       if (last && !path.endsWith("/")) {
         nodes.set(next, { data: data instanceof Uint8Array ? data : new Uint8Array(data ?? 0), unreadable });
@@ -366,7 +368,7 @@ export async function run(module, tool, flags = [], { input = new Uint8Array(0),
         v.setBigUint64(0, BigInt(i + 1), true);
         v.setBigUint64(8, BigInt(i + 1), true);
         v.setUint32(16, name.length, true);
-        v.setUint8(20, child.names ? DIRECTORY : REGULAR_FILE);
+        v.setUint8(20, child?.names ? DIRECTORY : REGULAR_FILE);
         entry.set(name, 24);
         chunks.push(entry);
       }
