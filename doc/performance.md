@@ -1391,20 +1391,38 @@ same instruction.
 | copy from frame, one column | 192 | 192 | 172 |
 | copy from frame, two columns | 256 | 256 | 236 |
 | copy from frame, three columns | 320 | 320 | 300 |
+| copy from frame, one column, faster handler | 124 | 140 | 104 |
+| copy from frame, two columns, faster handler | 152 | 168 | 132 |
+| copy from frame, three columns, faster handler | 180 | 196 | 160 |
 | a target of a sync | 424 | 440 | 404 |
 | copy from frame on a target of a sync | 300 | 300 | 280 |
 
 If the next interrupt comes before the return, the figure still includes
-the 20 cycles of the `rte`. Copy from frame runs the counted handler
-until the frame changes the vector. The figures for a sync are for
-length 1. Add the following where they apply:
+the 20 cycles of the `rte`. Copy from frame runs the counted handler for
+at most four frames after a row that changes an effect. After them it
+runs the [faster one](#copy-from-frame), except through a transformation
+and for the targets listed there. The figures for a sync have a length
+of 1. Add the following where they apply:
 
 | a tick with | cycles more |
 |---|---|
 | a step of the sync length past the first | 64 |
 | a transformation | 24 |
 | the raster monitor | 40 |
+| the raster monitor, copy from frame on the faster handler | 52 |
 | a column read through an absolute address | 12 |
+
+In a buffered core with deferred starts, the last tick of a pass is
+longer. These cycles are added, for an effect that does not count its
+passes and for one that does. An effect counts its passes if a row
+defers a start on it.
+
+| the last tick of a pass | highest effect | highest, counted | other effects | others, counted |
+|---|---|---|---|---|
+| a source of several rows | 24 | 40 | 24 | 48 |
+| a source of one row | 32 | 48 | 24 | 40 |
+| row 1 of a square | 0 | 20 | 0 | 20 |
+| copy from frame, faster handler | 12 | 20 | 12 | 20 |
 
 Sources of one row and squares cost the same through a transformation.
 Sources of one row, squares, and copy from frame on a sync cost the same

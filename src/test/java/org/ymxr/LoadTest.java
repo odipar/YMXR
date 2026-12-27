@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -67,17 +69,22 @@ final class LoadTest {
         return TickedTest.tunes("../load/loads.json");
     }
 
+    /** The warning on a core that is not buffered. */
     private static String warning(TuneFile tune, int flags) {
-        return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags, 0));
+        return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags, 0,
+                null));
     }
 
     /** The warning for ticks of {@code cycles} cycles in every frame. */
     private static String every(long cycles) {
         long frame = Load.cycles(Ticked.length(50));
         return cycles + Load.CALL <= frame ? "null"
-                : "the ticks use up to " + Math.round(100.0 * cycles / frame) + "% of the"
-                + " cycles of an 8 MHz ST and leave the play call less than 6656 cycles in"
-                + " frames 0, 1, 2, 3, 4 and 2995 more";
+                : said(Math.round(100.0 * cycles / frame), "frames 0, 1, 2, 3, 4 and 2995 more");
+    }
+
+    private static String said(long percent, String frames) {
+        return "the ticks use up to " + percent + "% of the cycles of an 8 MHz ST and leave"
+                + " the play call less than 6656 cycles in " + frames;
     }
 
     @Test
@@ -127,9 +134,10 @@ final class LoadTest {
                 long frame = Ticked.length(tune.frameRate());
                 int flags = PC | lean * Sndh.CORE_LEAN;
                 assertEquals(every(CASES.get(i).ticks() * highest(Load.SQUARE)[lean]),
-                        String.valueOf(Load.warning(tune, frame, flags, 1)), "l" + (i + 1));
+                        String.valueOf(Load.warning(tune, frame, flags, 1, null)),
+                        "l" + (i + 1));
                 assertEquals(warning(tune, flags),
-                        String.valueOf(Load.warning(tune, frame, flags, 2)),
+                        String.valueOf(Load.warning(tune, frame, flags, 2, null)),
                         "l" + (i + 1) + " with the handlers of another effect");
             }
         }
@@ -165,7 +173,50 @@ final class LoadTest {
         List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
                 new long[] {Ticked.length(50), Ticked.VBL_LENGTH});
         assertEquals(List.of("tune 1: " + warning(fast, PC)),
-                Load.warnings(List.of(fast, slow), lengths, PC, 0));
+                Load.warnings(List.of(fast, slow), lengths, PC, 0, null));
+    }
+
+    /** The tunes of changes.json, in which the handler, the mapping or the
+     *  sync length changes while a source runs, on a plain core and on a
+     *  complete buffered one. A buffered core has longer ticks in tunes 4
+     *  and 5. */
+    @Test
+    void theTicksOfARowHaveItsHandlerItsMappingAndItsSyncLength() throws IOException {
+        List<TuneFile> tunes = TickedTest.tunes("../load/changes.json");
+        Map<Integer, String> plain = Map.of(1, said(105, "frames 2 and 3"),
+                6, said(98, "frames 0, 1, 2 and 3"));
+        Map<Integer, String> buffered = new HashMap<>(plain);
+        buffered.put(4, said(110, "frames 0, 1, 2, 3, 4 and 2 more"));
+        buffered.put(5, said(103, "frame 0"));
+        for (int i = 1; i <= tunes.size(); i++) {
+            TuneFile tune = tunes.get(i - 1);
+            assertEquals(plain.getOrDefault(i, "null"), warning(tune, PC), "tune " + i);
+            boolean defers = (tune.effects() & Columns.DEFERS) != 0;
+            assertEquals(buffered.get(i), Load.warning(tune, Ticked.length(tune.frameRate()),
+                    PC | Sndh.CORE_BUFFERED, 0, Ticked.Core.carried(true, defers)),
+                    "tune " + i + ", buffered");
+        }
+        int[][] bars = {{30, 20, 20, 20}, {1, 2, 2, 1}, {26, 26, 26, 26}, {3, 3, 3, 3},
+                {26, 26, 26, 26}};
+        assertEquals(6 + bars.length, tunes.size(), "the tunes of changes.json");
+        for (int i = 0; i < bars.length; i++) {
+            byte[] bar = Load.bar(tunes.get(6 + i));
+            assertEquals(bars[i].length * Columns.BAR_ROWS, bar.length);
+            for (int r = 0; r < bar.length; r++) {
+                assertEquals(bars[i][r / Columns.BAR_ROWS], bar[r],
+                        "tune " + (7 + i) + ", row " + r);
+            }
+        }
+    }
+
+    /** From 1,206 Hz a frame has fewer cycles than a play call can need. */
+    @Test
+    void aFrameTooShortForAPlayCallHasAnotherWarning() throws IOException {
+        TuneFile tune = tunes().get(19);
+        assertEquals(said(94, "frames 0, 1, 2, 3, 4 and 2995 more"),
+                Load.warning(tune, Ticked.length(1205), PC, 0, null));
+        assertEquals("a frame has 6651 cycles on an 8 MHz ST, and a play call can need 6656",
+                Load.warning(tune, Ticked.length(1206), PC, 0, null));
     }
 
     /** The targets above 27 are left to a later version (SPEC.md 8.2). A tune
@@ -211,13 +262,21 @@ final class LoadTest {
             assertTick(section, columns[c] + ", counted or under a cut", Load.HIGHEST,
                     Load.COUNTED[c]);
             assertTick(section, "copy from frame, " + columns[c], 0, Load.COPIED[c]);
+            assertTick(section, "copy from frame, " + columns[c] + ", faster handler",
+                    Load.HIGHEST, Load.AIMED[c]);
         }
         assertTick(section, "a target of a sync", Load.HIGHEST, Load.SYNC);
         assertTick(section, "copy from frame on a target of a sync", 0, Load.SYNC_COPIED);
         assertRow(section, "a step of the sync length past the first", Load.STEP);
         assertRow(section, "a transformation", Load.MAPPED);
         assertRow(section, "the raster monitor", Load.MONITOR);
+        assertRow(section, "the raster monitor, copy from frame on the faster handler",
+                Load.MONITOR + Load.AIMED_MONITOR);
         assertRow(section, "a column read through an absolute address", Load.ABSOLUTE);
+        assertPass(section, "a source of several rows", Load.PASS);
+        assertPass(section, "a source of one row", Load.PASS_ONE);
+        assertPass(section, "row 1 of a square", Load.PASS_SQUARE);
+        assertPass(section, "copy from frame, faster handler", Load.PASS_AIMED);
         Matcher share = Pattern.compile("\\| (one|two) columns?, (one|two) timers? \\|"
                 + " ([\\d,]+) \\| (\\d+)% \\| (grows each frame|level) \\|").matcher(section);
         int rows = 0;
@@ -250,6 +309,12 @@ final class LoadTest {
     /** A row for the highest effect, the other effects and the lean core. */
     private static void assertTick(String section, String name, int saved, int[] cycles) {
         assertRow(section, name, cycles[0] - saved, cycles[0], cycles[1]);
+    }
+
+    /** A row for the last tick of a pass: the highest effect and the others,
+     *  each without and with a count of its passes. */
+    private static void assertPass(String section, String name, int[][] more) {
+        assertRow(section, name, more[0][0], more[0][1], more[1][0], more[1][1]);
     }
 
     private static void assertRow(String section, String name, int... cycles) {

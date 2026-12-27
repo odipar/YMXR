@@ -275,15 +275,15 @@ func Warnings(file, prg []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := LoadWarnings(tunes, lengths, flags, loops)
 	if flags&CoreBuffered == 0 {
-		return out, nil
+		return LoadWarnings(tunes, lengths, flags, loops, nil), nil
 	}
 	core, err := coreOf(file, at, flags, tunes)
 	if err != nil {
 		return nil, err
 	}
-	return append(out, TickedWarnings(tunes, lengths, core)...), nil
+	return append(LoadWarnings(tunes, lengths, flags, loops, &core),
+		TickedWarnings(tunes, lengths, core)...), nil
 }
 
 // coreOf returns the features of the core at at in the file. The flags mark
@@ -615,6 +615,11 @@ type plain struct {
 	ended    bool
 	switches []tickedSwitch
 	due      func(i int) // called just before a tick of effect i, or nil
+	// played is called when the steps of row r are done, before the ticks of
+	// the frame, and switched when a tick of effect i has made its deferred
+	// start. Both are for load, and nil without it.
+	played   func(r int)
+	switched func(i int)
 }
 
 func newPlain(s *song, length int64) *plain {
@@ -721,6 +726,25 @@ func (p *plain) effect(i, r int) {
 	}
 }
 
+// last returns whether the next tick of effect i ends a pass. The effect has a
+// source.
+func (p *plain) last(i int) bool {
+	fx := &p.fx[i]
+	source := p.song.sources[fx.source]
+	r := 1
+	if source != nil {
+		r = source.rows
+	}
+	end := p.song.cutRows(fx.crun, r)[1]
+	if fx.place == end || fx.crun != 0 || source == nil || source.counted ||
+		source.columns == nil {
+		return fx.place == end
+	}
+	marker := min(markerOf(fx.using), len(source.columns)-1)
+	// a source without a marker is damaged, and ends at its last row here
+	return source.columns[marker][fx.place]&0x80 != 0
+}
+
 func (p *plain) tick(i int) {
 	fx := &p.fx[i]
 	s := p.song
@@ -734,16 +758,7 @@ func (p *plain) tick(i int) {
 		r = source.rows
 	}
 	fl := s.cutRows(fx.crun, r)
-	copying := s.copy > 0 && fx.source == s.copy
-	var last bool
-	if fx.crun != 0 || source == nil || source.counted || copying || source.columns == nil {
-		last = fx.place == fl[1]
-	} else {
-		marker := min(markerOf(fx.using), len(source.columns)-1)
-		// a source without a marker is damaged, and ends at its last row here
-		last = fx.place == fl[1] || source.columns[marker][fx.place]&0x80 != 0
-	}
-	if !last {
+	if !p.last(i) {
 		fx.place++
 		return
 	}
@@ -770,6 +785,9 @@ func (p *plain) tick(i int) {
 		fx.crun = pend.cut
 		fx.pending = nil
 		p.switches = append(p.switches, tickedSwitch{effect: i, now: now, place: fx.place})
+		if p.switched != nil {
+			p.switched(i)
+		}
 		return
 	}
 	rr := 0
@@ -817,6 +835,9 @@ func (p *plain) step() {
 			}
 		}
 		p.claims(r)
+		if p.played != nil {
+			p.played(r)
+		}
 		p.row++
 		if p.row == p.song.rows {
 			if p.song.repeat == p.song.rows {

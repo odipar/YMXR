@@ -1294,6 +1294,12 @@ can need more than 6,656 cycles.
 `<tool>: warning: the ticks use up to P% of the cycles of an 8 MHz ST
 and leave the play call less than 6656 cycles in <frames>`
 
+From 1,206 Hz a frame has fewer than 6,656 cycles. The warning then has
+the number of these cycles as N:
+
+`<tool>: warning: a frame has N cycles on an 8 MHz ST, and a play call
+can need 6656`
+
 **What happens then?** The next row can be late. If the ticks fill
 several frames one after another, play cannot finish. With two or more
 timers the supervisor stack then overflows as well, except on a lean

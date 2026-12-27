@@ -1752,6 +1752,24 @@ final class ParityTest {
         assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean", "-carried")).size() < 19);
     }
 
+    /**
+     * The same warning for the tunes whose handler, mapping or sync length
+     * changes while a source runs, and the bar column of them. At 1,206 Hz
+     * a frame is too short for a play call, and the warning has its length.
+     */
+    @Test
+    void theLoadOfTicksThatChangeIsTheSameInBothTrees() throws Exception {
+        byte[] changes = Files.readAllBytes(Path.of("ym/load/changes.json"));
+        assertEquals(2, loads(same("ymxs-to-sndh", changes, "-silent")).size());
+        assertEquals(4, loads(same("ymxs-to-sndh", changes, "-silent", "-buffered")).size());
+        both("ymxs-to-prg", changes, "-silent", "-perf");
+        byte[] fast = Files.readString(Path.of("ym/load/loads.json"))
+                .replace("\"rate\": 50,", "\"rate\": 1206,").getBytes(StandardCharsets.UTF_8);
+        String said = same("ymxs-to-sndh", fast, "-silent").said();
+        assertEquals(20, said.lines().filter(one -> one.endsWith(": a frame has 6651 cycles on"
+                + " an 8 MHz ST, and a play call can need 6656")).count(), said);
+    }
+
     /** The warnings about the load in a run, without the name of the tool. */
     private static List<String> loads(Ran ran) {
         assertEquals(0, ran.exit(), ran.said());

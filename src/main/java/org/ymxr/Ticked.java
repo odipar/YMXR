@@ -280,7 +280,7 @@ final class Ticked {
                 | IndexOutOfBoundsException unread) {
             return List.of();
         }
-        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags, loops));
+        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags, loops, core));
         if (core != null) {
             out.addAll(warnings(tunes, lengths, core));
         }
@@ -697,30 +697,43 @@ final class Ticked {
         void due(int i) {
         }
 
+        /** Called when the steps of row {@code r} are done, before the ticks
+         *  of the frame, for {@link Load}. */
+        void played(int r) {
+        }
+
+        /** Called when a tick of effect {@code i} has made its deferred
+         *  start, for {@link Load}. */
+        void switched(int i) {
+        }
+
+        /** Whether the next tick of effect {@code i} ends a pass. The effect
+         *  has a source. */
+        boolean last(int i) {
+            Effect fx = this.fx[i];
+            Source source = song.sources[fx.source];
+            long end = rowsOf(fx.crun, source == null ? 1 : source.rows())[1];
+            if (fx.place == end || fx.crun != 0 || source == null || source.counted()
+                    || source.columns() == null) {
+                return fx.place == end;
+            }
+            byte[][] columns = source.columns();
+            int marker = Math.min(marker(fx.using), columns.length - 1);
+            // a source without a marker is damaged, and ends at its last row
+            // here
+            return (columns[marker][(int) fx.place] & 0x80) != 0;
+        }
+
         void tick(int i) {
             Effect fx = this.fx[i];
             if (!fx.connected) {
                 stop(i);
                 return;
             }
-            int s = fx.source;
-            Source source = song.sources[s];
+            Source source = song.sources[fx.source];
             int r = source == null ? 1 : source.rows();
             long[] fl = rowsOf(fx.crun, r);
-            boolean copying = song.copy > 0 && s == song.copy;
-            boolean last;
-            if (fx.crun != 0 || source == null || source.counted() || copying
-                    || source.columns() == null) {
-                last = fx.place == fl[1];
-            } else {
-                byte[][] columns = source.columns();
-                int marker = Math.min(marker(fx.using), columns.length - 1);
-                // a source without a marker is damaged, and ends at its last
-                // row here
-                last = fx.place == fl[1]
-                        || (columns[marker][(int) fx.place] & 0x80) != 0;
-            }
-            if (!last) {
+            if (!last(i)) {
                 fx.place++;
                 return;
             }
@@ -741,6 +754,7 @@ final class Ticked {
                 fx.crun = p.cut();
                 fx.pending = null;
                 switches.add(new Switch(i, now, fx.place));
+                switched(i);
                 return;
             }
             int rr = source == null ? 0 : source.repeat();
@@ -778,6 +792,7 @@ final class Ticked {
                     }
                 }
                 claims(r);
+                played(r);
                 row++;
                 if (row == song.rows) {
                     if (song.repeat == song.rows) {
@@ -922,7 +937,7 @@ final class Ticked {
     /** The buffered player: its model of the timers, and for each effect the
      *  first access of a frame's code to the select (buffer.S, effect.S,
      *  deferred.S). */
-    private static final class Following {
+    static final class Following {
         final Song song;
         final long length;
         /** The plain player, at the call of play for the frame that is
