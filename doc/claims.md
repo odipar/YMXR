@@ -143,8 +143,8 @@ the list one row earlier than in the tune (SPEC.md 3.6.3):
 - **At the stop** it releases the implicit timers (SPEC.md 4.7 step 1),
   and restores the explicit ones that the tune still has.
 
-In `68k/player/ticks.S`, the macro `KEEP` is for claims, and `RESTORE`
-and `UNHOOK` are for restores.
+In `68k/player/ticks.S`, the macro `KEEP` is for claims, and `RESTORE`,
+`UNHOOKP`, `UNHOOKW` and `UNHOOKR` are for restores.
 
 ### 4.3 Automatic entries
 

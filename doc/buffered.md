@@ -106,9 +106,9 @@ three columns, even if that start does not reset the timer or the place.
 - **A source that plays once.** The model counts the ticks until it
   stops. Under cut 0 a marked source stops at the first marker after its
   place, at the latest in its last row (SPEC.md 3.2.2). A change of the
-  control or the count changes the prediction, and so do a stop and a
-  start that keeps the timer or the place. A write of the same count by
-  itself does not (SPEC.md 1.9).
+  control or the count changes the prediction, and so do a stop, a
+  restore of the timer and a start that keeps the timer or the place. A
+  write of the same count by itself does not (SPEC.md 1.9).
 - **A source that repeats.** The model follows the place from a start
   that resets both the timer and the place, and through later starts
   that keep them (SPEC.md 4.3, 1.8.4). After a source that plays once it
@@ -119,7 +119,7 @@ three columns, even if that start does not reset the timer or the place.
 A deferred start happens at the last tick of the running cut (SPEC.md
 4.8). A change of the count or the prescaler moves that moment, but not
 the rate that the start has saved. A start or a stop in a later frame
-cancels it.
+cancels it, and so does a restore.
 
 On an effect with deferred starts the model therefore follows every
 repeat and every change of the cut. In a linked core those effects are

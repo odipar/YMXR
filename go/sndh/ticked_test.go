@@ -110,6 +110,10 @@ var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250, 1875}
 // start before its switch.
 var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
 
+// restoredStartReads has the reads in r1 to r6, with a restore of a timer
+// that a later row claims again.
+var restoredStartReads = []int{1, 1, 1, 1, 2, 2}
+
 // markerReads has the reads in e1 to e10, with a marker before the last row of
 // the falling source.
 var markerReads = []int{250, 0, 0, 0, 750, 500, 564, 751, 500, 500}
@@ -505,6 +509,24 @@ func TestAStartDroppedBeforeItsSwitchLeavesTheTimerFollowed(t *testing.T) {
 			len(run.Otherwise) != 0 {
 			t.Errorf("m%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), droppedReads[i])
+		}
+	}
+}
+
+// A restore of a timer that a later row claims again (SPEC.md 4.1.1). The model
+// stops the effect at the restore and drops its pending start, so a later start
+// goes on from the place there. Every read must be right.
+func TestARestoreStopsTheEffectInTheModel(t *testing.T) {
+	tunes := tickedTunes(t, "restored-starts.json")
+	if len(tunes) != len(restoredStartReads) {
+		t.Fatalf("%d tunes of r1 to r6", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != restoredStartReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("r%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), restoredStartReads[i])
 		}
 	}
 }

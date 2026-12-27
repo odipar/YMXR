@@ -158,11 +158,21 @@
                 .endif
                 .endm
 
-; UNHOOKP and UNHOOKW: UNHOOK in two parts, for a restore (play.S,
-; ymxr_restore0). UNHOOKP is before the part at level 7, and UNHOOKW in it. In
-; the buffered player UNHOOKP reads the installer into d2 and d3 (deferred.S,
-; ymxr_bunhook), and UNHOOKW writes the word. In the player without the ring
-; UNHOOKW is the same as UNHOOK. d0 to d3 are clobbered.
+; UNHOOKP, UNHOOKW and UNHOOKR: drop a deferred start at a restore, after which
+; the effect can start again (play.S, ymxr_restore0). UNHOOKP is before the part
+; at level 7, UNHOOKW in it, and UNHOOKR after it. a0 and a6 are the workspace.
+; d0 to d3 and a3 are clobbered.
+;
+; In the player without the ring, UNHOOKR is the drop of a row with a stop
+; (deferred.S, ymxr_pend). If a tick has made the start already, the record
+; becomes that of the new source. A later start without a reset of the place
+; needs this record to read the place. By then the host has the timer again, so
+; another tick of the effect cannot come in between.
+;
+; In the buffered player, UNHOOKP reads the installer into d2 and d3
+; (deferred.S, ymxr_bunhook), and UNHOOKW writes the word. The advance has
+; dropped the start in the record already (play.S, ymxr_clrun). FX_PENDING can
+; now be that of a start in a later row, so it stays as it is.
                 .macro  UNHOOKP i
                 .if     YMXR_DEFER
                 .if     YMXR_BUFFERED
@@ -170,7 +180,6 @@
                 bsr.w   ymxr_bunhook
                 move.l  a3,d2
                 move.w  d0,d3
-                clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 .endif
                 .endif
                 .endm
@@ -178,8 +187,18 @@
                 .if     YMXR_DEFER&YMXR_BUFFERED
                 movea.l d2,a3
                 move.w  d3,(a3)
-                .else
-                UNHOOK  \i
+                .endif
+                .endm
+                .macro  UNHOOKR i
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
+                beq.s   .no\~
+                movem.l d4-d5/a5,-(sp)
+                moveq   #\i,d4
+                moveq   #1,d5                   ; dropped
+                bsr.w   ymxr_pend
+                movem.l (sp)+,d4-d5/a5
+.no\~:
                 .endif
                 .endm
 

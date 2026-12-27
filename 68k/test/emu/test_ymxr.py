@@ -4565,6 +4565,18 @@ def reset_recuts():
     return ticked_tunes("reset-recuts")
 
 
+def restored_starts():
+    """The tunes in ym/ticked/restored-starts.json, as (title, path) in a
+    list. They restore a timer and claim it again, and a later start goes on
+    from the place that the restore left (SPEC.md 1.8.4, 4.1.1).
+
+    The restore comes after the switch of a deferred start, before a later
+    deferred start, while no start is pending, while a source that plays once
+    runs, in the row of a deferred start, and in the row of a start that resets
+    the timer and the place."""
+    return ticked_tunes("restored-starts")
+
+
 def once_and_cuts():
     """The tunes in ym/ticked/once-and-cuts.json, as (title, path) in a list.
     One starts a source that plays once beside a mapped cut on one timer.
@@ -14389,11 +14401,11 @@ def buffered_names(args, wide, swept=False):
     With -map these come before that: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
-    dropped_starts, fractions, near_recuts, reset_recuts, once_and_cuts,
-    unset_controls, kept_counts and cut_cases, with a copy of each cut case
-    that has a deferred start. With swept also those of sweep_cases and
-    long_loops. An argument that is not a path selects the one of these
-    tunes with that file name, with or without .ymxr."""
+    dropped_starts, restored_starts, fractions, near_recuts, reset_recuts,
+    once_and_cuts, unset_controls, kept_counts and cut_cases, with a copy
+    of each cut case that has a deferred start. With swept also those of
+    sweep_cases and long_loops. An argument that is not a path selects the
+    one of these tunes with that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = [at for _, at, lookup in sync_cases() if MAP or not lookup]
@@ -14410,6 +14422,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
+        made += [at for _, at in restored_starts()]
         made += [at for _, at in fractions()]
         made += [at for _, at in near_recuts()]
         made += [at for _, at in reset_recuts()]
@@ -16025,7 +16038,9 @@ class TickModel:
                     # model, and the frames after it do not read a select.
                     self.loose[e] = True
                 elif self.once[e] and ctl & 0xE0 == 0xE0:
-                    self.pending.append((f, e, n, self.cut[e]))
+                    # a restore in the same row stops the effect
+                    if not (tune.claim_list and e in restored(tune, f)):
+                        self.pending.append((f, e, n, self.cut[e]))
                 elif gap:
                     # the gap, as a timer change
                     self.rowing.append((f, e, self.serial[e], True, was))
@@ -16274,6 +16289,14 @@ class TickModel:
     # for NearModel: whether the calls of odd frames are late
     late = False
 
+    def returned(self, f, e):
+        """Whether the timer of effect e has the settings of the host after the
+        call of frame f. The call restores it, also if a claim comes after
+        that in the same call, or the tune does not have it (SPEC.md 3.6)."""
+        tune = self.tune
+        return bool(tune.claim_list) and (f < tune.R or tune.RR < tune.R) \
+            and (e in restored(tune, f) or not owners(tune, f) >> e & 1)
+
     def follow_rows(self):
         """Checks the timer changes (read_row). After the play call of a
         frame, in a run with ticks, the timer of the rig is recorded for
@@ -16325,6 +16348,7 @@ class TickModel:
             self.same += 1
         for f, e, _, _, _ in self.rowing:
             if f == self.frame and (f, e) not in self.after and t is not None \
+                    and not self.returned(f, e) \
                     and (self.late or self.play_at(f) == f * self.L):
                 if t.mode[e]:
                     count = t.pending[e] if t.pending[e] is not None else t.count[e]
@@ -16609,6 +16633,8 @@ class TickModel:
                            " model's pending byte %02X and switch in frame %d" % (
                                f, e, now["FX_PENDING"], now["FX_PF"])
                 self.performed += len(performs)
+            if self.returned(f, e):
+                self.follows[e] = None  # the restore stopped the effect
             if self.loose[e] or self.waiting[e]:
                 continue
             if self.follows[e] is None:

@@ -1650,6 +1650,18 @@ func (f *following) firstRow(r *record) int64 {
 	return r.place
 }
 
+// unticked is for a restore in frame n of effect e. If the same row starts the
+// effect and resets the timer and the place, the source is still at its first
+// row. The model then stops it as one that repeats (play.S, ymxr_clentry).
+func (f *following) unticked(e int, n int64) {
+	r := f.rec[e]
+	if r.mark < 0 || r.mark == markRecuts && r.xn == xnStart && r.fstart == n {
+		r.mark = markLoop
+		r.fstart = n + 1
+		r.from = r.first
+	}
+}
+
 // atRow marks the record as changed by a row. counting is 1 if the timer
 // runs.
 func (f *following) atRow(r *record, counting int) {
@@ -2264,7 +2276,8 @@ func (f *following) anchor(e, k int, n int64) {
 func (f *following) pend(e int, drop bool, n int64) {
 	if drop {
 		f.rec[e].arate = 0
-		if f.rec[e].pending == 0xFF {
+		// 0x80 is a start in this row, which also restores the timer
+		if r := f.rec[e]; r.pending == 0xFF || r.pending == 0x80 && r.aok {
 			f.dropped(e, n)
 		}
 		f.rec[e].pending = 0
@@ -2454,7 +2467,18 @@ func (f *following) claimRows(row int, n int64) {
 		// the next frame reads the records again (play.S, ymxr_clmasks)
 		f.dirty = true
 		if entry.Restore {
+			// stops the effect, as a row with a stop does
 			f.claims &^= 1 << i
+			if f.defers && f.rec[i].pending != 0 {
+				f.pend(i, true, n)
+			} else {
+				f.unticked(i, n)
+			}
+			f.timerRow(i, rowStop, n)
+			if f.mapped && f.rec[i].mark == markRecuts {
+				f.stop(i, n)
+			}
+			f.write(i, 0)
 		} else {
 			f.claims |= 1 << i
 			if f.mapped && f.rec[i].mark == markRecuts {

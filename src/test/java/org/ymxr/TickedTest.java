@@ -120,6 +120,10 @@ final class TickedTest {
      *  switch. */
     private static final int[] DROPPED_READS = {1625, 2000, 1500, 1875, 1750};
 
+    /** The reads in r1 to r6, with a restore of a timer that a later row
+     *  claims again. */
+    private static final int[] RESTORED_START_READS = {1, 1, 1, 1, 2, 2};
+
     /** The reads in e1 to e10, with a marker before the last row of the
      *  falling source. */
     private static final int[] MARKER_READS = {250, 0, 0, 0, 750, 500, 564, 751,
@@ -468,6 +472,22 @@ final class TickedTest {
             assertTrue(core(tunes.get(i)).defers(), named + " defers");
             Ticked.Run run = run(tunes.get(i));
             assertEquals(DROPPED_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** A restore of a timer that a later row claims again (SPEC.md 4.1.1). The
+     *  model stops the effect at the restore and drops its pending start, so
+     *  a later start goes on from the place there. Every read must be right. */
+    @Test
+    void aRestoreStopsTheEffectInTheModel() throws IOException {
+        List<TuneFile> tunes = tunes("restored-starts.json");
+        assertEquals(RESTORED_START_READS.length, tunes.size(), "r1 to r6");
+        for (int i = 0; i < tunes.size(); i++) {
+            String named = "r" + (i + 1);
+            assertTrue(core(tunes.get(i)).defers(), named + " defers");
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(RESTORED_START_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
     }

@@ -1830,7 +1830,7 @@ read.
 | Claim | 310 | 180 |
 | Claim with saved handler | 304 | 180 |
 | Restore | 364 or 380 | 334 or 350 |
-| Deferred restore surcharge | 22 | 22 |
+| Deferred restore surcharge | 22 | 0 |
 
 | Mask writes | Low | High |
 |---|---|---|

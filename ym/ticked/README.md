@@ -79,6 +79,12 @@ to m4 drop by start (play once or loop) or stop after a rate write,
 beside a play-once source or after switching. Case m5 adds a cut,
 recut while pending and Timer D start resetting timer and place.
 
+**`restored-starts.json`.** Restore a timer and claim it again. Cases
+r1 to r3 restore after a switch, before a later deferred start and
+with no start pending. Case r4 restores while a play-once source runs,
+case r5 in the row of a deferred start, and case r6 in the row of a
+start that resets timer and place.
+
 **`fractions.json`.** Change the prescaler before and after a deferred
 start. In `near` the play call makes the start (`-near102`).
 

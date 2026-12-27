@@ -251,8 +251,9 @@ ymxr_next:      jmp     ($12345678).l           ; DTX advance
 ; appends a call of ymxr_bregs (buffer.S) to the code of the frame, which
 ; writes the register block first. Then it appends a call of ymxr_bclaim for
 ; each entry, which performs it at play. It also notes which timers are
-; claimed after this frame, for the select masks. d3, a2 and a6 are kept; d0
-; to d2, a1 and a3 are clobbered.
+; claimed after this frame, for the select masks. A restore stops the effect in
+; the model, as a row with a stop does, and drops its pending start. d3, a2 and
+; a6 are kept; d0 to d2, a1 and a3 are clobbered.
 ymxr_clrun:     movem.l d3/a2,-(sp)             ; the count and the slot
                 move.l  #$4EAC0000+((ymxr_bregs-ymxr_bbase)&$FFFF),(a6)+ ; jsr (d16,a4)
                 movea.l WS_CLAIM+CL_PLACE(a0),a1
@@ -283,13 +284,59 @@ ymxr_clentry:   moveq   #0,d1
                 .endif
                 bra.s   ymxr_clback
 .restore:       bclr    d1,WS_BUF+BF_CLAIMS(a0)
+                move.w  d1,d0
+                mulu    #FX_SIZE,d0
+                lea     WS_FX(a0),a3
+                adda.w  d0,a3                   ; the record of the effect
+                .if     YMXR_DEFER
+                move.b  FX_PENDING(a3),d0
+                beq.s   .none
+                cmp.b   #$80,d0                 ; a start of this row. If the
+                bne.s   .drop                   ; arming did not find an
+                tst.b   FX_AOK(a3)              ; anchor, the timer is not
+                bne.s   .drop                   ; followed after the drop
+                move.b  #$FE,FX_PENDING(a3)     ; (buffer.S, ymxr_mpf)
+.drop:          movem.l d4-d5/a5,-(sp)
+                move.w  d1,d4                   ; the effect
+                moveq   #1,d5                   ; dropped (effect.S, _drop)
+                bsr.w   ymxr_pstop
+                movem.l (sp)+,d4-d5/a5
+                bra.s   .select
+.none:
+                .endif
+                move.b  FX_MARK(a3),d0          ; as ETSTOP (emits.S)
+                beq.s   .select
+                cmp.b   #MARK_STOP,d0
+                beq.s   .select
+                .if     YMXR_DEFER
+                .if     YMXR_MAP                ; if this row starts it and
+                cmp.b   #MARK_RECUTS,d0         ; resets the timer and the
+                bne.s   .stop                   ; place, it is still at its
+                moveq   #-1,d0                  ; first row. The model then
+                move.w  WS_LEFT+2(a0),d0        ; stops it as a source that
+                add.l   WS_NEXT(a0),d0          ; repeats (emits.S, ETAKES
+                addq.l  #1,d0                   ; and EMARK)
+                cmp.l   FX_FSTART(a3),d0
+                beq.s   .first
+                moveq   #MARK_RECUTS,d0
+                bra.s   .stop
+.first:
+                .else
+                tst.b   d0                      ; if this row starts it and
+                bpl.s   .stop                   ; resets the timer and the
+                .endif                          ; place, as with the lookup
+                moveq   #MARK_LOOP,d0
+.stop:
+                .endif
+                bsr.w   ymxr_mtstop
+.select:        clr.b   FX_SELECT(a3)
 ymxr_clback:    addq.l  #CL_ENTRY,a1
                 cmpa.l  WS_CLAIM+CL_END(a0),a1
                 beq.s   .key
                 move.l  WS_R(a0),d0
                 sub.l   (a1),d0
                 cmp.l   WS_ROWS(a0),d0
-                beq.s   ymxr_clentry
+                beq.w   ymxr_clentry
 .key:           bsr.w   ymxr_clkey
                 bsr.w   ymxr_clmasks
 ymxr_clmasked:  movem.l (sp)+,d3/a2
@@ -360,10 +407,11 @@ ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
                 ENDPIECE claims_3
 
 ; The claim (ticks.S, KEEP) and the restore (ticks.S, RESTORE) of each effect.
-; a6 is the workspace. Each is a piece of the block for the claims of that
-; effect. A restore drops a deferred start that has not happened yet, as stop
-; does (SPEC.md 4.8). The buffered player reads the installer before the
-; interrupts are masked (ticks.S, UNHOOKP). d0 to d3 and a3 are clobbered.
+; a0 and a6 are the workspace. Each is a piece of the block for the claims of
+; that effect. A restore drops a deferred start that has not happened yet, as a
+; row with a stop does (SPEC.md 4.8). The buffered player reads the installer
+; before the interrupts are masked (ticks.S, UNHOOKP). d0 to d3 and a3 are
+; clobbered.
                 PIECE   claim0_1
 ymxr_claim0:    KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
                 rts
@@ -387,6 +435,7 @@ ymxr_restore0:  UNHOOKP 0
                 RESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
                 UNHOOKW 0
                 move.w  (sp)+,sr
+                UNHOOKR 0
                 rts
                 ENDPIECE claim0_2
                 PIECE   claim1_2
@@ -396,6 +445,7 @@ ymxr_restore1:  UNHOOKP 1
                 RESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
                 UNHOOKW 1
                 move.w  (sp)+,sr
+                UNHOOKR 1
                 rts
                 ENDPIECE claim1_2
                 PIECE   claim2_2
@@ -405,6 +455,7 @@ ymxr_restore2:  UNHOOKP 2
                 RESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
                 UNHOOKW 2
                 move.w  (sp)+,sr
+                UNHOOKR 2
                 rts
                 ENDPIECE claim2_2
                 PIECE   claim3_2
@@ -414,6 +465,7 @@ ymxr_restore3:  UNHOOKP 3
                 RESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
                 UNHOOKW 3
                 move.w  (sp)+,sr
+                UNHOOKR 3
                 rts
                 ENDPIECE claim3_2
 

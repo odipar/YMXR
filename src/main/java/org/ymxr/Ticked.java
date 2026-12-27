@@ -1600,6 +1600,19 @@ final class Ticked {
             return r.shape >= 4 && r.shape != SQUARE ? last(r)[1] + r.fstop + 1 : r.place;
         }
 
+        /** For a restore in frame {@code n} of effect {@code e}. If the same
+         *  row starts the effect and resets the timer and the place, the
+         *  source is still at its first row. The model then stops it as one
+         *  that repeats (play.S, ymxr_clentry). */
+        void unticked(int e, long n) {
+            Record r = rec[e];
+            if (r.mark < 0 || r.mark == RECUTS && r.xn == XN_START && r.fstart == n) {
+                r.mark = MARK_LOOP;
+                r.fstart = n + 1;
+                r.from = r.first;
+            }
+        }
+
         /** Marks the record as changed by a row. {@code counting} is 1 if the
          *  timer runs. */
         void atRow(Record r, int counting) {
@@ -2198,7 +2211,8 @@ final class Ticked {
         void pend(int e, boolean drop, long n) {
             if (drop) {
                 rec[e].arate = 0;
-                if (rec[e].pending == 0xFF) {
+                // 0x80 is a start in this row, which also restores the timer
+                if (rec[e].pending == 0xFF || rec[e].pending == 0x80 && rec[e].aok) {
                     dropped(e, n);
                 }
                 rec[e].pending = 0;
@@ -2386,7 +2400,18 @@ final class Ticked {
                 // ymxr_clmasks)
                 dirty = true;
                 if (entry.restore()) {
+                    // stops the effect, as a row with a stop does
                     claims &= ~(1 << i);
+                    if (defers && rec[i].pending != 0) {
+                        pend(i, true, n);
+                    } else {
+                        unticked(i, n);
+                    }
+                    timerRow(i, ROW_STOP, n);
+                    if (mapped && rec[i].mark == RECUTS) {
+                        stop(i, n);
+                    }
+                    write(i, 0);
                 } else {
                     claims |= 1 << i;
                     if (mapped && rec[i].mark == RECUTS) {

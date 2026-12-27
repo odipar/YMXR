@@ -1188,6 +1188,51 @@ final class RigCallsTest {
                         + " does not make both starts:\n" + said);
     }
 
+    /** The tunes that restore a timer and claim it again, with deferred starts
+     *  (ym/ticked/restored-starts.json), with the ticks running. After the
+     *  restore, the buffered player must go on from the same place as the
+     *  player without the ring. */
+    @Test
+    void theRigPlaysOnAfterARestore() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "r1-a-restore-after-a-deferred-start",
+                "r2-a-deferred-start-in-a-row-after-a-restore",
+                "r3-a-restore-while-no-start-is-pending",
+                "r4-a-restore-while-a-source-that-plays-once-runs",
+                "r5-a-restore-in-the-row-of-a-deferred-start",
+                "r6-a-restore-in-the-row-of-a-start");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n6 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play on after the restore:\n" + said);
+    }
+
+    /** The same tunes on the player without the ring, against the model of the
+     *  rig. A start without a reset of the place goes on from the place that
+     *  the restore left (SPEC.md 1.8.4, 4.1.1). */
+    @TestFactory
+    Stream<DynamicTest> aStartAfterARestoreGoesOnFromThePlace() throws Exception {
+        List<String> tunes = new ArrayList<>();
+        List<byte[]> files = TickedTest.files("restored-starts.json");
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("restored-starts-r" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            tunes.add(file.toString());
+        }
+        return played(List.of(List.of(), List.of("-linked"), List.of("-defer", "-map", "-abs")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-onlytunes"));
+                    argv.addAll(core);
+                    argv.addAll(tunes);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("\n6 tunes play as the specification reads"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play on after the restore:\n" + said));
+    }
+
     /** The six tunes in which a row has a recut and a remap
      *  (ym/ticked/recut-remap.json), on the player that ymxr-sndh links for
      *  each. It must have the handlers of both mappings. */
