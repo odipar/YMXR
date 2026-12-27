@@ -1594,14 +1594,7 @@ final class ConsistencyTest {
         String go = tree(Path.of("go"), ".go");
         List<String> read = new ArrayList<>();
         for (Path at : List.of(Path.of("doc/BINARIES.md"), Path.of("doc/tools.md"), SPEC)) {
-            String document = read(at);
-            if (at.equals(SPEC)) {
-                int start = document.indexOf("\n### 6.5 ");
-                int end = document.indexOf("\n## 7.", start);
-                assertTrue(start >= 0 && end > start, "Missing SPEC.md 6.5");
-                document = document.substring(start, end);
-            }
-            List<String> messages = reported(document);
+            List<String> messages = reported(at.equals(SPEC) ? errorsOfAWriter() : read(at));
             assertFalse(messages.isEmpty(), "Missing diagnostic table in " + at);
             for (String said : messages) {
                 List<String> parts = new ArrayList<>();
@@ -1631,6 +1624,59 @@ final class ConsistencyTest {
             }
         }
         assertTrue(read.size() >= 30, "the tables report " + read.size() + " lines of the tools");
+    }
+
+    /** SPEC.md 6.5, the errors of a writer. */
+    private static String errorsOfAWriter() throws IOException {
+        String document = read(SPEC);
+        int start = document.indexOf("\n### 6.5 ");
+        int end = document.indexOf("\n## 7.", start);
+        assertTrue(start >= 0 && end > start, "Missing SPEC.md 6.5");
+        return document.substring(start, end);
+    }
+
+    /**
+     * Each error that {@link Schema} and {@link Claims} report for a tune must
+     * be in the table of SPEC.md 6.5. The test reads the texts in the code.
+     * Where the code puts a value between two of them, the table can have any
+     * text. Two errors are left out, because they are not about a tune: a
+     * prescaler without a select, and a timer without an effect.
+     */
+    @Test
+    void everyErrorOfAWriterIsInTheTable() throws IOException {
+        List<String> table = reported(errorsOfAWriter());
+        List<String> missing = new ArrayList<>();
+        int read = 0;
+        for (String name : List.of("Schema", "Claims")) {
+            Matcher thrown = Pattern.compile("throw new IllegalArgumentException\\((.*?)\\);",
+                    Pattern.DOTALL).matcher(read(Path.of("src/main/java/org/ymxr", name + ".java")));
+            while (thrown.find()) {
+                // two strings in a row become one, and a choice between two
+                // strings becomes two messages
+                String code = thrown.group(1).replaceAll("\"\\s*\\+\\s*\"", "");
+                Matcher choice = Pattern.compile(
+                        "\\([^\"(]*\\?\\s*(\"[^\"]*\")\\s*:\\s*(\"[^\"]*\")\\)").matcher(code);
+                List<String> made = choice.find()
+                        ? List.of(choice.replaceFirst("$1"), choice.replaceFirst("$2"))
+                        : List.of(code);
+                for (String one : made) {
+                    String said = one.replaceAll("\"\\s*\\+\\s*\"", "");
+                    if (said.startsWith("\"no select divides by ")
+                            || said.startsWith("\"no effect runs on Timer ")) {
+                        continue;
+                    }
+                    List<String> texts = Pattern.compile("\"([^\"]*)\"").matcher(said).results()
+                            .map(text -> Pattern.quote(text.group(1))).toList();
+                    String message = String.join(".+", texts) + (said.endsWith("\"") ? "" : ".+");
+                    read++;
+                    if (table.stream().noneMatch(row -> row.matches(message))) {
+                        missing.add(name + ": " + said.replaceAll("\\s+", " "));
+                    }
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(), "SPEC.md 6.5 lacks " + String.join("\n", missing));
+        assertTrue(read >= 25, "the code has " + read + " errors of a writer");
     }
 
     /** The messages in the tables of a document: in the last cell of a row,
