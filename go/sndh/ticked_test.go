@@ -63,10 +63,11 @@ var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 750, 500, 500, 75
 // a wrong read, on Timer A. After it there is one in every 12 frames.
 const warnedReads, warnedFirst = 750, 3
 
-// loopReads has the reads in s12 and s2, a remap and a select after the end
+// loopReads has the reads in s12, s2 and s13, a remap and a select after the end
 // of a source that was started without a reset of the place. In s12 a source
-// that repeats runs before it, and in s2 there is none.
-var loopReads = []int{750, 500}
+// that repeats runs before it, in s2 there is none, and in s13 it is copy
+// from frame through a transformation.
+var loopReads = []int{750, 500, 2}
 
 // copyReads has the reads in c4, c4p, c4b and c5, with copy from frame beside
 // a deferred start.
@@ -109,11 +110,11 @@ var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250}
 // start before its switch.
 var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
 
-// markerReads has the reads in e1 to e8, with a marker before the last row of
+// markerReads has the reads in e1 to e10, with a marker before the last row of
 // the falling source.
-var markerReads = []int{250, 0, 0, 0, 750, 500, 564, 751}
+var markerReads = []int{250, 0, 0, 0, 750, 500, 564, 751, 500, 500}
 
-// marked is the row of the falling source with the extra marker in e1 to e8.
+// marked is the row of the falling source with the extra marker in e1 to e10.
 const marked = 5
 
 // late has the changes after the end of a source that plays once: the first
@@ -316,16 +317,17 @@ func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
 // comes after a source that repeats, whose start reset the timer and the
 // place. The model counts the place of that source from its start, and can
 // follow the new one (emits.S, ETAKES). s2 has the same start without a
-// source before it.
+// source before it. In s13 copy from frame through a transformation comes
+// before it.
 func TestAStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 	t *testing.T) {
 	tunes := tickedTunes(t, "loops.json")
 	if len(tunes) != len(loopReads) {
-		t.Fatalf("%d tunes of s12 and s2", len(tunes))
+		t.Fatalf("%d tunes of s12, s2 and s13", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)
-		named := []string{"s12", "s2"}[i]
+		named := []string{"s12", "s2", "s13"}[i]
 		if run.Reads != loopReads[i] || len(run.Otherwise) != 0 {
 			t.Errorf("%s: %d reads, %d otherwise; the rig's %d, 0 otherwise", named,
 				run.Reads, len(run.Otherwise), loopReads[i])
@@ -511,11 +513,12 @@ func TestAStartDroppedBeforeItsSwitchLeavesTheTimerFollowed(t *testing.T) {
 // marker in row 5, where it ends (SPEC.md 3.2.2). The model follows the timer
 // from the place to the first row with a marker, and every read must be
 // right. e5 and e6 read the select after the end in that row, and before the
-// time of the last row.
+// time of the last row. In e9 and e10 the marker is not in the last column
+// (SPEC.md 2.1).
 func TestAMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers(t *testing.T) {
 	files := tickedFiles(t, "markers.json")
 	if len(files) != len(markerReads) {
-		t.Fatalf("%d tunes of e1 to e8", len(files))
+		t.Fatalf("%d tunes of e1 to e10", len(files))
 	}
 	fall := make([]byte, 16)
 	for row := range 15 {

@@ -972,7 +972,8 @@ final class Ticked {
         }
 
         /** Whether a source that plays once has a marker before its last row,
-         *  in its last column (WS_EARLY; buffer.S, ymxr_minit). */
+         *  in the column of the marker (WS_EARLY; buffer.S, ymxr_minit).
+         *  That is the last column whose last row has bit 7 set. */
         static boolean early(Song song) {
             for (int s = 1; s < song.sources.length; s++) {
                 Source source = song.sources[s];
@@ -981,9 +982,12 @@ final class Ticked {
                     continue;
                 }
                 byte[][] columns = source.columns();
-                byte[] last = columns[columns.length - 1];
+                byte[] marked = columns[columns.length - 1];
+                if (columns.length > 1 && (marked[source.rows() - 1] & 0x80) == 0) {
+                    marked = columns[columns.length - 2];
+                }
                 for (int r = 0; r < source.rows() - 1; r++) {
-                    if ((last[r] & 0x80) != 0) {
+                    if ((marked[r] & 0x80) != 0) {
                         return true;
                     }
                 }
@@ -1027,13 +1031,13 @@ final class Ticked {
             return q;
         }
 
-        int stopRows(Record r) {
+        long stopRows(Record r) {
             Source source = song.sources[r.first];
             int rows = source == null ? 1 : source.rows();
             if (mapped && r.shape >= 4 && r.shape != SQUARE && r.crun != 0) {
                 long[] fl = song.cuts[r.crun - 1];
                 r.fstop = -1;
-                return (int) (fl[1] - fl[0] + 1);
+                return fl[1] - fl[0] + 1;
             }
             if (early) {
                 int stop = rowsTo(r, rows - 1);
@@ -1103,9 +1107,9 @@ final class Ticked {
                 r.key = key;
                 r.period = periodOf(r);
             }
-            int rows = stopRows(r);
+            long rows = stopRows(r);
             r.from = r.first;
-            long d = (long) rows * r.period;
+            long d = rows * r.period;
             if (d >= 1L << 32) {
                 return FAR;
             }
@@ -1956,14 +1960,14 @@ final class Ticked {
 
         /** Starts source {@code s} (emits.S, EMARK and EHEAD; buffer.S,
          *  ymxr_bcopystart). The model also follows copy from frame, on an
-         *  effect with deferred starts. */
+         *  effect with deferred starts or through a transformation. */
         void start(int e, int s, int k, long n) {
             Record r = rec[e];
             r.first = s;
             r.shape = shape(r, s);
             Source source = song.sources[s];
             if (k >= 0xE0 && !song.playsOnce(s)
-                    && (deferE[e] || source != null && source.columns() != null)) {
+                    && (deferE[e] || r.run != 0 || source != null && source.columns() != null)) {
                 r.mark = MARK_LOOP;
                 r.fstart = n + 1;
                 r.from = s;

@@ -1670,6 +1670,20 @@ final class ParityTest {
         assertFalse(same("ymxs-to-sndh", copies, "-buffered", "-silent").said()
                 .contains("model of the ticks"),
                 "copy from frame, two columns and a resolve past the halt");
+        // a damaged cut, from row 0 to row 4294967295
+        byte[] wide = both("ymxs-to-ymxr", """
+                {"format":"ymxs","version":15,"tunes":[{"title":"cut","composer":"",
+                "writer":"by hand","rate":50,"rows":8,"repeat":null,"sources":[{"name":
+                "fall","repeat":null,"values":[15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0]}],
+                "transformations":[{"name":"turned","entries":[15,14,13,12,11,10,9,8,7,6,
+                5,4,3,2,1,0]}],"registers":{"r7":[56,-7]},"timerA":{"source":[1,-7],
+                "target":[8,-7],"prescaler":[200,-7],"count":[100,-7],"timerReset":[1,-7],
+                "placeReset":[1,-7],"first":[0,-7],"last":[3,-7],"mapping":{"r8":[-3,1,-4]}}}]}
+                """.getBytes(StandardCharsets.UTF_8), "-silent");
+        int last = new String(wide, StandardCharsets.ISO_8859_1)
+                .indexOf("\0\0\0\0\0\0\0\3") + 4;
+        Arrays.fill(wide, last, last + 4, (byte) 0xFF);
+        same("ymxr-sndh", wide, "-buffered", "-silent");
     }
 
     /** The warning about the ticks for an SNDH file (tools.md 13.1). ymxr-prg

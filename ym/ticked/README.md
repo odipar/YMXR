@@ -22,6 +22,7 @@ deferred cases also one with deferred starts.
 | `lengths.json` | w2 | w1 at 108 Hz. Halt after 22,770 MFP cycles falls between L0 (22,755.6) and Timer C frame end (22,784). Only the program warns. |
 | `loops.json` | s12 | Start a loop resetting timer and place. The model counts from here. Start a play-once source preserving place. Remap and select after halt. |
 | `loops.json` | s2 | Same start without a preceding source. |
+| `loops.json` | s13 | Start a play-once source preserving timer and place after copy from frame through a transformation. |
 | `resolves.json` | s15 | Remap after a recut lookup source halts. Recut resolution writes select. |
 | `rows.json` | q1 to q12 | Timer changes without restarting a play-once source. Other starts preserve timer or place. |
 | `gaps.json` | g1 to g6 | Gaps between play-once and square or one-row sources in both directions. First square can preserve timer and place. |
@@ -42,10 +43,11 @@ first row. Cases h2 to h6 use lookup and deferred starts.
 - h5 and h6 defer two starts after copy from frame on `syncToneC`,
   after a rate change or a gap before a loop.
 
-In `markers.json` (e1 to e8), set bit 7 of row 5 after conversion
+In `markers.json` (e1 to e10), set bit 7 of row 5 after conversion
 to mark the play-once source `fall` early (SPEC.md 3.2.2). Check
-select, gap, deferred start and remap. Cases e5 to e7 use
-lookup and e8 adds deferred support.
+select, gap, deferred start and remap. Cases e5 to e7, e9 and e10
+use lookup and e8 adds deferred support. In e9 (`setNoiseA`) and e10
+(`setVoiceA`) the marker is not in the last column (SPEC.md 2.1).
 
 ## Deferred starts
 

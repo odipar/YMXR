@@ -68,10 +68,11 @@ final class TickedTest {
      *  model does not follow. */
     private static final int WARNED_READS = 750;
 
-    /** The reads in s12 and s2, a remap and a select after the end of a
+    /** The reads in s12, s2 and s13, a remap and a select after the end of a
      *  source that was started without a reset of the place. In s12 a source
-     *  that repeats runs before it, and in s2 there is none. */
-    private static final int[] LOOP_READS = {750, 500};
+     *  that repeats runs before it, in s2 there is none, and in s13 it is copy
+     *  from frame through a transformation. */
+    private static final int[] LOOP_READS = {750, 500, 2};
 
     /** The first frame with a wrong read in w1, on Timer A. After it there is
      *  one in every 12 frames. */
@@ -118,11 +119,12 @@ final class TickedTest {
      *  switch. */
     private static final int[] DROPPED_READS = {1625, 2000, 1500, 1875, 1750};
 
-    /** The reads in e1 to e8, with a marker before the last row of the
+    /** The reads in e1 to e10, with a marker before the last row of the
      *  falling source. */
-    private static final int[] MARKER_READS = {250, 0, 0, 0, 750, 500, 564, 751};
+    private static final int[] MARKER_READS = {250, 0, 0, 0, 750, 500, 564, 751,
+            500, 500};
 
-    /** The row of the falling source with the extra marker in e1 to e8. */
+    /** The row of the falling source with the extra marker in e1 to e10. */
     private static final int MARKED = 5;
 
     /** A row that sets rate columns after the end of a source that plays
@@ -300,15 +302,16 @@ final class TickedTest {
      *  s12 it comes after a source that repeats, whose start reset the timer
      *  and the place. The model counts the place of that source from its
      *  start, and can follow the new one (emits.S, ETAKES). s2 has the same
-     *  start without a source before it. */
+     *  start without a source before it. In s13 copy from frame through a
+     *  transformation comes before it. */
     @Test
     void aStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
         List<TuneFile> tunes = tunes("loops.json");
-        assertEquals(LOOP_READS.length, tunes.size(), "s12 and s2");
+        assertEquals(LOOP_READS.length, tunes.size(), "s12, s2 and s13");
         for (int i = 0; i < tunes.size(); i++) {
             Ticked.Run run = run(tunes.get(i));
-            String named = i == 0 ? "s12" : "s2";
+            String named = List.of("s12", "s2", "s13").get(i);
             assertEquals(LOOP_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
@@ -472,12 +475,13 @@ final class TickedTest {
      *  marker in row 5, where it ends (SPEC.md 3.2.2). The model follows the
      *  timer from the place to the first row with a marker, and every read
      *  must be right. e5 and e6 read the select after the end in that row,
-     *  and before the time of the last row. */
+     *  and before the time of the last row. In e9 and e10 the marker is not
+     *  in the last column (SPEC.md 2.1). */
     @Test
     void aMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers()
             throws IOException {
         List<byte[]> files = files("markers.json");
-        assertEquals(MARKER_READS.length, files.size(), "e1 to e8");
+        assertEquals(MARKER_READS.length, files.size(), "e1 to e10");
         byte[] fall = new byte[16];
         for (int row = 0; row < 15; row++) {
             fall[row] = (byte) (15 - row);

@@ -15743,16 +15743,17 @@ class TickModel:
         counted kind, shape 4 to 10, it is L - F, for the rows from F to L
         (SPEC.md 1.11.4). It is R - 1 if the handler counts the rows, which
         are shapes above 3, with 255 for a square. Otherwise it is the
-        first row with the marker, bit 7, in the last column of the source
-        (SPEC.md 2.1), or R - 1 if none comes before it."""
+        first row with the marker, bit 7, in the marker's column (SPEC.md
+        2.1), or R - 1 if none comes before it. The last row has it in the
+        last column, or in the one before for setNoiseX and setVoiceX."""
         _, R, _, columns = self.tune.sources[n]
         if cut and 4 <= shape <= 10:
             first, last = self.tune.cuts[cut - 1]
             return last - first
         if shape > 3:
             return R - 1
-        last = columns[-1]
-        return next((r for r in range(R - 1) if last[r] & 0x80), R - 1)
+        marked = columns[-1] if columns[-1][R - 1] & 0x80 else columns[-2]
+        return next((r for r in range(R - 1) if marked[r] & 0x80), R - 1)
 
     def follow(self, period=None):
         """Checks the starts that the model follows, once the next frame has

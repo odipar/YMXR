@@ -4672,6 +4672,10 @@ ymxr_minit:     moveq   #0,d0
                 moveq   #0,d2
                 move.w  WS_WIDE-WS_SOURCES-4(a1),d2
                 adda.l  d2,a2                   ; the last column
+                move.l  DT_ROWS-DT_PAYLOAD(a3),d1
+                tst.b   -1(a2,d1.l)             ; for setNoiseX and setVoiceX
+                bmi.s   .rows                   ; the marker is in the one
+                suba.l  d2,a2                   ; before
 .rows:          move.l  DT_ROWS-DT_PAYLOAD(a3),d1
                 bra.s   .row
 .test:          tst.b   (a2)+                   ; rows 0 to R - 2

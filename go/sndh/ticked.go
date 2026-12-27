@@ -997,16 +997,21 @@ func newFollowing(s *song, length int64, core TickedCore, plain *plain) *followi
 }
 
 // earlyOf reports whether a source that plays once has a marker before its
-// last row, in its last column (WS_EARLY; buffer.S, ymxr_minit).
+// last row, in the column of the marker (WS_EARLY; buffer.S, ymxr_minit). That
+// is the last column whose last row has bit 7 set.
 func earlyOf(s *song) bool {
 	for _, source := range s.sources[1:] {
 		if source == nil || source.counted || source.columns == nil ||
 			source.repeat != source.rows {
 			continue
 		}
-		last := source.columns[len(source.columns)-1]
+		n := len(source.columns)
+		marked := source.columns[n-1]
+		if n > 1 && marked[source.rows-1]&0x80 == 0 {
+			marked = source.columns[n-2]
+		}
 		for r := 0; r < source.rows-1; r++ {
-			if last[r]&0x80 != 0 {
+			if marked[r]&0x80 != 0 {
 				return true
 			}
 		}
@@ -2006,14 +2011,15 @@ func (f *following) shapeOf(r *record, s int) int {
 }
 
 // start starts source s (emits.S, EMARK and EHEAD; buffer.S,
-// ymxr_bcopystart).
+// ymxr_bcopystart). The model also follows copy from frame, on an effect with
+// deferred starts or through a transformation.
 func (f *following) start(e, s, k int, n int64) {
 	r := f.rec[e]
 	r.first = s
 	r.shape = f.shapeOf(r, s)
 	if !f.song.playsOnce(s) {
 		if one := f.song.sources[s]; k >= 0xE0 &&
-			(f.deferE[e] || one != nil && one.columns != nil) {
+			(f.deferE[e] || r.run != 0 || one != nil && one.columns != nil) {
 			r.mark = markLoop
 			r.fstart = n + 1
 			r.from = s
