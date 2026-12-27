@@ -4523,6 +4523,13 @@ def dropped_starts():
     return ticked_tunes("dropped-starts")
 
 
+def fractions():
+    """The tunes in ym/ticked/fractions.json, as (title, path) in a list. They
+    change the prescaler before and after a deferred start, so the time of
+    the start has a fraction of a cycle, and the later row multiplies it."""
+    return ticked_tunes("fractions")
+
+
 def near_recuts():
     """The tunes in ym/ticked/near-recuts.json, as (title, path) in a list.
     A row cuts a source that plays once to one row, and also writes the
@@ -14230,7 +14237,7 @@ def buffered_names(args, wide, swept=False):
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
-    dropped_starts, near_recuts, reset_recuts, once_and_cuts,
+    dropped_starts, fractions, near_recuts, reset_recuts, once_and_cuts,
     unset_controls, kept_counts and cut_cases, with a copy of each cut case
     that has a deferred start. With swept also those of sweep_cases and
     long_loops. An argument that is not a path selects the one of these
@@ -14251,6 +14258,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
+        made += [at for _, at in fractions()]
         made += [at for _, at in near_recuts()]
         made += [at for _, at in reset_recuts()]
         made += [at for _, at in once_and_cuts()]

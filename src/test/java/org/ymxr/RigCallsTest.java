@@ -1134,6 +1134,25 @@ final class RigCallsTest {
                         + " does not play the rows of a pending start:\n" + said);
     }
 
+    /** The tunes in ym/ticked/fractions.json, which change the prescaler
+     *  before and after a deferred start. The prediction of the next tick
+     *  must be that of the timer, also when the play call makes the start
+     *  (-near102). */
+    @TestFactory
+    Stream<DynamicTest> theRigKeepsTheFractionOfADeferredStart() {
+        return played(List.of(List.of(), List.of("-near102")), "without -near", near -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
+            argv.addAll(near);
+            argv.addAll(List.of("-frames120", "-j1", "fraction", "near"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n") && said.contains("2 tunes, 0 left out"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not keep the fraction:\n" + said);
+        });
+    }
+
     /** The tune of the rig with two deferred starts after a loop of 2^31 MFP
      *  cycles, with each tick at its CPU cycle. The model of the buffered
      *  player has to move the frame from which it follows the loop before

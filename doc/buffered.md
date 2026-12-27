@@ -125,6 +125,13 @@ repeat and every change of the cut. In a linked core those effects are
 marked (LINKER.md). A complete core does this for all effects of a tune
 that has a deferred start.
 
+The model rounds the time of a tick to 1/65,536 of an MFP cycle. A row
+that sets another prescaler on a running timer multiplies the error by
+the new prescaler over the old, and a deferred start leaves it as it is.
+In a tune that repeats, the error grows with each pass if a deferred
+start sets a low prescaler, a later row sets a higher one, and no row
+resets the timer. After some passes the prediction can be wrong.
+
 On the other effects the model stops at a change of the timer that is
 not part of a start, of a changed cut or of a switch at the end of a
 loop, and that keeps the timer or the place. A later start that depends

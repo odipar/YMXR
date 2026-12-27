@@ -151,6 +151,7 @@ FX_ACN          equ     28              ; a byte: the count of a deferred start,
                                         ; after a row has changed the rate
 FX_ARATE        equ     29              ; a byte: whose rate is in the record
                                         ; (below)
+FX_AOF          equ     30              ; a word: the fraction of FX_AO (below)
                 .endif
 ARMOFF          equ     32              ; the mirror, for a deferred start: its
                                         ; target, its shape, its first rows
@@ -530,8 +531,9 @@ FX_RQ           equ     FX_MODEL+24
 ;
 ; The anchor is a moment from which the phase of the running source is known.
 ; FX_AS is a frame. FX_AO is the time from the call of play in that frame to
-; tick 0, in MFP cycles. Tick 0 is one period before the tick that reads row
-; FX_AR. FX_AOK is set while the record has these three.
+; tick 0, in MFP cycles, and FX_AOF is its fraction in 1/65,536 of a cycle.
+; Tick 0 is one period before the tick that reads row FX_AR. FX_AOK is set
+; while the record has these four.
 ;
 ; - A switch sets the anchor, and so does a cut change alone for a source that
 ;   repeats (ymxr_mperf, ymxr_mrecut).

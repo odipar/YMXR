@@ -79,6 +79,9 @@ to m4 drop by start (play once or loop) or stop after a rate write,
 beside a play-once source or after switching. Case m5 adds a cut,
 recut while pending and Timer D start resetting timer and place.
 
+**`fractions.json`.** Change the prescaler before and after a deferred
+start. In `near` the play call makes the start (`-near102`).
+
 ## Recuts near a frame
 
 **`near-recuts.json`.** Cut a play-once source to one row. Three timer

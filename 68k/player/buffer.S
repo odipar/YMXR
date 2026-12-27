@@ -1385,7 +1385,7 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 ;   FX_FSTART is a + 1, O is FX_FPH and FX_FPHF, and J and P come from
 ;   ymxr_mrow1.
 ; - MARK_SWITCH and MARK_LSWITCH begin at the anchor: a is FX_AS, O is
-;   FX_AO, P is FX_AR, and J is the number of ticks to row E
+;   FX_AO and FX_AOF, P is FX_AR, and J is the number of ticks to row E
 ;   (ymxr_mend).
 ; - MARK_LOOP is the same as FX_MARK 1, and MARK_LROW the same as
 ;   FX_MARK 3, for a source that loops, bit 3 of FX_MARK. J is then the
@@ -1580,7 +1580,7 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 addq.l  #1,d1
                 move.l  d1,FX_FSTART(a3)
                 move.b  FX_ARATE(a3),d1
-                bne.s   .skept
+                bne.w   .skept
                 btst    #4,FX_MARK(a3)
                 bne.s   .shalt
                 bsr.s   .rate
@@ -1598,7 +1598,7 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 sub.l   d5,d6
                 addq.l  #1,d6
                 movea.l FX_AO(a3),a4            ; O
-                suba.l  a5,a5
+                movea.w FX_AOF(a3),a5
                 bra.w   .at
                 .endif
 ; Sets FX_T to the period T for the select and the count in the record,
@@ -1731,7 +1731,7 @@ ymxr_mrow1:     move.l  FX_FSTOP(a3),d6
 ; (deferred.S, ymxr_arm), from what the model follows:
 ;
 ; - From a row or a resolve, with FX_MARK 3 or MARK_LROW: frame a, with
-;   tick 0 at O in whole cycles, and tick 1 at row P.
+;   tick 0 at O, and tick 1 at row P.
 ; - From a start, with FX_MARK 1 or MARK_LOOP: frame s, with tick 0 at
 ;   its play call. Tick 1 is at row 0, or at row F with a cut from 1 to
 ;   127 on shapes 4 and up.
@@ -1742,7 +1742,7 @@ ymxr_mrow1:     move.l  FX_FSTOP(a3),d6
 ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 beq.s   .derive
                 tst.b   FX_AOK(a3)              ; the record has it
-                bne.s   .back
+                bne.w   .back
                 cmp.b   #MARK_LROW,FX_MARK(a3)
                 beq.s   .derive
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
@@ -1764,12 +1764,14 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 cmp.b   #1,FX_MARK(a3)
                 beq.s   .start
                 move.l  FX_FPH(a3),FX_AO(a3)
+                move.w  FX_FPHF(a3),FX_AOF(a3)
                 move.l  d6,-(sp)
                 bsr.w   ymxr_mrow1
                 move.l  (sp)+,d6
                 bra.s   .set
 .start:         bsr.w   ymxr_mrate              ; FX_T
                 clr.l   FX_AO(a3)
+                clr.w   FX_AOF(a3)
                 moveq   #0,d0
                 cmp.b   #4,FX_SHAPE(a3)
                 blt.s   .row
@@ -1872,6 +1874,7 @@ ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
 .phase:         move.l  d1,FX_FPH(a3)
                 move.w  d2,FX_FPHF(a3)
                 move.l  d1,FX_AO(a3)
+                move.w  d2,FX_AOF(a3)
                 add.l   d4,d3                   ; p = P + k
                 cmp.l   d6,d3
                 bls.s   .in                     ; in the first pass
@@ -3252,6 +3255,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 ; is in a later pass of its loop (ymxr_mloop).
 ;
 ; The anchor moves to frame a, with tick 0 at -C and tick 1 at row AR.
+; FX_AOF is the fraction of the time to tick 0, and PD has the same one.
 ; The switch comes before frame FX_PF = a + 1 + q, where q is PD over L,
 ; rounded down. FX_PENDING is then $FF. If q is 0, ymxr_mperf makes the
 ; switch in this pass (ymxr_mscan).
@@ -3293,13 +3297,18 @@ ymxr_mpf:       tst.b   FX_AOK(a2)
 .part:          move.l  d4,d0                   ; L with a fraction
                 movea.l d2,a1
                 bsr.w   ymxr_mtimes             ; d1 its cycles, d2.w the
-                move.l  d1,d0                   ; fraction
-                tst.w   d2
+                move.l  FX_AO(a2),d0            ; fraction
+                sub.w   FX_AOF(a2),d2
+                subx.l  d0,d1
+                move.l  d1,d0
+                neg.w   d2                      ; the fraction of the new AO
                 beq.s   .whole
                 addq.l  #1,d0
-.whole:         move.l  a1,d2
-.c:             sub.l   FX_AO(a2),d0
-                move.l  d0,d4                   ; C
+.whole:         move.w  d2,FX_PD(a2)
+                move.l  a1,d2
+                bra.s   .cc
+.c:             sub.l   FX_AO(a2),d0            ; L whole: AO's fraction stays
+.cc:            move.l  d0,d4                   ; C
                 bsr.w   ymxr_mend               ; E in d0, RR in d1
                 .if     YMXR_MAP
                 move.l  d0,d3                   ; E and RR as words, which a
@@ -3336,7 +3345,7 @@ ymxr_mpf:       tst.b   FX_AOK(a2)
                 bne.w   .g
                 moveq   #0,d1                   ; where L is a whole word
                 move.w  WS_LW(a0),d1            ; and PD past it, the
-                beq.s   .known                  ; switch after frame n, PD
+                beq.s   .partk                  ; switch after frame n, PD
                 cmp.l   d1,d0                   ; for the next pass
                 bhi.s   .leave
 .known:         move.l  d0,FX_PD(a2)            ; d1 L, 0 where L has a
@@ -3358,6 +3367,8 @@ ymxr_mpf:       tst.b   FX_AOK(a2)
                 add.l   d2,d3
                 move.l  d3,FX_PF(a2)
                 bra.s   .set
+.partk:         move.w  FX_PD(a2),FX_AOF(a2)
+                bra.s   .known
 .next:          move.l  d2,d3
                 addq.l  #1,d3
                 move.l  d3,FX_PF(a2)
@@ -3404,7 +3415,7 @@ ymxr_mpfl       equ     *
 ; rule too, and the switch is left to the next pass.
 .g:             moveq   #0,d1
                 move.w  WS_LW(a0),d1
-                beq.s   .gk
+                beq.s   .partg
                 moveq   #0,d3
                 move.w  WS_G(a0),d3
                 add.l   d1,d3
@@ -3425,6 +3436,8 @@ ymxr_mpfl       equ     *
                 cmp.l   d2,d3
                 bne.s   .set
                 bra.s   .now
+.partg:         move.w  FX_PD(a2),FX_AOF(a2)
+                bra.s   .gk
 .slow:          move.l  a4,d4
                 move.l  a5,d5
 
@@ -3465,9 +3478,12 @@ ymxr_mpfw:      movem.l d2/d4-d5,-(sp)
                 cmp.l   #65535,d0
                 bhi.w   .out
                 bsr.w   ymxr_mtimes             ; d1 its cycles, d2.w the
-                sub.l   FX_AO(a2),d1            ; fraction: X, less 1 where
-                tst.w   d2                      ; it is a whole number of
-                bne.s   .whole                  ; cycles
+                move.l  FX_AO(a2),d0            ; fraction: X, less 1 where
+                sub.w   FX_AOF(a2),d2           ; it is a whole number of
+                subx.l  d0,d1                   ; cycles
+                neg.w   d2
+                move.w  d2,FX_AOF(a2)
+                bne.s   .whole
                 subq.l  #1,d1
 .whole:         move.l  FX_AR(a2),d3
                 tst.l   d1
@@ -3630,8 +3646,9 @@ ymxr_mleft:     st      FX_AOK(a2)
 ; row, and tick 0 is the last tick before it (ymxr_mpfs). phi, the time
 ; from the play call to the next tick, is then AO + T. The flags of the
 ; row in FX_ROWF change it as in ymxr_mnew. The reset of the timer makes
-; phi the new T. A select without the reset multiplies phi by the new
-; prescaler over the old. A count alone leaves it as it is.
+; phi the new T. A select without the reset multiplies phi and its
+; fraction by the new prescaler over the old. A count alone leaves them
+; as they are.
 ;
 ; AO is then phi less the new T. FX_AC and FX_ASEL get the rate after
 ; the row. If the row resets the place, AR becomes row F of the running
@@ -3646,7 +3663,7 @@ ymxr_mprate:    bsr.w   ymxr_mpfs
                 add.w   d1,d1
                 lea     ymxr_mpre-2(pc),a1
                 move.w  (a1,d1.w),d1
-                bsr.s   .t
+                bsr.w   .t
                 move.l  d0,d3                   ; phi
                 add.l   FX_AO(a2),d3
                 tst.b   FX_ROWF(a2)
@@ -3659,12 +3676,24 @@ ymxr_mprate:    bsr.w   ymxr_mpfs
                 move.w  (a1,d0.w),d0            ; P', the one after
                 cmp.w   d1,d0
                 beq.s   .count
-                mulu    d0,d3                   ; phi P' over P: 256 P' at
-                divu    d1,d3                   ; most, a word
-                move.w  d0,d1
-                clr.w   d0
-                move.w  d3,d0
+                movea.l d2,a5                   ; phi and its fraction times
+                movea.w d0,a1                   ; P'
+                move.w  FX_AOF(a2),d2
+                mulu    d0,d2
+                mulu    d0,d3
+                moveq   #0,d0
+                swap    d2
+                move.w  d2,d0
+                add.l   d0,d3
+                divu    d1,d3                   ; over P: 256 P' at most, a
+                move.w  d3,d0                   ; word, and the fraction
+                swap    d2                      ; from the remainder
+                move.w  d2,d3
+                divu    d1,d3
+                move.w  d3,FX_AOF(a2)
                 move.l  d0,d3
+                move.l  a5,d2
+                move.w  a1,d1
 .count:         moveq   #$40+ROW_COUNT,d0       ; the count the row wrote
                 and.b   FX_ROWF(a2),d0
                 beq.s   .rate
@@ -3676,6 +3705,7 @@ ymxr_mprate:    bsr.w   ymxr_mpfs
                 btst    #6,FX_ROWF(a2)
                 beq.s   .phase
                 move.l  d0,d3
+                clr.w   FX_AOF(a2)
 .phase:         sub.l   d0,d3
                 move.l  d3,FX_AO(a2)
                 btst    #5,FX_ROWF(a2)
@@ -4485,8 +4515,8 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; - A start that resets the timer (bit 6) starts it there, and FX_PD is
 ;   0.
 ; - With any other start the timer goes on from the tick. FX_PD is then
-;   negative: B times the prescaler of the start over P', rounded down.
-;   This is a word, because B is below T.
+;   negative: B times the prescaler of the start over P'. This is a
+;   word, because B is below T, and its fraction goes into FX_AOF.
 ;
 ; If the start keeps the prescaler, the model has the right ticks both
 ; for an early and for a late call. If it changes the prescaler, the
@@ -4539,8 +4569,9 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.w  WS_LW(a0),d0
                 beq.s   .part
                 mulu    d0,d3                   ; r L
-.c:             sub.l   FX_AO(a3),d3            ; C
-                sub.l   d7,d3                   ; less G
+                sub.l   FX_AO(a3),d3            ; C
+                move.w  FX_AOF(a3),FX_PF(a3)    ; and the fraction of -C
+.c:             sub.l   d7,d3                   ; less G
                 ble.s   .exact
                 move.l  d3,d0                   ; C - G modulo T, in one
                 divu    d4,d0                   ; division where the
@@ -4562,8 +4593,12 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
 .part:          move.l  d3,d0                   ; L with a fraction
                 movem.l d1-d2,-(sp)
                 bsr.w   ymxr_mtimes             ; d1 its cycles, d2.w the
-                move.l  d1,d3                   ; fraction
-                tst.w   d2
+                move.l  FX_AO(a3),d3            ; fraction
+                sub.w   FX_AOF(a3),d2
+                subx.l  d3,d1
+                move.l  d1,d3
+                neg.w   d2
+                move.w  d2,FX_PF(a3)
                 beq.s   .whole
                 addq.l  #1,d3
 .whole:         movem.l (sp)+,d1-d2
@@ -4619,6 +4654,7 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 add.l   d7,d3                   ; the anchor at frame a,
                 neg.l   d3                      ; tick 0 at -C
                 move.l  d3,FX_AO(a3)
+                move.w  FX_PF(a3),FX_AOF(a3)
                 move.l  WS_LEFT(a0),d3
                 or.l    #$FF000000,d3
                 add.l   WS_NEXT(a0),d3
@@ -4636,21 +4672,36 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.b  d6,(a6)+                ; the effect's offset
                 move.b  d4,(a6)+                ; m_s
                 bra.w   ymxr_armdone
-.before:        moveq   #0,d4                   ; the timer reset at the call
-                btst    #6,FX_ACTL(a3)
-                bne.s   .minus
-                neg.l   d0                      ; B
-                moveq   #7,d4                   ; at the start's prescaler
-                and.b   FX_SELECT(a3),d4
+.before:        btst    #6,FX_ACTL(a3)
+                beq.s   .on
+                clr.w   FX_PF(a3)               ; the timer reset at the call
+                moveq   #0,d0
+                bra.w   .at
+.on:            neg.l   d0                      ; B, and FX_PF its fraction
+                moveq   #7,d4                   ; below: times the start's
+                and.b   FX_SELECT(a3),d4        ; prescaler
                 add.w   d4,d4
                 lea     ymxr_mpre-2(pc),a5
-                mulu    (a5,d4.w),d0
-                divu    d5,d0                   ; over P'
+                move.w  (a5,d4.w),d4
+                mulu    d4,d0
+                mulu    FX_PF(a3),d4
+                movea.l d1,a4
+                move.w  d4,d1                   ; the fraction of the product
+                clr.w   d4
+                swap    d4
+                neg.w   d1
+                subx.l  d4,d0
+                divu    d5,d0                   ; over P', a word
                 moveq   #0,d4
                 move.w  d0,d4
-.minus:         move.l  d4,d0
-                neg.l   d0
-                bra.s   .at
+                move.w  d1,d0                   ; the remainder and the
+                divu    d5,d0                   ; fraction over P'
+                move.l  a4,d1
+                neg.w   d0
+                move.w  d0,FX_PF(a3)            ; FX_PD and FX_PF are the
+                moveq   #0,d0                   ; negative of that
+                subx.l  d4,d0
+                bra.w   .at
                 .endif
 
 ; Sets up the model at init (ymxr_bring). a6 and a0 are the workspace,
@@ -4953,7 +5004,8 @@ XC_FAR          equ     (FX_XC+XN_MOST-1)>127
 ;   where J is -FX_FSTOP and L that of the running cut, or R - 1 with
 ;   cut 0. On the other shapes FX_RLIM has it complemented (ymxr_mrow1).
 ; - MARK_SWITCH, from a switch (ymxr_mperf): s + 1 is AS + 1, FPH is AO
-;   and P0 is AR, from the anchor (equates.S, FX_ANCHOR).
+;   with its fraction, and P0 is AR, from the anchor (equates.S,
+;   FX_ANCHOR).
 ;
 ; The last two keep P0 complemented in FX_FSTOP, with $FF in FX_XR. If
 ; the first recut comes 65,536 frames or more after the start, the model
@@ -4992,7 +5044,7 @@ ymxr_bfol:      btst    #5,FX_MARK(a3)          ; MARK_LATE
                 addq.l  #1,d1                   ; and P0: AS + 1, AO and AR
                 move.l  d1,FX_FSTART(a3)
                 move.l  FX_AO(a3),FX_FPH(a3)
-                clr.w   FX_FPHF(a3)
+                move.w  FX_AOF(a3),FX_FPHF(a3)
                 move.l  FX_AR(a3),d1
                 not.l   d1
                 move.l  d1,FX_FSTOP(a3)
