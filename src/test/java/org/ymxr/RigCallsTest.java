@@ -910,12 +910,30 @@ final class RigCallsTest {
                         + said);
     }
 
+    /** The clock of the serial port and the 200 Hz clock, which are Timers D
+     *  and C. A tune with these timers changes their counts, and exit of the
+     *  SNDH core must restore them, for each speed that TOS has for the port.
+     *  The rig only does this check if -only names it. */
+    @Tag(SUBTUNES)
+    @TestFactory
+    Stream<DynamicTest> theRigRestoresTheClockOfTheSerialPort() {
+        return played(List.of(List.of("-onlyserial"),
+                List.of("-onlyserial", "-perf", "-lean", "-abs")), "the plain core",
+                set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains(" and 5 linked cores, with 16 speeds of the port, Timers"
+                                + " C and D have their counts again, also at ")
+                        && said.contains("the reads of init are as long as in performance.md"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not restore the clock of the serial port:\n" + said));
+    }
+
     /** Programs with several subtunes, which run completely on an emulated
      *  68000 with the TOS calls that they make. The test checks the limit of
      *  the rows after a change of the subtune, the names in the list, the
      *  digits of a typed number, and that a key which is down at the start
      *  must be released first. It checks which programs have lean ticks, and
-     *  that they leave the MFP as it was. It checks the column of the
+     *  that they leave the MFP as it was. The serial port must stay on in each
+     *  subtune, or be masked in one with Timer D. It checks the column of the
      *  performance bar with a table of each variant, and compares the screens
      *  of the details with a model of their text. The rig only does this check
      *  if -only names it. */
@@ -929,6 +947,8 @@ final class RigCallsTest {
                                 + " 16 names in the list")
                         && said.contains("a digit kept where a subtune ends;"
                                 + " 20 keys down at the start and released")
+                        && said.contains("the serial port on in 48 subtunes, and its interrupts"
+                                + " masked in 90 with Timer D")
                         && said.contains("lean ticks for one timer, and the vector register"
                                 + " after 14 ends of such a program")
                         && said.contains("the bar column of 10 programs on DTX3 to DTX7 tables")

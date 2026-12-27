@@ -782,6 +782,49 @@ EFFECT = 14
 # registers of the timers, and their enable, pending, in-service and mask
 # registers.
 MFP_WRITTEN = {at for t in TIMER for at in (t["ctrl"], t["data"], *range(t["ier"], t["ier"] + 13, 4))}
+# The bits of the timers in each of their enable, pending, in-service and mask
+# registers. The other bits belong to the host: those of the serial port, the
+# keyboard and the floppy controller.
+TIMER_BITS = {t["ier"] + past: sum(1 << one["bit"] for one in TIMER if one["ier"] == t["ier"])
+              for t in TIMER for past in (0, 4, 8, 12)}
+# the pending and the in-service registers, in which a 1 leaves a bit as it is
+CLEARED = {t["ier"] + past for t in TIMER for past in (4, 8)}
+# The hardware that a player does not read: the DMA chip with the floppy
+# controller, the serial port of the MFP, and the ACIAs of the keyboard and of
+# MIDI. After a read of a data register there, the host does not find its byte.
+HOSTS = ((0xFFFF8600, 0xFFFF860F), (0xFFFFFA27, 0xFFFFFA2F), (0xFFFFFC00, 0xFFFFFC07))
+
+
+def leaves_ports(register, value):
+    """Checks a write to the YM2149. Its registers 14 and 15 are the two
+    ports, with the lines of the floppy drives, the serial port and the
+    printer. Bits 6 and 7 of register 7 are their directions, and are 1
+    under TOS, for two outputs."""
+    assert register < 14, "a write of %02X to port %s of the chip" % (value, "AB"[register & 1])
+    assert register != 7 or value & 0xC0 == 0xC0, \
+        "a write of %02X to register 7 changes the direction of a port" % value
+
+
+def leaves_interrupts(at, value, was):
+    """Checks a write to a register of the MFP whose value is `was`. In an
+    enable or a mask register only the bits of the timers can change. In a
+    pending or an in-service register the other bits are written as 1, which
+    leaves them as they are."""
+    if at in TIMER_BITS:
+        kept = 0xFF if at in CLEARED else was
+        assert not (value ^ kept) & ~TIMER_BITS[at], \
+            "a write of %02X to %06X, which was %02X, changes an interrupt of the host" % (
+                value, at & 0xFFFFFF, was)
+
+
+def leaves_hosts(mu):
+    """Ends a run of the 68000 at a read of the hardware in HOSTS."""
+    def read(mu, access, address, size, value, data):
+        raise AssertionError("a read of %06X, which belongs to the host" % (address & 0xFFFFFF))
+    for begin, end in HOSTS:
+        mu.hook_add(UC_HOOK_MEM_READ, read, begin=begin, end=end)
+
+
 # The bits that each register keeps of a byte (SPEC.md 4). The player writes
 # the whole byte of the column, with its set bit and other flags, and the chip
 # ignores the rest.
@@ -1196,7 +1239,7 @@ NEAR = None
 # The names for -only, in the order in which the checks run, after the player
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
-CHECKS = ("cores", "sets", "switches", "unplaced", "keptcount", "deferred", "cutting",
+CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "deferred", "cutting",
           "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
           "mapped_sizes", "absolute_sizes", "halves", "loops",
           "voices", "widekept", "envelope", "wholebyte", "outofreach", "heads", "sizes",
@@ -2417,6 +2460,7 @@ class Machine:
         # for -masked: the times at an interrupt mask of 6 or 7 (Levels)
         self.levels = None
         mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
+        leaves_hosts(mu)
         # The effects whose timers the frame code has masked, by the writes at
         # the labels of MASK and UNMASK (68k/player/effect.S). masking is True
         # from the instruction at such a label to its write, which is not in
@@ -2433,6 +2477,7 @@ class Machine:
     def _mask(self, address, value):
         """The write of a mask bit by MASK or UNMASK."""
         self.masking = False
+        leaves_interrupts(address, value, self.byte(address))
         changed = self.byte(address) ^ value
         self.masked_timers ^= {i for i, t in enumerate(TIMER)
                                if t["ier"] + 12 == address and changed & 1 << t["bit"]}
@@ -2599,6 +2644,7 @@ class Machine:
                                            and self.counter.pending[0],
                                            ("psg", self.select, byte)))
                     if self.select is not None:
+                        leaves_ports(self.select & 0x0F, byte)
                         self.regs[self.select & 0x0F] = byte
         elif self.masking and address in (MFP + 0x13, MFP + 0x15):
             self._mask(address, value & 0xFF)
@@ -2608,6 +2654,7 @@ class Machine:
                 self.mfp.append((address + lane, byte))
                 if address + lane not in self.written:
                     self.stray.append((address + lane, 1, byte))
+                leaves_interrupts(address + lane, byte, self.byte(address + lane))
                 self._prescaled(address + lane, byte)
                 if address + lane in (MFP + 0x0F, MFP + 0x11):
                     self.service[address + lane - MFP - 0x0F >> 1] &= byte
@@ -10078,6 +10125,10 @@ class Program:
     # the vector register, its value under TOS, and that with the lean ticks
     VECTOR, SOFTWARE, AUTOMATIC = 0xFFFFFA17, 0x48, 0x40
 
+    # the interrupts of the serial port in the enable register A and B of the
+    # MFP: those of its receiver and transmitter, and of RI, DCD and CTS
+    SERIAL = {0xFFFFFA07: 0x5E, 0xFFFFFA09: 0x06}
+
     def __init__(self, prg, display="colour at 50 Hz", top=0xF0000):
         text, data, bss = struct.unpack(">III", prg[2:14])
         mu = self.mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
@@ -10117,8 +10168,12 @@ class Program:
         for i, at in enumerate([0x70] + [timer[0] for timer in self.TIMERS.values()]):
             mu.mem_write(0x800 + 2 * i, b"\x4e\x73")
             mu.mem_write(at, struct.pack(">I", 0x800 + 2 * i))
-        mu.mem_write(0xFFFFFA13, b"\x1e")
-        mu.mem_write(0xFFFFFA15, b"\x70")
+        # Every interrupt of the serial port is on, and Timer D has the count
+        # for 9,600 baud.
+        mu.mem_write(0xFFFFFA07, b"\x5e")
+        mu.mem_write(0xFFFFFA09, b"\x46")
+        mu.mem_write(0xFFFFFA13, b"\x5e")
+        mu.mem_write(0xFFFFFA15, b"\x76")
         mu.mem_write(0xFFFFFA1D, b"\x51")
         mu.mem_write(0xFFFFFA23, b"\xc0")
         mu.mem_write(0xFFFFFA25, b"\x02")
@@ -10155,8 +10210,10 @@ class Program:
         mu.hook_add(UC_HOOK_MEM_READ, self._floppy, begin=0xFFFF8604, end=0xFFFF8605)
         mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC06)
         mu.hook_add(UC_HOOK_MEM_READ, self._gpip, begin=0xFFFFFA01, end=0xFFFFFA01)
-        mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=self.VECTOR)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA00, end=0xFFFFFA2F)
         mu.hook_add(UC_HOOK_MEM_READ, self._service, begin=0xFFFFFA0F, end=0xFFFFFA12)
+        mu.hook_add(UC_HOOK_MEM_READ, self._port_read, begin=0xFFFFFA27, end=0xFFFFFA2F)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._floppy_written, begin=0xFFFF8604, end=0xFFFF860F)
 
     @property
     def frame(self):
@@ -10174,12 +10231,38 @@ class Program:
             read(0xFFFFFA00 + at, 1)
             for at in (0x17, 0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
 
+    def serial_port(self, free, where):
+        """Checks the serial port while a subtune plays (BINARIES.md 4.14). Its
+        interrupts are enabled. If Timer D is free, which is so if it is not
+        the frame timer and the subtune does not use it, they are also
+        unmasked, and the timer has the prescaler and the count of TOS.
+        Otherwise they are masked."""
+        read = lambda at: self.mu.mem_read(at, 1)[0]
+        for enable, bits in self.SERIAL.items():
+            assert read(enable + 12) & bits == bits * free, "%s: mask %02X for the serial port" % (
+                where, read(enable + 12))
+        assert not free or (read(0xFFFFFA1D) & 7, read(0xFFFFFA25)) == (1, 2), \
+            "%s: Timer D changes the speed of the serial port" % where
+
+    def _port_read(self, mu, access, address, size, value, data):
+        raise AssertionError("the program reads the serial port")
+
+    def _floppy_written(self, mu, access, address, size, value, data):
+        assert address == 0xFFFF8606 and value == 0x80, \
+            "the program writes %X to the floppy controller at %06X" % (value, address & 0xFFFFFF)
+
     def _mfp(self, mu, access, address, size, value, data):
         """Handles a write to a pending or in-service register, in which a 0
         clears a bit, and to the vector register, in which a 0 in bit 3
-        clears every bit in service."""
+        clears every bit in service. The interrupts of the serial port must
+        stay enabled, and those that are due must stay so."""
         for lane in range(size):
             at, byte = address + lane, value >> 8 * (size - 1 - lane) & 0xFF
+            assert at <= 0xFFFFFA25, "the program writes %02X to the serial port" % byte
+            for enable, bits in self.SERIAL.items():
+                assert at not in (enable, enable + 4, enable + 8) or byte & bits == bits, \
+                    "a write of %02X to %06X changes an interrupt of the serial port" % (
+                        byte, at & 0xFFFFFF)
             if at == self.VECTOR and not byte & 8:
                 self.service = dict.fromkeys(self.service, 0)
             for bits, past in ((self.pending, 4), (self.service, 8)):
@@ -10203,7 +10286,12 @@ class Program:
             elif address + lane == PSG + 2 and self.select == 0 and byte:
                 self.rows.append((self.frame, byte))
                 self.slots.append(self.slot)
-            elif address + lane == PSG + 2 and self.select == 14:
+            elif address + lane == PSG + 2 and self.select != 14:
+                leaves_ports(self.select, byte)
+            elif address + lane == PSG + 2:
+                assert not (byte ^ self.port) & 0xF8, \
+                    "a write of %02X to port A changes a line of the serial port or the" \
+                    " printer" % byte
                 assert not self.motor, "the drive is deselected while its motor turns"
                 assert mu.reg_read(UC_M68K_REG_SR) >> 8 & 7 == 7, "register 14 below level 7"
                 self.port = byte
@@ -10614,6 +10702,7 @@ def program():
     # the clock that plays them, and the machine after them
     values, needs = [64 + i for i in range(101)], "This tune needs a 50 Hz colour display"
     timed, turned, modes = 0, 0, {False: Program.SOFTWARE, True: Program.AUTOMATIC}
+    ports = {True: 0, False: 0}
     for claims, free, rates in (("", "C", (50, 60, 88, 56)), ("A", "C", (60,)),
                                 ("D", "C", (60,)), ("AD", "C", (50, 60)),
                                 ("C", "D", (50, 60, 88, 56)), ("ABC", "D", (50, 60)),
@@ -10625,11 +10714,17 @@ def program():
                     one = Program(prg, display)
                     before = one.machine
                     at = "%s claimed, %d Hz, %s, %s" % (claims or "none", rate, display, flags)
+                    fifty = display == "colour at 50 Hz"
+                    vbl = fifty and rate == 50 and ("C" in claims or flags in (["-pal"], ["-vbl"]))
+                    one.run(100, lambda: len(one.rows) == 30)
+                    if one.rows:
+                        port = "D" not in claims and (free != "D" or vbl)
+                        one.serial_port(port, at)
+                        ports[port] += 1
                     one.run(200)
                     assert one.ended and one.machine == before, at
                     lean = len(claims) == 1 and flags != ["-buffered"]
                     assert one.modes <= {modes[lean]}, "%s: a tick at %s" % (at, one.modes)
-                    fifty = display == "colour at 50 Hz"
                     if not fifty and (flags == ["-vbl"] or not free):
                         assert needs in one.said and one.waited and not one.rows, at
                         turned += 1
@@ -10638,7 +10733,6 @@ def program():
                     assert [value for _, value in one.rows] == values, at
                     assert abs(rows_of(one) - 100 * 50.0 / rate) <= 1, "%s: 100 rows last %d" \
                         " fiftieths of a second" % (at, rows_of(one))
-                    vbl = fifty and rate == 50 and ("C" in claims or flags in (["-pal"], ["-vbl"]))
                     for timer, ticks in one.served.items():
                         assert (ticks > 0) == (timer in claims or timer == free and not vbl), \
                             "%s: Timer %s ticks %d times" % (at, timer, ticks)
@@ -10678,6 +10772,9 @@ def program():
                 at, first_row = "%s, %d Hz, %s, %s" % (title, rate, display, flags), \
                     i * len(even)
                 assert one.run(100, lambda: len(one.rows) > first_row), at
+                port = "C" not in claims and "D" not in claims
+                one.serial_port(port, at)
+                ports[port] += 1
                 ticks = dict(one.served)
                 one.run(200, lambda: len(one.rows) == first_row + len(even))
                 assert [value for _, value in one.rows[first_row:]] == even, at
@@ -10727,14 +10824,16 @@ def program():
     return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
             " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
-            " and %d that print the display they need; lean ticks for one timer, and the vector"
+            " and %d that print the display they need; the serial port on in %d subtunes, and"
+            " its interrupts masked in %d with Timer D; lean ticks for one timer, and the vector"
             " register after %d ends of such a program; a set at %s Hz, each subtune with an"
             " equal time between its rows; the bar column of %d programs on DTX3 to"
             " DTX7 tables; the VBL at %d places of the HBL handler of the bands, and"
             " a second tick of the frame timer at %d of its handler; the background"
             " written by the VBL handlers of %d programs;"
             " %d screens of the details of sets of 1 to 99 subtunes" % (
-                limits, len(names), min(pauses), max(pauses), released, timed, turned, ends,
+                limits, len(names), min(pauses), max(pauses), released, timed, turned,
+                ports[True], ports[False], ends,
                 ", ".join(str(rate) for _, rate, _ in mixed), program_bars(),
                 program_bands(), program_ticks(), program_background(),
                 program_details(written)))
@@ -14077,6 +14176,180 @@ def switches(defines):
             " each plays its first %d frames as it plays alone%s"
             % (count, core_name(flags), made_at, armed, SWITCHED_FRAMES,
                "" if left == 0 else "; %d past the displacement's reach left out" % left))
+
+
+# The speeds of the serial port under TOS (Rsconf), each with the prescaler and
+# the count of Timer D, whose output is the clock of the port. These are the
+# tables in the images of TOS 1.00 to 2.06.
+BAUD = {19200: (4, 1), 9600: (4, 2), 4800: (4, 4), 3600: (4, 5), 2400: (4, 8), 2000: (4, 10),
+        1800: (4, 11), 1200: (4, 16), 600: (4, 32), 300: (4, 64), 200: (4, 96), 150: (4, 128),
+        134: (4, 143), 110: (4, 175), 75: (10, 64), 50: (10, 96)}
+# The cycles of the CPU between two reads in the loop of init that finds the
+# count. On an ST it is 32, with 4 cycles in which the CPU waits for the MFP.
+READ_CYCLES = (28, 32, 36, 40, 44)
+
+
+class HostTimers:
+    """Timers C and D as the host runs them, and then the core. A read of a
+    data register comes `each` cycles of the CPU after the one before it, and
+    returns the count down, as on the MFP. It is set as the timers of a
+    Machine, with its clock and its on_mfp."""
+
+    def __init__(self, m, each):
+        self.m, self.each, self.now = m, each, 0.0
+        m.timers, m.clock, m.on_mfp = self, self.read, self.wrote
+        # by effect: the prescaler, the count for the next periods, the time
+        # at which the next period begins, and the count of a stopped timer
+        self.prescaler, self.count = {1: 0, 3: 0}, {1: 256, 3: 256}
+        self.begins, self.left = {1: 0.0, 3: 0.0}, {1: 256, 3: 256}
+
+    def set(self, i, prescaler, count, part):
+        """Starts a timer of the host. part, 0 to 1, is how much of a period
+        is left."""
+        t = TIMER[i]
+        other = self.m.byte(t["ctrl"]) & ~(7 << t["shift"])
+        self.m.mu.mem_write(t["ctrl"], bytes([other | PRESCALER.index(prescaler) << t["shift"]]))
+        self.prescaler[i], self.count[i], self.left[i] = prescaler, count, count
+        self.begins[i] = self.now + part * prescaler * count
+
+    def read(self):
+        self.now += self.each * MFP_PER_CPU
+        return self.now
+
+    def counter(self, i):
+        if i not in self.count:
+            return self.m.byte(TIMER[i]["data"])
+        each = self.prescaler[i]
+        if not each:
+            return self.left[i]
+        if self.now < self.begins[i]:
+            return math.ceil((self.begins[i] - self.now) / each)
+        return self.count[i] - int((self.now - self.begins[i]) / each) % self.count[i]
+
+    def wrote(self, at, value):
+        for i in self.count:
+            t = TIMER[i]
+            if at == t["data"]:
+                self.count[i] = value or 256
+                if not self.prescaler[i]:
+                    self.left[i] = value or 256
+            elif at == t["ctrl"]:
+                prescaler, left = PRESCALER[value >> t["shift"] & 7], self.counter(i)
+                if prescaler != self.prescaler[i]:
+                    self.left[i] = left
+                    self.begins[i] = self.now + prescaler * left
+                    self.prescaler[i] = prescaler
+
+
+def serial(defines):
+    """Checks that a tune leaves Timers C and D as the host had them: at exit,
+    and at each restore of an explicit timer. Under TOS those are the 200 Hz
+    clock and the clock of the serial port. A data register returns the count
+    down, so init of the SNDH core has to find the count of Timer D. This
+    check runs it for each speed of the serial port and each of READ_CYCLES,
+    at a random place in the period. Then come a Timer D that is stopped, one
+    with the longest period, and a stopped Timer C. Exit writes the count of
+    the 200 Hz clock to a Timer C with the prescaler 64, so of the last one the
+    check only compares the other settings.
+
+    The set has two subtunes. The first one uses the four timers, and the
+    second one is that of the kit with explicit claims of Timers A, C and D
+    (SPEC.md 3.6). Init of the second one stops the first one, and the other
+    way round, and then comes exit. The plain core and the buffered core are
+    complete here. With -lean there is only the plain one. The linker leaves
+    code out for a tune without an effect or without claims, so a file for one
+    tune comes after them, for each of four choices of timers and for the
+    claims. The cycles of the reads are compared with performance.md."""
+    kit = os.path.join(ROOT, "doc", "conformance", "tunes", "claims.ymxr")
+    with open(kit, "rb") as f:
+        claiming = f.read()
+    rng = random.Random(19200)
+    clock = (64, 192)
+    cases = [(baud, d, clock) for baud, d in BAUD.items()] \
+        + [("stopped", (0, 77), clock), ("at its longest", (200, 256), clock),
+           (9600, (4, 2), (0, 99))]
+    cycles, cores, runs, restores = {}, [], 0, 0
+
+    def plays(name, body, symbols, order, title, d, c, each):
+        """Calls init for each subtune in order, with some frames after each,
+        and then exit. Returns the cycles between the first read and the last
+        one of the first init, and the restores."""
+        _, starts = table_of(body)
+        workspace = CODE + ((long_at(body, 32) + 3) & ~3)
+        m = Machine(body, symbols, b"")
+        for at in starts:
+            m.image(CODE + at, body[at:])
+        # the enable and mask registers under TOS
+        for at, value in ((0xFFFFFA07, 0x1E), (0xFFFFFA13, 0x1E), (0xFFFFFA09, 0x64),
+                          (0xFFFFFA15, 0x64)):
+            m.mu.mem_write(at, bytes([value]))
+        timers = HostTimers(m, each)
+        timers.set(1, *d, rng.random())
+        timers.set(3, *c, rng.random())
+        host = [m.long(t["vector"]) for t in TIMER]
+        registers = {at: m.byte(at) for at in (0xFFFFFA07, 0xFFFFFA09, 0xFFFFFA13, 0xFFFFFA15,
+                                               0xFFFFFA19, 0xFFFFFA1B, 0xFFFFFA1D)}
+        said = "%s with Timer D %s, a read each %d cycles: " % (
+            name, "at %d baud" % title if isinstance(title, int) else title, each)
+
+        def kept(i, where):
+            host_kept(m, i, host, registers, said + where)
+            if i == 1 or i == 3 and c == clock:
+                want = (d if i == 1 else c)[1]
+                assert (timers.count[i], timers.left[i]) == (want, want), \
+                    "%s%s: Timer %s has the count %d and goes on from %d, and the host had" \
+                    " %d" % (said, where, EFFECT_TIMERS[i], timers.count[i], timers.left[i], want)
+        found, back = None, 0
+        for subtune in order:
+            before = timers.now
+            m.call("core-init", d0=subtune)
+            found = found or (timers.now - before) / MFP_PER_CPU
+            assert m.byte(CODE + m.word(CODE + 24)) & 1, said + "init rejected the tune"
+            listed = body[starts[subtune - 1] + 10] & 0x20
+            claims, had = claims_of(m, workspace, symbols, listed), 0
+            for f in range(40 if listed else 2):
+                m.call("core-play")
+                has = claims() if listed else 0
+                for i in range(4):
+                    if had & ~has & 1 << i:
+                        kept(i, "the restore in frame %d" % f)
+                        back += 1
+                had = has
+        m.call("core-exit")
+        for i in range(4):
+            kept(i, "exit")
+        return found, back
+
+    for flags in [defines] + ([] if LEAN else [defines + [BUF_ON]]):
+        body, _, symbols, bits, _, _ = from_core(
+            sndh_of([four_timers(), claiming], flags, tempfile.mkdtemp()), flags)
+        cores.append(core_name(bits))
+        for title, d, c in cases:
+            for each in READ_CYCLES:
+                for order in ((1, 2), (2, 1)):
+                    found, back = plays(core_name(bits), body, symbols, order, title, d, c, each)
+                    runs, restores = runs + 1, restores + back
+                    if each == 32 and isinstance(title, int):
+                        cycles[title] = max(cycles.get(title, 0), found)
+    tunes = [built("timers-" + letters, dict(format="ymxs", version=7, tunes=[
+        small_tune("Timers " + letters, 50, 0, [64, 65, 66, 67], letters)]))[0]
+        for letters in ("AB", "C", "D", "ACD")] + [kit]
+    for one in tunes:
+        made = linked_file(one, defines)
+        for each in READ_CYCLES:
+            _, back = plays("%s for %s" % (made.name, os.path.basename(one)), made.body,
+                            moved_labels(made.symbols, 0, made), (1,), 9600, (4, 2), clock, each)
+            runs, restores = runs + 1, restores + back
+    assert restores, "the kit's tune with claims does not restore a timer"
+    text, stale = read_doc(), []
+    for baud in (19200, 9600, 2400, 300, 110):
+        compare_row(stale, text, "Speed of the serial port", "{:,} baud".format(baud),
+                    BAUD[baud][1], round(cycles[baud]), cycles=(1,))
+    assert not stale, "; ".join(stale)
+    return "the serial port and the 200 Hz clock: in %d runs of init, play and exit on %s and %d" \
+        " linked cores, with %d speeds of the port, Timers C and D have their counts again, also" \
+        " at %d restores of an explicit timer, and the reads of init are as long as in" \
+        " performance.md" % (runs, ", ".join(cores), len(tunes), len(BAUD), restores)
 
 
 # For the check of callbacks below: the address of a callback for each MFP
@@ -19837,6 +20110,7 @@ def main():
                           defines, [at for _, at, kinds in lookup][:SET_MAPPED]
                           + [copy_cases()[0][1]] + tunes))]
         for name, run in (("switches", lambda: switches(defines)),
+                          ("serial", lambda: serial(defines)),
                           ("unplaced", lambda: unplaced(code, symbols)),
                           ("keptcount", lambda: keptcount(code, symbols)),
                           ("deferred", lambda: deferred(*deferring(defines))),
@@ -19860,18 +20134,19 @@ def main():
                           ("sizes", lambda: sizes(code, symbols)),
                           ("claims", lambda: claim_cycles(defines)),
                           ("program", program)):
-            # These five only run if -only has their name. sizes counts the
+            # These six only run if -only has their name. sizes counts the
             # cycles of 22 runs, switches plays the set of the kit through
-            # every switch, claims counts seven tunes on two players, loops
-            # plays on players that only a link has, and program checks the
-            # program of the tools and not the player.
+            # every switch, serial calls init for each speed of the serial
+            # port, claims counts seven tunes on two players, loops plays on
+            # players that only a link has, and program checks the program of
+            # the tools and not the player.
             # outofreach is for PC-relative addresses, and heads for the
             # players that can have a shorter head, which are the ones without
             # the ring.
             if wanted(name) and (PCREL or name != "outofreach") \
                     and (name != "loops" or not DEFER) \
                     and ("ymxr_k_target" in symbols or name != "heads") \
-                    and (name not in ("sizes", "switches", "claims", "loops", "program")
+                    and (name not in ("sizes", "switches", "serial", "claims", "loops", "program")
                          or only is not None):
                 added.append(name)
                 items.append(lambda run=run: print("    %s" % run()))
