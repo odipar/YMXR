@@ -1798,7 +1798,7 @@ class Model:
                 fx["crun"] = fx["cut"]
                 fx["counting"] = fx["crun"] != 0
                 F, L = self.rows_of(fx["crun"], R)
-                if r[t + 2] & 0x20:
+                if r[t + 2] & 0x80 and r[t + 2] & 0x20:
                     fx["place"] = F
                 else:
                     fx["place"] = (fx["place"] or 0) % R
@@ -3602,6 +3602,35 @@ def built(name, tune, checked=False):
     return at, struct.unpack(">H", out[4:6])[0]
 
 
+_UNSET_CONTROLS = []
+
+
+def unset_controls():
+    """Two tunes whose start in row 1 leaves the control column unset, as
+    (title, path) in a list. Bits 6 to 0 of that column can have any value
+    (SPEC.md 1.1.1). They are $20 in the first tune and $7F in the second,
+    where ymxs-to-ymxr writes 0."""
+    if _UNSET_CONTROLS:
+        return _UNSET_CONTROLS
+    tune = {"format": "ymxs", "version": 15, "tunes": [{
+        "title": "A start with an unset control", "composer": "",
+        "writer": "68k/test/emu/test_ymxr.py", "rate": 50, "rows": 4, "repeat": None,
+        "sources": [{"name": "one", "repeat": 0, "values": [1, 2, 3, 4]},
+                    {"name": "two", "repeat": 0, "values": [5, 6, 7, 8]}],
+        "transformations": [],
+        "registers": {"r7": [62, -3], "r0": [100, -3], "r1": [1, -3]},
+        "timerA": {"source": [1, 2, -2], "target": [8, -3], "prescaler": [4, -3],
+                   "count": [100, -3], "timerReset": [1, -3], "placeReset": [1, -3]}}]}
+    for value in (0x20, 0x7F):
+        at = built("unset-control-%02x" % value, tune)[0]
+        with open(at, "rb") as f:
+            file = edited(f.read(), {(1, EFFECT + 2): value})
+        with open(at, "wb") as f:
+            f.write(file)
+        _UNSET_CONTROLS.append(("$%02X in an unset control column" % value, at))
+    return _UNSET_CONTROLS
+
+
 def unplaced(code, symbols):
     """Checks a start that does not set the place, on a timer that was not
     started before. The place must then be row 0 of its source (SPEC.md 4.1
@@ -3610,6 +3639,9 @@ def unplaced(code, symbols):
     The tune is a YMXS structure with placeReset 0, which ymxs-to-ymxr
     writes as bit 5 at 0 (doc/ymxs.md). The model has the place at row 0,
     and check compares the player with it.
+
+    The tunes of unset_controls come after it. In these the source
+    continues from the place.
     """
     rows = 8
     def column(at, value):
@@ -3626,7 +3658,12 @@ def unplaced(code, symbols):
                    "placeReset": column(0, 0)}}]}
     at = built("unplaced", tune)[0]
     frames = check(at, code, symbols)[0]
-    return "a start that moves no place is at row 0: %d frames" % frames
+    for title, at in unset_controls():
+        try:
+            frames += check(at, code, symbols)[0]
+        except AssertionError as e:
+            raise AssertionError("%s: %s" % (title, e))
+    return "a start that moves no place is at row 0 or at the place: %d frames" % frames
 
 
 def short_heads(code, symbols):
@@ -13851,10 +13888,10 @@ def buffered_names(args, wide, swept=False):
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     near_starts, near_switches, late_calls, pending_rows, dropped_starts,
-    once_and_cuts and cut_cases, with a copy of each that has a deferred
-    start. With swept also those of sweep_cases. An argument that is not a
-    path selects the one of these tunes with that file name, with or without
-    .ymxr."""
+    once_and_cuts, unset_controls and cut_cases, with a copy of each cut
+    case that has a deferred start. With swept also those of sweep_cases. An
+    argument that is not a path selects the one of these tunes with that
+    file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -13871,6 +13908,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
         made += [at for _, at in once_and_cuts()]
+        made += [at for _, at in unset_controls()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]

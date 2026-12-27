@@ -187,10 +187,16 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   \{tick}_count
                 .endif
 \{tick}_some:
-                READ2   \cc                     ; the timer's reset stops the
-                bpl.s   \{tick}_kept            ; timer before the source is
-\{tick}_rs:     btst    #6,d2                   ; switched, so no tick of the
-                beq.s   \{tick}_kept            ; old rate reads the new
+; Bits 6 to 0 of an unset control column can have any value (SPEC.md 1.1.1).
+; The code below tests them without bit 7, so an unset column counts as 0.
+                READ2   \cc
+                bmi.s   \{tick}_rs
+                moveq   #0,d2
+                bra.s   \{tick}_kept
+\{tick}_rs:     btst    #6,d2                   ; the timer's reset stops the
+                beq.s   \{tick}_kept            ; timer before the source is
+                                                ; switched, so no tick of the
+                                                ; old rate reads the new
 \{tick}_rstop:
                 .if     YMXR_BUFFERED
                 .if     YMXR_DEFER
