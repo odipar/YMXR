@@ -321,7 +321,7 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 		case flag == Separate:
 			out.Share = schema.ShareNever
 		case strings.HasPrefix(flag, "-copies"):
-			out.Copies = true
+			out.Copies, out.Seconds = true, 0
 			if len(flag) > 7 {
 				out.Seconds = decimal(t, flag[7:], flag)
 			}
@@ -397,14 +397,16 @@ var valued = []string{"-k", "-m", "-copies", "-cap", ymxr.DepthFlag, ymxr.Period
 
 // Only checks that every argument is a flag of the tool. Another flag or the
 // name of a file is an error (exit 2). A flag that begins with -dtx is not a
-// ymxr.DepthFlag, so -dtx8 is such an error.
+// ymxr.DepthFlag, so -dtx8 is such an error. -raster and -restore are other
+// flags than -rROWS.
 func Only(t *tool.Tool, args []string, reads ...[]string) {
 	for _, flag := range args {
 		read := false
 		for _, set := range reads {
 			for _, one := range set {
 				if flag == one || slices.Contains(valued, one) && strings.HasPrefix(flag, one) &&
-					(one != ymxr.DepthFlag || ymxr.IsDepth(flag)) {
+					(one != ymxr.DepthFlag || ymxr.IsDepth(flag)) &&
+					(one != Rows[0] || CountsRows(flag)) {
 					read = true
 				}
 			}
@@ -424,19 +426,20 @@ func Numbers(t *tool.Tool, args []string) {
 	}
 }
 
-// RowsOf returns the number of rows in -rROWS, or none if the flag is not
-// passed.
+// RowsOf returns the number of rows in the last -rROWS, or none if the flag is
+// not passed.
 func RowsOf(t *tool.Tool, args []string, none int64) int64 {
+	rows := none
 	for _, flag := range args {
 		if CountsRows(flag) {
 			at, err := strconv.ParseInt(flag[2:], 10, 64)
 			if err != nil {
 				t.Usage("not a row count: " + flag)
 			}
-			return at
+			rows = at
 		}
 	}
-	return none
+	return rows
 }
 
 // Files splits the arguments into files and flags. A flag begins with -.
@@ -524,21 +527,22 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	var out [][]byte
 	if len(tunes) == 1 || packing.Ring != ymxr.Choose {
 		for i, tune := range tunes {
-			out = append(out, tuneFile(t, tune, packing, said, warning(t, tunes, i)))
+			out = append(out, tuneFile(t, tune, packing, said, Numbered(tunes, i)))
 		}
 		return out
 	}
 	made := make([]schema.Made, len(tunes))
 	written := make([]ymxr.Written, len(tunes))
 	for i, tune := range tunes {
-		one := Barred(t, warned(PreparedTune(t, tune, packing, said), warning(t, tunes, i)),
-			packing, tune.Title)
+		number := Numbered(tunes, i)
+		one := Barred(t, warned(t, PreparedTune(t, tune, packing, said, number), number),
+			packing, tune.Title, number)
 		// Without copies here. They depend on the size of the ring, which is
 		// chosen after this, and then the tunes are packed again.
 		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
 			packing.Multiple, ymxr.Choose, packing.Packers()[:1], said, tune.Title)
 		if err != nil {
-			t.Wrong(tool.Wrong, err.Error())
+			t.Wrong(tool.Wrong, number+err.Error())
 		}
 		made[i], written[i] = one, packed
 	}
@@ -559,31 +563,33 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	return out
 }
 
-// warning returns the beginning of a warning about tune i (tools.md 7.2).
-func warning(t *tool.Tool, tunes []ymxs.Tune, i int) string {
+// Numbered returns the number of tune i, for a message about it. It is empty
+// for a call with one tune (tools.md 7.1, 7.2).
+func Numbered(tunes []ymxs.Tune, i int) string {
 	if len(tunes) == 1 {
-		return t.Named() + ": warning: "
+		return ""
 	}
-	return fmt.Sprintf("%s: warning: tune %d: ", t.Named(), i+1)
+	return fmt.Sprintf("tune %d: ", i+1)
 }
 
-// warned prints the warnings about made, each after begin, and returns made.
-func warned(made schema.Made, begin string) schema.Made {
+// warned prints the warnings about made, each after number, and returns made.
+func warned(t *tool.Tool, made schema.Made, number string) schema.Made {
 	for _, one := range made.Warnings {
-		fmt.Fprintln(os.Stderr, begin+one)
+		fmt.Fprintln(os.Stderr, t.Named()+": warning: "+number+one)
 	}
 	return made
 }
 
 // tuneFile returns a tune file for one tune: its columns, packed. Each
-// warning begins with begin.
+// message about the tune begins with number.
 func tuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing, said *report.Report,
-	begin string) []byte {
-	made := Barred(t, warned(PreparedTune(t, tune, packing, said), begin), packing, tune.Title)
+	number string) []byte {
+	made := Barred(t, warned(t, PreparedTune(t, tune, packing, said, number), number), packing,
+		tune.Title, number)
 	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
 		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		t.Wrong(tool.Wrong, number+err.Error())
 	}
 	row(said, tune, made, written.File)
 	return written.File
@@ -617,21 +623,22 @@ func Shared(tunes []ymxs.Tune, packing Packing, said *report.Report) []ymxs.Tune
 }
 
 // PreparedTune adds rows until the length fits the unit, and converts the
-// tune to columns.
+// tune to columns. An error, and each note about the added rows, begins with
+// number.
 func PreparedTune(t *tool.Tool, tune ymxs.Tune, packing Packing,
-	said *report.Report) schema.Made {
-	padded, frames := ymxr.PadToUnit(tune, packing.Unit, said)
+	said *report.Report, number string) schema.Made {
+	padded, frames := ymxr.PadNumbered(tune, packing.Unit, said, number)
 	made, err := schema.Padded(padded, frames)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		t.Wrong(tool.Wrong, number+err.Error())
 	}
 	return made
 }
 
 // Barred returns made with the bar column added if the settings have it. The
 // load model reads a tune file, so the columns are first packed as DTX3 for
-// it (sndh.LoadBar).
-func Barred(t *tool.Tool, made schema.Made, packing Packing, title string) schema.Made {
+// it (sndh.LoadBar). An error begins with number.
+func Barred(t *tool.Tool, made schema.Made, packing Packing, title, number string) schema.Made {
 	if !packing.Bar {
 		return made
 	}
@@ -646,11 +653,11 @@ func Barred(t *tool.Tool, made schema.Made, packing Packing, title string) schem
 	packed, err := ymxr.PackPeriod(columns, made.Sources, made.Rate, packing.Unit,
 		packing.Multiple, ring, []dtx.Packer{st4.Packer{}}, report.Quiet(), title)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		t.Wrong(tool.Wrong, number+err.Error())
 	}
 	tune, err := ymxr.Read(packed.File)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		t.Wrong(tool.Wrong, number+err.Error())
 	}
 	column := append(append([][]byte{}, columns.Column...), sndh.LoadBar(tune))
 	columns.Column = column

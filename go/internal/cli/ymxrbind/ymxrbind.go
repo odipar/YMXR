@@ -13,6 +13,7 @@ import (
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/trace"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
@@ -62,9 +63,7 @@ func read(said *report.Report, tune []byte) {
 		return
 	}
 	said.Say("the tune file: " + report.Count(len(tune), "byte", "bytes"))
-	said.Row("the table", fmt.Sprintf("%s of %s, repeating at row %d",
-		report.Count(file.Table.Rows(), "row", "rows"),
-		report.Count(file.Table.Columns(), "column", "columns"), file.Table.Repeat()))
+	said.Row("the table", trace.Said(file.Table))
 	said.Row("the frame rate", fmt.Sprintf("%d Hz", file.FrameRate))
 	said.Row("the sources", fmt.Sprintf("%d", len(file.Sources)))
 }

@@ -1075,11 +1075,11 @@ zero byte that ends the name is counted.
 ### 3.4 The transformations
 
 **3.4.1** A file has transformations if bit 5 of the effects byte is
-set. They are those that a start or a change of the tune selects,
-numbered from 1, in the order of the list in the tune (YMXS, SPEC.md
-1.9). Two with the same content stay two. Their names are not in the
-file. A mapping column has these numbers, or 0 for the identity. Entry k
-is the value for key k (2.1.5).
+set. They are those that a start, or a change on a timer of the tune,
+selects, numbered from 1, in the order of the list in the tune (YMXS,
+SPEC.md 1.9). Two with the same content stay two. Their names are not in
+the file. A mapping column has these numbers, or 0 for the identity.
+Entry k is the value for key k (2.1.5).
 
 **3.4.2** The long at 16 is O, the offset of the transformation index.
 The offsets in the index are relative to O. The offset P of a

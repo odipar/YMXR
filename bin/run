@@ -36,8 +36,13 @@ owed() {
 
 build() {
     # The build must not read standard input, which has the file for the tool.
-    (cd "$root" && mvn -q process-classes dependency:build-classpath \
-        -Dmdep.outputFile=target/classpath </dev/null >/dev/null)
+    # Maven prints its errors on standard output, where a build also has a
+    # line for each core. It is therefore only printed if the build fails.
+    said=$(cd "$root" && mvn -q process-classes dependency:build-classpath \
+        -Dmdep.outputFile=target/classpath </dev/null) || {
+        printf '%s\n' "$said" >&2
+        return 1
+    }
     : > "$built"
 }
 
@@ -57,8 +62,9 @@ if owed; then
     done
     trap 'rmdir "$lock" 2>/dev/null || true' EXIT INT TERM
     # after waiting, the build can be done already
-    if owed; then
-        build
+    if owed && ! build; then
+        echo "run: the build failed" >&2
+        exit 2
     fi
     rmdir "$lock" 2>/dev/null || true
     trap - EXIT INT TERM

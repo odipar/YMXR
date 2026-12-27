@@ -504,7 +504,7 @@ final class Check {
             said(result);
         }
         int others = results.size() - dumps - tunes;
-        System.out.println(Report.count(dumps, "dump", "dumps") + ", " + failed + " wrong"
+        Out.line(Report.count(dumps, "dump", "dumps") + ", " + failed + " wrong"
                 + (tunes == 0 ? "" : ", " + Report.count(tunes, "tune file", "tune files")
                 + ", " + placed + " wrong")
                 + (others == 0 ? "" : ", " + Report.count(others, "file", "files")
@@ -517,14 +517,14 @@ final class Check {
     private static void said(Result result) {
         String name = result.file().getFileName().toString();
         if (result.kind() == Kind.NEITHER) {
-            System.out.println(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file");
+            Out.line(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file");
         } else if (result.wrong().isEmpty()) {
-            System.out.println(name + (result.kind() == Kind.DUMP ? ": replays to its dump"
+            Out.line(name + (result.kind() == Kind.DUMP ? ": replays to its dump"
                     : ": the source, mapping and cut numbers pass the check"));
         } else {
-            System.out.println(name + ":");
+            Out.line(name + ":");
             for (String line : result.wrong()) {
-                System.out.println("  " + line);
+                Out.line("  " + line);
             }
         }
     }

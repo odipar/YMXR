@@ -136,8 +136,8 @@ func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Writt
 // is Choose, the rings are chosen for the set. Otherwise each tune uses the
 // nearest multiple of its period that the player can reach. The unit and the
 // period multiple stay those of the file, but DTX7 packs a table of unit 4 at
-// 2. A file that cannot be read is an error, with the message of the reader
-// (writing.md 7).
+// 2. A file that cannot be read is an error, with "subtune N: " and the
+// message of the reader (writing.md 7).
 func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 	said *report.Report) ([]Written, error) {
 	read := make([]File, len(files))
@@ -146,11 +146,11 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 	for i, file := range files {
 		one, err := Read(file)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("subtune %d: %w", i+1, err)
 		}
 		payload, err := PayloadOf(one.Packed)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("subtune %d: %w", i+1, err)
 		}
 		read[i], payloads[i] = one, payload
 		if ring == Choose {

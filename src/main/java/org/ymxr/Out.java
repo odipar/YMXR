@@ -2,6 +2,7 @@ package org.ymxr;
 
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import org.ymxs.tool.Tool;
 
 /**
@@ -28,6 +29,12 @@ final class Out {
         if (out.checkError()) {
             throw tool.wrong(Tool.FAILED, "cannot write standard output");
         }
+    }
+
+    /** Prints a line on standard output, in UTF-8 in every locale. */
+    static void line(String line) {
+        byte[] text = (line + "\n").getBytes(StandardCharsets.UTF_8);
+        System.out.write(text, 0, text.length);
     }
 
     /** The standard output of a tool, for a result that is written in blocks.

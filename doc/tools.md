@@ -33,7 +33,8 @@ explains both. A number is decimal. A format such as `%7d` is that of
 **1.1** A tool reads standard input, and some commands also read files
 that you name (3.9). The output goes to standard output, and all
 messages to standard error. `ymxr-multi` reads only named files (11),
-and `ymxr-check` also directories (8).
+and `ymxr-check` also directories (8). All messages, and the lines of
+`ymxr-check`, are UTF-8 in every locale.
 
 **1.2** An *invocation* is one run of a tool, with its arguments and its
 input. It ends with an exit code (3.6).
@@ -45,7 +46,7 @@ after it (3.7).
 **1.4** In the *report* a tool prints details about its work. The
 summary, the notes and the warnings are not part of it. It has
 *headings*, which begin at the left margin, and *rows*. A row is
-` %-22s %s`: two spaces, a name in 22 characters, a space and a value.
+`  %-22s %s`: two spaces, a name in 22 characters, a space and a value.
 
 **1.5** A *note* is about something in the input that does not stop the
 tool. In a report it is a line with `  note: ` and the text, at the
@@ -134,7 +135,8 @@ under `go/cmd/<tool>` (19).
 can be anywhere among the arguments. The other flags are in section 2.
 An argument that does not begin with `-` is the name of a file, for
 `ymxr-check`, `ymxr-multi`, `ymxr-sndh`, `ymxr-prg` and the tools of
-section 7.
+section 7. If `-rROWS` or `-copies[S]` comes more than once, the last
+one counts.
 
 **3.2 A wrong call** prints one line and exits with code 2. X is the
 argument. The five tools of YMXS have the messages of YMXS (22). When is
@@ -678,7 +680,8 @@ The tunes of all structures together, in the order of the input, are the
 set. Each is padded (4.4) and [encoded](ymxs.md). If that is not
 possible the exit code is 1. All errors and their messages are in
 [SPEC.md 6.5](SPEC.md#65-errors-of-a-writer). A row N in such a message
-is a row before the padding.
+is a row before the padding. If there are several tunes, `tune N: `
+comes before the message, and before each note of the padding (4.4).
 
 - The writer checks the starts, the mappings, the cuts and the limits of
   the sources. A change counts only if its timer is one of the tune.
@@ -938,10 +941,10 @@ rows:
 
 | Row | Value |
 |---|---|
-| `the table` | `R rows of C columns, repeating at row RR` |
+| `the table` | `R rows of C columns, repeating at row RR`, or `R rows of C columns, playing once` |
 | `the frame rate` | `H Hz` |
 | `the sources` | `S` |
-| `the rows to record` | `one pass and the loop once` or ROWS |
+| `the rows to record` | `one pass and the loop once`, `one pass` for a tune that plays once, or ROWS |
 
 C is 30 to 42 (SPEC.md 3.3.3).
 The summary is `ymxr-trace: B bytes of rows`, after the last block.
@@ -1069,11 +1072,12 @@ and at least 9 (BINARIES.md 1.2). For a tune of version 10 or 11 the
 bound version is the same. For version 12 and later it is 11 if the tune
 has cuts, otherwise 10 if it has mappings, and otherwise 9.
 
-**11.2 Errors.** If file F cannot be read, the message is `cannot read
-F: <message>`, with exit code 2. A tune file with an error has the
-message of the reader (writing.md 7), with exit code 1. For 100 tunes or
-more the exit code is also 1, before anything is packed, and the message
-is `N tunes, and a multi file has 99 at most`.
+**11.2 Errors.** If file F cannot be read, the message is
+`cannot read F: <message>`, with exit code 2. A tune file with an error
+has `subtune N: ` and the message of the reader (writing.md 7), with
+exit code 1. For 100 tunes or more the exit code is also 1, before
+anything is packed, and the message is
+`N tunes, and a multi file has 99 at most`.
 
 **11.3 The report** has the packing report of each tune (4.5), in the
 order of the input, and then the line of the set (4.7). The summary is a
@@ -1182,6 +1186,7 @@ counts as absent.
 | subtune N has a rate of 0 | `subtune N plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
 | a set has a non-50 Hz subtune and uses `-vbl` or claims Timer C, or a mixed-rate set has a rate above 400 Hz or exceeds the `FRMS` count | the line of BINARIES.md 3.3 |
 | the tag block exceeds a `bra.w` | `the tag block is B bytes, and a bra.w reaches 32767` |
+| the tag block and the front of a set (BINARIES.md 3.5) together exceed a `bra.w` | `the play entry branches B bytes, over the tag block and the front, and a bra.w reaches 32767` |
 | Timer C is asked for and the claims byte of the set has it | `the set claims Timer C and the clock asked for is Timer C: the player's handler has that timer` |
 | the core's descriptor fails its check (12.3) | the line of 12.3 |
 | Forced `-pcrel` exceeds reach | [Core errors](BINARIES.md#core-errors), field 26 zero or positive |
@@ -2469,7 +2474,9 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
    time. If it exists, try again every second. After 180 seconds, exit
    with code 2 and `run: a build has kept <lock> for three minutes`.
 2. Run `mvn -q process-classes dependency:build-classpath`, with
-   standard input closed, and remove the lock.
+   standard input closed, and remove the lock. If the build fails, print
+   its output on standard error, then `run: the build failed`, and exit
+   with code 2.
 3. Run the class with `java -ea`. The flags send a warning of the JVM to
    standard error, because a tool writes its file to standard output.
 

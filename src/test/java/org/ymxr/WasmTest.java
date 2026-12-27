@@ -501,8 +501,9 @@ final class WasmTest {
     /** Errors in a call: for a flag that the tool does not have, the message
      *  must be that of the program. A wrong call and -help of an export end
      *  before the workers pack the table, so the report is only that message.
-     *  For a first argument that is not one of the sixteen tools, the message
-     *  must list them. */
+     *  The message about a wrong tune of a set has the number of the tune
+     *  (tools.md 7.1). For a first argument that is not one of the sixteen
+     *  tools, the message must list them. */
     @Test
     void aWrongCallIsTheExecutablesLine() throws Exception {
         both("ymxs-to-sndh", new byte[0], "-z");
@@ -514,6 +515,16 @@ final class WasmTest {
                 assertEquals(executable(tool, structure, "-dtx7", flag).said(),
                         module(tool, structure, "-dtx7", flag).said(), tool + " " + flag);
             }
+        }
+        String first = "{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\","
+                + "\"composer\":\"\",\"writer\":\"\",\"rate\":50,\"rows\":2,\"repeat\":0,"
+                + "\"sources\":[],\"transformations\":[],\"registers\":{\"r7\":[56,-1]}}]}";
+        byte[] set = (first + new String(structure, StandardCharsets.UTF_8)
+                .replace("\"rate\": 50,", "\"rate\": 70000,")).getBytes(StandardCharsets.UTF_8);
+        for (String format : List.of("-dtx3", "-dtx7")) {
+            both("ymxs-to-prg", set, format, "-silent");
+            String said = module("ymxs-to-prg", set, format, "-silent").said();
+            assertTrue(said.startsWith("ymxs-to-prg: tune 2: a frame rate of 70000, "), said);
         }
         Ran none = module("ymxs-to-wav", new byte[0]);
         assertEquals(2, none.exit(), none.said());

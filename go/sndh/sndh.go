@@ -913,7 +913,15 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte, par
 	tunes := set.Tunes
 	entries := even(12 + len(tags))
 	header := entries + len(clock)
-	if entries-2 > 32767 {
+	farthest := entries - 2
+	if len(clock) == 0 {
+		farthest += front // the play entry branches over the front (below)
+	}
+	if farthest > 32767 {
+		if entries-2 <= 32767 {
+			return nil, fmt.Errorf("the play entry branches %d bytes, over the tag block and"+
+				" the front, and a bra.w reaches %d", farthest, 32767)
+		}
 		return nil, fmt.Errorf("the tag block is %d bytes, and a bra.w reaches %d",
 			len(tags), 32767)
 	}

@@ -104,14 +104,14 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	}
 	// The transformations that a part selects, in the order of the tune's
 	// list (SPEC.md 3.4.1).
-	used := usedOf(rows)
-	list := make([]ymxs.Transformation, len(used))
-	for n, number := range used {
-		list[n] = tune.Transformations[number-1]
-	}
 	claimed := map[ymxs.Timer]bool{}
 	for _, timer := range ymxs.TimersOf(tune) {
 		claimed[timer] = true
+	}
+	used := usedOf(rows, claimed)
+	list := make([]ymxs.Transformation, len(used))
+	for n, number := range used {
+		list[n] = tune.Transformations[number-1]
 	}
 	// Cuts are numbered in the order in which they are first used, by row and
 	// then by timer, A to D. A start with the whole table of its source has
@@ -387,13 +387,14 @@ func startedOf(rows []ymxs.Row) []int {
 }
 
 // usedOf returns the numbers of the transformations, from 1, that a start or
-// a change selects, in the order of the tune's list.
-func usedOf(rows []ymxs.Row) []int {
+// a change on a timer of the tune selects, in the order of the tune's list.
+func usedOf(rows []ymxs.Row, claimed map[ymxs.Timer]bool) []int {
 	var out []int
 	for _, row := range rows {
 		for _, one := range ymxs.Operations(row) {
 			for _, part := range ymxs.MappingOf(one.Operation) {
-				if part.Value != ymxs.Identity && !slices.Contains(out, part.Value) {
+				if claimed[one.Timer] && part.Value != ymxs.Identity &&
+					!slices.Contains(out, part.Value) {
 					out = append(out, part.Value)
 				}
 			}

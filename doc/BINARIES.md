@@ -929,6 +929,7 @@ steps:
 | Mixed rates, any above 400 Hz | `mixed-rate subtunes need rates at or below 400 Hz` |
 | Callbacks exceed unsigned long | `subtune i exceeds the FRMS callback count` |
 | E - 2 > 32,767 | `the tag block is B bytes, and a bra.w reaches 32767` |
+| Otherwise E - 2 + F > 32,767 without clock code (3.4), with F the bytes of the front (3.5) | `the play entry branches B bytes, over the tag block and the front, and a bra.w reaches 32767` |
 
 **3.4 Mixed rates.** The subtunes of a set can have different rates. The
 file then has one *callback rate*, at which a host calls it, and *clock

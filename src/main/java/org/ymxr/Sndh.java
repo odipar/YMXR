@@ -995,9 +995,14 @@ final class Sndh {
         List<byte[]> tunes = set.tunes();
         int entries = even(12 + tags.length);
         int header = entries + clock.length;
-        if (entries - 2 > Short.MAX_VALUE) {
-            throw new IllegalArgumentException("the tag block is " + tags.length
-                    + " bytes, and a bra.w reaches " + Short.MAX_VALUE);
+        // Without the clock code the play entry branches over the front (below).
+        int farthest = entries - 2 + (clock.length > 0 ? 0 : parts.front());
+        if (farthest > Short.MAX_VALUE) {
+            throw new IllegalArgumentException((entries - 2 > Short.MAX_VALUE
+                    ? "the tag block is " + tags.length + " bytes"
+                    : "the play entry branches " + farthest
+                            + " bytes, over the tag block and the front")
+                    + ", and a bra.w reaches " + Short.MAX_VALUE);
         }
         int n = tunes.size();
         // The page area is directly after the core, within reach of the

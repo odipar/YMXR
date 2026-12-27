@@ -87,6 +87,9 @@ final class ParityTest {
     private record Ran(int exit, byte[] out, String said) {
     }
 
+    /** The locale of the runs, or null for that of the test. */
+    private static final ThreadLocal<String> LOCALE = new ThreadLocal<>();
+
     /** Runs a tool of the tree in `where` with `in` as its input. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
@@ -101,9 +104,13 @@ final class ParityTest {
             // TOS image any file is right, because this command ignores it
             process.environment().put("HATARI", "true");
             process.environment().put("TOS", "pom.xml");
+            if (LOCALE.get() != null) {
+                process.environment().put("LC_ALL", LOCALE.get());
+            }
             Process ran = process.start();
             byte[] out = ran.getInputStream().readAllBytes();
-            String said = new String(ran.getErrorStream().readAllBytes());
+            String said = new String(ran.getErrorStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
             return new Ran(ran.waitFor(), out, said);
         } finally {
             Parallel.PROGRAMS.release();
@@ -3085,6 +3092,129 @@ final class ParityTest {
         assertTrue(all.contains(text), "the file has the text");
         return new String(both("ymxr-layout", all.replace(text, bytes)
                 .getBytes(StandardCharsets.ISO_8859_1), "-silent"), StandardCharsets.US_ASCII);
+    }
+
+    /** The table and the rows of a tune that plays once (tools.md 9.2). */
+    @Test
+    void theReportOfATuneThatPlaysOnce() throws Exception {
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
+        String said = same("ymxr-trace", tune).said();
+        assertTrue(said.contains("4 rows of 30 columns, playing once\n"), said);
+        assertTrue(said.contains("  the rows to record     one pass\n"), said);
+        assertTrue(same("ymxr-bind", tune).said().contains(", playing once\n"));
+    }
+
+    /** With several tunes, an error and a note have the number of the tune
+     *  (tools.md 3.9, 7.1 and 11.2). */
+    @Test
+    void aMessageHasTheNumberOfItsTune() throws Exception {
+        Path bad = Files.createTempFile(scratch, "bad", ".ymxr");
+        Files.writeString(bad, "x");
+        assertEquals("ymxr-multi: subtune 2: not a YMXR file\n", same("ymxr-multi", new byte[0],
+                "-silent", "doc/conformance/tunes/circus.ymxr", bad.toString()).said());
+        String tune = "{\"title\":\"t\",\"composer\":\"\",\"writer\":\"\",\"rate\":%d,\"rows\":3,"
+                + "\"repeat\":0,\"sources\":[],\"transformations\":[],\"registers\":"
+                + "{\"r7\":[56,-1,-1]}}";
+        for (String ring : List.of("-silent", "-m128")) {
+            for (int second : new int[] {50, 70000}) {
+                String said = same("ymxs-to-ymxr", ("{\"format\":\"ymxs\",\"version\":15,\"tunes\":["
+                        + tune.formatted(50) + "," + tune.formatted(second) + "]}")
+                        .getBytes(StandardCharsets.UTF_8), "-silent", "-k2", ring).said();
+                assertTrue(said.contains(second == 50 ? "  tune 2: padded: the loop's 3 rows"
+                        : "ymxs-to-ymxr: tune 2: a frame rate of 70000, "), said);
+            }
+        }
+    }
+
+    /** -raster and -restore are not -rROWS, and the last -rROWS and the last
+     *  -copies count (tools.md 3.1 and 3.2). */
+    @Test
+    void flagsThatBeginAlikeAndRepeatedFlags() throws Exception {
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 2.ym"));
+        for (String flag : List.of("-raster", "-restore", "-restore5")) {
+            for (String tool : List.of("ymxr-trace", "ym-to-ymxr")) {
+                Ran ran = same(tool, tool.equals("ymxr-trace") ? tune : dump, "-silent", flag);
+                assertEquals(2, ran.exit());
+                assertEquals(tool + ": not a flag of the tool: " + flag + "\n", ran.said());
+            }
+        }
+        assertEquals(2, same("ymxr-trace", tune, "-silent", "-r5", "-rx").exit());
+        assertEquals(10, new String(both("ymxr-trace", tune, "-silent", "-r5", "-r9"),
+                StandardCharsets.US_ASCII).lines().count());
+        assertTrue(same("ym-to-ymxr", dump, "-dtx3", "-copies0.5", "-copies").said()
+                .contains("yes, the opening passes alone"));
+    }
+
+    /** The report is UTF-8 in the locale C, and its first column is 22
+     *  characters (tools.md 1.4). */
+    @Test
+    void aTitleOutsideAsciiInTheLocaleC() throws Exception {
+        LOCALE.set("C");
+        try {
+            String said = same("ymxs-to-ymxr", ("{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{"
+                    + "\"title\":\"Caf\u00e9 \ud83d\ude00\",\"composer\":\"\",\"writer\":\"\",\"rate\":50,"
+                    + "\"rows\":2,\"repeat\":0,\"sources\":[],\"transformations\":[],\"registers\":"
+                    + "{\"r7\":[56,-1]}}]}").getBytes(StandardCharsets.UTF_8)).said();
+            assertTrue(said.contains("\n  Caf\u00e9 \ud83d\ude00" + " ".repeat(17) + "2 rows at 50 Hz"),
+                    said);
+        } finally {
+            LOCALE.remove();
+        }
+    }
+
+    /** A change on a timer that the tune never starts does not select a
+     *  transformation (SPEC.md 3.4.1). */
+    @Test
+    void aChangeOutsideTheTuneSelectsNoTransformation() throws Exception {
+        for (int n : new int[] {1, 127}) {
+            byte[] file = both("ymxs-to-ymxr", outside(n), "-silent");
+            assertEquals(n, TuneFile.read(file).transformations().size());
+        }
+    }
+
+    /** A tune whose Timer A selects transformations 2 to n + 1, and whose
+     *  Timer B, which no row starts, selects transformation 1. */
+    private static byte[] outside(int n) {
+        int rows = Math.max(n, 2);
+        String unset = ",-1".repeat(rows - 1) + "]";
+        StringBuilder lists = new StringBuilder();
+        StringBuilder mapping = new StringBuilder();
+        for (int i = 0; i <= n; i++) {
+            lists.append(i == 0 ? "" : ",").append("{\"name\":\"t").append(i)
+                    .append("\",\"entries\":[").append(i % 16)
+                    .append(",1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}");
+        }
+        for (int i = 0; i < rows; i++) {
+            mapping.append(i == 0 ? "" : ",").append(i < n ? i + 2 : -1);
+        }
+        return ("{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\",\"composer\":\"\","
+                + "\"writer\":\"\",\"rate\":50,\"rows\":" + rows + ",\"repeat\":0,\"sources\":["
+                + "{\"name\":\"a\",\"repeat\":0,\"values\":[15,13]}],\"transformations\":[" + lists
+                + "],\"registers\":{\"r7\":[56" + unset + "},\"timerA\":{\"source\":[1" + unset
+                + ",\"target\":[8" + unset + ",\"prescaler\":[50" + unset + ",\"count\":[200" + unset
+                + ",\"timerReset\":[1" + unset + ",\"placeReset\":[1" + unset
+                + ",\"mapping\":{\"r8\":[" + mapping + "]}},\"timerB\":{\"mapping\":{\"r9\":[1" + unset
+                + "}}}]}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The play entry of a set with a front branches over the front, so the
+     *  limit of the tag block is 250 bytes lower (BINARIES.md 3.3). */
+    @Test
+    void theFrontCountsInTheReachOfThePlayEntry() throws Exception {
+        for (int title : new int[] {32300, 32400}) {
+            Ran ran = same("ymxr-sndh", new byte[0], "-silent", "-t" + "x".repeat(title),
+                    "doc/conformance/tunes/mapped.ymxr", "doc/conformance/tunes/sync.ymxr");
+            if (title == 32300) {
+                assertEquals(0, ran.exit(), ran.said());
+                assertEquals(Sndh.even(Tune.getWord(ran.out(), 2) + 2) + 250 + 8,
+                        8 + 2 + Tune.getWord(ran.out(), 10));
+            } else {
+                assertEquals(1, ran.exit());
+                assertEquals("ymxr-sndh: the play entry branches 32768 bytes, over the tag block"
+                        + " and the front, and a bra.w reaches 32767\n", ran.said());
+            }
+        }
     }
 
     /** The layout record of every file in the binaries kit, for the seven

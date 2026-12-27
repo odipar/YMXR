@@ -189,7 +189,7 @@ func ShareSaves(tunes, shared []ymxs.Tune, lookups int) bool {
 			}
 		}
 		workspace = max(workspace, sharePage*pages+shareColumn*columns)
-		files += shareTransformation*(len(usedOf(made))-len(usedOf(rows))) +
+		files += shareTransformation*(countOf(has)-countOf(had)) +
 			len(rows)/shareRowsAByte*columns
 		transforms = transforms || len(had) > 0
 		needs = needs || len(has) > 0
@@ -224,6 +224,15 @@ func selectedOf(rows []ymxs.Row) map[ymxs.Timer]map[int]bool {
 		}
 	}
 	return out
+}
+
+// countOf returns the number of different transformations of all timers.
+func countOf(selected map[ymxs.Timer]map[int]bool) int {
+	all := map[int]bool{}
+	for _, parts := range selected {
+		maps.Copy(all, parts)
+	}
+	return len(all)
 }
 
 // tablesOf adds the tables of the sources that start to out, each with its

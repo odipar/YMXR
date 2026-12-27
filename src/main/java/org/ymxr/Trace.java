@@ -37,6 +37,15 @@ final class Trace {
         return repeat < rows ? rows + rows - repeat : rows + 1;
     }
 
+    /** The size of the table of a tune and its repeat row, for the reports of
+     *  {@code ymxr-trace} and {@code ymxr-bind} (tools.md 9.2). */
+    static String said(Table table) {
+        return Report.count(table.rows(), "row", "rows") + " of "
+                + Report.count(table.columns(), "column", "columns")
+                + (table.repeat() < table.rows() ? ", repeating at row " + table.repeat()
+                        : ", playing once");
+    }
+
     /**
      * Writes the first line of a record: the rate, the effects and the sources, then
      * the transformations if the file has mapping columns, and the cuts if it
@@ -199,13 +208,12 @@ final class Trace {
         try {
             file = TuneFile.read(tune);
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
-            report.row("the table", Report.count(file.table().rows(), "row", "rows") + " of "
-                    + Report.count(file.table().columns(), "column", "columns")
-                    + ", repeating at row " + file.table().repeat());
+            report.row("the table", said(file.table()));
             report.row("the frame rate", file.frameRate() + " Hz");
             report.row("the sources", String.valueOf(file.sources().size()));
-            report.row("the rows to record", calls < 0 ? "one pass and the loop once"
-                    : String.valueOf(calls));
+            report.row("the rows to record", calls >= 0 ? String.valueOf(calls)
+                    : file.table().repeat() < file.table().rows() ? "one pass and the loop once"
+                    : "one pass");
         } catch (IllegalArgumentException wrong) {
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
             // A file that this reader does not support has no record (SPEC.md

@@ -136,16 +136,24 @@ final class SetRings {
      * Otherwise each tune uses the nearest multiple of its period that the
      * player can reach. The unit and the period multiple stay those of the
      * file, but DTX7 packs a table of unit 4 at 2. A file that cannot be read
-     * is an error, with the message of the reader (writing.md 7).
+     * is an error, with {@code subtune N: } and the message of the reader
+     * (writing.md 7).
      */
     static List<Tune.Written> ofFiles(List<byte[]> files, List<Packer> packers, int ring,
                                       Report report) {
         List<TuneFile> read = new ArrayList<>();
         int packs = 0;
         for (byte[] file : files) {
-            TuneFile one = TuneFile.read(file);
+            TuneFile one;
+            Tune.Payload payload;
+            try {
+                one = TuneFile.read(file);
+                payload = Tune.payload(one.packed());
+            } catch (IllegalArgumentException wrong) {
+                throw new IllegalArgumentException("subtune " + (read.size() + 1) + ": "
+                        + wrong.getMessage(), wrong);
+            }
             read.add(one);
-            Tune.Payload payload = Tune.payload(one.packed());
             int live = payload.live();
             packs += live * (ring == Tune.CHOOSE
                     ? Tune.rings(live, one.table().columns(), payload.unit(),

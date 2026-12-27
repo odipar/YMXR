@@ -304,17 +304,19 @@ final class Ymxs {
         List<byte[]> out = new ArrayList<>();
         if (tunes.size() == 1 || packing.ring() != Tune.CHOOSE) {
             for (int i = 0; i < tunes.size(); i++) {
-                out.add(tuneFile(warning(named, tunes, i), tool, tunes.get(i), packing, report));
+                out.add(tuneFile(named, numbered(tunes, i), tool, tunes.get(i), packing, report));
             }
             return out;
         }
         List<Schema.Made> made = new ArrayList<>();
         List<Tune.Written> written = new ArrayList<>();
         List<Tune.Written> set;
+        String number = "";
         try {
             for (int i = 0; i < tunes.size(); i++) {
                 org.ymxs.YMXS.Tune tune = tunes.get(i);
-                Schema.Made one = bar(prepared(warning(named, tunes, i), tune, packing, report),
+                number = numbered(tunes, i);
+                Schema.Made one = bar(prepared(named, number, tune, packing, report),
                         packing, tune.title());
                 made.add(one);
                 // Without copies here. They depend on the size of the ring,
@@ -324,9 +326,11 @@ final class Ymxs {
                         packing.multiple(), Tune.CHOOSE, List.of(packing.packers().get(0)),
                         report, tune.title()));
             }
+            // an error of forSet is about the whole set
+            number = "";
             set = SetRings.forSet(written, packing.packers(), report);
         } catch (IllegalArgumentException wrong) {
-            throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+            throw tool.wrong(Tool.WRONG, number + wrong.getMessage());
         }
         for (int i = 0; i < set.size(); i++) {
             Tune.packed(report, set.get(i), Tune.CHOSE_FOR_SET);
@@ -337,19 +341,20 @@ final class Ymxs {
         return out;
     }
 
-    /** The beginning of a warning about tune {@code i} (tools.md 7.2). */
-    private static String warning(String named, List<org.ymxs.YMXS.Tune> tunes, int i) {
-        return named + ": warning: " + (tunes.size() == 1 ? "" : "tune " + (i + 1) + ": ");
+    /** The number of tune {@code i}, for a message about it. It is empty for
+     *  a call with one tune (tools.md 7.1, 7.2). */
+    private static String numbered(List<org.ymxs.YMXS.Tune> tunes, int i) {
+        return tunes.size() == 1 ? "" : "tune " + (i + 1) + ": ";
     }
 
-    /** A tune file for one tune: its columns, packed. Each warning begins
-     *  with {@code warning}. */
-    private static byte[] tuneFile(String warning, Tool tool, org.ymxs.YMXS.Tune tune,
-                                   Packing packing, Report report) {
+    /** A tune file for one tune: its columns, packed. Each message about the
+     *  tune begins with {@code number}. */
+    private static byte[] tuneFile(String named, String number, Tool tool,
+                                   org.ymxs.YMXS.Tune tune, Packing packing, Report report) {
         Schema.Made made;
         Tune.Written written;
         try {
-            made = bar(prepared(warning, tune, packing, report), packing, tune.title());
+            made = bar(prepared(named, number, tune, packing, report), packing, tune.title());
             // A structure can have more than the columns or the header can
             // store. This is an error in the tune, so it is reported in the
             // same way as an error of the schema, with exit 1.
@@ -357,7 +362,7 @@ final class Ymxs {
                     packing.unit(), packing.multiple(), packing.ring(), packing.packers(),
                     report, tune.title());
         } catch (IllegalArgumentException wrong) {
-            throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+            throw tool.wrong(Tool.WRONG, number + wrong.getMessage());
         }
         row(report, tune, made, written.file());
         return written.file();
@@ -388,11 +393,12 @@ final class Ymxs {
     }
 
     /** The columns of a tune, with rows added until the length fits the
-     *  unit. Prints the warnings about them, each after {@code warning}. */
-    private static Schema.Made prepared(String warning, org.ymxs.YMXS.Tune tune,
+     *  unit. Prints the warnings about them. Each of these, and each note
+     *  about the added rows, has {@code number} before it. */
+    private static Schema.Made prepared(String named, String number, org.ymxs.YMXS.Tune tune,
                                         Packing packing, Report report) {
-        Schema.Made made = Schema.of(Padding.toUnit(tune, packing.unit(), report));
-        made.warnings().forEach(one -> System.err.println(warning + one));
+        Schema.Made made = Schema.of(Padding.toUnit(tune, packing.unit(), report, number));
+        made.warnings().forEach(one -> System.err.println(named + ": warning: " + number + one));
         return made;
     }
 
@@ -497,7 +503,8 @@ final class Ymxs {
             "-fill", "-note");
 
     /** Checks that every argument is a flag of the tool. Another flag or the
-     *  name of a file is an error (exit 2). */
+     *  name of a file is an error (exit 2). -raster and -restore are other
+     *  flags than -rROWS. */
     static void only(Tool tool, List<String> flags, String[]... reads) {
         for (String flag : flags) {
             boolean read = false;
@@ -505,6 +512,7 @@ final class Ymxs {
                 for (String one : set) {
                     read |= VALUED.contains(one) ? flag.startsWith(one)
                             && (!one.equals(Packing.DEPTH) || Packing.isDepth(flag))
+                            && (!one.equals(ROWS[0]) || Sndh.countsRows(flag))
                             : flag.equals(one);
                 }
             }
@@ -525,19 +533,20 @@ final class Ymxs {
         }
     }
 
-    /** The number of rows in {@code -rROWS}, or {@code none} if the flag is
-     *  not passed. */
+    /** The number of rows in the last {@code -rROWS}, or {@code none} if the
+     *  flag is not passed. */
     static long rows(Tool tool, List<String> flags, long none) {
+        long rows = none;
         for (String flag : flags) {
             if (Sndh.countsRows(flag)) {
                 try {
-                    return Numbers.wholeLong(flag.substring(2));
+                    rows = Numbers.wholeLong(flag.substring(2));
                 } catch (NumberFormatException no) {
                     throw tool.usage("not a row count: " + flag);
                 }
             }
         }
-        return none;
+        return rows;
     }
 
     private static int number(Tool tool, String said, String flag) {
