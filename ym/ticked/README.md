@@ -84,6 +84,13 @@ the identity to a transformation in r1, r3 and r5, and back in the
 others. They play on linked players, and are not part of the buffered
 tick check.
 
+## A restore of the timer of copy from frame
+
+`restored-copies.json` has two tunes in which copy from frame runs on a
+timer that the claim list restores: on R8 (c6), and on R0, R1 and R8
+(c7). The rows after the restore write these registers again (SPEC.md
+4.1.1, 4.4).
+
 ## Sources that play once, beside cuts
 
 `once-and-cuts.json` has a source that plays once, a reset of its place

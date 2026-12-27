@@ -3566,6 +3566,10 @@ def inside(code, symbols, bound, tune, workspace):
             "frame %d: the frame writes %s, not %s" % (f, m.psg, want)
         if d0 != 0:
             break                       # the tune has ended (4.6)
+        # a restore at the end of the call stops the effect (4.1.1)
+        for i in restored(tune, f) if tune.claim_list is not None else ():
+            model.fx[i]["running"] = False
+            model.fx[i]["pending"] = None
         timers.apply(m.mfp)
         for k in timers.due(clocks):
             assert model.fx[k]["running"], \
@@ -4288,7 +4292,8 @@ def ticked_tunes(name):
             at += end + 1
             title = tune["tunes"][0]["title"]
             path, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune)
-            assert version == (CUT if "cut" in title else MAPPED), \
+            assert version == (CLAIM if "restore" in title else CUT if "cut" in title
+                               else MAPPED), \
                 "%s: ymxs-to-ymxr wrote version %d" % (title, version)
             tunes.append((title, path))
         _TICKED[name] = tunes
@@ -4445,6 +4450,15 @@ def once_and_cuts():
     One starts a source that plays once beside a mapped cut on one timer.
     The other two are a set for LinkTest."""
     return ticked_tunes("once-and-cuts")
+
+
+def restored_copies():
+    """The tunes in ym/ticked/restored-copies.json, as (title, path) in a
+    list. Their claim list restores the timer on which copy from frame runs,
+    on R8 in one tune and on R0, R1 and R8 in the other. A restore stops the
+    effect (SPEC.md 4.1.1), so the later rows write these registers again
+    (4.4)."""
+    return ticked_tunes("restored-copies")
 
 
 # The tunes of sweep_cases, each made once in a run, and for each path the
@@ -4622,11 +4636,11 @@ def sweep_cases():
 
 
 def copying(code, symbols):
-    """Plays the tunes of copy_cases, which have copy from frame. It compares
-    every tick with the model and every frame with the record of the reader
-    (SPEC.md 3.1.7, 4.4, 5.1)."""
+    """Plays the tunes of copy_cases and of restored_copies, which have copy
+    from frame. It compares every tick with the model and every frame with
+    the record of the reader (SPEC.md 3.1.7, 4.4, 5.1)."""
     played = 0
-    for title, at in copy_cases():
+    for title, at in copy_cases() + restored_copies():
         try:
             frames, ticks = check(at, *played_on(at, code, symbols), kit=True)[:2]
         except AssertionError as e:
@@ -13981,11 +13995,11 @@ def buffered_names(args, wide, swept=False):
 
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
-    near_starts, near_switches, late_calls, pending_rows, dropped_starts,
-    once_and_cuts, unset_controls, kept_counts and cut_cases, with a copy of
-    each cut case that has a deferred start. With swept also those of
-    sweep_cases. An argument that is not a path selects the one of these
-    tunes with that file name, with or without .ymxr."""
+    restored_copies, near_starts, near_switches, late_calls, pending_rows,
+    dropped_starts, once_and_cuts, unset_controls, kept_counts and
+    cut_cases, with a copy of each cut case that has a deferred start. With
+    swept also those of sweep_cases. An argument that is not a path selects
+    the one of these tunes with that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -13996,6 +14010,7 @@ def buffered_names(args, wide, swept=False):
         made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
         made.append(fallback_tune())
         made += [at for _, at in copy_cases()]
+        made += [at for _, at in restored_copies()]
         made += [at for _, at in near_starts()]
         made += [at for _, at in near_switches()]
         made += [at for _, at in late_calls()]

@@ -80,6 +80,10 @@ var columnReads = []int{0, 376, 376, 376, 751, 751}
 // source with a recut and a mapping.
 const resolveReads = 751
 
+// restoredReads has the reads in c6 and c7, with a restore of the timer on
+// which copy from frame runs.
+var restoredReads = []int{1, 500}
+
 // rowReads has the reads in q1 to q12, with timer changes.
 var rowReads = []int{500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0}
 
@@ -348,6 +352,23 @@ func TestCopiesBesideADeferredStartHaveTheReadsOfTheRig(t *testing.T) {
 		if !tickedCore(tune).Defers || run.Reads != copyReads[i] || len(run.Otherwise) != 0 {
 			t.Errorf("tune %d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), copyReads[i])
+		}
+	}
+}
+
+// c6 and c7 have a restore of the timer on which copy from frame runs. The
+// frame after a row with an entry of the claim list reads the records of all
+// effects again.
+func TestARestoreOfATimerOfCopyFromFrameHasTheReadsOfTheRig(t *testing.T) {
+	tunes := tickedTunes(t, "restored-copies.json")
+	if len(tunes) != len(restoredReads) {
+		t.Fatalf("%d tunes, not c6 and c7", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if run.Reads != restoredReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("c%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+6,
+				run.Reads, len(run.Otherwise), restoredReads[i])
 		}
 	}
 }

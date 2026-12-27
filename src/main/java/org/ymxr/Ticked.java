@@ -2363,6 +2363,9 @@ final class Ticked {
                     continue;
                 }
                 int i = entry.effect();
+                // the next frame reads the records again (play.S,
+                // ymxr_clmasks)
+                dirty = true;
                 if (entry.restore()) {
                     claims &= ~(1 << i);
                 } else {

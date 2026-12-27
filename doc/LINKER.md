@@ -704,8 +704,8 @@ tunes are:
 | `ym/test` | 11 | Plain core |
 | Deferred starts | 20 | `-defer -map`, each combination, every tick |
 | Mappings | 33 | `-map`, each combination, every tick |
-| Cuts | 17 | `-map`, each combination, every tick |
-| Copy from frame | 5 | `-map`, each combination, every tick |
+| Cuts | 18 | `-map`, each combination, every tick |
+| Copy from frame | 7 | `-map`, each combination, every tick |
 | Sample of `YM_CORPUS` | Varies | `-linked -corpus` |
 
 The combinations are plain, `-lean`, `-abs -perf`, `-lean -abs` and

@@ -426,7 +426,7 @@ final class RigCallsTest {
 
     /** Plays tunes on the player that ymxr-sndh links for each, with each set
      *  of switches: those of the conformance kit, the 20 tunes for deferred
-     *  starts, the 33 for mappings, the 17 for cuts and the 5 for copy from
+     *  starts, the 33 for mappings, the 18 for cuts and the 7 for copy from
      *  frame. The core of the tool must be the same as the one that the rig
      *  links from the assembled core, and every tick must agree with the
      *  model (doc/LINKER.md, The check). The workflow runs the sets in the
@@ -443,7 +443,7 @@ final class RigCallsTest {
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
                         && said.contains("cuts: 18 tunes")
-                        && said.contains("copy from frame: 5 tunes")
+                        && said.contains("copy from frame: 7 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"
                         + " linked players:\n" + said));

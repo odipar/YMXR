@@ -1695,10 +1695,11 @@ copy from frame and without ticks.
 | Mark row and restore vector | 70 to 144 |
 
 Before the writes, the frame needs the copy mask. After a row that sets
-a column of an effect, it reads the records of the effects again. It
-also does so in every frame from the arming of a deferred start until
-that start is settled. In other frames it uses the mask as it is, and in
-a build with deferred starts it tests whether a start is pending.
+a column of an effect, or that has an entry of the claim list, it reads
+the records of the effects again. It also does so in every frame from
+the arming of a deferred start until that start is settled. In other
+frames it uses the mask as it is, and in a build with deferred starts it
+tests whether a start is pending.
 
 | Frame mask | Ordinary | Deferred |
 |---|---|---|
@@ -1783,8 +1784,8 @@ read.
 
 | Mask writes | Low | High |
 |---|---|---|
-| Default | 340 | 356 |
-| Lookup | 500 | 524 |
+| Default | 356 | 372 |
+| Lookup | 516 | 540 |
 
 All ticks wait while the player is at level 7.
 

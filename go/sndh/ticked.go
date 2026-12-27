@@ -2424,6 +2424,8 @@ func (f *following) claimRows(row int, n int64) {
 			continue
 		}
 		i := entry.Effect
+		// the next frame reads the records again (play.S, ymxr_clmasks)
+		f.dirty = true
 		if entry.Restore {
 			f.claims &^= 1 << i
 		} else {

@@ -89,6 +89,10 @@ final class TickedTest {
      *  mapping. */
     private static final int RESOLVE_READS = 751;
 
+    /** The reads in c6 and c7, with a restore of the timer on which copy from
+     *  frame runs. */
+    private static final int[] RESTORED_READS = {1, 500};
+
     /** The reads in q1 to q12, with timer changes. */
     private static final int[] ROW_READS = {500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0};
 
@@ -328,6 +332,20 @@ final class TickedTest {
             Ticked.Run run = run(tunes.get(i));
             assertEquals(COPY_READS[i], run.reads(), "tune " + (i + 1) + ": the reads");
             assertEquals(List.of(), run.otherwise(), "tune " + (i + 1));
+        }
+    }
+
+    /** The restores in c6 and c7 are of the timer on which copy from frame
+     *  runs. The frame after a row with an entry of the claim list reads the
+     *  records of all effects again. */
+    @Test
+    void aRestoreOfATimerOfCopyFromFrameHasTheReadsOfTheRig() throws IOException {
+        List<TuneFile> tunes = tunes("restored-copies.json");
+        assertEquals(RESTORED_READS.length, tunes.size(), "c6 and c7");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(RESTORED_READS[i], run.reads(), "c" + (i + 6) + ": the reads");
+            assertEquals(List.of(), run.otherwise(), "c" + (i + 6));
         }
     }
 

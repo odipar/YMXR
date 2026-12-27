@@ -81,11 +81,13 @@ WS_ARMING       equ     22              ; a byte: 0 except while a deferred
 WS_VECTOR       equ     21              ; a byte: vector register of the MFP
                                         ; as init found it. Used only with
                                         ; automatic end of interrupt
-WS_CDIRTY       equ     23              ; a byte: set by init, and by each row
-                                        ; that sets a column of an effect, in
-                                        ; a tune that copies from frame. The
-                                        ; frame then reads the records of the
-                                        ; effects again (play.S, ymxr_cregs)
+WS_CDIRTY       equ     23              ; a byte: set by init, by each row
+                                        ; with an entry of the claim list, and
+                                        ; in a tune that copies from frame by
+                                        ; each row that sets a column of an
+                                        ; effect. The frame then reads the
+                                        ; records of the effects again
+                                        ; (play.S, ymxr_cregs)
 WS_SOURCES      equ     24              ; for each source its first row and its
                                         ; loop cell, eight bytes each, which
                                         ; init writes. With SQ_ROWS, a square

@@ -422,6 +422,10 @@ ymxr_restore3:  UNHOOKP 3
 ; host has it, the mask is 0, so that a running timer of the host reads as
 ; stopped. a0 is the workspace; d0, d1 and a3 are clobbered.
 ;
+; It also marks the frame, so that the frame reads the records of the effects
+; again (ymxr_cregs). A register whose timer was restored is then written by
+; the rows.
+;
 ; There are three sets of masks, each in a block that is linked only if a tune
 ; needs it:
 ;
@@ -431,10 +435,11 @@ ymxr_restore3:  UNHOOKP 3
 ; - in the tests of the sync with copy from frame, in a core with the lookup:
 ;   block claimcopysync, for such a tune that also copies from frame
                 PIECE   claims_5
+ymxr_clmasks:   st      WS_CDIRTY(a0)
                 .if     YMXR_BUFFERED
-ymxr_clmasks:   move.b  WS_BUF+BF_CLAIMS(a0),d0
+                move.b  WS_BUF+BF_CLAIMS(a0),d0
                 .else
-ymxr_clmasks:   move.b  WS_CLAIM+CL_CLAIMS(a0),d0
+                move.b  WS_CLAIM+CL_CLAIMS(a0),d0
                 .endif
                 lea     ymxr_timers+6(pc),a3
                 SELMASK 0,$07,0
@@ -513,10 +518,11 @@ ymxr_cbit:      sub.l   a6,d5
 ymxr_cregs:     move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
 ; These registers only change when a row sets a column of an effect, which
-; marks the frame (copy.S, ymxr_csome), or when a tick performs a deferred
-; start (4.8). The records are therefore read again only in a marked frame, or
-; while a start is deferred. In every other frame, d3 is the mask from the
-; last time.
+; marks the frame (copy.S, ymxr_csome), when the claim list has an entry for
+; the row, which marks it too (ymxr_clmasks), or when a tick performs a
+; deferred start (4.8). The records are therefore read again only in a marked
+; frame, or while a start is deferred. In every other frame, d3 is the mask
+; from the last time.
                 tst.b   WS_CDIRTY(a0)
                 bne.s   ymxr_cread
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
