@@ -212,9 +212,11 @@ test("DTX7 workers preserve the output and report of each export", async () => {
     assert.deepEqual(ran.output, expected.output, called);
     assert.equal(steady(ran.report), steady(expected.report), called);
     assert.equal(lines.join("\n") + "\n", ran.report, called);
-    const jobs = lines.flatMap(line => line.match(/packing the columns (\d+) of (\d+) /)?.slice(1) ?? []);
-    assert.equal(jobs[0], "0", called);
-    assert.equal(jobs.at(-2), jobs.at(-1), `${called}: the last line has all jobs`);
+    // The tool prints lines of this kind too, after those of the page, if it
+    // runs for more than a second.
+    const jobs = lines.map(line => line.match(/packing the columns (\d+) of (\d+) /)).filter(Boolean);
+    assert.equal(jobs[0][1], "0", called);
+    assert.ok(jobs.some(([, done, total]) => done === total), `${called}: a line has all jobs`);
   }
 });
 
