@@ -1437,6 +1437,11 @@ number selects a subtune. The two digits of a number must come within
 half a second. After a subtune that plays once comes the next one, and
 after the last the first.
 
+**The floppy drives and the serial port.** Change a disk before the
+program starts or after it ends, because TOS does not see a change while
+the program plays (BINARIES.md 4.7). The serial port remains on, except
+in a subtune that uses Timer D (BINARIES.md 4.14).
+
 **Details.** The program shows the author, the composer, the writer, the
 length and the note of the subtune that plays. If the texts of all
 subtunes fit below the list, they are shown there. Otherwise DOWN shows

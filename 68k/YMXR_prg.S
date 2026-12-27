@@ -38,12 +38,18 @@
 ; What the program does: it saves the state of the machine under Supexec: the
 ; vectors of the VBL, the HBL and the four timers, the palette, the enable,
 ; mask and control registers of the MFP, the count of Timer D, conterm and the
-; video base (BINARIES.md 4.6). It switches off every interrupt of the MFP and
-; stops every timer. Then it calls the init of the core, and plays the rows
-; from the VBL or the frame timer. SPACE or ESC ends the program, and so does
-; the end of the number of rows at +16. It then restores the state. Timer C
-; gets the count 192, that of the 200 Hz of the system, because a read of that
-; register returns the current count and not the value it starts from.
+; video base (BINARIES.md 4.6). It switches off the interrupts of the MFP
+; except those of the serial port, and stops every timer except Timer D, which
+; is the speed of that port. Then it calls the init of the core, and plays the
+; rows from the VBL or the frame timer. SPACE or ESC ends the program, and so
+; does the end of the number of rows at +16. It then restores the state. Timer
+; C gets the count 192, that of the 200 Hz of the system, because a read of
+; that register returns the current count and not the value it starts from.
+;
+; The serial port goes on under a tune: TOS receives and sends its bytes in
+; its interrupts. A subtune that uses Timer D changes the speed, so these
+; interrupts are masked until the next subtune (serial below). The same is so
+; if Timer D is the frame timer.
 ;
 ; The program calls the init, exit and play of the core (BINARIES.md 2.2), and
 ; not the entries of the SNDH file. In a file with different rates those are
@@ -62,13 +68,12 @@
 ; printed first, so that a trace can be compared with the addresses of the
 ; core (the rig, 68k/test/emu/test_ymxr.py, -hatari).
 ;
-; The keyboard: its interrupt is off, like the others of the MFP, so a byte
-; from the IKBD waits in its ACIA. The main loop calls the routine of TOS for
-; it, ikbdsys in Kbdvbase, outside an interrupt, so that it does not delay a
-; tick. TOS then reads every byte. These are also the release of a key, which
-; ends its repeat or Shift, and the reports of the mouse or a joystick. The
-; main loop reads the pressed keys from the BIOS, one in each pass, until its
-; buffer is empty.
+; The keyboard: its interrupt is off, so a byte from the IKBD waits in its
+; ACIA. The main loop calls the routine of TOS for it, ikbdsys in Kbdvbase,
+; outside an interrupt, so that it does not delay a tick. TOS then reads every
+; byte. These are also the release of a key, which ends its repeat or Shift,
+; and the reports of the mouse or a joystick. The main loop reads the pressed
+; keys from the BIOS, one in each pass, until its buffer is empty.
 ;
 ; The mouse is switched off in the keyboard chip while the program runs. At
 ; the end it is set to report its movements again. Before that, TOS reads the
@@ -151,6 +156,17 @@ PAL_VBL         equ     49100
 PAL_VBLF        equ     15729
 VBL             equ     $70
 HBL             equ     $68
+; The interrupts of the serial port, in the enable and mask registers A and B
+; of the MFP: an error and the end of a byte that is sent, an error and a full
+; buffer of the receiver, and the lines RI, DCD and CTS. TIMERS_A and TIMERS_B
+; are the bits of the four timers.
+SERIAL_A        equ     %01011110
+SERIAL_B        equ     %00000110
+TIMERS_A        equ     %00100001
+TIMERS_B        equ     %00110000
+SAV_IMRA        equ     28                      ; in saved: IMRA, with IMRB
+SAV_TCDCR       equ     32                      ; after it, and TCDCR
+
 BEAM            equ     $FFFF8209               ; the video address counter's
                                                 ; low byte
 COLOUR          equ     $FFFF8240               ; the background, the first
@@ -483,8 +499,9 @@ arranged:       move.w  said_row(pc),d6
 .out:           rts
 
 ; play: the main program, under Supexec. It saves the state of the machine,
-; stops every interrupt and timer of the MFP, and starts the first subtune. It
-; reads the keys until the program has to end, and then restores the state.
+; stops the interrupts and the timers of the MFP except those of the serial
+; port, and starts the first subtune. It reads the keys until the program has
+; to end, and then restores the state.
 play:
                 move.w  sr,-(sp)
                 move.w  #$2700,sr
@@ -507,21 +524,30 @@ play:
                 move.b  VIDEO.w,(a5)+
                 move.b  VIDEO+2.w,(a5)+
 ; The data register of a timer that runs reads as the count down, so the
-; largest of many reads is the count with which TOS sets the serial port.
+; largest value is the count with which TOS sets the serial port. It is the
+; largest one if 32 times as many reads do not return a larger one, as in the
+; init of the core (YMXR_sndh.S). In the comparison a value is one less, so
+; that 0, for 256, is the largest.
+                lea     $FFFFFA25.w,a0
+                moveq   #0,d2
+.larger:        move.b  d2,d1
+                moveq   #0,d0
+                move.b  d1,d0
+                addq.w  #1,d0
+                lsl.w   #5,d0
+.again:         move.b  (a0),d2
+                subq.b  #1,d2
+                cmp.b   d2,d1
+                dbcs    d0,.again
+                bcs.s   .larger
+                addq.b  #1,d1
                 lea     baud(pc),a0
-                move.w  #511,d0
-.count:         move.b  $FFFFFA25.w,d1
-                cmp.b   (a0),d1
-                bls.s   .less
                 move.b  d1,(a0)
-.less:          dbra    d0,.count
-                clr.b   $FFFFFA07.w
-                clr.b   $FFFFFA09.w
-                clr.b   $FFFFFA13.w
-                clr.b   $FFFFFA15.w
+                moveq   #SERIAL_A,d0
+                and.b   d0,$FFFFFA07.w
                 clr.b   $FFFFFA19.w
                 clr.b   $FFFFFA1B.w
-                clr.b   $FFFFFA1D.w
+                bsr     serial
                 bclr    #0,conterm.w            ; the click is a sound of the
                 moveq   #$12,d0                 ; YM2149; and the mouse off
                 bsr     ikbd
@@ -800,7 +826,16 @@ select:         move.w  #$2700,sr
                 bsr     written
                 move.w  playing(pc),d0
                 bsr     start
-                move.w  #$2300,sr
+; If the subtune or the frame timer uses Timer D, the serial port has another
+; speed, and TOS would read and send wrong bytes. Its interrupts are masked
+; then. They stay enabled, so that one which is due is made after the subtune.
+                btst    #4,$FFFFFA09.w
+                beq.s   .free
+                moveq   #TIMERS_A,d0
+                and.b   d0,$FFFFFA13.w
+                moveq   #TIMERS_B,d0
+                and.b   d0,$FFFFFA15.w
+.free:          move.w  #$2300,sr
                 rts
 
 ; written: writes the text for the playing subtune. The playing line and its
@@ -1230,6 +1265,32 @@ ikbd:           btst    #1,$FFFFFC00.w
                 move.b  d0,$FFFFFC02.w
                 rts
 
+; serial: stops the frame timer, and restores the serial port of TOS. Of the
+; interrupts of the MFP only those of that port are then enabled and unmasked,
+; if TOS had them on. If Timer D was the frame timer, its count and prescaler
+; are again those of TOS. Otherwise it runs on, because the core restores it at
+; exit. The level is 7. a0 is clobbered.
+serial:         move.l  d0,-(sp)
+                lea     saved+SAV_IMRA(pc),a0
+                moveq   #SERIAL_A,d0
+                and.b   (a0)+,d0
+                move.b  d0,$FFFFFA13.w
+                moveq   #SERIAL_B,d0
+                and.b   (a0)+,d0
+                move.b  d0,$FFFFFA15.w
+                andi.b  #$0F,$FFFFFA1D.w        ; Timer C
+                bclr    #4,$FFFFFA09.w
+                beq.s   .runs
+                clr.b   $FFFFFA1D.w
+                move.b  baud(pc),$FFFFFA25.w
+                moveq   #7,d0
+                and.b   SAV_TCDCR-SAV_IMRA-2(a0),d0
+                move.b  d0,$FFFFFA1D.w
+.runs:          moveq   #SERIAL_B,d0
+                and.b   d0,$FFFFFA09.w
+                move.l  (sp)+,d0
+                rts
+
 ; start: starts subtune d0.w and its clock, at level 7. That is the VBL or the
 ; frame timer, as clock below selects. The previous subtune has already been
 ; stopped (select). The number of rows that are left, the byte done, and a
@@ -1241,9 +1302,7 @@ start:
                 bsr     clock
 ; Stops the frame timer of the previous subtune. This one can have the other
 ; timer, and then an effect of this one can use the timer that stops here.
-                clr.b   $FFFFFA09.w
-                clr.b   $FFFFFA15.w
-                clr.b   $FFFFFA1D.w
+                bsr     serial
                 bsr     timed
                 movea.l entries(pc),a0
                 btst    #3,flags+1(pc)
@@ -1775,7 +1834,7 @@ to_end:         dc.b    "SPACE or ESC ends",0
 unnamed:        dc.b    "subtune",0
 digits:         dc.b    "0123456789ABCDEF"
                 .even
-saved:          dcb.b   36,0
+saved:          dcb.b   36,0                    ; the state of the machine (play)
 palette:        dcb.b   32,0                    ; the sixteen colours found
 vectors:        dc.l    0                       ; TOS's keyboard vectors
 ring_head:      dc.l    0,0                     ; the ring's first byte and

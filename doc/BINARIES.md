@@ -1226,12 +1226,12 @@ the keyboard processor.
    line and the list below. For bit 6 place the details (4.13).
 3. Under Supexec at level 7 save VBL vector $70, HBL vector $68, the
    background colour, four timer vectors, IERA, IERB, IMRA, IMRB, TACR,
-   TBCR and TCDCR, and the count of Timer D: the largest value that
-   $FFFFFA25 reads as in 512 reads. Clear those seven registers. Save
-   conterm at $484 and clear bit 0 (YM2149 key click). Save the video
-   base bytes at $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12).
-   Drain BIOS keyboard buffer (Bconstat and Bconin, device 2). Start
-   subtune 1 (4.7) and set level 3.
+   TBCR and TCDCR, and the count of Timer D (2.7). Clear those seven
+   registers except for the serial port (4.14). Save conterm at $484 and
+   clear bit 0 (YM2149 key click). Save the video base bytes at
+   $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12). Drain BIOS
+   keyboard buffer (Bconstat and Bconin, device 2). Start subtune 1
+   (4.7) and set level 3.
 4. For bit 3 call advance (4.11). Until the drives are deselected,
    write $80 to $FFFF8606 and read the status of the floppy controller
    at $FFFF8604. If its bit 7 is 0, the motor has stopped: set bits 0
@@ -1299,9 +1299,9 @@ subtune, if the number is 1 to N, and clears the number.
 **4.7 Start.** Subtune s starts with these steps, at level 7.
 
 1. Select s and call core exit. Write the playing line (4.9) and the
-   details (4.13). Clear *over* (4.8). Clear IERB, IMRB and TCDCR, which
-   stops the frame timer of the previous subtune. For bit 7 copy the
-   clock of s to the stub (4.15).
+   details (4.13). Clear *over* (4.8). Stop the frame timer of the
+   previous subtune, and restore the serial port (4.14). For bit 7 copy
+   the clock of s to the stub (4.15).
 2. Call core init with `d0.w` = s. If bit 3 is set, write frame length
    and G before passing the ring to init. For a nonnegative advance
    address, call advance with `d0.w` = 0 before the first tick (4.11),
@@ -1317,12 +1317,18 @@ subtune, if the number is 1 to N, and clears the number.
    select. Preserve the other timer's bits. Clear pending, then
    set enable and mask.
 
+If the subtune or the frame timer uses Timer D, the program then masks
+the interrupts of the serial port (4.14).
+
 Why does step 5 replace the VBL handler? In TOS 2.06 the VBL handler of
 the system can wait for the floppy, by reading the counter of Timer C.
 If an effect stops that timer, this wait can go on at level 4, and the
 key loop at level 3 does not run. The handler must therefore be replaced
 before the timer starts. The handler of the system also deselects the
-floppy drives, so the key loop does that in its place (4.6 step 4).
+floppy drives, so the key loop does that in its place (4.6 step 4). It
+has a third task, which the program leaves out: it reads the
+write-protect line of each drive, by which TOS sees that a disk was
+changed.
 
 Why does the VBL handler write the background? In a core with the raster
 monitor a tick changes it, and changes it back at its end. If a tick
@@ -1577,10 +1583,11 @@ and DOWN on the last page stays there. If a page is shown when another
 subtune starts, page 1 of that subtune is shown. If the list is shown it
 stays.
 
-**4.14 Interrupts during playback.** Step 3 of 4.6 switches off every
-interrupt of the MFP, such as those of the system timer and the
-keyboard. Step 6 switches them on again, after exit of the core. Between
-these two steps there are only these interrupts:
+**4.14 Interrupts during playback.** Step 3 of 4.6 switches off the
+interrupts of the MFP, such as those of the system timer and the
+keyboard, except those of the serial port. Step 6 switches them on
+again, after exit of the core. Between these two steps there are only
+these interrupts:
 
 | Interrupt | Level of its handler | End of the interrupt |
 |---|---|---|
@@ -1588,6 +1595,17 @@ these two steps there are only these interrupts:
 | Frame timer | 6 and then 5 (4.8 step 1) | In its handler, before play or at its return (4.8 steps 3 and 4) |
 | VBL | 4 | Not a source of the MFP |
 | HBL, with bit 5 | 2 and then 4 (4.12 step 2) | Not a source of the MFP |
+| Serial port, if it was on | 6 | In the handler of TOS |
+
+**The serial port.** TOS receives and sends each byte in an interrupt.
+These are bits 1 to 4 and 6 of IERA and IMRA, and bits 1 and 2 of IERB
+and IMRB. They keep the values from before the program, and Timer D
+keeps its prescaler and its count, so the port works while a tune plays.
+If the subtune or the frame timer uses Timer D, the port has another
+speed, and each byte would be wrong. The program then clears these bits
+in IMRA and IMRB until the next subtune, or until its end. It leaves
+those in IERA and IERB, so an interrupt that is due comes after the
+subtune.
 
 **With lean ticks** (2.3) these handlers do the same. The ticks stay at
 level 6. The frame timer clears a bit that is already 0. At level 5
