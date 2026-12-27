@@ -570,7 +570,7 @@ final class ParityTest {
             byte[] tune = both("ymxs-to-ymxr", json(one.getKey()));
             assertEquals((int) one.getValue(), Tune.getWord(tune, 4), "the version");
             both("ymxr-trace", tune);
-            assertEquals("standard input: every start follows rule 3\n",
+            assertEquals("standard input: the source, mapping and cut numbers pass the check\n",
                     new String(both("ymxr-check", tune), StandardCharsets.UTF_8));
         }
         byte[] sampled = both("ymxs-to-ymxr", json(YmxsTest.sampled()), "-silent");
@@ -1208,7 +1208,7 @@ final class ParityTest {
         both("ymxr-check", PlacesTest.outsideRule3a());
         byte[] tune = both("ym-to-ymxr", Files.readAllBytes(Path.of("ym/test/DBA 2.ym")),
                 "-silent");
-        assertEquals("standard input: every start follows rule 3\n",
+        assertEquals("standard input: the source, mapping and cut numbers pass the check\n",
                 new String(both("ymxr-check", tune), StandardCharsets.UTF_8));
     }
 
@@ -1226,7 +1226,7 @@ final class ParityTest {
         assertTrue(record.contains("\"transformations\":[[") && record.contains("\"mapping\":"),
                 record);
         both("ymxr-trace", mapped, "-r200");
-        assertEquals("standard input: every start follows rule 3\n",
+        assertEquals("standard input: the source, mapping and cut numbers pass the check\n",
                 new String(both("ymxr-check", mapped), StandardCharsets.UTF_8));
         for (java.util.Map.Entry<String, byte[]> one : MappedTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());

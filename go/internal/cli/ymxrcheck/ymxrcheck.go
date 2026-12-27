@@ -146,7 +146,7 @@ func says(one result) {
 	case len(one.wrong) == 0 && one.kind == dump:
 		fmt.Println(name + ": replays to its dump")
 	case len(one.wrong) == 0:
-		fmt.Println(name + ": every start follows rule 3")
+		fmt.Println(name + ": the source, mapping and cut numbers pass the check")
 	default:
 		fmt.Println(name + ":")
 		for _, line := range one.wrong {

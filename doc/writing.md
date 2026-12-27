@@ -299,16 +299,21 @@ a file (SPEC.md 3.3.4), and its record is then empty (SPEC.md 7.4).
 
 ## 8. Checking a file
 
-**8.1** With the [release tools](../README.md#getting-started), trace the
-first four frames of the `tune.ymxr` from 1.2, and bind the tune to its
-DTX reader:
+**8.1** With the [release tools](../README.md#getting-started), check the
+`tune.ymxr` from 1.2, trace its first four frames, and bind the tune to
+its DTX reader:
 
 ```bash
+ymxr-check tune.ymxr
 ymxr-trace -r4 < tune.ymxr
 ymxr-bind < tune.ymxr > tune.ymxb
 ```
 
-In a source checkout, put `bin/` before both commands. There you can also
+`ymxr-check` checks the numbers of sources, mappings and cuts, the rows of
+a cut, and the mapping and the cut of a stop (SPEC.md 6.4). It leaves out
+the other rules of SPEC.md 6.
+
+In a source checkout, put `bin/` before these commands. There you can also
 play the tune on [an emulated 68000 and in Hatari](tools.md#17-the-rigs).
 Run these from the root of the repository, with `tune.ymxr` there:
 

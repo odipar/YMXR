@@ -861,7 +861,7 @@ file without its directory, or `standard input`.
 | Result | Output |
 |---|---|
 | Dump passes | `<name>: replays to its dump` |
-| Tune passes | `<name>: every start follows rule 3` |
+| Tune passes | `<name>: the source, mapping and cut numbers pass the check` |
 | Neither after unpacking | `<name>: neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file` |
 | Failure | `<name>:` then each diagnostic on a new line indented two spaces |
 

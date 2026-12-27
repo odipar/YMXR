@@ -514,7 +514,7 @@ final class Check {
             System.out.println(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file");
         } else if (result.wrong().isEmpty()) {
             System.out.println(name + (result.kind() == Kind.DUMP ? ": replays to its dump"
-                    : ": every start follows rule 3"));
+                    : ": the source, mapping and cut numbers pass the check"));
         } else {
             System.out.println(name + ":");
             for (String line : result.wrong()) {

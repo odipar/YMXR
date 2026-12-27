@@ -5,8 +5,9 @@ usage: ymxr-check [flag ...] [tune.ym | tune.ymxr | directory ...]
 Reads a dump or a tune file from standard input, or the files in the
 call. For a directory, it reads each .ym and .ymxr file directly in it.
 A dump is converted as in ym-to-ymxr, and its rows are then played and
-compared with its frames. In a tune file, every start is checked. The
-tool prints one line of result for each file.
+compared with its frames. In a tune file, the numbers of the sources,
+mappings and cuts are checked. The tool prints one line of result for
+each file.
 
 flags:
   -kK         the unit of the table: 1 or 2, and 1 by default. For -dtx3
