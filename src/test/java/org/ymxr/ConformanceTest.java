@@ -312,12 +312,13 @@ final class ConformanceTest {
      * and is recut to 0 to 3, with that row. Then a falling source that plays
      * once has a deferred start with the cut 1 to 2, and is recut to 0 to 1
      * while it waits. Timer B starts the wave with all its rows. The last row
-     * stops both.
+     * stops both. The timers have 164 ticks a second, and in cuts.json 6,144.
+     * At that rate the deferred start switches and ends before the recut.
      */
     static Version12.Tune cuts() {
         Single wave = Version12.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
         Single fall = Version12.once("fall", List.of(12, 8, 4, 0));
-        Timing both = new Timing(Chip.prescaler(4), 100, true, true);
+        Timing both = new Timing(Chip.prescaler(100), 150, true, true);
         List<Map<Timer, Effect>> effects = new ArrayList<>();
         for (int r = 0; r < 5; r++) {
             effects.add(new EnumMap<>(Timer.class));
@@ -328,8 +329,8 @@ final class ConformanceTest {
         effects.get(1).put(Timer.B, new Start(new OneConnection(Version12.setting(Register.R9),
                 wave), both, false, Version12.NO_PARTS, new Cut(0, 5)));
         effects.get(2).put(Timer.A, new Start(new OneConnection(Version12.setting(Register.R8),
-                fall), new Timing(Chip.prescaler(4), 100, false, true), true, Version12.NO_PARTS,
-                new Cut(1, 2)));
+                fall), new Timing(Chip.prescaler(100), 150, false, true), true,
+                Version12.NO_PARTS, new Cut(1, 2)));
         effects.get(3).put(Timer.A, new Recut(new Cut(0, 1)));
         effects.get(4).put(Timer.A, Version12.STOP);
         effects.get(4).put(Timer.B, Version12.STOP);

@@ -657,7 +657,7 @@ def list_of(tune_bytes):
     list of pages, each (effect, form, transformation). It returns None for
     a tune without a transformation block, and None for the entries if
     there is no list after the block (BINARIES.md 1.1)."""
-    if tune_bytes[:4] != b"YMXB" or struct.unpack(">H", tune_bytes[4:6])[0] < MAPPED:
+    if tune_bytes[:4] != b"YMXB" or struct.unpack(">H", tune_bytes[4:6])[0] not in (MAPPED, CUT):
         return None
     block = struct.unpack(">i", tune_bytes[24:28])[0]
     if block <= 0:
@@ -710,8 +710,8 @@ def area_of(tune_bytes, symbols, area=None, reach=None):
     lookup. The area begins at area, or it must fit in reach bytes. It
     returns 0 for a player without the lookup or a tune without pages, and
     None if the area does not fit."""
-    listed = list_of(tune_bytes)
-    if "ymxr_look" not in symbols or not listed or not listed[1]:
+    listed = list_of(tune_bytes) if "ymxr_look" in symbols else None
+    if not listed or not listed[1]:
         return 0
     if reach is None:
         reach = reach_of(symbols, area)
@@ -773,6 +773,10 @@ OWNS = {reg: [i for i in range(4) if reg in (TIMER[i]["ctrl"], TIMER[i]["data"])
         for t in TIMER for reg in (t["ctrl"], t["data"])}
 C = 30
 EFFECT = 14
+# The registers of the MFP that the player writes: the control and data
+# registers of the timers, and their enable, pending, in-service and mask
+# registers.
+MFP_WRITTEN = {at for t in TIMER for at in (t["ctrl"], t["data"], *range(t["ier"], t["ier"] + 13, 4))}
 # The bits that each register keeps of a byte (SPEC.md 4). The player writes
 # the whole byte of the column, with its set bit and other flags, and the chip
 # ignores the rest.
@@ -792,8 +796,8 @@ def masked(writes):
 
 
 # The cycles for an interrupt entry, 44, and for an rte, 20, from the 68000
-# manual. The cycle counter here does not include them. The 160 cycles of a
-# tick in performance.md are its 96 and these.
+# manual. The cycle counter here does not include them. The 96 cycles of a
+# tick in performance.md do not include them either.
 ENTRY = 64
 
 PERF = "-perf" in sys.argv
@@ -1231,7 +1235,7 @@ def convert(ym, work):
         return out, ""
     code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr"), "-dtx3"] + flags,
                          open(ym, "rb").read())
-    if code != 0 and "not a YM3!/YM3b/YM5!/YM6! file" in err.decode():
+    if code != 0 and "not a YM3!, YM3b, YM5! or YM6! dump" in err.decode():
         raise AnotherFormat(err.decode().strip().splitlines()[-1])
     assert code == 0, err.decode()
     # The tool reports on standard error. The last line tells what it has
@@ -2332,9 +2336,14 @@ class Machine:
         # (DTX, abi.md 2). A write there is therefore correct.
         self.images = []
         self.image(FILE, tune_bytes)
-        # _write ignores a write to the vectors, the code, the workspace or
-        # the stack, unless it changes a key. So its hooks only cover the
-        # addresses from the end of the code to the workspace, those after the
+        # Below the core the player writes the vectors of the timers, and the
+        # front of a core that at $60. A core with the lean ticks also writes
+        # the vector register of the MFP (BINARIES.md 5.2).
+        self.vectors = [t["vector"] for t in TIMER] + [SPURIOUS]
+        self.written = MFP_WRITTEN | ({MFP + 0x17} if symbols.get("YMXR_AEOI") else set())
+        # _write ignores a write to the code, the workspace or the stack,
+        # unless it changes a key. So its hooks only cover the addresses below
+        # the code, those from its end to the workspace, those after the
         # stack, and each key with the 3 bytes before it.
         spans = []
         for at in sorted(self.keys):
@@ -2342,7 +2351,8 @@ class Machine:
                 spans[-1] = (spans[-1][0], at)
             else:
                 spans.append((at - 3, at))
-        spans += [(CODE + len(code), WORK - 1), (STACK + 0x10000, 0xFFFFFFFF)]
+        spans += [(0, self.entry - 1), (CODE + len(code), WORK - 1),
+                  (STACK + 0x10000, 0xFFFFFFFF)]
         for begin, end in spans:
             mu.hook_add(UC_HOOK_MEM_WRITE, self._write, begin=begin, end=end)
         self.rte_at = None
@@ -2591,6 +2601,8 @@ class Machine:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
                 self.mfp.append((address + lane, byte))
+                if address + lane not in self.written:
+                    self.stray.append((address + lane, 1, byte))
                 self._prescaled(address + lane, byte)
                 if address + lane in (MFP + 0x0F, MFP + 0x11):
                     self.service[address + lane - MFP - 0x0F >> 1] &= byte
@@ -2604,8 +2616,11 @@ class Machine:
             # a colour of the raster monitor, and the number of chip writes
             # before it in this call
             self.palette.append((value & 0xFFFF, len(self.psg)))
-        elif address < 0x1000 or CODE <= address < CODE + self.size:
-            # a vector, or a write of the player to its code
+        elif address < self.entry:
+            if not any(at <= address and address + size <= at + 4 for at in self.vectors):
+                self.stray.append((address, size, value))
+        elif address < CODE + self.size:
+            # a write of the player to its code
             if any(at in self.keys for at in range(address, address + size)):
                 self.stale = True
         elif any(lo <= address < hi for lo, hi in self.images):
@@ -2832,16 +2847,18 @@ class Machine:
         frame for the return is pushed on the stack as it is, so a tick in
         a stopped call leaves that call as it was.
 
+        At its rte the handler must have the frame at A7 as it was, and
+        every data and address register as before the tick.
+
         The run then continues from the context of the CPU before the tick,
-        with the data and address registers that the handler leaves. A7, PC
-        and the status register are those from before, with the exact
-        condition codes. The condition codes in the frame itself come from
-        a read of SR, and need not be correct (status)."""
+        with the exact condition codes. The condition codes in the frame
+        itself come from a read of SR, and need not be correct (status)."""
         mu = self.mu
         handler = self.long(vector)
         mu.context_update(self._stopped)
         pc, sr, sp = self._tick_in.read()
-        mu.mem_write(sp - 6, struct.pack(">HI", sr, pc))
+        frame, before = struct.pack(">HI", sr, pc), self._tick_regs.read()
+        mu.mem_write(sp - 6, frame)
         self._tick_sp.write(sp - 6, 0x2600)
         self.rte_at = 0
         try:
@@ -2850,15 +2867,20 @@ class Machine:
             raise AssertionError("a tick stopped: %s at pc %x" % (bad, mu.reg_read(UC_M68K_REG_PC)))
         assert self.rte_at, "the tick did not reach its rte"
         self.returned_at, self.rte_at = self.rte_at, None
-        left = self._tick_regs.read()
+        left, at = self._tick_regs.read(), self._tick_sp.read()[0]
         mu.context_restore(self._stopped)
-        self._tick_regs.write(*left)
+        assert at == sp - 6 and self._read(at, 6) == frame, \
+            "a tick returns with A7 at %x and %s, not at %x and %s" % (
+                at, self._read(at, 6).hex(), sp - 6, frame.hex())
+        assert left == before, "a tick moved " + ", ".join(
+            "%s from %x to %x" % ("d%d" % k if k < 8 else "a%d" % (k - 8), was, now)
+            for k, (was, now) in enumerate(zip(before, left)) if was != now)
         assert not self.stray, "a tick wrote outside its memory: " + repr(self.stray[:4])
 
     def interrupt(self, vector):
         """Runs a tick through its vector, outside a call."""
         self._tick_out.write(STACK + 0x8000, 0x2000, DONE)
-        self.psg, self.mfp, self.stray = [], [], []
+        self.psg, self.mfp, self.stray, self.palette = [], [], [], []
         self.timed = []
         self.fire(vector)
 
@@ -5694,8 +5716,10 @@ REJECTED = (0x84, 0x1E, 0x9C)
 
 def rejected():
     """Checks that the chip, the MFP and the vectors of the four timers are
-    the same after an init that returns -1 (SPEC.md 4.1). init finds two
-    errors only after it has read most of the tune:
+    the same after an init that returns -1 (SPEC.md 4.1). It does so for a
+    bound tune of the version before the first one of the core and of the
+    version after the last one. init finds two errors only after it has read
+    most of the tune:
 
     - On a core with the lookup, a tune with mappings has no page area.
     - On a buffered core, the ring has fewer than two slots. This runs for a
@@ -5721,14 +5745,16 @@ def rejected():
         """The registers of the MFP and the vectors of its interrupts."""
         return bytes(m.mu.mem_read(MFP, 0x30)), bytes(m.mu.mem_read(0x100, 0x40))
 
-    def inits(flags, bound, error, area=None, ring=0, enough=0):
-        """Calls init with the error, which is another page area or a ring of
-        ring bytes, and without it, on the core with these flags. The host
-        has its timers, and its handlers end their interrupts themselves."""
+    def inits(flags, bound, error, area=None, ring=0, enough=0, version=None):
+        """Calls init with the error, which is another page area, a ring of
+        ring bytes or another version, and without it, on the core with these
+        flags. The host has its timers, and its handlers end their interrupts
+        themselves."""
         code, symbols = build(flagged(flags))
         name = "%s on %s" % (error, core_name(flags))
         for wrong in (True, False):
-            m = Machine(code, symbols, bound)
+            m = Machine(code, symbols, bound if version is None or not wrong else
+                        bound[:4] + struct.pack(">H", version) + bound[6:])
             if wrong and area is not None:
                 m.area = area
             for at, value in ((0x17, 0x48), (0x19, 5), (0x1B, 2), (0x07, 0x20), (0x13, 0x21)):
@@ -5758,6 +5784,12 @@ def rejected():
     for flags in REJECTED:
         if not PCREL:
             flags &= ~4                 # the tune may be out of reach
+        versions = bound_versions(build(flagged(flags))[1])
+        for version in (versions[0] - 1, versions[-1] + 1):
+            two = 2 * slot_bytes(Tune(tune("four-timers.ymxr"), work), build(flagged(flags)), 0) \
+                if flags & 0x80 else 0
+            inits(flags, tune("four-timers.ymxr"), "version %d" % version, ring=two, enough=two,
+                  version=version)
         if flags & 0x10:
             inits(flags, tune("mapped.ymxr"), "mappings without a page area", area=0)
         if flags & 0x80:
@@ -7281,6 +7313,19 @@ def pages(m, symbols, model, i, at, name, said):
 HOST_COUNT = 85
 
 
+def tick_ends(m, i, what, perf):
+    """Checks a tick of effect i that has just run. It must have cleared the
+    bit of its timer in the in-service register, which the MFP does itself
+    for the lean ticks. With the raster monitor (perf) it must have set the
+    background to a colour and then to 0, as the host has it here."""
+    at, bit = TIMER[i]["ier"] + 8, TIMER[i]["bit"]
+    assert LEAN or any(one == at and not value >> bit & 1 for one, value in m.mfp), \
+        "%s does not end its interrupt" % what
+    colours = [colour for colour, _ in m.palette]
+    assert not perf or len(colours) == 2 and colours[0] and not colours[1], \
+        "%s writes the background colours %s" % (what, [hex(x) for x in colours])
+
+
 def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
           ticked=None, spans=None, kinds=None, cuts=None, passes=False):
     """Plays a tune on the player, and compares each frame and each tick with
@@ -7554,7 +7599,9 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                               end=CODE + symbols[name % i])
     model = Model(tune)
     model.most = row_handlers(code, symbols)
-    if tune.copy:
+    if tune.copy and "ymxr_fv" in symbols:
+        # a linked player leaves the frame values out if no row starts copy
+        # from frame
         model.fv_at = CODE + symbols["ymxr_fv"]
         model.fv_stride = equate("FV_STRIDE")
     for t in TIMER:
@@ -7611,6 +7658,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             # as init left it: the place stays, and the timer was already
             # stopped.
             m.interrupt(TIMER[i]["vector"])
+            tick_ends(m, i, "effect %d: a tick with no source connected" % i, perf)
             assert m.psg == [(0, 0x80)], \
                 "effect %d: a tick with no source connected wrote %s" % (i, m.psg)
             timers.apply(m.mfp)
@@ -7709,7 +7757,9 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             # write a register
             assert d0 & 0xFFFFFFFF == 0xFFFFFFFF, \
                 "play gave %d after the last row of a tune that plays once" % d0
-            assert not m.psg, "the call after the last row wrote %s" % m.psg
+            assert not m.psg and not m.mfp, \
+                "the call after the last row wrote %s" % (m.psg + m.mfp)
+            assert not m.palette, "the call after the last row wrote the background"
             if kit:
                 assert entries[f] == {"result": -1}, "the reader's last entry is %s" % entries[f]
             break
@@ -7815,10 +7865,13 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             if fx["restart"] or (stopped[i] and fx["selected"]):
                 assert timers.restarts[i] == restarts[i] + 1, \
                     "frame %d: effect %d's timer was not restarted" % (f, i)
-                # and it starts with a complete period (SPEC.md 4.3 step 5)
-                assert not timers.mode[i] or timers.phase[i] == timers.period(i), \
+                # and it starts with a complete period of the count of the row,
+                # which the player writes before the select (SPEC.md 4.3
+                # step 5)
+                whole = PRESCALER[fx["select"] & 7] * (fx["count"] or 256)
+                assert not timers.mode[i] or timers.phase[i] == whole, \
                     "frame %d: effect %d starts with a period of %d MFP cycles, not %d" % (
-                        f, i, timers.phase[i], timers.period(i))
+                        f, i, timers.phase[i], whole)
             else:
                 # bit 6 is clear and the timer runs: a row that changes the
                 # rate or the target of a running effect leaves the count that
@@ -7869,6 +7922,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 cycles._settle(None)
             before = cycles.cycles if cycles else 0
             m.interrupt(TIMER[i]["vector"])
+            tick_ends(m, i, "frame %d: a tick of effect %d" % (f, i), perf)
             if cycles:
                 cycles._settle(None)
                 kind = then
@@ -9622,6 +9676,37 @@ def mixed_clock():
             " at 124, 50, 88 and 60 Hz on Timers C and D")
 
 
+def core_for(tune, code, symbols):
+    """The code and the symbols of the SNDH core for a tune. If a row needs the
+    deferred start or the lookup (a mapping, a cut or copy from frame), the
+    tool writes a core that has it (BINARIES.md 2.1), so the same one is
+    assembled here."""
+    defer, lookup = needs(tune.effects)
+    have = "ymxr_bank1" in symbols, "ymxr_look" in symbols
+    if (defer or have[0], lookup or have[1]) == have:
+        return code, symbols
+    return build(switched(DEFINES, defer, lookup), "YMXR_sndh.S")
+
+
+def core_flags(perf):
+    """The flags of ymxr-sndh that select the core in the file. assert_core
+    fails if it is not the one that was assembled here, so a flag that is
+    missing here is found. PC-relative reads are the default of the tool, and
+    a run with -abs passes -abs for the other core."""
+    return ((["-raster"] if perf else []) + (["-lean"] if LEAN else [])
+            + (["-callbacks"] if CB else []) + ([] if PCREL else ["-abs"]))
+
+
+def assert_core(sndh, at, code, symbols):
+    """Checks that the core at `at` in an SNDH file is the assembled one. The
+    longs at 28 and 32, and in a core with the lookup also the one at 36, are
+    offsets in the file (BINARIES.md 2.2)."""
+    patched = 40 if "ymxr_look" in symbols else 36
+    assert sndh[at:at + 28] == code[:28] \
+        and sndh[at + patched:at + len(code)] == code[patched:], \
+        "the core in the file is not the one assembled, its patched longs aside"
+
+
 def clocks(ym, code, symbols):
     """Compares the two clocks of the stub on one SNDH file (BINARIES.md 4.3,
     4.7). The program plays from Timer C, which is in the clock tag of the
@@ -9635,15 +9720,17 @@ def clocks(ym, code, symbols):
     file, report = convert(ym, work)
     bound = bind(file, work)
     assert bound is not None, "the binder rejected the tune"
-    rate = Tune(bound, work).rate
-    assert rate == 50, "-stub requires tunes at 50 Hz, and this one plays at %d" % rate
+    tune = Tune(bound, work)
+    assert tune.rate == 50, \
+        "-stub requires tunes at 50 Hz, and this one plays at %d" % tune.rate
+    code, symbols = core_for(tune, code, symbols)
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", "-carried",
-                        "-t" + os.path.basename(ym)] + ([] if PCREL else ["-abs"]),
+                        "-t" + os.path.basename(ym)] + core_flags(PERF),
                        input=file, capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     sndh_bytes = r.stdout
     tags = sndh_bytes[12:sndh_bytes.find(b"HDNS")]
-    assert b"TC" in tags, "the file names Timer C: " + repr(tags)
+    assert b"TC50\0" in tags, "-stub requires a tune that leaves Timer C free: " + repr(tags)
     played = {}
     for name, asked in (("TIMERC.PRG", False), ("VBL.PRG", True)):
         r = spawned([os.path.join(ROOT, "bin", "ymxr-prg"), "-silent",
@@ -9657,9 +9744,7 @@ def clocks(ym, code, symbols):
         writes, at = under_hatari(work, name, STUB_CLOCKS + 400)
         core = sndh_bytes.find(b"YMXS") - 12
         assert core >= 12, "the core is not in the SNDH file"
-        assert sndh_bytes[core:core + 28] == code[:28] \
-            and sndh_bytes[core + 36:core + len(code)] == code[36:], \
-            "the core in the file is not the one assembled, its two patched longs aside"
+        assert_core(sndh_bytes, core, code, symbols)
         base = at + core
         frame = (base + symbols["ymxr_frame"], base + symbols["ymxr_reads"])
         played[name] = [(f, reg, value, frame[0] <= pc < frame[1], cycle)
@@ -11441,24 +11526,10 @@ def hatari(ym, code, symbols, perf=False):
     # plays from it (BINARIES.md 4.3). The ST of Hatari refreshes at 50 Hz
     # here, so the tune must also play at 50 Hz.
     assert tune.rate == 50, "-hatari requires tunes at 50 Hz, and this one plays at %d" % tune.rate
-    defer, lookup = needs(tune.effects)
-    defer, lookup = defer or "ymxr_bank1" in symbols, lookup or "ymxr_look" in symbols
-    if defer != ("ymxr_bank1" in symbols) or lookup != ("ymxr_look" in symbols):
-        # If a row needs the deferred start or the lookup (a mapping, a cut or
-        # copy from frame), the tool writes a core that has it (BINARIES.md
-        # 2.1), so assemble the same one here.
-        code, symbols = assemble("YMXR_sndh.S", defines=[
-            d for d in DEFINES if d not in (DEFER_ON, MAP_ON)]
-            + ([DEFER_ON] if defer else []) + ([MAP_ON] if lookup else []))
+    code, symbols = core_for(tune, code, symbols)
     sndh = os.path.join(work, "TUNE.SND")
-    # These switches select the core in the file. The comparison below fails
-    # if it is not the core that was assembled here, so a switch that is
-    # missing here is found. PC-relative reads are the default of the tool,
-    # and a run with -abs passes -abs for the other core.
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", "-carried", "-vbl",
-                        "-t" + os.path.basename(ym)] + (["-raster"] if perf else [])
-                       + (["-lean"] if LEAN else [])
-                       + ([] if PCREL else ["-abs"]),
+                        "-t" + os.path.basename(ym)] + core_flags(perf),
                        input=file, capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     sndh_bytes = r.stdout
@@ -11470,12 +11541,7 @@ def hatari(ym, code, symbols, perf=False):
     open(prg, "wb").write(r.stdout)
     core = sndh_bytes.find(b"YMXS") - 12
     assert core >= 12, "the core is not in the SNDH file"
-    # the longs at 28 and 32, and in a core with the lookup also the one at
-    # 36, are offsets in the file (BINARIES.md 2.2)
-    patched = 40 if "ymxr_look" in symbols else 36
-    assert sndh_bytes[core:core + 28] == code[:28] \
-        and sndh_bytes[core + patched:core + len(code)] == code[patched:], \
-        "the core in the file is not the one assembled, its patched longs aside"
+    assert_core(sndh_bytes, core, code, symbols)
     trace = os.path.join(work, "trace.txt")
     r = spawned([HATARI, "--tos", TOS, "--machine", "st", "--cpuclock", "8",
                         "--cpu-exact", "on", "--compatible", "on", "--memsize", "4",
@@ -11694,8 +11760,15 @@ def hatari(ym, code, symbols, perf=False):
                         and (value >> TIMER[at]["shift"]) & 0x0F == 0:
                     stops[at] = since(int(w.group(3)))
                 current.append((kind, reg, value))
-    first = next(i for i, (events, _, _, _) in enumerate(frames)
-                 if any(kind == "frame" for kind, _, _ in events))
+    written = [any(kind == "frame" for kind, _, _ in events) for events, _, _, _ in frames]
+    assert any(written), "no play call in the trace writes the chip: -hatari requires a TOS" \
+        " that starts the ST at 50 Hz"
+    # The first frame with a write is that of the first row that writes the
+    # chip. The rows before it are in the frames before it.
+    ahead, quiet = Model(tune), 0
+    while quiet < len(frames) and not ahead.frame():
+        quiet += 1
+    first = written.index(True) - quiet
     model = Model(tune)
     timers = Timers(tune.effects, [0, 0, 0, 0], [256] * 4,
                     {0xFFFFFA07: 0, 0xFFFFFA09: 0}, {0xFFFFFA13: 0, 0xFFFFFA15: 0})
@@ -14311,6 +14384,17 @@ def buffered_pair(path, work, plain, buffered, frames):
         "%s: init divides the ring into slots of %d bytes, and the rule %d" % (
             os.path.basename(path), other.word(ring + other.symbols["BS_NEXT"]), slot)
     other.slot = slot
+    # A write past the workspace (BINARIES.md 5.2) or past the ring is an error
+    # in the call that makes it (Machine._returned).
+    for m in (one, other):
+        past = [(BUFFERED_WS + m.symbols["YMXR_FIXED"] + long_at(bound, 12),
+                 (BUFFERED_HEAD if head else WORK + 0x40000) - 1)]
+        if head:
+            past.append((ring + (frames + 1) * slot, WORK + 0x3FFFF))
+        for begin, end in past:
+            m.mu.hook_add(UC_HOOK_MEM_WRITE,
+                          lambda mu, access, address, size, value, data, m=m:
+                          m.stray.append((address, size, value)), begin=begin, end=end)
     return tune, one, other
 
 
@@ -15246,7 +15330,8 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         if at % 2 == 0:
             watch.advance(name)
             watch.advance(name)
-    assert watch.empty > before, "%s: no play call ran the advance" % name
+    assert watch.empty > before or ended or most <= filled, \
+        "%s: no play call ran the advance" % name
     if ended:
         assert watch.advance(name) == 0 and other.call("play", a0=BUFFERED_WS) \
             == 0xFFFFFFFF, "%s: a frame past the end of the tune" % name
@@ -15438,6 +15523,7 @@ class TickModel:
         # before its first start each timer is stopped at place 0 (buffer.S,
         # ymxr_minit)
         self.rest = [0] * 4
+        self.unread = [None] * 4
         self.idle = [False] * 4
         self.serial = [0] * 4           # the starts and rows of each effect
         self.waiting = [False] * 4
@@ -16058,17 +16144,23 @@ class TickModel:
                 # stop, or that of an earlier one if the timer has been
                 # stopped since (rest). A later row that reads it is compared
                 # with the timer.
+                # This row is compared after the next one has been read, so
+                # rest can already have the frame of the next stop. unread has
+                # the frame of the row before.
                 halt = record["FX_FHALT"]
                 if after is not None and after[0] != "stop" \
-                        or halt != f and halt != self.rest[e] or record["FX_SELECT"] & 7:
+                        or halt not in (f, self.rest[e], self.unread[e]) \
+                        or record["FX_SELECT"] & 7:
                     return "frame %d, effect %d: a stop the model keeps from frame %d with the" \
                            " select %d, and the timer's %r" % (
                                f, e, halt, record["FX_SELECT"] & 7, after)
+                self.unread[e] = halt
                 if on:
                     self.waiting[e] = False
                     self.rest[e] = halt
                 self.rowed += 1
                 continue
+            self.unread[e] = None
             if gap is None and mark in (self.MARK_LOOP, self.MARK_LROW, self.MARK_LSWITCH) \
                     and (mark != self.MARK_LROW or record["FX_FSTART"] != f + 1):
                 # a recut that leaves the handler and the place
@@ -16493,7 +16585,11 @@ class NearModel(TickModel):
     For a start with a shift, past_band counts each near halt that comes
     more than G after the play call of its frame. outside has each halt
     that is not in the frame of the core, or for a near one within G after
-    its call."""
+    its call.
+
+    left has each start or recut whose halt comes within G after the play
+    call of its row. The call comes before the row, so it must leave this
+    halt to the timer (buffer.S, ymxr_bres)."""
 
     def __init__(self, m, symbols, tune, G, late):
         TickModel.__init__(self, m, symbols, tune)
@@ -16508,6 +16604,7 @@ class NearModel(TickModel):
         self.past_band = 0              # near halts more than G after the call
         self.at_plays = 0               # the halts of starts made at play
         self.outside = []               # (frame, effect, shift in cycles, halt's frame)
+        self.left = set()               # (frame, effect)
         self.ticked = {}                # by effect, cycles from the last tick
                                         # to the next play call
         self.slipped = []               # (frame, effect)
@@ -16564,6 +16661,8 @@ class NearModel(TickModel):
 
     def halt_frame(self, last, base, e=None):
         h, near = self.rule(last, base)
+        if e is not None and 0 <= last - base * self.L <= self.G:
+            self.left.add((base, e))
         if e is not None and self.shift[e]:
             self.late_halt(last, base, e, self.shift[e], h, near)
         return h
@@ -18645,6 +18744,9 @@ def near_runs(names):
     print("G %d: %s" % (G, near_cost(cost)))
     if failed:
         raise SystemExit("-near: %s" % ", ".join(failed))
+    to_timer = sum(len(one.left) for one in models)
+    if not n["tested"] and not to_timer:
+        raise SystemExit("-near: no play call of these tunes has an event within G")
     late_halts = sum(one.late_halts for one in models)
     past_band = sum(one.past_band for one in models)
     outside = sum(len(one.outside) for one in models)
@@ -18658,7 +18760,8 @@ def near_runs(names):
             " arming's hook; %d switches with the writes at play, their timer's later ticks"
             " up to %.1f cycles before the model's; %d halts of a late start,"
             " %d of them near and more than G after the call, %d outside the frame and G"
-            " past its call, %d runs ended there; each frame and each tick play as the"
+            " past its call, %d runs ended there; %d halts within G after the call of"
+            " their row, which leaves them to the timer; each frame and each tick play as the"
             " plain player whose event's ticks came up to G earlier, and the core's count"
             " of acts is the rig's; %d frames past the end of a tune report -1; %s" % (
                 G, ", the odd calls G / 2 late" if late else "",
@@ -18669,7 +18772,7 @@ def near_runs(names):
                 ", ".join(str(x) for x in by_effect), n["late"], n["shared"], n["tails"],
                 n["caught"], n["started"], sum(one.at_plays for one in models),
                 n["multisets"], n["calm"], n["once"], farthest, late_halts,
-                past_band, outside, n["explained"], past, TickModel.summary(models)))
+                past_band, outside, n["explained"], to_timer, past, TickModel.summary(models)))
 
 
 # The limits of -split (#473, decision 2): how many cycles above F the advance
@@ -18860,7 +18963,8 @@ def split_runs(names):
         line = "| %s | %s | %s |" % (stem, core, " | ".join("{:,}".format(c)
                                                             for c in counted))
         lines.append(line)
-        doc = said.get((stem, core))
+        # the tables have the mean of a whole run
+        doc = said.get((stem, core)) if MOST_FRAMES is None else None
         compared += doc is not None
         if doc is not None and not (doc[0] == counted[0] and near(doc[1:], counted[1:])):
             differ.append(stem)
@@ -18919,6 +19023,11 @@ VALUED = ("-corpus", "-frames", "-generated", "-hostc", "-j", "-length", "-near"
           "-restore", "-seed", "-timed")
 
 
+# The modes that play the buffered player. The first of these in the arguments
+# runs.
+BUFFERED_MODES = ("-advance", "-ticked", "-timed", "-masked", "-split", "-blocks", "-sfx")
+
+
 def known_flags(argv):
     """Ends the run with exit code 2 if an argument begins with - and is not a
     flag of this rig. loaded_tunes.py and the others that import this file
@@ -18934,6 +19043,8 @@ def known_flags(argv):
 def main():
     known_flags(sys.argv[1:])
     flags_check()
+    global PCREL, FILE
+    PCREL = "-abs" not in sys.argv
     if "-mixed-clock" in sys.argv:
         print(mixed_clock())
         return
@@ -18962,8 +19073,6 @@ def main():
     real = "-hatari" in sys.argv
     stub = "-stub" in sys.argv
     kit = "-kit" in sys.argv
-    global PCREL, FILE
-    PCREL = "-abs" not in sys.argv
     perf = PERF
     wide = next((a for a in argv if a.startswith("-corpus")), None)
     picked = next((a for a in sys.argv[1:] if a.startswith("-only")), None)
@@ -19038,6 +19147,9 @@ def main():
         if args or wide is not None or kit or only is not None:
             raise SystemExit("-generated plays the tunes it draws, without a tune named,"
                              " -corpus, -kit or -only")
+        modes = [flag for flag in BUFFERED_MODES if flag in sys.argv]
+        if modes:
+            raise SystemExit("-generated runs without " + ", ".join(modes))
     if seeded is not None:
         if drawn is None:
             raise SystemExit("-seed is read with -generated")
@@ -19068,8 +19180,8 @@ def main():
                   % os.path.basename(one))
     elif wide is not None:
         said = wide[len("-corpus"):]
-        if said and not said.isdigit():
-            raise SystemExit("-corpus reads a count and not " + said)
+        if said and (not said.isdigit() or int(said) < 1):
+            raise SystemExit("-corpus reads a count of 1 or more and not " + said)
         tunes = args or spread(int(said or CORPUS_TUNES))
     else:
         tunes = args or sorted(os.path.join(ROOT, "ym", "test", f)
@@ -19112,13 +19224,9 @@ def main():
         defines += [LOOPS_ON]
     DEFINES[:] = defines
     code, symbols = placing(defines)
-    for flag, run in (("-advance", advance_runs),
-                      ("-ticked", ticked_runs if NEAR is None else near_runs),
-                      ("-timed", timed_runs),
-                      ("-masked", masked_runs),
-                      ("-split", split_runs),
-                      ("-blocks", blocks_runs),
-                      ("-sfx", sfx_runs)):
+    for flag, run in zip(BUFFERED_MODES, (
+            advance_runs, ticked_runs if NEAR is None else near_runs, timed_runs,
+            masked_runs, split_runs, blocks_runs, sfx_runs)):
         if flag in sys.argv:
             print(run(buffered_names(args, wide, swept=run is timed_runs)))
             return
@@ -19138,7 +19246,7 @@ def main():
     # The checks and the tunes run through in_parts, each as a function
     # without arguments. With -jN they run in N processes, and their output is
     # that of a run in one process.
-    items = []
+    items, added = [], []
     # The checks below use one tune of the list. This is the first one that
     # the converter can read, because a dump in another format is not part of
     # a run (convert). The run reports such dumps when it comes to them.
@@ -19156,6 +19264,8 @@ def main():
             return (only is None or name in only) and (not LINKED or name in LINKABLE)
         lookup = mapped_tunes() if wanted("cores") or wanted("sets") else None
         if wanted("cores"):
+            added.append("cores")
+
             def plain_core():
                 name, size, _, ends, jumps = core(defines, first)
                 print("the SNDH core of ymxr-sndh, %s: %d bytes, $60 kept and put back, %d"
@@ -19166,6 +19276,7 @@ def main():
                 " key's write before its page read, %d handler ends, %s"
                 % core(defines, lookup[0][1]))]
         if wanted("sets"):
+            added.append("sets")
             # On the core with the lookup, a mapped tune for each kind of
             # lookup handler and a tune with copy from frame come before the
             # fixtures.
@@ -19209,7 +19320,11 @@ def main():
                     and ("ymxr_k_target" in symbols or name != "heads") \
                     and (name not in ("sizes", "switches", "claims", "loops", "program")
                          or only is not None):
+                added.append(name)
                 items.append(lambda run=run: print("    %s" % run()))
+    left = [name for name in only or () if name != "tunes" and name not in added]
+    if left:
+        raise SystemExit("-only: %s cannot run with these flags" % ", ".join(left))
     checks = len(items)
     # with -onlytunes the tunes are played after the checks, and without it
     # the run ends after them
@@ -19354,8 +19469,8 @@ def main():
                     sum(adv) / len(adv), max(adv), adv[where[0]])
                 # A tick also costs the entry and the rte of the 68000, which
                 # the counter does not include here: 44 and 20 cycles from the
-                # manual. These 64 are the difference between 96 and 160 in
-                # performance.md.
+                # manual. The cycles of a tick in performance.md do not
+                # include them either.
                 ticked = int(round((tick_cycles + ENTRY * ticks) / float(frames)))
                 # The walk begins at the first read of the tone steps, at the
                 # addresses of the player on which check has played the tune,
@@ -19463,6 +19578,19 @@ def main():
             wrong.append(os.path.basename(ym))
             said = str(failed).strip().split("\n")[0]
             print("%-45s FAILED: %s" % (os.path.basename(ym), said[:120]))
+    if costs and fixtures:
+        # No fixture has a tick that goes back to row RR, so the table of the
+        # ticks is also compared with two tunes of the kit. A row of the table
+        # without a tick in any of these tunes is reported.
+        found = set(general)
+        for name in ("deferred", "four-timers"):
+            ran = check(os.path.join(ROOT, "doc", "conformance", "tunes", name + ".ymxr"),
+                        code, symbols, CyclesOn(cycles_of))[3]
+            stale += tick_read(ran)
+            found |= set(ran)
+        stale += ["no tune of this run has the tick %s%s of performance.md" % (TICK_ROW[then], level)
+                  for then in TICK_ROW for level in (("",) if LEAN else (HIGHEST, ""))
+                  if then + level not in found]
     if costs and fixtures and not LEAN:
         # a run of the eleven fixtures also compares the section on a counted
         # tick of two columns with the tunes of the kit for it

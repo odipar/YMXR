@@ -57,7 +57,7 @@ OWN, MEMORY, HEAD = 36, 24, 28     # where the size of the player's part of the
                                    # workspace is, that of a tune's, and a
                                    # tune's near part
 SLOTS = 8                       # the slots in the ring of a buffered player
-GUARD = 256                     # the bytes behind a workspace that are checked
+MEMORY_END = 0x800000           # the end of the memory of a machine
 # The dumps of ym/test for -dtx7, with 6 to 22 live columns. In this order
 # larger and smaller state blocks come after each other.
 DUMPS = ("Big - Samantha Fox Strip Poker 6", "Digidrum preempt, built", "Synergy Credits",
@@ -190,6 +190,8 @@ class Machine:
         if not flags & 128:
             return None
         slot = word(core, 40 if flags & 16 else 36)
+        self.behind = RING + slot * SLOTS
+        self.mu.mem_write(self.behind, b"\x5A" * (MEMORY_END - self.behind))
         g = 0 if not tune[8] & 15 else 506 if tune[10] & 128 else 102
         self.mu.mem_write(HEADER, struct.pack(">IIHHIIHH", RING, slot * SLOTS, 0, 0, 0, 0, 0, g))
         return HEADER
@@ -348,7 +350,10 @@ def main():
     # the first tool of the run builds the classes if that is needed
     tool("ymxr-bind", "-host", data=open(files[0], "rb").read())
     with ThreadPoolExecutor(4) as pool:
-        tunes = list(pool.map(lambda file: tool("ymxr-bind", "-host",
+        # a player with a list for the implicit timers needs tunes with one
+        # (BINARIES.md 7)
+        fills = [a for a in flags if a == "-lazy" or a.startswith("-restore")]
+        tunes = list(pool.map(lambda file: tool("ymxr-bind", "-host", *fills,
                                                 data=open(file, "rb").read()), files))
         # a player has one reader, so there is a player for each variant and
         # unit
@@ -389,10 +394,10 @@ def main():
                 assert [m.read(vector, 4) for vector in VECTORS] == host, \
                     "%s: exit leaves a vector of the tune" % name
             m.mu.mem_write(at, tune)
-            # the bytes behind those of this tune. The ones before them are as
-            # the last tune left them
+            # the bytes behind those of this tune, up to the ring. The ones
+            # before them are as the last tune left them
             needs = own + long(tune, MEMORY)
-            behind = b"\x5A" * (size - needs + GUARD)
+            behind = b"\x5A" * (HEADER - WORK - needs)
             m.mu.mem_write(WORK + needs, behind)
             if direct:
                 said, advance = m.call(PLAYER, a4=ring or 0, a5=at, a6=WORK)
@@ -414,6 +419,8 @@ def main():
             assert left == tune, "%s: the player writes in the host tune" % name
             assert m.read(WORK + needs, len(behind)) == behind, \
                 "%s: a write past the %d bytes that it needs of the workspace" % (name, needs)
+            assert not ring or not m.read(m.behind, MEMORY_END - m.behind).strip(b"\x5A"), \
+                "%s: a write past the ring" % name
             played += 1
         # a tune of another variant, which the reader cannot read
         m.mu.mem_write(0x200000, bytes(of[0][1][:6]) + bytes([shape[0] ^ 1]) + of[0][1][7:])

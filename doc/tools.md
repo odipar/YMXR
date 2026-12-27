@@ -1831,7 +1831,7 @@ pages, must be the same.
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
-| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. |
+| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. With `-framesN` it does not compare the tables. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries, and as a Hatari program. Check rates, switches and row limit. Then check the time between rows in a Hatari program at 124, 50, 88 and 60 Hz, with two subtunes on Timer D. |
 | `-clock` | [Timer C profile](#program-clocks) |
 | `-blocks` | [Linked buffered player versus whole core](#linked-players) at init, stop, switch and restore |
@@ -1855,7 +1855,8 @@ with exit code 2.
 
 `-generated[N]` makes N tunes at random and tests the player with them.
 It can be used with `-linked`, `-seedS` and `-framesN`, but not with
-named tunes, `-corpus`, `-kit` or `-only`.
+named tunes, `-corpus`, `-kit`, `-only` or a mode of the buffered
+player.
 
 **Inputs.** All choices come from the `random()` of Python with seed T,
 so the same seed makes the same tunes. The generator makes YMXS tunes
@@ -1982,8 +1983,9 @@ only reports them.
 
 ### Program clocks
 
-**`-stub`** compares the clocks of a program in Hatari. At 50 Hz it
-makes two programs of 600 rows, one with Timer C and one with `-vbl`.
+**`-stub`** compares the clocks of a program in Hatari. The tune must
+leave Timer C free. At 50 Hz it makes two programs of 600 rows, one with
+Timer C and one with `-vbl`.
 The writes of the frames must be the same, in the same order. Ticks are
 counted separately. At 60 Hz the clock must have 240 ticks a second, one
 in 4.167 ms (BINARIES.md 4.10), and not the 200 of the system clock, one

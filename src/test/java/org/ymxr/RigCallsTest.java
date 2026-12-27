@@ -1005,7 +1005,9 @@ final class RigCallsTest {
             theDtxRigIsThere();
             assertTrue(said.startsWith("0\n")
                             && said.contains(": 6 tunes, 0 left out")
-                            && said.contains(" 0 ticks the calls performed"),
+                            && said.contains(" 0 ticks the calls performed")
+                            && Pattern.compile("[1-9][0-9]* halts within G after the call of"
+                                    + " their row").matcher(said).find(),
                     () -> RIG + " " + String.join(" ", argv)
                             + " does not play the recuts:\n" + said);
         });
