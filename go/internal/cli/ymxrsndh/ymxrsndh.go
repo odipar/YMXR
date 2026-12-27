@@ -352,8 +352,8 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 			"bytes")+" at most")
 	}
 	if options.Fill.Lazy {
-		switches = append(switches, "-lazy, each implicit timer claimed at the first row"+
-			" that runs its effect")
+		switches = append(switches, "-lazy, each implicit timer claimed in the call"+
+			" before the first row that runs its effect")
 	}
 	if options.Fill.Restores {
 		switches = append(switches, fmt.Sprintf("-restore%d, each implicit timer restored"+

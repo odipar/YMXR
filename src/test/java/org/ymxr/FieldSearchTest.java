@@ -31,7 +31,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 @Execution(ExecutionMode.CONCURRENT)
 final class FieldSearchTest {
 
-    private static final Path RMAC = Path.of("rmac");
+    private static final Path RMAC = Rmac.path();
     private static final Path SOURCES = Path.of("68k");
 
     /** The pieces of a made core, in its order. */

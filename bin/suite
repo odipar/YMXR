@@ -58,7 +58,7 @@ if [ ! -f "$repo/68k/test/emu/test_dtx.py" ] \
         || [ ! -f "$repo/target/classes/org/dtx/Packager.class" ]; then
     echo "suite: RigCallsTest counts a tune on the DTX rig at $repo, which is"\
          "absent or unbuilt; DTX_REPO names a checkout of DTX $dtx, built with"\
-         "mvn install" >&2
+         "mvn install -DskipTests" >&2
     exit 2
 fi
 
@@ -108,8 +108,8 @@ done
 # The same build as in bin/run, once: the cores, the class path and the time
 # stamp. A tool in a test then does not have to build, and the tests do not
 # assemble the cores again.
-mvn -B --no-transfer-progress -q "$@" process-classes dependency:build-classpath \
-    -Dmdep.outputFile=target/classpath </dev/null
+mvn -B --no-transfer-progress -q -Drmac="${RMAC:-rmac}" "$@" process-classes \
+    dependency:build-classpath -Dmdep.outputFile=target/classpath </dev/null
 : > target/classes/.built
 
 log=target/suite.log

@@ -181,6 +181,10 @@ if [ "${variant:--dtx7}" = -dtx7 ] && [ -z "$unit" ]; then
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# If a signal ends the script, some shells, such as dash, do not run the trap
+# for EXIT. An exit in the trap for the signal runs it.
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
 # Each dump is converted in a separate directory, so that two dumps can have
 # the same name. The -nNAME flags stay in their order, and come after the
 # files in the call of ymxr-multi. The first one is the name of the first tune

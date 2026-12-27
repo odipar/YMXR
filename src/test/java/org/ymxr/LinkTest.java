@@ -32,7 +32,7 @@ import org.ymxr.Version12.Transformation;
 final class LinkTest {
 
     private static final Path KIT = Path.of("doc/conformance/tunes");
-    private static final Path RMAC = Path.of("rmac");
+    private static final Path RMAC = Rmac.path();
 
     /** The cores with a table of pieces, which are all SNDH cores. */
     private static List<Binaries.Binary> cut() {

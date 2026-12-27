@@ -108,6 +108,11 @@ final class RigCallsTest {
             List.of("-m68000", "-fr", "-i", "-o", "-l", "-d", "-s", "-c", "-D",
                     "-text", "-k", "-m", "-copies");
 
+    /** The flags that are in a list above or below, and that the rig also
+     *  passes to a tool. */
+    private static final List<String> ALSO_A_TOOLS =
+            List.of("-abs", "-lazy", "-lean", "-perf", "-restore", "-k", "-m", "-copies");
+
     /** The flags of the rig itself, from its usage text, in which a line
      *  starts with the name of the rig and the flag. These are not flags of a
      *  tool. */
@@ -125,8 +130,10 @@ final class RigCallsTest {
      * Otherwise, a flag that is removed from a tool only shows when the rig
      * runs.
      *
-     * <p>The rig makes some flags with a value, such as {@code "-r%d"} for
-     * {@code -r}, so only the part before the value is compared.
+     * <p>Some flags have a value in the rig, such as {@code "-r%d"} for
+     * {@code -r} or {@code "-restore2"} for {@code -restore}, so only the part
+     * before the value is compared. A flag of a tool that is also a flag of
+     * the rig or of another program must be in a help text of go/help.
      */
     @Test
     void everyFlagTheRigPassesIsOneTheToolReads() throws IOException {
@@ -140,7 +147,7 @@ final class RigCallsTest {
         List<String> mine = itsOwn(said);
         assertTrue(mine.contains("-frames") && mine.contains("-cycles"),
                 () -> RIG + " prints no usage its flags are read from: " + mine);
-        Matcher flag = Pattern.compile("\"(-[a-z]+)(?:%[ds])?\"").matcher(said);
+        Matcher flag = Pattern.compile("\"(-[a-z]+)(?:%[ds]|\\d+)?\"").matcher(said);
         List<String> unread = new ArrayList<>();
         while (flag.find()) {
             String stem = flag.group(1);
@@ -154,6 +161,16 @@ final class RigCallsTest {
         }
         assertTrue(unread.isEmpty(), () -> RIG + " passes " + unread
                 + ", which no tool reads");
+        StringBuilder helps = new StringBuilder();
+        try (var at = Files.list(Path.of("go/help"))) {
+            for (Path one : at.filter(p -> p.toString().endsWith(".txt")).toList()) {
+                helps.append(Files.readString(one));
+            }
+        }
+        for (String one : ALSO_A_TOOLS) {
+            assertTrue(Pattern.compile("(?m)^  " + one + "(?![a-z-])").matcher(helps).find(),
+                    () -> RIG + " passes " + one + ", which is in no help text of go/help");
+        }
     }
 
     /** The folder in which the rig keeps the output of the tools and the

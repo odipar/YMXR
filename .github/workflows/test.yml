@@ -34,9 +34,9 @@ jobs:
   maven:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: lookup
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
@@ -49,7 +49,7 @@ jobs:
           mvn -B --no-transfer-progress -q test -Dtest=GlossaryTest -Dexec.skip=true
           dependency:build-classpath -Dmdep.outputFile=target/classpath
       - if: steps.lookup.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
@@ -63,7 +63,7 @@ jobs:
     needs: maven
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: the suite but the three longest classes, and no skip
         run: bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'
@@ -78,7 +78,7 @@ jobs:
       matrix:
         class: [ParityTest, WasmTest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: ${{ matrix.class }}, and no skip
         run: bin/suite -Dtest=${{ matrix.class }}
@@ -95,7 +95,7 @@ jobs:
       matrix:
         tests: [groups, excludedGroups]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: RigCallsTest but its matrix, ${{ matrix.tests }} subtunes, and no skip
         run: bin/suite -Dtest=RigCallsTest -Drig.shard=none -D${{ matrix.tests }}=subtunes
@@ -113,7 +113,7 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: shard ${{ matrix.shard }} of 4 of the cores, and no skip
         run: >-
@@ -131,7 +131,7 @@ jobs:
       matrix:
         shard: [0, 1]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: shard ${{ matrix.shard }} of 2 of the linked players, and no skip
         run: >-
@@ -150,7 +150,7 @@ jobs:
       matrix:
         shard: [0]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: shard ${{ matrix.shard }} of 1 of the generated tunes, and no skip
         env:
@@ -160,7 +160,7 @@ jobs:
           -Drig.shard=${{ matrix.shard }}/1
       - name: the generated tunes that fail
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generated-${{ matrix.shard }}
           path: ${{ runner.temp }}/generated
@@ -190,7 +190,7 @@ jobs:
           - run: '-cycles -onlytunes'
             flags: '-dtx7'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: test_ymxr.py ${{ matrix.run }} over the whole set
         run: python3 68k/test/emu/test_ymxr.py -j4 ${{ matrix.run }}
@@ -208,9 +208,9 @@ jobs:
     needs: maven
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: /opt/hatari
           key: hatari-2.6.1-png-${{ runner.os }}

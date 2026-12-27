@@ -1528,8 +1528,8 @@ final class Sndh {
                     + " at most");
         }
         if (options.fill().lazy()) {
-            switches.add("-lazy, each implicit timer claimed at the first row that runs its"
-                    + " effect");
+            switches.add("-lazy, each implicit timer claimed in the call before the first"
+                    + " row that runs its effect");
         }
         if (options.fill().gap() >= 0) {
             switches.add("-restore" + options.fill().gap() + ", each implicit timer restored"

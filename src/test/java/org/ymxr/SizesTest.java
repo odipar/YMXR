@@ -31,7 +31,7 @@ class SizesTest {
     private static final Path DOC = Path.of("doc/sizes.md");
     private static final Path PATCH = Path.of("68k/test/sizes/two-copies.patch");
     private static final Path DUMPS = Path.of("ym/test");
-    private static final Path RMAC = Path.of("rmac");
+    private static final Path RMAC = Rmac.path();
     private static final String EFFECTS = "effects";
 
     /** The pieces of the timer code of an effect, with the names for effect

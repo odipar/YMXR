@@ -1579,16 +1579,6 @@ final class ConsistencyTest {
     }
 
     /**
-     * Every reference to a clause of a specification must be to a clause that
-     * exists.
-     *
-     * <p>A reference is the number in parentheses, `(3.1.2)`. A reader found
-     * one in ST4 and one in YMXS to a clause that did not exist, and this
-     * test checks all of them. The documents that are not in the list also
-     * use such references, but to SPEC.md, as the Conventions allow, and are
-     * not checked here.
-     */
-    /**
      * The messages in BINARIES.md, tools.md and SPEC.md 6.5 must be the same
      * in both trees. For each part of a message that is in the Java code, the
      * Go code must have the same text. Letters for values and numbers are
@@ -1680,10 +1670,18 @@ final class ConsistencyTest {
                 .replaceAll("\"\\s*\\+\\n?\\s*\"", "");
     }
 
+    /**
+     * Every reference to a clause of a specification must be to a clause that
+     * exists.
+     *
+     * <p>A reference is the number in parentheses, `(3.1.2)`. A reader found
+     * one in ST4 and one in YMXS to a clause that did not exist, and this
+     * test checks all of them. The other documents are not checked here.
+     */
     @Test
     void everyCitationLandsOnAClause() throws IOException {
         List<String> wrong = new ArrayList<>();
-        for (Path at : List.of(SPEC, REQ, Path.of("doc/BINARIES.md"), TERM)) {
+        for (Path at : List.of(SPEC, REQ, Path.of("doc/BINARIES.md"), TERM, TOOLS)) {
             String said = read(at);
             Set<String> clauses = clausesOf(said);
             Matcher m = Pattern.compile("\\((\\d+(?:\\.\\d+){1,3})\\)").matcher(said);

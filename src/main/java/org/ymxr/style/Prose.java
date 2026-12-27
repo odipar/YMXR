@@ -64,11 +64,12 @@ public final class Prose {
 
     private static List<Run> scan(Path path, String text, boolean strings) {
         String name = path.toString();
+        boolean script = isScript(name);
         boolean cLike = name.endsWith(".java") || name.endsWith(".go")
-                || name.endsWith(".cs") || name.endsWith("go.mod");
+                || name.endsWith(".cs") || name.endsWith("go.mod") || script;
         boolean python = name.endsWith(".py");
         boolean java = name.endsWith(".java");
-        boolean go = name.endsWith(".go");
+        boolean raw = name.endsWith(".go") || script;
         boolean xml = isXml(name);
         char mark = cLike ? '/' : name.endsWith(".S") ? ';' : '#';
         List<Run> comments = new ArrayList<>();
@@ -79,8 +80,8 @@ public final class Prose {
         int opened = 0;
         boolean holes = false;
         // 0 code, 1 a string, 2 a line comment, 3 a block comment, 4 a
-        // python docstring, 5 a java text block, 6 a go raw string, 7 an
-        // xml comment
+        // python docstring, 5 a java text block, 6 a string in backquotes,
+        // 7 an xml comment
         int in = 0;
         char quote = 0;
         for (int at = 0; at < text.length(); at++) {
@@ -110,7 +111,7 @@ public final class Prose {
                         } else {
                             in = 1;
                         }
-                    } else if (go && one == '`') {
+                    } else if (raw && one == '`') {
                         in = 6;
                         began = line;
                         opened = at;
@@ -164,7 +165,11 @@ public final class Prose {
                     }
                 }
                 case 2 -> {
-                    if (one == '\n') {
+                    int more = one == '\n' ? continued(text, at, cLike, mark) : -1;
+                    if (more >= 0) {
+                        run.append('\n');
+                        at = more;
+                    } else if (one == '\n') {
                         comments.add(new Run(began, run.toString()));
                         run.setLength(0);
                         in = 0;
@@ -210,6 +215,28 @@ public final class Prose {
             comments.add(new Run(began, run.toString()));
         }
         return strings ? joined(text, literals) : comments;
+    }
+
+    /** The place of the last character of the comment mark on the line after
+     *  the line break at {@code at}, if only white space comes before that
+     *  mark, or -1. Such a line continues the comment. */
+    private static int continued(String text, int at, boolean cLike, char mark) {
+        int to = at + 1;
+        while (to < text.length() && (text.charAt(to) == ' ' || text.charAt(to) == '\t')) {
+            to++;
+        }
+        if (to >= text.length() || text.charAt(to) != mark) {
+            return -1;
+        }
+        if (!cLike) {
+            return to;
+        }
+        return to + 1 < text.length() && text.charAt(to + 1) == '/' ? to + 1 : -1;
+    }
+
+    /** Whether {@code name} is a JavaScript file. */
+    static boolean isScript(String name) {
+        return name.endsWith(".js") || name.endsWith(".mjs");
     }
 
     /** Whether {@code name} is an XML file: a POM, a .NET project or

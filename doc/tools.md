@@ -1226,7 +1226,7 @@ in this order. One of the three about how a row is read is always there.
 | [Short loops](LINKER.md#short-loops) | `a handler for each row of the short loops on <timers>` |
 | Callbacks | `-callbacks, the room after each handler's rte for a jmp to a host's callback` |
 | Buffered, B = `FRAME_MAX` | `-buffered, the ring the advance fills ahead of play, slots of B bytes at most` |
-| `-lazy` | `-lazy, each implicit timer claimed at the first row that runs its effect` |
+| `-lazy` | `-lazy, each implicit timer claimed in the call before the first row that runs its effect` |
 | `-restore[G]` | `-restoreG, each implicit timer restored at a Stop followed by G frames or more before its effect runs again` |
 
 `; ` separates the entries. G is the gap, and for G = 1 the text has
@@ -2472,7 +2472,8 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 1. Create `target/.building` as a lock, so that only one build runs at a
    time. If it exists, try again every second. After 180 seconds, exit
-   with code 2 and `run: a build has kept <lock> for three minutes`.
+   with code 2 and `run: a build has kept <lock> for three minutes: if no
+   build runs, remove that directory`.
 2. Run `mvn -q process-classes dependency:build-classpath`, with
    standard input closed, and remove the lock. If the build fails, print
    its output on standard error, then `run: the build failed`, and exit
@@ -2715,7 +2716,7 @@ them.
 | `COMMIT` | the source commit recorded, `HEAD` by default | `release/manifest.sh` |
 | `TARGETS`, `OUT` | 20.1 | `release/publish.sh` |
 | `YM_CORPUS` | the corpus directory | `test_ymxr.py -corpus`, `ym/convert.py`, `ym/measure.py`, `SizesTest` |
-| `RMAC` | the assembler, `rmac` by default | `test_ymxr.py`, `68k/test/st/build.py`, `RigCallsTest`, `bin/suite` |
+| `RMAC` | the assembler, `rmac` by default | `test_ymxr.py`, `68k/test/st/build.py`, `RigCallsTest`, `FieldSearchTest`, `LinkTest`, `ReachTest`, `SizesTest`, `SlotTest`, `bin/suite` |
 | `DTX_WRITE` | DTX's `dtx-write`, `dtx-write` by default | `test_ymxr.py`, `ym/convert.py`, `RigCallsTest`, `bin/suite` |
 | `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py` with `-cycles`, `-refill`, `-ticked`, `-timed`, `-masked`, `-split`, `-sfx` or `-cost`, and its checks `sizes`, `claims` and `loops`; `RigCallsTest`, `bin/suite` |
 | `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ParityTest`, `bin/suite` |
