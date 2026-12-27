@@ -1793,10 +1793,11 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
 ; In one step, without a pass after it, this reads the timer at the play
 ; call of frame r as ymxr_mat does, and follows it from there as
 ; ymxr_mnew does, with MARK_LROW. The recut does not change the phase of
-; the timer, so O is k T - Y, which is at most 0. The place is row P + k
-; of the source, folded into the loop of the cut before. If the new cut
-; excludes that row, the place is row F of the new cut. The anchor of a
-; deferred start gets the same values (ymxr_manch).
+; the timer, so O is k T - Y. If Y is above 0, O is at most 0. If not,
+; k is 0 and O is -Y. The place is row P + k of the source, folded into
+; the loop of the cut before. If the new cut excludes that row, the
+; place is row F of the new cut. The anchor of a deferred start gets the
+; same values (ymxr_manch).
 ;
 ; r - a is below 32,768 (ymxr_mmove). FX_MARK becomes 0 after a start of
 ; another source. Every register except d0, d1, d4, d5, a4 and a5 is

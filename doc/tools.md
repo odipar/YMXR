@@ -1267,9 +1267,9 @@ file. This is a model, and not an emulation of the 68000.
 - For each timer that the tune has claimed, only the first access to its
   select in a frame counts, and only if it is a read, before play has
   written it. One case is left out: a recut that reads a select other
-  than 0 while the model does not yet know whether a start before it has
-  switched. The core has that recut in a list, which play checks again.
-  The next access is then the first.
+  than 0, if the model has not read the start of that source yet. The
+  core has that recut in a list, which play checks again. The next
+  access is then the first.
 - There is a warning if the timer counts and the prediction is that it
   does not, or the other way. With the same L, the rig option `-ticked`,
   without `-hostc` or `-near`, reports the same reads (17.1).
@@ -1795,7 +1795,7 @@ separately from an error in playback.
   tested (SPEC.md 4.2.1).
 - **Made cases.** Some cases do not occur in dumps, so the rig makes
   tunes for them: a first start with `placeReset` at 0 (SPEC.md 4.1 step
-  4), and fourteen tunes with deferred starts (SPEC.md 4.8, sizes in
+  4), and twenty tunes with deferred starts (SPEC.md 4.8, sizes in
   performance.md).
 
 The rig also reads the figures in performance.md and plan.md. Cycles
@@ -2089,8 +2089,7 @@ prediction with the timer: the next tick, the period, the main counter,
 the later ticks, and when the timer halts. If play reads a select for
 which the two differ, that is a failure, and both halt times are
 reported. With the same L these are the reads for which the tools have a
-warning (12.5). Both leave out a recut that reads a select other than 0
-after a start that the model missed.
+warning (12.5). Both leave out the recut that 12.5 describes.
 
 | Option | Play timing |
 |---|---|

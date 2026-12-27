@@ -86,7 +86,8 @@ cycles too early. What play does depends on the frame:
 - **The frame also writes the timer or its vector.** Play does what the
   tick would have done, and the timer starts again from its count. Its
   ticks can then be up to G cycles early, until a start or a change
-  resets the timer.
+  resets the timer. A change of the prescaler without a reset multiplies
+  this time by the new prescaler over the old.
 - **The frame sets the cut that ends, and the tick comes after the play
   call.** The tick reads the new cut, so play leaves it to the timer.
 
@@ -135,7 +136,10 @@ resets the timer. After some passes the prediction can be wrong.
 On the other effects the model stops at a change of the timer that is
 not part of a start, of a changed cut or of a switch at the end of a
 loop, and that keeps the timer or the place. A later start that depends
-on that history is not predicted.
+on that history is not predicted. If such a start is on a target from 25
+to 27, and the timer has stopped where the prediction is that it runs,
+the voice does not sync. The tools print a warning for such a frame
+(tools.md 12.5).
 
 ### Checking predictions
 
@@ -146,8 +150,8 @@ file. Both found the same frames in the conformance kit, the tunes with
 deferred starts and those of `ym/ticked`.
 
 Neither check counts three cases: a stop, a write of only the count, and
-a change of the cut on a running timer after a start that the model does
-not follow. In the last case the writes are those of the normal player,
+a change of the cut of a running source whose start the model has not
+read yet. In the last case the writes are those of the normal player,
 whether play or advance reads the state of the timer.
 
 ## The ring
