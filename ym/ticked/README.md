@@ -85,6 +85,14 @@ comes after it. Cases k1 to k6 also write the count, mapping,
 prescaler, place reset or timer reset in that row. `-near102` and
 `-near506` test them.
 
+## Recuts with a timer reset
+
+**`reset-recuts.json`.** Start a play-once source without resetting
+place, so that the model does not follow it. The next row recuts it and
+resets the timer. Cases v2 to v5 add a start without a cut, a mapping
+and two columns. In v6 a deferred start is pending. In v7 the source has
+ended, and its old cut stays.
+
 ## A recut and a remap in one row
 
 `recut-remap.json` has six tunes for the linker: r1 to r6. In each, a

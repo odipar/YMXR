@@ -1011,6 +1011,31 @@ final class RigCallsTest {
         });
     }
 
+    /** The tunes in which a row recuts a source and resets its timer, while
+     *  the model does not follow the source (ym/ticked/reset-recuts.json).
+     *  The recut must read the timer from before the reset, on the complete
+     *  core and on a linked one. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysARecutWithATimerReset() {
+        return played(List.of(List.of(), List.of("-linked")), "the complete core", linked -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
+            argv.addAll(linked);
+            argv.addAll(List.of("-j1", "v1-a-cut-and-a-timer-reset-in-one-row",
+                    "v2-a-cut-and-a-timer-reset-after-a-start-without-a-cut",
+                    "v3-a-cut-and-a-timer-reset-through-a-mapping",
+                    "v4-a-cut-a-mapping-and-a-timer-reset-in-one-row",
+                    "v5-a-cut-and-a-timer-reset-with-two-columns",
+                    "v6-a-cut-and-a-timer-reset-during-a-deferred-start",
+                    "v7-a-cut-and-a-timer-reset-after-the-end-of-the-source"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n") && said.contains("\n7 tunes, 0 left out"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not play the recuts:\n" + said);
+        });
+    }
+
     /** Three tunes in which the play call comes at the tick of a switch, from
      *  the function late_calls of the rig. In the first, the rows after the
      *  switch read the timer that the tick started. In the second, the call

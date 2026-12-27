@@ -392,13 +392,32 @@ ymxr_pn1:       movea.l (a2)+,a1
 .run\~:
                 .endm
 
+; The test of PTEST in a row that resets the timer. The code of the
+; frame has stopped the timer before the call. d0 is the control
+; register from before that stop (ymxr_btold). A stopped timer has no
+; tick, so the entry needs no window for the test.
+                .macro  PTESTB
+                and.b   3(a2),d0                ; the timer's bits
+                bne.s   .ran\~
+                move.b  2(a2),d1                ; the length of the values
+                ext.w   d1
+                lea     4(a2,d1.w),a2
+                jmp     (a2)
+.ran\~:         addq.l  #4,a2                   ; the values of the writer
+                move.w  sr,-(sp)
+                .endm
+
 ; A recut of a source that already runs on cnt (ymxr_brecut). The values
 ; are the address of the handler, its place at row F, L - F, its loop
 ; word, its loop cell and the place of the last row. If the running row
 ; is in the cut from F to L, the place stays there, and otherwise it
 ; moves to row F. The register and the vector stay as they are.
 ; ymxr_pnct also tests the timer, and has the values for that (PTEST)
-; before the others.
+; before the others. ymxr_pncr has the same values, for a row that
+; resets the timer (PTESTB).
+ymxr_pncr:      movea.l (sp)+,a2
+                PTESTB
+                bra.s   ymxr_pnc1
 ymxr_pnct:      movea.l (sp)+,a2
                 PTESTO
                 move.w  sr,-(sp)
@@ -2824,7 +2843,11 @@ ymxr_pl1a:      PLOOK   1,1
 ; The number of rows past F comes from the place of the first column, at
 ; TICK_PTR. If its row is from F to L, the places move by that number of
 ; rows, and otherwise they go to row F. ymxr_pxkt also tests the timer,
-; and has the values for that (PTEST) before the others.
+; and has the values for that (PTEST) before the others. ymxr_pxkr has
+; the same values, for a row that resets the timer (PTESTB).
+ymxr_pxkr:      movea.l (sp)+,a2
+                PTESTB
+                bra.s   ymxr_pxk1
 ymxr_pxkt:      movea.l (sp)+,a2
                 PTESTO
                 move.w  sr,-(sp)
@@ -4724,6 +4747,22 @@ ymxr_btests:    dc.w    $FA19,$000F
                 dc.w    $FA1B,$000F
                 dc.w    $FA1D,$00F0             ; Timer C's, bits 6 to 4
 
+; Adds move.b ctrl.w,d0 before the stop at the end of the code of the
+; frame (ESTOP), for the control register ctrl of that stop. The stop,
+; and the ELOCK of ymxr_bxrecut if it follows, move up by 4 bytes. They
+; do not change d0, so the entry after them reads it (PTESTB).
+ymxr_btold:     move.l  a1,-(sp)
+                movea.l a6,a1
+.word:          move.w  -(a1),d5
+                move.w  d5,4(a1)
+                cmp.w   #$0238,d5               ; the andi.b of the stop
+                bne.s   .word
+                move.w  #$1038,(a1)+            ; move.b ctrl.w,d0
+                move.w  6(a1),(a1)              ; its address, in the stop
+                addq.l  #4,a6
+                movea.l (sp)+,a1
+                rts
+
 ; Writes the length of the values of an entry that tests the timer at d5
 ; (BTLEN). The length is from the byte after the bits of the timer to
 ; a6. d5 is clobbered.
@@ -6163,10 +6202,15 @@ ymxr_bkloop:    move.l  DT_REPEAT-DT_PAYLOAD(a4),d5     ; RR
 ; - the source plays once and the model does not follow it, with FX_MARK 0, so
 ;   that its halt is not in the model.
 ;
+; If the row resets the timer, the code of the frame has stopped it
+; before the call. The call is then that of the entry \before, which
+; tests the control register from before the stop (ymxr_btold). \row is
+; the control byte of the row.
+;
 ; If the macro has a length, the values are of that length. If not, the
 ; address of the byte for the length, or 0, goes on the stack for BTLEN.
 ; d5 is clobbered.
-                .macro  BTEST   writer,testing,length
+                .macro  BTEST   writer,testing,before,row,length
                 cmp.b   #MARK_RECUTS,FX_MARK(a3)
                 beq.s   .ls\~
                 tst.b   FX_MARK(a3)
@@ -6180,7 +6224,18 @@ ymxr_bkloop:    move.l  DT_REPEAT-DT_PAYLOAD(a4),d5     ; RR
                 bra.s   .pw\~
 .ls\~:          cmp.b   #2,FX_XN(a3)
                 bcs.s   .pw\~
-.tt\~:          move.l  #$4EAC0000+((\testing-ymxr_bbase)&$FFFF),(a6)+
+.tt\~:          move.l  #$4EAC0000+((\testing-ymxr_bbase)&$FFFF),d5
+                tst.b   \row
+                bpl.s   .tc\~
+                btst    #6,\row
+                beq.s   .tc\~
+                .if     YMXR_DEFER
+                btst    #3,\row                 ; with bit 3 the row does not
+                bne.s   .tc\~                   ; stop the timer (_rmk)
+                .endif
+                bsr.w   ymxr_btold
+                move.l  #$4EAC0000+((\before-ymxr_bbase)&$FFFF),d5
+.tc\~:          move.l  d5,(a6)+
                 bsr.w   ymxr_btest
                 .if     \?length
                 move.b  #\length,-2(a6)
@@ -6217,7 +6272,7 @@ PNC_VALUES      equ     4+2+2+2+2+2
 PNC_VALUES      equ     4+4+4+2+4+2
                 .endif
 ymxr_bkc:       move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
-                BTEST   ymxr_pnc,ymxr_pnct,PNC_VALUES
+                BTEST   ymxr_pnc,ymxr_pnct,ymxr_pncr,d2,PNC_VALUES
 ymxr_bkc1:      moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
                 movea.l WS_TUNE(a0),a4
@@ -6918,7 +6973,7 @@ ymxr_brecut0:
                 bsr.w   ymxr_xhead              ; the running source
                 bsr.w   ymxr_xcut               ; F and L
                 bsr.w   ymxr_bloop
-                BTEST   ymxr_pxk,ymxr_pxkt
+                BTEST   ymxr_pxk,ymxr_pxkt,ymxr_pxkr,3(sp)
                 move.l  d3,d7
                 move.w  d4,d5
                 bsr.w   ymxr_brun               ; a5 the running handler
@@ -7071,6 +7126,7 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
 .entry:         move.b  #$82,FX_PENDING(a3)
                 addq.b  #4,WS_LEFT(a0)          ; the next advance's pass
 .recut:         ELOCK
+                move.l  2(sp),d2                ; the row's control byte
                 bsr.w   ymxr_brecut0            ; d4 the effect, a5 the cnt
 ; This finds the running handler and its kind for ymxr_brehook, in the
 ; way of ymxr_brun and ymxr_kindof. For a square and a source of one row
@@ -7130,6 +7186,7 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 ELOCK
                 move.w  (sp),d4
                 movea.l 22(sp),a5               ; the cnt
+                move.l  2(sp),d2                ; the row's control byte
                 bsr.w   ymxr_brecut0
                 cmp.b   #$FF,FX_PENDING(a3)
                 bne.w   .place                  ; the switch unpredictable
