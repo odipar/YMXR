@@ -83,7 +83,7 @@ func banked(t *tool.Tool, read Tunes, least int, said *report.Report) []byte {
 func hosted(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
 	player, err := sndh.Host(read.Tunes, options)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		flags.Ended(t, err)
 	}
 	if said.Says() {
 		said.Say("a host player for " + report.Count(len(read.Tunes), "tune", "tunes"))
@@ -144,11 +144,11 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 			strings.HasPrefix(flag, ymxr.PeriodFlag):
 			t.Usage("not a flag of the tool: " + flag + "; a tune file is packed already")
 		case strings.HasPrefix(flag, "-t"):
-			options.Title = flag[2:]
+			options.Title = ymxr.Strip(flag[2:])
 		case strings.HasPrefix(flag, "-c"):
-			options.Composer = flag[2:]
+			options.Composer = ymxr.Strip(flag[2:])
 		case strings.HasPrefix(flag, "-w"):
-			options.Converter = flag[2:]
+			options.Converter = ymxr.Strip(flag[2:])
 		}
 	}
 	return options
@@ -230,10 +230,22 @@ func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report,
 	}
 	out, err := sndh.Of(read.Tunes, options)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		flags.Ended(t, err)
 	}
 	made(said, options, asked, read.Names, read.Tunes, out)
 	return out
+}
+
+// called returns the name of subtune i in the report. A blank one is "the
+// tune" in a file with one subtune, and otherwise "subtune N", with N from 1.
+func called(names []string, i int) string {
+	switch {
+	case ymxr.Strip(names[i]) != "":
+		return names[i]
+	case len(names) == 1:
+		return "the tune"
+	}
+	return fmt.Sprintf("subtune %d", i+1)
 }
 
 // made reports how the file was made: the core, which it reads from the flags
@@ -381,9 +393,9 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 			" period of the subtune into its reader at init")
 		if _, bytes := sndh.RoomOf(file, at); bytes > 0 {
 			var copied []string
-			for i, name := range names {
+			for i := range names {
 				if sndh.Copied(file, at, i) {
-					copied = append(copied, name)
+					copied = append(copied, called(names, i))
 				}
 			}
 			said.Row("the room", report.Count(bytes, "byte", "bytes")+" within the reach of"+
@@ -398,15 +410,11 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 	for i := range set.Tunes {
 		bytes := set.TuneBytes(i)
 		bound += bytes
-		named := names[i]
-		if ymxr.Strip(named) == "" {
-			named = "the tune"
-		}
 		g := ""
 		if buffered {
 			g = fmt.Sprintf(", G %d MFP cycles", sndh.G(file, at, i))
 		}
-		said.Row(named, fmt.Sprintf("%s bound to %d, its table in image %d%s",
+		said.Row(called(names, i), fmt.Sprintf("%s bound to %d, its table in image %d%s",
 			report.Count(len(tunes[i]), "byte", "bytes"), bytes, set.Image[i]+1, g))
 	}
 	if bytes := set.SharedSourceBytes(); bytes > 0 {

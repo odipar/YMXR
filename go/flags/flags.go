@@ -6,6 +6,7 @@
 package flags
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ymxs"
 
+	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/convert"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
@@ -705,6 +707,16 @@ func SndhOf(t *tool.Tool, multi ymxs.Multi, args []string,
 	return SndhWithPacker(t, multi, args, said, nil, false)
 }
 
+// Ended ends the tool with this error of a file that it makes. The exit code
+// is 2 if a core cannot be read, and otherwise 1.
+func Ended(t *tool.Tool, err error) {
+	var unread binaries.Unread
+	if errors.As(err, &unread) {
+		t.Wrong(tool.Failed, err.Error())
+	}
+	t.Wrong(tool.Wrong, err.Error())
+}
+
 // Warn prints the warnings for an SNDH file, or for the program prg with this
 // file in it if prg is not nil (sndh.Warnings). They go to standard error,
 // after the name of the tool and "warning: ", as YMXS does (tools.md 7.2).
@@ -750,11 +762,11 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 		case strings.HasPrefix(flag, "-copies") || strings.HasPrefix(flag, "-cap") ||
 			strings.HasPrefix(flag, ymxr.PeriodFlag):
 		case strings.HasPrefix(flag, "-t"):
-			title = flag[2:]
+			title = ymxr.Strip(flag[2:])
 		case strings.HasPrefix(flag, "-c"):
-			composer = flag[2:]
+			composer = ymxr.Strip(flag[2:])
 		case strings.HasPrefix(flag, "-w"):
-			writer = flag[2:]
+			writer = ymxr.Strip(flag[2:])
 		}
 	}
 	first := multi.Tunes[0]
@@ -794,7 +806,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	}
 	file, err := sndh.Of(tunes, options)
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		Ended(t, err)
 	}
 	return file
 }

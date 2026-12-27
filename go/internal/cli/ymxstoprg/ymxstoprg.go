@@ -15,6 +15,7 @@ import (
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
@@ -46,7 +47,7 @@ func Run(plain dtx.Packer) {
 		prg, err = sndh.Details(prg, file, credits(multi, args), notes)
 	}
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		flags.Ended(t, err)
 	}
 	rowed := "until a key stops it"
 	if rows != 0 {
@@ -73,17 +74,17 @@ func notesOf(multi ymxs.Multi, flagged []string) []string {
 }
 
 // credits returns the author, the composer and the writer of each tune. -c
-// and -w replace the composer and the writer.
+// and -w replace the composer and the writer, unless they are blank.
 func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 	composer, writer := "", ""
 	for _, flag := range args {
 		switch {
 		case strings.HasPrefix(flag, "-w"):
-			writer = flag[2:]
+			writer = ymxr.Strip(flag[2:])
 		case strings.HasPrefix(flag, "-copies"), strings.HasPrefix(flag, "-cap"),
 			flag == "-callbacks", flag == "-carried":
 		case strings.HasPrefix(flag, "-c"):
-			composer = flag[2:]
+			composer = ymxr.Strip(flag[2:])
 		}
 	}
 	all := make([]sndh.Credits, len(multi.Tunes))

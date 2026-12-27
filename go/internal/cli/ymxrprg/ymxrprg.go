@@ -91,7 +91,7 @@ func Main() {
 		err = program()
 	}
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		flags.Ended(t, err)
 	}
 	rowed := "until a key stops it"
 	if rows != 0 {

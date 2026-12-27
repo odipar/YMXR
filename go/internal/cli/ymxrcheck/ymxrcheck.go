@@ -40,9 +40,7 @@ type result struct {
 
 func Main() {
 	help.Of("ymxr-check", os.Args[1:])
-	t, args := tool.Of("ymxr-check", os.Args[1:], "-k", "-m", "-r", "-copies", "-dtx3",
-		"-dtx4", "-dtx5", "-dtx6", "-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag,
-		ymxr.PeriodFlag)
+	t, args := tool.Of("ymxr-check", os.Args[1:], flags.Dumps...)
 	var reads, named []string
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-") {
@@ -51,6 +49,8 @@ func Main() {
 			named = append(named, arg)
 		}
 	}
+	// The flags are also checked for a tune file, which does not use them.
+	flags.Only(t, reads, flags.Dumps)
 	flags.Numbers(t, reads)
 	said := report.Of(t.Reports())
 	if len(named) == 0 {
@@ -175,9 +175,16 @@ func dumps(named []string) ([]string, error) {
 		var under []string
 		for _, one := range read {
 			lower := strings.ToLower(one.Name())
-			if strings.HasSuffix(lower, ".ym") || strings.HasSuffix(lower, ".ymxr") {
-				under = append(under, filepath.Join(name, one.Name()))
+			if !strings.HasSuffix(lower, ".ym") && !strings.HasSuffix(lower, ".ymxr") {
+				continue
 			}
+			// os.Stat follows a link, as the Java tree does, and one.IsDir
+			// does not
+			path := filepath.Join(name, one.Name())
+			if at, err := os.Stat(path); err == nil && at.IsDir() {
+				continue
+			}
+			under = append(under, path)
 		}
 		sort.Strings(under)
 		out = append(out, under...)

@@ -425,8 +425,9 @@ final class Check {
             Path path = Path.of(arg);
             if (!arg.isEmpty() && Files.isDirectory(path)) {
                 try (Stream<Path> files = Files.list(path)) {
-                    out.addAll(files.filter(p -> p.toString().toLowerCase().endsWith(".ym")
-                            || p.toString().toLowerCase().endsWith(".ymxr")).sorted().toList());
+                    out.addAll(files.filter(p -> !Files.isDirectory(p)
+                            && (p.toString().toLowerCase().endsWith(".ym")
+                            || p.toString().toLowerCase().endsWith(".ymxr"))).sorted().toList());
                 }
             } else {
                 out.add(path);
@@ -452,14 +453,14 @@ final class Check {
     public static void main(String[] args) {
         Help.of("ymxr-check", args);
         List<String> args2 = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-check", args2, "-k", "-m", "-r", "-copies", "-dtx3",
-                "-dtx4", "-dtx5", "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, "-cap",
-                Ymxs.Packing.DEPTH, Ymxs.Packing.PERIOD);
+        Tool tool = Tool.of("ymxr-check", args2, YmToYmxr.FLAGS);
         List<String> flags = new ArrayList<>();
         List<String> named = new ArrayList<>();
         for (String arg : args2) {
             (arg.startsWith("-") ? flags : named).add(arg);
         }
+        // The flags are also checked for a tune file, which does not use them
+        Ymxs.only(tool, flags, YmToYmxr.FLAGS);
         Ymxs.numbers(tool, flags);
         Report report = new Report(tool.reports());
         if (named.isEmpty()) {

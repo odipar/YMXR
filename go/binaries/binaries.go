@@ -143,11 +143,20 @@ func Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered bool) str
 	return name + ".bin"
 }
 
+// Unread is the error for a file that cannot be read from the directory in
+// YMXR_68K. The exit code of the tools is 2 for it, as for any failed read.
+type Unread struct{ error }
+
 // Read returns a file, from this executable or from the directory in
 // YMXR_68K. It is an error if there is none with this name.
 func Read(name string) ([]byte, error) {
 	if where := os.Getenv("YMXR_68K"); where != "" {
-		return os.ReadFile(filepath.Join(where, name))
+		file, err := os.ReadFile(filepath.Join(where, name))
+		if err != nil {
+			return nil, Unread{fmt.Errorf("cannot read %s from the directory in YMXR_68K: %w",
+				name, err)}
+		}
+		return file, nil
 	}
 	file, err := data.ReadFile("data/" + name)
 	if err != nil {

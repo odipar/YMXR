@@ -140,20 +140,20 @@ section 7.
 argument. The five tools of YMXS have the messages of YMXS (22). When is
 a flag checked?
 
-- An unknown flag is an error before the input is read, except in
-  `ymxr-check` (8.4).
+- An unknown flag is an error before the input is read.
 - A flag with a number is checked before the input is read, in
-  `ym-to-ymxr`, `ymxr-check`, `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg`
-  and `ymxr-multi`, with these exceptions.
-- The tools of section 7 check `-kK`, `-periodQ`, `-mN`, `-capT`, `-dD`
-  and `-copies[S]` after the structure. If the structure has an error
-  too, that one is reported, with exit code 1.
+  `ym-to-ymxr`, `ymxr-check`, `ymxr-trace`, `ymxr-sndh`, `ymxr-prg`,
+  `ymxr-bind`, `ymxs-to-prg` and `ymxr-multi`, with these exceptions.
+- The tools of section 7 check `-kK`, `-periodQ`, `-mN`, `-capT`, `-dD`,
+  `-copies[S]` and `-restore[G]` after the structure, and `ymxs-to-sndh`
+  also `-vbl` with `-tc`. If the structure has an error too, that one is
+  reported, with exit code 1.
 - `ymxr-prg` must read its input to identify an SNDH file, for which the
   flags of `ymxr-sndh` are an error (13.1).
 
 | Applies to | Condition | Diagnostic |
 |---|---|---|
-| Except `ymxr-check` (8.4) and YMXS tools (22) | Unknown flag | `not a flag of the tool: X` |
+| Except YMXS tools (22) | Unknown flag | `not a flag of the tool: X` |
 | `ymxr-sndh`, `ymxr-prg` | X begins `-copies` or `-cap` | `not a flag of the tool: X; a tune file is packed already` |
 | `ymxr-sndh -host` | X begins `-t`, `-c`, `-w` or `-vbl` and is neither `-callbacks` nor `-carried` | `a host player has no tag block: -host leaves out X` |
 | `ymxr-sndh -bank` | N is a decimal integer below 2, or another text | `-bank reads a number of tunes, 2 or more: X` |
@@ -893,10 +893,8 @@ and how long a drum is, see YMXS, ym.md 7.3 and 7.4 step 4.
 | Unpack | `the archive does not unpack: <message>` |
 | Convert | `the converter fails on it: <message>` |
 
-An unknown flag is reported here too, unlike in 3.2: the message of the
-converter is `not a flag of the tool: X`, and the exit code 1. So is a
-repeat row outside the dump (5.2). For what is different in the Go tool
-see 19.5.
+A repeat row outside the dump (5.2) has the message of the converter here
+too, and exit code 1. For what is different in the Go tool see 19.5.
 
 **8.5 Named paths.** Standard error has the line `N files to read`, with
 `, at <flags>` after it if there are flags, and then progress lines with
@@ -1158,8 +1156,9 @@ them are 50 Hz. For any other rate Timer C must be free. If the rates
 differ, Timer C has one rate for the whole file, and each subtune still
 plays at the rate it has (BINARIES.md 3.4).
 
-**Tags.** Only characters $20 to $7E go into the file. The report (12.4)
-has the text as you wrote it, or the default for a blank text.
+**Tags.** Only characters $20 to $7E go into the file, and a title without
+any is `(untitled)`. The report (12.4) has the text as you wrote it,
+without the white space around it, or the default for a blank text.
 
 | Tag | Option | Default |
 |---|---|---|
@@ -1167,7 +1166,11 @@ has the text as you wrote it, or the default for a blank text.
 | Composer | `-cCOMPOSER` | Omit |
 | Converter | `-wWRITER` | `YMXR (ym-to-ymxr)` for absent or blank text |
 
-A flag without a text counts as absent.
+A composer that begins with `ap` or `opies` would be the flag `-cap` or
+`-copies`, `arried` and `allbacks` would be `-carried` and `-callbacks`,
+and the title `c` would be `-tc`. Put a space before such a text, as in
+`-c" apache"`. White space around a text is left out, and a blank text
+counts as absent.
 
 **12.2 Errors**, each exit 1:
 
@@ -1235,12 +1238,13 @@ composer, `, COMM <composer>` follows. Then come `, CONV <converter>`,
 which writes the period of the subtune into its reader at init`. If it
 has a room, there is a row `the room` with `B bytes within the reach of
 the ticks, into which init copies <names>`. The names are those of the
-subtunes that are copied, with `, ` between them.
+subtunes that are copied, as in their rows below, with `, ` between them.
 
-**Subtunes.** Each subtune has a row with its name, or `the tune`, and
-`B bytes bound to B2, its table in image I`. B is the size of the tune
-file, and B2 that of the bound tune. Images are numbered from 1. For a
-buffered core `, G X MFP cycles` follows, where X is the G of the
+**Subtunes.** Each subtune has a row with its name and `B bytes bound to
+B2, its table in image I`. A blank name is `the tune` in a file with one
+subtune, and otherwise `subtune N`, with N from 1. B is the size of the
+tune file, and B2 that of the bound tune. Images are numbered from 1. For
+a buffered core `, G X MFP cycles` follows, where X is the G of the
 subtune (BINARIES.md 4.11). If subtunes share the tables of sources, a
 row `the shared sources` with `B bytes` comes after them.
 
@@ -2693,7 +2697,7 @@ them.
 
 | variable | names | read by |
 |---|---|---|
-| `YMXR_68K` | a directory of binaries in place of the embedded ones | the Go tools |
+| `YMXR_68K` | a directory with the `.bin` and `.pieces` files of a build, in place of the embedded ones | the Go tools |
 | `YMXR_FLAGS` | flags added to the rig's conversions | `test_ymxr.py`, `RigCallsTest` |
 | `YMXR_CACHE` | the folder that keeps the output of the tools and the assembled cores for later runs | `test_ymxr.py`, `RigCallsTest` |
 | `YMXR_LONGEST` | the file to which each process adds its longest run | `test_ymxr.py` |

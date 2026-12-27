@@ -73,17 +73,18 @@ public final class YmxsToPrg {
     }
 
     /** The author, the composer and the writer of each tune. {@code -c} and
-     *  {@code -w} replace the composer and the writer. */
+     *  {@code -w} replace the composer and the writer, unless they are
+     *  blank. */
     private static List<Details.Credits> credits(Multi multi, List<String> flags) {
         String composer = "";
         String writer = "";
         for (String flag : flags) {
             if (flag.startsWith("-w")) {
-                writer = flag.substring(2);
+                writer = flag.substring(2).strip();
             } else if (flag.startsWith("-c") && !flag.startsWith("-copies")
                     && !flag.startsWith("-cap") && !flag.equals("-callbacks")
                     && !flag.equals("-carried")) {
-                composer = flag.substring(2);
+                composer = flag.substring(2).strip();
             }
         }
         List<Details.Credits> credits = new ArrayList<>();

@@ -2804,16 +2804,14 @@ final class ParityTest {
         byte[] multi = both("ymxs-to-ymxr", two, "-silent");
         assertEquals(List.of(fade.title(), greek), Multi.read(multi).names(),
                 "a tune file keeps the characters of its name");
-        for (String blank : List.of(greek, " ")) {
-            Ran set = same("ymxr-sndh", multi, "-t" + blank, "-c" + blank, "-w" + blank);
-            tags = BinariesTest.tags(set.out());
-            assertEquals("(untitled)", tags.text().get("TITL"));
-            assertFalse(tags.text().containsKey("COMM"));
-            assertEquals(Sndh.CONVERTER, tags.text().get("CONV"));
-            assertEquals(List.of(fade.title(), "(untitled)"), tags.names());
-            assertTrue(set.said().contains("the tags: TITL (untitled), CONV " + Sndh.CONVERTER
-                    + ", "), set.said());
-        }
+        Ran set = same("ymxr-sndh", multi, "-t" + greek, "-c" + greek, "-w" + greek);
+        tags = BinariesTest.tags(set.out());
+        assertEquals("(untitled)", tags.text().get("TITL"));
+        assertFalse(tags.text().containsKey("COMM"));
+        assertEquals(Sndh.CONVERTER, tags.text().get("CONV"));
+        assertEquals(List.of(fade.title(), "(untitled)"), tags.names());
+        assertTrue(set.said().contains("the tags: TITL (untitled), CONV " + Sndh.CONVERTER + ", "),
+                set.said());
         both("ymxs-to-prg", two);
         both("ymxr-prg", multi);
 
@@ -2856,6 +2854,89 @@ final class ParityTest {
         assertTrue(new String(java.out(), StandardCharsets.UTF_8).contains("unreadable: "),
                 java.said());
         assertEquals(2, ran(built(), "ymxr-check", new byte[0], "").exit());
+    }
+
+    /**
+     * The white space around the text of {@code -t}, {@code -c} and
+     * {@code -w} is left out, and a blank text counts as absent (tools.md
+     * 12.1). With a space before it, the composer apache is not the flag
+     * {@code -cap}.
+     */
+    @Test
+    void theWhiteSpaceAroundATextIsLeftOutInBothTrees() throws Exception {
+        byte[] json = json(YmxsTest.fade());
+        byte[] tune = both("ymxs-to-ymxr", json, "-silent");
+        for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg", "ymxr-sndh", "ymxr-prg")) {
+            byte[] in = tool.startsWith("ymxs") ? json : tune;
+            Ran wrong = same(tool, in, "-capache");
+            assertEquals(2, wrong.exit(), wrong.said());
+            assertTrue(wrong.said().contains("-capache"), wrong.said());
+            assertArrayEquals(both(tool, in, "-tOne", "-cTwo words", "-wThree", "-silent"),
+                    both(tool, in, "-t One", "-c Two words\t", "-w  Three ", "-silent"), tool);
+            assertArrayEquals(both(tool, in, "-silent"),
+                    both(tool, in, "-t ", "-c\t", "-w  ", "-silent"), tool);
+        }
+        Map<String, String> tags = BinariesTest.tags(both("ymxr-sndh", tune, "-c apache",
+                "-t c", "-silent")).text();
+        assertEquals("apache", tags.get("COMM"));
+        assertEquals("c", tags.get("TITL"));
+    }
+
+    /** {@code ymxr-check} must report an unknown flag before it reads a file
+     *  (tools.md 3.2), and so for a dump, a tune file, a file that is not
+     *  there and standard input. */
+    @Test
+    void theCheckReportsAnUnknownFlagFirstInBothTrees() throws Exception {
+        for (List<String> named : List.of(List.of("ym/test/Digidrum preempt, built.ym"),
+                List.of("doc/conformance/tunes/circus.ymxr"), List.of("missing.ymxr"),
+                List.<String>of())) {
+            for (String flag : List.of("-lean", "-perf", "-pairsx", "-dtx8")) {
+                List<String> flags = new ArrayList<>(named);
+                flags.add(flag);
+                Ran ran = same("ymxr-check", new byte[0], flags.toArray(new String[0]));
+                assertEquals(2, ran.exit(), ran.said());
+                assertEquals("ymxr-check: not a flag of the tool: " + flag + "\n", ran.said());
+                assertEquals(0, ran.out().length);
+            }
+        }
+    }
+
+    /** In a directory, {@code ymxr-check} must select files only. A
+     *  subdirectory can have a name with the extension of a dump or of a tune
+     *  file (tools.md 8.1). */
+    @Test
+    void theCheckLeavesOutADirectoryNamedAsAFileInBothTrees() throws Exception {
+        Path work = Files.createTempDirectory(scratch, "ymxr-parity");
+        Path old = Files.createDirectory(work.resolve("old.ym"));
+        Files.createDirectory(work.resolve("older.YMXR"));
+        Files.createSymbolicLink(work.resolve("link.ym"), old);
+        Files.copy(Path.of("doc/conformance/tunes/circus.ymxr"), work.resolve("circus.ymxr"));
+        Ran ran = same("ymxr-check", new byte[0], work.toString());
+        assertEquals("""
+                circus.ymxr: the source, mapping and cut numbers pass the check
+                0 dumps, 0 wrong, 1 tune file, 0 wrong
+                """, new String(ran.out(), StandardCharsets.UTF_8));
+        assertEquals(0, ran.exit(), ran.said());
+        assertTrue(ran.said().startsWith("1 file to read\n"), ran.said());
+    }
+
+    /** A subtune with a blank name has its number in the report, and is
+     *  {@code the tune} in a file with one subtune (tools.md 12.4). */
+    @Test
+    void aSubtuneWithoutANameHasItsNumberInBothTrees() throws Exception {
+        byte[] multi = multiOf(List.of(BinariesTest.longMapped(15000),
+                BinariesTest.longMapped(19000), BinariesTest.longMapped(5000)), "-n", "-n ",
+                "-nThree");
+        String said = same("ymxr-sndh", multi).said();
+        List<String> copied = said.lines().filter(one -> one.startsWith("  the room ")).toList();
+        assertEquals(1, copied.size(), said);
+        assertTrue(copied.get(0).endsWith("init copies subtune 1, subtune 2, Three"), said);
+        for (String name : List.of("subtune 1", "subtune 2", "Three")) {
+            assertEquals(1, said.lines().filter(one -> one.startsWith("  " + name + " ")
+                    && one.contains(" bound to ")).count(), name + " in " + said);
+        }
+        assertTrue(same("ymxr-sndh", BinariesTest.longMapped(5000)).said().lines().anyMatch(
+                one -> one.startsWith("  the tune ") && one.contains(" bound to ")));
     }
 
     /** The layout record of every file in the binaries kit, for the seven

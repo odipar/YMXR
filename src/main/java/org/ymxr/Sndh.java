@@ -1151,10 +1151,11 @@ final class Sndh {
         return clean(text).isBlank() ? "(untitled)" : text;
     }
 
-    /** The text of {@code -t}, {@code -c} or {@code -w}, or null for an empty
-     *  one, which counts as absent (tools.md 12.1). */
+    /** The text of {@code -t}, {@code -c} or {@code -w} without the white
+     *  space around it, or null for a blank one, which counts as absent
+     *  (tools.md 12.1). */
     static @Nullable String tagText(@Nullable String said) {
-        return said == null || said.isEmpty() ? null : said;
+        return said == null || said.isBlank() ? null : said.strip();
     }
 
     /** The flags for the choice of the core, in the four tools that write SNDH
@@ -1427,6 +1428,16 @@ final class Sndh {
         return sndh;
     }
 
+    /** The name of subtune {@code i} in the report. A blank one is
+     *  {@code the tune} in a file with one subtune, and otherwise
+     *  {@code subtune N}, with N from 1. */
+    private static String called(List<String> names, int i) {
+        if (!names.get(i).isBlank()) {
+            return names.get(i);
+        }
+        return names.size() == 1 ? "the tune" : "subtune " + (i + 1);
+    }
+
     /** Reports what is in the file: the core, by its flags, the tags, the
      *  bound tune of each subtune, and the workspace. {@code asked} is whether
      *  the call has {@code -lean}. */
@@ -1539,7 +1550,7 @@ final class Sndh {
                 List<String> copied = new ArrayList<>();
                 for (int i = 0; i < tunes.size(); i++) {
                     if (Front.copied(sndh, at, i)) {
-                        copied.add(names.get(i));
+                        copied.add(called(names, i));
                     }
                 }
                 report.row("the room", Report.count(at + Tune.getLong(sndh, at + CORE_TABLE_AT)
@@ -1555,9 +1566,7 @@ final class Sndh {
         for (int i = 0; i < tunes.size(); i++) {
             int bytes = set.tuneBytes(i);
             bound += bytes;
-            // The name of a subtune is the one in the multi file. A single
-            // tune file does not have one here.
-            report.row(names.get(i).isBlank() ? "the tune" : names.get(i),
+            report.row(called(names, i),
                     Report.count(tunes.get(i).length, "byte", "bytes") + " bound to " + bytes
                     + ", its table in image " + (set.image()[i] + 1)
                     + (buffered ? ", G " + g(sndh, at, i) + " MFP cycles" : ""));
