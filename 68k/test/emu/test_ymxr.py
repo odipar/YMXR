@@ -780,11 +780,12 @@ FITS = [0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0xFF, 0x1F, 0x1F, 0x1F, 0xFF, 
 
 
 # The writes of YMXR_stop to the chip: the volumes of the three voices to 0,
-# then every register to 0, then the mixer with all channels off. A row only
-# writes the registers that it sets. Without this, a tune could play with a
-# value that the tune before it had left (68k/player/stop.S, YMXR_stop).
-HUSHED = ([(8, 0), (9, 0), (10, 0)] + [(r, 0) for r in range(13, -1, -1)]
-          + [(7, 0xFF)])
+# then the mixer with all channels off and both ports as outputs, then every
+# other register to 0. A row only writes the registers that it sets. Without
+# this, a tune could play with a value that the tune before it had left
+# (68k/player/stop.S, YMXR_stop).
+HUSHED = ([(8, 0), (9, 0), (10, 0), (7, 0xFF)]
+          + [(r, 0) for r in range(13, -1, -1) if r != 7])
 
 def masked(writes):
     return [(reg, value & FITS[reg]) for reg, value in writes]

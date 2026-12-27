@@ -1676,9 +1676,9 @@ is (5.3).
 | Init | Clear control nibble, install handler vector, clear pending, set enable, set mask. |
 | Stop | Clear control nibble, enable, mask and pending. |
 
-The stop also makes the chip silent. It writes 0 to R8, R9 and R10, and
-then to R13 down to R0, except that R7 is $FF. Timers that the tune does
-not use stay as they are.
+The stop also makes the chip silent. It writes 0 to R8, R9 and R10, then
+$FF to R7, and then 0 to R13 down to R0 except R7. Timers that the tune
+does not use stay as they are.
 
 The claims and restores of the claim list are made at init and at the
 end of a play call (SPEC.md 3.6, 4.1.1).

@@ -1498,8 +1498,9 @@ The host calls stop once, after the last frame that it needs.
    is implicit and the tune uses it, release it. If it is explicit and
    the tune still has it, restore it (2.3.3) and drop its pending start
    (4.8). All other timers stay as they are.
-2. Write 0 to R8, R9 and R10, then 0 to R13 down to R0, then `$FF` to
-   R7. This disables all channels and sets both port directions to 1.
+2. Write 0 to R8, R9 and R10, then `$FF` to R7, then 0 to R13 down to R0
+   except R7. The `$FF` disables all channels, and both port directions
+   stay 1.
 3. If 4.1 cleared vector register bit 3 (5.1.1), restore the register
    read at init.
 
