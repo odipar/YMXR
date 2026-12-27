@@ -5903,6 +5903,61 @@ def mapped_sizes():
             % (sizes[(True, False, True)], sizes[(True, False, False)]))
 
 
+def deferred_read(cycles_of):
+    """Compares two tables of performance.md, A deferred start, with the rig:
+    the whole tick that makes the switch, and the cycles that the core with
+    deferred starts adds to a frame. For the second table the same rows are
+    played on the core without them, on the core with them, and on that core
+    with bit 4 of the effects byte set. No row defers a start."""
+    text = read_doc()
+    stale = []
+    plain = [d for d in DEFINES if d != DEFER_ON]
+    core = placing(plain + [DEFER_ON])
+    loop = ("loop", [15, 12, 9, 6], 0)
+    square = ("square", [15, 0], 0)
+    toned = ("tone A", [[0, 1], [128, 2], [64, 3], [32, 4]], 0)
+    for timer, name in (("A", "Timer A or B"), ("C", "Timer C or D")):
+        for reset in (0, 1):
+            counted = []
+            for sources, kind in (((loop, square), "square"), ((square, loop), "switch")):
+                rows = {4 * n: ("start", 1 + n % 2, 8, 50, 100, reset if n % 2 else 1, 1, n % 2)
+                        for n in range(4)}
+                at, _ = built("switch", effects_tune("switch", 16, sources, {timer: rows}))
+                ticks = check(at, *core, CyclesOn(cycles_of))[3]
+                counted.append(max(ticks[kind + HIGHEST]))
+            compare_row(stale, text, "The whole tick with the switch",
+                        name + (", with `timerReset`" if reset else ""), *counted)
+
+    def start(source, place=1):
+        return ("start", source, 14 if source == 3 else 8, 50, 100, 1, place, 0)
+    cases = (("A start of one column at row 0", start(1), start(1)),
+             ("A start of one column with bit 5 clear", start(1), start(1, 0)),
+             ("A start of a square", start(1), start(2)),
+             ("A start of a square over a square", start(2), start(2, 0)),
+             ("A start of several columns", start(1), start(3)),
+             ("A place reset, one column", start(1), ("retune", 50, 100, 0, 1)),
+             ("A place reset, a square", start(2), ("retune", 50, 100, 0, 1)),
+             ("A place reset, several columns", start(3), ("retune", 50, 100, 0, 1)),
+             ("A row with `timerReset`, without a start", start(1), ("retune", 50, 100, 1, 0)),
+             ("A stop", start(1), ("stop",)))
+    rows = {6 * n + 3 * k: op for n, case in enumerate(cases) for k, op in enumerate(case[1:])}
+    length = 6 * len(cases)
+    at, _ = built("frames", effects_tune("frames", length, (loop, square, toned), {"A": rows}))
+    tune = bytearray(open(at, "rb").read())
+    tune[8] |= 0x10
+    marked = os.path.join(tempfile.mkdtemp(), "marked.ymxr")
+    with open(marked, "wb") as f:
+        f.write(tune)
+    clear, pending = (check(path, *core, CyclesOn(cycles_of))[2] for path in (at, marked))
+    without = check(at, *placing(plain), CyclesOn(cycles_of))[2]
+    placing(DEFINES)
+    for n, (name, _, _) in enumerate(cases):
+        f = length + 6 * n + 3
+        compare_row(stale, text, "Extra cycles in the frame", name,
+                    clear[f] - without[f], pending[f] - without[f])
+    return stale
+
+
 def absolute_sizes():
     """Compares the sizes in performance.md for a player with absolute
     addresses (A tick through an absolute address) with the two builds
@@ -19608,8 +19663,9 @@ def main():
             stale += copy_read(code, symbols, cycles_of)
     if costs and kit and not args and PCREL and not LEAN:
         # the ticks of a sync target and the syncs at a start in the kit,
-        # compared with performance.md
+        # and the cycles of deferred starts, compared with performance.md
         stale += synced_read(general)
+        stale += deferred_read(cycles_of)
         with tempfile.TemporaryDirectory(prefix="ymxr68") as work:
             # square-sync, converted by the writer as it is now
             song = os.path.join(ROOT, "ym", "square-sync", "square-sync.json")

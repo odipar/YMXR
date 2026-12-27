@@ -176,7 +176,7 @@ jobs:
   # - -cycles -map checks the ticks with lookups, the remaps in a frame, and
   #   the cycles for 34 columns.
   # - -cycles -kit checks the ticks of a sync target, the syncs at a start,
-  #   and the longest calls with a sync.
+  #   the longest calls with a sync, and the cycles of deferred starts.
   # - -cycles -onlytunes checks the play calls in DTX7. The other runs convert
   #   the tunes to DTX3.
   figures:

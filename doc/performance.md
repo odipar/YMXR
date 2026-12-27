@@ -1489,30 +1489,59 @@ start. Otherwise the start would be installed in the next subtune.
 Timers C and D share a control register. The installer reads it, masks
 it and writes it back, which costs 40 cycles more. A tick of the other
 timer cannot come between the read and the write, because the installer
-runs before the tick lowers its level. For the whole tick, add 26 cycles
-on the general path and 34 for a square. That is 180 and 250 cycles on
-`deferred`, and 188, 218 and 228 if the source that ends is a square.
+runs before the tick lowers its level.
+
+The figures above include the 20 cycles of the `rte`. The whole tick,
+without entry and `rte`, costs 26 cycles more if a loop of one column
+ends, and 4 more if a square ends:
+
+| The whole tick with the switch | A loop ends | A square ends |
+|---|---:|---:|
+| Timer A or B | 180 | 158 |
+| Timer A or B, with `timerReset` | 210 | 188 |
+| Timer C or D | 220 | 198 |
+| Timer C or D, with `timerReset` | 250 | 228 |
 
 In a square with an armed start, only the handler of row 1 has the hook.
 Its tick runs the installer, and the tick of row 0 costs the same as
 before.
 
 **What does it cost in the frame?** In a tune with bit 4 clear, the
-branches stay as they are. A start with bit 5 clear, and a place reset,
-cost 8 or 16 cycles more, to read the vector. All eleven tunes played
-the same as in the version 7 player without deferred starts. Compare
-these figures with the [ordinary calls](#the-play-call) in DTX3 at unit
-2:
+branches stay as they are. A place reset tests the record of the effect
+again at level 7, and squares and sources of several columns start
+through routines that also arm a deferred start. With bit 4 set, a
+start, a stop and a timer reset test whether a start is pending. The
+table has the cycles that the core with deferred starts adds for one
+effect, against the core without them, if no start is pending. Its
+starts have `timerReset`:
+
+| Extra cycles in the frame | Bit 4 clear | Bit 4 set |
+|---|---:|---:|
+| A start of one column at row 0 | 0 | 108 |
+| A start of one column with bit 5 clear | 8 | 116 |
+| A start of a square | 62 | 170 |
+| A start of a square over a square | 20 | 128 |
+| A start of several columns | 62 | 170 |
+| A place reset, one column | 68 | 100 |
+| A place reset, a square | 130 | 162 |
+| A place reset, several columns | 58 | 90 |
+| A row with `timerReset`, without a start | 0 | 68 |
+| A stop | 0 | 32 |
+
+With bit 4 set, a start without `timerReset` costs 36 cycles less than
+in the table, or 68 less if its row does not set the control either. A
+place reset with `timerReset` costs 36 more.
+
+All eleven tunes played the same as in the version 7 player without
+deferred starts. Compare these figures with the [ordinary
+calls](#the-play-call) in DTX3 at unit 2:
 
 | Deferred build | Mean call | Peak call |
 |---|---|---|
 | Synergy Credits | 1,799 | 4,618 |
 
 After a source that steps a place, a start with bit 5 clear costs 32
-cycles more in both builds, to compare the row with R. In a tune with
-bit 4 set, a row that changes the target, the source or the control
-tests whether a start is pending. That is about 50 cycles for a start
-and 22 for a stop or a retune.
+cycles more in both builds, to compare the row with R.
 
 The player with deferred starts is larger by the second bank, the
 installers, the stubs of the handlers, and the code that restores the

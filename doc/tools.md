@@ -1980,6 +1980,7 @@ only reports them.
 | Default build | Reads, starts and remaps via pages, copies or switches. Include out-of-reach frame copies. Without lookup start a source copy at current row immediately and deferred. |
 | Default build | Peaks, periods and units against remap and 34-column sections. Without deferral check cut ticks, starts, recuts and peaks. |
 | `-kit -cycles`, no tune | Sync ticks and starts by source, length and timer. Count select-site `bsr.w` through return. Separate voice row read and check every remaining select. |
+| `-kit -cycles`, no tune | The tick that makes a deferred start, and the cycles that the core with deferred starts adds to a frame |
 
 ### Program clocks
 
@@ -2336,8 +2337,8 @@ the runs are divided over jobs is in 19.2 and 19.6.
 The two linked rows are run for all sixteen combinations of `-abs`,
 `-lean`, `-perf` and the fill. The workflow also runs `-refill` on the
 eleven fixtures, `-cycles -abs` for the build with absolute addresses,
-`-cycles -map` for lookups and cuts, `-cycles -kit` for syncs, and
-`-cycles -onlytunes` in DTX7 for the play call.
+`-cycles -map` for lookups and cuts, `-cycles -kit` for syncs and
+deferred starts, and `-cycles -onlytunes` in DTX7 for the play call.
 
 For `-stub`, `-hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and
 `-xpatch` the workflow uses Hatari 2.6.1, built from its tag, with the
@@ -2476,7 +2477,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
-| 1 | `-cycles -kit` for syncs and the longest calls with one |
+| 1 | `-cycles -kit` for syncs, the longest calls with one, and deferred starts |
 | 1 | `-cycles -onlytunes` with `-dtx7` in `YMXR_FLAGS`, for the play calls in DTX7 |
 | 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
