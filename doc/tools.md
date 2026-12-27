@@ -1872,7 +1872,8 @@ tunes have:
   set only the source, without a reset, at the rate that the timer has.
 - Changes of the rate, stops, and changes of the mapping, also to the
   identity. Cuts and recuts are made in a separate step, so that a tune
-  without cuts stays the same for a seed.
+  without cuts stays the same for a seed. Some recuts are to cut 0
+  (SPEC.md 1.11.1).
 - With `-loops` and `-linked`, also [short
   loops](LINKER.md#short-loops). The rest of a tune is the same as
   without these flags.

@@ -1586,10 +1586,10 @@ Both are counted up to the rate.
 
 | the source | a start under a cut | a recut on the counted handler |
 |---|---|---|
-| one column | 900 to 976 | 1040 to 1096 |
-| two columns | 1630 to 1636 | 1786 to 1826 |
-| three columns | 1852 | 1930 |
-| one column, through a transformation | 2278 to 2344 | 1516 |
+| one column | 900 to 976 | 1062 to 1144 |
+| two columns | 1630 to 1636 | 1808 to 1848 |
+| three columns | 1852 | 1952 to 1978 |
+| one column, through a transformation | 2278 to 2344 | 1538 to 1564 |
 
 The ranges are for different effects, shapes and cuts. These starts
 begin at row F. A start without a place reset also reads the running
@@ -1598,7 +1598,7 @@ row, and calculates its remainder by R:
 | Operation | One column | Two columns | Three columns |
 |---|---|---|---|
 | Start with place kept | 1,260 to 1,280 | 1,968 | - |
-| Recut to counted, identity | 1,058 to 1,136 | 1,966 | 2,214 |
+| Recut to counted, identity | 1,080 to 1,158 | 1,966 | 2,214 |
 
 With several columns, these figures are for marked sources. A square
 with a mapping uses the general path.
@@ -1633,10 +1633,12 @@ column is the one to compare with the budget.
 | recuts on the timers that share a control register | 4118 | 2634 |
 | a recut that lengthens a followed source, then a recut past the first halt | 2564 | 1864 |
 | a recut that shortens a followed source, then a recut and a select after its halt | 2564 | 1864 |
+| recuts to cut 0 of one, two and three columns, with more cuts than rows | 3776 | 2124 |
+| recuts to cut 0 through a transformation, after a remap to the identity and of a source that plays once | 4722 | 2478 |
 
 | Cut sample | Tunes | Whole calls over budget | Starts each | Mapped in first | Cut in first | Wide cuts in second |
 |---|---|---|---|---|---|---|
-| First rows by cost | 12 | 2 | 4 | 4 | 2 | 4 |
+| First rows by cost | 14 | 2 | 4 | 4 | 2 | 4 |
 
 As R4.5 counts them, all calls fit. A wide cut is one of a source with
 two or three columns.

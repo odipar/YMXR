@@ -6324,15 +6324,11 @@ PNC_VALUES      equ     4+4+4+2+4+2
                 .endif
 ymxr_bkc:       move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
                 BTEST   ymxr_pnc,ymxr_pnct,ymxr_pncr,d2,PNC_VALUES
-ymxr_bkc1:      moveq   #0,d0
-                move.b  FX_CRUN(a3),d0
-                movea.l WS_TUNE(a0),a4
-                adda.l  TF_CUTS(a4),a4
-                lsl.w   #3,d0
-                move.l  -2(a4,d0.w),d1          ; L
-                move.l  -6(a4,d0.w),d0          ; F
+ymxr_bkc1:      movea.l FX_FIRST(a3),a4         ; row 0
+                move.l  a1,-(sp)
+                bsr.w   ymxr_brows              ; F and L
+                movea.l (sp)+,a1
                 move.l  a5,(a6)+                ; the handler
-                movea.l FX_FIRST(a3),a4         ; row 0
                 move.l  d3,-(sp)
                 move.l  a4,d3
                 .if     YMXR_PCREL
@@ -6809,14 +6805,10 @@ ymxr_bkmv:      move.l  d3,-(sp)
                 bsr.w   ymxr_bkbank
                 .endif
                 move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
-                moveq   #0,d0
-                move.b  FX_CRUN(a3),d0
-                movea.l WS_TUNE(a0),a4
-                adda.l  TF_CUTS(a4),a4
-                lsl.w   #3,d0
-                move.l  -2(a4,d0.w),d1          ; L
-                move.l  -6(a4,d0.w),d0          ; F
                 movea.l FX_FIRST(a3),a4         ; row 0
+                move.l  a1,-(sp)
+                bsr.w   ymxr_brows              ; F and L
+                movea.l (sp)+,a1
                 movem.l d0-d1,-(sp)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),d1   ; R
                 move.w  d4,d5
@@ -7022,7 +7014,7 @@ ymxr_brecut0:
                 lea     ymxr_kinds(pc),a2
                 adda.w  d0,a2                   ; the descriptor
                 bsr.w   ymxr_xhead              ; the running source
-                bsr.w   ymxr_xcut               ; F and L
+                bsr.w   ymxr_brows              ; F and L
                 bsr.w   ymxr_bloop
                 BTEST   ymxr_pxk,ymxr_pxkt,ymxr_pxkr,3(sp)
                 move.l  d3,d7

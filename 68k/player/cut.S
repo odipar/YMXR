@@ -240,7 +240,8 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 .endm
 
 ; Returns the rows F and L of the running cut of the record a3 in d0 and
-; d1, from the cut index, as ymxr_xcut does. a2 is clobbered.
+; d1, from the cut index, as ymxr_xcut does. The cut is 1 to 127, because
+; the index does not have rows for cut 0. a2 is clobbered.
                 .macro  XROWS
                 moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
@@ -786,7 +787,12 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 XROWS
                 movea.l FX_FIRST(a3),a2         ; row 0
                 move.l  DT_ROWS-DT_PAYLOAD(a2),FX_ROWS(a3)
-                XLOOP
+                tst.b   FX_CRUN(a3)
+                bne.s   .fcut
+                moveq   #0,d0                   ; cut 0: rows 0 to R - 1
+                move.l  FX_ROWS(a3),d1
+                subq.l  #1,d1
+.fcut:          XLOOP
                 move.w  d4,-(sp)                ; the vector's address
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -952,7 +958,12 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 bsr     ymxr_xhead              ; the running source
                 XROWS
                 movea.l a4,a2
-                XLOOP
+                tst.b   FX_CRUN(a3)
+                bne.s   .wcut
+                moveq   #0,d0                   ; cut 0: rows 0 to R - 1
+                move.l  DT_ROWS-DT_PAYLOAD(a2),d1
+                subq.l  #1,d1
+.wcut:          XLOOP
                 move.l  d3,d5                   ; the loop row
                 move.l  d1,d6
                 sub.l   d3,d6

@@ -426,7 +426,7 @@ final class RigCallsTest {
 
     /** Plays tunes on the player that ymxr-sndh links for each, with each set
      *  of switches: those of the conformance kit, the 20 tunes for deferred
-     *  starts, the 33 for mappings, the 18 for cuts and the 7 for copy from
+     *  starts, the 33 for mappings, the 21 for cuts and the 7 for copy from
      *  frame. The core of the tool must be the same as the one that the rig
      *  links from the assembled core, and every tick must agree with the
      *  model (doc/LINKER.md, The check). The workflow runs the sets in the
@@ -442,7 +442,7 @@ final class RigCallsTest {
                         && said.contains("29 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
-                        && said.contains("cuts: 18 tunes")
+                        && said.contains("cuts: 21 tunes")
                         && said.contains("copy from frame: 7 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"
@@ -466,8 +466,8 @@ final class RigCallsTest {
             "starts that set the source column alone", "starts at the running rate",
             "retunes", "stops", "remaps between transformations", "remaps to the identity",
             "remaps from the identity", "rows that set the target column alone",
-            "starts under a cut", "recuts", "tunes that repeat to a row", "tunes that play once",
-            "sets of several subtunes", "starts of copy from frame",
+            "starts under a cut", "recuts", "recuts to cut 0", "tunes that repeat to a row",
+            "tunes that play once", "sets of several subtunes", "starts of copy from frame",
             "starts of copy from frame through a transformation",
             "rows that set a register copy from frame runs on");
 
@@ -1228,6 +1228,26 @@ final class RigCallsTest {
         assertTrue(said.startsWith("0\n") && said.contains("\n3 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play the tunes:\n" + said);
+    }
+
+    /** The three tunes of the rig that recut a source to cut 0, the whole
+     *  table, with the ticks running (cut_cases). The cut index does not have
+     *  rows for cut 0. The buffered player must use rows 0 to R - 1 on each
+     *  path of a recut, as the player without the ring does (SPEC.md
+     *  1.11.1). */
+    @Test
+    void theRigPlaysRecutsToTheWholeTable() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "recuts-to-cut-0-of-one-two-and-three-columns-with-more-cuts-than-rows",
+                "recuts-to-cut-0-through-a-transformation-after-a-remap-to-the-identity"
+                        + "-and-of-a-source-that-plays-once",
+                "recuts-to-cut-0-while-a-start-is-pending");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n3 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the recuts:\n" + said);
     }
 
     /** The two tunes of the kit with cuts, on the buffered player that

@@ -3978,11 +3978,18 @@ def cut_cases():
       longer cut on its running timer and one after its end (#473, rule 2
       of stage 2c).
     - The same with a recut to a shorter cut, and a select after the end.
+    - Recuts from a cut to cut 0, the whole table, for sources of one, two
+      and three columns. The tune has more cuts than a source has rows.
+    - The same with a mapping, after a remap to the identity, and for a
+      source that plays once.
+    - The same while a start is pending.
 
     YMXS warns about three of them (YMXS, SPEC.md 6.3): the third and the
-    last retune an idle timer, and the fifth recuts one. The others follow
-    the writing rules, except that Timer C writes the noise period in the
-    tenth while no voice has noise (rule 5)."""
+    eighteenth retune an idle timer, and the fifth recuts one. The others
+    follow the writing rules, except that Timer C writes the noise period
+    in the tenth while no voice has noise (rule 5), and that the last three
+    recut to cut 0. The writer has a number for each recut (rule 2(i)), so
+    their rows are edited."""
     if _CUT_TUNES:
         return _CUT_TUNES
     loop = ("loop of eight", [15, 14, 13, 12, 11, 10, 9, 8], 2)
@@ -4121,6 +4128,33 @@ def cut_cases():
         ("a recut that shortens a followed source, then a recut and a select after its halt",
          [fall], {"A": {0: start(1, (2, 12)), 2: recut(0, 4), 5: recut(0, 9),
                         7: ("retune", 200, 200, 1, 0)}}, 12, "warned"),
+        ("recuts to cut 0 of one, two and three columns, with more cuts than rows",
+         [loop, tone, voice, counted],
+         {"A": {0: start(1, (3, 6), rate=quick), 4: recut(0, 7), 8: recut(1, 3),
+                12: recut(0, 7)},
+          "D": {1: start(2, (1, 3), target=15), 5: recut(0, 4), 9: recut(0, 1),
+                13: recut(0, 4), 17: ("stop",)},
+          "B": {2: start(4, (2, 4), target=11), 6: recut(0, 4), 10: recut(1, 2),
+                14: recut(0, 4), 17: ("stop",)},
+          "C": {3: start(3, (2, 4), target=19), 7: recut(0, 5), 11: recut(3, 5),
+                15: recut(0, 5), 17: ("stop",)}},
+         {(row + i, 30 + i): 0x80 for i in range(4) for row in (4, 12)}),
+        ("recuts to cut 0 through a transformation, after a remap to the identity and of a"
+         " source that plays once", [loop, keys, tone, fall],
+         {"A": {0: start(1, (2, 5), mapping=[1]), 3: recut(0, 7), 6: recut(1, 4),
+                8: remap(0), 10: recut(0, 7), 14: remap([2])},
+          "D": {1: start(3, (1, 3), target=16, mapping=[0, 1]), 5: recut(0, 4),
+                17: ("stop",)},
+          "B": {2: start(2, (1, 3), target=9, mapping=[3]), 7: recut(0, 4),
+                17: ("stop",)},
+          "C": {3: start(4, (3, 8), target=11), 5: recut(0, 15)}}, maps,
+         {(3, 34): 0x80, (10, 34): 0x80, (5, 35): 0x80, (7, 36): 0x80, (5, 37): 0x80}),
+        ("recuts to cut 0 while a start is pending", [loop, six, tone, tones],
+         {"A": {0: start(1, (2, 5)), 2: start(2, (1, 3), pr=0, deferred=1), 3: recut(0, 5),
+                13: recut(1, 2)},
+          "D": {0: start(3, (1, 3), target=15),
+                2: start(4, (0, 1), target=15, pr=0, deferred=1), 3: recut(0, 3)}},
+         {(3, 30): 0x80, (3, 31): 0x80}),
     ]
     for title, sources, timers, *more in cases:
         through = next((one for one in more if isinstance(one, list)), None)
@@ -4131,8 +4165,9 @@ def cut_cases():
                             checked="warned" not in more)
         assert version == CUT, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
         if edits:
-            # effects_tune has one operation for each timer and row, so the
-            # mapping column of a recut is set in the file
+            # effects_tune has one operation for each timer and row, and the
+            # writer has a number for each recut, so the mapping column of a
+            # recut and cut 0 are set in the file
             with open(at, "rb") as f:
                 file = edited(f.read(), edits)
             with open(at, "wb") as f:
@@ -12788,7 +12823,9 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
       loops, with a cut within its rows. A recut comes if the effect runs a
       source that loops and no start is pending, and its cut is within the
       rows of every source of the lane. A timer with a cut does not defer a
-      start.
+      start. Some recuts are to cut 0, as an edit of the tune file, because
+      the writer has a number for each recut (rule 2(i)). A later start
+      with an unset cut column then also has cut 0.
     - copies is a third random generator, for copy from frame. A start can
       then have it as its source, with cut 0 (rule 2(j)), and with a
       transformation of the lane as for any other source. While it runs,
@@ -13061,6 +13098,12 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
         after = [at for at in sorted(ops[letter]) if at > n and ops[letter][at]["kind"] == "start"]
         if after:
             edits[(after[0], column)] = 0x80 | ops[letter][after[0]]["target"]
+    # the recuts to cut 0, in the cut column of the effect, which is after
+    # the mapping columns if the tune has them (SPEC.md 1.11.1)
+    for letter in sorted(ops):
+        for n in sorted(ops[letter]):
+            if ops[letter][n]["kind"] == "recut" and cuts.random() < 0.3:
+                edits[(n, EFFECT + 16 + 4 * bool(used) + "ADBC".index(letter))] = 0x80
     forms = {}
     for number, (lane, k) in enumerate(order, 1):
         marker = TARGETS[LANES[lane][0][0]][-1][1]
@@ -13101,7 +13144,7 @@ KINDS = ("starts at the frame on an idle timer", "starts at the frame on a runni
          "retunes", "stops", "remaps between transformations", "remaps to the identity",
          "remaps from the identity", "rows that set the target column alone",
          "tunes that repeat to a row", "tunes that play once", "sets of several subtunes",
-         "starts under a cut", "recuts", "starts of copy from frame",
+         "starts under a cut", "recuts", "recuts to cut 0", "starts of copy from frame",
          "starts of copy from frame through a transformation",
          "rows that set a register copy from frame runs on")
 SHAPES = ("square", "one", "loop", "general", "counted", "two", "three", "envelope",
@@ -13168,6 +13211,8 @@ def row_kinds(model):
             out.append("stops")
         elif tune.cut_at is not None and r[tune.cut_at + i] & 0x80:
             out.append("recuts")
+            if not r[tune.cut_at + i] & 0x7F:
+                out.append("recuts to cut 0")
         elif m & 0x80:
             run, to = fx["run"], m & 0x7F
             if run and to and run != to:
