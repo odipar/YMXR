@@ -910,10 +910,11 @@ the input, and then a summary on standard output:
 - If there are other files, `, K files neither a dump nor a tune file`
   follows.
 
-**8.6 The exit code** is 2 if a directory cannot be listed, or if the Go
-tool does not find a named file. It is 1 if a check failed, or if
-standard input is neither a dump nor a tune file. Otherwise it is 0. A
-named file that is neither only counts in K.
+**8.6 The exit code** is 2 if standard input cannot be read or the
+verdicts cannot be written (3.4, 3.5), if a directory cannot be listed,
+or if the Go tool does not find a named file. It is 1 if a check failed,
+or if standard input is neither a dump nor a tune file, and 0 otherwise.
+A named file that is neither only counts in K.
 
 **8.7 A tune file** with a [file error](SPEC.md#file-errors) has the
 line `the tune file does not read: <message>`. In any other the tool
@@ -2540,6 +2541,7 @@ without a Java build, it is skipped.
 |---|---|---|
 | `ymxr-check` on a named file that is absent | the verdict `unreadable: <message>`, counted as a dump, exit 1 | the error `cannot read F: <message>`, exit 2, before any verdict |
 | `ymxr-check` on several files | read in parallel | read in order |
+| a directory as standard input | `cannot read standard input: Is a directory` | `cannot read standard input: read /dev/stdin: is a directory` |
 | invalid JSON, in the tools of section 7 | `this is not JSON: ` and the message of Jackson | `this is not JSON: ` and the message of `encoding/json` |
 
 **19.6 The whole suite.** `bin/suite [maven argument ...]` runs all
@@ -2643,8 +2645,10 @@ A call that needs more than 600 seconds is ended, and the test fails,
 with the command in its message.
 
 The messages of the system for a file differ in the first letter: WASI
-has `No such file or directory`, and macOS and Linux `no such file or
-directory`.
+has `No such file or directory`, and macOS and Linux
+`no such file or directory`. After each failed read of standard input,
+the error in the message of `ymxr-node.mjs` is
+`read /dev/stdin: I/O error`.
 
 **20.6 Scripts in `wasm/`.**
 

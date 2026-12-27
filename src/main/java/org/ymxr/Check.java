@@ -469,7 +469,7 @@ final class Check {
         if (named.isEmpty()) {
             Result result = of(tool.bytes(), Path.of("standard input"), flags);
             said(result);
-            System.out.flush();
+            Out.flush(tool);
             System.exit(result.kind() != Kind.NEITHER && result.wrong().isEmpty()
                     ? Tool.DONE : Tool.WRONG);
             return;
@@ -509,7 +509,7 @@ final class Check {
                 + ", " + placed + " wrong")
                 + (others == 0 ? "" : ", " + Report.count(others, "file", "files")
                 + " neither a dump nor a tune file"));
-        System.out.flush();
+        Out.flush(tool);
         System.exit(failed == 0 && placed == 0 ? Tool.DONE : Tool.WRONG);
     }
 

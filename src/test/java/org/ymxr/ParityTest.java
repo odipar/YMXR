@@ -3217,6 +3217,46 @@ final class ParityTest {
         }
     }
 
+    /** A closed pipe is a failed write in both trees: one line, and exit code
+     *  2. A call without output has its exit code (tools.md 3.5, 3.6). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        String circus = ConformanceTest.TUNES.resolve("circus.ymxr").toString();
+        byte[] tune = Files.readAllBytes(Path.of(circus));
+        for (Path where : List.of(Path.of("bin"), built())) {
+            for (String tool : List.of("ymxr-trace", "ymxr-bind", "ymxr-check")) {
+                assertEquals("2 " + tool + ": cannot write standard output\n",
+                        closedPipe(tune, where.resolve(tool).toString()));
+            }
+            assertEquals("2 ymxr-check: cannot write standard output\n",
+                    closedPipe(new byte[0], where.resolve("ymxr-check").toString(), circus));
+            assertEquals("1 ymxr-bind: not a YMXR file\n",
+                    closedPipe(new byte[8], where.resolve("ymxr-bind").toString()));
+        }
+    }
+
+    /** Runs a tool with a closed pipe as its output, and returns its exit
+     *  code and standard error. The shell reads a line first, so the tool
+     *  starts after the pipe is closed. */
+    static String closedPipe(byte[] in, String... command) throws Exception {
+        List<String> whole = new ArrayList<>(List.of("sh", "-c", "read -r line; exec \"$@\"", "sh"));
+        whole.addAll(List.of(command));
+        whole.add("-silent");
+        Parallel.PROGRAMS.acquire();
+        try {
+            Process ran = new ProcessBuilder(whole).start();
+            ran.getInputStream().close();
+            try (var to = ran.getOutputStream()) {
+                to.write('\n');
+                to.write(in);
+            }
+            String said = new String(ran.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            return ran.waitFor() + " " + said;
+        } finally {
+            Parallel.PROGRAMS.release();
+        }
+    }
+
     /** The layout record of every file in the binaries kit, for the seven
      *  kinds of BINARIES.md 6. */
     @Test

@@ -53,9 +53,11 @@ func Main() {
 	flags.Only(t, reads, flags.Dumps)
 	flags.Numbers(t, reads)
 	said := report.Of(t.Reports())
+	var verdicts strings.Builder
 	if len(named) == 0 {
 		one := of(t.Bytes(), "standard input", reads)
-		says(one)
+		says(&verdicts, one)
+		t.Write(verdicts.String())
 		if one.kind != neither && len(one.wrong) == 0 {
 			os.Exit(tool.Done)
 		}
@@ -91,7 +93,7 @@ func Main() {
 				placed++
 			}
 		}
-		says(one)
+		says(&verdicts, one)
 	}
 	read := ""
 	if tunes > 0 {
@@ -101,7 +103,8 @@ func Main() {
 	if others := len(files) - dumped - tunes; others > 0 {
 		read += ", " + report.Count(others, "file", "files") + " neither a dump nor a tune file"
 	}
-	fmt.Printf("%s, %d wrong%s\n", report.Count(dumped, "dump", "dumps"), failed, read)
+	fmt.Fprintf(&verdicts, "%s, %d wrong%s\n", report.Count(dumped, "dump", "dumps"), failed, read)
+	t.Write(verdicts.String())
 	if failed == 0 && placed == 0 {
 		os.Exit(tool.Done)
 	}
@@ -138,20 +141,20 @@ func of(data []byte, name string, reads []string) result {
 	return result{file: name, kind: dump, wrong: wrong}
 }
 
-// says prints the result for a file on standard output.
-func says(one result) {
+// says adds the lines with the result for a file to the verdicts.
+func says(verdicts *strings.Builder, one result) {
 	name := filepath.Base(one.file)
 	switch {
 	case one.kind == neither:
-		fmt.Println(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file")
+		fmt.Fprintln(verdicts, name+": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file")
 	case len(one.wrong) == 0 && one.kind == dump:
-		fmt.Println(name + ": replays to its dump")
+		fmt.Fprintln(verdicts, name+": replays to its dump")
 	case len(one.wrong) == 0:
-		fmt.Println(name + ": the source, mapping and cut numbers pass the check")
+		fmt.Fprintln(verdicts, name+": the source, mapping and cut numbers pass the check")
 	default:
-		fmt.Println(name + ":")
+		fmt.Fprintln(verdicts, name+":")
 		for _, line := range one.wrong {
-			fmt.Println("  " + line)
+			fmt.Fprintln(verdicts, "  "+line)
 		}
 	}
 }

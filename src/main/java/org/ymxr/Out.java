@@ -1,7 +1,6 @@
 package org.ymxr;
 
 import java.io.OutputStream;
-import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import org.ymxs.tool.Tool;
 
@@ -23,10 +22,14 @@ final class Out {
     }
 
     private static void write(Tool tool, byte[] file, int at, int length) {
-        PrintStream out = System.out;
-        out.write(file, at, length);
-        out.flush();
-        if (out.checkError()) {
+        System.out.write(file, at, length);
+        flush(tool);
+    }
+
+    /** Flushes standard output. If this or an earlier write failed, the exit
+     *  code is 2, as above. */
+    static void flush(Tool tool) {
+        if (System.out.checkError()) {
             throw tool.wrong(Tool.FAILED, "cannot write standard output");
         }
     }

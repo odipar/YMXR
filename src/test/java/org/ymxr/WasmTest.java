@@ -420,6 +420,34 @@ final class WasmTest {
         }
     }
 
+    /** The module reports a closed pipe as the other tools do, and a call
+     *  without output has its exit code (tools.md 3.5, 3.6). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        String wasm = "YMXR_WASM=" + built().resolve("ymxr.wasm");
+        byte[] tune = Files.readAllBytes(ConformanceTest.TUNES.resolve("circus.ymxr"));
+        for (String tool : List.of("ymxr-trace", "ymxr-check")) {
+            assertEquals("2 " + tool + ": cannot write standard output\n",
+                    ParityTest.closedPipe(tune, "env", wasm, "node", "wasm/ymxr-node.mjs", tool));
+        }
+        assertEquals("1 ymxr-bind: not a YMXR file\n", ParityTest.closedPipe(new byte[8], "env",
+                wasm, "node", "wasm/ymxr-node.mjs", "ymxr-bind"));
+    }
+
+    /** A directory as standard input is a failed read (tools.md 3.4). */
+    @Test
+    void aFailedReadIsReported() throws Exception {
+        for (List<String> call : List.of(List.of(built().resolve("ymxr-trace").toString()),
+                List.of("node", "wasm/ymxr-node.mjs", "ymxr-trace"))) {
+            List<String> whole = new ArrayList<>(List.of("sh", "-c", "exec \"$@\" < .", "sh"));
+            whole.addAll(call);
+            Ran ran = ran(whole, new byte[0]);
+            assertEquals(2, ran.exit(), ran.said());
+            assertTrue(ran.said().startsWith("ymxr-trace: cannot read standard input: "),
+                    ran.said());
+        }
+    }
+
     /** The scripts are ES modules also in a project of CommonJS modules. */
     @Test
     void theScriptsRunInAProjectWithAnotherType() throws Exception {
