@@ -285,6 +285,9 @@ class SizesTest {
         assertEquals(grouped(dumps), summary.get(0));
         assertEquals(grouped(bytes), summary.get(1));
         assertEquals(Math.round(100.0 * floor * dumps / bytes) + "%", summary.get(2));
+        String said = "Of " + grouped(dumps) + " dumps, " + grouped(counts.getOrDefault("none", 0))
+                + " needed only the floor of the plain core, " + grouped(floor) + " bytes.";
+        assertTrue(doc.replaceAll("\\s+", " ").contains(said), said);
         long was = number(summary.get(3));
         assertEquals(Math.round(100.0 * (was - bytes) / was) + "%", summary.get(4));
         String folder = System.getenv("YM_CORPUS");

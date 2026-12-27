@@ -356,7 +356,7 @@ and for DTX3. The three figures below are for DTX3 at unit 2.
 **How far did the peak of play fall?** To less than a third, on all
 eleven tunes of `ym/test`, in DTX7 at unit 1 as well as in DTX3 at unit
 2. The buffered play call costs the same in both formats. The advance
-needs 755 to 1,636 cycles on average in DTX7, and 916 to 2,176 in DTX3.
+needs 755 to 1,653 cycles on average in DTX7, and 916 to 2,192 in DTX3.
 
 ![Figure 1. Buffering lowers the longest play call of every dump to less than a third](buffered/1-play-call-at-most.svg)
 

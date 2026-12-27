@@ -361,13 +361,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,016 | - |
-| `YMXR_sndh-map.bin` | 20 | 19,590 | - |
+| `YMXR_sndh-defer.bin` | 12 | 2,880 | - |
+| `YMXR_sndh-map.bin` | 20 | 19,382 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
-| `YMXR_sndh-map-cb.bin` | 84 | 1,156 | 768 |
-| `YMXR_sndh-buf.bin` | 132 | 3,444 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 15,466 | - |
+| `YMXR_sndh-map-cb.bin` | 84 | 1,172 | 784 |
+| `YMXR_sndh-buf.bin` | 132 | 3,574 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 15,996 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
