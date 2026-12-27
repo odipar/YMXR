@@ -332,6 +332,9 @@ WS_BASE         equ     2284
                 .else
                 .if     YMXR_DEFER
                 .if     YMXR_BUFFERED
+FX_BSEL         equ     34              ; the target of the running handler, in
+                                        ; the byte of the mirror for FX_COUNT,
+                                        ; which a deferred start does not use
 FX_BBANK        equ     58              ; the bank of the running handler, 0
 FX_MODEL        equ     60              ; or BANK, and the model. The byte
 FX_ANCHOR       equ     88              ; that EMARK writes for a deferred
@@ -354,6 +357,7 @@ FX_FSTART       equ     48              ; ticks of the timer
 FX_FPH          equ     52
 FX_FPHF         equ     56
 FX_ROWF         equ     58
+FX_BSEL         equ     59              ; the target of the running handler
 FX_SIZE         equ     60
 WS_BASE         equ     2296
                 .else

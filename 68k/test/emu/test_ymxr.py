@@ -1192,8 +1192,8 @@ NEAR = None
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "keptcount", "deferred", "cutting",
-          "copying", "mapped", "fallbacks", "rejected", "deferred_sizes", "mapped_sizes",
-          "absolute_sizes", "halves", "loops",
+          "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
+          "mapped_sizes", "absolute_sizes", "halves", "loops",
           "voices", "widekept", "envelope", "wholebyte", "outofreach", "heads", "sizes",
           "claims", "program", "tunes")
 
@@ -3627,6 +3627,9 @@ def inside(code, symbols, bound, tune, workspace):
 # The warning of YMXS about a period that is set, or on which an effect runs,
 # while the tone or the noise is silent (YMXS, SPEC.md 6, rule 5).
 IN_SILENCE = re.compile(r" has volume 0 or its (?:tone|noise) off\b")
+# The warning of YMXS about a sync of a voice on whose period an effect runs
+# (YMXS, SPEC.md 6, rule 1(f)).
+LEFT_OUT = re.compile(r": the frame leaves the sync to the effect\b")
 
 
 def built(name, tune, checked=False):
@@ -3634,13 +3637,16 @@ def built(name, tune, checked=False):
     with ymxs-to-ymxr. Returns its path and the version in it (SPEC.md
     3.3.5). With checked, the tool may not report a warning, so the tune
     must follow the writing rules that YMXS checks (YMXS, SPEC.md 6.3;
-    tools.md 7.2). Rule 5 is the exception. The player writes a period in
-    silence as it writes any other, and the tunes here test the player."""
+    tools.md 7.2). Rules 5 and 1(f) are the exceptions, because the tunes
+    here test the player. It writes a period in silence as it writes any
+    other, and it leaves out a sync of a voice on whose period an effect
+    runs."""
     code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3", "-silent"],
                          json.dumps(tune).encode())
     assert code == 0, err.decode()
     warned = [line for line in err.decode().splitlines()
-              if ": warning: " in line and not IN_SILENCE.search(line)]
+              if ": warning: " in line and not IN_SILENCE.search(line)
+              and not LEFT_OUT.search(line)]
     assert not checked or not warned, "%s: %s" % (name, warned[0])
     at = os.path.join(tempfile.mkdtemp(), name + ".ymxr")
     with open(at, "wb") as f:
@@ -3878,7 +3884,7 @@ def short_heads(code, symbols):
 
 
 def effects_tune(title, rows, sources, timers, registers=None, repeat=0,
-                 transformations=None, cuts=False, copies=False):
+                 transformations=None, cuts=False, copies=False, syncs=None):
     """A tune as YMXS JSON, made from operations on timers. For each timer
     there is a dictionary from a row to a tuple: a start, a retune or a
     stop. The sources have numbers from 1, and each is (name, values,
@@ -3895,11 +3901,14 @@ def effects_tune(title, rows, sources, timers, registers=None, repeat=0,
       last) changes the cut (json.md 6.1).
     - With copies it is 9, with the same columns as 8. A start of source 0
       starts copy from frame, whose cut is its one row (YMXS, SPEC.md 3.8).
+    - With syncs it is 12, with the same columns too. `syncs` has for a
+      voice, "a", "b" or "c", a dictionary from each row that syncs it to
+      the sync length from that row on (json.md 5.4, 5.5).
 
     A remap to mapping 0 in a tune without transformations also makes
     version 7.
     """
-    cuts = cuts or copies
+    cuts = cuts or copies or bool(syncs)
     remaps = any(op[0] == "remap" for ops in timers.values() for op in ops.values())
     keys = ("shape", "target", "source", "prescaler", "count", "timerReset",
             "placeReset", "deferred") + (("mapping",) if transformations or remaps or cuts
@@ -3946,8 +3955,15 @@ def effects_tune(title, rows, sources, timers, registers=None, repeat=0,
                                    for name, entries in transformations or ()]
     for letter, ops in timers.items():
         tune["timer" + letter] = timer(ops)
+    if syncs:
+        tune["syncs"], tune["syncSteps"] = {}, {}
+        for voice, by_row in syncs.items():
+            tune["syncs"][voice] = [int(r in by_row) for r in range(rows)]
+            length = 1
+            tune["syncSteps"][voice] = [length := by_row.get(r, length) for r in range(rows)]
     return {"format": "ymxs",
-            "version": 9 if copies else 8 if cuts else 7 if transformations or remaps else 5,
+            "version": 12 if syncs else 9 if copies else 8 if cuts
+            else 7 if transformations or remaps else 5,
             "tunes": [tune]}
 
 
@@ -4774,6 +4790,85 @@ def copying(code, symbols):
         played += 1
     return ("copy from frame: %d tunes, every tick against the model and every frame"
             " against the reader's record" % played)
+
+
+# The tunes that syncing plays, each made once in a run (sync_cases).
+_SYNC_TUNES = []
+
+
+def sync_cases():
+    """The tunes that syncing plays, each as (title, path, lookup), with
+    lookup set if the tune needs YMXR_MAP. In each a row syncs a voice while
+    a timer runs (SPEC.md 4.4.1). The sync is left out if the running
+    handler writes the period of the voice. The target that the last row
+    has set can be another one, and in each tune both cases occur:
+
+    - Deferred starts in two consecutive rows, and a sync in the second
+      one. A tick has performed the first start, and the second one waits
+      (4.8).
+    - A row that sets only the target of a timer that runs (5.2.1), and a
+      sync two rows later.
+    - Such a row for a timer with copy from frame, beside a sync of another
+      voice. The ticks must continue with the frame values of the register
+      that they write.
+    - A source of one row that starts on another voice than the source
+      before it.
+
+    The writer sets a target only in a row with a start, so the rows with a
+    target alone are edits."""
+    if _SYNC_TUNES:
+        return _SYNC_TUNES
+
+    def start(source, target, deferred=0):
+        # 201 ticks a second, so four or five in a frame
+        return ("start", source, target, 200, 61, 1, 1, deferred)
+    volumes = ("volumes", [15, 14, 13, 12], 0)
+    tones = ("tones", [[100, 1], [110, 1], [120, 1], [130, 1]], 0)
+    periods = {"r2": {0: 200}, "r3": {0: 2}, "r4": {0: 100}, "r5": {0: 1}, "r7": {0: 56}}
+    cases = [
+        ("syncs while the second of two deferred starts waits", 16, [volumes, tones],
+         {"A": {0: start(1, 10), 1: start(2, 16, 1), 2: start(1, 10, 1), 5: ("stop",),
+                8: start(2, 16), 9: start(1, 10, 1), 10: start(1, 10, 1), 13: ("stop",)}},
+         periods, {"c": {2: 1, 10: 3}}, {}),
+        ("syncs after a row that sets the target alone", 16, [volumes, tones],
+         {"A": {0: start(1, 9), 7: ("stop",), 8: start(2, 15), 15: ("stop",)}},
+         periods, {"b": {4: 2, 12: 1}}, {(2, EFFECT): 0x80 | 15, (10, EFFECT): 0x80 | 9}),
+        ("copy from frame after a row that sets the target alone", 16, [],
+         {"A": {0: start(0, 15), 15: ("stop",)}},
+         {**periods, "r2": {0: 200, 10: 100}, "r3": {0: 2, 10: 1}}, {"a": {5: 1}},
+         {(2, EFFECT): 0x80 | 9}),
+        ("syncs beside sources of one row", 16, [tones, ("one row", [3], 0)],
+         {"A": {1: start(1, 15), 4: start(2, 5), 9: start(1, 16), 12: start(2, 3),
+                15: ("stop",)}},
+         periods, {"b": {6: 1, 14: 2}, "c": {6: 2, 14: 1}}, {}),
+    ]
+    for title, rows, sources, timers, sets, syncs, edits in cases:
+        copies = not sources
+        at, _ = built(re.sub(r"[^a-z0-9]+", "-", title.lower()), effects_tune(
+            title, rows, sources, timers, copies=copies, syncs=syncs,
+            registers={name: [by_row.get(r, -1) for r in range(rows)]
+                       for name, by_row in sets.items()}), checked=True)
+        with open(at, "rb") as f:
+            file = f.read()
+        if edits:
+            with open(at, "wb") as f:
+                f.write(edited(file, edits))
+        _SYNC_TUNES.append((title, at, copies))
+    return _SYNC_TUNES
+
+
+def syncing(code, symbols):
+    """Plays the tunes of sync_cases, in which a row syncs a voice beside a
+    timer that runs. It compares every tick with the model and every frame
+    with the record of the reader (SPEC.md 4.4.1)."""
+    for title, at, _ in sync_cases():
+        try:
+            result = check(at, *played_on(at, code, symbols), kit=True)
+        except AssertionError as e:
+            raise AssertionError("%s: %s" % (title, e))
+        assert result[1], "%s: no tick" % title
+    return ("syncs beside a timer that runs: %d tunes, every tick against the model and"
+            " every frame against the reader's record" % len(sync_cases()))
 
 
 def deferred(code, symbols):
@@ -7576,7 +7671,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                                 else "counts"].add(spent)
                 else:
                     v = m.byte(CODE + symbols["ymxr_sv"] + i)
-                    n = m.byte(CODE + symbols["ymxr_srow"] + 10 + v) + 1
+                    n = m.byte(CODE + symbols["ymxr_srow"] + 6 + v) + 1
                     entry = m.byte(CODE + symbols["ymxr_syn%d" % i] + equate("TWS_ENTRY", symbols))
                     kind = "rows" if entry == equate("TWS_ENTRYW", symbols) else "copy"
                     START_COSTS["starts"].setdefault(
@@ -12793,7 +12888,7 @@ def played_on(at, code, symbols):
 
 # The checks before the tunes that get their player from played_on. With
 # -linked these play their tunes on linked players.
-LINKABLE = ("deferred", "mapped", "cutting", "copying", "loops")
+LINKABLE = ("deferred", "mapped", "cutting", "copying", "syncing", "loops")
 
 # The tunes of -generated. Tune N comes from a random generator with seed N.
 # So tune I of a run from seed S is tune S + I, and -generated1 -seedN plays
@@ -12838,6 +12933,9 @@ GENERATED_RATE = 1000
 # fraction of subtunes that can use it.
 COPY_KEY = ("copy from frame", 0)
 COPYING = 0.4
+
+# The fraction of the generated subtunes with rows that sync a voice.
+SYNCING = 0.5
 
 
 class Draws(random.Random):
@@ -12911,7 +13009,8 @@ def drawn_source(rng, lane, name, marked):
     return name, [row[0] if len(row) == 1 else row for row in rows], repeat
 
 
-def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, ends=None):
+def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, ends=None,
+                   syncs=None):
     """Generates a tune on the timers in `letters`. Returns its structure, the
     edits of its rows and the forms of its sources, for effects_tune,
     edited and reformed.
@@ -12977,13 +13076,23 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
       it. They have no reset of the timer, because the model finds a timer
       without a source by a retune that has none.
 
-    Because cuts and copies have separate generators, a tune without them
-    is the same as before these were added. A subtune without copy from
-    frame only draws once from copies."""
+    - syncs is a fifth random generator, for rows that sync a voice, each
+      with the sync length from that row on (SPEC.md 1.12). In a subtune
+      with such rows, a timer often defers a start in the row after one in
+      which it deferred another. In the second of these rows, and up to two
+      rows after one that sets only the target column, more syncs come than
+      in the other rows (SPEC.md 4.4.1).
+
+    Because cuts, copies and syncs have separate generators, a tune without
+    them is the same as before these were added. A subtune without copy from
+    frame only draws once from copies, and one without syncs only draws once
+    from syncs."""
     rows = 4 * rng.randint(2, 6)
     repeat = None if rng.random() < 0.25 else 4 * rng.randrange(rows // 4)
     if copies is not None and copies.random() >= COPYING:
         copies = None
+    if syncs is not None and syncs.random() >= SYNCING:
+        syncs = None
 
     def writes(targets):
         return {register for target in targets for register, _ in TARGETS[target]}
@@ -13062,6 +13171,9 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
     first = {letter: rng.randrange(rows // 2) for letter in lanes}
     ops = {letter: {} for letter in lanes}
     aimed = []
+    # by timer, the row after one that defers a start, if that row defers one
+    # too
+    again = {}
     for n in range(rows):
         for letter in sorted(lanes):
             s = state[letter]
@@ -13075,7 +13187,7 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
             sure = runs and source_of((s["pending"] or effect)["source"])[2] is not None
             if n == repeat:
                 kinds = ["start"] if n == first[letter] else ["start", "stop"]
-            elif n == first[letter] and not s["started"]:
+            elif n == first[letter] and not s["started"] or n == again.get(letter):
                 kinds = ["start"]
             elif s["started"] and rng.random() < 0.3:
                 kinds = (["start"] * 3 + ["retune"] * 2 * sure
@@ -13099,6 +13211,8 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
                     one.update(by=s["rate"][0], count=s["rate"][1], tr=0, pr=0, deferred=0)
                     if rng.random() < 0.5:
                         one.update(target=s["target"], mapping=s["mapping"])
+                if n == again.get(letter):
+                    one["deferred"] = 1
                 if cuts and one["deferred"] and s["cut"] and runs:
                     # a timer with a cut does not defer a start
                     one["deferred"] = 0
@@ -13112,6 +13226,8 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
                     low = cuts.randrange(len(values))
                     one["cut"] = (low, low + cuts.randrange(len(values) - low))
                 if one["deferred"] and runs:
+                    if syncs and syncs.random() < 0.6:
+                        again[letter] = n + 1
                     s["pending"] = one
                     effect["until"] = min(effect["until"], n + reckoned(
                         len(source_of(effect["source"])[1]), effect["by"], effect["count"]))
@@ -13215,6 +13331,26 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
         column = registers.setdefault("r%d" % register, [-1] * rows)
         for n, value in by_row.items():
             column[n] = value
+    # the rows that sync each voice, with the sync length. For the voices that
+    # the targets of a timer write, more of the rows after two deferred starts
+    # do, and after a row that only sets its target.
+    synced = {}
+    if syncs:
+        def voices(targets):
+            return {register // 2 for register in writes(targets) if register < 6}
+        often = [set() for _ in range(rows)]
+        for letter, by_row in ops.items():
+            for n, one in by_row.items():
+                if one.get("deferred") and by_row.get(n - 1, {}).get("deferred"):
+                    often[n] |= voices(lanes[letter][1])
+        for n, letter, target in aimed:
+            for after in often[n:n + 3]:
+                after |= voices([target] + lanes[letter][1])
+        for n in range(rows):
+            for v in range(3):
+                if syncs.random() < (0.5 if v in often[n] else 0.1):
+                    synced.setdefault("abc"[v], {})[n] = \
+                        1 if syncs.random() < 0.5 else syncs.randint(2, 16)
     cut = any(one["kind"] == "recut" or one.get("cut") for by_row in ops.values()
               for one in by_row.values())
     tune = effects_tune(title, rows, [source_of(key) for key in order], timers,
@@ -13222,7 +13358,8 @@ def generated_tune(rng, title, maps, defers, letters, cuts=None, copies=None, en
                         transformations=[tables[lane][k] for lane, k in used] or None,
                         cuts=cut, copies=any(one["kind"] == "start" and one["source"] == COPY_KEY
                                              for by_row in ops.values()
-                                             for one in by_row.values()))
+                                             for one in by_row.values()),
+                        syncs=synced)
     # each row that only sets the target column, and the next start of its
     # timer, which sets it again
     edits = {}
@@ -13261,12 +13398,13 @@ def generated_song(number):
              for _ in range(count)]
     titles = (["generated %d" % number] if count == 1
               else ["generated %d.%d" % (number, k + 1) for k in range(count)])
-    # cuts, copy from frame and the retunes after the end of a source each
-    # have a separate generator for every subtune
+    # cuts, copy from frame, the retunes after the end of a source and the
+    # syncs each have a separate generator for every subtune
     return [(title,) + generated_tune(rng, title, maps, defers, letters,
                                       Draws(2 ** 32 + 4 * number + k),
                                       Draws(2 ** 33 + 4 * number + k),
-                                      Draws(2 ** 34 + 4 * number + k))
+                                      Draws(2 ** 34 + 4 * number + k),
+                                      Draws(2 ** 35 + 4 * number + k))
             for k, (title, (maps, defers, letters)) in enumerate(zip(titles, drawn))]
 
 
@@ -13281,7 +13419,9 @@ KINDS = ("starts at the frame on an idle timer", "starts at the frame on a runni
          "tunes that repeat to a row", "tunes that play once", "sets of several subtunes",
          "starts under a cut", "recuts", "recuts to cut 0", "starts of copy from frame",
          "starts of copy from frame through a transformation",
-         "rows that set a register copy from frame runs on")
+         "rows that set a register copy from frame runs on", "rows that sync a voice",
+         "syncs in the second of two rows with a deferred start",
+         "syncs after a row that set the target column alone")
 SHAPES = ("square", "one", "loop", "general", "counted", "two", "three", "envelope",
           "countedthree", "copy")
 
@@ -13364,6 +13504,17 @@ def row_kinds(model):
               for register, _ in TARGETS[model.fx[i]["using"]]}
     if copied & {register for register, _ in row_writes(r)}:
         out.append("rows that set a register copy from frame runs on")
+    if tune.syncs and (r[1] | r[3] | r[5]) & 0x20:
+        out.append("rows that sync a voice")
+        for i, fx in enumerate(model.fx):
+            if not tune.effects & 1 << i or not fx["running"]:
+                continue
+            source, control = EFFECT + 4 * i + 1, EFFECT + 4 * i + 2
+            starts = [row for row in (model.playing, r) if row and row[source] & 0x80]
+            if len([row for row in starts if row[control] & 0x88 == 0x88]) == 2:
+                out.append("syncs in the second of two rows with a deferred start")
+            elif not fx["pending"] and fx["target"] != fx["using"] and not r[source] & 0x80:
+                out.append("syncs after a row that set the target column alone")
     return out
 
 
@@ -14231,10 +14382,11 @@ def buffered_names(args, wide, swept=False):
     """The tunes for a check of the buffered player. These are the tunes in
     the arguments, or without any those of the conformance kit, the
     fixtures in ym/test, the hard sync of ym/square-sync, and the songs of
-    ym/rhyme if that folder is there. With -corpus a selection from the
-    corpus comes after them.
+    ym/rhyme if that folder is there. Those of sync_cases come after them,
+    without -map only the ones that do not need the lookup. With -corpus a
+    selection from the corpus comes last.
 
-    With -map these come after them: the tunes of mapped_tunes, the copies
+    With -map these come before that: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
     dropped_starts, fractions, near_recuts, reset_recuts, once_and_cuts,
@@ -14244,11 +14396,11 @@ def buffered_names(args, wide, swept=False):
     tunes with that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
-    made = []
+    made = [at for _, at, lookup in sync_cases() if MAP or not lookup]
     if MAP:
         work = tempfile.mkdtemp(prefix="ymxr-undeferred")
         kit = os.path.join(ROOT, "doc", "conformance", "tunes")
-        made = [at for _, at, _ in mapped_tunes()]
+        made += [at for _, at, _ in mapped_tunes()]
         made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
         made.append(fallback_tune())
         made += [at for _, at in copy_cases()]
@@ -19354,6 +19506,7 @@ def main():
                           ("cutting", lambda: cutting(code, symbols)),
                           ("copying", lambda: copying(code, symbols)),
                           ("mapped", lambda: mapped(code, symbols)),
+                          ("syncing", lambda: syncing(code, symbols)),
                           ("fallbacks", lambda: fallbacks(code, symbols)),
                           ("rejected", rejected),
                           ("deferred_sizes", deferred_sizes),

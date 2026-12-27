@@ -220,7 +220,7 @@ bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 
 | Block | Include when | Contents |
 |---|---|---|
-| `sync` | Bit 7 set, versions 13, 14, 15 or sync-enabled 16 | Init, register steps and frame values for R0 to R5, voice lengths and running targets (SPEC.md 3.3, 4.4.1) |
+| `sync` | Bit 7 set, versions 13, 14, 15 or sync-enabled 16 | Init, register steps and frame values for R0 to R5, and voice lengths (SPEC.md 3.3, 4.4.1) |
 | `copysync` | Lookup core, sync and copy from frame | Combined R0 to R5 steps and init |
 | `claims` | Bit 5 set | Read the claim list at init, apply initial claims and end-of-call entries, write select masks and exclude explicit timers from the SNDH claims byte (SPEC.md 3.6) |
 | `claim0` to `claim3` | Claim list includes this effect | Claim and restore its timer, defer init to the list and restore at stop instead of releasing |

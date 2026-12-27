@@ -3837,6 +3837,9 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
                 movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST
                 movea.l d0,a5                               ; to FX_ROWS
+                .if     YMXR_MAP=0
+                move.b  FX_TARGET+ARMOFF(a2),FX_BSEL(a2)
+                .endif
                 .if     YMXR_MAP                            ; by movem and
                                                             ; the first in a5,
                 move.b  FX_AMAP(a2),FX_RUN(a2)              ; the cut's bit
@@ -8499,19 +8502,6 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 lsl.w   #3,d1
                 tst.b   (a3,d1.w)               ; the mask, 0 where the timer
                 beq.w   .out                    ; is unclaimed
-                cmp.b   #25,FX_TARGET(a1)       ; a target of a sync
-                bcc.w   .out
-                movea.l WS_TUNE(a0),a3          ; in a tune that syncs a
-                tst.b   TF_SYNC(a3)             ; voice, a target of R6 to
-                bpl.s   .tone                   ; R13 but the voices' (copy.S)
-                move.b  FX_TARGET(a1),d0
-                cmp.b   #6,d0
-                bcs.w   .out
-                cmp.b   #14,d0
-                bcs.s   .tone
-                cmp.b   #20,d0
-                bcs.w   .out
-.tone:
                 .if     YMXR_DEFER
                 tst.b   FX_PENDING(a1)          ; a start pending: its switch
                 bne.w   .out                    ; to come, or $FE
@@ -8533,7 +8523,14 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 cmp.l   #13*FV_STRIDE,d0        ; from frame
                 bhi.w   .out
                 move.b  1(a4,d0.w),d0           ; the register
-                moveq   #0,d3
+                cmp.b   #6,d0
+                bcc.s   .other
+                move.l  a3,-(sp)                ; R0 to R5 in a tune that
+                movea.l WS_TUNE(a0),a3          ; syncs a voice (copy.S)
+                tst.b   TF_SYNC(a3)
+                movea.l (sp)+,a3
+                bmi.w   .out
+.other:         moveq   #0,d3
                 move.b  (a3,d0.w),d3            ; its owner
                 beq.s   .free
                 subq.w  #1,d3

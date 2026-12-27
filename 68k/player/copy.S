@@ -557,8 +557,10 @@ CX_ESTEP        equ     ymxr_cx0_e2-ymxr_cx0_e3
 ; - The effect runs copy from frame without a mapping, on a counted handler of
 ;   one to three columns.
 ; - Its timer is running, and no start is deferred.
-; - The target is not a sync target (sync.S, ymxr_syncwide). In a tune that
-;   syncs a voice, it does not write R0 to R5 either.
+; - In a tune that syncs a voice or has a sync target, the handler does not
+;   write R0 to R5. There the sync replaces the frame values of R0 to R5 by
+;   those of the row, from ymxr_sfv (sync.S). It does not write them into a
+;   handler.
 ; - None of its registers is written by such a handler of another effect.
 ;
 ; For each column, the register and the frame value are written into the
@@ -596,23 +598,6 @@ ymxr_cxon:      move.b  ymxr_xnew(pc),d0        ; the effects to test
                 mulu    #FX_SIZE,d1
                 lea     WS_FX(a0),a1
                 adda.w  d1,a1                   ; the effect's record
-                cmp.b   #25,FX_TARGET(a1)       ; a target of a sync
-                bcc.w   .out
-; In a tune that syncs a voice, the sync replaces the frame values of R0 to R5
-; by those of the row, from ymxr_sfv (sync.S). It does not write them into a
-; handler. A target with one of these registers therefore stays on its counted
-; handler: setR0 to setR5, and setToneA to setVoiceC.
-                movea.l WS_TUNE(a0),a3
-                tst.b   TF_SYNC(a3)
-                bpl.s   .tone
-                move.b  FX_TARGET(a1),d0
-                cmp.b   #6,d0
-                bcs.w   .out
-                cmp.b   #14,d0
-                bcs.s   .tone
-                cmp.b   #20,d0
-                bcs.w   .out
-.tone:
                 .if     YMXR_DEFER
                 tst.b   FX_PENDING(a1)          ; a start armed, whose hook the
                 bne.w   .out                    ; counted handler's path reaches
@@ -634,7 +619,14 @@ ymxr_cxon:      move.b  ymxr_xnew(pc),d0        ; the effects to test
                 cmp.l   #13*FV_STRIDE,d0        ; from frame
                 bhi.w   .out
                 move.b  1(a4,d0.w),d0           ; the register
-                moveq   #0,d3
+                cmp.b   #6,d0
+                bcc.s   .other
+                move.l  a3,-(sp)                ; R0 to R5 in a tune that
+                movea.l WS_TUNE(a0),a3          ; syncs a voice
+                tst.b   TF_SYNC(a3)
+                movea.l (sp)+,a3
+                bmi.w   .out
+.other:         moveq   #0,d3
                 move.b  (a3,d0.w),d3            ; its owner
                 beq.s   .free
                 subq.w  #1,d3

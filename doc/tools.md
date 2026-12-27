@@ -1860,9 +1860,10 @@ player.
 
 **Inputs.** All choices come from the `random()` of Python with seed T,
 so the same seed makes the same tunes. The generator makes YMXS tunes
-and sets, and converts them with `ymxs-to-ymxr`. The only warning they
-may get (7.2) is about a period that is set in silence, because the
-player writes that as any other. Then the generator changes rows and the
+and sets, and converts them with `ymxs-to-ymxr`. The only warnings they
+may get (7.2) are about a period that is set in silence, which the
+player writes as any other, and about a sync that is left to an effect,
+which the player leaves out. Then the generator changes rows and the
 layout of sources in the result. A subtune repeats or plays once. The
 tunes have:
 
@@ -1875,6 +1876,10 @@ tunes have:
   identity. Cuts and recuts are made in a separate step, so that a tune
   without cuts stays the same for a seed. Some recuts are to cut 0
   (SPEC.md 1.11.1).
+- In half of the subtunes, rows that sync a voice, with lengths from 1 to
+  16. They come more often after a row that only sets a target, and in
+  the second of two rows that defer a start on one timer (SPEC.md
+  4.4.1).
 - With `-loops` and `-linked`, also [short
   loops](LINKER.md#short-loops). The rest of a tune is the same as
   without these flags.
@@ -1907,7 +1912,7 @@ the checks in the order below. With `tunes` in the list it plays the
 tunes after them.
 
 `cores`, `sets`, `switches`, `unplaced`, `keptcount`, `deferred`,
-`cutting`, `copying`, `mapped`, `fallbacks`, `rejected`,
+`cutting`, `copying`, `mapped`, `syncing`, `fallbacks`, `rejected`,
 `deferred_sizes`, `mapped_sizes`, `absolute_sizes`, `halves`, `loops`,
 `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`, `heads`,
 `sizes`, `claims`, `program`, `tunes`.
@@ -1919,6 +1924,8 @@ them.
   subtune, with and without callbacks. It also interrupts a tick after it
   has lowered the interrupt level, and calls play and init there. The
   tick must then still write its end of interrupt, and return.
+- `syncing` plays four tunes in which a row syncs a voice beside a timer
+  that runs, after a row that has set another target (SPEC.md 4.4.1).
 - `rejected` calls init with a tune that needs pages and has no area for
   them, and with a ring that is too small. Init must return -1 and leave
   the chip, the MFP and the vectors as they are.
@@ -2047,9 +2054,10 @@ starts and the lookup are in it if the tune needs them.
 
 **`-advance`** compares the buffered player with the plain one, without
 ticks. The tunes are those you name, or the kit, the fixtures,
-`ym/square-sync` and, if it is there, `ym/rhyme`. `-corpus` adds a
-sample of the corpus. `-abs`, `-defer` and `-map` select the build. A
-tune for which the plain init returns -1 is skipped.
+`ym/square-sync`, the tunes of the check `syncing` and, if it is there,
+`ym/rhyme`. `-corpus` adds a sample of the corpus. `-abs`, `-defer` and
+`-map` select the build. A tune for which the plain init returns -1 is
+skipped.
 
 1. Advance until 4 frames are ahead. The next advance must return 0.
    Then each play call must return the same as the plain one, and make

@@ -426,11 +426,11 @@ final class RigCallsTest {
 
     /** Plays tunes on the player that ymxr-sndh links for each, with each set
      *  of switches: those of the conformance kit, the 20 tunes for deferred
-     *  starts, the 33 for mappings, the 21 for cuts and the 7 for copy from
-     *  frame. The core of the tool must be the same as the one that the rig
-     *  links from the assembled core, and every tick must agree with the
-     *  model (doc/LINKER.md, The check). The workflow runs the sets in the
-     *  jobs {@code linked}. */
+     *  starts, the 33 for mappings, the 21 for cuts, the 7 for copy from
+     *  frame and the 4 with a sync beside a timer that runs. The core of the
+     *  tool must be the same as the one that the rig links from the assembled
+     *  core, and every tick must agree with the model (doc/LINKER.md, The
+     *  check). The workflow runs the sets in the jobs {@code linked}. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -444,6 +444,7 @@ final class RigCallsTest {
                         && said.contains("tunes that map a value: 33 tunes")
                         && said.contains("cuts: 21 tunes")
                         && said.contains("copy from frame: 7 tunes")
+                        && said.contains("syncs beside a timer that runs: 4 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"
                         + " linked players:\n" + said));
@@ -469,7 +470,9 @@ final class RigCallsTest {
             "starts under a cut", "recuts", "recuts to cut 0", "tunes that repeat to a row",
             "tunes that play once", "sets of several subtunes", "starts of copy from frame",
             "starts of copy from frame through a transformation",
-            "rows that set a register copy from frame runs on");
+            "rows that set a register copy from frame runs on", "rows that sync a voice",
+            "syncs in the second of two rows with a deferred start",
+            "syncs after a row that set the target column alone");
 
     /** The operations of {@link #COVERED} that the line about the coverage
      *  has with a count of 0, and the shapes, effects and targets of which
@@ -533,11 +536,11 @@ final class RigCallsTest {
     @Test
     void aCountedOneRowSourceCanStopBeforeTheSelect() throws Exception {
         theRigRuns();
-        String said = rigWith(List.of("-linked", "-generated1", "-seed116"));
+        String said = rigWith(List.of("-linked", "-generated1", "-seed771"));
         assertTrue(said.startsWith("0\n")
                         && said.contains("ticks that end a counted one-row source before the select: 1")
-                        && said.contains("1 generated tune, tune 116, 3 subtunes, plays"),
-                () -> RIG + " -linked -generated1 -seed116:\n" + said);
+                        && said.contains("1 generated tune, tune 771, 2 subtunes, plays"),
+                () -> RIG + " -linked -generated1 -seed771:\n" + said);
     }
 
     /** Checks how the line about the coverage is read. A line with a count of
@@ -1269,6 +1272,46 @@ final class RigCallsTest {
         assertTrue(said.startsWith("0\n") && said.contains("\n3 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play the recuts:\n" + said);
+    }
+
+    /** The four tunes of the rig with a sync beside a timer that runs
+     *  (sync_cases). The frame leaves out the sync of a voice only if the
+     *  running handler writes its period, also if the last row with a target
+     *  has set another one (SPEC.md 4.4.1, 5.2.1). */
+    @TestFactory
+    Stream<DynamicTest> theRigSyncsBesideATimerThatRuns() {
+        return played(List.of(List.of(), List.of("-abs"), List.of("-defer", "-map")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-onlysyncing"));
+                    argv.addAll(core);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("syncs beside a timer that runs: 4 tunes"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the syncs:\n" + said));
+    }
+
+    /** The same tunes on the buffered player, with the ticks running. The
+     *  tune with copy from frame is only on the core with the lookup. */
+    @TestFactory
+    Stream<DynamicTest> theBufferedPlayerSyncsBesideATimerThatRuns() {
+        List<String> names = List.of("syncs-while-the-second-of-two-deferred-starts-waits",
+                "syncs-after-a-row-that-sets-the-target-alone", "syncs-beside-sources-of-one-row",
+                "copy-from-frame-after-a-row-that-sets-the-target-alone");
+        return played(List.of(List.of(), List.of("-map"), List.of("-defer", "-map")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-ticked", "-frames120", "-j1"));
+                    argv.addAll(core);
+                    argv.addAll(core.isEmpty() ? names.subList(0, 3) : names);
+                    return argv;
+                }, (argv, said) -> {
+                    theDtxRigIsThere();
+                    int tunes = argv.contains("-map") ? 4 : 3;
+                    assertTrue(said.startsWith("0\n")
+                                    && said.contains("\n" + tunes + " tunes, 0 left out"),
+                            () -> RIG + " " + String.join(" ", argv)
+                                    + " does not play the syncs:\n" + said);
+                });
     }
 
     /** The two tunes of the kit with cuts, on the buffered player that

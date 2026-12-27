@@ -109,6 +109,9 @@ ymxr_unmask\~   equ     *
                 .if     YMXR_DEFER
                 .macro  COPYARM rec
                 move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
+                .if     YMXR_BUFFERED&(YMXR_MAP=0)
+                move.b  FX_TARGET+ARMOFF(\rec),FX_BSEL(\rec)
+                .endif
                 move.l  FX_FIRST+ARMOFF(\rec),FX_FIRST(\rec)
                 move.l  FX_FIRST2+ARMOFF(\rec),FX_FIRST2(\rec)
                 move.l  FX_FIRST3+ARMOFF(\rec),FX_FIRST3(\rec)
@@ -222,6 +225,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; A start: uses the source as init has resolved it, and aims the handler
 ; at its rows.
 \{tick}_now:
+                .if     YMXR_BUFFERED&(YMXR_MAP=0)
+                move.b  \fx+FX_TARGET(a0),\fx+FX_BSEL(a0)   ; for SBUSY
+                .endif
 ; This passes a start that keeps the period or the place to the model
 ; (buffer.S, ymxr_mtakes). With the lookup, a start that leaves the select as
 ; it is also ends the list of recuts, with the select to which the list
@@ -539,7 +545,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.l  a4,\fx+FX_FIRST(a0)
                 move.b  #1,\fx+FX_SHAPE(a0)
                 .if     YMXR_BUFFERED&YMXR_MAP
-                sf      \fx+FX_BLOOK(a0)        ; the identity's handler
+                moveq   #0,d0                   ; the identity's handler, and
+                move.b  \fx+FX_TARGET(a0),d0    ; its register
+                move.w  d0,\fx+FX_BLOOK(a0)
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
