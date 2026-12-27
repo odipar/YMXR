@@ -22,8 +22,10 @@ The figures are in 68000 cycles, without ticks and waits for the bus.
 | `-k2` | DTX7 | 2 | 853 | 249 | 3,410 | 3,246 |
 | `-pairs` | DTX7 | 1 | 919 | 314 | 4,204 | 2,452 |
 | `-k2 -pairs` | DTX7 | 2 | 879 | 274 | 3,726 | 2,930 |
+| `-m64` | DTX7 | 1 | 965 | 360 | 4,208 | 2,448 |
 | `-dtx6` | DTX6 | 2 | 1,092 | 487 | 3,602 | 3,054 |
 | `-dtx5` | DTX5 | 2 | 1,239 | 634 | 5,226 | 1,430 |
+| `-dtx5 -k1` | DTX5 | 1 | 1,384 | 780 | 5,506 | 1,150 |
 | `-dtx4` | DTX4 | 2 | 1,225 | 621 | 4,552 | 2,104 |
 | `-dtx3` | DTX3 | 2 | 1,244 | 639 | 4,610 | 2,046 |
 
@@ -68,12 +70,13 @@ tick](#the-longest-wait-of-a-tick)).
 **What if the peak is too high?** Pack the tune with `-k2` ([which
 flags](../README.md#choice)). In DTX7 the longest call of each of the
 eleven tunes is then 7% to 29% shorter. If it is still too long, use
-[buffering](buffered.md), which needs about 7 KB more memory, or 15 KB
-for a tune with cuts. The main loop then prepares frames in advance and
-puts them in a ring, and the play call in the interrupt only writes the
-next one to the chip. The main loop must keep frames in the ring. If it
-is empty, play can have to prepare a frame as well. These tables are for
-the default units, 1 in DTX7 and 2 in DTX3.
+[buffering](buffered.md), which needs about 7 KB more memory, or 12 to
+23 KB with deferred starts, mappings, cuts or copies from frame
+([measured](choice.md#buffered-play)). The main loop then prepares
+frames in advance and puts them in a ring, and the play call in the
+interrupt only writes the next one to the chip. The main loop must keep
+frames in the ring. If it is empty, play can have to prepare a frame as
+well. These tables are for the default units, 1 in DTX7 and 2 in DTX3.
 
 | Synergy Credits in DTX7, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|

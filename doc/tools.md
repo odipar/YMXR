@@ -449,9 +449,10 @@ The value of a flag is checked also if the flag is ignored (3.2).
 **Which one?** On the ten tunes of the guides, `-dtx7` had the shortest
 mean play call. For the fewest bytes with one tune in memory use
 `-dtx5 -k1`. For one tune in an SNDH file or a program there is also
-`-dtx7 -m64`: in 0.45.0 twelve tunes of the repositories needed 4% more
-bytes than with `-dtx5 -k1`, and their mean play call was 32% shorter.
-The longest call can be shorter with `-dtx6`. The [questions in the
+`-dtx7 -m64`: twelve SNDH files are then 4% larger than with
+`-dtx5 -k1` ([sizes](choice.md#the-flags)), and the mean play call is
+30% shorter ([the formats](performance.md)). The longest call can be
+shorter with `-dtx6`. The [questions in the
 README](../README.md#choice) lead to an output and its flags. See the
 comparisons in [dtx5.md](dtx5.md), [dtx6.md](dtx6.md) and
 [dtx7.md](dtx7.md). The last two also have a set of tunes.
@@ -2562,9 +2563,9 @@ tests on your computer. The dependencies must be the releases in
 1. It checks that everything is there: `go`, `node`, `python3` with
    unicorn, `7z`, rmac (on the path or in `RMAC`), the packer (on the
    path or in `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout
-   of YMXS in `YMXS_REPO`, for the conformance checks in both languages.
-   If something is missing, or if `gofmt -l go` lists a file, the exit
-   code is 2.
+   of YMXS in `YMXS_REPO`, for the conformance checks in both languages
+   and for two of the tunes in [choice.md](choice.md). If something is
+   missing, or if `gofmt -l go` lists a file, the exit code is 2.
 2. It runs `go test ./...` in `go/`. If that fails, the exit code is 1.
 3. If `clean` is an argument, it runs `mvn clean` first, before there
    are logs in `target/`. Then it builds the cores, the classpath and
@@ -2734,7 +2735,7 @@ them.
 | `RMAC` | the assembler, `rmac` by default | `test_ymxr.py`, `68k/test/st/build.py`, `RigCallsTest`, `FieldSearchTest`, `LinkTest`, `ReachTest`, `SizesTest`, `SlotTest`, `bin/suite` |
 | `DTX_WRITE` | DTX's `dtx-write`, `dtx-write` by default | `test_ymxr.py`, `ym/convert.py`, `RigCallsTest`, `bin/suite` |
 | `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py` with `-cycles`, `-refill`, `-ticked`, `-timed`, `-masked`, `-waits`, `-split`, `-sfx` or `-cost`, and its checks `sizes`, `claims` and `loops`; `RigCallsTest`, `bin/suite` |
-| `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ParityTest`, `bin/suite` |
+| `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ChoiceTest`, `ParityTest`, `bin/suite` |
 | `DTX_RING`, `DTX_COPIES`, `JOBS` | 18.1 | `ym/convert.py` |
 | `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
 | `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` | the drivers of Hatari, `dummy` by default | `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |

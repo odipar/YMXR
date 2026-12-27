@@ -73,22 +73,24 @@ individual timer ticks.
 
 [![Three questions lead to the output, and two to its flags](doc/choice.svg)](doc/choice.svg)
 
-| End | Commands |
-|---|---|
-| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` |
-| A, a set | `ymxs-to-prg a.ymxs b.ymxs > SET.PRG` |
-| B | `ymxs-to-sndh a.ymxs b.ymxs > MUSIC.SND` |
-| C | The command of B. Call init with the number of the tune |
-| D | For each tune `ymxs-to-ymxr a.ymxs > a.ymxr` and `ymxr-bind -host < a.ymxr > A.YMT`. Once, with all tunes, `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` |
-| E | Those of D, with `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` after the tunes are packed, and `-useGAME.YMI` after each `-host` |
-| F | `-k2` on each `ymxs-to-` command |
-| G | `-buffered` on `ymxs-to-prg`, `ymxs-to-sndh` or `ymxr-sndh -host`. A game or demo then calls [the advance](doc/buffered.md) in its main loop |
-| I | `-m64` on `ymxs-to-prg` or `ymxs-to-sndh` with one tune |
-| J | `-dtx5 -k1` on `ymxs-to-ymxr`, for all tunes of the game |
+| End | Commands | Measured |
+|---|---|---|
+| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` | *Hydrophobic Sealant*: 29,532 bytes |
+| A, a set | `ymxs-to-prg a.ymxs b.ymxs > SET.PRG` | Twelve tunes: 60,636 bytes |
+| B | `ymxs-to-sndh a.ymxs b.ymxs > MUSIC.SND` | Twelve tunes: 55,006 bytes |
+| C | The command of B. Call init with the number of the tune | The twelve tunes in memory: 55,006 bytes |
+| D | For each tune `ymxs-to-ymxr a.ymxs > a.ymxr` and `ymxr-bind -host < a.ymxr > A.YMT`. Once, with all tunes, `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` | One of the twelve tunes in memory: 27,468 bytes |
+| E | Those of D, with `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` after the tunes are packed, and `-useGAME.YMI` after each `-host` | Three tunes with the same sample of 6,000 bytes: 25,722 bytes on disk, and 37,548 as in D |
+| F | `-k2` on each `ymxs-to-` command | The longest call is 7% to 29% shorter. One file of the twelve tunes is 5% larger |
+| G | `-buffered` on `ymxs-to-prg`, `ymxs-to-sndh` or `ymxr-sndh -host`. A game or demo then calls [the advance](doc/buffered.md) in its main loop | The longest call is less than a third as long. An SNDH file is about 7 KB larger |
+| I | `-m64` on `ymxs-to-prg` or `ymxs-to-sndh` with one tune | *Hydrophobic Sealant* as an SNDH file: 22,300 bytes, and 25,064 without the flag |
+| J | `-dtx5 -k1` on `ymxs-to-ymxr`, for all tunes of the game | One of the twelve tunes in memory: 24,360 bytes. The mean call is 56% longer |
 
 All tunes of one host player have the same format and unit. Samples are
 long if their second copies need more bytes than
-[the bank adds](doc/BINARIES.md#7-the-host-player-and-the-host-tune).
+[the bank adds](doc/BINARIES.md#7-the-host-player-and-the-host-tune). The
+[sizes](doc/choice.md) are for twelve tunes, and the
+[play calls](doc/performance.md) for eleven of them.
 
 <a id="game-player"></a>
 
@@ -177,16 +179,17 @@ See [effect encoding](doc/ymxs.md),
 | Implement a reader | [Format specification](doc/SPEC.md) and [conformance kit](doc/conformance) |
 | Check a binary | [Binary examples](doc/conformance-binaries) |
 | Compare playback costs | [Performance](doc/performance.md) |
+| Compare file sizes | [The size of each output](doc/choice.md) |
 | Link a player | [Linker](doc/LINKER.md) and [sizes](doc/sizes.md) |
 | Synchronise a voice | [Square sync](doc/sync.md) |
 | Use a browser or Node | [WebAssembly](wasm/README.md) |
 
 The default format is [DTX7](doc/dtx7.md), with the fewest cycles a play
 call on average. The flags `-dtx3` to `-dtx6` select another one, such as
-[DTX4](doc/dtx4.md) or [DTX6](doc/dtx6.md). For a short tune with its
-player DTX3 ([ST4](https://github.com/odipar/ST4)) can be smaller, and so
-can [DTX5](doc/dtx5.md) with `-k1` for one tune in a host player. DTX4 to
-DTX7 use [MAAT](https://github.com/odipar/MAAT).
+[DTX4](doc/dtx4.md) or [DTX6](doc/dtx6.md). One tune with its player is
+often smaller in [DTX5](doc/dtx5.md) with `-k1` ([sizes](doc/choice.md)).
+DTX3 uses [ST4](https://github.com/odipar/ST4), and DTX4 to DTX7 use
+[MAAT](https://github.com/odipar/MAAT).
 
 See the [glossary](doc/glossary.md) and
 [chip terminology](doc/terminology.md).

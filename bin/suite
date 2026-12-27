@@ -63,7 +63,7 @@ if [ ! -f "$repo/68k/test/emu/test_dtx.py" ] \
 fi
 
 # ParityTest runs the tunes in the conformance kit of YMXS in both trees, from
-# the checkout in YMXS_REPO.
+# the checkout in YMXS_REPO. ChoiceTest packs two other tunes of it.
 ymxs=$(sed -n '/<artifactId>ymxs<\/artifactId>/,/<\/version>/s|.*<version>\(.*\)</version>.*|\1|p' \
     pom.xml | head -1)
 kit=${YMXS_REPO:-../YMXS}/doc/conformance/tunes
