@@ -428,7 +428,7 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;             before it, 0 to 15, in four bits. The second entry is in the
 ;             high half of the first byte
 ;   FX_XC     the cut of each entry, or XC_SELECT for a select that starts
-;             the timer again, or XC_ARM for a deferred start
+;             the timer again
 ;   FX_XN     the number of entries, at most XN_MOST
 ;   FX_XR     the cut whose first row the first tick reads, or $FF if
 ;             FX_FSTOP has the complement of that row
@@ -505,7 +505,6 @@ ROW_COUNT       equ     $10
 ROW_UNREAD      equ     4
 ROW_STOP        equ     2
 XC_SELECT       equ     $FF
-XC_ARM          equ     $FE
 XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40

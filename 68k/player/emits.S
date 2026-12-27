@@ -130,20 +130,6 @@
                 bset    #(\fx-WS_FX)/FX_SIZE,WS_NEARW(a0)
                 .endm
 
-; For a timer change: a row that writes the timer of the record \fx
-; without a start that resets both the period and the place. This is
-; pass 3b of #473. If the model follows the timer, it reads where the
-; timer is at the frame of the row (buffer.S, ymxr_mtake). \flags has
-; the flags of the row. a3 becomes the record, and d0 is clobbered.
-                .macro  ETAKE   fx,flags
-                tst.b   \fx+FX_MARK(a0)
-                beq.s   .e\~
-                lea     \fx(a0),a3
-                moveq   #\flags,d0
-                bsr.w   ymxr_mtake
-.e\~:
-                .endm
-
 ; For a count, d1, that a row writes without a control byte, on the
 ; record \fx. If the timer runs and already reloads this count, its
 ; ticks do not change, and the model goes on as it was. That is so if

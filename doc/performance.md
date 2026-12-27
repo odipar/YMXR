@@ -1483,14 +1483,15 @@ start. Otherwise the start would be installed in the next subtune.
 | No pending start, stop the timer | 82 |
 | the switch on Timer A or B | 154 |
 | the same, with `timerReset` | 184 |
-| the switch on Timer C or D, whose control register is shared | 214 |
-| the same, with `timerReset` | 244 |
+| the switch on Timer C or D, whose control register is shared | 194 |
+| the same, with `timerReset` | 224 |
 
 Timers C and D share a control register. The installer reads it, masks
-it and writes it back at level 7, so that a nested tick cannot change it
-in between. For the whole tick, add 26 cycles on the general path and 34
-for a square. That is 180 and 270 cycles on `deferred`, and 188, 218 and
-248 if the source that ends is a square.
+it and writes it back, which costs 40 cycles more. A tick of the other
+timer cannot come between the read and the write, because the installer
+runs before the tick lowers its level. For the whole tick, add 26 cycles
+on the general path and 34 for a square. That is 180 and 250 cycles on
+`deferred`, and 188, 218 and 228 if the source that ends is a square.
 
 In a square with an armed start, only the handler of row 1 has the hook.
 Its tick runs the installer, and the tick of row 0 costs the same as

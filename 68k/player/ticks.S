@@ -882,14 +882,13 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; count that it stored at the last start, timeout, stop or read. After this
 ; read that is the current count, as on the chip.
                 .if     \shared
-                move.w  d0,-(sp)                ; the other timer's bits kept, at
-                ori.w   #$0700,sr               ; level 7 as the frame keeps them:
-                move.b  \ctrl.w,d0              ; a tick of the other timer nests
-                and.b   #\keep,d0               ; otherwise between read and write
+                move.w  d0,-(sp)
+                move.b  \ctrl.w,d0              ; the other timer's bits
+                and.b   #\keep,d0               ; are kept
 \{name}_sel:    or.b    #0,d0                   ; +3: the select, shifted
                 tst.b   \data.w
                 move.b  d0,\ctrl.w
-                move.w  (sp)+,d0                ; rte restores the level
+                move.w  (sp)+,d0
                 .else
                 tst.b   \data.w
 \{name}_sel:    move.b  #0,\ctrl.w              ; +3: the select
