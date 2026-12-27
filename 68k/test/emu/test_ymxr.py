@@ -1186,9 +1186,9 @@ NEAR = None
 # The names for -only, in the order in which the checks run, after the player
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
-CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
-          "fallbacks", "rejected", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves",
-          "loops",
+CHECKS = ("cores", "sets", "switches", "unplaced", "keptcount", "deferred", "cutting",
+          "copying", "mapped", "fallbacks", "rejected", "deferred_sizes", "mapped_sizes",
+          "absolute_sizes", "halves", "loops",
           "voices", "widekept", "envelope", "wholebyte", "outofreach", "heads", "sizes",
           "claims", "program", "tunes")
 
@@ -3664,6 +3664,76 @@ def unplaced(code, symbols):
         except AssertionError as e:
             raise AssertionError("%s: %s" % (title, e))
     return "a start that moves no place is at row 0 or at the place: %d frames" % frames
+
+
+_KEPT_COUNTS = []
+
+
+def kept_counts():
+    """Tunes in which a start leaves the count column unset, as (title, path,
+    whether it needs the lookup) in a list. The count that the timer keeps is
+    one number in the first pass and another in the loop, so the converter
+    leaves the column unset (SPEC.md 6, rule 2(l)).
+
+    If the timer is stopped at that start, the player writes the kept count
+    again, and the first tick comes after a complete period (4.3, steps 4
+    and 5). The timer was stopped by a stop or by the end of a source that
+    plays once. For such a source the buffered player has to predict the
+    end. There is a tune with a mapping, one with a cut and a recut, and one
+    with both whose start continues from the place."""
+    if _KEPT_COUNTS:
+        return _KEPT_COUNTS
+
+    def add(title, rows, values, once=False, repeat=2, **timer):
+        def column(at):
+            return [at.get(row, -1) for row in range(rows)]
+        mapped = "mapping" in timer
+        parts = {part: {"r8": column(at)} if part == "mapping" else column(at)
+                 for part, at in timer.items()}
+        at = built(title.replace(" ", "-"), {"format": "ymxs", "version": 15, "tunes": [{
+            "title": title, "composer": "", "writer": "68k/test/emu/test_ymxr.py",
+            "rate": 50, "rows": rows, "repeat": repeat,
+            "sources": [{"name": "source", "repeat": None if once else 0, "values": values}],
+            "transformations": [{"name": "half", "entries": [n // 2 for n in range(16)]}]
+                               if mapped else [],
+            "registers": {"r0": column({0: 200}), "r1": column({0: 1}),
+                          "r7": column({0: 62})},
+            "timerA": parts}]})[0]
+        _KEPT_COUNTS.append((title, at, mapped or "first" in timer))
+
+    volume, slow = {"target": {0: 8}}, {"prescaler": {0: 200}}
+    add("a kept count after a stop", 8, [13, 0], source={0: 1, 4: 1, 6: 1},
+        count={0: 200, 6: 40}, stop={3: 1}, **volume, **slow)
+    three = {"source": {0: 1, 3: 1, 6: 1}, "count": {0: 200, 6: 40},
+             "timerReset": {0: 1, 6: 1}, "placeReset": {0: 1, 3: 1, 6: 1}}
+    add("a kept count after the end of a source", 8, [13, 2], once=True,
+        **three, **volume, **slow)
+    add("a kept count after the end of a mapped source", 8, [13, 2], once=True,
+        mapping={0: 1, 3: 1, 6: 1}, **three, **volume, **slow)
+    later = {"source": {0: 1, 5: 1, 8: 1}, "count": {0: 200, 8: 40},
+             "timerReset": {0: 1, 8: 1},
+             "first": {0: 0, 1: 1, 5: 0, 8: 0}, "last": {0: 1, 1: 2, 5: 1, 8: 1}}
+    add("a kept count after the end of a cut", 10, [13, 11, 9, 2], once=True,
+        placeReset={0: 1, 5: 1, 8: 1}, **later, **volume, **slow)
+    add("a kept count and place after the end of a cut", 10, [13, 11, 9, 2], once=True,
+        placeReset={0: 1, 8: 1}, mapping={0: 1, 1: 0, 5: 1, 8: 1}, **later, **volume,
+        **slow)
+    return _KEPT_COUNTS
+
+
+def keptcount(code, symbols):
+    """Plays the tunes of kept_counts. For each start of a stopped timer check
+    tests that the first tick comes after a complete period."""
+    played = 0
+    for title, at, mapped in kept_counts():
+        if mapped and "ymxr_look" not in symbols:
+            continue
+        try:
+            check(at, code, symbols, kit=True)
+        except AssertionError as e:
+            raise AssertionError("%s: %s" % (title, e))
+        played += 1
+    return "starts with the kept count: %d tunes, a complete period on a stopped timer" % played
 
 
 def short_heads(code, symbols):
@@ -7615,6 +7685,10 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             if fx["restart"] or (stopped[i] and fx["selected"]):
                 assert timers.restarts[i] == restarts[i] + 1, \
                     "frame %d: effect %d's timer was not restarted" % (f, i)
+                # and it starts with a complete period (SPEC.md 4.3 step 5)
+                assert not timers.mode[i] or timers.phase[i] == timers.period(i), \
+                    "frame %d: effect %d starts with a period of %d MFP cycles, not %d" % (
+                        f, i, timers.phase[i], timers.period(i))
             else:
                 # bit 6 is clear and the timer runs: a row that changes the
                 # rate or the target of a running effect leaves the count that
@@ -13888,10 +13962,10 @@ def buffered_names(args, wide, swept=False):
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     near_starts, near_switches, late_calls, pending_rows, dropped_starts,
-    once_and_cuts, unset_controls and cut_cases, with a copy of each cut
-    case that has a deferred start. With swept also those of sweep_cases. An
-    argument that is not a path selects the one of these tunes with that
-    file name, with or without .ymxr."""
+    once_and_cuts, unset_controls, kept_counts and cut_cases, with a copy of
+    each cut case that has a deferred start. With swept also those of
+    sweep_cases. An argument that is not a path selects the one of these
+    tunes with that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -13909,6 +13983,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in dropped_starts()]
         made += [at for _, at in once_and_cuts()]
         made += [at for _, at in unset_controls()]
+        made += [at for _, at, _ in kept_counts()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
@@ -18954,6 +19029,7 @@ def main():
                           + [copy_cases()[0][1]] + tunes))]
         for name, run in (("switches", lambda: switches(defines)),
                           ("unplaced", lambda: unplaced(code, symbols)),
+                          ("keptcount", lambda: keptcount(code, symbols)),
                           ("deferred", lambda: deferred(*deferring(defines))),
                           ("cutting", lambda: cutting(code, symbols)),
                           ("copying", lambda: copying(code, symbols)),

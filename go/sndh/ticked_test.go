@@ -31,9 +31,11 @@ import (
 // the rig counted them. A tune that is not in it does not have any.
 var kitReads = map[string]int{
 	"copy-from-frame.ymxr":   2250,
+	"counted.ymxr":           1,
 	"cut.ymxr":               2750,
 	"cuts.ymxr":              3000,
 	"deferred.ymxr":          314,
+	"four-timers.ymxr":       67,
 	"mapped.ymxr":            2429,
 	"sync-copies.ymxr":       4950,
 	"sync-even.ymxr":         2252,
@@ -43,6 +45,7 @@ var kitReads = map[string]int{
 	"sync-targets.ymxr":      6750,
 	"sync-volume.ymxr":       2250,
 	"sync.ymxr":              4875,
+	"voices.ymxr":            47,
 }
 
 // deferredReads has the reads in each tune of deferred-starts.json, in their
@@ -52,7 +55,7 @@ var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 125, 125,
 
 // probeReads has the reads in p1 to p14. The one of a recut, for a start that
 // the model has not followed yet, is not counted if the select is not 0.
-var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 500, 500, 500, 750, 1000,
+var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 750, 500, 500, 750, 1000,
 	1000}
 
 // warnedReads is the number of reads in w1, a remap after the end of a source
@@ -78,7 +81,7 @@ var columnReads = []int{0, 376, 376, 376, 751, 751}
 const resolveReads = 751
 
 // rowReads has the reads in q1 to q12, with timer changes.
-var rowReads = []int{0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0}
+var rowReads = []int{500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0}
 
 // gapReads has the reads in g1 to g7, with the gap to a square or to a source
 // of one row.
@@ -91,7 +94,7 @@ const gapFirst = 11
 // deferredRowReads has the reads in d1 to d17: a deferred start after a timer
 // change or a recut, or after the end of a source that a switch started, and
 // a switch to a square with a cut.
-var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 563, 751,
+var deferredRowReads = []int{751, 563, 563, 563, 939, 751, 939, 563, 563, 751, 563, 751,
 	938, 564, 834, 750, 375}
 
 // pendingRowReads has the reads in n1 to n5, with rows that write the timer
@@ -104,7 +107,7 @@ var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
 
 // markerReads has the reads in e1 to e8, with a marker before the last row of
 // the falling source.
-var markerReads = []int{0, 0, 0, 0, 500, 500, 376, 751}
+var markerReads = []int{250, 0, 0, 0, 750, 500, 564, 751}
 
 // marked is the row of the falling source with the extra marker in e1 to e8.
 const marked = 5

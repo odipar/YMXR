@@ -1011,7 +1011,22 @@ q\{ct}:         bra.w   \{tick}_done
                 tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, as a value
-                beq.s   \{tick}_sel
+                bne.s   .put\~
+; The count is unset. A running timer continues with its count. A stopped one
+; starts with a complete period of the kept count (SPEC.md 4.3, step 5), and
+; for that the kept count is written again.
+                .if     YMXR_BUFFERED
+                tst.b   \fx+FX_SELECT(a0)
+                .else
+                .if     \shared
+                move.b  \ctrl.w,d0
+                and.b   #255-\keep,d0
+                .else
+                tst.b   \ctrl.w
+                .endif
+                .endif
+                bne.s   \{tick}_sel
+                move.b  \fx+FX_COUNT(a0),d1
 .put\~:
                 .if     YMXR_BUFFERED
 ; This is a timer change with a count, which ymxr_mnew reads if FX_MARK

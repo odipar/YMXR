@@ -707,6 +707,9 @@ func (p *plain) effect(i, r int) {
 		} else if n != 0 || k&0x10 != 0 {
 			p.timers.data(i, n)
 			fx.count = n
+		} else if p.timers.mode[i] == 0 {
+			// a stopped timer gets the kept count again
+			p.timers.data(i, fx.count)
 		}
 		p.timers.control(i, k&7)
 		if k&0x20 != 0 && (src&0x80 == 0 || src == 0x80) && fx.connected && fx.source != 0 {
@@ -2162,7 +2165,13 @@ func (f *following) effect(e, row int, n int64) {
 			if f.defers {
 				r.aok = false
 			}
-			if count != 0 || k&0x10 != 0 {
+			// Without a count, the frame reads the select, and writes the
+			// kept count again on a stopped timer.
+			counts := count != 0 || k&0x10 != 0
+			if !counts {
+				count = r.count
+			}
+			if counts || f.read(e)&7 == 0 {
 				if r.mark == markRow {
 					r.rowf |= rowCount
 				}

@@ -678,6 +678,9 @@ final class Ticked {
                 } else if (n != 0 || (k & 0x10) != 0) {
                     timers.data(i, n);
                     fx.count = n;
+                } else if (timers.mode[i] == 0) {
+                    // a stopped timer gets the kept count again
+                    timers.data(i, fx.count);
                 }
                 timers.control(i, k & 7);
                 if ((k & 0x20) != 0 && ((s & 0x80) == 0 || s == 0x80) && fx.connected
@@ -2106,11 +2109,14 @@ final class Ticked {
                     if (defers) {
                         r.aok = false;
                     }
-                    if (count != 0 || (k & 0x10) != 0) {
+                    // Without a count, the frame reads the select, and
+                    // writes the kept count again on a stopped timer.
+                    boolean counts = count != 0 || (k & 0x10) != 0;
+                    if (counts || (read(e) & 7) == 0) {
                         if (r.mark == MARK_ROW) {
                             r.rowf |= ROW_COUNT;
                         }
-                        count(r, count);
+                        count(r, counts ? count : r.count);
                     }
                 }
                 select(e, k & 7, k, n);

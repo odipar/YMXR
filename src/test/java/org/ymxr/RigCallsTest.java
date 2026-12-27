@@ -1033,6 +1033,28 @@ final class RigCallsTest {
                         + " does not play on after the drop:\n" + said);
     }
 
+    /** The starts that leave a column unset, with the ticks running. The
+     *  buffered player must read an unset control as 0, and write the kept
+     *  count on a stopped timer, as the player without the ring does
+     *  (SPEC.md 1.1.1, 4.3). The functions unset_controls and kept_counts of
+     *  the rig make the tunes. */
+    @Test
+    void theRigPlaysTheStartsThatLeaveAColumnUnset() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-frames120", "-j1",
+                "unset-control-20", "unset-control-7f",
+                "a-kept-count-after-a-stop",
+                "a-kept-count-after-the-end-of-a-source",
+                "a-kept-count-after-the-end-of-a-mapped-source",
+                "a-kept-count-after-the-end-of-a-cut",
+                "a-kept-count-and-place-after-the-end-of-a-cut");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n7 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the starts:\n" + said);
+    }
+
     /** The six tunes in which a row has a recut and a remap
      *  (ym/ticked/recut-remap.json), on the player that ymxr-sndh links for
      *  each. It must have the handlers of both mappings. */

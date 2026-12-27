@@ -1898,10 +1898,11 @@ and an unknown name is an error. The rig builds the player once and runs
 the checks in the order below. With `tunes` in the list it plays the
 tunes after them.
 
-`cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `copying`,
-`mapped`, `fallbacks`, `rejected`, `deferred_sizes`, `mapped_sizes`,
-`absolute_sizes`, `halves`, `loops`, `voices`, `widekept`, `envelope`,
-`wholebyte`, `outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
+`cores`, `sets`, `switches`, `unplaced`, `keptcount`, `deferred`,
+`cutting`, `copying`, `mapped`, `fallbacks`, `rejected`,
+`deferred_sizes`, `mapped_sizes`, `absolute_sizes`, `halves`, `loops`,
+`voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`, `heads`,
+`sizes`, `claims`, `program`, `tunes`.
 
 `switches`, `loops`, `sizes`, `claims` and `program` run only if NAMES has
 them.

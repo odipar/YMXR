@@ -39,9 +39,11 @@ final class TickedTest {
      *  counted them. A tune that is not in the list does not have any. */
     private static final Map<String, Integer> KIT_READS = Map.ofEntries(
             Map.entry("copy-from-frame.ymxr", 2250),
+            Map.entry("counted.ymxr", 1),
             Map.entry("cut.ymxr", 2750),
             Map.entry("cuts.ymxr", 3000),
             Map.entry("deferred.ymxr", 314),
+            Map.entry("four-timers.ymxr", 67),
             Map.entry("mapped.ymxr", 2429),
             Map.entry("sync-copies.ymxr", 4950),
             Map.entry("sync-even.ymxr", 2252),
@@ -50,7 +52,8 @@ final class TickedTest {
             Map.entry("sync-starts.ymxr", 625),
             Map.entry("sync-targets.ymxr", 6750),
             Map.entry("sync-volume.ymxr", 2250),
-            Map.entry("sync.ymxr", 4875));
+            Map.entry("sync.ymxr", 4875),
+            Map.entry("voices.ymxr", 47));
 
     /** The reads in each tune of deferred-starts.json, in their order. */
     private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
@@ -58,7 +61,7 @@ final class TickedTest {
 
     /** The reads in p1 to p14. The one of a recut, for a start that the model
      *  has not followed yet, is not counted if the select is not 0. */
-    private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 500,
+    private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 750,
         500, 500, 750, 1000, 1000};
 
     /** The reads in w1, a remap after the end of a source whose start the
@@ -87,7 +90,7 @@ final class TickedTest {
     private static final int RESOLVE_READS = 751;
 
     /** The reads in q1 to q12, with timer changes. */
-    private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
+    private static final int[] ROW_READS = {500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0};
 
     /** The reads in g1 to g7, with the gap to a square or to a source of one
      *  row. */
@@ -100,7 +103,7 @@ final class TickedTest {
     /** The reads in d1 to d17: a deferred start after a timer change or a
      *  recut, or after the end of a source that a switch started, and a
      *  switch to a square with a cut. */
-    private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
+    private static final int[] DEFERRED_ROW_READS = {751, 563, 563, 563, 939, 751, 939, 563,
             563, 751, 563, 751, 938, 564, 834, 750, 375};
 
     /** The reads in n1 to n5, with rows that write the timer while a deferred
@@ -113,7 +116,7 @@ final class TickedTest {
 
     /** The reads in e1 to e8, with a marker before the last row of the
      *  falling source. */
-    private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
+    private static final int[] MARKER_READS = {250, 0, 0, 0, 750, 500, 564, 751};
 
     /** The row of the falling source with the extra marker in e1 to e8. */
     private static final int MARKED = 5;

@@ -1357,8 +1357,9 @@ its flags count as 0 and the select does not change.
    1.11.3).
 3. Do what S selects, in the table below.
 4. If N is not 0, or bit 4 of K is 1, write N to the data register of
-   the timer, and keep it. Otherwise the count does not change. If bit 6
-   of K is 1, the kept count is written again.
+   the timer, and keep it. Otherwise the count does not change. The kept
+   count is then written again if bit 6 of K is 1, or if K is set and the
+   timer is stopped.
 5. If K is set, write the select, bits 2 to 0, and keep it (1.9.4). If
    the timer was stopped it starts here, with a complete period of the
    count in its data register.
@@ -1801,17 +1802,20 @@ it is written, the set bit is 1.
   not change the place (YMXS, SPEC.md 3.4.2).
 - 3(b) A timer is stopped before its first start, after a stop or a
   restore (4.1.1), and when its source has ended (5.1 step 5). A start on
-  a stopped timer writes both rate columns (4(e)). The select starts the
-  timer, also if bit 6 is 0 (4.3 step 5).
+  a stopped timer writes both rate columns (4(e)). A count that differs
+  between the passes stays unset (2(l)), and the player then writes the
+  kept one (4.3 step 4). The select starts the timer, also if bit 6 is 0
+  (4.3 step 5).
 - 3(c) A row with a stop leaves the control, the count, the mapping and
   the cut unset.
 
 **Rule 4.** The *rate columns* are the control and the count. A row sets
 them only at a start, or while the effect runs (YMXS, SPEC.md 4.3).
 
-- 4(a) The first start writes both. Before it the kept values are 0. A
-  later row with bit 6 set and the count unset writes the kept count
-  again (4.3 step 4).
+- 4(a) The first start writes both. Before it the kept values are 0. In
+  a later row that sets the control and not the count, the player writes
+  the kept count again if bit 6 is set or the timer is stopped (4.3
+  step 4).
 - 4(b) A start on a stopped timer always writes the control (rule 3). If
   the timer counts, and at the rate that the start needs, both columns
   can be left unset, as in 4(e).
