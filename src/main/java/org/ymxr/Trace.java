@@ -93,7 +93,7 @@ final class Trace {
      * <p>A record can be much larger than its tune, so it is written in
      * blocks while it is made.
      */
-    static void trace(TuneFile tune, int calls, OutputStream to) throws IOException {
+    static void trace(TuneFile tune, long calls, OutputStream to) throws IOException {
         Writer out = new OutputStreamWriter(new BufferedOutputStream(to, BLOCK),
                 StandardCharsets.US_ASCII);
         header(out, tune);
@@ -102,7 +102,7 @@ final class Trace {
         Table table = tune.table();
         Replay model = new Replay(table, tune.effects());
         int before = -1;
-        for (int call = 0; call < calls; call++) {
+        for (long call = 0; call < calls; call++) {
             if (model.row() == table.rows()) {
                 out.append("{\"result\":-1}\n");
                 break;
@@ -188,7 +188,7 @@ final class Trace {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-trace", flags, Ymxs.ROWS);
         Ymxs.only(tool, flags, Ymxs.ROWS);
-        int calls = (int) Ymxs.rows(tool, flags, -1);
+        long calls = Ymxs.rows(tool, flags, -1);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
         if (Multi.is(tune)) {

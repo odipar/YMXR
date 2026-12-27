@@ -33,6 +33,25 @@ func TestAUnitOtherThan12And4IsAnError(t *testing.T) {
 	}
 }
 
+// The number of seconds in -copiesS is a decimal number (tools.md 4.3), and
+// the report has it without an exponent.
+func TestTheSecondsOfTheSearchAreADecimalNumber(t *testing.T) {
+	dump, err := os.ReadFile("../../ym/test/Digidrum preempt, built.ym")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"-copiesnan", "-copiesinf", "-copies0_1", "-copies0x1p-4"} {
+		_, err := Of(dump, []string{flag, "-dtx7"}, report.Quiet())
+		if err == nil || err.Error() != "not a number: "+flag {
+			t.Errorf("%s reports %v", flag, err)
+		}
+	}
+	if _, said := reported(t, "-dtx3", "-copies1e-2"); !strings.Contains(said,
+		"yes, 0.01 seconds of search") {
+		t.Errorf("the report of -copies1e-2:\n%s", said)
+	}
+}
+
 // reported converts a dump of the tests with these flags, and returns the
 // report too.
 func reported(t *testing.T, flags ...string) (Converted, string) {

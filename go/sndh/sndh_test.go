@@ -96,6 +96,27 @@ func TestABoundTuneOfVersion9HasTheIndexAt24(t *testing.T) {
 	}
 }
 
+// A tag has only the bytes $20 to $7E, so a text in another script is blank
+// in the file (doc/BINARIES.md 3.2). A blank title and a blank name are
+// (untitled), a blank composer does not have a tag, and a blank converter is
+// the default.
+func TestATextWithoutTheCharactersOfATagIsBlank(t *testing.T) {
+	for _, blank := range []string{"\u0391\u03b2\u03b3", " ", ""} {
+		tags, err := sndh.Tags(sndh.Options{Title: blank, Composer: blank, Converter: blank,
+			Names: []string{"One", blank}}, 50, 2, []int{0, 0}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "SNDHTITL(untitled)\x00CONV" + sndh.Converter + "\x00##02\x00"
+		if !bytes.HasPrefix(tags, []byte(want)) {
+			t.Errorf("%q is in the tags as %q", blank, tags)
+		}
+		if !bytes.Contains(tags, []byte("!#SN\x00\x08\x00\x0cOne\x00(untitled)\x00")) {
+			t.Errorf("the names with %q are %q", blank, tags)
+		}
+	}
+}
+
 func TestASetOf30And34ColumnsBindsIntoTwoImages(t *testing.T) {
 	nine, ten := files(t)
 	set, err := sndh.Bind([][]byte{nine, ten, nine})

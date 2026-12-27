@@ -383,10 +383,18 @@ final class Sndh {
         }
 
         /** The text of the CONV tag before cleaning: that of the options, or
-         *  {@link #CONVERTER} if it is null or blank. */
+         *  {@link #CONVERTER} if it is null, or blank after cleaning. */
         String conv() {
             String named = converter();
-            return named == null || named.isBlank() ? CONVERTER : named;
+            return named == null || clean(named).isBlank() ? CONVERTER : named;
+        }
+
+        /** The text of the COMM tag before cleaning, or null for a file
+         *  without this tag: that of the options, if it is not blank after
+         *  cleaning. */
+        @Nullable String comm() {
+            String made = composer();
+            return made == null || clean(made).isBlank() ? null : made;
         }
     }
 
@@ -897,9 +905,9 @@ final class Sndh {
                                int @Nullable [] rates) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         text(out, "SNDH");
-        tag(out, "TITL", clean(options.title()));
-        String composer = options.composer();
-        if (composer != null && !composer.isEmpty()) {
+        tag(out, "TITL", clean(named(options.title())));
+        String composer = options.comm();
+        if (composer != null) {
             tag(out, "COMM", clean(composer));
         }
         tag(out, "CONV", clean(options.conv()));
@@ -929,10 +937,10 @@ final class Sndh {
             for (String name : names) {
                 out.write(at >> 8);
                 out.write(at);
-                at += clean(name).length() + 1;
+                at += clean(named(name)).length() + 1;
             }
             for (String name : names) {
-                text(out, clean(name));
+                text(out, clean(named(name)));
                 out.write(0);
             }
         }
@@ -1136,6 +1144,19 @@ final class Sndh {
         return out.toString();
     }
 
+    /** The title or the name of a subtune in a tag, before cleaning: this
+     *  text, or {@code (untitled)} if it is blank after cleaning (BINARIES.md
+     *  3.2). */
+    static String named(String text) {
+        return clean(text).isBlank() ? "(untitled)" : text;
+    }
+
+    /** The text of {@code -t}, {@code -c} or {@code -w}, or null for an empty
+     *  one, which counts as absent (tools.md 12.1). */
+    static @Nullable String tagText(@Nullable String said) {
+        return said == null || said.isEmpty() ? null : said;
+    }
+
     /** The flags for the choice of the core, in the four tools that write SNDH
      *  files or programs. {@code -link} is the default, and is only accepted
      *  for scripts that still use it. */
@@ -1319,8 +1340,8 @@ final class Sndh {
                 writer = flag.substring(2);
             }
         }
-        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, fill,
-                callbacks, buffered);
+        return new Call(tagText(title), tagText(composer), tagText(writer), monitor, lean, ticks,
+                asked, link, fill, callbacks, buffered);
     }
 
     /** The subtunes of the input files, each with its name. */
@@ -1502,8 +1523,8 @@ final class Sndh {
         report.row("the switches", switches.isEmpty() ? "none, the plain core"
                 : String.join("; ", switches));
         Prg.Tags tags = Prg.tags(sndh);
-        report.say("the tags: TITL " + options.title()
-                + (options.composer() == null ? "" : ", COMM " + options.composer())
+        report.say("the tags: TITL " + named(options.title())
+                + (options.comm() == null ? "" : ", COMM " + options.comm())
                 + ", CONV " + options.conv() + ", " + tags.clock() + tags.rate() + ", FLAG ~" + tags.flag()
                 + (options.names() == null ? ""
                 : ", !#SN with " + Report.count(options.names().size(), "name", "names")));

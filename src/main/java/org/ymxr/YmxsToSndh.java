@@ -92,14 +92,19 @@ public final class YmxsToSndh {
                 ticks = Sndh.Ticks.ABSOLUTE;
             }
         }
+        title = Sndh.tagText(title);
+        composer = Sndh.tagText(composer);
+        writer = Sndh.tagText(writer);
         org.ymxs.YMXS.Tune first = multi.tunes().get(0);
         if (title == null) {
             title = Ymxs.title(first);
         }
         if (composer == null) {
             // COMM is for the person who made the music: the author of the
-            // first tune, or its composer if it does not have an author
-            String made = first.author().isBlank() ? first.composer() : first.author();
+            // first tune, or its composer if it does not have an author that
+            // a tag can have
+            String made = Sndh.clean(first.author()).isBlank() ? first.composer()
+                    : first.author();
             if (!made.isBlank()) {
                 composer = made.strip();
             }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.ymxs.Check;
 import org.ymxs.Text;
 import org.ymxs.YMXS.Multi;
@@ -468,6 +469,12 @@ final class Ymxs {
         return true;
     }
 
+    /** The flags with a value directly after the name. Any other flag is
+     *  compared in full, so {@code -leanx} is not {@code -lean}. */
+    private static final Set<String> VALUED = Set.of("-k", "-m", "-copies", "-cap",
+            Packing.DEPTH, Packing.PERIOD, "-t", "-c", "-w", "-r", "-restore", "-bank", "-use",
+            "-fill", "-note");
+
     /** Checks that every argument is a flag of the tool. Another flag or the
      *  name of a file is an error (exit 2). */
     static void only(Tool tool, List<String> flags, String[]... reads) {
@@ -475,8 +482,9 @@ final class Ymxs {
             boolean read = false;
             for (String[] set : reads) {
                 for (String one : set) {
-                    read |= flag.startsWith(one)
-                            && (!one.equals(Packing.DEPTH) || Packing.isDepth(flag));
+                    read |= VALUED.contains(one) ? flag.startsWith(one)
+                            && (!one.equals(Packing.DEPTH) || Packing.isDepth(flag))
+                            : flag.equals(one);
                 }
             }
             if (!read) {
@@ -521,7 +529,7 @@ final class Ymxs {
 
     private static double decimal(Tool tool, String said, String flag) {
         try {
-            return Double.parseDouble(said);
+            return Numbers.decimal(said);
         } catch (NumberFormatException no) {
             throw tool.usage("not a number: " + flag);
         }

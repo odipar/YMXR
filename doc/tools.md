@@ -168,12 +168,16 @@ a flag checked?
 | `-kK`, DTX3 to DTX6 (4.9) | K outside 1, 2, 4 | `the unit is 1, 2 or 4, not K` |
 | `-kK`, DTX7 | K outside 1, 2 | `the unit of DTX7 is 1 or 2, not K` |
 | `-periodQ` | Q outside 1, 2, 4 | `the period multiple is 1, 2 or 4, not Q` |
+| `-restore[G]` | G is not a number of at most nine digits | `not a gap of frames: X` |
 | `ym-to-ymxr`, `ymxr-check` | Text after `-r` that is not a whole number of 0 or more (bare flag allowed) | `X is not a row number` |
 | `ym-to-ymxr`, `ymxr-check` | Two repeat options, X then Y | `X and Y are two repeat options, and one is the most` |
 | `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | Missing or invalid decimal integer after `-r` | `not a row count: X` |
 | `ymxr-multi` | Zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5\|-dtx6\|-dtx7] [-capT] [-dD]` |
 | `ymxr-multi` | Excess `-nNAME` flags | `N names for M tune files` |
 | `ymxr-prg` | Tune-only `ymxr-sndh` flag on SNDH input (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
+
+The messages of `-fill` are in 13.1, and those about two clocks in 12.1
+and 13.1.
 
 **3.3 `-silent`** leaves out the report and the summary. Notes (1.5,
 3.7), warnings and errors are still printed. The verdicts and the
@@ -289,10 +293,11 @@ without such copies, and keeps the smaller one. If one column has them,
 bit 0 of the payload flags is set (DTX, SPEC.md 2.4). With S the packer
 searches up to S seconds longer for each live column, and up to twice S
 if the loop begins after row 0 and is longer than the ring. Without `-m`
-it does so for two rings, and in a set for one ring of each tune. The
-result can differ from run to run. Without the flag there are no such
-copies, and packing is faster. Only a DTX3 table can have them, so the
-other variants ignore the flag (4.9).
+it does so for two rings, and in a set for one ring of each tune. S is a
+decimal number, such as `2`, `0.5` or `1e-2`. The result can differ from
+run to run. Without the flag there are no such copies, and packing is
+faster. Only a DTX3 table can have them, so the other variants ignore
+the flag (4.9).
 
 **4.4 Padding.** The number of rows and the repeat row must be multiples
 of the unit K (SPEC.md 6, rule 6). If they are not, the tool adds rows
@@ -741,7 +746,7 @@ the tool adds `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`,
 | Field | Default without override |
 |---|---|
 | Title | First tune's title or `(untitled)` |
-| Composer | First tune's author, or its composer for an empty author, if nonempty after trimming |
+| Composer | First tune's author, or its composer for a blank author (BINARIES.md 3.2), if it is not blank |
 | Converter | First tune's writer after trimming, then the default in 12.1 |
 | Subtune names for multiple tunes | Each title or `(untitled)` |
 
@@ -1154,13 +1159,15 @@ differ, Timer C has one rate for the whole file, and each subtune still
 plays at the rate it has (BINARIES.md 3.4).
 
 **Tags.** Only characters $20 to $7E go into the file. The report (12.4)
-has the text as you wrote it.
+has the text as you wrote it, or the default for a blank text.
 
 | Tag | Option | Default |
 |---|---|---|
 | Title | `-tTITLE` | First name or `(untitled)` for a blank name |
 | Composer | `-cCOMPOSER` | Omit |
 | Converter | `-wWRITER` | `YMXR (ym-to-ymxr)` for absent or blank text |
+
+A flag without a text counts as absent.
 
 **12.2 Errors**, each exit 1:
 

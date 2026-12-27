@@ -416,12 +416,14 @@ final class Check {
     }
 
     /** The files to check: those that are named, and for a directory the
-     *  {@code .ym} and {@code .ymxr} files directly in it. */
+     *  {@code .ym} and {@code .ymxr} files directly in it. The path of an
+     *  empty name is that of the current directory, but it is a file here,
+     *  which cannot be read. */
     static List<Path> dumps(String[] args) throws IOException {
         List<Path> out = new ArrayList<>();
         for (String arg : args) {
             Path path = Path.of(arg);
-            if (Files.isDirectory(path)) {
+            if (!arg.isEmpty() && Files.isDirectory(path)) {
                 try (Stream<Path> files = Files.list(path)) {
                     out.addAll(files.filter(p -> p.toString().toLowerCase().endsWith(".ym")
                             || p.toString().toLowerCase().endsWith(".ymxr")).sorted().toList());

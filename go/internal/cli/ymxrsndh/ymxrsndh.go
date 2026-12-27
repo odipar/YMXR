@@ -354,8 +354,8 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 		said.Row("the switches", strings.Join(switches, "; "))
 	}
 	composer := ""
-	if options.Composer != "" {
-		composer = ", COMM " + options.Composer
+	if sndh.Comm(options) != "" {
+		composer = ", COMM " + sndh.Comm(options)
 	}
 	named := ""
 	if options.Names != nil {
@@ -365,8 +365,9 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 	if err != nil {
 		return
 	}
-	said.Say(fmt.Sprintf("the tags: TITL %s%s, CONV %s, %s%d, FLAG ~%s%s", options.Title,
-		composer, sndh.Conv(options), tags.Clock, tags.Rate, tags.Flag, named))
+	said.Say(fmt.Sprintf("the tags: TITL %s%s, CONV %s, %s%d, FLAG ~%s%s",
+		sndh.Named(options.Title), composer, sndh.Conv(options), tags.Clock, tags.Rate, tags.Flag,
+		named))
 	set, err := sndh.BindClaims(tunes, lists, loops)
 	if err != nil {
 		return

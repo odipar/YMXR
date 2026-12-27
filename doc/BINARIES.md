@@ -864,16 +864,17 @@ bytes. If the pages and the subtunes need more, use absolute reads.
 
 **3.2 Tags.** They are written in the order of the table. A text has
 only the bytes $20 to $7E, others are left out, and a zero byte ends it.
-There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has the
-timers that any subtune claims. A reader must also accept files from
+The test for a blank or empty text is made after the other bytes are
+left out. There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has
+the timers that any subtune claims. A reader must also accept files from
 before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 `!#SN` (6.4).
 
 | Tag or padding | Payload |
 |---|---|
 | `SNDH` | None |
-| `TITL` | Title text |
-| `COMM` | Composer text. Omit tag for absent or empty composer. |
+| `TITL` | Title text. Default to `(untitled)` for blank text. |
+| `COMM` | Composer text. Omit tag for absent or blank composer. |
 | `CONV` | Converter text. Default to `YMXR (ym-to-ymxr)` for absent or blank text. |
 | `##` | N as two decimal digits (01 to 99), then zero |
 | `TC` | Timer C callback rate in decimal Hz, then zero |
@@ -881,7 +882,7 @@ before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 | `FLAG` | Text with a tilde ($7E), claimed timer letters `a` to `d` in order, then `y` |
 | Padding | One zero byte if offset odd |
 | `FRMS` | N longs. For a single pass use R when rates match, else round up R × callback rate / subtune rate. Use 0 for repeats. |
-| `!#SN` (N > 1) | N word offsets from tag start, then N names as text. First offset = 4 + 2N. |
+| `!#SN` (N > 1) | N word offsets from tag start, then N names as text. First offset = 4 + 2N. Default to `(untitled)` for a blank name. |
 | Padding | One zero byte if offset odd |
 | `TIME` | N words. For a single pass round up R / subtune rate and cap at 65,535. Use 0 for repeats. |
 | `HDNS` | None |

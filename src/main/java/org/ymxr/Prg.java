@@ -556,10 +556,10 @@ final class Prg {
         }
         int subtunes = Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT);
         int slot = Sndh.largestSlot(prg, core, subtunes);
-        long bytes = ring < 0 ? (long) (1 - ring) * slot : ring;
+        long bytes = ring < 0 ? (1L - ring) * slot : ring;
         if (ring < 0 && bytes > MOST_RING) {
             throw new IllegalArgumentException("-fill" + -ring + FRAMES + ": " + -ring
-                    + " frames ahead are " + (1 - ring) + " slots of " + slot + " bytes, "
+                    + " frames ahead are " + (1L - ring) + " slots of " + slot + " bytes, "
                     + bytes + " bytes, and a ring is " + MOST_RING + " at most: "
                     + (MOST_RING / slot - 1) + " frames");
         }

@@ -2706,6 +2706,158 @@ final class ParityTest {
         }
     }
 
+    /** The tool must exit with code 2 and report that this is not a flag of
+     *  the tool, in both trees. */
+    private static void notAFlag(String tool, String flag) throws Exception {
+        Ran ran = same(tool, new byte[0], flag);
+        assertEquals(2, ran.exit(), ran.said());
+        assertEquals(tool + ": not a flag of the tool: " + flag + "\n", ran.said());
+    }
+
+    /**
+     * A switch with extra characters is an error, and so is a flag of another
+     * tool (tools.md 3.2). {@code ymxs-to-prg} has all flags that a structure
+     * can have. {@code -tcx} remains the title cx.
+     */
+    @Test
+    void aSwitchWithExtraCharactersIsAnErrorInBothTrees() throws Exception {
+        for (String flag : List.of("-leanx", "-lazy50", "-absx", "-pcrelx", "-bufferedx",
+                "-linkx", "-vblx", "-palx", "-perfx", "-shared", "-separatex", "-pairsx",
+                "-dtx7x")) {
+            notAFlag("ymxs-to-prg", flag);
+        }
+        notAFlag("ymxs-to-sndh", "-rasterx");
+        for (String flag : List.of("-perf", "-share", "-separate")) {
+            notAFlag("ym-to-ymxr", flag);
+        }
+        assertEquals("cx", BinariesTest.tags(both("ymxs-to-sndh", json(YmxsTest.fade()), "-tcx"))
+                .text().get("TITL"));
+    }
+
+    /**
+     * The number of seconds in {@code -copiesS} (tools.md 4.3) is a decimal
+     * number. Both trees must report the same error for the other texts that
+     * Java or Go would read as a number, and for one out of range.
+     */
+    @Test
+    void theSecondsOfTheSearchAreADecimalNumberInBothTrees() throws Exception {
+        byte[] json = json(YmxsTest.fade());
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (String wrong : List.of("1d", "0.1f", "1e999", " 1", "nan", "inf", "-inf", "0_1",
+                "NaN", "Infinity", "0x1p-4", "\u0663", ".")) {
+            String flag = "-copies" + wrong;
+            Ran structure = same("ymxs-to-ymxr", json, flag);
+            assertEquals(2, structure.exit(), structure.said());
+            assertEquals("ymxs-to-ymxr: not a number: " + flag + "\n", structure.said());
+        }
+        for (String wrong : List.of("1d", "nan", "0x1p-4")) {
+            Ran direct = same("ym-to-ymxr", dump, "-copies" + wrong);
+            assertEquals(2, direct.exit(), direct.said());
+            assertEquals("ym-to-ymxr: not a number: -copies" + wrong + "\n", direct.said());
+        }
+        for (String right : List.of("0.01", "1e-2", ".01", "+1.E-2", "0", "1")) {
+            assertEquals(0, same("ym-to-ymxr", dump, "-dtx3", "-copies" + right).exit(), right);
+        }
+    }
+
+    /**
+     * {@code -t}, {@code -c} and {@code -w} without a text count as absent
+     * (tools.md 12.1), also after one with a text, in the file and in the
+     * report.
+     */
+    @Test
+    void aFlagWithoutATextCountsAsAbsentInBothTrees() throws Exception {
+        byte[] json = json(YmxsTest.fade());
+        byte[] tune = both("ymxs-to-ymxr", json, "-silent");
+        for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg", "ymxr-sndh", "ymxr-prg")) {
+            byte[] in = tool.startsWith("ymxs") ? json : tune;
+            Ran plain = same(tool, in);
+            for (List<String> flags : List.of(List.of("-t"), List.of("-c"), List.of("-w"),
+                    List.of("-tOne", "-cTwo", "-wThree", "-t", "-c", "-w"))) {
+                Ran empty = same(tool, in, flags.toArray(new String[0]));
+                assertArrayEquals(plain.out(), empty.out(), tool + " " + flags);
+                assertEquals(steady(plain.said()), steady(empty.said()), tool + " " + flags);
+            }
+        }
+    }
+
+    /**
+     * A tag has only the bytes $20 to $7E, so a text in another script is
+     * blank in the file (BINARIES.md 3.2). A blank title or name is
+     * {@code (untitled)} there, a blank composer does not have a tag, and a
+     * blank converter is the default. A blank author is replaced by the
+     * composer. The report must have the same texts.
+     */
+    @Test
+    void aTextWithoutTheCharactersOfATagIsBlankInBothTrees() throws Exception {
+        String greek = "\u0391\u03b2\u03b3";
+        Version12.Tune fade = YmxsTest.fade();
+        Version12.Tune other = new Version12.Tune(greek, greek, greek, fade.rate(), fade.table());
+        BinariesTest.Tags tags = BinariesTest.tags(both("ymxs-to-sndh", json(other)));
+        assertEquals("(untitled)", tags.text().get("TITL"));
+        assertFalse(tags.text().containsKey("COMM"), "a composer without a character of a tag");
+        assertEquals(Sndh.CONVERTER, tags.text().get("CONV"));
+        byte[] two = org.ymxs.Text.write(Version12.multi(fade, other))
+                .getBytes(StandardCharsets.UTF_8);
+        assertEquals(List.of(fade.title(), "(untitled)"),
+                BinariesTest.tags(both("ymxs-to-sndh", two, "-silent")).names());
+        byte[] multi = both("ymxs-to-ymxr", two, "-silent");
+        assertEquals(List.of(fade.title(), greek), Multi.read(multi).names(),
+                "a tune file keeps the characters of its name");
+        for (String blank : List.of(greek, " ")) {
+            Ran set = same("ymxr-sndh", multi, "-t" + blank, "-c" + blank, "-w" + blank);
+            tags = BinariesTest.tags(set.out());
+            assertEquals("(untitled)", tags.text().get("TITL"));
+            assertFalse(tags.text().containsKey("COMM"));
+            assertEquals(Sndh.CONVERTER, tags.text().get("CONV"));
+            assertEquals(List.of(fade.title(), "(untitled)"), tags.names());
+            assertTrue(set.said().contains("the tags: TITL (untitled), CONV " + Sndh.CONVERTER
+                    + ", "), set.said());
+        }
+        both("ymxs-to-prg", two);
+        both("ymxr-prg", multi);
+
+        // a tune with a composer, whose author does not have a character of a
+        // tag
+        String composed = new String(json(new Version12.Tune("One", "Co", "", fade.rate(),
+                fade.table())), StandardCharsets.UTF_8).replaceFirst("\"composer\"",
+                "\"author\": \"" + greek + "\", \"composer\"");
+        assertEquals("Co", BinariesTest.tags(both("ymxs-to-sndh",
+                composed.getBytes(StandardCharsets.UTF_8), "-silent")).text().get("COMM"));
+    }
+
+    /** More rows than 32 bits can count: the record of a tune that plays once
+     *  must be complete in both trees. */
+    @Test
+    void aNumberOfRowsAbove32BitsIsTheSameInBothTrees() throws Exception {
+        byte[] once = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
+        assertArrayEquals(both("ymxr-trace", once, "-silent"),
+                both("ymxr-trace", once, "-r4294967296"), "every row and the end");
+    }
+
+    /** The largest number of frames in {@code -fillNf}: both trees must report
+     *  this number and the bytes of its slots. */
+    @Test
+    void theLargestFillIsTheSameErrorInBothTrees() throws Exception {
+        Ran wrong = same("ymxr-prg", Files.readAllBytes(
+                Path.of("doc/conformance/tunes/chambers.ymxr")), "-silent", "-fill2147483647f");
+        assertEquals(1, wrong.exit(), wrong.said());
+        assertTrue(wrong.said().startsWith("ymxr-prg: -fill2147483647f: 2147483647 frames ahead"
+                + " are 2147483648 slots of "), wrong.said());
+    }
+
+    /** {@code ymxr-check} with an empty name must have an error, and not check
+     *  the current directory. The Java tool has the verdict of a file that
+     *  cannot be read, and the Go tool an error in the call (tools.md 19.5). */
+    @Test
+    void anEmptyNameIsNotTheCurrentDirectory() throws Exception {
+        Ran java = ran(Path.of("bin"), "ymxr-check", new byte[0], "");
+        assertEquals(1, java.exit(), java.said());
+        assertTrue(new String(java.out(), StandardCharsets.UTF_8).contains("unreadable: "),
+                java.said());
+        assertEquals(2, ran(built(), "ymxr-check", new byte[0], "").exit());
+    }
+
     /** The layout record of every file in the binaries kit, for the seven
      *  kinds of BINARIES.md 6. */
     @Test

@@ -382,6 +382,16 @@ func (p Packing) shared(tunes int) Packing {
 	return p
 }
 
+// Dumps has the flags of ym-to-ymxr. Those for the bar column and for one
+// source at several volumes are flags of the tools that read a structure.
+var Dumps = []string{"-k", "-m", "-copies", "-r", "-dtx3", "-dtx4", "-dtx5", "-dtx6", "-dtx7",
+	ymxr.PairsFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag}
+
+// valued has the flags with a value directly after the name. Any other flag is
+// compared in full, so -leanx is not -lean.
+var valued = []string{"-k", "-m", "-copies", "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, "-t", "-c",
+	"-w", "-r", restore, "-bank", "-use", "-fill", "-note"}
+
 // Only checks that every argument is a flag of the tool. Another flag or the
 // name of a file is an error (exit 2). A flag that begins with -dtx is not a
 // ymxr.DepthFlag, so -dtx8 is such an error.
@@ -390,7 +400,8 @@ func Only(t *tool.Tool, args []string, reads ...[]string) {
 		read := false
 		for _, set := range reads {
 			for _, one := range set {
-				if strings.HasPrefix(flag, one) && (one != ymxr.DepthFlag || ymxr.IsDepth(flag)) {
+				if flag == one || slices.Contains(valued, one) && strings.HasPrefix(flag, one) &&
+					(one != ymxr.DepthFlag || ymxr.IsDepth(flag)) {
 					read = true
 				}
 			}
@@ -678,7 +689,7 @@ func number(t *tool.Tool, said, flag string) int {
 }
 
 func decimal(t *tool.Tool, said, flag string) float64 {
-	at, err := strconv.ParseFloat(said, 64)
+	at, err := ymxr.Decimal(said)
 	if err != nil {
 		t.Usage("not a number: " + flag)
 	}
@@ -752,9 +763,10 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	}
 	if composer == "" {
 		// COMM is for the person who made the music: the author of the first
-		// tune, or its composer if it does not have an author
+		// tune, or its composer if it does not have an author that a tag can
+		// have
 		made := first.Author
-		if ymxr.Strip(made) == "" {
+		if ymxr.Strip(sndh.Clean(made)) == "" {
 			made = first.Composer
 		}
 		composer = ymxr.Strip(made)

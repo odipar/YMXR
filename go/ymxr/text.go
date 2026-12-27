@@ -1,6 +1,7 @@
 package ymxr
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -11,6 +12,17 @@ import (
 func Number(said string) (int, error) {
 	at, err := strconv.ParseInt(said, 10, 32)
 	return int(at), err
+}
+
+// Decimal returns the decimal number in a flag, such as 2, 0.5 or 1e-2.
+// strconv.ParseFloat also reads a hexadecimal number, one with an underscore,
+// nan and inf. These are errors, as in the Java tree, and so is a number that
+// is too large.
+func Decimal(said string) (float64, error) {
+	if strings.Trim(said, "0123456789.eE+-") != "" {
+		return 0, fmt.Errorf("not a number: %s", said)
+	}
+	return strconv.ParseFloat(said, 64)
 }
 
 // Strip returns a text without the white space before and after it. It uses

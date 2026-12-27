@@ -76,7 +76,7 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 			// copies (as in dtx-write)
 			copies = true
 			if len(flag) > 7 {
-				seconds, err = strconv.ParseFloat(flag[7:], 64)
+				seconds, err = ymxr.Decimal(flag[7:])
 			}
 		case flag == "-silent" || countsRows(flag):
 		default:
