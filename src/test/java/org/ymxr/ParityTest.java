@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -3535,6 +3536,63 @@ final class ParityTest {
         assertEquals(1, java.exit(), java.said());
         assertTrue(java.said().contains("the table is 33554432 rows, and a tune's table is"
                 + " 1048768 at most"), java.said());
+    }
+
+    /**
+     * A tune file with damage in its table or in a source, which the reader of
+     * DTX reports (SPEC.md 3.3): a column that repeats at another row, an
+     * offset that is not a multiple of k, a stream that is cut off, or a
+     * source with more rows than the file. Both trees write that one line, and
+     * ymxr-check has the results of the other files as well.
+     */
+    @Test
+    void aDamagedTuneFileIsOneLineInBothTrees() throws Exception {
+        Path kit = Path.of("doc", "conformance", "tunes");
+        byte[] claims = Files.readAllBytes(kit.resolve("claims.ymxr"));
+        byte[] circus = Files.readAllBytes(kit.resolve("circus.ymxr"));
+        byte[] cut = Arrays.copyOf(circus, 313);
+        Map<String, byte[]> damaged = Map.of(
+                "column 8 does not repeat at row 2", with(claims, 381, 0xFE),
+                "column 16 has an offset of 3 bytes, not a multiple of k of 2",
+                with(claims, 417, 0xFD),
+                "column 16 has an offset of 5 bytes, not a multiple of k of 2",
+                with(claims, 417, 0xFB),
+                "column 10: truncated word offsets", cut,
+                "a payload of 12 bytes is short of 2147483660",
+                with(Files.readAllBytes(kit.resolve("envelope.ymxr")), 392, 0x40));
+        for (Map.Entry<String, byte[]> one : damaged.entrySet()) {
+            Ran bind = same("ymxr-bind", one.getValue(), "-silent");
+            assertEquals(1, bind.exit(), bind.said());
+            assertEquals("ymxr-bind: " + one.getKey() + "\n", bind.said());
+            Ran check = same("ymxr-check", one.getValue(), "-silent");
+            assertEquals(1, check.exit(), check.said());
+            assertEquals("standard input:\n  the tune file does not read: " + one.getKey() + "\n",
+                    new String(check.out(), StandardCharsets.UTF_8));
+        }
+        String good = kit.resolve("circus.ymxr").toString();
+        Ran several = same("ymxr-check", new byte[0], "-silent", good,
+                Files.write(scratch.resolve("cut.ymxr"), cut).toString(), good);
+        assertEquals(1, several.exit(), several.said());
+        assertTrue(new String(several.out(), StandardCharsets.UTF_8)
+                .endsWith("0 dumps, 0 wrong, 3 tune files, 1 wrong\n"));
+
+        // ymxr-prg unpacks the table in an SNDH file for its warnings alone:
+        // it writes the program of a damaged file too
+        byte[] file = both("ymxr-sndh", circus, "-silent");
+        int core = Sndh.coreAt(file, Sndh.even(Tune.getWord(file, 2) + 2));
+        int tune = core + Tune.getLong(file, core + Tune.getLong(file,
+                core + Sndh.CORE_TABLE_AT) + 2);
+        int table = tune + Tune.getLong(file, tune + Bound.IMAGE_AT)
+                + Tune.getLong(file, tune + Bound.TABLE_AT);
+        assertEquals(0, same("ymxr-prg", with(file, table + 201, 0xFF), "-silent").exit());
+    }
+
+    /** The file with another byte at this place. */
+    private static byte[] with(byte[] file, int at, int value) {
+        byte[] out = file.clone();
+        assertNotEquals((byte) value, out[at], "the byte is another one");
+        out[at] = (byte) value;
+        return out;
     }
 
     /**
