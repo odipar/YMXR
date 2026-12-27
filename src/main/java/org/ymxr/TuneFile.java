@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.dtx.Dtx;
+import org.dtx.Dtx1;
 import org.dtx.Dtx7;
 import org.dtx.Table;
 
@@ -182,7 +183,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                 throw new IllegalArgumentException("source " + (i + 1) + " is at " + at
                         + " to " + to + ", and the file has " + file.length + " bytes");
             }
-            Table source = Dtx.read(Arrays.copyOfRange(file, at, to));
+            Table source = Dtx1.read(Arrays.copyOfRange(file, at, to));
             // A source has one, two or three columns of one byte, as its
             // target needs (SPEC.md 2.1, 3.1.3). The player would read wider
             // values wrongly, so they are an error here.

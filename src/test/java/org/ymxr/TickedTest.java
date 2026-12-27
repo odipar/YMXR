@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -635,7 +636,8 @@ final class TickedTest {
     /** An SNDH file with a subtune that cannot be read does not get a
      *  warning: an offset in the subtune table after the end of the file, a
      *  bound tune without its magic, an image whose table does not start with
-     *  DTX, and a file that is cut off after its core. */
+     *  DTX, a source in another variant than DTX1, and a file that is cut off
+     *  after its core. */
     @Test
     void aSubtuneThatDoesNotReadHasNoWarning() throws IOException {
         byte[] sndh = buffered(files("warned.json"), true, Claims.Fill.NONE);
@@ -650,6 +652,12 @@ final class TickedTest {
             broken[byteAt] = 0x7F;
             assertEquals(List.of(), Ticked.warnings(broken, null), "byte " + byteAt);
         }
+        int index = tune + Bound.indexAt(Tune.getWord(sndh, tune + 4));
+        byte[] zero = sndh.clone();
+        zero[tune + (Tune.getLong(sndh, index) & ~Tune.COUNTED) + 3] = 0;
+        assertEquals("variant 0 is not DTX1", assertThrows(IllegalArgumentException.class,
+                () -> Bound.read(zero, tune)).getMessage());
+        assertEquals(List.of(), Ticked.warnings(zero, null), "a source in DTX0");
         for (int end = table; end < packed + 64; end++) {
             assertEquals(List.of(), Ticked.warnings(Arrays.copyOf(sndh, end), null),
                     end + " bytes");

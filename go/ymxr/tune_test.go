@@ -2,6 +2,7 @@ package ymxr_test
 
 import (
 	"bytes"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -211,6 +212,23 @@ func TestATableOfMoreRowsThanTheMostIsAnError(t *testing.T) {
 	if _, err := ymxr.Pack(columns, &ymxr.Sources{}, 50, 1, 960, ymxr.Plain(), nil, ""); err == nil ||
 		!strings.HasPrefix(err.Error(), "the table is 1048769 rows") {
 		t.Errorf("the writer reports %v", err)
+	}
+}
+
+// A source is a table in DTX1, and byte 3 of the table is its variant (SPEC.md
+// 3.1.2).
+func TestASourceInAnotherVariantIsAnError(t *testing.T) {
+	file, err := os.ReadFile("../../doc/conformance/tunes/voices.ymxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reads(file); got != "" {
+		t.Fatalf("the tune reads %q", got)
+	}
+	first := ymxr.GetLong(file, ymxr.IndexAt(ymxr.GetWord(file, 4))) &^ ymxr.Counted
+	file[first+3] = dtx.DTX0
+	if got := reads(file); got != "variant 0 is not DTX1" {
+		t.Errorf("a source in DTX0 reads %q", got)
 	}
 }
 

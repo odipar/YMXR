@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.dtx.Dtx;
+import org.dtx.Dtx1;
 import org.dtx.Packager;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
@@ -704,7 +705,7 @@ final class Bound {
             Dtx.Header shape = Dtx.header(part(file, from, Dtx.HEADER));
             // a column has at most one byte more than its values (DTX,
             // SPEC.md 2.2)
-            sources.add(Dtx.read(part(file, from, shape.length()
+            sources.add(Dtx1.read(part(file, from, shape.length()
                     + (long) shape.columns() * (shape.rows() * (long) shape.width() + 1))));
             counted.add((entry & Tune.COUNTED) != 0);
         }

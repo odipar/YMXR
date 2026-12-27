@@ -557,6 +557,15 @@ final class ConversionTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(narrow)).getMessage(),
                 "a table of another column count is read as none");
+        // a source is a table in DTX1, and byte 3 of the table is its variant
+        // (SPEC.md 3.1.2)
+        byte[] voices = Files.readAllBytes(Path.of("doc/conformance/tunes/voices.ymxr"));
+        int first = Tune.getLong(voices, Tune.indexAt(Tune.getWord(voices, 4))) & ~Tune.COUNTED;
+        voices[first + 3] = 0;
+        assertEquals("variant 0 is not DTX1",
+                assertThrows(IllegalArgumentException.class,
+                        () -> TuneFile.read(voices)).getMessage(),
+                "a source of another variant is an error");
     }
 
     @Test

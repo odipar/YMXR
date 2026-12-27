@@ -668,7 +668,11 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 		Effects: int(header[ymxr.EffectsAt]), Table: table}
 	for i := 0; i < count; i++ {
 		entry := ymxr.GetLong(file, index+4*i)
-		source, err := tableAt(file, at+entry&^ymxr.Counted)
+		from := at + entry&^ymxr.Counted
+		if from > len(file) {
+			return ymxr.File{}, fmt.Errorf("%d is outside the file", from)
+		}
+		source, err := dtx.ReadDtx1(file[from:])
 		if err != nil {
 			return ymxr.File{}, err
 		}
@@ -700,8 +704,8 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	return tune, nil
 }
 
-// tableAt reads the table at at in the file. The bytes after its end are
-// ignored.
+// tableAt reads the table of the tune at at in the file. The bytes after its
+// end are ignored.
 func tableAt(file []byte, at int) (*dtx.Table, error) {
 	if at < 0 || at > len(file) {
 		return nil, fmt.Errorf("%d is outside the file", at)

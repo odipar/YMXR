@@ -1629,7 +1629,7 @@ func Read(file []byte) (File, error) {
 			return File{}, fmt.Errorf("source %d is at %d to %d, and the file has"+
 				" %d bytes", i+1, at, to, len(file))
 		}
-		source, err := dtx.Read(file[at:to])
+		source, err := dtx.ReadDtx1(file[at:to])
 		if err != nil {
 			return File{}, err
 		}

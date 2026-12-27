@@ -2967,7 +2967,12 @@ final class ParityTest {
         variant[tableAt + 3] = 1;
         byte[] rows = file.clone();
         Tune.putLong(rows, tableAt + 4, 1 << 25);
-        for (byte[] wrong : List.of(far, high, variant, rows)) {
+        // the first source as a DTX0 table (SPEC.md 3.1.2)
+        byte[] source = Files.readAllBytes(Path.of("doc", "conformance", "tunes",
+                "voices.ymxr"));
+        int first = Tune.getLong(source, Tune.indexAt(Tune.getWord(source, 4)));
+        source[(first & ~Tune.COUNTED) + 3] = 0;
+        for (byte[] wrong : List.of(far, high, variant, rows, source)) {
             Ran java = ran(Path.of("bin"), "ymxr-trace", wrong, "-silent");
             Ran go = ran(built(), "ymxr-trace", wrong, "-silent");
             assertEquals(1, java.exit(), "the reader reports it: " + java.said());
