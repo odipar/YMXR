@@ -64,7 +64,8 @@ const Unit = 2
 
 // PackingFlags has the flags for the packer.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
-	"-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, Bar, Share, Separate}
+	"-dtx7", ymxr.PairsFlag, ymxr.ExtraFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, Bar,
+	Share, Separate}
 
 // Tags has the flags of ymxs-to-sndh for the tags, for the choice of the
 // core, and for the clock.
@@ -388,12 +389,12 @@ func (p Packing) shared(tunes int) Packing {
 // Dumps has the flags of ym-to-ymxr. Those for the bar column and for one
 // source at several volumes are flags of the tools that read a structure.
 var Dumps = []string{"-k", "-m", "-copies", "-r", "-dtx3", "-dtx4", "-dtx5", "-dtx6", "-dtx7",
-	ymxr.PairsFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag}
+	ymxr.PairsFlag, ymxr.ExtraFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag}
 
 // valued has the flags with a value directly after the name. Any other flag is
 // compared in full, so -leanx is not -lean.
-var valued = []string{"-k", "-m", "-copies", "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, "-t", "-c",
-	"-w", "-r", restore, "-bank", "-use", "-fill", "-note"}
+var valued = []string{"-k", "-m", "-copies", "-cap", ymxr.DepthFlag, ymxr.PeriodFlag,
+	ymxr.ExtraFlag, "-t", "-c", "-w", "-r", restore, "-bank", "-use", "-fill", "-note"}
 
 // Only checks that every argument is a flag of the tool. Another flag or the
 // name of a file is an error (exit 2). A flag that begins with -dtx is not a

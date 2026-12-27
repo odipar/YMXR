@@ -405,6 +405,39 @@ final class ParityTest {
         }
     }
 
+    /** {@code -extraN} in each tool that packs a table (tools.md 4.9): 0 and
+     *  the most, a shorter longest call at another unit and with two rings in
+     *  a page, and DTX5, which ignores the flag. Then the errors in the
+     *  flag. */
+    @Test
+    void theExtraBytesAreTheSameInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        for (String flags : List.of("-extra0", "-extra1000", "-extra40 -k2 -pairs",
+                "-dtx5 -extra40")) {
+            String[] all = flags.split(" ");
+            assertArrayEquals(both("ym-to-ymxr", dump, all),
+                    both("ymxs-to-ymxr", structure, all),
+                    flags + ": the one call and the two stages write one file");
+        }
+        both("ymxr-check", dump, "-extra40");
+        both("ymxs-to-sndh", structure, "-extra40");
+        both("ymxs-to-prg", structure, "-extra40");
+        byte[] tune = both("ym-to-ymxr", dump, "-silent");
+        multiOf(List.of(tune, both("ymxs-to-ymxr", json(ConformanceTest.mapped()))), "-extra40");
+        for (String tool : List.of("ym-to-ymxr", "ymxr-check", "ymxr-multi", "ymxs-to-ymxr",
+                "ymxs-to-sndh", "ymxs-to-prg")) {
+            for (String[] wrong : new String[][] {{"-extra", "not a number: -extra"},
+                    {"-extrax", "not a number: -extrax"},
+                    {"-extra-1", "the extra is 0 to 1000 thousandths, not -1"},
+                    {"-extra1001", "the extra is 0 to 1000 thousandths, not 1001"}}) {
+                Ran ran = same(tool, tool.startsWith("ymxs") ? structure : dump, wrong[0]);
+                assertEquals(2, ran.exit(), tool + " " + wrong[0]);
+                assertTrue(ran.said().contains(tool + ": " + wrong[1]), ran.said());
+            }
+        }
+    }
+
     /** The most calls that are open at once in the table of a tune file. */
     private static int depth(byte[] tune) {
         return Tune.payload(TuneFile.read(tune).packed()).depth();
@@ -3771,7 +3804,8 @@ final class ParityTest {
         List<Path> two = twoDumps();
         // the flags for ym-to-ymxr, for ymxr-multi and for ymxr-sndh
         for (String[] flags : new String[][] {{"", "", ""}, {"", "", "-carried"},
-                {"-dtx3 -k1 -period2", "-dtx5 -cap40 -d1", ""}, {"-k1", "-dtx7 -d1", ""}}) {
+                {"-dtx3 -k1 -period2", "-dtx5 -cap40 -d1", ""},
+                {"-k1", "-dtx7 -d1 -extra100", ""}}) {
             List<byte[]> tunes = new ArrayList<>();
             for (Path dump : two) {
                 tunes.add(both("ym-to-ymxr", Files.readAllBytes(dump), silent(flags[0])));
@@ -3803,7 +3837,7 @@ final class ParityTest {
         byte[] dump = Files.readAllBytes(two.get(0));
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
         Path file = Files.write(scratch.resolve("played.ymxs"), structure);
-        for (String flags : List.of("", "-dtx5 -k1 -cap40 -period2 -d1", "-dtx7 -d1",
+        for (String flags : List.of("", "-dtx5 -k1 -cap40 -period2 -d1", "-dtx7 -d1 -extra100",
                 "-dtx7 -k2 -m96", "-dtx6 -pairs")) {
             byte[] tune = both("ym-to-ymxr", dump, silent(flags
                     + (flags.isEmpty() || flags.startsWith("-dtx7") ? " -pairs" : "")));
@@ -3824,9 +3858,9 @@ final class ParityTest {
             tunes.add(both("ym-to-ymxr", Files.readAllBytes(one), "-k1", "-silent"));
         }
         byte[] set = both("ymxr-sndh", multiOf(tunes, "-n" + stems.get(0), "-n" + stems.get(1),
-                "-dtx7", "-d1", "-silent"), "-t" + stems.get(0), "-silent");
+                "-dtx7", "-d1", "-extra0", "-silent"), "-t" + stems.get(0), "-silent");
         assertArrayEquals(both("ymxr-prg", set, "-silent"),
-                played("play.sh", "-dtx7 -d1 -pairs", two.get(0), two.get(1)), "a set");
+                played("play.sh", "-dtx7 -d1 -extra0 -pairs", two.get(0), two.get(1)), "a set");
         aSetWithoutAnSndhFileHasAProgram();
     }
 

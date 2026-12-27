@@ -16,7 +16,7 @@ In DTX7 at unit 1, the default:
 | Across tunes in DTX7 | Minimum | Maximum | DTX share |
 |---|---|---|---|
 | Mean call | 565 | 1,247 | 24% to 40% |
-| Peak call | 884 | 3,408 | 39% to 85% |
+| Peak call | 884 | 3,054 | 39% to 85% |
 | Mean frame procedure | 377 | 927 | Excluded |
 
 In DTX3 at unit 2:

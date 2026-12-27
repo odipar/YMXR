@@ -178,13 +178,14 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 			sourceRows += source.Rows()
 			sourceBytes += len(dtx.WriteDtx1(source))
 		}
+		busy := busyOfFile(packers, one)
 		unit := packedAs(packers).unitOf(payloads[i].Unit, said)
 		multiple, live := payloads[i].Multiple, Live(column)
 		plain := map[int]Packed{}
 		var packed []byte
 		if ring == Choose {
 			var err error
-			plain, err = Candidates(column, table.Rows(), table.Repeat(), unit, multiple,
+			plain, err = Candidates(column, table.Rows(), table.Repeat(), busy, unit, multiple,
 				packedAs(packers).ringsOf(live, len(column), unit, multiple), first, said)
 			if err != nil {
 				return nil, err
@@ -197,8 +198,8 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 				said.Note(packedAs(packers).ringNote(at))
 			}
 			var err error
-			if packed, err = packTable(column, table.Rows(), table.Repeat(), unit, multiple,
-				at, every); err != nil {
+			if packed, err = packTable(column, table.Rows(), table.Repeat(), busy, unit,
+				multiple, at, every); err != nil {
 				return nil, err
 			}
 		}

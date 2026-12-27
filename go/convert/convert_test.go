@@ -3,6 +3,7 @@ package convert
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,12 +128,14 @@ func TestTheReportHasTwoRingsAPage(t *testing.T) {
 // and its rows are the same. The report has the limit, or the reason why the
 // flag is ignored (tools.md 4.9).
 func TestTheDepthLimitsTheNestedCalls(t *testing.T) {
+	var busy []int
 	packed := func(flags string) ([]byte, *dtx.Table, ymxr.Payload, string) {
 		made, said := reportedOf(t, "Turrican - world 4-3", strings.Fields(flags)...)
 		tune, err := ymxr.Read(made.Written.File)
 		if err != nil {
 			t.Fatal(err)
 		}
+		busy = busyOf(tune)
 		payload, err := ymxr.PayloadOf(made.Written.Table)
 		if err != nil {
 			t.Fatal(err)
@@ -175,6 +178,7 @@ func TestTheDepthLimitsTheNestedCalls(t *testing.T) {
 				options := dtx.DefaultDtx7()
 				options.Refill, options.Depth = ymxr.Refill, one.depth
 				options.Pairs = strings.Contains(flags, ymxr.PairsFlag)
+				options.Extra, options.Busy = ymxr.Extra, busy
 				want, err = dtx.WriteDtx7(rows, options)
 			}
 			if err != nil {
@@ -194,5 +198,100 @@ func TestTheDepthLimitsTheNestedCalls(t *testing.T) {
 			!bytes.Equal(table, plain) {
 			t.Errorf("%s -d1 is not ignored:\n%s", flags, said)
 		}
+	}
+}
+
+// busyOf returns the cycles of the player beside each advance: those of the
+// row before it, and for the advance to the repeat row those of the last row if
+// they are more.
+func busyOf(tune ymxr.File) []int {
+	var sources []ymxr.Source
+	for n, source := range tune.Sources {
+		sources = append(sources, ymxr.Source{Columns: ymxr.TableColumns(source),
+			Repeat: source.Repeat(), Counted: tune.Counted[n]})
+	}
+	cycles := ymxr.RowCycles(ymxr.TableColumns(tune.Table), tune.Effects, sources)
+	busy := append([]int{0}, cycles[:len(cycles)-1]...)
+	if repeat := tune.Table.Repeat(); repeat < len(busy) {
+		busy[repeat] = max(busy[repeat], cycles[len(cycles)-1])
+	}
+	return busy
+}
+
+// Slot 0 has its refills in the calls for rows 0, 32 and so on. In this tune
+// effects start in some of these rows, and column 0 has the longest refills.
+// The packer therefore selects another slot for it, also with -extra0. The file
+// then has the bytes of the table in the order of the columns (tools.md 4.9).
+func TestAColumnWithLongRefillsHasAnotherSlotThanTheLongRows(t *testing.T) {
+	made, _ := reported(t, "-extra0")
+	tune, err := ymxr.Read(made.Written.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := dtx.DefaultDtx7()
+	options.Refill = ymxr.Refill
+	plain, err := dtx.WriteDtx7(tune.Table, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slots := func(table []byte) dtx.Payload7 {
+		header, err := dtx.ReadHeader(table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := dtx.ReadPayload7(table, header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return payload
+	}
+	table := slots(made.Written.Table)
+	if slots(plain).Map[0] != 0 || table.Map[0] == 0 {
+		t.Errorf("column 0 has slot %d in the order of the columns, and slot %d in this tune",
+			slots(plain).Map[0], table.Map[0])
+	}
+	if len(made.Written.Table) != len(plain) {
+		t.Errorf("a table of %d bytes, and of %d in the order of the columns",
+			len(made.Written.Table), len(plain))
+	}
+	// the size of each column in the report is that of its stream
+	payload, err := ymxr.PayloadOf(made.Written.Table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	streams := 0
+	for c, size := range payload.Bytes {
+		if payload.IsLive(c) {
+			streams += size
+		}
+	}
+	if want := len(table.Rows.Bytes()) - slices.Min(table.Rows.Starts); streams != want {
+		t.Errorf("streams of %d bytes, and the file has %d", streams, want)
+	}
+}
+
+// -extraN is for DTX7 (tools.md 4.9). A table has at most N thousandths more
+// bytes than with -extra0. The report has a line if the flag is passed.
+func TestTheExtraBytesAreForDtx7(t *testing.T) {
+	const ignored = "ignored: a shorter longest play call is DTX7's, and the table is DTX"
+	for _, one := range []struct{ flags, row string }{
+		{"-dtx7", ""},
+		{"-extra1", "at most 1 thousandth more bytes, for a shorter longest play call"},
+		{"-dtx7 -extra25", "at most 25 thousandths more bytes, for a shorter longest play call"},
+		{"-dtx6 -extra25", ignored + "6"},
+		{"-dtx3 -extra0", ignored + "3"},
+	} {
+		_, said := reported(t, strings.Fields(one.flags)...)
+		if one.row == "" && strings.Contains(said, ymxr.ExtraFlag) ||
+			!strings.Contains(said, one.row+"\n") {
+			t.Errorf("the report of %s:\n%s", one.flags, said)
+		}
+	}
+	least, _ := reportedOf(t, "Synergy Credits", "-extra0")
+	plain, _ := reportedOf(t, "Synergy Credits")
+	named, _ := reportedOf(t, "Synergy Credits", "-extra10")
+	few, more := len(least.Written.Table), len(plain.Written.Table)
+	if more <= few || more > few+few/100 || !bytes.Equal(plain.Written.Table, named.Written.Table) {
+		t.Errorf("a table of %d bytes, and of %d with -extra0", more, few)
 	}
 }

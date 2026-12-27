@@ -1,8 +1,8 @@
 <svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="480" viewBox="0 0 820 480" font-family="Helvetica, Arial, sans-serif">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title id="title">The longest call falls from 4,610 cycles in DTX3 to 3,792 in DTX7</title>
+<title id="title">The longest call falls from 4,610 cycles in DTX3 to 3,786 in DTX7</title>
 <desc id="description">The longest play call of each tune over all passes of its loop, in 68000 cycles, without ticks and waits for the bus. DTX7 at unit 1, the default, and DTX3 at unit 2.</desc>
-<text x="12.0" y="24.0" font-size="16" fill="#0b0b0b" font-weight="bold">The longest call falls from 4,610 cycles in DTX3 to 3,792 in DTX7</text>
+<text x="12.0" y="24.0" font-size="16" fill="#0b0b0b" font-weight="bold">The longest call falls from 4,610 cycles in DTX3 to 3,786 in DTX7</text>
 <text x="12.0" y="43.0" font-size="12.5" fill="#495665">The longest play call of each tune over all passes of its loop, in 68000 cycles, without ticks</text>
 <text x="12.0" y="59.0" font-size="12.5" fill="#495665">and waits for the bus. DTX7 at unit 1, the default, and DTX3 at unit 2.</text>
 <line x1="249.5" y1="94" x2="249.5" y2="470" stroke="#b9c1c9"/>
@@ -13,55 +13,55 @@
 <line x1="744.4" y1="92" x2="744.4" y2="470" stroke="#495665" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="748.4" y="84.0" font-size="12.5" fill="#495665" text-anchor="end">budget of R4.5: 6,656</text>
 <text x="240.0" y="117.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Synergy Credits</text>
-<path d="M250.0 100.0h278.7a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-278.7z" fill="#c77d00"><title>Synergy Credits, DTX7: longest call 3,792 cycles</title></path>
-<text x="537.7" y="110.3" font-size="12" fill="#0b0b0b">3,792</text>
+<path d="M250.0 100.0h278.2a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-278.2z" fill="#c77d00"><title>Synergy Credits, DTX7: longest call 3,786 cycles</title></path>
+<text x="537.2" y="110.3" font-size="12" fill="#0b0b0b">3,786</text>
 <path d="M250.0 114.0h339.5a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-339.5z" fill="#2457a5"><title>Synergy Credits, DTX3: longest call 4,610 cycles</title></path>
 <text x="598.5" y="124.3" font-size="12" fill="#0b0b0b">4,610</text>
-<text x="240.0" y="151.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Digidrum preempt, built</text>
-<path d="M250.0 134.0h250.2a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-250.2z" fill="#c77d00"><title>Digidrum preempt, built, DTX7: longest call 3,408 cycles</title></path>
-<text x="509.2" y="144.3" font-size="12" fill="#0b0b0b">3,408</text>
-<path d="M250.0 148.0h265.3a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-265.3z" fill="#2457a5"><title>Digidrum preempt, built, DTX3: longest call 3,612 cycles</title></path>
-<text x="524.3" y="158.3" font-size="12" fill="#0b0b0b">3,612</text>
+<text x="240.0" y="151.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">DBA 5</text>
+<path d="M250.0 134.0h228.3a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-228.3z" fill="#c77d00"><title>DBA 5, DTX7: longest call 3,114 cycles</title></path>
+<text x="487.3" y="144.3" font-size="12" fill="#0b0b0b">3,114</text>
+<path d="M250.0 148.0h281.7a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-281.7z" fill="#2457a5"><title>DBA 5, DTX3: longest call 3,832 cycles</title></path>
+<text x="540.7" y="158.3" font-size="12" fill="#0b0b0b">3,832</text>
 <text x="240.0" y="185.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">DBA 2</text>
-<path d="M250.0 168.0h231.0a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-231.0z" fill="#c77d00"><title>DBA 2, DTX7: longest call 3,150 cycles</title></path>
-<text x="490.0" y="178.3" font-size="12" fill="#0b0b0b">3,150</text>
+<path d="M250.0 168.0h215.4a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-215.4z" fill="#c77d00"><title>DBA 2, DTX7: longest call 2,940 cycles</title></path>
+<text x="474.4" y="178.3" font-size="12" fill="#0b0b0b">2,940</text>
 <path d="M250.0 182.0h318.7a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-318.7z" fill="#2457a5"><title>DBA 2, DTX3: longest call 4,330 cycles</title></path>
 <text x="577.7" y="192.3" font-size="12" fill="#0b0b0b">4,330</text>
-<text x="240.0" y="219.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">DBA 5</text>
-<path d="M250.0 202.0h230.9a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-230.9z" fill="#c77d00"><title>DBA 5, DTX7: longest call 3,148 cycles</title></path>
-<text x="489.9" y="212.3" font-size="12" fill="#0b0b0b">3,148</text>
-<path d="M250.0 216.0h281.7a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-281.7z" fill="#2457a5"><title>DBA 5, DTX3: longest call 3,832 cycles</title></path>
-<text x="540.7" y="226.3" font-size="12" fill="#0b0b0b">3,832</text>
+<text x="240.0" y="219.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Digidrum preempt, built</text>
+<path d="M250.0 202.0h199.5a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-199.5z" fill="#c77d00"><title>Digidrum preempt, built, DTX7: longest call 2,726 cycles</title></path>
+<text x="458.5" y="212.3" font-size="12" fill="#0b0b0b">2,726</text>
+<path d="M250.0 216.0h265.3a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-265.3z" fill="#2457a5"><title>Digidrum preempt, built, DTX3: longest call 3,612 cycles</title></path>
+<text x="524.3" y="226.3" font-size="12" fill="#0b0b0b">3,612</text>
 <text x="240.0" y="253.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">capture</text>
-<path d="M250.0 236.0h208.3a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-208.3z" fill="#c77d00"><title>capture, DTX7: longest call 2,844 cycles</title></path>
-<text x="467.3" y="246.3" font-size="12" fill="#0b0b0b">2,844</text>
+<path d="M250.0 236.0h194.7a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-194.7z" fill="#c77d00"><title>capture, DTX7: longest call 2,662 cycles</title></path>
+<text x="453.7" y="246.3" font-size="12" fill="#0b0b0b">2,662</text>
 <path d="M250.0 250.0h277.1a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-277.1z" fill="#2457a5"><title>capture, DTX3: longest call 3,770 cycles</title></path>
 <text x="536.1" y="260.3" font-size="12" fill="#0b0b0b">3,770</text>
 <text x="240.0" y="287.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Retrigger retune, built</text>
-<path d="M250.0 270.0h205.6a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-205.6z" fill="#c77d00"><title>Retrigger retune, built, DTX7: longest call 2,808 cycles</title></path>
-<text x="464.6" y="280.3" font-size="12" fill="#0b0b0b">2,808</text>
+<path d="M250.0 270.0h191.9a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-191.9z" fill="#c77d00"><title>Retrigger retune, built, DTX7: longest call 2,624 cycles</title></path>
+<text x="450.9" y="280.3" font-size="12" fill="#0b0b0b">2,624</text>
 <path d="M250.0 284.0h201.0a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-201.0z" fill="#2457a5"><title>Retrigger retune, built, DTX3: longest call 2,746 cycles</title></path>
 <text x="460.0" y="294.3" font-size="12" fill="#0b0b0b">2,746</text>
 <text x="240.0" y="321.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Chambers of Shaolin 5 - you blew it!</text>
-<path d="M250.0 304.0h195.8a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-195.8z" fill="#c77d00"><title>Chambers of Shaolin 5 - you blew it!, DTX7: longest call 2,676 cycles</title></path>
-<text x="454.8" y="314.3" font-size="12" fill="#0b0b0b">2,676</text>
+<path d="M250.0 304.0h186.9a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-186.9z" fill="#c77d00"><title>Chambers of Shaolin 5 - you blew it!, DTX7: longest call 2,556 cycles</title></path>
+<text x="445.9" y="314.3" font-size="12" fill="#0b0b0b">2,556</text>
 <path d="M250.0 318.0h269.9a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-269.9z" fill="#2457a5"><title>Chambers of Shaolin 5 - you blew it!, DTX3: longest call 3,674 cycles</title></path>
 <text x="528.9" y="328.3" font-size="12" fill="#0b0b0b">3,674</text>
-<text x="240.0" y="355.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Turrican 2 - world completed 1</text>
-<path d="M250.0 338.0h182.1a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-182.1z" fill="#c77d00"><title>Turrican 2 - world completed 1, DTX7: longest call 2,492 cycles</title></path>
-<text x="441.1" y="348.3" font-size="12" fill="#0b0b0b">2,492</text>
-<path d="M250.0 352.0h291.6a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-291.6z" fill="#2457a5"><title>Turrican 2 - world completed 1, DTX3: longest call 3,966 cycles</title></path>
-<text x="550.6" y="362.3" font-size="12" fill="#0b0b0b">3,966</text>
+<text x="240.0" y="355.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Big - Samantha Fox Strip Poker 6</text>
+<path d="M250.0 338.0h161.5a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-161.5z" fill="#c77d00"><title>Big - Samantha Fox Strip Poker 6, DTX7: longest call 2,214 cycles</title></path>
+<text x="420.5" y="348.3" font-size="12" fill="#0b0b0b">2,214</text>
+<path d="M250.0 352.0h207.2a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-207.2z" fill="#2457a5"><title>Big - Samantha Fox Strip Poker 6, DTX3: longest call 2,830 cycles</title></path>
+<text x="466.2" y="362.3" font-size="12" fill="#0b0b0b">2,830</text>
 <text x="240.0" y="389.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Turrican - world 4-3</text>
-<path d="M250.0 372.0h172.3a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-172.3z" fill="#c77d00"><title>Turrican - world 4-3, DTX7: longest call 2,360 cycles</title></path>
-<text x="431.3" y="382.3" font-size="12" fill="#0b0b0b">2,360</text>
+<path d="M250.0 372.0h154.0a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-154.0z" fill="#c77d00"><title>Turrican - world 4-3, DTX7: longest call 2,114 cycles</title></path>
+<text x="413.0" y="382.3" font-size="12" fill="#0b0b0b">2,114</text>
 <path d="M250.0 386.0h317.9a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-317.9z" fill="#2457a5"><title>Turrican - world 4-3, DTX3: longest call 4,320 cycles</title></path>
 <text x="576.9" y="396.3" font-size="12" fill="#0b0b0b">4,320</text>
-<text x="240.0" y="423.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Big - Samantha Fox Strip Poker 6</text>
-<path d="M250.0 406.0h161.5a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-161.5z" fill="#c77d00"><title>Big - Samantha Fox Strip Poker 6, DTX7: longest call 2,214 cycles</title></path>
-<text x="420.5" y="416.3" font-size="12" fill="#0b0b0b">2,214</text>
-<path d="M250.0 420.0h207.2a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-207.2z" fill="#2457a5"><title>Big - Samantha Fox Strip Poker 6, DTX3: longest call 2,830 cycles</title></path>
-<text x="466.2" y="430.3" font-size="12" fill="#0b0b0b">2,830</text>
+<text x="240.0" y="423.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Turrican 2 - world completed 1</text>
+<path d="M250.0 406.0h141.1a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-141.1z" fill="#c77d00"><title>Turrican 2 - world completed 1, DTX7: longest call 1,940 cycles</title></path>
+<text x="400.1" y="416.3" font-size="12" fill="#0b0b0b">1,940</text>
+<path d="M250.0 420.0h291.6a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-291.6z" fill="#2457a5"><title>Turrican 2 - world completed 1, DTX3: longest call 3,966 cycles</title></path>
+<text x="550.6" y="430.3" font-size="12" fill="#0b0b0b">3,966</text>
 <text x="240.0" y="457.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Circus Attractions 2</text>
 <path d="M250.0 440.0h119.6a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-119.6z" fill="#c77d00"><title>Circus Attractions 2, DTX7: longest call 1,650 cycles</title></path>
 <text x="378.6" y="450.3" font-size="12" fill="#0b0b0b">1,650</text>

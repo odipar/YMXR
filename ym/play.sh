@@ -46,9 +46,12 @@
 #              once, 1 to 255. The default is 6
 #   -pairs     for -dtx7 and one tune: pack it for a player with two rings
 #              in a page of 256 bytes. This is the default for a dump
+#   -extraN    for -dtx7: the longest play call is shorter, in a table with
+#              at most N thousandths more bytes, 0 to 1000. The default is
+#              10, which is 1%
 #
 # For several tunes, ymxr-multi chooses the rings for the set (tools.md 4.7).
-# It then gets -mN, -copies[S], -dtxV, -capT and -dD instead of the
+# It then gets -mN, -copies[S], -dtxV, -capT, -dD and -extraN instead of the
 # converter. -pairs is ignored.
 #
 # The tags:
@@ -133,6 +136,7 @@ period=
 variant=
 cap=
 depth=
+extra=
 pairs=
 title=
 composer=
@@ -173,6 +177,7 @@ while [ "$left" -gt 0 ]; do
         -dtx*) variant=$arg ;;
         -cap*) cap=$arg ;;
         -d*) depth=$arg ;;
+        -extra*) extra=$arg ;;
         -pairs) pairs=$arg ;;
         -c*) composer=${arg#-c} ;;
         -v*) vbls=${arg#-v} ;;
@@ -218,7 +223,7 @@ fi
 # The flags for the converter are an error for a tune file, which is already
 # packed. All names are checked before any dump is converted, so that the
 # error is always reported at once.
-if [ -n "$unit$ring$repeat$copies$period$variant$cap$depth$pairs" ]; then
+if [ -n "$unit$ring$repeat$copies$period$variant$cap$depth$extra$pairs" ]; then
     left=$#
     while [ "$left" -gt 0 ]; do
         arg=$1
@@ -264,8 +269,8 @@ while [ "$left" -gt 0 ]; do
             mkdir -p "$work/$at"
             file=$work/$at/${name%.*}.ymxr
             # the tables of a set are packed again for its rings, so only
-            # ymxr-multi gets -mN, -copies and the variant with its limits.
-            # The table here is DTX3, which has every unit and period
+            # ymxr-multi gets -mN, -copies, -extraN and the variant with its
+            # limits. The table here is DTX3, which has every unit and period
             # multiple. ymxr-multi keeps the unit of each tune, and that of
             # DTX7, the default format, is 1 by default. One tune has the
             # player for itself, and ymxs-to-prg also packs it with -pairs.
@@ -283,8 +288,8 @@ while [ "$left" -gt 0 ]; do
                 "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
                     ${repeat:+"$repeat"} ${period:+"$period"} \
                     ${copies:+"$copies"} ${variant:+"$variant"} \
-                    ${cap:+"$cap"} ${depth:+"$depth"} ${pairs:+"$pairs"} \
-                    $silent < "$tune" > "$file"
+                    ${cap:+"$cap"} ${depth:+"$depth"} ${extra:+"$extra"} \
+                    ${pairs:+"$pairs"} $silent < "$tune" > "$file"
             fi
             ;;
     esac
@@ -298,8 +303,8 @@ done
 # (BINARIES.md 0). A single tune file is used as it is.
 if [ "$tunes" -gt 1 ]; then
     "$here/bin/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} \
-        ${variant:+"$variant"} ${cap:+"$cap"} ${depth:+"$depth"} $silent \
-        > "$work/TUNE.YMXR"
+        ${variant:+"$variant"} ${cap:+"$cap"} ${depth:+"$depth"} \
+        ${extra:+"$extra"} $silent > "$work/TUNE.YMXR"
 else
     cp "$1" "$work/TUNE.YMXR"
 fi

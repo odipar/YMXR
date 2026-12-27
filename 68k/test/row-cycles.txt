@@ -1,0 +1,41 @@
+# The cycles of the play call without its advance, for some rows of the tunes
+# in doc/conformance/tunes: the tune, the row and the cycles. test_ymxr.py
+# compares them with its counts in a run with -kit and -cycles. The tests of
+# both trees compare the difference between two rows of a tune with that of
+# RowCycles.
+claims             0  2344
+claims             1  2420
+counted            0  2246
+counted            1   692
+counted           42  1790
+counted           54   764
+cuts               0  2002
+cuts               5  1964
+deferred           1   494
+deferred           3  1960
+envelope           1   488
+envelope          52   624
+envelope-counted   1   488
+envelope-counted  40  1988
+four-timers        5  1406
+four-timers        7   712
+four-timers       12   774
+four-timers       14   800
+four-timers       16   826
+four-timers       20   942
+four-timers       25  1196
+four-timers       42   998
+four-timers       95  1368
+four-timers      105   866
+mapped             1   668
+mapped            12  1010
+mapped            32  5328
+mapped            40  1352
+retune             1   650
+retune            58  1100
+sync-even          8  4976
+sync-even         14  1774
+synergy            1   904
+synergy            2   860
+voices             3   676
+voices            40   712

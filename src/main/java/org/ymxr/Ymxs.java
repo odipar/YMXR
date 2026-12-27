@@ -52,6 +52,9 @@ final class Ymxs {
          *  ({@link Tune.Variant}). */
         static final String DEPTH = "-d";
 
+        /** The flag for {@link Tune.Variant#extra}. */
+        static final String EXTRA = "-extra";
+
         /** Whether a flag is {@code -dD}. The flags for the variants begin
          *  with {@code -d} too. */
         static boolean isDepth(String flag) {
@@ -139,11 +142,12 @@ final class Ymxs {
          *  to {@code -dtx7}, or DTX7 by default. {@code -capT} sets the cap
          *  for DTX4 and DTX5, which is 0 by default, and {@code -dD} the
          *  depth for DTX5 to DTX7. The other variants ignore them, and all
-         *  except DTX7 ignore {@code -pairs}. */
+         *  except DTX7 ignore {@code -pairs} and {@code -extraN}. */
         static Tune.Variant variant(List<String> flags) {
             int variant = org.dtx.Dtx.DTX7;
             int cap = 0;
             int depth = org.dtx.Dtx4.DEPTH;
+            int extra = Tune.EXTRA;
             for (String flag : flags) {
                 if (flag.equals(PAIRS)) {
                     continue;
@@ -168,6 +172,16 @@ final class Ymxs {
                     if (cap < 0 || cap > 65535) {
                         throw new IllegalArgumentException("the cap is 0 to 65535, not " + cap);
                     }
+                } else if (flag.startsWith(EXTRA)) {
+                    try {
+                        extra = Numbers.whole(flag.substring(EXTRA.length()));
+                    } catch (NumberFormatException no) {
+                        throw new IllegalArgumentException("not a number: " + flag);
+                    }
+                    if (extra < 0 || extra > org.maat.RowPacker.EXTRA_MOST) {
+                        throw new IllegalArgumentException("the extra is 0 to "
+                                + org.maat.RowPacker.EXTRA_MOST + " thousandths, not " + extra);
+                    }
                 } else if (isDepth(flag)) {
                     try {
                         depth = Numbers.whole(flag.substring(DEPTH.length()));
@@ -182,7 +196,7 @@ final class Ymxs {
             }
             Tune.Variant named = new Tune.Variant(variant, cap);
             return (named.capped() ? named : new Tune.Variant(variant, 0))
-                    .withDepth(depth).withPairs(flags.contains(PAIRS));
+                    .withDepth(depth).withPairs(flags.contains(PAIRS)).withExtra(extra);
         }
 
         java.util.List<org.dtx.Packer> packers() {
@@ -446,8 +460,8 @@ final class Ymxs {
 
     /** The flags for the packer, which {@link Tool#of} leaves to the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-dtx6", "-dtx7", Packing.PAIRS, "-cap", Packing.DEPTH, Packing.PERIOD, Packing.BAR,
-        Packing.SHARE, Packing.SEPARATE};
+        "-dtx6", "-dtx7", Packing.PAIRS, Packing.EXTRA, "-cap", Packing.DEPTH, Packing.PERIOD,
+        Packing.BAR, Packing.SHARE, Packing.SEPARATE};
 
     /** The flags of {@code ymxs-to-sndh} for the tags, for the choice of the
      *  core (BINARIES.md 2.1), and for the clock. */
@@ -499,8 +513,8 @@ final class Ymxs {
     /** The flags with a value directly after the name. Any other flag is
      *  compared in full, so {@code -leanx} is not {@code -lean}. */
     private static final Set<String> VALUED = Set.of("-k", "-m", "-copies", "-cap",
-            Packing.DEPTH, Packing.PERIOD, "-t", "-c", "-w", "-r", "-restore", "-bank", "-use",
-            "-fill", "-note");
+            Packing.DEPTH, Packing.PERIOD, Packing.EXTRA, "-t", "-c", "-w", "-r", "-restore",
+            "-bank", "-use", "-fill", "-note");
 
     /** Checks that every argument is a flag of the tool. Another flag or the
      *  name of a file is an error (exit 2). -raster and -restore are other

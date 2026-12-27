@@ -183,12 +183,13 @@ final class SetRings {
                 sourceRows += source.rows();
                 sourceBytes += Dtx1.write(source).length;
             }
+            int[] busy = RowCycles.busy(packers, one);
             int tableLive = Tune.live(column);
             SortedMap<Integer, Tune.Packed> plain = new java.util.TreeMap<>();
             byte[] packed;
             if (ring == Tune.CHOOSE) {
-                plain = Tune.candidates(column, table.rows(), table.repeat(), unit, multiple,
-                        Tune.rings(tableLive, column.length, unit, multiple,
+                plain = Tune.candidates(column, table.rows(), table.repeat(), busy, unit,
+                        multiple, Tune.rings(tableLive, column.length, unit, multiple,
                                 Tune.variant(packers)), first, report);
                 // any of the tables will do here, since it is replaced below
                 packed = plain.values().iterator().next().table();
@@ -198,8 +199,8 @@ final class SetRings {
                 if (at != ring) {
                     report.note(variant.ringNote(at));
                 }
-                packed = Tune.table(column, table.rows(), table.repeat(), unit, multiple, at,
-                        every);
+                packed = Tune.table(column, table.rows(), table.repeat(), busy, unit, multiple,
+                        at, every);
             }
             tunes.add(new Tune.Written(Tune.withTable(files.get(i), packed), table.repeat(),
                     packed, Tune.variant(packers).pairs(), table.rows(), unit, multiple,

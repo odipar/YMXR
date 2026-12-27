@@ -3635,6 +3635,8 @@ IN_SILENCE = re.compile(r" has volume 0 or its (?:tone|noise) off\b")
 # The warning of YMXS about a sync of a voice on whose period an effect runs
 # (YMXS, SPEC.md 6, rule 1(f)).
 LEFT_OUT = re.compile(r": the frame leaves the sync to the effect\b")
+# A warning of YMXS about a row after the wrap (YMXS, SPEC.md 6.3 step 7).
+AFTER_WRAP = re.compile(r", after the wrap: ")
 
 
 def built(name, tune, checked=False):
@@ -3645,13 +3647,14 @@ def built(name, tune, checked=False):
     tools.md 7.2). Rules 5 and 1(f) are the exceptions, because the tunes
     here test the player. It writes a period in silence as it writes any
     other, and it leaves out a sync of a voice on whose period an effect
-    runs."""
+    runs. A row after the wrap is another exception, because the random
+    tunes follow the rules in the first pass of their rows."""
     code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3", "-silent"],
                          json.dumps(tune).encode())
     assert code == 0, err.decode()
     warned = [line for line in err.decode().splitlines()
               if ": warning: " in line and not IN_SILENCE.search(line)
-              and not LEFT_OUT.search(line)]
+              and not LEFT_OUT.search(line) and not AFTER_WRAP.search(line)]
     assert not checked or not warned, "%s: %s" % (name, warned[0])
     at = os.path.join(tempfile.mkdtemp(), name + ".ymxr")
     with open(at, "wb") as f:
@@ -9303,6 +9306,19 @@ def synced_read(general):
         elif tuple(int(x.replace(",", "")) for x in m.groups()) != want:
             stale.append("performance.md reads %s for %s of a target of a sync, and the rig"
                          " counts %s" % (m.groups(), row, want))
+    return stale
+
+
+def rows_read(calls):
+    """Compares 68k/test/row-cycles.txt with the play calls of the kit. calls
+    has the cycles of each call without its advance, by tune."""
+    stale = []
+    for line in open(os.path.join(ROOT, "68k", "test", "row-cycles.txt")):
+        if not line.startswith("#"):
+            name, row, cycles = line.split()
+            if calls[name][int(row)] != int(cycles):
+                stale.append("row-cycles.txt lists %s cycles for row %s of %s, and the rig counts"
+                             " %d" % (cycles, row, name, calls[name][int(row)]))
     return stale
 
 
@@ -19296,9 +19312,10 @@ def near_runs(names):
 SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
 # The same limits for a tune in which a deferred start waits for more than a
-# frame. The advance follows the running timer in each of these frames.
+# frame. The advance follows the running timer in each of these frames. The
+# highest is 3,762 cycles, for the tune `deferred` of the kit in DTX7.
 SPLIT_WAIT_MEAN = 2400
-SPLIT_WAIT_MOST = 3600
+SPLIT_WAIT_MOST = 3800
 
 
 # The tune on which -split measures F if the tunes of a run do not have a
@@ -19918,6 +19935,8 @@ def main():
     plays = {}
     # by tune, the most expensive call, complete and as R4.5 counts it
     peaks = {}
+    # by tune, each call without its advance
+    rests = {}
     another = []
 
     def played_tune(ym):
@@ -19992,6 +20011,7 @@ def main():
                 measured[os.path.basename(ym)[:-3].replace("  ", " ")] = refills_of
             if cost and not perf:
                 peaks[os.path.basename(ym)[:-5]] = (max(cost), max(where[12]))
+                rests[os.path.basename(ym)[:-5]] = [c - a for c, a in zip(cost, where[3])]
             if kit:
                 line += ", the player's frames are the reader's entries"
             if cost and perf:
@@ -20146,6 +20166,7 @@ def main():
         # the ticks of a sync target and the syncs at a start in the kit,
         # and the cycles of deferred starts, compared with performance.md
         stale += synced_read(general)
+        stale += rows_read(rests)
         stale += deferred_read(cycles_of)
         with tempfile.TemporaryDirectory(prefix="ymxr68") as work:
             # square-sync, converted by the writer as it is now

@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +26,7 @@ import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
@@ -32,6 +34,7 @@ import org.dtx.Dtx3;
 import org.dtx.Dtx4;
 import org.dtx.Dtx7;
 import org.dtx.Table;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -244,6 +247,82 @@ final class ConversionTest {
         rows[2][8] = 0x2C;
         rows[2][15] = (byte) 200;
         assertEquals(List.of(), Check.of(ym6(rows, 1_000)));
+    }
+
+    /** The kinds of an effect in a YM6 dump. */
+    private static final int SQUARE = 0;
+    private static final int DRUM = 1;
+    private static final int SINUS = 2;
+    private static final int BUZZER = 3;
+
+    /** Sets an effect on voice A in one of the two slots of a frame. */
+    private static void slot(byte[] row, int slot, int kind) {
+        row[1 + 2 * slot] |= (byte) (kind << 6 | 0x10);
+        row[6 + 2 * slot] |= 0x20;
+        row[14 + slot] = (byte) (200 - 100 * slot);
+    }
+
+    /** A dump of six frames with volume 12 on voice A, edited by {@code set}. */
+    private static byte[] slots(Consumer<byte[][]> set) {
+        byte[][] rows = new byte[6][16];
+        for (byte[] row : rows) {
+            row[7] = 0x38;
+            row[8] = 12;
+            row[13] = (byte) 255;
+        }
+        set.accept(rows);
+        return ym6(rows, 1_000);
+    }
+
+    /** Two effects of a dump on one register (YMXS, ym.md 7.3): the second of
+     *  one frame plays, a drum that starts ends that of the other slot on its
+     *  voice, and a drum has priority over a square wave, also beside a
+     *  sinus. */
+    @Test
+    void oneOfTwoEffectsOnARegisterPlays() {
+        IntFunction<byte[]> both = kind -> slots(rows -> {
+            rows[1][8] = 0;
+            slot(rows[1], 0, kind);
+            slot(rows[1], 1, kind);
+        });
+        byte[] later = slots(rows -> {
+            rows[0][8] = 0;
+            rows[1][8] = 0;
+            slot(rows[0], 0, DRUM);
+            slot(rows[1], 1, DRUM);
+        });
+        byte[] beside = slots(rows -> {
+            rows[0][8] = 0;
+            slot(rows[0], 1, DRUM);
+            slot(rows[1], 0, SQUARE);
+            slot(rows[1], 1, SINUS);
+        });
+        for (int kind : new int[] {SQUARE, DRUM, BUZZER}) {
+            assertEquals(List.of(), changed(both.apply(kind), rows -> { }), "kind " + kind);
+        }
+        assertEquals(List.of(), changed(later, rows -> { }), "on the voice of the other one");
+        assertEquals(List.of(), changed(beside, rows -> { }), "beside a sinus");
+        assertEquals(List.of("1: effect 0 runs source 1, and effect 1 has the same target"),
+                changed(both.apply(SQUARE), rows -> {
+                    set(rows, 1, rows.get(1).operations().get(YMXS.Timer.D));
+                    set(rows, 2, new YMXS.Stop());
+                }), "the first slot plays too");
+        assertEquals(List.of("1: effect 0 and effect 1 run on R8"), changed(later, rows -> {
+            set(rows, 1, null);
+            set(rows, 2, new YMXS.Stop());
+        }), "the first drum goes on");
+    }
+
+    /** Sets the operation of Timer A in row {@code r}, or removes it where
+     *  {@code one} is null. */
+    private static void set(List<YMXS.Row> rows, int r, YMXS.@Nullable Operation one) {
+        Map<YMXS.Timer, YMXS.Operation> all = new HashMap<>(rows.get(r).operations());
+        if (one == null) {
+            all.remove(YMXS.Timer.A);
+        } else {
+            all.put(YMXS.Timer.A, one);
+        }
+        rows.set(r, row(rows.get(r).registers(), all));
     }
 
     /** A YM6 dump at 50 Hz of these rows of 16 registers, with one drum of
@@ -776,6 +855,7 @@ final class ConversionTest {
         for (String flags : List.of("-dtx5", "-dtx6", "-dtx7", "-dtx7 -pairs")) {
             Tune.Written plain = limited(dump, flags, ", at most 6 calls open at once");
             Table table = TuneFile.read(plain.file()).table();
+            int[] busy = busy(plain.file());
             assertTrue(Tune.payload(plain.table()).depth() >= 2,
                     flags + ": the table has nested calls");
             for (int depth : new int[] {1, 6, 12}) {
@@ -794,7 +874,7 @@ final class ConversionTest {
                             payload.multiple());
                     default -> Dtx7.write(table, Dtx7.Options.DEFAULT
                             .at(1, Tune.CHOOSE, Tune.REFILL).withDepth(depth)
-                            .withPairs(flags.contains("-pairs")));
+                            .withPairs(flags.contains("-pairs")).withExtra(Tune.EXTRA, busy));
                 }, tune.table(), flags + " -d" + depth + ": the table of DTX");
                 Table rows = TuneFile.read(tune.file()).table();
                 for (int c = 0; c < table.columns(); c++) {
@@ -809,6 +889,65 @@ final class ConversionTest {
                             + " nested calls are those of DTX5 to DTX7, and the table is DTX"
                             + variant).file());
         }
+    }
+
+    /** The cycles of the player beside each advance, for a DTX7 table of this
+     *  tune. */
+    private static int[] busy(byte[] file) {
+        return RowCycles.busy(Tune.packers(new Tune.Variant(Dtx.DTX7, 0), false, 0),
+                TuneFile.read(file));
+    }
+
+    @Test
+    void aColumnWithLongRefillsHasAnotherSlotThanTheLongRows() throws IOException {
+        // Slot 0 has its refills in the calls for rows 0, 32 and so on. In
+        // this tune effects start in some of these rows, and column 0 has the
+        // longest refills. The packer therefore selects another slot for it,
+        // also with -extra0. The file then has the bytes of the table in the
+        // order of the columns (tools.md 4.9).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        Tune.Written tune = YmToYmxr.convert(dump, List.of("-extra0"), new Report()).written();
+        byte[] plain = Dtx7.write(TuneFile.read(tune.file()).table(),
+                Dtx7.Options.DEFAULT.at(1, Tune.CHOOSE, Tune.REFILL));
+        Dtx7.Payload table = Dtx7.payload(tune.table());
+        assertEquals(0, Dtx7.payload(plain).map()[0], "the slot in the order of the columns");
+        assertNotEquals(0, table.map()[0], "the slot in this tune");
+        assertEquals(plain.length, tune.table().length);
+        // the size of each column in the report is that of its stream
+        Tune.Payload payload = Tune.payload(tune.table());
+        int streams = IntStream.range(0, payload.bytes().length).filter(payload::live)
+                .map(c -> payload.bytes()[c]).sum();
+        assertEquals(table.rows().bytes().length
+                - Arrays.stream(table.rows().starts()).min().getAsInt(), streams);
+    }
+
+    @Test
+    void theExtraBytesAreForDtx7() throws IOException {
+        // -extraN is for DTX7 (tools.md 4.9). A table has at most N
+        // thousandths more bytes than with -extra0. The report has a line if
+        // the flag is passed.
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        String ignored = "ignored: a shorter longest play call is DTX7's, and the table is DTX";
+        for (String[] one : new String[][] {{"-dtx7", ""},
+                {"-extra1", "at most 1 thousandth more bytes, for a shorter longest play call"},
+                {"-dtx7 -extra25",
+                    "at most 25 thousandths more bytes, for a shorter longest play call"},
+                {"-dtx6 -extra25", ignored + "6"}, {"-dtx3 -extra0", ignored + "3"}}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            YmToYmxr.convert(dump, List.of(one[0].split(" ")), report(out));
+            String said = out.toString(StandardCharsets.UTF_8);
+            assertEquals(!one[1].isEmpty(), said.contains("  -extra  "), said);
+            assertTrue(said.lines().anyMatch(line -> line.endsWith(one[1])), said);
+        }
+        dump = Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym"));
+        byte[] least = YmToYmxr.convert(dump, List.of("-extra0"), new Report()).written().table();
+        byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().table();
+        assertTrue(plain.length > least.length
+                && plain.length <= least.length + least.length / 100,
+                () -> "a table of " + plain.length + " bytes, and " + least.length
+                        + " with -extra0");
+        assertArrayEquals(plain, YmToYmxr.convert(dump, List.of("-extra10"), new Report())
+                .written().table(), "-extra10 is the default");
     }
 
     /** The tune of a dump with these flags. The report must have a line that
@@ -867,7 +1006,8 @@ final class ConversionTest {
                 assertArrayEquals(table.column(c), other.column(c), flags + ": column " + c);
             }
             assertArrayEquals(Dtx7.write(table, Dtx7.Options.DEFAULT.at(1, ring, Tune.REFILL)
-                    .withPairs(true)), paired.table(), flags + ": the table of DTX");
+                    .withPairs(true).withExtra(Tune.EXTRA, busy(plain.file()))), paired.table(),
+                    flags + ": the table of DTX");
             int state = Tune.state(paired.table(), true);
             int shared = Tune.state(paired.table(), false);
             int at = Tune.payload(paired.table()).ring();
@@ -1037,7 +1177,8 @@ final class ConversionTest {
         Dtx7.Payload dtx7 = Dtx7.payload(table);
         assertEquals(Tune.REFILL, dtx7.rows().refill());
         assertEquals(dtx7.slots().length, payload.live(), "a slot for each live column");
-        assertEquals(dtx7.rows().bytes().length - dtx7.rows().starts()[0],
+        assertEquals(dtx7.rows().bytes().length
+                - Arrays.stream(dtx7.rows().starts()).min().getAsInt(),
                 Arrays.stream(payload.bytes()).filter(bytes -> bytes >= 0).sum(),
                 "the streams of the columns are all bytes from the first one on");
         for (Map.Entry<String, byte[]> one : unplayable().entrySet()) {
@@ -1142,7 +1283,7 @@ final class ConversionTest {
     void aVariantFlagOtherThanTheFiveIsAWrongCall() {
         for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
                 "-capx", "-cap65536", "-cap-1", "-pairsx", "-d", "-dx", "-d0", "-d256",
-                "-d-1")) {
+                "-d-1", "-extra", "-extrax", "-extra-1", "-extra1001")) {
             assertThrows(IllegalArgumentException.class,
                     () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
         }
@@ -1169,12 +1310,17 @@ final class ConversionTest {
         assertEquals(new Tune.Variant(Dtx.DTX6, 0),
                 Ymxs.Packing.variant(List.of("-dtx7", "-pairs", "-dtx6")));
         assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-pairs", "-dtx3")));
-        assertEquals(new Tune.Variant(Dtx.DTX5, 9, 3, false),
+        assertEquals(new Tune.Variant(Dtx.DTX5, 9, 3, false, 0),
                 Ymxs.Packing.variant(List.of("-dtx5", "-cap9", "-d3")));
-        assertEquals(new Tune.Variant(Dtx.DTX6, 0, 255, false),
+        assertEquals(new Tune.Variant(Dtx.DTX6, 0, 255, false, 0),
                 Ymxs.Packing.variant(List.of("-d255", "-dtx6")));
-        assertEquals(new Tune.Variant(Dtx.DTX7, 0, 1, false),
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0, 1, false, Tune.EXTRA),
                 Ymxs.Packing.variant(List.of("-d4", "-dtx7", "-d1")));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0, Dtx4.DEPTH, false, 1000),
+                Ymxs.Packing.variant(List.of("-extra1000", "-dtx7")));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0, Dtx4.DEPTH, false, 0),
+                Ymxs.Packing.variant(List.of("-extra5", "-extra0")));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-dtx3", "-extra5")));
         assertEquals(new Tune.Variant(Dtx.DTX4, 0),
                 Ymxs.Packing.variant(List.of("-dtx4", "-d3")));
         assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-dtx3", "-d3")));
