@@ -117,6 +117,100 @@ For the structure version YMXS 0.19.2 writes see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### 0.46.0, 2026-12-27
+
+[v0.46.0](https://github.com/odipar/YMXR/releases/tag/v0.46.0)
+
+DTX7 is the default format of the tools, and 85 issues from a review of
+the player, the linker, the tools and the documents are closed. YMXR
+requires [DTX
+0.19.6](https://github.com/odipar/DTX/releases/tag/v0.19.6) and [YMXS
+0.19.2](https://github.com/odipar/YMXS/releases/tag/v0.19.2). The format
+of a tune file is that of 0.45.0. SNDH files and programs from earlier
+releases play as before, because the player is in them.
+
+**Without a format flag the tools write DTX7.** It was DTX3. A host
+player reads one format, so write all its tunes again with the player,
+or use `-dtx3`. These are the sizes of twelve tunes together, the eleven
+dumps of `ym/test` and one tune of YMXS, in bytes:
+
+| Files | 0.45.0 | 0.46.0 |
+|---|---:|---:|
+| Tune files, `ymxs-to-ymxr` | 60,524 | 38,468 |
+| SNDH files, `ymxs-to-sndh` | 179,298 | 164,938 |
+| Programs, `ymxs-to-prg` | 231,426 | 218,386 |
+
+The player and the workspace of DTX7 are larger. An SNDH file has both
+in it, so the SNDH files of the six smallest tunes are 380 to 1,288
+bytes larger than before. With `-dtx5 -k1` the twelve SNDH files are
+155,726 bytes ([the size of each output](choice.md)). The mean play call
+of the eleven dumps is 886 cycles, where it is 1,244 in DTX3, and the
+longest is 3,792 in place of 4,610 ([playback costs](performance.md)).
+
+**Convert these tunes again.** The converter of 0.45.0 wrote a fault in
+their files:
+
+| A tune with | The fault |
+|---|---|
+| A start after a `restore`, at the same rate as before | The start is silent |
+| Another rate in a row after the end of a source that plays once | Its timer starts again |
+| A change of the mapping in the loop, where the timer plays on another voice than in the first pass | The change plays at a wrong volume |
+| A dump with samples of 8 bits, or a YM3b dump with a loop | [Which imports changed](#changed-imports) |
+
+**Make these SNDH files and programs again.** In the first three cases
+the linker left out code that the player needs:
+
+| A file with | What the player did |
+|---|---|
+| One timer with the handlers for short loops, and a short loop on another timer without them | It repeated a row of the loop, or left the loop out |
+| A row that changes the cut and the mapping of a running source | It wrote into its code |
+| `-buffered`, and a source that plays once on a timer that a tune of the file cuts | The first tick ran other code |
+| `-restore`, and two effects that start in the row after the repeat row | From the second pass on, it used a timer of the host |
+
+**Ticks wait less for the effects of other timers.** In 0.45.0 a start
+of a source with three columns blocked all interrupts for 1,126 cycles,
+and a recut for up to 4,108. A digidrum at 8,000 ticks a second has a
+period of 1,003 cycles, so it could lose a tick. These operations now
+block only the timer of the effect, and each voice has its sync
+separately. [The longest wait of a
+tick](performance.md#the-longest-wait-of-a-tick) has the cycles for 22
+operations. Every kind of tick costs the same as in 0.45.0.
+
+**After a program** the computer is as it was before. In 0.45.0 the
+keyboard and the mouse did not work if a byte had come in at the MIDI
+port, the serial port had another speed if the tune used Timer D, and
+TOS wrote the first text of the next program to memory that was free.
+The light of the drive now goes out when a program from a floppy disk
+plays. When a tune stops, port A of the YM2149 remains an output. It has
+the drive select, and was an input for 492 cycles.
+
+**Rows that played wrong.** Each of these had a fault in a rare order of
+rows: a start without a count or after a restore, a restore after copy
+from frame, a deferred start beside syncs or after a loop of more than
+14 minutes, and with `-buffered` a cut, a mapping or a change of the
+prescaler beside a deferred start.
+
+**A rule for hosts of the buffered player.** An interrupt must not call
+init or exit while advance runs ([buffered.md](buffered.md)). Such a call
+ends in a crash or in wrong registers, in earlier releases too. Only the
+rule is new.
+
+**The tools report more errors.** `ymxr-check` reports a packed source,
+rings that the player does not reach, and a drum that stops too early or
+starts twice. A damaged file is an error in one line in the Java tools
+too, and so is a flag with a wrong value. Each tool of YMXR reports a
+write that fails, with exit code 2.
+
+**A program is longer.** In DTX3 the programs of the twelve tunes are
+114 to 190 bytes longer than those of 0.45.0, and the SNDH files 4 to 80
+bytes.
+
+**Playing in Hatari.** With TOS 2.06 `ym/play.sh` plays the first sound
+after about 6 seconds, where it was 88.
+
+**The WebAssembly package** needs Node 18.14 or later. It now also runs
+in a project of CommonJS modules.
+
 ### 0.45.0, 2026-12-23
 
 [v0.45.0](https://github.com/odipar/YMXR/releases/tag/v0.45.0)
