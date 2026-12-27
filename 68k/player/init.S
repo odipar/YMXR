@@ -348,6 +348,16 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
+                .if     YMXR_PITCH
+; The table of periods and the chains of a tune with a pitch block. Their
+; sources are of a shape that ymxr_widen starts.
+                movea.l WS_TUNE(a6),a1
+                btst    #PITCH_MARK,TF_SYNC(a1)
+                beq.s   .level
+                bset    #2,d5
+                bsr     ymxr_pinit
+.level:
+                .endif
                 .if     HEADS
 ; A link can find in the rows of its tunes that an effect needs fewer tests
 ; (tables.S, ymxr_k_target). This loop then copies a shorter head over that of
@@ -1438,6 +1448,16 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 bra.s   .put                    ; constant 0
 .in:
                 .endif
+                .if     YMXR_PITCH
+                cmp.w   #PITCH_COLUMN,d0        ; the pitch columns of a tune
+                bcs.s   .in                     ; without them: the constant 0
+                movea.l WS_TUNE(a6),a1
+                btst    #PITCH_MARK,TF_SYNC(a1)
+                bne.s   .in
+                move.w  #$8000,d0
+                bra.s   .put
+.in:
+                .endif
 ; A read of a sync length column enters here, with its operand at a5 (sync.S).
 ymxr_colsync    equ     *
                 moveq   #1,d4                   ; bit 1 of the variant plus 1
@@ -1517,7 +1537,7 @@ ymxr_kept:      and.w   #$FF,d0
                 cmp.w   #16,d0
                 bcs.s   .effect
                 sub.w   #16,d0                  ; a mapping column's effect
-                .if     YMXR_MAP
+                .if     YMXR_MAP|YMXR_PITCH
                 and.w   #3,d0                   ; or a cut column's
                 .endif
                 bra.s   .at

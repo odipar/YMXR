@@ -178,6 +178,9 @@ func ColumnCount(effects int) int {
 	if HasLengths(effects) {
 		count += 3
 	}
+	if HasPitch(effects) {
+		count += PitchColumns
+	}
 	if HasBar(effects) {
 		count++
 	}
@@ -191,6 +194,9 @@ func LengthColumnOf(effects, v int) int {
 		return -1
 	}
 	at := C + v
+	if HasPitch(effects) {
+		at += PitchColumns
+	}
 	if HasMapping(effects) {
 		at += 4
 	}
@@ -278,7 +284,7 @@ const MostMixerKey = 0xFF &^ Ports
 // the noise period, and the sync targets 25 to 27 in the coarse period. 20,
 // setEnvelope, sets two registers of eight bits, so it is counted.
 var Marker = []int{-1, 0, -1, 0, -1, 0, 0, -1, 0, 0, 0, -1, -1, 0,
-	1, 1, 1, 1, 1, 1, -1, 2, 0, 0, 0, 1, 1, 1}
+	1, 1, 1, 1, 1, 1, -1, 2, 0, 0, 0, 1, 1, 1, 0, 0, 0}
 
 // BesideColumn and BesideBit are for the columns that use all eight bits. A 0
 // in such a column is a value if this bit in this other column is set, and
@@ -321,6 +327,9 @@ type Columns struct {
 	// Claims is the claim list (SPEC.md 3.6). If it is not empty, Effects has
 	// ClaimList set.
 	Claims Claims
+
+	// Pitch is the pitch block, if Effects has Pitches set.
+	Pitch Pitch
 }
 
 // Duration returns how many frames a source of this many rows runs, rounded

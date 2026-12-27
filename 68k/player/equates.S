@@ -361,8 +361,14 @@ FX_BSEL         equ     59              ; the target of the running handler
 FX_SIZE         equ     60
 WS_BASE         equ     2296
                 .else
+                .if     YMXR_PITCH
+FX_PAIR         equ     20              ; the pair of the running pitch source
+FX_SIZE         equ     24              ; (pitch.S)
+WS_BASE         equ     2152
+                .else
 FX_SIZE         equ     20              ; up to and with FX_ROWS, which a reset
 WS_BASE         equ     2136            ; of the place reads, if counted
+                .endif
                 .endif
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_BASE
@@ -926,9 +932,72 @@ WS_XPEND        equ     WS_BUF+BF_XPEND
 WS_NPASS        equ     WS_BUF+BF_NPASS
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
+                .if     YMXR_PITCH
+WS_PERIODS      equ     WS_BASE+CL_SIZE ; the table of periods (pitch.S)
+YMXR_FIXED      equ     WS_PERIODS+4
+                .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
                 .endif
+                .endif
 WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
+
+                .if     YMXR_PITCH
+; A pitch table (pitch.S).
+PITCH_TARGET    equ     28              ; the targets of voices A, B and C
+PITCH_MARK      equ     3               ; bit of TF_SYNC: a pitch block
+PITCH_COLUMN    equ     30              ; the map, and at + 4 and + 8 the
+                                        ; position, for effect 0
+SHAPE_PITCH     equ     11              ; FX_SHAPE of a chain
+TAG_PITCH       equ     -8              ; its cell in WS_SOURCES
+PITCH_STEPS     equ     512             ; steps of the table in an octave
+PITCH_RATIO     equ     45396           ; (1 - 2^(-1/512)) * 2^25
+
+; The pitch block (BINARIES.md 1.6), after the source index and the claims.
+PB_PERIOD       equ     0               ; period 0 of the table, 16.16
+PB_ENTRIES      equ     4               ; the number of its entries
+PB_PAIRS        equ     8               ; the number of pairs
+PB_LIST         equ     12              ; the pairs
+PB_PAIR         equ     8               ; the size of a pair: the effect, the
+                                        ; source, the voice, the number of
+                                        ; levels, and a word with the offset
+                                        ; of the list of its maps
+
+; A row of a chain, 32 bytes, at a multiple of 32.
+PC_ROW          equ     32
+PC_NONE         equ     18              ; the entry without a write
+PC_FALL         equ     12              ; the fine half alone, where the level
+                                        ; rises
+PC_RISE         equ     6               ; the same where it falls
+PC_AIMF         equ     20              ; the aim, where the level rises or
+PC_AIMR         equ     14              ; stays, and where it falls
+
+; A page: for each of 16 levels the select and the value of the fine half, and
+; after these the same for the coarse half.
+PG_COARSE       equ     64
+PG_SIZE         equ     128
+
+; The record of a pair, after its two pages.
+PR_IDLE         equ     0               ; the part of the chain that does not
+                                        ; run, 0 or PS_SIZE
+PR_VECTOR       equ     2               ; the vector of the timer
+PR_FILL         equ     4               ; the offset in the fill of its
+                                        ; highest level
+PR_LIST         equ     6               ; the list of its maps
+PR_SUB          equ     10              ; two parts, one for each chain
+PS_CHAIN        equ     0               ; the chain
+PS_PAGE         equ     4               ; its page
+PS_MARKS        equ     8               ; bit b: the coarse half differs
+                                        ; between levels b and b + 1
+PS_LOW          equ     10              ; the low word of the chain
+PS_SIZE         equ     12
+PR_HEADS        equ     PR_SUB+PS_SIZE+PS_SIZE  ; for level 15 - i the offset
+                                        ; of the list of the rows that cross
+                                        ; between it and the next level
+PR_LISTS        equ     PR_HEADS+32     ; the lists. Each has the number of
+                                        ; its rows less 1, and for each row
+                                        ; the offset of the aim, and that of
+                                        ; the entry for the fine half alone
+                .endif
 
 ; The chip.
 YM_SELECT       equ     $FFFF8800

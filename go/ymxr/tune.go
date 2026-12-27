@@ -67,6 +67,11 @@ const VersionLength = 0x000F
 // columns and the bar column (SPEC.md 3.3.5, 3.6).
 const VersionClaim = 0x0010
 
+// VersionPitch is version 16 with twelve pitch columns after column 29 and a
+// pitch block (a proposal, SPEC.md 8.4). The header has the offset of that
+// block at 28, and the source index begins at 32.
+const VersionPitch = 0x0011
+
 // In version 16, the marks in the word at 10: the tune has a sync, the table
 // has sync length columns, the table has a bar column. The other bits are the
 // offset of the name (SPEC.md 3.3).
@@ -90,13 +95,13 @@ const VersionDeferred = 0x0008
 const Oldest = 0x0007
 
 // Reads has the versions that a reader reads, as text for an error.
-var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
+var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
 	VersionDeferred, Unmapped, Version, VersionCut, VersionCopy, VersionSync, VersionEven,
-	VersionLength, VersionClaim)
+	VersionLength, VersionClaim, VersionPitch)
 
 // ReadsVersion reports whether a reader reads this version.
 func ReadsVersion(version int) bool {
-	return version >= Oldest && version <= VersionClaim
+	return version >= Oldest && version <= VersionPitch
 }
 
 // VersionOf returns the version of a tune with these effects, the lowest one
@@ -106,6 +111,8 @@ func ReadsVersion(version int) bool {
 // that were read from a file of version 14 have that version again.
 func VersionOf(effects int) int {
 	switch {
+	case HasPitch(effects):
+		return VersionPitch
 	case HasClaims(effects), HasBar(effects):
 		return VersionClaim
 	case HasLengths(effects):
@@ -132,6 +139,8 @@ func ColumnsOf(version, effects int) int {
 	switch version {
 	case VersionLength:
 		return ColumnCount(effects | Lengths)
+	case VersionPitch:
+		return ColumnCount(effects | Pitches)
 	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionClaim:
 		return ColumnCount(effects)
 	case Version:
@@ -158,6 +167,8 @@ const Counted = 1 << 31
 // in version 10, 24 in versions 11 to 15 and 28 in version 16 (SPEC.md 3.3).
 func IndexAt(version int) int {
 	switch version {
+	case VersionPitch:
+		return PitchAt + 4
 	case VersionClaim:
 		return ClaimsAt + 4
 	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionLength:
@@ -204,6 +215,9 @@ const (
 	// ClaimsAt is the offset of the field for the claim list, in version 16
 	// (SPEC.md 3.3, 3.6).
 	ClaimsAt = 24
+
+	// PitchAt is the offset of the field for the pitch block, in version 17.
+	PitchAt = 28
 )
 
 // Choose is the ring size with which the writer chooses one of Rings (SPEC.md
@@ -594,7 +608,7 @@ func TuneName(file []byte) string {
 	}
 	// in version 16 the upper bits of this word are marks (SPEC.md 3.3)
 	at := GetWord(file, NameAt)
-	if GetWord(file, 4) == VersionClaim {
+	if GetWord(file, 4) >= VersionClaim {
 		at &= NameBits
 	}
 	if at == 0 || at >= len(file) {
@@ -765,9 +779,15 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	claimsAt := here
 	var claims []byte
-	if version == VersionClaim {
+	if version >= VersionClaim {
 		claims = columns.Claims.Bytes()
 		here = Align(here + len(claims))
+	}
+	pitchAt := here
+	var pitch []byte
+	if version == VersionPitch {
+		pitch = columns.Pitch.Bytes()
+		here = Align(here + len(pitch))
 	}
 	tableAt := here
 	here = Align(here + len(table))
@@ -784,10 +804,10 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	file[CountAt] = byte(entries)
 	// In version 16 the word at 10 also has the marks (SPEC.md 3.3).
 	marks := 0
-	if version == VersionClaim && HasSyncs(columns.Effects) {
+	if version >= VersionClaim && HasSyncs(columns.Effects) {
 		marks |= SyncMark
 	}
-	if version == VersionClaim && HasLengths(columns.Effects) {
+	if version >= VersionClaim && HasLengths(columns.Effects) {
 		marks |= LengthMark
 	}
 	if HasBar(columns.Effects) {
@@ -795,9 +815,13 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	PutWord(file, NameAt, nameAt|marks)
 	PutLong(file, TableAt, tableAt)
-	if version == VersionClaim {
+	if version >= VersionClaim {
 		PutLong(file, ClaimsAt, claimsAt)
 		copy(file[claimsAt:], claims)
+	}
+	if version == VersionPitch {
+		PutLong(file, PitchAt, pitchAt)
+		copy(file[pitchAt:], pitch)
 	}
 	if maps {
 		PutLong(file, TransformationsAt, transformationsAt)
@@ -1450,6 +1474,7 @@ type File struct {
 	Transformations [][]byte
 	Cuts            []Cut
 	Claims          Claims
+	Pitch           Pitch
 }
 
 // WithClaims returns the tune with another claim list, for a tool that fills
@@ -1495,7 +1520,7 @@ func (f File) CutColumn(i int) int {
 // (SPEC.md 3.3).
 func Marked(file []byte) int {
 	effects := int(file[EffectsAt])
-	if GetWord(file, 4) == VersionClaim {
+	if GetWord(file, 4) >= VersionClaim {
 		marks := GetWord(file, NameAt)
 		if marks&LengthMark != 0 {
 			effects |= Lengths
@@ -1545,7 +1570,8 @@ func Read(file []byte) (File, error) {
 			setOrClear(copies))
 	}
 	if version >= VersionCut && len(file) < CutsAt+4 ||
-		version == VersionClaim && len(file) < ClaimsAt+4 {
+		version == VersionClaim && len(file) < ClaimsAt+4 ||
+		version == VersionPitch && len(file) < PitchAt+4 {
 		return File{}, errors.New("not a YMXR file")
 	}
 	var transformations [][]byte
@@ -1565,7 +1591,7 @@ func Read(file []byte) (File, error) {
 		cuts = read
 	}
 	var claims Claims
-	if version == VersionClaim {
+	if version >= VersionClaim {
 		read, err := ReadClaims(file, GetLong(file, ClaimsAt))
 		if err != nil {
 			return File{}, err
@@ -1575,7 +1601,7 @@ func Read(file []byte) (File, error) {
 	// In version 16 the word at 10 has marks for syncs, sync length columns
 	// and the bar column (SPEC.md 3.3).
 	marks := 0
-	if version == VersionClaim {
+	if version >= VersionClaim {
 		marks = GetWord(file, NameAt)
 	}
 	index := IndexAt(version)
@@ -1609,6 +1635,14 @@ func Read(file []byte) (File, error) {
 	if tableAt < 0 || end > len(file) || tableAt > end {
 		return File{}, fmt.Errorf("the table is at %d to %d, and the file has %d"+
 			" bytes", tableAt, end, len(file))
+	}
+	var pitch Pitch
+	if version == VersionPitch {
+		read, err := ReadPitch(file, GetLong(file, PitchAt), tableAt)
+		if err != nil {
+			return File{}, err
+		}
+		pitch = read
 	}
 	packed := file[tableAt:end]
 	variant := 0
@@ -1658,7 +1692,7 @@ func Read(file []byte) (File, error) {
 			return File{}, err
 		}
 	}
-	if version == VersionClaim {
+	if version >= VersionClaim {
 		if err := owners(claims, table.Rows(), table.Repeat()); err != nil {
 			return File{}, err
 		}
@@ -1695,7 +1729,10 @@ func Read(file []byte) (File, error) {
 	// effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
 	// length in bit 4 of the coarse columns, and 15 sync length columns. In
 	// version 16 the word at 10 has the marks, and there is a claim list.
-	if version == VersionClaim {
+	if version == VersionPitch {
+		effects |= Pitches
+	}
+	if version >= VersionClaim {
 		effects |= ClaimList | marked
 		if marks&SyncMark != 0 {
 			effects |= Syncs
@@ -1714,7 +1751,7 @@ func Read(file []byte) (File, error) {
 	return File{Version: version, FrameRate: GetWord(file, FrameRateAt),
 		Effects: effects, Packed: packed, Table: table, Sources: sources,
 		Counted: counted, Transformations: transformations, Cuts: cuts,
-		Claims: claims}, nil
+		Claims: claims, Pitch: pitch}, nil
 }
 
 // TooManyRows is the error for a table with more rows than MostRows.

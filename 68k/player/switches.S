@@ -129,6 +129,18 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
+; A pitch table (a proposal, SPEC.md 8.4), off by default (rmac -dYMXR_PITCH=1
+; turns it on). The levels of a source then select the tone period of a voice,
+; through a map for the depth and the position of the note. The code is in
+; pitch.S. It is only there for the complete plain player, so without the
+; lookup, deferred starts, callbacks and the ring.
+                .if     ^^defined YMXR_PITCH
+                .else
+YMXR_PITCH      equ     0
+                .endif
+                .if     YMXR_PITCH&(YMXR_MAP|YMXR_DEFER)
+                .error  "YMXR_PITCH=1 is for the player without the lookup and deferred starts"
+                .endif
 ; The buffered player (BINARIES.md 2.12), off by default (rmac
 ; -dYMXR_BUFFERED=1 turns it on). Its advance does the work of a frame before
 ; the call of play, and stores the frame in a slot of a ring. A slot has the

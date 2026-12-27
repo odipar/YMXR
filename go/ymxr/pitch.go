@@ -1,0 +1,187 @@
+package ymxr
+
+import (
+	"fmt"
+
+	"github.com/odipar/dtx/go/dtx"
+)
+
+// Pitches means that the table has the twelve pitch columns, and the file a
+// pitch block (a proposal, SPEC.md 8.4). Like Syncs, the bit is above the
+// effects byte of the file, where the version marks it.
+const Pitches = 0x2000
+
+// PitchColumns is the number of pitch columns: for each effect the number of
+// a map, and the position of the note, the high byte and the low one.
+const PitchColumns = 12
+
+// PitchTarget is the first pitch target, that of voice A. 29 and 30 are those
+// of voices B and C.
+const PitchTarget = 28
+
+// PitchSteps is the number of steps of the table of periods in an octave.
+const PitchSteps = 512
+
+// PitchHead is the size of a pitch block without its pairs, lists and maps,
+// and PitchPairBytes that of a pair.
+const (
+	PitchHead      = 12
+	PitchPairBytes = 8
+)
+
+// HasPitch reports whether the table has the pitch columns.
+func HasPitch(effects int) bool {
+	return effects&Pitches != 0
+}
+
+// PitchPair is a source of levels on an effect, for which the player has a
+// handler in each row. Levels is the number of its levels, and List the list
+// with its maps.
+type PitchPair struct {
+	Effect, Source, Voice, Levels, List int
+}
+
+// Pitch is the pitch block of a tune.
+//
+//	offset  bytes  what it is
+//	0       4      period 0 of the table of periods, 16.16 fixed point
+//	4       2      the number of entries of that table
+//	6       2      0
+//	8       2      N, the number of pairs
+//	10      2      0, and in a bound tune the size of the block
+//	12      8N     the pairs: the effect, the source, the voice, the number of
+//	               levels; a word with the offset of its list from the first
+//	               byte of the block; and a word with the number of its maps
+//	        ..     the lists: a word for each map, its offset from the first
+//	               byte of the list
+//	        ..     the maps: a word for each level
+//
+// Entry k of the table of periods is period 0 times 2^(-k/512), rounded. The
+// first word of a map is the distance of the highest level of the source from
+// the position of the note, in bytes of that table. Each other word is that of
+// the next lower level from the level before it, which is 0 or less.
+type Pitch struct {
+	Period  int
+	Entries int
+	Pairs   []PitchPair
+	Lists   [][]int
+	Maps    [][]int
+}
+
+// Bytes returns the block.
+func (p Pitch) Bytes() []byte {
+	here := PitchHead + PitchPairBytes*len(p.Pairs)
+	listAt := make([]int, len(p.Lists))
+	for i, list := range p.Lists {
+		listAt[i] = here
+		here += 2 * len(list)
+	}
+	mapAt := make([]int, len(p.Maps))
+	for i, one := range p.Maps {
+		mapAt[i] = here
+		here += 2 * len(one)
+	}
+	out := make([]byte, here)
+	PutLong(out, 0, p.Period)
+	PutWord(out, 4, p.Entries)
+	PutWord(out, 8, len(p.Pairs))
+	for i, one := range p.Pairs {
+		at := PitchHead + PitchPairBytes*i
+		copy(out[at:], []byte{byte(one.Effect), byte(one.Source), byte(one.Voice),
+			byte(one.Levels)})
+		PutWord(out, at+4, listAt[one.List])
+		PutWord(out, at+6, len(p.Lists[one.List]))
+	}
+	for i, list := range p.Lists {
+		for k, one := range list {
+			PutWord(out, listAt[i]+2*k, mapAt[one]-listAt[i])
+		}
+	}
+	for i, one := range p.Maps {
+		for k, step := range one {
+			PutWord(out, mapAt[i]+2*k, step&0xFFFF)
+		}
+	}
+	return out
+}
+
+// ReadPitch reads the block at at. It ends before end.
+func ReadPitch(file []byte, at, end int) (Pitch, error) {
+	if at < 0 || at+PitchHead > end || end > len(file) {
+		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
+	}
+	block := file[at:end]
+	out := Pitch{Period: GetLong(block, 0), Entries: GetWord(block, 4)}
+	pairs := GetWord(block, 8)
+	if PitchHead+PitchPairBytes*pairs > len(block) {
+		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
+			pairs)
+	}
+	lists, maps := map[int]int{}, map[int]int{}
+	for i := 0; i < pairs; i++ {
+		one := block[PitchHead+PitchPairBytes*i:]
+		pair := PitchPair{Effect: int(one[0]), Source: int(one[1]), Voice: int(one[2]),
+			Levels: int(one[3])}
+		from, count := GetWord(one, 4), GetWord(one, 6)
+		if from+2*count > len(block) {
+			return Pitch{}, fmt.Errorf("the list of pair %d is outside the pitch block", i+1)
+		}
+		number, known := lists[from]
+		if !known {
+			var list []int
+			for k := 0; k < count; k++ {
+				mapAt := from + GetWord(block, from+2*k)
+				if mapAt+2*pair.Levels > len(block) {
+					return Pitch{}, fmt.Errorf("map %d of pair %d is outside the pitch block",
+						k, i+1)
+				}
+				if _, known := maps[mapAt]; !known {
+					maps[mapAt] = len(out.Maps)
+					var steps []int
+					for v := 0; v < pair.Levels; v++ {
+						steps = append(steps, int(int16(GetWord(block, mapAt+2*v))))
+					}
+					out.Maps = append(out.Maps, steps)
+				}
+				list = append(list, maps[mapAt])
+			}
+			number = len(out.Lists)
+			lists[from] = number
+			out.Lists = append(out.Lists, list)
+		}
+		pair.List = number
+		out.Pairs = append(out.Pairs, pair)
+	}
+	return out, nil
+}
+
+// The parts of the workspace of a pitch block, as in 68k/player/pitch.S.
+const (
+	pitchRow    = 32
+	pitchPages  = 256
+	pitchRecord = 66
+	pitchLists  = 32
+)
+
+// Room returns the bytes that the player needs in its workspace for the table
+// of periods and the chains. The chains begin at a multiple of 32, and those
+// of a pair do not cross a multiple of 65,536, for which there is room for the
+// longest pair once more.
+func (p Pitch) Room(sources []*dtx.Table) int {
+	room := Align(2 * p.Entries)
+	longest := 0
+	for _, pair := range p.Pairs {
+		levels := sources[pair.Source-1].Column(0)
+		steps := 0
+		before := int(levels[len(levels)-1]) &^ Mark
+		for _, one := range levels {
+			level := int(one) &^ Mark
+			steps += max(level-before, before-level)
+			before = level
+		}
+		chains := 2 * pitchRow * len(levels)
+		room += pitchRow - 1 + chains + pitchPages + pitchRecord + pitchLists + 4*steps
+		longest = max(longest, chains)
+	}
+	return Align(room + longest)
+}
