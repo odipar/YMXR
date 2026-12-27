@@ -5499,18 +5499,37 @@ ymxr_bstl       equ     *
                 move.l  d3,FX_FHALT(a3)
                 move.b  #3,FX_MARK(a3)
                 cmp.l   d2,d3
-                bgt.s   .event
+                bgt.w   .event
 .hnow:          move.l  d3,d0                   ; its test where it is near
                 sub.l   d2,d0                   ; frame n (#473, decision 1)
                 move.l  a3,d1
                 bsr.w   ymxr_mhnow
                 clr.b   FX_SELECT(a3)           ; the halt in frame n or
                 bset    #4,FX_MARK(a3)          ; before it, MARK_DONE
-                bra.s   .out
+                bra.w   .out
 .near:          move.l  a1,-(sp)                ; q by the near rule
                 bsr.w   ymxr_mqn
                 movea.l (sp)+,a1
-                bra.s   .gn
+                tst.l   d0
+                beq.s   .gn
+; The code of a frame has its recut after the tests of near events. A
+; halt within G after the play call of the last entry is therefore in the
+; next frame, and it is not near.
+                moveq   #0,d1
+                move.w  FX_XE(a3),d1            ; the last entry's frame, less
+                subq.l  #1,d1                   ; s + 1
+                cmp.l   d1,d3
+                bne.s   .gn
+                move.l  d3,-(sp)
+                move.l  d5,d3                   ; q without G is one more if
+                moveq   #0,d0                   ; the tick is after the play
+                move.w  WS_LW(a0),d0            ; call
+                bsr.w   ymxr_mfq
+                bsr.w   ymxr_mqf
+                cmp.l   (sp)+,d3
+                sne     d0
+                not.b   d0                      ; -1 if the tick is before it
+                bra.w   .gn
 ; A start that the model has not read yet (XN_START in FX_XN; emits.S,
 ; EHEAD). d0 is n. It is followed from frame s + 1 in FX_FSTART
 ; (ymxr_mone, ETAKES). The halt goes into FX_FHALT, and FX_MARK becomes

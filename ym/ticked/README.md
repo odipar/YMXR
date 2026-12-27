@@ -77,6 +77,14 @@ to m4 drop by start (play once or loop) or stop after a rate write,
 beside a play-once source or after switching. Case m5 adds a cut,
 recut while pending and Timer D start resetting timer and place.
 
+## Recuts near a frame
+
+**`near-recuts.json`.** Cut a play-once source to one row. Three timer
+periods are one frame, so the next tick is due at the play call and
+comes after it. Cases k1 to k6 also write the count, mapping,
+prescaler, place reset or timer reset in that row. `-near102` and
+`-near506` test them.
+
 ## A recut and a remap in one row
 
 `recut-remap.json` has six tunes for the linker: r1 to r6. In each, a

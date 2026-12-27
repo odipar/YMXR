@@ -4446,6 +4446,16 @@ def dropped_starts():
     return ticked_tunes("dropped-starts")
 
 
+def near_recuts():
+    """The tunes in ym/ticked/near-recuts.json, as (title, path) in a list.
+    A row cuts a source that plays once to one row, and also writes the
+    count, the mapping, the prescaler or a reset. Three periods of the
+    timer are one frame, so the next tick is due at the play call of that
+    row. With -near it is within G, but it comes after the recut and reads
+    the new cut (buffer.S, ymxr_bres). The call must not perform it."""
+    return ticked_tunes("near-recuts")
+
+
 def once_and_cuts():
     """The tunes in ym/ticked/once-and-cuts.json, as (title, path) in a list.
     One starts a source that plays once beside a mapped cut on one timer.
@@ -13997,10 +14007,11 @@ def buffered_names(args, wide, swept=False):
     With -map these come after them: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
-    dropped_starts, once_and_cuts, unset_controls, kept_counts and
-    cut_cases, with a copy of each cut case that has a deferred start. With
-    swept also those of sweep_cases. An argument that is not a path selects
-    the one of these tunes with that file name, with or without .ymxr."""
+    dropped_starts, near_recuts, once_and_cuts, unset_controls, kept_counts
+    and cut_cases, with a copy of each cut case that has a deferred start.
+    With swept also those of sweep_cases. An argument that is not a path
+    selects the one of these tunes with that file name, with or without
+    .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -14017,6 +14028,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
+        made += [at for _, at in near_recuts()]
         made += [at for _, at in once_and_cuts()]
         made += [at for _, at in unset_controls()]
         made += [at for _, at, _ in kept_counts()]

@@ -984,6 +984,33 @@ final class RigCallsTest {
         });
     }
 
+    /** The tunes in which a row recuts a source that plays once, with a tick
+     *  just after its play call (ym/ticked/near-recuts.json). That tick reads
+     *  the new cut, so the play call must not perform it. The tunes run with
+     *  the two values of G that the tools use for a tune with effects. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysARecutBeforeANearTick() {
+        return played(List.of(List.of("-near102"), List.of("-near506")), "", near -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map"));
+            argv.addAll(near);
+            argv.addAll(List.of("-frames120", "-j1",
+                    "k1-a-cut-of-one-row-and-a-count-in-row-1",
+                    "k2-a-cut-of-one-row-and-a-mapping",
+                    "k3-a-cut-of-one-row-and-a-count",
+                    "k4-a-cut-of-one-row-and-a-prescaler",
+                    "k5-a-cut-of-one-row-and-a-reset-of-the-place",
+                    "k6-a-cut-of-one-row-and-a-reset-of-the-timer"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n")
+                            && said.contains(": 6 tunes, 0 left out")
+                            && said.contains(" 0 ticks the calls performed"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not play the recuts:\n" + said);
+        });
+    }
+
     /** Three tunes in which the play call comes at the tick of a switch, from
      *  the function late_calls of the rig. In the first, the rows after the
      *  switch read the timer that the tick started. In the second, the call

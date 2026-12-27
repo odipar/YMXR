@@ -87,6 +87,8 @@ cycles too early. What play does depends on the frame:
   tick would have done, and the timer starts again from its count. Its
   ticks can then be up to G cycles early, until a start or a change
   resets the timer.
+- **The frame sets the cut that ends, and the tick comes after the play
+  call.** The tick reads the new cut, so play leaves it to the timer.
 
 The model assumes that all writes of play are at the start of the frame.
 If play is late, or ticks have shifted, a tick and a write can be in the
