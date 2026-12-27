@@ -3635,6 +3635,8 @@ IN_SILENCE = re.compile(r" has volume 0 or its (?:tone|noise) off\b")
 # The warning of YMXS about a sync of a voice on whose period an effect runs
 # (YMXS, SPEC.md 6, rule 1(f)).
 LEFT_OUT = re.compile(r": the frame leaves the sync to the effect\b")
+# A warning of YMXS about a row after the wrap (YMXS, SPEC.md 6.3 step 7).
+AFTER_WRAP = re.compile(r", after the wrap: ")
 
 
 def built(name, tune, checked=False):
@@ -3645,13 +3647,14 @@ def built(name, tune, checked=False):
     tools.md 7.2). Rules 5 and 1(f) are the exceptions, because the tunes
     here test the player. It writes a period in silence as it writes any
     other, and it leaves out a sync of a voice on whose period an effect
-    runs."""
+    runs. A row after the wrap is another exception, because the random
+    tunes follow the rules in the first pass of their rows."""
     code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3", "-silent"],
                          json.dumps(tune).encode())
     assert code == 0, err.decode()
     warned = [line for line in err.decode().splitlines()
               if ": warning: " in line and not IN_SILENCE.search(line)
-              and not LEFT_OUT.search(line)]
+              and not LEFT_OUT.search(line) and not AFTER_WRAP.search(line)]
     assert not checked or not warned, "%s: %s" % (name, warned[0])
     at = os.path.join(tempfile.mkdtemp(), name + ".ymxr")
     with open(at, "wb") as f:
