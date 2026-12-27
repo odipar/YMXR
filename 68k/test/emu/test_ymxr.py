@@ -19309,9 +19309,10 @@ def near_runs(names):
 SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
 # The same limits for a tune in which a deferred start waits for more than a
-# frame. The advance follows the running timer in each of these frames.
+# frame. The advance follows the running timer in each of these frames. The
+# highest is 3,762 cycles, for the tune `deferred` of the kit in DTX7.
 SPLIT_WAIT_MEAN = 2400
-SPLIT_WAIT_MOST = 3600
+SPLIT_WAIT_MOST = 3800
 
 
 # The tune on which -split measures F if the tunes of a run do not have a

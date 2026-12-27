@@ -2006,7 +2006,7 @@ cheaper, and the overhead is the same.
 | Split limit | F (cycles) | Mean above F | Peak above F |
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
-| `-split`, a start waits | 380 | 2,400 | 3,600 |
+| `-split`, a start waits | 380 | 2,400 | 3,800 |
 
 The second row is for a tune in which a deferred start waits for more
 than a frame. The advance follows the running timer in each frame of the
