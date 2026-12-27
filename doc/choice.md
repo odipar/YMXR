@@ -62,9 +62,9 @@ Three tunes start the same sample of 6,000 bytes. They are the tune
 
 | Output | Memory, all tunes | Memory, one tune | Files |
 |---|---:|---:|---:|
-| One SNDH file | 26,922 | - | 26,922 |
-| Host player and host tunes | 45,296 | 32,080 | 37,548 |
-| The same with a bank | 33,470 | 32,270 | 25,722 |
+| One SNDH file | 21,510 | - | 21,510 |
+| Host player and host tunes | 39,860 | 26,740 | 32,548 |
+| The same with a bank | 28,034 | 26,930 | 20,722 |
 
 One SNDH file has the sample once. With a [resident
 bank](BINARIES.md#7-the-host-player-and-the-host-tune) it is on the disk
