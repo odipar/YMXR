@@ -1055,6 +1055,24 @@ func playable(packed []byte, header dtx.Header) error {
 	return nil
 }
 
+// reachable returns an error if the player cannot reach the ring of each live
+// column of a table in DTX3 to DTX6, with a displacement of 16 bits (SPEC.md
+// 3.3.3). ReachOf is the limit for the packers. It is also at most 32,512, and
+// a DTX4 or DTX5 table with one or two live columns can have a larger ring.
+func reachable(packed []byte) error {
+	payload, err := PayloadOf(packed)
+	if err != nil {
+		return err
+	}
+	live := payload.Live()
+	if live > 1 && payload.Ring > Reach/(live-1) {
+		return fmt.Errorf("the table has a ring of %d bytes for each of %d live columns, and"+
+			" in a tune's table it is %d at most (SPEC.md 3.3.3)", payload.Ring, live,
+			Reach/(live-1))
+	}
+	return nil
+}
+
 // State returns the size of the state block for a table, as DTX has it in the
 // format block of the image (DTX abi.md 1). With pairs, the image is that of a
 // tune that has the player for itself (Alone).
@@ -1609,6 +1627,11 @@ func Read(file []byte) (File, error) {
 	table, err := dtx.Read(packed)
 	if err != nil {
 		return File{}, err
+	}
+	if variant != dtx.DTX7 {
+		if err := reachable(packed); err != nil {
+			return File{}, err
+		}
 	}
 	if version == VersionClaim {
 		if err := owners(claims, table.Rows(), table.Repeat()); err != nil {

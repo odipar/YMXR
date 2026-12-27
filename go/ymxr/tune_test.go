@@ -232,6 +232,48 @@ func TestASourceInAnotherVariantIsAnError(t *testing.T) {
 	}
 }
 
+// The player reaches the ring of each live column with a displacement of 16
+// bits. For DTX3 to DTX6 the ring is therefore at most 32,767 / (L - 1) bytes
+// for L live columns (SPEC.md 3.3.3), and DTX permits 32,768. The table of
+// this tune has 22 live columns.
+func TestARingOutsideTheReachOfThePlayerIsAnError(t *testing.T) {
+	file, err := os.ReadFile("../../doc/conformance/tunes/synergy.ymxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tune, err := ymxr.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range []struct {
+		ring int
+		line string
+	}{
+		{1560, ""},
+		{1562, "the table has a ring of 1562 bytes for each of 22 live columns, and in a" +
+			" tune's table it is 1560 at most (SPEC.md 3.3.3)"},
+	} {
+		three, err := dtx.WriteDtx3(tune.Table, ymxr.Plain(), 2, one.ring)
+		if err != nil {
+			t.Fatal(err)
+		}
+		four, err := dtx.WriteDtx4(tune.Table, 2, one.ring, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		five, err := dtx.WriteDtx5(tune.Table, 2, one.ring, 0, dtx.DepthDtx5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, table := range [][]byte{three, four, five} {
+			if got := reads(ymxr.WithTable(file, table)); got != one.line {
+				t.Errorf("DTX%d with a ring of %d reads %q, and the line is %q", table[3],
+					one.ring, got, one.line)
+			}
+		}
+	}
+}
+
 func TestAVersion10TableOf30ColumnsIsAnError(t *testing.T) {
 	nine, err := ymxr.Read(written(t, built.Unmapped(), ""))
 	if err != nil {

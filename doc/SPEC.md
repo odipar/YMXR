@@ -906,6 +906,7 @@ P and the rows of claims are unsigned longs, 0 to 4,294,967,295.
 | Q, U, G, L | Cut index offset, count at Q and first and last rows of cut N |
 | P, J | Claim list offset and entry number from 1 |
 | Z | Refill of a DTX7 table in bytes |
+| N, L, H in the row about the ring | Ring in bytes, live columns and the largest ring (3.3.3) |
 | A, B | Table offsets |
 | R, C, K, W | Rows, actual columns, required columns (3.3.3) and width |
 
@@ -965,6 +966,7 @@ have a table.
 | DTX7 table with columns in groups (3.3.3) | `the table has columns in groups, and in a tune's DTX7 table each live column has a slot (SPEC.md 3.3.3)` |
 | DTX7 table with Z other than 32 (3.3.3) | `the table has refills of Z bytes, and a tune's DTX7 table has refills of 32 (SPEC.md 3.3.3)` |
 | Payload of the tune table not valid (DTX, SPEC.md 2.4 to 2.8) | The message of the DTX reader |
+| DTX3 to DTX6 table with a ring N above H = 32,767 / (L - 1), rounded down, for L ≥ 2 live columns (3.3.3) | `the table has a ring of N bytes for each of L live columns, and in a tune's table it is H at most (SPEC.md 3.3.3)` |
 | Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
 | Entry J at row Y restores effect D while the host owns its timer (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |

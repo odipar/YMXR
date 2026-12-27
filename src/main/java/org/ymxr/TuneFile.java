@@ -167,6 +167,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             playable(packed);
         }
         Table table = Dtx.read(packed);
+        if (variant != Dtx.DTX7) {
+            reachable(packed);
+        }
         if (version == Tune.CLAIM) {
             owners(claims, table.rows(), table.repeat(), file);
         }
@@ -224,6 +227,21 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             throw new IllegalArgumentException("the table has refills of " + refill
                     + " bytes, and a tune's DTX7 table has refills of " + Tune.REFILL
                     + " (SPEC.md 3.3.3)");
+        }
+    }
+
+    /** Checks that the player can reach the ring of each live column of a
+     *  table in DTX3 to DTX6, with a displacement of 16 bits (SPEC.md 3.3.3).
+     *  {@link Tune#reach} is the limit for the packers. It is also at most
+     *  32,512, and a DTX4 or DTX5 table with one or two live columns can have
+     *  a larger ring. */
+    private static void reachable(byte[] packed) {
+        Tune.Payload payload = Tune.payload(packed);
+        int live = payload.live();
+        if (live > 1 && payload.ring() > Tune.REACH / (live - 1)) {
+            throw new IllegalArgumentException("the table has a ring of " + payload.ring()
+                    + " bytes for each of " + live + " live columns, and in a tune's table it"
+                    + " is " + Tune.REACH / (live - 1) + " at most (SPEC.md 3.3.3)");
         }
     }
 
