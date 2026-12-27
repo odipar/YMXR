@@ -840,13 +840,13 @@ func CutIndex(cuts []Cut) []byte {
 }
 
 // Candidates packs the table with packer through each of the rings. A ring
-// that cannot have a period at this unit and multiple is left out, with a
-// note (DTX abi.md 4). If all are, that is an error. If there was only one,
-// as for DTX6 and DTX7, the error is that of DTX.
+// for which DTX has an error is left out, with a note. If all are, the error
+// is the last one of DTX.
 func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
 	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
 	packers := []dtx.Packer{packer}
+	var reason error
 	for _, one := range rings {
 		made, err := packTable(column, frames, repeat, unit, multiple, one, packers)
 		state := 0
@@ -857,14 +857,14 @@ func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int
 			return nil, err
 		}
 		if err != nil {
-			said.Note(fmt.Sprintf("a ring of %d has no period at unit %d", one, unit))
+			reason = err
+			said.Note(fmt.Sprintf("no table through a ring of %d: %v", one, err))
 			continue
 		}
 		plain[one] = Packed{Table: made, State: state}
 	}
 	if len(plain) == 0 {
-		return nil, fmt.Errorf("no ring the writer chooses among has a period"+
-			" at unit %d (DTX abi.md 4)", unit)
+		return nil, reason
 	}
 	return plain, nil
 }

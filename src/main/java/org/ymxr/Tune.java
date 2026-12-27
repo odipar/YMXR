@@ -674,16 +674,16 @@ final class Tune {
     }
 
     /** The table packed with {@code packer} through each of the rings. A ring
-     *  that cannot have a period at this unit and multiple is left out, with
-     *  a note (DTX abi.md 4).
+     *  for which DTX has an error is left out, with a note.
      *
-     *  @throws IllegalArgumentException if all rings are left out. If there
-     *      was only one, as for DTX6 and DTX7, the message is that of DTX */
+     *  @throws IllegalArgumentException if all rings are left out. It is the
+     *      last error of DTX */
     static SortedMap<Integer, Packed> candidates(byte[][] column, int frames, int repeat,
                                                  int unit, int multiple, List<Integer> rings,
                                                  Packer packer, Report report) {
         SortedMap<Integer, Packed> plain = new TreeMap<>();
         List<Packer> packers = List.of(packer);
+        String reason = "";
         for (int one : rings) {
             try {
                 byte[] made = table(column, frames, repeat, unit, multiple, one, packers);
@@ -692,12 +692,12 @@ final class Tune {
                 if (rings.size() == 1) {
                     throw unbound;
                 }
-                report.note("a ring of " + one + " has no period at unit " + unit);
+                reason = String.valueOf(unbound.getMessage());
+                report.note("no table through a ring of " + one + ": " + reason);
             }
         }
         if (plain.isEmpty()) {
-            throw new IllegalArgumentException("no ring the writer chooses among has a"
-                    + " period at unit " + unit + " (DTX abi.md 4)");
+            throw new IllegalArgumentException(reason);
         }
         return plain;
     }
@@ -800,9 +800,24 @@ final class Tune {
     }
 
     /** Packs the columns as a DTX3 file, or as a DTX4 to DTX7 file if the
-     *  first packer is a {@link Maat}. */
+     *  first packer is a {@link Maat}. DTX packs the columns in parallel, and
+     *  Java wraps an error of another thread in a new one. The error here is
+     *  that of DTX, so its message is the same in both trees. */
     static byte[] table(byte[][] column, int frames, int repeat, int unit, int multiple,
                         int ring, List<Packer> packers) {
+        try {
+            return packTable(column, frames, repeat, unit, multiple, ring, packers);
+        } catch (IllegalArgumentException wrong) {
+            IllegalArgumentException first = wrong;
+            while (first.getCause() instanceof IllegalArgumentException cause) {
+                first = cause;
+            }
+            throw first;
+        }
+    }
+
+    private static byte[] packTable(byte[][] column, int frames, int repeat, int unit,
+                                    int multiple, int ring, List<Packer> packers) {
         int rr = repeat < frames ? repeat : frames;
         Table table = Table.of(frames, rr, 1, column);
         if (packers.get(0) instanceof Maat maat) {
@@ -1093,8 +1108,8 @@ final class Tune {
     /** The same for a period multiple. */
     static int ringOf(int ring, int live, int columns, int unit, int multiple) {
         int period = period(columns, unit, multiple);
-        int nearest = Math.round((float) ring / period) * period;
-        return Math.max(2 * period, Math.min(reach(live) / period * period, nearest));
+        long nearest = Math.round((double) ring / period) * period;
+        return (int) Math.max(2 * period, Math.min(reach(live) / period * period, nearest));
     }
 
     /** The same for a variant. DTX6 has only one ring, and DTX7 has the

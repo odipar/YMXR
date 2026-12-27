@@ -241,10 +241,11 @@ the reach of the player. The tool uses the size nearest to N for which
 this is true. If that is not N, it reports `the ring is A bytes: a
 multiple of the period within the player's reach`, where A is the size.
 
-Without `-m` the tool tries several sizes: 2P, 4P and so on, up to 64P,
-as far as the player can reach them. If DTX does not find a period for a
-size, the tool skips it and reports `a ring of A has no period at unit
-K` (DTX, abi.md 4).
+Without `-m`, or with `-m0`, the tool tries several sizes: 2P, 4P and so
+on, up to 64P, as far as the player can reach them. If DTX cannot pack
+the table with a size, the tool skips it and reports `no table through a
+ring of A: <message>`. If no size is left, the message of DTX is the
+error, with exit code 1.
 
 | Columns | Candidate rings in bytes at unit 2 |
 |---|---|
@@ -275,22 +276,23 @@ ring of DTX6`.
 The ring of a DTX7 table is a multiple of 32 bytes, from 64 to 256
 (SPEC.md 3.3.3). The tool uses the one nearest to N. If that is not N,
 it reports `the ring is A bytes: DTX7 has the multiples of 32 from 64 to
-256`. Without `-m` DTX packs the table with each of the seven sizes, and
-keeps the one with the lowest price: 160 cycles for each byte of the
-table, and the cycles of its refills (DTX, tools.md). With `-pairs` it
-adds 320 cycles for each byte of the state block (4.9). These prices are
-without the calls of 4.9, which make a table smaller but not a state
-block, so a byte of the state block counts twice.
+256`. Without `-m`, or with `-m0`, DTX packs the table with each of the
+seven sizes, and keeps the one with the lowest price: 160 cycles for
+each byte of the table, and the cycles of its refills (DTX, tools.md).
+With `-pairs` it adds 320 cycles for each byte of the state block (4.9).
+These prices are without the calls of 4.9, which make a table smaller
+but not a state block, so a byte of the state block counts twice.
 
 **4.3 `-copies[S]`** lets the packer copy from the literals of a column
 too, and not only from the ring. It packs each live column with and
 without such copies, and keeps the smaller one. If one column has them,
 bit 0 of the payload flags is set (DTX, SPEC.md 2.4). With S the packer
 searches up to S seconds longer for each live column, and up to twice S
-if the loop begins after row 0 and is longer than the ring. The result
-can differ from run to run. Without the flag there are no such copies,
-and packing is faster. Only a DTX3 table can have them, so the other
-variants ignore the flag (4.9).
+if the loop begins after row 0 and is longer than the ring. Without `-m`
+it does so for two rings, and in a set for one ring of each tune. The
+result can differ from run to run. Without the flag there are no such
+copies, and packing is faster. Only a DTX3 table can have them, so the
+other variants ignore the flag (4.9).
 
 **4.4 Padding.** The number of rows and the repeat row must be multiples
 of the unit K (SPEC.md 6, rule 6). If they are not, the tool adds rows
@@ -465,9 +467,12 @@ and more with `-d1` and `-d2`
 `-capT` limits the work of one refill, which unpacks P rows of a column.
 T is 0 to 65,535, and 0, as without the flag, is without a limit. With a
 cap, a refill has at most T tokens in the first pass, twice T in a pass
-that is played again, and three times T across the end of a pass. The
-ring for DTX3 to DTX5 is chosen by the size of the table and the state
-block (4.2, 4.7). It is at most 32,512 bytes.
+that is played again, and three times T across the end of a pass. With a
+T of 1 some tunes that repeat cannot be packed, because the end of the
+loop needs a token too. The error is then `no parse of units A to B
+keeps a cap of T tokens in N units`. The ring for DTX3 to DTX5 is chosen
+by the size of the table and the state block (4.2, 4.7). It is at most
+32,512 bytes.
 
 **`-pairs`** is for a DTX7 tune that has the player for itself. Its
 reader can have two rings in a page of 256 bytes, if they are 128 bytes
@@ -2519,7 +2524,6 @@ without a Java build, it is skipped.
 | `ymxr-check` on a named file that is present and fails to read | `unreadable: <message>` | `unreadable: <file name>` |
 | `ymxr-check` on several files | read in parallel | read in order |
 | invalid JSON, in the tools of section 7 | `this is not JSON: ` and the message of Jackson | `this is not JSON: ` and the message of `encoding/json` |
-| the ring of `-mN` | `Math.round` of a float | a float64 plus 0.5, equal for N of 0 upward |
 
 **19.6 The whole suite.** `bin/suite [maven argument ...]` runs all
 tests on your computer. The dependencies must be the releases in

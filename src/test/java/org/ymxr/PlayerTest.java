@@ -479,6 +479,9 @@ final class PlayerTest {
         assertEquals(2730, Tune.ringOf(4000, 13, Columns.C, 2));
         // with one column that changes, the limit of DTX3
         assertEquals(32490, Tune.ringOf(40000, 1, Columns.C, 2));
+        // the largest and the smallest number for -m
+        assertEquals(16380, Tune.ringOf(Integer.MAX_VALUE, 3, Columns.C, 2));
+        assertEquals(60, Tune.ringOf(Integer.MIN_VALUE, 3, Columns.C, 2));
         // a table of thirty-four columns: multiples of 34, at least two
         // periods, and if all thirty-four change, slot 33 is 33 rings after
         // slot 0

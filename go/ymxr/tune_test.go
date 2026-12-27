@@ -366,6 +366,31 @@ func TestEveryRingPacksAtThePeriod(t *testing.T) {
 	}
 }
 
+// If a table cannot be packed with a ring, the note and the error have the
+// message of DTX. With a cap of 1 this is so for each ring of this table,
+// because the end of its loop needs a token too (tools.md 4.9).
+func TestACapThatATableCannotKeepIsTheErrorOfDtx(t *testing.T) {
+	column := make([][]byte, ymxr.C)
+	for c := range column {
+		column[c] = make([]byte, 6)
+	}
+	copy(column[0], []byte{11, 6, 6, 6, 6, 6})
+	packer := ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX4, Cap: 1}, false, 0)[0]
+	said := report.Quiet()
+	_, err := ymxr.Candidates(column, 6, 4, 2, 1, []int{60, 120}, packer, said)
+	if err == nil || !strings.Contains(err.Error(), "keeps a cap of 1") {
+		t.Fatalf("the error is %v", err)
+	}
+	for _, note := range said.Notes() {
+		if !strings.Contains(note, "keeps a cap of 1") {
+			t.Errorf("the note is %q", note)
+		}
+	}
+	if len(said.Notes()) != 2 {
+		t.Errorf("the notes are %q", said.Notes())
+	}
+}
+
 func TestAMappingColumnIsNamedByItsEffect(t *testing.T) {
 	for c, name := range map[int]string{29: "effect 3 timer count",
 		30: "effect 0 mapping", 33: "effect 3 mapping"} {

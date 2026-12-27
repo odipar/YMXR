@@ -78,6 +78,26 @@ final class SetRingsTest {
                 () -> SetRings.choose(List.of(option(60, 1, 1), option()))).getMessage());
     }
 
+    /** If a tune cannot be packed with a ring, the note and the error have
+     *  the message of DTX. With a cap of 1 this is so for each ring of this
+     *  dump, because the end of its loop needs a token too (tools.md 4.9). */
+    @Test
+    void aCapThatATuneCannotKeepIsTheErrorOfDtx() throws IOException {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Circus Attractions  2.ym"));
+        String expected = "no parse of units \\d+ to \\d+ keeps a cap of 1 tokens in 30 units";
+        for (int ring : new int[] {Tune.CHOOSE, 60}) {
+            Report report = new Report();
+            String said = String.valueOf(assertThrows(IllegalArgumentException.class,
+                    () -> YmToYmxr.convert(dump,
+                            List.of("-dtx5", "-k1", "-cap1", "-m" + ring), report))
+                    .getMessage());
+            assertTrue(said.matches(expected), said);
+            assertEquals(ring == Tune.CHOOSE ? 6 : 0, report.notes().stream()
+                    .filter(note -> note.matches("no table through a ring of \\d+: " + expected))
+                    .count(), report.notes().toString());
+        }
+    }
+
     private static Tune.Written converted(String dump) throws IOException {
         return YmToYmxr.convert(Files.readAllBytes(Path.of("ym/test", dump)), List.of("-dtx3"),
                 new Report()).written();
