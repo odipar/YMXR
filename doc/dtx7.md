@@ -51,8 +51,8 @@ SNDH file or a program of one tune can be smaller. `ymxs-to-sndh` and
 `-pairs`. At unit 1 the files and the state blocks of the ten tunes are
 then 3.4% smaller together, and the mean play call is 0.9% longer. They
 need fewer bytes than with DTX5, but the reader of DTX7 is 840 to 900
-bytes larger: in 0.45.0 twelve SNDH files of one tune each were 6%
-larger than with `-dtx5 -k1`. See the
+bytes larger: twelve SNDH files of one tune each are 164,938 bytes, and
+155,726 with `-dtx5 -k1` ([sizes](choice.md#the-flags)). See the
 [figures](dtx7/measurements.md#one-tune-with-its-player).
 
 **How do units 1 and 2 differ?** At unit 1 the files are 4.0% smaller.
