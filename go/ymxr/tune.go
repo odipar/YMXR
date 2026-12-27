@@ -627,7 +627,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	frames := len(columns.Column[0])
 	if frames > MostRows {
-		return Written{}, tooManyRows(frames)
+		return Written{}, TooManyRows(frames)
 	}
 	repeat := columns.Repeat
 	live := Live(columns.Column)
@@ -1617,7 +1617,7 @@ func Read(file []byte) (File, error) {
 	// A payload with a loop can be a few bytes for any number of rows. The
 	// limit is therefore checked before a column is unpacked.
 	if shape.Rows > MostRows {
-		return File{}, tooManyRows(shape.Rows)
+		return File{}, TooManyRows(shape.Rows)
 	}
 	if variant == dtx.DTX7 {
 		if err := playable(packed, shape); err != nil {
@@ -1692,7 +1692,8 @@ func Read(file []byte) (File, error) {
 		Claims: claims}, nil
 }
 
-func tooManyRows(rows int) error {
+// TooManyRows is the error for a table with more rows than MostRows.
+func TooManyRows(rows int) error {
 	return fmt.Errorf("the table is %d rows, and a tune's table is %d at most (SPEC.md"+
 		" 3.3.3)", rows, MostRows)
 }

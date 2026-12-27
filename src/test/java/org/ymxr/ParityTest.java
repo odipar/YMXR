@@ -2988,8 +2988,12 @@ final class ParityTest {
 
     /**
      * An SNDH file with an offset after its end, as in a damaged file: the
-     * offset of the subtune table, of a bound tune, or of its image. Both
-     * must report the message of BINARIES.md 4.5 and not write a program.
+     * offset of the subtune table, of a bound tune, or of its image. The
+     * offsets do not have a sign, except that of an image. The other files
+     * are cut off, in the tune, in the image, and before the last byte. Both
+     * must report the message of BINARIES.md 4.5 and not write a program. In
+     * a set with different rates this comes before the rate of a subtune is
+     * read. The record has the message of tools.md 9.7.
      */
     @Test
     void anSndhFileWithAnOffsetPastItsEndIsOneLineInBothTrees() throws Exception {
@@ -2998,19 +3002,111 @@ final class ParityTest {
         int core = Sndh.even(Tune.getWord(file, 2) + 2);
         int table = core + Tune.getLong(file, core + Sndh.CORE_TABLE_AT);
         int tune = core + Tune.getLong(file, table + 2);
+        List<byte[]> cases = new ArrayList<>();
         for (int at : List.of(core + Sndh.CORE_TABLE_AT, table + 2, tune + Bound.IMAGE_AT)) {
-            byte[] wrong = file.clone();
-            Tune.putLong(wrong, at, 0x00FFFFFE);
-            Ran java = same("ymxr-prg", wrong, "-silent");
-            if (at == tune + Bound.IMAGE_AT) {
-                assertEquals(0, java.exit(), "the details leave out the length: " + java.said());
-                continue;
+            for (int value : List.of(0x00FFFFFE, at == tune + Bound.IMAGE_AT ? 0x80000000
+                    : 0xFFFFFFF0)) {
+                byte[] wrong = file.clone();
+                Tune.putLong(wrong, at, value);
+                cases.add(wrong);
             }
+        }
+        for (int end : List.of(tune + 40, tune + Tune.getLong(file, tune + Bound.IMAGE_AT) + 40,
+                file.length - 1)) {
+            cases.add(Arrays.copyOf(file, end));
+        }
+        byte[] sixty = Files.readAllBytes(Path.of("doc", "conformance", "tunes",
+                "chambers.ymxr"));
+        String fifty = Files.write(scratch.resolve("fifty.ymxr"), sixty).toString();
+        Tune.putWord(sixty, Tune.FRAME_RATE_AT, 60);
+        byte[] rates = both("ymxr-sndh", new byte[0], "-silent", fifty,
+                Files.write(scratch.resolve("sixty.ymxr"), sixty).toString());
+        core = Sndh.coreAt(rates, Tune.getWord(rates, 2) + 2);
+        Tune.putLong(rates, core + Tune.getLong(rates, core + Sndh.CORE_TABLE_AT) + 2,
+                0xFFFFFFF4);
+        cases.add(rates);
+        for (byte[] wrong : cases) {
+            Ran java = same("ymxr-prg", wrong, "-silent");
             assertEquals(1, java.exit(), "an offset past the end is an error: " + java.said());
             assertEquals(0, java.out().length, "an error leaves standard output empty");
-            assertTrue(java.said().contains("the SNDH file's offsets run past its "
-                    + file.length + " bytes"), java.said());
+            assertEquals("ymxr-prg: the SNDH file's offsets run past its " + wrong.length
+                    + " bytes\n", java.said());
+            java = same("ymxr-layout", wrong, "-silent");
+            assertEquals(1, java.exit(), java.said());
+            assertEquals("ymxr-layout: the record runs past the file's " + wrong.length
+                    + " bytes\n", java.said());
         }
+        // The SNDH file in a program ends before the four bytes of the
+        // relocation table.
+        byte[] program = Files.readAllBytes(Path.of("doc", "conformance-binaries", "files",
+                "two.prg"));
+        for (int left : List.of(4, 5, 10)) {
+            byte[] cut = Arrays.copyOf(program, program.length - left);
+            Ran java = same("ymxr-layout", cut, "-silent");
+            assertEquals(left == 4 ? "" : "ymxr-layout: the record runs past the file's "
+                    + cut.length + " bytes\n", java.said(), left + " bytes less");
+        }
+    }
+
+    /**
+     * An SNDH file with a number that is not valid: a count of 00, a bound
+     * tune at 0 Hz, and a rate above 65,535 in the clock tag, one of them
+     * above 2^31. Both must report the message of BINARIES.md 4.5, with and
+     * without a report. The record has the message for the tags.
+     */
+    @Test
+    void aNumberOutsideItsLimitsInAnSndhFileIsOneLineInBothTrees() throws Exception {
+        byte[] tune = Files.readAllBytes(Path.of("doc", "conformance", "tunes", "chambers.ymxr"));
+        byte[] count = both("ymxr-sndh", tune, "-silent", "-buffered");
+        int at = new String(count, StandardCharsets.ISO_8859_1).indexOf("##01");
+        count[at + 3] = '0';
+        byte[] rate = both("ymxr-sndh", tune, "-silent");
+        int core = Sndh.coreAt(rate, Tune.getWord(rate, 2) + 2);
+        int first = core + Tune.getLong(rate, core + Tune.getLong(rate, core
+                + Sndh.CORE_TABLE_AT) + 2);
+        Tune.putWord(rate, first + Tune.FRAME_RATE_AT, 0);
+        byte[] fast = tune.clone();
+        Tune.putWord(fast, Tune.FRAME_RATE_AT, Tune.MOST_RATE);
+        fast = both("ymxr-sndh", fast, "-silent");
+        assertEquals(0, same("ymxr-prg", fast).exit(), "65,535 Hz is a rate");
+        at = new String(fast, StandardCharsets.ISO_8859_1).indexOf("TC65535\0FLAG");
+        byte[] clock = fast.clone();
+        clock[at + 6] = '6';
+        byte[] signed = fast.clone();
+        Arrays.fill(signed, at + 7, at + 12, (byte) '9');
+        Map<byte[], String> cases = new java.util.LinkedHashMap<>();
+        cases.put(count, "the SNDH file's tags have no '##' subtune count");
+        cases.put(rate, "subtune 1 plays at 0 Hz: an SNDH file records a rate of 1 Hz or more");
+        cases.put(clock, "the SNDH file's clock tag has a rate above 65535 Hz");
+        cases.put(signed, "the SNDH file's clock tag has a rate above 65535 Hz");
+        for (Map.Entry<byte[], String> one : cases.entrySet()) {
+            for (String[] flags : new String[][] {{}, {"-silent"}}) {
+                Ran java = same("ymxr-prg", one.getKey(), flags);
+                assertEquals(1, java.exit(), java.said());
+                assertEquals(0, java.out().length, "an error leaves standard output empty");
+                assertEquals("ymxr-prg: " + one.getValue() + "\n", java.said());
+            }
+            Ran java = same("ymxr-layout", one.getKey(), "-silent");
+            assertEquals(one.getKey() == rate ? "" : "ymxr-layout: " + one.getValue() + "\n",
+                    java.said());
+        }
+    }
+
+    /** An SNDH file with a table that has more rows than a tune can have
+     *  (SPEC.md 3.3.3). The table is not unpacked for the warnings, and both
+     *  must write the same program. */
+    @Test
+    void anSndhFileWithTooManyRowsIsAProgramInBothTrees() throws Exception {
+        byte[] file = both("ymxr-sndh", Files.readAllBytes(Path.of("doc", "conformance", "tunes",
+                "circus.ymxr")), "-silent");
+        int core = Sndh.coreAt(file, Tune.getWord(file, 2) + 2);
+        int tune = core + Tune.getLong(file, core + Tune.getLong(file, core
+                + Sndh.CORE_TABLE_AT) + 2);
+        Tune.putLong(file, tune + Tune.getLong(file, tune + Bound.IMAGE_AT)
+                + Tune.getLong(file, tune + Bound.TABLE_AT) + 4, Tune.MOST_ROWS + 64);
+        Ran java = same("ymxr-prg", file, "-silent");
+        assertEquals("", java.said());
+        assertEquals(0, java.exit());
     }
 
     /**

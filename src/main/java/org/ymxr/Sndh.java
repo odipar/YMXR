@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.dtx.Dtx;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
@@ -543,6 +544,41 @@ final class Sndh {
     static IllegalArgumentException noRate(int subtune) {
         return new IllegalArgumentException("subtune " + (subtune + 1) + " plays at 0 Hz: an SNDH"
                 + " file records a rate of 1 Hz or more");
+    }
+
+    /**
+     * Tests that these parts of an SNDH file end at {@code end} or before it:
+     * the subtune table, the first 24 bytes of each bound tune, its image
+     * with the header of its table, and the workspace, the last part of the
+     * file (BINARIES.md 2.6, 3.1). {@code core} is where the core begins. The
+     * offsets do not have a sign, except that of an image.
+     *
+     * @throws ArrayIndexOutOfBoundsException if a part ends after {@code end}
+     */
+    static void inside(byte[] file, int core, long end) {
+        part(core, CORE_DESCRIPTOR, end);
+        int table = part(core + Layout.unsigned(file, core + CORE_TABLE_AT), 2, end);
+        int subtunes = Tune.getWord(file, table);
+        part(table, 2 + 4L * subtunes, end);
+        long state = 0;
+        for (int i = 0; i < subtunes; i++) {
+            int tune = part(core + Layout.unsigned(file, table + 2 + 4 * i), Bound.INDEX_AT, end);
+            int image = part((long) tune + Tune.getLong(file, tune + Bound.IMAGE_AT), 1, end);
+            part(image + Layout.unsigned(file, tune + Bound.TABLE_AT), Dtx.HEADER, end);
+            state = Math.max(state, Layout.unsigned(file, tune + Bound.STATE_AT));
+        }
+        part(core + Layout.unsigned(file, core + CORE_WORK_AT),
+                (Tune.getWord(file, core + CORE_FIXED_AT) + state + 3 & ~3L) + WORK_ROUNDING,
+                end);
+    }
+
+    /** {@code at}, if this number of bytes from there on ends at {@code end}
+     *  or before it. */
+    private static int part(long at, long bytes, long end) {
+        if (at < 0 || at + bytes > end) {
+            throw new ArrayIndexOutOfBoundsException();
+        }
+        return (int) at;
     }
 
     /** The layout of a set in which the subtunes stay where the file has

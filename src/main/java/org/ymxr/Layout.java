@@ -215,6 +215,7 @@ final class Layout {
         entries(out, file, from);
         int hdns = tags(out, file, from);
         int core = Sndh.coreAt(file, Sndh.even(hdns + 4));
+        Sndh.inside(file, core, Math.min(ends, file.length));
         int table = core + Tune.getLong(file, core + 28);
         long work = core + unsigned(file, core + 32);
         int pages = core(out, file, core, work);

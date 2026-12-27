@@ -1122,6 +1122,11 @@ first error in the table below.
    and `d` claims.
 4. C is the first `YMXS` offset after `HDNS` minus 12. R = 2 + the
    word at 2 if the word at 0 is $6000, otherwise -1.
+5. Require that these parts end within the file: the subtune table
+   (2.5), the first 24 bytes of each bound tune (1.2), its image with
+   the 16 bytes of the DTX header of its table, and the workspace (2.6).
+   The offsets are unsigned, except that of an image. Then require a
+   rate of 1 or more in each bound tune.
 
 | condition | reported as |
 |---|---|
@@ -1130,8 +1135,9 @@ first error in the table below.
 | Odd stub length B | `the stub is B bytes, odd: the SNDH file after it would load on an odd address` |
 | `rows` N outside 0 to 4,294,967,295 | `rows N does not fit a long` |
 | Bytes 12 to 15 ≠ `SNDH` | `not an SNDH file: no SNDH at 12` |
-| Invalid digit in two-byte `##` count | `the SNDH file's tags have no '##' subtune count` |
+| Invalid digit in two-byte `##` count, or a count of 00 | `the SNDH file's tags have no '##' subtune count` |
 | Clock tag rate 0 | `the SNDH file's tags have no TC or !V rate` |
+| Clock tag rate above 65,535 | `the SNDH file's clock tag has a rate above 65535 Hz` |
 | `FRMS`, `TIME` or `!#SN` at A precedes `##` | `the SNDH file's FRMS tag at A comes before the '##' count that sizes it`, or `TIME` or `!#SN` in place of `FRMS` |
 | Unknown tag X at A (3.2) | `the SNDH file's tag X at A is not one this reads` |
 | Tag name or terminator past file end | `not an SNDH file: no HDNS ends its tags` |
@@ -1147,15 +1153,15 @@ first error in the table below.
 | B bytes from C to file end, B < 36 | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
 | `-perf` with any non-50 Hz subtune | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
 | `-perf` with X = `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock` |
-| Different rates, subtune S at 0 Hz | `subtune S plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
+| The subtune table, a bound tune, an image or the workspace past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
+| Subtune S at 0 Hz | `subtune S plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
 | Different rates, effects of subtune S on Timers C and D | `subtune S claims Timers C and D, and a set with different rates plays each subtune from one of these` |
 | Different rates, odd SNDH size B | `the SNDH file is B bytes, odd: the program's data, a clock a subtune, would begin on an odd address` |
-| An offset in the core, a bound tune or an image past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
 
 A writer makes all of these checks. A reader (6.1) leaves out those of
-the stub, `rows`, the clock (step 3), `-perf` and an odd size. It
-therefore also accepts earlier stubs (6.5), and an SNDH file that is not
-50 Hz and claims both timers (6.4).
+the stub, `rows`, the clock (step 3), `-perf`, a subtune at 0 Hz and an
+odd size. It therefore also accepts earlier stubs (6.5), and an SNDH
+file that is not 50 Hz and claims both timers (6.4).
 
 **4.6 TOS program.** The program does the following. `N`, `rate` and
 `rows` are the fields at 10, 14 and 16. Keys are scan codes of the IKBD,

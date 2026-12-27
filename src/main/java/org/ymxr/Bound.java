@@ -680,7 +680,8 @@ final class Bound {
      * version 14 reads as one of version 13, with the same rows.
      *
      * @throws IllegalArgumentException if there is not a bound tune at
-     *     {@code at}, or if something in it is outside the file
+     *     {@code at}, if something in it is outside the file, or if its table
+     *     has more rows than a tune can have (SPEC.md 3.3.3)
      */
     static TuneFile read(byte[] file, long at) {
         byte[] header = part(file, at, INDEX_AT + 8);
@@ -695,8 +696,14 @@ final class Bound {
             throw new IllegalArgumentException("the source index at " + (at + indexAt(version))
                     + " is outside the file");
         }
-        Table table = Dtx.read(part(file, at + Tune.getLong(header, IMAGE_AT)
-                + (Tune.getLong(header, TABLE_AT) & 0xFFFFFFFFL), file.length));
+        byte[] packed = part(file, at + Tune.getLong(header, IMAGE_AT)
+                + (Tune.getLong(header, TABLE_AT) & 0xFFFFFFFFL), file.length);
+        // too many rows are an error before the table is unpacked
+        int rows = Dtx.header(packed).rows();
+        if (rows > Tune.MOST_ROWS) {
+            throw Tune.tooManyRows(rows);
+        }
+        Table table = Dtx.read(packed);
         List<Table> sources = new ArrayList<>();
         List<Boolean> counted = new ArrayList<>();
         for (int i = 0; i < count; i++) {

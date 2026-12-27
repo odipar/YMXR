@@ -672,8 +672,8 @@ func TestASubtuneReadsAsItsTuneFile(t *testing.T) {
 // An SNDH file with a subtune that cannot be read is an error here, and a
 // tool then does not print a warning: an offset in the subtune table after
 // the end of the file, a bound tune without its magic, an image whose table
-// does not start with DTX, a source in another variant than DTX1, and a file
-// that is cut off after its core.
+// does not start with DTX or has too many rows, a source in another variant
+// than DTX1, and a file that is cut off after its core.
 func TestASubtuneThatDoesNotReadHasNoWarning(t *testing.T) {
 	file, err := sndh.Of(tickedFiles(t, "warned.json"), sndh.Options{Title: "w1", Link: true,
 		Buffered: true})
@@ -698,6 +698,13 @@ func TestASubtuneThatDoesNotReadHasNoWarning(t *testing.T) {
 	if said, err := sndh.Warnings(zero, nil); err == nil ||
 		err.Error() != "variant 0 is not DTX1" || len(said) != 0 {
 		t.Errorf("a source in DTX0: %q, %v", said, err)
+	}
+	rows := slices.Clone(file)
+	ymxr.PutLong(rows, packed+4, ymxr.MostRows+64)
+	if said, err := sndh.Warnings(rows, nil); err == nil || err.Error() !=
+		"the table is 1048832 rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)" ||
+		len(said) != 0 {
+		t.Errorf("a table with too many rows: %q, %v", said, err)
 	}
 	for end := table; end < packed+64; end++ {
 		if said, err := sndh.Warnings(file[:end], nil); err == nil || len(said) != 0 {

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/odipar/dtx/go/dtx"
+
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
@@ -45,6 +47,35 @@ func Inside(past error, read func() error) (err error) {
 		}
 	}()
 	return read()
+}
+
+// inside tests that these parts of an SNDH file end in it: the subtune table,
+// the first 24 bytes of each bound tune, its image with the header of its
+// table, and the workspace, the last part of the file (BINARIES.md 2.6, 3.1).
+// core is where the core begins. The offsets do not have a sign, except that
+// of an image.
+//
+// It reads the last byte of each part. If that byte is after the end of the
+// file, the read is the error of Inside.
+func inside(file []byte, core int) {
+	part := func(at, bytes int) int {
+		// This is an index, because a slice up to the capacity of the array
+		// is not an error.
+		_ = file[at+bytes-1]
+		return at
+	}
+	table := part(core+ymxr.GetLong(file, core+coreTableAt), 2)
+	subtunes := ymxr.GetWord(file, table)
+	part(table, 2+4*subtunes)
+	state := 0
+	for i := range subtunes {
+		tune := part(core+ymxr.GetLong(file, table+2+4*i), BoundIndexAt)
+		image := part(tune+signedLong(file, tune+ImageAt), 1)
+		part(image+ymxr.GetLong(file, tune+BoundTableAt), dtx.HeaderLength)
+		state = max(state, ymxr.GetLong(file, tune+StateAt))
+	}
+	part(core+ymxr.GetLong(file, core+coreWorkAt),
+		ymxr.Align(ymxr.GetWord(file, core+CoreFixedAt)+state)+WorkRounding)
 }
 
 func layoutOf(file []byte) (string, error) {
@@ -214,6 +245,7 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 	layoutEntries(out, file, from)
 	hdns := layoutTags(out, file, from)
 	core := CoreAt(file, even(hdns+4))
+	inside(file[:min(ends, len(file))], core)
 	table := core + ymxr.GetLong(file, core+28)
 	work := core + ymxr.GetLong(file, core+32)
 	pages := layoutCore(out, file, core, work)

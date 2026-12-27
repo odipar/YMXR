@@ -975,7 +975,7 @@ and for 1 the name is singular. The summary is `ymxr-layout: N lines`.
   SNDH`.
 - For a multi file with an error it is the line in [BINARIES.md
   0.4](BINARIES.md#multi-errors).
-- For a file that is cut off it is
+- For a file with a part past its end, such as a cut SNDH file, it is
   `the record runs past the file's B bytes`.
 - For a tag that fails [the check of an SNDH
   file](BINARIES.md#program-errors) it is the line in that table.
