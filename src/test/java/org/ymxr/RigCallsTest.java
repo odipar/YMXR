@@ -1048,9 +1048,12 @@ final class RigCallsTest {
                 "a-kept-count-after-the-end-of-a-source",
                 "a-kept-count-after-the-end-of-a-mapped-source",
                 "a-kept-count-after-the-end-of-a-cut",
-                "a-kept-count-and-place-after-the-end-of-a-cut");
+                "a-kept-count-and-place-after-the-end-of-a-cut",
+                "a-count-before-the-first-start",
+                "a-count-before-a-start-that-the-loop-has-on-a-running-timer",
+                "a-kept-count-at-a-claim-after-a-restore");
         String said = rigWith(argv);
-        assertTrue(said.startsWith("0\n") && said.contains("\n7 tunes, 0 left out"),
+        assertTrue(said.startsWith("0\n") && said.contains("\n10 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play the starts:\n" + said);
     }

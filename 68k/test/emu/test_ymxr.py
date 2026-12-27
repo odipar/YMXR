@@ -3680,7 +3680,11 @@ def kept_counts():
     and 5). The timer was stopped by a stop or by the end of a source that
     plays once. For such a source the buffered player has to predict the
     end. There is a tune with a mapping, one with a cut and a recut, and one
-    with both whose start continues from the place."""
+    with both whose start continues from the place.
+
+    In the last three tunes the data register has the count of the host at
+    that start (HOST_COUNT): before the first start, before one that the
+    loop has on a running timer, and at a claim after a restore."""
     if _KEPT_COUNTS:
         return _KEPT_COUNTS
 
@@ -3718,6 +3722,13 @@ def kept_counts():
     add("a kept count and place after the end of a cut", 10, [13, 11, 9, 2], once=True,
         placeReset={0: 1, 8: 1}, mapping={0: 1, 1: 0, 5: 1, 8: 1}, **later, **volume,
         **slow)
+    first = {"source": {2: 1}, "target": {2: 8}, "prescaler": {2: 200},
+             "count": {0: 0, 3: 100}}
+    add("a count before the first start", 5, [13, 0], stop={4: 1}, **first)
+    add("a count before a start that the loop has on a running timer", 4, [13, 0], **first)
+    add("a kept count at a claim after a restore", 9, [13, 0], repeat=4,
+        source={0: 1, 4: 1}, count={0: 100, 6: 50}, timerReset={0: 1},
+        placeReset={0: 1, 4: 1}, claimRestore={0: 1, 2: 2, 4: 1, 7: 2}, **volume, **slow)
     return _KEPT_COUNTS
 
 
@@ -7155,6 +7166,11 @@ def pages(m, symbols, model, i, at, name, said):
         said, i, page[wrong[0]], wrong[0], want[wrong[0]], fx["run"], fill)
 
 
+# The count that the host leaves in the data register of each timer, before
+# init and after each restore of a timer.
+HOST_COUNT = 85
+
+
 def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
           ticked=None, spans=None, kinds=None, cuts=None, passes=False):
     """Plays a tune on the player, and compares each frame and each tick with
@@ -7431,6 +7447,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     if tune.copy:
         model.fv_at = CODE + symbols["ymxr_fv"]
         model.fv_stride = equate("FV_STRIDE")
+    for t in TIMER:
+        m.mu.mem_write(t["data"], bytes([HOST_COUNT]))
     timers = Timers.of_machine(m, tune.effects,
                                claims_of(m, workspace, symbols, tune.claim_list is not None))
     m.timers = timers
@@ -7675,6 +7693,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         for i in restored(tune, f) if listed else ():
             t = TIMER[i]
             restarts[i] += (host_mfp[t["ctrl"]] >> t["shift"]) & 0x0F != 0
+            m.mu.mem_write(t["data"], bytes([HOST_COUNT]))
+            timers.count[i], timers.pending[i], timers.left[i] = HOST_COUNT, None, None
         for i in range(4):
             fx = model.fx[i]
             # The timer must restart if the row sets bit 6, and also if it was
