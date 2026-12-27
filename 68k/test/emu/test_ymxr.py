@@ -4424,7 +4424,8 @@ def pending_rows():
     running source that plays once, a start that is replaced and one that
     is dropped while it is pending, a recut between two counts, a source
     that plays once with a cut of its first rows, and the gap. After the
-    last end each timer has a remap, which reads the select."""
+    last end each timer has a remap, which reads the select. The last tune
+    has a mapping in the row that sets the prescaler or a reset."""
     return ticked_tunes("pending-rows")
 
 

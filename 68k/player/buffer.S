@@ -1990,8 +1990,9 @@ ymxr_mtread:    move.l  a4,-(sp)
 ; another tick.
 ;
 ; ymxr_mprow reads the flags from the control byte d2 (effect.S,
-; _retune). It leaves a row without a control byte to ymxr_mprowc, for a
-; count alone (ymxr_mtcount).
+; _retune, and _rslow for a row that sets the mapping). It leaves a row
+; without a control byte to ymxr_mprowc, for a count alone
+; (ymxr_mtcount).
 ;
 ; From the first such row on, FX_ACN has the count of the start. FX_ROWF
 ; gets the flags of the row, as in ymxr_mtake. FX_PENDING becomes $83,

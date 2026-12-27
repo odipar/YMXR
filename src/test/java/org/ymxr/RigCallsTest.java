@@ -1110,6 +1110,28 @@ final class RigCallsTest {
                         + " does not play the starts:\n" + said);
     }
 
+    /** The tunes with a row that writes the running timer while a deferred
+     *  start is pending (ym/ticked/pending-rows.json), with the ticks
+     *  running. The buffered player must do the start in the tick in which
+     *  the player without the ring does it, also if the row sets the mapping
+     *  too. */
+    @Test
+    void theRigPlaysTheRowsWhileAStartIsPending() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "n1-counts-while-a-start-is-pending",
+                "n2-a-prescaler-the-timer-s-reset-and-the-place-s-while-a-start-is-pending",
+                "n3-rows-after-the-switch-of-such-a-start",
+                "n4-a-running-source-that-plays-once-a-start-replaced-and-one-dropped",
+                "n5-a-recut-between-counts-a-cut-s-last-row-and-a-gap-after-the-switch",
+                "n6-a-mapping-beside-a-prescaler-and-resets-while-a-start-is-pending");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n6 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the rows of a pending start:\n" + said);
+    }
+
     /** The six tunes in which a row has a recut and a remap
      *  (ym/ticked/recut-remap.json), on the player that ymxr-sndh links for
      *  each. It must have the handlers of both mappings. */

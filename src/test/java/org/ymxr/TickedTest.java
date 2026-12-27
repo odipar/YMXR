@@ -111,9 +111,9 @@ final class TickedTest {
     private static final int[] DEFERRED_ROW_READS = {751, 563, 563, 563, 939, 751, 939, 563,
             563, 751, 563, 751, 938, 564, 834, 750, 375};
 
-    /** The reads in n1 to n5, with rows that write the timer while a deferred
+    /** The reads in n1 to n6, with rows that write the timer while a deferred
      *  start is waiting. */
-    private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250};
+    private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250, 1875};
 
     /** The reads in m1 to m5, with rows that drop a deferred start before its
      *  switch. */
@@ -444,7 +444,7 @@ final class TickedTest {
     void aRowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
         List<TuneFile> tunes = tunes("pending-rows.json");
-        assertEquals(PENDING_ROW_READS.length, tunes.size(), "n1 to n5");
+        assertEquals(PENDING_ROW_READS.length, tunes.size(), "n1 to n6");
         for (int i = 0; i < tunes.size(); i++) {
             String named = "n" + (i + 1);
             assertTrue(core(tunes.get(i)).defers(), named + " defers");

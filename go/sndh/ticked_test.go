@@ -102,9 +102,9 @@ const gapFirst = 11
 var deferredRowReads = []int{751, 563, 563, 563, 939, 751, 939, 563, 563, 751, 563, 751,
 	938, 564, 834, 750, 375}
 
-// pendingRowReads has the reads in n1 to n5, with rows that write the timer
+// pendingRowReads has the reads in n1 to n6, with rows that write the timer
 // while a deferred start is waiting.
-var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250}
+var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250, 1875}
 
 // droppedReads has the reads in m1 to m5, with rows that drop a deferred
 // start before its switch.
@@ -479,7 +479,7 @@ func TestARowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 	t *testing.T) {
 	tunes := tickedTunes(t, "pending-rows.json")
 	if len(tunes) != len(pendingRowReads) {
-		t.Fatalf("%d tunes of n1 to n5", len(tunes))
+		t.Fatalf("%d tunes of n1 to n6", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)

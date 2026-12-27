@@ -797,6 +797,15 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.s   \{tick}_rback
 \{tick}_rslow:  move.l  a2,-(sp)
                 bsr.w   ymxr_remap
+                .if     YMXR_DEFER
+; If a start is pending, the model reads the control byte of the row, as
+; at _retune. Such a row always comes here, because an arming clears
+; FX_LOK (deferred.S), and FX_LOK stays clear until the switch.
+                lea     \fx(a0),a3
+                tst.b   FX_PENDING(a3)
+                beq.s   \{tick}_rback
+                bsr.w   ymxr_mprow
+                .endif
 \{tick}_rback:  movea.l (sp)+,a2
                 bra.w   \{tick}_rate
                 .else

@@ -70,6 +70,8 @@ timer during a pending start (SPEC.md 4.8). Cases n1 to n4 cover
 count, prescaler, timer and place resets, rows after switching,
 play-once sources and replaced or dropped starts. Case n5 covers
 a recut between counts, play once under a cut and a post-switch gap.
+Case n6 covers a mapping in one row with a prescaler, a place reset
+and both resets.
 
 **`dropped-starts.json`.** Drop a deferred start before switching.
 Defer again after a source started then or later halts. Cases m1
