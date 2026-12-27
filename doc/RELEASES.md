@@ -60,9 +60,11 @@ DTX3 in earlier releases. A host player reads one format, so write all
 its tunes again with the player, or use `-dtx3`.
 
 Releases up to 0.41.1 report a DTX6 table as an error, and releases up
-to 0.43.0 a DTX7 table. DTX5 from 0.29.0 predates per-column depths. On
-the following error, reconvert from YMXS or the dump. Release 0.31.0
-reads 0.30.0 DTX5 and writes stream version 3.
+to 0.43.0 a DTX7 table. The tools of 0.44.0 and 0.45.0 do so for most
+DTX7 tables of [0.47.0](#0470-2026-12-27) and later. DTX5 from 0.29.0
+predates per-column depths. On the following error, reconvert from YMXS
+or the dump. Release 0.31.0 reads 0.30.0 DTX5 and writes stream
+version 3.
 
     D is X, the deepest of the slots' depths or 1, not Y
 
@@ -116,6 +118,49 @@ For the structure version YMXS 0.19.2 writes see [claims](claims.md) 3.5.
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
+
+### 0.47.0, 2026-12-27
+
+[v0.47.0](https://github.com/odipar/YMXR/releases/tag/v0.47.0)
+
+The longest play call of a tune in DTX7, the default format, is shorter.
+YMXR requires [DTX
+0.19.7](https://github.com/odipar/DTX/releases/tag/v0.19.7) and [YMXS
+0.19.2](https://github.com/odipar/YMXS/releases/tag/v0.19.2). The player
+and the format of a tune file are those of 0.46.0.
+
+**Pack a tune again for the shorter call.** A play call has the work of
+its row and the advance, which refills a column. The tools now calculate
+the cycles of each row, and DTX puts a long refill in a row with few
+other cycles. The table has the longest play call in cycles, as the mean
+of the tunes. The mean call is as long as before.
+
+| Tunes in DTX7 | 0.46.0 | 0.47.0 | One tune |
+|---|---:|---:|---:|
+| Eleven dumps of `ym/test`, all passes | 2,777 | 2,575 | Up to 22% shorter |
+| The same with `-k2` | 2,378 | 2,160 | Up to 21% shorter |
+| [Ten tunes](dtx7/measurements.md#the-longest-call-since-0470), 3,000 frames each | 4,049 | 3,319 | Up to 25% shorter |
+| The same with `-k2` | 3,527 | 3,101 | Up to 22% shorter |
+
+In these measurements the longest call of each tune is at most as long
+as before.
+
+**The flag `-extraN`** is new ([tools.md
+4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)). It is the
+limit on the additional bytes of the packed columns, in thousandths, and
+10 by default. The tune files of the eleven dumps have 0.7% more bytes,
+and twelve SNDH files 0.2%. A higher N can make the longest call shorter
+again ([playback costs](performance.md#playback-costs)).
+
+**Older tools.** The tools of 0.44.0 and 0.45.0 also read DTX7, but
+report an error for most of the new files, because the columns have their
+refills in another order. Those of 0.46.0 read them. The message is:
+
+    column 0 maps to slot 5, and the slots are numbered in the order of their first columns: 0 is the next
+
+**Packing** needs about 6% more processor time, and about 20% for a tune
+with a loop whose length is not a multiple of 32 rows. It also needs
+more memory: 640 MB in place of 407 for Eeyore, which has 98,304 rows.
 
 ### 0.46.0, 2026-12-27
 
