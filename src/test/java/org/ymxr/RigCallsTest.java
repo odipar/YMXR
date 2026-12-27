@@ -1408,6 +1408,46 @@ final class RigCallsTest {
                 () -> RIG + " on a restore with a claim:\n" + said);
     }
 
+    /** Two tunes in which a timer runs on the sync target of voice A, and a
+     *  row without a timer reset starts a source on that of voice B: a source
+     *  with rows, and copy from frame. A tick of the timer must have the
+     *  voice and the period of the same source (SPEC.md 4.2.1). */
+    @TestFactory
+    Stream<DynamicTest> theRigMovesASyncToAnotherVoice() throws Exception {
+        String tune = """
+                {"format":"ymxs","version":15,"tunes":[{
+                 "title":"A sync moves to another voice","composer":"",
+                 "writer":"by hand","rate":50,"rows":8,"repeat":0,
+                 "sources":[{"name":"low","repeat":0,"values":[[100,1],[110,1]]},
+                  {"name":"high","repeat":0,"values":[[200,2],[210,2]]}],
+                 "transformations":[],"registers":{"r0":[33,-7],"r1":[1,-7],
+                  "r2":[44,-7],"r3":[2,-7],"r7":[60,-7],"r8":[12,-7],"r9":[12,-7]},
+                 "timerA":{"source":[%s],"target":[25,-3,26,-3],
+                  "prescaler":[64,-3,64,-3],"count":[77,-3,77,-3],
+                  "timerReset":[1,-7],"placeReset":[1,-3,1,-3],"stop":[-7,1]}}]}
+                """;
+        List<String> names = new ArrayList<>();
+        for (String source : List.of("1,-3,2,-3", "0,-3,0,-3")) {
+            List<String> flags = new ArrayList<>(List.of("-dtx3", "-silent"));
+            org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
+            Path file = kept.resolve("moved-sync" + names.size() + ".ymxr");
+            Files.write(file, Ymxs.tuneFiles("test", tool,
+                    org.ymxs.Text.read(tune.formatted(source)),
+                    Ymxs.Packing.of(tool, flags), new Report()).get(0));
+            names.add(file.toString());
+        }
+        return played(List.of(List.of(), List.of("-linked"), List.of("-defer", "-map")),
+                "the plain core", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-kit", "-onlytunes"));
+                    argv.addAll(core);
+                    argv.addAll(names);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("2 tunes play as the specification reads"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the tunes:\n" + said));
+    }
+
     @Test
     void aFlagThatTheRigDoesNotHaveIsAnError() throws Exception {
         theRigRuns();

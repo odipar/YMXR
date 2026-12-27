@@ -1328,7 +1328,7 @@ TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
                 .error  "the handler of a target of a sync has its ends apart from TWC"
                 .endif
 ; The operands in the head. A start writes the registers (sync.S,
-; ymxr_syncwide), and a frame writes the sync length (ymxr_sfirst).
+; ymxr_shead), and a frame writes the sync length (ymxr_sfirst).
 ;
 ; - The fine register, in the write of 2, write 1, and in the write of the
 ;   fine value, write 4.

@@ -34,7 +34,7 @@ voice A. n is the sync length.
 | `rowl` | Copy the frame's immediate length to `first` | Set the displacement for subsequent ticks. |
 
 A start writes the register numbers and the length into this code
-(`ymxr_syncwide` in `sync.S`), and each frame writes the length again
+(`ymxr_shead` in `sync.S`), and each frame writes the length again
 (`ymxr_sfirst`). For copy from frame both also write the bytes of the
 period. At a start, `ymxr_scopy` also sets the first branch of the
 handler to write 1. All five writes are always made, in this order, and

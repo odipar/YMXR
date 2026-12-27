@@ -686,8 +686,8 @@ ymxr_syncwide:  move.w  d4,d5
 ; The buffered player saves the effect and the slot, as ymxr_widestart does.
 ; It stores the voice and the start mark of the effect. It also stores the
 ; address in the code of the frame at which the call of this start will come.
-; ymxr_syncenv later aims that call at ymxr_pws, which does the writes below
-; at play.
+; ymxr_syncenv later aims that call at ymxr_pws, which writes the head of the
+; handler at play.
                 movem.l d6/a2,-(sp)
                 move.w  d4,d6
                 moveq   #0,d5
@@ -701,39 +701,6 @@ ymxr_syncwide:  move.w  d4,d5
                 .else
                 move.l  d6,-(sp)                ; the effect, as the two starts
                 move.l  d4,d6                   ; keep it
-; Writes the immediates in the head of the handler. For voice v of the target,
-; the fine register is 2v and the coarse one 2v + 1. The two words for the
-; sync length get the current one of the voice. Then the voice and the start
-; mark of the effect are stored, which the register steps of the frame read,
-; and there the mark is cleared (ymxr_sfirst). This is at level 7, because a
-; tick of the running handler reads these immediates.
-                lea     ymxr_at_synced(pc),a5
-                move.w  d6,d5
-                add.w   d5,d5
-                adda.w  (a5,d5.w),a5
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                moveq   #0,d5
-                move.b  FX_TARGET(a3),d5
-                sub.w   #25,d5                  ; the voice
-                lea     ymxr_sv(pc),a2
-                move.b  d5,(a2,d6.w)
-                st      4(a2,d6.w)              ; ymxr_sfresh
-                lea     ymxr_slen(pc),a2
-                moveq   #0,d4
-                move.b  (a2,d5.w),d4            ; the current sync length less 1
-                lea     ymxr_sdisp(pc),a2
-                add.w   d4,d4
-                move.w  (a2,d4.w),d4
-                move.w  d4,TWS_FIRST(a5)
-                move.w  d4,TWS_ROWL(a5)
-                add.w   d5,d5                   ; the fine register
-                move.b  d5,TWS_F1(a5)
-                move.b  d5,TWS_F2(a5)
-                addq.b  #1,d5                   ; the coarse register
-                move.b  d5,TWS_C1(a5)
-                move.b  d5,TWS_C2(a5)
-                move.w  (sp)+,sr
                 .endif
                 .if     YMXR_MAP
                 cmp.l   #-7,d0                  ; copy from frame
@@ -751,7 +718,7 @@ ymxr_syncwide:  move.w  d4,d5
 ; values of the registers of the target (copy.S, ymxr_copystart).
                 .if     YMXR_BUFFERED
 ; The buffered player appends the call of ymxr_pwsc and its values, for the
-; writes of ymxr_syncwide and ymxr_scopy. The values are the handler, the
+; writes of ymxr_shead and ymxr_scopy. The values are the handler, the
 ; displacement for the current sync length of the voice, the fine register 2v,
 ; the frame values of 2v and 2v + 1 (ymxr_afv), a 0 byte, the two places, and
 ; the address of the vector as a word. In the model, the running handler is
@@ -838,11 +805,12 @@ ymxr_syncwide:  move.w  d4,d5
 ; ymxr_syncenv: the end of the start of a counted source of two columns, in a
 ; tune that syncs a voice. Init aims the branch to the write of the vector at
 ; this routine (ymxr_syncaim). If a5 is not the handler of the effect for a
-; sync target, it goes on to that write. Otherwise it copies the second place,
-; which the start has written at TWC_PTR2, to the move for the coarse value.
-; With YMXR_PCREL it also moves the second loop cell by the same distance.
-; Then it makes the handler one for the rows of a source (ticks.S, TICKW).
-; The start has masked the timer (effect.S, MASK). d4 is clobbered.
+; sync target, it goes on to that write. Otherwise it writes the head of the
+; handler (ymxr_shead). It copies the second place, which the start has written
+; at TWC_PTR2, to the move for the coarse value. With YMXR_PCREL it also moves
+; the second loop cell by the same distance. Then it makes the handler one for
+; the rows of a source (ticks.S, TICKW). The start has masked the timer
+; (effect.S, MASK). d4, d5 and a2 are clobbered.
 ;
 ; In the buffered player, if a5 is that handler:
 ;
@@ -894,7 +862,7 @@ ymxr_syncenv:
 ; ymxr_pws: performs a start on the handler of the effect for a sync target,
 ; at play. ymxr_syncenv aims the call of the start at it. The values are those
 ; of ymxr_pw for two columns (buffer.S), and then those of the head. It does
-; the writes of ymxr_syncwide and ymxr_syncenv above, at level 7:
+; the writes of ymxr_shead and ymxr_syncenv, at level 7:
 ;
 ; - the two columns, the loop word and the place of the last row, as in
 ;   ymxr_pw
@@ -950,7 +918,7 @@ ymxr_pws1:      movea.l (a2)+,a1                ; the handler
                 .if     YMXR_MAP
 ; ymxr_pwsc: performs a start of copy from frame on the handler of the effect
 ; for a sync target, at play. ymxr_syncwide appends the call. It does the
-; writes of ymxr_syncwide and ymxr_scopy, at level 7:
+; writes of ymxr_shead and ymxr_scopy, at level 7:
 ;
 ; - the displacement for the sync length, and the registers of the head. The
 ;   fine register also goes to TWC_SEL1, and the coarse one to TWC_SEL2
@@ -1010,6 +978,7 @@ ymxr_pwsc:      movea.l (sp)+,a2
                 cmpa.l  a2,a5
                 movea.l (sp)+,a2
                 bne.w   ymxr_waimed
+                bsr.s   ymxr_shead
                 SECOND
                 .if     YMXR_PCREL
                 add.w   #TWS_K2,TWC_CELLS+CELL_STRIDE(a5)
@@ -1017,6 +986,39 @@ ymxr_pwsc:      movea.l (sp)+,a2
                 move.b  #TWS_ENTRYW,TWS_ENTRY(a5)
                 move.w  #TWS_ENDW,TWS_END(a5)
                 bra.w   ymxr_waimed
+
+; ymxr_shead: writes the head of the handler for a start on a sync target. a5
+; is the handler, a3 the record of the effect, and d6 the effect. For voice v
+; of the target, the fine register is 2v and the coarse one 2v + 1. The two
+; words for the sync length get the current one of the voice. Then the voice
+; and the start mark of the effect are stored, which the register steps of the
+; frame read, and there the mark is cleared (ymxr_sfirst).
+;
+; A tick of the running handler reads these immediates together with its
+; places. The ticks of the effect therefore wait from before this until after
+; the write of the vector: ymxr_widestart masks the timer, and ymxr_scopy is
+; at level 7. d4, d5 and a2 are clobbered.
+ymxr_shead:     moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                sub.w   #25,d5                  ; the voice
+                lea     ymxr_sv(pc),a2
+                move.b  d5,(a2,d6.w)
+                st      4(a2,d6.w)              ; ymxr_sfresh
+                lea     ymxr_slen(pc),a2
+                moveq   #0,d4
+                move.b  (a2,d5.w),d4            ; the current sync length less 1
+                lea     ymxr_sdisp(pc),a2
+                add.w   d4,d4
+                move.w  (a2,d4.w),d4
+                move.w  d4,TWS_FIRST(a5)
+                move.w  d4,TWS_ROWL(a5)
+                add.w   d5,d5                   ; the fine register
+                move.b  d5,TWS_F1(a5)
+                move.b  d5,TWS_F2(a5)
+                addq.b  #1,d5                   ; the coarse register
+                move.b  d5,TWS_C1(a5)
+                move.b  d5,TWS_C2(a5)
+                rts
                 .endif
 
                 .if     YMXR_MAP&(YMXR_BUFFERED=0)
@@ -1035,6 +1037,7 @@ ymxr_scopy:     move.w  d6,d4
                 ori.w   #$0700,sr
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWS_P2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
+                bsr.w   ymxr_shead
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #TWS_COPYW,TWC_LAST(a5) ; repeating
                 move.b  #5,FX_SHAPE(a3)

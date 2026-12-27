@@ -519,7 +519,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; 5, the tick writes it from the immediate at \{name}_rowl, which is the
 ; length of the row and is also written by the frame (sync.S, ymxr_sfirst).
 ; The bra.w costs 10 cycles, the same as a bra.s, and reaches all 15 pads. The
-; registers are immediates that the start writes (sync.S, ymxr_syncwide).
+; registers are immediates that the start writes (sync.S, ymxr_shead).
 ;
 ; The head does not use a register. The values of the row are the immediates
 ; of writes 4 and 5. Before the first write, a move fills each of them from

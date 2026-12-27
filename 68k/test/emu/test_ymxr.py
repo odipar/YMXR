@@ -3307,6 +3307,16 @@ def widens(tune, r, i):
         and not any(r[EFFECT + 4 * j + 1] & 0x80 for j in range(i))
 
 
+def syncs_copy(tune, r, i, target):
+    """Whether row r starts copy from frame on effect i through ymxr_scopy
+    while the timer runs on. target is the target of the effect after the
+    row. No effect before it may start or stop in this row."""
+    t = EFFECT + 4 * i
+    return tune.copy is not None and r[t + 1] == 0x80 | tune.copy \
+        and target >= SYNC_TARGET and r[t + 2] & 0xC0 != 0xC0 \
+        and not any(r[EFFECT + 4 * j + 1] & 0x80 for j in range(i))
+
+
 def aims(tune, r, i, most):
     """Whether row r starts effect i in the frame itself while the timer runs
     on, with a source for the general handler: one column with more than
@@ -3334,7 +3344,8 @@ def reaches(model, i, kind):
     that is counted or has several columns, and in the start of the general
     handler. The effects before it may not start or stop in this row,
     because the first effect that reaches the shared routine is the one
-    that is tested.
+    that is tested. The same is true for copy from frame on a sync target,
+    whose window is in ymxr_scopy.
     """
     if kind is None:
         return True
@@ -3355,6 +3366,9 @@ def reaches(model, i, kind):
             return aims(model.tune, r, i, model.most[i])
         return widens(model.tune, r, i)
     fx = model.fx[i]
+    if kind in ("sync copy", "sync copy end"):
+        return syncs_copy(model.tune, r, i,
+                          r[t] & 0x7F if r[t] & 0x80 else fx["target"])
     if r[t + 2] & 0x80 and r[t + 2] & 0x40:
         return False
     if kind in ("page", "square row 0", "square row 1", "recut"):
@@ -3416,10 +3430,10 @@ def inside(code, symbols, bound, tune, workspace):
     for the head of an effect and for the end of the last one.
 
     A start has a window in which it reads and writes the place: at level 7
-    in the start of the general handler, and with the timer masked in
-    ymxr_widestart. A tick before the window moves the old place before the
-    start reads it. A tick that is due in the window comes after it, with
-    the new source.
+    in the start of the general handler and in ymxr_scopy, and with the
+    timer masked in ymxr_widestart. A tick before the window moves the old
+    place before the start reads it. A tick that is due in the window comes
+    after it, with the new source.
 
     With the lookup there are three more kinds: the switch to another page,
     which is one write, the window at the start of a lookup, and the point
@@ -3464,6 +3478,11 @@ def inside(code, symbols, bound, tune, workspace):
                                   and at > symbols["ymxr_widestart"])
                 at.append((i, i, wide - 8, "wide"))
                 at.append((i, i + 1, wide + 4, "wide end"))
+            if "ymxr_scopy" in symbols and tune.syncs and tune.copy is not None:
+                # the window in the start of copy from frame on a sync target
+                scopy = CODE + window(code, symbols["ymxr_scopy"])
+                at.append((i, i, scopy, "sync copy"))
+                at.append((i, i + 1, scopy + 6, "sync copy end"))
             if any(aims(tune, r, i, most[i]) for r in tune.rows):
                 aim = CODE + window(code, symbols["ymxr_tick%d_aim" % i])
                 at.append((i, i, aim, "aim"))
@@ -3516,7 +3535,7 @@ def inside(code, symbols, bound, tune, workspace):
                    (lambda mu: mu.reg_read(UC_M68K_REG_A3) == record))
             level = (m.status() >> 8) & 7
             if kind in ("window", "window counted once", "window one", "wide end",
-                        "aim end"):
+                        "aim end", "sync copy end"):
                 assert level == 7 or i in m.masked_timers, \
                     "frame %d: effect %d's %s boundary is at level %d, not inside its window" % (
                         f, i, kind, level)
