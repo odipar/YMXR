@@ -19023,6 +19023,10 @@ def near_runs(names):
 # cheaper, and the extra cost is the same.
 SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
+# The same limits for a tune in which a deferred start waits for more than a
+# frame. The advance follows the running timer in each of these frames.
+SPLIT_WAIT_MEAN = 2400
+SPLIT_WAIT_MOST = 3600
 
 
 # The tune on which -split measures F if the tunes of a run do not have a
@@ -19049,7 +19053,8 @@ def split_tune(path, work, plain, buffered, test_dtx):
     the advance and of the play call. Then come the extra cost over the
     plain call for each frame without code and without a register write in
     both cores, and the cycles of the play call for each frame whose code
-    begins with a test of an event near its start (#473, decision 28). If
+    begins with a test of an event near its start (#473, decision 28). The
+    last is whether a deferred start waits for more than a frame. If
     buffered_pair leaves the tune out, the result is the reason.
 
     A frame of the plain core is without code if its call leaves the
@@ -19089,9 +19094,17 @@ def split_tune(path, work, plain, buffered, test_dtx):
     tests = [b"\x4e\xac" + struct.pack(">H", (buffered[1][label] - base) & 0xFFFF)
              for label in ("ymxr_pnhalt", "ymxr_pnswitch") if label in buffered[1]]
     plays, advances, rings, fixed, tested = [], [], [], [], []
+    # the effects whose deferred start waits after an advance
+    records = [BUFFERED_WS + equate("WS_FX", buffered[1]) + i * equate("FX_SIZE", buffered[1])
+               + equate("FX_PENDING", buffered[1]) for i in range(4)
+               if "ymxr_bank1" in buffered[1]]
+    before, waits = set(), False
     for _ in range(buffered_frames()):
         watch.largest = 0
         _, a = spent(counters[1], other, "advance")
+        waiting = {at for at in records if other.byte(at)}
+        waits = waits or bool(waiting & before)
+        before = waiting
         slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)
         test = bytes(other.mu.mem_read(slot + buffered[1]["BS_CODE"], 4)) in tests
         patched.clear()
@@ -19106,7 +19119,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
             fixed.append(a + b - p)
         if test:
             tested.append(b)
-    return plays, advances, rings, fixed, tested
+    return plays, advances, rings, fixed, tested, waits
 
 
 def split_runs(names):
@@ -19129,7 +19142,9 @@ def split_runs(names):
     - With -near, the maximum and the mean of the play call in the frames
       whose code begins with a test, each of which does its event at play.
     - Each tune whose extra cost is more than F + SPLIT_MEAN cycles on
-      average, or F + SPLIT_MOST at most. The run then fails.
+      average, or F + SPLIT_MOST at most. If a deferred start of the tune
+      waits for more than a frame, the limits are F + SPLIT_WAIT_MEAN and
+      F + SPLIT_WAIT_MOST. The run then fails.
     - The tunes with the highest extra cost, on average and at most.
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
@@ -19185,14 +19200,14 @@ def split_runs(names):
             print("%-34s left out: %s" % (name[:34], run))
             left += 1
             continue
-        plays, advances, rings, frames, tests = run
+        plays, advances, rings, frames, tests, waits = run
         fixed += frames
         tested += tests
         if not plays:
             continue
         n = len(plays)
         both = [a + b for a, b in zip(advances, rings)]
-        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both)))
+        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both), waits))
         print("%-34s %6.0f %6d %6.0f %6d %6.0f %6d %5.1f%% %5.1f%%" % (
             name[:34], sum(plays) / n, max(plays), sum(advances) / n, max(advances),
             sum(rings) / n, max(rings), 100 * (sum(both) / sum(plays) - 1),
@@ -19229,10 +19244,12 @@ def split_runs(names):
               " average" % (NEAR[0], len(tested), max(tested or [0]),
                             sum(tested) / max(1, len(tested))))
     past = []
-    for how, above, extra in (
-            ("on average", SPLIT_MEAN, {t[0]: t[3] - t[1] - f for t in tunes}),
-            ("at most", SPLIT_MOST, {t[0]: t[4] - t[2] - f for t in tunes})):
+    waits = {t[0] for t in tunes if t[5]}
+    for how, limits, extra in (
+            ("on average", (SPLIT_MEAN, SPLIT_WAIT_MEAN), {t[0]: t[3] - t[1] - f for t in tunes}),
+            ("at most", (SPLIT_MOST, SPLIT_WAIT_MOST), {t[0]: t[4] - t[2] - f for t in tunes})):
         for name, over in extra.items():
+            above = limits[name in waits]
             if over > above:
                 past.append(name)
                 print("%-34s %.0f cycles above F %s, and the limit is %d" % (
@@ -19242,8 +19259,10 @@ def split_runs(names):
             print("the highest %s is %s, %.0f cycles above F" % (
                 how, highest, extra[highest]))
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
-               " and F + %d at most" % (len(tunes), left, f, len(tunes) - len(set(past)),
-                                        SPLIT_MEAN, SPLIT_MOST))
+               " and F + %d at most, or F + %d and F + %d for the %d with a deferred start"
+               " that waits" % (len(tunes), left, f, len(tunes) - len(set(past)),
+                                SPLIT_MEAN, SPLIT_MOST, SPLIT_WAIT_MEAN, SPLIT_WAIT_MOST,
+                                len(waits)))
     print("\n".join(lines + wrong))
     if differ:
         raise SystemExit("-split: %s; %s differ from performance.md" % (
