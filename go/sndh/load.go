@@ -2,6 +2,7 @@ package sndh
 
 import (
 	"fmt"
+	"math/bits"
 
 	"github.com/odipar/ymxr/go/ymxr"
 )
@@ -33,8 +34,9 @@ const LoadCall = 6_656
 // LoadSquare a square. The next three have a pair for a row of one, two and
 // three columns: LoadMarked for a source with a marker on its last row,
 // LoadCounted for a counted source or a source with a cut, and LoadCopied for
-// copy from frame. LoadSync is a target with sync and a sync length of 1, and
-// LoadSyncCopied is copy from frame on such a target.
+// copy from frame. LoadAimed is copy from frame after the frame has aimed the
+// vector at its faster handler (aim). LoadSync is a target with sync and a
+// sync length of 1, and LoadSyncCopied is copy from frame on such a target.
 //
 // LoadOne and LoadSquare are the same with a transformation, because the
 // handler has the result. In a player with a handler for each row of a short
@@ -45,6 +47,7 @@ var (
 	LoadMarked     = [3][2]int{{184, 148}, {248, 212}, {312, 276}}
 	LoadCounted    = [3][2]int{{204, 168}, {268, 232}, {332, 296}}
 	LoadCopied     = [3][2]int{{192, 172}, {256, 236}, {320, 300}}
+	LoadAimed      = [3][2]int{{140, 104}, {168, 132}, {196, 160}}
 	LoadSync       = [2]int{440, 404}
 	LoadSyncCopied = [2]int{300, 280}
 )
@@ -52,7 +55,7 @@ var (
 // LoadHighest is the number of cycles that a tick of the highest effect of a
 // tune saves on the normal core. It does not lower the interrupt level,
 // because no other timer of the tune can interrupt it. A tick of copy from
-// frame ends a pass, which never lowers the level.
+// frame on the counted handler ends a pass, which never lowers the level.
 const LoadHighest = 16
 
 // loadPriority has the effects in the order of the priority of their timers
@@ -69,6 +72,22 @@ const (
 	LoadAbsolute = 12
 )
 
+// LoadAimedMonitor is the number of cycles that the raster monitor adds to a
+// tick of copy from frame on its faster handler, more than to another tick.
+const LoadAimedMonitor = 12
+
+// The cycles that are added on a buffered core with deferred starts, for an
+// effect that does not count its passes and for one that does. They are for
+// the end of a pass, a source of one row, row 1 of a square, and copy from
+// frame on its faster handler. The first of two pairs is for the highest
+// effect, and the second for the others.
+var (
+	LoadPass       = [2][2]int{{24, 40}, {24, 48}}
+	LoadPassOne    = [2][2]int{{32, 48}, {24, 40}}
+	LoadPassSquare = [2][2]int{{0, 20}, {0, 20}}
+	LoadPassAimed  = [2][2]int{{12, 20}, {12, 20}}
+)
+
 // load is a subtune on the model of the plain player, with the cycles of the
 // ticks in a frame.
 type load struct {
@@ -78,14 +97,39 @@ type load struct {
 	kinds                   []string
 	lean, monitor, absolute int
 	highest                 int
-	steps                   [3]int
-	mapping                 [4]int
-	cycles                  int64
+	// steps has the sync lengths, and before those before the row of this
+	// frame.
+	steps, before [3]int
+	// For each effect, kept is the kept mapping, waiting that of a start that
+	// waits, and mapping the running one (SPEC.md 1.10.3).
+	kept, waiting, mapping [4]int
+	// counted is set if the handler of an effect compares its place with the
+	// last row, as that of a counted source does. cut is the cut that the
+	// effect had before the row, and was whether its timer was counting then.
+	counted [4]bool
+	cut     [4]int
+	was     [4]bool
+	// fresh is set if an effect has started since the last frame, and late if
+	// its next tick has the sync length before the row (SPEC.md 5.1).
+	fresh, late [4]bool
+	// untested has the effects that the frame still has to test for the
+	// faster handler of copy from frame, and aimed those that run it, a bit
+	// for each.
+	untested, aimed int
+	// once is set if a buffered core starts a source of one column that plays
+	// once on the counted handler.
+	once bool
+	// passes has 1 for each effect that counts its passes and 0 for each
+	// other one. It is nil on a core without the count.
+	passes []int
+	cycles int64
 }
 
-func newLoad(tune ymxr.File, s *song, length int64, flags, loops int) *load {
+// newLoad returns the model for a subtune. core has the features of a buffered
+// core, and is nil for another one.
+func newLoad(tune ymxr.File, s *song, length int64, flags, loops int, core *TickedCore) *load {
 	l := &load{plain: newPlain(s, length), tune: tune, loops: loops, kinds: []string{""},
-		steps: [3]int{1, 1, 1}}
+		steps: [3]int{1, 1, 1}, before: [3]int{1, 1, 1}}
 	for i, source := range tune.Sources {
 		l.kinds = append(l.kinds, Kind(source, tune.Counted[i]))
 	}
@@ -102,13 +146,25 @@ func newLoad(tune ymxr.File, s *song, length int64, flags, loops int) *load {
 	if l.lean == 0 {
 		l.highest = highestOf(tune.Effects)
 	}
-	l.due = func(i int) {
-		if fx := &l.fx[i]; fx.connected {
-			l.cycles += int64(l.monitor + l.cost(i, l.mapping[i] != 0))
-			if i == l.highest && fx.source != l.song.copy {
-				l.cycles -= LoadHighest
+	l.once = core != nil && core.Mapped && s.cutAt >= 0 && !earlyOf(s)
+	if core != nil && core.Defers {
+		l.passes = make([]int, 4)
+		for i := range l.passes {
+			if tune.Effects&ymxr.Defers != 0 {
+				l.passes[i] = core.Defer >> i & 1
 			}
 		}
+	}
+	l.due = func(i int) {
+		if l.fx[i].connected {
+			l.cycles += int64(l.monitor + l.cost(i))
+			l.late[i] = false
+		}
+	}
+	l.played = l.follow
+	l.switched = func(i int) {
+		l.mapping[i] = l.waiting[i]
+		l.started(i)
 	}
 	return l
 }
@@ -127,8 +183,13 @@ func highestOf(effects int) int {
 // next returns the cycles of the ticks in the next frame.
 func (l *load) next() int64 {
 	l.cycles = 0
+	for i := range l.was {
+		l.was[i] = l.counting(i)
+		l.cut[i] = l.fx[i].crun
+	}
 	if !l.ended {
 		s, effects := l.song, l.tune.Effects
+		l.before = l.steps
 		for v := range l.steps {
 			l.steps[v] = 1
 			if ymxr.HasLengths(effects) {
@@ -137,49 +198,200 @@ func (l *load) next() int64 {
 				l.steps[v] = 2
 			}
 		}
-		for i := 0; i < 4 && s.mappingAt >= 0; i++ {
-			if m := s.at(l.row, s.mappingAt+i); m&0x80 != 0 {
-				l.mapping[i] = m & 0x7F
-			}
-		}
 	}
 	l.step()
 	return l.cycles
 }
 
+// follow follows the mapping, the handler and the first sync of each effect
+// over a row (SPEC.md 1.10.2, 1.10.3 and 5.1; 68k/player/cut.S).
+func (l *load) follow(r int) {
+	song := l.song
+	set := false
+	for i := range l.fx {
+		if song.effects&(1<<i) == 0 {
+			continue
+		}
+		fx := &l.fx[i]
+		t := ymxr.Effect + 4*i
+		s, k := song.at(r, t+1), song.at(r, t+2)
+		m, x := 0, 0
+		if song.mappingAt >= 0 {
+			m = song.at(r, song.mappingAt+i)
+		}
+		if song.cutAt >= 0 {
+			x = song.at(r, song.cutAt+i)
+		}
+		unset := s&0x80 == 0
+		if m&0x80 != 0 && s != 0x80 {
+			l.kept[i] = m & 0x7F
+		}
+		if !unset && s != 0x80 {
+			if fx.pending != nil {
+				l.waiting[i] = l.kept[i]
+			} else {
+				l.mapping[i] = l.kept[i]
+				l.started(i)
+			}
+		} else if unset && l.was[i] && fx.connected {
+			if m&0x80 != 0 {
+				l.mapping[i] = l.kept[i]
+			}
+			if x&0x80 != 0 {
+				l.recut(i)
+			}
+		}
+		again := k&0x80 != 0 && k&7 != 0 && (k&0x40 != 0 || !l.was[i])
+		l.late[i] = !l.fresh[i] && !again && fx.pending == nil
+		l.fresh[i] = false
+		if song.at(r, t)|s|k|m|x >= 0x80 || song.at(r, t+3) != 0 {
+			set = true
+			l.aimed &^= 1 << i
+		}
+		set = set || fx.pending != nil
+	}
+	if song.copy > 0 {
+		l.aim(set)
+	}
+}
+
+// started selects the handler for a start of effect i.
+func (l *load) started(i int) {
+	fx := &l.fx[i]
+	l.fresh[i] = true
+	if fx.source == l.song.copy {
+		l.counted[i] = true
+		return
+	}
+	source := l.tune.Sources[fx.source-1]
+	l.counted[i] = fx.crun != 0 || l.tune.Counted[fx.source-1] ||
+		l.once && l.mapping[i] == 0 && source.Columns() == 1 &&
+			source.Repeat() == source.Rows()
+}
+
+// recut selects the handler of effect i after a recut. A square stays in its
+// handler if the cut has both rows, and a source of one row for every cut,
+// unless a start waits.
+func (l *load) recut(i int) {
+	fx := &l.fx[i]
+	if l.cut[i]|fx.crun == 0 || fx.source == l.song.copy {
+		return
+	}
+	kind := l.kinds[fx.source]
+	rows := l.song.cutRows(fx.crun, l.song.rowsOf(fx.source))
+	l.counted[i] = l.counted[i] || fx.pending != nil ||
+		kind != "one" && !(kind == "square" && rows[0] == 0 && rows[1] == 1)
+}
+
+// aim tests one effect for the faster handler of copy from frame, as
+// ymxr_cxon does (68k/player/copy.S). A frame with set marks all effects for
+// the test: a row sets a column of an effect, or a start waits.
+func (l *load) aim(set bool) {
+	if set {
+		l.untested = 0xF
+		return
+	}
+	if l.untested == 0 {
+		return
+	}
+	i := bits.Len(uint(l.untested)) - 1
+	l.untested &^= 1 << i
+	fx := &l.fx[i]
+	if fx.source != l.song.copy || !l.live(i) || l.mapping[i] != 0 ||
+		fx.using >= ymxr.SyncTarget {
+		return
+	}
+	registers := registersOf(fx.using)
+	if l.song.syncs && registers&0x3F != 0 {
+		return
+	}
+	for j := range l.fx {
+		if j != i && l.aimed>>j&1 != 0 && registers&registersOf(l.fx[j].using) != 0 {
+			return
+		}
+	}
+	l.aimed |= 1 << i
+}
+
+// registersOf returns the registers of a target below 25, a bit for each
+// (SPEC.md 2.1).
+func registersOf(target int) int {
+	switch {
+	case target < 14:
+		return 1 << target
+	case target < 17:
+		return 3 << (2 * (target - 14))
+	case target < 20:
+		return 3<<(2*(target-17)) | 1<<(target-9)
+	case target == 20:
+		return 3 << 11
+	case target == 21:
+		return 7 << 11
+	}
+	return 1<<6 | 1<<(target-14)
+}
+
 // cost returns the cycles of a tick of effect i, without those for the raster
-// monitor. It is not the highest effect.
-func (l *load) cost(i int, mapped bool) int {
+// monitor.
+func (l *load) cost(i int) int {
 	fx := &l.fx[i]
 	copied := fx.source == l.song.copy
+	saved := 0
+	if i == l.highest {
+		saved = LoadHighest
+	}
 	if fx.using >= ymxr.SyncTarget {
-		steps := LoadStep * (l.steps[fx.using-ymxr.SyncTarget] - 1)
+		steps := l.steps
+		if l.late[i] {
+			steps = l.before
+		}
+		more := LoadStep * (steps[fx.using-ymxr.SyncTarget] - 1)
 		if copied {
-			return LoadSyncCopied[l.lean] + steps
+			return LoadSyncCopied[l.lean] + more
 		}
-		return LoadSync[l.lean] + 2*l.absolute + steps
+		return LoadSync[l.lean] + 2*l.absolute - saved + more
 	}
-	if !copied {
-		switch kind := l.kinds[fx.source]; {
-		case kind == "one":
-			return LoadOne[l.lean]
-		case kind == "square" && fx.crun == 0,
-			l.loops&(1<<i) != 0 && ShortLoop(l.tune, fx.source):
-			return LoadSquare[l.lean]
+	mapped := 0
+	if l.mapping[i] != 0 {
+		mapped = LoadMapped
+	}
+	if copied {
+		columns := CopyColumns(fx.using)
+		if l.aimed>>i&1 == 0 {
+			return LoadCopied[columns-1][l.lean] + l.absolute*columns + mapped +
+				l.pass(LoadPass, i)
 		}
-	}
-	columns, row := CopyColumns(fx.using), LoadCopied
-	if !copied {
-		columns, row = l.tune.Sources[fx.source-1].Columns(), LoadMarked
-		if fx.crun != 0 || l.tune.Counted[fx.source-1] {
-			row = LoadCounted
+		monitor := 0
+		if l.monitor != 0 {
+			monitor = LoadAimedMonitor
 		}
+		return LoadAimed[columns-1][l.lean] + monitor - saved + l.pass(LoadPassAimed, i)
 	}
-	cost := row[columns-1][l.lean] + l.absolute*columns
-	if mapped {
-		cost += LoadMapped
+	kind := l.kinds[fx.source]
+	if kind == "one" && !l.counted[i] {
+		return LoadOne[l.lean] - saved + l.pass(LoadPassOne, i)
 	}
-	return cost
+	if kind == "square" && !l.counted[i] ||
+		l.loops&(1<<i) != 0 && ShortLoop(l.tune, fx.source) {
+		return LoadSquare[l.lean] - saved + l.pass(LoadPassSquare, i)
+	}
+	columns, row := l.tune.Sources[fx.source-1].Columns(), LoadMarked
+	if l.counted[i] {
+		row = LoadCounted
+	}
+	return row[columns-1][l.lean] + l.absolute*columns + mapped - saved + l.pass(LoadPass, i)
+}
+
+// pass returns the cycles that a tick of effect i needs more if it ends a
+// pass, on a buffered core with deferred starts.
+func (l *load) pass(more [2][2]int, i int) int {
+	if l.passes == nil || !l.last(i) {
+		return 0
+	}
+	if i == l.highest {
+		return more[0][l.passes[i]]
+	}
+	return more[1][l.passes[i]]
 }
 
 // LoadVBLRate is the rate at which a program plays a tune from the VBL on a
@@ -207,7 +419,7 @@ func LoadBar(tune ymxr.File) []byte {
 		if tune.FrameRate == LoadVBLRate {
 			length = VBLLength
 		}
-		l := newLoad(tune, s, length, corePcrel, 0)
+		l := newLoad(tune, s, length, corePcrel, 0, nil)
 		for f := 0; f < TickedFramesOf(tune); f++ {
 			row, ended := l.row, l.ended
 			ticks := l.next()
@@ -242,16 +454,21 @@ func LoadCycles(length int64) int64 {
 
 // LoadWarning returns the warning for a subtune on a core with these flags
 // and with frames of this length. The effects in loops have a handler for each
-// row of a short loop. It returns "" if every frame leaves LoadCall cycles or
-// more. It also does so if a row starts a source or selects a cut that the
-// file does not have, or has a target above 27.
-func LoadWarning(tune ymxr.File, length int64, flags, loops int) string {
+// row of a short loop. core has the features of a buffered core, and is nil
+// for another one. LoadWarning returns "" if every frame leaves LoadCall
+// cycles or more. It also does so if a row starts a source or selects a cut
+// that the file does not have, or has a target above 27.
+func LoadWarning(tune ymxr.File, length int64, flags, loops int, core *TickedCore) string {
 	s, ok := songOf(tune)
 	if !ok {
 		return ""
 	}
-	l := newLoad(tune, s, length, flags, loops)
 	frame := LoadCycles(length)
+	if LoadCall > frame {
+		return fmt.Sprintf("a frame has %d cycles on an 8 MHz ST, and a play call can need %d",
+			frame, LoadCall)
+	}
+	l := newLoad(tune, s, length, flags, loops, core)
 	var most int64
 	var over []int
 	for f := 0; f < TickedFramesOf(tune); f++ {
@@ -273,14 +490,15 @@ func LoadWarning(tune ymxr.File, length int64, flags, loops int) string {
 // these flags and short loops, a line for each subtune that needs one. A
 // subtune is tested with the shortest of its lengths, which are in lengths[i].
 // If there are several subtunes, the line begins with "tune N: ".
-func LoadWarnings(tunes []ymxr.File, lengths [][]int64, flags, loops int) []string {
+func LoadWarnings(tunes []ymxr.File, lengths [][]int64, flags, loops int,
+	core *TickedCore) []string {
 	var out []string
 	for i, tune := range tunes {
 		shortest := lengths[i][0]
 		for _, length := range lengths[i] {
 			shortest = min(shortest, length)
 		}
-		said := LoadWarning(tune, shortest, flags, loops)
+		said := LoadWarning(tune, shortest, flags, loops, core)
 		if said == "" {
 			continue
 		}

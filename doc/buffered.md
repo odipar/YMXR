@@ -86,7 +86,10 @@ cycles too early. What play does depends on the frame:
 - **The frame also writes the timer or its vector.** Play does what the
   tick would have done, and the timer starts again from its count. Its
   ticks can then be up to G cycles early, until a start or a change
-  resets the timer.
+  resets the timer. A change of the prescaler without a reset multiplies
+  this time by the new prescaler over the old.
+- **The frame sets the cut that ends, and the tick comes after the play
+  call.** The tick reads the new cut, so play leaves it to the timer.
 
 The model assumes that all writes of play are at the start of the frame.
 If play is late, or ticks have shifted, a tick and a write can be in the
@@ -103,9 +106,9 @@ three columns, even if that start does not reset the timer or the place.
 - **A source that plays once.** The model counts the ticks until it
   stops. Under cut 0 a marked source stops at the first marker after its
   place, at the latest in its last row (SPEC.md 3.2.2). A change of the
-  control or the count changes the prediction, and so do a stop and a
-  start that keeps the timer or the place. A write of the same count by
-  itself does not (SPEC.md 1.9).
+  control or the count changes the prediction, and so do a stop, a
+  restore of the timer and a start that keeps the timer or the place. A
+  write of the same count by itself does not (SPEC.md 1.9).
 - **A source that repeats.** The model follows the place from a start
   that resets both the timer and the place, and through later starts
   that keep them (SPEC.md 4.3, 1.8.4). After a source that plays once it
@@ -116,17 +119,27 @@ three columns, even if that start does not reset the timer or the place.
 A deferred start happens at the last tick of the running cut (SPEC.md
 4.8). A change of the count or the prescaler moves that moment, but not
 the rate that the start has saved. A start or a stop in a later frame
-cancels it.
+cancels it, and so does a restore.
 
 On an effect with deferred starts the model therefore follows every
 repeat and every change of the cut. In a linked core those effects are
 marked (LINKER.md). A complete core does this for all effects of a tune
 that has a deferred start.
 
+The model rounds the time of a tick to 1/65,536 of an MFP cycle. A row
+that sets another prescaler on a running timer multiplies the error by
+the new prescaler over the old, and a deferred start leaves it as it is.
+In a tune that repeats, the error grows with each pass if a deferred
+start sets a low prescaler, a later row sets a higher one, and no row
+resets the timer. After some passes the prediction can be wrong.
+
 On the other effects the model stops at a change of the timer that is
 not part of a start, of a changed cut or of a switch at the end of a
 loop, and that keeps the timer or the place. A later start that depends
-on that history is not predicted.
+on that history is not predicted. If such a start is on a target from 25
+to 27, and the timer has stopped where the prediction is that it runs,
+the voice does not sync. The tools print a warning for such a frame
+(tools.md 12.5).
 
 ### Checking predictions
 
@@ -137,8 +150,8 @@ file. Both found the same frames in the conformance kit, the tunes with
 deferred starts and those of `ym/ticked`.
 
 Neither check counts three cases: a stop, a write of only the count, and
-a change of the cut on a running timer after a start that the model does
-not follow. In the last case the writes are those of the normal player,
+a change of the cut of a running source whose start the model has not
+read yet. In the last case the writes are those of the normal player,
 whether play or advance reads the state of the timer.
 
 ## The ring
@@ -343,7 +356,7 @@ and for DTX3. The three figures below are for DTX3 at unit 2.
 **How far did the peak of play fall?** To less than a third, on all
 eleven tunes of `ym/test`, in DTX7 at unit 1 as well as in DTX3 at unit
 2. The buffered play call costs the same in both formats. The advance
-needs 755 to 1,636 cycles on average in DTX7, and 916 to 2,176 in DTX3.
+needs 755 to 1,653 cycles on average in DTX7, and 916 to 2,192 in DTX3.
 
 ![Figure 1. Buffering lowers the longest play call of every dump to less than a third](buffered/1-play-call-at-most.svg)
 

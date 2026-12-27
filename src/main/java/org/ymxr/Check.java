@@ -380,7 +380,7 @@ final class Check {
         try {
             data = Files.readAllBytes(path);
         } catch (IOException failed) {
-            return new Result(path, Kind.DUMP, List.of("unreadable: " + failed.getMessage()));
+            return new Result(path, Kind.DUMP, List.of("unreadable: " + Ymxs.reason(failed)));
         }
         return of(data, path, flags);
     }
@@ -416,15 +416,21 @@ final class Check {
     }
 
     /** The files to check: those that are named, and for a directory the
-     *  {@code .ym} and {@code .ymxr} files directly in it. */
+     *  {@code .ym} and {@code .ymxr} files directly in it. The path of an
+     *  empty name is that of the current directory, but it is a file here,
+     *  which cannot be read. */
     static List<Path> dumps(String[] args) throws IOException {
         List<Path> out = new ArrayList<>();
         for (String arg : args) {
             Path path = Path.of(arg);
-            if (Files.isDirectory(path)) {
+            if (!arg.isEmpty() && Files.isDirectory(path)) {
                 try (Stream<Path> files = Files.list(path)) {
-                    out.addAll(files.filter(p -> p.toString().toLowerCase().endsWith(".ym")
-                            || p.toString().toLowerCase().endsWith(".ymxr")).sorted().toList());
+                    out.addAll(files.filter(p -> !Files.isDirectory(p)
+                            && (p.toString().toLowerCase().endsWith(".ym")
+                            || p.toString().toLowerCase().endsWith(".ymxr"))).sorted().toList());
+                } catch (IOException failed) {
+                    throw new IOException("cannot read " + arg + ": " + Ymxs.reason(failed),
+                            failed);
                 }
             } else {
                 out.add(path);
@@ -450,20 +456,20 @@ final class Check {
     public static void main(String[] args) {
         Help.of("ymxr-check", args);
         List<String> args2 = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-check", args2, "-k", "-m", "-r", "-copies", "-dtx3",
-                "-dtx4", "-dtx5", "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, "-cap",
-                Ymxs.Packing.DEPTH, Ymxs.Packing.PERIOD);
+        Tool tool = Tool.of("ymxr-check", args2, YmToYmxr.FLAGS);
         List<String> flags = new ArrayList<>();
         List<String> named = new ArrayList<>();
         for (String arg : args2) {
             (arg.startsWith("-") ? flags : named).add(arg);
         }
+        // The flags are also checked for a tune file, which does not use them
+        Ymxs.only(tool, flags, YmToYmxr.FLAGS);
         Ymxs.numbers(tool, flags);
         Report report = new Report(tool.reports());
         if (named.isEmpty()) {
             Result result = of(tool.bytes(), Path.of("standard input"), flags);
             said(result);
-            System.out.flush();
+            Out.flush(tool);
             System.exit(result.kind() != Kind.NEITHER && result.wrong().isEmpty()
                     ? Tool.DONE : Tool.WRONG);
             return;
@@ -498,12 +504,12 @@ final class Check {
             said(result);
         }
         int others = results.size() - dumps - tunes;
-        System.out.println(Report.count(dumps, "dump", "dumps") + ", " + failed + " wrong"
+        Out.line(Report.count(dumps, "dump", "dumps") + ", " + failed + " wrong"
                 + (tunes == 0 ? "" : ", " + Report.count(tunes, "tune file", "tune files")
                 + ", " + placed + " wrong")
                 + (others == 0 ? "" : ", " + Report.count(others, "file", "files")
                 + " neither a dump nor a tune file"));
-        System.out.flush();
+        Out.flush(tool);
         System.exit(failed == 0 && placed == 0 ? Tool.DONE : Tool.WRONG);
     }
 
@@ -511,14 +517,14 @@ final class Check {
     private static void said(Result result) {
         String name = result.file().getFileName().toString();
         if (result.kind() == Kind.NEITHER) {
-            System.out.println(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file");
+            Out.line(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file");
         } else if (result.wrong().isEmpty()) {
-            System.out.println(name + (result.kind() == Kind.DUMP ? ": replays to its dump"
-                    : ": every start follows rule 3"));
+            Out.line(name + (result.kind() == Kind.DUMP ? ": replays to its dump"
+                    : ": the source, mapping and cut numbers pass the check"));
         } else {
-            System.out.println(name + ":");
+            Out.line(name + ":");
             for (String line : result.wrong()) {
-                System.out.println("  " + line);
+                Out.line("  " + line);
             }
         }
     }

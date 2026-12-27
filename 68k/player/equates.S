@@ -81,11 +81,13 @@ WS_ARMING       equ     22              ; a byte: 0 except while a deferred
 WS_VECTOR       equ     21              ; a byte: vector register of the MFP
                                         ; as init found it. Used only with
                                         ; automatic end of interrupt
-WS_CDIRTY       equ     23              ; a byte: set by init, and by each row
-                                        ; that sets a column of an effect, in
-                                        ; a tune that copies from frame. The
-                                        ; frame then reads the records of the
-                                        ; effects again (play.S, ymxr_cregs)
+WS_CDIRTY       equ     23              ; a byte: set by init, by each row
+                                        ; with an entry of the claim list, and
+                                        ; in a tune that copies from frame by
+                                        ; each row that sets a column of an
+                                        ; effect. The frame then reads the
+                                        ; records of the effects again
+                                        ; (play.S, ymxr_cregs)
 WS_SOURCES      equ     24              ; for each source its first row and its
                                         ; loop cell, eight bytes each, which
                                         ; init writes. With SQ_ROWS, a square
@@ -149,6 +151,7 @@ FX_ACN          equ     28              ; a byte: the count of a deferred start,
                                         ; after a row has changed the rate
 FX_ARATE        equ     29              ; a byte: whose rate is in the record
                                         ; (below)
+FX_AOF          equ     30              ; a word: the fraction of FX_AO (below)
                 .endif
 ARMOFF          equ     32              ; the mirror, for a deferred start: its
                                         ; target, its shape, its first rows
@@ -329,6 +332,9 @@ WS_BASE         equ     2284
                 .else
                 .if     YMXR_DEFER
                 .if     YMXR_BUFFERED
+FX_BSEL         equ     34              ; the target of the running handler, in
+                                        ; the byte of the mirror for FX_COUNT,
+                                        ; which a deferred start does not use
 FX_BBANK        equ     58              ; the bank of the running handler, 0
 FX_MODEL        equ     60              ; or BANK, and the model. The byte
 FX_ANCHOR       equ     88              ; that EMARK writes for a deferred
@@ -351,6 +357,7 @@ FX_FSTART       equ     48              ; ticks of the timer
 FX_FPH          equ     52
 FX_FPHF         equ     56
 FX_ROWF         equ     58
+FX_BSEL         equ     59              ; the target of the running handler
 FX_SIZE         equ     60
 WS_BASE         equ     2296
                 .else
@@ -426,7 +433,7 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;             before it, 0 to 15, in four bits. The second entry is in the
 ;             high half of the first byte
 ;   FX_XC     the cut of each entry, or XC_SELECT for a select that starts
-;             the timer again, or XC_ARM for a deferred start
+;             the timer again
 ;   FX_XN     the number of entries, at most XN_MOST
 ;   FX_XR     the cut whose first row the first tick reads, or $FF if
 ;             FX_FSTOP has the complement of that row
@@ -503,7 +510,6 @@ ROW_COUNT       equ     $10
 ROW_UNREAD      equ     4
 ROW_STOP        equ     2
 XC_SELECT       equ     $FF
-XC_ARM          equ     $FE
 XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40
@@ -529,8 +535,9 @@ FX_RQ           equ     FX_MODEL+24
 ;
 ; The anchor is a moment from which the phase of the running source is known.
 ; FX_AS is a frame. FX_AO is the time from the call of play in that frame to
-; tick 0, in MFP cycles. Tick 0 is one period before the tick that reads row
-; FX_AR. FX_AOK is set while the record has these three.
+; tick 0, in MFP cycles, and FX_AOF is its fraction in 1/65,536 of a cycle.
+; Tick 0 is one period before the tick that reads row FX_AR. FX_AOK is set
+; while the record has these four.
 ;
 ; - A switch sets the anchor, and so does a cut change alone for a source that
 ;   repeats (ymxr_mperf, ymxr_mrecut).

@@ -1579,16 +1579,6 @@ final class ConsistencyTest {
     }
 
     /**
-     * Every reference to a clause of a specification must be to a clause that
-     * exists.
-     *
-     * <p>A reference is the number in parentheses, `(3.1.2)`. A reader found
-     * one in ST4 and one in YMXS to a clause that did not exist, and this
-     * test checks all of them. The documents that are not in the list also
-     * use such references, but to SPEC.md, as the Conventions allow, and are
-     * not checked here.
-     */
-    /**
      * The messages in BINARIES.md, tools.md and SPEC.md 6.5 must be the same
      * in both trees. For each part of a message that is in the Java code, the
      * Go code must have the same text. Letters for values and numbers are
@@ -1604,14 +1594,7 @@ final class ConsistencyTest {
         String go = tree(Path.of("go"), ".go");
         List<String> read = new ArrayList<>();
         for (Path at : List.of(Path.of("doc/BINARIES.md"), Path.of("doc/tools.md"), SPEC)) {
-            String document = read(at);
-            if (at.equals(SPEC)) {
-                int start = document.indexOf("\n### 6.5 ");
-                int end = document.indexOf("\n## 7.", start);
-                assertTrue(start >= 0 && end > start, "Missing SPEC.md 6.5");
-                document = document.substring(start, end);
-            }
-            List<String> messages = reported(document);
+            List<String> messages = reported(at.equals(SPEC) ? errorsOfAWriter() : read(at));
             assertFalse(messages.isEmpty(), "Missing diagnostic table in " + at);
             for (String said : messages) {
                 List<String> parts = new ArrayList<>();
@@ -1641,6 +1624,59 @@ final class ConsistencyTest {
             }
         }
         assertTrue(read.size() >= 30, "the tables report " + read.size() + " lines of the tools");
+    }
+
+    /** SPEC.md 6.5, the errors of a writer. */
+    private static String errorsOfAWriter() throws IOException {
+        String document = read(SPEC);
+        int start = document.indexOf("\n### 6.5 ");
+        int end = document.indexOf("\n## 7.", start);
+        assertTrue(start >= 0 && end > start, "Missing SPEC.md 6.5");
+        return document.substring(start, end);
+    }
+
+    /**
+     * Each error that {@link Schema} and {@link Claims} report for a tune must
+     * be in the table of SPEC.md 6.5. The test reads the texts in the code.
+     * Where the code puts a value between two of them, the table can have any
+     * text. Two errors are left out, because they are not about a tune: a
+     * prescaler without a select, and a timer without an effect.
+     */
+    @Test
+    void everyErrorOfAWriterIsInTheTable() throws IOException {
+        List<String> table = reported(errorsOfAWriter());
+        List<String> missing = new ArrayList<>();
+        int read = 0;
+        for (String name : List.of("Schema", "Claims")) {
+            Matcher thrown = Pattern.compile("throw new IllegalArgumentException\\((.*?)\\);",
+                    Pattern.DOTALL).matcher(read(Path.of("src/main/java/org/ymxr", name + ".java")));
+            while (thrown.find()) {
+                // two strings in a row become one, and a choice between two
+                // strings becomes two messages
+                String code = thrown.group(1).replaceAll("\"\\s*\\+\\s*\"", "");
+                Matcher choice = Pattern.compile(
+                        "\\([^\"(]*\\?\\s*(\"[^\"]*\")\\s*:\\s*(\"[^\"]*\")\\)").matcher(code);
+                List<String> made = choice.find()
+                        ? List.of(choice.replaceFirst("$1"), choice.replaceFirst("$2"))
+                        : List.of(code);
+                for (String one : made) {
+                    String said = one.replaceAll("\"\\s*\\+\\s*\"", "");
+                    if (said.startsWith("\"no select divides by ")
+                            || said.startsWith("\"no effect runs on Timer ")) {
+                        continue;
+                    }
+                    List<String> texts = Pattern.compile("\"([^\"]*)\"").matcher(said).results()
+                            .map(text -> Pattern.quote(text.group(1))).toList();
+                    String message = String.join(".+", texts) + (said.endsWith("\"") ? "" : ".+");
+                    read++;
+                    if (table.stream().noneMatch(row -> row.matches(message))) {
+                        missing.add(name + ": " + said.replaceAll("\\s+", " "));
+                    }
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(), "SPEC.md 6.5 lacks " + String.join("\n", missing));
+        assertTrue(read >= 25, "the code has " + read + " errors of a writer");
     }
 
     /** The messages in the tables of a document: in the last cell of a row,
@@ -1680,10 +1716,18 @@ final class ConsistencyTest {
                 .replaceAll("\"\\s*\\+\\n?\\s*\"", "");
     }
 
+    /**
+     * Every reference to a clause of a specification must be to a clause that
+     * exists.
+     *
+     * <p>A reference is the number in parentheses, `(3.1.2)`. A reader found
+     * one in ST4 and one in YMXS to a clause that did not exist, and this
+     * test checks all of them. The other documents are not checked here.
+     */
     @Test
     void everyCitationLandsOnAClause() throws IOException {
         List<String> wrong = new ArrayList<>();
-        for (Path at : List.of(SPEC, REQ, Path.of("doc/BINARIES.md"), TERM)) {
+        for (Path at : List.of(SPEC, REQ, Path.of("doc/BINARIES.md"), TERM, TOOLS)) {
             String said = read(at);
             Set<String> clauses = clausesOf(said);
             Matcher m = Pattern.compile("\\((\\d+(?:\\.\\d+){1,3})\\)").matcher(said);

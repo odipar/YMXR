@@ -15,23 +15,18 @@
 ;   read them. In a tune that copies from frame, the frame also stores them
 ;   into ymxr_fv (copy.S).
 ; - ymxr_srow: columns 0 to 5 of the row, so that these are read only once.
-; - ymxr_srun: with deferred starts, the target that the running handler of
-;   each effect writes. It is updated in step 4 of every frame. Normally it is
-;   the current target. While a start is deferred and no tick has performed
-;   it, it is the target from before the row that deferred it, because that
-;   row changes the current target first (effect.S).
-; - ymxr_snew, at 10 from ymxr_srow: the sync length of the row less 1, for
+; - ymxr_snew, at 6 from ymxr_srow: the sync length of the row less 1, for
 ;   voices A, B and C.
-; - ymxr_slen, at 14 from ymxr_srow: the current sync length of each voice,
+; - ymxr_slen, at 10 from ymxr_srow: the current sync length of each voice,
 ;   less 1, which the syncs of the frame read (SPEC.md 1.12.2, 4.4.1).
                 .even
 ymxr_sfv:       dc.b    0,0,0,0,0,0
 ymxr_srow:      dc.b    0,0,0,0,0,0
-ymxr_srun:      dc.b    0,0,0,0
 ymxr_snew:      dc.b    0,0,0,0
 ymxr_slen:      dc.b    0,0,0,0
 ; The voices whose period a target writes, for targets 0 to 27 (SPEC.md 2.1).
-; Bit 0 is voice A, and bit 2 voice C.
+; Bit 0 is voice A, and bit 2 voice C. Targets 0 to 13 are also the registers,
+; for the first register of a handler (SBUSY).
 ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 dc.b    1,2,4,1,2,4,0,0,0,0,0           ; 14 to 24
                 dc.b    1,2,4                           ; 25 to 27
@@ -78,46 +73,27 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 .ns\~:
 \{p}\{len}:     move.b  $7FFF(a1),d1
 \{p}\{len}m:    and.b   #15,d1                  ; +2: the mask
-                move.b  d1,10+\v(a4)            ; ymxr_snew
-                .endm
-
-; SKEEP: with deferred starts, stores the target of the running handler of
-; effect \i in ymxr_srun, at 6 + \i from a4. If no start is deferred, that is
-; the current target. It is also that if a tick has performed the start: the
-; word that the hook replaced is then back in its place (deferred.S,
-; ymxr_pend). In the buffered player, a start is deferred at play if it is so
-; in the model. The pass of its switch clears FX_PENDING (buffer.S,
-; ymxr_mperf).
-                .macro  SKEEP   i,fx
-                btst    #\i,WS_EFFECTS(a0)
-                beq.s   .no\~
-                tst.b   \fx+FX_PENDING(a0)
-                .if     YMXR_BUFFERED
-                bne.s   .no\~
-                .else
-                beq.s   .set\~
-                move.l  a3,-(sp)
-                movea.l \fx+FX_HOOK(a0),a3
-                move.w  \fx+FX_HOOKW(a0),d0
-                cmp.w   (a3),d0
-                movea.l (sp)+,a3
-                bne.s   .no\~
-                .endif
-.set\~:         move.b  \fx+FX_TARGET(a0),6+\i(a4)
-.no\~:
+                move.b  d1,6+\v(a4)             ; ymxr_snew
                 .endm
 
 ; SBUSY: removes from d4 the voices whose period effect \i is writing now
-; (4.4.1). That is so if its timer runs and the target of its running handler
-; writes a register of the period. a5 is ymxr_svoice.
+; (4.4.1). That is so if its timer runs and its running handler writes a
+; register of the period. The first register of the handler selects the voice
+; (ymxr_svoice). The target in the record can be that of a start which is
+; still deferred, or of a row without a start (5.2.1).
+;
+; The player without the ring finds the handler through \vec, the vector of
+; the timer. The register is at TICK_SEL. In a square and in a source of one
+; row it is at SQ_SEL, after the opcode of a move.l. a5 is clobbered.
 ;
 ; The buffered player does not read the timer. It reads the select in the
 ; record of the effect, which includes the effects of this frame. That select
 ; is in bits 2 to 0 for every timer, so the mask for Timer C is also $07
 ; (effect.S, _stop). If a start is deferred, it reads the select of the
 ; running timer instead (FX_ASEL). With the lookup, the list of cut changes in
-; the record is resolved first (buffer.S, ymxr_bres).
-                .macro  SBUSY   i,fx,ctrl,mask,p,n
+; the record is resolved first (buffer.S, ymxr_bres). The register is in
+; FX_BSEL, and a5 is ymxr_svoice.
+                .macro  SBUSY   i,fx,ctrl,mask,p,n,vec
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 .if     YMXR_BUFFERED
@@ -144,10 +120,15 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 and.b   #\mask,d0
                 beq.s   .no\~
                 moveq   #0,d0
-                .if     YMXR_DEFER
-                move.b  6+\i(a4),d0
+                .if     YMXR_BUFFERED
+                move.b  \fx+FX_BSEL(a0),d0
                 .else
-                move.b  \fx+FX_TARGET(a0),d0
+                movea.l \vec.w,a5
+                move.b  TICK_SEL(a5),d0
+                cmp.w   #$21FC,SQ_SEL-2(a5)
+                bne.s   .reg\~
+                move.b  SQ_SEL(a5),d0
+.reg\~:         lea     ymxr_svoice(pc),a5
                 .endif
                 cmp.w   #28,d0
                 bcc.s   .no\~
@@ -159,18 +140,10 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 
 ; SLEN: makes the sync lengths of the row current for the syncs of the frame,
 ; by a copy from ymxr_snew to ymxr_slen, at a4 (1.12.2, 4.4.1). It comes after
-; ymxr_sfirst, which still reads the old ones. With deferred starts it also
-; stores the running targets, for SBUSY. A tick does not read either. d0 is
-; clobbered.
+; ymxr_sfirst, which still reads the old ones. A tick does not read either.
                 .macro  SLEN
-                move.w  10(a4),14(a4)
-                move.b  12(a4),16(a4)
-                .if     YMXR_DEFER
-                SKEEP   0,WS_FX
-                SKEEP   1,WS_FX+FX_SIZE
-                SKEEP   2,WS_FX+FX_SIZE+FX_SIZE
-                SKEEP   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE
-                .endif
+                move.w  6(a4),10(a4)
+                move.b  8(a4),12(a4)
                 .endm
 
 ; SSYNC: syncs the voices that are left in d4 after the tests of the effects
@@ -184,14 +157,16 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .macro  SSYNC   stride,p
                 tst.b   d4
                 beq.w   .done\~
-                lea     ymxr_svoice(pc),a5
-                SBUSY   0,WS_FX,$FFFFFA19,$07,\p,_0
-                SBUSY   1,WS_FX+FX_SIZE,$FFFFFA1D,$07,\p,_1
-                SBUSY   2,WS_FX+FX_SIZE+FX_SIZE,$FFFFFA1B,$07,\p,_2
                 .if     YMXR_BUFFERED
-                SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$07,\p,_3
+                lea     ymxr_svoice(pc),a5
+                .endif
+                SBUSY   0,WS_FX,$FFFFFA19,$07,\p,_0,$134
+                SBUSY   1,WS_FX+FX_SIZE,$FFFFFA1D,$07,\p,_1,$110
+                SBUSY   2,WS_FX+FX_SIZE+FX_SIZE,$FFFFFA1B,$07,\p,_2,$120
+                .if     YMXR_BUFFERED
+                SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$07,\p,_3,$114
                 .else
-                SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$70,\p,_3
+                SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$70,\p,_3,$114
                 .endif
                 tst.b   d4
                 beq.w   .done\~
@@ -222,7 +197,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 beq.s   .no\~
                 .if     YMXR_BUFFERED
                 moveq   #PADS,d1
-                sub.b   14+\v(a4),d1            ; the pads to leave out
+                sub.b   10+\v(a4),d1            ; the pads to leave out
                 lsl.w   #3,d1                   ; 8 bytes a pad, PAD
                 move.w  d1,(a6)+
                 move.l  #(2*\v+1)<<24,d0        ; the coarse register
@@ -234,7 +209,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .else
                 move.l  d3,-(sp)
                 moveq   #PADS,d1
-                sub.b   14+\v(a4),d1            ; the pads to leave out
+                sub.b   10+\v(a4),d1            ; the pads to leave out
                 lsl.w   #3,d1                   ; 8 bytes a pad, PAD
                 movea.w d1,a5
                 move.l  #(2*\v+1)<<24,d3        ; the coarse register and 0
@@ -514,10 +489,9 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .endif
 
 ; ymxr_syncinit: the work of init after it has written the read sites of the
-; frame (SPEC.md 4.1 step 4). It clears the frame values of R0 to R5, the
-; running targets and the sync lengths, and writes the read sites of this
-; block. That happens on every init, so a subtune of a set starts in the same
-; way as alone.
+; frame (SPEC.md 4.1 step 4). It clears the frame values of R0 to R5 and the
+; sync lengths, and writes the read sites of this block. That happens on every
+; init, so a subtune of a set starts in the same way as alone.
 ;
 ; If the tune syncs a voice, which is bit 7 of byte 10 in the bound tune
 ; (BINARIES.md 1.5), it writes the branch over the first read of the register
@@ -526,7 +500,7 @@ ymxr_syncfix:   move.l  a5,-(sp)
 ; workspace. Every register is kept.
 ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 lea     ymxr_sfv(pc),a3
-                moveq   #24-1,d0
+                moveq   #20-1,d0
 .clear:         clr.b   (a3)+
                 dbra    d0,.clear
                 .if     YMXR_MAP
@@ -686,8 +660,8 @@ ymxr_syncwide:  move.w  d4,d5
 ; The buffered player saves the effect and the slot, as ymxr_widestart does.
 ; It stores the voice and the start mark of the effect. It also stores the
 ; address in the code of the frame at which the call of this start will come.
-; ymxr_syncenv later aims that call at ymxr_pws, which does the writes below
-; at play.
+; ymxr_syncenv later aims that call at ymxr_pws, which writes the head of the
+; handler at play.
                 movem.l d6/a2,-(sp)
                 move.w  d4,d6
                 moveq   #0,d5
@@ -701,39 +675,6 @@ ymxr_syncwide:  move.w  d4,d5
                 .else
                 move.l  d6,-(sp)                ; the effect, as the two starts
                 move.l  d4,d6                   ; keep it
-; Writes the immediates in the head of the handler. For voice v of the target,
-; the fine register is 2v and the coarse one 2v + 1. The two words for the
-; sync length get the current one of the voice. Then the voice and the start
-; mark of the effect are stored, which the register steps of the frame read,
-; and there the mark is cleared (ymxr_sfirst). This is at level 7, because a
-; tick of the running handler reads these immediates.
-                lea     ymxr_at_synced(pc),a5
-                move.w  d6,d5
-                add.w   d5,d5
-                adda.w  (a5,d5.w),a5
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                moveq   #0,d5
-                move.b  FX_TARGET(a3),d5
-                sub.w   #25,d5                  ; the voice
-                lea     ymxr_sv(pc),a2
-                move.b  d5,(a2,d6.w)
-                st      4(a2,d6.w)              ; ymxr_sfresh
-                lea     ymxr_slen(pc),a2
-                moveq   #0,d4
-                move.b  (a2,d5.w),d4            ; the current sync length less 1
-                lea     ymxr_sdisp(pc),a2
-                add.w   d4,d4
-                move.w  (a2,d4.w),d4
-                move.w  d4,TWS_FIRST(a5)
-                move.w  d4,TWS_ROWL(a5)
-                add.w   d5,d5                   ; the fine register
-                move.b  d5,TWS_F1(a5)
-                move.b  d5,TWS_F2(a5)
-                addq.b  #1,d5                   ; the coarse register
-                move.b  d5,TWS_C1(a5)
-                move.b  d5,TWS_C2(a5)
-                move.w  (sp)+,sr
                 .endif
                 .if     YMXR_MAP
                 cmp.l   #-7,d0                  ; copy from frame
@@ -751,7 +692,7 @@ ymxr_syncwide:  move.w  d4,d5
 ; values of the registers of the target (copy.S, ymxr_copystart).
                 .if     YMXR_BUFFERED
 ; The buffered player appends the call of ymxr_pwsc and its values, for the
-; writes of ymxr_syncwide and ymxr_scopy. The values are the handler, the
+; writes of ymxr_shead and ymxr_scopy. The values are the handler, the
 ; displacement for the current sync length of the voice, the fine register 2v,
 ; the frame values of 2v and 2v + 1 (ymxr_afv), a 0 byte, the two places, and
 ; the address of the vector as a word. In the model, the running handler is
@@ -838,11 +779,12 @@ ymxr_syncwide:  move.w  d4,d5
 ; ymxr_syncenv: the end of the start of a counted source of two columns, in a
 ; tune that syncs a voice. Init aims the branch to the write of the vector at
 ; this routine (ymxr_syncaim). If a5 is not the handler of the effect for a
-; sync target, it goes on to that write. Otherwise it copies the second place,
-; which the start has written at TWC_PTR2, to the move for the coarse value.
-; With YMXR_PCREL it also moves the second loop cell by the same distance.
-; Then it makes the handler one for the rows of a source (ticks.S, TICKW).
-; The start has masked the timer (effect.S, MASK). d4 is clobbered.
+; sync target, it goes on to that write. Otherwise it writes the head of the
+; handler (ymxr_shead). It copies the second place, which the start has written
+; at TWC_PTR2, to the move for the coarse value. With YMXR_PCREL it also moves
+; the second loop cell by the same distance. Then it makes the handler one for
+; the rows of a source (ticks.S, TICKW). The start has masked the timer
+; (effect.S, MASK). d4, d5 and a2 are clobbered.
 ;
 ; In the buffered player, if a5 is that handler:
 ;
@@ -894,7 +836,7 @@ ymxr_syncenv:
 ; ymxr_pws: performs a start on the handler of the effect for a sync target,
 ; at play. ymxr_syncenv aims the call of the start at it. The values are those
 ; of ymxr_pw for two columns (buffer.S), and then those of the head. It does
-; the writes of ymxr_syncwide and ymxr_syncenv above, at level 7:
+; the writes of ymxr_shead and ymxr_syncenv, at level 7:
 ;
 ; - the two columns, the loop word and the place of the last row, as in
 ;   ymxr_pw
@@ -950,7 +892,7 @@ ymxr_pws1:      movea.l (a2)+,a1                ; the handler
                 .if     YMXR_MAP
 ; ymxr_pwsc: performs a start of copy from frame on the handler of the effect
 ; for a sync target, at play. ymxr_syncwide appends the call. It does the
-; writes of ymxr_syncwide and ymxr_scopy, at level 7:
+; writes of ymxr_shead and ymxr_scopy, at level 7:
 ;
 ; - the displacement for the sync length, and the registers of the head. The
 ;   fine register also goes to TWC_SEL1, and the coarse one to TWC_SEL2
@@ -1010,6 +952,7 @@ ymxr_pwsc:      movea.l (sp)+,a2
                 cmpa.l  a2,a5
                 movea.l (sp)+,a2
                 bne.w   ymxr_waimed
+                bsr.s   ymxr_shead
                 SECOND
                 .if     YMXR_PCREL
                 add.w   #TWS_K2,TWC_CELLS+CELL_STRIDE(a5)
@@ -1017,6 +960,39 @@ ymxr_pwsc:      movea.l (sp)+,a2
                 move.b  #TWS_ENTRYW,TWS_ENTRY(a5)
                 move.w  #TWS_ENDW,TWS_END(a5)
                 bra.w   ymxr_waimed
+
+; ymxr_shead: writes the head of the handler for a start on a sync target. a5
+; is the handler, a3 the record of the effect, and d6 the effect. For voice v
+; of the target, the fine register is 2v and the coarse one 2v + 1. The two
+; words for the sync length get the current one of the voice. Then the voice
+; and the start mark of the effect are stored, which the register steps of the
+; frame read, and there the mark is cleared (ymxr_sfirst).
+;
+; A tick of the running handler reads these immediates together with its
+; places. The ticks of the effect therefore wait from before this until after
+; the write of the vector: ymxr_widestart masks the timer, and ymxr_scopy is
+; at level 7. d4, d5 and a2 are clobbered.
+ymxr_shead:     moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                sub.w   #25,d5                  ; the voice
+                lea     ymxr_sv(pc),a2
+                move.b  d5,(a2,d6.w)
+                st      4(a2,d6.w)              ; ymxr_sfresh
+                lea     ymxr_slen(pc),a2
+                moveq   #0,d4
+                move.b  (a2,d5.w),d4            ; the current sync length less 1
+                lea     ymxr_sdisp(pc),a2
+                add.w   d4,d4
+                move.w  (a2,d4.w),d4
+                move.w  d4,TWS_FIRST(a5)
+                move.w  d4,TWS_ROWL(a5)
+                add.w   d5,d5                   ; the fine register
+                move.b  d5,TWS_F1(a5)
+                move.b  d5,TWS_F2(a5)
+                addq.b  #1,d5                   ; the coarse register
+                move.b  d5,TWS_C1(a5)
+                move.b  d5,TWS_C2(a5)
+                rts
                 .endif
 
                 .if     YMXR_MAP&(YMXR_BUFFERED=0)
@@ -1035,6 +1011,7 @@ ymxr_scopy:     move.w  d6,d4
                 ori.w   #$0700,sr
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWS_P2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
+                bsr.w   ymxr_shead
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #TWS_COPYW,TWC_LAST(a5) ; repeating
                 move.b  #5,FX_SHAPE(a3)
@@ -1316,7 +1293,7 @@ ymxr_ssel:
                 adda.w  (a3,d0.w),a3
                 move.l  a3,(a6)+                ; the handler
 .pads:          moveq   #PADS,d0
-                sub.b   10(a4,d5.w),d0          ; the row's sync length less 1
+                sub.b   6(a4,d5.w),d0           ; the row's sync length less 1
                 lsl.w   #3,d0                   ; 8 bytes a pad, PAD
                 move.w  d0,(a6)+                ; the pads to leave out
                 lea     ymxr_timers(pc),a3
@@ -1452,7 +1429,7 @@ ymxr_pssc:      movea.l (sp)+,a1
                 adda.w  (a5,d0.w),a5
                 jsr     (a5)                    ; its read of the row
                 moveq   #PADS,d0
-                sub.b   10(a4,d5.w),d0          ; the row's sync length less 1
+                sub.b   6(a4,d5.w),d0           ; the row's sync length less 1
                 lsl.w   #3,d0                   ; 8 bytes a pad, PAD
                 movea.w d0,a5                   ; the pads to leave out
                 lea     ymxr_at_synced(pc),a3
@@ -1690,7 +1667,7 @@ ymxr_sfirst:
                 moveq   #0,d0
                 move.b  32(a5,d2.w),d0          ; its voice
                 moveq   #0,d1
-                move.b  10(a4,d0.w),d1          ; the row's length less 1
+                move.b  6(a4,d0.w),d1           ; the row's length less 1
                 add.w   d1,d1
                 move.w  (a5,d1.w),d5            ; its displacement
                 tst.b   36(a5,d2.w)             ; a start since the frame before:
@@ -1700,7 +1677,7 @@ ymxr_sfirst:
                 tst.b   FX_PENDING(a3)
                 bne.s   .pend
                 .endif
-.now:           move.b  14(a4,d0.w),d1          ; the current length less 1
+.now:           move.b  10(a4,d0.w),d1          ; the current length less 1
                 add.w   d1,d1
 .first:         move.w  (a5,d1.w),(a6)+         ; the first word
                 move.w  d5,(a6)+                ; and its immediate
@@ -1762,7 +1739,7 @@ ymxr_sfirst:
                 movea.l (sp)+,a5
                 move.w  d1,-(sp)                ; the row's
                 moveq   #0,d1
-                move.b  14(a4,d0.w),d1          ; the current length less 1
+                move.b  10(a4,d0.w),d1          ; the current length less 1
                 add.w   d1,d1
                 move.w  (a5,d1.w),(a6)+         ; its first word
                 move.w  (sp)+,d1
@@ -1944,7 +1921,7 @@ ymxr_pfirstcp:  movea.l (sp)+,a2
                 moveq   #0,d0
                 move.b  32(a5,d2.w),d0          ; its voice
                 moveq   #0,d1
-                move.b  10(a4,d0.w),d1          ; the row's length less 1
+                move.b  6(a4,d0.w),d1           ; the row's length less 1
                 add.w   d1,d1
                 move.w  (a5,d1.w),d6            ; its displacement
                 tst.b   36(a5,d2.w)             ; a start since the frame before:
@@ -1957,7 +1934,7 @@ ymxr_pfirstcp:  movea.l (sp)+,a2
                 tst.b   FX_PENDING(a3,d5.w)     ; a start pending: the row's
                 bne.s   .first
                 .endif
-                move.b  14(a4,d0.w),d1          ; the current length less 1
+                move.b  10(a4,d0.w),d1          ; the current length less 1
                 add.w   d1,d1
 .first:         move.w  (a5,d1.w),(a1)+         ; SLOT_F
                 move.w  d6,(a1)+                ; SLOT_R

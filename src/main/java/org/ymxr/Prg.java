@@ -330,6 +330,8 @@ final class Prg {
      * @throws IllegalArgumentException if the file is not an SNDH file with a
      *     core of this player, or if the set uses Timers C and D at a rate
      *     other than 50 Hz
+     * @throws ArrayIndexOutOfBoundsException if a part of the file is past
+     *     its end
      */
     static byte[] of(byte[] sndh, long rows) {
         return of(sndh, rows, Sndh.Asked.CHOSEN);
@@ -419,6 +421,14 @@ final class Prg {
             throw new IllegalArgumentException("-perf paints the play call from the VBL"
                     + (fifty ? ", and " + (pal ? "-pal" : "-tc") + " names another clock"
                     : ", and every subtune plays at 50 Hz there"));
+        }
+        Sndh.inside(sndh, core, sndh.length);
+        int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
+        for (int i = 0; i < Tune.getWord(sndh, table); i++) {
+            int tune = core + Tune.getLong(sndh, table + 2 + 4 * i);
+            if (Tune.getWord(sndh, tune + Tune.FRAME_RATE_AT) == 0) {
+                throw Sndh.noRate(i);
+            }
         }
         int flags = bands ? FLAG_VBL | FLAG_BANDS : flags(tags, asked, pal);
         int rate = tags.rate();
@@ -546,10 +556,10 @@ final class Prg {
         }
         int subtunes = Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT);
         int slot = Sndh.largestSlot(prg, core, subtunes);
-        long bytes = ring < 0 ? (long) (1 - ring) * slot : ring;
+        long bytes = ring < 0 ? (1L - ring) * slot : ring;
         if (ring < 0 && bytes > MOST_RING) {
             throw new IllegalArgumentException("-fill" + -ring + FRAMES + ": " + -ring
-                    + " frames ahead are " + (1 - ring) + " slots of " + slot + " bytes, "
+                    + " frames ahead are " + (1L - ring) + " slots of " + slot + " bytes, "
                     + bytes + " bytes, and a ring is " + MOST_RING + " at most: "
                     + (MOST_RING / slot - 1) + " frames");
         }
@@ -698,7 +708,8 @@ final class Prg {
      * The size of a tag follows from its name:
      *
      * <ul>
-     * <li>'##' is four bytes, with the number of subtunes in two digits.
+     * <li>'##' is four bytes, with the number of subtunes in two digits, 01
+     *     to 99.
      * <li>A text, TITL, COMM, CONV, FLAG or the clock, 'TC' or '!V', ends
      *     with a zero byte.
      * <li>FRMS has a long for each subtune, and TIME a word.
@@ -728,7 +739,8 @@ final class Prg {
                 break;
             }
             if (name.startsWith("##")) {
-                if (!digit(sndh[at + 2]) || !digit(sndh[at + 3])) {
+                if (!digit(sndh[at + 2]) || !digit(sndh[at + 3])
+                        || ascii(sndh, at + 2, 2).equals("00")) {
                     throw new IllegalArgumentException("the SNDH file's tags have no '##'"
                             + " subtune count");
                 }
@@ -739,11 +751,15 @@ final class Prg {
                 int to = zero(sndh, at + 2);
                 rate = 0;
                 for (int i = at + 2; i < to && digit(sndh[i]); i++) {
-                    rate = rate * 10 + sndh[i] - '0';
+                    rate = Math.min(rate * 10 + sndh[i] - '0', Tune.MOST_RATE + 1);
                 }
                 if (rate == 0) {
                     throw new IllegalArgumentException("the SNDH file's tags have no TC or !V"
                             + " rate");
+                }
+                if (rate > Tune.MOST_RATE) {
+                    throw new IllegalArgumentException("the SNDH file's clock tag has a rate"
+                            + " above " + Tune.MOST_RATE + " Hz");
                 }
                 at = to + 1;
             } else if (name.equals("FRMS")) {
@@ -897,7 +913,7 @@ final class Prg {
                 one = Files.readAllBytes(Path.of(files.get(0)));
             } catch (IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + files.get(0) + ": "
-                        + failed.getMessage());
+                        + Ymxs.reason(failed));
             }
         }
         byte[] sndh;

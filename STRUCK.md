@@ -33,6 +33,7 @@ path: their comments are read and their strings are left out.
 names
     MASK
     TAKES
+    node:fs/promises
 
 carried
     /org/ymxr/style/

@@ -71,8 +71,7 @@ ymxr_xhead:     movea.l FX_FIRST(a3),a4
 ; Returns the loop row for the cut from F to L, in d0 and d1, of the
 ; source whose first row is a4 (SPEC.md 1.11.4). d3 becomes row RR if
 ; that is in the cut, and row F if it is not, or -1 if the source plays
-; once. d6 becomes the number of rows of a pass, L + 1 less the loop
-; row.
+; once.
 ymxr_xpass:     move.l  DT_REPEAT-DT_PAYLOAD(a4),d3     ; RR
                 cmp.l   DT_ROWS-DT_PAYLOAD(a4),d3
                 beq.s   .once                   ; RR at R: it plays once
@@ -81,12 +80,8 @@ ymxr_xpass:     move.l  DT_REPEAT-DT_PAYLOAD(a4),d3     ; RR
                 cmp.l   d1,d3
                 bls.s   .row
 .first:         move.l  d0,d3
-.row:           move.l  d1,d6
-                addq.l  #1,d6
-                sub.l   d3,d6                   ; the rows of a pass
-                rts
+.row:           rts
 .once:          moveq   #-1,d3
-                moveq   #1,d6
                 rts
 
 ; Writes the operands of a counted kind for a cut. The caller has masked
@@ -240,7 +235,8 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 .endm
 
 ; Returns the rows F and L of the running cut of the record a3 in d0 and
-; d1, from the cut index, as ymxr_xcut does. a2 is clobbered.
+; d1, from the cut index, as ymxr_xcut does. The cut is 1 to 127, because
+; the index does not have rows for cut 0. a2 is clobbered.
                 .macro  XROWS
                 moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
@@ -589,20 +585,16 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 lsl.w   #3,d0
                 move.l  -2(a1,d0.w),d1
                 move.l  -6(a1,d0.w),d0
-                move.l  DT_REPEAT-DT_PAYLOAD(a4),d5 ; the loop row and a
-                cmp.l   DT_ROWS-DT_PAYLOAD(a4),d5   ; pass (ymxr_xpass)
+                move.l  DT_REPEAT-DT_PAYLOAD(a4),d5 ; the loop row
+                cmp.l   DT_ROWS-DT_PAYLOAD(a4),d5   ; (ymxr_xpass)
                 beq.s   .xonce
                 cmp.l   d0,d5
                 bcs.s   .xfirst
                 cmp.l   d1,d5
                 bls.s   .xrow
 .xfirst:        move.l  d0,d5
-.xrow:          move.l  d1,d6
-                addq.l  #1,d6
-                sub.l   d5,d6
-                bra.s   .xpass
+.xrow:          bra.s   .xpass
 .xonce:         moveq   #-1,d5
-                moveq   #1,d6
 .xpass:         move.l  d0,d3                   ; row F where the row resets
                 .if     YMXR_DEFER              ; the place, or the arming's
                 tst.b   WS_ARMING(a0)
@@ -786,7 +778,12 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 XROWS
                 movea.l FX_FIRST(a3),a2         ; row 0
                 move.l  DT_ROWS-DT_PAYLOAD(a2),FX_ROWS(a3)
-                XLOOP
+                tst.b   FX_CRUN(a3)
+                bne.s   .fcut
+                moveq   #0,d0                   ; cut 0: rows 0 to R - 1
+                move.l  FX_ROWS(a3),d1
+                subq.l  #1,d1
+.fcut:          XLOOP
                 move.w  d4,-(sp)                ; the vector's address
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -860,7 +857,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 tst.b   FX_CRUN(a3)
                 beq.s   .fwrows
                 XROWS
-.fwrows:        bsr     ymxr_xpass              ; the loop row and a pass
+.fwrows:        bsr     ymxr_xpass              ; the loop row
                 MASKOF  d2,d6,a2                ; d6 keeps the bit to set
                 MASK    d6,(a2),d4              ; again
                 move.l  d3,-(sp)
@@ -952,15 +949,14 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 bsr     ymxr_xhead              ; the running source
                 XROWS
                 movea.l a4,a2
-                XLOOP
+                tst.b   FX_CRUN(a3)
+                bne.s   .wcut
+                moveq   #0,d0                   ; cut 0: rows 0 to R - 1
+                move.l  DT_ROWS-DT_PAYLOAD(a2),d1
+                subq.l  #1,d1
+.wcut:          XLOOP
                 move.l  d3,d5                   ; the loop row
-                move.l  d1,d6
-                sub.l   d3,d6
-                addq.l  #1,d6                   ; the rows of a pass
-                tst.l   d3
-                bpl.s   .wpass
-                moveq   #1,d6
-.wpass:         lsl.w   #KD_SHIFT,d4
+                lsl.w   #KD_SHIFT,d4
                 lea     ymxr_kinds(pc),a2
                 adda.w  d4,a2                   ; the descriptor
                 MASK    d7,(a1),d3
@@ -1105,7 +1101,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 tst.b   FX_CRUN(a3)
                 beq.s   .rows
                 bsr.w   ymxr_xcut
-.rows:          bsr.w   ymxr_xpass              ; the loop row and a pass
+.rows:          bsr.w   ymxr_xpass              ; the loop row
                 move.l  d3,d5
                 movea.l (sp)+,a4
                 .if     YMXR_DEFER

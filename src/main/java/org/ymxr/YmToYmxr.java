@@ -1,5 +1,6 @@
 package org.ymxr;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -131,7 +132,7 @@ public final class YmToYmxr {
                 // uses the smaller result; -copiesS searches S seconds for
                 // better copies (as in dtx-write)
                 copies = true;
-                seconds = flag.length() > 7 ? Double.parseDouble(flag.substring(7)) : 0;
+                seconds = flag.length() > 7 ? Numbers.decimal(flag.substring(7)) : 0;
             } else if (!flag.equals(SILENT) && !Sndh.countsRows(flag)) {
                 throw new IllegalArgumentException("not a flag of the tool: " + flag);
             }
@@ -249,8 +250,15 @@ public final class YmToYmxr {
         pairsRead(report, flags, variant);
         report.row("-copies", !copies ? "no, the default: a live column packs without copies"
                 : (seconds == 0 ? "yes, the opening passes alone"
-                : "yes, " + seconds + " seconds of search, which packs another parse a run")
+                : "yes, " + plain(seconds)
+                + " seconds of search, which packs another parse a run")
                 + ", where copies pack a live column smaller");
+    }
+
+    /** A number of seconds without an exponent, and a whole one without a
+     *  decimal point, as in the Go tree. */
+    private static String plain(double seconds) {
+        return new BigDecimal(Double.toString(seconds)).stripTrailingZeros().toPlainString();
     }
 
     /** Reports a {@code -capT} that the variant ignores. */
@@ -312,13 +320,16 @@ public final class YmToYmxr {
         };
     }
 
+    /** The flags for a dump. Those for the bar column and for one source at
+     *  several volumes are flags of the tools that read a structure. */
+    static final String[] FLAGS = {"-k", "-m", "-copies", "-r", "-dtx3", "-dtx4", "-dtx5",
+        "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, "-cap", Ymxs.Packing.DEPTH, Ymxs.Packing.PERIOD};
+
     public static void main(String[] args) {
         Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
-                "-dtx5", "-dtx6", "-dtx7", Ymxs.Packing.PAIRS, "-cap", Ymxs.Packing.DEPTH,
-                Ymxs.Packing.PERIOD);
-        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
+        Tool tool = Tool.of("ym-to-ymxr", flags, FLAGS);
+        Ymxs.only(tool, flags, FLAGS);
         // The flags are read before the input, so that an error in a number
         // ends the tool with exit 2 before it reads standard input.
         Ymxs.numbers(tool, flags);

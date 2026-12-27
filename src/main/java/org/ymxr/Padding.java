@@ -57,6 +57,12 @@ final class Padding {
      * {@code unit}, with a note in the report for each addition.
      */
     static Padded toUnit(Tune tune, int unit, Report report) {
+        return toUnit(tune, unit, report, "");
+    }
+
+    /** The same for a tune of a call with several. Each note begins with
+     *  {@code number}, the number of the tune (tools.md 7.1). */
+    static Padded toUnit(Tune tune, int unit, Report report, String number) {
         Table<Row> table = tune.table();
         List<Row> rows = new ArrayList<>(table.rows());
         List<Integer> frames = new ArrayList<>();
@@ -69,7 +75,7 @@ final class Padding {
             int added = unit - at % unit;
             rows.addAll(at, Collections.nCopies(added, UNSET));
             frames.addAll(at, Collections.nCopies(added, -1));
-            report.note(noted(added, at, true, unit));
+            report.note(number + noted(added, at, true, unit));
             at += added;
         }
         if (unit > 1 && rows.size() % unit != 0) {
@@ -83,10 +89,10 @@ final class Padding {
                     frames.addAll(onceFrames);
                     times++;
                 }
-                report.note(written(loop, times, unit));
+                report.note(number + written(loop, times, unit));
             } else {
                 int added = unit - rows.size() % unit;
-                report.note(noted(added, rows.size(), false, unit));
+                report.note(number + noted(added, rows.size(), false, unit));
                 rows.addAll(Collections.nCopies(added, UNSET));
                 frames.addAll(Collections.nCopies(added, -1));
             }

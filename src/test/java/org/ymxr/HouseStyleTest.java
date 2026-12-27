@@ -357,7 +357,8 @@ final class HouseStyleTest {
     void theCommentScannerReadsCommentsAndNotStrings() {
         // A comment must be checked, and a string must not be read as a
         // comment. Otherwise the // in a URL would start one. The samples
-        // have the comment marks of each language, also those of XML.
+        // have the comment marks of each language, also those of XML. A
+        // comment on several lines with the same mark is read as one text.
         record Sample(String name, String text, String prose, String hidden) {}
         for (Sample one : List.of(
                 new Sample("a.java",
@@ -380,6 +381,18 @@ final class HouseStyleTest {
                 new Sample("a.sh",
                         "echo \"a promise\"   # a guarantee here\n",
                         "a guarantee here", "promise"),
+                new Sample("a.mjs",
+                        "const s = `a promise`; // a guarantee here\n",
+                        "a guarantee here", "promise"),
+                new Sample("lines.go",
+                        "a := 1 // a guarantee\n\t// on two lines\n",
+                        "a guarantee\n on two lines", ""),
+                new Sample("lines.sh",
+                        "echo a # a guarantee\n  # on two lines\necho b\n",
+                        "a guarantee\n on two lines", "echo"),
+                new Sample("lines.S",
+                        "\trts ; a guarantee\n\t; on two lines\n",
+                        "a guarantee\n on two lines", "rts"),
                 new Sample("pom.xml",
                         "<a b=\"a promise\">it's</a> <!-- a guarantee\n here -->\n",
                         "a guarantee\n here", "promise"))) {

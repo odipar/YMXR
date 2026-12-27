@@ -906,6 +906,7 @@ P and the rows of claims are unsigned longs, 0 to 4,294,967,295.
 | Q, U, G, L | Cut index offset, count at Q and first and last rows of cut N |
 | P, J | Claim list offset and entry number from 1 |
 | Z | Refill of a DTX7 table in bytes |
+| N, L, H in the row about the ring | Ring in bytes, live columns and the largest ring (3.3.3) |
 | A, B | Table offsets |
 | R, C, K, W | Rows, actual columns, required columns (3.3.3) and width |
 
@@ -965,6 +966,7 @@ have a table.
 | DTX7 table with columns in groups (3.3.3) | `the table has columns in groups, and in a tune's DTX7 table each live column has a slot (SPEC.md 3.3.3)` |
 | DTX7 table with Z other than 32 (3.3.3) | `the table has refills of Z bytes, and a tune's DTX7 table has refills of 32 (SPEC.md 3.3.3)` |
 | Payload of the tune table not valid (DTX, SPEC.md 2.4 to 2.8) | The message of the DTX reader |
+| DTX3 to DTX6 table with a ring N above H = 32,767 / (L - 1), rounded down, for L ≥ 2 live columns (3.3.3) | `the table has a ring of N bytes for each of L live columns, and in a tune's table it is H at most (SPEC.md 3.3.3)` |
 | Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
 | Entry J at row Y restores effect D while the host owns its timer (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |
@@ -1073,11 +1075,11 @@ zero byte that ends the name is counted.
 ### 3.4 The transformations
 
 **3.4.1** A file has transformations if bit 5 of the effects byte is
-set. They are those that a start or a change of the tune selects,
-numbered from 1, in the order of the list in the tune (YMXS, SPEC.md
-1.9). Two with the same content stay two. Their names are not in the
-file. A mapping column has these numbers, or 0 for the identity. Entry k
-is the value for key k (2.1.5).
+set. They are those that a start, or a change on a timer of the tune,
+selects, numbered from 1, in the order of the list in the tune (YMXS,
+SPEC.md 1.9). Two with the same content stay two. Their names are not in
+the file. A mapping column has these numbers, or 0 for the identity.
+Entry k is the value for key k (2.1.5).
 
 **3.4.2** The long at 16 is O, the offset of the transformation index.
 The offsets in the index are relative to O. The offset P of a
@@ -1357,8 +1359,9 @@ its flags count as 0 and the select does not change.
    1.11.3).
 3. Do what S selects, in the table below.
 4. If N is not 0, or bit 4 of K is 1, write N to the data register of
-   the timer, and keep it. Otherwise the count does not change. If bit 6
-   of K is 1, the kept count is written again.
+   the timer, and keep it. Otherwise the count does not change. The kept
+   count is then written again if bit 6 of K is 1, or if K is set and the
+   timer is stopped.
 5. If K is set, write the select, bits 2 to 0, and keep it (1.9.4). If
    the timer was stopped it starts here, with a complete period of the
    count in its data register.
@@ -1497,8 +1500,9 @@ The host calls stop once, after the last frame that it needs.
    is implicit and the tune uses it, release it. If it is explicit and
    the tune still has it, restore it (2.3.3) and drop its pending start
    (4.8). All other timers stay as they are.
-2. Write 0 to R8, R9 and R10, then 0 to R13 down to R0, then `$FF` to
-   R7. This disables all channels and sets both port directions to 1.
+2. Write 0 to R8, R9 and R10, then `$FF` to R7, then 0 to R13 down to R0
+   except R7. The `$FF` disables all channels, and both port directions
+   stay 1.
 3. If 4.1 cleared vector register bit 3 (5.1.1), restore the register
    read at init.
 
@@ -1801,17 +1805,20 @@ it is written, the set bit is 1.
   not change the place (YMXS, SPEC.md 3.4.2).
 - 3(b) A timer is stopped before its first start, after a stop or a
   restore (4.1.1), and when its source has ended (5.1 step 5). A start on
-  a stopped timer writes both rate columns (4(e)). The select starts the
-  timer, also if bit 6 is 0 (4.3 step 5).
+  a stopped timer writes both rate columns (4(e)). A count that differs
+  between the passes stays unset (2(l)), and the player then writes the
+  kept one (4.3 step 4). The select starts the timer, also if bit 6 is 0
+  (4.3 step 5).
 - 3(c) A row with a stop leaves the control, the count, the mapping and
   the cut unset.
 
 **Rule 4.** The *rate columns* are the control and the count. A row sets
 them only at a start, or while the effect runs (YMXS, SPEC.md 4.3).
 
-- 4(a) The first start writes both. Before it the kept values are 0. A
-  later row with bit 6 set and the count unset writes the kept count
-  again (4.3 step 4).
+- 4(a) The first start writes both. Before it the kept values are 0. In
+  a later row that sets the control and not the count, the player writes
+  the kept count again if bit 6 is set or the timer is stopped (4.3
+  step 4).
 - 4(b) A start on a stopped timer always writes the control (rule 3). If
   the timer counts, and at the rate that the start needs, both columns
   can be left unset, as in 4(e).

@@ -40,9 +40,7 @@ type result struct {
 
 func Main() {
 	help.Of("ymxr-check", os.Args[1:])
-	t, args := tool.Of("ymxr-check", os.Args[1:], "-k", "-m", "-r", "-copies", "-dtx3",
-		"-dtx4", "-dtx5", "-dtx6", "-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag,
-		ymxr.PeriodFlag)
+	t, args := tool.Of("ymxr-check", os.Args[1:], flags.Dumps...)
 	var reads, named []string
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-") {
@@ -51,11 +49,15 @@ func Main() {
 			named = append(named, arg)
 		}
 	}
+	// The flags are also checked for a tune file, which does not use them.
+	flags.Only(t, reads, flags.Dumps)
 	flags.Numbers(t, reads)
 	said := report.Of(t.Reports())
+	var verdicts strings.Builder
 	if len(named) == 0 {
 		one := of(t.Bytes(), "standard input", reads)
-		says(one)
+		says(&verdicts, one)
+		t.Write(verdicts.String())
 		if one.kind != neither && len(one.wrong) == 0 {
 			os.Exit(tool.Done)
 		}
@@ -72,9 +74,10 @@ func Main() {
 	said.Say(report.Count(len(files), "file", "files") + " to read" + at)
 	dumped, failed, tunes, placed := 0, 0, 0, 0
 	for i, name := range files {
-		data, err := os.ReadFile(name)
-		one := result{file: name, kind: dump, wrong: []string{"unreadable: " + name}}
-		if err == nil {
+		var one result
+		if data, err := os.ReadFile(name); err != nil {
+			one = result{file: name, kind: dump, wrong: []string{"unreadable: " + flags.Reason(err)}}
+		} else {
 			one = of(data, name, reads)
 		}
 		said.Progress("read", i+1, len(files))
@@ -90,7 +93,7 @@ func Main() {
 				placed++
 			}
 		}
-		says(one)
+		says(&verdicts, one)
 	}
 	read := ""
 	if tunes > 0 {
@@ -100,7 +103,8 @@ func Main() {
 	if others := len(files) - dumped - tunes; others > 0 {
 		read += ", " + report.Count(others, "file", "files") + " neither a dump nor a tune file"
 	}
-	fmt.Printf("%s, %d wrong%s\n", report.Count(dumped, "dump", "dumps"), failed, read)
+	fmt.Fprintf(&verdicts, "%s, %d wrong%s\n", report.Count(dumped, "dump", "dumps"), failed, read)
+	t.Write(verdicts.String())
 	if failed == 0 && placed == 0 {
 		os.Exit(tool.Done)
 	}
@@ -137,20 +141,20 @@ func of(data []byte, name string, reads []string) result {
 	return result{file: name, kind: dump, wrong: wrong}
 }
 
-// says prints the result for a file on standard output.
-func says(one result) {
+// says adds the lines with the result for a file to the verdicts.
+func says(verdicts *strings.Builder, one result) {
 	name := filepath.Base(one.file)
 	switch {
 	case one.kind == neither:
-		fmt.Println(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file")
+		fmt.Fprintln(verdicts, name+": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file")
 	case len(one.wrong) == 0 && one.kind == dump:
-		fmt.Println(name + ": replays to its dump")
+		fmt.Fprintln(verdicts, name+": replays to its dump")
 	case len(one.wrong) == 0:
-		fmt.Println(name + ": every start follows rule 3")
+		fmt.Fprintln(verdicts, name+": the source, mapping and cut numbers pass the check")
 	default:
-		fmt.Println(name + ":")
+		fmt.Fprintln(verdicts, name+":")
 		for _, line := range one.wrong {
-			fmt.Println("  " + line)
+			fmt.Fprintln(verdicts, "  "+line)
 		}
 	}
 }
@@ -162,7 +166,7 @@ func dumps(named []string) ([]string, error) {
 	for _, name := range named {
 		at, err := os.Stat(name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("cannot read %s: %s", name, flags.Reason(err))
 		}
 		if !at.IsDir() {
 			out = append(out, name)
@@ -170,14 +174,21 @@ func dumps(named []string) ([]string, error) {
 		}
 		read, err := os.ReadDir(name)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("cannot read %s: %s", name, flags.Reason(err))
 		}
 		var under []string
 		for _, one := range read {
 			lower := strings.ToLower(one.Name())
-			if strings.HasSuffix(lower, ".ym") || strings.HasSuffix(lower, ".ymxr") {
-				under = append(under, filepath.Join(name, one.Name()))
+			if !strings.HasSuffix(lower, ".ym") && !strings.HasSuffix(lower, ".ymxr") {
+				continue
 			}
+			// os.Stat follows a link, as the Java tree does, and one.IsDir
+			// does not
+			path := filepath.Join(name, one.Name())
+			if at, err := os.Stat(path); err == nil && at.IsDir() {
+				continue
+			}
+			under = append(under, path)
 		}
 		sort.Strings(under)
 		out = append(out, under...)

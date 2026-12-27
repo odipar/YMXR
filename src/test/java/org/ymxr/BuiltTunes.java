@@ -484,9 +484,9 @@ final class BuiltTunes {
         c[e0 + 1][3] = (byte) (0x80 | 2);                // the fall, after the loop
         c[e0 + 2][3] = (byte) (defer | Columns.PLACE_RESET | 4);
         c[e0 + 3][3] = 100;
-        c[e0 + 1][12] = (byte) (0x80 | 3);               // three rows, the place kept
-        c[e0 + 2][12] = (byte) (defer | 7);
-        c[e0 + 3][12] = (byte) 200;
+        c[e0 + 1][4] = (byte) (0x80 | 3);                // three rows, the place kept
+        c[e0 + 2][4] = (byte) (defer | 7);
+        c[e0 + 3][4] = (byte) 200;
         c[e0 + 1][20] = (byte) (0x80 | 1);               // dropped by the stop
         c[e0 + 2][20] = (byte) (defer | Columns.PLACE_RESET | 7);
         c[e0 + 3][20] = (byte) 200;

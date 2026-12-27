@@ -71,7 +71,7 @@ for target in $TARGETS; do
         rm -rf "$OUT/wasm"
         mkdir -p "$OUT/wasm"
         (cd go && GOOS=wasip1 GOARCH=wasm \
-            go build -ldflags="-s -w" -o "$OUT/wasm/ymxr.wasm" ./wasm)
+            go build -trimpath -ldflags="-s -w" -o "$OUT/wasm/ymxr.wasm" ./wasm)
         cp wasm/ymxr.js wasm/ymxr-worker.js wasm/ymxr-wasi.js wasm/ymxr-node.mjs \
            wasm/package.json wasm/README.md "$OUT/wasm/"
         cp LICENSE "$OUT/wasm/LICENSE.txt"
@@ -102,9 +102,11 @@ for target in $TARGETS; do
     for tool in $TOOLS; do
         # Without CGO the program is static, and can be built for another
         # platform. -s -w leave out the symbols and the debug information,
-        # which the tools do not use.
+        # which the tools do not use. -trimpath leaves out the folders of
+        # this computer, so the same sources make the same bytes in another
+        # folder.
         (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
-            go build -ldflags="-s -w" -o "$OUT/$target/$tool$ext" \
+            go build -trimpath -ldflags="-s -w" -o "$OUT/$target/$tool$ext" \
             ./cmd/"$tool")
     done
     zip="ymxr-tools-$target-v$VERSION.zip"
@@ -115,6 +117,15 @@ done
 # The list of files in the release, with their sizes and hashes:
 # release/manifest.sh.
 release/manifest.sh "$VERSION" "$OUT/release"
+
+# Whether this run built the target $1. A folder for another target can be
+# there from an earlier run.
+built() {
+    case " $TARGETS " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
 
 # Test the programs for this computer as a user would run them: from another
 # directory, without other files beside them and with an empty environment. A
@@ -127,7 +138,7 @@ case "$(uname -s)-$(uname -m)" in
     Linux-aarch64) host=linux-arm64 ;;
     *) host= ;;
 esac
-if [ -n "$host" ] && [ -d "$OUT/$host" ]; then
+if [ -n "$host" ] && built "$host"; then
     try=$(mktemp -d)
     cp "ym/test/Turrican - world 4-3.ym" "$try/tune.ym"
     (cd "$try" && env -i "$OUT/$host/ym-to-ymxs" -silent < tune.ym \
@@ -138,7 +149,7 @@ if [ -n "$host" ] && [ -d "$OUT/$host" ]; then
 fi
 # Test the module in the same way, if Node is in the path, with only the
 # script and the module from the directory of the zip.
-if [ -d "$OUT/wasm" ] && command -v node >/dev/null 2>&1; then
+if built wasm && command -v node >/dev/null 2>&1; then
     try=$(mktemp -d)
     cp "ym/test/Turrican - world 4-3.ym" "$try/tune.ym"
     (cd "$try" && node "$OUT/wasm/ymxr-node.mjs" ym-to-ymxs -silent < tune.ym \

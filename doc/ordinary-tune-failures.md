@@ -197,15 +197,19 @@ ends.
 A tick with two columns costs 152 cycles, and 64 more to enter and leave
 the interrupt. At 19,200 Hz the two timers need about 8.29 million
 cycles a second, before any work for the frames. That is more than an 8
-MHz ST has. The monitor added 96 cycles to each tick, so with it 15,360
-Hz was already too much, at about 9.58 million. Both releases measured
-the same.
+MHz ST has. This is a count of the instructions. With the waits for the
+bus such a tick costs 232 or 248 cycles
+([performance.md](performance.md#the-cycles-of-a-tick-on-the-st)), so
+the warning below has a higher figure. The monitor added 96 cycles to
+each tick, so with it 15,360 Hz was already too much, at about 9.58
+million. Both releases measured the same.
 
 After 0.40.0 the tools [warn about the load](tools.md#12-ymxr-sndh)
 (tools.md 12.6). They still write the file, because a faster machine can
-play it. For 8 MHz the warning has 115% for `P32.json`, and 107% for
-`P40.json`, the latter only with `-perf`. With Timer A alone there is no
-warning for either.
+play it. In 0.45.0 the warning for 8 MHz has 115% for `P32.json`, and
+108% for `P40.json` with `-raster`, the monitor that `-perf` had up to
+0.41.1. Without `-raster` there is no warning for `P40.json`. With Timer
+A alone there is no warning for either.
 
 The player itself is the same. In a stall its ticks interrupt each
 other, until the supervisor stack is full. A test for that in the player

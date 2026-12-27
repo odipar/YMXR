@@ -42,13 +42,13 @@
 <path d="M232.0,193.0h67.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-67.6z" fill="#162e48"><title>DBA 2: the buffered play call, at most 678 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="307.6" y="201.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">678</text>
 <text x="224.0" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 5</text>
-<path d="M232.0,214.0h359.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-359.5z" fill="#7d8a97"><title>DBA 5: without the ring, at most 3,442 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="599.5" y="222.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,442</text>
+<path d="M232.0,214.0h360.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-360.7z" fill="#7d8a97"><title>DBA 5: without the ring, at most 3,454 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="600.7" y="222.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,454</text>
 <path d="M232.0,225.0h58.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-58.7z" fill="#162e48"><title>DBA 5: the buffered play call, at most 594 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="298.7" y="233.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">594</text>
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Digidrum preempt, built</text>
-<path d="M232.0,246.0h375.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-375.9z" fill="#7d8a97"><title>Digidrum preempt, built: without the ring, at most 3,598 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="615.9" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,598</text>
+<path d="M232.0,246.0h377.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-377.4z" fill="#7d8a97"><title>Digidrum preempt, built: without the ring, at most 3,612 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="617.4" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,612</text>
 <path d="M232.0,257.0h63.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-63.6z" fill="#162e48"><title>Digidrum preempt, built: the buffered play call, at most 640 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="303.6" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">640</text>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Retrigger retune, built</text>
@@ -57,8 +57,8 @@
 <path d="M232.0,289.0h55.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-55.3z" fill="#162e48"><title>Retrigger retune, built: the buffered play call, at most 562 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="295.3" y="297.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">562</text>
 <text x="224.0" y="323.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Synergy Credits</text>
-<path d="M232.0,310.0h399.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-399.8z" fill="#7d8a97"><title>Synergy Credits: without the ring, at most 3,824 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="639.8" y="318.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,824</text>
+<path d="M232.0,310.0h400.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-400.2z" fill="#7d8a97"><title>Synergy Credits: without the ring, at most 3,828 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="640.2" y="318.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,828</text>
 <path d="M232.0,321.0h84.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-84.3z" fill="#162e48"><title>Synergy Credits: the buffered play call, at most 836 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="324.3" y="329.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">836</text>
 <text x="224.0" y="355.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican - world 4-3</text>

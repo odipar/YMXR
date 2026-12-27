@@ -37,6 +37,15 @@ final class Trace {
         return repeat < rows ? rows + rows - repeat : rows + 1;
     }
 
+    /** The size of the table of a tune and its repeat row, for the reports of
+     *  {@code ymxr-trace} and {@code ymxr-bind} (tools.md 9.2). */
+    static String said(Table table) {
+        return Report.count(table.rows(), "row", "rows") + " of "
+                + Report.count(table.columns(), "column", "columns")
+                + (table.repeat() < table.rows() ? ", repeating at row " + table.repeat()
+                        : ", playing once");
+    }
+
     /**
      * Writes the first line of a record: the rate, the effects and the sources, then
      * the transformations if the file has mapping columns, and the cuts if it
@@ -93,7 +102,7 @@ final class Trace {
      * <p>A record can be much larger than its tune, so it is written in
      * blocks while it is made.
      */
-    static void trace(TuneFile tune, int calls, OutputStream to) throws IOException {
+    static void trace(TuneFile tune, long calls, OutputStream to) throws IOException {
         Writer out = new OutputStreamWriter(new BufferedOutputStream(to, BLOCK),
                 StandardCharsets.US_ASCII);
         header(out, tune);
@@ -102,7 +111,7 @@ final class Trace {
         Table table = tune.table();
         Replay model = new Replay(table, tune.effects());
         int before = -1;
-        for (int call = 0; call < calls; call++) {
+        for (long call = 0; call < calls; call++) {
             if (model.row() == table.rows()) {
                 out.append("{\"result\":-1}\n");
                 break;
@@ -188,7 +197,7 @@ final class Trace {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-trace", flags, Ymxs.ROWS);
         Ymxs.only(tool, flags, Ymxs.ROWS);
-        int calls = (int) Ymxs.rows(tool, flags, -1);
+        long calls = Ymxs.rows(tool, flags, -1);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
         if (Multi.is(tune)) {
@@ -199,20 +208,18 @@ final class Trace {
         try {
             file = TuneFile.read(tune);
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
-            report.row("the table", Report.count(file.table().rows(), "row", "rows") + " of "
-                    + Report.count(file.table().columns(), "column", "columns")
-                    + ", repeating at row " + file.table().repeat());
+            report.row("the table", said(file.table()));
             report.row("the frame rate", file.frameRate() + " Hz");
             report.row("the sources", String.valueOf(file.sources().size()));
-            report.row("the rows to record", calls < 0 ? "one pass and the loop once"
-                    : String.valueOf(calls));
+            report.row("the rows to record", calls >= 0 ? String.valueOf(calls)
+                    : file.table().repeat() < file.table().rows() ? "one pass and the loop once"
+                    : "one pass");
         } catch (IllegalArgumentException wrong) {
-            report.say("the tune file: " + Report.count(tune.length, "byte", "bytes")
-                    + ", which this reader does not read: " + wrong.getMessage());
+            report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
             // A file that this reader does not support has no record (SPEC.md
             // 3.3.4, 7.4). The exit code is then an error, for programs that
             // test it (R6.1).
-            throw tool.wrong(Tool.WRONG, "no record: this reader does not read the file");
+            throw tool.wrong(Tool.WRONG, "no record: " + wrong.getMessage());
         }
         Out.Counted rows = new Out.Counted(tool);
         try {

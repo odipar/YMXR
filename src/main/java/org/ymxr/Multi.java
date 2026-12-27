@@ -198,7 +198,7 @@ final class Multi {
                 tunes.add(Files.readAllBytes(Path.of(files.get(i))));
             } catch (IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + files.get(i) + ": "
-                        + failed.getMessage());
+                        + Ymxs.reason(failed));
             }
             // the name of -n, or else the name in the tune file, or else that
             // of the file

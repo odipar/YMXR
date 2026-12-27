@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,10 @@ final class BufferedDocTest {
      *  the average and the maximum of the three calls. */
     private static final int WITHOUT_AVG = 1, WITHOUT_MAX = 2, PLAY_AVG = 3, PLAY_MAX = 4,
             ADVANCE_AVG = 5, ADVANCE_MAX = 6;
+
+    /** The tunes of the kit in which a deferred start waits for more than a
+     *  frame. */
+    private static final Set<String> WAITING = Set.of("deferred", "cuts");
 
     /** The formats with tables in the section A buffered core. */
     private static final List<String> FORMATS = List.of("DTX3", "DTX7");
@@ -265,21 +270,27 @@ final class BufferedDocTest {
     }
 
     /** The limits for the split must be those of the rig, and the average
-     *  overhead in each row must be within them. The rig compares the
-     *  maximum, because the two maximum values in a row can come from
+     *  overhead in each row must be within them. A tune in which a deferred
+     *  start waits for more than a frame has separate limits. The rig compares
+     *  the maximum, because the two maximum values in a row can come from
      *  different frames. */
     @Test
     void theLimitsOfSplitAreTheRigs() throws IOException {
+        String text = Files.readString(PERFORMANCE);
         int mean = ofTheRig("SPLIT_MEAN");
-        var limits = Figures.row(Files.readString(PERFORMANCE), "Split limit", "`-split`");
+        int waiting = ofTheRig("SPLIT_WAIT_MEAN");
+        var limits = Figures.row(text, "Split limit", "`-split`");
         int f = Integer.parseInt(limits.getFirst());
         assertEquals(List.of(cycles(mean), cycles(ofTheRig("SPLIT_MOST"))),
                 limits.subList(1, limits.size()));
+        assertEquals(List.of(cycles(f), cycles(waiting), cycles(ofTheRig("SPLIT_WAIT_MOST"))),
+                Figures.row(text, "Split limit", "`-split`, a start waits"));
         for (String format : FORMATS) {
             for (Map<String, int[]> table : tables(format)) {
                 for (Map.Entry<String, int[]> row : table.entrySet()) {
+                    int limit = WAITING.contains(row.getKey()) ? waiting : mean;
                     // the averages in the table are rounded
-                    assertTrue(overhead(row.getValue()) <= f + mean + 2,
+                    assertTrue(overhead(row.getValue()) <= f + limit + 2,
                             row.getKey() + " in " + format + ": the overhead is within the limit");
                 }
             }

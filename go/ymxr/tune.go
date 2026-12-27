@@ -584,7 +584,7 @@ func TuneName(file []byte) string {
 	for end < len(file) && file[end] != 0 {
 		end++
 	}
-	return string(file[at:end])
+	return Text(file[at:end])
 }
 
 // WriteNamed does the same with a name for the tune.
@@ -627,7 +627,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	frames := len(columns.Column[0])
 	if frames > MostRows {
-		return Written{}, tooManyRows(frames)
+		return Written{}, TooManyRows(frames)
 	}
 	repeat := columns.Repeat
 	live := Live(columns.Column)
@@ -840,13 +840,13 @@ func CutIndex(cuts []Cut) []byte {
 }
 
 // Candidates packs the table with packer through each of the rings. A ring
-// that cannot have a period at this unit and multiple is left out, with a
-// note (DTX abi.md 4). If all are, that is an error. If there was only one,
-// as for DTX6 and DTX7, the error is that of DTX.
+// for which DTX has an error is left out, with a note. If all are, the error
+// is the last one of DTX.
 func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
 	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
 	packers := []dtx.Packer{packer}
+	var reason error
 	for _, one := range rings {
 		made, err := packTable(column, frames, repeat, unit, multiple, one, packers)
 		state := 0
@@ -857,14 +857,14 @@ func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int
 			return nil, err
 		}
 		if err != nil {
-			said.Note(fmt.Sprintf("a ring of %d has no period at unit %d", one, unit))
+			reason = err
+			said.Note(fmt.Sprintf("no table through a ring of %d: %v", one, err))
 			continue
 		}
 		plain[one] = Packed{Table: made, State: state}
 	}
 	if len(plain) == 0 {
-		return nil, fmt.Errorf("no ring the writer chooses among has a period"+
-			" at unit %d (DTX abi.md 4)", unit)
+		return nil, reason
 	}
 	return plain, nil
 }
@@ -1051,6 +1051,24 @@ func playable(packed []byte, header dtx.Header) error {
 	case payload.Rows.Refill != Refill:
 		return fmt.Errorf("the table has refills of %d bytes, and a tune's DTX7 table has"+
 			" refills of %d (SPEC.md 3.3.3)", payload.Rows.Refill, Refill)
+	}
+	return nil
+}
+
+// reachable returns an error if the player cannot reach the ring of each live
+// column of a table in DTX3 to DTX6, with a displacement of 16 bits (SPEC.md
+// 3.3.3). ReachOf is the limit for the packers. It is also at most 32,512, and
+// a DTX4 or DTX5 table with one or two live columns can have a larger ring.
+func reachable(packed []byte) error {
+	payload, err := PayloadOf(packed)
+	if err != nil {
+		return err
+	}
+	live := payload.Live()
+	if live > 1 && payload.Ring > Reach/(live-1) {
+		return fmt.Errorf("the table has a ring of %d bytes for each of %d live columns, and"+
+			" in a tune's table it is %d at most (SPEC.md 3.3.3)", payload.Ring, live,
+			Reach/(live-1))
 	}
 	return nil
 }
@@ -1599,7 +1617,7 @@ func Read(file []byte) (File, error) {
 	// A payload with a loop can be a few bytes for any number of rows. The
 	// limit is therefore checked before a column is unpacked.
 	if shape.Rows > MostRows {
-		return File{}, tooManyRows(shape.Rows)
+		return File{}, TooManyRows(shape.Rows)
 	}
 	if variant == dtx.DTX7 {
 		if err := playable(packed, shape); err != nil {
@@ -1609,6 +1627,11 @@ func Read(file []byte) (File, error) {
 	table, err := dtx.Read(packed)
 	if err != nil {
 		return File{}, err
+	}
+	if variant != dtx.DTX7 {
+		if err := reachable(packed); err != nil {
+			return File{}, err
+		}
 	}
 	if version == VersionClaim {
 		if err := owners(claims, table.Rows(), table.Repeat()); err != nil {
@@ -1629,7 +1652,7 @@ func Read(file []byte) (File, error) {
 			return File{}, fmt.Errorf("source %d is at %d to %d, and the file has"+
 				" %d bytes", i+1, at, to, len(file))
 		}
-		source, err := dtx.Read(file[at:to])
+		source, err := dtx.ReadDtx1(file[at:to])
 		if err != nil {
 			return File{}, err
 		}
@@ -1669,7 +1692,8 @@ func Read(file []byte) (File, error) {
 		Claims: claims}, nil
 }
 
-func tooManyRows(rows int) error {
+// TooManyRows is the error for a table with more rows than MostRows.
+func TooManyRows(rows int) error {
 	return fmt.Errorf("the table is %d rows, and a tune's table is %d at most (SPEC.md"+
 		" 3.3.3)", rows, MostRows)
 }

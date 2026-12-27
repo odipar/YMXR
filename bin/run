@@ -11,21 +11,12 @@ lock=$root/target/.building
 
 # Whether a build is needed: there was no build yet, the class path or a core
 # is missing, or a source, the pom, a 68000 source or a help text of go/help
-# is newer than the last build. The cores are the thirty-two, the stub,
+# is newer than the last build. The cores are the ninety-six, the stub,
 # the clock for several rates, the two fronts of a host player and the front
-# of a set.
+# of a set. Their names are read from the Go file that embeds them.
 owed() {
-    for core in "" -perf -lean -perf-lean -abs -perf-abs -lean-abs \
-                -perf-lean-abs; do
-        for defer in "" -defer; do
-            for map in "" -map; do
-                [ -f "$classes/org/ymxr/68k/YMXR_sndh$core$defer$map.bin" ] \
-                    || return 0
-            done
-        done
-    done
-    for binary in YMXR_prg.bin YMXR_clock.bin YMXR_host.bin YMXR_set.bin \
-                  YMXR_host-bank.bin; do
+    for binary in $(grep -oE 'YMXR_[A-Za-z0-9_-]*\.bin' \
+            "$root/go/binaries/binaries.go" | sort -u); do
         [ -f "$classes/org/ymxr/68k/$binary" ] || return 0
     done
     [ ! -f "$built" ] || [ ! -f "$path" ] \
@@ -36,8 +27,13 @@ owed() {
 
 build() {
     # The build must not read standard input, which has the file for the tool.
-    (cd "$root" && mvn -q process-classes dependency:build-classpath \
-        -Dmdep.outputFile=target/classpath </dev/null >/dev/null)
+    # Maven prints its errors on standard output, where a build also has a
+    # line for each core. It is therefore only printed if the build fails.
+    said=$(cd "$root" && mvn -q process-classes dependency:build-classpath \
+        -Dmdep.outputFile=target/classpath </dev/null) || {
+        printf '%s\n' "$said" >&2
+        return 1
+    }
     : > "$built"
 }
 
@@ -50,15 +46,17 @@ if owed; then
     while ! mkdir "$lock" 2>/dev/null; do
         waited=$((waited + 1))
         if [ "$waited" -gt 180 ]; then
-            echo "run: a build has kept $lock for three minutes" >&2
+            echo "run: a build has kept $lock for three minutes: if no build"\
+                 "runs, remove that directory" >&2
             exit 2
         fi
         sleep 1
     done
     trap 'rmdir "$lock" 2>/dev/null || true' EXIT INT TERM
     # after waiting, the build can be done already
-    if owed; then
-        build
+    if owed && ! build; then
+        echo "run: the build failed" >&2
+        exit 2
     fi
     rmdir "$lock" 2>/dev/null || true
     trap - EXIT INT TERM

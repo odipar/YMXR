@@ -43,7 +43,7 @@ func Main() {
 	case 1:
 		read, err := os.ReadFile(files[0])
 		if err != nil {
-			t.Wrong(tool.Failed, "cannot read "+files[0]+": "+err.Error())
+			t.Wrong(tool.Failed, "cannot read "+files[0]+": "+flags.Reason(err))
 		}
 		one = read
 	}
@@ -91,7 +91,7 @@ func Main() {
 		err = program()
 	}
 	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+		flags.Ended(t, err)
 	}
 	rowed := "until a key stops it"
 	if rows != 0 {

@@ -24,3 +24,7 @@ l20 needs 92% of the time, and must not have one. `LoadTest` and
 `load_test.go` calculate the warnings from [the cost of a tick on the
 ST](../../doc/performance.md#the-cycles-of-a-tick-on-the-st), and
 `ParityTest` compares those of Java and Go.
+
+[changes.json](changes.json) has eleven tunes of one timer. In most of
+them the handler, the mapping or the sync length changes while a source
+runs, or a buffered core has longer ticks.

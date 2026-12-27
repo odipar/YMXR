@@ -10,12 +10,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -84,6 +87,9 @@ final class ParityTest {
     private record Ran(int exit, byte[] out, String said) {
     }
 
+    /** The locale of the runs, or null for that of the test. */
+    private static final ThreadLocal<String> LOCALE = new ThreadLocal<>();
+
     /** Runs a tool of the tree in `where` with `in` as its input. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
@@ -98,9 +104,13 @@ final class ParityTest {
             // TOS image any file is right, because this command ignores it
             process.environment().put("HATARI", "true");
             process.environment().put("TOS", "pom.xml");
+            if (LOCALE.get() != null) {
+                process.environment().put("LC_ALL", LOCALE.get());
+            }
             Process ran = process.start();
             byte[] out = ran.getInputStream().readAllBytes();
-            String said = new String(ran.getErrorStream().readAllBytes());
+            String said = new String(ran.getErrorStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
             return new Ran(ran.waitFor(), out, said);
         } finally {
             Parallel.PROGRAMS.release();
@@ -570,7 +580,7 @@ final class ParityTest {
             byte[] tune = both("ymxs-to-ymxr", json(one.getKey()));
             assertEquals((int) one.getValue(), Tune.getWord(tune, 4), "the version");
             both("ymxr-trace", tune);
-            assertEquals("standard input: every start follows rule 3\n",
+            assertEquals("standard input: the source, mapping and cut numbers pass the check\n",
                     new String(both("ymxr-check", tune), StandardCharsets.UTF_8));
         }
         byte[] sampled = both("ymxs-to-ymxr", json(YmxsTest.sampled()), "-silent");
@@ -1079,7 +1089,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : CutTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
         }
         for (java.util.Map.Entry<List<String>, byte[]> one : CutTest.unchecked().entrySet()) {
@@ -1122,7 +1132,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : CopyTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
         }
         both("ymxr-bind", file, "-silent");
@@ -1166,7 +1176,7 @@ final class ParityTest {
         for (java.util.Map.Entry<String, byte[]> one : SyncTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
         }
         both("ymxr-bind", file, "-silent");
@@ -1208,7 +1218,7 @@ final class ParityTest {
         both("ymxr-check", PlacesTest.outsideRule3a());
         byte[] tune = both("ym-to-ymxr", Files.readAllBytes(Path.of("ym/test/DBA 2.ym")),
                 "-silent");
-        assertEquals("standard input: every start follows rule 3\n",
+        assertEquals("standard input: the source, mapping and cut numbers pass the check\n",
                 new String(both("ymxr-check", tune), StandardCharsets.UTF_8));
     }
 
@@ -1226,12 +1236,12 @@ final class ParityTest {
         assertTrue(record.contains("\"transformations\":[[") && record.contains("\"mapping\":"),
                 record);
         both("ymxr-trace", mapped, "-r200");
-        assertEquals("standard input: every start follows rule 3\n",
+        assertEquals("standard input: the source, mapping and cut numbers pass the check\n",
                 new String(both("ymxr-check", mapped), StandardCharsets.UTF_8));
         for (java.util.Map.Entry<String, byte[]> one : MappedTest.wrong().entrySet()) {
             Ran java = same("ymxr-trace", one.getValue());
             assertEquals(1, java.exit(), java.said());
-            assertTrue(java.said().contains("does not read: " + one.getKey() + "\n"),
+            assertTrue(java.said().contains("no record: " + one.getKey() + "\n"),
                     java.said());
             assertEquals("standard input:\n  the tune file does not read: " + one.getKey()
                     + "\n", new String(both("ymxr-check", one.getValue()),
@@ -1670,6 +1680,20 @@ final class ParityTest {
         assertFalse(same("ymxs-to-sndh", copies, "-buffered", "-silent").said()
                 .contains("model of the ticks"),
                 "copy from frame, two columns and a resolve past the halt");
+        // a damaged cut, from row 0 to row 4294967295
+        byte[] wide = both("ymxs-to-ymxr", """
+                {"format":"ymxs","version":15,"tunes":[{"title":"cut","composer":"",
+                "writer":"by hand","rate":50,"rows":8,"repeat":null,"sources":[{"name":
+                "fall","repeat":null,"values":[15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0]}],
+                "transformations":[{"name":"turned","entries":[15,14,13,12,11,10,9,8,7,6,
+                5,4,3,2,1,0]}],"registers":{"r7":[56,-7]},"timerA":{"source":[1,-7],
+                "target":[8,-7],"prescaler":[200,-7],"count":[100,-7],"timerReset":[1,-7],
+                "placeReset":[1,-7],"first":[0,-7],"last":[3,-7],"mapping":{"r8":[-3,1,-4]}}}]}
+                """.getBytes(StandardCharsets.UTF_8), "-silent");
+        int last = new String(wide, StandardCharsets.ISO_8859_1)
+                .indexOf("\0\0\0\0\0\0\0\3") + 4;
+        Arrays.fill(wide, last, last + 4, (byte) 0xFF);
+        same("ymxr-sndh", wide, "-buffered", "-silent");
     }
 
     /** The warning about the ticks for an SNDH file (tools.md 13.1). ymxr-prg
@@ -1736,6 +1760,24 @@ final class ParityTest {
         assertEquals(20, loads(same("ymxs-to-sndh", json, "-silent", "-raster")).size());
         assertEquals(18, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
         assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean", "-carried")).size() < 19);
+    }
+
+    /**
+     * The same warning for the tunes whose handler, mapping or sync length
+     * changes while a source runs, and the bar column of them. At 1,206 Hz
+     * a frame is too short for a play call, and the warning has its length.
+     */
+    @Test
+    void theLoadOfTicksThatChangeIsTheSameInBothTrees() throws Exception {
+        byte[] changes = Files.readAllBytes(Path.of("ym/load/changes.json"));
+        assertEquals(2, loads(same("ymxs-to-sndh", changes, "-silent")).size());
+        assertEquals(4, loads(same("ymxs-to-sndh", changes, "-silent", "-buffered")).size());
+        both("ymxs-to-prg", changes, "-silent", "-perf");
+        byte[] fast = Files.readString(Path.of("ym/load/loads.json"))
+                .replace("\"rate\": 50,", "\"rate\": 1206,").getBytes(StandardCharsets.UTF_8);
+        String said = same("ymxs-to-sndh", fast, "-silent").said();
+        assertEquals(20, said.lines().filter(one -> one.endsWith(": a frame has 6651 cycles on"
+                + " an 8 MHz ST, and a play call can need 6656")).count(), said);
     }
 
     /** The warnings about the load in a run, without the name of the tool. */
@@ -2674,6 +2716,547 @@ final class ParityTest {
         }
     }
 
+    /** The tool must exit with code 2 and report that this is not a flag of
+     *  the tool, in both trees. */
+    private static void notAFlag(String tool, String flag) throws Exception {
+        Ran ran = same(tool, new byte[0], flag);
+        assertEquals(2, ran.exit(), ran.said());
+        assertEquals(tool + ": not a flag of the tool: " + flag + "\n", ran.said());
+    }
+
+    /**
+     * A switch with extra characters is an error, and so is a flag of another
+     * tool (tools.md 3.2). {@code ymxs-to-prg} has all flags that a structure
+     * can have. {@code -tcx} remains the title cx.
+     */
+    @Test
+    void aSwitchWithExtraCharactersIsAnErrorInBothTrees() throws Exception {
+        for (String flag : List.of("-leanx", "-lazy50", "-absx", "-pcrelx", "-bufferedx",
+                "-linkx", "-vblx", "-palx", "-perfx", "-shared", "-separatex", "-pairsx",
+                "-dtx7x")) {
+            notAFlag("ymxs-to-prg", flag);
+        }
+        notAFlag("ymxs-to-sndh", "-rasterx");
+        for (String flag : List.of("-perf", "-share", "-separate")) {
+            notAFlag("ym-to-ymxr", flag);
+        }
+        assertEquals("cx", BinariesTest.tags(both("ymxs-to-sndh", json(YmxsTest.fade()), "-tcx"))
+                .text().get("TITL"));
+    }
+
+    /**
+     * The number of seconds in {@code -copiesS} (tools.md 4.3) is a decimal
+     * number. Both trees must report the same error for the other texts that
+     * Java or Go would read as a number, and for one out of range.
+     */
+    @Test
+    void theSecondsOfTheSearchAreADecimalNumberInBothTrees() throws Exception {
+        byte[] json = json(YmxsTest.fade());
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (String wrong : List.of("1d", "0.1f", "1e999", " 1", "nan", "inf", "-inf", "0_1",
+                "NaN", "Infinity", "0x1p-4", "\u0663", ".")) {
+            String flag = "-copies" + wrong;
+            Ran structure = same("ymxs-to-ymxr", json, flag);
+            assertEquals(2, structure.exit(), structure.said());
+            assertEquals("ymxs-to-ymxr: not a number: " + flag + "\n", structure.said());
+        }
+        for (String wrong : List.of("1d", "nan", "0x1p-4")) {
+            Ran direct = same("ym-to-ymxr", dump, "-copies" + wrong);
+            assertEquals(2, direct.exit(), direct.said());
+            assertEquals("ym-to-ymxr: not a number: -copies" + wrong + "\n", direct.said());
+        }
+        for (String right : List.of("0.01", "1e-2", ".01", "+1.E-2", "0", "1")) {
+            assertEquals(0, same("ym-to-ymxr", dump, "-dtx3", "-copies" + right).exit(), right);
+        }
+    }
+
+    /**
+     * {@code -t}, {@code -c} and {@code -w} without a text count as absent
+     * (tools.md 12.1), also after one with a text, in the file and in the
+     * report.
+     */
+    @Test
+    void aFlagWithoutATextCountsAsAbsentInBothTrees() throws Exception {
+        byte[] json = json(YmxsTest.fade());
+        byte[] tune = both("ymxs-to-ymxr", json, "-silent");
+        for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg", "ymxr-sndh", "ymxr-prg")) {
+            byte[] in = tool.startsWith("ymxs") ? json : tune;
+            Ran plain = same(tool, in);
+            for (List<String> flags : List.of(List.of("-t"), List.of("-c"), List.of("-w"),
+                    List.of("-tOne", "-cTwo", "-wThree", "-t", "-c", "-w"))) {
+                Ran empty = same(tool, in, flags.toArray(new String[0]));
+                assertArrayEquals(plain.out(), empty.out(), tool + " " + flags);
+                assertEquals(steady(plain.said()), steady(empty.said()), tool + " " + flags);
+            }
+        }
+    }
+
+    /**
+     * A tag has only the bytes $20 to $7E, so a text in another script is
+     * blank in the file (BINARIES.md 3.2). A blank title or name is
+     * {@code (untitled)} there, a blank composer does not have a tag, and a
+     * blank converter is the default. A blank author is replaced by the
+     * composer. The report must have the same texts.
+     */
+    @Test
+    void aTextWithoutTheCharactersOfATagIsBlankInBothTrees() throws Exception {
+        String greek = "\u0391\u03b2\u03b3";
+        Version12.Tune fade = YmxsTest.fade();
+        Version12.Tune other = new Version12.Tune(greek, greek, greek, fade.rate(), fade.table());
+        BinariesTest.Tags tags = BinariesTest.tags(both("ymxs-to-sndh", json(other)));
+        assertEquals("(untitled)", tags.text().get("TITL"));
+        assertFalse(tags.text().containsKey("COMM"), "a composer without a character of a tag");
+        assertEquals(Sndh.CONVERTER, tags.text().get("CONV"));
+        byte[] two = org.ymxs.Text.write(Version12.multi(fade, other))
+                .getBytes(StandardCharsets.UTF_8);
+        assertEquals(List.of(fade.title(), "(untitled)"),
+                BinariesTest.tags(both("ymxs-to-sndh", two, "-silent")).names());
+        byte[] multi = both("ymxs-to-ymxr", two, "-silent");
+        assertEquals(List.of(fade.title(), greek), Multi.read(multi).names(),
+                "a tune file keeps the characters of its name");
+        Ran set = same("ymxr-sndh", multi, "-t" + greek, "-c" + greek, "-w" + greek);
+        tags = BinariesTest.tags(set.out());
+        assertEquals("(untitled)", tags.text().get("TITL"));
+        assertFalse(tags.text().containsKey("COMM"));
+        assertEquals(Sndh.CONVERTER, tags.text().get("CONV"));
+        assertEquals(List.of(fade.title(), "(untitled)"), tags.names());
+        assertTrue(set.said().contains("the tags: TITL (untitled), CONV " + Sndh.CONVERTER + ", "),
+                set.said());
+        both("ymxs-to-prg", two);
+        both("ymxr-prg", multi);
+
+        // a tune with a composer, whose author does not have a character of a
+        // tag
+        String composed = new String(json(new Version12.Tune("One", "Co", "", fade.rate(),
+                fade.table())), StandardCharsets.UTF_8).replaceFirst("\"composer\"",
+                "\"author\": \"" + greek + "\", \"composer\"");
+        assertEquals("Co", BinariesTest.tags(both("ymxs-to-sndh",
+                composed.getBytes(StandardCharsets.UTF_8), "-silent")).text().get("COMM"));
+    }
+
+    /** More rows than 32 bits can count: the record of a tune that plays once
+     *  must be complete in both trees. */
+    @Test
+    void aNumberOfRowsAbove32BitsIsTheSameInBothTrees() throws Exception {
+        byte[] once = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
+        assertArrayEquals(both("ymxr-trace", once, "-silent"),
+                both("ymxr-trace", once, "-r4294967296"), "every row and the end");
+    }
+
+    /** The largest number of frames in {@code -fillNf}: both trees must report
+     *  this number and the bytes of its slots. */
+    @Test
+    void theLargestFillIsTheSameErrorInBothTrees() throws Exception {
+        Ran wrong = same("ymxr-prg", Files.readAllBytes(
+                Path.of("doc/conformance/tunes/chambers.ymxr")), "-silent", "-fill2147483647f");
+        assertEquals(1, wrong.exit(), wrong.said());
+        assertTrue(wrong.said().startsWith("ymxr-prg: -fill2147483647f: 2147483647 frames ahead"
+                + " are 2147483648 slots of "), wrong.said());
+    }
+
+    /** {@code ymxr-check} with an empty name must have an error, and not check
+     *  the current directory. The Java tool has the verdict of a file that
+     *  cannot be read, and the Go tool an error in the call (tools.md 19.5). */
+    @Test
+    void anEmptyNameIsNotTheCurrentDirectory() throws Exception {
+        Ran java = ran(Path.of("bin"), "ymxr-check", new byte[0], "");
+        assertEquals(1, java.exit(), java.said());
+        assertTrue(new String(java.out(), StandardCharsets.UTF_8).contains("unreadable: "),
+                java.said());
+        assertEquals(2, ran(built(), "ymxr-check", new byte[0], "").exit());
+    }
+
+    /**
+     * The white space around the text of {@code -t}, {@code -c} and
+     * {@code -w} is left out, and a blank text counts as absent (tools.md
+     * 12.1). With a space before it, the composer apache is not the flag
+     * {@code -cap}.
+     */
+    @Test
+    void theWhiteSpaceAroundATextIsLeftOutInBothTrees() throws Exception {
+        byte[] json = json(YmxsTest.fade());
+        byte[] tune = both("ymxs-to-ymxr", json, "-silent");
+        for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg", "ymxr-sndh", "ymxr-prg")) {
+            byte[] in = tool.startsWith("ymxs") ? json : tune;
+            Ran wrong = same(tool, in, "-capache");
+            assertEquals(2, wrong.exit(), wrong.said());
+            assertTrue(wrong.said().contains("-capache"), wrong.said());
+            assertArrayEquals(both(tool, in, "-tOne", "-cTwo words", "-wThree", "-silent"),
+                    both(tool, in, "-t One", "-c Two words\t", "-w  Three ", "-silent"), tool);
+            assertArrayEquals(both(tool, in, "-silent"),
+                    both(tool, in, "-t ", "-c\t", "-w  ", "-silent"), tool);
+        }
+        Map<String, String> tags = BinariesTest.tags(both("ymxr-sndh", tune, "-c apache",
+                "-t c", "-silent")).text();
+        assertEquals("apache", tags.get("COMM"));
+        assertEquals("c", tags.get("TITL"));
+    }
+
+    /** {@code ymxr-check} must report an unknown flag before it reads a file
+     *  (tools.md 3.2), and so for a dump, a tune file, a file that is not
+     *  there and standard input. */
+    @Test
+    void theCheckReportsAnUnknownFlagFirstInBothTrees() throws Exception {
+        for (List<String> named : List.of(List.of("ym/test/Digidrum preempt, built.ym"),
+                List.of("doc/conformance/tunes/circus.ymxr"), List.of("missing.ymxr"),
+                List.<String>of())) {
+            for (String flag : List.of("-lean", "-perf", "-pairsx", "-dtx8")) {
+                List<String> flags = new ArrayList<>(named);
+                flags.add(flag);
+                Ran ran = same("ymxr-check", new byte[0], flags.toArray(new String[0]));
+                assertEquals(2, ran.exit(), ran.said());
+                assertEquals("ymxr-check: not a flag of the tool: " + flag + "\n", ran.said());
+                assertEquals(0, ran.out().length);
+            }
+        }
+    }
+
+    /** In a directory, {@code ymxr-check} must select files only. A
+     *  subdirectory can have a name with the extension of a dump or of a tune
+     *  file (tools.md 8.1). */
+    @Test
+    void theCheckLeavesOutADirectoryNamedAsAFileInBothTrees() throws Exception {
+        Path work = Files.createTempDirectory(scratch, "ymxr-parity");
+        Path old = Files.createDirectory(work.resolve("old.ym"));
+        Files.createDirectory(work.resolve("older.YMXR"));
+        Files.createSymbolicLink(work.resolve("link.ym"), old);
+        Files.copy(Path.of("doc/conformance/tunes/circus.ymxr"), work.resolve("circus.ymxr"));
+        Ran ran = same("ymxr-check", new byte[0], work.toString());
+        assertEquals("""
+                circus.ymxr: the source, mapping and cut numbers pass the check
+                0 dumps, 0 wrong, 1 tune file, 0 wrong
+                """, new String(ran.out(), StandardCharsets.UTF_8));
+        assertEquals(0, ran.exit(), ran.said());
+        assertTrue(ran.said().startsWith("1 file to read\n"), ran.said());
+    }
+
+    /** A subtune with a blank name has its number in the report, and is
+     *  {@code the tune} in a file with one subtune (tools.md 12.4). */
+    @Test
+    void aSubtuneWithoutANameHasItsNumberInBothTrees() throws Exception {
+        byte[] multi = multiOf(List.of(BinariesTest.longMapped(15000),
+                BinariesTest.longMapped(19000), BinariesTest.longMapped(5000)), "-n", "-n ",
+                "-nThree");
+        String said = same("ymxr-sndh", multi).said();
+        List<String> copied = said.lines().filter(one -> one.startsWith("  the room ")).toList();
+        assertEquals(1, copied.size(), said);
+        assertTrue(copied.get(0).endsWith("init copies subtune 1, subtune 2, Three"), said);
+        for (String name : List.of("subtune 1", "subtune 2", "Three")) {
+            assertEquals(1, said.lines().filter(one -> one.startsWith("  " + name + " ")
+                    && one.contains(" bound to ")).count(), name + " in " + said);
+        }
+        assertTrue(same("ymxr-sndh", BinariesTest.longMapped(5000)).said().lines().anyMatch(
+                one -> one.startsWith("  the tune ") && one.contains(" bound to ")));
+    }
+
+    /** A tune file with an error does not have a record. The error must have
+     *  the reason, also with {@code -silent} (tools.md 9.3). */
+    @Test
+    void aTuneFileWithoutARecordHasItsReasonInBothTrees() throws Exception {
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        Tune.putWord(file, 4, 5);
+        String reason = "ymxr-trace: no record: version 5 has a DTX2 table, and this reads 7, 8,"
+                + " 9, 10, 11, 12, 13, 14, 15 or 16: write the tune again with ym-to-ymxr or"
+                + " ymxs-to-ymxr\n";
+        Ran silent = same("ymxr-trace", file, "-silent");
+        assertEquals(1, silent.exit(), silent.said());
+        assertEquals(reason, silent.said());
+        assertEquals("the tune file: " + file.length + " bytes\n" + reason,
+                same("ymxr-trace", file).said());
+    }
+
+    /** The bytes after the frames of a dump are ignored (YMXS, ym.md 2.4), so
+     *  {@code ymxr-check} must not print a message about them. */
+    @Test
+    void theBytesAfterTheFramesAreIgnoredInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (String end : List.of("End!", "xxxx")) {
+            System.arraycopy(end.getBytes(StandardCharsets.US_ASCII), 0, dump, dump.length - 4,
+                    4);
+            Ran ran = same("ymxr-check", dump, "-silent");
+            assertEquals(0, ran.exit(), end);
+            assertEquals("", ran.said(), end);
+            assertEquals("standard input: replays to its dump\n",
+                    new String(ran.out(), StandardCharsets.UTF_8), end);
+        }
+    }
+
+    /**
+     * A file that cannot be read. The message must have its name once, and
+     * then the reason, in the same words in both trees (tools.md 3.9). For
+     * {@code ymxr-check} a file is a wrong dump and a directory ends the
+     * tool. Only the Go tool ends for a file that is not there (19.5).
+     */
+    @Test
+    void aFileThatCannotBeReadHasTheReasonInBothTrees() throws Exception {
+        Path work = Files.createTempDirectory(scratch, "ymxr-parity");
+        Path file = Files.writeString(work.resolve("file"), "text");
+        Path closed = Files.writeString(work.resolve("closed"), "text");
+        Path folder = Files.createDirectory(work.resolve("folder"));
+        Files.setPosixFilePermissions(closed, Set.of());
+        Files.setPosixFilePermissions(folder, Set.of());
+        // root can read them all the same
+        boolean denied = !Files.isReadable(closed) && !Files.isReadable(folder);
+        String missing = work.resolve("missing").toString();
+        Map<String, String> reasons = new TreeMap<>(Map.of(
+                missing, "no such file or directory",
+                work.toString(), "is a directory",
+                file.resolve("below").toString(), "not a directory"));
+        if (denied) {
+            reasons.put(closed.toString(), "permission denied");
+        }
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        for (Map.Entry<String, String> one : reasons.entrySet()) {
+            String message = ": cannot read " + one.getKey() + ": " + one.getValue() + "\n";
+            for (String tool : List.of("ymxr-multi", "ymxr-sndh", "ymxr-prg", "ymxs-to-ymxr",
+                    "ymxs-to-sndh", "ymxs-to-prg")) {
+                Ran ran = same(tool, new byte[0], one.getKey());
+                assertEquals(2, ran.exit(), ran.said());
+                assertEquals(tool + message, ran.said());
+            }
+            for (String tool : List.of("ymxr-sndh", "ymxr-bind")) {
+                Ran ran = same(tool, tune, "-host", "-use" + one.getKey());
+                assertEquals(2, ran.exit(), ran.said());
+                assertEquals(tool + message, ran.said());
+            }
+        }
+        if (denied) {
+            Ran dump = same("ymxr-check", new byte[0], "-silent", closed.toString());
+            assertEquals(1, dump.exit(), dump.said());
+            assertEquals("closed:\n  unreadable: permission denied\n1 dump, 1 wrong\n",
+                    new String(dump.out(), StandardCharsets.UTF_8));
+            Ran listed = same("ymxr-check", new byte[0], folder.toString());
+            assertEquals(2, listed.exit(), listed.said());
+            assertEquals("ymxr-check: cannot read " + folder + ": permission denied\n",
+                    listed.said());
+        }
+        Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+        assertEquals("missing:\n  unreadable: no such file or directory\n1 dump, 1 wrong\n",
+                new String(ran(Path.of("bin"), "ymxr-check", new byte[0], missing).out(),
+                        StandardCharsets.UTF_8));
+        assertEquals("ymxr-check: cannot read " + missing + ": no such file or directory\n",
+                ran(built(), "ymxr-check", new byte[0], missing).said());
+    }
+
+    /** The rows of a claim list are unsigned longs (SPEC.md 3.6), so two of
+     *  2^31 and more in the wrong order are an error of the second one. */
+    @Test
+    void theOrderOfHighClaimRowsIsTheSameInBothTrees() throws Exception {
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
+        int first = Tune.getLong(file, Tune.CLAIMS_AT) + Claims.HEAD;
+        Tune.putLong(file, first, 0x80000005);
+        Tune.putLong(file, first + Claims.ENTRY, 0x80000001);
+        for (String tool : List.of("ymxr-trace", "ymxr-bind")) {
+            Ran wrong = same(tool, file, "-silent");
+            assertEquals(1, wrong.exit(), wrong.said());
+            assertTrue(wrong.said().contains("entry 2 of the claim list comes before entry 1: "),
+                    wrong.said());
+        }
+    }
+
+    /**
+     * Names that are not valid UTF-8. The longest invalid part of a character
+     * is one U+FFFD in both trees (BINARIES.md 6.1): in the multi file of two
+     * tune files, and in the records of a multi file and of an SNDH file.
+     */
+    @Test
+    void aNameThatIsNotUtf8IsTheSameInBothTrees() throws Exception {
+        String first = "\u00FF\u00FEA\0";
+        String second = "A\u00E2\u0082\0";
+        List<byte[]> tunes = new ArrayList<>();
+        for (String name : List.of(first, second)) {
+            byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+            System.arraycopy(name.getBytes(StandardCharsets.ISO_8859_1), 0, tune,
+                    Tune.getWord(tune, Tune.NAME_AT), 4);
+            tunes.add(tune);
+        }
+        byte[] multi = multiOf(tunes);
+        byte[] names = "\uFFFD\uFFFDA\0A\uFFFD\0".getBytes(StandardCharsets.UTF_8);
+        assertArrayEquals(names, Arrays.copyOfRange(multi, 24, 24 + names.length));
+
+        byte[] plain = multiOf(tunes, "-nxyA", "-nAxy");
+        byte[] sndh = both("ymxr-sndh", plain, "-tAxyz", "-silent");
+        String record = record(plain, "xyA\0Axy\0", first + second);
+        assertTrue(record.contains("\"name\":\"\\ufffd\\ufffdA\"}"), record);
+        assertTrue(record.contains("\"name\":\"A\\ufffd\"}"), record);
+        record = record(sndh, "xyA\0Axy\0", first + second);
+        assertTrue(record.contains("[\"\\ufffd\\ufffdA\",\"A\\ufffd\"]"), record);
+        record = record(sndh, "Axyz", "A\u00E2\u0082z");
+        assertTrue(record.contains("\"text\":\"A\\ufffdz\""), record);
+    }
+
+    /** The record of {@code ymxr-layout} for this file, with other bytes in
+     *  place of a text. */
+    private static String record(byte[] file, String text, String bytes) throws Exception {
+        String all = new String(file, StandardCharsets.ISO_8859_1);
+        assertTrue(all.contains(text), "the file has the text");
+        return new String(both("ymxr-layout", all.replace(text, bytes)
+                .getBytes(StandardCharsets.ISO_8859_1), "-silent"), StandardCharsets.US_ASCII);
+    }
+
+    /** The table and the rows of a tune that plays once (tools.md 9.2). */
+    @Test
+    void theReportOfATuneThatPlaysOnce() throws Exception {
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
+        String said = same("ymxr-trace", tune).said();
+        assertTrue(said.contains("4 rows of 30 columns, playing once\n"), said);
+        assertTrue(said.contains("  the rows to record     one pass\n"), said);
+        assertTrue(same("ymxr-bind", tune).said().contains(", playing once\n"));
+    }
+
+    /** With several tunes, an error and a note have the number of the tune
+     *  (tools.md 3.9, 7.1 and 11.2). */
+    @Test
+    void aMessageHasTheNumberOfItsTune() throws Exception {
+        Path bad = Files.createTempFile(scratch, "bad", ".ymxr");
+        Files.writeString(bad, "x");
+        assertEquals("ymxr-multi: subtune 2: not a YMXR file\n", same("ymxr-multi", new byte[0],
+                "-silent", "doc/conformance/tunes/circus.ymxr", bad.toString()).said());
+        String tune = "{\"title\":\"t\",\"composer\":\"\",\"writer\":\"\",\"rate\":%d,\"rows\":3,"
+                + "\"repeat\":0,\"sources\":[],\"transformations\":[],\"registers\":"
+                + "{\"r7\":[56,-1,-1]}}";
+        for (String ring : List.of("-silent", "-m128")) {
+            for (int second : new int[] {50, 70000}) {
+                String said = same("ymxs-to-ymxr", ("{\"format\":\"ymxs\",\"version\":15,\"tunes\":["
+                        + tune.formatted(50) + "," + tune.formatted(second) + "]}")
+                        .getBytes(StandardCharsets.UTF_8), "-silent", "-k2", ring).said();
+                assertTrue(said.contains(second == 50 ? "  tune 2: padded: the loop's 3 rows"
+                        : "ymxs-to-ymxr: tune 2: a frame rate of 70000, "), said);
+            }
+        }
+    }
+
+    /** -raster and -restore are not -rROWS, and the last -rROWS and the last
+     *  -copies count (tools.md 3.1 and 3.2). */
+    @Test
+    void flagsThatBeginAlikeAndRepeatedFlags() throws Exception {
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 2.ym"));
+        for (String flag : List.of("-raster", "-restore", "-restore5")) {
+            for (String tool : List.of("ymxr-trace", "ym-to-ymxr")) {
+                Ran ran = same(tool, tool.equals("ymxr-trace") ? tune : dump, "-silent", flag);
+                assertEquals(2, ran.exit());
+                assertEquals(tool + ": not a flag of the tool: " + flag + "\n", ran.said());
+            }
+        }
+        assertEquals(2, same("ymxr-trace", tune, "-silent", "-r5", "-rx").exit());
+        assertEquals(10, new String(both("ymxr-trace", tune, "-silent", "-r5", "-r9"),
+                StandardCharsets.US_ASCII).lines().count());
+        assertTrue(same("ym-to-ymxr", dump, "-dtx3", "-copies0.5", "-copies").said()
+                .contains("yes, the opening passes alone"));
+    }
+
+    /** The report is UTF-8 in the locale C, and its first column is 22
+     *  characters (tools.md 1.4). */
+    @Test
+    void aTitleOutsideAsciiInTheLocaleC() throws Exception {
+        LOCALE.set("C");
+        try {
+            String said = same("ymxs-to-ymxr", ("{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{"
+                    + "\"title\":\"Caf\u00e9 \ud83d\ude00\",\"composer\":\"\",\"writer\":\"\",\"rate\":50,"
+                    + "\"rows\":2,\"repeat\":0,\"sources\":[],\"transformations\":[],\"registers\":"
+                    + "{\"r7\":[56,-1]}}]}").getBytes(StandardCharsets.UTF_8)).said();
+            assertTrue(said.contains("\n  Caf\u00e9 \ud83d\ude00" + " ".repeat(17) + "2 rows at 50 Hz"),
+                    said);
+        } finally {
+            LOCALE.remove();
+        }
+    }
+
+    /** A change on a timer that the tune never starts does not select a
+     *  transformation (SPEC.md 3.4.1). */
+    @Test
+    void aChangeOutsideTheTuneSelectsNoTransformation() throws Exception {
+        for (int n : new int[] {1, 127}) {
+            byte[] file = both("ymxs-to-ymxr", outside(n), "-silent");
+            assertEquals(n, TuneFile.read(file).transformations().size());
+        }
+    }
+
+    /** A tune whose Timer A selects transformations 2 to n + 1, and whose
+     *  Timer B, which no row starts, selects transformation 1. */
+    private static byte[] outside(int n) {
+        int rows = Math.max(n, 2);
+        String unset = ",-1".repeat(rows - 1) + "]";
+        StringBuilder lists = new StringBuilder();
+        StringBuilder mapping = new StringBuilder();
+        for (int i = 0; i <= n; i++) {
+            lists.append(i == 0 ? "" : ",").append("{\"name\":\"t").append(i)
+                    .append("\",\"entries\":[").append(i % 16)
+                    .append(",1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}");
+        }
+        for (int i = 0; i < rows; i++) {
+            mapping.append(i == 0 ? "" : ",").append(i < n ? i + 2 : -1);
+        }
+        return ("{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\",\"composer\":\"\","
+                + "\"writer\":\"\",\"rate\":50,\"rows\":" + rows + ",\"repeat\":0,\"sources\":["
+                + "{\"name\":\"a\",\"repeat\":0,\"values\":[15,13]}],\"transformations\":[" + lists
+                + "],\"registers\":{\"r7\":[56" + unset + "},\"timerA\":{\"source\":[1" + unset
+                + ",\"target\":[8" + unset + ",\"prescaler\":[50" + unset + ",\"count\":[200" + unset
+                + ",\"timerReset\":[1" + unset + ",\"placeReset\":[1" + unset
+                + ",\"mapping\":{\"r8\":[" + mapping + "]}},\"timerB\":{\"mapping\":{\"r9\":[1" + unset
+                + "}}}]}").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The play entry of a set with a front branches over the front, so the
+     *  limit of the tag block is 250 bytes lower (BINARIES.md 3.3). */
+    @Test
+    void theFrontCountsInTheReachOfThePlayEntry() throws Exception {
+        for (int title : new int[] {32300, 32400}) {
+            Ran ran = same("ymxr-sndh", new byte[0], "-silent", "-t" + "x".repeat(title),
+                    "doc/conformance/tunes/mapped.ymxr", "doc/conformance/tunes/sync.ymxr");
+            if (title == 32300) {
+                assertEquals(0, ran.exit(), ran.said());
+                assertEquals(Sndh.even(Tune.getWord(ran.out(), 2) + 2) + 250 + 8,
+                        8 + 2 + Tune.getWord(ran.out(), 10));
+            } else {
+                assertEquals(1, ran.exit());
+                assertEquals("ymxr-sndh: the play entry branches 32768 bytes, over the tag block"
+                        + " and the front, and a bra.w reaches 32767\n", ran.said());
+            }
+        }
+    }
+
+    /** A closed pipe is a failed write in both trees: one line, and exit code
+     *  2. A call without output has its exit code (tools.md 3.5, 3.6). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        String circus = ConformanceTest.TUNES.resolve("circus.ymxr").toString();
+        byte[] tune = Files.readAllBytes(Path.of(circus));
+        for (Path where : List.of(Path.of("bin"), built())) {
+            for (String tool : List.of("ymxr-trace", "ymxr-bind", "ymxr-check")) {
+                assertEquals("2 " + tool + ": cannot write standard output\n",
+                        closedPipe(tune, where.resolve(tool).toString()));
+            }
+            assertEquals("2 ymxr-check: cannot write standard output\n",
+                    closedPipe(new byte[0], where.resolve("ymxr-check").toString(), circus));
+            assertEquals("1 ymxr-bind: not a YMXR file\n",
+                    closedPipe(new byte[8], where.resolve("ymxr-bind").toString()));
+        }
+    }
+
+    /** Runs a tool with a closed pipe as its output, and returns its exit
+     *  code and standard error. The shell reads a line first, so the tool
+     *  starts after the pipe is closed. */
+    static String closedPipe(byte[] in, String... command) throws Exception {
+        List<String> whole = new ArrayList<>(List.of("sh", "-c", "read -r line; exec \"$@\"", "sh"));
+        whole.addAll(List.of(command));
+        whole.add("-silent");
+        Parallel.PROGRAMS.acquire();
+        try {
+            Process ran = new ProcessBuilder(whole).start();
+            ran.getInputStream().close();
+            try (var to = ran.getOutputStream()) {
+                to.write('\n');
+                to.write(in);
+            }
+            String said = new String(ran.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            return ran.waitFor() + " " + said;
+        } finally {
+            Parallel.PROGRAMS.release();
+        }
+    }
+
     /** The layout record of every file in the binaries kit, for the seven
      *  kinds of BINARIES.md 6. */
     @Test
@@ -2935,7 +3518,12 @@ final class ParityTest {
         variant[tableAt + 3] = 1;
         byte[] rows = file.clone();
         Tune.putLong(rows, tableAt + 4, 1 << 25);
-        for (byte[] wrong : List.of(far, high, variant, rows)) {
+        // the first source as a DTX0 table (SPEC.md 3.1.2)
+        byte[] source = Files.readAllBytes(Path.of("doc", "conformance", "tunes",
+                "voices.ymxr"));
+        int first = Tune.getLong(source, Tune.indexAt(Tune.getWord(source, 4)));
+        source[(first & ~Tune.COUNTED) + 3] = 0;
+        for (byte[] wrong : List.of(far, high, variant, rows, source)) {
             Ran java = ran(Path.of("bin"), "ymxr-trace", wrong, "-silent");
             Ran go = ran(built(), "ymxr-trace", wrong, "-silent");
             assertEquals(1, java.exit(), "the reader reports it: " + java.said());
@@ -2951,8 +3539,12 @@ final class ParityTest {
 
     /**
      * An SNDH file with an offset after its end, as in a damaged file: the
-     * offset of the subtune table, of a bound tune, or of its image. Both
-     * must report the message of BINARIES.md 4.5 and not write a program.
+     * offset of the subtune table, of a bound tune, or of its image. The
+     * offsets do not have a sign, except that of an image. The other files
+     * are cut off, in the tune, in the image, and before the last byte. Both
+     * must report the message of BINARIES.md 4.5 and not write a program. In
+     * a set with different rates this comes before the rate of a subtune is
+     * read. The record has the message of tools.md 9.7.
      */
     @Test
     void anSndhFileWithAnOffsetPastItsEndIsOneLineInBothTrees() throws Exception {
@@ -2961,19 +3553,111 @@ final class ParityTest {
         int core = Sndh.even(Tune.getWord(file, 2) + 2);
         int table = core + Tune.getLong(file, core + Sndh.CORE_TABLE_AT);
         int tune = core + Tune.getLong(file, table + 2);
+        List<byte[]> cases = new ArrayList<>();
         for (int at : List.of(core + Sndh.CORE_TABLE_AT, table + 2, tune + Bound.IMAGE_AT)) {
-            byte[] wrong = file.clone();
-            Tune.putLong(wrong, at, 0x00FFFFFE);
-            Ran java = same("ymxr-prg", wrong, "-silent");
-            if (at == tune + Bound.IMAGE_AT) {
-                assertEquals(0, java.exit(), "the details leave out the length: " + java.said());
-                continue;
+            for (int value : List.of(0x00FFFFFE, at == tune + Bound.IMAGE_AT ? 0x80000000
+                    : 0xFFFFFFF0)) {
+                byte[] wrong = file.clone();
+                Tune.putLong(wrong, at, value);
+                cases.add(wrong);
             }
+        }
+        for (int end : List.of(tune + 40, tune + Tune.getLong(file, tune + Bound.IMAGE_AT) + 40,
+                file.length - 1)) {
+            cases.add(Arrays.copyOf(file, end));
+        }
+        byte[] sixty = Files.readAllBytes(Path.of("doc", "conformance", "tunes",
+                "chambers.ymxr"));
+        String fifty = Files.write(scratch.resolve("fifty.ymxr"), sixty).toString();
+        Tune.putWord(sixty, Tune.FRAME_RATE_AT, 60);
+        byte[] rates = both("ymxr-sndh", new byte[0], "-silent", fifty,
+                Files.write(scratch.resolve("sixty.ymxr"), sixty).toString());
+        core = Sndh.coreAt(rates, Tune.getWord(rates, 2) + 2);
+        Tune.putLong(rates, core + Tune.getLong(rates, core + Sndh.CORE_TABLE_AT) + 2,
+                0xFFFFFFF4);
+        cases.add(rates);
+        for (byte[] wrong : cases) {
+            Ran java = same("ymxr-prg", wrong, "-silent");
             assertEquals(1, java.exit(), "an offset past the end is an error: " + java.said());
             assertEquals(0, java.out().length, "an error leaves standard output empty");
-            assertTrue(java.said().contains("the SNDH file's offsets run past its "
-                    + file.length + " bytes"), java.said());
+            assertEquals("ymxr-prg: the SNDH file's offsets run past its " + wrong.length
+                    + " bytes\n", java.said());
+            java = same("ymxr-layout", wrong, "-silent");
+            assertEquals(1, java.exit(), java.said());
+            assertEquals("ymxr-layout: the record runs past the file's " + wrong.length
+                    + " bytes\n", java.said());
         }
+        // The SNDH file in a program ends before the four bytes of the
+        // relocation table.
+        byte[] program = Files.readAllBytes(Path.of("doc", "conformance-binaries", "files",
+                "two.prg"));
+        for (int left : List.of(4, 5, 10)) {
+            byte[] cut = Arrays.copyOf(program, program.length - left);
+            Ran java = same("ymxr-layout", cut, "-silent");
+            assertEquals(left == 4 ? "" : "ymxr-layout: the record runs past the file's "
+                    + cut.length + " bytes\n", java.said(), left + " bytes less");
+        }
+    }
+
+    /**
+     * An SNDH file with a number that is not valid: a count of 00, a bound
+     * tune at 0 Hz, and a rate above 65,535 in the clock tag, one of them
+     * above 2^31. Both must report the message of BINARIES.md 4.5, with and
+     * without a report. The record has the message for the tags.
+     */
+    @Test
+    void aNumberOutsideItsLimitsInAnSndhFileIsOneLineInBothTrees() throws Exception {
+        byte[] tune = Files.readAllBytes(Path.of("doc", "conformance", "tunes", "chambers.ymxr"));
+        byte[] count = both("ymxr-sndh", tune, "-silent", "-buffered");
+        int at = new String(count, StandardCharsets.ISO_8859_1).indexOf("##01");
+        count[at + 3] = '0';
+        byte[] rate = both("ymxr-sndh", tune, "-silent");
+        int core = Sndh.coreAt(rate, Tune.getWord(rate, 2) + 2);
+        int first = core + Tune.getLong(rate, core + Tune.getLong(rate, core
+                + Sndh.CORE_TABLE_AT) + 2);
+        Tune.putWord(rate, first + Tune.FRAME_RATE_AT, 0);
+        byte[] fast = tune.clone();
+        Tune.putWord(fast, Tune.FRAME_RATE_AT, Tune.MOST_RATE);
+        fast = both("ymxr-sndh", fast, "-silent");
+        assertEquals(0, same("ymxr-prg", fast).exit(), "65,535 Hz is a rate");
+        at = new String(fast, StandardCharsets.ISO_8859_1).indexOf("TC65535\0FLAG");
+        byte[] clock = fast.clone();
+        clock[at + 6] = '6';
+        byte[] signed = fast.clone();
+        Arrays.fill(signed, at + 7, at + 12, (byte) '9');
+        Map<byte[], String> cases = new java.util.LinkedHashMap<>();
+        cases.put(count, "the SNDH file's tags have no '##' subtune count");
+        cases.put(rate, "subtune 1 plays at 0 Hz: an SNDH file records a rate of 1 Hz or more");
+        cases.put(clock, "the SNDH file's clock tag has a rate above 65535 Hz");
+        cases.put(signed, "the SNDH file's clock tag has a rate above 65535 Hz");
+        for (Map.Entry<byte[], String> one : cases.entrySet()) {
+            for (String[] flags : new String[][] {{}, {"-silent"}}) {
+                Ran java = same("ymxr-prg", one.getKey(), flags);
+                assertEquals(1, java.exit(), java.said());
+                assertEquals(0, java.out().length, "an error leaves standard output empty");
+                assertEquals("ymxr-prg: " + one.getValue() + "\n", java.said());
+            }
+            Ran java = same("ymxr-layout", one.getKey(), "-silent");
+            assertEquals(one.getKey() == rate ? "" : "ymxr-layout: " + one.getValue() + "\n",
+                    java.said());
+        }
+    }
+
+    /** An SNDH file with a table that has more rows than a tune can have
+     *  (SPEC.md 3.3.3). The table is not unpacked for the warnings, and both
+     *  must write the same program. */
+    @Test
+    void anSndhFileWithTooManyRowsIsAProgramInBothTrees() throws Exception {
+        byte[] file = both("ymxr-sndh", Files.readAllBytes(Path.of("doc", "conformance", "tunes",
+                "circus.ymxr")), "-silent");
+        int core = Sndh.coreAt(file, Tune.getWord(file, 2) + 2);
+        int tune = core + Tune.getLong(file, core + Tune.getLong(file, core
+                + Sndh.CORE_TABLE_AT) + 2);
+        Tune.putLong(file, tune + Tune.getLong(file, tune + Bound.IMAGE_AT)
+                + Tune.getLong(file, tune + Bound.TABLE_AT) + 4, Tune.MOST_ROWS + 64);
+        Ran java = same("ymxr-prg", file, "-silent");
+        assertEquals("", java.said());
+        assertEquals(0, java.exit());
     }
 
     /**

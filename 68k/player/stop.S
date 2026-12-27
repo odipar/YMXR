@@ -67,21 +67,26 @@ YMXR_stop:
 ; would play with the old shape until then.
 ;
 ; The three volumes are cleared first, so that the other writes cannot be
-; heard. Then every register becomes 0, and the mixer turns each channel off.
+; heard. Then the mixer turns each channel off, and every other register
+; becomes 0. Bits 7 and 6 of the mixer are the directions of the two ports,
+; and on the ST both must be 1 (SPEC.md 1.4.2), so the loop leaves it out.
+;
 ; A long write selects the register and writes it in one instruction, so an
 ; interrupt of the host cannot come between the two.
                 move.l  #$08000000,YM_SELECT.w
                 move.l  #$09000000,YM_SELECT.w
                 move.l  #$0A000000,YM_SELECT.w
-                moveq   #13,d0
-.hush:          move.l  d0,d1
-                swap    d1
-                lsl.l   #8,d1                   ; the register in the select
-                move.l  d1,YM_SELECT.w          ; byte, the value zero
-                dbra    d0,.hush
                 move.l  #$0700FF00,YM_SELECT.w  ; $3F, each channel off,
                                                 ; together with the port
                                                 ; directions
+                moveq   #13,d0
+.hush:          cmp.w   #7,d0                   ; the mixer is written
+                beq.s   .mixer                  ; already
+                move.l  d0,d1
+                swap    d1
+                lsl.l   #8,d1                   ; the register in the select
+                move.l  d1,YM_SELECT.w          ; byte, the value zero
+.mixer:         dbra    d0,.hush
                 .if     YMXR_AEOI
                 move.b  WS_VECTOR(a6),MFP_VECTOR.w
                 .endif

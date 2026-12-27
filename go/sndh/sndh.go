@@ -782,12 +782,38 @@ func mixedRate(rates []int) (int, error) {
 }
 
 // Conv returns the text of the CONV tag before cleaning: that of the options,
-// or Converter if it is blank.
+// or Converter if it is blank after cleaning.
 func Conv(options Options) string {
-	if ymxr.Strip(options.Converter) == "" {
+	if blank(options.Converter) {
 		return Converter
 	}
 	return options.Converter
+}
+
+// Comm returns the text of the COMM tag before cleaning: that of the options.
+// It is empty for a file without this tag, if that text is blank after
+// cleaning.
+func Comm(options Options) string {
+	if blank(options.Composer) {
+		return ""
+	}
+	return options.Composer
+}
+
+// Named returns the title or the name of a subtune in a tag, before cleaning:
+// this text, or (untitled) if it is blank after cleaning (doc/BINARIES.md
+// 3.2).
+func Named(said string) string {
+	if blank(said) {
+		return "(untitled)"
+	}
+	return said
+}
+
+// blank reports whether a tag with this text would be empty or have only
+// spaces.
+func blank(said string) bool {
+	return ymxr.Strip(Clean(said)) == ""
 }
 
 // Tags returns the tags, from 'SNDH' to 'HDNS'. They are TITL, COMM if there
@@ -805,9 +831,9 @@ func Tags(options Options, rate, n int, frames []int, claimed int) ([]byte, erro
 func tagsOf(options Options, rate, n int, frames []int, claimed int, rates []int) ([]byte, error) {
 	var out bytes.Buffer
 	text(&out, "SNDH")
-	tag(&out, "TITL", Clean(options.Title))
-	if options.Composer != "" {
-		tag(&out, "COMM", Clean(options.Composer))
+	tag(&out, "TITL", Clean(Named(options.Title)))
+	if composer := Comm(options); composer != "" {
+		tag(&out, "COMM", Clean(composer))
 	}
 	tag(&out, "CONV", Clean(Conv(options)))
 	tag(&out, fmt.Sprintf("##%02d", n), "")
@@ -838,10 +864,10 @@ func tagsOf(options Options, rate, n int, frames []int, claimed int, rates []int
 		at := 4 + 2*n
 		for _, name := range options.Names {
 			out.Write([]byte{byte(at >> 8), byte(at)})
-			at += len(Clean(name)) + 1
+			at += len(Clean(Named(name))) + 1
 		}
 		for _, name := range options.Names {
-			text(&out, Clean(name))
+			text(&out, Clean(Named(name)))
 			out.WriteByte(0)
 		}
 	}
@@ -887,7 +913,15 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte, par
 	tunes := set.Tunes
 	entries := even(12 + len(tags))
 	header := entries + len(clock)
-	if entries-2 > 32767 {
+	farthest := entries - 2
+	if len(clock) == 0 {
+		farthest += front // the play entry branches over the front (below)
+	}
+	if farthest > 32767 {
+		if entries-2 <= 32767 {
+			return nil, fmt.Errorf("the play entry branches %d bytes, over the tag block and"+
+				" the front, and a bra.w reaches %d", farthest, 32767)
+		}
 		return nil, fmt.Errorf("the tag block is %d bytes, and a bra.w reaches %d",
 			len(tags), 32767)
 	}

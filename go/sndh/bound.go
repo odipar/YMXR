@@ -643,8 +643,9 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 // is that of the bound tune, and a tune file of version 14 reads as one of
 // version 13, with the same rows.
 //
-// It returns an error if there is not a bound tune at at, or if something in
-// it is outside the file.
+// It returns an error if there is not a bound tune at at, if something in it
+// is outside the file, or if its table has more rows than a tune can have
+// (SPEC.md 3.3.3).
 func ReadBound(file []byte, at int) (ymxr.File, error) {
 	if at < 0 || at+BoundIndexAt+8 > len(file) ||
 		string(file[at:at+4]) != string(BoundMagic) {
@@ -668,7 +669,11 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 		Effects: int(header[ymxr.EffectsAt]), Table: table}
 	for i := 0; i < count; i++ {
 		entry := ymxr.GetLong(file, index+4*i)
-		source, err := tableAt(file, at+entry&^ymxr.Counted)
+		from := at + entry&^ymxr.Counted
+		if from > len(file) {
+			return ymxr.File{}, fmt.Errorf("%d is outside the file", from)
+		}
+		source, err := dtx.ReadDtx1(file[from:])
 		if err != nil {
 			return ymxr.File{}, err
 		}
@@ -700,11 +705,19 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	return tune, nil
 }
 
-// tableAt reads the table at at in the file. The bytes after its end are
-// ignored.
+// tableAt reads the table of the tune at at in the file. The bytes after its
+// end are ignored. A table with too many rows is an error before it is
+// unpacked.
 func tableAt(file []byte, at int) (*dtx.Table, error) {
 	if at < 0 || at > len(file) {
 		return nil, fmt.Errorf("%d is outside the file", at)
+	}
+	shape, err := dtx.ReadHeader(file[at:])
+	if err != nil {
+		return nil, err
+	}
+	if shape.Rows > ymxr.MostRows {
+		return nil, ymxr.TooManyRows(shape.Rows)
 	}
 	return dtx.Read(file[at:])
 }

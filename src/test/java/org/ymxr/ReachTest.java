@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
  */
 class ReachTest {
 
-    private static final Path RMAC = Path.of("rmac");
+    private static final Path RMAC = Rmac.path();
 
     /** The longest distance of a displacement of a word, in both directions. */
     private static final int REACH = 32767;

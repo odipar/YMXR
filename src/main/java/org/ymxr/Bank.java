@@ -143,7 +143,7 @@ final class Bank {
                 file = Files.readAllBytes(Path.of(name));
             } catch (java.io.IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + name + ": "
-                        + failed.getMessage());
+                        + Ymxs.reason(failed));
             }
             try {
                 bank = read(file);

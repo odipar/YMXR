@@ -39,6 +39,13 @@ var Unset = ymxs.Row{}
 // same as before. Each place gets at most k - 1 empty rows, and a tune that
 // already fits is not changed.
 func PadToUnit(tune ymxs.Tune, unit int, said *report.Report) (ymxs.Tune, []int) {
+	return PadNumbered(tune, unit, said, "")
+}
+
+// PadNumbered is PadToUnit for a tune of a call with several. Each note
+// begins with number, the number of the tune (tools.md 7.1).
+func PadNumbered(tune ymxs.Tune, unit int, said *report.Report,
+	number string) (ymxs.Tune, []int) {
 	rows := append([]ymxs.Row(nil), tune.Table.Rows...)
 	frames := make([]int, len(rows))
 	for i := range frames {
@@ -49,7 +56,7 @@ func PadToUnit(tune ymxs.Tune, unit int, said *report.Report) (ymxs.Tune, []int)
 		added := unit - at%unit
 		rows = append(rows[:at], append(unsetRows(added), rows[at:]...)...)
 		frames = append(frames[:at], append(unsetFrames(added), frames[at:]...)...)
-		said.Note(noted(added, at, true, unit))
+		said.Note(number + noted(added, at, true, unit))
 		at += added
 	}
 	if unit > 1 && len(rows)%unit != 0 {
@@ -66,10 +73,10 @@ func PadToUnit(tune ymxs.Tune, unit int, said *report.Report) (ymxs.Tune, []int)
 				frames = append(frames, onceFrames...)
 				times++
 			}
-			said.Note(written(loop, times, unit))
+			said.Note(number + written(loop, times, unit))
 		} else {
 			added := unit - len(rows)%unit
-			said.Note(noted(added, len(rows), false, unit))
+			said.Note(number + noted(added, len(rows), false, unit))
 			rows = append(rows, unsetRows(added)...)
 			frames = append(frames, unsetFrames(added)...)
 		}

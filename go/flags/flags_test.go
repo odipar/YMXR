@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
+	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ymxs"
 )
@@ -18,6 +20,83 @@ import (
 // separate process. An error in a call ends the process, so the test starts
 // itself again.
 const palArgs = "YMXR_PAL_ARGS"
+
+// onlyArg is the same for an argument of Only.
+const onlyArg = "YMXR_ONLY_ARG"
+
+// endedBy is the same for the kind of error of Ended.
+const endedBy = "YMXR_ENDED_BY"
+
+// A flag without a value is compared in full, and one with a value by its
+// name (tools.md 3.2). -callbacksx is -c with a composer.
+func TestASwitchWithExtraCharactersIsAnError(t *testing.T) {
+	if arg := os.Getenv(onlyArg); arg != "" {
+		tl, _ := tool.Of("ymxs-to-prg", nil, "-")
+		Only(tl, []string{arg}, PackingFlags, Tags, Rows, Links, Fills, Clocks, Fill, Host, Banks,
+			Uses, sndh.Notes)
+		os.Exit(0)
+	}
+	flags := map[string]bool{}
+	for _, flag := range []string{"-k2", "-m64", "-copies", "-copies2", "-cap20", "-d3",
+		"-period2", "-tOne", "-cTwo", "-wThree", "-r", "-r20", "-restore", "-restore50", "-bank3",
+		"-useGAME.YMI", "-fill", "-fill4f", "-note", "-noteText", "-callbacksx", "-carriedx",
+		"-tcx"} {
+		flags[flag] = true
+	}
+	for _, flag := range []string{"-dtx3", "-dtx7", "-pairs", "-perf", "-share", "-separate",
+		"-lean", "-pcrel", "-abs", "-buffered", "-vbl", "-pal", "-link", "-lazy", "-host"} {
+		flags[flag] = true
+		flags[flag+"x"] = false
+	}
+	flags["-dtx8"] = false
+	for flag, is := range flags {
+		run := exec.Command(os.Args[0], "-test.run=^TestASwitchWithExtraCharactersIsAnError$")
+		run.Env = append(os.Environ(), onlyArg+"="+flag)
+		var said bytes.Buffer
+		run.Stderr = &said
+		want := ""
+		if !is {
+			want = "ymxs-to-prg: not a flag of the tool: " + flag + "\n"
+		}
+		if err := run.Run(); (err == nil) != is || said.String() != want {
+			t.Errorf("%s ends with %v and %q", flag, err, said.String())
+		}
+	}
+}
+
+// A tool that cannot read a core from YMXR_68K has exit code 2, as for any
+// failed read (tools.md 3.6), and 1 for an error of the file that it makes.
+func TestACoreThatCannotBeReadHasExitCode2(t *testing.T) {
+	if by := os.Getenv(endedBy); by != "" {
+		tl, _ := tool.Of("ymxr-sndh", nil)
+		err := errors.New("no tune files")
+		if by == "core" {
+			_, err = binaries.Read(binaries.Core)
+		}
+		Ended(tl, err)
+	}
+	for _, one := range []struct {
+		by, said string
+		exit     int
+	}{
+		{"file", "no tune files\n", tool.Wrong},
+		{"core", "cannot read YMXR_sndh.bin from the directory in YMXR_68K: open" +
+			" missing/YMXR_sndh.bin: no such file or directory\n", tool.Failed},
+	} {
+		run := exec.Command(os.Args[0], "-test.run=^TestACoreThatCannotBeReadHasExitCode2$")
+		run.Env = append(os.Environ(), endedBy+"="+one.by, "YMXR_68K=missing")
+		var said bytes.Buffer
+		run.Stderr = &said
+		err := run.Run()
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != one.exit {
+			t.Errorf("the error of the %s exits %v", one.by, err)
+		}
+		if said.String() != "ymxr-sndh: "+one.said {
+			t.Errorf("the error of the %s is %q", one.by, said.String())
+		}
+	}
+}
 
 func TestPalIsReadAlone(t *testing.T) {
 	for _, one := range []struct {

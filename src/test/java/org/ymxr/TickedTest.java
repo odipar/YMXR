@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -39,9 +40,11 @@ final class TickedTest {
      *  counted them. A tune that is not in the list does not have any. */
     private static final Map<String, Integer> KIT_READS = Map.ofEntries(
             Map.entry("copy-from-frame.ymxr", 2250),
+            Map.entry("counted.ymxr", 1),
             Map.entry("cut.ymxr", 2750),
             Map.entry("cuts.ymxr", 3000),
             Map.entry("deferred.ymxr", 314),
+            Map.entry("four-timers.ymxr", 67),
             Map.entry("mapped.ymxr", 2429),
             Map.entry("sync-copies.ymxr", 4950),
             Map.entry("sync-even.ymxr", 2252),
@@ -50,7 +53,8 @@ final class TickedTest {
             Map.entry("sync-starts.ymxr", 625),
             Map.entry("sync-targets.ymxr", 6750),
             Map.entry("sync-volume.ymxr", 2250),
-            Map.entry("sync.ymxr", 4875));
+            Map.entry("sync.ymxr", 4875),
+            Map.entry("voices.ymxr", 47));
 
     /** The reads in each tune of deferred-starts.json, in their order. */
     private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
@@ -58,17 +62,18 @@ final class TickedTest {
 
     /** The reads in p1 to p14. The one of a recut, for a start that the model
      *  has not followed yet, is not counted if the select is not 0. */
-    private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 500,
+    private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 750,
         500, 500, 750, 1000, 1000};
 
     /** The reads in w1, a remap after the end of a source whose start the
      *  model does not follow. */
     private static final int WARNED_READS = 750;
 
-    /** The reads in s12 and s2, a remap and a select after the end of a
+    /** The reads in s12, s2 and s13, a remap and a select after the end of a
      *  source that was started without a reset of the place. In s12 a source
-     *  that repeats runs before it, and in s2 there is none. */
-    private static final int[] LOOP_READS = {750, 500};
+     *  that repeats runs before it, in s2 there is none, and in s13 it is copy
+     *  from frame through a transformation. */
+    private static final int[] LOOP_READS = {750, 500, 2};
 
     /** The first frame with a wrong read in w1, on Timer A. After it there is
      *  one in every 12 frames. */
@@ -86,8 +91,12 @@ final class TickedTest {
      *  mapping. */
     private static final int RESOLVE_READS = 751;
 
+    /** The reads in c6 and c7, with a restore of the timer on which copy from
+     *  frame runs. */
+    private static final int[] RESTORED_READS = {1, 500};
+
     /** The reads in q1 to q12, with timer changes. */
-    private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
+    private static final int[] ROW_READS = {500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0};
 
     /** The reads in g1 to g7, with the gap to a square or to a source of one
      *  row. */
@@ -100,22 +109,27 @@ final class TickedTest {
     /** The reads in d1 to d17: a deferred start after a timer change or a
      *  recut, or after the end of a source that a switch started, and a
      *  switch to a square with a cut. */
-    private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
+    private static final int[] DEFERRED_ROW_READS = {751, 563, 563, 563, 939, 751, 939, 563,
             563, 751, 563, 751, 938, 564, 834, 750, 375};
 
-    /** The reads in n1 to n5, with rows that write the timer while a deferred
+    /** The reads in n1 to n6, with rows that write the timer while a deferred
      *  start is waiting. */
-    private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250};
+    private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250, 1875};
 
     /** The reads in m1 to m5, with rows that drop a deferred start before its
      *  switch. */
     private static final int[] DROPPED_READS = {1625, 2000, 1500, 1875, 1750};
 
-    /** The reads in e1 to e8, with a marker before the last row of the
-     *  falling source. */
-    private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
+    /** The reads in r1 to r6, with a restore of a timer that a later row
+     *  claims again. */
+    private static final int[] RESTORED_START_READS = {1, 1, 1, 1, 2, 2};
 
-    /** The row of the falling source with the extra marker in e1 to e8. */
+    /** The reads in e1 to e10, with a marker before the last row of the
+     *  falling source. */
+    private static final int[] MARKER_READS = {250, 0, 0, 0, 750, 500, 564, 751,
+            500, 500};
+
+    /** The row of the falling source with the extra marker in e1 to e10. */
     private static final int MARKED = 5;
 
     /** A row that sets rate columns after the end of a source that plays
@@ -293,15 +307,16 @@ final class TickedTest {
      *  s12 it comes after a source that repeats, whose start reset the timer
      *  and the place. The model counts the place of that source from its
      *  start, and can follow the new one (emits.S, ETAKES). s2 has the same
-     *  start without a source before it. */
+     *  start without a source before it. In s13 copy from frame through a
+     *  transformation comes before it. */
     @Test
     void aStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
         List<TuneFile> tunes = tunes("loops.json");
-        assertEquals(LOOP_READS.length, tunes.size(), "s12 and s2");
+        assertEquals(LOOP_READS.length, tunes.size(), "s12, s2 and s13");
         for (int i = 0; i < tunes.size(); i++) {
             Ticked.Run run = run(tunes.get(i));
-            String named = i == 0 ? "s12" : "s2";
+            String named = List.of("s12", "s2", "s13").get(i);
             assertEquals(LOOP_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
@@ -325,6 +340,20 @@ final class TickedTest {
             Ticked.Run run = run(tunes.get(i));
             assertEquals(COPY_READS[i], run.reads(), "tune " + (i + 1) + ": the reads");
             assertEquals(List.of(), run.otherwise(), "tune " + (i + 1));
+        }
+    }
+
+    /** The restores in c6 and c7 are of the timer on which copy from frame
+     *  runs. The frame after a row with an entry of the claim list reads the
+     *  records of all effects again. */
+    @Test
+    void aRestoreOfATimerOfCopyFromFrameHasTheReadsOfTheRig() throws IOException {
+        List<TuneFile> tunes = tunes("restored-copies.json");
+        assertEquals(RESTORED_READS.length, tunes.size(), "c6 and c7");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(RESTORED_READS[i], run.reads(), "c" + (i + 6) + ": the reads");
+            assertEquals(List.of(), run.otherwise(), "c" + (i + 6));
         }
     }
 
@@ -420,7 +449,7 @@ final class TickedTest {
     void aRowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
         List<TuneFile> tunes = tunes("pending-rows.json");
-        assertEquals(PENDING_ROW_READS.length, tunes.size(), "n1 to n5");
+        assertEquals(PENDING_ROW_READS.length, tunes.size(), "n1 to n6");
         for (int i = 0; i < tunes.size(); i++) {
             String named = "n" + (i + 1);
             assertTrue(core(tunes.get(i)).defers(), named + " defers");
@@ -447,16 +476,33 @@ final class TickedTest {
         }
     }
 
+    /** A restore of a timer that a later row claims again (SPEC.md 4.1.1). The
+     *  model stops the effect at the restore and drops its pending start, so
+     *  a later start goes on from the place there. Every read must be right. */
+    @Test
+    void aRestoreStopsTheEffectInTheModel() throws IOException {
+        List<TuneFile> tunes = tunes("restored-starts.json");
+        assertEquals(RESTORED_START_READS.length, tunes.size(), "r1 to r6");
+        for (int i = 0; i < tunes.size(); i++) {
+            String named = "r" + (i + 1);
+            assertTrue(core(tunes.get(i)).defers(), named + " defers");
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(RESTORED_START_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
     /** A timer change, the gap and a remap for a falling source with an extra
      *  marker in row 5, where it ends (SPEC.md 3.2.2). The model follows the
      *  timer from the place to the first row with a marker, and every read
      *  must be right. e5 and e6 read the select after the end in that row,
-     *  and before the time of the last row. */
+     *  and before the time of the last row. In e9 and e10 the marker is not
+     *  in the last column (SPEC.md 2.1). */
     @Test
     void aMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers()
             throws IOException {
         List<byte[]> files = files("markers.json");
-        assertEquals(MARKER_READS.length, files.size(), "e1 to e8");
+        assertEquals(MARKER_READS.length, files.size(), "e1 to e10");
         byte[] fall = new byte[16];
         for (int row = 0; row < 15; row++) {
             fall[row] = (byte) (15 - row);
@@ -610,7 +656,8 @@ final class TickedTest {
     /** An SNDH file with a subtune that cannot be read does not get a
      *  warning: an offset in the subtune table after the end of the file, a
      *  bound tune without its magic, an image whose table does not start with
-     *  DTX, and a file that is cut off after its core. */
+     *  DTX or has too many rows, a source in another variant than DTX1, and a
+     *  file that is cut off after its core. */
     @Test
     void aSubtuneThatDoesNotReadHasNoWarning() throws IOException {
         byte[] sndh = buffered(files("warned.json"), true, Claims.Fill.NONE);
@@ -625,6 +672,18 @@ final class TickedTest {
             broken[byteAt] = 0x7F;
             assertEquals(List.of(), Ticked.warnings(broken, null), "byte " + byteAt);
         }
+        int index = tune + Bound.indexAt(Tune.getWord(sndh, tune + 4));
+        byte[] zero = sndh.clone();
+        zero[tune + (Tune.getLong(sndh, index) & ~Tune.COUNTED) + 3] = 0;
+        assertEquals("variant 0 is not DTX1", assertThrows(IllegalArgumentException.class,
+                () -> Bound.read(zero, tune)).getMessage());
+        assertEquals(List.of(), Ticked.warnings(zero, null), "a source in DTX0");
+        byte[] rows = sndh.clone();
+        Tune.putLong(rows, packed + 4, Tune.MOST_ROWS + 64);
+        assertEquals("the table is 1048832 rows, and a tune's table is 1048768 at most"
+                + " (SPEC.md 3.3.3)", assertThrows(IllegalArgumentException.class,
+                () -> Bound.read(rows, tune)).getMessage());
+        assertEquals(List.of(), Ticked.warnings(rows, null), "a table with too many rows");
         for (int end = table; end < packed + 64; end++) {
             assertEquals(List.of(), Ticked.warnings(Arrays.copyOf(sndh, end), null),
                     end + " bytes");

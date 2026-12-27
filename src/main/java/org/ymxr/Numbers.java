@@ -1,9 +1,9 @@
 package org.ymxr;
 
 /**
- * Reads the whole numbers in the flags of the tools. Integer.parseInt also
- * reads the digits of other scripts. Here only 0 to 9 are digits, as in the
- * Go tree and in the tools of YMXS.
+ * Reads the numbers in the flags of the tools. Integer.parseInt also reads the
+ * digits of other scripts. Here only 0 to 9 are digits, as in the Go tree and
+ * in the tools of YMXS.
  */
 final class Numbers {
 
@@ -28,6 +28,24 @@ final class Numbers {
      */
     static long wholeLong(String said) {
         return Long.parseLong(ascii(said));
+    }
+
+    /**
+     * The decimal number in {@code said}, such as 2, 0.5 or 1e-2.
+     * Double.parseDouble also reads a number with spaces around it or a d or
+     * an f at its end, a hexadecimal one, NaN and Infinity, and it returns
+     * infinity for one that is too large. These are errors, as in the Go tree.
+     *
+     * @throws NumberFormatException if it is not a decimal number, or is too
+     *     large
+     */
+    static double decimal(String said) {
+        double at = said.chars().allMatch(one -> "0123456789.eE+-".indexOf(one) >= 0)
+                ? Double.parseDouble(said) : Double.NaN;
+        if (!Double.isFinite(at)) {
+            throw new NumberFormatException("not a number: " + said);
+        }
+        return at;
     }
 
     private static String ascii(String said) {

@@ -361,13 +361,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,016 | - |
-| `YMXR_sndh-map.bin` | 20 | 19,590 | - |
+| `YMXR_sndh-defer.bin` | 12 | 2,880 | - |
+| `YMXR_sndh-map.bin` | 20 | 19,382 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
-| `YMXR_sndh-map-cb.bin` | 84 | 1,156 | 768 |
-| `YMXR_sndh-buf.bin` | 132 | 3,444 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 15,466 | - |
+| `YMXR_sndh-map-cb.bin` | 84 | 1,172 | 784 |
+| `YMXR_sndh-buf.bin` | 132 | 3,574 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 15,996 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -864,16 +864,17 @@ bytes. If the pages and the subtunes need more, use absolute reads.
 
 **3.2 Tags.** They are written in the order of the table. A text has
 only the bytes $20 to $7E, others are left out, and a zero byte ends it.
-There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has the
-timers that any subtune claims. A reader must also accept files from
+The test for a blank or empty text is made after the other bytes are
+left out. There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has
+the timers that any subtune claims. A reader must also accept files from
 before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 `!#SN` (6.4).
 
 | Tag or padding | Payload |
 |---|---|
 | `SNDH` | None |
-| `TITL` | Title text |
-| `COMM` | Composer text. Omit tag for absent or empty composer. |
+| `TITL` | Title text. Default to `(untitled)` for blank text. |
+| `COMM` | Composer text. Omit tag for absent or blank composer. |
 | `CONV` | Converter text. Default to `YMXR (ym-to-ymxr)` for absent or blank text. |
 | `##` | N as two decimal digits (01 to 99), then zero |
 | `TC` | Timer C callback rate in decimal Hz, then zero |
@@ -881,7 +882,7 @@ before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 | `FLAG` | Text with a tilde ($7E), claimed timer letters `a` to `d` in order, then `y` |
 | Padding | One zero byte if offset odd |
 | `FRMS` | N longs. For a single pass use R when rates match, else round up R × callback rate / subtune rate. Use 0 for repeats. |
-| `!#SN` (N > 1) | N word offsets from tag start, then N names as text. First offset = 4 + 2N. |
+| `!#SN` (N > 1) | N word offsets from tag start, then N names as text. First offset = 4 + 2N. Default to `(untitled)` for a blank name. |
 | Padding | One zero byte if offset odd |
 | `TIME` | N words. For a single pass round up R / subtune rate and cap at 65,535. Use 0 for repeats. |
 | `HDNS` | None |
@@ -928,6 +929,7 @@ steps:
 | Mixed rates, any above 400 Hz | `mixed-rate subtunes need rates at or below 400 Hz` |
 | Callbacks exceed unsigned long | `subtune i exceeds the FRMS callback count` |
 | E - 2 > 32,767 | `the tag block is B bytes, and a bra.w reaches 32767` |
+| Otherwise E - 2 + F > 32,767 without clock code (3.4), with F the bytes of the front (3.5) | `the play entry branches B bytes, over the tag block and the front, and a bra.w reaches 32767` |
 
 **3.4 Mixed rates.** The subtunes of a set can have different rates. The
 file then has one *callback rate*, at which a host calls it, and *clock
@@ -1122,6 +1124,11 @@ first error in the table below.
    and `d` claims.
 4. C is the first `YMXS` offset after `HDNS` minus 12. R = 2 + the
    word at 2 if the word at 0 is $6000, otherwise -1.
+5. Require that these parts end within the file: the subtune table
+   (2.5), the first 24 bytes of each bound tune (1.2), its image with
+   the 16 bytes of the DTX header of its table, and the workspace (2.6).
+   The offsets are unsigned, except that of an image. Then require a
+   rate of 1 or more in each bound tune.
 
 | condition | reported as |
 |---|---|
@@ -1130,8 +1137,9 @@ first error in the table below.
 | Odd stub length B | `the stub is B bytes, odd: the SNDH file after it would load on an odd address` |
 | `rows` N outside 0 to 4,294,967,295 | `rows N does not fit a long` |
 | Bytes 12 to 15 ≠ `SNDH` | `not an SNDH file: no SNDH at 12` |
-| Invalid digit in two-byte `##` count | `the SNDH file's tags have no '##' subtune count` |
+| Invalid digit in two-byte `##` count, or a count of 00 | `the SNDH file's tags have no '##' subtune count` |
 | Clock tag rate 0 | `the SNDH file's tags have no TC or !V rate` |
+| Clock tag rate above 65,535 | `the SNDH file's clock tag has a rate above 65535 Hz` |
 | `FRMS`, `TIME` or `!#SN` at A precedes `##` | `the SNDH file's FRMS tag at A comes before the '##' count that sizes it`, or `TIME` or `!#SN` in place of `FRMS` |
 | Unknown tag X at A (3.2) | `the SNDH file's tag X at A is not one this reads` |
 | Tag name or terminator past file end | `not an SNDH file: no HDNS ends its tags` |
@@ -1147,15 +1155,15 @@ first error in the table below.
 | B bytes from C to file end, B < 36 | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
 | `-perf` with any non-50 Hz subtune | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
 | `-perf` with X = `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock` |
-| Different rates, subtune S at 0 Hz | `subtune S plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
+| The subtune table, a bound tune, an image or the workspace past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
+| Subtune S at 0 Hz | `subtune S plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
 | Different rates, effects of subtune S on Timers C and D | `subtune S claims Timers C and D, and a set with different rates plays each subtune from one of these` |
 | Different rates, odd SNDH size B | `the SNDH file is B bytes, odd: the program's data, a clock a subtune, would begin on an odd address` |
-| An offset in the core, a bound tune or an image past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
 
 A writer makes all of these checks. A reader (6.1) leaves out those of
-the stub, `rows`, the clock (step 3), `-perf` and an odd size. It
-therefore also accepts earlier stubs (6.5), and an SNDH file that is not
-50 Hz and claims both timers (6.4).
+the stub, `rows`, the clock (step 3), `-perf`, a subtune at 0 Hz and an
+odd size. It therefore also accepts earlier stubs (6.5), and an SNDH
+file that is not 50 Hz and claims both timers (6.4).
 
 **4.6 TOS program.** The program does the following. `N`, `rate` and
 `rows` are the fields at 10, 14 and 16. Keys are scan codes of the IKBD,
@@ -1676,9 +1684,9 @@ is (5.3).
 | Init | Clear control nibble, install handler vector, clear pending, set enable, set mask. |
 | Stop | Clear control nibble, enable, mask and pending. |
 
-The stop also makes the chip silent. It writes 0 to R8, R9 and R10, and
-then to R13 down to R0, except that R7 is $FF. Timers that the tune does
-not use stay as they are.
+The stop also makes the chip silent. It writes 0 to R8, R9 and R10, then
+$FF to R7, and then 0 to R13 down to R0 except R7. Timers that the tune
+does not use stay as they are.
 
 The claims and restores of the claim list are made at init and at the
 end of a play call (SPEC.md 3.6, 4.1.1).
@@ -1814,11 +1822,12 @@ LF (byte 10).
 - All offsets, also `at`, are from the start of the file, with two
   exceptions. `table` is from the start of the image (6.3), and `bank`
   in a `source` line from the start of the bank (6.7).
-- Texts are decoded as UTF-8, where an invalid sequence becomes U+FFFD
-  (`\ufffd`). A character below a space or above $7E is written as
-  `\uXXXX`, with four hexadecimal digits in lower case. One above U+FFFF
-  is written as the two halves of its surrogate pair. A quote and a
-  backslash have a backslash before them.
+- Texts are decoded as UTF-8. The longest invalid part of a character
+  becomes one U+FFFD (`\ufffd`), and so does an encoded surrogate. A
+  character below a space or above $7E is written as `\uXXXX`, with four
+  hexadecimal digits in lower case. One above U+FFFF is written as the
+  two halves of its surrogate pair. A quote and a backslash have a
+  backslash before them.
 
 The first line is `{"kind":"K","bytes":F}`, where F is the size of the
 file and K the first row of this table that applies. The rest is as in

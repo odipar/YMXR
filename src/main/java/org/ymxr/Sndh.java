@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.dtx.Dtx;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
@@ -382,10 +383,18 @@ final class Sndh {
         }
 
         /** The text of the CONV tag before cleaning: that of the options, or
-         *  {@link #CONVERTER} if it is null or blank. */
+         *  {@link #CONVERTER} if it is null, or blank after cleaning. */
         String conv() {
             String named = converter();
-            return named == null || named.isBlank() ? CONVERTER : named;
+            return named == null || clean(named).isBlank() ? CONVERTER : named;
+        }
+
+        /** The text of the COMM tag before cleaning, or null for a file
+         *  without this tag: that of the options, if it is not blank after
+         *  cleaning. */
+        @Nullable String comm() {
+            String made = composer();
+            return made == null || clean(made).isBlank() ? null : made;
         }
     }
 
@@ -543,6 +552,41 @@ final class Sndh {
     static IllegalArgumentException noRate(int subtune) {
         return new IllegalArgumentException("subtune " + (subtune + 1) + " plays at 0 Hz: an SNDH"
                 + " file records a rate of 1 Hz or more");
+    }
+
+    /**
+     * Tests that these parts of an SNDH file end at {@code end} or before it:
+     * the subtune table, the first 24 bytes of each bound tune, its image
+     * with the header of its table, and the workspace, the last part of the
+     * file (BINARIES.md 2.6, 3.1). {@code core} is where the core begins. The
+     * offsets do not have a sign, except that of an image.
+     *
+     * @throws ArrayIndexOutOfBoundsException if a part ends after {@code end}
+     */
+    static void inside(byte[] file, int core, long end) {
+        part(core, CORE_DESCRIPTOR, end);
+        int table = part(core + Layout.unsigned(file, core + CORE_TABLE_AT), 2, end);
+        int subtunes = Tune.getWord(file, table);
+        part(table, 2 + 4L * subtunes, end);
+        long state = 0;
+        for (int i = 0; i < subtunes; i++) {
+            int tune = part(core + Layout.unsigned(file, table + 2 + 4 * i), Bound.INDEX_AT, end);
+            int image = part((long) tune + Tune.getLong(file, tune + Bound.IMAGE_AT), 1, end);
+            part(image + Layout.unsigned(file, tune + Bound.TABLE_AT), Dtx.HEADER, end);
+            state = Math.max(state, Layout.unsigned(file, tune + Bound.STATE_AT));
+        }
+        part(core + Layout.unsigned(file, core + CORE_WORK_AT),
+                (Tune.getWord(file, core + CORE_FIXED_AT) + state + 3 & ~3L) + WORK_ROUNDING,
+                end);
+    }
+
+    /** {@code at}, if this number of bytes from there on ends at {@code end}
+     *  or before it. */
+    private static int part(long at, long bytes, long end) {
+        if (at < 0 || at + bytes > end) {
+            throw new ArrayIndexOutOfBoundsException();
+        }
+        return (int) at;
     }
 
     /** The layout of a set in which the subtunes stay where the file has
@@ -861,9 +905,9 @@ final class Sndh {
                                int @Nullable [] rates) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         text(out, "SNDH");
-        tag(out, "TITL", clean(options.title()));
-        String composer = options.composer();
-        if (composer != null && !composer.isEmpty()) {
+        tag(out, "TITL", clean(named(options.title())));
+        String composer = options.comm();
+        if (composer != null) {
             tag(out, "COMM", clean(composer));
         }
         tag(out, "CONV", clean(options.conv()));
@@ -893,10 +937,10 @@ final class Sndh {
             for (String name : names) {
                 out.write(at >> 8);
                 out.write(at);
-                at += clean(name).length() + 1;
+                at += clean(named(name)).length() + 1;
             }
             for (String name : names) {
-                text(out, clean(name));
+                text(out, clean(named(name)));
                 out.write(0);
             }
         }
@@ -951,9 +995,14 @@ final class Sndh {
         List<byte[]> tunes = set.tunes();
         int entries = even(12 + tags.length);
         int header = entries + clock.length;
-        if (entries - 2 > Short.MAX_VALUE) {
-            throw new IllegalArgumentException("the tag block is " + tags.length
-                    + " bytes, and a bra.w reaches " + Short.MAX_VALUE);
+        // Without the clock code the play entry branches over the front (below).
+        int farthest = entries - 2 + (clock.length > 0 ? 0 : parts.front());
+        if (farthest > Short.MAX_VALUE) {
+            throw new IllegalArgumentException((entries - 2 > Short.MAX_VALUE
+                    ? "the tag block is " + tags.length + " bytes"
+                    : "the play entry branches " + farthest
+                            + " bytes, over the tag block and the front")
+                    + ", and a bra.w reaches " + Short.MAX_VALUE);
         }
         int n = tunes.size();
         // The page area is directly after the core, within reach of the
@@ -1098,6 +1147,20 @@ final class Sndh {
             }
         }
         return out.toString();
+    }
+
+    /** The title or the name of a subtune in a tag, before cleaning: this
+     *  text, or {@code (untitled)} if it is blank after cleaning (BINARIES.md
+     *  3.2). */
+    static String named(String text) {
+        return clean(text).isBlank() ? "(untitled)" : text;
+    }
+
+    /** The text of {@code -t}, {@code -c} or {@code -w} without the white
+     *  space around it, or null for a blank one, which counts as absent
+     *  (tools.md 12.1). */
+    static @Nullable String tagText(@Nullable String said) {
+        return said == null || said.isBlank() ? null : said.strip();
     }
 
     /** The flags for the choice of the core, in the four tools that write SNDH
@@ -1283,8 +1346,8 @@ final class Sndh {
                 writer = flag.substring(2);
             }
         }
-        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, fill,
-                callbacks, buffered);
+        return new Call(tagText(title), tagText(composer), tagText(writer), monitor, lean, ticks,
+                asked, link, fill, callbacks, buffered);
     }
 
     /** The subtunes of the input files, each with its name. */
@@ -1325,7 +1388,7 @@ final class Sndh {
                 file = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(name));
             } catch (java.io.IOException failed) {
                 throw tool.wrong(Tool.FAILED, "cannot read " + name + ": "
-                        + failed.getMessage());
+                        + Ymxs.reason(failed));
             }
             if (Multi.is(file)) {
                 try {
@@ -1368,6 +1431,16 @@ final class Sndh {
         }
         made(report, options, call.lean(), names, tunes, sndh);
         return sndh;
+    }
+
+    /** The name of subtune {@code i} in the report. A blank one is
+     *  {@code the tune} in a file with one subtune, and otherwise
+     *  {@code subtune N}, with N from 1. */
+    private static String called(List<String> names, int i) {
+        if (!names.get(i).isBlank()) {
+            return names.get(i);
+        }
+        return names.size() == 1 ? "the tune" : "subtune " + (i + 1);
     }
 
     /** Reports what is in the file: the core, by its flags, the tags, the
@@ -1455,8 +1528,8 @@ final class Sndh {
                     + " at most");
         }
         if (options.fill().lazy()) {
-            switches.add("-lazy, each implicit timer claimed at the first row that runs its"
-                    + " effect");
+            switches.add("-lazy, each implicit timer claimed in the call before the first"
+                    + " row that runs its effect");
         }
         if (options.fill().gap() >= 0) {
             switches.add("-restore" + options.fill().gap() + ", each implicit timer restored"
@@ -1466,8 +1539,8 @@ final class Sndh {
         report.row("the switches", switches.isEmpty() ? "none, the plain core"
                 : String.join("; ", switches));
         Prg.Tags tags = Prg.tags(sndh);
-        report.say("the tags: TITL " + options.title()
-                + (options.composer() == null ? "" : ", COMM " + options.composer())
+        report.say("the tags: TITL " + named(options.title())
+                + (options.comm() == null ? "" : ", COMM " + options.comm())
                 + ", CONV " + options.conv() + ", " + tags.clock() + tags.rate() + ", FLAG ~" + tags.flag()
                 + (options.names() == null ? ""
                 : ", !#SN with " + Report.count(options.names().size(), "name", "names")));
@@ -1482,7 +1555,7 @@ final class Sndh {
                 List<String> copied = new ArrayList<>();
                 for (int i = 0; i < tunes.size(); i++) {
                     if (Front.copied(sndh, at, i)) {
-                        copied.add(names.get(i));
+                        copied.add(called(names, i));
                     }
                 }
                 report.row("the room", Report.count(at + Tune.getLong(sndh, at + CORE_TABLE_AT)
@@ -1498,9 +1571,7 @@ final class Sndh {
         for (int i = 0; i < tunes.size(); i++) {
             int bytes = set.tuneBytes(i);
             bound += bytes;
-            // The name of a subtune is the one in the multi file. A single
-            // tune file does not have one here.
-            report.row(names.get(i).isBlank() ? "the tune" : names.get(i),
+            report.row(called(names, i),
                     Report.count(tunes.get(i).length, "byte", "bytes") + " bound to " + bytes
                     + ", its table in image " + (set.image()[i] + 1)
                     + (buffered ? ", G " + g(sndh, at, i) + " MFP cycles" : ""));

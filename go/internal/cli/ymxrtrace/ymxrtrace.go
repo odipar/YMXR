@@ -32,22 +32,21 @@ func Main() {
 	file, err := ymxr.Read(tune)
 	if err == nil {
 		said.Say("the tune file: " + report.Count(len(tune), "byte", "bytes"))
-		said.Row("the table", fmt.Sprintf("%s of %s, repeating at row %d",
-			report.Count(file.Table.Rows(), "row", "rows"),
-			report.Count(file.Table.Columns(), "column", "columns"), file.Table.Repeat()))
+		said.Row("the table", trace.Said(file.Table))
 		said.Row("the frame rate", fmt.Sprintf("%d Hz", file.FrameRate))
 		said.Row("the sources", fmt.Sprintf("%d", len(file.Sources)))
-		if calls < 0 {
-			said.Row("the rows to record", "one pass and the loop once")
-		} else {
-			said.Row("the rows to record", fmt.Sprintf("%d", calls))
+		record := fmt.Sprintf("%d", calls)
+		if calls < 0 && file.Table.Repeat() < file.Table.Rows() {
+			record = "one pass and the loop once"
+		} else if calls < 0 {
+			record = "one pass"
 		}
+		said.Row("the rows to record", record)
 	} else {
-		said.Say(fmt.Sprintf("the tune file: %s, which this reader does not read: %s",
-			report.Count(len(tune), "byte", "bytes"), err.Error()))
+		said.Say("the tune file: " + report.Count(len(tune), "byte", "bytes"))
 		// Without a record the exit code is an error, for programs that test
 		// it (R6.1).
-		t.Wrong(tool.Wrong, "no record: this reader does not read the file")
+		t.Wrong(tool.Wrong, "no record: "+err.Error())
 	}
 	if calls < 0 {
 		calls = trace.Calls(file.Table)

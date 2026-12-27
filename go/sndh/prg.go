@@ -381,7 +381,8 @@ type Tagged struct {
 
 // Program returns the program for an SNDH file. rows is the number of rows to
 // play, or 0 to play until a key is pressed. The clock is that of the file,
-// unless the caller selects one.
+// unless the caller selects one. If a part of the file is past its end, this
+// is a read after the end of the slice, for which Inside returns an error.
 func Program(sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	return ProgramWith(nil, sndh, rows, asked)
 }
@@ -463,6 +464,14 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 		}
 		return nil, fmt.Errorf("-perf paints the play call from the VBL, and %s names"+
 			" another clock", flag)
+	}
+	inside(sndh, core)
+	table := core + ymxr.GetLong(sndh, core+coreTableAt)
+	for i := range ymxr.GetWord(sndh, table) {
+		tune := core + ymxr.GetLong(sndh, table+2+4*i)
+		if ymxr.GetWord(sndh, tune+ymxr.FrameRateAt) == 0 {
+			return nil, errNoRate(i)
+		}
 	}
 	flagsWord := clockFlags(tags, asked, pal)
 	if bands {
@@ -556,7 +565,8 @@ func CheckStub(stub []byte) error {
 // like a tag is therefore not mistaken for one. The size of a tag follows
 // from its name:
 //
-//   - '##' is four bytes, with the number of subtunes in two digits.
+//   - '##' is four bytes, with the number of subtunes in two digits, 01 to
+//     99.
 //   - A text, TITL, COMM, CONV, FLAG or the clock, 'TC' or '!V', ends with a
 //     zero byte.
 //   - FRMS has a long for each subtune, and TIME a word.
@@ -588,7 +598,7 @@ func ReadTags(sndh []byte) (Tagged, error) {
 		}
 		switch {
 		case strings.HasPrefix(name, "##"):
-			if !digit(sndh[at+2]) || !digit(sndh[at+3]) {
+			if !digit(sndh[at+2]) || !digit(sndh[at+3]) || string(sndh[at+2:at+4]) == "00" {
 				return Tagged{}, fmt.Errorf("the SNDH file's tags have no '##' subtune" +
 					" count")
 			}
@@ -602,11 +612,15 @@ func ReadTags(sndh []byte) (Tagged, error) {
 			}
 			rate = 0
 			for i := at + 2; i < to && digit(sndh[i]); i++ {
-				rate = rate*10 + int(sndh[i]-'0')
+				rate = min(rate*10+int(sndh[i]-'0'), ymxr.MostRate+1)
 			}
 			if rate == 0 {
 				return Tagged{}, fmt.Errorf("the SNDH file's tags have no TC or" +
 					" !V rate")
+			}
+			if rate > ymxr.MostRate {
+				return Tagged{}, fmt.Errorf("the SNDH file's clock tag has a rate above %d"+
+					" Hz", ymxr.MostRate)
 			}
 			at = to + 1
 		case name == "FRMS":

@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -79,10 +80,14 @@ final class Report {
         return says;
     }
 
-    /** Prints a line, without an indent. */
+    /** Prints a line in UTF-8, without an indent. {@code println} would use
+     *  the locale, and print a {@code ?} for each character that it does not
+     *  have. */
     synchronized void say(String line) {
         if (says) {
-            to.println(line);
+            byte[] text = (line + "\n").getBytes(StandardCharsets.UTF_8);
+            to.write(text, 0, text.length);
+            to.flush();
         }
     }
 
@@ -91,10 +96,12 @@ final class Report {
         say("  " + line);
     }
 
-    /** Prints a row of a table: a name and its value. */
+    /** Prints a row of a table: a name and its value. The width counts
+     *  characters, and {@code String.format} counts an emoji as two. */
     void row(String name, String what) {
         if (says) {
-            say(String.format(Locale.ROOT, "  %-" + NAME + "s %s", name, what));
+            int length = name.codePointCount(0, name.length());
+            say("  " + name + " ".repeat(Math.max(0, NAME - length)) + " " + what);
         }
     }
 

@@ -275,15 +275,15 @@ func Warnings(file, prg []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := LoadWarnings(tunes, lengths, flags, loops)
 	if flags&CoreBuffered == 0 {
-		return out, nil
+		return LoadWarnings(tunes, lengths, flags, loops, nil), nil
 	}
 	core, err := coreOf(file, at, flags, tunes)
 	if err != nil {
 		return nil, err
 	}
-	return append(out, TickedWarnings(tunes, lengths, core)...), nil
+	return append(LoadWarnings(tunes, lengths, flags, loops, &core),
+		TickedWarnings(tunes, lengths, core)...), nil
 }
 
 // coreOf returns the features of the core at at in the file. The flags mark
@@ -615,6 +615,11 @@ type plain struct {
 	ended    bool
 	switches []tickedSwitch
 	due      func(i int) // called just before a tick of effect i, or nil
+	// played is called when the steps of row r are done, before the ticks of
+	// the frame, and switched when a tick of effect i has made its deferred
+	// start. Both are for load, and nil without it.
+	played   func(r int)
+	switched func(i int)
 }
 
 func newPlain(s *song, length int64) *plain {
@@ -707,6 +712,9 @@ func (p *plain) effect(i, r int) {
 		} else if n != 0 || k&0x10 != 0 {
 			p.timers.data(i, n)
 			fx.count = n
+		} else if p.timers.mode[i] == 0 {
+			// a stopped timer gets the kept count again
+			p.timers.data(i, fx.count)
 		}
 		p.timers.control(i, k&7)
 		if k&0x20 != 0 && (src&0x80 == 0 || src == 0x80) && fx.connected && fx.source != 0 {
@@ -716,6 +724,25 @@ func (p *plain) effect(i, r int) {
 		p.timers.data(i, n)
 		fx.count = n
 	}
+}
+
+// last returns whether the next tick of effect i ends a pass. The effect has a
+// source.
+func (p *plain) last(i int) bool {
+	fx := &p.fx[i]
+	source := p.song.sources[fx.source]
+	r := 1
+	if source != nil {
+		r = source.rows
+	}
+	end := p.song.cutRows(fx.crun, r)[1]
+	if fx.place == end || fx.crun != 0 || source == nil || source.counted ||
+		source.columns == nil {
+		return fx.place == end
+	}
+	marker := min(markerOf(fx.using), len(source.columns)-1)
+	// a source without a marker is damaged, and ends at its last row here
+	return source.columns[marker][fx.place]&0x80 != 0
 }
 
 func (p *plain) tick(i int) {
@@ -731,16 +758,7 @@ func (p *plain) tick(i int) {
 		r = source.rows
 	}
 	fl := s.cutRows(fx.crun, r)
-	copying := s.copy > 0 && fx.source == s.copy
-	var last bool
-	if fx.crun != 0 || source == nil || source.counted || copying || source.columns == nil {
-		last = fx.place == fl[1]
-	} else {
-		marker := min(markerOf(fx.using), len(source.columns)-1)
-		// a source without a marker is damaged, and ends at its last row here
-		last = fx.place == fl[1] || source.columns[marker][fx.place]&0x80 != 0
-	}
-	if !last {
+	if !p.last(i) {
 		fx.place++
 		return
 	}
@@ -767,6 +785,9 @@ func (p *plain) tick(i int) {
 		fx.crun = pend.cut
 		fx.pending = nil
 		p.switches = append(p.switches, tickedSwitch{effect: i, now: now, place: fx.place})
+		if p.switched != nil {
+			p.switched(i)
+		}
 		return
 	}
 	rr := 0
@@ -814,6 +835,9 @@ func (p *plain) step() {
 			}
 		}
 		p.claims(r)
+		if p.played != nil {
+			p.played(r)
+		}
 		p.row++
 		if p.row == p.song.rows {
 			if p.song.repeat == p.song.rows {
@@ -994,16 +1018,21 @@ func newFollowing(s *song, length int64, core TickedCore, plain *plain) *followi
 }
 
 // earlyOf reports whether a source that plays once has a marker before its
-// last row, in its last column (WS_EARLY; buffer.S, ymxr_minit).
+// last row, in the column of the marker (WS_EARLY; buffer.S, ymxr_minit). That
+// is the last column whose last row has bit 7 set.
 func earlyOf(s *song) bool {
 	for _, source := range s.sources[1:] {
 		if source == nil || source.counted || source.columns == nil ||
 			source.repeat != source.rows {
 			continue
 		}
-		last := source.columns[len(source.columns)-1]
+		n := len(source.columns)
+		marked := source.columns[n-1]
+		if n > 1 && marked[source.rows-1]&0x80 == 0 {
+			marked = source.columns[n-2]
+		}
 		for r := 0; r < source.rows-1; r++ {
-			if last[r]&0x80 != 0 {
+			if marked[r]&0x80 != 0 {
 				return true
 			}
 		}
@@ -1580,7 +1609,7 @@ func (f *following) at(e, flags int, n int64) {
 	}
 	if r.mark&markDone == 0 {
 		ra := n - r.fstart + 1
-		if ra < 0 || ra > 65535 {
+		if ra < 0 || !looped && ra > 65535 {
 			r.mark = 0
 			return
 		}
@@ -1619,6 +1648,18 @@ func (f *following) firstRow(r *record) int64 {
 		return f.last(r)[1] + r.fstop + 1
 	}
 	return r.place
+}
+
+// unticked is for a restore in frame n of effect e. If the same row starts the
+// effect and resets the timer and the place, the source is still at its first
+// row. The model then stops it as one that repeats (play.S, ymxr_clentry).
+func (f *following) unticked(e int, n int64) {
+	r := f.rec[e]
+	if r.mark < 0 || r.mark == markRecuts && r.xn == xnStart && r.fstart == n {
+		r.mark = markLoop
+		r.fstart = n + 1
+		r.from = r.first
+	}
 }
 
 // atRow marks the record as changed by a row. counting is 1 if the timer
@@ -2003,14 +2044,15 @@ func (f *following) shapeOf(r *record, s int) int {
 }
 
 // start starts source s (emits.S, EMARK and EHEAD; buffer.S,
-// ymxr_bcopystart).
+// ymxr_bcopystart). The model also follows copy from frame, on an effect with
+// deferred starts or through a transformation.
 func (f *following) start(e, s, k int, n int64) {
 	r := f.rec[e]
 	r.first = s
 	r.shape = f.shapeOf(r, s)
 	if !f.song.playsOnce(s) {
 		if one := f.song.sources[s]; k >= 0xE0 &&
-			(f.deferE[e] || one != nil && one.columns != nil) {
+			(f.deferE[e] || r.run != 0 || one != nil && one.columns != nil) {
 			r.mark = markLoop
 			r.fstart = n + 1
 			r.from = s
@@ -2162,7 +2204,13 @@ func (f *following) effect(e, row int, n int64) {
 			if f.defers {
 				r.aok = false
 			}
-			if count != 0 || k&0x10 != 0 {
+			// Without a count, the frame reads the select, and writes the
+			// kept count again on a stopped timer.
+			counts := count != 0 || k&0x10 != 0
+			if !counts {
+				count = r.count
+			}
+			if counts || f.read(e)&7 == 0 {
 				if r.mark == markRow {
 					r.rowf |= rowCount
 				}
@@ -2228,7 +2276,8 @@ func (f *following) anchor(e, k int, n int64) {
 func (f *following) pend(e int, drop bool, n int64) {
 	if drop {
 		f.rec[e].arate = 0
-		if f.rec[e].pending == 0xFF {
+		// 0x80 is a start in this row, which also restores the timer
+		if r := f.rec[e]; r.pending == 0xFF || r.pending == 0x80 && r.aok {
 			f.dropped(e, n)
 		}
 		f.rec[e].pending = 0
@@ -2415,8 +2464,21 @@ func (f *following) claimRows(row int, n int64) {
 			continue
 		}
 		i := entry.Effect
+		// the next frame reads the records again (play.S, ymxr_clmasks)
+		f.dirty = true
 		if entry.Restore {
+			// stops the effect, as a row with a stop does
 			f.claims &^= 1 << i
+			if f.defers && f.rec[i].pending != 0 {
+				f.pend(i, true, n)
+			} else {
+				f.unticked(i, n)
+			}
+			f.timerRow(i, rowStop, n)
+			if f.mapped && f.rec[i].mark == markRecuts {
+				f.stop(i, n)
+			}
+			f.write(i, 0)
 		} else {
 			f.claims |= 1 << i
 			if f.mapped && f.rec[i].mark == markRecuts {

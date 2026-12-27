@@ -12,15 +12,12 @@ import (
 	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
 	help.Of("ym-to-ymxr", os.Args[1:])
-	t, args := tool.Of("ym-to-ymxr", os.Args[1:], "-k", "-m", "-copies", "-r", "-dtx3",
-		"-dtx4", "-dtx5", "-dtx6", "-dtx7", ymxr.PairsFlag, "-cap", ymxr.DepthFlag,
-		ymxr.PeriodFlag)
-	flags.Only(t, args, flags.PackingFlags, flags.Rows)
+	t, args := tool.Of("ym-to-ymxr", os.Args[1:], flags.Dumps...)
+	flags.Only(t, args, flags.Dumps)
 	// The flags are read before the input, so that an error in a number ends
 	// the tool with exit 2 before it reads standard input.
 	flags.Numbers(t, args)

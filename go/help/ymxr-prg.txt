@@ -38,7 +38,8 @@ flags:
 flags for tune files and multi files, as in ymxr-sndh:
   -tTITLE     the title. The default is the name of the first tune, or
               (untitled) for a tune file on standard input
-  -cCOMPOSER  the composer
+  -cCOMPOSER  the composer. For a name that begins with ap or opies put
+              a space before it, as in -c" apache"
   -wWRITER    the converter
   -raster     the core with the raster monitor, which shows each tick on
               the screen

@@ -280,7 +280,7 @@ final class Ticked {
                 | IndexOutOfBoundsException unread) {
             return List.of();
         }
-        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags, loops));
+        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags, loops, core));
         if (core != null) {
             out.addAll(warnings(tunes, lengths, core));
         }
@@ -678,6 +678,9 @@ final class Ticked {
                 } else if (n != 0 || (k & 0x10) != 0) {
                     timers.data(i, n);
                     fx.count = n;
+                } else if (timers.mode[i] == 0) {
+                    // a stopped timer gets the kept count again
+                    timers.data(i, fx.count);
                 }
                 timers.control(i, k & 7);
                 if ((k & 0x20) != 0 && ((s & 0x80) == 0 || s == 0x80) && fx.connected
@@ -694,30 +697,43 @@ final class Ticked {
         void due(int i) {
         }
 
+        /** Called when the steps of row {@code r} are done, before the ticks
+         *  of the frame, for {@link Load}. */
+        void played(int r) {
+        }
+
+        /** Called when a tick of effect {@code i} has made its deferred
+         *  start, for {@link Load}. */
+        void switched(int i) {
+        }
+
+        /** Whether the next tick of effect {@code i} ends a pass. The effect
+         *  has a source. */
+        boolean last(int i) {
+            Effect fx = this.fx[i];
+            Source source = song.sources[fx.source];
+            long end = rowsOf(fx.crun, source == null ? 1 : source.rows())[1];
+            if (fx.place == end || fx.crun != 0 || source == null || source.counted()
+                    || source.columns() == null) {
+                return fx.place == end;
+            }
+            byte[][] columns = source.columns();
+            int marker = Math.min(marker(fx.using), columns.length - 1);
+            // a source without a marker is damaged, and ends at its last row
+            // here
+            return (columns[marker][(int) fx.place] & 0x80) != 0;
+        }
+
         void tick(int i) {
             Effect fx = this.fx[i];
             if (!fx.connected) {
                 stop(i);
                 return;
             }
-            int s = fx.source;
-            Source source = song.sources[s];
+            Source source = song.sources[fx.source];
             int r = source == null ? 1 : source.rows();
             long[] fl = rowsOf(fx.crun, r);
-            boolean copying = song.copy > 0 && s == song.copy;
-            boolean last;
-            if (fx.crun != 0 || source == null || source.counted() || copying
-                    || source.columns() == null) {
-                last = fx.place == fl[1];
-            } else {
-                byte[][] columns = source.columns();
-                int marker = Math.min(marker(fx.using), columns.length - 1);
-                // a source without a marker is damaged, and ends at its last
-                // row here
-                last = fx.place == fl[1]
-                        || (columns[marker][(int) fx.place] & 0x80) != 0;
-            }
-            if (!last) {
+            if (!last(i)) {
                 fx.place++;
                 return;
             }
@@ -738,6 +754,7 @@ final class Ticked {
                 fx.crun = p.cut();
                 fx.pending = null;
                 switches.add(new Switch(i, now, fx.place));
+                switched(i);
                 return;
             }
             int rr = source == null ? 0 : source.repeat();
@@ -775,6 +792,7 @@ final class Ticked {
                     }
                 }
                 claims(r);
+                played(r);
                 row++;
                 if (row == song.rows) {
                     if (song.repeat == song.rows) {
@@ -919,7 +937,7 @@ final class Ticked {
     /** The buffered player: its model of the timers, and for each effect the
      *  first access of a frame's code to the select (buffer.S, effect.S,
      *  deferred.S). */
-    private static final class Following {
+    static final class Following {
         final Song song;
         final long length;
         /** The plain player, at the call of play for the frame that is
@@ -969,7 +987,8 @@ final class Ticked {
         }
 
         /** Whether a source that plays once has a marker before its last row,
-         *  in its last column (WS_EARLY; buffer.S, ymxr_minit). */
+         *  in the column of the marker (WS_EARLY; buffer.S, ymxr_minit).
+         *  That is the last column whose last row has bit 7 set. */
         static boolean early(Song song) {
             for (int s = 1; s < song.sources.length; s++) {
                 Source source = song.sources[s];
@@ -978,9 +997,12 @@ final class Ticked {
                     continue;
                 }
                 byte[][] columns = source.columns();
-                byte[] last = columns[columns.length - 1];
+                byte[] marked = columns[columns.length - 1];
+                if (columns.length > 1 && (marked[source.rows() - 1] & 0x80) == 0) {
+                    marked = columns[columns.length - 2];
+                }
                 for (int r = 0; r < source.rows() - 1; r++) {
-                    if ((last[r] & 0x80) != 0) {
+                    if ((marked[r] & 0x80) != 0) {
                         return true;
                     }
                 }
@@ -1024,13 +1046,13 @@ final class Ticked {
             return q;
         }
 
-        int stopRows(Record r) {
+        long stopRows(Record r) {
             Source source = song.sources[r.first];
             int rows = source == null ? 1 : source.rows();
             if (mapped && r.shape >= 4 && r.shape != SQUARE && r.crun != 0) {
                 long[] fl = song.cuts[r.crun - 1];
                 r.fstop = -1;
-                return (int) (fl[1] - fl[0] + 1);
+                return fl[1] - fl[0] + 1;
             }
             if (early) {
                 int stop = rowsTo(r, rows - 1);
@@ -1100,9 +1122,9 @@ final class Ticked {
                 r.key = key;
                 r.period = periodOf(r);
             }
-            int rows = stopRows(r);
+            long rows = stopRows(r);
             r.from = r.first;
-            long d = (long) rows * r.period;
+            long d = rows * r.period;
             if (d >= 1L << 32) {
                 return FAR;
             }
@@ -1547,7 +1569,7 @@ final class Ticked {
             }
             if ((r.mark & MARK_DONE) == 0) {
                 long ra = n - r.fstart + 1;
-                if (ra < 0 || ra > 65535) {
+                if (ra < 0 || !looped && ra > 65535) {
                     r.mark = 0;
                     return;
                 }
@@ -1576,6 +1598,19 @@ final class Ticked {
          *  marker can end the source before its last row. */
         long firstRow(Record r) {
             return r.shape >= 4 && r.shape != SQUARE ? last(r)[1] + r.fstop + 1 : r.place;
+        }
+
+        /** For a restore in frame {@code n} of effect {@code e}. If the same
+         *  row starts the effect and resets the timer and the place, the
+         *  source is still at its first row. The model then stops it as one
+         *  that repeats (play.S, ymxr_clentry). */
+        void unticked(int e, long n) {
+            Record r = rec[e];
+            if (r.mark < 0 || r.mark == RECUTS && r.xn == XN_START && r.fstart == n) {
+                r.mark = MARK_LOOP;
+                r.fstart = n + 1;
+                r.from = r.first;
+            }
         }
 
         /** Marks the record as changed by a row. {@code counting} is 1 if the
@@ -1953,14 +1988,14 @@ final class Ticked {
 
         /** Starts source {@code s} (emits.S, EMARK and EHEAD; buffer.S,
          *  ymxr_bcopystart). The model also follows copy from frame, on an
-         *  effect with deferred starts. */
+         *  effect with deferred starts or through a transformation. */
         void start(int e, int s, int k, long n) {
             Record r = rec[e];
             r.first = s;
             r.shape = shape(r, s);
             Source source = song.sources[s];
             if (k >= 0xE0 && !song.playsOnce(s)
-                    && (deferE[e] || source != null && source.columns() != null)) {
+                    && (deferE[e] || r.run != 0 || source != null && source.columns() != null)) {
                 r.mark = MARK_LOOP;
                 r.fstart = n + 1;
                 r.from = s;
@@ -2106,11 +2141,14 @@ final class Ticked {
                     if (defers) {
                         r.aok = false;
                     }
-                    if (count != 0 || (k & 0x10) != 0) {
+                    // Without a count, the frame reads the select, and
+                    // writes the kept count again on a stopped timer.
+                    boolean counts = count != 0 || (k & 0x10) != 0;
+                    if (counts || (read(e) & 7) == 0) {
                         if (r.mark == MARK_ROW) {
                             r.rowf |= ROW_COUNT;
                         }
-                        count(r, count);
+                        count(r, counts ? count : r.count);
                     }
                 }
                 select(e, k & 7, k, n);
@@ -2173,7 +2211,8 @@ final class Ticked {
         void pend(int e, boolean drop, long n) {
             if (drop) {
                 rec[e].arate = 0;
-                if (rec[e].pending == 0xFF) {
+                // 0x80 is a start in this row, which also restores the timer
+                if (rec[e].pending == 0xFF || rec[e].pending == 0x80 && rec[e].aok) {
                     dropped(e, n);
                 }
                 rec[e].pending = 0;
@@ -2357,8 +2396,22 @@ final class Ticked {
                     continue;
                 }
                 int i = entry.effect();
+                // the next frame reads the records again (play.S,
+                // ymxr_clmasks)
+                dirty = true;
                 if (entry.restore()) {
+                    // stops the effect, as a row with a stop does
                     claims &= ~(1 << i);
+                    if (defers && rec[i].pending != 0) {
+                        pend(i, true, n);
+                    } else {
+                        unticked(i, n);
+                    }
+                    timerRow(i, ROW_STOP, n);
+                    if (mapped && rec[i].mark == RECUTS) {
+                        stop(i, n);
+                    }
+                    write(i, 0);
                 } else {
                     claims |= 1 << i;
                     if (mapped && rec[i].mark == RECUTS) {

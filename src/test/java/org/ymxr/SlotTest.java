@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
  */
 class SlotTest {
 
-    private static final Path RMAC = Path.of("rmac");
+    private static final Path RMAC = Rmac.path();
 
     /** An entry of the symbol table: the name, the value in 16 hex digits,
      *  and a type. */

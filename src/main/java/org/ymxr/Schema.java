@@ -115,12 +115,12 @@ final class Schema {
         }
         // The transformations that a part selects, in the order of the tune's
         // list (SPEC.md 3.4.1).
-        List<Integer> used = used(rows);
+        Set<Timer> timers = Tunes.timers(tune);
+        List<Integer> used = used(rows, timers);
         List<Transformation> list = new ArrayList<>();
         for (int number : used) {
             list.add(tune.transformations().get(number - 1));
         }
-        Set<Timer> timers = Tunes.timers(tune);
         // Cuts are numbered in the order in which they are first used, by row
         // and then by timer, A to D. A start with the whole table of its
         // source has cut 0 (SPEC.md 3.5.1).
@@ -316,13 +316,13 @@ final class Schema {
     }
 
     /** The numbers of the transformations, from 1, that a start or a change
-     *  selects, in the order of the tune's list. */
-    private static List<Integer> used(List<Row> rows) {
+     *  on a timer of the tune selects, in the order of the tune's list. */
+    private static List<Integer> used(List<Row> rows, Set<Timer> timers) {
         Set<Integer> out = new TreeSet<>();
         for (Row row : rows) {
-            for (Operation one : row.operations().values()) {
-                for (int part : Tunes.mapping(one).values()) {
-                    if (part != Tunes.IDENTITY) {
+            for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
+                for (int part : Tunes.mapping(one.getValue()).values()) {
+                    if (part != Tunes.IDENTITY && timers.contains(one.getKey())) {
                         out.add(part);
                     }
                 }

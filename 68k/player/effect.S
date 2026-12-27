@@ -109,6 +109,9 @@ ymxr_unmask\~   equ     *
                 .if     YMXR_DEFER
                 .macro  COPYARM rec
                 move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
+                .if     YMXR_BUFFERED&(YMXR_MAP=0)
+                move.b  FX_TARGET+ARMOFF(\rec),FX_BSEL(\rec)
+                .endif
                 move.l  FX_FIRST+ARMOFF(\rec),FX_FIRST(\rec)
                 move.l  FX_FIRST2+ARMOFF(\rec),FX_FIRST2(\rec)
                 move.l  FX_FIRST3+ARMOFF(\rec),FX_FIRST3(\rec)
@@ -187,10 +190,16 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   \{tick}_count
                 .endif
 \{tick}_some:
-                READ2   \cc                     ; the timer's reset stops the
-                bpl.s   \{tick}_kept            ; timer before the source is
-\{tick}_rs:     btst    #6,d2                   ; switched, so no tick of the
-                beq.s   \{tick}_kept            ; old rate reads the new
+; Bits 6 to 0 of an unset control column can have any value (SPEC.md 1.1.1).
+; The code below tests them without bit 7, so an unset column counts as 0.
+                READ2   \cc
+                bmi.s   \{tick}_rs
+                moveq   #0,d2
+                bra.s   \{tick}_kept
+\{tick}_rs:     btst    #6,d2                   ; the timer's reset stops the
+                beq.s   \{tick}_kept            ; timer before the source is
+                                                ; switched, so no tick of the
+                                                ; old rate reads the new
 \{tick}_rstop:
                 .if     YMXR_BUFFERED
                 .if     YMXR_DEFER
@@ -216,6 +225,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; A start: uses the source as init has resolved it, and aims the handler
 ; at its rows.
 \{tick}_now:
+                .if     YMXR_BUFFERED&(YMXR_MAP=0)
+                move.b  \fx+FX_TARGET(a0),\fx+FX_BSEL(a0)   ; for SBUSY
+                .endif
 ; This passes a start that keeps the period or the place to the model
 ; (buffer.S, ymxr_mtakes). With the lookup, a start that leaves the select as
 ; it is also ends the list of recuts, with the select to which the list
@@ -533,7 +545,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.l  a4,\fx+FX_FIRST(a0)
                 move.b  #1,\fx+FX_SHAPE(a0)
                 .if     YMXR_BUFFERED&YMXR_MAP
-                sf      \fx+FX_BLOOK(a0)        ; the identity's handler
+                moveq   #0,d0                   ; the identity's handler, and
+                move.b  \fx+FX_TARGET(a0),d0    ; its register
+                move.w  d0,\fx+FX_BLOOK(a0)
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
@@ -791,6 +805,15 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.s   \{tick}_rback
 \{tick}_rslow:  move.l  a2,-(sp)
                 bsr.w   ymxr_remap
+                .if     YMXR_DEFER
+; If a start is pending, the model reads the control byte of the row, as
+; at _retune. Such a row always comes here, because an arming clears
+; FX_LOK (deferred.S), and FX_LOK stays clear until the switch.
+                lea     \fx(a0),a3
+                tst.b   FX_PENDING(a3)
+                beq.s   \{tick}_rback
+                bsr.w   ymxr_mprow
+                .endif
 \{tick}_rback:  movea.l (sp)+,a2
                 bra.w   \{tick}_rate
                 .else
@@ -1005,7 +1028,22 @@ q\{ct}:         bra.w   \{tick}_done
                 tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, as a value
-                beq.s   \{tick}_sel
+                bne.s   .put\~
+; The count is unset. A running timer continues with its count. A stopped one
+; starts with a complete period of the kept count (SPEC.md 4.3, step 5), and
+; for that the kept count is written again.
+                .if     YMXR_BUFFERED
+                tst.b   \fx+FX_SELECT(a0)
+                .else
+                .if     \shared
+                move.b  \ctrl.w,d0
+                and.b   #255-\keep,d0
+                .else
+                tst.b   \ctrl.w
+                .endif
+                .endif
+                bne.s   \{tick}_sel
+                move.b  \fx+FX_COUNT(a0),d1
 .put\~:
                 .if     YMXR_BUFFERED
 ; This is a timer change with a count, which ymxr_mnew reads if FX_MARK

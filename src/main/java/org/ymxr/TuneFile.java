@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.dtx.Dtx;
+import org.dtx.Dtx1;
 import org.dtx.Dtx7;
 import org.dtx.Table;
 
@@ -166,6 +167,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             playable(packed);
         }
         Table table = Dtx.read(packed);
+        if (variant != Dtx.DTX7) {
+            reachable(packed);
+        }
         if (version == Tune.CLAIM) {
             owners(claims, table.rows(), table.repeat(), file);
         }
@@ -182,7 +186,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                 throw new IllegalArgumentException("source " + (i + 1) + " is at " + at
                         + " to " + to + ", and the file has " + file.length + " bytes");
             }
-            Table source = Dtx.read(Arrays.copyOfRange(file, at, to));
+            Table source = Dtx1.read(Arrays.copyOfRange(file, at, to));
             // A source has one, two or three columns of one byte, as its
             // target needs (SPEC.md 2.1, 3.1.3). The player would read wider
             // values wrongly, so they are an error here.
@@ -226,6 +230,21 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         }
     }
 
+    /** Checks that the player can reach the ring of each live column of a
+     *  table in DTX3 to DTX6, with a displacement of 16 bits (SPEC.md 3.3.3).
+     *  {@link Tune#reach} is the limit for the packers. It is also at most
+     *  32,512, and a DTX4 or DTX5 table with one or two live columns can have
+     *  a larger ring. */
+    private static void reachable(byte[] packed) {
+        Tune.Payload payload = Tune.payload(packed);
+        int live = payload.live();
+        if (live > 1 && payload.ring() > Tune.REACH / (live - 1)) {
+            throw new IllegalArgumentException("the table has a ring of " + payload.ring()
+                    + " bytes for each of " + live + " live columns, and in a tune's table it"
+                    + " is " + Tune.REACH / (live - 1) + " at most (SPEC.md 3.3.3)");
+        }
+    }
+
     /**
      * Reads the claim list at {@code at}, in a tune file of version 16 or in
      * a bound tune. It checks, in this order, the first four bytes, the size,
@@ -250,6 +269,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                     + " it 0");
         }
         List<Claims.Entry> entries = new ArrayList<>();
+        // the row of the last entry as in the file, because an entry limits a
+        // row to 2,147,483,647
+        long last = 0;
         for (int k = 1; k <= n; k++) {
             int entry = (int) at + Claims.HEAD + Claims.ENTRY * (k - 1);
             long row = Tune.getLong(file, entry) & 0xFFFFFFFFL;
@@ -260,7 +282,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                         + " effect " + effect + " and change " + change + ", and an entry is"
                         + " of effect 0 to 3, a claim 0 or a restore 1");
             }
-            if (!entries.isEmpty() && !after(entries.get(entries.size() - 1), row, effect,
+            if (!entries.isEmpty() && !after(entries.get(entries.size() - 1), last, row, effect,
                     change == 1)) {
                 throw new IllegalArgumentException("entry " + k + " of the claim list comes"
                         + " before entry " + (k - 1) + ": the entries are in row order, and"
@@ -268,15 +290,17 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             }
             entries.add(new Claims.Entry((int) Math.min(row, Integer.MAX_VALUE), effect,
                     change == 1));
+            last = row;
         }
         return new Claims(init, entries);
     }
 
-    /** Whether an entry for this row comes after {@code before} in the order
-     *  of the list (SPEC.md 3.6). */
-    private static boolean after(Claims.Entry before, long row, int effect, boolean restore) {
-        if (row != before.row()) {
-            return row > before.row();
+    /** Whether an entry for this row comes after {@code before}, for row
+     *  {@code last}, in the order of the list (SPEC.md 3.6). */
+    private static boolean after(Claims.Entry before, long last, long row, int effect,
+                                 boolean restore) {
+        if (row != last) {
+            return row > last;
         }
         if (restore != before.restore()) {
             return !restore;

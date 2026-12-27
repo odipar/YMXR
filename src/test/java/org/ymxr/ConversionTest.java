@@ -28,6 +28,8 @@ import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
+import org.dtx.Dtx3;
+import org.dtx.Dtx4;
 import org.dtx.Dtx7;
 import org.dtx.Table;
 import org.junit.jupiter.api.DynamicTest;
@@ -557,6 +559,42 @@ final class ConversionTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(narrow)).getMessage(),
                 "a table of another column count is read as none");
+        // a source is a table in DTX1, and byte 3 of the table is its variant
+        // (SPEC.md 3.1.2)
+        byte[] voices = Files.readAllBytes(Path.of("doc/conformance/tunes/voices.ymxr"));
+        int first = Tune.getLong(voices, Tune.indexAt(Tune.getWord(voices, 4))) & ~Tune.COUNTED;
+        voices[first + 3] = 0;
+        assertEquals("variant 0 is not DTX1",
+                assertThrows(IllegalArgumentException.class,
+                        () -> TuneFile.read(voices)).getMessage(),
+                "a source of another variant is an error");
+    }
+
+    @Test
+    void aRingOutsideTheReachOfThePlayerIsAnError() throws IOException {
+        // The player reaches the ring of each live column with a displacement
+        // of 16 bits. For DTX3 to DTX6 the ring is therefore at most
+        // 32,767 / (L - 1) bytes for L live columns (SPEC.md 3.3.3), and DTX
+        // permits 32,768. The table of this tune has 22 live columns.
+        byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/synergy.ymxr"));
+        Table table = TuneFile.read(file).table();
+        for (int ring : new int[] {1560, 1562}) {
+            for (byte[] packed : List.of(Dtx3.write(table, Tune.packers(), 2, ring),
+                    Dtx4.write(table, 2, ring, 0),
+                    Dtx4.write5(table, 2, ring, 0, Dtx4.DEPTH))) {
+                String at = "DTX" + packed[3] + " with a ring of " + ring;
+                byte[] tune = Tune.withTable(file, packed);
+                if (ring == 1560) {
+                    assertEquals(ring, Tune.payload(TuneFile.read(tune).packed()).ring(), at);
+                } else {
+                    assertEquals("the table has a ring of 1562 bytes for each of 22 live"
+                                    + " columns, and in a tune's table it is 1560 at most"
+                                    + " (SPEC.md 3.3.3)",
+                            assertThrows(IllegalArgumentException.class,
+                                    () -> TuneFile.read(tune), at).getMessage(), at);
+                }
+            }
+        }
     }
 
     @Test

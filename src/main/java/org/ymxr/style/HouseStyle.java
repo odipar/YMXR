@@ -402,6 +402,7 @@ public record HouseStyle(List<Construct> constructs, List<String> names,
                         String at = path.toString();
                         return at.endsWith(".java") || at.endsWith(".go")
                                 || at.endsWith(".cs") || at.endsWith(".S")
+                                || Prose.isScript(at)
                                 || at.endsWith(".py") || at.endsWith(".sh")
                                 || at.endsWith(".yml") || at.endsWith("go.mod")
                                 || Prose.isXml(at)

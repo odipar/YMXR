@@ -22,6 +22,7 @@ deferred cases also one with deferred starts.
 | `lengths.json` | w2 | w1 at 108 Hz. Halt after 22,770 MFP cycles falls between L0 (22,755.6) and Timer C frame end (22,784). Only the program warns. |
 | `loops.json` | s12 | Start a loop resetting timer and place. The model counts from here. Start a play-once source preserving place. Remap and select after halt. |
 | `loops.json` | s2 | Same start without a preceding source. |
+| `loops.json` | s13 | Start a play-once source preserving timer and place after copy from frame through a transformation. |
 | `resolves.json` | s15 | Remap after a recut lookup source halts. Recut resolution writes select. |
 | `rows.json` | q1 to q12 | Timer changes without restarting a play-once source. Other starts preserve timer or place. |
 | `gaps.json` | g1 to g6 | Gaps between play-once and square or one-row sources in both directions. First square can preserve timer and place. |
@@ -42,10 +43,11 @@ first row. Cases h2 to h6 use lookup and deferred starts.
 - h5 and h6 defer two starts after copy from frame on `syncToneC`,
   after a rate change or a gap before a loop.
 
-In `markers.json` (e1 to e8), set bit 7 of row 5 after conversion
+In `markers.json` (e1 to e10), set bit 7 of row 5 after conversion
 to mark the play-once source `fall` early (SPEC.md 3.2.2). Check
-select, gap, deferred start and remap. Cases e5 to e7 use
-lookup and e8 adds deferred support.
+select, gap, deferred start and remap. Cases e5 to e7, e9 and e10
+use lookup and e8 adds deferred support. In e9 (`setNoiseA`) and e10
+(`setVoiceA`) the marker is not in the last column (SPEC.md 2.1).
 
 ## Deferred starts
 
@@ -68,12 +70,39 @@ timer during a pending start (SPEC.md 4.8). Cases n1 to n4 cover
 count, prescaler, timer and place resets, rows after switching,
 play-once sources and replaced or dropped starts. Case n5 covers
 a recut between counts, play once under a cut and a post-switch gap.
+Case n6 covers a mapping in one row with a prescaler, a place reset
+and both resets.
 
 **`dropped-starts.json`.** Drop a deferred start before switching.
 Defer again after a source started then or later halts. Cases m1
 to m4 drop by start (play once or loop) or stop after a rate write,
 beside a play-once source or after switching. Case m5 adds a cut,
 recut while pending and Timer D start resetting timer and place.
+
+**`restored-starts.json`.** Restore a timer and claim it again. Cases
+r1 to r3 restore after a switch, before a later deferred start and
+with no start pending. Case r4 restores while a play-once source runs,
+case r5 in the row of a deferred start, and case r6 in the row of a
+start that resets timer and place.
+
+**`fractions.json`.** Change the prescaler before and after a deferred
+start. In `near` the play call makes the start (`-near102`).
+
+## Recuts near a frame
+
+**`near-recuts.json`.** Cut a play-once source to one row. Three timer
+periods are one frame, so the next tick is due at the play call and
+comes after it. Cases k1 to k6 also write the count, mapping,
+prescaler, place reset or timer reset in that row. `-near102` and
+`-near506` test them.
+
+## Recuts with a timer reset
+
+**`reset-recuts.json`.** Start a play-once source without resetting
+place, so that the model does not follow it. The next row recuts it and
+resets the timer. Cases v2 to v5 add a start without a cut, a mapping
+and two columns. In v6 a deferred start is pending. In v7 the source has
+ended, and its old cut stays.
 
 ## A recut and a remap in one row
 
@@ -83,6 +112,13 @@ column (r1, r2), two (r3, r4) or three (r5, r6). The mapping goes from
 the identity to a transformation in r1, r3 and r5, and back in the
 others. They play on linked players, and are not part of the buffered
 tick check.
+
+## A restore of the timer of copy from frame
+
+`restored-copies.json` has two tunes in which copy from frame runs on a
+timer that the claim list restores: on R8 (c6), and on R0, R1 and R8
+(c7). The rows after the restore write these registers again (SPEC.md
+4.1.1, 4.4).
 
 ## Sources that play once, beside cuts
 

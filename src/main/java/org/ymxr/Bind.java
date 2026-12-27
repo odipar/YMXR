@@ -64,9 +64,7 @@ final class Bind {
         }
         TuneFile file = TuneFile.read(tune);
         report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
-        report.row("the table", Report.count(file.table().rows(), "row", "rows") + " of "
-                + Report.count(file.table().columns(), "column", "columns")
-                + ", repeating at row " + file.table().repeat());
+        report.row("the table", Trace.said(file.table()));
         report.row("the frame rate", file.frameRate() + " Hz");
         report.row("the sources", String.valueOf(file.sources().size()));
     }

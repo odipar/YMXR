@@ -8,6 +8,7 @@ import (
 
 	"github.com/odipar/dtx/go/dtx"
 
+	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
@@ -24,6 +25,17 @@ func Calls(table *dtx.Table) int {
 		return rows + rows - repeat
 	}
 	return rows + 1
+}
+
+// Said returns the size of the table of a tune and its repeat row, for the
+// reports of ymxr-trace and ymxr-bind (tools.md 9.2).
+func Said(table *dtx.Table) string {
+	size := report.Count(table.Rows(), "row", "rows") + " of " +
+		report.Count(table.Columns(), "column", "columns")
+	if table.Repeat() < table.Rows() {
+		return fmt.Sprintf("%s, repeating at row %d", size, table.Repeat())
+	}
+	return size + ", playing once"
 }
 
 // header writes the first line of a record: the rate, the effects and the

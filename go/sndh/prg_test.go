@@ -2,7 +2,9 @@ package sndh_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -205,6 +207,134 @@ func TestTheClockLeftToTheDisplayRequiresFiftyHertz(t *testing.T) {
 		}
 		if _, err := sndh.Program(file, 0, sndh.AskedChosen); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// placesOf returns where the core of an SNDH file, its subtune table and its
+// bound tunes are.
+func placesOf(file []byte) (core, table int, tunes []int) {
+	core = sndh.CoreAt(file, ymxr.GetWord(file, 2)+2)
+	table = core + ymxr.GetLong(file, core+28)
+	for i := range ymxr.GetWord(file, table) {
+		tunes = append(tunes, core+ymxr.GetLong(file, table+2+4*i))
+	}
+	return core, table, tunes
+}
+
+// An SNDH file with a part past its end is an error for a program and for the
+// record: the subtune table, a bound tune, an image or the workspace. An
+// offset does not have a sign, except that of an image. The slice of a file
+// that is cut off still has the other bytes after its end.
+func TestAPartPastTheEndIsAnError(t *testing.T) {
+	past := fmt.Errorf("past")
+	check := func(name string, file []byte) {
+		err := sndh.Inside(past, func() error {
+			_, err := sndh.Program(file, 0, sndh.AskedChosen)
+			return err
+		})
+		if err != past {
+			t.Errorf("%s: the program has the error %v", name, err)
+		}
+		_, err = sndh.Layout(file)
+		if want := fmt.Sprintf("the record runs past the file's %d bytes",
+			len(file)); err == nil || err.Error() != want {
+			t.Errorf("%s: the record has the error %v", name, err)
+		}
+	}
+	for _, rates := range [][]int{{50}, {50, 50}, {50, 60}} {
+		var set [][]byte
+		for _, rate := range rates {
+			set = append(set, tuneOf(t, "chambers", rate))
+		}
+		file := sndhOf(t, sndh.AskedChosen, set...)
+		core, table, tunes := placesOf(file)
+		tune := tunes[len(tunes)-1]
+		image := tune + ymxr.GetLong(file, tune+sndh.ImageAt)
+		for _, one := range []struct {
+			name      string
+			at, value int
+		}{
+			{"the subtune table", core + 28, 0x00FFFFFE},
+			{"the subtune table past 2^31", core + 28, 0xFFFFFFF0},
+			{"the subtunes", table, 0xFFFF0000},
+			{"a bound tune", table + 4*len(tunes) - 2, 0x00FFFFFE},
+			{"a bound tune past 2^31", table + 4*len(tunes) - 2, 0xFFFFFFF4},
+			{"an image", tune + sndh.ImageAt, 0x00FFFFFE},
+			{"an image before the file", tune + sndh.ImageAt, 0x80000000},
+			{"the table in an image", tune + sndh.BoundTableAt, 0x00FFFFFE},
+			{"the workspace", core + 32, 0x00FFFFFE},
+			{"the state block", tune + sndh.StateAt, 0x00FFFFFE},
+		} {
+			wrong := slices.Clone(file)
+			ymxr.PutLong(wrong, one.at, one.value)
+			check(fmt.Sprintf("%d Hz, %s", rates, one.name), wrong)
+		}
+		for _, end := range []int{table + 3, tune + 20, image + 4, core + ymxr.GetLong(file,
+			core+32), len(file) - 1} {
+			check(fmt.Sprintf("%d Hz, %d of %d bytes", rates, end, len(file)), file[:end])
+		}
+		prg, err := sndh.Program(file, 0, sndh.AskedChosen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The file in a program ends before the data and the relocation table.
+		ends := sndh.Header + ymxr.GetLong(prg, 2)
+		if _, err := sndh.Layout(prg[:len(prg)-4]); err != nil {
+			t.Errorf("%d Hz: a program without its relocation table: %v", rates, err)
+		}
+		if len(rates) == 1 || rates[0] == rates[1] {
+			if _, err := sndh.Layout(prg[:ends-1]); err == nil {
+				t.Errorf("%d Hz: the file in a program without its last byte has a record", rates)
+			}
+		}
+		ymxr.PutLong(prg, 2, ymxr.GetLong(prg, 2)-1)
+		if _, err := sndh.Layout(prg); err == nil {
+			t.Errorf("%d Hz: a file in a program that is a byte too short has a record", rates)
+		}
+	}
+}
+
+// A bound tune at 0 Hz is an error, also in a file with one rate.
+func TestABoundTuneAtZeroHertzIsAnError(t *testing.T) {
+	for _, set := range [][][]byte{{tuneOf(t, "chambers", 50)},
+		{tuneOf(t, "chambers", 50), tuneOf(t, "chambers", 50)},
+		{tuneOf(t, "chambers", 50), tuneOf(t, "chambers", 60)}} {
+		file := sndhOf(t, sndh.AskedChosen, set...)
+		_, _, tunes := placesOf(file)
+		for i, tune := range tunes {
+			wrong := slices.Clone(file)
+			ymxr.PutWord(wrong, tune+ymxr.FrameRateAt, 0)
+			_, err := sndh.Program(wrong, 0, sndh.AskedChosen)
+			if want := fmt.Sprintf("subtune %d plays at 0 Hz: an SNDH file records a rate of 1 Hz"+
+				" or more", i+1); err == nil || err.Error() != want {
+				t.Errorf("subtune %d of %d: %v", i+1, len(tunes), err)
+			}
+		}
+	}
+}
+
+// The count in the tags is 1 to 99, and the rate of the clock tag 1 to 65,535,
+// the highest that fits the word of the stub. The tag with a rate above 2^31
+// goes on over the name of the tag FLAG.
+func TestTheNumbersInTheTagsHaveLimits(t *testing.T) {
+	file := sndhOf(t, sndh.AskedTimerC, tuneOf(t, "chambers", 65535))
+	if tags, err := sndh.ReadTags(file); err != nil || tags.Rate != 65535 {
+		t.Fatalf("a rate of 65,535 Hz reads as %d, %v", tags.Rate, err)
+	}
+	const above = "the SNDH file's clock tag has a rate above 65535 Hz"
+	for _, one := range []struct{ tag, wrong, said string }{
+		{"##01", "##00", "the SNDH file's tags have no '##' subtune count"},
+		{"TC65535", "TC00000", "the SNDH file's tags have no TC or !V rate"},
+		{"TC65535", "TC65536", above},
+		{"TC65535\x00FLAG", "TC6553599999", above},
+	} {
+		wrong := bytes.Replace(file, []byte(one.tag), []byte(one.wrong), 1)
+		if bytes.Equal(wrong, file) {
+			t.Fatalf("the file does not have the tag %q", one.tag)
+		}
+		if _, err := sndh.ReadTags(wrong); err == nil || err.Error() != one.said {
+			t.Errorf("%s: %v", one.wrong, err)
 		}
 	}
 }

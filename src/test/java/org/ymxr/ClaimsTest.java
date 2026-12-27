@@ -2,6 +2,7 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -270,6 +271,22 @@ final class ClaimsTest {
         assertEquals(0xF, list.effects());
         assertEquals(2, list.claimed(3));
         assertEquals(4, list.restored(3));
+    }
+
+    /** The row of an entry is an unsigned long, so the reader must compare the
+     *  order of two rows of 2^31 and more. */
+    @Test
+    void theRowsOfAListAreUnsigned() {
+        byte[] list = {0, 2, 0, 0, (byte) 0x80, 0, 0, 5, 0, 0, (byte) 0x80, 0, 0, 1, 0, 1};
+        assertEquals("entry 2 of the claim list comes before entry 1: the entries are in row"
+                + " order, and within a row the restores before the claims, effects 0 to 3",
+                assertThrows(IllegalArgumentException.class, () -> TuneFile.claims(list, 0))
+                        .getMessage());
+        list[7] = 1;
+        assertThrows(IllegalArgumentException.class, () -> TuneFile.claims(list, 0),
+                "a claim and then a restore in the same row");
+        list[13] = 5;
+        assertEquals(2, TuneFile.claims(list, 0).entries().size());
     }
 
     /** Two tunes that restore Timer A while an effect runs on it, claim it

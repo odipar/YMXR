@@ -50,9 +50,10 @@ function add(path) {
   files[path + "/"] = names && new Uint8Array(0);
   for (const name of names ?? []) {
     const file = path + "/" + name;
+    const status = attempt(() => statSync(file));
     // without a status it is a link to a file that does not exist
-    if (attempt(() => statSync(file))?.isFile() ?? true) {
-      files[file] = attempt(() => readFileSync(file));
+    if (status?.isFile() ?? true) {
+      files[file] = status ? attempt(() => readFileSync(file)) : undefined;
     }
   }
 }
@@ -115,5 +116,10 @@ const result = await runParallel(invoke, start, availableParallelism(), tool ?? 
   cwd: process.cwd().split(sep).join("/"),
   onReport: (chunk) => process.stderr.write(chunk),
 }, line => process.stderr.write(line + "\n"));
-process.stdout.write(result.output);
 process.exitCode = result.exitCode;
+process.stdout.on("error", () => {
+  process.stderr.write(`${tool}: cannot write standard output\n`);
+  process.exitCode = 2;
+});
+// an empty write fails too if the pipe is closed
+if (result.output.length > 0) process.stdout.write(result.output);

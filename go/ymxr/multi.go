@@ -148,7 +148,7 @@ func ReadMulti(file []byte) (MultiRead, error) {
 		for end < len(file) && file[end] != 0 {
 			end++
 		}
-		out.Names = append(out.Names, string(file[name:end]))
+		out.Names = append(out.Names, Text(file[name:end]))
 		name = min(end+1, len(file))
 	}
 	return out, nil

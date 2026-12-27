@@ -2,8 +2,10 @@ package sndh_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -94,6 +96,64 @@ func TestABoundTuneOfVersion9HasTheIndexAt24(t *testing.T) {
 	if image := ymxr.GetLong(bound, sndh.ImageAt); image <= first {
 		t.Fatalf("the image of version 9 is at %d, and source 1 at %d", image, first)
 	}
+}
+
+// A tag has only the bytes $20 to $7E, so a text in another script is blank
+// in the file (doc/BINARIES.md 3.2). A blank title and a blank name are
+// (untitled), a blank composer does not have a tag, and a blank converter is
+// the default.
+func TestATextWithoutTheCharactersOfATagIsBlank(t *testing.T) {
+	for _, blank := range []string{"\u0391\u03b2\u03b3", " ", ""} {
+		tags, err := sndh.Tags(sndh.Options{Title: blank, Composer: blank, Converter: blank,
+			Names: []string{"One", blank}}, 50, 2, []int{0, 0}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "SNDHTITL(untitled)\x00CONV" + sndh.Converter + "\x00##02\x00"
+		if !bytes.HasPrefix(tags, []byte(want)) {
+			t.Errorf("%q is in the tags as %q", blank, tags)
+		}
+		if !bytes.Contains(tags, []byte("!#SN\x00\x08\x00\x0cOne\x00(untitled)\x00")) {
+			t.Errorf("the names with %q are %q", blank, tags)
+		}
+	}
+}
+
+// A file that cannot be read from the directory in YMXR_68K must be a
+// binaries.Unread in the error, because the exit code of the tools is 2 for
+// it (doc/tools.md 3.6). The core is there in the second case, without the
+// table of its blocks.
+func TestACoreThatCannotBeReadIsUnread(t *testing.T) {
+	core, err := binaries.Read(binaries.Core)
+	if err != nil {
+		t.Skip(err)
+	}
+	tunes := [][]byte{tuneOf(t, "circus", 50)}
+	file := sndhOf(t, sndh.AskedChosen, tunes...)
+	where := t.TempDir()
+	t.Setenv("YMXR_68K", where)
+	unread := func(name string, err error) {
+		t.Helper()
+		var one binaries.Unread
+		want := "cannot read " + name + " from the directory in YMXR_68K: "
+		if !errors.As(err, &one) || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("the error without %s is %v", name, err)
+		}
+	}
+	options := sndh.Options{Link: true}
+	_, err = sndh.Of(tunes, options)
+	unread("YMXR_sndh.bin", err)
+	_, err = sndh.Host(tunes, options)
+	unread("YMXR_sndh.bin", err)
+	_, err = sndh.Program(file, 0, sndh.AskedChosen)
+	unread("YMXR_prg.bin", err)
+	if err := os.WriteFile(filepath.Join(where, binaries.Core), core, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sndh.Of(tunes, options)
+	unread("YMXR_sndh.pieces", err)
+	_, err = sndh.Host(tunes, options)
+	unread("YMXR_sndh.pieces", err)
 }
 
 func TestASetOf30And34ColumnsBindsIntoTwoImages(t *testing.T) {

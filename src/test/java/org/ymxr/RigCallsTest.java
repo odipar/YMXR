@@ -108,6 +108,11 @@ final class RigCallsTest {
             List.of("-m68000", "-fr", "-i", "-o", "-l", "-d", "-s", "-c", "-D",
                     "-text", "-k", "-m", "-copies");
 
+    /** The flags that are in a list above or below, and that the rig also
+     *  passes to a tool. */
+    private static final List<String> ALSO_A_TOOLS =
+            List.of("-abs", "-lazy", "-lean", "-perf", "-restore", "-k", "-m", "-copies");
+
     /** The flags of the rig itself, from its usage text, in which a line
      *  starts with the name of the rig and the flag. These are not flags of a
      *  tool. */
@@ -125,8 +130,10 @@ final class RigCallsTest {
      * Otherwise, a flag that is removed from a tool only shows when the rig
      * runs.
      *
-     * <p>The rig makes some flags with a value, such as {@code "-r%d"} for
-     * {@code -r}, so only the part before the value is compared.
+     * <p>Some flags have a value in the rig, such as {@code "-r%d"} for
+     * {@code -r} or {@code "-restore2"} for {@code -restore}, so only the part
+     * before the value is compared. A flag of a tool that is also a flag of
+     * the rig or of another program must be in a help text of go/help.
      */
     @Test
     void everyFlagTheRigPassesIsOneTheToolReads() throws IOException {
@@ -140,7 +147,7 @@ final class RigCallsTest {
         List<String> mine = itsOwn(said);
         assertTrue(mine.contains("-frames") && mine.contains("-cycles"),
                 () -> RIG + " prints no usage its flags are read from: " + mine);
-        Matcher flag = Pattern.compile("\"(-[a-z]+)(?:%[ds])?\"").matcher(said);
+        Matcher flag = Pattern.compile("\"(-[a-z]+)(?:%[ds]|\\d+)?\"").matcher(said);
         List<String> unread = new ArrayList<>();
         while (flag.find()) {
             String stem = flag.group(1);
@@ -154,6 +161,16 @@ final class RigCallsTest {
         }
         assertTrue(unread.isEmpty(), () -> RIG + " passes " + unread
                 + ", which no tool reads");
+        StringBuilder helps = new StringBuilder();
+        try (var at = Files.list(Path.of("go/help"))) {
+            for (Path one : at.filter(p -> p.toString().endsWith(".txt")).toList()) {
+                helps.append(Files.readString(one));
+            }
+        }
+        for (String one : ALSO_A_TOOLS) {
+            assertTrue(Pattern.compile("(?m)^  " + one + "(?![a-z-])").matcher(helps).find(),
+                    () -> RIG + " passes " + one + ", which is in no help text of go/help");
+        }
     }
 
     /** The folder in which the rig keeps the output of the tools and the
@@ -426,11 +443,11 @@ final class RigCallsTest {
 
     /** Plays tunes on the player that ymxr-sndh links for each, with each set
      *  of switches: those of the conformance kit, the 20 tunes for deferred
-     *  starts, the 33 for mappings, the 17 for cuts and the 5 for copy from
-     *  frame. The core of the tool must be the same as the one that the rig
-     *  links from the assembled core, and every tick must agree with the
-     *  model (doc/LINKER.md, The check). The workflow runs the sets in the
-     *  jobs {@code linked}. */
+     *  starts, the 33 for mappings, the 21 for cuts, the 7 for copy from
+     *  frame and the 4 with a sync beside a timer that runs. The core of the
+     *  tool must be the same as the one that the rig links from the assembled
+     *  core, and every tick must agree with the model (doc/LINKER.md, The
+     *  check). The workflow runs the sets in the jobs {@code linked}. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -442,8 +459,9 @@ final class RigCallsTest {
                         && said.contains("29 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
-                        && said.contains("cuts: 18 tunes")
-                        && said.contains("copy from frame: 5 tunes")
+                        && said.contains("cuts: 21 tunes")
+                        && said.contains("copy from frame: 7 tunes")
+                        && said.contains("syncs beside a timer that runs: 4 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"
                         + " linked players:\n" + said));
@@ -466,10 +484,12 @@ final class RigCallsTest {
             "starts that set the source column alone", "starts at the running rate",
             "retunes", "stops", "remaps between transformations", "remaps to the identity",
             "remaps from the identity", "rows that set the target column alone",
-            "starts under a cut", "recuts", "tunes that repeat to a row", "tunes that play once",
-            "sets of several subtunes", "starts of copy from frame",
+            "starts under a cut", "recuts", "recuts to cut 0", "tunes that repeat to a row",
+            "tunes that play once", "sets of several subtunes", "starts of copy from frame",
             "starts of copy from frame through a transformation",
-            "rows that set a register copy from frame runs on");
+            "rows that set a register copy from frame runs on", "rows that sync a voice",
+            "syncs in the second of two rows with a deferred start",
+            "syncs after a row that set the target column alone");
 
     /** The operations of {@link #COVERED} that the line about the coverage
      *  has with a count of 0, and the shapes, effects and targets of which
@@ -533,11 +553,11 @@ final class RigCallsTest {
     @Test
     void aCountedOneRowSourceCanStopBeforeTheSelect() throws Exception {
         theRigRuns();
-        String said = rigWith(List.of("-linked", "-generated1", "-seed116"));
+        String said = rigWith(List.of("-linked", "-generated1", "-seed771"));
         assertTrue(said.startsWith("0\n")
                         && said.contains("ticks that end a counted one-row source before the select: 1")
-                        && said.contains("1 generated tune, tune 116, 3 subtunes, plays"),
-                () -> RIG + " -linked -generated1 -seed116:\n" + said);
+                        && said.contains("1 generated tune, tune 771, 2 subtunes, plays"),
+                () -> RIG + " -linked -generated1 -seed771:\n" + said);
     }
 
     /** Checks how the line about the coverage is read. A line with a count of
@@ -984,6 +1004,60 @@ final class RigCallsTest {
         });
     }
 
+    /** The tunes in which a row recuts a source that plays once, with a tick
+     *  just after its play call (ym/ticked/near-recuts.json). That tick reads
+     *  the new cut, so the play call must not perform it. The tunes run with
+     *  the two values of G that the tools use for a tune with effects. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysARecutBeforeANearTick() {
+        return played(List.of(List.of("-near102"), List.of("-near506")), "", near -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map"));
+            argv.addAll(near);
+            argv.addAll(List.of("-frames120", "-j1",
+                    "k1-a-cut-of-one-row-and-a-count-in-row-1",
+                    "k2-a-cut-of-one-row-and-a-mapping",
+                    "k3-a-cut-of-one-row-and-a-count",
+                    "k4-a-cut-of-one-row-and-a-prescaler",
+                    "k5-a-cut-of-one-row-and-a-reset-of-the-place",
+                    "k6-a-cut-of-one-row-and-a-reset-of-the-timer"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n")
+                            && said.contains(": 6 tunes, 0 left out")
+                            && said.contains(" 0 ticks the calls performed")
+                            && Pattern.compile("[1-9][0-9]* halts within G after the call of"
+                                    + " their row").matcher(said).find(),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not play the recuts:\n" + said);
+        });
+    }
+
+    /** The tunes in which a row recuts a source and resets its timer, while
+     *  the model does not follow the source (ym/ticked/reset-recuts.json).
+     *  The recut must read the timer from before the reset, on the complete
+     *  core and on a linked one. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysARecutWithATimerReset() {
+        return played(List.of(List.of(), List.of("-linked")), "the complete core", linked -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
+            argv.addAll(linked);
+            argv.addAll(List.of("-j1", "v1-a-cut-and-a-timer-reset-in-one-row",
+                    "v2-a-cut-and-a-timer-reset-after-a-start-without-a-cut",
+                    "v3-a-cut-and-a-timer-reset-through-a-mapping",
+                    "v4-a-cut-a-mapping-and-a-timer-reset-in-one-row",
+                    "v5-a-cut-and-a-timer-reset-with-two-columns",
+                    "v6-a-cut-and-a-timer-reset-during-a-deferred-start",
+                    "v7-a-cut-and-a-timer-reset-after-the-end-of-the-source"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n") && said.contains("\n7 tunes, 0 left out"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not play the recuts:\n" + said);
+        });
+    }
+
     /** Three tunes in which the play call comes at the tick of a switch, from
      *  the function late_calls of the rig. In the first, the rows after the
      *  switch read the timer that the tick started. In the second, the call
@@ -1031,6 +1105,132 @@ final class RigCallsTest {
         assertTrue(said.startsWith("0\n") && said.contains("\n5 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play on after the drop:\n" + said);
+    }
+
+    /** The starts that leave a column unset, with the ticks running. The
+     *  buffered player must read an unset control as 0, and write the kept
+     *  count on a stopped timer, as the player without the ring does
+     *  (SPEC.md 1.1.1, 4.3). The functions unset_controls and kept_counts of
+     *  the rig make the tunes. */
+    @Test
+    void theRigPlaysTheStartsThatLeaveAColumnUnset() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-frames120", "-j1",
+                "unset-control-20", "unset-control-7f",
+                "a-kept-count-after-a-stop",
+                "a-kept-count-after-the-end-of-a-source",
+                "a-kept-count-after-the-end-of-a-mapped-source",
+                "a-kept-count-after-the-end-of-a-cut",
+                "a-kept-count-and-place-after-the-end-of-a-cut",
+                "a-count-before-the-first-start",
+                "a-count-before-a-start-that-the-loop-has-on-a-running-timer",
+                "a-kept-count-at-a-claim-after-a-restore");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n10 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the starts:\n" + said);
+    }
+
+    /** The tunes with a row that writes the running timer while a deferred
+     *  start is pending (ym/ticked/pending-rows.json), with the ticks
+     *  running. The buffered player must do the start in the tick in which
+     *  the player without the ring does it, also if the row sets the mapping
+     *  too. */
+    @Test
+    void theRigPlaysTheRowsWhileAStartIsPending() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "n1-counts-while-a-start-is-pending",
+                "n2-a-prescaler-the-timer-s-reset-and-the-place-s-while-a-start-is-pending",
+                "n3-rows-after-the-switch-of-such-a-start",
+                "n4-a-running-source-that-plays-once-a-start-replaced-and-one-dropped",
+                "n5-a-recut-between-counts-a-cut-s-last-row-and-a-gap-after-the-switch",
+                "n6-a-mapping-beside-a-prescaler-and-resets-while-a-start-is-pending");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n6 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the rows of a pending start:\n" + said);
+    }
+
+    /** The tunes in ym/ticked/fractions.json, which change the prescaler
+     *  before and after a deferred start. The prediction of the next tick
+     *  must be that of the timer, also when the play call makes the start
+     *  (-near102). */
+    @TestFactory
+    Stream<DynamicTest> theRigKeepsTheFractionOfADeferredStart() {
+        return played(List.of(List.of(), List.of("-near102")), "without -near", near -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
+            argv.addAll(near);
+            argv.addAll(List.of("-frames120", "-j1", "fraction", "near"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n") && said.contains("2 tunes, 0 left out"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not keep the fraction:\n" + said);
+        });
+    }
+
+    /** The tune of the rig with two deferred starts after a loop of 2^31 MFP
+     *  cycles, with each tick at its CPU cycle. The model of the buffered
+     *  player has to move the frame from which it follows the loop before
+     *  that (buffer.S, ymxr_mmove), or the second start is lost. */
+    @Test
+    void theRigPlaysDeferredStartsAfterALongLoop() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-timed", "-defer", "-frames890", "-j1", "long-loop");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("1 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not make both starts:\n" + said);
+    }
+
+    /** The tunes that restore a timer and claim it again, with deferred starts
+     *  (ym/ticked/restored-starts.json), with the ticks running. After the
+     *  restore, the buffered player must go on from the same place as the
+     *  player without the ring. */
+    @Test
+    void theRigPlaysOnAfterARestore() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "r1-a-restore-after-a-deferred-start",
+                "r2-a-deferred-start-in-a-row-after-a-restore",
+                "r3-a-restore-while-no-start-is-pending",
+                "r4-a-restore-while-a-source-that-plays-once-runs",
+                "r5-a-restore-in-the-row-of-a-deferred-start",
+                "r6-a-restore-in-the-row-of-a-start");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n6 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play on after the restore:\n" + said);
+    }
+
+    /** The same tunes on the player without the ring, against the model of the
+     *  rig. A start without a reset of the place goes on from the place that
+     *  the restore left (SPEC.md 1.8.4, 4.1.1). */
+    @TestFactory
+    Stream<DynamicTest> aStartAfterARestoreGoesOnFromThePlace() throws Exception {
+        List<String> tunes = new ArrayList<>();
+        List<byte[]> files = TickedTest.files("restored-starts.json");
+        for (int k = 0; k < files.size(); k++) {
+            Path file = kept.resolve("restored-starts-r" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            tunes.add(file.toString());
+        }
+        return played(List.of(List.of(), List.of("-linked"), List.of("-defer", "-map", "-abs")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-onlytunes"));
+                    argv.addAll(core);
+                    argv.addAll(tunes);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("\n6 tunes play as the specification reads"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play on after the restore:\n" + said));
     }
 
     /** The six tunes in which a row has a recut and a remap
@@ -1114,6 +1314,66 @@ final class RigCallsTest {
         assertTrue(said.startsWith("0\n") && said.contains("\n3 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play the tunes:\n" + said);
+    }
+
+    /** The three tunes of the rig that recut a source to cut 0, the whole
+     *  table, with the ticks running (cut_cases). The cut index does not have
+     *  rows for cut 0. The buffered player must use rows 0 to R - 1 on each
+     *  path of a recut, as the player without the ring does (SPEC.md
+     *  1.11.1). */
+    @Test
+    void theRigPlaysRecutsToTheWholeTable() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "recuts-to-cut-0-of-one-two-and-three-columns-with-more-cuts-than-rows",
+                "recuts-to-cut-0-through-a-transformation-after-a-remap-to-the-identity"
+                        + "-and-of-a-source-that-plays-once",
+                "recuts-to-cut-0-while-a-start-is-pending");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n3 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the recuts:\n" + said);
+    }
+
+    /** The four tunes of the rig with a sync beside a timer that runs
+     *  (sync_cases). The frame leaves out the sync of a voice only if the
+     *  running handler writes its period, also if the last row with a target
+     *  has set another one (SPEC.md 4.4.1, 5.2.1). */
+    @TestFactory
+    Stream<DynamicTest> theRigSyncsBesideATimerThatRuns() {
+        return played(List.of(List.of(), List.of("-abs"), List.of("-defer", "-map")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-onlysyncing"));
+                    argv.addAll(core);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("syncs beside a timer that runs: 4 tunes"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the syncs:\n" + said));
+    }
+
+    /** The same tunes on the buffered player, with the ticks running. The
+     *  tune with copy from frame is only on the core with the lookup. */
+    @TestFactory
+    Stream<DynamicTest> theBufferedPlayerSyncsBesideATimerThatRuns() {
+        List<String> names = List.of("syncs-while-the-second-of-two-deferred-starts-waits",
+                "syncs-after-a-row-that-sets-the-target-alone", "syncs-beside-sources-of-one-row",
+                "copy-from-frame-after-a-row-that-sets-the-target-alone");
+        return played(List.of(List.of(), List.of("-map"), List.of("-defer", "-map")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-ticked", "-frames120", "-j1"));
+                    argv.addAll(core);
+                    argv.addAll(core.isEmpty() ? names.subList(0, 3) : names);
+                    return argv;
+                }, (argv, said) -> {
+                    theDtxRigIsThere();
+                    int tunes = argv.contains("-map") ? 4 : 3;
+                    assertTrue(said.startsWith("0\n")
+                                    && said.contains("\n" + tunes + " tunes, 0 left out"),
+                            () -> RIG + " " + String.join(" ", argv)
+                                    + " does not play the syncs:\n" + said);
+                });
     }
 
     /** The two tunes of the kit with cuts, on the buffered player that
@@ -1292,6 +1552,46 @@ final class RigCallsTest {
         String said = rigWith(List.of("-onlytunes", tune.toString()));
         assertTrue(said.startsWith("0\n") && said.contains(" 14 ticks"),
                 () -> RIG + " on a restore with a claim:\n" + said);
+    }
+
+    /** Two tunes in which a timer runs on the sync target of voice A, and a
+     *  row without a timer reset starts a source on that of voice B: a source
+     *  with rows, and copy from frame. A tick of the timer must have the
+     *  voice and the period of the same source (SPEC.md 4.2.1). */
+    @TestFactory
+    Stream<DynamicTest> theRigMovesASyncToAnotherVoice() throws Exception {
+        String tune = """
+                {"format":"ymxs","version":15,"tunes":[{
+                 "title":"A sync moves to another voice","composer":"",
+                 "writer":"by hand","rate":50,"rows":8,"repeat":0,
+                 "sources":[{"name":"low","repeat":0,"values":[[100,1],[110,1]]},
+                  {"name":"high","repeat":0,"values":[[200,2],[210,2]]}],
+                 "transformations":[],"registers":{"r0":[33,-7],"r1":[1,-7],
+                  "r2":[44,-7],"r3":[2,-7],"r7":[60,-7],"r8":[12,-7],"r9":[12,-7]},
+                 "timerA":{"source":[%s],"target":[25,-3,26,-3],
+                  "prescaler":[64,-3,64,-3],"count":[77,-3,77,-3],
+                  "timerReset":[1,-7],"placeReset":[1,-3,1,-3],"stop":[-7,1]}}]}
+                """;
+        List<String> names = new ArrayList<>();
+        for (String source : List.of("1,-3,2,-3", "0,-3,0,-3")) {
+            List<String> flags = new ArrayList<>(List.of("-dtx3", "-silent"));
+            org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
+            Path file = kept.resolve("moved-sync" + names.size() + ".ymxr");
+            Files.write(file, Ymxs.tuneFiles("test", tool,
+                    org.ymxs.Text.read(tune.formatted(source)),
+                    Ymxs.Packing.of(tool, flags), new Report()).get(0));
+            names.add(file.toString());
+        }
+        return played(List.of(List.of(), List.of("-linked"), List.of("-defer", "-map")),
+                "the plain core", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-kit", "-onlytunes"));
+                    argv.addAll(core);
+                    argv.addAll(names);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("2 tunes play as the specification reads"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the tunes:\n" + said));
     }
 
     @Test

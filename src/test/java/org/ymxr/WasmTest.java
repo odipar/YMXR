@@ -385,7 +385,17 @@ final class WasmTest {
         both("ymxr-check", new byte[0], above);
         both("ymxr-check", new byte[0], empty + "/../b.ym", above);
         both("ymxr-check", new byte[0], empty.toString());
-        both("ymxr-check", new byte[0], at.toString());
+        // the reasons, which begin with a capital in WASI (tools.md 20.5)
+        Ran native_ = executable("ymxr-check", new byte[0], at.toString());
+        Ran wasm = module("ymxr-check", new byte[0], at.toString());
+        assertEquals(1, native_.exit(), native_.said());
+        assertEquals(1, wasm.exit(), wasm.said());
+        assertEquals("a.ym:\n  unreadable: no such file or directory\nb.ym: replays to its dump\n"
+                + "c.ym:\n  unreadable: permission denied\n3 dumps, 2 wrong\n",
+                new String(native_.out(), StandardCharsets.UTF_8));
+        assertEquals("a.ym:\n  unreadable: No such file or directory\nb.ym: replays to its dump\n"
+                + "c.ym:\n  unreadable: Permission denied\n3 dumps, 2 wrong\n",
+                new String(wasm.out(), StandardCharsets.UTF_8));
     }
 
     /** A call that does not read its input ends while the input is open
@@ -407,6 +417,34 @@ final class WasmTest {
                 ran.destroyForcibly();
             }
             assertEquals(call.contains("-help") ? 0 : 2, ran.exitValue(), call.toString());
+        }
+    }
+
+    /** The module reports a closed pipe as the other tools do, and a call
+     *  without output has its exit code (tools.md 3.5, 3.6). */
+    @Test
+    void aClosedPipeIsReported() throws Exception {
+        String wasm = "YMXR_WASM=" + built().resolve("ymxr.wasm");
+        byte[] tune = Files.readAllBytes(ConformanceTest.TUNES.resolve("circus.ymxr"));
+        for (String tool : List.of("ymxr-trace", "ymxr-check")) {
+            assertEquals("2 " + tool + ": cannot write standard output\n",
+                    ParityTest.closedPipe(tune, "env", wasm, "node", "wasm/ymxr-node.mjs", tool));
+        }
+        assertEquals("1 ymxr-bind: not a YMXR file\n", ParityTest.closedPipe(new byte[8], "env",
+                wasm, "node", "wasm/ymxr-node.mjs", "ymxr-bind"));
+    }
+
+    /** A directory as standard input is a failed read (tools.md 3.4). */
+    @Test
+    void aFailedReadIsReported() throws Exception {
+        for (List<String> call : List.of(List.of(built().resolve("ymxr-trace").toString()),
+                List.of("node", "wasm/ymxr-node.mjs", "ymxr-trace"))) {
+            List<String> whole = new ArrayList<>(List.of("sh", "-c", "exec \"$@\" < .", "sh"));
+            whole.addAll(call);
+            Ran ran = ran(whole, new byte[0]);
+            assertEquals(2, ran.exit(), ran.said());
+            assertTrue(ran.said().startsWith("ymxr-trace: cannot read standard input: "),
+                    ran.said());
         }
     }
 
@@ -491,8 +529,9 @@ final class WasmTest {
     /** Errors in a call: for a flag that the tool does not have, the message
      *  must be that of the program. A wrong call and -help of an export end
      *  before the workers pack the table, so the report is only that message.
-     *  For a first argument that is not one of the sixteen tools, the message
-     *  must list them. */
+     *  The message about a wrong tune of a set has the number of the tune
+     *  (tools.md 7.1). For a first argument that is not one of the sixteen
+     *  tools, the message must list them. */
     @Test
     void aWrongCallIsTheExecutablesLine() throws Exception {
         both("ymxs-to-sndh", new byte[0], "-z");
@@ -504,6 +543,16 @@ final class WasmTest {
                 assertEquals(executable(tool, structure, "-dtx7", flag).said(),
                         module(tool, structure, "-dtx7", flag).said(), tool + " " + flag);
             }
+        }
+        String first = "{\"format\":\"ymxs\",\"version\":15,\"tunes\":[{\"title\":\"t\","
+                + "\"composer\":\"\",\"writer\":\"\",\"rate\":50,\"rows\":2,\"repeat\":0,"
+                + "\"sources\":[],\"transformations\":[],\"registers\":{\"r7\":[56,-1]}}]}";
+        byte[] set = (first + new String(structure, StandardCharsets.UTF_8)
+                .replace("\"rate\": 50,", "\"rate\": 70000,")).getBytes(StandardCharsets.UTF_8);
+        for (String format : List.of("-dtx3", "-dtx7")) {
+            both("ymxs-to-prg", set, format, "-silent");
+            String said = module("ymxs-to-prg", set, format, "-silent").said();
+            assertTrue(said.startsWith("ymxs-to-prg: tune 2: a frame rate of 70000, "), said);
         }
         Ran none = module("ymxs-to-wav", new byte[0]);
         assertEquals(2, none.exit(), none.said());
