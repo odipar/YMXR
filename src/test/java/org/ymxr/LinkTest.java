@@ -84,6 +84,8 @@ final class LinkTest {
                 }
             }
         }
+        // and the core for a pitch block
+        all.add(Binaries.PITCH.name());
         assertEquals(all, names);
     }
 

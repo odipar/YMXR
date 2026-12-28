@@ -216,18 +216,20 @@ FX_CRUN         equ     99              ; the cut of the running source
                 .if     YMXR_BUFFERED
 ; The additions of the buffered player:
 ;
-; - FX_BLOOK, FX_BSEL and FX_BFX: the model of the running handler (below).
+; - FX_BLOOK, FX_BSEL, FX_BFX and FX_BSAFE: the model of the running handler
+;   (below).
 ; - FX_MODEL: the model of the ticks of the timer.
-; - The same three as the first item for the handler of a deferred start,
+; - The same four as the first item for the handler of a deferred start,
 ;   ARMOFF bytes further, with the number of the effect there too. The
 ;   deferred start writes these as a start writes the record, and the switch
-;   copies them (deferred.S, ymxr_take).
+;   copies them as one long (deferred.S, ymxr_take).
 ; - FX_AMARK: a byte that EMARK writes for a deferred start.
 ; - FX_BBANK: the bank of the running handler, 0 or BANK.
 ; - FX_ANCHOR: the anchor of rule 4.
 FX_BLOOK        equ     100
 FX_BSEL         equ     101
 FX_BFX          equ     102
+FX_BSAFE        equ     103
 FX_MODEL        equ     104
 FX_AMARK        equ     FX_MODEL+1+ARMOFF
 FX_DEFERS       equ     136             ; set if the effect defers starts
@@ -247,7 +249,7 @@ FX_APASS        equ     191
 FX_SIZE         equ     192
 WS_TRANS        equ     2824
 WS_BASE         equ     2828
-                .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BFX+ARMOFF)>=FX_AMARK)
+                .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BSAFE+ARMOFF)>=FX_DEFERS)
                 .error  "the armed start's model overlaps the record"
                 .endif
                 .else
@@ -286,12 +288,16 @@ FX_CRUN         equ     55
 ; - FX_BFX is the number of the effect, 0 to 3. Init writes it (buffer.S,
 ;   ymxr_bring) for the routines of a start with a mapping, which do not have
 ;   the effect in a register.
+; - FX_BSAFE is $FF if a tick of a source of several columns begins with the
+;   write before the handler (ticks.S, TSAFE), and otherwise 0. A start of a
+;   source of one column leaves it as it is.
 ;
 ; Init clears a record in longs, so its size is a multiple of 4. The model of
 ; the ticks follows (FX_MODEL).
 FX_BLOOK        equ     56
 FX_BSEL         equ     57
 FX_BFX          equ     58
+FX_BSAFE        equ     59
 FX_MODEL        equ     60
 FX_FSTART       equ     88
 FX_XD           equ     92
@@ -322,7 +328,7 @@ WS_BASE         equ     2284
                 .error  "an effect's record is off a long's multiple"
                 .endif
                 .if     YMXR_BUFFERED
-                .if     FX_BFX>=FX_SIZE
+                .if     FX_BSAFE>=FX_SIZE
                 .error  "the model of the running handler is past an effect's record"
                 .endif
                 .endif
@@ -651,7 +657,7 @@ FX_DEFERS       equ     FX_ANCHOR+25    ; set where the effect defers a start
                 .error  "the model of the timer's ticks overlaps FX_ROWS"
                 .endif
                 .if     YMXR_MAP
-                .if     FX_MODEL<=FX_BFX
+                .if     FX_MODEL<=FX_BSAFE
                 .error  "the model of the timer's ticks overlaps the model of the handler"
                 .endif
                 .endif

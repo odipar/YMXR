@@ -65,10 +65,12 @@ final class Load extends Ticked.Plain {
     private static final int[] PRIORITY = {0, 2, 3, 1};
 
     /** The cycles that are added for each step of the sync length after the
-     *  first, for a transformation, for the raster monitor, and for each
-     *  column that is read through an absolute address. */
+     *  first, for a transformation, for the write of 15 before a tone period
+     *  ({@link #raises}), for the raster monitor, and for each column that is
+     *  read through an absolute address. */
     static final int STEP = 64;
     static final int MAPPED = 24;
+    static final int RAISED = 28;
     static final int MONITOR = 40;
     static final int ABSOLUTE = 12;
 
@@ -89,6 +91,9 @@ final class Load extends Ticked.Plain {
     private final TuneFile tune;
     private final int loops;
     private final String[] kinds;
+    /** For each source, whether its second column has more than one value,
+     *  without the marker. */
+    private final boolean[] varies;
     private final int lean;
     private final int highest;
     private final int monitor;
@@ -130,8 +135,11 @@ final class Load extends Ticked.Plain {
         this.tune = tune;
         this.loops = loops;
         kinds = new String[tune.sources().size() + 1];
+        varies = new boolean[kinds.length];
         for (int s = 1; s < kinds.length; s++) {
-            kinds[s] = Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1));
+            Table source = tune.sources().get(s - 1);
+            kinds[s] = Link.kind(source, tune.counted().get(s - 1));
+            varies[s] = varies(source, tune.counted().get(s - 1));
         }
         lean = (flags & Sndh.CORE_LEAN) != 0 ? 1 : 0;
         highest = lean != 0 ? -1 : highest(tune.effects());
@@ -334,7 +342,31 @@ final class Load extends Ticked.Plain {
             return SQUARE[lean] - saved + pass(PASS_SQUARE, i);
         }
         return (counted[i] ? COUNTED : MARKED)[columns - 1][lean] + absolute * columns
-                + (mapping[i] != 0 ? MAPPED : 0) - saved + pass(PASS, i);
+                + (mapping[i] != 0 ? MAPPED : 0) + (raises(effect) ? RAISED : 0) - saved
+                + pass(PASS, i);
+    }
+
+    /** Whether each tick of an effect first writes 15 to the coarse register
+     *  of its voice. That is so on a target of a tone or a voice, for a source
+     *  whose coarse column has more than one value (SPEC.md 5.1). */
+    private boolean raises(Ticked.Effect effect) {
+        return effect.using >= 14 && effect.using < 20 && varies[effect.source];
+    }
+
+    /** Whether the second column of a source has more than one value, without
+     *  the marker of a source that is not counted. */
+    private static boolean varies(Table source, boolean counted) {
+        if (source.columns() < 2) {
+            return false;
+        }
+        byte[] column = source.column(1);
+        int bits = counted ? 0xFF : 0x7F;
+        for (byte one : column) {
+            if (((one ^ column[0]) & bits) != 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The cycles that a tick of effect {@code i} needs more if it ends a

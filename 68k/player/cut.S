@@ -356,12 +356,17 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 bcs.s   .marked
                 subq.w  #6,d5                   ; counted: 5 or 6
                 subq.w  #3,d3
-.marked:        move.w  d3,d7
+.marked:        moveq   #0,d7
+                move.w  d3,d7
                 subq.w  #2,d7                   ; the columns less 1
                 movea.l WS_SOURCES-8(a0,d0.w),a4    ; its first row
                 lea     WS_WIDE(a0),a1
                 moveq   #0,d6
-                move.w  -4(a1,d0.w),d6          ; the stride of its columns
+                move.w  -4(a1,d0.w),d6          ; the stride of its columns;
+                bclr    #0,d6                   ; its bit 0, the coarse half
+                beq.s   .even                   ; changes (init.S), in bit 31
+                bset    #31,d7                  ; of d7
+.even:
                 lea     ymxr_kinds+(14<<KD_SHIFT)(pc),a6    ; env's
                 cmp.w   #1,d7                   ; descriptor, and cwide's
                 beq.s   .kind                   ; past it
@@ -439,7 +444,10 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 move.w  TICK_PTR+PLACE_LO(a5),d1
                 add.w   d1,(a5,d5.w)            ; the last row's place
                 movea.l (sp)+,a2
-                move.l  a5,(a2)                 ; the vector
+                tst.l   d7                      ; the coarse half changes
+                bpl.s   .aimed
+                WSTART  d5
+.aimed:         move.l  a5,(a2)                 ; the vector
                 UNMASKP d4,a2
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 sf      FX_LOK(a3)
@@ -472,12 +480,13 @@ XS_KIND         equ     -4                      ; the kind, in ymxr_kinds
 XS_STRIDE       equ     -6                      ; the stride of the columns
 XS_PAGE         equ     -8                      ; the page byte
 XS_VECTOR       equ     -10                     ; the vector's address
+XS_SAFE         equ     -12                     ; $FF: the coarse half changes
 ymxr_kstart:    move.w  d4,d0
                 mulu    #FX_SIZE,d0
                 lea     WS_FX(a0),a3
                 adda.w  d0,a3                   ; its record
 ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
-                link    a6,#-10
+                link    a6,#XS_SAFE
                 move.w  d4,d6                   ; the effect
                 lea     ymxr_timers(pc),a2
                 move.w  d6,d0
@@ -624,12 +633,15 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
 .outside:       move.l  d0,d3
 ; The register and row 0 of each column, from the row for the target in
 ; ymxr_wide if the source has several, and then ymxr_xput.
-.placed:        tst.w   d7
+.placed:        sf      XS_SAFE(a6)
+                tst.w   d7
                 bne.s   .several
                 move.b  FX_TARGET(a3),TICK_SEL(a5)
                 move.l  a4,FX_FIRST(a3)
                 bra.s   .put
-.several:       moveq   #0,d0
+.several:       bclr    #0,XS_STRIDE+1(a6)      ; as init found it
+                sne     XS_SAFE(a6)
+                moveq   #0,d0
                 move.b  FX_TARGET(a3),d0
                 sub.w   #14,d0
                 lsl.w   #3,d0
@@ -656,7 +668,10 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 bcc.s   .aim
                 move.w  KD_PAGE(a2),d0
                 move.b  XS_PAGE(a6),(a5,d0.w)   ; the page byte
-.aim:
+.aim:           tst.b   XS_SAFE(a6)
+                beq.s   .first
+                WSTART  d0
+.first:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)
                 bne.s   .armed
@@ -879,6 +894,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  d5,-(sp)
                 movea.w d2,a2
                 movea.l (a2),a2                 ; the running handler
+                WBASE   a2
                 lea     FX_FIRST(a3),a4
                 move.w  KD_CELLS(a6),d4
                 tst.l   d3                      ; the loop word, before the
@@ -922,7 +938,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  TICK_PTR+PLACE_LO(a5),d1
                 add.w   d1,(a5,d5.w)            ; the last row's place
                 movea.w d2,a2
-                move.l  a5,(a2)                 ; the vector
+                WKEEP   a2,a5,a4                ; the vector
                 IMROF   d2,a2
                 UNMASK  d6,(a2)
                 sf      FX_LOK(a3)
@@ -940,6 +956,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  (a4,d4.w),d4            ; the vector's address
                 movea.w d4,a4
                 movea.l (a4),a5                 ; the running handler
+                WBASE   a5
                 MASKOF  d4,d7,a1
                 bsr     ymxr_kindof             ; d0 the lookup kind, d1 the
                 tst.b   FX_RUN(a3)              ; identity's
@@ -1034,6 +1051,9 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 tst.b   d0
                 bmi.s   .to
                 move.b  .tos(pc,d0.w),d2
+                cmp.b   #1,d0
+                beq.s   .to
+                WBASE   a4
                 bra.s   .to
 .tos:           dc.b    7,7,8,9,4,5,6,7,8,9
 .to:            move.b  d2,XR_SHAPE(a6)
@@ -1155,8 +1175,12 @@ ymxr_recut:     lea     ymxr_park(pc),a4
 .aim:
                 .endif
                 movea.w XR_VECTOR(a6),a1
-                move.l  a5,(a1)                 ; the vector
-                movem.w XR_MASK(a6),d0/a1
+                tst.w   KD_COLS(a2)
+                beq.s   .column
+                WKEEP   a1,a5,a4                ; the vector
+                bra.s   .aimed
+.column:        move.l  a5,(a1)
+.aimed:         movem.w XR_MASK(a6),d0/a1
                 UNMASK  d0,(a1)
                 move.b  XR_SHAPE(a6),FX_SHAPE(a3)
                 sf      FX_LOK(a3)
@@ -1220,7 +1244,8 @@ ymxr_xplace:    btst    #7,FX_ACUT(a3)
                 move.l  a5,INST_VEC(a1)
                 bra.s   .done
 .steps:         cmp.b   #1,d5
-                beq.s   .done                   ; a source of one row is at 0
+                beq.w   .done                   ; a source of one row is at 0
+                WBASE   a5
                 movem.l d1/a3,-(sp)
                 lea     ARMOFF(a3),a3           ; the mirror, its kind
                 bsr     ymxr_kindof
@@ -1307,6 +1332,7 @@ ymxr_xreset:    cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
                 lsl.w   #3,d3
                 movea.w (a5,d3.w),a5
                 movea.l (a5),a5                 ; the running handler
+                WBASE   a5
                 bsr     ymxr_kindof             ; d0 the lookup kind, d1 the
                 tst.b   FX_RUN(a3)              ; identity's
                 bne.s   .kind

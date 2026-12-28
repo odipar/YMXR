@@ -1774,7 +1774,7 @@ final class ParityTest {
         byte[] tunes = both("ymxs-to-ymxr", json, "-silent");
         byte[] sndh = both("ymxs-to-sndh", json, "-silent");
         List<String> plain = loads(same("ymxs-to-sndh", json, "-silent", "-carried"));
-        assertEquals(19, plain.size(), plain.toString());
+        assertEquals(21, plain.size(), plain.toString());
         assertEquals("tune 19: the ticks use up to 115% of the cycles of an 8 MHz ST and leave"
                 + " the play call less than 6656 cycles in frames 0, 1, 2, 3, 4 and 2995 more",
                 plain.get(18));
@@ -1784,16 +1784,16 @@ final class ParityTest {
         // the ticks of tunes 3 and 17 are cheaper.
         List<String> loops = new ArrayList<>(plain);
         assertTrue(loops.removeIf(one -> one.startsWith("tune 3:") || one.startsWith("tune 17:")));
-        assertEquals(17, loops.size(), loops.toString());
+        assertEquals(19, loops.size(), loops.toString());
         assertEquals(loops, loads(same("ymxs-to-sndh", json, "-silent")));
         assertEquals(loops, loads(same("ymxr-sndh", tunes, "-silent")));
         assertEquals(loops, loads(same("ymxs-to-prg", json, "-silent", "-tc")));
         assertEquals(loops, loads(same("ymxr-prg", tunes, "-silent", "-tc")));
         assertEquals(loops, loads(same("ymxr-prg", sndh, "-silent", "-tc")));
         loads(same("ymxr-prg", sndh, "-silent", "-vbl"));
-        assertEquals(20, loads(same("ymxs-to-sndh", json, "-silent", "-raster")).size());
-        assertEquals(18, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
-        assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean", "-carried")).size() < 19);
+        assertEquals(22, loads(same("ymxs-to-sndh", json, "-silent", "-raster")).size());
+        assertEquals(20, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
+        assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean", "-carried")).size() < 21);
     }
 
     /**
@@ -1810,7 +1810,7 @@ final class ParityTest {
         byte[] fast = Files.readString(Path.of("ym/load/loads.json"))
                 .replace("\"rate\": 50,", "\"rate\": 1206,").getBytes(StandardCharsets.UTF_8);
         String said = same("ymxs-to-sndh", fast, "-silent").said();
-        assertEquals(20, said.lines().filter(one -> one.endsWith(": a frame has 6651 cycles on"
+        assertEquals(22, said.lines().filter(one -> one.endsWith(": a frame has 6651 cycles on"
                 + " an 8 MHz ST, and a play call can need 6656")).count(), said);
     }
 
