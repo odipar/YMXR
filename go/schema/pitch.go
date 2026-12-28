@@ -30,10 +30,14 @@ type pitches struct {
 	// out has the rows of the tune that this makes.
 	out []ymxs.Row
 
-	// starts has the starts of the tune by row, and in a row by timer, A to D.
-	// at has the index of each by its row and its effect.
-	starts []timerStart
-	at     map[[2]int]int
+	// starts has the starts of the file by row, and in a row by timer, A to D.
+	// at has the index of each by its row and its effect. shaped has the
+	// source of each change in the tune that is a start in the file, and
+	// begins the source of the new tune for it, both also by row and effect
+	// (findShapes).
+	starts         []timerStart
+	at             map[[2]int]int
+	shaped, begins map[[2]int]int
 
 	// lasts has, for each pass, row and effect, the last start up to the row,
 	// and runs the start whose effect runs when the row writes its registers.
@@ -61,13 +65,15 @@ type pitches struct {
 	highest [2]int
 }
 
-// timerStart is a start of the tune. pair is nil if its target is not a pitch
-// target.
+// timerStart is a start of the file. pair is nil if its target is not a pitch
+// target. If shapes is true, the row has a change of the shape part in the
+// tune, and start has only the source and this change.
 type timerStart struct {
-	row   int
-	timer ymxs.Timer
-	start ymxs.Start
-	pair  *pair
+	row    int
+	timer  ymxs.Timer
+	start  ymxs.Start
+	pair   *pair
+	shapes bool
 
 	// before is the start before this one on the same timer, and under the
 	// one whose effect still runs, for each pass. Both are indexes in starts,
@@ -78,37 +84,49 @@ type timerStart struct {
 	// passes, because the source before it is known to run.
 	waits bool
 
-	// ends has the values of this source when the next start comes.
-	ends values
+	// ends has the values of this source when the next start comes, in one pass
+	// or in each.
+	ends []values
 
 	// resets reports whether the start in the file resets the place, although
 	// that of the tune does not (places).
 	resets bool
 }
 
-// values are the note, the detune and the cut with which a source runs. A
-// source that is not on a pitch target has only the cut.
+// values has the values that the timer of a source keeps, and the cut that runs.
+// pair is nil for a source on another target, which uses the cut alone.
 type values struct {
-	pair         *pair
-	note, detune int
-	cut          ymxs.Cut
+	pair *pair
+	kept ymxs.Kept
+	cut  ymxs.Cut
+}
+
+// mapped is a detune of the tune through a level part, both by number. Level l
+// has the entry of the level to which the part maps l (YMXS, SPEC.md 3.10.4).
+// In the file it is one detune. The part is 0 if it leaves every level of the
+// source as it is.
+type mapped struct {
+	part, detune int
 }
 
 // pair is a source of the tune that a timer starts on a pitch target (SPEC.md
-// 3.7).
+// 3.7). shapes has the shape of each row on pitchBuzzer, through the shape
+// part. The source is another one in the file for other shapes.
 type pair struct {
 	effect, source int
 	target         ymxs.Target
 	buzzer         bool
+	shapes         []int
 
 	// register is the first of the two registers of the period: R0, R2, R4 or
 	// R11.
 	register int
 
 	// levels has the levels in the rows of the source, from the lowest number
-	// on, and detunes the numbers of the detunes that the rows select for it,
-	// in the order of their first use.
-	levels, detunes []int
+	// on, and detunes the detunes that the rows select for it, in the order of
+	// their first use.
+	levels  []int
+	detunes []mapped
 
 	// cuts reports whether the effect plays the source under a cut of the cut
 	// index, or whether a deferred start comes to the source or from it. waits
@@ -126,7 +144,7 @@ type pair struct {
 type fileSource struct {
 	source, number int
 	pairs          []*pair
-	detunes        []int
+	detunes        []mapped
 	ranks          [][]int
 
 	// list has the detunes with their numbers in the file, each as the
@@ -135,14 +153,15 @@ type fileSource struct {
 }
 
 // noteRow is a row that sets the note and the detune of an effect. ons has the
-// pair that runs in each pass, and cuts its cut. number is the number of the
-// detune in the lists of both.
+// pair that runs in each pass, cuts its cut and detunes its detune. number is
+// the number of the detune in the lists of both.
 type noteRow struct {
-	row, effect, note, detune int
-	ons                       [2]*pair
-	cuts                      [2]ymxs.Cut
-	coarse                    bool
-	number                    int
+	row, effect, note int
+	ons               [2]*pair
+	cuts              [2]ymxs.Cut
+	detunes           [2]mapped
+	coarse            bool
+	number            int
 }
 
 // conflict is a register that rows set while a source on a pitch target of
@@ -164,13 +183,14 @@ func pitched(tune ymxs.Tune, repeat int, passes passes, frames []int) (ymxs.Tune
 	error) {
 	rows := ymxs.Rows(tune)
 	p := &pitches{tune: tune, rows: rows, repeat: repeat, passes: passes, frames: frames,
-		out: slices.Clone(rows), at: map[[2]int]int{}, highest: [2]int{none, none}}
+		out: slices.Clone(rows), shaped: map[[2]int]int{}, begins: map[[2]int]int{},
+		highest: [2]int{none, none}}
 	if err := p.findStarts(); err != nil || len(p.pairs) == 0 {
 		return tune, nil, err
 	}
 	p.walk()
-	for _, step := range []func() error{p.places, p.overlaps, p.findNotes, p.registers, p.values,
-		p.share, p.lists} {
+	for _, step := range []func() error{p.findShapes, p.places, p.overlaps, p.findNotes,
+		p.registers, p.values, p.share, p.lists} {
 		if err := step(); err != nil {
 			return tune, nil, err
 		}
@@ -188,21 +208,29 @@ func (p *pitches) parted() bool {
 // findStarts finds the starts and the pairs. An error is about a source or a
 // start that the player does not have for a pitch target.
 func (p *pitches) findStarts() error {
+	p.starts, p.at, p.pairs = nil, map[[2]int]int{}, nil
 	for f, row := range p.rows {
 		for _, one := range ymxs.Operations(row) {
-			start, is := one.Operation.(ymxs.Start)
-			if !is {
+			at := [2]int{f, effectOf(one.Timer)}
+			start, starts := one.Operation.(ymxs.Start)
+			source, shapes := p.shaped[at]
+			if shapes {
+				start.Source, start.Change = source, one.Operation.(ymxs.Change)
+			} else if !starts {
 				continue
 			}
-			now := timerStart{row: f, timer: one.Timer, start: start}
+			now := timerStart{row: f, timer: one.Timer, start: start, shapes: shapes}
 			ons := p.passes.targets(f, one.Timer)
 			if slices.ContainsFunc(ons, ymxs.IsPitch) {
-				if err := p.limits(now, ons); err != nil {
+				err := p.limits(now, ons)
+				if err == nil {
+					now.pair, err = p.pairOf(now, ons[0])
+				}
+				if err != nil {
 					return err
 				}
-				now.pair = p.pairOf(effectOf(one.Timer), start.Source, ons[0])
 			}
-			p.at[[2]int{f, effectOf(one.Timer)}] = len(p.starts)
+			p.at[at] = len(p.starts)
 			p.starts = append(p.starts, now)
 		}
 	}
@@ -235,28 +263,103 @@ func (p *pitches) limits(now timerStart, ons []ymxs.Target) error {
 	return nil
 }
 
-// pairOf returns the pair of this effect, source and target.
-func (p *pitches) pairOf(effect, source int, target ymxs.Target) *pair {
-	for _, one := range p.pairs {
-		if one.effect == effect && one.source == source && one.target == target {
-			return one
-		}
-	}
-	out := &pair{effect: effect, source: source, target: target,
+// pairOf returns the pair of a start on this target. It is an error if the
+// shape part that the timer keeps after the row makes other shapes in the loop
+// than in the first pass.
+func (p *pitches) pairOf(now timerStart, target ymxs.Target) (*pair, error) {
+	out := &pair{effect: effectOf(now.timer), source: now.start.Source, target: target,
 		buzzer:   target == ymxs.Target(ymxs.PitchBuzzer{}),
 		register: ymxs.Number(ymxs.TargetRegisters(target)[0])}
-	for _, row := range p.tune.Sources[source-1].Table.Rows {
+	if out.buzzer {
+		once, again := p.after(0, now.row, now.timer), p.after(1, now.row, now.timer)
+		out.shapes = p.shapesOf(out.source, once)
+		if !slices.Equal(out.shapes, p.shapesOf(out.source, again)) {
+			return nil, p.keeps(now.row, now.timer, "through the shape part",
+				ymxs.PartOf(once.ShapePart), ymxs.PartOf(again.ShapePart), "the shape part")
+		}
+	}
+	for _, one := range p.pairs {
+		if one.effect == out.effect && one.source == out.source && one.target == target &&
+			slices.Equal(one.shapes, out.shapes) {
+			return one, nil
+		}
+	}
+	for _, row := range p.tune.Sources[out.source-1].Table.Rows {
 		if !slices.Contains(out.levels, row[0]) {
 			out.levels = append(out.levels, row[0])
 		}
 	}
 	slices.Sort(out.levels)
 	p.pairs = append(p.pairs, out)
+	return out, nil
+}
+
+// shapesOf returns the shape of each row of a source on pitchBuzzer, through
+// the shape part that its timer keeps (YMXS, SPEC.md 3.10.4).
+func (p *pitches) shapesOf(source int, kept ymxs.Kept) []int {
+	var out []int
+	for _, row := range p.tune.Sources[source-1].Table.Rows {
+		out = append(out, ymxs.ShapeOf(p.tune, kept, row))
+	}
 	return out
 }
 
-// walk finds the effects that run at each row, with their cuts, the start before
-// each start, and the starts that wait for their switch.
+// findShapes finds the changes that set other shapes for a source that runs on
+// pitchBuzzer. A source of the file has the shapes in its rows, so such a change
+// is a start of another source there. That one has as many rows, and goes on
+// with the place, the rate, the note, the detune and the cut of the one before
+// it. The row has the rate and the resets of the change.
+//
+// While a deferred start can still wait, such a change is an error
+// (meanwhile). It is also one if it is for the source of one pass alone, or if
+// the two passes would need two sources.
+func (p *pitches) findShapes() error {
+	for f, row := range p.rows {
+		for _, one := range ymxs.Operations(row) {
+			i := effectOf(one.Timer)
+			change, is := one.Operation.(ymxs.Change)
+			if !is || change.ShapePart == nil || p.waiting(0, f, i) != none ||
+				p.waiting(1, f, i) != none {
+				continue
+			}
+			var sources [2]int
+			var changes [2]bool
+			for pass := range p.runs {
+				if on := p.plays(pass, f, i); on != nil && on.buzzer {
+					sources[pass] = on.source
+					changes[pass] = !slices.Equal(
+						p.shapesOf(on.source, p.before(pass, f, one.Timer)),
+						p.shapesOf(on.source, p.after(pass, f, one.Timer)))
+				}
+			}
+			first, loop := sources[0], sources[1]
+			if !changes[0] && !changes[1] {
+				continue
+			}
+			if first != loop && changes[0] && changes[1] {
+				return fmt.Errorf("row %d: Timer %s changes the shape part of the source %s in"+
+					" the first pass and of %s in the loop, and a row of the file starts one"+
+					" source", p.frames[f], one.Timer, p.tune.Sources[first-1].Name,
+					p.tune.Sources[loop-1].Name)
+			}
+			if first != loop {
+				return p.inOnePass(f, one.Timer, "shape part")
+			}
+			p.shaped[[2]int{f, i}] = first
+		}
+	}
+	if len(p.shaped) > 0 {
+		if err := p.findStarts(); err != nil {
+			return err
+		}
+		p.walk()
+	}
+	p.mark()
+	return nil
+}
+
+// walk finds the effects that run at each row, with their cuts, the start
+// before each start, and the starts that can still wait for their switch.
 func (p *pitches) walk() {
 	now := [4]int{none, none, none, none}
 	last := now
@@ -273,6 +376,18 @@ func (p *pitches) walk() {
 		for f := from; f < len(p.rows); f++ {
 			for _, one := range ymxs.Operations(p.rows[f]) {
 				i := effectOf(one.Timer)
+				if n, starts := p.at[[2]int{f, i}]; starts {
+					start := &p.starts[n]
+					for both := pass; both < 2; both++ {
+						start.before[both], start.under[both] = last[i], now[i]
+					}
+					if now[i] != none {
+						under := &p.starts[now[i]]
+						under.ends = append(under.ends,
+							values{under.pair, p.before(pass, f, one.Timer), cuts[i]})
+					}
+					now[i], last[i] = n, n
+				}
 				switch o := one.Operation.(type) {
 				case ymxs.Stop:
 					now[i] = none
@@ -281,16 +396,7 @@ func (p *pitches) walk() {
 						cuts[i] = *o.Cut
 					}
 				case ymxs.Start:
-					n := p.at[[2]int{f, i}]
-					start := &p.starts[n]
-					for both := pass; both < 2; both++ {
-						start.before[both], start.under[both] = last[i], now[i]
-					}
-					if now[i] != none {
-						under := &p.starts[now[i]]
-						under.ends = p.valuesOf(under.pair, p.before(pass, f, one.Timer), cuts[i])
-					}
-					now[i], last[i], cuts[i] = n, n, ymxs.StartCut(p.tune, o)
+					cuts[i] = ymxs.StartCut(p.tune, o)
 				}
 			}
 			p.lasts[pass][f], p.runs[pass][f], p.cuts[pass][f] = last, now, cuts
@@ -301,6 +407,17 @@ func (p *pitches) walk() {
 			}
 		}
 	}
+	for i := range p.waits {
+		if p.pitched(i) {
+			p.waits[i] = ymxr.WaitsOf(len(p.rows), p.repeat, p.tune.Rate,
+				func(pass, f int) ymxr.TimerRow { return p.timerRow(pass, f, i) })
+		}
+	}
+}
+
+// mark finds the starts that wait for their switch in both passes, and the
+// flags of the pairs for them (SPEC.md 3.7).
+func (p *pitches) mark() {
 	for n := range p.starts {
 		start := &p.starts[n]
 		if !start.start.Deferred {
@@ -319,12 +436,6 @@ func (p *pitches) walk() {
 			if pair := p.starts[under].pair; pair != nil {
 				pair.cuts, pair.waits = true, true
 			}
-		}
-	}
-	for i := range p.waits {
-		if p.pitched(i) {
-			p.waits[i] = ymxr.WaitsOf(len(p.rows), p.repeat, p.tune.Rate,
-				func(pass, f int) ymxr.TimerRow { return p.timerRow(pass, f, i) })
 		}
 	}
 	for n := range p.starts {
@@ -347,15 +458,6 @@ func (p *pitches) walk() {
 // pitched reports whether effect i has a start on a pitch target.
 func (p *pitches) pitched(i int) bool {
 	return slices.ContainsFunc(p.pairs, func(one *pair) bool { return one.effect == i })
-}
-
-// valuesOf returns the values of a source with this pair, or nil, from those
-// that its timer keeps.
-func (p *pitches) valuesOf(pair *pair, kept ymxs.Kept, cut ymxs.Cut) values {
-	if pair == nil {
-		return values{cut: cut}
-	}
-	return values{pair: pair, note: *kept.Note, detune: *kept.Detune, cut: cut}
 }
 
 // timerRow returns what row f does to the timer of effect i. A source of one row
@@ -383,9 +485,11 @@ func (p *pitches) timerRow(pass, f, i int) ymxr.TimerRow {
 		if o.Count != nil {
 			out.Count = *o.Count
 		}
-		if o.Cut != nil {
-			out.Rows = max(2, ymxs.CutSize(*o.Cut))
+		_, starts := p.shaped[[2]int{f, i}]
+		if o.Cut != nil || starts {
+			out.Rows = max(2, ymxs.CutSize(p.cuts[pass][f][i]))
 		}
+		out.Starts, out.Repeats = starts, starts
 		out.Timer, out.Place = o.TimerReset, o.PlaceReset
 	}
 	return out
@@ -430,11 +534,11 @@ func (p *pitches) waiting(pass, f, i int) int {
 func (p *pitches) running(pass, f, i int) []values {
 	var out []values
 	for _, n := range p.earlier(pass, f, i, true) {
-		out = append(out, p.starts[n].ends)
+		out = append(out, p.starts[n].ends...)
 	}
 	if last := p.runs[pass][f][i]; last != none {
-		out = append(out, p.valuesOf(p.starts[last].pair, p.before(pass, f, timers[i]),
-			p.cutBefore(pass, f, i)))
+		out = append(out, values{p.starts[last].pair, p.before(pass, f, timers[i]),
+			p.cutBefore(pass, f, i)})
 	}
 	return out
 }
@@ -491,7 +595,7 @@ func (p *pitches) previous(pass, f int) (int, int) {
 func (p *pitches) places() error {
 	for n := range p.starts {
 		now := &p.starts[n]
-		if now.start.Change.PlaceReset {
+		if now.start.Change.PlaceReset || now.shapes {
 			continue
 		}
 		at, rows := p.frames[now.row], ymxs.SizeOf(p.tune, now.start.Source)
@@ -520,14 +624,18 @@ func (p *pitches) places() error {
 			}
 			for _, before := range later {
 				last := p.starts[before]
-				begins := last.ends.cut.Last + 1
-				if last.pair != nil && ymxs.SizeOf(p.tune, last.pair.source) == 1 {
-					goes = goes && place(begins, rows, cut) == place(begins+1, rows, cut)
+				one := last.pair != nil && ymxs.SizeOf(p.tune, last.pair.source) == 1
+				if one {
 					single, open = last.pair.source, true
 				} else if last.pair == nil && before != now.under[pass] {
 					resets = false // a change can have set another cut after the next start
 				}
-				resets = resets && place(begins, rows, cut) == cut.First
+				for _, ends := range last.ends {
+					begins := ends.cut.Last + 1
+					goes = goes && (!one ||
+						place(begins, rows, cut) == place(begins+1, rows, cut))
+					resets = resets && place(begins, rows, cut) == cut.First
+				}
 			}
 		}
 		if goes {
@@ -586,15 +694,16 @@ func (p *pitches) targetOf(pass, n int) ymxs.Target {
 }
 
 // findNotes finds the rows that set a note and a detune: each start on a pitch
-// target, and each change that sets another note, detune or cut for one that
-// runs. The player has a tick handler for each row that a source plays, and for
-// another cut it makes them again, as for another note (SPEC.md 1.11.1).
+// target, and each change that sets another note, detune, level part or cut
+// for one that runs. The player has a tick handler for each row that a source
+// plays, and for another cut it makes them again, as for another note (SPEC.md
+// 1.11.1).
 func (p *pitches) findNotes() error {
 	for f, row := range p.rows {
 		for _, one := range ymxs.Operations(row) {
 			i := effectOf(one.Timer)
 			change, changes := one.Operation.(ymxs.Change)
-			start, starts := one.Operation.(ymxs.Start)
+			_, starts := p.at[[2]int{f, i}]
 			recuts := false
 			if changes {
 				var err error
@@ -603,8 +712,8 @@ func (p *pitches) findNotes() error {
 				}
 			}
 			ons := [2]*pair{p.plays(0, f, i), p.plays(1, f, i)}
-			for _, on := range ons {
-				if on != nil && (recuts || starts && !whole(p.tune, start)) {
+			for pass, on := range ons {
+				if on != nil && (recuts || starts && p.cuts[pass][f][i] != p.wholeOf(on)) {
 					on.cuts = true
 				}
 			}
@@ -615,26 +724,29 @@ func (p *pitches) findNotes() error {
 			if on == nil {
 				continue
 			}
-			if !changes {
+			if starts {
 				if err := p.note(f, i, one.Timer, ons, true); err != nil {
 					return err
 				}
 				continue
 			}
-			moves := recuts
+			moves, what := recuts, "note or the detune"
 			for pass, on := range ons {
 				if on != nil {
-					was, is := p.before(pass, f, one.Timer), p.after(pass, f, one.Timer)
-					moves = moves || *was.Note != *is.Note || *was.Detune != *is.Detune
+					value := p.moves(on, p.before(pass, f, one.Timer), p.after(pass, f, one.Timer))
+					if value == "level part" {
+						what = value
+					}
+					moves = moves || value != ""
 				}
 			}
 			if !moves {
 				continue
 			}
 			if ons[0] == nil || ons[1] == nil {
-				return fmt.Errorf("row %d: Timer %s changes the note or the detune of a source"+
-					" on %s that runs in one pass alone, and a row of the file does so in both"+
-					" or in neither", p.frames[f], one.Timer, ymxs.TargetName(on.target))
+				return fmt.Errorf("row %d: Timer %s changes the %s of a source on %s that runs in"+
+					" one pass alone, and a row of the file does so in both or in neither",
+					p.frames[f], one.Timer, what, ymxs.TargetName(on.target))
 			}
 			if err := p.note(f, i, one.Timer, ons, change.PlaceReset || recuts); err != nil {
 				return err
@@ -708,8 +820,8 @@ func (p *pitches) adapt(f, i int, timer ymxs.Timer, change ymxs.Change) (bool, e
 // meanwhile is adapt for a change in a row where this start can wait for its
 // switch. The player makes the tick handlers of the new source in its row, and
 // those of the source before it can still be in use, so there is no space for
-// others. Such a change therefore leaves the note, the detune and the cut of
-// each source that can run as they are, and is an error otherwise.
+// others. Such a change therefore leaves the note, the detune, the parts and
+// the cut of each source that can run as they are, and is an error otherwise.
 //
 // The mapping of the change is for a source on another target. The row also sets
 // it if a source on a pitch target runs already, which does not use it.
@@ -719,11 +831,11 @@ func (p *pitches) meanwhile(f, i int, timer ymxs.Timer, change ymxs.Change, star
 		last := p.lasts[pass][f][i]
 		pitch, others := last != none && p.starts[last].pair != nil, false
 		for _, one := range p.running(pass, f, i) {
-			if what := one.changes(change); what != "" {
+			if what := p.changes(one, change); what != "" {
 				return fmt.Errorf("row %d: Timer %s changes the %s while the start of row %d can"+
-					" still wait, and a row changes the note, the detune or the cut of a source"+
-					" on a pitch target before such a start or after its switch", p.frames[f],
-					timer, what, p.frames[p.starts[start].row])
+					" still wait, and a row changes the note, the detune, a part or the cut of a"+
+					" source on a pitch target before such a start or after its switch",
+					p.frames[f], timer, what, p.frames[p.starts[start].row])
 			}
 			others = others || one.pair == nil
 		}
@@ -741,16 +853,41 @@ func (p *pitches) meanwhile(f, i int, timer ymxs.Timer, change ymxs.Change, star
 	return nil
 }
 
-// changes returns which value of a source a change sets to another one, its
-// note, its detune or its cut, or an empty text.
-func (v values) changes(change ymxs.Change) string {
-	switch {
-	case v.pair != nil && change.Note != nil && *change.Note != v.note:
-		return "note"
-	case v.pair != nil && change.Detune != nil && *change.Detune != v.detune:
-		return "detune"
-	case change.Cut != nil && *change.Cut != v.cut:
+// changes returns which value of a source a change sets to another one: one of
+// moves, its shape part or its cut, or an empty text. A shape part with the
+// same shapes for every row of the source is the same.
+func (p *pitches) changes(one values, change ymxs.Change) string {
+	if one.pair != nil {
+		is := one.kept.After(change)
+		if value := p.moves(one.pair, one.kept, is); value != "" {
+			return value
+		}
+		if one.pair.buzzer && !slices.Equal(p.shapesOf(one.pair.source, one.kept),
+			p.shapesOf(one.pair.source, is)) {
+			return "shape part"
+		}
+	}
+	if change.Cut != nil && *change.Cut != one.cut {
 		return "cut"
+	}
+	return ""
+}
+
+// moves returns which value for the periods of a pair is another one after a
+// row than before it: the note, the detune or the level part, or an empty
+// text. A level part that maps every level of the source to the same one is
+// the same.
+func (p *pitches) moves(on *pair, was, is ymxs.Kept) string {
+	switch {
+	case *was.Note != *is.Note:
+		return "note"
+	case *was.Detune != *is.Detune:
+		return "detune"
+	case slices.ContainsFunc(on.levels, func(level int) bool {
+		return p.level(ymxs.PartOf(was.LevelPart), level) !=
+			p.level(ymxs.PartOf(is.LevelPart), level)
+	}):
+		return "level part"
 	}
 	return ""
 }
@@ -772,6 +909,11 @@ func (p *pitches) cutBefore(pass, f, i int) ymxs.Cut {
 	return p.cuts[pass][f][i]
 }
 
+// wholeOf returns the cut with every row of the source of a pair.
+func (p *pitches) wholeOf(on *pair) ymxs.Cut {
+	return ymxs.Cut{First: 0, Last: ymxs.SizeOf(p.tune, on.source) - 1}
+}
+
 // operate replaces the operation of a timer in row f of the new tune.
 func (p *pitches) operate(f int, timer ymxs.Timer, operation ymxs.Operation) {
 	p.out[f].Operations = maps.Clone(p.out[f].Operations)
@@ -779,9 +921,13 @@ func (p *pitches) operate(f int, timer ymxs.Timer, operation ymxs.Operation) {
 }
 
 // note adds a row that sets the note and the detune that the timer keeps after
-// it. The coarse bit is 1 if the row starts a source, resets the place or sets
-// another cut, and otherwise if the high byte of a period changes in one of the
-// passes (SPEC.md 1.14).
+// it, the detune through the level part. The coarse bit is 1 if the row starts
+// a source, resets the place or sets another cut, and otherwise if the high
+// byte of a period changes in one of the passes (SPEC.md 1.14).
+//
+// A row has one number of a detune for both passes. If both play one source,
+// and the timer keeps two level parts, both parts must therefore have the same
+// entries for the levels of the source.
 func (p *pitches) note(f, i int, timer ymxs.Timer, ons [2]*pair, coarse bool) error {
 	once, again := p.after(0, f, timer), p.after(1, f, timer)
 	for _, one := range []struct {
@@ -789,13 +935,19 @@ func (p *pitches) note(f, i int, timer ymxs.Timer, ons [2]*pair, coarse bool) er
 		first, loop int
 	}{{"note", *once.Note, *again.Note}, {"detune", *once.Detune, *again.Detune}} {
 		if one.first != one.loop {
-			return fmt.Errorf("row %d: Timer %s plays at the %s the timer keeps, %d in the"+
-				" first pass and %d in the loop, and a row has one for both: set the note and"+
-				" the detune in this row", p.frames[f], timer, one.name, one.first, one.loop)
+			return p.keeps(f, timer, "at the "+one.name, one.first, one.loop,
+				"the note and the detune")
 		}
 	}
-	note, detune := *once.Note, *once.Detune
+	note, detunes := *once.Note, [2]mapped{p.mappedOf(ons[0], once), p.mappedOf(ons[1], again)}
+	if ons[0] == ons[1] && slices.ContainsFunc(ons[0].levels, func(level int) bool {
+		return p.entry(detunes[0], level) != p.entry(detunes[1], level)
+	}) {
+		return p.keeps(f, timer, "through the level part", ymxs.PartOf(once.LevelPart),
+			ymxs.PartOf(again.LevelPart), "the level part")
+	}
 	for pass, on := range ons {
+		detune := detunes[pass]
 		if !slices.Contains(on.detunes, detune) {
 			on.detunes = append(on.detunes, detune)
 		}
@@ -811,19 +963,47 @@ func (p *pitches) note(f, i int, timer ymxs.Timer, ons [2]*pair, coarse bool) er
 			p.highest[scale] = max(p.highest[scale], entry)
 			if !coarse {
 				was := p.before(pass, f, timer)
-				before := *was.Note + p.entry(*was.Detune, level)
+				before := *was.Note + p.entry(p.mappedOf(on, was), level)
 				coarse = p.periods[scale][entry]>>8 != p.periods[scale][before]>>8
 			}
 		}
 	}
-	p.notes = append(p.notes, noteRow{row: f, effect: i, note: note, detune: detune, ons: ons,
+	p.notes = append(p.notes, noteRow{row: f, effect: i, note: note, detunes: detunes, ons: ons,
 		cuts: [2]ymxs.Cut{p.cuts[0][f][i], p.cuts[1][f][i]}, coarse: coarse})
 	return nil
 }
 
+// keeps returns the error for a row in which the timer keeps another value in
+// the loop than in the first pass.
+func (p *pitches) keeps(f int, timer ymxs.Timer, plays string, first, loop int,
+	sets string) error {
+	return fmt.Errorf("row %d: Timer %s plays %s the timer keeps, %d in the first pass and %d"+
+		" in the loop, and a row has one for both: set %s in this row", p.frames[f], timer,
+		plays, first, loop, sets)
+}
+
+// mappedOf returns the detune of a pair with these values.
+func (p *pitches) mappedOf(on *pair, kept ymxs.Kept) mapped {
+	out := mapped{part: ymxs.PartOf(kept.LevelPart), detune: *kept.Detune}
+	if !slices.ContainsFunc(on.levels, func(level int) bool {
+		return p.level(out.part, level) != level
+	}) {
+		out.part = ymxs.Identity
+	}
+	return out
+}
+
+// level returns the level to which a level part maps one.
+func (p *pitches) level(part, level int) int {
+	if part == ymxs.Identity {
+		return level
+	}
+	return p.tune.Transformations[part-1].Entries[level]
+}
+
 // entry returns the distance of a level from the note in a detune.
-func (p *pitches) entry(detune, level int) int {
-	return p.tune.Detunes[detune-1].Entries[level]
+func (p *pitches) entry(one mapped, level int) int {
+	return p.tune.Detunes[one.detune-1].Entries[p.level(one.part, level)]
 }
 
 // overlaps reports an error if another effect writes a register of the period
@@ -913,9 +1093,10 @@ func (p *pitches) registers() error {
 			p.starts[n].timer, ymxs.TargetName(p.starts[n].pair.target))
 	}
 	// begins reports whether start n writes the period in row f, and does not
-	// wait for its switch then.
+	// wait for its switch then. For a change of the shape part the source runs
+	// already.
 	begins := func(pass, f, n int) bool {
-		return p.starts[n].row == f &&
+		return p.starts[n].row == f && !p.starts[n].shapes &&
 			len(p.earlier(pass, f, effectOf(p.starts[n].timer), true)) == 0
 	}
 	for f, row := range p.rows {
@@ -1146,19 +1327,19 @@ func (p *pitches) reads(pass, f int, register ymxs.Register) (bool, bool) {
 }
 
 // share makes the sources of the file. Pairs of one source on different
-// effects share one if the order of the levels is the same in the detunes of
-// all of them. A timer that starts a source on two targets has two pairs, and
-// so the file has the source twice.
+// effects share one if they have the same shapes, and if the order of the
+// levels is the same in the detunes of all of them. A timer that starts a
+// source on two targets or with two lists of shapes has two pairs, and so the
+// file has the source twice.
 func (p *pitches) share() error {
 	for _, one := range p.pairs {
 		ranks, clash := p.ranks(one, one.detunes)
 		source, name := p.tune.Sources[one.source-1], ymxs.TargetName(one.target)
 		if clash != nil {
-			return fmt.Errorf("the source %s runs on %s with detune %d, %s, where level %d is"+
-				" below level %d, and with detune %d, %s, where it is above it, and the player"+
-				" has one order for the levels of a source", source.Name, name, clash.rises,
-				p.tune.Detunes[clash.rises-1].Name, clash.low, clash.high, clash.falls,
-				p.tune.Detunes[clash.falls-1].Name)
+			return fmt.Errorf("the source %s runs on %s with %s, where level %d is below level"+
+				" %d, and with %s, where it is above it, and the player has one order for the"+
+				" levels of a source", source.Name, name, p.nameOf(clash.rises), clash.low,
+				clash.high, p.nameOf(clash.falls))
 		}
 		if one.buzzer && len(ranks) > ymxr.PitchLevels/2 {
 			return fmt.Errorf("the source %s runs on %s with %d levels, and a source there has"+
@@ -1180,10 +1361,21 @@ func (p *pitches) share() error {
 	return nil
 }
 
+// nameOf returns a detune by number and name, with the transformation of its
+// level part, if there is one.
+func (p *pitches) nameOf(one mapped) string {
+	out := fmt.Sprintf("detune %d, %s", one.detune, p.tune.Detunes[one.detune-1].Name)
+	if one.part != ymxs.Identity {
+		out += fmt.Sprintf(", through transformation %d, %s", one.part,
+			p.tune.Transformations[one.part-1].Name)
+	}
+	return out
+}
+
 // joins reports whether the pair can use this source of the file.
 func (p *pitches) joins(file *fileSource, one *pair) bool {
 	for _, other := range file.pairs {
-		if other.effect == one.effect {
+		if other.effect == one.effect || !slices.Equal(other.shapes, one.shapes) {
 			return false
 		}
 	}
@@ -1196,7 +1388,8 @@ func (p *pitches) joins(file *fileSource, one *pair) bool {
 // clash is two levels in another order in two detunes: low is below high in
 // the detune rises, and above it in the detune falls.
 type clash struct {
-	low, high, rises, falls int
+	low, high    int
+	rises, falls mapped
 }
 
 // ranks returns the levels of a pair in the order of their entries in these
@@ -1205,7 +1398,7 @@ type clash struct {
 // two levels has the higher pitch, so this order must be the same in every
 // detune (SPEC.md 3.7). For the buzzer there is no such order, and the levels
 // are in that of their numbers.
-func (p *pitches) ranks(one *pair, detunes []int) ([][]int, *clash) {
+func (p *pitches) ranks(one *pair, detunes []mapped) ([][]int, *clash) {
 	levels, sums := slices.Clone(one.levels), map[int]int{}
 	for x, low := range one.levels {
 		for _, detune := range detunes {
@@ -1215,14 +1408,14 @@ func (p *pitches) ranks(one *pair, detunes []int) ([][]int, *clash) {
 			found := clash{low: low, high: high}
 			for _, detune := range detunes {
 				rise := p.entry(detune, high) - p.entry(detune, low)
-				if rise > 0 && found.rises == 0 {
+				if rise > 0 && found.rises.detune == 0 {
 					found.rises = detune
 				}
-				if rise < 0 && found.falls == 0 {
+				if rise < 0 && found.falls.detune == 0 {
 					found.falls = detune
 				}
 			}
-			if found.rises != 0 && found.falls != 0 && !one.buzzer {
+			if found.rises.detune != 0 && found.falls.detune != 0 && !one.buzzer {
 				return nil, &found
 			}
 		}
@@ -1233,7 +1426,7 @@ func (p *pitches) ranks(one *pair, detunes []int) ([][]int, *clash) {
 	var out [][]int
 	for _, level := range levels {
 		at := slices.IndexFunc(out, func(rank []int) bool {
-			return !slices.ContainsFunc(detunes, func(detune int) bool {
+			return !slices.ContainsFunc(detunes, func(detune mapped) bool {
 				return p.entry(detune, rank[0]) != p.entry(detune, level)
 			})
 		})
@@ -1248,7 +1441,7 @@ func (p *pitches) ranks(one *pair, detunes []int) ([][]int, *clash) {
 
 // entriesOf returns a detune as the entries for the levels of the file. The
 // player needs two levels, so a source with one has its entry twice.
-func (p *pitches) entriesOf(file *fileSource, detune int) []int {
+func (p *pitches) entriesOf(file *fileSource, detune mapped) []int {
 	var out []int
 	for _, rank := range file.ranks {
 		out = append(out, p.entry(detune, rank[0]))
@@ -1263,12 +1456,10 @@ func (p *pitches) entriesOf(file *fileSource, detune int) []int {
 // source runs in the loop, the detune is therefore at the same place in the
 // lists of both.
 //
-// A new note is in the registers after the frame, or after the first tick whose
-// row has another level than the row before it (YMXS, SPEC.md 3.10.6). The rows
-// that a source plays can have one level alone, and two levels of the tune can
-// be one in the file, whose tick then leaves the period out. Each row that sets
-// a note of such a source therefore has the coarse bit, so that the frame writes
-// the period.
+// A new note is in the registers after the frame, or after the first tick
+// whose row has another level than the row before it, each through the level
+// part (YMXS, SPEC.md 3.10.6). A row that sets a note has the coarse bit, so
+// that the frame writes the period, if a tick can leave that one out (hides).
 func (p *pitches) lists() error {
 	for n := range p.notes {
 		one := &p.notes[n]
@@ -1277,10 +1468,9 @@ func (p *pitches) lists() error {
 		for pass, on := range one.ons {
 			if !slices.Contains(in, on.file) {
 				in = append(in, on.file)
-				entries = append(entries, p.entriesOf(on.file, one.detune))
-				one.coarse = one.coarse || len(on.file.ranks) < len(on.levels)
+				entries = append(entries, p.entriesOf(on.file, one.detunes[pass]))
 			}
-			one.coarse = one.coarse || p.single(on, one.cuts[pass])
+			one.coarse = one.coarse || p.hides(on, one.cuts[pass], one.detunes[pass].part)
 		}
 		one.number = placeOf(in, entries, false)
 		if one.number == none {
@@ -1314,12 +1504,17 @@ func (p *pitches) lists() error {
 	return nil
 }
 
-// single reports whether the rows of a cut have one level in the file.
-func (p *pitches) single(on *pair, cut ymxs.Cut) bool {
+// hides reports whether the ticks of a pair can leave out a new note under
+// this cut and level part. The rows of the cut can have one level alone, or
+// the file can have one level for two.
+func (p *pitches) hides(on *pair, cut ymxs.Cut, part int) bool {
 	rows := p.tune.Sources[on.source-1].Table.Rows[cut.First : cut.Last+1]
-	level := on.file.level(rows[0][0])
 	return !slices.ContainsFunc(rows, func(row []int) bool {
-		return on.file.level(row[0]) != level
+		return p.level(part, row[0]) != p.level(part, rows[0][0])
+	}) || slices.ContainsFunc(on.file.ranks, func(rank []int) bool {
+		return slices.ContainsFunc(rank, func(level int) bool {
+			return p.level(part, level) != p.level(part, rank[0])
+		})
 	})
 }
 
@@ -1364,6 +1559,10 @@ func (p *pitches) tuned() ymxs.Tune {
 		one.number = len(out.Sources)
 	}
 	for _, now := range p.starts {
+		if now.shapes {
+			p.begins[[2]int{now.row, effectOf(now.timer)}] = now.pair.file.number
+			continue
+		}
 		if now.pair == nil && !now.resets {
 			continue
 		}
@@ -1386,15 +1585,15 @@ func (p *pitches) tuned() ymxs.Tune {
 }
 
 // sourceOf returns a source as the file has it. A row for the buzzer has the
-// level in bits 6 to 4 and the shape below it. The player needs two rows, so
-// a source of one row has it twice (SPEC.md 3.7).
+// level in bits 6 to 4 and the shape below it, through the shape part. The
+// player needs two rows, so a source of one row has it twice (SPEC.md 3.7).
 func (p *pitches) sourceOf(one *fileSource) ymxs.Source {
 	source := p.tune.Sources[one.source-1]
 	var rows [][]int
-	for _, row := range source.Table.Rows {
+	for r, row := range source.Table.Rows {
 		value := one.level(row[0])
-		if one.pairs[0].buzzer {
-			value = value<<4 | row[1]
+		if on := one.pairs[0]; on.buzzer {
+			value = value<<4 | on.shapes[r]
 		}
 		rows = append(rows, []int{value})
 	}
@@ -1404,8 +1603,18 @@ func (p *pitches) sourceOf(one *fileSource) ymxs.Source {
 	return ymxs.Source{Name: source.Name, Table: ymxs.Repeating(rows, 0)}
 }
 
-// write writes the pitch columns into a table with all groups (SPEC.md 1.14).
-func (p *pitches) write(column [][]byte) {
+// write writes the pitch columns into a table with all groups (SPEC.md 1.14),
+// and the source of each start that is a change of the shape part in the tune.
+// started has the numbers of the sources of the new tune in the order of the
+// file.
+//
+// The target and the cut that the player keeps are those of the source that
+// runs, so the row leaves their columns as they are for a change. Its rate
+// columns are also those of a change.
+func (p *pitches) write(column [][]byte, started []int) {
+	for at, source := range p.begins {
+		column[ymxr.Effect+4*at[1]+1][at[0]] = byte(0x80 | slices.Index(started, source) + 1)
+	}
 	for _, one := range p.notes {
 		high := ymxr.NoteSet | one.note>>8
 		if one.coarse {
@@ -1564,9 +1773,11 @@ func (p *pitches) tuneRows(pass, f, i int, player [][2]int) [][2]int {
 	for _, row := range rows[cut.First : cut.Last+1] {
 		shape := 0
 		if on.buzzer {
-			shape = row[1]
+			shape = ymxs.ShapeOf(p.tune, kept, row)
 		}
-		out = append(out, [2]int{*kept.Note + p.entry(*kept.Detune, row[0]), shape})
+		level := ymxs.LevelOf(p.tune, kept, row)
+		out = append(out, [2]int{*kept.Note + p.tune.Detunes[*kept.Detune-1].Entries[level],
+			shape})
 	}
 	if len(rows) == 1 && len(player) > 0 {
 		out[0] = player[0]

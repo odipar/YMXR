@@ -607,8 +607,9 @@ func TestAStartAfterASourceOfOneRowResetsThePlace(t *testing.T) {
 		" longer one, and a source of one row has two in the file")
 }
 
-// A tune in which a sample uses the source of another one has the pitch columns
-// and the block of the tune before that.
+// A tune in which a sample uses the source of another one has the pitch
+// columns and the block of the tune before that. The start of the sample sets
+// the level part for the next start on its timer.
 func TestATuneWithASharedSampleHasTheSamePitches(t *testing.T) {
 	row := func(first, second ymxs.Operation) ymxs.Row {
 		return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: first,
@@ -619,8 +620,8 @@ func TestATuneWithASharedSampleHasTheSamePitches(t *testing.T) {
 	tune := pitched([]ymxs.Source{wave, sampleOf(schema.ShareLeast, 0),
 		sampleOf(schema.ShareLeast, 2)}, []ymxs.Detune{up, wide}, 1,
 		row(tuned(1, toneA, 1000, 2), play(2, ymxs.R9, 0)),
-		row(change, play(3, ymxs.R9, 0)),
-		row(tuned(1, toneA, 900, 1), play(2, ymxs.R9, 0)))
+		row(change, through(play(3, ymxs.R9, 0), 1, 0)),
+		row(tuned(1, toneA, 900, 1), tuned(1, toneB, 1000, 1)))
 	shared, replaced := schema.Share(tune)
 	expectSame(t, "the number of samples", replaced, 1)
 	made, other := madeOf(t, shared), madeOf(t, tune)
@@ -631,6 +632,8 @@ func TestATuneWithASharedSampleHasTheSamePitches(t *testing.T) {
 		expectByte(t, fmt.Sprintf("the detune of row %d", row), pitchCells(made, 0, row)[0],
 			byte(detune))
 	}
+	expectSame(t, "the detunes", made.Columns.Pitch.Detunes,
+		[][]int{wide.Entries, up.Entries, {-10, -10, 0}})
 }
 
 // A tune with scales, detunes and notes, but without a start on a pitch target,

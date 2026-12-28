@@ -238,7 +238,7 @@ func countOf(selected map[ymxs.Timer]map[int]bool) int {
 // tablesOf adds the tables of the sources that start to out, each with its
 // size in a tune file. A column has an even number of bytes.
 func tablesOf(tune ymxs.Tune, rows []ymxs.Row, out map[string]int) {
-	for _, n := range startedOf(rows) {
+	for _, n := range startedOf(rows, nil) {
 		table := tune.Sources[n-1].Table
 		at, repeats := table.Repeat()
 		width := len(table.Rows[0])
@@ -290,7 +290,7 @@ func samplesOf(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes) []int
 	}
 	volumes := map[int]int{}
 	var out []int
-	for _, n := range startedOf(rows) {
+	for _, n := range startedOf(rows, nil) {
 		values := tune.Sources[n-1].Table.Rows
 		if others[n] || len(values) < ShareLeast {
 			continue

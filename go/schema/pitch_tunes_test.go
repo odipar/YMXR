@@ -174,7 +174,10 @@ func randomTune(d *dice) ymxs.Tune {
 		Octave: 128 << d.below(8)}
 	tune.BuzzerScale = &ymxs.Scale{Period: (100+d.below(32000))<<16 + d.below(65536),
 		Octave: 128 << d.below(8)}
-	randomDetunes(d, &tune)
+	order := randomDetunes(d, &tune)
+	if d.one(3) {
+		randomParts(d, &tune, order)
+	}
 	// A cut of a change must be inside each source of its timer, so it is in the
 	// first rows, whose number is that of the shortest source. Copy from frame
 	// has one row, and is in the tunes with one.
@@ -230,8 +233,8 @@ func randomTune(d *dice) ymxs.Tune {
 }
 
 // randomDetunes adds 1 to 6 detunes of 16 levels. Most of them have the levels
-// in one order.
-func randomDetunes(d *dice, tune *ymxs.Tune) {
+// in one order, which it returns.
+func randomDetunes(d *dice, tune *ymxs.Tune) []int {
 	order := make([]int, 16)
 	for level := range order {
 		order[level] = level
@@ -255,6 +258,30 @@ func randomDetunes(d *dice, tune *ymxs.Tune) {
 		}
 		tune.Detunes = append(tune.Detunes, ymxs.Detune{Name: fmt.Sprintf("detune %d", number+1),
 			Entries: entries})
+	}
+	return order
+}
+
+// randomParts adds three transformations for the level parts and the shape
+// parts. Most of them keep this order of the levels, and one in two leaves the
+// ones in the middle as they are.
+func randomParts(d *dice, tune *ymxs.Tune, order []int) {
+	for number := range 3 {
+		entries, first, last, steps := make([]int, 16), d.below(8), 15-d.below(8), d.one(2)
+		for at, level := range order {
+			if steps && at > 0 {
+				first = min(15, first+d.below(3))
+			}
+			entries[level] = order[first]
+			if !steps {
+				entries[level] = order[min(max(at, first), last)]
+			}
+		}
+		if d.one(20) {
+			entries[0], entries[1] = entries[1], entries[0]
+		}
+		tune.Transformations = append(tune.Transformations, ymxs.Transformation{
+			Name: fmt.Sprintf("part %d", number+1), Entries: entries})
 	}
 }
 
@@ -300,8 +327,8 @@ func randomSources(d *dice, tune *ymxs.Tune, least int) (tones, buzzers, volumes
 	return tones, buzzers, volumes
 }
 
-// randomPart returns a cut of a source with this number of rows.
-func randomPart(d *dice, rows int) *ymxs.Cut {
+// randomCut returns a cut of a source with this number of rows.
+func randomCut(d *dice, rows int) *ymxs.Cut {
 	first := d.below(rows)
 	return &ymxs.Cut{First: first, Last: first + d.below(rows-first)}
 }
@@ -309,6 +336,8 @@ func randomPart(d *dice, rows int) *ymxs.Cut {
 // randomOperation returns an operation for a timer that keeps these values. A
 // start has a value that the timer does not keep yet, and leaves out some of
 // the others. A cut of a change is in the first rows, whose number is least.
+// The parts of the levels and the shapes are the identity and the
+// transformations of randomParts.
 func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Target,
 	timer ymxs.Timer, tones, buzzers, volumes []int, least int) ymxs.Operation {
 	note, detune := 1500+d.below(8000), 1+d.below(len(tune.Detunes))
@@ -316,6 +345,16 @@ func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Ta
 		note = min(9500, max(1500, *kept.Note+d.below(41)-20))
 	}
 	count, divides := 50+d.below(100), prescaler([]int{10, 64, 200}[d.below(3)])
+	var level, shape *int
+	if len(tune.Transformations) > 2 {
+		numbers := []int{0, 3, 4, 5}
+		if d.one(3) {
+			level = &numbers[d.below(4)]
+		}
+		if d.one(2) {
+			shape = &numbers[d.below(4)]
+		}
+	}
 	var change ymxs.Change
 	throw := d.below(10)
 	if throw < 5 {
@@ -334,7 +373,7 @@ func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Ta
 				change.Detune = &detune
 			}
 			if d.one(4) {
-				change.Cut = randomPart(d, ymxs.SourceSize(tune.Sources[start.Source-1]))
+				change.Cut = randomCut(d, ymxs.SourceSize(tune.Sources[start.Source-1]))
 			}
 		} else if voice, tone := voiceOf(targets); tone && least == 1 && d.one(3) {
 			start.Source, start.Target = ymxs.Frame, ymxs.SetTone{Voice: voice}
@@ -351,12 +390,17 @@ func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Ta
 			change.Prescaler, change.Count = &divides, &count
 		}
 		change.TimerReset, change.PlaceReset = d.one(2), !d.one(6)
+		change.LevelPart, change.ShapePart = level, shape
 		start.Deferred = d.one(3)
 		start.Change = change
 		if kept.Target != nil && kept.Target == start.Target && d.one(2) {
 			start.Target = nil
 		}
 		return start
+	}
+	change.LevelPart, change.ShapePart = level, shape
+	if (level != nil || shape != nil) && d.one(2) {
+		return change
 	}
 	switch throw {
 	case 5, 6:
@@ -382,7 +426,7 @@ func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Ta
 		}
 	}
 	if d.one(6) {
-		change.Cut = randomPart(d, least)
+		change.Cut = randomCut(d, least)
 	}
 	return change
 }
@@ -434,8 +478,9 @@ func before(place, first, last, back int) int {
 }
 
 // playing is a source of the tune that runs on a timer, or that waits for its
-// switch. rows is empty for copy from frame. The rate is that of a running
-// effect, and the resets are those of the start.
+// switch. rows is empty for copy from frame. levels and shapes are the level
+// part and the shape part. The rate is that of a running effect, and the
+// resets are those of the start.
 type playing struct {
 	rows           [][]int
 	repeats        bool
@@ -443,6 +488,7 @@ type playing struct {
 	cut            ymxs.Cut
 	note, detune   int
 	parts          map[ymxs.Register]int
+	levels, shapes int
 	divisor, count int
 	timer, place   bool
 
@@ -514,6 +560,7 @@ func (p *tunePlayer) operations(now int) (row ymxs.Row, writes [4]bool) {
 func (p *tunePlayer) playingOf(start ymxs.Start, kept ymxs.Kept) *playing {
 	out := &playing{repeats: ymxs.RepeatsOf(p.tune, start.Source), target: kept.Target,
 		cut: ymxs.StartCut(p.tune, start), parts: maps.Clone(kept.Parts),
+		levels: ymxs.PartOf(kept.LevelPart), shapes: ymxs.PartOf(kept.ShapePart),
 		divisor: ymxs.Divides(*kept.Prescaler), count: ymxs.Ticks(*kept.Count),
 		timer: start.Change.TimerReset, place: start.Change.PlaceReset}
 	if out.parts == nil {
@@ -570,6 +617,12 @@ func (p *tunePlayer) change(x ymxs.Timer, now int, change ymxs.Change) bool {
 	if change.Detune != nil {
 		runs.detune = *change.Detune
 	}
+	if change.LevelPart != nil {
+		runs.levels = *change.LevelPart
+	}
+	if change.ShapePart != nil {
+		runs.shapes = *change.ShapePart
+	}
 	if change.Cut != nil && !runs.single {
 		runs.cut = *change.Cut
 	}
@@ -607,11 +660,31 @@ func (p *tunePlayer) writes(register ymxs.Register, copies bool) bool {
 }
 
 // level returns the level and the shape of the row that is back rows before the
-// place of the timer. The shape of a tone is its level.
-func (p *tunePlayer) level(x ymxs.Timer, back int) (int, int) {
+// place of the timer, each through its part (YMXS, SPEC.md 3.10.4).
+func (p *tunePlayer) level(x ymxs.Timer, back int) (level, shape int) {
 	runs := p.runs[x]
 	row := runs.rows[before(p.place[x], runs.cut.First, runs.cut.Last, back)]
-	return row[0], row[len(row)-1]
+	through := func(part, value int) int {
+		if part == ymxs.Identity {
+			return value
+		}
+		return p.tune.Transformations[part-1].Entries[value]
+	}
+	if len(row) > 1 {
+		shape = through(runs.shapes, row[1])
+	}
+	return through(runs.levels, row[0]), shape
+}
+
+// single reports whether the source of the timer has one level under its cut.
+func (p *tunePlayer) single(x ymxs.Timer) bool {
+	first, _ := p.level(x, 0)
+	for back := range p.runs[x].cut.Last - p.runs[x].cut.First {
+		if level, _ := p.level(x, back+1); level != first {
+			return false
+		}
+	}
+	return true
 }
 
 // period returns the period of that row.
@@ -1058,15 +1131,17 @@ func (p *filePlayer) tick(i int) {
 	}
 }
 
-// comparison has both players of a tune, and what a file can have otherwise than
-// its tune. known has the registers that are the same in both. After a note
-// change without the coarse bit a register is late: it has the period of the
-// tune from the first tick on whose row has another level than the row before it
-// (YMXS, SPEC.md 3.10.6). A register is mixed if a row of the file sets it while
-// a pitch source runs, up to the switch to a deferred start: a tick then leaves
-// out the byte that is the same as in the row before it. lost has the effects
-// whose timer a row of the file starts again after a source that played once,
-// for which the converter has a warning.
+// comparison has both players of a tune, and what a file can have otherwise
+// than its tune. known has the registers that are the same in both. After a
+// note change without the coarse bit a register is late: it has the period of
+// the tune from the first tick on whose row has another level than the row
+// before it, each through the level part. If all rows of the cut have one
+// level, it is not late (YMXS, SPEC.md 3.10.6). A register is mixed if a row
+// of the file sets it while a pitch source runs, up to the switch to a
+// deferred start: a tick then leaves out the byte that is the same as in the
+// row before it. lost has the effects whose timer a row of the file starts
+// again after a source that played once, for which the converter has a
+// warning.
 type comparison struct {
 	t                  *testing.T
 	want               *tunePlayer
@@ -1077,9 +1152,10 @@ type comparison struct {
 
 	// since has the frame of the last start of each timer, and later is the
 	// number of deferred starts, from or to a source on a pitch target, that a
-	// tick performed after the frame of the start.
-	since [4]int
-	later int
+	// tick performed after the frame of the start. shapes is the number of
+	// changes that start a source in the file, which has other shapes.
+	since         [4]int
+	later, shapes int
 }
 
 // playsThePitches plays the tune and its file in the first pass and in two more
@@ -1117,7 +1193,7 @@ func playsThePitches(t *testing.T, d *dice, tune ymxs.Tune, file []byte) *compar
 // row plays a row in both. It returns false if a deferred start comes on a lost
 // effect, which waits in the file alone.
 func (c *comparison) row(now int) bool {
-	was := c.want.runs
+	was, ran := c.want.runs, c.got.runs
 	row, writes := c.want.operations(now)
 	fills := c.got.operations(now)
 	for _, x := range ymxs.Timers {
@@ -1131,10 +1207,14 @@ func (c *comparison) row(now int) bool {
 		case ymxs.Stop:
 			c.lost[i] = false
 		case ymxs.Change:
+			if c.got.runs[i] != ran[i] {
+				c.shapes++
+			}
 			c.lost[i] = c.want.runs[x] == nil && c.got.clocks[i].divisor != 0
-			if runs := c.want.runs[x]; runs != nil && ymxs.IsPitch(runs.target) &&
-				was[x] == runs && (o.Note != nil || o.Detune != nil) {
-				c.late[ymxs.Number(ymxs.TargetRegisters(runs.target)[0])] = true
+			if runs := c.want.runs[x]; runs != nil && ymxs.IsPitch(runs.target) {
+				n := ymxs.Number(ymxs.TargetRegisters(runs.target)[0])
+				c.late[n] = (c.late[n] || was[x] == runs && (o.Note != nil || o.Detune != nil ||
+					o.LevelPart != nil)) && !c.want.single(x)
 			}
 		}
 		c.places(x)
@@ -1327,11 +1407,11 @@ func madeBytes(made schema.Made, err error) []byte {
 
 // randomSum is the sum of madeBytes for the random tunes 0 to 2,999. The Java
 // test has the same one, so both converters make the same file of each tune.
-const randomSum = 0x2057fc7b
+const randomSum = 0xbc9690c8
 
 // The files of random tunes play the periods of the tunes.
 func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {
-	sum, plays, parts, later := crc32.NewIEEE(), 0, 0, 0
+	sum, plays, cuts, parts, later, shapes := crc32.NewIEEE(), 0, 0, 0, 0, 0
 	for seed := range 3000 {
 		d := &dice{state: uint32(seed)}
 		tune := randomTune(d)
@@ -1346,15 +1426,20 @@ func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {
 		if made.Columns.Effects&ymxr.Pitches != 0 {
 			plays++
 			if made.Columns.Effects&ymxr.PitchCuts != 0 {
+				cuts++
+			}
+			if ymxs.MapsPitches(tune) {
 				parts++
 			}
-			later += playsThePitches(t, d, tune, file(t, made)).later
+			played := playsThePitches(t, d, tune, file(t, made))
+			later, shapes = later+played.later, shapes+played.shapes
 		}
 	}
-	if plays < 1000 || parts < 500 || later < 80 {
+	if plays < 1000 || cuts < 500 || parts < 300 || later < 80 || shapes < 80 {
 		t.Fatalf("%d of the tunes have a pitch source, %d a cut or a deferred start on one, and"+
-			" %d such starts are performed in a later frame, and the test is for 1000, 500 and 80"+
-			" or more", plays, parts, later)
+			" %d a level part or a shape part. %d such starts are performed in a later frame, and"+
+			" %d changes start a source in the file. The test is for 1000, 500, 300, 80 and 80 or"+
+			" more", plays, cuts, parts, later, shapes)
 	}
 	if got := sum.Sum32(); got != randomSum {
 		t.Fatalf("the sum of the tunes is %#x, and it is %#x in Java", got, uint32(randomSum))

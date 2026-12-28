@@ -135,8 +135,8 @@ func TestAChangeWhileADeferredStartWaits(t *testing.T) {
 	place.Note, place.Detune, place.TimerReset = nil, nil, false
 	faster.Note, faster.Detune, faster.TimerReset, faster.PlaceReset = nil, nil, false, false
 	faster.Count = &quick
-	const rest = " can still wait, and a row changes the note, the detune or the cut of a source" +
-		" on a pitch target before such a start or after its switch"
+	const rest = " can still wait, and a row changes the note, the detune, a part or the cut of" +
+		" a source on a pitch target before such a start or after its switch"
 	for _, one := range []struct {
 		line string
 		tune ymxs.Tune
