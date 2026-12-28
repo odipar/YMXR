@@ -367,8 +367,14 @@ FX_BSEL         equ     59              ; the target of the running handler
 FX_SIZE         equ     60
 WS_BASE         equ     2296
                 .else
+                .if     YMXR_PITCH
+FX_PAIR         equ     20              ; the pair of the running pitch source
+FX_SIZE         equ     24              ; (pitch.S)
+WS_BASE         equ     2152
+                .else
 FX_SIZE         equ     20              ; up to and with FX_ROWS, which a reset
 WS_BASE         equ     2136            ; of the place reads, if counted
+                .endif
                 .endif
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_BASE
@@ -935,6 +941,93 @@ YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
                 .endif
 WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
+
+                .if     YMXR_PITCH
+; A pitch table (pitch.S).
+PITCH_ENVELOPE  equ     3               ; in place of the voice: the envelope
+PITCH_MARK      equ     3               ; bit of TF_SYNC: a pitch block
+PITCH_COLUMN    equ     30              ; the map, and at + 4 and + 8 the
+                                        ; position, for effect 0
+SHAPE_PITCH     equ     11              ; FX_SHAPE of a chain
+TAG_PITCH       equ     -8              ; its cell in WS_SOURCES
+PITCH_RATIO     equ     45303           ; (1 - 2^(-1/128)) * 2^23
+
+; The pitch block (BINARIES.md 1.6), after the source index and the claims.
+PB_PERIOD       equ     0               ; the table of periods of the voices:
+                                        ; period 0, 16.16
+PB_ENTRIES      equ     4               ; the number of its entries, or 0
+PB_STEPS        equ     6               ; and of those in an octave, 128 * 2^n
+PB_TABLE        equ     8               ; that of the envelope has the same
+PB_PAIRS        equ     16              ; the number of pairs
+PB_LIST         equ     20              ; the pairs
+PB_PAIR         equ     8               ; the size of a pair: the effect, the
+                                        ; source, the voice, the number of
+                                        ; levels, and a word with the offset
+                                        ; of the list of its maps
+
+; A handler for a voice, 32 bytes at a multiple of 32. The fine half is at the
+; place of the coarse one, exclusive or 8.
+PV_ROW          equ     32
+PV_FALL         equ     8               ; a lower level: the entry for the fine
+                                        ; half alone. That of both is 0
+PV_FALLCOARSE   equ     4               ; the coarse half there
+PV_FALLAIM      equ     18              ; and the aim
+                .if     YMXR_AEOI
+PV_RISE         equ     6               ; a higher level: its entry
+                .else
+PV_RISE         equ     0
+                .endif
+PV_RISEAIM      equ     PV_RISE+2
+PV_LAST         equ     20              ; the write of the coarse half, or an
+PV_RISECOARSE   equ     24              ; rte over its first word
+PV_FLIP         equ     $21FC^$4E73     ; from one to the other
+PV_SAMEAIM      equ     2               ; the same level: the aim. Its entry is
+                                        ; 0
+; A handler for the envelope, 64 bytes at a multiple of 64.
+PE_ROW          equ     64
+PE_COARSE       equ     4               ; the coarse half. Its entry is 0
+PE_FINE         equ     8               ; the entry for the fine half and R13
+PE_SHAPE        equ     16              ; and that for R13 alone
+PE_AIM          equ     26              ; the aim
+; The last word of row k has the mask of the comparisons 16 k to 16 k + 15.
+
+; The record of a pair, after its two chains. A fill reads the first five with
+; one instruction, and a short fill the next three.
+PR_NOW          equ     0               ; the chain that runs
+PR_FILL         equ     4               ; the fill
+PR_LIST         equ     8               ; the list of its maps
+PR_TABLE        equ     12              ; the table of periods, and 32,768
+PR_OTHER        equ     16              ; the chain that does not run
+PR_MAPS         equ     20              ; the list of its maps
+PR_PERIODS      equ     24              ; the table of periods
+PR_SHORT        equ     28              ; the short fill
+PR_ROWS         equ     32              ; the list of the rows
+PR_VECTOR       equ     36              ; the vector of the timer, a word
+PR_CYCLE        equ     38              ; the bytes of a chain, a word
+PR_UNIT         equ     40              ; -4, or -8 for the envelope, a word
+
+; The frame of ymxr_pinit on the stack.
+PI_VOICES       equ     0               ; the table of periods of the voices
+PI_ENVELOPE     equ     4               ; and that of the envelope
+PI_BLOCK        equ     8               ; the pitch block
+PI_ROWS         equ     12              ; of the source: its rows in the tune,
+PI_LEVELS       equ     16              ; its levels,
+PI_PAIRS        equ     20              ; the addresses of its pairs,
+PI_LIST         equ     24              ; the list of its rows,
+PI_FILL         equ     28              ; its fill
+PI_SHORT        equ     32              ; and its short fill
+PI_SOURCE       equ     36              ; its number, a word
+PI_LEFT         equ     38              ; the pairs that are left, a word
+PI_SIZE         equ     40
+; And that of ymxr_pcode.
+PG_STEPS        equ     0               ; up to 16 comparisons, two levels each
+PG_WORD         equ     32              ; the place of their mask in a chain
+PG_ROW          equ     34              ; the bytes of a row
+PG_FILL         equ     36              ; the fill
+PG_SKIP         equ     40              ; a branch in it
+PG_ADD          equ     44              ; the instruction for the next bit
+PG_SIZE         equ     46
+                .endif
 
 ; The chip.
 YM_SELECT       equ     $FFFF8800

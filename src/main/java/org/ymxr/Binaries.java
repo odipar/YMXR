@@ -52,6 +52,11 @@ final class Binaries {
     static final Binary HOST_BANK = new Binary("YMXR_host-bank.bin", "YMXR_host.S",
             List.of("-dYMXR_BANK=1"));
 
+    /** The core for a tune with a pitch block (a proposal, SPEC.md 8.11). It
+     *  has none of the other switches. */
+    static final Binary PITCH = new Binary("YMXR_sndh-pitch.bin", "YMXR_sndh.S",
+            List.of("-dYMXR_PITCH=1"));
+
     private Binaries() {
     }
 
@@ -59,8 +64,8 @@ final class Binaries {
      * All files in the order of the build: the thirty-two cores without
      * callbacks, the same thirty-two with callbacks, the thirty-two buffered
      * cores in the same order, the stub, the clock for mixed rates, the front
-     * of a host player, the front of a set, and the front of a host player
-     * that can use a resident bank.
+     * of a host player, the front of a set, the front of a host player that
+     * can use a resident bank, and the core for a pitch block.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -93,6 +98,7 @@ final class Binaries {
         all.add(HOST);
         all.add(FRONT);
         all.add(HOST_BANK);
+        all.add(PITCH);
         return all;
     }
 

@@ -102,6 +102,10 @@ YMXR_BUFFERED   equ     0
                 .else
 YMXR_DEFER      equ     0
                 .endif
+                .if     ^^defined YMXR_PITCH
+                .else
+YMXR_PITCH      equ     0
+                .endif
 ; The pieces for the short loops, in every core that can have them
 ; (switches.S).
                 .if     ^^defined YMXR_LOOPS
@@ -125,7 +129,7 @@ sndh_core:
                 dc.w    1
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
-                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)
+                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)|(YMXR_PITCH<<8)
                                         ; the flags, in the order of their
                                         ; bits
                 dc.w    sndh_state-sndh_core

@@ -1012,6 +1012,22 @@ ymxr_sites:
                 dc.w    m_34-ymxr_frame+2,SITE_CUT+34,m_35-ymxr_frame+2,SITE_CUT+35
                 dc.w    m_36-ymxr_frame+2,SITE_CUT+36,m_37-ymxr_frame+2,SITE_CUT+37
                 .endif
+                .if     YMXR_PITCH
+                dc.w    ymxr_tick0_pq-ymxr_frame+2,PITCH_COLUMN+4,ymxr_tick0_ph-ymxr_frame+2,PITCH_COLUMN+4
+                dc.w    ymxr_tick1_pq-ymxr_frame+2,PITCH_COLUMN+5,ymxr_tick1_ph-ymxr_frame+2,PITCH_COLUMN+5
+                dc.w    ymxr_tick2_pq-ymxr_frame+2,PITCH_COLUMN+6,ymxr_tick2_ph-ymxr_frame+2,PITCH_COLUMN+6
+                dc.w    ymxr_tick3_pq-ymxr_frame+2,PITCH_COLUMN+7,ymxr_tick3_ph-ymxr_frame+2,PITCH_COLUMN+7
+                dc.w    ymxr_tick0_pl-ymxr_frame+2,PITCH_COLUMN+8,ymxr_tick0_pi-ymxr_frame+2,PITCH_COLUMN+8
+                dc.w    ymxr_tick1_pl-ymxr_frame+2,PITCH_COLUMN+9,ymxr_tick1_pi-ymxr_frame+2,PITCH_COLUMN+9
+                dc.w    ymxr_tick2_pl-ymxr_frame+2,PITCH_COLUMN+10,ymxr_tick2_pi-ymxr_frame+2,PITCH_COLUMN+10
+                dc.w    ymxr_tick3_pl-ymxr_frame+2,PITCH_COLUMN+11,ymxr_tick3_pi-ymxr_frame+2,PITCH_COLUMN+11
+                dc.w    ymxr_tick0_pm-ymxr_frame+2,PITCH_COLUMN+0,ymxr_tick0_pn-ymxr_frame+2,PITCH_COLUMN+0
+                dc.w    ymxr_tick1_pm-ymxr_frame+2,PITCH_COLUMN+1,ymxr_tick1_pn-ymxr_frame+2,PITCH_COLUMN+1
+                dc.w    ymxr_tick2_pm-ymxr_frame+2,PITCH_COLUMN+2,ymxr_tick2_pn-ymxr_frame+2,PITCH_COLUMN+2
+                dc.w    ymxr_tick3_pm-ymxr_frame+2,PITCH_COLUMN+3,ymxr_tick3_pn-ymxr_frame+2,PITCH_COLUMN+3
+                dc.w    ymxr_tick0_ps-ymxr_frame+2,15,ymxr_tick1_ps-ymxr_frame+2,19
+                dc.w    ymxr_tick2_ps-ymxr_frame+2,23,ymxr_tick3_ps-ymxr_frame+2,27
+                .endif
                 .if     YMXR_DEFER
                 dc.w    d_17-ymxr_frame+2,SITE_DEFER+17,d_21-ymxr_frame+2,SITE_DEFER+21
                 dc.w    d_25-ymxr_frame+2,SITE_DEFER+25,d_29-ymxr_frame+2,SITE_DEFER+29

@@ -316,6 +316,47 @@ is the rate of the clock (5.4), and field 12 is needed for the size of
 the workspace (5.2). Of field 10 the player reads only bits 7 to 4 of
 the first byte.
 
+**1.6 Proposal: a pitch block.** This is the bound form of a tune file
+of version 17 (SPEC.md 8.11). The bound version stays that of 1.1. Bit 3
+of byte 10 marks the pitch block. The block comes after the source index
+and the claim list, at the next multiple of 4, and is a copy of the one
+in the tune file. The word at offset 18 of the copy is the size of the
+block in bytes.
+
+Field 12 includes the workspace for the block. It is the state size of
+the image, rounded up to a multiple of 4, plus these parts:
+
+| Part | Bytes |
+|---|---|
+| The two tables of periods | 2K for each |
+| Each source | Its levels, the list of its rows and its fill |
+| Each pair | Two chains, 42 bytes, and 30 to align the chains to 32 bytes. For target 34 the 30 is 62, and the 32 is 64 |
+| One place more | The longest chain, once and again for each 65,536 bytes of these parts |
+
+A *chain* has a handler for each row, of 32 bytes or for target 34 of
+64. A handler writes the period, aims the vector at the handler of the
+next row and ends the interrupt. The *fill* of a source is the code that
+writes the periods into a chain, and all pairs of the source share it.
+Init makes the chains and the fills.
+
+A frame with a coarse bit of 1 fills the chain that does not run, and
+then moves the vector to it. A frame with a coarse bit of 0 writes the
+fine halves into the chain that runs. A chain does not cross a multiple
+of 65,536, and the last part of the table is there for this.
+
+| Source | Rows | Levels | Bytes for the source | Bytes for each pair |
+|---|---|---|---|---|
+| Four steps | 8 | 4 | 228 | 584 |
+| A falling line | 16 | 16 | 650 | 1,096 |
+| A sine | 32 | 13 | 820 | 2,120 |
+| A sine | 64 | 15 | 1,080 | 4,168 |
+| Target 34 | 4 | 4 | 240 | 616 |
+
+The core for such a tune is `YMXR_sndh-pitch.bin` (`-dYMXR_PITCH=1`),
+and bit 8 of its flags is set (2.3). `ymxr-sndh -pitch` selects it. It
+is the complete plain core, without the lookup, cuts, deferred starts,
+callbacks and the ring. It is not linked. The other cores do not change.
+
 ---
 
 ## 2. The SNDH core

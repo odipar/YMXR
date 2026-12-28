@@ -178,6 +178,9 @@ func ColumnCount(effects int) int {
 	if HasLengths(effects) {
 		count += 3
 	}
+	if HasPitch(effects) {
+		count += PitchColumns
+	}
 	if HasBar(effects) {
 		count++
 	}
@@ -191,6 +194,9 @@ func LengthColumnOf(effects, v int) int {
 		return -1
 	}
 	at := C + v
+	if HasPitch(effects) {
+		at += PitchColumns
+	}
 	if HasMapping(effects) {
 		at += 4
 	}
@@ -321,6 +327,9 @@ type Columns struct {
 	// Claims is the claim list (SPEC.md 3.6). If it is not empty, Effects has
 	// ClaimList set.
 	Claims Claims
+
+	// Pitch is the pitch block, if Effects has Pitches set.
+	Pitch Pitch
 }
 
 // Duration returns how many frames a source of this many rows runs, rounded

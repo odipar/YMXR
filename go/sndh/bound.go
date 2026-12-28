@@ -76,6 +76,22 @@ const ClaimMark = 0x20
 // column (SPEC.md 3.3.5).
 const BarMark = 0x10
 
+// PitchMark is bit 3 of that byte: a pitch block follows the claim list, or
+// the source index without one (a proposal, BINARIES.md 1.6).
+const PitchMark = 0x08
+
+// pitchSizeAt is the word of a pitch block that has its size.
+const pitchSizeAt = 18
+
+// pitchBytes returns the size of the pitch block at at, up to the end of its
+// last map, or 0 without one. The maps of a source are of one size.
+func pitchBytes(bound []byte, at int) int {
+	if bound[SyncAt]&PitchMark == 0 {
+		return 0
+	}
+	return ymxr.GetWord(bound, at+pitchSizeAt)
+}
+
 // claimBytes returns the size of the claim list at at, the end of the source
 // index, or 0 without one (BINARIES.md 1.2).
 func claimBytes(bound []byte, at int) int {
@@ -163,7 +179,11 @@ func (set Set) TuneBytes(i int) int {
 		return cuts + 2 + 8*ymxr.GetWord(tune, cuts)
 	}
 	index := BoundIndex(ymxr.GetWord(tune, 4)) + 4*len(set.sources.tune[i])
-	return index + claimBytes(tune, index)
+	claims := claimBytes(tune, index)
+	if tune[SyncAt]&PitchMark != 0 {
+		return ymxr.Align(index+claims) + pitchBytes(tune, ymxr.Align(index+claims))
+	}
+	return index + claims
 }
 
 // SharedSourceBytes returns the size of the shared source tables, with the
@@ -566,6 +586,16 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		cutsAt = here
 		here = ymxr.Align(here + len(cuts))
 	}
+	// The pitch block comes after the claim list. A word of it has its size, for
+	// a set that shares its sources.
+	pitchAt := here
+	var pitch []byte
+	if ymxr.HasPitch(read.Effects) {
+		pitch = read.Pitch.Bytes()
+		ymxr.PutWord(pitch, pitchSizeAt, len(pitch))
+		here = ymxr.Align(here + len(pitch))
+		state = ymxr.Align(state) + read.Pitch.Room(read.Sources)
+	}
 	sourceAt := make([]int, count)
 	for i := 0; i < count; i++ {
 		sourceAt[i] = here
@@ -602,6 +632,10 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	if len(claims) > 0 {
 		bound[SyncAt] |= ClaimMark
 		copy(bound[index+4*count:], claims)
+	}
+	if len(pitch) > 0 {
+		bound[SyncAt] |= PitchMark
+		copy(bound[pitchAt:], pitch)
 	}
 	bound[ymxr.CountAt] = byte(count)
 	ymxr.PutLong(bound, StateAt, state)
