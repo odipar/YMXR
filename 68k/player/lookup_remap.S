@@ -132,6 +132,9 @@ ymxr_rmove      equ     *
                 bmi     .square
                 cmp.b   #1,d0
                 beq     .one
+                .if     YMXR_BUFFERED=0
+                WBASE   a5
+                .endif
                 bsr     ymxr_kindof
                 move.w  d0,d2                   ; the lookup kind
                 move.w  d1,d3                   ; the identity's
@@ -288,7 +291,9 @@ ymxr_rmove      equ     *
                 MASK    d1,(a1),d0
                 swap    d0
                 move.w  d1,(sp)
-                cmpa.l  (a6),a5
+                movea.l (a6),a4
+                WBASE   a4
+                cmpa.l  a4,a5
                 beq     .cache
                 bsr.w   ymxr_take
                 UNMASK  d1,(a1)
@@ -493,7 +498,23 @@ ymxr_move:      move.w  KD_COLS(a2),d4
                 add.w   TICK_PTR+PLACE_LO(a4),d2
                 move.w  KD_LASTP(a1),d1
                 move.w  d2,(a4,d1.w)
-.aim:           move.l  a4,(a6)
+.aim:
+                .if     YMXR_BUFFERED
+                move.w  a6,d0                   ; bit 0: the write before the
+                btst    #0,d0                   ; handler (ticks.S, TSAFE)
+                beq.s   .even
+                move.b  WSAFE_SEL(a5),WSAFE_SEL(a4)
+                subq.l  #WSAFE,a4
+                subq.l  #1,a6
+.even:          move.l  a4,(a6)                 ; the vector
+                .else
+                move.l  (a6),d0                 ; the vector: the new handler,
+                sub.l   a5,d0                   ; or the write before it, as
+                beq.s   .even                   ; for the old one (ticks.S,
+                move.b  WSAFE_SEL(a5),WSAFE_SEL(a4) ; TSAFE)
+.even:          add.l   a4,d0
+                move.l  d0,(a6)
+                .endif
                 move.w  (sp)+,sr
                 rts
                 ENDPIECE lookup_2

@@ -239,8 +239,13 @@ YMXR_init:
 .tagged:        bset    #2,d5
 .cell:          move.l  d0,(a4)+
                 addq.w  #4,d4
-                dbra    d1,.source
                 ENDPIECE effects_1
+                PIECE   several_4
+                bsr.w   ymxr_wscan
+                ENDPIECE several_4
+                PIECE   effects_13
+                dbra    d1,.source
+                ENDPIECE effects_13
                 .if     YMXR_LOOPS
 ; A short loop gets the tag of a square, -1: a source of one column with a
 ; marker that repeats from row 0, with 3 to 16 rows. The start of an effect
@@ -728,7 +733,7 @@ YMXR_init:
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
                 PIECE   three_1
-                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
                 lea     ymxr_tick0(pc),a5       ; ymxr_three0 is past the
                 adda.w  #ymxr_three0-ymxr_tick0,a5 ; reach of a displacement
                 .else
@@ -753,7 +758,7 @@ YMXR_init:
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
                 PIECE   envelope_1
-                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
                 lea     ymxr_tick0(pc),a5       ; ymxr_env0 is past the
                 adda.w  #ymxr_env0-ymxr_tick0,a5 ; reach of a displacement
                 .else
@@ -777,7 +782,7 @@ YMXR_init:
 .nolinkenv:     dbra    d2,.linkenv
                 ENDPIECE envelope_1
                 PIECE   countedthree_1
-                .if     YMXR_BUFFERED&YMXR_MAP
+                .if     YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
                 lea     ymxr_tick0(pc),a5       ; ymxr_cwide0 is past the
                 adda.w  #ymxr_cwide0-ymxr_tick0,a5 ; reach of a displacement
                 .else
@@ -1368,6 +1373,39 @@ YMXR_init:
                 movea.l (sp)+,a6
 .bad:           moveq   #-1,d0
                 rts
+
+; ymxr_wscan: sets bit 0 of the distance between two columns of a source if
+; its second column has more than one value. In a marked source, bit 7 is left
+; out. On a tone target that column is the coarse half, and the tick then begins
+; with the write before its handler (ticks.S, TSAFE).
+;
+; a3 is the DTX1 table of the source, a5 its first row, d0 its tag or loop cell,
+; and a4 the end of its entry in WS_SOURCES. d0, d2, d3 and a5 are clobbered.
+                PIECE   several_5
+ymxr_wscan:     cmp.l   #-3,d0                  ; a loop cell, a square or one
+                bgt.s   .even                   ; row
+                cmp.b   #-5,d0
+                beq.s   .even                   ; counted, one column
+                slt     d3
+                or.b    #$7F,d3                 ; $FF if the source is counted
+                move.l  DT_ROWS(a3),d2
+                moveq   #0,d0
+                move.w  WS_WIDE-WS_SOURCES-4(a4),d0
+                adda.l  d0,a5
+                move.l  d5,-(sp)
+                move.b  (a5)+,d5                ; row 0 of the second column
+                bra.s   .next
+.alike:         move.b  (a5)+,d0
+                eor.b   d5,d0
+                and.b   d3,d0
+                bne.s   .changes
+.next:          subq.l  #1,d2
+                bne.s   .alike
+                bra.s   .kept
+.changes:       addq.w  #1,WS_WIDE-WS_SOURCES-4(a4)
+.kept:          move.l  (sp)+,d5
+.even:          rts
+                ENDPIECE several_5
 
 ; ymxr_inreach: tests whether every row of a source is within reach of every
 ; handler. With YMXR_PCREL a tick reads its row with a signed word

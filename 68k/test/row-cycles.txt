@@ -5,9 +5,9 @@
 # RowCycles.
 claims             0  2344
 claims             1  2420
-counted            0  2246
+counted            0  2274
 counted            1   692
-counted           42  1790
+counted           42  1818
 counted           54   764
 cuts               0  2002
 cuts               5  1964
@@ -16,7 +16,7 @@ deferred           3  1960
 envelope           1   488
 envelope          52   624
 envelope-counted   1   488
-envelope-counted  40  1988
+envelope-counted  40  2054
 four-timers        5  1406
 four-timers        7   712
 four-timers       12   774
@@ -29,11 +29,11 @@ four-timers       95  1368
 four-timers      105   866
 mapped             1   668
 mapped            12  1010
-mapped            32  5328
+mapped            32  5434
 mapped            40  1352
 retune             1   650
 retune            58  1100
-sync-even          8  4976
+sync-even          8  5024
 sync-even         14  1774
 synergy            1   904
 synergy            2   860

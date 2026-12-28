@@ -670,6 +670,10 @@ ST](#the-cycles-of-a-tick-on-the-st).
 | a square's two rows, no place stepped | 56 | 72 | 40 |
 | a source of one row, no place stepped | 40 | 56 | 24 |
 
+A tick that first writes 15 to the coarse register of a tone period
+(SPEC.md 5.1.3) costs 24 cycles more than the tables of this document
+have for its number of columns.
+
 **Why are there two columns for the default player?** After a tick has
 written its row, it lowers the interrupt level, so that a timer of
 higher priority can interrupt the rest of it (SPEC.md 5.1.2). The
@@ -791,10 +795,10 @@ timer.
 | Start up to the rate | Row 0 | Running row |
 |---|---|---|
 | One column | 316 | 434 |
-| Square | 264 | 382 |
+| Square | 264 | 408 |
 | Square over a running square | - | 150 |
-| Two columns | 1,158 | - |
-| Counted, one column | 846 | - |
+| Two columns | 1,268 | - |
+| Counted, one column | 874 | - |
 
 The kit's tune voices starts four sources of two and three columns in
 row 32. That call costs 7,776 cycles in DTX3 at unit 2, and it is the
@@ -970,7 +974,7 @@ rows are written into them.
 
 | Bytes for short loops | Plain core | Lookup core |
 |---|---:|---:|
-| For all effects | 498 | 556 |
+| For all effects | 508 | 556 |
 | Start, for each effect that starts a square or a short loop | 54 | 54 |
 | Rows 2 and 3, for each effect with short loops | 56 | 56 |
 | Rows 4 to 7, 8 to 11 and 12 to 15, each | 112 | 112 |
@@ -1024,8 +1028,8 @@ selection, the fill and the copy of a page are not included.
 |---|---|---|---|
 | a start at row 0 | 448 to 520 | 574 | 462 |
 | a remap between two transformations | 202 to 236 | 696 to 716 | 588 |
-| a remap from the identity | 1506 | 696 to 702 | 588 |
-| a remap to the identity | 1222 | 476 to 496 | 440 |
+| a remap from the identity | 1570 | 696 to 702 | 588 |
+| a remap to the identity | 1286 | 476 to 496 | 440 |
 
 The ranges are for different effects, with and without a timer reset,
 for sources that repeat or play once, for the two phases of a square,
@@ -1035,14 +1039,14 @@ the current row, and for one column calculates its remainder by R
 
 | Running start | One column | Square |
 |---|---|---|
-| Keep place | 632 to 834 | 706 to 720 |
+| Keep place | 632 to 860 | 706 to 746 |
 
 Counted sources and those of several columns cost more, since each
 column has a register, a place and a loop cell.
 
 | Source | Start at row 0 | Between transformations | From identity | To identity |
 |---|---|---|---|---|
-| Counted or multiple columns | 1,174 to 1,796 | 202 | 1,594 to 2,078 | 1,284 to 1,794 |
+| Counted or multiple columns | 1,174 to 1,902 | 202 | 1,658 to 2,166 | 1,348 to 1,882 |
 
 For a marked column, the next table is from the start of the effect up
 to the rate. It includes the read of the table, the write of the cache
@@ -1063,8 +1067,8 @@ and places from one handler to the other.
 | Stopped timer | 86 to 130 |
 | Select page from identity | 140 |
 | Atomic page change | 8 |
-| Move one column | 462 |
-| Move three columns | 990 |
+| Move one column | 500 |
+| Move three columns | 1,028 to 1,046 |
 
 **Page copies at init**
 
@@ -1169,38 +1173,38 @@ the next two tables (tools.md 17.1, `-cycles -map`).
 
 | tune | the costliest call | the costliest, the starts and remaps apart |
 |---|---|---|
-| a fade on setR8 | 2354 | 1832 |
-| a fade of setVoiceA's volume | 3628 | 1832 |
+| a fade on setR8 | 2418 | 1832 |
+| a fade of setVoiceA's volume | 3734 | 1832 |
 | a mapped square and its remap | 2406 | 1832 |
 | a mapped source of one row and its remap | 2294 | 1832 |
-| a source remapped from the identity to T, to T' and back | 3062 | 2094 |
+| a source remapped from the identity to T, to T' and back | 3126 | 2094 |
 | a remap on an idle timer and on a stopped one, each kept by a start | 2298 | 1844 |
 | an 8-bit sample on setR10 through 256 entries | 3024 | 1842 |
-| the coarse nibble of setToneA | 3400 | 2398 |
-| the shape of setBuzzer | 3698 | 1904 |
-| the volume of setNoiseA | 3480 | 1900 |
-| the high byte of setEnvelope | 3514 | 2458 |
+| the coarse nibble of setToneA | 3506 | 2430 |
+| the shape of setBuzzer | 3770 | 1904 |
+| the volume of setNoiseA | 3552 | 1900 |
+| the high byte of setEnvelope | 3586 | 2484 |
 | a table of 10 entries on setR9 | 2352 | 1832 |
-| setR7 through a transformation | 3016 | 2306 |
-| a start through T on setToneA, the target alone to setNoiseA, a place's reset and a remap | 3480 | 1900 |
-| a start through T on setVoiceA, the target alone to setBuzzer, a place's reset and a remap | 3694 | 1900 |
-| a counted source on setR7 remapped from the identity after the target alone | 3254 | 2626 |
-| starts through a new mapping with placeReset clear while a source ticks | 2628 | 1832 |
+| setR7 through a transformation | 3016 | 2332 |
+| a start through T on setToneA, the target alone to setNoiseA, a place's reset and a remap | 3552 | 1900 |
+| a start through T on setVoiceA, the target alone to setBuzzer, a place's reset and a remap | 3766 | 1900 |
+| a counted source on setR7 remapped from the identity after the target alone | 3318 | 2654 |
+| starts through a new mapping with placeReset clear while a source ticks | 2654 | 1832 |
 | a remap and a retune with timerReset on a running timer | 2352 | 1832 |
 | a remap and a retune with timerReset on a stopped timer, kept by a start | 2360 | 1854 |
 | a place's reset on a mapped square, loop and counted source, three effects | 5362 | 3086 |
-| one transformation through the mirror and through the plain fill | 2582 | 1832 |
-| a transformation of 32 entries through the mirror and through the plain fill | 2582 | 1832 |
+| one transformation through the mirror and through the plain fill | 2654 | 1832 |
+| a transformation of 32 entries through the mirror and through the plain fill | 2654 | 1832 |
 | squares and a loop started through a new mapping with placeReset clear | 2406 | 1832 |
-| starts with placeReset clear while a source of several columns runs | 3628 | 1832 |
-| remaps on Timers C and D, which share a control register, each idle while the other runs | 2830 | 1990 |
+| starts with placeReset clear while a source of several columns runs | 3734 | 1832 |
+| remaps on Timers C and D, which share a control register, each idle while the other runs | 2894 | 1990 |
 | a remap and a retune with timerReset on a running square | 2406 | 1832 |
 | a stop row with the mapping column set, then a start with it unset | 2352 | 1844 |
-| a remap in the row that sets the target to setNoiseA | 3462 | 1882 |
-| a marked source on setEnvelope through T, a remap, a place's reset and a remap from the identity | 3410 | 2418 |
-| counted sources of two columns on setToneA and setNoiseA through T, a remap, a place's reset and a remap from the identity | 5844 | 3666 |
-| sources that play once on seven lookup kinds and loop on five, two effects | 5990 | 2440 |
-| sources that play once on seven lookup kinds, one effect | 3568 | 1900 |
+| a remap in the row that sets the target to setNoiseA | 3534 | 1882 |
+| a marked source on setEnvelope through T, a remap, a place's reset and a remap from the identity | 3482 | 2444 |
+| counted sources of two columns on setToneA and setNoiseA through T, a remap, a place's reset and a remap from the identity | 6022 | 3724 |
+| sources that play once on seven lookup kinds and loop on five, two effects | 6202 | 2440 |
+| sources that play once on seven lookup kinds, one effect | 3674 | 1900 |
 | four sources through 256 entries remapped in one row | 8474 | 3746 |
 
 | Mapped calls | Tunes | Whole calls over budget | Starts at peak | Remapped | Remap cycles |
@@ -1251,8 +1255,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 102 | 94 | 15,152 | 1,224 |
-| Absolute | 110 | 102 | 14,850 | 1,320 |
+| PC-relative | 110 | 102 | 15,480 | 1,288 |
+| Absolute | 118 | 110 | 15,178 | 1,384 |
 
 ## A tick of a target of a sync
 
@@ -1310,7 +1314,7 @@ cycles.
 
 | Start overhead | Select to write 1, rows (ST) | Select to write 1, copy (ST) | Voice read | Timer C | Timer D | Reset | Reset with lookup |
 |---|---|---|---|---|---|---|---|
-| Cycles | 168 | 108 | 132 to 160 | 50 | 40 | 706 | 990 |
+| Cycles | 168 | 108 | 132 to 160 | 50 | 40 | 732 | 1,016 |
 
 | Caller sets select | Other handler | Counting timer |
 |---|---|---|
@@ -1430,9 +1434,14 @@ of 1. Add the following where they apply:
 |---|---|
 | a step of the sync length past the first | 64 |
 | a transformation | 24 |
+| the write of 15 before a tone period | 28 |
 | the raster monitor | 40 |
 | the raster monitor, copy from frame on the faster handler | 52 |
 | a column read through an absolute address | 12 |
+
+The write of 15 (SPEC.md 5.1.3) was not measured in Hatari. Its 28 cycles
+are from the model of the ST in the rig (`-waits`), which has the figures
+of the first table for ticks of one and of three columns.
 
 In a buffered core with deferred starts, the last tick of a pass is
 longer. These cycles are added, for an effect that does not count its
@@ -1479,26 +1488,27 @@ wait. A wait of N cycles allows 8,021,247 / N ticks a second. At 8,000 a
 second the period is 1,003 cycles.
 
 The table has the longest waits in cycles of the ST, in tunes with one
-of these operations in each row. Waits above 1,003 cycles are in bold.
-In the plain player a wait can be longer on the timer of the operation
-itself than on another timer. In the buffered player it is the same on
-all timers.
+of these operations in each row. The sources of three columns are for
+`setVoice` and have several coarse values, so their ticks first write 15
+(SPEC.md 5.1.3). Waits above 1,003 cycles are in bold. In the plain
+player a wait can be longer on the timer of the operation itself than on
+another timer. In the buffered player it is the same on all timers.
 
 | a tick waits for | plain, the same timer | plain, another timer | buffered |
 |---|---:|---:|---:|
 | a tick of one column | - | 172 | 196 |
-| a tick of three columns | - | 300 | 324 |
+| a tick of three columns | - | 328 | 352 |
 | a start of one column | 181 | 184 | 144 |
-| a start of three columns | 944 | 272 | 412 |
+| a start of three columns | 994 | 300 | 440 |
 | a start of one column without a place reset | 314 | 316 | 288 |
-| a start of three columns without a place reset | **1,185** | 300 | 568 |
-| a mapped start of three columns under a cut, without a place reset | **1,607** | 344 | 936 |
+| a start of three columns without a place reset | **1,256** | 328 | 596 |
+| a mapped start of three columns under a cut, without a place reset | **1,773** | 372 | 980 |
 | a start of copy from frame, three columns | 840 | 320 | 428 |
 | a recut of one column | 342 | 348 | 216 |
-| a recut of three columns | 767 | 320 | 456 |
+| a recut of three columns | 768 | 348 | 456 |
 | a deferred start of one column | 335 | 336 | 472 |
-| a deferred start of three columns | 328 | 420 | 688 |
-| a deferred mapped start of three columns | 326 | 444 | 952 |
+| a deferred start of three columns | 333 | 448 | 716 |
+| a deferred mapped start of three columns | 335 | 472 | 996 |
 | the same, with the switch at a play call | - | - | **1,536** |
 | a recut of three columns beside a pending start | **3,616** | 520 | 760 |
 | a recut of three columns beside a pending mapped start | **4,304** | 520 | 948 |
@@ -1640,15 +1650,15 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 15,152 | 14,850 |
-| Deferred | 20,314 | 20,192 |
-| Lookup | 34,538 | 34,050 |
-| Lookup and deferred | 47,298 | 47,572 |
+| Plain | 15,480 | 15,178 |
+| Deferred | 20,780 | 20,658 |
+| Lookup | 35,084 | 34,852 |
+| Lookup and deferred | 47,866 | 49,670 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
-| Wide | 106 | 102 |
-| Marked pair | 98 | 94 |
+| Wide | 114 | 110 |
+| Marked pair | 106 | 102 |
 
 ## A cut
 
@@ -1703,9 +1713,9 @@ Both are counted up to the rate.
 | the source | a start under a cut | a recut on the counted handler |
 |---|---|---|
 | one column | 900 to 976 | 1062 to 1144 |
-| two columns | 1630 to 1636 | 1774 to 1814 |
-| three columns | 1852 | 1918 to 1944 |
-| one column, through a transformation | 2258 to 2324 | 1504 to 1530 |
+| two columns | 1706 to 1740 | 1806 to 1840 |
+| three columns | 1962 | 1950 to 1976 |
+| one column, through a transformation | 2296 to 2362 | 1530 to 1556 |
 
 The ranges are for different effects, shapes and cuts. These starts
 begin at row F. A start without a place reset also reads the running
@@ -1713,15 +1723,15 @@ row, and calculates its remainder by R:
 
 | Operation | One column | Two columns | Three columns |
 |---|---|---|---|
-| Start with place kept | 1,260 to 1,280 | 1,968 | - |
-| Recut to counted, identity | 1,080 to 1,158 | 1,946 | 2,194 |
+| Start with place kept | 1,286 to 1,306 | 2,070 | - |
+| Recut to counted, identity | 1,080 to 1,158 | 2,074 | 2,322 |
 
 With several columns, these figures are for marked sources. A square
 with a mapping uses the general path.
 
 | Other operations | Cycles |
 |---|---|
-| Mapped square to counted | 3,026 |
+| Mapped square to counted | 3,048 |
 | Keep square handler | 426 |
 | Keep one-row handler | 314 |
 | Stopped timer | 116 |
@@ -1738,23 +1748,23 @@ column is the one to compare with the budget.
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
 | place resets for a cut starting after row 0 that excludes the repeat row, after a recut to the whole table and for a one-row source under cut 0 | 4040 | 2556 |
-| starts at the running row, inside a cut and outside it | 2852 | 2152 |
+| starts at the running row, inside a cut and outside it | 2878 | 2152 |
 | a source that plays once under a cut, started again by a select | 2566 | 1866 |
 | a square, one row and a counted source under a cut, recut to the whole table | 4960 | 3448 |
 | a recut on a stopped timer, read by the start after it | 2608 | 1866 |
 | starts under the whole table after a cut, each place reset after, and recuts of a loop and a square started under it | 5944 | 4432 |
-| sources of two and three columns under a cut and under the whole table, recut, and a place's reset | 9830 | 5018 |
-| starts through a transformation under a cut, remaps under it, and recuts, beside a timer that maps a source under the whole table | 9990 | 4096 |
-| a recut and a remap in one row | 5456 | 2664 |
+| sources of two and three columns under a cut and under the whole table, recut, and a place's reset | 10202 | 5238 |
+| starts through a transformation under a cut, remaps under it, and recuts, beside a timer that maps a source under the whole table | 10066 | 4096 |
+| a recut and a remap in one row | 5494 | 2664 |
 | recuts on the timers that share a control register | 4122 | 2638 |
 | a recut that lengthens a followed source, then a recut past the first halt | 2566 | 1866 |
 | a recut that shortens a followed source, then a recut and a select after its halt | 2566 | 1866 |
-| recuts to cut 0 of one, two and three columns, with more cuts than rows | 3778 | 2126 |
-| recuts to cut 0 through a transformation, after a remap to the identity and of a source that plays once | 4704 | 2492 |
+| recuts to cut 0 of one, two and three columns, with more cuts than rows | 3888 | 2126 |
+| recuts to cut 0 through a transformation, after a remap to the identity and of a source that plays once | 4836 | 2492 |
 
-| Cut sample | Tunes | Whole calls over budget | Starts each | Mapped in first | Cut in first | Wide cuts in second |
+| Cut sample | Tunes | Whole calls over budget | Starts each | Mapped in one | Cuts in the same one | Wide cuts in the other |
 |---|---|---|---|---|---|---|
-| First rows by cost | 14 | 2 | 4 | 4 | 2 | 4 |
+| First rows | 14 | 2 | 4 | 4 | 2 | 4 |
 
 As R4.5 counts them, all calls fit. A wide cut is one of a source with
 two or three columns.
@@ -1767,15 +1777,15 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 12,572 | 11,390 |
-| Cuts | 3,390 | 3,942 |
+| PC-relative growth | 13,118 | 11,958 |
+| Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,828 | 2,946 |
 | Sync and handlers | 5,696 | 5,754 |
 | Claim list | 1,464 | 1,552 |
 
 | Cut code | Routines | Frame code per effect |
 |---|---|---|
-| Without deferred starts | 2,854 | 134 |
+| Without deferred starts | 3,022 | 134 |
 
 </details>
 
@@ -1861,7 +1871,7 @@ the start of the effect up to the rate.
 
 | Mapped start | Deferred cycles |
 |---|---|
-| One column | 1,452 to 1,696 |
+| One column | 1,452 to 1,722 |
 
 R4.5 does not count `ymxr_copystart`, the start through the identity,
 and `ymxr_copylook`, that through a transformation. These calls are in
@@ -1871,7 +1881,7 @@ DTX3 at unit 2.
 |---|---|---|
 | copy from frame on a register of each kind of handler | 9488 | 6188 |
 | copy from frame on targets of two and three registers | 9970 | 6288 |
-| copy from frame replaced and replacing, at the frame and deferred, and recut | 8264 | 6086 |
+| copy from frame replaced and replacing, at the frame and deferred, and recut | 8264 | 6222 |
 | copy from frame beside a mapped source, its timer remapped to mapping 0 | 4834 | 3662 |
 | copy from frame through transformations, remapped, deferred and beside a mapped source | 10936 | 6584 |
 
@@ -2185,16 +2195,16 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 4 | 36,552 | 120,686 |
-| DTX3 at unit 2, with a front | 1 | 32,172 | 116,666 |
-| DTX7 at unit 2, without a front | 1 | 24,228 | 90,926 |
+| DTX3 at unit 2, without a front | 4 | 36,552 | 121,254 |
+| DTX3 at unit 2, with a front | 1 | 32,172 | 117,234 |
+| DTX7 at unit 2, without a front | 1 | 24,320 | 91,494 |
 
 The four readers were of 30, 33, 34 and 37 columns. The file shrank by
 4,020 bytes, 3.3%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 94,146 bytes in DTX3 with a front, and 90,926
+tunes at unit 2 is then 94,714 bytes in DTX3 with a front, and 91,494
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

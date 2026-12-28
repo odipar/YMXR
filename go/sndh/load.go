@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/bits"
 
+	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
@@ -63,11 +64,13 @@ const LoadHighest = 16
 var loadPriority = [4]int{0, 2, 3, 1}
 
 // The cycles that are added for each step of the sync length after the first,
-// for a transformation, for the raster monitor, and for each column that is
-// read through an absolute address.
+// for a transformation, for the write of 15 before a tone period (raises), for
+// the raster monitor, and for each column that is read through an absolute
+// address.
 const (
 	LoadStep     = 64
 	LoadMapped   = 24
+	LoadRaised   = 28
 	LoadMonitor  = 40
 	LoadAbsolute = 12
 )
@@ -92,9 +95,12 @@ var (
 // ticks in a frame.
 type load struct {
 	*plain
-	tune                    ymxr.File
-	loops                   int
-	kinds                   []string
+	tune  ymxr.File
+	loops int
+	kinds []string
+	// varies is set for each source whose second column has more than one
+	// value, without the marker.
+	varies                  []bool
 	lean, monitor, absolute int
 	highest                 int
 	// steps has the sync lengths, and before those before the row of this
@@ -129,9 +135,10 @@ type load struct {
 // core, and is nil for another one.
 func newLoad(tune ymxr.File, s *song, length int64, flags, loops int, core *TickedCore) *load {
 	l := &load{plain: newPlain(s, length), tune: tune, loops: loops, kinds: []string{""},
-		steps: [3]int{1, 1, 1}, before: [3]int{1, 1, 1}}
+		varies: []bool{false}, steps: [3]int{1, 1, 1}, before: [3]int{1, 1, 1}}
 	for i, source := range tune.Sources {
 		l.kinds = append(l.kinds, Kind(source, tune.Counted[i]))
+		l.varies = append(l.varies, varies(source, tune.Counted[i]))
 	}
 	if flags&coreLean != 0 {
 		l.lean = 1
@@ -379,7 +386,37 @@ func (l *load) cost(i int) int {
 	if l.counted[i] {
 		row = LoadCounted
 	}
-	return row[columns-1][l.lean] + l.absolute*columns + mapped - saved + l.pass(LoadPass, i)
+	raised := 0
+	if l.raises(fx) {
+		raised = LoadRaised
+	}
+	return row[columns-1][l.lean] + l.absolute*columns + mapped + raised - saved +
+		l.pass(LoadPass, i)
+}
+
+// raises reports whether each tick of an effect first writes 15 to the coarse
+// register of its voice. That is so on a target of a tone or a voice, for a
+// source whose coarse column has more than one value (SPEC.md 5.1).
+func (l *load) raises(fx *plainEffect) bool {
+	return fx.using >= 14 && fx.using < 20 && l.varies[fx.source]
+}
+
+// varies reports whether the second column of a source has more than one value,
+// without the marker of a source that is not counted.
+func varies(source *dtx.Table, counted bool) bool {
+	if source.Columns() < 2 {
+		return false
+	}
+	column, bits := source.Column(1), byte(0x7F)
+	if counted {
+		bits = 0xFF
+	}
+	for _, one := range column {
+		if (one^column[0])&bits != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // pass returns the cycles that a tick of effect i needs more if it ends a

@@ -234,19 +234,25 @@ ymxr_ps:        movea.l (sp)+,a2
 ; of the column, from 0. The values are its register in the low byte of
 ; a word, its place at row 0, to which the row d3 is added, and its loop
 ; cell. The cells are d1 bytes into the handler, and that of this column
-; is \k cells further.
-                .macro  PWCOL   k
+; is \k cells further. The handler is \at bytes past a1. If that is
+; WSAFE, a1 is the write before the handler (ticks.S, TSAFE), and column
+; 0 also writes the coarse register there, which follows the fine one.
+                .macro  PWCOL   k,at
                 move.w  (a2)+,d0
-                move.b  d0,(\k*BW_COL)+TICK_SEL(a1)
+                move.b  d0,(\k*BW_COL)+\at+TICK_SEL(a1)
+                .if     (\at<>0)&(\k=0)
+                addq.b  #1,d0
+                move.b  d0,WSAFE+WSAFE_SEL(a1)
+                .endif
                 .if     YMXR_PCREL
                 move.w  (a2)+,d0
                 add.w   d3,d0
-                move.w  d0,(\k*BW_COL)+TICK_PTR(a1)
+                move.w  d0,(\k*BW_COL)+\at+TICK_PTR(a1)
                 move.w  (a2)+,(\k*CELL_STRIDE)(a1,d1.w)
                 .else
                 move.l  (a2)+,d0
                 add.l   d3,d0
-                move.l  d0,(\k*BW_COL)+TICK_PTR(a1)
+                move.l  d0,(\k*BW_COL)+\at+TICK_PTR(a1)
                 move.l  (a2)+,(\k*CELL_STRIDE)(a1,d1.w)
                 .endif
                 .endm
@@ -257,6 +263,10 @@ ymxr_ps:        movea.l (sp)+,a2
 ; first, the loop word, the offset for the place of the last row, or 0
 ; if the handler does not have one, that place, and the word address of
 ; the vector.
+;
+; If a tick begins with the write before the handler, the values are
+; that address, the two offsets from there, and BW_SAFE less for the
+; columns. The vector then has that address.
 ymxr_pw:        movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -270,15 +280,20 @@ ymxr_pw1:       movea.l (a2)+,a1
                 move.w  (a2)+,d1
                 move.w  (a2)+,d0
                 jmp     ymxr_pwend(pc,d0.w)
-                PWCOL   2
-                PWCOL   1
-ymxr_pwc0:      PWCOL   0
+                PWCOL   2,WSAFE
+                PWCOL   1,WSAFE
+                PWCOL   0,WSAFE
+                bra.s   ymxr_pwend
+ymxr_pwc2:      PWCOL   2,0
+                PWCOL   1,0
+ymxr_pwc0:      PWCOL   0,0
 ymxr_pwend:     move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 move.w  (a2)+,d0
                 beq.s   .aim
                 move.w  (a2)+,0(a1,d0.w)        ; the last row's place
 .aim:           PAIM
 BW_BLOCK        equ     ymxr_pwend-ymxr_pwc0
+BW_SAFE         equ     ymxr_pwc2-ymxr_pw1-10
 
                 .if     YMXR_MAP
 ; A start or a recut with a cut from 1 to 127 (cut.S), on a counted kind
@@ -290,7 +305,7 @@ ymxr_pwk:       movea.l (sp)+,a2
                 ori.w   #$0700,sr
                 bsr.w   ymxr_prow
                 bsr.s   ymxr_pcut
-                bra.s   ymxr_pw1
+                bra.w   ymxr_pw1
 
 ; Applies the cut from F to L to the running row (SPEC.md 1.11.2). F and
 ; L are the two longs at a2, and d3 is the row. d3 becomes the number of
@@ -1096,14 +1111,21 @@ ymxr_pw1a:      movea.l (a2)+,a1
                 move.w  (a2)+,d1
                 move.w  (a2)+,d0
                 jmp     ymxr_pwenda(pc,d0.w)
-                PWCOL   2
-                PWCOL   1
-                PWCOL   0
+                PWCOL   2,WSAFE
+                PWCOL   1,WSAFE
+                PWCOL   0,WSAFE
+                bra.s   ymxr_pwenda
+ymxr_pwc2a:     PWCOL   2,0
+                PWCOL   1,0
+                PWCOL   0,0
+                .if     (ymxr_pwc2a-ymxr_pw1a-10)<>BW_SAFE
+                .error  "a writer of an armed start has its columns apart from ymxr_pw"
+                .endif
 ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 move.w  (a2)+,d0
-                beq.s   ymxr_parmt
+                beq.w   ymxr_parmt
                 move.w  (a2)+,0(a1,d0.w)        ; the last row's place
-                bra.s   ymxr_parmt
+                bra.w   ymxr_parmt
                 .endif
 
 ; The routines of the model, from ymxr_mtakek to ymxr_mtimes. They come before
@@ -2742,7 +2764,10 @@ ymxr_pk0:       movea.l (sp)+,a2
 ; - the offset of the descriptor of its kind (lookup_kinds.S,
 ;   ymxr_kinds) from ymxr_bbase, which is in a4;
 ; - the address of the instance;
-; - its page byte, in the low byte of a word;
+; - its page byte, in the low byte of a word. The high byte is the
+;   coarse register if a tick begins with the write before the handler
+;   (ticks.S, TSAFE), and otherwise 0. The vector then has the address
+;   of that write;
 ; - the loop word;
 ; - the place of the last row, if the kind counts;
 ; - for each column, in the order of the descriptor: its register in the
@@ -2763,6 +2788,7 @@ ymxr_pk0:       movea.l (sp)+,a2
                 move.w  KD_PAGE(a4,d3.w),d0
                 move.w  (a2)+,d1
                 move.b  d1,(a1,d0.w)            ; the page byte
+                move.w  d1,-(sp)                ; and the coarse register
                 move.w  KD_CELLS(a4,d3.w),d1    ; the first loop cell
                 move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 move.w  KD_LASTP(a4,d3.w),d0
@@ -2795,6 +2821,11 @@ ymxr_pk0:       movea.l (sp)+,a2
                 add.w   #CELL_STRIDE,d1
                 addq.w  #4,d3                   ; the next column's offsets
                 dbra    d4,.col\~
+                move.b  (sp)+,d0                ; the coarse register, or 0
+                beq.s   .even\~
+                move.b  d0,WSAFE_SEL(a1)
+                subq.l  #WSAFE,a1
+.even\~:
                 .if     \arm
                 bra.w   ymxr_parmt
                 .else
@@ -3850,7 +3881,7 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 .endif
                 move.w  FX_ABANK(a2),FX_BBANK(a2)
                 .if     YMXR_MAP
-                move.w  FX_BLOOK+ARMOFF(a2),FX_BLOOK(a2)
+                move.l  FX_BLOOK+ARMOFF(a2),FX_BLOOK(a2)
                 st      WS_CDIRTY(a0)
                 .endif
                 clr.w   FX_PENDING(a2)          ; and FX_MARK, the low byte
@@ -4793,11 +4824,13 @@ ymxr_minit:     moveq   #0,d0
                 bne.s   .source
                 moveq   #0,d2
                 move.w  WS_WIDE-WS_SOURCES-4(a1),d2 ; the stride from one
-                adda.l  d2,a2                   ; column to the next
+                bclr    #0,d2                   ; column to the next, without
+                adda.l  d2,a2                   ; bit 0 (init.S)
 .two:           tst.l   WS_WIDE-WS_SOURCES-8(a1)
                 bne.s   .source                 ; the source repeats
                 moveq   #0,d2
                 move.w  WS_WIDE-WS_SOURCES-4(a1),d2
+                bclr    #0,d2
                 adda.l  d2,a2                   ; the last column
                 move.l  DT_ROWS-DT_PAYLOAD(a3),d1
                 tst.b   -1(a2,d1.l)             ; for setNoiseX and setVoiceX
@@ -6152,6 +6185,9 @@ ymxr_bkwide:    movem.l d2/d6-d7/a1-a2,-(sp)
                 lea     ymxr_wide-(14*8)(pc),a1
                 adda.w  d5,a1                   ; the target's row of the map
                 move.b  (a1),FX_BSEL(a3)        ; the first register
+                bsr.w   ymxr_bsafe
+                beq.s   .col
+                bsr.w   ymxr_bsafev
 .col:           move.w  d7,d5
                 add.w   d5,d5                   ; two bytes a column at a1
                 clr.b   (a6)+
@@ -6189,7 +6225,7 @@ ymxr_bkwide:    movem.l d2/d6-d7/a1-a2,-(sp)
                 .endif
                 dbra    d7,.col
                 bsr.w   ymxr_bloopw
-                move.w  KD_LASTP(a2),(a6)+
+                bsr.w   ymxr_blasto
                 add.w   d1,d4
                 move.w  d4,(a6)+                ; the last row's place
                 move.w  (sp)+,(a6)+             ; the vector
@@ -6656,9 +6692,42 @@ ymxr_bkregs:    tst.w   KD_COLS(a2)
                 lsl.w   #3,d5
                 lea     ymxr_wide-(14*8)(pc),a1
                 adda.w  d5,a1                   ; the target's row of the map
+                bsr.s   ymxr_bsafe
                 bsr.s   ymxr_bfirst
 .first:         move.b  (a1),FX_BSEL(a3)
                 rts
+
+; Writes FX_BSAFE of the record a3 for a start of several columns, and
+; clears bit 0 of the stride d6. It is $FF if that bit is set, so that
+; the second column has more than one value (init.S), and the first
+; register, at a1, is that of a tone period. Otherwise it is 0, and Z is
+; returned.
+ymxr_bsafe:     sf      FX_BSAFE(a3)
+                bclr    #0,d6
+                beq.s   .even
+                cmp.b   #8,(a1)
+                bcc.s   .even
+                st      FX_BSAFE(a3)
+.even:          tst.b   FX_BSAFE(a3)
+                rts
+
+; Changes the first three values of ymxr_pw, which end at a6, to those
+; for the write before the handler (ticks.S, TSAFE).
+ymxr_bsafev:    subq.l  #WSAFE,-8(a6)           ; its address
+                addq.w  #WSAFE,-4(a6)           ; the cells from there
+                sub.w   #BW_SAFE,-2(a6)         ; and its columns
+                rts
+
+; Adds the offset for the place of the last row at a6, for the kind a2,
+; from the address that the values of ymxr_pw have (ymxr_bsafev).
+; FX_BSAFE is only read for several columns.
+ymxr_blasto:    move.w  KD_LASTP(a2),(a6)+
+                tst.w   KD_COLS(a2)
+                beq.s   .back
+                tst.b   FX_BSAFE(a3)
+                beq.s   .back
+                addq.w  #WSAFE,-2(a6)
+.back:          rts
 
 ; Writes row 0 of each column into the record a3, from FX_FIRST on. It
 ; is the first row a4 plus the stride d6 times the column that the map
@@ -6701,6 +6770,11 @@ ymxr_ekput:     movem.l d2/d6-d7,-(sp)
                 move.w  d7,d5
                 add.w   d5,d5
                 move.w  ymxr_ekblock(pc,d5.w),(a6)+
+                tst.w   d7                      ; one column
+                beq.s   .col
+                tst.b   FX_BSAFE(a3)
+                beq.s   .col
+                bsr.s   ymxr_bsafev
 .col:           move.w  d7,d2
                 add.w   d2,d2                   ; two bytes a column at a1
                 moveq   #0,d5
@@ -6709,10 +6783,10 @@ ymxr_ekput:     movem.l d2/d6-d7,-(sp)
                 add.w   d2,d2                   ; four in the record and the
                 bsr.s   ymxr_bpc                ; descriptor
                 dbra    d7,.col
-                bsr.s   ymxr_bloopw
-                move.w  KD_LASTP(a2),(a6)+
-                bsr.s   ymxr_blastp
-                bsr.s   ymxr_bvec
+                bsr.w   ymxr_bloopw
+                bsr.w   ymxr_blasto
+                bsr.w   ymxr_blastp
+                bsr.w   ymxr_bvec
                 movem.l (sp)+,d2/d6-d7
                 rts
 
@@ -6722,7 +6796,8 @@ ymxr_ekput:     movem.l d2/d6-d7,-(sp)
 ;
 ; - the offset of the descriptor from ymxr_bbase;
 ; - the instance a5;
-; - the page byte d7, in the low byte of a word;
+; - the page byte d7, in the low byte of a word, with the coarse
+;   register or 0 in the high byte (PLOOK);
 ; - the loop word;
 ; - the place of the last row (ymxr_blastp);
 ; - for each column, from the first to the last: its register, from a
@@ -6737,8 +6812,16 @@ ymxr_elput:     movem.l d2/d6-d7,-(sp)
                 sub.l   (sp)+,d5
                 move.w  d5,(a6)+                ; the descriptor
                 move.l  a5,(a6)+                ; the instance
-                move.w  d7,(a6)+                ; the page byte
-                bsr.s   ymxr_bloopw
+                clr.b   (a6)+
+                move.b  d7,(a6)+                ; the page byte
+                tst.w   KD_COLS(a2)
+                beq.s   .loop
+                tst.b   FX_BSAFE(a3)
+                beq.s   .loop
+                move.b  (a1),d5                 ; the coarse register, past
+                addq.b  #1,d5                   ; the fine one
+                move.b  d5,-2(a6)
+.loop:          bsr.s   ymxr_bloopw
                 tst.w   KD_LASTP(a2)
                 beq.s   .cols
                 bsr.s   ymxr_blastp
@@ -7793,8 +7876,9 @@ ymxr_prowo:     movea.l (a2)+,a1
 ; it reads the registers, the loop cells and the places, which a tick
 ; moves. It calls ymxr_move. The values after the call are the running
 ; handler, the handler to which it moves, the offsets of their
-; descriptors from ymxr_bbase, and the word address of the vector. d0 to
-; d5, a1 and a2 are clobbered.
+; descriptors from ymxr_bbase, and the word address of the vector. Bit 0
+; of that word is set if a tick begins with the write before the handler
+; (ticks.S, TSAFE). d0 to d5, a1 and a2 are clobbered.
 ymxr_pmv:       movea.l (sp)+,a2
                 movem.l d7/a4-a6,-(sp)
                 movea.l a4,a1                   ; ymxr_bbase
@@ -7949,7 +8033,8 @@ ymxr_elkind:    movem.l d2/d6-d7/a1,-(sp)
                 sub.l   a1,d3
                 move.w  d3,(a6)+                ; the descriptor
                 move.l  a5,(a6)+                ; the instance
-                move.w  d5,(a6)+                ; the page byte
+                clr.b   (a6)+                   ; the coarse register, below
+                move.b  d5,(a6)+                ; the page byte
                 move.l  d0,d7                   ; the loop word
                 bne.s   .loop
                 move.w  KD_ONCEW(a2),(a6)+      ; a source that plays once
@@ -7992,10 +8077,20 @@ ymxr_elkind:    movem.l d2/d6-d7/a1,-(sp)
 ymxr_lwmap      equ     *
                 lea     ymxr_wide-(14*8)(pc),a1
                 adda.w  d3,a1                   ; the target's row of the map
-                move.b  (a1),FX_BSEL(a3)        ; and its first register
-                                                ; (SPEC.md 2.1)
-.cols:          swap    d1                      ; the stride
-                move.w  KD_COLS(a2),d4
+                move.b  (a1),d3                 ; and its first register
+                move.b  d3,FX_BSEL(a3)          ; (SPEC.md 2.1)
+.cols:          swap    d1                      ; the stride, and in bit 0
+                sf      FX_BSAFE(a3)            ; whether the second column
+                bclr    #0,d1                   ; changes (init.S)
+                beq.s   .even
+                cmp.b   #8,d3
+                bcc.s   .even                   ; not a tone period
+                st      FX_BSAFE(a3)
+                movea.l (sp),a5                 ; the coarse register, beside
+                addq.b  #1,d3                   ; the page byte (PLOOK)
+                move.b  d3,-4(a5)
+                movea.l -8(a5),a5               ; the instance again
+.even:          move.w  KD_COLS(a2),d4
                 moveq   #0,d6                   ; four bytes a column
 .col:           moveq   #0,d3
                 move.b  (a1)+,d3
@@ -8088,9 +8183,10 @@ ymxr_elone:     sf      FX_BLOOK(a3)
 ; describes, to the handler a4 of the same shape, which a1 describes
 ; (lookup_remap.S, ymxr_remap). It adds the call of ymxr_pmv and its
 ; values at a6: the two handlers, the offsets of the two descriptors
-; from ymxr_bbase, and the word address of the vector. The handler for a
-; target of a sync moves to a handler of shape 5, and the model then has
-; that shape (ymxr_bshapes). d0 and a2 are clobbered.
+; from ymxr_bbase, and the word address of the vector, with bit 0 set if
+; FX_BSAFE is $FF. The handler for a target of a sync moves to a handler
+; of shape 5, and the model then has that shape (ymxr_bshapes). d0 and a2
+; are clobbered.
 ymxr_emove:     ECALL   ymxr_pmv
                 move.l  a5,(a6)+
                 move.l  a4,(a6)+
@@ -8105,7 +8201,12 @@ ymxr_emove:     ECALL   ymxr_pmv
                 lsl.w   #3,d0                   ; eight bytes a timer
                 lea     ymxr_timers(pc),a2
                 move.w  (a2,d0.w),(a6)+         ; the vector
-                cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3)
+                tst.w   KD_COLS(a1)
+                beq.s   .even
+                tst.b   FX_BSAFE(a3)
+                beq.s   .even
+                addq.w  #1,-2(a6)               ; the write before it
+.even:          cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3)
                 bne.s   .moved
                 move.b  #5,FX_SHAPE(a3)
 .moved:         rts
@@ -8374,6 +8475,7 @@ ymxr_bcopystart:
                 lea     ymxr_wcopy-(14*8)(pc),a2
                 adda.w  d4,a2                   ; the target's row of the map
                 move.b  (a2),FX_BSEL(a3)        ; and its first register
+                sf      FX_BSAFE(a3)
                 cmp.b   #20,d5                  ; setEnvelope: two registers
                 beq.w   .two
                 cmp.b   #17,d5

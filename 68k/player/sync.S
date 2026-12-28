@@ -124,6 +124,9 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 move.b  \fx+FX_BSEL(a0),d0
                 .else
                 movea.l \vec.w,a5
+                .if     YMXR_PERF
+                WBASE   a5
+                .endif
                 move.b  TICK_SEL(a5),d0
                 cmp.w   #$21FC,SQ_SEL-2(a5)
                 bne.s   .reg\~
@@ -805,7 +808,7 @@ ymxr_syncenv:
                 add.w   d4,d4
                 adda.w  (a2,d4.w),a2
                 cmpa.l  a2,a5
-                bne.w   ymxr_waimed
+                bne.w   ymxr_wended
                 move.b  #SHAPE_SYNCED,FX_SHAPE(a3)
 ; The call is changed in two steps. Each constant is a displacement from
 ; ymxr_bbase, which fits in a signed word in every core. The distance from
@@ -863,8 +866,8 @@ ymxr_pws0:      movea.l (sp)+,a2
 ymxr_pws1:      movea.l (a2)+,a1                ; the handler
                 move.w  (a2)+,d1                ; the offset of its cells
                 addq.l  #2,a2                   ; two columns
-                PWCOL   1
-                PWCOL   0
+                PWCOL   1,0
+                PWCOL   0,0
                 move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 addq.l  #2,a2
                 move.w  (a2)+,TWC_LASTP(a1)     ; the last row's place
@@ -951,7 +954,7 @@ ymxr_pwsc:      movea.l (sp)+,a2
                 adda.w  (a2,d4.w),a2
                 cmpa.l  a2,a5
                 movea.l (sp)+,a2
-                bne.w   ymxr_waimed
+                bne.w   ymxr_wended
                 bsr.s   ymxr_shead
                 SECOND
                 .if     YMXR_PCREL
@@ -2088,9 +2091,9 @@ ymxr_syncaim:   movem.l d1-d2/d4/a1-a5,-(sp)
                 sub.l   a1,d1
                 move.w  d1,(a1)
                 .endif
-; The branch to the write of the vector at the end of a counted start: to
-; ymxr_syncenv for a tune that syncs a voice, and otherwise to that write.
-                lea     ymxr_waimed(pc),a3
+; The branch to the end of a counted start: to ymxr_syncenv for a tune that
+; syncs a voice, and otherwise to ymxr_wended (start.S).
+                lea     ymxr_wended(pc),a3
                 movea.l WS_TUNE(a6),a1
                 tst.b   TF_SYNC(a1)
                 bpl.s   .env

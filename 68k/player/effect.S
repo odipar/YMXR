@@ -124,7 +124,7 @@ ymxr_unmask\~   equ     *
                 .if     YMXR_BUFFERED           ; the model of the handler:
                 move.w  FX_ABANK(\rec),FX_BBANK(\rec)   ; its bank, and with
                 .if     YMXR_MAP                ; the lookup its instance and
-                move.w  FX_BLOOK+ARMOFF(\rec),FX_BLOOK(\rec)    ; its first
+                move.l  FX_BLOOK+ARMOFF(\rec),FX_BLOOK(\rec)    ; its first
                 st      WS_CDIRTY(a0)           ; register, and the registers
                 .endif                          ; of copy from frame read again
                 .endif
@@ -300,6 +300,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_other:  cmp.b   #1,d3
                 beq.s   \{tick}_put
                 movea.l \vector.w,a3
+                WBASE   a3
                 bra.s   \{tick}_same
 \{tick}_tickat:
                 .if     YMXR_DEFER|YMXR_MAP
@@ -476,6 +477,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 cmp.b   #1,d0
                 beq.s   .first\~
+                WBASE   a3
                 move.w  TICK_PTR+PLACE_LO(a3),d0
                 sub.w   \fx+FX_FIRST+2(a0),d0
                 btst    #0,d0
