@@ -16,7 +16,8 @@ values of its row before the change or after it, and a tick after the call has
 those after it. A tick only writes a period if its level is not that of the row
 before. If it writes both halves of a tone period, the period between the two
 writes must not be below both the old and the new one. The data register of a
-timer must have the length of the interval that begins at the next tick.
+timer must have the length of the interval that begins at the next tick. The
+bound tune must be unchanged at the end.
 """
 import json
 import math
@@ -28,7 +29,7 @@ import sys
 
 from unicorn.m68k_const import UC_M68K_REG_A7, UC_M68K_REG_PC, UC_M68K_REG_SR
 
-from loaded_tunes import DONE, PLAYER, ROOT, STACK, VECTORS, Machine
+from loaded_tunes import DONE, PLAYER, ROOT, STACK, VECTORS, Machine, long
 from test_ymxr import status
 
 DATA = (0xFFFFFA1F, 0xFFFFFA25, 0xFFFFFA21)     # of Timers A, D and B
@@ -239,7 +240,8 @@ def play(flags, shaped, seed=1):
     made = [[kind(table, period, depth, longest(v, i))
              for i, (kind, table, period, depth, begin) in enumerate(rows)]
             for v, rows in enumerate(voices)]
-    for i in range(len(voices[0])):
+    for turn in range(60):                          # the tune repeats after 48 rows
+        i = turn % len(voices[0])
         now, begins = [rows[i] for rows in made], [rows[i][4] for rows in voices]
 
         def after(v, place):
@@ -292,6 +294,10 @@ def play(flags, shaped, seed=1):
             if n >= len(voices):
                 tick(v)
             counts(v, i)
+    # neither init nor a call nor a tick writes into the bound tune
+    at = run.stdout.index(b"YMXB\0\x0C")           # version 12
+    size = long(run.stdout, at + 16)
+    assert m.read(PLAYER + at, size) == run.stdout[at:at + size], "the bound tune has changed"
     worst = max(one.cents for rows in made for one in rows)
     assert worst < 5, "a note is %.2f cents beside its frequency" % worst
     return counted, inside, worst

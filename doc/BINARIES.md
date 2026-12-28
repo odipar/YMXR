@@ -2345,9 +2345,9 @@ bound tune and does not change it.
 | 10 | 2 | Offset of the lengths, R + 1 bytes |
 | 12 | 4(R + 1) | For the last row and then for each row, two words: the place in a set of its next entry, and twice its level |
 
-In the program of an envelope table, word 0 is the place of the period
-of the last row, word 10 the bytes of a handler, and the handlers come
-at 12.
+In the program of an envelope table the handlers come at 12, and word 10
+is the bytes of one of them. Word 0 is the place of the first write to
+the chip in the handler of the last row, which a start plays.
 
 **8.3 The workspace.** Init makes these parts after the state block of
 the reader:

@@ -2468,6 +2468,10 @@ next row has another length, the tick also writes the data register: the
 count times that length, for the interval that begins at the next tick.
 
 A tick plays the periods of one row of the tune, either before the
-change or after it. If a coarse half changes, or at a start, the call
-also writes the period of the level that is playing. Otherwise the new
-periods begin at the next tick that writes.
+change or after it. If a coarse half changes, the call also writes the
+period of the level that is playing. Otherwise the new periods begin at
+the next tick that writes.
+
+A start with a place reset plays the last row of a pitch table or of an
+envelope table in the call. The first tick, one interval later, plays
+row 0.
