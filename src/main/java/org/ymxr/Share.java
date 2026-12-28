@@ -144,7 +144,8 @@ final class Share {
                     operation = new Start(use == null ? start.source() : use.source(),
                             start.target(), start.deferred(),
                             new Change(change.prescaler(), change.count(), mapping,
-                                    change.cut(), change.timerReset(), change.placeReset()));
+                                    change.cut(), change.note(), change.detune(),
+                                    change.timerReset(), change.placeReset()));
                 }
                 operations.put(one.getKey(), operation);
             }
@@ -157,7 +158,8 @@ final class Share {
         }
         return new Shared(new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 tune.sources(), list, new Table<>(out, tune.table().repeat()), tune.author(),
-                tune.comments()), replaced.size());
+                tune.comments(), tune.toneScale(), tune.buzzerScale(), tune.detunes()),
+                replaced.size());
     }
 
     /**
