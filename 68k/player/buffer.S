@@ -10,7 +10,7 @@
 ; registers, and moves the read index to the next slot.
 ;
 ; The code runs with these registers. A routine that it calls keeps a0, a3 and
-; a4, and each one except ymxr_bregs keeps a5:
+; a4, and each one except ymxr_bregs and ymxr_pblock keeps a5:
 ;
 ; - a0 is the workspace, and a3 the slot;
 ; - a4 is ymxr_bbase, 32,768 bytes after the first byte of the core. The
@@ -77,6 +77,7 @@ ymxr_bended:
 ymxr_bregs:     lea     BS_COUNT(a3),a1
                 lea     YM_SELECT.w,a2
                 move.w  (a1)+,d0                ; -6 times the words
+ymxr_bregsj     equ     *                       ; (copy_ring.S)
                 jmp     .end(pc,d0.w)
                 .rept   14
                 move.w  (a1)+,d1
@@ -1129,6 +1130,9 @@ ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 beq.w   ymxr_parmt
                 move.w  (a2)+,0(a1,d0.w)        ; the last row's place
                 bra.w   ymxr_parmt
+                .if     YMXR_MAP
+                .include "player/copy_ring.S"
+                .endif
                 .endif
 
 ; The routines of the model, from ymxr_mtakek to ymxr_mtimes. They come before
@@ -7811,6 +7815,11 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
 .afv:           move.b  (a1)+,(a2)+
                 dbra    d0,.afv
                 ENDPIECE copy_7
+                .if     YMXR_DEFER
+                PIECE   copydefer_8             ; the calls for a deferred
+                bsr.w   ymxr_cdinit             ; start with copy from frame
+                ENDPIECE copydefer_8            ; (copy_ring.S)
+                .endif
                 .endif
                 .if     YMXR_DEFER
                 lea     ymxr_timers+8+8+8(pc),a2        ; the last hook of
@@ -8337,6 +8346,9 @@ ymxr_afv:       dcb.b   14,0
 ; writes the immediate first. d5 and a5 are clobbered.
 ymxr_bcput:     move.l  d6,-(sp)
                 lea     ymxr_cown(pc),a5
+                .if     YMXR_DEFER
+ymxr_cdsite2    equ     *                       ; init: bsr.w ymxr_cdput
+                .endif
                 move.b  (a5,d5.w),d6            ; the owner, the effect plus 1
                 subq.b  #1,d6
                 btst    d6,ymxr_xon(pc)
