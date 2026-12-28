@@ -2373,7 +2373,8 @@ has 1 to 256 rows.
 If that level is the one of the row before, the tick leaves the chip as
 it is. A tick that writes a longer period writes the coarse register
 first, and one that writes a shorter period the fine register first. The
-voice then never has a period below both the old and the new one.
+voice then never has a period below both the old and the new one. In a
+source with one level in all rows, row 0 writes the period.
 
 **9.1.3** A source on one effect plays on one voice in the whole tune.
 On another effect it can play on another voice.
@@ -2403,9 +2404,10 @@ An entry is 1/1,024 octave, or 1.2 cents. One table with these periods
 serves every note, depth and source of the tune.
 
 **9.2.4** A position and its depth apply until the next position of that
-voice. The place in the source does not change. A tick that repeats a
-level (9.1.2) leaves the old period, so a new position comes with the
-next row that has another level.
+voice. The place in the source does not change. A start writes the
+period of the row before the first one that it plays, which is the last
+row for a start at row 0. After every other position the chip has the
+old or the new period of its level until the next tick that writes one.
 
 **9.2.5** A writer satisfies these rules:
 
@@ -2461,4 +2463,4 @@ entry of the first octaves. The result is at most 65,535.
 **9.5.3** The format needs a target 31, a source of three columns (the
 speed as two bytes, then the shape with the marker), a bit for a position
 in columns 11 and 12, and a fourth depth column. Bit 4 of column 13 can
-be the bit for the position, because it is unassigned (8.5).
+be the bit for the position, because it is unassigned (section 8).

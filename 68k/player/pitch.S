@@ -320,9 +320,9 @@ ymxr_pbegin:    tst.b   PX_NEW(a3)
                 adda.w  CH_COPY(a3),a5
                 moveq   #0,d0                   ; the first row
                 move.w  sr,d3
-                move.w  #$2700,sr
                 tst.l   d1
                 bne.s   .place
+                move.w  #$2700,sr
 .row:           tst.w   d0
                 bne.s   .inside
                 move.w  CH_BYTES(a3),d0
@@ -332,22 +332,36 @@ ymxr_pbegin:    tst.b   PX_NEW(a3)
                 move.w  d3,sr
                 move.w  (sp)+,d2
 .on:            rts
-; If the two sources have other numbers of rows, the place is the same part of
-; the cycle.
+; The place in the other source: the same row if both have the same number of
+; rows, and else the same part of the cycle, rounded down. d2 is the whole part
+; of L2 / L1, and d1 the rest as a part of 65,536, rounded up. That is exact
+; for up to 256 rows. divu is too long for a time with the interrupts off.
 .place:         movea.l d1,a4
-                move.w  CH_COPY(a4),d1
-                add.w   CH_ROWS+2(a4),d1
-                move.w  2(a6),d0
-                sub.w   d1,d0
+                moveq   #1,d2
+                moveq   #0,d1
+                move.w  CH_BYTES(a3),d0
+                cmp.w   CH_BYTES(a4),d0
+                beq.s   .ratio                  ; as many rows
+                moveq   #0,d2
+                move.w  d0,d2
+                divu    CH_BYTES(a4),d2
+                move.l  d2,d1
                 move.w  CH_BYTES(a4),d1
-                cmp.w   d1,d0
+                subq.w  #1,d1
+                divu    CH_BYTES(a4),d1
+.ratio:         move.w  #$2700,sr
+                move.w  2(a6),d0
+                sub.w   CH_COPY(a4),d0
+                sub.w   CH_ROWS+2(a4),d0
+                cmp.w   CH_BYTES(a4),d0
                 bcs.s   .running
                 moveq   #0,d0                   ; it does not run
 .running:       and.w   #-PR_SIZE,d0
-                cmp.w   CH_BYTES(a3),d1
-                beq.s   .row
-                mulu    CH_BYTES(a3),d0
-                divu    d1,d0
+                mulu    d0,d1
+                mulu    d0,d2
+                swap    d1
+                move.w  d2,d0
+                add.w   d1,d0
                 and.w   #-PR_SIZE,d0
                 bra.s   .row
 

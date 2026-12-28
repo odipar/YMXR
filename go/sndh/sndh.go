@@ -536,6 +536,10 @@ var errPitch = errors.New("a tune with pitch tables plays only on the plain core
 var errPitchSet = errors.New("a file with pitch tables has them in every subtune, and one" +
 	" of these tunes has none")
 
+// errPitchHost is the error for a host player or a host tune with pitch tables.
+// The memory that a host reserves for a tune does not include the pitch area.
+var errPitchHost = errors.New("a tune with pitch tables does not play on a host player")
+
 // needsPitch reports whether one of the tunes has pitch tables (SPEC.md 9).
 // The core for these plays every subtune of the file.
 func needsPitch(tunes []ymxr.File) bool {

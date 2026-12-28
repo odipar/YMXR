@@ -2358,4 +2358,4 @@ and a test for each level.
 
 **8.5** Flag bit 8 of the core (2) marks a core that plays bound version
 12, and only that version. A set with such a tune needs pitch tables in
-all of its tunes.
+all of its tunes. A host player (7) is left to a later version.

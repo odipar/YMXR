@@ -160,6 +160,9 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 		defers = defers || needsDefer(tune)
 		maps = maps || needsMap(tune)
 	}
+	if needsPitch(tunes) {
+		return none, errPitchHost
+	}
 	reader, err := readerOf(tunes)
 	if err != nil {
 		return none, err
@@ -265,6 +268,9 @@ func HostTuneOf(tuneFile []byte, fill ymxr.Fill, bank *Bank) ([]byte, error) {
 	read, err := readable(tuneFile)
 	if err != nil {
 		return nil, err
+	}
+	if ymxr.HasPitch(read.Effects) {
+		return nil, errPitchHost
 	}
 	tune, err := ymxr.Filled(read, fill)
 	if err != nil {
