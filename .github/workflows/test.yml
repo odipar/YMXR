@@ -87,4 +87,4 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          python3 68k/test/emu/trace_dump.py
+          python3 68k/test/emu/pitch_hatari.py
