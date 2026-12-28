@@ -10,7 +10,8 @@ with the row that comes next in the source:
 - If the coarse half stays, the tick only writes the fine half. If the level stays, it writes neither.
 - If both halves change, the period between the two writes is not below both the old and the new one.
 - A row for the envelope writes the shape last.
-- A row that changes the table keeps the part of the cycle, and a note that begins starts at row 0.
+- After a row that changes the table, the part of the cycle is the same. A note that begins starts at row 0.
+- After a stop the table starts again at the row where it was, and after a source for the volume at row 0.
 - Init, the play call and the ticks write only in the file of the player, which includes its workspace, and to the
   vectors of the timers and of the spurious interrupt (BINARIES.md 2.7).
 
@@ -34,8 +35,14 @@ BIN = os.environ.get("YMXR_BIN", os.path.join(ROOT, "bin"))
 
 
 class Frame:
-    def __init__(self, wave, period, depth, begin=False, reset=False):
+    def __init__(self, wave, period=0, depth=0, begin=False, reset=False, other=None):
         self.wave, self.period, self.depth, self.begin, self.reset = wave, period, depth, begin, reset
+        self.other = other
+
+    def differs(self, last):
+        """Whether the first tick of the frame writes both halves, after the frame last."""
+        return (last is None or self.begin or self.reset or
+                (self.wave, self.period, self.depth) != (last.wave, last.period, last.depth))
 
 
 SINE = [round(8 + 7 * math.sin(2 * math.pi * i / 32)) for i in range(32)]
@@ -68,6 +75,15 @@ def tables(waves, period, depth, frames):
     return [Frame(waves[i // 3 % len(waves)], period, depth, i == 0, i % 16 == 7) for i in range(frames)]
 
 
+def stops(first, second, volume):
+    """A note whose timer stops, starts again at the place where it was, and then runs a source for the volume. The
+    pitch table after that source starts at row 0."""
+    def go(wave, frames):
+        return [Frame(wave, 568, 96) for i in range(frames)]
+    return ([Frame(first, 568, 96, True)] + go(first, 4) + go(None, 3) + go(first, 4) + go(None, 1) + go(second, 4) +
+            [Frame(None, other=(volume, [15, 9, 4, 0, 6], (50, 99)))] * 4 + go(second, 3))
+
+
 def played(voices, effects, count, player=PLAYER):
     """Plays the tune with the file at this address, and checks each tick. Returns the number of ticks and of those that
     write one half alone."""
@@ -90,7 +106,7 @@ def played(voices, effects, count, player=PLAYER):
     m.call(player, d0=1)
     m.timers.effects = bound[8] & 15
     chip, select = [0] * 16, [0]
-    row = [0] * len(voices)
+    row, rows = [0] * len(voices), [1] * len(voices)
     ticks = alone = 0
 
     def writes():
@@ -114,22 +130,31 @@ def played(voices, effects, count, player=PLAYER):
         changed = [False] * len(voices)
         for k, frames in enumerate(voices):
             now, last = frames[f], frames[f - 1] if f else None
-            changed[k] = last is None or now.begin or now.reset or (now.wave, now.period, now.depth) != (last.wave, last.period,
-                                                                                         last.depth)
-            if now.begin or now.reset:
+            changed[k] = now.differs(last)
+            if now.begin or now.reset or last.other is not now.other:
                 row[k] = 0
-            elif now.wave is not last.wave:
-                row[k] = row[k] * len(now.wave) // len(last.wave)
+            elif now.wave:
+                row[k] = row[k] * len(now.wave) // rows[k]
+            if now.wave:
+                rows[k] = len(now.wave)
         writes()
         for effect in m.timers.due(MFP_CLOCK / 50):
             k = effects.index(effect)
             frame, periods = voices[k][f], tune.plays[k][f]
+            where = "voice %d, frame %d, row %d" % (k, f, row[k])
+            if frame.other:
+                m.tick(VECTORS[effect])
+                out = [(register, value & 0x7F) for register, value in writes()]
+                want = [(frame.other[0], frame.other[1][row[k]])]
+                assert out == want, "%s: the other source writes %s, not %s" % (where, out, want)
+                row[k] = (row[k] + 1) % len(frame.other[1])
+                continue
+            assert frame.wave, where + ": a tick after a stop"
             envelope = pitch.is_envelope(frame.wave)
             fine, coarse = (11, 12) if envelope else (2 * k, 2 * k + 1)
             old = chip[coarse] << 8 | chip[fine]
             m.tick(VECTORS[effect])
             out, new = writes(), chip[coarse] << 8 | chip[fine]
-            where = "voice %d, frame %d, row %d" % (k, f, row[k])
             assert new == periods[row[k]], "%s: the period is %d, not %d" % (where, new, periods[row[k]])
             registers = [r for r, value in out]
             if envelope:
@@ -162,6 +187,7 @@ def main(args):
         "other tables": ([tables([SINE, PEAK, SAW, STEP], 568, 96, 48), tables([SAW, SINE], 902, 40, 48)], (0, 1)),
         "the envelope": ([note(SINE, 716, 48, 48, 20), note(SPEED, 568, 96, 24, 30) +
                           note(SPEED, 426, 200, 24, swell=True)], (0, 1)),
+        "stops": ([stops(SINE, PEAK, 8), stops(SAW, SINE, 9), stops(STEP, SAW, 10)], (3, 0, 1)),
     }
     for name, (voices, effects) in cases.items():
         ticks, alone = played([v * (count // len(v) + 1) for v in voices], effects, count)

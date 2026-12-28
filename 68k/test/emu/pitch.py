@@ -1,7 +1,9 @@
 """pitch.py - a writer for tunes with a pitch block (a proposal, SPEC.md 8.11).
 
 A voice is a list of frames. Each frame has a table (wave), the tone period of the note, the depth, and whether a note
-begins there (begin). A frame with reset sets the place to row 0, and starts no source. There are two kinds of tables:
+begins there (begin). A frame with reset sets the place to row 0, and starts no source. A frame whose wave is None has
+no pitch table: the timer stops, or runs the source in other, a target with its rows and the prescaler and count. There
+are two kinds of tables:
 
 - For a voice, a row has a level, 0 to 15. Level v plays at 2^((v - 8) / 7 * depth / 96) times the frequency of the
   note, and all periods of a cycle are moved together, so that their mean frequency is that of the note.
@@ -38,6 +40,11 @@ def period_table(first, entries, steps):
     return out
 
 
+def marked(values):
+    """The rows of a source, with the marker of the last one."""
+    return values[:-1] + [values[-1] | 0x80]
+
+
 def is_envelope(wave):
     return isinstance(wave[0], tuple)
 
@@ -70,7 +77,7 @@ class Tune:
         # the table of periods: from the longest period of any frame to the shortest
         longest, shortest, notes = 1.0, 65535.0, set()
         for frames in voices:
-            for wave, period, depth in {(tuple(f.wave), f.period, f.depth) for f in frames}:
+            for wave, period, depth in {(tuple(f.wave), f.period, f.depth) for f in frames if f.wave}:
                 most = 65535.0 if is_envelope(wave) else 4095.0
                 each = [min(most, max(1.0, period * x)) for x in shares(wave, depth)]
                 longest, shortest = max(longest, *each, period), min(shortest, *each)
@@ -85,9 +92,24 @@ class Tune:
             envelope = is_envelope(frames[0].wave)
             voice = ENVELOPE if envelope else k
             column[8 + k][0] = 0x80 | (16 if envelope else volume)
-            last = pre = None
+            last = pre = runs = None
             plays = []
             for i, f in enumerate(frames):
+                if f.wave is None:
+                    other = getattr(f, "other", None)
+                    if other is None and i:
+                        column[15 + 4 * e][i] = 0x80
+                    elif other is not None and other != runs:
+                        target, values, now = other
+                        self.sources.append(dict(Target=target, Repeat=0, Rows=marked(values)))
+                        column[14 + 4 * e][i] = 0x80 | target
+                        column[15 + 4 * e][i] = 0x80 | len(self.sources)
+                        column[16 + 4 * e][i] = 0xE0 | SELECT.index(now[0])
+                        column[17 + 4 * e][i] = now[1]
+                    last, pre, runs = None, None, other
+                    plays.append(None)
+                    continue
+                runs = None
                 wave, now = tuple(f.wave), timer(f.wave, f.period)
                 pair, key = (wave, e), keys(wave)
                 used = tuple(sorted(set(key)))
@@ -96,7 +118,7 @@ class Tune:
                     levels = [used.index(v) for v in key]
                     if envelope:
                         levels = [v << 4 | shape for v, (r, shape) in zip(levels, wave)]
-                    self.sources.append(dict(Target=TARGET + voice, Repeat=0, Rows=levels))
+                    self.sources.append(dict(Target=TARGET + voice, Repeat=0, Rows=marked(levels)))
                     if used not in lists:
                         lists[used] = len(self.lists)
                         self.lists.append([])
@@ -166,8 +188,8 @@ class Tune:
 
     def json(self):
         return json.dumps(dict(Rate=self.rate, Repeat=0, Effects=sum(1 << e for e in self.effects[:len(self.voices)]),
-                               Columns=self.column, Sources=self.sources, Period=self.first, Entries=self.entries, Steps=self.steps,
-                               Pairs=self.pairs, Lists=self.lists, Maps=self.maps))
+                               Columns=self.column, Sources=self.sources, Period=self.first, Entries=self.entries,
+                               Steps=self.steps, Pairs=self.pairs, Lists=self.lists, Maps=self.maps))
 
     def file(self, folder):
         """The tune file. folder has the tools."""
