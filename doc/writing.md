@@ -162,6 +162,7 @@ applies is the version:
 | A sync length above 1 | 15 |
 | Explicit timer ownership, or the bar | 16 |
 | A source on a pitch target | 17 |
+| A partial source on a pitch target, or a deferred start from or to one | 18 |
 
 A player for version 7 ignores the flag for a deferred start, and would
 start the source too early.
@@ -228,23 +229,36 @@ marker (SPEC.md 3.1.6):
 | One column, transformations only | 1 to 127 | 10 | 128 |
 
 **5.8 Pitch sources.** A source on a pitch target has one column with a
-level in each row, and bit 7 of the last row is the marker. It has 2 to 64
-rows and repeats from row 0. For these the file has a pitch block (SPEC.md
-3.7):
+level in each row, and bit 7 of the last row is the marker. For
+`pitchBuzzer` the level is in bits 6 to 4, and bits 3 to 0 have the shape
+(SPEC.md 2.1.6). The source has 2 to 64 rows and repeats from row 0. For
+such sources the file has a pitch block (SPEC.md 3.7):
 
 - The two numbers of each scale from the tune, and the number of entries
   that the tune uses.
 - A pair for each effect on which rows start the source, with its target
-  and its number of levels.
+  and its number of levels. In version 18 a pair also has flags for cuts
+  and deferred starts (SPEC.md 3.7.3).
 - For each pair a list with the detunes that rows select on it.
 
 Every start of a pitch source sets the note and the detune, in the pitch
 columns of its effect (SPEC.md 1.14). To play another note, set these
 columns alone. The source goes on at its place, and the timer at its rate.
+A row that sets another cut while the source runs sets these columns too.
 
-The coarse bit can be 1 in each of these rows. A frame needs fewer cycles
-where it is 0. For that, compare the periods of all levels before and
-after the row (SPEC.md 1.14.3).
+The mapping column does not apply to a pitch source. If a mapping of the
+tune changes its levels or its shapes (YMXS, SPEC.md 3.10.4), write the
+result: a detune with the entries for the changed levels, or a source with
+the changed shapes. A change of the shapes is then a start of the other
+source.
+
+If a deferred start is from or to a pitch source, the rows after it leave
+the pitch columns and the cut column of the effect unset, as long as the
+start can wait. SPEC.md 6.2 defines how long that is (rule 7(d)).
+
+The coarse bit can be 1 in each row that sets the note. A frame needs
+fewer cycles where it is 0. For that, compare the periods of all levels
+before and after the row (SPEC.md 1.14.3).
 
 ---
 

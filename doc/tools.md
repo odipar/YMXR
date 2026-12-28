@@ -404,7 +404,7 @@ the timers of a tune at init and releases them when it stops. With these
 flags, the tool adds claims and restores to the list of the bound tune,
 so that the host has a timer while the tune does not need it. This is
 called the *fill*. It applies to the implicit timers of files of
-versions 7 to 17 (SPEC.md 3.6, BINARIES.md 1.1). Entries that the tune
+versions 7 to 18 (SPEC.md 3.6, BINARIES.md 1.1). Entries that the tune
 already has stay as they are.
 
 | Flag | Implicit timer |
@@ -720,17 +720,22 @@ comes before the message, and before each note of the padding (4.4).
 - Some errors depend on the loop: a value after row N is one number in
   the first pass and another in the loop. For the kept target,
   prescaler, count and transformation of the last register this is rule
-  2(l).
+  2(l). For a pitch target it is also the case for the note, the detune
+  and the two parts of the mapping ([ymxs.md](ymxs.md#conversion-errors)).
 
-A transformation can apply only to the last value of a target. A tune in
-which a row selects one is version 10, or higher if it uses a later
-feature. Without such a row, and without a later feature, it is version
-9 (SPEC.md 3.3.5). For keys, volumes and fades see
+A mapping can select a transformation only for the last value of a
+target. A tune in which a row does so is version 10, or higher if it uses
+a later feature. Without such a row, and without a later feature, it is
+version 9 (SPEC.md 3.3.5). For keys, volumes and fades see
 [writing.md](writing.md) 5.7.
 
-A tune with a start on a pitch target, 31 to 34, is version 17. The levels
-of its source can have other numbers in the file than in the tune, and the
-file has only the detunes that rows select
+A tune with a start on a pitch target, 31 to 34, is version 17. It is
+version 18 if a source there plays under a cut from 1 to 127, or if a
+deferred start is from or to such a source. For these targets a mapping
+can also have a level part, and for `pitchBuzzer` a shape part. These are
+in the detunes and the sources of the file, and do not change its version.
+The levels of a source can have other numbers in the file than in the
+tune, and the file has only the detunes that rows select
 ([ymxs.md](ymxs.md#pitch-targets)).
 
 **7.2 The warnings.** If a tune breaks a rule for writers of YMXS (YMXS,
@@ -749,6 +754,12 @@ comes once for each timer, target and register, with the first such row.
 If there are M more of these rows, the line ends with `, as in M more`:
 
     <tool>: warning: row N: the row sets Rn while Timer T plays on TARGET, and the file leaves the register out
+
+After a deferred start in row S, the pitch source before it can still
+run. If a row then sets a register of its target, the register stays in
+the file, with this warning:
+
+    <tool>: warning: row N: the row sets Rn while the start of row S can still wait, and Timer T plays on TARGET until its switch
 
 The tools for SNDH files and programs also have warnings after the
 report: about the load of the ticks (12.6), and for a buffered core about
@@ -967,10 +978,12 @@ line `the tune file does not read: <message>`. In any other the tool
 checks the columns row by row, by the [checks of the
 format](SPEC.md#tune-check): the numbers of sources, mappings and cuts,
 the columns of a stop, and whether each cut is within its source. In a
-tune with pitch targets it also checks the sources of the pitch block,
-and the rows that start them or set a note. A start with bit 5 of the
-control at 0 is correct for every place, because the place is used
-modulo the length of the source (SPEC.md 1.8.4).
+tune with pitch targets it also checks the sources and the pairs of the
+pitch block, and the rows that start such a source, or set a note or a
+cut for it. For a deferred start it calculates the longest wait, in which
+the note and the cut must be unset (SPEC.md 6.2, rule 7(d)). A start with
+bit 5 of the control at 0 is correct for every place, because the place is
+used modulo the length of the source (SPEC.md 1.8.4).
 
 ---
 
@@ -1122,7 +1135,7 @@ The version of the multi file is the highest bound version in the set,
 and at least 9 (BINARIES.md 1.2). For a tune of version 10 or 11 the
 bound version is the same. For versions 12 to 16 it is 11 if the tune
 has cuts, otherwise 10 if it has mappings, and otherwise 9. For version
-17 it is 12.
+17 it is 12, and for version 18 it is 13.
 
 **11.2 Errors.** If file F cannot be read, the message is
 `cannot read F: <message>`, with exit code 2. A tune file with an error
@@ -1140,8 +1153,8 @@ line `ymxr-multi: <name>: B bytes` for each tune, and then
 with `YMXM` is a multi file. The tools that read one check its version,
 its count and its entries, in the order of [BINARIES.md
 0.4](BINARIES.md#multi-errors). The first error is reported, with exit
-code 1. A reader accepts versions 7 to 17, although a writer uses only 9
-to 12 (11.1).
+code 1. A reader accepts versions 7 to 18, although a writer uses only 9
+to 13 (11.1).
 
 ---
 
@@ -2033,14 +2046,17 @@ if NAMES has them, and `pitches` also with `-map`.
 - `tones` plays tunes in which a tick changes the coarse half of a tone
   period (SPEC.md 5.1.3). A period between two writes of a tick that is
   below both the old and the new one is an error.
-- `pitches` plays six written tunes with pitch sources and twelve random
-  ones. It compares each frame and each tick with the model, and each
-  frame with the record of `ymxr-trace`. It also plays one tune with the
-  workspace at five more addresses, and one with its handlers at the ends
-  of 64 KB (BINARIES.md 1.6). For a tune with fifteen long sources, init
-  must not write after the workspace. In the written tunes a tick comes
-  inside a play call: before each instruction with `-onlypitches`, and
-  before one of 24 without it.
+- `pitches` plays nine written tunes with pitch sources and eighteen
+  random ones, nine of version 17 and nine of version 18. It compares each
+  frame and each tick with the model, and each frame with the record of
+  `ymxr-trace`. It also plays one tune with the workspace at five more
+  addresses, and three with their handlers at the ends of 64 KB
+  (BINARIES.md 1.6). For two tunes with fifteen long sources, one of them
+  with cuts, init must not write after the workspace. In the written tunes
+  a tick comes inside a play call: before each instruction with
+  `-onlypitches`, and before one of 24 without it. In five cores with
+  deferred starts, the instructions that init writes for a tune before
+  version 18 must be those of the core.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-3-to-5).
@@ -2092,6 +2108,7 @@ only reports them.
 | `-cycles -map` | Fixture remaps and mapped ticks by build (default, `-lean`, `-abs`) |
 | Default build | Reads, starts and remaps via pages, copies or switches. Include out-of-reach frame copies. Without lookup start a source copy at current row immediately and deferred. |
 | Default build | Ticks, starts, changes, place resets and init of pitch sources by rows and levels, and the cycles of their columns in a row that leaves them unset |
+| Default build | Starts, changes and recuts of pitch sources on an effect with a cut, their deferred starts, and the ticks that perform these |
 | Default build | Peaks, periods and units against remap and 34-column sections. Without deferral check cut ticks, starts, recuts and peaks. |
 | `-kit -cycles`, no tune | Sync ticks and starts by source, length and timer. Count select-site `bsr.w` through return. Separate voice row read and check every remaining select. |
 | `-kit -cycles`, no tune | The tick that makes a deferred start, and the cycles that the core with deferred starts adds to a frame |
@@ -2108,9 +2125,11 @@ without `-buffered`. In these cases the number is an average:
 - a sync, a deferred start or a cut
 - a start in a tune with a sync, and one of a counted source, of a
   source with several columns or of copy from frame
-- a start of a pitch source, and a change of its note or detune.
+- a start of a pitch source, and a change of its note, its detune or its
+  cut. The numbers are higher on an effect that has a cut or a deferred
+  start on such a source.
 
-`68k/test/row-cycles.txt` has the rig's counts for 47 rows of the
+`68k/test/row-cycles.txt` has the rig's counts for 52 rows of the
 conformance tunes. The rig compares them with the player, and the tests
 of both trees compare the differences between these rows with the
 calculated ones. They allow a difference of 100 cycles and a twentieth
@@ -2240,10 +2259,10 @@ writes the select at the tick, which can be up to G after the call.
 
 ### Claim checks
 
-These are checked for files of version 16, with each of the fills (4.8)
-and without one. Init must claim the implicit timers, and those that the
-list has for init. The entries of a row are applied at the end of the
-call. Until a listed timer is claimed, and between a restore and the
+These are checked for files from version 16 on, with each of the fills
+(4.8) and without one. Init must claim the implicit timers, and those
+that the list has for init. The entries of a row are applied at the end of
+the call. Until a listed timer is claimed, and between a restore and the
 next claim, its vector must be that of the host. The next claim installs
 the handler again. After stop, the vectors and the control, enable and
 mask registers must be as they were before init.
@@ -2482,7 +2501,7 @@ the runs are divided over jobs is in 19.2 and 19.6.
 | Kit, deferred starts, mappings and cuts | `-linked -kit -defer -map` with `-frames24` |
 | Generated tunes | `-linked -generated20 -seed0` |
 | Tunes with pitch sources | `-onlypitches -map`, also with `-perf -defer`, and with `-linked -lean -abs -cb` |
-| Six written tunes with pitch sources, buffered | `-advance -frames300`, `-ticked -frames200`, also with `-linked`, and `-timed -frames60`, each with `-map` |
+| Nine written tunes with pitch sources, buffered | `-advance -frames300`, `-ticked -frames200`, also with `-linked`, and `-timed -frames60`, each with `-map` |
 | Full `Turrican 2 - world completed 1` | `-refill` against performance.md, including a source refill |
 | Full `Turrican 2 - world completed 1` and `Chambers of Shaolin 5` | `-cycles -onlytunes` in one process and with `-j2`, which print the same lines |
 
@@ -2610,7 +2629,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 |---|---|---|
 | DTX | 0.19.7 | `github.com/odipar/dtx/go v0.19.7` |
 | MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.7` |
-| YMXS | 0.19.4 | `github.com/odipar/ymxs/go v0.19.4` |
+| YMXS | 0.19.5 | `github.com/odipar/ymxs/go v0.19.5` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
