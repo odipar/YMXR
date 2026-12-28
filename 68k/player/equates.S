@@ -946,10 +946,9 @@ PV_COUNTS       equ     18              ; the multiples of its count
 PV_FAST         equ     22              ; the fast code of the program
 PV_SIZE         equ     32
 WS_ESHAPE       equ     WS_PITCH+(3*PV_SIZE)    ; the record of the envelope
-WS_PBASE        equ     WS_ESHAPE+PV_SIZE       ; position 0 of the table, plus
-                                                ; 24576
-WS_PBOUND       equ     WS_PBASE+4      ; 15 bounds and a 0
-WS_EBASE        equ     WS_PBOUND+64    ; position 0 of the envelope periods
+WS_PFAST        equ     WS_ESHAPE+PV_SIZE       ; position 0 of the period table,
+WS_PWHOLE       equ     WS_PFAST+4      ; with what the two tone columns add
+WS_EBASE        equ     WS_PWHOLE+4     ; position 0 of the envelope periods
 YMXR_FIXED      equ     WS_EBASE+4
 TARGET_PITCH    equ     28              ; the first of three targets, and then
 TARGET_SHAPE    equ     31              ; that of an envelope table

@@ -72,7 +72,7 @@ func (c *code) bytes() ([]byte, error) {
 }
 
 // The instructions of a program. a4 is a place in the period table, a5 the set
-// and d1 the depth.
+// and d1 twice the depth, since a period is a word.
 const (
 	rts            = 0x4E75
 	addDepth       = 0xD8C1 // adda.w d1,a4
@@ -86,14 +86,13 @@ const (
 	readD0         = 0x1014 // move.b (a4),d0
 	d0ByteToSet    = 0x1B40 // move.b d0,d16(a5)
 	d0ToSet        = 0x3B40 // move.w d0,d16(a5)
-	readD4         = 0x1814 // move.b (a4),d4
+	readWord       = 0x3814 // move.w (a4),d4
+	pastD3         = 0xB843 // cmp.w d3,d4
+	ifNot          = 0x6300 // bls.s
+	d4ToD3         = 0x3604 // move.w d4,d3
+	fineD3         = 0x50C3 // st d3
 	d4ByteToSet    = 0x1B44 // move.b d4,d16(a5)
 	d4ToSet        = 0x3B44 // move.w d4,d16(a5)
-	pastBound      = 0xB9CE // cmpa.l a6,a4
-	ifPast         = 0x6500 // bcs.s
-	ifNot          = 0x6400 // bcc.s
-	nextHigh       = 0xD843 // add.w d3,d4
-	nextBound      = 0x2C5B // movea.l (a3)+,a6
 	push           = 0x487A // pea d16(pc)
 	list           = 0x34FC // move.w #n,(a2)+
 	endList        = 0x4252 // clr.w (a2)
@@ -101,7 +100,6 @@ const (
 	immediateD0    = 0x303C // move.w #n,d0
 	immediateToSet = 0x3B7C // move.w #n,d16(a5)
 	addBase        = 0xD045 // add.w d5,d0
-	branch         = 0x6000 // bra.s
 )
 
 // times moves a4 by n times the depth, for n from -15 to 15.

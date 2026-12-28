@@ -467,7 +467,7 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 	if out.shapeHigh < 0 {
 		out.shapeLow = 0
 	}
-	notes.Periods = (out.high-out.low+2)&^1 + 2*(out.shapeHigh-out.shapeLow+1)
+	notes.Periods = 2*(out.high-out.low+1) + 2*(out.shapeHigh-out.shapeLow+1)
 	binary.BigEndian.PutUint16(block, uint16(out.low))
 	binary.BigEndian.PutUint16(block[2:], uint16(out.high-out.low+1))
 	binary.BigEndian.PutUint16(block[4:], uint16(out.shapeLow))

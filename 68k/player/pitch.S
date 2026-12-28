@@ -99,16 +99,19 @@ SL_NEXT         equ     2                       ; the next entry, from the
 ; If bit 6 of the coarse column is 0, the coarse half of every level is that of
 ; the update before. The program then writes the fine halves into the set that
 ; the ticks run, one byte each.
-ymxr_pmove:     movea.l WS_PBASE(a0),a4
-                adda.w  d0,a4                   ; the note in the period table
-                movea.l PV_SET(a3),a5
+ymxr_pmove:     add.w   d1,d1                   ; a level is so many bytes apart
                 add.w   d0,d0
                 bmi.s   .whole
+                movea.l WS_PFAST(a0),a4
+                adda.w  d0,a4                   ; the low byte of the note's
+                movea.l PV_SET(a3),a5           ; period
                 movea.l PV_FAST(a3),a6
                 jmp     (a6)
 
 ; Otherwise the program fills the other set, and the ticks go on in that one.
-.whole:         lea     -16384(a4),a4           ; bit 6 is 16384 of d0
+.whole:         movea.l WS_PWHOLE(a0),a4
+                adda.w  d0,a4
+                movea.l PV_SET(a3),a5
                 movea.l PV_PROGRAM(a3),a6
                 adda.w  PV_OTHER(a3),a5
                 neg.w   PV_OTHER(a3)
@@ -170,8 +173,8 @@ ymxr_pcount:    and.w   #3,d0
                 bra.s   .next
 
 ; ymxr_pfill: fills the set at a5 with the periods of a note and a depth. a4 is
-; the note in the period table, d1 the depth, a6 the program, and a0 the
-; workspace. d0, d3-d5 and a2-a6 are clobbered, except a5.
+; the note in the period table, d1 twice the depth, and a6 the program. d0,
+; d3-d5, a2, a4 and a6 are clobbered.
 ;
 ; First the rows that wrote the coarse half in this set enter at the last write
 ; again. Their code is at the offsets in the list of the set. The program then
@@ -183,9 +186,6 @@ ymxr_pfill:     move.w  a5,d5
 .first:         move.w  (a2)+,d0
                 bne.s   .old
                 lea     SET_LIST(a5),a2
-                lea     WS_PBOUND(a0),a3
-                move.w  #$0100,d3
-                moveq   #0,d4
                 adda.w  PP_FULL(a6),a6
                 jmp     (a6)
 
@@ -246,9 +246,11 @@ ymxr_pstart:    move.w  d2,-(sp)
                 lea     ymxr_preads(pc),a4
                 move.w  (a4,d0.w),d0
                 jsr     (a4,d0.w)
-                movea.l WS_PBASE(a0),a4
+                add.w   d1,d1
+                add.w   d0,d0
+                movea.l WS_PFAST(a0),a4
                 adda.w  d0,a4
-                lea     -32768(a4),a4           ; bit 5 without bit 7
+                subq.l  #1,a4                   ; the period, not its low byte
                 movem.l a1/a3,-(sp)
                 lea     PP_LIST(a6),a1
                 bsr     ymxr_pfill
@@ -407,10 +409,8 @@ e_13:
 ; workspace. Every register is kept.
 ;
 ; The table comes after the state block of the reader, and the sets after the
-; table. Position n of the table is a period of 2^(12 - n/672), which is the
-; product of a word of ymxr_psteps and one of ymxr_pparts. The table only has
-; the low bytes. WS_PBOUND has the first position of each lower high byte,
-; from 15 on in the last long to 1 in the first.
+; table. Position n of the table is a period of 2^(12 - n/672), a word. It is the
+; product of a word of ymxr_psteps and one of ymxr_pparts.
 ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 movea.l WS_TUNE(a6),a0
                 movea.l a0,a1
@@ -434,9 +434,11 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 move.w  PB_LOW(a1),d3
                 move.l  a2,d0
                 sub.l   d3,d0
-                add.l   #24576,d0               ; bits 7 and 5 of the coarse
-                move.l  d0,WS_PBASE(a6)         ; column, as a signed word
-                lea     WS_PBOUND(a6),a5
+                sub.l   d3,d0                   ; the two tone columns, times 2,
+                add.l   #16384,d0               ; have bit 14 set, and for a
+                move.l  d0,WS_PWHOLE(a6)        ; whole set also bit 15
+                sub.l   #32767,d0
+                move.l  d0,WS_PFAST(a6)
                 divu    #PT_PARTS,d3
                 move.l  d3,d4
                 swap    d4
@@ -453,25 +455,14 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 adda.w  d3,a3
                 move.w  PB_COUNT(a1),d6
                 subq.w  #1,d6
-                moveq   #15,d7
 .period:        move.w  (a4)+,d1
                 mulu    (a3),d1
                 swap    d1
                 moveq   #0,d0
                 lsr.w   d5,d1
                 addx.w  d0,d1                   ; rounded
-                move.b  d1,(a2)+
-                lsr.w   #8,d1
-.lower:         cmp.w   d7,d1
-                bcc.s   .bounded
-                move.w  d7,d0
-                lsl.w   #2,d0
-                move.l  a2,d2
-                subq.l  #1,d2
-                move.l  d2,-4(a5,d0.w)
-                subq.w  #1,d7
-                bra.s   .lower
-.bounded:       addq.w  #1,d4
+                move.w  d1,(a2)+
+                addq.w  #1,d4
                 cmp.w   #PT_PARTS,d4
                 bne.s   .next
                 moveq   #0,d4
@@ -484,16 +475,6 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 lea     ymxr_psteps(pc),a3
                 addq.w  #1,d5
 .next:          dbra    d6,.period
-                clr.l   60(a5)                  ; after 15: below every address
-                moveq   #-1,d0                  ; high bytes that every position
-                bra.s   .least                  ; of the table has
-.passed:        move.l  d0,(a5)+
-.least:         dbra    d7,.passed
-
-                move.l  a2,d0
-                addq.l  #1,d0
-                and.b   #$FE,d0
-                movea.l d0,a2
 
 ; The envelope periods: position n is 2^(15 - n/48), a word.
                 moveq   #0,d3

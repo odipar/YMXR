@@ -138,31 +138,24 @@ func Program(rows []Row, lean bool) ([]byte, error) {
 	}
 	c.put(rts)
 
-	// A whole set. d4 has the coarse half in its high byte, and a6 is the
-	// position below which it is one higher. The coarse half of the highest
-	// level comes first.
+	// A whole set. d3 is the highest period with the coarse half of the level
+	// before. The coarse half of a level is that one or a higher one.
 	c.label("full")
 	c.times(steps[0] - 8)
-	c.label("search")
-	c.put(nextBound, pastBound)
-	c.near(ifNot, "level 0")
-	c.put(nextHigh)
-	c.near(branch, "search")
+	c.put(readWord)
 	for i, level := range steps {
-		here, cross := fmt.Sprintf("level %d", i), fmt.Sprintf("cross %d", i)
+		here := fmt.Sprintf("level %d", i)
 		if i > 0 {
 			c.times(level - steps[i-1])
-			c.put(pastBound)
+			c.put(readWord, pastD3)
 			c.near(ifNot, here)
-			c.label(cross)
-			c.put(nextHigh, nextBound, pastBound)
-			c.near(ifPast, cross)
 			c.far(push, fmt.Sprintf("new %d", i))
 			c.put(list)
 			c.word(fmt.Sprintf("old %d", i))
 		}
+		c.put(d4ToD3, fineD3)
 		c.label(here)
-		c.put(readD4, d4ToSet, 2*level)
+		c.put(d4ToSet, 2*level)
 		for _, one := range slots {
 			if one.level == level && one.writes() {
 				c.put(d4ByteToSet, one.fine)
