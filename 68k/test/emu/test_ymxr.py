@@ -106,13 +106,18 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        tune. After the tunes of -ticked it
                                        plays tunes whose tick moves through
                                        the play call by a few cycles in
-                                       each frame
+                                       each frame. A play call with
+                                       TIMED_TICKS ticks does not end, and
+                                       is a fault
        test_ymxr.py -masked [tunes]    the longest time at an interrupt mask
                                        of 6 or 7 in each frame, on the
                                        buffered and on the plain player,
                                        with each tick at its cycle. A frame
                                        fails if that time is more than
-                                       MASKED_MOST cycles on one of them
+                                       MASKED_MOST cycles on one of them,
+                                       or if a tick can come between a new
+                                       count and a new select of a running
+                                       timer (SPEC.md 1.9.4)
        test_ymxr.py -waits -map -defer
                                        the longest time that a tick waits
                                        beside each feature, on the plain and
@@ -5620,6 +5625,8 @@ INIT_COPIES = {}
 #
 # - "other" has calls for a handler that is not for a sync target, and
 #   "counts" those for a running timer. Both leave the select to the caller.
+#   A row with a count for a running timer does not call it (effect.S,
+#   .both).
 # - "read" has the read of the voice's row (ymxr_srds), without its rts.
 # - "starts" has the syncs without that read, by (the source, "rows" or
 #   "copy", the sync length, whether the row resets the place, the effect,
@@ -18230,6 +18237,8 @@ class TimedTicks:
     def wrote(self, address, value):
         t = self.timers
         if self.calling and self.m.rte_at is None:
+            if self.m.levels is not None:
+                self.m.levels.rate(address, value)
             was = t.ier.get(address, t.imr.get(address))
             if was is not None:
                 self.changes[len(self.m.timed) - 1] = (address, was ^ value)
@@ -18278,6 +18287,8 @@ class TimedTicks:
             i = self.timers.fire_soonest(now + 1e-6)
             if i is not None:
                 self.inside += 1
+                assert len(self.ticks) < TIMED_TICKS, "a play call does not end: it has %d" \
+                    " ticks, the last of effect %d" % (len(self.ticks), i)
                 self.seen.append({key for key, *_ in self.values})
                 self.fire(i, now, len(self.m.timed))
 
@@ -18585,6 +18596,10 @@ TIMED_LINES = 0
 # how many frames -timed goes back for the place of a tick
 # (PlacedTicks.placed)
 TIMED_PAST = 8
+# The most ticks in a play call with each tick at its cycle. A tick is 88
+# cycles or more, so 1,000 of them are more than half a frame of 50 Hz. A call
+# with as many ticks does not end: each comes directly after the last one.
+TIMED_TICKS = 1000
 
 
 def timed_acts(i, play):
@@ -18783,6 +18798,9 @@ class Levels:
         self.after = None               # (address of the writer, its mask)
         self.parts = None
         self.most = (0, None, {})       # for the frame: cycles, start, parts
+        # for each effect whose timer runs and whose count the play call has
+        # written, the start of the stretch of that write
+        self.counts = {}
         m.levels = self
 
     def set(self, mask, at):
@@ -18800,8 +18818,26 @@ class Levels:
     def frame(self):
         """The longest stretch since the last call, as its cycles, its start
         and its parts. The count for the next frame then begins."""
-        most, self.most = self.most, (0, None, {})
+        most, self.most, self.counts = self.most, (0, None, {}), {}
         return most
+
+    def rate(self, address, value):
+        """Checks a write of value to the MFP by a play call. If the call
+        writes the count and then a new select of a running timer, both must
+        be in one stretch. Otherwise a tick of the timer can come between
+        them, and its next period is the new count at the old prescaler
+        (SPEC.md 1.9.4)."""
+        for i in OWNS.get(address, ()):
+            t = TIMER[i]
+            old, new = (v >> t["shift"] & 7 for v in (self.m.byte(t["ctrl"]), value))
+            if address == t["data"]:
+                if old:
+                    self.counts[i] = self.since
+            elif new != old and i in self.counts:
+                since = self.counts.pop(i)
+                assert not new or since is not None and since == self.since, \
+                    "effect %d: a tick can come between the count and select %d after %d" % (
+                        i, new, old)
 
     def sync(self, at=None):
         """Reads the mask from the status register, outside a hook, before the
@@ -20888,6 +20924,15 @@ def main():
                 subprocess.run([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3"],
                                stdin=have, stdout=out, check=True, stderr=subprocess.DEVNULL)
             ran = check(file, code, symbols, CyclesOn(cycles_of))
+            # sync-starts, with the count of row 6 on Timer A unset. The row
+            # then writes the select alone, for a running timer whose
+            # handler is for a sync target ("counts" in START_COSTS). The
+            # kit does not have such a row.
+            song = os.path.join(ROOT, "doc", "conformance", "tunes", "sync-starts.ymxr")
+            file = os.path.join(work, "sync-starts.ymxr")
+            with open(song, "rb") as have, open(file, "wb") as out:
+                out.write(edited(have.read(), {(6, EFFECT + 3): 0}))
+            check(file, code, symbols, CyclesOn(cycles_of))
         peaks["square-sync, DTX3"] = (max(ran[2]), max(ran[5][12]))
         stale += start_read(symbols, peaks)
     if costs and fixtures and PCREL and not LEAN:

@@ -716,6 +716,9 @@ BS_CODE         equ     BS_NEXT+2
 ; - a count (6)
 ; - the select (6), or in a tune that syncs a voice the sync at a start (16)
 ;
+; A row without a reset can write the count and the select together (emits.S,
+; ERATE). These are 24 bytes, as many as the stop, the count and the select.
+;
 ; For the frame:
 ;
 ; - the sync: the first words of the four handlers for a sync target (42), and

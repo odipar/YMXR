@@ -204,8 +204,10 @@ func effectCycles(column [][]byte, effects, row, i int, kinds []int, running int
 			cycles += 160
 		case reset:
 			cycles += 188
+		case counts && (i == 1 || i == 3):
+			cycles += 138
 		case counts:
-			cycles += 118
+			cycles += 172
 		default:
 			cycles += 134
 		}

@@ -160,9 +160,10 @@ final class RowCycles {
         int cycles = 98 + 38 * set(target, row) + 18 * mapped;
         if (set(control, row) == 1) {
             // timers C and D have one control register
+            boolean shared = i == 1 || i == 3;
             cycles += i == 1 ? 116 : i == 3 ? 72 : 0;
             cycles += (flags & Columns.TIMER_RESET) != 0 ? counts ? 160 : 188
-                    : counts ? 118 : 134;
+                    : counts ? shared ? 138 : 172 : 134;
         }
         if (set(source, row) == 0) {
             return cycles + 240 * mapped + 1000 * cut;

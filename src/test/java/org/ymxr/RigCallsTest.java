@@ -1298,6 +1298,38 @@ final class RigCallsTest {
                                 + " does not play the tunes:\n" + said));
     }
 
+    /** The tunes that set another prescaler and another count on a running
+     *  timer in every row, one for each timer (ym/ticked/prescalers.json).
+     *  Both players must write the two at one level 7, because a tick between
+     *  them starts a period that is shorter than a tick, and then the play
+     *  call does not end (SPEC.md 1.9.4). With {@code -timed} and
+     *  {@code -masked} the rig runs each tick at its cycle. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysANewPrescalerWithANewCount() throws Exception {
+        List<byte[]> files = TickedTest.files("prescalers.json");
+        List<String> names = new ArrayList<>();
+        for (int k = 8; k < files.size(); k++) {
+            Path file = kept.resolve("prescalers-both-t" + (k + 1) + ".ymxr");
+            Files.write(file, files.get(k));
+            names.add(file.toString());
+        }
+        return played(List.of(List.of("-timed", "-frames100"),
+                List.of("-timed", "-frames100", "-linked"),
+                List.of("-timed", "-frames100", "-map", "-defer"),
+                List.of("-masked", "-frames40"),
+                List.of("-masked", "-frames40", "-map", "-defer")), "", run -> {
+                    List<String> argv = new ArrayList<>(run);
+                    argv.add("-j1");
+                    argv.addAll(names);
+                    return argv;
+                }, (argv, said) -> {
+                    theDtxRigIsThere();
+                    assertTrue(said.startsWith("0\n") && said.contains("4 tunes, 0 left out"),
+                            () -> RIG + " " + String.join(" ", argv)
+                                    + " does not play the tunes:\n" + said);
+                });
+    }
+
     /** How long interrupts wait at most in a frame, on both players, beside
      *  syncs of three voices and beside long operations of an effect
      *  (ym/ticked/masked.json). A tick of another timer can come between two

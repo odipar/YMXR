@@ -32,6 +32,26 @@
                 move.w  #(\addr)&$FFFF,(a6)+
                 .endm
 
+; Writes the count and the select of Timer A or B at level 7, for a timer
+; that may be running (effect.S, .both). \cn and \sl are data registers
+; with the count and the select. The code is:
+;
+;   move.w sr,d0
+;   move.w #$2700,sr
+;   move.b #count,data.w
+;   tst.b  data.w
+;   move.b #select,ctrl.w
+;   move.w d0,sr
+                .macro  ERATE   cn,sl,data,ctrl
+                move.l  #$40C046FC,(a6)+
+                move.l  #$270011FC,(a6)+
+                move.w  \cn,(a6)+
+                move.l  #(((\data)&$FFFF)<<16)|$4A38,(a6)+
+                move.l  #(((\data)&$FFFF)<<16)|$11FC,(a6)+
+                move.w  \sl,(a6)+
+                move.l  #(((\ctrl)&$FFFF)<<16)|$46C0,(a6)+
+                .endm
+
 ; Stops a timer with andi.b #keep,ctrl.w, and drops a tick that the
 ; timer has latched with move.b #drop,ipr.w. This is 12 bytes, in three
 ; moves of a long.
@@ -198,6 +218,22 @@
                 .endif
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtakek
+.e\~:
+                .endm
+
+; For a select, d1, that a row writes with a record that has a list of
+; recuts: adds the select to the list as a restart (buffer.S,
+; ymxr_bxrun). A start that the model has not read yet, with XN_START in
+; FX_XN, stays as it is. The select is then that of the start itself,
+; since a row without a start has already resolved it at _rate (ETAKEK).
+; a3 and d0 are clobbered.
+                .macro  ELISTED fx
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .e\~
+                tst.b   \fx+FX_XN(a0)
+                bmi.s   .e\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_bxrun
 .e\~:
                 .endm
 

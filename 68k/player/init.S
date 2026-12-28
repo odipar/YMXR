@@ -724,8 +724,17 @@ YMXR_init:
 ; handler. A start writes the values, the loop cells and the loop word. A
 ; timer only reaches one of these handlers after a start has aimed its vector
 ; at it.
+;
+; In the largest cores some of these handlers are more than 32,767 bytes from
+; here. That is too far for a displacement, and rmac writes such a lea without
+; an error (Pieces.cut of the build reports it). ymxr_tick0 is near enough.
                 PIECE   two_1
+                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF&YMXR_BUFFERED
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_two0-ymxr_tick0,a5
+                .else
                 lea     ymxr_two0(pc),a5
+                .endif
                 adda.w  d6,a5
                 move.b  ymxr_k_two+1(pc),d4
                 moveq   #3,d2
@@ -742,9 +751,9 @@ YMXR_init:
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
                 PIECE   three_1
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
-                lea     ymxr_tick0(pc),a5       ; ymxr_three0 is past the
-                adda.w  #ymxr_three0-ymxr_tick0,a5 ; reach of a displacement
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_three0-ymxr_tick0,a5
                 .else
                 lea     ymxr_three0(pc),a5
                 .endif
@@ -767,9 +776,9 @@ YMXR_init:
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
                 PIECE   envelope_1
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
-                lea     ymxr_tick0(pc),a5       ; ymxr_env0 is past the
-                adda.w  #ymxr_env0-ymxr_tick0,a5 ; reach of a displacement
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_env0-ymxr_tick0,a5
                 .else
                 lea     ymxr_env0(pc),a5
                 .endif
@@ -792,8 +801,8 @@ YMXR_init:
                 ENDPIECE envelope_1
                 PIECE   countedthree_1
                 .if     YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
-                lea     ymxr_tick0(pc),a5       ; ymxr_cwide0 is past the
-                adda.w  #ymxr_cwide0-ymxr_tick0,a5 ; reach of a displacement
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_cwide0-ymxr_tick0,a5
                 .else
                 lea     ymxr_cwide0(pc),a5
                 .endif

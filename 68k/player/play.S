@@ -91,16 +91,16 @@ ymxr_frame:
 ; The effects, each with its four columns (SPEC.md 4.2 step 3).
                 PIECE   effect0_1
                 EFFECT  WS_FX,_14,_15,_16,_17,_30,$FFFFFA19,$FFFFFA1F,$FFFFFA07,5,$F0,0,0,ymxr_tick0,ymxr_sq0,ymxr_one0,effect0,$134,ymxr_lk0,_34
-                ENDPIECE effect0_5
+                ENDPIECE effect0_11
                 PIECE   effect1_1
                 EFFECT  WS_FX+FX_SIZE,_18,_19,_20,_21,_31,$FFFFFA1D,$FFFFFA25,$FFFFFA09,4,$F0,0,1,ymxr_tick1,ymxr_sq1,ymxr_one1,effect1,$110,ymxr_lk1,_35
-                ENDPIECE effect1_5
+                ENDPIECE effect1_11
                 PIECE   effect2_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE,_22,_23,_24,_25,_32,$FFFFFA1B,$FFFFFA21,$FFFFFA07,0,$F0,0,0,ymxr_tick2,ymxr_sq2,ymxr_one2,effect2,$120,ymxr_lk2,_36
-                ENDPIECE effect2_5
+                ENDPIECE effect2_11
                 PIECE   effect3_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
-                ENDPIECE effect3_5
+                ENDPIECE effect3_11
 ; The register columns (SPEC.md 4.4). Step 1: the tone periods. Steps 1 to 6
 ; are between this label and ymxr_played, where the rig counts the cycles of
 ; the register columns.

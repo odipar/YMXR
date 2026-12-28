@@ -76,7 +76,7 @@ final class Link {
                 all.add(test + i);
             }
         }
-        for (String part : List.of("map", "defer")) {
+        for (String part : List.of("map", "defer", "rate", "ratesync")) {
             for (int i = 0; i < 4; i++) {
                 all.add(part + i);
             }
@@ -128,6 +128,10 @@ final class Link {
      * <li>{@code map0} to {@code map3} for each effect with a mapping or a
      *     cut, and {@code defer0} to {@code defer3} for each effect with a
      *     deferred start
+     * <li>{@code rate0} to {@code rate3} for each effect that can have
+     *     another prescaler and another count in one row while its timer
+     *     runs, and {@code ratesync0} to {@code ratesync3} if a tune of the
+     *     set also syncs a voice with that effect
      * <li>for each source that an effect starts, the handler of its kind on
      *     that effect, and the loop of init for that kind
      * <li>{@code several} if it starts a source that is counted or has
@@ -239,6 +243,9 @@ final class Link {
                         && sets(tune, Columns.EFFECT + 4 * i + 2, Columns.DEFERRED)) {
                     needed.add("defer" + i);
                 }
+                if (rates(tune, i)) {
+                    needed.add("rate" + i);
+                }
                 for (int target : copies(tune, i)) {
                     // Copy from frame uses the counted handler for the number
                     // of columns of its target. The start of several columns
@@ -284,6 +291,13 @@ final class Link {
                         needed.add("several");
                     }
                 }
+            }
+        }
+        // every tune of the set runs the code of rate, so its test is needed
+        // if any of them starts the timer of the effect with a sync
+        for (int i = 0; i < 4; i++) {
+            if (needed.contains("rate" + i) && needed.contains("synced" + i)) {
+                needed.add("ratesync" + i);
             }
         }
         Set<String> ordered = new LinkedHashSet<>();
@@ -415,6 +429,27 @@ final class Link {
      *  a row sets that of this effect. */
     static boolean cuts(TuneFile tune, int i) {
         return Columns.cuts(tune.effects()) && sets(tune, tune.cut(i), 0);
+    }
+
+    /** Whether a row can change the prescaler and the count of effect
+     *  {@code i} while its timer runs: one sets both without a timer reset
+     *  and without a deferred start, whose tick writes them, and the rows of
+     *  the effect have more than one prescaler. The player then writes both
+     *  at level 7 (68k/player/effect.S, {@code .both}). */
+    static boolean rates(TuneFile tune, int i) {
+        byte[] controls = tune.table().column(Columns.EFFECT + 4 * i + 2);
+        byte[] counts = tune.table().column(Columns.EFFECT + 4 * i + 3);
+        int selects = 0;
+        boolean both = false;
+        for (int r = 0; r < controls.length; r++) {
+            int control = controls[r] & 0xFF;
+            if ((control & 0x80) != 0) {
+                selects |= 1 << (control & 7);
+                both |= (control & (Columns.TIMER_RESET | Columns.DEFERRED)) == 0
+                        && (counts[r] != 0 || (control & Columns.COUNT_VALUE) != 0);
+            }
+        }
+        return both && Integer.bitCount(selects) > 1;
     }
 
     /** Whether source {@code s} has one column with a marker and plays once.

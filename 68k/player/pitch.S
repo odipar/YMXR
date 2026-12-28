@@ -600,31 +600,10 @@ ymxr_pmasked:
                 UNMASKP d1,a3
                 rts
 
-; The routines that the frame code of an effect with a pitch source calls in
-; place of those for its other sources (ymxr_pitchaim). Init writes the branch
-; to the other routine in each. a3 is the record of the effect.
-;
-; ymxr_pwreset and ymxr_pxreset: a row that resets the place and leaves the
-; source as it is. d3 is the effect. In the first one a3 is not the record yet,
-; and a source of one row stays at row 0.
-ymxr_pwreset:   move.w  d3,d4
-                mulu    #FX_SIZE,d4
-                lea     WS_FX(a0),a3
-                adda.w  d4,a3
-                cmp.b   #1,FX_SHAPE(a3)
-                beq.w   ymxr_pnone
-                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-                beq.s   ymxr_preset
-ymxr_pwother:   bra.w   ymxr_widereset
-ymxr_pxreset:   cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-                beq.s   ymxr_preset
-                .if     YMXR_BUFFERED
-ymxr_pxother:   bra.w   ymxr_bxreset
-                .else
-ymxr_pxother:   bra.w   ymxr_xreset
-                .endif
-; A pitch source writes the period of the row before row 0, unless its timer is
-; stopped.
+; ymxr_preset: a row that resets the place and leaves the source as it is
+; (pitch_row.S). A pitch source writes the period of the row before row 0,
+; unless its timer is stopped. a3 is the record of the effect, and d3 the
+; number of the effect.
                 .if     YMXR_BUFFERED
 ymxr_preset:    tst.b   FX_SELECT(a3)
                 beq     ymxr_pnone
@@ -646,19 +625,6 @@ ymxr_preset:    lea     ymxr_timers(pc),a5
                 PLACE   a6,a3
                 bra     ymxr_pzero
                 .endif
-; ymxr_premap: another mapping, d1. ymxr_precut: another cut, which the row has
-; stored already. For a pitch source each only changes the kept one.
-ymxr_premap:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-ymxr_prother:   bne.w   ymxr_remap
-                move.b  d1,FX_MAP(a3)
-                rts
-ymxr_precut:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-                .if     YMXR_BUFFERED
-ymxr_pcother:   bne.w   ymxr_brecut
-                .else
-ymxr_pcother:   bne.w   ymxr_recut
-                .endif
-                rts
 
 ; ymxr_pitchaim: aims the branches of the frame code at this file for the
 ; effects of the tune with a pitch source, and those of the other effects at

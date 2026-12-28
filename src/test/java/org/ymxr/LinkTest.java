@@ -333,7 +333,7 @@ final class LinkTest {
         assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "count0",
                 "align"),
                 List.copyOf(blocks("preempt.ymxr")));
-        assertEquals(List.of("one", "one0", "effect0", "effects", "align"),
+        assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "align"),
                 List.copyOf(blocks("retune.ymxr")));
         assertEquals(List.of("effect1", "effects", "align"),
                 List.copyOf(blocks("turrican.ymxr")));
@@ -408,6 +408,54 @@ final class LinkTest {
                 && !mapped.contains("defer3"), "mapped.ymxr: " + mapped);
         assertEquals(List.of("effect0", "effect3", "effects", "defer0", "defer3", "align"),
                 List.copyOf(blocks("deferred.ymxr")));
+    }
+
+    /** The block that writes a count and another prescaler of a running
+     *  timer (SPEC.md 1.9.4), for the effects of the kit that have such a
+     *  row. In claims.ymxr and cuts.ymxr each effect has one prescaler, and in
+     *  deferred.ymxr and mapped.ymxr these rows are deferred starts. */
+    @Test
+    void theRatesOfTheKitsTunes() throws IOException {
+        java.util.Map<String, List<Integer>> rates = new java.util.TreeMap<>();
+        try (Stream<Path> files = Files.list(KIT)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".ymxr")
+                    && !path.endsWith("wrong-version.ymxr")).toList()) {
+                TuneFile tune = TuneFile.read(Files.readAllBytes(file));
+                List<Integer> effects = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    if ((tune.effects() & 1 << i) != 0 && Link.rates(tune, i)) {
+                        effects.add(i);
+                    }
+                }
+                if (!effects.isEmpty()) {
+                    rates.put(file.getFileName().toString(), effects);
+                }
+            }
+        }
+        assertEquals(java.util.Map.of("retune.ymxr", List.of(0), "sync-starts.ymxr", List.of(0),
+                "synergy.ymxr", List.of(0, 1)), rates);
+        // t9 to t12 have such a row in every frame, on Timers A, B, C and D
+        List<TuneFile> both = TickedTest.tunes("prescalers.json").subList(8, 12);
+        List<Integer> effects = List.of(0, 2, 3, 1);
+        for (int k = 0; k < both.size(); k++) {
+            assertTrue(Link.blocks(List.of(both.get(k))).contains("rate" + effects.get(k)),
+                    "t" + (k + 9));
+        }
+    }
+
+    /** All tunes of a set run the code of {@code rate0}. If one of them
+     *  starts a source of effect 0 on a sync target, the code must test
+     *  whether the timer runs, also if another one has the row that needs
+     *  {@code rate0}. */
+    @Test
+    void theRatesOfASetWithASync() throws IOException {
+        TuneFile retune = TuneFile.read(Files.readAllBytes(KIT.resolve("retune.ymxr")));
+        TuneFile even = TuneFile.read(Files.readAllBytes(KIT.resolve("sync-even.ymxr")));
+        assertTrue(!Link.blocks(List.of(retune)).contains("ratesync0"));
+        assertTrue(!Link.blocks(List.of(even)).contains("rate0"));
+        for (List<TuneFile> set : List.of(List.of(retune, even), List.of(even, retune))) {
+            assertTrue(Link.blocks(set).containsAll(List.of("rate0", "ratesync0")));
+        }
     }
 
     /** The handlers with lookups for a tune: for each effect, the kinds of
@@ -678,10 +726,10 @@ final class LinkTest {
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
-        // the frame code of an effect is in two pieces, before and after the
-        // starts of the handlers
+        // the frame code of an effect is in three pieces: before the starts of
+        // the handlers, after them, and after the block of the rates
         var frame = java.util.stream.IntStream.range(0, 4).map(i -> plain.entrySet().stream()
-                .filter(e -> e.getKey().matches("effect" + i + "_[15]"))
+                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11)"))
                 .mapToInt(java.util.Map.Entry::getValue).sum()).summaryStatistics();
         String range = "each effect needs " + frame.getMin() + " to " + frame.getMax()
                 + " bytes of frame code in the plain core";
