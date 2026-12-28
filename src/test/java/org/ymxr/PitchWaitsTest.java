@@ -123,17 +123,22 @@ final class PitchWaitsTest {
         assertEquals(made.columns().pitch, read.pitch());
         assertEquals(0, made.columns().effects & Columns.CUTS);
         // The start of row 0 comes after this one in the loop, at once.
-        pairs("two pitch sources", tune, new Pitch.Pair(0, 1, 31, 3, 0, true, true),
-                new Pitch.Pair(0, 2, 32, 3, 1, true, false));
+        pairs("two pitch sources", tune, new Pitch.Pair(0, 1, 31, 3, 0, true, true, false),
+                new Pitch.Pair(0, 2, 32, 3, 1, true, false, false));
         pairs("a volume before it", waved(0, on(VOLUME), on(deferred(FIRST))),
-                new Pitch.Pair(0, 2, 31, 3, 0, true, false));
+                new Pitch.Pair(0, 2, 31, 3, 0, true, false, false));
         pairs("a volume after it", waved(0, on(FIRST), on(deferred(VOLUME))),
-                new Pitch.Pair(0, 1, 31, 3, 0, true, true));
+                new Pitch.Pair(0, 1, 31, 3, 0, true, true, false));
         pairs("an idle timer before it", waved(0, on(deferred(FIRST)), STOP),
-                new Pitch.Pair(0, 1, 31, 3, 0, true, false));
+                new Pitch.Pair(0, 1, 31, 3, 0, true, false, false));
         pairs("the same source again", waved(0, on(FIRST),
                 on(deferred(slow(1, TONE_A, 1100, 1)))),
-                new Pitch.Pair(0, 1, 31, 3, 0, true, true));
+                new Pitch.Pair(0, 1, 31, 3, 0, true, true, true));
+        // The source of row 0 can still run at row 2.
+        pairs("the first source again while the second one waits", waved(0, on(FIRST),
+                on(deferred(slow(1, TONE_B, 1100, 2))), on(deferred(FIRST))),
+                new Pitch.Pair(0, 1, 31, 3, 0, true, true, true),
+                new Pitch.Pair(0, 2, 32, 3, 1, true, true, false));
     }
 
     private static void pairs(String name, Tune tune, Pitch.Pair... want) {

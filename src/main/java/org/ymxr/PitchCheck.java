@@ -181,6 +181,9 @@ final class PitchCheck {
             if (pair.waits() && !pair.cuts()) {
                 lines.add("pair " + (k + 1) + " has bit 14 set, and its bit 15 is 0");
             }
+            if (pair.again() && !pair.waits()) {
+                lines.add("pair " + (k + 1) + " has bit 13 set, and its bit 14 is 0");
+            }
             if (pair.target() == Pitch.BUZZER) {
                 continue;
             }
@@ -358,7 +361,7 @@ final class PitchCheck {
                 && (runs[i] != null || !pairs(earlier).isEmpty());
     }
 
-    /** Checks bits 15 and 14 of the pairs for a row that starts a source or
+    /** Checks bits 15 to 13 of the pairs for a row that starts a source or
      *  changes the cut. {@code before} has the pairs of the sources that can
      *  run before the row. Each line comes once for a pair. */
     private void flags(int i, Replay.Effect now, List<Pitch.Pair> before, String at,
@@ -382,6 +385,8 @@ final class PitchCheck {
         for (Pitch.Pair one : before) {
             once(i, one.waits(), "defers a start while source " + one.source()
                     + " runs, and bit 14 of its pair is 0", at, lines);
+            once(i, one.again() || !one.equals(pair), "defers another start of source "
+                    + one.source() + ", which runs, and bit 13 of its pair is 0", at, lines);
         }
     }
 

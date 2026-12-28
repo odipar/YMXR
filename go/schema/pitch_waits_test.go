@@ -92,6 +92,8 @@ func TestADeferredStartOnAPitchTargetIsInTheFile(t *testing.T) {
 		return ymxr.PitchPair{Source: source, Target: target, Levels: 3, List: source - 1,
 			Cuts: cuts, Waits: waits}
 	}
+	again := pair(1, 31, true, true)
+	again.Again = true
 	for _, one := range []struct {
 		name  string
 		tune  ymxs.Tune
@@ -108,8 +110,11 @@ func TestADeferredStartOnAPitchTargetIsInTheFile(t *testing.T) {
 			[]ymxr.PitchPair{{Source: 1, Target: 31, Levels: 3, Cuts: true}}},
 		{"the same source again", onRows(slow(1, toneA, 1000, 1),
 			deferred(slow(1, toneA, 1100, 1))),
-			[]ymxr.PitchPair{{Source: 1, Target: 31, Levels: 3, Cuts: true, Waits: true,
-				Again: true}}},
+			[]ymxr.PitchPair{again}},
+		// The source of row 0 can still run at row 2.
+		{"the first source again while the second one waits", onRows(slow(1, toneA, 1000, 1),
+			deferred(slow(1, toneB, 1100, 2)), deferred(slow(1, toneA, 1000, 1))),
+			[]ymxr.PitchPair{again, pair(2, 32, true, true)}},
 	} {
 		expectSame(t, one.name, madeOf(t, one.tune).Columns.Pitch.Pairs, one.pairs)
 	}
