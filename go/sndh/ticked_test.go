@@ -30,6 +30,7 @@ import (
 // kitReads has the number of reads of a select in each tune of the kit, as
 // the rig counted them. A tune that is not in it does not have any.
 var kitReads = map[string]int{
+	"claims.ymxr":            749,
 	"copy-from-frame.ymxr":   2250,
 	"counted.ymxr":           1,
 	"cut.ymxr":               2750,
@@ -37,8 +38,9 @@ var kitReads = map[string]int{
 	"deferred.ymxr":          314,
 	"four-timers.ymxr":       67,
 	"mapped.ymxr":            2429,
-	"pitch.ymxr":             2248,
 	"pitch-cut.ymxr":         4127,
+	"pitch.ymxr":             2248,
+	"retune.ymxr":            55,
 	"sync-copies.ymxr":       4950,
 	"sync-even.ymxr":         2252,
 	"sync-heads.ymxr":        3004,
@@ -47,13 +49,14 @@ var kitReads = map[string]int{
 	"sync-targets.ymxr":      6750,
 	"sync-volume.ymxr":       2250,
 	"sync.ymxr":              4875,
+	"synergy.ymxr":           1197,
 	"voices.ymxr":            47,
 }
 
 // deferredReads has the reads in each tune of deferred-starts.json, in their
 // order.
-var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 125, 125, 125, 125,
-	250, 375, 875, 375, 500, 875, 750}
+var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 250, 125, 125,
+	125, 250, 375, 875, 375, 625, 875, 750}
 
 // probeReads has the reads in p1 to p14. The one of a recut, for a start that
 // the model has not followed yet, is not counted if the select is not 0.
@@ -69,7 +72,7 @@ const warnedReads, warnedFirst = 750, 3
 // of a source that was started without a reset of the place. In s12 a source
 // that repeats runs before it, in s2 there is none, and in s13 it is copy
 // from frame through a transformation.
-var loopReads = []int{750, 500, 2}
+var loopReads = []int{1000, 750, 3}
 
 // copyReads has the reads in c4, c4p, c4b and c5, with copy from frame beside
 // a deferred start.
@@ -81,18 +84,18 @@ var columnReads = []int{0, 376, 376, 376, 751, 751}
 
 // resolveReads is the number of reads in s15, a remap after the end of a
 // source with a recut and a mapping.
-const resolveReads = 751
+const resolveReads = 1001
 
 // restoredReads has the reads in c6 and c7, with a restore of the timer on
 // which copy from frame runs.
-var restoredReads = []int{1, 500}
+var restoredReads = []int{2, 1000}
 
 // rowReads has the reads in q1 to q12, with timer changes.
-var rowReads = []int{500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0}
+var rowReads = []int{500, 0, 0, 0, 0, 1000, 250, 0, 500, 250, 500, 250}
 
 // gapReads has the reads in g1 to g7, with the gap to a square or to a source
 // of one row.
-var gapReads = []int{375, 375, 375, 375, 375, 187, 375}
+var gapReads = []int{751, 751, 563, 751, 751, 563, 751}
 
 // gapFirst is the first frame with a wrong read in g7, on Timer A. After it
 // there is one in every 16 frames.
@@ -101,24 +104,24 @@ const gapFirst = 11
 // deferredRowReads has the reads in d1 to d17: a deferred start after a timer
 // change or a recut, or after the end of a source that a switch started, and
 // a switch to a square with a cut.
-var deferredRowReads = []int{751, 563, 563, 563, 939, 751, 939, 563, 563, 751, 563, 751,
-	938, 564, 834, 750, 375}
+var deferredRowReads = []int{751, 563, 751, 939, 939, 751, 939, 751, 751, 751, 563, 751,
+	1126, 752, 834, 750, 500}
 
 // pendingRowReads has the reads in n1 to n6, with rows that write the timer
 // while a deferred start is waiting.
-var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250, 1875}
+var pendingRowReads = []int{1500, 1500, 2000, 2125, 1625, 1875}
 
 // droppedReads has the reads in m1 to m5, with rows that drop a deferred
 // start before its switch.
-var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
+var droppedReads = []int{1875, 2250, 2125, 2125, 2000}
 
 // restoredStartReads has the reads in r1 to r6, with a restore of a timer
 // that a later row claims again.
-var restoredStartReads = []int{1, 1, 1, 1, 2, 2}
+var restoredStartReads = []int{1, 2, 2, 1, 2, 3}
 
 // markerReads has the reads in e1 to e10, with a marker before the last row of
 // the falling source.
-var markerReads = []int{250, 0, 0, 0, 750, 500, 564, 751, 500, 500}
+var markerReads = []int{250, 0, 250, 250, 750, 750, 752, 751, 500, 500}
 
 // marked is the row of the falling source with the extra marker in e1 to e10.
 const marked = 5

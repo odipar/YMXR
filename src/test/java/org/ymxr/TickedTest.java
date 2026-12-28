@@ -39,6 +39,7 @@ final class TickedTest {
     /** The number of reads of a select in each tune of the kit, as the rig
      *  counted them. A tune that is not in the list does not have any. */
     private static final Map<String, Integer> KIT_READS = Map.ofEntries(
+            Map.entry("claims.ymxr", 749),
             Map.entry("copy-from-frame.ymxr", 2250),
             Map.entry("counted.ymxr", 1),
             Map.entry("cut.ymxr", 2750),
@@ -46,8 +47,9 @@ final class TickedTest {
             Map.entry("deferred.ymxr", 314),
             Map.entry("four-timers.ymxr", 67),
             Map.entry("mapped.ymxr", 2429),
-            Map.entry("pitch.ymxr", 2248),
             Map.entry("pitch-cut.ymxr", 4127),
+            Map.entry("pitch.ymxr", 2248),
+            Map.entry("retune.ymxr", 55),
             Map.entry("sync-copies.ymxr", 4950),
             Map.entry("sync-even.ymxr", 2252),
             Map.entry("sync-heads.ymxr", 3004),
@@ -56,16 +58,17 @@ final class TickedTest {
             Map.entry("sync-targets.ymxr", 6750),
             Map.entry("sync-volume.ymxr", 2250),
             Map.entry("sync.ymxr", 4875),
+            Map.entry("synergy.ymxr", 1197),
             Map.entry("voices.ymxr", 47));
 
     /** The reads in each tune of deferred-starts.json, in their order. */
-    private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
-        125, 125, 125, 125, 250, 375, 875, 375, 500, 875, 750};
+    private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125,
+            125, 250, 125, 125, 125, 250, 375, 875, 375, 625, 875, 750};
 
     /** The reads in p1 to p14. The one of a recut, for a start that the model
      *  has not followed yet, is not counted if the select is not 0. */
     private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 750,
-        500, 500, 750, 1000, 1000};
+            500, 500, 750, 1000, 1000};
 
     /** The reads in w1, a remap after the end of a source whose start the
      *  model does not follow. */
@@ -75,7 +78,7 @@ final class TickedTest {
      *  source that was started without a reset of the place. In s12 a source
      *  that repeats runs before it, in s2 there is none, and in s13 it is copy
      *  from frame through a transformation. */
-    private static final int[] LOOP_READS = {750, 500, 2};
+    private static final int[] LOOP_READS = {1000, 750, 3};
 
     /** The first frame with a wrong read in w1, on Timer A. After it there is
      *  one in every 12 frames. */
@@ -91,18 +94,19 @@ final class TickedTest {
 
     /** The reads in s15, a remap after the end of a source with a recut and a
      *  mapping. */
-    private static final int RESOLVE_READS = 751;
+    private static final int RESOLVE_READS = 1001;
 
     /** The reads in c6 and c7, with a restore of the timer on which copy from
      *  frame runs. */
-    private static final int[] RESTORED_READS = {1, 500};
+    private static final int[] RESTORED_READS = {2, 1000};
 
     /** The reads in q1 to q12, with timer changes. */
-    private static final int[] ROW_READS = {500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0};
+    private static final int[] ROW_READS = {500, 0, 0, 0, 0, 1000, 250, 0, 500, 250, 500,
+            250};
 
     /** The reads in g1 to g7, with the gap to a square or to a source of one
      *  row. */
-    private static final int[] GAP_READS = {375, 375, 375, 375, 375, 187, 375};
+    private static final int[] GAP_READS = {751, 751, 563, 751, 751, 563, 751};
 
     /** The first frame with a wrong read in g7, on Timer A. After it there is
      *  one in every 16 frames. */
@@ -111,25 +115,25 @@ final class TickedTest {
     /** The reads in d1 to d17: a deferred start after a timer change or a
      *  recut, or after the end of a source that a switch started, and a
      *  switch to a square with a cut. */
-    private static final int[] DEFERRED_ROW_READS = {751, 563, 563, 563, 939, 751, 939, 563,
-            563, 751, 563, 751, 938, 564, 834, 750, 375};
+    private static final int[] DEFERRED_ROW_READS = {751, 563, 751, 939, 939, 751, 939, 751,
+            751, 751, 563, 751, 1126, 752, 834, 750, 500};
 
     /** The reads in n1 to n6, with rows that write the timer while a deferred
      *  start is waiting. */
-    private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250, 1875};
+    private static final int[] PENDING_ROW_READS = {1500, 1500, 2000, 2125, 1625, 1875};
 
     /** The reads in m1 to m5, with rows that drop a deferred start before its
      *  switch. */
-    private static final int[] DROPPED_READS = {1625, 2000, 1500, 1875, 1750};
+    private static final int[] DROPPED_READS = {1875, 2250, 2125, 2125, 2000};
 
     /** The reads in r1 to r6, with a restore of a timer that a later row
      *  claims again. */
-    private static final int[] RESTORED_START_READS = {1, 1, 1, 1, 2, 2};
+    private static final int[] RESTORED_START_READS = {1, 2, 2, 1, 2, 3};
 
     /** The reads in e1 to e10, with a marker before the last row of the
      *  falling source. */
-    private static final int[] MARKER_READS = {250, 0, 0, 0, 750, 500, 564, 751,
-            500, 500};
+    private static final int[] MARKER_READS = {250, 0, 250, 250, 750, 750, 752, 751, 500,
+            500};
 
     /** The row of the falling source with the extra marker in e1 to e10. */
     private static final int MARKED = 5;
@@ -184,7 +188,8 @@ final class TickedTest {
     /** The core that the tools select for {@code tune} alone, complete. */
     private static Ticked.Core core(TuneFile tune) {
         int effects = tune.effects();
-        boolean mapped = (effects & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
+        boolean mapped = (effects & (Columns.MAPS | Columns.CUTS | Columns.COPIES
+                | Columns.PITCHES)) != 0;
         return Ticked.Core.carried(mapped, (effects & Columns.DEFERS) != 0);
     }
 
