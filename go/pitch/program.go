@@ -9,17 +9,13 @@ type Row struct{ Level, Length int }
 // The parts of a set and of a program (68k/player/equates.S, SET_ and PP_).
 const (
 	setRows = 64 // the first slot, after the periods and the list
-	listAt  = 60
+	listAt  = 12
 	write   = 8 // a write to the chip, and its value is 4 bytes from its start
 	words   = 2 // the word before a slot, four times the number of the row
 	aim     = 6 // the write of the vector, with the entry of the next row at 2
 	rte     = 0x4E73
 	toChip  = 0x21FC // move.l #value,d16.w
 )
-
-// Pairs has the pairs of an effect and a voice that start a table: the pair of
-// effect e and voice v is at 3e + v.
-type Pairs [12]bool
 
 // slot is the code of a row in a set (68k/player/pitch.S): its level and the
 // level of the row before, and the places of its parts.
@@ -64,9 +60,9 @@ func layout(rows []Row, lean bool) ([]slot, int) {
 	return slots, at
 }
 
-// PairBytes returns the size of the two sets of a pair in the workspace, with
+// SetsBytes returns the size of the two sets of a table in the workspace, with
 // the multiples of the count.
-func PairBytes(rows []Row, lean bool) int {
+func SetsBytes(rows []Row, lean bool) int {
 	_, size := layout(rows, lean)
 	return 8 + 2*size
 }
@@ -88,7 +84,7 @@ func used(rows []Row) []int {
 // Program returns the program of a table: the code that calculates its periods
 // and writes them into a set (BINARIES.md 1.6). The first byte is that of the
 // payload of the source.
-func Program(rows []Row, pairs Pairs, lean bool) ([]byte, error) {
+func Program(rows []Row, lean bool) ([]byte, error) {
 	if len(rows) < 2 || len(rows) > 256 {
 		return nil, fmt.Errorf("%d rows, and a pitch table has 2 to 256", len(rows))
 	}
@@ -109,14 +105,6 @@ func Program(rows []Row, pairs Pairs, lean bool) ([]byte, error) {
 	c.word("fast")
 	c.put(size, len(rows), longest-1)
 	c.word("lengths")
-	for _, pair := range pairs {
-		c.put(0)
-		if pair {
-			c.put(1)
-		} else {
-			c.put(0)
-		}
-	}
 	if c.at() != listAt {
 		return nil, fmt.Errorf("the rows are at %d, not at %d", c.at(), listAt)
 	}

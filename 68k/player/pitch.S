@@ -190,9 +190,8 @@ ymxr_pfill:     move.w  a5,d5
                 jmp     (a6)
 
 ; ymxr_pstart: a row starts a pitch table. d0 is the voice, d1 the number of
-; the source, d2 the control column, and d3 the vector of the timer in the high
-; word and 12 times the effect in the low one. d4 is the data register of the
-; timer. a0 is the workspace, a1 the row. d0, d1, d3-d5 and a3-a6 are
+; the source, d2 the control column, d3 the vector of the timer, and d4 its data
+; register. a0 is the workspace, a1 the row. d0, d1, d3-d5 and a3-a6 are
 ; clobbered. d2 is kept, and a2 is YM_SELECT.
 ;
 ; The call fills a set that the ticks do not run, and aims the vector at row 0.
@@ -203,19 +202,15 @@ ymxr_pstart:    move.w  d2,-(sp)
                 moveq   #0,d2
                 lsl.w   #3,d1
                 movea.l WS_SOURCES-8(a0,d1.w),a6        ; the program
+                movea.l WS_SOURCES-4(a0,d1.w),a5        ; and its two sets
                 and.w   #3,d0
-                move.w  d0,d1
-                lsl.w   #2,d1
-                move.w  d1,d2
-                lsl.w   #3,d2                   ; PV_SIZE is 32
+                move.w  d0,d2
+                lsl.w   #5,d2                   ; PV_SIZE is 32
                 lea     WS_PITCH(a0),a3
                 adda.w  d2,a3
-                add.w   d3,d1
-                swap    d3
                 move.w  d3,PV_VECTOR(a3)
                 move.w  d4,PV_DATA(a3)
                 move.w  PP_SIZE(a6),d2
-                movea.l PP_PAIRS(a6,d1.w),a5    ; the sets of this pair
                 lea     -PAIR_COUNTS(a5),a4
                 move.l  a4,PV_COUNTS(a3)
                 cmpa.l  PV_SET(a3),a5           ; the ticks can run this set
@@ -366,13 +361,12 @@ e_12:
 ymxr_estart:    move.w  d2,-(sp)
                 lsl.w   #3,d1
                 movea.l WS_SOURCES-8(a0,d1.w),a6        ; the program
+                movea.l WS_SOURCES-4(a0,d1.w),a5        ; and the handlers
                 lea     WS_ESHAPE(a0),a3
-                movea.l PP_PAIRS(a6,d3.w),a5
                 move.l  PV_SET(a3),-(sp)
                 move.l  a5,PV_SET(a3)
                 move.l  a6,PV_PROGRAM(a3)
                 move.w  d4,PV_DATA(a3)
-                swap    d3
                 move.w  d3,PV_VECTOR(a3)
                 moveq   #0,d0
                 move.w  PP_FAST(a6),d0
@@ -541,12 +535,12 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 lea     PB_NUMBERS(a1),a4
                 move.w  PB_TABLES(a1),d7
                 bra.s   .tables
-.table:         move.w  (a4)+,d0
+.table:         move.w  (a4)+,d0                ; the number of the source
+                move.w  (a4)+,d6                ; its effect and its voice
                 lsl.w   #3,d0
-                movea.l WS_SOURCES-8(a6,d0.w),a3
-                moveq   #0,d6
-.pair:          tst.l   PP_PAIRS(a3,d6.w)
-                beq.s   .without
+                lea     WS_SOURCES-8(a6),a5
+                adda.w  d0,a5
+                movea.l (a5),a3
                 moveq   #0,d0                   ; the vector gets a low word at
                 move.w  PP_SIZE(a3),d0          ; each tick, so the two sets are
                 add.l   d0,d0                   ; in one block of 64 KB
@@ -565,14 +559,11 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
 .fits:          movea.l a2,a0                   ; the multiples of the count
                 clr.l   (a2)+
                 clr.l   (a2)+
-                move.l  a2,PP_PAIRS(a3,d6.w)
+                move.l  a2,4(a5)
                 tst.w   PP_LONGEST(a3)
                 bmi.s   .shapes
-                bsr     ymxr_pset
-                bsr     ymxr_pset
-.without:       addq.w  #4,d6
-                cmp.w   #48,d6
-                bne.s   .pair
+                bsr.s   ymxr_pset
+                bsr.s   ymxr_pset
 .tables:        dbra    d7,.table
                 movem.l (sp)+,d0-d7/a0-a6
                 rts
@@ -585,37 +576,37 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 subq.w  #1,d0
 .copy:          move.w  (a0)+,(a2)+
                 dbra    d0,.copy
-                move.l  a5,d1
+                move.w  a5,d1
+                move.w  d1,d3
                 move.w  PP_ROWS(a3),d2
                 subq.w  #2,d2
 .aim:           add.w   PP_LENGTHS(a3),d1
                 move.w  d1,2(a5)
                 adda.w  PP_LENGTHS(a3),a5
                 dbra    d2,.aim
-                move.w  PP_PAIRS+2(a3,d6.w),2(a5)
-                bra.s   .without
+                move.w  d3,2(a5)
+                bra.s   .tables
 
 ; ymxr_pset: makes a set at a2, and returns the byte after it. a3 is the
-; program, a0 has the multiples of the count, and d6 is 12 times the effect plus
-; 4 times the voice. Every row only writes the fine half, and the first fill
-; writes the values. d0-d5 and a5 are clobbered.
+; program, a0 has the multiples of the count, and d6 is 256 times the effect plus
+; the voice. Every row only writes the fine half, and the first fill writes the
+; values. d0-d5 and a5 are clobbered.
 ymxr_pset:      movem.l d6-d7/a4/a6,-(sp)
                 movea.l a2,a5
                 moveq   #SET_ROWS/4-1,d1
 .clear:         clr.l   (a2)+
                 dbra    d1,.clear
-                moveq   #0,d0
                 move.w  d6,d0
-                divu    #12,d0
+                lsr.w   #8,d0
                 move.w  d0,d1
                 lsl.w   #2,d1
                 add.w   d0,d1
                 add.w   d1,d1
                 lea     ymxr_pends(pc),a6
                 adda.w  d1,a6
-                swap    d0
-                lsl.w   #7,d0
-                move.w  d0,d5                   ; the fine register, times 256
+                move.w  d6,d5
+                lsl.w   #8,d5
+                add.w   d5,d5                   ; the fine register, times 256
                 lea     PP_LIST(a3),a4
                 move.w  (a4)+,d4                ; the row before the first is
                 move.w  (a4)+,d7                ; the last: twice its level

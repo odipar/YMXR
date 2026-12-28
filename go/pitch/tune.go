@@ -58,10 +58,12 @@ type shaped struct {
 	wide  bool
 }
 
-// form is a table as its notes play it: each row has times periods of the timer
-// in it, and up to longest rows of one level are one row.
+// form is a table as its notes play it, on one voice and one effect: each row has
+// times periods of the timer in it, and up to longest rows of one level are one
+// row.
 type form struct {
 	table, times, longest int
+	voice, effect         int
 	rows                  []Row
 }
 
@@ -96,8 +98,9 @@ func repeats(levels []int, n int) bool {
 
 // formOf returns the number of the form for a table and the highest count of
 // the timer in a note, which is 0 if the note cannot join rows.
-func (s *Song) formOf(table, count int) int {
-	levels, one := s.Tables[table], form{table: table, times: 1, longest: 1}
+func (s *Song) formOf(table, count, voice int) int {
+	levels, one := s.Tables[table], form{table: table, times: 1, longest: 1, voice: voice,
+		effect: s.Voices[voice].Effect}
 	if s.Joined && count > 0 {
 		for n := 256 / count; n > 1 && one.times == 1; n-- {
 			if len(levels)/n >= 2 && repeats(levels, n) {
@@ -119,7 +122,8 @@ func (s *Song) formOf(table, count int) int {
 		one.longest = max(one.longest, row.Length)
 	}
 	for i, other := range s.forms {
-		if other.table == table && other.times == one.times && other.longest == one.longest {
+		if other.table == table && other.times == one.times && other.longest == one.longest &&
+			other.voice == voice {
 			return i
 		}
 	}
@@ -147,7 +151,7 @@ func (s *Song) prepare() error {
 				}
 			}
 			for ; begin < end; begin++ {
-				number := s.formOf(frames[begin][0], count)
+				number := s.formOf(frames[begin][0], count, v)
 				frames[begin][0] = number
 				frames[begin][5] *= s.forms[number].times
 			}
@@ -188,7 +192,6 @@ var prescalers = map[int]int{4: 1, 10: 2, 16: 3, 50: 4, 64: 5, 100: 6, 200: 7}
 // written has what the writer keeps of a song while it makes the columns.
 type written struct {
 	columns       [][]byte
-	pairs         []Pairs
 	low, high     int
 	effects       int
 	whole, faster int
@@ -218,8 +221,7 @@ func columnsOf(song *Song) (written, error) {
 	if rows == 0 {
 		return written{}, errors.New("the song has no rows")
 	}
-	out := written{pairs: make([]Pairs, len(song.forms)), low: 1 << 20, high: -1,
-		shapeLow: 1 << 20, shapeHigh: -1}
+	out := written{low: 1 << 20, high: -1, shapeLow: 1 << 20, shapeHigh: -1}
 	out.columns = make([][]byte, Columns)
 	for c := range out.columns {
 		out.columns[c] = make([]byte, rows)
@@ -259,7 +261,6 @@ func columnsOf(song *Song) (written, error) {
 			control, value := 0, 0
 			starts := frame[3] != 0 || frame[0] != voice.Frames[row-1][0]
 			if starts {
-				out.pairs[frame[0]][3*voice.Effect+v] = true
 				effect[0][row] = byte(0x80 | Target + v)
 				effect[1][row] = byte(0x80 | frame[0] + 1)
 				marks = marksNote
@@ -459,7 +460,7 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 		return nil, sndh.Set{}, 0, err
 	}
 	tables := len(song.forms) + len(song.shaped)
-	block := make([]byte, 10+2*tables)
+	block := make([]byte, 10+4*tables)
 	if out.high < 0 {
 		out.low, out.high = 0, 0 // one period, so that the loop of the player ends
 	}
@@ -488,27 +489,26 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 	ymxr.PutLong(bound, blockAt, len(bound))
 	most := 0
 	for i, one := range song.forms {
-		binary.BigEndian.PutUint16(block[10+2*i:], uint16(i+1))
-		size := PairBytes(one.rows, lean)
-		for _, pair := range out.pairs[i] {
-			if pair {
-				notes.Sets += size
-				most = max(most, size)
-			}
-		}
+		binary.BigEndian.PutUint16(block[10+4*i:], uint16(i+1))
+		block[12+4*i], block[13+4*i] = byte(one.effect), byte(one.voice)
+		size := SetsBytes(one.rows, lean)
+		notes.Sets += size
+		most = max(most, size)
 	}
 	for i, one := range song.shaped {
 		number := len(song.forms) + i
-		binary.BigEndian.PutUint16(block[10+2*number:], uint16(number+1))
-		size := 8 + len(song.Shapes[one.table])*40
+		binary.BigEndian.PutUint16(block[10+4*number:], uint16(number+1))
+		block[12+4*number] = byte(song.Envelope.Effect)
+		size := 8 + len(song.Shapes[one.table])*38
 		notes.Sets += size
 		most = max(most, 2*size)
 	}
 	bound = append(bound, block...)
+	places := map[string]int{} // one program for all voices of a table
 	for i := range tables {
 		var program []byte
 		if i < len(song.forms) {
-			program, err = Program(song.forms[i].rows, out.pairs[i], lean)
+			program, err = Program(song.forms[i].rows, lean)
 		} else {
 			one := song.shaped[i-len(song.forms)]
 			program, err = ShapeProgram(song.Shapes[one.table], one.wide, song.Envelope.Effect,
@@ -517,10 +517,15 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 		if err != nil {
 			return nil, sndh.Set{}, 0, fmt.Errorf("table %d: %w", i+1, err)
 		}
-		notes.Programs += len(program)
-		bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
-		ymxr.PutLong(bound, indexAt+4*i, len(bound))
-		bound = append(append(bound, header...), program...)
+		at, found := places[string(program)]
+		if !found {
+			notes.Programs += len(program)
+			bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
+			at = len(bound)
+			places[string(program)] = at
+			bound = append(append(bound, header...), program...)
+		}
+		ymxr.PutLong(bound, indexAt+4*i, at)
 	}
 	bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
 	notes.Bound = len(bound) + len(image)

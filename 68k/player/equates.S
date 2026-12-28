@@ -959,7 +959,8 @@ PB_COUNT        equ     2               ; its number of positions
 PB_ELOW         equ     4               ; the same two for the envelope
 PB_ECOUNT       equ     6               ; periods
 PB_TABLES       equ     8               ; the number of tables of both kinds
-PB_NUMBERS      equ     10              ; and their numbers as sources
+PB_NUMBERS      equ     10              ; for each its number as a source, its
+                                        ; effect and its voice
 ; The program of a pitch table.
 PP_FULL         equ     0               ; the code that fills a set
 PP_FAST         equ     2               ; the code for the fine halves alone
@@ -969,12 +970,11 @@ PP_LONGEST      equ     8               ; the length of the longest row, less 1,
                                         ; or -1 in an envelope table
 PP_LENGTHS      equ     10              ; for every row its length, a byte
                                         ; each, and that of the first row again
-PP_PAIRS        equ     12              ; for effects 0 to 3 the sets of voice
-                                        ; A, B and C, a long each
-PP_LIST         equ     60              ; for the last row and then for every
+PP_LIST         equ     12              ; for the last row and then for every
                                         ; row: the place in a set of its next
                                         ; entry, and twice its level
-; The two sets of a pair come after the multiples of the count, 1 to 8 times.
+; The two sets of a table come after the multiples of the count, 1 to 8 times.
+; WS_SOURCES has the address of the program and that of the sets.
 PAIR_COUNTS     equ     8
 ; A set: the period of each level, the list of the rows that write the coarse
 ; half, and then the slots.

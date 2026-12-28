@@ -265,7 +265,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_TARGET(a0),d0
                 cmp.b   #TARGET_PITCH,d0
                 bcs.s   \{tick}_nowb
-                move.l  #(\vector<<16)|(((\fx-WS_FX)/FX_SIZE)*12),d3
+                move.w  #\vector,d3
                 move.w  #(\data)&$FFFF,d4
                 cmp.b   #TARGET_SHAPE,d0
                 beq.s   .sh\~

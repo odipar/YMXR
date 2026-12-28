@@ -97,14 +97,6 @@ func ShapeProgram(rows []ShapeRow, wide bool, effect int, lean bool) ([]byte, er
 	c.put((len(rows)-1)*size + fine - 4)
 	c.word("fast")
 	c.put(size*len(rows), len(rows), -1, size)
-	for pair := range len(Pairs{}) {
-		c.put(0)
-		if pair == 3*effect {
-			c.put(1)
-		} else {
-			c.put(0)
-		}
-	}
 	end := ends[effect]
 	for _, row := range rows {
 		c.put(0x31FC, 0, end[0])
