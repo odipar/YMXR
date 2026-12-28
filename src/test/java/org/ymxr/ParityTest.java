@@ -757,8 +757,8 @@ final class ParityTest {
                     + " period of the subtune into its reader at init\n"), said);
             both("ymxr-prg", sndh);
             String layout = new String(both("ymxr-layout", sndh), StandardCharsets.US_ASCII);
-            assertTrue(layout.contains("\"version\":10,") && layout.contains("\"binds\":11,"),
-                    layout);
+            assertTrue(layout.contains("\"version\":10,") && layout.contains("\"binds\":"
+                    + Bound.PITCH + ","), layout);
         }
         for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg")) {
             Ran ran = same(tool, structure);
@@ -3075,7 +3075,7 @@ final class ParityTest {
         byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
         Tune.putWord(file, 4, 5);
         String reason = "ymxr-trace: no record: version 5 has a DTX2 table, and this reads 7, 8,"
-                + " 9, 10, 11, 12, 13, 14, 15 or 16: write the tune again with ym-to-ymxr or"
+                + " 9, 10, 11, 12, 13, 14, 15, 16 or 17: write the tune again with ym-to-ymxr or"
                 + " ymxs-to-ymxr\n";
         Ran silent = same("ymxr-trace", file, "-silent");
         assertEquals(1, silent.exit(), silent.said());
