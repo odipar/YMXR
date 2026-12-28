@@ -2464,9 +2464,28 @@ def with_heads(code, symbols, bound):
 MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
 
 
+# The version of a bound tune with the pitch columns (BINARIES.md 1.1).
+PITCHED_BOUND = 12
+
+
+def pitch_code(symbols):
+    """The code for pitch sources in a core (pitch.S and pitch_row.S), as
+    pairs of the first address and the end. A core without the lookup, and a
+    linked one for tunes without a pitch source, do not have it."""
+    if "ymxr_psites" not in symbols or "ymxr_pwreset" not in symbols:
+        return []
+    first = min(at for name, at in symbols.items()
+                if re.match(r"ymxr_p([0-3]_now|itches)$", name))
+    return [(first, symbols["ymxr_psites"]), (symbols["ymxr_pwreset"], symbols["ymxr_pcother"])]
+
+
 class Machine:
     """An emulated 68000 that records the writes to the chip and the MFP for
     each call.
+
+    If the tune does not have the pitch columns, a play call, an advance or a
+    tick that runs the code for a pitch source fails the check (_pitch). Such
+    a tune then has the frame code and the ticks of a core without this code.
 
     The bound tune is loaded at FILE, an address after the code that placed
     computes for this machine. A caller reads FILE after the machine is
@@ -2601,6 +2620,11 @@ class Machine:
                   (STACK + 0x10000, 0xFFFFFFFF)]
         for begin, end in spans:
             mu.hook_add(UC_HOOK_MEM_WRITE, self._write, begin=begin, end=end)
+        # whether the tune is one without the pitch columns, and the addresses
+        # of the instructions for a pitch source that it runs outside init
+        self.unpitched, self.pitch_run = False, []
+        for begin, end in pitch_code(symbols):
+            mu.hook_add(UC_HOOK_CODE, self._pitch, begin=CODE + begin, end=CODE + end - 1)
         self.rte_at = None
         # with -near a call can run the rte of a handler (event A of #473,
         # decision 1)
@@ -2906,6 +2930,8 @@ class Machine:
         slot = {"init": 0, "play": 4, "stop": 8, "advance": 12,
                 "core-init": 0, "core-exit": 4, "core-play": 8}[name]
         self.filling = name == "init"
+        if name in ("init", "core-init"):
+            self.unpitched = False
         sp = STACK + 0x8000
         mu.mem_write(sp - 4, struct.pack(">I", DONE))
         # the page area for init, or 0 if the tune does not need one (5.1)
@@ -2937,7 +2963,13 @@ class Machine:
             late = drop_ends(self)
             assert not late, "a tick runs past its level drop: " + ", ".join(
                 "%s, %04x at %x" % fault for fault in late[:4])
+            self.unpitched = name == "init" and self.word(a0 + 4) != PITCHED_BOUND
         return result
+
+    def _pitch(self, mu, address, size, data):
+        """Records an instruction for a pitch source if the tune has none."""
+        if self.unpitched:
+            self.pitch_run.append(address - CODE)
 
     def routine(self, at, name, d0=0, a0=0, a1=0, a2=0):
         """Calls code at an address outside the jump table with d0, a0, a1 and
@@ -3087,6 +3119,8 @@ class Machine:
         assert pc == DONE, name + " did not return"
         assert not self.masked_timers, name + " left a timer masked"
         assert not self.stray, name + " wrote outside its memory: " + repr(self.stray[:4])
+        assert not self.pitch_run, "%s ran the code for a pitch source at %x, and the tune" \
+            " has none" % (name, self.pitch_run[0])
         assert d6 == 0x6D6D6D6D, name + " moved d6"
         assert d7 == 0x7D7D7D7D, name + " moved d7"
         assert a6 == 0x00046000, name + " moved a6"
@@ -3116,6 +3150,8 @@ class Machine:
         except UcError as bad:
             raise AssertionError("a tick stopped: %s at pc %x" % (bad, mu.reg_read(UC_M68K_REG_PC)))
         assert self.rte_at, "the tick did not reach its rte"
+        assert not self.pitch_run, "a tick ran the code for a pitch source at %x, and the tune" \
+            " has none" % self.pitch_run[0]
         self.returned_at, self.rte_at = self.rte_at, None
         left, at = self._tick_regs.read(), self._tick_sp.read()[0]
         mu.context_restore(self._stopped)
@@ -7010,13 +7046,48 @@ def pitch_ticks(at, code, symbols):
     return calls
 
 
+def pitch_chains(bound, code, symbols, away):
+    """The chains of each pair of a bound tune after init, as the address, the
+    bytes of a handler and those of the chain. The workspace begins away bytes
+    after its usual address."""
+    m, workspace = Machine(code, symbols, bound), WORK + 0x100 + away
+    assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
+    block, chains = Pitches(bound[long_at(bound, 32):]), []
+    for effect, source in sorted(block.pairs):
+        pair = m.long(m.long(workspace + equate("WS_SOURCES", symbols) - 8 + 8 * source)
+                      + 4 * effect)
+        size = m.word(pair + equate("PR_CYCLE"))
+        chains += [(m.long(pair + equate(name)), 1 << m.word(pair + equate("PR_SHIFT")), size)
+                   for name in ("PR_NOW", "PR_OTHER")]
+    return chains
+
+
+def pitch_boundaries(at, code, symbols):
+    """Plays a tune with a multiple of 64 KB in each of its chains: after the
+    first handler, and before the last one. A tick writes only the low word of
+    its vector, so init must move the chain to this multiple. A chain that
+    ends there stays. Returns the number of addresses."""
+    code, symbols = played_on(at, code, symbols)
+    bound, places = bind(convert(at, tempfile.mkdtemp())[0], tempfile.mkdtemp()), 0
+    for k, (chain, row, size) in enumerate(pitch_chains(bound, code, symbols, 0)):
+        for into in (row, size - row, size):
+            away = -(chain + into) & 0xFFFF
+            moved = pitch_chains(bound, code, symbols, away)[k][0]
+            assert moved == chain + away + (into if into < size else 0), \
+                "chain %d is at %x, and not at %x" % (k, moved, chain + away + into)
+            check(at, code, symbols, away=away)
+            places += 1
+    return places
+
+
 def pitches(code, symbols):
     """Plays the tunes of pitch_files. It compares each frame and each tick
     with the model, and each frame with the record of the reader. The first
     tune is played with the workspace at several addresses, because the
     handlers of a chain are at multiples of 32 or 64 bytes (68k/player/
-    pitch.S). pitch_ticks plays the written tunes with a tick inside the
-    call."""
+    pitch.S), and the one with the longest chains at those of
+    pitch_boundaries. pitch_ticks plays the written tunes with a tick inside
+    the call."""
     tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
     for title, at in tunes:
         try:
@@ -7030,6 +7101,11 @@ def pitches(code, symbols):
             check(at, *played_on(at, code, symbols), away=away)
         except AssertionError as e:
             raise AssertionError("%s, the workspace %d bytes on: %s" % (title, away, e))
+    title, at = tunes[2]
+    try:
+        bounds = pitch_boundaries(at, code, symbols)
+    except AssertionError as e:
+        raise AssertionError("%s, a chain at a multiple of 64 KB: %s" % (title, e))
     inside = 0
     for title, at in tunes[:len(pitch_tunes.written_tunes())]:
         try:
@@ -7037,8 +7113,8 @@ def pitches(code, symbols):
         except AssertionError as e:
             raise AssertionError("%s, %s: %s" % (title, at, e))
     return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
-            " record, one tune at %d more addresses, and %d calls with a tick before one of"
-            " their instructions" % (len(tunes), frames, ticks, len(addresses), inside))
+            " record, two tunes at %d more addresses, and %d calls with a tick before one of"
+            " their instructions" % (len(tunes), frames, ticks, len(addresses) + bounds, inside))
 
 
 def tone_periods(fine, had, writes):
@@ -7765,12 +7841,15 @@ def routine_calls(code, symbols):
 
 
 def shape_of(model, i):
-    """The shape of the handler on which effect i runs: "square", "one", or a
-    kind of lookup_kind. It is None if the effect does not run.
+    """The shape of the handler on which effect i runs: "square", "one",
+    "pitch", or a kind of lookup_kind. It is None if the effect does not
+    run.
     """
     fx = model.fx[i]
     if not fx["running"] or fx["source"] == 0:
         return None
+    if model.pitched(i):
+        return "pitch"
     if model.square(i):
         return "square" if max(model.most) == 2 else "loop"
     if model.onerow(i):
@@ -7784,7 +7863,8 @@ def lookup_events(model, before, row):
     place to 0 or keeps it. A remap is on a stopped timer ("stopped"), sets
     the transformation that the source already has ("same"), or goes from
     one table to another ("switch"), from the identity or to the identity.
-    """
+    A remap under a pitch source only sets the kept mapping, and is left
+    out."""
     events = []
     for i in range(4):
         t = EFFECT + 4 * i
@@ -7796,7 +7876,7 @@ def lookup_events(model, before, row):
                 kept = row[t + 2] & 0xA0 != 0xA0
                 events.append((i, "start, the place kept" if kept else "start",
                                shape_of(model, i)))
-        elif mapping & 0x80:
+        elif mapping & 0x80 and shape != "pitch":
             if shape is None:
                 what = "stopped"
             elif fx["run"] == ran:
@@ -8160,6 +8240,13 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 format(tune.effects, "06b"))
         code, symbols = build(switched(DEFINES, defer or have[0], lookup or have[1]))
     m = Machine(code, symbols, bound)
+    # A write past the workspace (BINARIES.md 5.2) is an error in the call that
+    # makes it (Machine._returned).
+    m.mu.hook_add(UC_HOOK_MEM_WRITE,
+                  lambda mu, access, address, size, value, data:
+                  m.stray.append((address, size, value)),
+                  begin=workspace + equate("YMXR_FIXED", symbols) + long_at(bound, 12),
+                  end=WORK + 0x40000 - 1)
     if cycles:
         # The image with the reader starts at the offset at 16, and ends at
         # the transformation block or at the end of the bound tune. Cycles in
@@ -16691,6 +16778,12 @@ class TickModel:
         # of a running timer, and leaves the count of a stopped one.
         follows = range(symbols.get("ymxr_mtcount", 0), symbols.get("ymxr_mtakes", 0))
         alike = {at for label, at in symbols.items() if label.startswith(".alike")}
+        # A row that changes the note tests the select before the kind of the
+        # source (pitch.S, PITCHROW). The read is left out if no pitch source
+        # runs, because the row then only sets the kept note.
+        notes = {at for label, at in symbols.items() if re.match(r"ymxr_p[0-3]_ct$", label)}
+        kind_at = self.at["FX_SHAPE"] - self.at["FX_SELECT"]
+        pitched = equate("SHAPE_PITCH", symbols) if notes else None
 
         def left(mu, address, size, data):
             self.inside = False
@@ -16710,7 +16803,8 @@ class TickModel:
             if not self.inside or self.suspended:
                 return
             pc = mu.reg_read(UC_M68K_REG_PC) - CODE
-            if pc in follows or pc in alike:
+            if pc in follows or pc in alike \
+                    or pc in notes and m.byte(select[e] + kind_at) != pitched:
                 return
             if self.first[-1][e] is None and not (
                     kind != UC_MEM_WRITE and m.byte(address) & 7 and pc == head):

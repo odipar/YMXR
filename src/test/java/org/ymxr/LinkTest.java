@@ -143,10 +143,11 @@ final class LinkTest {
             }
             // A core with lookups has the piece for remaps and the one for
             // cuts in the frame code of each effect, the routines for cuts
-            // and lookups, and the register steps for a tune with syncs and
-            // copy from frame. The piece for deferred starts is in a core
-            // that has them. A core with deferred starts or with the ring
-            // does not have the code for the short loops.
+            // and lookups, the code for pitch sources, and the register steps
+            // for a tune with syncs and copy from frame. The piece for
+            // deferred starts is in a core that has them. A core with
+            // deferred starts or with the ring does not have the code for the
+            // short loops.
             boolean buffered = binary.name().contains("-buf");
             assertEquals(!defer && !buffered, Link.loops(table), binary.name());
             if (defer || buffered) {
@@ -157,11 +158,13 @@ final class LinkTest {
                 all.remove("lookup");
                 all.remove("copysync");
                 all.remove("claimcopysync");
+                all.remove("pitch");
             }
             for (int i = 0; i < 4; i++) {
                 if (!map) {
                     all.remove("map" + i);
                     all.remove("cut" + i);
+                    all.remove("pitch" + i);
                 }
                 if (!defer) {
                     all.remove("defer" + i);
@@ -441,6 +444,26 @@ final class LinkTest {
             assertTrue(Link.blocks(List.of(both.get(k))).contains("rate" + effects.get(k)),
                     "t" + (k + 9));
         }
+    }
+
+    /** The code for pitch sources is linked for the effects that start one, so
+     *  the player of a tune without the pitch columns does not have it. */
+    @Test
+    void onlyATuneWithPitchSourcesHasTheirBlocks() throws IOException {
+        java.util.Map<String, List<String>> pitches = new java.util.TreeMap<>();
+        try (Stream<Path> files = Files.list(KIT)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".ymxr")
+                    && !path.endsWith("wrong-version.ymxr")).toList()) {
+                String name = file.getFileName().toString();
+                List<String> found = blocks(name).stream()
+                        .filter(block -> block.startsWith("pitch")).toList();
+                if (!found.isEmpty()) {
+                    pitches.put(name, found);
+                }
+            }
+        }
+        List<String> three = List.of("pitch", "pitch0", "pitch1", "pitch2");
+        assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three), pitches);
     }
 
     /** All tunes of a set run the code of {@code rate0}. If one of them

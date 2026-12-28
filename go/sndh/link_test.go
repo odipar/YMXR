@@ -131,6 +131,31 @@ func TestTheRatesOfTheKitsTunes(t *testing.T) {
 	}
 }
 
+// The code for pitch sources is linked for the effects that start one, so the
+// player of a tune without the pitch columns does not have it.
+func TestOnlyATuneWithPitchSourcesHasTheirBlocks(t *testing.T) {
+	paths, err := filepath.Glob("../../doc/conformance/tunes/*.ymxr")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no tunes: %v", err)
+	}
+	pitches := map[string][]string{}
+	for _, path := range paths {
+		name := filepath.Base(path)
+		if name == "wrong-version.ymxr" {
+			continue
+		}
+		for _, block := range sndh.BlocksOf([]ymxr.File{kitTune(t, name)}, 0, false) {
+			if strings.HasPrefix(block, "pitch") {
+				pitches[name] = append(pitches[name], block)
+			}
+		}
+	}
+	if want := map[string][]string{"pitch.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"},
+		"pitch-cut.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"}}; !reflect.DeepEqual(pitches, want) {
+		t.Errorf("the blocks are %v, not %v", pitches, want)
+	}
+}
+
 // All tunes of a set run the code of rate0. If one of them starts a source of
 // effect 0 on a sync target, the code must test whether the timer runs, also
 // if another one has the row that needs rate0.
