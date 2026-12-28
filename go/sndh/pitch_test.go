@@ -87,26 +87,85 @@ func TestTheWritesOfACallForAPitchSource(t *testing.T) {
 // comes first, and in row 1 it is higher, so it comes last. Effect 1 plays rows
 // 0 to 3 of source 3.
 func TestTheWritesOfTheTicksOfAPitchSource(t *testing.T) {
-	writes, _ := sndh.PitchWrites(pitchTune(t, built.Pitched()), sndh.LengthOf(50), 12)
 	for effect, want := range []string{
-		"5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1, 31488: R0 239, 37888: R0 228",
-		"3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10, 27936: R11 93 R13 12," +
-			" 39936: R11 178 R13 14",
+		"0: R0 255 R1 1 R0 239, 5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1," +
+			" 31488: R0 239, 37888: R0 228",
+		"0: R11 255 R12 1 R11 178, 3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10," +
+			" 27936: R11 93 R13 12, 39936: R11 178 R13 14",
 	} {
-		var got []string
-		last := 0.0
-		for _, one := range writes {
-			if one.Effect != effect || one.Frame != 10+effect || one.Time == 0 {
-				continue
-			}
-			if one.Time != last {
-				got = append(got, fmt.Sprintf("%.0f:", one.Time))
-			}
-			last = one.Time
-			got[len(got)-1] += fmt.Sprintf(" R%d %d", one.Register, one.Value)
+		if got := writesOf(t, built.Pitched(), effect, 10+effect); got != want {
+			t.Errorf("effect %d writes\n%s, not\n%s", effect, got, want)
 		}
-		if said := strings.Join(got, ", "); said != want {
-			t.Errorf("effect %d writes\n%s, not\n%s", effect, said, want)
+	}
+}
+
+// writesOf returns the writes of an effect in a frame. Those of one tick or of
+// the call are after their time.
+func writesOf(t *testing.T, columns ymxr.Columns, effect, frame int) string {
+	t.Helper()
+	writes, ok := sndh.PitchWrites(pitchTune(t, columns), sndh.LengthOf(50), frame+1)
+	if !ok {
+		t.Fatal("the model does not read the tune")
+	}
+	var out []string
+	last := -1.0
+	for _, one := range writes {
+		if one.Effect != effect || one.Frame != frame {
+			continue
+		}
+		if one.Time != last {
+			out = append(out, fmt.Sprintf("%.0f:", one.Time))
+		}
+		last = one.Time
+		out[len(out)-1] += fmt.Sprintf(" R%d %d", one.Register, one.Value)
+	}
+	return strings.Join(out, ", ")
+}
+
+// The writes of a source of version 18 (SPEC.md 1.11, 4.3.2, 4.8). Effect 0
+// plays rows 2 to 5 of source 1 in frame 0, with levels 2, 3, 3 and 2. In frame
+// 2 these become rows 4 to 7. The first tick after a change to other rows and
+// the first one after a switch write the complete period. In frame 3 the source
+// goes on at its note up to the switch, which is in the tick of row 7.
+func TestTheWritesOfACutOfAPitchSource(t *testing.T) {
+	const control = ymxr.Effect + 2
+	from2 := "10496: R1 3 R0 3, 16896: R0 20, 23296: R0 226 R1 2, 29696: R0 243," +
+		" 36096: R1 3 R0 3, 42496: R0 20, 48896: R0 226 R1 2"
+	for _, one := range []struct {
+		name          string
+		change        func(c [][]byte)
+		effect, frame int
+		want          string
+	}{
+		{"a start", nil, 0, 0,
+			"0: R0 255 R1 3 R0 110, 12800: R0 91, 25600: R0 110, 38400: R0 91"},
+		{"other rows", nil, 0, 2, "4096: R0 255 R1 2 R0 243, " + from2},
+		{"the same rows", func(c [][]byte) { c[ymxr.CutColumn][2] = 0x82 }, 0, 2,
+			"0: R0 255 R1 2 R0 226, 4096: R0 243, 16896: R0 226, 29696: R0 243, 42496: R0 226"},
+		{"other rows and a reset of the place", func(c [][]byte) {
+			c[control][2] = 0x80 | ymxr.PlaceReset | 5
+		}, 0, 2, "0: R0 255 R1 3 R0 20, 4096: R0 226 R1 2, 10496: R0 243, 16896: R1 3 R0 3," +
+			" 23296: R0 20, 29696: R0 226 R1 2, 36096: R0 243, 42496: R1 3 R0 3, 48896: R0 20"},
+		{"rows of one level", func(c [][]byte) { c[ymxr.CutColumn][2] = 0x84 }, 0, 2,
+			"4096: R0 255 R1 2 R0 226"},
+		{"a switch", nil, 0, 3, "6144: R0 243, 12544: R1 3 R0 3, 18944: R0 20," +
+			" 25344: R0 255 R1 2 R0 19, 38144: R0 2"},
+		// the timer has a period of more than a frame from row 2 on
+		{"other rows, and a start before the next tick", func(c [][]byte) {
+			c[control][2], c[control+1][2] = 0x80|ymxr.TimerReset|0x10|7, 0
+			c[control][3], c[control+1][3] = 0x80|ymxr.PlaceReset|7, 0
+		}, 0, 3, "0: R0 255 R1 2 R0 2, 2048: R0 19"},
+		{"other rows of the buzzer and a reset of the place", nil, 1, 9,
+			"0: R11 255 R12 0 R11 226, 6240: R12 1 R11 25 R13 10, 18240: R12 0 R11 226 R13 12," +
+				" 30240: R12 1 R11 25 R13 10, 42240: R12 0 R11 226 R13 12"},
+	} {
+		columns := built.PitchedParts()
+		columns.Cuts = append(columns.Cuts, ymxr.Cut{First: 3, Last: 4})
+		if one.change != nil {
+			one.change(columns.Column)
+		}
+		if got := writesOf(t, columns, one.effect, one.frame); got != one.want {
+			t.Errorf("%s: effect %d writes\n%s, not\n%s", one.name, one.effect, got, one.want)
 		}
 	}
 }
@@ -162,8 +221,9 @@ func TestThePeriodOfAPitchSourceIsRightAfterEachTick(t *testing.T) {
 	}
 }
 
-// A pitch source uses neither the mapping nor the cut of its effect. They are
-// kept for the next source on another target (SPEC.md 1.10.1, 1.11.1).
+// In version 17 a pitch source uses neither the mapping nor the cut of its
+// effect. They are kept for the next source on another target (SPEC.md 1.10.1,
+// 1.11.1).
 func TestAPitchSourceUsesNoCut(t *testing.T) {
 	for _, row := range []int{0, 1} {
 		columns := built.PitchedCut()
@@ -178,12 +238,17 @@ func TestAPitchSourceUsesNoCut(t *testing.T) {
 }
 
 // In a tone source with one level, only row 0 has writes, of the two halves. The
-// first tick is after 676 cycles, 4 for each count of the timer.
+// first tick is after 676 cycles, 4 for each count of the timer. If the source
+// plays a part of its rows, no tick has writes.
 func TestATickOfAToneSourceWithOneLevel(t *testing.T) {
-	tune := pitchLoad(t, 31, 169, []byte{1, 1, 0x81})
-	writes, _ := sndh.PitchWrites(tune, sndh.LengthOf(50), 1)
+	rows := []byte{1, 1, 0x81}
+	writes, _ := sndh.PitchWrites(pitchLoad(t, 31, 169, rows), sndh.LengthOf(50), 1)
 	want := []sndh.PitchWrite{{Register: 0, Value: 255}, {Register: 1, Value: 500 >> 8},
 		{Register: 0, Value: 500 & 0xFF}}
+	part := pitchLoadOn(t, 0, 31, 169, rows, &ymxr.Cut{First: 0, Last: 1})
+	if got, _ := sndh.PitchWrites(part, sndh.LengthOf(50), 1); !reflect.DeepEqual(got, want) {
+		t.Errorf("the writes of a part are\n%v, not\n%v", got, want)
+	}
 	for n := range 3 {
 		at := float64(676 * (3*n + 1))
 		want = append(want, sndh.PitchWrite{Time: at, Register: 1, Value: 500 >> 8},
@@ -272,7 +337,7 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 		}
 	}
 	// On Timer B, below Timer A, 945 ticks of 252 cycles.
-	tune := pitchLoadOn(t, 2, 31, 13, []byte{0, 0x81})
+	tune := pitchLoadOn(t, 2, 31, 13, []byte{0, 0x81}, nil)
 	if got, want := loadWarning(tune, pcrelFlag|monitorFlag), loadSaid(148, frames); got != want {
 		t.Errorf("on Timer B: %q, want %q", got, want)
 	}
@@ -283,30 +348,43 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 // and 495.
 func pitchLoad(t *testing.T, target, count int, rows []byte) ymxr.File {
 	t.Helper()
-	return pitchLoadOn(t, 0, target, count, rows)
+	return pitchLoadOn(t, 0, target, count, rows, nil)
 }
 
-// pitchLoadOn does the same on another effect. Timer A is then a timer of the
-// tune too, and does not run.
-func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte) ymxr.File {
+// pitchLoadOn does the same on another effect, and with a cut of the source if
+// it is not nil. Timer A is a timer of the tune on every effect. On another one
+// it does not run.
+func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte,
+	cut *ymxr.Cut) ymxr.File {
 	t.Helper()
-	c := make([][]byte, ymxr.C+ymxr.PitchColumns)
+	pitch := ymxr.C
+	columns := ymxr.Columns{Effects: 1 | 1<<effect | ymxr.Pitches}
+	if cut != nil {
+		pitch = ymxr.All
+		columns.Effects |= ymxr.Maps | ymxr.Cuts | ymxr.PitchCuts
+		columns.Transformations, columns.Cuts = [][]byte{built.Fade()}, []ymxr.Cut{*cut}
+	}
+	c := make([][]byte, pitch+ymxr.PitchColumns)
 	for i := range c {
 		c[i] = make([]byte, 4)
+	}
+	if cut != nil {
+		c[ymxr.CutColumn+effect][0] = 0x81
 	}
 	c[ymxr.Effect+4*effect][0] = byte(0x80 | target)
 	c[ymxr.Effect+4*effect+1][0] = 0x81
 	c[ymxr.Effect+4*effect+2][0] = 0x80 | ymxr.TimerReset | ymxr.PlaceReset | 1
 	c[ymxr.Effect+4*effect+3][0] = byte(count)
-	c[ymxr.C+4+effect][0] = ymxr.NoteSet | ymxr.NoteCoarse
+	c[pitch+4+effect][0] = ymxr.NoteSet | ymxr.NoteCoarse
+	columns.Column = c
 	scale := ymxr.Scale{Period: 1000 << 16, Entries: 300, Octave: 256}
-	out, err := ymxr.Pack(ymxr.Columns{Column: c, Effects: 1 | 1<<effect | ymxr.Pitches,
-		Pitch: ymxr.Pitch{Scales: [2]ymxr.Scale{scale, scale},
-			Pairs:   []ymxr.PitchPair{{Effect: effect, Source: 1, Target: target, Levels: 3}},
-			Lists:   [][]int{{0}},
-			Detunes: [][]int{{0, 256, 260}}}},
-		ymxr.Passed([]ymxr.Source{ymxr.SourceOf(ymxr.SID, 0, rows, 0)}), 50, 1, 256,
-		ymxr.Plain(), report.Quiet(), "load")
+	columns.Pitch = ymxr.Pitch{Scales: [2]ymxr.Scale{scale, scale},
+		Pairs: []ymxr.PitchPair{{Effect: effect, Source: 1, Target: target, Levels: 3,
+			Cuts: cut != nil}},
+		Lists:   [][]int{{0}},
+		Detunes: [][]int{{0, 256, 260}}}
+	out, err := ymxr.Pack(columns, ymxr.Passed([]ymxr.Source{ymxr.SourceOf(ymxr.SID, 0, rows,
+		0)}), 50, 1, 256, ymxr.Plain(), report.Quiet(), "load")
 	if err != nil {
 		t.Fatal(err)
 	}

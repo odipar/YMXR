@@ -142,7 +142,7 @@ func (w *waiting) starts(f int, row TimerRow) {
 		runs := append(slices.Clone(w.earlier), w.last)
 		for _, one := range runs {
 			if !row.Timer {
-				next.extra = max(next.extra, one.left(w.rate)*next.divisor*w.rate-next.period(w.rate))
+				next.extra = max(next.extra, one.left(next.divisor, w.rate)-next.period(w.rate))
 			}
 		}
 		w.earlier = nil
@@ -220,9 +220,16 @@ func (r running) whole(rate int64) int64 {
 	return (r.rows+r.rows/512)*r.period(rate) + max(r.period(rate), MFP/16)
 }
 
-// left returns the most steps that the period that runs can still have.
-func (r running) left(rate int64) int64 {
-	return min(256, r.count+(r.extra+r.divisor*rate-1)/(r.divisor*rate))
+// left returns the most time that the period that runs can still have if the
+// clock is divided by divisor from now on. It has 256 steps at most, which then
+// have another length.
+func (r running) left(divisor, rate int64) int64 {
+	step := r.divisor * rate
+	time := min(r.period(rate)+r.extra, 256*step)
+	if divisor == r.divisor {
+		return time
+	}
+	return (time + step - 1) / step * divisor * rate
 }
 
 // passes is the time of a frame for this source.
@@ -233,13 +240,16 @@ func (r *running) passes() {
 }
 
 // changes performs a change on this source, whose ticks that are left then have
-// the new rate.
+// the new rate. A row with the rate of the source and without a reset leaves the
+// times as they are.
 func (r *running) changes(row TimerRow, rate int64) {
 	if row.Select >= 0 || row.Count >= 0 || row.Timer {
-		was, left := r.divisor*r.count, r.left(rate)
+		was, by := r.divisor*r.count, r.divisor
 		if row.Select >= 0 {
-			r.divisor = divisor(row.Select)
+			by = divisor(row.Select)
 		}
+		left := r.left(by, rate)
+		r.divisor = by
 		if row.Count >= 0 {
 			r.count = steps(row.Count)
 		}
@@ -248,7 +258,7 @@ func (r *running) changes(row TimerRow, rate int64) {
 		if row.Timer {
 			r.rest, r.extra = r.rest+r.period(rate), 0
 		} else {
-			r.extra = max(0, left*r.divisor*rate-r.period(rate))
+			r.extra = max(0, left-r.period(rate))
 		}
 	}
 	if row.Rows >= 0 {

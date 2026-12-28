@@ -339,7 +339,7 @@ func Places(file ymxr.File) []string {
 	sources := file.Count()
 	// the cut of each effect after the row, and the source that was last
 	// started on it, 0 before the first start (SPEC.md 1.11.3) and for a pitch
-	// source, which does not use the cut (1.11.1)
+	// source of version 17, which does not use the cut (1.11.1)
 	var kept, last [4]int
 	columns := ymxr.TableColumns(file.Table)
 	for r := 0; r < file.Table.Rows(); r++ {
@@ -369,7 +369,7 @@ func Places(file ymxr.File) []string {
 			starts := source&0x80 != 0 && source&0x7F >= 1 && source&0x7F <= sources
 			if starts {
 				last[i] = source & 0x7F
-				if pitch != nil && pitch.target(i) {
+				if pitch != nil && !pitch.parts && pitch.target(i) {
 					last[i] = 0
 				}
 			}

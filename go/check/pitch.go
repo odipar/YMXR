@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/trace"
@@ -35,11 +36,25 @@ type pitches struct {
 	// repeats is true if the source that was last started repeats and was not
 	// stopped, so that a deferred start waits for its switch (SPEC.md 4.8).
 	repeats [4]bool
+
+	// parts is true in version 18, in which a pitch source plays under a cut, and
+	// a start from or to one can be deferred. pass is 0 in the first pass and 1 in
+	// the loop. For each effect, waits has the starts that can still wait, begun
+	// the pair of the start in each row, or nil, and start the row of the last
+	// one. flagged has the lines about the flags of a pair, of which each comes
+	// once.
+	parts   bool
+	pass    int
+	waits   [4]ymxr.Waits
+	begun   [4]map[int]*ymxr.PitchPair
+	start   [4]int
+	flagged map[string]bool
 }
 
 func pitchesOf(file ymxr.File) *pitches {
 	p := &pitches{file: file, columns: ymxr.TableColumns(file.Table),
-		model: trace.Of(file.Table, file.Effects), restores: map[ymxr.ClaimEntry]bool{}}
+		model: trace.Of(file.Table, file.Effects), restores: map[ymxr.ClaimEntry]bool{},
+		parts: file.Version >= ymxr.VersionPitchCut, flagged: map[string]bool{}}
 	for i, scale := range file.Pitch.Scales {
 		if scale.Entries > 0 {
 			p.periods[i] = scale.Periods()
@@ -50,11 +65,84 @@ func pitchesOf(file ymxr.File) *pitches {
 			p.restores[entry] = true
 		}
 	}
+	if p.parts {
+		p.waitsOf()
+	}
 	return p
 }
 
-// block checks the pairs of the pitch block: the rows of each source, and for
-// a tone the order of its levels.
+// waitsOf finds the deferred starts of each effect that can still wait in a row.
+func (p *pitches) waitsOf() {
+	rows, repeat := p.file.Table.Rows(), p.file.Table.Repeat()
+	model := trace.Of(p.file.Table, p.file.Effects)
+	var after [2][][4]trace.Effect
+	for pass, from := range []int{0, repeat} {
+		after[pass] = make([][4]trace.Effect, rows)
+		for r := from; r < rows; r++ {
+			model.Step()
+			after[pass][r] = model.Effect
+		}
+	}
+	for i := range p.waits {
+		p.begun[i] = map[int]*ymxr.PitchPair{}
+		p.waits[i] = ymxr.WaitsOf(rows, repeat, p.file.FrameRate, func(pass, r int) ymxr.TimerRow {
+			return p.timerRow(i, r, after[pass][r][i])
+		})
+	}
+}
+
+// timerRow returns what row r does to the timer of effect i, whose state after
+// the row is now.
+func (p *pitches) timerRow(i, r int, now trace.Effect) ymxr.TimerRow {
+	t := ymxr.Effect + 4*i
+	out := ymxr.TimerRow{Select: -1, Count: -1, Rows: -1, Timer: now.Timer, Place: now.Place,
+		Restores: p.restores[ymxr.ClaimEntry{Row: r, Effect: i, Restore: true}]}
+	control, count := p.columns[t+2][r], p.columns[t+3][r]
+	if now.Started || control&0x80 != 0 {
+		out.Select = now.Select
+	}
+	if now.Started || count != 0 || control&0x80 != 0 && control&ymxr.CountValue != 0 {
+		out.Count = now.Count
+	}
+	if now.Started || p.setsCut(i, r) {
+		under := p.under(now.Source, now.Cut)
+		out.Rows = under.Last - under.First + 1
+	}
+	out.Starts, out.Deferred = now.Started, now.Deferred
+	out.Repeats = now.Started && p.repeating(now.Source)
+	out.Stops = p.columns[t+1][r] == 0x80
+	return out
+}
+
+// setsCut reports whether row r sets the cut column of effect i, and does not
+// stop the effect.
+func (p *pitches) setsCut(i, r int) bool {
+	c := p.file.CutColumn(i)
+	return c >= 0 && p.columns[c][r]&0x80 != 0 && p.columns[ymxr.Effect+4*i+1][r] != 0x80
+}
+
+// under returns the rows that a source plays under a cut. A cut that the file
+// does not have, or that is not inside the source, has its line and is the whole
+// source here.
+func (p *pitches) under(source, cut int) ymxr.Cut {
+	rows := 1 // of copy from frame, and of a source that the file does not have
+	if source > 0 && source <= len(p.file.Sources) {
+		rows = p.file.Sources[source-1].Rows()
+	}
+	if cut > 0 && cut <= len(p.file.Cuts) && p.file.Cuts[cut-1].Last < rows {
+		return p.file.Cuts[cut-1]
+	}
+	return ymxr.Cut{First: 0, Last: rows - 1}
+}
+
+// repeating reports whether a source repeats, as copy from frame does.
+func (p *pitches) repeating(source int) bool {
+	return source > len(p.file.Sources) ||
+		p.file.Sources[source-1].Repeat() < p.file.Sources[source-1].Rows()
+}
+
+// block checks the pairs of the pitch block: the rows of each source, the flags,
+// and for a tone the order of its levels.
 func (p *pitches) block() []string {
 	var lines []string
 	source := 0
@@ -63,6 +151,9 @@ func (p *pitches) block() []string {
 		if pair.Source != source {
 			source = pair.Source
 			lines = append(lines, p.source(pair)...)
+		}
+		if pair.Waits && !pair.Cuts {
+			lines = append(lines, fmt.Sprintf("pair %d has bit 14 set, and its bit 15 is 0", k+1))
 		}
 		if pair.Target == ymxr.PitchBuzzer {
 			continue
@@ -142,7 +233,7 @@ func (p *pitches) effect(i int) []string {
 	now := p.model.Effect[i]
 	noted := p.columns[ymxr.PitchColumnOf(p.file.Effects)+4+i][p.row]&ymxr.NoteSet != 0
 	under := p.runs[i]
-	waits := now.Started && now.Deferred && p.repeats[i] && p.file.Version >= ymxr.VersionPitchCut
+	waits := now.Started && now.Deferred && p.repeats[i] && p.parts
 	switch {
 	case now.Started && now.Source > p.file.Count():
 		p.runs[i], p.wrong[i] = nil, true
@@ -157,8 +248,11 @@ func (p *pitches) effect(i int) []string {
 	pair := p.runs[i]
 	if noted && pair != nil {
 		p.note(i, *pair, now, add)
-	} else if noted && !p.wrong[i] {
+	} else if noted && !p.wrong[i] && len(p.meanwhile(i, now)) == 0 {
 		add("sets its note, and it does not run a pitch source")
+	}
+	if p.parts {
+		p.part(i, now, under, noted, add)
 	}
 	if p.restores[ymxr.ClaimEntry{Row: p.row, Effect: i, Restore: true}] {
 		p.runs[i], p.wrong[i], p.repeats[i] = nil, false, false // it stops after the frame
@@ -183,6 +277,92 @@ func (p *pitches) effect(i int) []string {
 	return lines
 }
 
+// part checks what version 18 adds: a cut of a pitch source, and a deferred
+// start from or to one. under is the pair of the pitch source that runs before
+// the row, or nil, and noted is true if the row sets the note.
+func (p *pitches) part(i int, now trace.Effect, under *ymxr.PitchPair, noted bool,
+	add func(string, ...any)) {
+	pair, cuts := p.runs[i], p.setsCut(i, p.row)
+	if now.Started {
+		p.flags(i, now, append(p.earlier(i), under), add)
+		p.begun[i][p.row], p.start[i] = pair, p.row
+		return
+	}
+	if len(p.meanwhile(i, now)) > 0 {
+		for n, sets := range []bool{noted, cuts} {
+			if sets {
+				add("sets its %s while the start of row %d can still wait, and that start is from"+
+					" or to a pitch source", []string{"note", "cut"}[n], p.start[i])
+			}
+		}
+	} else if cuts && !noted && pair != nil && p.recuts(i, *pair, now) {
+		add("changes the cut of source %d, and its note is unset", pair.Source)
+	}
+	if cuts {
+		p.flags(i, now, nil, add)
+	}
+}
+
+// earlier returns the pair of each source on effect i that can still run before
+// this row although a later start waits. It is nil for a source without one.
+func (p *pitches) earlier(i int) []*ymxr.PitchPair {
+	var out []*ymxr.PitchPair
+	if p.parts {
+		for _, row := range p.waits[i].Before[p.pass][p.row] {
+			out = append(out, p.begun[i][row])
+		}
+	}
+	return out
+}
+
+// meanwhile returns the pairs of the pitch sources before and after a start that
+// can still wait in this row. There are none if the row starts a source or stops
+// the timer.
+func (p *pitches) meanwhile(i int, now trace.Effect) []*ymxr.PitchPair {
+	earlier := p.earlier(i)
+	if now.Started || now.Source == 0 || len(earlier) == 0 {
+		return nil
+	}
+	return slices.DeleteFunc(append(earlier, p.runs[i]),
+		func(one *ymxr.PitchPair) bool { return one == nil })
+}
+
+// flags checks bits 15 and 14 of the pairs for a row that starts a source or
+// changes the cut. before has the pairs of the sources that can run before the
+// row, or nil. Each line comes once for a pair.
+func (p *pitches) flags(i int, now trace.Effect, before []*ymxr.PitchPair,
+	add func(string, ...any)) {
+	once := func(pair *ymxr.PitchPair, right bool, format string) {
+		line := fmt.Sprintf(format, pair.Source)
+		if key := fmt.Sprint(i, line); !right && !p.flagged[key] {
+			p.flagged[key] = true
+			add("%s", line)
+		}
+	}
+	pair := p.runs[i]
+	if pair != nil && p.under(pair.Source, now.Cut) != p.under(pair.Source, 0) {
+		once(pair, pair.Cuts, "runs source %d under a cut, and bit 15 of its pair is 0")
+	}
+	if !now.Started || !now.Deferred {
+		return
+	}
+	for _, one := range append(before, pair) {
+		if one != nil {
+			once(one, one.Cuts, "defers a start from or to source %d, and bit 15 of its pair is 0")
+		}
+	}
+	for _, one := range before {
+		if one != nil {
+			once(one, one.Waits, "defers a start while source %d runs, and bit 14 of its pair is 0")
+		}
+	}
+}
+
+// recuts reports whether the row changes the rows that a pitch source plays.
+func (p *pitches) recuts(i int, pair ymxr.PitchPair, now trace.Effect) bool {
+	return p.parts && p.under(pair.Source, now.Cut) != p.under(pair.Source, p.was[i].Cut)
+}
+
 // starts checks the start of a source, and keeps its pair. waits is true for a
 // deferred start that waits for its switch.
 func (p *pitches) starts(i int, now trace.Effect, waits bool, add func(string, ...any)) {
@@ -197,7 +377,7 @@ func (p *pitches) starts(i int, now trace.Effect, waits bool, add func(string, .
 			now.Target, pair.Target)
 		pair = nil
 	}
-	if now.Deferred && (pitch || p.runs[i] != nil) && p.file.Version < ymxr.VersionPitchCut {
+	if now.Deferred && (pitch || p.runs[i] != nil) && !p.parts {
 		add("defers the start of source %d, and a start from or to a pitch source is"+
 			" immediate", now.Source)
 	}
@@ -206,8 +386,7 @@ func (p *pitches) starts(i int, now trace.Effect, waits bool, add func(string, .
 			" source", now.Source, p.last[i])
 	}
 	p.runs[i], p.last[i], p.pitched[i] = pair, now.Source, pitch
-	p.repeats[i] = now.Source > len(p.file.Sources) ||
-		p.file.Sources[now.Source-1].Repeat() < p.file.Sources[now.Source-1].Rows()
+	p.repeats[i] = p.repeating(now.Source)
 }
 
 // note checks the note, the detune and the coarse bit that the row sets for a
@@ -245,6 +424,9 @@ func (p *pitches) coarse(i int, pair ymxr.PitchPair, now trace.Effect, detune []
 	if now.Place {
 		return "it resets the place"
 	}
+	if p.recuts(i, pair, now) {
+		return "it changes the cut"
+	}
 	was := p.was[i]
 	before := p.file.Pitch.DetuneOf(pair, was.Detune)
 	if before == nil || was.Note == now.Note && was.Detune == now.Detune {
@@ -252,9 +434,13 @@ func (p *pitches) coarse(i int, pair ymxr.PitchPair, now trace.Effect, detune []
 	}
 	periods := p.periods[(pair.Target-ymxr.PitchTarget)/3]
 	levels := ymxr.LevelsOf(p.file.Sources[pair.Source-1], pair.Target)
+	cut := p.under(pair.Source, 0)
+	if p.parts {
+		cut = p.under(pair.Source, now.Cut)
+	}
 	one := true
-	for _, v := range levels {
-		one = one && v == levels[0]
+	for r, v := range levels {
+		one = one && (r < cut.First || r > cut.Last || v == levels[cut.First])
 		if v >= pair.Levels {
 			continue
 		}
@@ -263,6 +449,9 @@ func (p *pitches) coarse(i int, pair ymxr.PitchPair, now trace.Effect, detune []
 			periods[from]>>8 != periods[now.Note+detune[v]]>>8 {
 			return fmt.Sprintf("the coarse half of level %d changes", v)
 		}
+	}
+	if one && cut != p.under(pair.Source, 0) {
+		return fmt.Sprintf("source %d has one level under cut %d", pair.Source, now.Cut)
 	}
 	if one {
 		return fmt.Sprintf("source %d has one level", pair.Source)
@@ -277,6 +466,7 @@ func (p *pitches) again(lines []string) []string {
 	for _, one := range lines {
 		known[one] = true
 	}
+	p.pass = 1
 	var out []string
 	for r := p.file.Table.Repeat(); r < p.file.Table.Rows(); r++ {
 		p.step()

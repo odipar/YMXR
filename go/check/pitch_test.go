@@ -162,23 +162,143 @@ func TestAPitchTuneIsCheckedAgainstRule7(t *testing.T) {
 	} {
 		p := pitchTune{columns: built.Pitched(), sources: built.PitchSources().All()}
 		one.change(&p)
-		written, err := ymxr.Pack(p.columns, ymxr.Passed(p.sources), 50, 1, 256, ymxr.Plain(),
-			report.Quiet(), "pitch")
-		if err != nil {
-			t.Fatalf("%s: %v", one.name, err)
-		}
-		file, err := ymxr.Read(written.File)
-		if err != nil {
-			t.Fatalf("%s: %v", one.name, err)
-		}
-		if got := Places(file.WithClaims(p.claims)); !slices.Equal(got, one.want) {
+		if got := p.lines(t, one.name); !slices.Equal(got, one.want) {
 			t.Errorf("%s: the lines are\n%q, not\n%q", one.name, got, one.want)
 		}
 	}
 }
 
-// A pitch source uses the whole source, so a cut that it does not have is not a
-// fault. The next source on another target still gets it (SPEC.md 1.11.1).
+// lines returns the lines of the check for the file of the tune.
+func (p *pitchTune) lines(t *testing.T, name string) []string {
+	t.Helper()
+	written, err := ymxr.Pack(p.columns, ymxr.Passed(p.sources), 50, 1, 256, ymxr.Plain(),
+		report.Quiet(), "pitch")
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	file, err := ymxr.Read(written.File)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return Places(file.WithClaims(p.claims))
+}
+
+// Version 18 has more conditions, for a cut of a pitch source and for a deferred
+// start from or to one. Each case changes the tune of package built with both.
+// Its pairs 1 and 3 are sources 1 and 2 on effect 0, and pair 4 is source 3 on
+// effect 1.
+func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
+	const coarse, fine = ymxr.NoteSet | ymxr.NoteCoarse, ymxr.NoteSet
+	const deferred = 0x80 | ymxr.Deferred
+	cut := ymxr.CutColumn
+	// waits lets the start of effect 1 in row 5 wait for up to 240,000 cycles, which
+	// is until row 9. That row changes the note and the cut.
+	waits := func(p *pitchTune) {
+		p.columns.Column[ymxr.Effect+7][4] = 240
+		p.effect(5, 1, 0, 0x83, deferred|7)
+		p.note(5, 1, coarse, 100, 0)
+		p.effect(9, 1, 0, 0, 0)
+		p.columns.Pitch.Pairs[3].Waits = true
+	}
+	for _, one := range []struct {
+		name   string
+		change func(p *pitchTune)
+		want   []string
+	}{
+		{"the tune", func(*pitchTune) {}, nil},
+		{"a cut that is not inside the source", func(p *pitchTune) {
+			p.columns.Cuts[2] = ymxr.Cut{First: 4, Last: 8}
+		}, []string{"2: effect 0 runs source 1 of 8 rows under cut 3, rows 4 to 8"}},
+		{"a change of the cut without a note", func(p *pitchTune) {
+			p.note(2, 0, 0, 0, 0)
+		}, []string{"2: effect 0 changes the cut of source 1, and its note is unset"}},
+		{"the same rows without a note", func(p *pitchTune) {
+			p.columns.Column[cut][1] = 0x82
+			p.columns.Column[cut+1][1] = 0x80
+			p.note(1, 0, 0, 0, 0)
+		}, nil},
+		{"the coarse bit of a change of the cut", func(p *pitchTune) {
+			p.note(2, 0, fine, 40, 0) // the note of row 1
+		}, []string{"2: effect 0 sets its note with a coarse bit of 0, and it changes the cut"}},
+		{"the coarse bit for one level", func(p *pitchTune) {
+			p.columns.Cuts[2] = ymxr.Cut{First: 3, Last: 4}
+			p.columns.Column[cut][4] = 0x83
+			p.note(7, 0, fine, 161, 1) // after 160 in row 4
+		}, []string{"7: effect 0 sets its note with a coarse bit of 0, and source 1 has one" +
+			" level under cut 3"}},
+		{"the pairs without flags", func(p *pitchTune) {
+			for k := range p.columns.Pitch.Pairs {
+				p.columns.Pitch.Pairs[k].Cuts, p.columns.Pitch.Pairs[k].Waits = false, false
+			}
+			p.columns.Effects |= ymxr.PitchCuts
+		}, []string{"0: effect 0 runs source 1 under a cut, and bit 15 of its pair is 0",
+			"3: effect 0 defers a start from or to source 1, and bit 15 of its pair is 0",
+			"3: effect 0 defers a start from or to source 2, and bit 15 of its pair is 0",
+			"3: effect 0 defers a start while source 1 runs, and bit 14 of its pair is 0",
+			"9: effect 1 runs source 3 under a cut, and bit 15 of its pair is 0"}},
+		{"bit 14 without bit 15", func(p *pitchTune) {
+			p.columns.Pitch.Pairs[1].Waits = true
+		}, []string{"pair 2 has bit 14 set, and its bit 15 is 0"}},
+		{"a start that waits", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[cut+1][9] = 0
+			p.note(9, 1, 0, 0, 0)
+		}, nil},
+		{"a note and a cut while a start waits", func(p *pitchTune) {
+			waits(p)
+			p.note(11, 1, 0, 0, 0)
+		}, []string{
+			"9: effect 1 sets its note while the start of row 5 can still wait, and that start" +
+				" is from or to a pitch source",
+			"9: effect 1 sets its cut while the start of row 5 can still wait, and that start" +
+				" is from or to a pitch source"}},
+		{"the same one row later", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[cut+1][9], p.columns.Column[cut+1][10] = 0, 0x81
+			p.note(9, 1, 0, 0, 0)
+			p.note(10, 1, coarse, 140, 0)
+		}, nil},
+		{"a reset of the place in row 8", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[cut+1][9] = 0
+			p.note(9, 1, 0, 0, 0)
+			p.effect(8, 1, 0, 0, 0x80|ymxr.PlaceReset|7)
+		}, []string{"11: effect 1 sets its note while the start of row 5 can still wait, and" +
+			" that start is from or to a pitch source"}},
+		{"a note while a start on another target waits", func(p *pitchTune) {
+			waits(p)
+			p.effect(5, 1, 0x80|8, 0x84)
+			p.note(5, 1, 0, 0, 0)
+			p.columns.Column[cut+1][9] = 0
+			p.note(11, 1, 0, 0, 0)
+		}, []string{
+			"9: effect 1 sets its note while the start of row 5 can still wait, and that start" +
+				" is from or to a pitch source"}},
+		{"a deferred start on another target", func(p *pitchTune) {
+			p.effect(3, 0, 0x80|8, 0x84)
+			p.note(3, 0, 0, 0, 0)
+			p.columns.Column[0][3] = 1 // the pitch source still runs on it
+		}, []string{"3: R0's column is set while effect 0 runs on it"}},
+		{"and the same at once", func(p *pitchTune) {
+			p.effect(3, 0, 0x80|8, 0x84, 0x80|5)
+			p.note(3, 0, 0, 0, 0)
+			p.columns.Column[0][3] = 1
+		}, []string{"3: effect 0 starts source 4 at the place of source 1, and only one of the" +
+			" two is a pitch source"}},
+	} {
+		sources := append(built.PitchSources().All(),
+			ymxr.SourceOf(ymxr.SID, 0, []byte{15, 10, 5, 0x80}, 0))
+		p := pitchTune{columns: built.PitchedParts(), sources: sources}
+		one.change(&p)
+		if got := p.lines(t, one.name); !slices.Equal(got, one.want) {
+			t.Errorf("%s: the lines are\n%q, not\n%q", one.name, got, one.want)
+		}
+	}
+}
+
+// In version 17 a pitch source uses the whole source, so a cut that it does not
+// have is not a fault. The next source on another target still gets it (SPEC.md
+// 1.11.1).
 func TestAPitchSourceIsNotCheckedAgainstTheCut(t *testing.T) {
 	columns := built.PitchedCut()
 	columns.Cuts = []ymxr.Cut{{First: 1, Last: 9}}

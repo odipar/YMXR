@@ -12,6 +12,7 @@ import (
 	"github.com/odipar/ymxr/go/check"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
+	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 	"github.com/odipar/ymxs/go/text"
 	"github.com/odipar/ymxs/go/ymxs"
@@ -667,10 +668,9 @@ func (p *tunePlayer) tick(x ymxs.Timer) {
 // filePlays is a source of the file that runs on an effect, or that waits for
 // its switch. It has the number of the source, the target, the mapping, the cut
 // and the pair, and the periods of the levels for a pitch source, whose high
-// bytes stay as they are in a row without the coarse bit. whole reports that no
-// tick or frame has written a period since a tick made the switch to it, so that
-// the next tick writes both halves. The rate and the resets are those of the
-// start.
+// bytes stay as they are in a row without the coarse bit. whole reports that the
+// next tick writes both halves, after a switch to the source or a cut with other
+// rows. The rate and the resets are those of the start.
 type filePlays struct {
 	source, target, mapping, pair int
 	cut                           ymxr.Cut
@@ -697,6 +697,10 @@ type filePlayer struct {
 	// registers has the registers of the chip, and frame the values that the
 	// rows last set (SPEC.md 3.1.7).
 	registers, frame [14]int
+
+	// pitches has the registers as the pitch sources of each effect alone write
+	// them.
+	pitches [4][14]int
 }
 
 func readerOf(t *testing.T, file []byte) *filePlayer {
@@ -737,14 +741,15 @@ func (p *filePlayer) write(i, back int, all bool) {
 	level, shape := p.level(i, back)
 	last, _ := p.level(i, back+1)
 	register := [4]int{0, 2, 4, 11}[runs.target-31]
-	if all || level != last || runs.target == 34 {
-		p.registers[register] = runs.low[level]
+	set := func(n, value int) { p.registers[n], p.pitches[i][n] = value, value }
+	if all || level != last {
+		set(register, runs.low[level])
 	}
 	if all || runs.high[level] != runs.high[last] {
-		p.registers[register+1] = runs.high[level]
+		set(register+1, runs.high[level])
 	}
 	if back == 0 && runs.target == 34 {
-		p.registers[13] = shape
+		set(13, shape)
 	}
 }
 
@@ -902,8 +907,10 @@ func (p *filePlayer) operations(now int) (writes [4]bool) {
 			}
 			if cut >= 0x80 && counting {
 				p.flag(runs, 0x8000)
+				was := runs.cut
 				p.cuts(runs, p.cut[i])
 				p.place[i] = within(p.place[i], runs.cut.First, runs.cut.Last, false)
+				runs.whole = runs.whole || pitch && runs.cut != was
 			}
 			if mapping >= 0x80 && counting {
 				runs.mapping = p.mapping[i]
@@ -929,7 +936,8 @@ func (p *filePlayer) operations(now int) (writes [4]bool) {
 		if place {
 			p.place[i] = runs.cut.First
 		}
-		if writes[i] = runs.target >= 31 && (starts || place || coarse); writes[i] {
+		writes[i] = runs.target >= 31 && (starts || place || coarse && !runs.whole)
+		if writes[i] {
 			p.write(i, 1, true)
 			runs.whole = false
 		}
@@ -1343,6 +1351,84 @@ func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {
 	if got := sum.Sum32(); got != randomSum {
 		t.Fatalf("the sum of the tunes is %#x, and it is %#x in Java", got, uint32(randomSum))
 	}
+}
+
+// The model of ymxr-sndh for the ticks of a tune writes the same periods as the
+// player of these tests, at the same times. The tunes have one prescaler,
+// because the two round the rest of a period in another way at a new one.
+func TestTheModelPlaysThePitchesOfARandomTune(t *testing.T) {
+	plays, parts, ticks := 0, 0, 0
+	for seed := range 1500 {
+		tune := randomTune(&dice{state: uint32(seed)})
+		divides := prescaler([]int{10, 64, 200}[seed%3])
+		for _, row := range ymxs.Rows(tune) {
+			for timer, one := range row.Operations {
+				switch o := one.(type) {
+				case ymxs.Start:
+					if o.Change.Prescaler != nil {
+						o.Change.Prescaler = &divides
+					}
+					row.Operations[timer] = o
+				case ymxs.Change:
+					if o.Prescaler != nil {
+						o.Prescaler = &divides
+					}
+					row.Operations[timer] = o
+				}
+			}
+		}
+		made, err := schema.Of(tune)
+		if err != nil || made.Columns.Effects&ymxr.Pitches == 0 {
+			continue
+		}
+		plays++
+		if made.Columns.Effects&ymxr.PitchCuts != 0 {
+			parts++
+		}
+		player := readerOf(t, file(t, made))
+		rows := player.read.Table.Rows()
+		frames := rows + 2*(rows-player.read.Table.Repeat())
+		writes, ok := sndh.PitchWrites(player.read, sndh.LengthOf(50), frames)
+		if !ok {
+			t.Fatalf("tune %d: the model does not read the file", seed)
+		}
+		chip := [4][14]int{}
+		for frame := range frames {
+			start := frame * frameTime
+			player.operations(start)
+			player.sets()
+			for now := start; now < start+frameTime; {
+				next := start + frameTime
+				for i := range player.clocks {
+					c := &player.clocks[i]
+					if c.divisor != 0 && c.next == now {
+						player.tick(i)
+						ticks++
+					}
+					if c.divisor != 0 {
+						next = min(next, c.next)
+					}
+				}
+				for ; len(writes) > 0 && writes[0].Frame == frame &&
+					writes[0].Time == float64(now-start); writes = writes[1:] {
+					chip[writes[0].Effect][writes[0].Register] = writes[0].Value
+				}
+				if chip != player.pitches {
+					t.Fatalf("tune %d, frame %d, cycle %d: the model writes\n%v, not\n%v", seed,
+						frame, now-start, chip, player.pitches)
+				}
+				now = next
+			}
+		}
+		if len(writes) > 0 {
+			t.Fatalf("tune %d: the model has the write %v without a tick", seed, writes[0])
+		}
+	}
+	if plays < 500 || parts < 250 {
+		t.Errorf("%d of the tunes have a pitch source, and %d a cut or a deferred start on one",
+			plays, parts)
+	}
+	t.Log(plays, parts, ticks)
 }
 
 // The pitch tune of the kit must play the two tables of YMXS, SPEC.md 3.10.8:

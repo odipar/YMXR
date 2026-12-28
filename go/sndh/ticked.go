@@ -598,6 +598,7 @@ type pendingStart struct {
 	source, using       int
 	reset, timer        bool
 	selects, count, cut int
+	plays               pitchNote
 }
 
 // plainEffect is an effect of the plain player (SPEC.md 4).
@@ -608,9 +609,12 @@ type plainEffect struct {
 	cut, crun             int
 	pending               *pendingStart
 	count                 int
-	// note and detune are the kept ones: an entry of the scale and the number of
-	// a detune (SPEC.md 1.14).
-	note, detune int
+	// kept has the kept note and detune (SPEC.md 1.14), and plays those of the
+	// source that runs. These are others while a start waits for its switch.
+	kept, plays pitchNote
+	// whole is true if the next tick of a pitch source writes the complete
+	// period (pitchTick).
+	whole bool
 }
 
 // tickedSwitch is a switch: the tick in which a deferred start happens. It
@@ -664,6 +668,15 @@ func (p *plain) stop(i int) {
 	p.timers.control(i, 0)
 }
 
+// defers reports whether row r has a start for effect i that waits for its
+// switch, because it is deferred and the timer runs with a source (SPEC.md
+// 4.8).
+func (p *plain) defers(i, r int) bool {
+	t := ymxr.Effect + 4*i
+	src, k := p.song.at(r, t+1), p.song.at(r, t+2)
+	return src > 0x80 && k&0x80 != 0 && k&0x08 != 0 && p.fx[i].connected && p.counting(i)
+}
+
 func (p *plain) effect(i, r int) {
 	fx := &p.fx[i]
 	s := p.song
@@ -689,20 +702,20 @@ func (p *plain) effect(i, r int) {
 		case source == 0:
 			fx.pending = nil
 			p.stop(i)
-		case k&0x80 != 0 && k&0x08 != 0 && fx.connected && p.counting(i):
+		case p.defers(i, r):
 			count := fx.count
 			if n != 0 || k&0x10 != 0 {
 				count = n
 			}
 			fx.count = count
 			fx.pending = &pendingStart{source: source, using: fx.target, reset: k&0x20 != 0,
-				timer: k&0x40 != 0, selects: k & 7, count: count, cut: fx.cut}
+				timer: k&0x40 != 0, selects: k & 7, count: count, cut: fx.cut, plays: fx.kept}
 			return
 		default:
 			fx.pending = nil
 			rr := s.rowsOf(source)
 			fx.crun = fx.cut
-			if ymxr.IsPitch(fx.target) {
+			if ymxr.IsPitch(fx.target) && !s.pitch.cuts {
 				fx.crun = 0 // it plays every row (SPEC.md 1.11.1)
 			}
 			fl := s.cutRows(fx.crun, rr)
@@ -717,10 +730,11 @@ func (p *plain) effect(i, r int) {
 			fx.source = source
 			fx.using = fx.target
 			fx.connected = true
+			fx.plays, fx.whole = fx.kept, false
 			p.pitchFrame(i)
 		}
 	} else if x&0x80 != 0 && counted && fx.connected && fx.source != 0 &&
-		!ymxr.IsPitch(fx.using) {
+		!ymxr.IsPitch(fx.using) { // that of a pitch source comes with the note (pitchCut)
 		fx.crun = fx.cut
 		fl := s.cutRows(fx.crun, s.rowsOf(fx.source))
 		if !(fl[0] <= fx.place && fx.place <= fl[1]) {
@@ -746,6 +760,7 @@ func (p *plain) effect(i, r int) {
 		if k&0x20 != 0 && (src&0x80 == 0 || src == 0x80) && fx.connected && fx.source != 0 {
 			fx.place = s.cutRows(fx.crun, s.rowsOf(fx.source))[0]
 			if p.counting(i) {
+				fx.whole = false
 				p.pitchFrame(i)
 			}
 		}
@@ -789,6 +804,7 @@ func (p *plain) tick(i int) {
 	for _, one := range p.pitchTick(i) {
 		p.write(i, one)
 	}
+	fx.whole = false
 	fl := s.cutRows(fx.crun, r)
 	if !p.last(i) {
 		fx.place++
@@ -815,6 +831,7 @@ func (p *plain) tick(i int) {
 			fx.place = fl2[0]
 		}
 		fx.crun = pend.cut
+		fx.plays, fx.whole = pend.plays, s.pitch.cuts && ymxr.IsPitch(pend.using)
 		fx.pending = nil
 		p.switches = append(p.switches, tickedSwitch{effect: i, now: now, place: fx.place})
 		if p.switched != nil {
@@ -2213,12 +2230,15 @@ func (f *following) effect(e, row int, n int64) {
 				r.run = r.mapping
 			}
 			if ymxr.IsPitch(r.target) {
-				r.crun, r.run = 0, 0
+				if r.run = 0; !s.pitch.cuts {
+					r.crun = 0
+				}
 			}
 			f.start(e, source, k, n)
 		}
 	} else {
-		// a pitch source uses neither, so the row only keeps them
+		// A pitch source does not use the mapping, and its cut comes with the note
+		// (pitchCut), so the row only keeps them here.
 		pitched := r.shape == shapePitch
 		if f.cutE[e] && x&0x80 != 0 {
 			if pitched {
@@ -2565,6 +2585,9 @@ func (f *following) switchTo(e int, n int64, now float64, place int64) {
 	if f.mapE[e] {
 		r.run = a.mapping
 	}
+	if ymxr.IsPitch(r.target) {
+		r.run = 0
+	}
 	r.shape = f.shapeOf(r, r.first)
 	r.pending = 0
 	r.armed = nil
@@ -2638,8 +2661,8 @@ const notePeriod = ymxr.NoteSet | ymxr.NoteCoarse
 
 // notes is for the notes of a row. A note with the coarse bit under a running
 // pitch source reads the select, because the period is not written if the timer
-// is stopped (pitch.S, PITCHROW).
-func (f *following) notes(row int) {
+// is stopped (pitch.S, PITCHROW). Such a row can also set the cut.
+func (f *following) notes(row int, n int64) {
 	s := f.song
 	if s.pitch.at < 0 {
 		return
@@ -2647,10 +2670,30 @@ func (f *following) notes(row int) {
 	for e := 0; e < 4; e++ {
 		if s.effects&(1<<e) != 0 && f.rec[e].shape == shapePitch &&
 			s.at(row, ymxr.Effect+4*e+1)&0x80 == 0 &&
-			s.at(row, s.pitch.at+4+e)&notePeriod == notePeriod {
-			f.read(e)
+			s.at(row, s.pitch.at+4+e)&notePeriod == notePeriod && f.read(e)&7 != 0 {
+			f.pitchCut(e, row, n)
 		}
 	}
+}
+
+// pitchCut changes the cut of a running pitch source to that of a row
+// (pitch_cut.S, PCUTROW). For the model it is a change of the cut of a source
+// that repeats (follow).
+func (f *following) pitchCut(e, row int, n int64) {
+	r, s := f.rec[e], f.song
+	if !s.pitch.cuts || !f.cutE[e] {
+		return
+	}
+	if x := s.at(row, s.cutAt+e); x&0x80 != 0 {
+		r.cut = x & 0x7F
+	}
+	if r.cut == r.crun {
+		return
+	}
+	if r.mark != 0 {
+		f.follow(e, n)
+	}
+	r.crun = r.cut
 }
 
 // frame prepares frame n: first the switches in the ticks of the frame
@@ -2679,7 +2722,7 @@ func (f *following) frame(n int64, row int, switches []tickedSwitch) {
 	if row < 0 {
 		return
 	}
-	f.notes(row)
+	f.notes(row, n)
 	for e := 0; e < 4; e++ {
 		if f.song.effects&(1<<e) != 0 {
 			f.effect(e, row, n)
