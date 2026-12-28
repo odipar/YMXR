@@ -943,6 +943,7 @@ PV_FINE         equ     12              ; the registers of the voice, as the
 PV_COARSE       equ     14              ; high byte of a word
 PV_DATA         equ     16              ; the data register of its timer
 PV_COUNTS       equ     18              ; the multiples of its count
+PV_FAST         equ     22              ; the fast code of the program
 PV_SIZE         equ     32
 WS_PBASE        equ     WS_PITCH+(3*PV_SIZE)     ; position 0 of the table, plus
                                                 ; 24576
@@ -956,16 +957,17 @@ PB_TABLES       equ     4               ; the number of pitch tables
 PB_NUMBERS      equ     6               ; and their numbers as sources
 ; The program of a pitch table.
 PP_FULL         equ     0               ; the code that fills a set
-PP_LEVELS       equ     2               ; for each row its level and 16 times
-                                        ; its length, and the first row again
-PP_ROWS         equ     4               ; L - 1
-PP_SIZE         equ     6               ; the bytes of a set
-PP_LAST         equ     8               ; of the last row: its next word, and
-                                        ; the period of its level
+PP_FAST         equ     2               ; the code for the fine halves alone
+PP_SIZE         equ     4               ; the bytes of a set
+PP_ROWS         equ     6               ; the number of rows
+PP_LONGEST      equ     8               ; the length of the longest row, less 1
+PP_LENGTHS      equ     10              ; for every row its length, a byte
+                                        ; each, and that of the first row again
 PP_PAIRS        equ     12              ; for effects 0 to 3 the sets of voice
                                         ; A, B and C, a long each
-PP_LONGEST      equ     60              ; the length of the longest row, less 1
-PP_FAST         equ     62              ; the code for the fine halves alone
+PP_LIST         equ     60              ; for the last row and then for every
+                                        ; row: the place in a set of its next
+                                        ; entry, and twice its level
 ; The two sets of a pair come after the multiples of the count, 1 to 8 times.
 PAIR_COUNTS     equ     8
 ; A set: the period of each level, the list of the rows that write the coarse

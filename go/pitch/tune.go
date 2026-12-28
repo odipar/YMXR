@@ -40,10 +40,11 @@ type Song struct {
 	forms []form
 }
 
-// form is a table with rows of up to longest periods of the timer.
+// form is a table as its notes play it: each row has times periods of the timer
+// in it, and up to longest rows of one level are one row.
 type form struct {
-	table, longest int
-	rows           []Row
+	table, times, longest int
+	rows                  []Row
 }
 
 // join returns the rows of a table, with up to longest rows of one level in one
@@ -62,45 +63,75 @@ func join(levels []int, longest int) []Row {
 	return out
 }
 
-// formOf returns the number of the form for a table and a count of the timer.
-func (s *Song) formOf(table, count int) int {
-	longest := 1
-	if s.Joined {
-		for longest < 8 && (longest+1)*count <= 256 {
-			longest++
+// repeats reports whether every level of a table comes n times in turn.
+func repeats(levels []int, n int) bool {
+	if len(levels)%n != 0 {
+		return false
+	}
+	for i, level := range levels {
+		if level != levels[i-i%n] {
+			return false
 		}
 	}
-	rows := join(s.Tables[table], longest)
-	longest = 1
-	for _, row := range rows {
-		longest = max(longest, row.Length)
+	return true
+}
+
+// formOf returns the number of the form for a table and the highest count of
+// the timer in a note, which is 0 if the note cannot join rows.
+func (s *Song) formOf(table, count int) int {
+	levels, one := s.Tables[table], form{table: table, times: 1, longest: 1}
+	if s.Joined && count > 0 {
+		for n := 256 / count; n > 1 && one.times == 1; n-- {
+			if len(levels)/n >= 2 && repeats(levels, n) {
+				one.times = n
+			}
+		}
+		if one.times > 1 {
+			var few []int
+			for i := 0; i < len(levels); i += one.times {
+				few = append(few, levels[i])
+			}
+			levels = few
+		}
+		one.longest = max(1, min(8, 256/(count*one.times)))
 	}
-	for i, one := range s.forms {
-		if one.table == table && one.longest == longest {
+	one.rows = join(levels, one.longest)
+	one.longest = 1
+	for _, row := range one.rows {
+		one.longest = max(one.longest, row.Length)
+	}
+	for i, other := range s.forms {
+		if other.table == table && other.times == one.times && other.longest == one.longest {
 			return i
 		}
 	}
-	s.forms = append(s.forms, form{table: table, longest: longest, rows: rows})
+	s.forms = append(s.forms, one)
 	return len(s.forms) - 1
 }
 
-// prepare replaces the table of each frame by its form. The rows of a note have
-// one form, for the highest count in it.
+// prepare replaces the table of each frame by its form. All rows of a note have
+// one form. A note that changes its table has forms without joined rows, since
+// the place in the cycle is a row.
 func (s *Song) prepare() error {
 	for v := range s.Voices {
 		frames := s.Voices[v].Frames
 		for begin := 0; begin < len(frames); {
 			end, count := begin, 0
 			for ; end < len(frames) && (end == begin || frames[end][3] == 0); end++ {
+				if table := frames[end][0]; table < 0 || table >= len(s.Tables) {
+					return fmt.Errorf("row %d of voice %d has table %d", end+1, v+1, table)
+				}
 				count = max(count, frames[end][5])
 			}
-			table := frames[begin][0]
-			if table < 0 || table >= len(s.Tables) {
-				return fmt.Errorf("row %d of voice %d has table %d", begin+1, v+1, table)
+			for _, frame := range frames[begin:end] {
+				if frame[0] != frames[begin][0] {
+					count = 0
+				}
 			}
-			number := s.formOf(table, count)
 			for ; begin < end; begin++ {
+				number := s.formOf(frames[begin][0], count)
 				frames[begin][0] = number
+				frames[begin][5] *= s.forms[number].times
 			}
 		}
 	}
@@ -166,6 +197,9 @@ func columnsOf(song Song) (written, error) {
 	}
 	column := out.columns
 	column[7][0] = 0x80 | 56
+	if song.Voices[0].Frames[0][3] == 0 {
+		return written{}, errors.New("the first row does not start a table")
+	}
 	for v, voice := range song.Voices {
 		if len(voice.Frames) != rows {
 			return written{}, errors.New("the voices have different numbers of rows")
@@ -194,14 +228,17 @@ func columnsOf(song Song) (written, error) {
 				return written{}, fmt.Errorf("a prescaler of %d", frame[4])
 			}
 			control, value := 0, 0
-			if frame[3] != 0 {
+			starts := frame[3] != 0 || frame[0] != voice.Frames[row-1][0]
+			if starts {
 				out.pairs[frame[0]][3*voice.Effect+v] = true
 				effect[0][row] = byte(0x80 | Target + v)
 				effect[1][row] = byte(0x80 | frame[0] + 1)
-				control, value = 0xE0|sel, frame[5]
 				marks = marksNote
+			}
+			if frame[3] != 0 {
+				control, value = 0xE0|sel, frame[5]
 			} else {
-				if moved {
+				if moved && !starts {
 					marks = marksNote | marksSet
 					if halves != half {
 						marks |= marksWhole

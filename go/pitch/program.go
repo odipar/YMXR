@@ -9,9 +9,9 @@ type Row struct{ Level, Length int }
 // The parts of a set and of a program (68k/player/equates.S, SET_ and PP_).
 const (
 	setRows = 64 // the first slot, after the periods and the list
-	fastAt  = 62
+	listAt  = 60
 	write   = 8 // a write to the chip, and its value is 4 bytes from its start
-	words   = 4 // the two words before a slot
+	words   = 2 // the word before a slot, four times the number of the row
 	aim     = 6 // the write of the vector, with the entry of the next row at 2
 	rte     = 0x4E73
 	toChip  = 0x21FC // move.l #value,d16.w
@@ -104,11 +104,11 @@ func Program(rows []Row, pairs Pairs, lean bool) ([]byte, error) {
 		return nil, fmt.Errorf("the first and the last row of a pitch table have length 1")
 	}
 	slots, size := layout(rows, lean)
-	last := slots[len(slots)-1]
 	c := &code{labels: map[string]int{}}
 	c.word("full")
-	c.word("levels")
-	c.put(len(rows)-1, size, last.next, 2*last.level)
+	c.word("fast")
+	c.put(size, len(rows), longest-1)
+	c.word("lengths")
 	for _, pair := range pairs {
 		c.put(0)
 		if pair {
@@ -117,13 +117,17 @@ func Program(rows []Row, pairs Pairs, lean bool) ([]byte, error) {
 			c.put(0)
 		}
 	}
-	c.put(longest - 1)
-	if c.at() != fastAt {
-		return nil, fmt.Errorf("the code begins at %d, not at %d", c.at(), fastAt)
+	if c.at() != listAt {
+		return nil, fmt.Errorf("the rows are at %d, not at %d", c.at(), listAt)
+	}
+	for i := range len(rows) + 1 {
+		k := (i + len(rows) - 1) % len(rows)
+		c.put(slots[k].next, 2*rows[k].Level)
 	}
 	steps := used(rows)
 
 	// Only the fine halves: each level is read once, and written to its rows.
+	c.label("fast")
 	c.times(steps[0] - 8)
 	for i, level := range steps {
 		if i > 0 {
@@ -215,14 +219,9 @@ func Program(rows []Row, pairs Pairs, lean bool) ([]byte, error) {
 			c.put(rts)
 		}
 	}
-	c.label("levels")
-	for i := 0; i <= len(rows)+1; i += 2 {
-		word := 0
-		for j := i; j <= i+1; j++ {
-			row := rows[j%len(rows)]
-			word = word<<8 | row.Length<<4 | row.Level
-		}
-		c.put(word)
+	c.label("lengths")
+	for i := 0; i <= len(rows); i += 2 {
+		c.put(rows[i%len(rows)].Length<<8 | rows[(i+1)%len(rows)].Length)
 	}
 	return c.bytes()
 }
