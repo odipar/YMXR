@@ -578,7 +578,7 @@ final class PitchesTest {
         for (int row : new int[] {1, 5, 6}) {
             unset(made, 0, row);
         }
-        assertEquals(List.of(new Pitch.Pair(0, 1, 31, 3, 0, true, false)),
+        assertEquals(List.of(new Pitch.Pair(0, 1, 31, 3, 0, true, false, false)),
                 made.columns().pitch.pairs());
         TuneFile read = TuneFile.read(file(made));
         assertEquals(18, read.version());
@@ -587,7 +587,7 @@ final class PitchesTest {
         // flag.
         made = Schema.of(waved(0, alone(Timer.A, part),
                 alone(Timer.B, tuned(1, TONE_B, 1000, 1))));
-        assertEquals(List.of(new Pitch.Pair(0, 1, 31, 3, 0, true, false),
+        assertEquals(List.of(new Pitch.Pair(0, 1, 31, 3, 0, true, false, false),
                 new Pitch.Pair(2, 1, 32, 3, 0)), made.columns().pitch.pairs());
     }
 

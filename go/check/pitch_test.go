@@ -266,6 +266,17 @@ func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
 			p.columns.Pitch.Pairs[3].Again = false
 		}, []string{"5: effect 1 defers another start of source 3, which runs, and bit 13 of its" +
 			" pair is 0"}},
+		{"the same with a start of source 4 between the two", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[cut+1][9] = 0
+			p.note(9, 1, 0, 0, 0)
+			p.effect(5, 1, 0x80|8, 0x84)
+			p.note(5, 1, 0, 0, 0)
+			p.effect(6, 1, 0x80|34, 0x83, deferred|7)
+			p.note(6, 1, coarse, 100, 0)
+			p.columns.Pitch.Pairs[3].Again = false
+		}, []string{"6: effect 1 defers another start of source 3, which runs, and bit 13 of its" +
+			" pair is 0"}},
 		{"a start that waits", func(p *pitchTune) {
 			waits(p)
 			p.columns.Column[cut+1][9] = 0

@@ -65,16 +65,17 @@ final class PitchTest {
         }
     }
 
-    /** In version 18 a pair has two flags above the number of its detunes. In
+    /** In version 18 a pair has three flags above the number of its detunes. In
      *  version 17 these bits are part of that number (SPEC.md 3.7). */
     @Test
-    void aPairHasTwoFlagsInVersion18() {
+    void aPairHasThreeFlagsInVersion18() {
         Parts parts = new Parts();
-        parts.pairs.set(0, new Pair(0, 2, Pitch.TARGET, 3, 0, true, false));
-        parts.pairs.set(2, new Pair(1, 5, Pitch.BUZZER, 2, 1, true, true));
+        parts.pairs.set(0, new Pair(0, 2, Pitch.TARGET, 3, 0, true, false, false));
+        parts.pairs.set(1, new Pair(2, 2, Pitch.TARGET + 1, 3, 0, true, true, false));
+        parts.pairs.set(2, new Pair(1, 5, Pitch.BUZZER, 2, 1, true, true, true));
         byte[] block = parts.pitch().bytes();
         byte[] plain = chords().bytes();
-        int[] words = {0x8002, 2, 0xC001};
+        int[] words = {0x8002, 0xC002, 0xE001};
         for (int i = 0; i < words.length; i++) {
             int at = Pitch.HEAD + Pitch.PAIR * i + 6;
             assertEquals(words[i], Tune.getWord(block, at), "the word of pair " + (i + 1));
@@ -86,7 +87,7 @@ final class PitchTest {
         assertEquals("the list of pair 1 is 32770" + rest,
                 assertThrows(IllegalArgumentException.class,
                         () -> Pitch.read(block, 0, block.length, 5, false)).getMessage());
-        for (int bit = 0x2000; bit > 0x100; bit /= 2) {
+        for (int bit = 0x1000; bit > 0x100; bit /= 2) {
             Tune.putWord(block, Pitch.HEAD + 6, 0x8002 | bit);
             assertEquals("the list of pair 1 is " + (2 + bit) + rest,
                     assertThrows(IllegalArgumentException.class,
@@ -101,9 +102,9 @@ final class PitchTest {
     }
 
     /** The workspace of version 18 has more bytes before the rows of a chain,
-     *  and in the record of each pair. The third pair is for the buzzer, with 4
-     *  rows. The last term is the longest chain, once for each 65,536
-     *  bytes. */
+     *  and in the record of each pair. A pair with the third flag has three
+     *  chains. The third pair is for the buzzer, with 4 rows. The last term is
+     *  the longest chain, once for each 65,536 bytes. */
     @Test
     void theWorkspaceOfVersion18() {
         Table tone = Table.of(8, 0, 1, new byte[][] {{0, 1, 2, 1, 0, 1, 2, (byte) 0x81}});
@@ -114,23 +115,27 @@ final class PitchTest {
                 + Pitch.SOURCE_BYTES + Pitch.parts(new int[] {0, 1, 0, 1}, 2, true);
         record Room(boolean cuts, boolean[][] flags, int want) {
         }
-        boolean[] none = {false, false};
-        boolean[] cut = {true, false};
-        boolean[] waits = {true, true};
+        boolean[] none = {false, false, false};
+        boolean[] cut = {true, false, false};
+        boolean[] waits = {true, true, false};
+        boolean[] again = {true, true, true};
         for (Room one : List.of(
                 new Room(false, new boolean[][] {none, none, none},
                         2 * pair(32, 0, 8, 44) + pair(64, 0, 4, 44) + 256),
                 new Room(true, new boolean[][] {none, none, none},
-                        2 * pair(32, 32, 8, 64) + pair(64, 64, 4, 64) + 320),
-                new Room(true, new boolean[][] {cut, none, none}, pair(32, 128, 8, 64)
-                        + pair(32, 32, 8, 64) + pair(64, 64, 4, 64) + 384),
-                new Room(true, new boolean[][] {cut, waits, waits}, pair(32, 128, 8, 64)
-                        + pair(32, 192, 8, 64) + pair(64, 192, 4, 64) + 448))) {
+                        2 * pair(32, 32, 8, 68) + pair(64, 64, 4, 68) + 320),
+                new Room(true, new boolean[][] {cut, none, none}, pair(32, 128, 8, 68)
+                        + pair(32, 32, 8, 68) + pair(64, 64, 4, 68) + 384),
+                new Room(true, new boolean[][] {cut, waits, waits}, pair(32, 128, 8, 68)
+                        + pair(32, 192, 8, 68) + pair(64, 192, 4, 68) + 448),
+                new Room(true, new boolean[][] {cut, waits, again}, pair(32, 128, 8, 68)
+                        + pair(32, 192, 8, 68) + pair(64, 192, 4, 68) + 448 + 448))) {
             Parts parts = new Parts();
             for (int i = 0; i < one.flags.length; i++) {
                 Pair pair = parts.pairs.get(i);
                 parts.pairs.set(i, new Pair(pair.effect(), pair.source(), pair.target(),
-                        pair.levels(), pair.list(), one.flags[i][0], one.flags[i][1]));
+                        pair.levels(), pair.list(), one.flags[i][0], one.flags[i][1],
+                        one.flags[i][2]));
             }
             assertEquals(Tune.align(shared + one.want), parts.pitch().room(sources, one.cuts),
                     "version 18 is " + one.cuts + ", with the flags "
@@ -855,7 +860,7 @@ final class PitchTest {
         c[pitches + 4 + effect][0] = (byte) (Pitch.SET | Pitch.COARSE);
         Scale scale = new Scale(1000 << 16, 300, 256);
         Pitch pitch = new Pitch(List.of(scale, scale),
-                List.of(new Pair(effect, 1, target, 3, 0, cut.isPresent(), false)),
+                List.of(new Pair(effect, 1, target, 3, 0, cut.isPresent(), false, false)),
                 List.of(List.of(0)), List.of(List.of(0, 256, 260)));
         byte[] rows = new byte[levels.length];
         for (int r = 0; r < rows.length; r++) {

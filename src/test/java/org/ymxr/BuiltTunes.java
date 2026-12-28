@@ -957,9 +957,10 @@ final class BuiltTunes {
         cuts.add(new org.ymxs.YMXS.Cut(2, 5));
         cuts.add(new org.ymxs.YMXS.Cut(4, 7));
         Pitch block = columns.pitch;
-        List<Pitch.Pair> pairs = List.of(new Pitch.Pair(0, 1, 31, 4, 0, true, true),
-                new Pitch.Pair(2, 1, 33, 4, 0), new Pitch.Pair(0, 2, 31, 2, 1, true, false),
-                new Pitch.Pair(1, 3, 34, 3, 2, true, false));
+        List<Pitch.Pair> pairs = List.of(new Pitch.Pair(0, 1, 31, 4, 0, true, true, false),
+                new Pitch.Pair(2, 1, 33, 4, 0),
+                new Pitch.Pair(0, 2, 31, 2, 1, true, false, false),
+                new Pitch.Pair(1, 3, 34, 3, 2, true, false, false));
         return new Columns(c, columns.repeat,
                 columns.effects | Columns.DEFERS | Columns.PITCH_CUTS, columns.transformations,
                 cuts, Claims.NONE, new Pitch(block.scales(), pairs, block.lists(),

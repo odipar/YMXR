@@ -1487,7 +1487,7 @@ final class PitchTunesTest {
     /** The sum of {@link #bytes} for the random tunes 0 to 2,999. The Go test
      *  has the same one, so both converters make the same file of each
      *  tune. */
-    private static final long RANDOM_SUM = 0x547a51b7L;
+    private static final long RANDOM_SUM = 0x2057fc7bL;
 
     /** The files of random tunes play the periods of the tunes. */
     @Test

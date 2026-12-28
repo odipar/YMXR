@@ -130,10 +130,12 @@ final class Pitches {
 
         /** Whether the effect plays the source under a cut of the cut index,
          *  or whether a deferred start comes to the source or from it.
-         *  {@code waits} is whether such a start waits while the source runs
-         *  (SPEC.md 3.7). */
+         *  {@code waits} is whether such a start waits while the source runs,
+         *  and {@code again} whether that is one of this pair (SPEC.md
+         *  3.7). */
         boolean cuts;
         boolean waits;
+        boolean again;
 
         /** The source of the file, after {@link #share}. */
         @Nullable FileSource file;
@@ -428,10 +430,32 @@ final class Pitches {
                         (pass, f) -> timerRow(pass, f, effect));
             }
         }
+        for (TimerStart start : starts) {
+            Pair pair = start.pair;
+            if (start.start.deferred() && pair != null) {
+                pair.again |= again(start, pair);
+            }
+        }
     }
 
-    /** Finds whether this deferred start is known to wait, and sets the two
-     *  flags of the pairs before it and after it. */
+    /** Whether the source of this pair can still run at the row of this start,
+     *  which is one of the same pair. */
+    private boolean again(TimerStart start, Pair pair) {
+        for (int pass = 0; pass < 2; pass++) {
+            List<Integer> before =
+                    new ArrayList<>(earlier(pass, start.row, pair.effect, false));
+            if (start.under[pass] != NONE) {
+                before.add(start.under[pass]);
+            }
+            if (before.stream().anyMatch(one -> starts.get(one).pair == pair)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Finds whether this deferred start is known to wait, and sets the first
+     *  two flags of the pairs before it and after it. */
     private void defers(TimerStart start) {
         start.waits = true;
         if (start.pair != null) {
@@ -1619,7 +1643,8 @@ final class Pitches {
                 int at = lists.computeIfAbsent(list, ignored -> lists.size());
                 for (Pair pair : one.pairs) {
                     made.add(new Pitch.Pair(pair.effect, n + 1, Tunes.number(pair.target),
-                            Math.max(2, one.ranks.size()), at, pair.cuts, pair.waits));
+                            Math.max(2, one.ranks.size()), at, pair.cuts, pair.waits,
+                            pair.again));
                 }
             }
         }

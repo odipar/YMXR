@@ -46,11 +46,11 @@ final class PitchCheckTest {
             column[at + 8][row] = (byte) note;
         }
 
-        /** Sets the two flags of a pair, of which the first one is 1. */
-        void flags(int number, boolean cuts, boolean waits) {
+        /** Sets the three flags of a pair, of which the first one is 1. */
+        void flags(int number, boolean cuts, boolean waits, boolean again) {
             Pitch.Pair old = pairs.get(number - 1);
             pairs.set(number - 1, new Pitch.Pair(old.effect(), old.source(), old.target(),
-                    old.levels(), old.list(), cuts, waits));
+                    old.levels(), old.list(), cuts, waits, again));
         }
 
         /** Sets the target, the source, the control and the count of an
@@ -216,7 +216,15 @@ final class PitchCheckTest {
         p.effect(5, 1, 0, 0x83, LATER | 7);
         p.note(5, 1, COARSE, 100, 0);
         p.effect(9, 1, 0, 0, 0);
-        p.flags(4, true, true);
+        p.flags(4, true, true, true);
+    }
+
+    /** The same without the changes of row 9, so that the check has no
+     *  line. */
+    private static void waitsOnly(PitchTune p) {
+        waits(p);
+        p.column[Columns.CUT + 1][9] = 0;
+        p.note(9, 1, 0, 0, 0);
     }
 
     /** That start is one of source 4 on a volume here, and row 8 starts this
@@ -260,21 +268,36 @@ final class PitchCheckTest {
         // the flags of the pairs
         out.put(p -> {
             for (int k = 1; k <= p.pairs.size(); k++) {
-                p.flags(k, false, false);
+                p.flags(k, false, false, false);
             }
         }, List.of("0: effect 0 runs source 1 under a cut, and bit 15 of its pair is 0",
                 "3: effect 0 defers a start from or to source 1, and bit 15 of its pair is 0",
                 "3: effect 0 defers a start from or to source 2, and bit 15 of its pair is 0",
                 "3: effect 0 defers a start while source 1 runs, and bit 14 of its pair is 0",
                 "9: effect 1 runs source 3 under a cut, and bit 15 of its pair is 0"));
-        out.put(p -> p.flags(2, false, true),
+        out.put(p -> p.flags(2, false, true, false),
                 List.of("pair 2 has bit 14 set, and its bit 15 is 0"));
-        // the rows in which a start can still wait
         out.put(p -> {
-            waits(p);
-            p.column[cut + 1][9] = 0;
-            p.note(9, 1, 0, 0, 0);
-        }, List.of());
+            waitsOnly(p);
+            p.flags(4, true, false, true);
+        }, List.of("pair 4 has bit 13 set, and its bit 14 is 0",
+                "5: effect 1 defers a start while source 3 runs, and bit 14 of its pair is 0"));
+        out.put(p -> {
+            waitsOnly(p);
+            p.flags(4, true, true, false);
+        }, List.of("5: effect 1 defers another start of source 3, which runs, and bit 13 of its"
+                + " pair is 0"));
+        out.put(p -> {
+            waitsOnly(p);
+            p.effect(5, 1, 0x80 | 8, 0x84);             // one of source 4 between the two
+            p.note(5, 1, 0, 0, 0);
+            p.effect(6, 1, 0x80 | 34, 0x83, LATER | 7);
+            p.note(6, 1, COARSE, 100, 0);
+            p.flags(4, true, true, false);
+        }, List.of("6: effect 1 defers another start of source 3, which runs, and bit 13 of its"
+                + " pair is 0"));
+        // the rows in which a start can still wait
+        out.put(p -> waitsOnly(p), List.of());
         out.put(p -> {
             waits(p);
             p.note(11, 1, 0, 0, 0);
@@ -283,16 +306,12 @@ final class PitchCheckTest {
                 "9: effect 1 sets its cut while the start of row 5 can still wait, and that start"
                         + " is from or to a pitch source"));
         out.put(p -> {
-            waits(p);
-            p.column[cut + 1][9] = 0;
+            waitsOnly(p);
             p.column[cut + 1][10] = (byte) 0x81;
-            p.note(9, 1, 0, 0, 0);
             p.note(10, 1, COARSE, 140, 0);
         }, List.of());
         out.put(p -> {
-            waits(p);
-            p.column[cut + 1][9] = 0;
-            p.note(9, 1, 0, 0, 0);
+            waitsOnly(p);
             p.effect(8, 1, 0, 0, 0x80 | Columns.PLACE_RESET | 7);
         }, List.of("11: effect 1 sets its note while the start of row 5 can still wait, and that"
                 + " start is from or to a pitch source"));
