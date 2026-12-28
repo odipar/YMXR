@@ -41,8 +41,8 @@
 ; the old period or the new one. For a level with another coarse half it also
 ; writes that half and the aims beside its rows, with the interrupts off. If
 ; the position moves far, or more than three levels have another coarse half,
-; the second routine fills the other copy, and the vector then moves to the
-; same row there.
+; or one of these is in more than two places of the source, the second routine
+; fills the other copy, and the vector then moves to the same row there.
 
 ; The pitch block of the bound tune, at TF_PITCH.
 PB_CHAINS       equ     0               ; the number of chains
@@ -75,6 +75,8 @@ CH_LEVELS       equ     -32             ; the coarse half of each level, in the
                                         ; high byte of a word
 PT_FAR          equ     96              ; a far move, in bytes of the table
 PT_BUDGET       equ     3
+PT_RUNS         equ     2               ; the most runs of rows with one level
+                                        ; that get another coarse half in place
 
 PR_SIZE         equ     64              ; a handler
 PR_AIM          equ     18              ; the operand of its end
@@ -207,6 +209,11 @@ ymxr_pstart:    lsl.w   #4,d0
 ; Moves the chain at a3 to the position d0 and the depth d1. d5 is 255 and d3
 ; the status register. In the position, bits 15 to 12 are those of the coarse
 ; column, 1001. PW_TABLE leaves room for them.
+;
+; While the first routine runs, a tick can play a level that has moved after
+; one that has not. The order of its two halves follows from the levels, so
+; in place every level moves less than the distance of two levels. With
+; another depth, level 0 moves the furthest.
 ymxr_pmove:     add.w   d0,d0
                 add.w   d0,d0
                 add.w   d1,d1
@@ -214,10 +221,24 @@ ymxr_pmove:     add.w   d0,d0
                 adda.w  0(a6,d1.w),a6           ; the distances of the levels
                 move.w  d0,d2
                 sub.w   CH_POS(a3),d2
-                move.w  d0,CH_POS(a3)
+                bpl.s   .moved
+                neg.w   d2
+.moved:         move.w  d0,CH_POS(a3)
+                cmp.w   CH_DEPTH(a3),d1
+                beq.s   .depth
+                movea.l WS_PITCH+PW_DEPTHS(a0),a4
+                movea.l a4,a5
+                adda.w  CH_DEPTH(a3),a5
+                adda.w  (a5),a4                 ; those of the last depth
                 move.w  d1,CH_DEPTH(a3)
-                add.w   #PT_FAR,d2
-                cmp.w   #2*PT_FAR,d2
+                move.w  (a6),d4
+                sub.w   (a4),d4
+                bpl.s   .wider
+                neg.w   d4
+.wider:         add.w   d4,d2
+.depth:         cmp.w   2(a6),d2
+                bcc.s   ymxr_pwhole
+                cmp.w   #PT_FAR,d2
                 bhi.s   ymxr_pwhole
                 move.w  CH_BUDGET(a3),d4
                 jmp     (a3)                    ; the first routine
@@ -434,6 +455,7 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 move.l  a5,WS_PITCH+PW_DEPTHS(a6)
                 movea.l a5,a4
                 lea     512(a5),a5
+                move.w  #512,(a4)               ; CH_DEPTH is 0 at first
                 move.w  PB_CHAINS(a1),d0
                 add.w   d0,d0
                 add.w   d0,d0
@@ -494,8 +516,15 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
 ; Every other register is clobbered.
 ymxr_pchain:    moveq   #0,d0
                 move.b  (a1),d0
-                lsl.w   #3,d0
-                movea.l WS_SOURCES-8(a6,d0.w),a0 ; the levels
+                lsl.w   #2,d0
+; The table comes from the index of the tune. WS_SOURCES has the two values
+; instead of the address for a source of two rows (SQ_ROWS).
+                movea.l WS_TUNE(a6),a0
+                move.l  TF_INDEX-4(a0,d0.w),d1
+                add.l   d1,d1                   ; without bit 31
+                asr.l   #1,d1
+                lea     DT_PAYLOAD(a0,d1.l),a0  ; the levels
+                add.w   d0,d0
                 add.w   d0,d0
                 moveq   #0,d1
                 move.b  1(a1),d1
@@ -518,10 +547,24 @@ ymxr_pchain:    moveq   #0,d0
                 add.w   #$0100,d0
                 move.w  d0,CH_SELECT(a2)
                 clr.w   CH_POS(a2)
+                clr.w   CH_DEPTH(a2)
                 clr.w   CH_COPY(a2)
                 move.w  #PT_BUDGET,CH_BUDGET(a2)
                 move.l  DT_ROWS-DT_PAYLOAD(a0),d7
-                move.w  d7,d6
+; If all rows have one level, bit 31 of d7 is set, and row 0 is as a row with
+; another level than the row before.
+                moveq   #0,d1
+                bsr     .next
+                move.w  d7,d1
+.level_of:      subq.w  #1,d1
+                bmi.s   .flat
+                move.b  0(a0,d1.w),d6
+                eor.b   d0,d6
+                and.b   #15,d6
+                beq.s   .level_of
+                bra.s   .varied
+.flat:          bset    #31,d7
+.varied:        move.w  d7,d6
                 lsl.w   #6,d6
                 move.w  d6,CH_BYTES(a2)
                 add.w   #255,d6
@@ -609,9 +652,28 @@ ymxr_pchain:    moveq   #0,d0
                 beq     .most
                 move.l  a4,-(sp)
                 movea.l d0,a4
+; The interrupts are off for all runs of the level, so a level with many runs
+; goes to the other copy.
+                moveq   #0,d4
+                moveq   #0,d1
+.runs:          bsr     .next
+                cmp.b   d2,d0
+                bne.s   .not_a_run
+                bsr     .before
+                cmp.b   d3,d0
+                beq.s   .not_a_run
+                addq.w  #1,d4
+.not_a_run:     addq.w  #1,d1
+                cmp.w   d7,d1
+                bne.s   .runs
+                move.l  a6,d1
+                cmp.w   #PT_RUNS,d4
+                bhi.s   .many
                 move.l  a5,d1
-                sub.l   d0,d1
+.many:          sub.l   a4,d1
                 move.w  d1,(a4)
+                cmp.w   #PT_RUNS,d4
+                bhi     .done
                 move.l  #$53446B00,(a5)+        ; subq.w #1,d4; bmi.w
                 move.l  a6,d0
                 sub.l   a5,d0
@@ -644,6 +706,8 @@ ymxr_pchain:    moveq   #0,d0
                 cmp.w   d7,d1
                 bne.s   .in_run
                 moveq   #0,d1
+                tst.l   d7
+                bmi.s   .alone                  ; the run has every row
 .in_run:        bsr     .next
                 cmp.b   d2,d0
                 beq.s   .end_of_run
@@ -665,7 +729,7 @@ ymxr_pchain:    moveq   #0,d0
                 move.w  d4,(a5)+
                 move.w  d0,d4
                 bsr     .aims
-                move.w  (sp)+,d1
+.alone:         move.w  (sp)+,d1
 .ran:           addq.w  #1,d1
                 cmp.w   d7,d1
                 bne.s   .run
@@ -681,7 +745,7 @@ ymxr_pchain:    moveq   #0,d0
                 move.l  d6,d0
                 sub.l   a5,d0
                 move.w  d0,(a5)+
-                movea.l (sp)+,a4
+.done:          movea.l (sp)+,a4
 .most:          addq.w  #1,d2
                 cmp.w   #16,d2
                 bne     .other
@@ -866,7 +930,11 @@ ymxr_pchain:    moveq   #0,d0
                 beq.s   .last
                 and.b   -1(a0,d1.w),d3
                 rts
-.last:          and.b   -1(a0,d7.w),d3
+.last:          tst.l   d7
+                bmi.s   .any
+                and.b   -1(a0,d7.w),d3
+                rts
+.any:           moveq   #16,d3                  ; not a level
                 rts
 ; Z is clear if a row has level d2.
 .uses:          move.w  d7,d1
@@ -926,7 +994,10 @@ ymxr_pchain:    moveq   #0,d0
 .later:         moveq   #15,d2
                 and.b   0(a0,d4.w),d2
                 lsl.w   #6,d4
-                cmp.b   d0,d2
+                bne.s   .inner
+                tst.l   d7
+                bmi.s   .writes                 ; row 0, and all have one level
+.inner:         cmp.b   d0,d2
                 bne.s   .writes
                 add.w   #16,d4
 .writes:        add.w   a5,d4

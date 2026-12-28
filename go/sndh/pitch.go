@@ -137,10 +137,15 @@ func chainBytes(levels []byte) int {
 	// The parts of the two routines that every chain has.
 	first, second := 20+2+68+12, 4+2
 	used := [16]bool{}
+	flat := true
+	for _, one := range levels {
+		flat = flat && one&15 == levels[0]&15
+	}
 	for i, one := range levels {
 		level, before := one&15, levels[(i+n-1)%n]&15
 		used[level] = true
-		if level == before {
+		// If all rows have one level, row 0 writes the period.
+		if level == before && !(flat && i == 0) {
 			continue
 		}
 		writes := 4

@@ -19,7 +19,8 @@ call where the interrupt level allows it. After each tick the test checks:
 - During the writes, the period is never below both the old and the new one.
 
 After each play call it checks that no write of the call left a voice with a
-period below all those of its source, in this frame and in the one before. At
+period below the one before the call and all those of its source, in this frame
+and in the one before. At
 the end it checks that the player has written only to its workspace.
 """
 import json
@@ -213,12 +214,14 @@ def check(name, voices, tools):
                 place[v] = place[v] % len(old[v][0]) * len(now[v][0]) // len(old[v][0])
         old_place = [p if b else q for p, q, b in zip(place, place, begins)]
         player.playing = True
+        chip = [player.tone(v) for v in range(count)]
         player.writes.clear()
         player.call(8, between=between)
         player.playing = False
         for v in range(count):
-            shortest = min(period(position, depth, level) for one in (old[v], now[v]) if one
-                           for levels, position, depth, _ in [one] for level in levels)
+            shortest = min(chip[v], *(
+                period(position, depth, level) for one in (old[v], now[v]) if one
+                for levels, position, depth, _ in [one] for level in levels))
             low = [one for voice, one in player.writes if voice == v and one < shortest]
             assert not low or old[v] is None, "%s: frame %d, voice %d: the call leaves %s," \
                 " and the shortest period is %d" % (name, frame, v, low, shortest)
@@ -241,8 +244,13 @@ def main():
         deep = [(JUMPS, 900 + i // 2, 4 * i, i == 0) for i in range(60)]
         other = [((SINE, HALF, SAW, JUMPS)[i // 5 % 4], 1300 + i // 5 * 20, 96, i % 30 == 0)
                  for i in range(60)]
+        # Two rows, one level, a level in many places, and notes without a depth.
+        odd = [[([3, 12] if i < 30 else [9] * 8, 1200 + i, 60 - 2 * i if i < 30 else 0, i == 0)
+                for i in range(60)],
+               [([5, 11] * 16, 900 + 3 * i, 48, i == 0) for i in range(60)]]
         for name, voices in (("small moves", [near]), ("far moves", [far]), ("depth", [deep]),
-                             ("other tables", [other]), ("three voices", [near, far, deep])):
+                             ("other tables", [other]), ("three voices", [near, far, deep]),
+                             ("odd tables", odd)):
             print("%-14s %5d ticks, each with the period of its row" % (
                 name, check(name, voices, tools)))
 
