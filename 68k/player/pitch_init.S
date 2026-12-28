@@ -48,7 +48,7 @@
                 ENDPIECE \{block}_2
                 .endm
 
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
 ; PWAITSITES: those of a row that defers a start of effect \i (pitch_wait.S,
 ; PWAITFX).
                 .macro  PWAITSITES at,block,i
@@ -86,13 +86,16 @@
                 dc.w    \{at}_cm-ymxr_frame+2,ymxr_pmove-ymxr_frame,\{at}_xm-ymxr_frame
                 ENDPIECE \{block}_3
                 .endm
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
 ; PWAITAIMS: those for a deferred start (pitch_wait.S). A tune of version 13 has
-; the second one in place of that in PCUTAIMS.
+; the second one in place of that in PCUTAIMS. The buffered player has the first
+; one alone.
                 .macro  PWAITAIMS at,block,i,tick
                 PIECE   \{block}_3
                 dc.w    \{tick}_dcall-ymxr_frame+2,ymxr_arm-ymxr_frame,\{at}_wa-ymxr_frame
+                .if     YMXR_BUFFERED=0
                 dc.w    \{at}_cm-ymxr_frame+2,ymxr_pmove-ymxr_frame,\{at}_wm-ymxr_frame
+                .endif
                 ENDPIECE \{block}_3
                 .endm
 ; PWAITOVER: an instruction that init writes a branch over (ymxr_waim): its
@@ -101,12 +104,14 @@
                 .macro  PWAITOVER at,first,second,branch,to
                 dc.w    \at-ymxr_frame,\first,\second,\branch,\to-ymxr_frame
                 .endm
+                .if     YMXR_BUFFERED=0
 ; And the one of effect \i, in the test for the sync of a voice.
                 .macro  PWAITVOICE at,block,i
                 PIECE   \{block}_4
                 PWAITOVER \{at}_voice,$0C28,SHAPE_PITCH,$6000,\{at}_wv
                 ENDPIECE \{block}_4
                 .endm
+                .endif
                 .endif
 
                 PIECE   pitch_8
@@ -415,7 +420,7 @@ ymxr_pitchinit: movem.l d0-d7/a0-a5,-(sp)
                 PIECE   pitchcut_2
                 bsr.w   ymxr_qrecord
                 ENDPIECE pitchcut_2
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 PIECE   pitchwait_3
                 bsr.w   ymxr_wrecord
                 ENDPIECE pitchwait_3
@@ -1073,21 +1078,25 @@ ymxr_qrecord:   movea.l WS_TUNE(a6),a5
                 move.l  a5,CH_PAIR(a3)
 .done:          rts
                 ENDPIECE pitchcut_4
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 PIECE   pitchwait_4
 ; ymxr_waim: writes the branches of ymxr_wovers for a tune of version 13, and the
 ; instructions themselves for every other tune. Init calls this for every tune.
-; The last one is in the code for a remap. For a tune without mappings it is
-; left out, because a linked player for such tunes does not have that code. a6
-; is the workspace. Every register is kept.
+; Without the ring the last one is in the code for a remap. For a tune without
+; mappings it is left out, because a linked player for such tunes does not have
+; that code. a6 is the workspace. Every register is kept.
 ymxr_waim:      movem.l d0-d1/a0-a5,-(sp)
                 movea.l WS_TUNE(a6),a2
                 lea     ymxr_frame(pc),a4
                 lea     ymxr_wovers(pc),a3
+                .if     YMXR_BUFFERED
+                lea     ymxr_wovers_end(pc),a5
+                .else
                 lea     ymxr_wovers_map(pc),a5
                 btst    #5,TF_EFFECTS(a2)
                 beq.s   .over
                 lea     ymxr_wovers_end(pc),a5
+                .endif
 .over:          move.w  (a3)+,d0
                 lea     (a4,d0.w),a0
                 move.l  (a3)+,d0
@@ -1111,11 +1120,15 @@ ymxr_wrecord:   btst    #6,PB_FLAGS(a1)
                 beq.s   .done
                 moveq   #0,d0
                 move.b  (a1),d0
-                lea     ymxr_timers(pc),a3
+                lea     ymxr_frame(pc),a3       ; the rest of the player is far
+                .if     YMXR_PERF               ; from here
+                movea.l a3,a4
+                adda.w  #ymxr_at_wj-ymxr_frame,a4
+                .endif
+                adda.w  #ymxr_timers-ymxr_frame,a3
                 lsl.w   #3,d0
                 adda.w  4(a3,d0.w),a3           ; the installer of the effect
                 .if     YMXR_PERF
-                lea     ymxr_at_wj(pc),a4
                 lsr.w   #2,d0
                 adda.w  (a4,d0.w),a4            ; with the monitor its address
                 move.l  PR_PLACE-PR_SIZE(a2),6(a4)      ; is in PWAITFX
@@ -1144,7 +1157,7 @@ ymxr_psites     equ     *
                 PCUTSITES ymxr_p1,pitchcut1,1
                 PCUTSITES ymxr_p2,pitchcut2,2
                 PCUTSITES ymxr_p3,pitchcut3,3
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 PWAITSITES ymxr_p0,pitchwait0,0
                 PWAITSITES ymxr_p1,pitchwait1,1
                 PWAITSITES ymxr_p2,pitchwait2,2
@@ -1180,17 +1193,26 @@ ymxr_qaims      equ     *
                 dc.w    ymxr_prow0-ymxr_frame+2,ymxr_pzero-ymxr_frame,ymxr_qzero-ymxr_frame
                 .endif
                 ENDPIECE pitchcut_6
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 PWAITAIMS ymxr_p0,pitchwait0,0,ymxr_tick0
                 PWAITAIMS ymxr_p1,pitchwait1,1,ymxr_tick1
                 PWAITAIMS ymxr_p2,pitchwait2,2,ymxr_tick2
                 PWAITAIMS ymxr_p3,pitchwait3,3,ymxr_tick3
                 .endif
 ymxr_qaims_end  equ     *
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
 ; The branches that init writes over an instruction (PWAITOVER, ymxr_waim).
 ymxr_wovers     equ     *
                 PIECE   pitchwait_5
+                .if     YMXR_BUFFERED
+; movea.l d8(a0,d3.w),a4, move.l d3,d16(a3), and ext.w d5 with add.w d5,d5, in
+; ymxr_arm, and the first four bytes of move.b d16(a2),d16(a2) in ymxr_mperf
+                PWAITOVER ymxr_arm_rows,$2870,$3000|(WS_SOURCES-8),$6100,ymxr_wrows
+                PWAITOVER ymxr_arm_row,$2743,FX_APLACE,$6100,ymxr_wplace
+                PWAITOVER ymxr_arm_shape,$4885,$DA45,$6100,ymxr_wsite
+                PWAITOVER ymxr_mperf_copy,$156A,FX_SHAPE+ARMOFF,$6000,ymxr_wperf
+                ENDPIECE pitchwait_5
+                .else
 ; movea.l d8(a0,d3.w),a4, move.w d4,d16(a3), and movea.w (a6),a5 with movea.l
 ; (a5),a5, in ymxr_arm
                 PWAITOVER ymxr_arm_rows,$2870,$3000|(WS_SOURCES-8),$6100,ymxr_wrows
@@ -1210,5 +1232,6 @@ ymxr_wovers_map equ     *
 ; movea.l (a6),a5 and moveq #0,d4, in ymxr_remap
                 PWAITOVER ymxr_remap_vec,$2A56,$7800,$6100,ymxr_wshape
                 ENDPIECE pitchwait_7
+                .endif
 ymxr_wovers_end equ     *
                 .endif

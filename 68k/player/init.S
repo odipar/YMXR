@@ -1196,7 +1196,7 @@ YMXR_init:
                 PIECE   pitchcut_5
                 bsr.w   ymxr_qaim
                 ENDPIECE pitchcut_5
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 PIECE   pitchwait_6
                 bsr.w   ymxr_waim
                 ENDPIECE pitchwait_6

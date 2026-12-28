@@ -17808,7 +17808,9 @@ class TickModel:
         - If the timer halted before the row and the row leaves it stopped,
           the mark has MARK_DONE, with the halt in that frame or before.
           What the rig follows stays as it was.
-        - With FX_MARK 0 the model stops following.
+        - With FX_MARK 0 the model stops following. It is also left out from
+          here on if a tick comes with the play call of the row, within the
+          rounding of the model.
 
         After this the rig follows what the record has: each tick and the
         halt are compared with the timer (check). A recut needs the row
@@ -17936,6 +17938,17 @@ class TickModel:
                                f, e, shift / 65536.0, self.shift[e] / 65536.0)
                 self.shift[e] = shift
             halt = self.halt_frame(last, f, e)
+            if after is not None and after[0] == "run" and after[2] == T and not moved:
+                timed, modelled = int(round(after[1] * 65536)), first - f * self.L
+                if abs(timed - modelled) > self.SCALED and min(timed, modelled) <= self.SCALED:
+                    # A tick comes with the play call, within the rounding of
+                    # the model. One of the two counts it before the call, and
+                    # the other after it. Their ticks can then differ by a
+                    # period, so the timer is left out up to its next start.
+                    if on:
+                        self.later += 1
+                        self.loose[e] = True
+                    continue
             if after is not None:
                 if after[0] != "run" or after[2] != T or not moved \
                         and abs(int(round(after[1] * 65536)) - (first - f * self.L)) \

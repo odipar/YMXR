@@ -3889,6 +3889,9 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 .error  "the four longs the switch copies by movem are apart"
                 .endif
 .copy:
+                .if     YMXR_MAP                ; a branch for a tune of
+ymxr_mperf_copy equ     *                       ; version 13 (pitch_row.S,
+                .endif                          ; ymxr_wperf)
                 move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
                 movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
                 movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST

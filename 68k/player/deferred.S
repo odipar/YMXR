@@ -149,6 +149,12 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
 ; the ring below.
                 move.w  2(sp),d3
                 lsl.w   #3,d3
+                .if     YMXR_MAP
+; In a tune of version 13 init writes a call or a branch over this instruction
+; and over two more below, and labels two places where those routines go on
+; (pitch_wait.S, ymxr_waim). The labels are equates, as those above.
+ymxr_arm_rows   equ     *
+                .endif
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
                 move.l  WS_SOURCES-4(a0,d3.w),d0    ; its cell
                 move.w  d3,d1                   ; its entry, for widestart
@@ -192,6 +198,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 bls.s   .xdone
 .xfirst:        move.l  -6(a5,d4.w),d3
 .xdone:
+ymxr_arm_row    equ     *
                 .endif
                 move.l  d3,FX_APLACE(a3)
                 .if     YMXR_MAP
@@ -343,7 +350,11 @@ ymxr_arm_look2  equ     *
                 .endif
                 move.b  #1,FX_SHAPE+ARMOFF(a3)
 .single:        move.w  (a1),(a6)+              ; which the writer aims
-.put:           move.l  a4,FX_FIRST+ARMOFF(a3)
+.put:
+                .if     YMXR_MAP
+ymxr_arm_put    equ     *
+                .endif
+                move.l  a4,FX_FIRST+ARMOFF(a3)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
                 ECALL   ymxr_ptail
                 movea.l a1,a5
@@ -415,6 +426,7 @@ ymxr_arm_wide   equ     *
                 adda.w  d0,a4
                 bra.s   .hsite
 .hshape:
+ymxr_arm_shape  equ     *
                 .endif
                 ext.w   d5
                 add.w   d5,d5
@@ -427,7 +439,11 @@ ymxr_arm_wide   equ     *
                 add.w   d5,d5
                 lea     ymxr_bhooks+4(pc),a4
                 adda.w  d5,a4
-.hsite:         move.w  (a4)+,d0
+.hsite:
+                .if     YMXR_MAP
+ymxr_arm_hsite  equ     *
+                .endif
+                move.w  (a4)+,d0
                 lea     0(a5,d0.w),a5
                 move.l  a5,(a6)+                ; the word's address
                 move.w  (a4),(a6)+              ; the branch

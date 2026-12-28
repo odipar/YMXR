@@ -171,7 +171,7 @@ final class LinkTest {
                     all.remove("pitch" + i);
                     all.remove("pitchcut" + i);
                 }
-                if (!map || !defer || buffered) {
+                if (!map || !defer) {
                     all.remove("pitchwait" + i);
                 }
                 if (!defer) {
