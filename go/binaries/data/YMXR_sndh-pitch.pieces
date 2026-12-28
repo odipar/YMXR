@@ -141,33 +141,33 @@ piece countedthree3_1 14272 14400
 piece several_1 14400 15798
 piece effects_8 15798 15862
 piece loop_5 15862 16138
-piece synced_6 17708 17710
-piece loop_2 17718 17728
-piece effects_9 17728 17760
-piece several_2 17760 17848
-piece synced_5 17848 17872
-piece several_3 17872 17912
-piece synced_2 17912 17920
-piece sync_3 17922 18166
-piece synced_7 18166 18170
-piece sync_8 18170 18928
-piece synced_11 18928 18944
-piece sync_10 18944 19110
-piece synced_4 19110 20394
-mask 17686 effect
-mask 17688 square
-mask 17690 one
-mask 17692 counted
-mask 17694 two
-mask 17696 three
-mask 17698 envelope
-mask 17700 countedthree
-mask 17702 target
-mask 17704 control
-mask 17706 count
-mask 17708 synced
-mask 17718 four
-zero 17912 synced
+piece synced_6 17704 17706
+piece loop_2 17714 17724
+piece effects_9 17724 17756
+piece several_2 17756 17844
+piece synced_5 17844 17868
+piece several_3 17868 17908
+piece synced_2 17908 17916
+piece sync_3 17918 18162
+piece synced_7 18162 18166
+piece sync_8 18166 18924
+piece synced_11 18924 18940
+piece sync_10 18940 19106
+piece synced_4 19106 20390
+mask 17682 effect
+mask 17684 square
+mask 17686 one
+mask 17688 counted
+mask 17690 two
+mask 17692 three
+mask 17694 envelope
+mask 17696 countedthree
+mask 17698 target
+mask 17700 control
+mask 17702 count
+mask 17704 synced
+mask 17714 four
+zero 17908 synced
 field 52 2 effect1_10..effect3_6+1
 field 114 2 effect1_10..effect3_9+1
 field 176 2 effect1_10..effect3_6+1
@@ -531,52 +531,54 @@ field 15302 2 several_1..synced_5+1
 field 15416 2 several_1..effects_9+1
 field 15588 2 several_1..effects_9+1
 field 15918 2 effects_8-1
-field 17710 2 effect0_2..synced_6-1
-field 17712 2 effect1_2..synced_6-1
-field 17714 2 effect2_2..synced_6-1
-field 17716 2 effect3_2..synced_6-1
-field 17720 2 square0_1..synced_6-1
-field 17722 2 square1_1..synced_6-1
-field 17724 2 square2_1..synced_6-1
-field 17726 2 square3_1..synced_6-1
-field 17872 2 counted0_1..synced_5-1
-field 17874 2 counted1_1..synced_5-1
-field 17876 2 counted2_1..synced_5-1
-field 17878 2 counted3_1..synced_5-1
-field 17880 2 two0_1..synced_5-1
-field 17882 2 two1_1..synced_5-1
-field 17884 2 two2_1..synced_5-1
-field 17886 2 two3_1..synced_5-1
-field 17888 2 three0_1..synced_5-1
-field 17890 2 three1_1..synced_5-1
-field 17892 2 three2_1..synced_5-1
-field 17894 2 three3_1..synced_5-1
-field 17896 2 envelope0_1..synced_5-1
-field 17898 2 envelope1_1..synced_5-1
-field 17900 2 envelope2_1..synced_5-1
-field 17902 2 envelope3_1..synced_5-1
-field 17904 2 countedthree0_1..synced_5-1
-field 17906 2 countedthree1_1..synced_5-1
-field 17908 2 countedthree2_1..synced_5-1
-field 17910 2 countedthree3_1..synced_5-1
-field 17912 2 synced0_1..several_3-1
-field 17914 2 synced1_1..several_3-1
-field 17916 2 synced2_1..several_3-1
-field 17918 2 synced3_1..several_3-1
-field 18168 2 synced_7..sync_10+1
-field 18230 2 sync_3..synced_7-1
-field 18288 2 sync_3..synced_7-1
-field 18346 2 sync_3..synced_7-1
-field 18404 2 sync_3..synced_7-1
-field 18764 2 claims_1..synced_7-1
-field 18918 2 sync_3..synced_7-1
-field 18930 2 synced_11..sync_10+1
-field 18938 2 synced_11..sync_10+1
-field 18942 2 synced_11+1
-field 18966 2 claims_1..synced_11-1
-field 18970 2 sync_3..synced_11-1
-field 18998 2 effects_6..synced_11-1
-field 19050 2 effects_6..synced_11-1
+field 17706 2 effect0_2..synced_6-1
+field 17708 2 effect1_2..synced_6-1
+field 17710 2 effect2_2..synced_6-1
+field 17712 2 effect3_2..synced_6-1
+field 17716 2 square0_1..synced_6-1
+field 17718 2 square1_1..synced_6-1
+field 17720 2 square2_1..synced_6-1
+field 17722 2 square3_1..synced_6-1
+field 17868 2 counted0_1..synced_5-1
+field 17870 2 counted1_1..synced_5-1
+field 17872 2 counted2_1..synced_5-1
+field 17874 2 counted3_1..synced_5-1
+field 17876 2 two0_1..synced_5-1
+field 17878 2 two1_1..synced_5-1
+field 17880 2 two2_1..synced_5-1
+field 17882 2 two3_1..synced_5-1
+field 17884 2 three0_1..synced_5-1
+field 17886 2 three1_1..synced_5-1
+field 17888 2 three2_1..synced_5-1
+field 17890 2 three3_1..synced_5-1
+field 17892 2 envelope0_1..synced_5-1
+field 17894 2 envelope1_1..synced_5-1
+field 17896 2 envelope2_1..synced_5-1
+field 17898 2 envelope3_1..synced_5-1
+field 17900 2 countedthree0_1..synced_5-1
+field 17902 2 countedthree1_1..synced_5-1
+field 17904 2 countedthree2_1..synced_5-1
+field 17906 2 countedthree3_1..synced_5-1
+field 17908 2 synced0_1..several_3-1
+field 17910 2 synced1_1..several_3-1
+field 17912 2 synced2_1..several_3-1
+field 17914 2 synced3_1..several_3-1
+field 18164 2 synced_7..sync_10+1
+field 18226 2 sync_3..synced_7-1
+field 18284 2 sync_3..synced_7-1
+field 18342 2 sync_3..synced_7-1
+field 18400 2 sync_3..synced_7-1
+field 18760 2 claims_1..synced_7-1
+field 18914 2 sync_3..synced_7-1
+field 18926 2 synced_11..sync_10+1
+field 18934 2 synced_11..sync_10+1
+field 18938 2 synced_11+1
+field 18962 2 claims_1..synced_11-1
+field 18966 2 sync_3..synced_11-1
+field 18994 2 effects_6..synced_11-1
+field 19046 2 effects_6..synced_11-1
+field 19082 2 effect0_1..synced_2+1
+field 19084 2 effect0_1..synced_2+1
 field 19086 2 effect0_1..synced_2+1
 field 19088 2 effect0_1..synced_2+1
 field 19090 2 effect0_1..synced_2+1
@@ -587,25 +589,25 @@ field 19098 2 effect0_1..synced_2+1
 field 19100 2 effect0_1..synced_2+1
 field 19102 2 effect0_1..synced_2+1
 field 19104 2 effect0_1..synced_2+1
-field 19106 2 effect0_1..synced_2+1
-field 19108 2 effect0_1..synced_2+1
-field 19132 2 several_1..sync_10-1
-field 19150 2 synced_2..sync_10-1
-field 19162 2 several_1..sync_10-1
-field 19168 2 synced_2..sync_10-1
-field 19184 2 several_1..sync_10-1
-field 19220 2 several_1..sync_10-1
-field 19246 2 sync_3..sync_10-1
-field 19304 2 several_1..sync_10-1
-field 19310 2 effects_9..sync_10-1
-field 19324 2 synced_2..sync_10-1
-field 19374 2 effects_9..sync_10-1
-field 19388 2 synced_2..sync_10-1
+field 19128 2 several_1..sync_10-1
+field 19146 2 synced_2..sync_10-1
+field 19158 2 several_1..sync_10-1
+field 19164 2 synced_2..sync_10-1
+field 19180 2 several_1..sync_10-1
+field 19216 2 several_1..sync_10-1
+field 19242 2 sync_3..sync_10-1
+field 19300 2 several_1..sync_10-1
+field 19306 2 effects_9..sync_10-1
+field 19320 2 synced_2..sync_10-1
+field 19370 2 effects_9..sync_10-1
+field 19384 2 synced_2..sync_10-1
+field 19464 2 sync_3..sync_10-1
 field 19468 2 sync_3..sync_10-1
-field 19472 2 sync_3..sync_10-1
-field 19500 2 synced_2..sync_10-1
-field 19548 2 sync_3..sync_10-1
-field 19648 2 sync_8..sync_10-1
+field 19496 2 synced_2..sync_10-1
+field 19544 2 sync_3..sync_10-1
+field 19644 2 sync_8..sync_10-1
+field 19862 2 effect0_1..sync_10+1
+field 19864 2 effect0_1..sync_10+1
 field 19866 2 effect0_1..sync_10+1
 field 19868 2 effect0_1..sync_10+1
 field 19870 2 effect0_1..sync_10+1
@@ -616,19 +618,17 @@ field 19878 2 effect0_1..sync_10+1
 field 19880 2 effect0_1..sync_10+1
 field 19882 2 effect0_1..sync_10+1
 field 19884 2 effect0_1..sync_10+1
-field 19886 2 effect0_1..sync_10+1
-field 19888 2 effect0_1..sync_10+1
-field 19984 2 effects_9..sync_10-1
-field 20006 2 synced_2..sync_10-1
-field 20160 2 sync_3..sync_10-1
-field 20174 2 several_1..sync_10-1
-field 20192 2 effect0_1..sync_10-1
-field 20196 2 effects_7..sync_10-1
-field 20204 2 synced_6..sync_10-1
-field 20228 2 several_1..sync_10-1
-field 20246 2 several_1..sync_10-1
-field 20256 2 several_1..sync_10-1
-field 20274 2 effects_7..sync_10-1
-field 20280 2 synced_6..sync_10-1
-field 20310 2 effects_7..sync_10-1
-field 20320 2 synced_6..sync_10-1
+field 19980 2 effects_9..sync_10-1
+field 20002 2 synced_2..sync_10-1
+field 20156 2 sync_3..sync_10-1
+field 20170 2 several_1..sync_10-1
+field 20188 2 effect0_1..sync_10-1
+field 20192 2 effects_7..sync_10-1
+field 20200 2 synced_6..sync_10-1
+field 20224 2 several_1..sync_10-1
+field 20242 2 several_1..sync_10-1
+field 20252 2 several_1..sync_10-1
+field 20270 2 effects_7..sync_10-1
+field 20276 2 synced_6..sync_10-1
+field 20306 2 effects_7..sync_10-1
+field 20316 2 synced_6..sync_10-1
