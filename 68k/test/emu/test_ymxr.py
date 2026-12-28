@@ -303,6 +303,8 @@ from unicorn.m68k_const import (UC_CPU_M68K_M68000, UC_M68K_REG_D0,
                                 UC_M68K_REG_A6, UC_M68K_REG_A7,
                                 UC_M68K_REG_PC, UC_M68K_REG_SR)
 
+import pitch_tunes
+
 def spawned(argv, **kw):
     """Runs a command as subprocess.run does, but so that Python starts the
     child with posix_spawn. CPython needs three things for that: close_fds
@@ -1270,7 +1272,7 @@ NEAR = None
 CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "deferred", "cutting",
           "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
           "mapped_sizes", "absolute_sizes", "halves", "loops",
-          "voices", "tones", "widekept", "envelope", "wholebyte", "outofreach", "heads",
+          "voices", "tones", "pitches", "widekept", "envelope", "wholebyte", "outofreach", "heads",
           "sizes", "claims", "program", "tunes")
 
 
@@ -3559,6 +3561,12 @@ def runs(tune, r, i):
 INSIDE_FRAMES = 2000
 
 
+def starts_pitch(tune, s, i):
+    """Whether source s is a pitch source on effect i. Its start is in pitch.S,
+    and not in the general handler or ymxr_widestart."""
+    return bool(tune.pitches) and (i, s) in tune.pitches.pairs
+
+
 def widens(tune, r, i):
     """Whether row r starts effect i through ymxr_widestart while the timer
     runs on. That is so for a source of more than one row that is counted
@@ -3566,7 +3574,7 @@ def widens(tune, r, i):
     row."""
     t = EFFECT + 4 * i
     s = r[t + 1] & 0x7F if r[t + 1] & 0x80 else 0
-    return bool(s) and tune.sources[s][1] > 1 \
+    return bool(s) and tune.sources[s][1] > 1 and not starts_pitch(tune, s, i) \
         and (len(tune.sources[s][3]) > 1 or tune.counted[s]) \
         and r[t + 2] & 0xC0 != 0xC0 \
         and not any(r[EFFECT + 4 * j + 1] & 0x80 for j in range(i))
@@ -3590,7 +3598,7 @@ def aims(tune, r, i, most):
     t = EFFECT + 4 * i
     s = r[t + 1] & 0x7F if r[t + 1] & 0x80 else 0
     if not s or s == tune.copy or tune.counted[s] or len(tune.sources[s][3]) != 1 \
-            or by_rows(tune, s, most):
+            or by_rows(tune, s, most) or starts_pitch(tune, s, i):
         return False
     _, R, RR, _ = tune.sources[s]
     return (R > 2 or RR != 0) and r[t + 2] & 0xC0 != 0xC0 and r[t + 2] & 0x88 != 0x88
@@ -6831,6 +6839,64 @@ def tone_cases():
     return _TONE_TUNES
 
 
+_PITCH_TUNES = []
+# How many random tunes pitch_files has.
+RANDOM_PITCHES = 12
+
+
+def pitch_files():
+    """The tunes with pitch sources as tune files, each as (title, path): those
+    of written_tunes, and then RANDOM_PITCHES tunes of random_tune
+    (pitch_tunes.py). Tune N comes from a generator with seed N. A tune that
+    ymxs-to-ymxr rejects is left out, and the next number comes in its
+    place."""
+    if _PITCH_TUNES:
+        return _PITCH_TUNES
+    for title, tune in pitch_tunes.written_tunes():
+        at, version = built(title.replace(" ", "-").replace(",", ""), tune, checked=True)
+        assert version == PITCH, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+        _PITCH_TUNES.append((title, at))
+    number, end = 0, len(_PITCH_TUNES) + RANDOM_PITCHES
+    while len(_PITCH_TUNES) < end:
+        title = "random pitches %d" % number
+        tune = pitch_tunes.random_tune(Draws(number), title)
+        code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-dtx3", "-silent"],
+                             json.dumps(tune).encode())
+        assert code == 0 or code == 1 and err.startswith(b"ymxs-to-ymxr: "), err.decode()
+        if code == 0:
+            at = os.path.join(tempfile.mkdtemp(), "random-pitches-%d.ymxr" % number)
+            with open(at, "wb") as f:
+                f.write(out)
+            _PITCH_TUNES.append((title, at))
+        number += 1
+        assert number < 4 * RANDOM_PITCHES, "ymxs-to-ymxr rejects most of the random tunes"
+    return _PITCH_TUNES
+
+
+def pitches(code, symbols):
+    """Plays the tunes of pitch_files. It compares each frame and each tick
+    with the model, and each frame with the record of the reader. The first
+    tune is played with the workspace at several addresses, because the
+    handlers of a chain are at multiples of 32 or 64 bytes (68k/player/
+    pitch.S)."""
+    tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
+    for title, at in tunes:
+        try:
+            result = check(at, *played_on(at, code, symbols), kit=True)
+        except AssertionError as e:
+            raise AssertionError("%s, %s: %s" % (title, at, e))
+        frames, ticks = frames + result[0], ticks + result[1]
+    title, at = tunes[0]
+    for away in addresses:
+        try:
+            check(at, *played_on(at, code, symbols), away=away)
+        except AssertionError as e:
+            raise AssertionError("%s, the workspace %d bytes on: %s" % (title, away, e))
+    return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
+            " record, and one tune at %d more addresses" % (
+                len(tunes), frames, ticks, len(addresses)))
+
+
 def tone_periods(fine, had, writes):
     """The tone periods of the voice with this fine register: the one of the
     registers in had, and the one after each of the writes."""
@@ -7869,12 +7935,12 @@ def tick_ends(m, i, what, perf):
 
 
 def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
-          ticked=None, spans=None, kinds=None, cuts=None, passes=False):
+          ticked=None, spans=None, kinds=None, cuts=None, passes=False, away=0):
     """Plays a tune on the player, and compares each frame and each tick with
     the model. With kit it also compares each frame with the entry of the
     reader. A tune that plays once is played up to the call that reports its
     end. With passes it plays a tune that repeats until its refills repeat
-    (PASSES).
+    (PASSES). The workspace begins away bytes after its usual address.
 
     These arguments collect results:
 
@@ -7895,7 +7961,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
       start and recut of a tune of version 11, as in cut_events."""
     work = tempfile.mkdtemp()
     file, report = convert(ym, work)
-    workspace = WORK + 0x100
+    workspace = WORK + 0x100 + away
     version = struct.unpack(">H", file[4:6])[0]
     if version not in TUNE_VERSIONS:
         # The binder and the reader reject the file, so the player never gets
@@ -13363,7 +13429,7 @@ def played_on(at, code, symbols):
 
 # The checks before the tunes that get their player from played_on. With
 # -linked these play their tunes on linked players.
-LINKABLE = ("deferred", "mapped", "cutting", "copying", "syncing", "loops", "tones")
+LINKABLE = ("deferred", "mapped", "cutting", "copying", "syncing", "loops", "tones", "pitches")
 
 # The tunes of -generated. Tune N comes from a random generator with seed N.
 # So tune I of a run from seed S is tune S + I, and -generated1 -seedN plays
@@ -15234,6 +15300,8 @@ def buffered_pair(path, work, plain, buffered, frames):
         return "the binder rejects it"
     tune = Tune(bound, work)
     later = [BUFFERED_LATER[b - 5] for b in range(5, 8) if tune.effects >> b & 1 and not MAP]
+    if tune.pitches and not MAP:
+        later.append("a pitch source is in the core with -map")
     if later:
         return ", ".join(later)
     if tune.effects & 0x10 and DEFER_ON not in DEFINES:
@@ -16096,6 +16164,20 @@ def copy_differs(tune, one, plain, other, buffered):
         " frame %r against %r" % (first, then)
 
 
+def frames_ahead(tune, most):
+    """How many of the first `most` frames a ring for `most` frames can have at
+    once. The advance waits if the row needs another chain of a pitch source
+    and a frame in the ring still has a move of that effect to come
+    (BINARIES.md 2.12). Such a row has a note with a coarse bit of 1."""
+    moves = set()
+    for row in range(most if tune.pitches else 0):
+        now = {i for i in range(4) if tune.rows[row][tune.pitch_at + 4 + i] & 0xC0 == 0xC0}
+        if now & moves:
+            return row
+        moves |= now
+    return most
+
+
 def advance_tune(name, path, work, plain, buffered, pair, most, models):
     """Runs the checks of advance_runs for one tune, with the result of
     buffered_pair in pair, for at most `most` frames. Returns the largest
@@ -16192,8 +16274,9 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
     filled = 0
     while watch.advance(name):
         filled += 1
-    assert filled == BUFFERED_AHEAD and watch.advance(name) == 0, \
-        "%s: a ring of %d frames filled with %d" % (name, BUFFERED_AHEAD, filled)
+    room = frames_ahead(tune, BUFFERED_AHEAD)
+    assert filled == room and watch.advance(name) == 0, \
+        "%s: a ring of %d frames filled with %d, not %d" % (name, BUFFERED_AHEAD, filled, room)
     at, ended = 0, False
     for _ in range(filled):
         ended = frame(at)
@@ -20479,6 +20562,7 @@ def main():
                           ("loops", lambda: short_loops(defines)),
                           ("voices", lambda: voices(code, symbols)),
                           ("tones", lambda: tones(code, symbols)),
+                          ("pitches", lambda: pitches(code, symbols)),
                           ("widekept", lambda: widekept(code, symbols)),
                           ("envelope", lambda: envelope(code, symbols)),
                           ("wholebyte", lambda: wholebyte(code, symbols)),
