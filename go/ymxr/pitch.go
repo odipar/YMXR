@@ -161,26 +161,26 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 }
 
 // The parts of the workspace of a pitch block, as in 68k/player/pitch.S: the
-// bytes of a row of a chain, of the record of a pair, and the most bytes of
-// two chains with their fill, for each row and more.
+// bytes of a row of a chain, and those of the record of a pair.
 const (
 	pitchRow    = 64
 	pitchRecord = 16
-	pitchMost   = 2 * (pitchRow + 46)
-	pitchMost0  = 2 * (16*4 + 2 + pitchRow)
 )
 
 // Room returns the bytes that the player needs in its workspace for the table
-// of periods and the pairs. The two chains of a pair do not cross a multiple of
-// 65,536, for which there is room for the longest pair once more.
+// of periods and the pairs. The rows of the two chains of a pair do not cross a
+// multiple of 65,536, for which there is room for the longest pair once more.
 func (p Pitch) Room(sources []*dtx.Table) int {
 	room := Align(2 * p.Entries)
 	longest := 0
 	for _, pair := range p.Pairs {
 		envelope := pair.Voice == PitchEnvelope
 		levels := levelsOf(sources[pair.Source-1], envelope)
-		room += 4 + len(levels) + 3 + pitchRow + 2*pitchChain(levels, envelope) + pitchRecord
-		longest = max(longest, pitchMost*len(levels)+pitchMost0)
+		chain := pitchChain(levels, envelope)
+		// the address of the rows, the levels with three more, and a multiple
+		// of pitchRow
+		room += 4 + len(levels) + 3 + pitchRow + 2*chain + pitchRecord
+		longest = max(longest, chain+pitchRow*len(levels))
 	}
 	return Align(room + longest)
 }

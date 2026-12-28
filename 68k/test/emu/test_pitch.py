@@ -11,6 +11,11 @@ with the row that comes next in the source:
 - If both halves change, the period between the two writes is not below both the old and the new one.
 - A row for the envelope writes the shape last.
 - A row that changes the table keeps the part of the cycle, and a note that begins starts at row 0.
+- Init, the play call and the ticks write only in the file of the player, which includes its workspace, and to the
+  vectors of the timers and of the spurious interrupt (BINARIES.md 2.7).
+
+The first tune also plays at 16 addresses, 4 KB apart. The rows of a pair do not cross a multiple of 64 KB, so the
+player places them later at some of these addresses.
 
 The tools are those of bin, or of the folder in YMXR_BIN.
 """
@@ -19,8 +24,11 @@ import os
 import subprocess
 import sys
 
+from unicorn import UC_HOOK_MEM_WRITE
+
 import pitch
-from loaded_tunes import MFP_CLOCK, PLAYER, ROOT, VECTORS, Machine, parts, word
+from loaded_tunes import MFP_CLOCK, PLAYER, ROOT, STACK, VECTORS, Machine, parts, word
+from test_ymxr import SPURIOUS
 
 BIN = os.environ.get("YMXR_BIN", os.path.join(ROOT, "bin"))
 
@@ -60,17 +68,26 @@ def tables(waves, period, depth, frames):
     return [Frame(waves[i // 3 % len(waves)], period, depth, i == 0, i % 16 == 7) for i in range(frames)]
 
 
-def played(voices, effects, count):
-    """Plays the tune, and checks each tick. Returns the number of ticks and of those that write one half alone."""
+def played(voices, effects, count, player=PLAYER):
+    """Plays the tune with the file at this address, and checks each tick. Returns the number of ticks and of those that
+    write one half alone."""
     tune = pitch.Tune(voices, timer, effects)
     done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-carried", "-pitch", "-vbl"], input=tune.file(BIN),
                           capture_output=True)
     assert done.returncode == 0, done.stderr.decode()
     m = Machine()
-    m.mu.mem_write(PLAYER, done.stdout)
+    m.mu.mem_write(player, done.stdout)
     at, core, bound = parts(done.stdout)
     assert word(core, 22) & 256, "the core has no code for a pitch block"
-    m.call(PLAYER, d0=1)
+    strays = []
+
+    def wrote(mu, access, where, size, value, data):
+        if not (player <= where and where + size <= player + len(done.stdout) or STACK - 1024 <= where < STACK or
+                any(v <= where < v + 4 for v in (SPURIOUS, *VECTORS))):
+            strays.append(where)
+
+    m.mu.hook_add(UC_HOOK_MEM_WRITE, wrote, begin=0, end=0x7FFFFF)
+    m.call(player, d0=1)
     m.timers.effects = bound[8] & 15
     chip, select = [0] * 16, [0]
     row = [0] * len(voices)
@@ -93,7 +110,7 @@ def played(voices, effects, count):
 
     for f in range(count):
         m.log.clear()
-        m.call(PLAYER + 8)
+        m.call(player + 8)
         changed = [False] * len(voices)
         for k, frames in enumerate(voices):
             now, last = frames[f], frames[f - 1] if f else None
@@ -129,6 +146,7 @@ def played(voices, effects, count):
             changed[k] = False
             row[k] = (row[k] + 1) % len(frame.wave)
             ticks += 1
+    assert not strays, "writes at %s" % ", ".join("$%X" % where for where in strays[:8])
     return ticks, alone
 
 
@@ -149,6 +167,10 @@ def main(args):
         ticks, alone = played([v * (count // len(v) + 1) for v in voices], effects, count)
         print("%s: %d ticks in %d frames have the period of their row, %d of them with the fine half alone" % (
             name, ticks, count, alone))
+    voices, effects = cases["three voices"]
+    for k in range(16):
+        played(voices, effects, 3, PLAYER + 4096 * k)
+    print("the first tune plays the same at 16 addresses")
 
 
 if __name__ == "__main__":

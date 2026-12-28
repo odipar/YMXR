@@ -975,8 +975,6 @@ PC_AIM          equ     18              ; the aim, 8 bytes less far in the copy
 PC_SHAPE        equ     16              ; for the envelope, the entry with the
                                         ; shape alone
 PC_AIMSHAPE     equ     26              ; and the aim there
-PC_MOST         equ     2*(PC_ROW+46)   ; the most bytes of the two chains of a
-PC_MOST0        equ     2*(16*4+2+PC_ROW)       ; pair, for each row and more
 
 ; The record of a pair, after its two chains.
 PR_NOW          equ     0               ; the chain that runs

@@ -254,29 +254,33 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 move.b  (a3),(a4)
                 move.b  -1(a4),-1(a3)
                 move.b  -2(a4),-2(a3)
-; The chains begin at a multiple of 64. The two are in one block of 64 KB, so
-; that an aim writes the low word of the vector alone.
+; The chains begin at a multiple of 64. The rows of the two are in one block of
+; 64 KB, so that an aim writes the low word of the vector alone. If they are
+; not, the chain is written again at the next block.
                 move.l  a4,d1
                 add.l   #PC_ROW,d1
                 and.b   #-PC_ROW,d1
-                move.w  d7,d2
-                mulu    #PC_MOST,d2             ; the most bytes of both
-                add.w   #PC_MOST0,d2
-                move.w  d1,d3
-                add.w   d2,d3
-                bcc.s   .inblock
-                clr.w   d1
-                add.l   #$10000,d1
-.inblock:       movea.l d1,a2                   ; the first chain
+.first:         movea.l d1,a2                   ; the first chain
                 bsr     ymxr_pchain             ; a5 is its end
-; The second chain is a copy, with its aims in itself.
                 move.l  a5,d1
                 sub.l   a2,d1
                 move.w  d1,d2
                 lsr.w   #1,d2
-                subq.w  #1,d2
+                subq.w  #1,d2                   ; its words, for the copy
                 add.w   #PC_ROW-1,d1
                 and.w   #-PC_ROW,d1             ; the bytes of a chain
+                move.w  d7,d3
+                lsl.w   #6,d3
+                add.w   d1,d3                   ; to the end of the rows of
+                subq.w  #1,d3                   ; the second
+                add.w   a2,d3
+                bcc.s   .inblock
+                move.l  a2,d1
+                clr.w   d1
+                add.l   #$10000,d1
+                bra.s   .first
+; The second chain is a copy, with its aims in itself.
+.inblock:
                 movea.l a2,a4
                 lea     (a2,d1.w),a5
 .copy:          move.w  (a4)+,(a5)+
