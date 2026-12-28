@@ -2621,7 +2621,8 @@ line in place of the tune file. All numbers are decimal, and row N is a
 row of the tune before the padding (6.3). A change counts only if its
 timer is one of the tune. The number of cuts is the number of different
 pairs (first, last), in starts on a part of a source and in all recuts,
-also those to the whole table (3.5.1).
+also those to the whole table (3.5.1). On a timer whose last source is on
+a pitch target, only a recut that changes its running cut counts.
 
 - NAME is the name of the source, and TARGET the target of the start. A
   remap can apply to several possible targets, and each is checked in
@@ -2637,8 +2638,8 @@ also those to the whole table (3.5.1).
 
 | condition | reported as |
 |---|---|
-| N > 127 started sources (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
-| N > 127 selected transformations and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
+| N > 127 sources in the file (2.2.2, 3.1.5) | `the tune runs N sources, and a source column numbers 127` |
+| N > 127 transformations selected for registers, and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
 | N > 127 distinct numbered cuts among partial starts and cut changes (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
 | Sync start under a partial cut, or a cut change where the effect can run on a sync target, also in the loop (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | Deferred sync start (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
@@ -2669,37 +2670,49 @@ also those to the whole table (3.5.1).
 A tune with a start on a pitch target, 31 to 34, can have the errors of
 the table below. A *pitch source* is the source of such a start. A row of
 the file has one value for the first pass and for the loop, so a row that
-needs another one in each pass is an error.
+needs another one in each pass is an error. After a deferred start the
+source before it can still run, for as long as the start can wait (6.2,
+rule 7(d)).
 
 - TARGET is the target that the message is about, and OTHER the second
-  one in it.
+  one in it. In the message about two sources OTHER is the name of the
+  second source.
 - A and B are the values of the timer in the first pass and in the loop.
-  In the message about two levels, L and M, they are the names of the
-  detunes D and E. These are numbers in the tune structure.
+  A part is 0 for the identity, or the number of a transformation.
+- In the message about two levels, L and M, A and B are the names of the
+  detunes D and E. After the name of a detune with a level part P comes
+  `, through transformation P, NAME`, with the name of P. These numbers
+  are those of the tune structure.
+- VALUE is `note`, `detune`, `level part`, `shape part` or `cut`.
 
 | condition | reported as |
 |---|---|
 | Start without a target, on a timer that keeps a pitch target in one pass and another target in the other | `row N: Timer X starts on the target the timer keeps, TARGET in the first pass and OTHER in the loop, and a start on a pitch target has one target` |
-| Start of a pitch source under a partial cut, or a change to one while a pitch source runs | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
-| Deferred start of a pitch source | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
-| Deferred start on a timer whose pitch source runs | `row N: Timer X defers a start while a source on TARGET runs, which this version leaves to a later one (SPEC.md section 8)` |
-| Pitch source that runs while Timer Y writes a register Rn of its period (rule 7(i)), with a source that repeats, with copy from frame, or with a start in row N | `row N: Timer X plays on TARGET while Timer Y runs on OTHER, and both write Rn, which this version leaves to a later one (SPEC.md section 8)` |
+| Pitch source that runs while Timer Y writes a register Rn of its period (rule 7(i)), with a source that repeats, with copy from frame, or with a start in row N. A deferred start counts only on a pitch target, from the end of its wait on. In its row the source before it counts otherwise. | `row N: Timer X plays on TARGET while Timer Y runs on OTHER, and both write Rn, which this version leaves to a later one (SPEC.md section 8)` |
 | Pitch source that plays once (3.7) | `the source NAME runs on TARGET and plays once, and a source there repeats from row 0` |
 | Pitch source that repeats from row R > 0 (3.7) | `the source NAME runs on TARGET and repeats from row R, and a source there repeats from row 0` |
 | Pitch source of N > 64 rows (3.7) | `the source NAME runs on TARGET and has N rows, and a source there is 64 rows at most` |
 | Source on `pitchBuzzer` with N > 8 levels in the file (3.7) | `the source NAME runs on TARGET with N levels, and a source there has 8 levels at most` |
-| Start without `placeReset`, where either this source or the last one of the timer is a pitch source, and the other one is not | `row N: Timer X starts on TARGET without placeReset after a source on OTHER, and a start between a pitch target and another one needs placeReset` |
-| Start of a pitch source without `placeReset`, where the last source of the timer has one row in one pass, and more in the other | `row N: Timer X starts on TARGET without placeReset, in one pass after the source NAME of one row and in the other after a longer one, and a source of one row has two in the file` |
+| Start without `placeReset`, where either this source or one that can have run last on the timer is a pitch source, and the other one is not. It is correct for a deferred start after a source that repeats (4.8). | `row N: Timer X starts on TARGET without placeReset after a source on OTHER, and a start between a pitch target and another one needs placeReset` |
+| Start of a pitch source of two rows or more without `placeReset`, where the last source of the timer has one row in one pass, and more in the other | `row N: Timer X starts on TARGET without placeReset, in one pass after the source NAME of one row and in the other after a longer one, and a source of one row has two in the file` |
+| Start without `placeReset` after the pitch source NAME of one row, where a longer source can also have run last in that pass, or where the start waits for its switch and can begin at another row than the first one of its cut (4.8) | `row N: Timer X starts on TARGET without placeReset after the source NAME of one row, and a source of one row has two in the file` |
 | Change of the note or the detune, where a pitch source runs in one pass alone (1.14) | `row N: Timer X changes the note or the detune of a source on TARGET that runs in one pass alone, and a row of the file does so in both or in neither` |
-| Start of a pitch source, or change of its note or detune, after which the kept note is A in the first pass and B in the loop (1.14) | `row N: Timer X plays at the note the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the note and the detune in this row` |
+| The same for the level part, if it maps a level of the source to another one than before | `row N: Timer X changes the level part of a source on TARGET that runs in one pass alone, and a row of the file does so in both or in neither` |
+| Row that sets the note and the detune of a pitch source (6.2), after which the kept note is A in the first pass and B in the loop (1.14) | `row N: Timer X plays at the note the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the note and the detune in this row` |
 | The same for the kept detune | `row N: Timer X plays at the detune the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the note and the detune in this row` |
+| The same for the kept level part, if one source runs in both passes and the two parts select other entries for one of its levels | `row N: Timer X plays through the level part the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the level part in this row` |
+| Start on `pitchBuzzer`, after which the timer keeps shape part A in the first pass and B in the loop, and the two make other shapes for a row of the source | `row N: Timer X plays through the shape part the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the shape part in this row` |
+| Change of the shape part that makes other shapes for a source on `pitchBuzzer` in one pass, where the other pass does not run this source | `row N: Timer X changes the shape part of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
+| The same in both passes, where each runs another source | `row N: Timer X changes the shape part of the source NAME in the first pass and of OTHER in the loop, and a row of the file starts one source` |
+| Change that sets another VALUE for a source that can run, while the deferred start of row M can wait (6.2, rule 7(d)), and one of the sources before and after the switch is a pitch source. A part counts only if it changes a level or a shape of the source. | `row N: Timer X changes the VALUE while the start of row M can still wait, and a row changes the note, the detune, a part or the cut of a source on a pitch target before such a start or after its switch` |
 | Change of the mapping of an effect on another target, where the last source of the timer is a pitch source in the other pass | `row N: Timer X changes the mapping of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
-| The same for a change of the cut | `row N: Timer X changes the cut of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
-| Row that sets a register of TARGET, where the pitch source runs in one pass alone | `row N: the row sets Rn while Timer X plays on TARGET in one pass alone, and a row of the file does so in both or in neither` |
+| The same for a change of the cut, or a change to another cut for a pitch source that runs in one pass alone | `row N: Timer X changes the cut of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
+| Row that sets a register of TARGET, where the pitch source runs in one pass alone. A deferred start that waits counts from the next row on. | `row N: the row sets Rn while Timer X plays on TARGET in one pass alone, and a row of the file does so in both or in neither` |
 | Row that syncs voice V, where a pitch source runs on its period in one pass alone | `row N: the row syncs voice V while Timer X plays on TARGET in one pass alone, and a row of the file does so in both or in neither` |
-| Copy from frame or a frame sync reads Rn, and the file has left out the last row that sets it (rule 7). The writer then sets Rn in row N. That is an error if the value differs between the passes, if only one pass reads it in this row, if another effect runs on Rn, or if the copy is deferred. | `row N: copy from frame or a sync reads Rn, whose value the file leaves out because a source on a pitch target ran on it: set Rn in this row` |
-| Source on `pitchToneA`, `pitchToneB` or `pitchToneC`, with two levels in another order in two of its detunes (3.7) | `the source NAME runs on TARGET with detune D, A, where level L is below level M, and with detune E, B, where it is above it, and the player has one order for the levels of a source` |
-| Pitch source with more than 256 different detunes (3.7) | `the source NAME runs on TARGET with more than 256 detunes, and the number of a detune is one byte` |
+| Deferred start of copy from frame on a register Rn of the pitch source before it, if the file has left out the last row that sets Rn (rule 7) | `row N: copy from frame starts deferred and reads Rn, whose value the file leaves out because a source on a pitch target runs on it until the switch` |
+| Otherwise copy from frame or a frame sync reads Rn, and the file has left out the last row that sets it. The writer then sets Rn in row N. That is an error if the value differs between the passes, if only one pass reads it in this row, if another effect runs on Rn, if a pitch source can run on Rn until a switch, or if the copy is deferred. | `row N: copy from frame or a sync reads Rn, whose value the file leaves out because a source on a pitch target ran on it: set Rn in this row` |
+| Source on `pitchToneA`, `pitchToneB` or `pitchToneC`, with two levels in another order in two of its detunes, each through its level part (3.7) | `the source NAME runs on TARGET with detune D, A, where level L is below level M, and with detune E, B, where it is above it, and the player has one order for the levels of a source` |
+| Pitch source with more than 256 different detunes in the file (3.7) | `the source NAME runs on TARGET with more than 256 detunes, and the number of a detune is one byte` |
 | Pitch block of N > 65,535 bytes (3.7) | `the pitch block of the tune is N bytes, and a pitch block is 65535 bytes at most` |
 | Detune that begins N > 32,767 bytes after the first byte of its list (3.7) | `the pitch block of the tune has a detune N bytes after the start of its list, and a list reaches 32767 bytes` |
 
