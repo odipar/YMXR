@@ -118,14 +118,18 @@ ymxr_qfill:     add.w   d1,d1
                 move.l  d3,CH_FROM(a5)
                 adda.w  d2,a4                   ; the entry of the note
                 adda.w  (a3,d1.w),a3            ; the detune
-                move.w  CH_AIM(a5),d0           ; the two aims as they are
+                move.w  CH_AIM(a5),d0           ; the aim of row L as it is
                 move.w  CH_WORD(a5),(a5,d0.w)   ; without a cut
-                move.w  CH_AIM2(a5),d0
+                ENDPIECE pitchcut_8
+                .if     YMXR_DEFER
+                PIECE   pitchwait_10
+                move.w  CH_AIM2(a5),d0          ; and that of the row before it
                 move.w  CH_WORD2(a5),(a5,d0.w)
+                ENDPIECE pitchwait_10
+                .endif
+                PIECE   pitchcut_10
                 jsr     (a2)
-                move.w  #CH_NONE,d0
-                move.w  d0,CH_AIM(a5)
-                move.w  d0,CH_AIM2(a5)
+                move.w  #CH_NONE,CH_AIM(a5)
                 move.l  PR_FIRST(a6),CH_FIRST(a5)       ; and CH_LAST
                 move.w  PR_NEXT(a6),CH_NEXT(a5)
                 beq.s   .whole
@@ -141,38 +145,48 @@ ymxr_qfill:     add.w   d1,d1
                 move.w  d1,CH_AIM(a5)
                 move.w  (a5,d1.w),CH_WORD(a5)
                 move.w  d0,(a5,d1.w)
+; The aim of the entry handler is that of row F, which can be row L.
+                move.w  PR_FIRST(a6),d1
+                move.w  (a4,d1.w),d1
+                move.w  (a5,d1.w),CH_ENTRY+PX_AIM+2(a5)
+.whole:
+                ENDPIECE pitchcut_10
+                .if     YMXR_DEFER
 ; Row L after the row before it. If the cut has one row, that is row L too.
-.whole:         btst    #6,PR_FLAGS(a6)
-                beq.s   .aims
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                PIECE   pitchwait_11
+                btst    #6,PR_FLAGS(a6)
+                beq.s   .linked
+                move.w  #CH_NONE,CH_AIM2(a5)
+                .if     YMXR_BUFFERED
                 move.w  #PITCH_AIM,d1           ; a hook can be left here, if
                 move.w  d1,CH_ENTRY+PX_AIM(a5)  ; its start came in another
                 move.w  d1,CH_END+PX_AIM(a5)    ; frame than in the model
                 .endif
                 move.w  PR_LAST(a6),d1
                 cmp.w   PR_FIRST(a6),d1
-                beq.s   .aims
+                beq.s   .linked
                 move.w  d1,d0
                 subq.w  #4,d0
                 move.b  PR_SAME2(a6),d2
                 lea     CH_END(a5),a2
-                bsr.s   ymxr_qafter
+                bsr.w   ymxr_qafter
                 move.w  d3,CH_FINE2(a5)
                 move.w  PR_LAST(a6),d1
                 move.w  -4(a4,d1.w),d3          ; the aim of the row before
                 move.w  d3,CH_AIM2(a5)
                 move.w  (a5,d3.w),CH_WORD2(a5)
                 move.w  d0,(a5,d3.w)
-                move.w  (a4,d1.w),d1
-                move.w  (a5,d1.w),CH_END+PX_AIM+2(a5)
-; The aim of the entry handler is that of row F, which can be row L or the row
-; before it.
-.aims:          tst.w   CH_NEXT(a5)
-                beq.s   .linked
-                move.w  CH_FIRST(a5),d1
-                move.w  (a4,d1.w),d1
-                move.w  (a5,d1.w),CH_ENTRY+PX_AIM+2(a5)
-.linked:        lea     YM_SELECT.w,a2
+                move.w  (a4,d1.w),d3
+                move.w  (a5,d3.w),CH_END+PX_AIM+2(a5)
+                subq.w  #4,d1
+                cmp.w   PR_FIRST(a6),d1         ; row F can be that row
+                bne.s   .linked
+                move.w  d0,CH_ENTRY+PX_AIM+2(a5)
+.linked:
+                ENDPIECE pitchwait_11
+                .endif
+                PIECE   pitchcut_11
+                lea     YM_SELECT.w,a2
                 PLACE   a6,a3
                 rts
 
@@ -236,14 +250,25 @@ ymxr_qvalues:   move.w  2(a4,d1.w),d4
 ; short fill of the chain at a5. d0, d3, a4 and a6 are clobbered.
 ymxr_qfine:     movea.l CH_PAIR(a5),a6
                 tst.w   PR_FLAGS(a6)
-                bpl.s   .done
-                movea.l PR_ROWS(a6),a4
+                bmi.s   .parted
+                rts
+.parted:        movea.l PR_ROWS(a6),a4
                 move.w  CH_FIRST(a5),d0
+                move.w  2(a4,d0.w),d0
+                eori.w  #8,d0
                 move.w  CH_FINE(a5),d3
-                bsr.s   .put
+                move.b  (a5,d0.w),(a5,d3.w)
+                ENDPIECE pitchcut_11
+                .if     YMXR_DEFER
+                PIECE   pitchwait_12
                 move.w  CH_LAST(a5),d0
+                move.w  2(a4,d0.w),d0
+                eori.w  #8,d0
                 move.w  CH_FINE2(a5),d3
-                bsr.s   .put
+                move.b  (a5,d0.w),(a5,d3.w)
+                ENDPIECE pitchwait_12
+                .endif
+                PIECE   pitchcut_12
                 move.w  CH_ROW(a5),d0
                 move.w  #CH_WHOLE+PX_WRITE3+PX_VALUE,d3
                 btst    #1,PR_SHIFT+1(a6)
@@ -252,7 +277,7 @@ ymxr_qfine:     movea.l CH_PAIR(a5),a6
 .put:           move.w  2(a4,d0.w),d0
                 eori.w  #8,d0
                 move.b  (a5,d0.w),(a5,d3.w)
-.done:          rts
+                rts
 
                 .if     YMXR_BUFFERED=0
 ; ymxr_qbegin: starts a pitch source. The registers are those of ymxr_pbegin
@@ -572,7 +597,7 @@ ymxr_qwhole:    move.w  d1,CH_ROW(a5)
                 move.w  d1,d3
                 move.w  (a4,d1.w),d1            ; its aim is that of the row
                 move.w  (a5,d1.w),PX_AIM+2(a2)
-                ENDPIECE pitchcut_8
+                ENDPIECE pitchcut_12
                 .if     YMXR_DEFER
 ; For row L of a source from which a start is deferred, the aim is the one with
 ; the hook (pitch_wait.S).
