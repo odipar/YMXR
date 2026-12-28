@@ -97,6 +97,10 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("pitch%d", i))
 	}
+	all = append(all, "pitchcut")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("pitchcut%d", i))
+	}
 	return append(all, "align")
 }()
 
@@ -369,6 +373,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //     frame
 //   - pitch for a pitch source, and pitch0 to pitch3 for the effects that
 //     start one. Its tick handlers are in the workspace
+//   - pitchcut, and pitchcut0 to pitchcut3 for the same effects, in a tune with
+//     a cut or a deferred start on a pitch source
 //
 // align, the padding before the second bank of handlers, is always needed.
 //
@@ -426,6 +432,10 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				needed[fmt.Sprintf("%s%d", block, pair.Effect)] = true
 			}
 			needed["pitch"], needed["effects"] = true, true
+			if ymxr.HasPitchCuts(tune.Effects) {
+				needed[fmt.Sprintf("pitchcut%d", pair.Effect)] = true
+				needed["pitchcut"] = true
+			}
 		}
 		for _, lookup := range LookupsOf(tune, loops) {
 			needed[lookup] = true

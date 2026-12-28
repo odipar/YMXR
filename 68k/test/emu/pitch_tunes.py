@@ -3,12 +3,14 @@
 written_tunes has the tunes that are written out here, and random_tune makes
 one from random numbers. Each is a YMXS structure of version 16 (YMXS,
 SPEC.md 3.10, json.md), which ymxs-to-ymxr converts to a tune file of
-version 17 (SPEC.md 3.7).
+version 17, or of version 18 if a pitch source has a cut or a deferred
+start (SPEC.md 3.7).
 
 In a random tune, one to four timers run pitch sources and sources on other
 targets after each other. Beside them the rows set registers and sync
 voices. A start can have a mapping or a cut, can be deferred, and can start
-copy from frame. A timer can be claimed and restored.
+copy from frame. In more than half of the tunes a pitch source can also have
+a cut, and a later row can change it. A timer can be claimed and restored.
 """
 
 WRITER = "68k/test/emu/pitch_tunes.py"
@@ -82,7 +84,10 @@ def written_tunes():
       another
     - stops, changes of the rate, place resets, and starts between a pitch
       source and a source of volumes
-    - one source on two timers, at the first and the last notes of the scale"""
+    - one source on two timers, at the first and the last notes of the scale
+    - cuts of the three kinds of sources: starts under a cut, and changes to a
+      cut that has the row at the place and to one that does not, to a cut of
+      one row, to the same rows and to rows of one level"""
     wave = [0, 1, 2, 3, 3, 2, 1, 0]
     flat = [0] * 16
     even = [3 * level for level in range(16)]
@@ -123,6 +128,18 @@ def written_tunes():
     ends = {"A": started(1, 31, 64), "B": started(1, 33, 1400, count=99)}
     ends["A"].update(note=melody(64, (0, 1376, 1, 1375), 2), detune={0: 1, 5: 2})
     ends["B"].update(note=melody(1400, (0, -1300, 40, -1336), 2), detune={0: 1, 3: 2})
+    parts = {"A": started(1, 31, 512), "B": started(2, 32, 620, count=70),
+             "D": started(3, 34, 300, 2, count=83)}
+    parts["A"].update(first={0: 2, 3: 0, 5: 4, 8: 1, 10: 7, 12: 3, 15: 3, 18: 0, 20: 2},
+                      last={0: 5, 3: 5, 5: 7, 8: 1, 10: 7, 12: 4, 15: 4, 18: 7, 20: 5},
+                      note={0: 512, 2: 513, 5: 530, 9: 600, 13: 601, 15: 590, 21: 512},
+                      detune={0: 1, 4: 2, 11: 3, 16: 1}, placeReset={0: 1, 6: 1, 12: 1})
+    parts["B"].update(source={0: 2, 6: 1, 11: 2, 17: 4}, target={0: 32}, count={0: 70, 6: 90},
+                      placeReset={0: 1}, first={0: 1, 4: 2, 6: 3, 11: 0, 17: 1, 19: 0},
+                      last={0: 3, 4: 5, 6: 6, 11: 2, 17: 2, 19: 3},
+                      note={0: 620, 4: 625, 8: 640, 11: 500, 17: 505, 18: 506})
+    parts["D"].update(first={0: 1, 4: 0, 7: 3, 11: 3, 14: 0}, last={0: 4, 4: 2, 7: 3, 11: 5, 14: 5},
+                      note={0: 300, 2: 301, 9: 340, 16: 300}, detune={0: 2, 5: 1, 12: 2})
     return [
         ("three voices with a pitch source",
          written("three voices", 24, [wave, [0, 3, 6, 9, 12, 15], [15, 0]],
@@ -142,7 +159,11 @@ def written_tunes():
          written("stops", 20, [wave, [15, 12, 9, 6, 3, 0], [[0, 8], [4, 12], [2, 10]]],
                  [even, down], mixed)),
         ("one pitch source on two timers, at the ends of the scale",
-         written("two timers", 8, [wave], [down, even], ends))]
+         written("two timers", 8, [wave], [down, even], ends)),
+        ("cuts of pitch sources",
+         written("cuts", 24, [wave, [0, 3, 6, 9, 12, 15],
+                              [[0, 8], [1, 12], [1, 10], [2, 14], [3, 8], [0, 10]], [2] * 6],
+                 [even, wide, down], parts))]
 
 
 def drawn(rng, weights):
@@ -210,9 +231,10 @@ class RandomTimer:
     "other" for a source on another target, "once" for one that plays once,
     or None. The row in which a source that plays once ends is an estimate
     (YMXS, SPEC.md 6.4), so a row does not change such a source. A start
-    after one of the other group resets the place."""
+    after one of the other group resets the place. parted tells whether the
+    pitch sources of the tune can have a cut."""
 
-    def __init__(self, rng, tune, pools, groups):
+    def __init__(self, rng, tune, pools, groups, parted):
         self.rng, self.tune, self.pools = rng, tune, pools
         self.rows, self.repeat = tune["rows"], tune["repeat"]
         self.timer = {key: {} for key in TIMER}
@@ -226,7 +248,7 @@ class RandomTimer:
             ("volume", 2 * bool(self.volumes)), ("tone", 2 * bool(self.voices)),
             ("envelope", buzzer), ("copy", bool(self.copied)),
             ("sync", bool(self.voices and "syncs" in tune))) if weight}
-        self.running = self.last = None
+        self.running, self.last, self.parted = None, None, parted
         # whether each start of the timer has a cut, and whether it can map a
         # volume
         self.cutting, self.mapped = rng.random() < .4, rng.random() < .5
@@ -289,6 +311,8 @@ class RandomTimer:
         if group == "pitch":
             self.kind = kind
             self.note(row, kind)
+            if self.cutting and self.parted and rng.random() < .7:
+                cut = sorted((rng.randrange(count), rng.randrange(count)))
         else:
             if self.running == "other" and kind != "sync" and rng.random() < .25:
                 timer["deferred"][row] = 1
@@ -303,9 +327,15 @@ class RandomTimer:
             self.running = "once"
 
     def change(self, row):
-        """Changes the note, the detune or both, and sometimes more."""
+        """Changes the note, the detune or both, and sometimes more. With a
+        cut, the note and the detune can stay."""
         rng, timer = self.rng, self.timer
         self.note(row, self.kind)
+        if self.cutting and self.parted and rng.random() < .4:
+            self.recuts.append(row)
+            if rng.random() < .4:
+                del timer["note"][row], timer["detune"][row]
+                return
         if rng.random() < .2:
             del timer["note"][row]
         elif rng.random() < .2:
@@ -372,7 +402,7 @@ def random_tune(rng, title):
     of Python. The converter does not write each of these tunes. It rejects
     one, for example, in which a row changes the note of a source that runs
     in only one of the two passes (doc/ymxs.md)."""
-    rows = rng.randint(12, 40)
+    rows, parted = rng.randint(12, 40), rng.random() < .6
     repeat = rng.choice((None, 0, rng.randrange(rows), rng.randrange(rows)))
     sources, pools = random_sources(rng)
     tune = {"title": title, "composer": "", "writer": WRITER, "rate": 50, "rows": rows,
@@ -408,6 +438,7 @@ def random_tune(rng, title):
     owners.update(zip(rng.sample(("tone A", "tone B", "tone C", "envelope"), len(letters)),
                       letters))
     for letter in letters:
-        timer = RandomTimer(rng, tune, pools, [g for g, one in owners.items() if one == letter])
+        timer = RandomTimer(rng, tune, pools, [g for g, one in owners.items() if one == letter],
+                            parted)
         tune["timer" + letter] = timer.columns()
     return structure({key: one for key, one in tune.items() if one or key[:5] != "timer"})
