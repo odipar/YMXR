@@ -320,7 +320,7 @@ the first byte.
 of version 17 (SPEC.md 8.11). The bound version stays that of 1.1. Bit 3
 of byte 10 marks the pitch block. The block comes after the source index
 and the claim list, at the next multiple of 4, and is a copy of the one
-in the tune file. The word at offset 10 of the copy is the size of the
+in the tune file. The word at offset 18 of the copy is the size of the
 block in bytes.
 
 Field 12 includes the workspace for the block. It is the state size of
@@ -328,8 +328,8 @@ the image, rounded up to a multiple of 4, plus these parts:
 
 | Part | Bytes |
 |---|---|
-| The table of periods | 2K |
-| Each pair | Two chains, L + 87 bytes for a source of L rows |
+| The two tables of periods | 2K for each |
+| Each pair | Two chains, and L + 91 bytes for a source of L rows |
 | One place more | The longest chain, plus 64 bytes for each of its rows |
 
 A *chain* has a handler of 64 bytes for each row, and code that writes

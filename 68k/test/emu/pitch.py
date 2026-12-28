@@ -12,7 +12,8 @@ are two kinds of tables:
   depth / 96.
 
 The writer makes the maps and the positions, and ymxr-pitch packs them. The positions are chosen for the smallest mean
-error, with the table of periods that the player makes (68k/player/pitch.S).
+error, with the tables of periods that the player makes (68k/player/pitch.S). There is one for the voices and one for
+the envelope.
 """
 import json
 import math
@@ -20,6 +21,7 @@ import os
 import subprocess
 
 STEPS = 1024                    # the steps of an octave in the table of periods, 128 times a power of two
+COARSE = 128                    # and in that of the envelope
 RATIO = 45303                   # (1 - 2^(-1/128)) * 2^23, rounded
 SELECT = [0, 4, 10, 16, 50, 64, 100, 200]
 TARGET = 28                     # the pitch target of voice A
@@ -40,6 +42,22 @@ def period_table(first, entries, steps):
     return out
 
 
+class Periods:
+    """The table of periods from the longest of these to the shortest."""
+
+    def __init__(self, periods, steps):
+        self.first = self.entries = 0
+        self.steps = steps
+        if periods:
+            self.first = round(max(periods) * 65536)
+            self.entries = min(16384, round(steps * math.log2(max(periods) / min(periods))) + 2)
+        self.values = period_table(self.first, self.entries, steps)
+
+    def near(self, period):
+        """The place of a period in the table, a real number."""
+        return self.steps * math.log2(self.first / 65536 / period)
+
+
 def marked(values):
     """The rows of a source, with the marker of the last one."""
     return values[:-1] + [values[-1] | 0x80]
@@ -47,6 +65,11 @@ def marked(values):
 
 def is_envelope(wave):
     return isinstance(wave[0], tuple)
+
+
+def base(wave, period):
+    """The period at the position of a note: that of the note, or for the envelope the one of a row with r = 1."""
+    return period / 64 if is_envelope(wave) else period
 
 
 def keys(wave):
@@ -68,25 +91,24 @@ class Tune:
     """The columns, the sources and the pitch block for these voices. timer(wave, period) returns the prescaler and the
     count. effects has the effect of each voice, 0 to 3 for timers A, D, B and C."""
 
-    def __init__(self, voices, timer, effects=(0, 1, 2), volume=12, rate=50, steps=STEPS):
+    def __init__(self, voices, timer, effects=(0, 1, 2), volume=12, rate=50, steps=STEPS, coarse=COARSE):
         rows = len(voices[0])
         column = [[0] * rows for _ in range(30 + 12)]
         self.sources, self.pairs, self.lists, self.maps = [], [], [], []
-        self.voices, self.effects, self.rows, self.rate, self.steps = voices, effects, rows, rate, steps
+        self.voices, self.effects, self.rows, self.rate = voices, effects, rows, rate
         number, lists, known = {}, {}, {}
-        # the table of periods: from the longest period of any frame to the shortest
-        longest, shortest, notes = 1.0, 65535.0, set()
+        # the tables of periods: from the longest period of any frame to the shortest
+        periods, self.bases = [set(), set()], set()
         for frames in voices:
             for wave, period, depth in {(tuple(f.wave), f.period, f.depth) for f in frames if f.wave}:
                 each = [min(65535.0, max(1.0, period * x)) for x in shares(wave, depth)]
-                if not is_envelope(wave) and max(each) > 4095:
+                if is_envelope(wave):
+                    self.bases.add(base(wave, period))
+                elif max(each) > 4095:
                     raise ValueError("a tone period of %.0f, and the chip has 12 bits" % max(each))
-                longest, shortest = max(longest, *each, period), min(shortest, *each)
-                notes.add(period)
-        self.first = round(longest * 65536)
-        self.entries = min(16384, round(steps * math.log2(longest / shortest)) + 2)
-        self.table = period_table(self.first, self.entries, steps)
-        self.notes = notes
+                periods[is_envelope(wave)].update(each, [base(wave, period)])
+        self.tables = [Periods(periods[0], steps), Periods(periods[1], coarse)]
+        self.entries = sum(one.entries for one in self.tables)
         column[7][0] = 0x80 | 56
         self.plays = []                 # for each voice and frame the periods of the rows
         for k, (frames, e) in enumerate(zip(voices, effects)):
@@ -132,7 +154,7 @@ class Tune:
                     column[30 + e][i] = one
                     column[34 + e][i] = 0x80 | at >> 8
                     column[38 + e][i] = at & 255
-                periods = [self.table[at + away[v]] for v in key]
+                periods = [self.tables[envelope].values[at + away[v]] for v in key]
                 plays.append(periods)
                 if f.begin or last is None or last[0] != number[pair]:
                     column[14 + 4 * e][i] = 0x80 | TARGET + voice
@@ -155,15 +177,15 @@ class Tune:
     def map_of(self, known, which, used, wave, depth):
         """The number of the map of a depth in the list of these levels, and its distance for each of them."""
         if (which, depth) not in known:
-            away = {}
+            away, table = {}, self.tables[is_envelope(wave)]
             if is_envelope(wave):
-                near = [self.steps * math.log2(self.first / 65536 / period) for period in self.notes]
+                near = [table.near(one) for one in self.bases]
                 for v, x in zip(keys(wave), shares(wave, depth)):
-                    one = round(-self.steps * math.log2(x))
-                    away[v] = max(-math.floor(min(near)), min(self.entries - 1 - math.ceil(max(near)), one))
+                    one = round(-table.steps * math.log2(x / base(wave, 1)))
+                    away[v] = max(-math.floor(min(near)), min(table.entries - 1 - math.ceil(max(near)), one))
             else:
                 for v in used:
-                    away[v] = round(self.steps * (v - 8) / 7 * depth / 96)
+                    away[v] = round(table.steps * (v - 8) / 7 * depth / 96)
             order = [away[v] for v in reversed(used)]
             steps = [2 * order[0]] + [2 * (b - a) for a, b in zip(order, order[1:])]
             if steps not in self.maps:
@@ -175,22 +197,23 @@ class Tune:
     def position(self, wave, away, period, depth):
         """The position of the note with the smallest mean error over the rows."""
         want, key = [max(1.0, period * x) for x in shares(wave, depth)], keys(wave)
-        near = self.steps * math.log2(self.first / 65536 / period)
+        table, best = self.tables[is_envelope(wave)], None
+        near = table.near(base(wave, period))
         if not is_envelope(wave):       # level 8 is the note before the periods are moved together
-            near -= self.steps * math.log2(sum(2 ** ((v - 8) / 7 * depth / 96) for v in wave) / len(wave))
-        best = None
-        low, high = -min(away[v] for v in key), self.entries - 1 - max(away[v] for v in key)
+            near -= table.steps * math.log2(sum(2 ** ((v - 8) / 7 * depth / 96) for v in wave) / len(wave))
+        low, high = -min(away[v] for v in key), table.entries - 1 - max(away[v] for v in key)
         for at in (math.floor(near), math.floor(near) + 1):
             at = max(low, min(high, at))
-            wrong = sum(abs(math.log2(max(1, self.table[at + away[v]]) / x)) for v, x in zip(key, want))
+            wrong = sum(abs(math.log2(max(1, table.values[at + away[v]]) / x)) for v, x in zip(key, want))
             if best is None or wrong < best[0]:
                 best = (wrong, at)
         return best[1]
 
     def json(self):
         return json.dumps(dict(Rate=self.rate, Repeat=0, Effects=sum(1 << e for e in self.effects[:len(self.voices)]),
-                               Columns=self.column, Sources=self.sources, Period=self.first, Entries=self.entries,
-                               Steps=self.steps, Pairs=self.pairs, Lists=self.lists, Maps=self.maps))
+                               Columns=self.column, Sources=self.sources, Pairs=self.pairs, Lists=self.lists,
+                               Maps=self.maps, Tables=[dict(Period=one.first, Entries=one.entries, Steps=one.steps)
+                                                       for one in self.tables]))
 
     def file(self, folder):
         """The tune file. folder has the tools."""

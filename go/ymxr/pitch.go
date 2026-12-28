@@ -26,7 +26,7 @@ const PitchEnvelope = 3
 // PitchHead is the size of a pitch block without its pairs, lists and maps,
 // and PitchPairBytes that of a pair.
 const (
-	PitchHead      = 12
+	PitchHead      = 20
 	PitchPairBytes = 8
 )
 
@@ -42,33 +42,41 @@ type PitchPair struct {
 	Effect, Source, Voice, Levels, List int
 }
 
+// PitchTable is a table of periods. Entry k is period 0 times 2^(-k/S),
+// rounded.
+//
+//	offset  bytes  what it is
+//	0       4      period 0, 16.16 fixed point
+//	4       2      the number of entries, or 0 if no source reads the table
+//	6       2      S, the number of entries in an octave, 128 times a power of
+//	               two
+type PitchTable struct {
+	Period, Entries, Steps int
+}
+
 // Pitch is the pitch block of a tune.
 //
 //	offset  bytes  what it is
-//	0       4      period 0 of the table of periods, 16.16 fixed point
-//	4       2      the number of entries of that table
-//	6       2      S, the number of its entries in an octave, 128 times a power
-//	               of two
-//	8       2      N, the number of pairs
-//	10      2      0, and in a bound tune the size of the block
-//	12      8N     the pairs: the effect, the source, the voice, the number of
+//	0       8      the table of periods of the voices
+//	8       8      that of the envelope
+//	16      2      N, the number of pairs
+//	18      2      0, and in a bound tune the size of the block
+//	20      8N     the pairs: the effect, the source, the voice, the number of
 //	               levels; a word with the offset of its list from the first
 //	               byte of the block; and a word with the number of its maps
 //	        ..     the lists: a word for each map, its offset from the first
 //	               byte of the list
 //	        ..     the maps: a word for each level
 //
-// Entry k of the table of periods is period 0 times 2^(-k/S), rounded. The
-// first word of a map is the distance of the highest level of the source from
-// the position of the note, in bytes of that table. Each other word is that of
-// the next lower level from the level before it, which is 0 or less.
+// The first word of a map is the distance of the highest level of the source
+// from the position of the note, in bytes of its table of periods. Each other
+// word is that of the next lower level from the level before it, which is 0 or
+// less for a voice.
 type Pitch struct {
-	Period  int
-	Entries int
-	Steps   int
-	Pairs   []PitchPair
-	Lists   [][]int
-	Maps    [][]int
+	Tables [2]PitchTable
+	Pairs  []PitchPair
+	Lists  [][]int
+	Maps   [][]int
 }
 
 // Bytes returns the block.
@@ -85,10 +93,12 @@ func (p Pitch) Bytes() []byte {
 		here += 2 * len(one)
 	}
 	out := make([]byte, here)
-	PutLong(out, 0, p.Period)
-	PutWord(out, 4, p.Entries)
-	PutWord(out, 6, p.Steps)
-	PutWord(out, 8, len(p.Pairs))
+	for i, one := range p.Tables {
+		PutLong(out, 8*i, one.Period)
+		PutWord(out, 8*i+4, one.Entries)
+		PutWord(out, 8*i+6, one.Steps)
+	}
+	PutWord(out, 16, len(p.Pairs))
 	for i, one := range p.Pairs {
 		at := PitchHead + PitchPairBytes*i
 		copy(out[at:], []byte{byte(one.Effect), byte(one.Source), byte(one.Voice),
@@ -125,13 +135,17 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
 	}
 	block := file[at:end]
-	out := Pitch{Period: GetLong(block, 0), Entries: GetWord(block, 4),
-		Steps: GetWord(block, 6)}
-	if out.Entries < 1 || out.Entries > PitchEntries || !isPitchSteps(out.Steps) {
-		return Pitch{}, fmt.Errorf("the table of periods has %d entries, %d in an octave",
-			out.Entries, out.Steps)
+	var out Pitch
+	for i := range out.Tables {
+		one := PitchTable{Period: GetLong(block, 8*i), Entries: GetWord(block, 8*i+4),
+			Steps: GetWord(block, 8*i+6)}
+		if one.Entries > PitchEntries || one.Entries > 0 && !isPitchSteps(one.Steps) {
+			return Pitch{}, fmt.Errorf("table of periods %d has %d entries, %d in an octave",
+				i+1, one.Entries, one.Steps)
+		}
+		out.Tables[i] = one
 	}
-	pairs := GetWord(block, 8)
+	pairs := GetWord(block, 16)
 	if PitchHead+PitchPairBytes*pairs > len(block) {
 		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
 			pairs)
@@ -145,6 +159,10 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 			pair.Voice > PitchEnvelope || pair.Levels < 2 || pair.Levels > 16 {
 			return Pitch{}, fmt.Errorf("pair %d has effect %d, source %d, voice %d and %d levels",
 				i+1, pair.Effect, pair.Source, pair.Voice, pair.Levels)
+		}
+		if out.Tables[pair.Voice/PitchEnvelope].Entries == 0 {
+			return Pitch{}, fmt.Errorf("pair %d has voice %d, and its table of periods is empty",
+				i+1, pair.Voice)
 		}
 		from, count := GetWord(one, 4), GetWord(one, 6)
 		if from+2*count > len(block) {
@@ -183,14 +201,14 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 // bytes of a row of a chain, and those of the record of a pair.
 const (
 	pitchRow    = 64
-	pitchRecord = 16
+	pitchRecord = 20
 )
 
-// Room returns the bytes that the player needs in its workspace for the table
+// Room returns the bytes that the player needs in its workspace for the tables
 // of periods and the pairs. The rows of the two chains of a pair do not cross a
 // multiple of 65,536, for which there is room for the longest pair once more.
 func (p Pitch) Room(sources []*dtx.Table) int {
-	room := Align(2 * p.Entries)
+	room := Align(2 * (p.Tables[0].Entries + p.Tables[1].Entries))
 	longest := 0
 	for _, pair := range p.Pairs {
 		envelope := pair.Voice == PitchEnvelope

@@ -81,7 +81,7 @@ const BarMark = 0x10
 const PitchMark = 0x08
 
 // pitchSizeAt is the word of a pitch block that has its size.
-const pitchSizeAt = 10
+const pitchSizeAt = 18
 
 // pitchBytes returns the size of the pitch block at at, up to the end of its
 // last map, or 0 without one. The maps of a source are of one size.

@@ -932,12 +932,7 @@ WS_XPEND        equ     WS_BUF+BF_XPEND
 WS_NPASS        equ     WS_BUF+BF_NPASS
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
-                .if     YMXR_PITCH
-WS_PERIODS      equ     WS_BASE+CL_SIZE ; the table of periods (pitch.S)
-YMXR_FIXED      equ     WS_PERIODS+4
-                .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
-                .endif
                 .endif
 WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
 
@@ -953,11 +948,13 @@ TAG_PITCH       equ     -8              ; its cell in WS_SOURCES
 PITCH_RATIO     equ     45303           ; (1 - 2^(-1/128)) * 2^23
 
 ; The pitch block (BINARIES.md 1.6), after the source index and the claims.
-PB_PERIOD       equ     0               ; period 0 of the table, 16.16
-PB_ENTRIES      equ     4               ; the number of its entries
+PB_PERIOD       equ     0               ; the table of periods of the voices:
+                                        ; period 0, 16.16
+PB_ENTRIES      equ     4               ; the number of its entries, or 0
 PB_STEPS        equ     6               ; and of those in an octave, 128 * 2^n
-PB_PAIRS        equ     8               ; the number of pairs
-PB_LIST         equ     12              ; the pairs
+PB_TABLE        equ     8               ; that of the envelope has the same
+PB_PAIRS        equ     16              ; the number of pairs
+PB_LIST         equ     20              ; the pairs
 PB_PAIR         equ     8               ; the size of a pair: the effect, the
                                         ; source, the voice, the number of
                                         ; levels, and a word with the offset
@@ -982,7 +979,8 @@ PR_IDLE         equ     4               ; and the other one
 PR_LIST         equ     8               ; the list of its maps
 PR_CODE         equ     12              ; the fill, from the chain
 PR_VECTOR       equ     14              ; the vector of the timer
-PR_SIZE         equ     16
+PR_TABLE        equ     16              ; the table of periods
+PR_SIZE         equ     20
                 .endif
 
 ; The chip.

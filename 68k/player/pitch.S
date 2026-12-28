@@ -41,7 +41,7 @@
 ; the other one in d4. d0 to d3 and a3 to a6 are clobbered.
                 .macro  PFILL
                 movea.l FX_PAIR(a3),a6
-                movea.l WS_PERIODS(a0),a4
+                movea.l PR_TABLE(a6),a4
                 add.w   d2,d2                   ; bytes, without the set bit
                 adda.w  d2,a4
                 movea.l PR_LIST(a6),a3
@@ -133,7 +133,7 @@ ymxr_pwords:    dc.w    $134+2,$00DF,$FA0F
                 dc.w    $120+2,$00FE,$FA0F
                 dc.w    $114+2,$00DF,$FA11
 
-; ymxr_pinit: makes the table of periods and the chains of a tune with a pitch
+; ymxr_pinit: makes the tables of periods and the chains of a tune with a pitch
 ; block, in the workspace after the state block. The binder reserves the bytes
 ; for these as a part of the state (BINARIES.md 1.6). a6 is the workspace.
 ; Every register is kept.
@@ -151,75 +151,19 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 and.w   #$FFFC,d1
                 add.w   d1,d0
 .block:         lea     (a0,d0.w),a1            ; the pitch block
-
-; The table of periods. In the first octave 128 entries come from the ratio of
-; 1/128 of an octave, with a line between two of these. Each entry of a later
-; octave is half of the one an octave before it. The line is at most 1/270,000
-; of a period away from the curve.
                 movea.l WS_IMAGE(a6),a3
                 move.l  IM_FORMAT+4(a3),d0      ; the bytes of the state
                 addq.l  #3,d0
                 and.b   #$FC,d0
                 lea     WS_STATE(a6),a2
                 adda.l  d0,a2
-                move.l  a2,WS_PERIODS(a6)
-                move.l  a1,-(sp)
-                movea.l #$8000,a4               ; a half, in 16.16
-                move.l  PB_PERIOD(a1),d0
-                move.w  PB_ENTRIES(a1),d6       ; the entries from here on
-                move.w  PB_STEPS(a1),d4
-                movea.w d4,a5                   ; those of the first octave
-                move.w  d4,d7
-                lsr.w   #7,d7                   ; and those of a line, 2^n
-                move.w  d7,d5
-                swap    d7
-                move.w  #7,d7                   ; the shift, 7 + n
-.line:          lsr.w   #1,d5
-                beq.s   .point
-                addq.w  #1,d7
-                bra.s   .line
-.point:         move.l  d0,d1
-                swap    d1
-                mulu    #PITCH_RATIO,d1
-                move.w  d0,d2
-                mulu    #PITCH_RATIO,d2
-                clr.w   d2
-                swap    d2
-                add.l   d2,d1
-                lsr.l   d7,d1                   ; the slope of the line
-                move.l  d7,d5
-                swap    d5
-                movea.w d5,a1
-.period:        move.l  d0,d2
-                movea.l a2,a3
-                move.w  d6,d3
-.octave:        move.l  d2,d5
-                add.l   a4,d5
-                swap    d5
-                rol.w   #8,d5                   ; the fine half, the coarse one
-                move.w  d5,(a3)
-                adda.w  d4,a3
-                adda.w  d4,a3
-                lsr.l   #1,d2
-                sub.w   d4,d3
-                bgt.s   .octave
-                addq.l  #2,a2
-                sub.l   d1,d0
-                subq.w  #1,d6
-                beq.s   .periods
-                subq.w  #1,a5
-                move.w  a5,d5
-                beq.s   .periods
-                subq.w  #1,a1
-                move.w  a1,d5
-                bne.s   .period
-                bra.s   .point
-.periods:       movea.l (sp)+,a1
-                movea.l WS_PERIODS(a6),a2
-                moveq   #0,d0
-                move.w  PB_ENTRIES(a1),d0
-                add.l   d0,d0
-                adda.l  d0,a2                   ; the first free byte
+                subq.l  #8,sp
+                move.l  a2,(sp)                 ; the table of the voices
+                bsr     ymxr_ptable
+                move.l  a2,4(sp)                ; and that of the envelope
+                addq.l  #PB_TABLE,a1
+                bsr     ymxr_ptable
+                subq.l  #PB_TABLE,a1
 
 ; The pairs. a2 is the first free byte.
                 move.w  PB_PAIRS(a1),d6
@@ -323,6 +267,11 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 move.w  (a3,d1.w),d1
                 subq.w  #2,d1
                 move.w  d1,(a4)+                ; PR_VECTOR
+                move.l  4(sp),d1
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                bne.s   .voice
+                move.l  8(sp),d1
+.voice:         move.l  d1,(a4)+                ; PR_TABLE
                 add.w   d0,d0
                 move.l  d3,WS_SOURCES-8(a6,d0.w)
                 moveq   #TAG_PITCH,d1
@@ -330,9 +279,78 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 movea.l a4,a2                   ; the first free byte
                 addq.l  #PB_PAIR,a1
 .next:          dbra    d6,.pair
-                addq.l  #4,sp
+                lea     12(sp),sp
                 movem.l (sp)+,d0-d7/a0-a5
                 rts
+
+; ymxr_ptable: makes a table of periods. a1 has its fields in the pitch block,
+; and a2 its first byte. Returns the first byte after it in a2. d0 to d7 and a3
+; to a5 are clobbered.
+;
+; In the first octave 128 entries come from the ratio of 1/128 of an octave,
+; with a line between two of these. Each entry of a later octave is half of the
+; one an octave before it. The line is at most 1/270,000 of a period away from
+; the curve.
+ymxr_ptable:    move.w  PB_ENTRIES(a1),d6       ; the entries from here on
+                beq     .none
+                move.l  a1,-(sp)
+                move.l  a2,-(sp)
+                movea.l #$8000,a4               ; a half, in 16.16
+                move.l  PB_PERIOD(a1),d0
+                move.w  PB_STEPS(a1),d4
+                movea.w d4,a5                   ; those of the first octave
+                move.w  d4,d7
+                lsr.w   #7,d7                   ; and those of a line, 2^n
+                move.w  d7,d5
+                swap    d7
+                move.w  #7,d7                   ; the shift, 7 + n
+.line:          lsr.w   #1,d5
+                beq.s   .point
+                addq.w  #1,d7
+                bra.s   .line
+.point:         move.l  d0,d1
+                swap    d1
+                mulu    #PITCH_RATIO,d1
+                move.w  d0,d2
+                mulu    #PITCH_RATIO,d2
+                clr.w   d2
+                swap    d2
+                add.l   d2,d1
+                lsr.l   d7,d1                   ; the slope of the line
+                move.l  d7,d5
+                swap    d5
+                movea.w d5,a1
+.period:        move.l  d0,d2
+                movea.l a2,a3
+                move.w  d6,d3
+.octave:        move.l  d2,d5
+                add.l   a4,d5
+                swap    d5
+                rol.w   #8,d5                   ; the fine half, the coarse one
+                move.w  d5,(a3)
+                adda.w  d4,a3
+                adda.w  d4,a3
+                lsr.l   #1,d2
+                sub.w   d4,d3
+                bgt.s   .octave
+                addq.l  #2,a2
+                sub.l   d1,d0
+                subq.w  #1,d6
+                beq.s   .periods
+                subq.w  #1,a5
+                move.w  a5,d5
+                beq.s   .periods
+                subq.w  #1,a1
+                move.w  a1,d5
+                bne.s   .period
+                bra.s   .point
+.periods:       movea.l (sp)+,a2
+                movea.l (sp)+,a1
+                moveq   #0,d0
+                move.w  PB_ENTRIES(a1),d0
+                add.l   d0,d0
+                adda.l  d0,a2
+.none:          rts
 
 ; ymxr_pchain: writes one chain and its fill. a2 is its first byte, a3 has the
 ; levels, with the last two before them and the first after them. d7 is their

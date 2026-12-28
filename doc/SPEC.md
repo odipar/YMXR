@@ -2373,8 +2373,9 @@ more columns after column 29, before those of 1.10 to 1.13.
 | 38 + i | 7 to 0 | The low bits of the position |
 | 30 + i | 7 to 0 | The number of a map, from 0 |
 
-The position is the entry for the note in the table of periods (8.11.5).
-If the set bit is 0, the three columns are 0.
+The position is an entry in a table of periods (8.11.5), from which the
+maps count. For a voice it is the entry of the note. If the set bit is
+0, the three columns are 0.
 
 **8.11.3 The sources.** A source for targets 28 to 31 has one column.
 The marker is bit 7 (3.2.1), and the source repeats from row 0.
@@ -2392,14 +2393,21 @@ with levels from 1 to 15 uses 13 of these levels, so its N is 13.
 
 | Offset | Bytes | What it is |
 |---|---|---|
-| 0 | 4 | Period 0 of the table of periods, times 65,536 |
-| 4 | 2 | K, the number of its entries, 1 to 16,384 |
-| 6 | 2 | S, its entries in an octave: 128 times a power of two |
-| 8 | 2 | The number of pairs |
-| 10 | 2 | 0. In a bound tune, the size of the block (BINARIES.md 1.6) |
-| 12 | 8 for each pair | The pairs |
+| 0 | 8 | The table of periods for targets 28 to 30 |
+| 8 | 8 | The table of periods for target 31 |
+| 16 | 2 | The number of pairs |
+| 18 | 2 | 0. In a bound tune, the size of the block (BINARIES.md 1.6) |
+| 20 | 8 for each pair | The pairs |
 | | 2 for each map of a list | The lists |
 | | 2N for each map | The maps |
+
+A table of periods has these fields:
+
+| Offset | Bytes | What it is |
+|---|---|---|
+| 0 | 4 | Period 0, times 65,536 |
+| 4 | 2 | K, the number of entries, up to 16,384. It is 0 if no source reads the table. |
+| 6 | 2 | S, the entries in an octave: 128 times a power of two |
 
 A pair is an effect and a source that starts on it. The pair has these
 fields:
@@ -2418,10 +2426,10 @@ byte of the list, at most 32,767. Pairs can share a list, and lists can
 share a map. The maps are separate from the transformations (3.4), and
 the 127 transformations of a tune stay free for other use.
 
-**8.11.5 The table of periods.** The file does not have this table. The
-player calculates its K entries at init, with whole numbers. Let P be
-the long at 0, and n = S / 128. For j from 0 to 127, let P(j + 1) be
-P(j) - n × D(j), and P(0) = P. D(j) is
+**8.11.5 The tables of periods.** The file does not have the entries of
+these tables. The player calculates them at init, with whole numbers.
+Let P be the long at 0, and n = S / 128. For j from 0 to 127, let
+P(j + 1) be P(j) - n × D(j), and P(0) = P. D(j) is
 
     floor((h × 45,303 + floor(l × 45,303 / 65,536)) / (128 n))
 
@@ -2441,6 +2449,13 @@ distance of level N - 2 - j from level N - 1 - j. All are in bytes, two
 for each entry. The entry of level N - 1 - j is therefore the position
 plus half of the sum of words 0 to j. Every entry that a row can select
 is in the table.
+
+For target 31 with four rows, the period of a row is P / (64 r), where P
+is the tone period of the note and r the number of cycles that the
+envelope plays between two ticks (2.1.3). A writer can set the position
+to the entry of P / 64. The distance of a row is then S × log2(r)
+entries. With an S of 128 every period in the test was within 1, or 1%,
+of these.
 
 For targets 28 to 30, words 1 to N - 1 are 0 or less, so a higher level
 has a shorter period. At depth 0 all words are 0.
