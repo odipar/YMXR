@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -598,26 +599,83 @@ final class PitchTest {
      *  last. Effect 1 plays rows 0 to 3 of source 3. */
     @Test
     void theWritesOfTheTicksOfAPitchSource() {
-        List<Ticked.PitchWrite> writes = writes(tune(BuiltTunes.pitched()), 12);
-        List<String> want = List.of("5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1,"
-                        + " 31488: R0 239, 37888: R0 228",
-                "3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10,"
-                        + " 27936: R11 93 R13 12, 39936: R11 178 R13 14");
+        List<String> want = List.of("0: R0 255 R1 1 R0 239, 5888: R0 249, 12288: R1 2 R0 5,"
+                        + " 25088: R0 249 R1 1, 31488: R0 239, 37888: R0 228",
+                "0: R11 255 R12 1 R11 178, 3936: R12 2 R11 26 R13 8,"
+                        + " 15936: R12 1 R11 178 R13 10, 27936: R11 93 R13 12,"
+                        + " 39936: R11 178 R13 14");
         for (int effect = 0; effect < want.size(); effect++) {
-            StringBuilder got = new StringBuilder();
-            double last = 0;
-            for (Ticked.PitchWrite one : writes) {
-                if (one.effect() != effect || one.frame() != 10 + effect || one.time() == 0) {
-                    continue;
-                }
-                if (one.time() != last) {
-                    got.append(last > 0 ? ", " : "").append(Math.round(one.time())).append(':');
-                }
-                last = one.time();
-                got.append(" R").append(one.register()).append(' ').append(one.value());
-            }
-            assertEquals(want.get(effect), got.toString(), "effect " + effect);
+            assertEquals(want.get(effect), writesOf(BuiltTunes.pitched(), effect, 10 + effect),
+                    "effect " + effect);
         }
+    }
+
+    /** The writes of an effect in a frame. Those of one tick or of the call are
+     *  after their time. */
+    private static String writesOf(Columns columns, int effect, int frame) {
+        StringBuilder out = new StringBuilder();
+        double last = -1;
+        for (Ticked.PitchWrite one : writes(tune(columns), frame + 1)) {
+            if (one.effect() != effect || one.frame() != frame) {
+                continue;
+            }
+            if (one.time() != last) {
+                out.append(last >= 0 ? ", " : "").append(Math.round(one.time())).append(':');
+            }
+            last = one.time();
+            out.append(" R").append(one.register()).append(' ').append(one.value());
+        }
+        return out.toString();
+    }
+
+    /** The writes of a source of version 18 (SPEC.md 1.11, 4.3.2, 4.8). Effect
+     *  0 plays rows 2 to 5 of source 1 in frame 0, with levels 2, 3, 3 and 2.
+     *  In frame 2 these become rows 4 to 7. The first tick after a change to
+     *  other rows and the first one after a switch write the complete period.
+     *  In frame 3 the source goes on at its note up to the switch, which is in
+     *  the tick of row 7. */
+    @Test
+    void theWritesOfACutOfAPitchSource() {
+        int control = Columns.EFFECT + 2;
+        parts("a start", c -> { }, 0, 0,
+                "0: R0 255 R1 3 R0 110, 12800: R0 91, 25600: R0 110, 38400: R0 91");
+        parts("other rows", c -> { }, 0, 2, "4096: R0 255 R1 2 R0 243, 10496: R1 3 R0 3,"
+                + " 16896: R0 20, 23296: R0 226 R1 2, 29696: R0 243, 36096: R1 3 R0 3,"
+                + " 42496: R0 20, 48896: R0 226 R1 2");
+        parts("the same rows", c -> c[Columns.CUT][2] = (byte) 0x82, 0, 2,
+                "0: R0 255 R1 2 R0 226, 4096: R0 243, 16896: R0 226, 29696: R0 243,"
+                + " 42496: R0 226");
+        parts("other rows and a reset of the place", c ->
+                c[control][2] = (byte) (0x80 | Columns.PLACE_RESET | 5), 0, 2,
+                "0: R0 255 R1 3 R0 20, 4096: R0 226 R1 2, 10496: R0 243, 16896: R1 3 R0 3,"
+                + " 23296: R0 20, 29696: R0 226 R1 2, 36096: R0 243, 42496: R1 3 R0 3,"
+                + " 48896: R0 20");
+        parts("rows of one level", c -> c[Columns.CUT][2] = (byte) 0x84, 0, 2,
+                "4096: R0 255 R1 2 R0 226");
+        parts("a switch", c -> { }, 0, 3, "6144: R0 243, 12544: R1 3 R0 3, 18944: R0 20,"
+                + " 25344: R0 255 R1 2 R0 19, 38144: R0 2");
+        // the timer has a period of more than a frame from row 2 on
+        parts("other rows, and a start before the next tick", c -> {
+            c[control][2] = (byte) (0x80 | Columns.TIMER_RESET | 0x10 | 7);
+            c[control + 1][2] = 0;
+            c[control][3] = (byte) (0x80 | Columns.PLACE_RESET | 7);
+            c[control + 1][3] = 0;
+        }, 0, 3, "0: R0 255 R1 2 R0 2, 2048: R0 19");
+        parts("other rows of the buzzer and a reset of the place", c -> { }, 1, 9,
+                "0: R11 255 R12 0 R11 226, 6240: R12 1 R11 25 R13 10,"
+                + " 18240: R12 0 R11 226 R13 12, 30240: R12 1 R11 25 R13 10,"
+                + " 42240: R12 0 R11 226 R13 12");
+    }
+
+    private static void parts(String name, Consumer<byte[][]> change, int effect, int frame,
+                              String want) {
+        Columns columns = BuiltTunes.pitchedParts();
+        change.accept(columns.column);
+        List<org.ymxs.YMXS.Cut> cuts = new ArrayList<>(columns.cuts);
+        cuts.add(new org.ymxs.YMXS.Cut(3, 4));
+        assertEquals(want, writesOf(new Columns(columns.column, columns.repeat, columns.effects,
+                columns.transformations, cuts, columns.claims, columns.pitch), effect, frame),
+                name);
     }
 
     /** After a tick with a write, the registers have the period of its row,
@@ -661,9 +719,9 @@ final class PitchTest {
         assertTrue(ticks >= 4000, "only " + ticks + " ticks have a write");
     }
 
-    /** A pitch source uses neither the mapping nor the cut of its effect. They
-     *  are kept for the next source on another target (SPEC.md 1.10.1,
-     *  1.11.1). */
+    /** In version 17 a pitch source uses neither the mapping nor the cut of its
+     *  effect. They are kept for the next source on another target (SPEC.md
+     *  1.10.1, 1.11.1). */
     @Test
     void aPitchSourceUsesNoCut() {
         for (int row = 0; row < 2; row++) {
@@ -677,12 +735,14 @@ final class PitchTest {
 
     /** In a tone source with one level, only row 0 has writes, of the two
      *  halves. The first tick is after 676 cycles, 4 for each count of the
-     *  timer. */
+     *  timer. If the source plays a part of its rows, no tick has writes. */
     @Test
     void aTickOfAToneSourceWithOneLevel() {
         List<Ticked.PitchWrite> want = new ArrayList<>(List.of(
                 new Ticked.PitchWrite(0, 0, 0, 0, 255), new Ticked.PitchWrite(0, 0, 0, 1, 500 >> 8),
                 new Ticked.PitchWrite(0, 0, 0, 0, 500 & 0xFF)));
+        assertEquals(want, writes(ticksOn(0, 31, 169,
+                Optional.of(new org.ymxs.YMXS.Cut(0, 1)), 1, 1, 1), 1));
         for (int n = 0; n < 3; n++) {
             double at = 676 * (3 * n + 1);
             want.add(new Ticked.PitchWrite(0, at, 0, 1, 500 >> 8));
@@ -765,7 +825,7 @@ final class PitchTest {
         // On Timer B, below Timer A, 945 ticks of 252 cycles.
         assertEquals("the ticks use up to 148% of the cycles of an 8 MHz ST and"
                         + " leave the play call less than 6656 cycles in " + frames,
-                Load.warning(ticksOn(2, 31, 13, 0, 1), Ticked.length(50),
+                Load.warning(ticksOn(2, 31, 13, Optional.empty(), 0, 1), Ticked.length(50),
                         Sndh.CORE_PCREL | Sndh.CORE_MONITOR, 0, null));
     }
 
@@ -773,29 +833,38 @@ final class PitchTest {
      *  prescaler of 4. Its three levels have the periods 1,000, 500 and
      *  495. */
     private static TuneFile ticks(int target, int count, int... levels) {
-        return ticksOn(0, target, count, levels);
+        return ticksOn(0, target, count, Optional.empty(), levels);
     }
 
-    /** The same on another effect. Timer A is then a timer of the tune too, and
-     *  does not run. */
-    private static TuneFile ticksOn(int effect, int target, int count, int... levels) {
-        byte[][] c = new byte[Columns.C + Pitch.COLUMNS][4];
+    /** The same on another effect, and with a cut of the source. Timer A is a
+     *  timer of the tune on every effect. On another one it does not run. */
+    private static TuneFile ticksOn(int effect, int target, int count,
+                                    Optional<org.ymxs.YMXS.Cut> cut, int... levels) {
+        int pitches = cut.isPresent() ? Columns.PITCH : Columns.C;
+        int effects = 1 | 1 << effect | Columns.PITCHES | (cut.isPresent()
+                ? Columns.MAPS | Columns.CUTS | Columns.PITCH_CUTS : 0);
+        byte[][] c = new byte[pitches + Pitch.COLUMNS][4];
+        if (cut.isPresent()) {
+            c[Columns.CUT + effect][0] = (byte) 0x81;
+        }
         int at = Columns.EFFECT + 4 * effect;
         c[at][0] = (byte) (0x80 | target);
         c[at + 1][0] = (byte) 0x81;
         c[at + 2][0] = (byte) (0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET | 1);
         c[at + 3][0] = (byte) count;
-        c[Columns.C + 4 + effect][0] = (byte) (Pitch.SET | Pitch.COARSE);
+        c[pitches + 4 + effect][0] = (byte) (Pitch.SET | Pitch.COARSE);
         Scale scale = new Scale(1000 << 16, 300, 256);
-        Pitch pitch = new Pitch(List.of(scale, scale), List.of(new Pair(effect, 1, target, 3, 0)),
+        Pitch pitch = new Pitch(List.of(scale, scale),
+                List.of(new Pair(effect, 1, target, 3, 0, cut.isPresent(), false)),
                 List.of(List.of(0)), List.of(List.of(0, 256, 260)));
         byte[] rows = new byte[levels.length];
         for (int r = 0; r < rows.length; r++) {
             rows[r] = (byte) (levels[r] | (r == rows.length - 1 ? 0x80 : 0));
         }
         Sources.Source source = Sources.Source.of(Effects.SID, 0, rows, 0);
-        return TuneFile.read(Tune.write(new Columns(c, 0, 1 | 1 << effect | Columns.PITCHES,
-                List.of(), List.of(), Claims.NONE, pitch), new Sources(List.of(source)), 50, 1,
+        return TuneFile.read(Tune.write(new Columns(c, 0, effects,
+                cut.isPresent() ? BuiltTunes.fade() : List.of(),
+                cut.stream().toList(), Claims.NONE, pitch), new Sources(List.of(source)), 50, 1,
                 256, Tune.packers(), new Report(), "load").file());
     }
 

@@ -429,8 +429,11 @@ final class Ticked {
         final Claims claims;
         /** What the model needs of a tune with pitch sources: the first pitch
          *  column, or -1 without these columns, the pitch block, and the
-         *  periods of its two scales. */
+         *  periods of its two scales. {@code pitchCuts} is true in version 18,
+         *  where a pitch source plays under the cut of its effect (SPEC.md
+         *  1.11.1). */
         final int pitchAt;
+        final boolean pitchCuts;
         final Pitch pitch;
         final int[][] periods = new int[2][];
 
@@ -467,6 +470,7 @@ final class Ticked {
             }
             claims = tune.claims();
             pitchAt = Columns.pitch(tune.effects());
+            pitchCuts = Columns.pitchCuts(tune.effects());
             pitch = tune.pitch();
             for (int i = 0; i < periods.length && pitchAt >= 0; i++) {
                 periods[i] = pitch.scales().get(i).periods();
@@ -610,7 +614,11 @@ final class Ticked {
 
     /** A deferred start in the plain player that has not happened yet. */
     private record Pending(int source, int using, boolean reset, boolean timer, int select,
-                           int count, int cut) {
+                           int count, int cut, PitchNote plays) {
+    }
+
+    /** An entry of the scale and the number of a detune. */
+    record PitchNote(int note, int detune) {
     }
 
     /** An effect of the plain player (SPEC.md 4). */
@@ -624,10 +632,13 @@ final class Ticked {
         int crun;
         @Nullable Pending pending;
         int count;
-        /** The kept note and detune: an entry of the scale and the number of a
-         *  detune (SPEC.md 1.14). */
-        int note;
-        int detune;
+        /** The kept note and detune (SPEC.md 1.14), and those of the source that
+         *  runs. These are others while a start waits for its switch. */
+        PitchNote kept = new PitchNote(0, 0);
+        PitchNote plays = kept;
+        /** Whether the next tick of a pitch source writes the complete period
+         *  ({@link Plain#pitchTick}). */
+        boolean whole;
     }
 
     /** A write of a pitch source: the register and the value. */
@@ -635,7 +646,7 @@ final class Ticked {
     }
 
     /** A row of a pitch source: its level, the period of this level with the
-     *  kept note and detune, and for the buzzer the shape. */
+     *  note and the detune of the source, and for the buzzer the shape. */
     private record PitchRow(int level, int period, int shape) {
     }
 
@@ -686,6 +697,15 @@ final class Ticked {
             return song.cutRows(crun, r);
         }
 
+        /** Whether row {@code r} has a start for effect {@code i} that waits for
+         *  its switch, because it is deferred and the timer runs with a source
+         *  (SPEC.md 4.8). */
+        private boolean defers(int i, int r) {
+            int k = song.at(r, EFFECT + 4 * i + 2);
+            return song.at(r, EFFECT + 4 * i + 1) > 0x80 && (k & 0x80) != 0 && (k & 0x08) != 0
+                    && fx[i].connected && counting(i);
+        }
+
         void step(int i, int r) {
             Effect fx = this.fx[i];
             int t = EFFECT + 4 * i;
@@ -709,17 +729,18 @@ final class Ticked {
                 if (source == 0) {
                     fx.pending = null;
                     stop(i);
-                } else if ((k & 0x80) != 0 && (k & 0x08) != 0 && fx.connected && counting(i)) {
+                } else if (defers(i, r)) {
                     int count = n != 0 || (k & 0x10) != 0 ? n : fx.count;
                     fx.count = count;
                     fx.pending = new Pending(source, fx.target, (k & 0x20) != 0,
-                            (k & 0x40) != 0, k & 7, count, fx.cut);
+                            (k & 0x40) != 0, k & 7, count, fx.cut, fx.kept);
                     return;
                 } else {
                     fx.pending = null;
                     int rr = song.rowsOf(source);
-                    // a pitch source plays every row (SPEC.md 1.11.1)
-                    fx.crun = Pitch.is(fx.target) ? 0 : fx.cut;
+                    // In version 17 a pitch source plays every row (SPEC.md
+                    // 1.11.1).
+                    fx.crun = Pitch.is(fx.target) && !song.pitchCuts ? 0 : fx.cut;
                     long[] fl = rowsOf(fx.crun, rr);
                     if ((k & 0x80) != 0 && (k & 0x20) != 0) {
                         fx.place = fl[0];
@@ -732,10 +753,13 @@ final class Ticked {
                     fx.source = source;
                     fx.using = fx.target;
                     fx.connected = true;
+                    fx.plays = fx.kept;
+                    fx.whole = false;
                     pitchFrame(i);
                 }
             } else if ((x & 0x80) != 0 && counted && fx.connected && fx.source != 0
                     && !Pitch.is(fx.using)) {
+                // that of a pitch source comes with the note (pitchCut)
                 fx.crun = fx.cut;
                 long[] fl = rowsOf(fx.crun, song.rowsOf(fx.source));
                 if (!(fl[0] <= fx.place && fx.place <= fl[1])) {
@@ -759,6 +783,7 @@ final class Ticked {
                         && fx.source != 0) {
                     fx.place = rowsOf(fx.crun, song.rowsOf(fx.source))[0];
                     if (counting(i)) {
+                        fx.whole = false;
                         pitchFrame(i);
                     }
                 }
@@ -790,7 +815,8 @@ final class Ticked {
         /** Keeps the note and the detune that row {@code r} sets for effect
          *  {@code i}. If a pitch source runs on the effect and the row leaves
          *  it as it is, the note sounds from here on. This comes before every
-         *  other step of the frame (SPEC.md 4.3.3). */
+         *  other step of the frame (SPEC.md 4.3.3). If the row defers a start,
+         *  the source before it goes on at its note up to the switch. */
         void pitchChange(int i, int r) {
             if (song.pitchAt < 0) {
                 return;
@@ -800,20 +826,52 @@ final class Ticked {
                 return;
             }
             Effect fx = this.fx[i];
-            fx.detune = song.at(r, song.pitchAt + i);
-            fx.note = (high & Pitch.HIGH) << 8 | song.at(r, song.pitchAt + 8 + i);
+            fx.kept = new PitchNote((high & Pitch.HIGH) << 8 | song.at(r, song.pitchAt + 8 + i),
+                    song.at(r, song.pitchAt + i));
+            if (!defers(i, r)) {
+                fx.plays = fx.kept;
+            }
             boolean leaves = (song.at(r, EFFECT + 4 * i + 1) & 0x80) == 0;
             if ((high & Pitch.COARSE) != 0 && leaves && counting(i)) {
-                pitchFrame(i);
+                pitchCut(i, r);
+                if (!fx.whole) {
+                    pitchFrame(i);
+                }
+            }
+        }
+
+        /** Changes the cut of the pitch source on effect {@code i} to that of
+         *  row {@code r}, which also sets the note with a coarse bit of 1. If
+         *  the source then plays other rows, its next tick writes the complete
+         *  period, and the frame does not write it (SPEC.md 4.3.2, 5.1.4). */
+        private void pitchCut(int i, int r) {
+            Effect fx = this.fx[i];
+            if (!song.pitchCuts || !fx.connected || !Pitch.is(fx.using)) {
+                return;
+            }
+            int x = song.cutAt >= 0 ? song.at(r, song.cutAt + i) : 0;
+            if ((x & 0x80) != 0) {
+                fx.cut = x & 0x7F;
+            }
+            int rows = song.rowsOf(fx.source);
+            long[] was = rowsOf(fx.crun, rows);
+            long[] now = rowsOf(fx.cut, rows);
+            fx.crun = fx.cut;
+            if (Arrays.equals(was, now)) {
+                return;
+            }
+            fx.whole = true;
+            if (fx.place < now[0] || fx.place > now[1]) {
+                fx.place = now[0];
             }
         }
 
         /** Makes the writes of the frame for the pitch source on effect
          *  {@code i}: the period of the row before its place, which is the
-         *  last row if the place is 0. The fine half is 255 while the coarse
-         *  half changes, so the period between two writes is at least the
-         *  smaller of the old and the new one. For another source there are no
-         *  writes. */
+         *  last row of the cut if the place is the first one. The fine half is
+         *  255 while the coarse half changes, so the period between two writes
+         *  is at least the smaller of the old and the new one. For another
+         *  source there are no writes. */
         void pitchFrame(int i) {
             Effect fx = this.fx[i];
             if (!fx.connected || !Pitch.is(fx.using)) {
@@ -835,7 +893,12 @@ final class Ticked {
          *  has that level, the player still writes it in row 0. The coarse
          *  half is left out if it stays the same. The order of the two halves
          *  is that of a tone period, so the period between them is at least
-         *  the smaller of the old and the new one (SPEC.md 5.1.4). */
+         *  the smaller of the old and the new one (SPEC.md 5.1.4).
+         *
+         *  <p>The first tick after a switch to a pitch source, or after a
+         *  change to a cut with other rows, writes the complete period. For a
+         *  tone the fine half is 255 while the coarse half changes, as in the
+         *  writes of a frame. */
         List<PitchByte> pitchTick(int i) {
             Effect fx = this.fx[i];
             if (!fx.connected || !Pitch.is(fx.using)) {
@@ -851,8 +914,13 @@ final class Ticked {
             PitchByte high = new PitchByte(fine + 1, row.period() >> 8);
             boolean coarse = row.period() >> 8 != before.period() >> 8;
             List<PitchByte> out = new ArrayList<>();
-            if (row.level() == before.level()) {
-                if (fx.place == 0 && fx.using != Pitch.BUZZER && oneLevel(fx.source)) {
+            if (fx.whole) {
+                if (fx.using != Pitch.BUZZER) {
+                    out.add(new PitchByte(fine, 255));
+                }
+                out.addAll(List.of(high, low));
+            } else if (row.level() == before.level()) {
+                if (fx.place == 0 && fx.using != Pitch.BUZZER && oneLevel(fx)) {
                     out.addAll(List.of(high, low));
                 }
             } else if (!coarse) {
@@ -869,17 +937,21 @@ final class Ticked {
         }
 
         /** The row before the place of an effect, which is the last row of the
-         *  source if the place is 0. */
+         *  running cut if the place is the first one. */
         private long rowBefore(Effect fx) {
-            long rows = song.rowsOf(fx.source);
-            return (fx.place + rows - 1) % rows;
+            long[] rows = rowsOf(fx.crun, song.rowsOf(fx.source));
+            return fx.place == rows[0] ? rows[1] : fx.place - 1;
         }
 
-        /** Whether every row of a tone source has the same level. */
-        private boolean oneLevel(int number) {
-            Source source = song.sources[number];
+        /** Whether an effect plays all rows of a tone source, and every row has
+         *  the same level. The ticks of a cut with one level do not write. */
+        private boolean oneLevel(Effect fx) {
+            Source source = song.sources[fx.source];
             byte[] rows = source == null || source.columns() == null ? new byte[0]
                     : source.columns()[0];
+            if (!Arrays.equals(rowsOf(fx.crun, rows.length), rowsOf(0, rows.length))) {
+                return false;
+            }
             for (byte row : rows) {
                 if (((row ^ rows[0]) & 0x7F) != 0) {
                     return false;
@@ -889,24 +961,24 @@ final class Ticked {
         }
 
         /** A row of the pitch source on effect {@code i}, or null where the
-         *  file does not have a period for it: without a pair for the source,
-         *  a detune with that number, or an entry of the scale. */
+         *  file does not have a period for it: without the row, a pair for the
+         *  source, a detune with that number, or an entry of the scale. */
         private @Nullable PitchRow pitchRow(int i, long at) {
             Effect fx = this.fx[i];
             Source source = song.sources[fx.source];
             Pitch.Pair pair = song.pitch.pair(i, fx.source);
             if (source == null || source.columns() == null || pair == null
-                    || pair.target() != fx.using) {
+                    || pair.target() != fx.using || at < 0 || at >= source.rows()) {
                 return null;
             }
             int row = source.columns()[0][(int) at] & 0x7F;
             int level = fx.using == Pitch.BUZZER ? row >> 4 : row;
-            List<Integer> detune = song.pitch.detune(pair, fx.detune);
+            List<Integer> detune = song.pitch.detune(pair, fx.plays.detune());
             int[] periods = song.periods[(fx.using - Pitch.TARGET) / 3];
             if (detune == null || level >= detune.size() || periods == null) {
                 return null;
             }
-            int entry = fx.note + detune.get(level);
+            int entry = fx.plays.note() + detune.get(level);
             if (entry < 0 || entry >= periods.length) {
                 return null;
             }
@@ -947,6 +1019,7 @@ final class Ticked {
             for (PitchByte one : pitchTick(i)) {
                 wrote(i, one);
             }
+            fx.whole = false;
             long[] fl = rowsOf(fx.crun, r);
             if (!last(i)) {
                 fx.place++;
@@ -967,6 +1040,8 @@ final class Ticked {
                 fx.using = p.using();
                 fx.place = fl2[0] <= place && place <= fl2[1] ? place : fl2[0];
                 fx.crun = p.cut();
+                fx.plays = p.plays();
+                fx.whole = song.pitchCuts && Pitch.is(p.using());
                 fx.pending = null;
                 switches.add(new Switch(i, now, fx.place));
                 switched(i);
@@ -2338,13 +2413,14 @@ final class Ticked {
                         r.run = r.map;
                     }
                     if (Pitch.is(r.target)) {
-                        r.crun = 0;
+                        r.crun = song.pitchCuts ? r.crun : 0;
                         r.run = 0;
                     }
                     start(e, source, k, n);
                 }
             } else {
-                // a pitch source uses neither, so the row only keeps them
+                // A pitch source does not use the mapping, and its cut comes with
+                // the note (pitchCut), so the row only keeps them here.
                 boolean pitched = r.shape == PITCHED;
                 if (cutE[e] && (x & 0x80) != 0) {
                     if (pitched) {
@@ -2683,6 +2759,9 @@ final class Ticked {
             if (mapE[e]) {
                 r.run = a.map();
             }
+            if (Pitch.is(r.target)) {
+                r.run = 0;
+            }
             r.shape = shape(r, r.first);
             r.pending = 0;
             r.armed = null;
@@ -2744,8 +2823,9 @@ final class Ticked {
 
         /** For the notes of a row. A note with the coarse bit under a running
          *  pitch source reads the select, because the period is not written if
-         *  the timer is stopped (pitch.S, {@code PITCHROW}). */
-        private void notes(int row) {
+         *  the timer is stopped (pitch.S, {@code PITCHROW}). Such a row can
+         *  also set the cut. */
+        private void notes(int row, long n) {
             if (song.pitchAt < 0) {
                 return;
             }
@@ -2753,10 +2833,32 @@ final class Ticked {
             for (int e = 0; e < 4; e++) {
                 if ((song.effects & 1 << e) != 0 && rec[e].shape == PITCHED
                         && (song.at(row, EFFECT + 4 * e + 1) & 0x80) == 0
-                        && (song.at(row, song.pitchAt + 4 + e) & period) == period) {
-                    read(e);
+                        && (song.at(row, song.pitchAt + 4 + e) & period) == period
+                        && (read(e) & 7) != 0) {
+                    pitchCut(e, row, n);
                 }
             }
+        }
+
+        /** Changes the cut of a running pitch source to that of a row
+         *  (pitch_cut.S, {@code PCUTROW}). For the model it is a change of the
+         *  cut of a source that repeats ({@link #follow}). */
+        private void pitchCut(int e, int row, long n) {
+            Record r = rec[e];
+            if (!song.pitchCuts || !cutE[e]) {
+                return;
+            }
+            int x = song.at(row, song.cutAt + e);
+            if ((x & 0x80) != 0) {
+                r.cut = x & 0x7F;
+            }
+            if (r.cut == r.crun) {
+                return;
+            }
+            if (r.mark != 0) {
+                follow(e, n);
+            }
+            r.crun = r.cut;
         }
 
         /** Prepares frame {@code n}: first the switches in the ticks of the
@@ -2782,7 +2884,7 @@ final class Ticked {
             if (row < 0) {
                 return;
             }
-            notes(row);
+            notes(row, n);
             for (int e = 0; e < 4; e++) {
                 if ((song.effects & 1 << e) != 0) {
                     effect(e, row, n);

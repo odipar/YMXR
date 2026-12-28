@@ -17,20 +17,40 @@ final class PitchCheckTest {
 
     private static final int COARSE = Pitch.SET | Pitch.COARSE;
     private static final int IMMEDIATE = 0x80 | Columns.TIMER_RESET;
+    private static final int LATER = 0x80 | Columns.DEFERRED;
 
     /** A tune with a pitch block, which a case changes. */
     private static final class PitchTune {
-        final byte[][] column = BuiltTunes.pitched().column;
+        final Columns built;
+        final byte[][] column;
         final List<Sources.Source> sources = new ArrayList<>(BuiltTunes.pitchSources().all());
-        final List<List<Integer>> detunes = new ArrayList<>(BuiltTunes.pitchBlock().detunes());
+        final List<List<Integer>> detunes;
+        final List<Pitch.Pair> pairs;
+        final List<Cut> cuts;
         Claims claims = Claims.NONE;
+
+        PitchTune(Columns built) {
+            this.built = built;
+            column = built.column;
+            detunes = new ArrayList<>(built.pitch.detunes());
+            pairs = new ArrayList<>(built.pitch.pairs());
+            cuts = new ArrayList<>(built.cuts);
+        }
 
         /** Sets the pitch columns of an effect. {@code high} has the set bit
          *  and the coarse bit, or is 0 to clear the three columns. */
         void note(int row, int effect, int high, int note, int detune) {
-            column[Columns.C + effect][row] = (byte) detune;
-            column[Columns.C + 4 + effect][row] = (byte) (high | note >> 8);
-            column[Columns.C + 8 + effect][row] = (byte) note;
+            int at = Columns.pitch(built.effects) + effect;
+            column[at][row] = (byte) detune;
+            column[at + 4][row] = (byte) (high | note >> 8);
+            column[at + 8][row] = (byte) note;
+        }
+
+        /** Sets the two flags of a pair, of which the first one is 1. */
+        void flags(int number, boolean cuts, boolean waits) {
+            Pitch.Pair old = pairs.get(number - 1);
+            pairs.set(number - 1, new Pitch.Pair(old.effect(), old.source(), old.target(),
+                    old.levels(), old.list(), cuts, waits));
         }
 
         /** Sets the target, the source, the control and the count of an
@@ -52,10 +72,9 @@ final class PitchCheckTest {
         }
 
         byte[] file() {
-            Pitch block = BuiltTunes.pitchBlock();
-            Columns columns = new Columns(column, 4, BuiltTunes.pitched().effects, List.of(),
-                    List.of(), Claims.NONE,
-                    new Pitch(block.scales(), block.pairs(), block.lists(), detunes));
+            Columns columns = new Columns(column, built.repeat, built.effects,
+                    built.transformations, cuts, Claims.NONE,
+                    new Pitch(built.pitch.scales(), pairs, built.pitch.lists(), detunes));
             return Tune.write(columns, new Sources(sources), 50, 1, 256, Tune.packers(),
                     new Report(), "pitch").file();
         }
@@ -190,33 +209,181 @@ final class PitchCheckTest {
         return out;
     }
 
+    /** The start of effect 1 in row 5 waits for up to 240,000 cycles, which is
+     *  until row 9. That row changes the note and the cut. */
+    private static void waits(PitchTune p) {
+        p.column[Columns.EFFECT + 7][4] = (byte) 240;
+        p.effect(5, 1, 0, 0x83, LATER | 7);
+        p.note(5, 1, COARSE, 100, 0);
+        p.effect(9, 1, 0, 0, 0);
+        p.flags(4, true, true);
+    }
+
+    /** That start is one of source 4 on a volume here, and row 8 starts this
+     *  source again without a reset of the place. */
+    private static void volume(PitchTune p) {
+        waits(p);
+        p.effect(5, 1, 0x80 | 8, 0x84);
+        p.effect(8, 1, 0, 0x84, 0x80 | 7);
+        p.column[Columns.CUT + 1][9] = 0;
+        for (int row : new int[] {5, 9, 11}) {
+            p.note(row, 1, 0, 0, 0);
+        }
+    }
+
+    /** Each case of version 18 with its lines. In {@link BuiltTunes#pitchedParts}
+     *  pairs 1 and 3 are sources 1 and 2 on effect 0, and pair 4 is source 3 on
+     *  effect 1. Source 4 is one of another kind. */
+    private static Map<Consumer<PitchTune>, List<String>> parts() {
+        Map<Consumer<PitchTune>, List<String>> out = new LinkedHashMap<>();
+        int cut = Columns.CUT;
+        out.put(p -> { }, List.of());
+        // the cuts
+        out.put(p -> p.cuts.set(2, new Cut(4, 8)),
+                List.of("2: effect 0 runs source 1 of 8 rows under cut 3, rows 4 to 8"));
+        out.put(p -> p.note(2, 0, 0, 0, 0),
+                List.of("2: effect 0 changes the cut of source 1, and its note is unset"));
+        out.put(p -> {
+            p.column[cut][1] = (byte) 0x82;             // the rows that run, without a note
+            p.column[cut + 1][1] = (byte) 0x80;
+            p.note(1, 0, 0, 0, 0);
+        }, List.of());
+        out.put(p -> p.note(2, 0, Pitch.SET, 40, 0),    // the note of row 1
+                List.of("2: effect 0 sets its note with a coarse bit of 0, and it changes the"
+                        + " cut"));
+        out.put(p -> {
+            p.cuts.set(2, new Cut(3, 4));
+            p.column[cut][4] = (byte) 0x83;
+            p.note(7, 0, Pitch.SET, 161, 1);            // after 160 in row 4
+        }, List.of("7: effect 0 sets its note with a coarse bit of 0, and source 1 has one level"
+                + " under cut 3"));
+        // the flags of the pairs
+        out.put(p -> {
+            for (int k = 1; k <= p.pairs.size(); k++) {
+                p.flags(k, false, false);
+            }
+        }, List.of("0: effect 0 runs source 1 under a cut, and bit 15 of its pair is 0",
+                "3: effect 0 defers a start from or to source 1, and bit 15 of its pair is 0",
+                "3: effect 0 defers a start from or to source 2, and bit 15 of its pair is 0",
+                "3: effect 0 defers a start while source 1 runs, and bit 14 of its pair is 0",
+                "9: effect 1 runs source 3 under a cut, and bit 15 of its pair is 0"));
+        out.put(p -> p.flags(2, false, true),
+                List.of("pair 2 has bit 14 set, and its bit 15 is 0"));
+        // the rows in which a start can still wait
+        out.put(p -> {
+            waits(p);
+            p.column[cut + 1][9] = 0;
+            p.note(9, 1, 0, 0, 0);
+        }, List.of());
+        out.put(p -> {
+            waits(p);
+            p.note(11, 1, 0, 0, 0);
+        }, List.of("9: effect 1 sets its note while the start of row 5 can still wait, and that"
+                        + " start is from or to a pitch source",
+                "9: effect 1 sets its cut while the start of row 5 can still wait, and that start"
+                        + " is from or to a pitch source"));
+        out.put(p -> {
+            waits(p);
+            p.column[cut + 1][9] = 0;
+            p.column[cut + 1][10] = (byte) 0x81;
+            p.note(9, 1, 0, 0, 0);
+            p.note(10, 1, COARSE, 140, 0);
+        }, List.of());
+        out.put(p -> {
+            waits(p);
+            p.column[cut + 1][9] = 0;
+            p.note(9, 1, 0, 0, 0);
+            p.effect(8, 1, 0, 0, 0x80 | Columns.PLACE_RESET | 7);
+        }, List.of("11: effect 1 sets its note while the start of row 5 can still wait, and that"
+                + " start is from or to a pitch source"));
+        out.put(p -> {
+            waits(p);
+            p.effect(5, 1, 0x80 | 8, 0x84);
+            p.note(5, 1, 0, 0, 0);
+            p.column[cut + 1][9] = 0;
+            p.note(11, 1, 0, 0, 0);
+        }, List.of("9: effect 1 sets its note while the start of row 5 can still wait, and that"
+                + " start is from or to a pitch source"));
+        // the place of a start after one that can still wait
+        List<String> other = List.of("8: effect 1 can start source 4 at the place of source 3, and"
+                + " only one of the two is a pitch source");
+        out.put(p -> volume(p), other);
+        out.put(p -> {
+            volume(p);
+            p.effect(7, 1, 0, 0x80);
+        }, other);
+        out.put(p -> {
+            volume(p);
+            p.claims = new Claims(2, List.of(new Claims.Entry(7, 1, true),
+                    new Claims.Entry(8, 1, false)));
+        }, other);
+        out.put(p -> {
+            volume(p);
+            p.effect(8, 1, 0, 0x84, LATER | 7);
+        }, List.of());
+        // the registers of the targets, on which the first source runs up to the switch
+        out.put(p -> {
+            p.effect(3, 0, 0x80 | 8, 0x84);
+            p.note(3, 0, 0, 0, 0);
+            p.column[0][3] = 1;
+        }, List.of("3: R0's column is set while effect 0 runs on it"));
+        out.put(p -> {
+            p.effect(3, 0, 0x80 | 8, 0x84, 0x80 | 5);   // the same at once
+            p.note(3, 0, 0, 0, 0);
+            p.column[0][3] = 1;
+        }, List.of("3: effect 0 starts source 4 at the place of source 1, and only one of the two"
+                + " is a pitch source"));
+        return out;
+    }
+
+    private static PitchTune parted() {
+        PitchTune tune = new PitchTune(BuiltTunes.pitchedParts());
+        tune.sources.add(OTHER);
+        return tune;
+    }
+
     /** The tune files of these cases by their lines, for {@code ParityTest}. The
-     *  case with claims is left out, because the file does not have them. */
+     *  cases with claims are left out, because the file does not have them. */
     static Map<List<String>, byte[]> wrong() {
         Map<List<String>, byte[]> out = new LinkedHashMap<>();
-        cases().forEach((change, lines) -> {
-            PitchTune tune = new PitchTune();
-            change.accept(tune);
-            if (!lines.isEmpty() && tune.claims.equals(Claims.NONE)) {
-                out.put(lines, tune.file());
-            }
-        });
+        cases().forEach((change, lines) ->
+                wrong(new PitchTune(BuiltTunes.pitched()), change, lines, out));
+        parts().forEach((change, lines) -> wrong(parted(), change, lines, out));
         return out;
+    }
+
+    private static void wrong(PitchTune tune, Consumer<PitchTune> change, List<String> lines,
+                              Map<List<String>, byte[]> out) {
+        change.accept(tune);
+        if (!lines.isEmpty() && tune.claims.equals(Claims.NONE)) {
+            out.put(lines, tune.file());
+        }
     }
 
     /** Each condition of rule 7 has its lines (SPEC.md 6.2, 6.4). */
     @Test
     void aPitchTuneIsCheckedAgainstRule7() {
         cases().forEach((change, want) -> {
-            PitchTune tune = new PitchTune();
+            PitchTune tune = new PitchTune(BuiltTunes.pitched());
             change.accept(tune);
             assertEquals(want, tune.lines());
         });
     }
 
-    /** A pitch source uses the whole source, so a cut that it does not have is
-     *  not a fault. The next source on another target still gets it (SPEC.md
-     *  1.11.1). */
+    /** Version 18 has more conditions, for a cut of a pitch source and for a
+     *  deferred start from or to one. */
+    @Test
+    void cutsAndDeferredStartsAreCheckedAgainstRule7() {
+        parts().forEach((change, want) -> {
+            PitchTune tune = parted();
+            change.accept(tune);
+            assertEquals(want, tune.lines());
+        });
+    }
+
+    /** In version 17 a pitch source uses the whole source, so a cut that it does
+     *  not have is not a fault. The next source on another target still gets it
+     *  (SPEC.md 1.11.1). */
     @Test
     void aPitchSourceIsNotCheckedAgainstTheCut() {
         Columns built = BuiltTunes.pitchedCut();

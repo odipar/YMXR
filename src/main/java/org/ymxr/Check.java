@@ -339,7 +339,7 @@ final class Check {
         int sources = file.count();
         // the cut of each effect after the row, and the source that was last
         // started on it, 0 before the first start (SPEC.md 1.11.3) and for a
-        // pitch source, which does not use the cut (1.11.1)
+        // pitch source of version 17, which does not use the cut (1.11.1)
         int[] kept = new int[4];
         int[] last = new int[4];
         List<String> said = pitch == null ? new ArrayList<>() : pitch.block();
@@ -369,7 +369,7 @@ final class Check {
                 boolean starts = (source & 0x80) != 0 && (source & 0x7F) >= 1
                         && (source & 0x7F) <= sources;
                 if (starts) {
-                    last[i] = pitch != null && pitch.target(i) ? 0 : source & 0x7F;
+                    last[i] = pitch == null || pitch.cuts(i) ? source & 0x7F : 0;
                 }
                 int x = file.cut(i);
                 int cut = x < 0 ? 0 : columns[x][r] & 0xFF;

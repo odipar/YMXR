@@ -1145,6 +1145,21 @@ final class PitchTunesTest {
             return false;
         }
 
+        /** Plays the ticks at this time, and returns the time of the next one,
+         *  or {@code end} without one before it. */
+        int ticks(int now, int end) {
+            int next = end;
+            for (int i = 0; i < 4; i++) {
+                if (clocks[i].divisor != 0 && clocks[i].next == now) {
+                    tick(i);
+                }
+                if (clocks[i].divisor != 0) {
+                    next = Math.min(next, clocks[i].next);
+                }
+            }
+            return next;
+        }
+
         /** Plays a tick of effect {@code i} (SPEC.md 5.1). */
         void tick(int i) {
             FilePlays on = Objects.requireNonNull(runs[i]);
@@ -1223,9 +1238,7 @@ final class PitchTunesTest {
 
         /** Plays both, and returns {@link #later}. */
         int play() {
-            if (got.read.version() < org.ymxr.Tune.PITCH_CUT) {
-                assertEquals(List.of(), Check.places(got.read), "the check of the file");
-            }
+            assertEquals(List.of(), Check.places(got.read), "the check of the file");
             int size = Tunes.size(tune.table());
             int frames = size + 2 * (size - tune.table().repeat().orElse(size));
             int next = 0;
@@ -1505,6 +1518,88 @@ final class PitchTunesTest {
                 + " such starts are performed in a later frame, and the test is for 1000, 500 and"
                 + " 80 or more");
         assertEquals(RANDOM_SUM, sum.getValue(), "the sum of the tunes in Go");
+    }
+
+    /** The model of ymxr-sndh for the ticks of a tune writes the same periods as
+     *  the player of these tests, at the same times. The tunes have one
+     *  prescaler, because the two round the rest of a period in another way at a
+     *  new one. */
+    @Test
+    void theModelPlaysThePitchesOfARandomTune() {
+        int plays = 0;
+        int parts = 0;
+        for (int seed = 0; seed < 1500; seed++) {
+            Tune tune = divided(randomTune(new Dice(seed)),
+                    Chip.prescaler(List.of(10, 64, 200).get(seed % 3)));
+            Schema.Made made;
+            try {
+                made = Schema.of(tune);
+            } catch (IllegalArgumentException wrong) {
+                continue;
+            }
+            if (!Columns.pitches(made.columns().effects)) {
+                continue;
+            }
+            plays++;
+            parts += Columns.pitchCuts(made.columns().effects) ? 1 : 0;
+            FilePlayer player = new FilePlayer(PitchesTest.file(made));
+            int rows = player.read.table().rows();
+            int frames = rows + 2 * (rows - player.read.table().repeat());
+            List<Ticked.PitchWrite> writes = Objects.requireNonNull(
+                    Ticked.pitchWrites(player.read, Ticked.length(50), frames), "tune " + seed);
+            int[][] chip = new int[4][14];
+            int n = 0;
+            for (int frame = 0; frame < frames; frame++) {
+                int start = frame * FRAME;
+                player.operations(start);
+                player.sets();
+                int now = start;
+                while (now < start + FRAME) {
+                    int next = player.ticks(now, start + FRAME);
+                    for (; n < writes.size() && writes.get(n).frame() == frame
+                            && writes.get(n).time() == now - start; n++) {
+                        Ticked.PitchWrite one = writes.get(n);
+                        chip[one.effect()][one.register()] = one.value();
+                    }
+                    if (!Arrays.deepEquals(player.pitches, chip)) {
+                        fail("tune " + seed + ", frame " + frame + ", cycle " + (now - start)
+                                + ": the model writes " + Arrays.deepToString(chip) + ", not "
+                                + Arrays.deepToString(player.pitches));
+                    }
+                    now = next;
+                }
+            }
+            assertEquals(writes.size(), n, "tune " + seed + ": the writes with a tick");
+        }
+        assertTrue(plays >= 500 && parts >= 250, plays + " of the tunes have a pitch source, and "
+                + parts + " a cut or a deferred start on one");
+    }
+
+    /** The tune with this prescaler in each operation that has one. */
+    private static Tune divided(Tune tune, Prescaler prescaler) {
+        List<Row> rows = new ArrayList<>();
+        for (Row row : Tunes.rows(tune)) {
+            Map<Timer, Operation> operations = new EnumMap<>(Timer.class);
+            for (Map.Entry<Timer, Operation> one : row.operations().entrySet()) {
+                operations.put(one.getKey(), switch (one.getValue()) {
+                    case Start start -> new Start(start.source(), start.target(),
+                            start.deferred(), divided(start.change(), prescaler));
+                    case Change change -> divided(change, prescaler);
+                    case Stop stop -> stop;
+                });
+            }
+            rows.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
+                    row.claims(), row.restores()));
+        }
+        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(), tune.sources(),
+                tune.transformations(), new Table<>(rows, tune.table().repeat()), tune.author(),
+                tune.comments(), tune.toneScale(), tune.buzzerScale(), tune.detunes());
+    }
+
+    private static Change divided(Change change, Prescaler prescaler) {
+        return new Change(change.prescaler().map(one -> prescaler), change.count(),
+                change.mapping(), change.cut(), change.note(), change.detune(),
+                change.timerReset(), change.placeReset());
     }
 
     /** The pitch tune of the kit must play the two tables of YMXS, SPEC.md
