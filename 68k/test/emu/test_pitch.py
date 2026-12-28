@@ -1,0 +1,155 @@
+"""Checks the pitch tables of the core YMXR_sndh-pitch.bin (a proposal, SPEC.md 8.4), under emulation.
+
+Usage: test_pitch.py [-frames=N]
+
+The tune has three voices on three timers, or a voice and the envelope. A row of the tune changes the note, the depth or
+the table, or begins a note. The check runs each tick at the rate of its timer, and compares the chip after the tick
+with the row that comes next in the source:
+
+- The period is that of the level of this row, from the table of periods that the writer has calculated.
+- If the coarse half stays, the tick only writes the fine half. If the level stays, it writes neither.
+- If both halves change, the period between the two writes is not below both the old and the new one.
+- A row for the envelope writes the shape last.
+- A row that changes the table keeps the part of the cycle, and a note that begins starts at row 0.
+
+The tools are those of bin, or of the folder in YMXR_BIN.
+"""
+import math
+import os
+import subprocess
+import sys
+
+import pitch
+from loaded_tunes import MFP_CLOCK, PLAYER, ROOT, VECTORS, Machine, parts, word
+
+BIN = os.environ.get("YMXR_BIN", os.path.join(ROOT, "bin"))
+
+
+class Frame:
+    def __init__(self, wave, period, depth, begin=False, reset=False):
+        self.wave, self.period, self.depth, self.begin, self.reset = wave, period, depth, begin, reset
+
+
+SINE = [round(8 + 7 * math.sin(2 * math.pi * i / 32)) for i in range(32)]
+PEAK = [1 + round(14 * (i if i < 16 else 32 - i) / 16) for i in range(32)]
+SAW = [15 - i for i in range(16)]
+STEP = [15, 15, 12, 12, 8, 8, 1, 1]
+SPEED = [(1.0, 8), (0.25, 10), (2.0, 12), (0.5, 14)]
+
+
+def timer(wave, period):
+    """The prescaler and the count for one tick a row, and one cycle in each period of the note."""
+    rate, best = len(wave) * 125000.0 / period, None
+    for one in pitch.SELECT[1:]:
+        count = max(1, min(256, round(MFP_CLOCK / one / rate)))
+        away = abs(MFP_CLOCK / one / count - rate)
+        if best is None or away < best[0]:
+            best = (away, one, count)
+    return best[1:]
+
+
+def note(wave, period, depth, frames, cents=0, swell=False):
+    """A note with a vibrato of this size, or a depth that grows from 0."""
+    return [Frame(wave, round(period * 2 ** (cents / 1200 * math.sin(2 * math.pi * i / 8))),
+                  round(depth * i / (frames - 1)) if swell else depth, i == 0) for i in range(frames)]
+
+
+def tables(waves, period, depth, frames):
+    """A note that changes its table in every third frame, and keeps the place in the cycle. Every sixteenth frame sets
+    the place to row 0, and starts no source."""
+    return [Frame(waves[i // 3 % len(waves)], period, depth, i == 0, i % 16 == 7) for i in range(frames)]
+
+
+def played(voices, effects, count):
+    """Plays the tune, and checks each tick. Returns the number of ticks and of those that write one half alone."""
+    tune = pitch.Tune(voices, timer, effects)
+    done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-carried", "-pitch", "-vbl"], input=tune.file(BIN),
+                          capture_output=True)
+    assert done.returncode == 0, done.stderr.decode()
+    m = Machine()
+    m.mu.mem_write(PLAYER, done.stdout)
+    at, core, bound = parts(done.stdout)
+    assert word(core, 22) & 256, "the core has no code for a pitch block"
+    m.call(PLAYER, d0=1)
+    m.timers.effects = bound[8] & 15
+    chip, select = [0] * 16, [0]
+    row = [0] * len(voices)
+    ticks = alone = 0
+
+    def writes():
+        """The registers that the log writes, with their values, in order."""
+        out = []
+        for one in m.log:
+            if isinstance(one, str):
+                continue
+            where, value = one
+            if where & 2:
+                chip[select[0]] = value
+                out.append((select[0], value))
+            else:
+                select[0] = value & 15
+        m.log.clear()
+        return out
+
+    for f in range(count):
+        m.log.clear()
+        m.call(PLAYER + 8)
+        changed = [False] * len(voices)
+        for k, frames in enumerate(voices):
+            now, last = frames[f], frames[f - 1] if f else None
+            changed[k] = last is None or now.begin or now.reset or (now.wave, now.period, now.depth) != (last.wave, last.period,
+                                                                                         last.depth)
+            if now.begin or now.reset:
+                row[k] = 0
+            elif now.wave is not last.wave:
+                row[k] = row[k] * len(now.wave) // len(last.wave)
+        writes()
+        for effect in m.timers.due(MFP_CLOCK / 50):
+            k = effects.index(effect)
+            frame, periods = voices[k][f], tune.plays[k][f]
+            envelope = pitch.is_envelope(frame.wave)
+            fine, coarse = (11, 12) if envelope else (2 * k, 2 * k + 1)
+            old = chip[coarse] << 8 | chip[fine]
+            m.tick(VECTORS[effect])
+            out, new = writes(), chip[coarse] << 8 | chip[fine]
+            where = "voice %d, frame %d, row %d" % (k, f, row[k])
+            assert new == periods[row[k]], "%s: the period is %d, not %d" % (where, new, periods[row[k]])
+            registers = [r for r, value in out]
+            if envelope:
+                assert registers[-1:] == [13] and out[-1][1] == frame.wave[row[k]][1], where + ": the shape"
+                registers.pop()
+            if not changed[k]:
+                before = pitch.keys(frame.wave)[row[k] - 1] == pitch.keys(frame.wave)[row[k]]
+                want = [] if before else [fine] if old >> 8 == new >> 8 else sorted([fine, coarse])
+                assert sorted(registers) == want, "%s: writes %s, not %s" % (where, registers, want)
+                if len(registers) == 2 and not envelope:
+                    between = old & 0xF00 | new & 0xFF if registers[0] == fine else new & 0xF00 | old & 0xFF
+                    assert between >= min(old, new), "%s: %d comes between %d and %d" % (where, between, old, new)
+                alone += registers == [fine]
+            changed[k] = False
+            row[k] = (row[k] + 1) % len(frame.wave)
+            ticks += 1
+    return ticks, alone
+
+
+def main(args):
+    count = 48
+    for one in args:
+        assert one.startswith("-frames="), "not a flag: " + one
+        count = int(one[8:])
+    cases = {
+        "three voices": ([note(SINE, 379, 96, 24, 30) + note(SINE, 1136, 96, 24),
+                          note(SAW, 568, 48, 12) + note(SAW, 451, 96, 36, swell=True),
+                          note(STEP, 284, 96, 48, 40)], (0, 1, 2)),
+        "other tables": ([tables([SINE, PEAK, SAW, STEP], 568, 96, 48), tables([SAW, SINE], 902, 40, 48)], (0, 1)),
+        "the envelope": ([note(SINE, 716, 48, 48, 20), note(SPEED, 568, 96, 24, 30) +
+                          note(SPEED, 426, 200, 24, swell=True)], (0, 1)),
+    }
+    for name, (voices, effects) in cases.items():
+        ticks, alone = played([v * (count // len(v) + 1) for v in voices], effects, count)
+        print("%s: %d ticks in %d frames have the period of their row, %d of them with the fine half alone" % (
+            name, ticks, count, alone))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

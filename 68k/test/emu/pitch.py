@@ -1,7 +1,7 @@
 """pitch.py - a writer for tunes with a pitch block (a proposal, SPEC.md 8.4).
 
 A voice is a list of frames. Each frame has a table (wave), the tone period of the note, the depth, and whether a note
-begins there (begin). There are two kinds of tables:
+begins there (begin). A frame with reset sets the place to row 0, and starts no source. There are two kinds of tables:
 
 - For a voice, a row has a level, 0 to 15. Level v plays at 2^((v - 8) / 7 * depth / 96) times the frequency of the
   note, and all periods of a cycle are moved together, so that their mean frequency is that of the note.
@@ -118,6 +118,8 @@ class Tune:
                     if f.begin and not envelope:
                         column[2 * k][i] = periods[-1] & 255
                         column[2 * k + 1][i] = 0x80 | periods[-1] >> 8 | (0 if periods[-1] & 255 else 0x40)
+                if getattr(f, "reset", False):  # the place alone
+                    column[16 + 4 * e][i] |= 0xA0
                 if column[16 + 4 * e][i] or pre is None or now[0] != pre[0] or now != pre and now[1] == 256:
                     column[16 + 4 * e][i] |= 0x80 | SELECT.index(now[0]) | (0x10 if now[1] == 256 else 0)
                     column[17 + 4 * e][i] = now[1] & 255

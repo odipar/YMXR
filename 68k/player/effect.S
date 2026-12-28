@@ -394,7 +394,7 @@ q\{ct}:         bra.w   \{tick}_done
                 moveq   #0,d1
 \{tick}_pn:     move.b  $7FFF(a1),d1            ; the map
                 lea     \fx(a0),a3
-                btst    #5,(sp)
+                btst    #5,1(sp)                ; the reset of the place
                 bne.s   .paim\~
                 bsr.w   ymxr_pkeep
                 bra.s   .paimed\~
