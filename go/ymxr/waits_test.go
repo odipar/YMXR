@@ -2,6 +2,7 @@ package ymxr_test
 
 import (
 	"fmt"
+	"hash/crc32"
 	"reflect"
 	"slices"
 	"testing"
@@ -294,9 +295,9 @@ func (p *player) ticks(s *sequence, end int) {
 // in a row where the lists do not have it. Before a row, the source that ran last
 // must be that of the last start, or one in the list for the place. A frame is a
 // thousandth shorter here than at 50 Hz, and a row comes up to a sixteenth of a
-// frame later.
+// frame later. The lists are those of the Java test.
 func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
-	waits, longest, others := 0, 0, 0
+	sum, waits, longest, others := crc32.NewIEEE(), 0, 0, 0
 	for seed := range 3000 {
 		s := &sequence{state: uint32(seed)}
 		rows := make([]ymxr.TimerRow, 1+s.below(30))
@@ -307,6 +308,7 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 		found := ymxr.WaitsOf(len(rows), repeat, 50, func(pass, row int) ymxr.TimerRow {
 			return rows[row]
 		})
+		fmt.Fprint(sum, found.Before, found.After, found.Places)
 		p := player{rate: 50, row: -1, pending: -1, last: -1}
 		f, since, last := 0, 0, -1
 		for frame := 0; frame < 400 && f < len(rows); frame++ {
@@ -351,5 +353,8 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 		t.Fatal(fmt.Sprintf("%d rows have a start that waits, up to %d frames, and %d a stopped"+
 			" timer whose last start was not performed, and the test is for 50000, 20 and 1000 or"+
 			" more", waits, longest, others))
+	}
+	if got, want := sum.Sum32(), uint32(0x2db323a3); got != want {
+		t.Fatalf("the sum of the lists is %#x, and it is %#x in Java", got, want)
 	}
 }
