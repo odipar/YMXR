@@ -40,11 +40,30 @@ func distance(ratio float64) int {
 	return int(math.Round(EnvelopeOctave * math.Log2(ratio)))
 }
 
+// shapeBytes returns the two columns of an envelope table in a tune file: the
+// distance of each row, and its shape. Bit 5 of the shape is the sign of the
+// distance, bit 4 is 1 if the depth scales the row, and bit 7 is the marker
+// (SPEC.md 9.5).
+func shapeBytes(rows []ShapeRow) (from, shapes []byte) {
+	for _, row := range rows {
+		n, shape := distance(row.Ramps), byte(row.Shape)
+		if n < 0 {
+			shape |= 0x20
+		}
+		if row.Scaled {
+			shape |= 0x10
+		}
+		from, shapes = append(from, byte(n)), append(shapes, shape)
+	}
+	shapes[len(shapes)-1] |= 0x80
+	return from, shapes
+}
+
 // shapeNote returns the two positions of a note: for a row of one ramp without
-// the depth, and for one with it. An envelope period is that of the note,
-// divided by 64 times the number of ramps in a quarter of a period.
+// the depth, and for one with it. In a table of R rows an envelope period is the
+// tone period of the note, divided by 16 R times the number of ramps in a row.
 func shapeNote(rows []ShapeRow, period, depth int) (int, int) {
-	note := distance(32768 / (float64(period) / 64))
+	note := distance(32768 * 16 * float64(len(rows)) / float64(period))
 	scaled := note
 	lowest := 0
 	for _, row := range rows {
@@ -84,6 +103,11 @@ var ends = [4][4]int{{0x136, 0x11FC, 0xDF, 0xFA0F}, {0x112, 0x11FC, 0xEF, 0xFA11
 func ShapeProgram(rows []ShapeRow, wide bool, effect int, lean bool) ([]byte, error) {
 	if len(rows) < 2 || len(rows) > 64 {
 		return nil, fmt.Errorf("%d rows, and an envelope table has 2 to 64", len(rows))
+	}
+	for i, row := range rows {
+		if n := distance(row.Ramps); n < -256 || n > 255 {
+			return nil, fmt.Errorf("row %d has %g ramps, and a row has 1/40 to 39", i+1, row.Ramps)
+		}
 	}
 	size := aim + write + write + 2
 	fine := aim + 4

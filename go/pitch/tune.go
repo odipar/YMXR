@@ -160,7 +160,7 @@ func (s *Song) prepare() error {
 	return nil
 }
 
-// Voice is what one voice plays, and the effect whose timer runs its table.
+// Voice has the rows of one voice, and the effect whose timer runs its table.
 type Voice struct {
 	Effect int      `json:"effect"`
 	Frames [][6]int `json:"frames"` // table, period, depth, begin, prescaler, count
@@ -400,16 +400,9 @@ func Of(song Song, lean bool) (Made, error) {
 		notes.Levels += len(values)
 	}
 	for _, one := range song.shaped {
-		var values []byte
-		for i, row := range song.Shapes[one.table] {
-			mark := byte(0)
-			if i == len(song.Shapes[one.table])-1 {
-				mark = 0x80
-			}
-			values = append(values, mark|byte(row.Shape))
-		}
-		sources = append(sources, ymxr.SourceOf(ymxr.Sinus, 0, values, 0))
-		notes.Levels += len(values)
+		from, shapes := shapeBytes(song.Shapes[one.table])
+		sources = append(sources, ymxr.Source{Kind: ymxr.Sinus, Columns: [][]byte{from, shapes}})
+		notes.Levels += len(from) + len(shapes)
 	}
 	notes.Sources = len(sources)
 	variant, err := ymxr.VariantOf(nil)

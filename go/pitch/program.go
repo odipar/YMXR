@@ -85,8 +85,8 @@ func used(rows []Row) []int {
 // and writes them into a set (BINARIES.md 8.2). The first byte is that of the
 // payload of the source.
 func Program(rows []Row, lean bool) ([]byte, error) {
-	if len(rows) < 2 || len(rows) > 256 {
-		return nil, fmt.Errorf("%d rows, and a pitch table has 2 to 256", len(rows))
+	if len(rows) < 2 || len(rows) > 64 {
+		return nil, fmt.Errorf("%d rows, and a pitch table has 2 to 64", len(rows))
 	}
 	longest := 1
 	for i, row := range rows {

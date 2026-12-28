@@ -2347,3 +2347,127 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 
 **8.10** Transformed, cut (1 to 127) or deferred sync targets
 25 to 27. Step 7 of 4.3 at a pending switch (2.1, 4.8, rule 2(k)).
+
+## 9. Proposal: pitch tables
+
+This section is not part of a version yet. A prototype of the player
+plays it (`68k/player/pitch.S`, `go/cmd/ymxr-pitch`).
+
+A *pitch table* is a source of levels for one voice. Its timer runs at
+the frequency of the note times the number of rows, and each tick writes
+the tone period of the next level. The rows of the tune have the note
+and the depth. One source therefore plays every note and every depth.
+
+**9.1 The source.** Targets 28, 29 and 30 are `pitchA`, `pitchB` and
+`pitchC`. The source has 2 to 64 rows of one column and repeats from
+row 0.
+
+| Bits | Meaning |
+|---|---|
+| 7 | The marker (3.2.1) |
+| 6 to 4 | The length of the row in periods of the timer, less 1 |
+| 3 to 0 | The level v, 0 to 15 |
+
+The first and the last row have length 1. The count of the timer times
+the longest length is 256 at most. At depth D, 0 to 255, level v has
+2^((v - 8) / 7 × D / 96) times the frequency of level 8.
+
+**9.2 The periods.** The note and the levels are positions in one table
+of tone periods, with 672 positions in an octave. Level v of a note at
+position n is at n + (v - 8) × D. The period at position m is, with
+m = 672o + 28i + j, i < 24 and j < 28:
+
+    A[i] = 2^(15.5 - i / 24), rounded
+    B[j] = 2^(15.5 - j / 672), rounded
+    period(m) = floor(A[i] × B[j] / 65536) / 2^(3 + o), rounded
+
+The writer adds the correction for the mean frequency. If the tone
+period of the note is P, then n = 672 × (12 - log2(P × M)), rounded. M
+is the mean of 2^((v - 8) × D / 672) over the cycle, in which a row
+counts as often as its length. n is 4,095 at most, and the lowest level
+of the table is at position 1 or above.
+
+**9.3 The columns.** The tune file is of version 17. Columns 30, 31 and
+32 are the depths of voices A, B and C, whole bytes without a set bit.
+In a row that starts or moves a pitch table, the two tone columns of the
+voice are the position:
+
+| Column | Bits | Meaning |
+|---|---|---|
+| Coarse | 7 | The row moves the table: the note or the depth changes |
+| Coarse | 6 | The coarse half of a level that the table has changes too |
+| Coarse | 5 | The two columns are a position |
+| Coarse | 3 to 0 | Bits 11 to 8 of the position |
+| Fine | 7 to 0 | Bits 7 to 0 of the position |
+
+In a row that starts the source, bit 5 is set and bits 7 and 6 are 0.
+The mapping, the cuts, the sync and the bar (1.10 to 1.13) are not in a
+tune of version 17 yet.
+
+**9.4 Another table at the same place.** If a row starts a pitch table
+and bit 5 of its control is 0 (1.9.2), a pitch table must already run on
+that effect and voice. If the next tick would play row k of its R rows,
+it plays row floor(k × R' / R) of the new table, which has R' rows. If
+R' is not R, the row also writes the count for the new rate. All rows of
+both tables have length 1.
+
+**9.5 Envelope tables.** Target 31 is a table for the envelope. Its
+timer runs at R times the frequency of the note, with R rows, and each
+tick writes R11, R12 and R13 in that order. The source has 2 to 64 rows
+of two columns and repeats from row 0.
+
+| Column | Bits | Meaning |
+|---|---|---|
+| 0 | 7 to 0 | The distance f, plus 256 if it is negative |
+| 1 | 7 | The marker |
+| 1 | 5 | f is negative |
+| 1 | 4 | The depth scales the row |
+| 1 | 3 to 0 | The shape |
+
+If the envelope plays r ramps between two ticks, f = 48 × log2(r),
+rounded. The envelope periods are also positions, with 48 in an octave.
+With A of 9.2 and m = 48o + 2i + j, j < 2:
+
+    period(m) = floor(A[i] × (46341 or 45677) / 65536) / 2^o, rounded
+
+The first factor is for j = 0, and a period of 0 is written as 1. The
+note is at position X = 48 × log2(2^19 × R / P), and with the depth at
+Y = X + 48 × log2(D / 96), both rounded. A row is at Y + f if the depth
+scales it, and otherwise at X + f. With R = 4 its period is P / (64r),
+or P / (64r) × 96 / D. For D = 0, Y is the lowest position at which each
+of its rows has a period.
+
+The note is in the three envelope columns, in a row with bit 4 of column
+13 set. Bit 7 of that column is 0 in a row that starts the table.
+
+| Column | Bits | Meaning |
+|---|---|---|
+| 11 | 7 to 0 | Bits 7 to 0 of X |
+| 12 | 7 to 0 | Bits 7 to 0 of Y |
+| 13 | 7 | The row changes X or Y |
+| 13 | 4 | The three columns are X and Y |
+| 13 | 3 and 2 | Bits 9 and 8 of Y |
+| 13 | 1 and 0 | Bits 9 and 8 of X |
+
+A start without a place reset goes on at the same row. Both tables then
+have the same number of rows.
+
+**9.6 The tick.** A tick writes the tone period of its row only if its
+level is not that of the row before. If the coarse halves of the two
+periods are equal, it writes the fine half alone. Otherwise the order
+depends on the period:
+
+| The new period is | First | Second |
+|---|---|---|
+| Longer | Coarse | Fine |
+| Shorter | Fine | Coarse |
+
+So the period between the two writes is never below both of them. A low
+period between them could end the half wave early, a false edge. If the
+next row has another length, the tick also writes the data register: the
+count times that length, for the interval that begins at the next tick.
+
+A tick plays the periods of one row of the tune, either before the
+change or after it. If a coarse half changes, or at a start, the call
+also writes the period of the level that is playing. Otherwise the new
+periods begin at the next tick that writes.

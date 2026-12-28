@@ -2304,3 +2304,67 @@ started again, also after the bank has moved.
 If the tunes change, make the bank, the player and the tunes again. A
 bank with other tables has another id, and init returns -1 for a tune
 that was written with the earlier bank.
+
+## 8. Proposal: a bound tune with pitch tables
+
+This section belongs to the proposal in SPEC.md 9. The core is
+`YMXR_sndh-pitch.bin`, or `YMXR_sndh-pitch-lean.bin` with lean ticks.
+Bit 8 of its flags is set, and it reads bound tunes of version 12.
+
+**8.1 The bound tune.** Fields 0 to 23 are those of 1.2.
+
+| Field | offset | bytes | what it is |
+|---|---|---|---|
+| Pitch | 24 | 4 | Offset of the pitch block |
+| Index 12 | 28 | 4`S` | Sources 1 to `S`, one long each |
+
+The *pitch block* comes after the index. Each table has a source for
+each voice and effect that plays it.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 2 | Lowest position of a tone period in the tune (SPEC.md 9.2) |
+| 2 | 2 | Number of positions, up to the highest one |
+| 4 | 2 | Lowest position of an envelope period (SPEC.md 9.5) |
+| 6 | 2 | Number of these positions, 0 without an envelope table |
+| 8 | 2 | Number K of the tables that follow |
+| 10 | 4K | For each table the source as a word, the effect and the voice |
+
+**8.2 The program of a table.** In place of the levels, a source has
+code that the tool writes for the table, after 16 bytes of a DTX1 header.
+Sources with the same table have one program. The code runs from the
+bound tune and does not change it.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 2 | Offset of the code that fills a set |
+| 2 | 2 | Offset of the code that writes the fine halves alone |
+| 4 | 2 | Bytes of a set |
+| 6 | 2 | Number of rows R |
+| 8 | 2 | The longest length of a row, less 1. It is -1 for an envelope table. |
+| 10 | 2 | Offset of the lengths, R + 1 bytes |
+| 12 | 4(R + 1) | For the last row and then for each row, two words: the place in a set of its next entry, and twice its level |
+
+In the program of an envelope table, word 0 is the place of the period
+of the last row, word 10 the bytes of a handler, and the handlers come
+at 12.
+
+**8.3 The workspace.** Init makes these parts after the state block of
+the reader:
+
+- The tone periods of all positions in the pitch block, a word each, and
+  then the envelope periods.
+- For each pitch table 8 bytes, the multiples of the count, and two
+  *sets*. A set has a handler for each row, with the periods as
+  immediates.
+- For each envelope table 8 bytes and one set.
+
+The two sets of a table are in one block of 64 KB, because the ticks
+write only the low word of the vector. The workspace has room for this.
+
+**8.4 A change.** If the coarse column has bit 6, the call fills the set
+that the ticks do not run, and then writes the vector for the row that
+comes next. It masks the interrupts for the last part of this. If a tick
+came since the call read the vector, the call reads it again. Without
+bit 6 the call writes one byte for each level into the set that the
+ticks run.

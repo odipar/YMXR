@@ -13,7 +13,7 @@ the cycle.
 Ticks come after a random number of instructions of the play call, and after
 the call. The check calculates every period itself. A tick in the call has the
 values of its row before the change or after it, and a tick after the call has
-those after it. A tick writes nothing if its level is that of the row before.
+those after it. A tick writes no period if its level is that of the row before.
 If it writes both halves of a tone period, the period between the two writes
 must not be below both the old and the new one. The data register of a timer
 must have the length of the interval that begins at the next tick.
