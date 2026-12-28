@@ -11,6 +11,8 @@ are two kinds of tables:
   two ticks. The envelope period is that of the note divided by 64 r. The depth scales r of each row but the first by
   depth / 96.
 
+The rows leave the tone period of such a voice unset, because the frame would write it after the first ticks of a note.
+
 The writer makes the maps and the positions, and ymxr-pitch packs them. The positions are chosen for the smallest mean
 error, with the tables of periods that the player makes (68k/player/pitch.S). There is one for the voices and one for
 the envelope.
@@ -160,9 +162,6 @@ class Tune:
                     column[14 + 4 * e][i] = 0x80 | TARGET + voice
                     column[15 + 4 * e][i] = 0x80 | number[pair]
                     column[16 + 4 * e][i] = 0x80 | (0x60 if f.begin else 0)
-                    if f.begin and not envelope:
-                        column[2 * k][i] = periods[-1] & 255
-                        column[2 * k + 1][i] = 0x80 | periods[-1] >> 8 | (0 if periods[-1] & 255 else 0x40)
                 if getattr(f, "reset", False):  # the place alone
                     column[16 + 4 * e][i] |= 0xA0
                 if column[16 + 4 * e][i] or pre is None or now[0] != pre[0] or now != pre and now[1] == 256:

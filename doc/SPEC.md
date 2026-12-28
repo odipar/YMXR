@@ -2498,9 +2498,11 @@ be below both.
 
 **8.11.9 The rules for a writer.** A row that starts a source for
 targets 28 to 31 sets the position, and the effect and the source are a
-pair of the block. A position is set only while such a source runs. The
-map of the row is in the list of the pair. A source of another kind that
-starts after a pitch source on the same effect has a place reset. A
-source for targets 28 to 31 has at most 64 rows, and the block at most
-65,535 bytes. A row for targets 28 to 30 selects only entries of at most
-4,095, the largest tone period.
+pair of the block. A position is set only while such a source runs.
+While it runs, the rows leave the registers of its target unset, because
+the frame writes them after a tick can have come (4.2). The map of the
+row is in the list of the pair. A source of another kind that starts
+after a pitch source on the same effect has a place reset. A source for
+targets 28 to 31 has at most 64 rows, and the block at most 65,535
+bytes. A row for targets 28 to 30 selects only entries of at most 4,095,
+the largest tone period.
