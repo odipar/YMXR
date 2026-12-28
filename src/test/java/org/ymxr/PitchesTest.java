@@ -110,7 +110,7 @@ final class PitchesTest {
 
     /** A start with this note and detune, at divisor 10 and count 100, with
      *  both resets. */
-    private static Start tuned(int source, Target target, int note, int detune) {
+    static Start tuned(int source, Target target, int note, int detune) {
         return tuned(source, target, OptionalInt.of(note), OptionalInt.of(detune), true);
     }
 
@@ -121,8 +121,17 @@ final class PitchesTest {
                         Optional.empty(), note, detune, true, placeReset));
     }
 
+    /** The start with this level part and this shape part. */
+    static Start through(Start start, int levels, int shapes) {
+        Change change = start.change();
+        return new Start(start.source(), start.target(), start.deferred(),
+                new Change(change.prescaler(), change.count(), change.mapping(), change.cut(),
+                        change.note(), change.detune(), OptionalInt.of(levels),
+                        OptionalInt.of(shapes), change.timerReset(), change.placeReset()));
+    }
+
     /** A start of the square on setR8. */
-    private static Start square(boolean deferred, boolean placeReset) {
+    static Start square(boolean deferred, boolean placeReset) {
         return Tunes.starting(2, Tunes.setting(Register.R8), Prescaler.BY_4, 100, true,
                 placeReset, deferred, Map.of(), Tunes.whole(TWELVE));
     }
@@ -150,7 +159,7 @@ final class PitchesTest {
 
     /** The three pitch columns of an effect in this row: the detune, and the
      *  high and the low byte of the note. */
-    private static List<Integer> cells(Schema.Made made, int effect, int row) {
+    static List<Integer> cells(Schema.Made made, int effect, int row) {
         int at = Columns.pitch(made.columns().effects) + effect;
         return IntStream.of(at, at + 4, at + 8)
                 .mapToObj(c -> made.columns().column[c][row] & 0xFF).toList();
@@ -177,7 +186,7 @@ final class PitchesTest {
     }
 
     /** The rows of source {@code number} of the file. */
-    private static void source(Schema.Made made, int number, int... want) {
+    static void source(Schema.Made made, int number, int... want) {
         column(want, made.sources().get(number).columns()[0], "source " + number);
     }
 
@@ -643,8 +652,8 @@ final class PitchesTest {
         Change change = start.change();
         return new Start(start.source(), start.target(), start.deferred(),
                 new Change(change.prescaler(), change.count(), change.mapping(),
-                        Optional.of(cut), change.note(), change.detune(), change.timerReset(),
-                        change.placeReset()));
+                        Optional.of(cut), change.note(), change.detune(), change.levelPart(),
+                        change.shapePart(), change.timerReset(), change.placeReset()));
     }
 
     /** The place in a source of one row is 0, and the file has two rows for it.
@@ -670,14 +679,16 @@ final class PitchesTest {
     }
 
     /** A tune in which a sample uses the source of another one has the pitch
-     *  columns and the block of the tune before that. */
+     *  columns and the block of the tune before that. The start of the sample
+     *  sets the level part for the next start on its timer. */
     @Test
     void aTuneWithASharedSampleHasTheSamePitches() {
         Tune tune = pitched(List.of(WAVE, sample(0), sample(2)), List.of(UP, WIDE), 1,
                 row(Map.of(Timer.A, tuned(1, TONE_A, 1000, 2), Timer.B, drum(2)), Map.of()),
                 row(Map.of(Timer.A, bend(OptionalInt.of(1001), OptionalInt.of(2), false),
-                        Timer.B, drum(3)), Map.of()),
-                row(Map.of(Timer.A, tuned(1, TONE_A, 900, 1), Timer.B, drum(2)), Map.of()));
+                        Timer.B, through(drum(3), 1, 0)), Map.of()),
+                row(Map.of(Timer.A, tuned(1, TONE_A, 900, 1),
+                        Timer.B, tuned(1, TONE_B, 1000, 1)), Map.of()));
         Share.Shared shared = Share.of(tune);
         assertEquals(1, shared.replaced());
         Schema.Made made = Schema.of(shared.tune());
@@ -688,6 +699,8 @@ final class PitchesTest {
         }
         assertEquals(List.of(0, 0, 1), IntStream.range(0, 3)
                 .mapToObj(row -> cells(made, 0, row).get(0)).toList());
+        assertEquals(List.of(WIDE.entries(), UP.entries(), List.of(-10, -10, 0)),
+                made.columns().pitch.detunes());
     }
 
     /** A sample with every volume from 0 to 15, each lowered by {@code
@@ -727,7 +740,7 @@ final class PitchesTest {
     }
 
     /** The tune file as a converter writes it, with rows for the unit. */
-    private static byte[] converted(Tune tune) {
+    static byte[] converted(Tune tune) {
         Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, new Report()));
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(), YmToYmxr.UNIT,
                 org.ymxr.Tune.CHOOSE, new Report(), tune.title()).file();
@@ -931,7 +944,7 @@ final class PitchesTest {
      *  on Timer A and the buzzer on Timer D. */
     @Test
     void theCheckOfThePitchColumnsFindsADamagedCell() {
-        damaged(Optional.empty(), Optional.empty(), new int[0][]);
+        damaged(Optional.empty(), Optional.empty(), false, new int[0][]);
     }
 
     /** The same for a tune in which Timer A plays rows 1 to 2 and then rows 2
@@ -940,23 +953,37 @@ final class PitchesTest {
     @Test
     void theCheckOfThePitchColumnsFindsAnotherCut() {
         int cut = Columns.cut(Columns.CUTS, 0);
-        damaged(Optional.of(new Cut(1, 2)), Optional.of(new Cut(2, 3)), new int[][] {
+        damaged(Optional.of(new Cut(1, 2)), Optional.of(new Cut(2, 3)), false, new int[][] {
             {cut, 0, 3}, {cut, 0, 0x81}, {cut, 1, 3}, {cut, 1, 0x82}, {cut + 1, 0, 0x81},
             {cut + 1, 1, 0x82}});
     }
 
+    /** The same for a tune in which a change of the shape part of Timer D
+     *  starts source 3 of the file, and for the source column of its row. */
+    @Test
+    void theCheckOfThePitchColumnsFindsOtherShapes() {
+        damaged(Optional.empty(), Optional.empty(), true,
+                new int[][] {{Columns.EFFECT + 5, 1, 1}, {Columns.EFFECT + 5, 1, 0x83}});
+    }
+
     /** Changes one cell after the other in the columns of a tune, also these
      *  ones: the column, the row and the bits that change. The start of Timer A
-     *  has the first cut, and the change after it the second one. */
-    private static void damaged(Optional<Cut> first, Optional<Cut> second, int[][] more) {
+     *  has the first cut, and the change after it the second one. If
+     *  {@code shapes} is true, the second row also changes the shape part of
+     *  Timer D. */
+    private static void damaged(Optional<Cut> first, Optional<Cut> second, boolean shapes,
+                                int[][] more) {
         Start tone = tuned(1, TONE_B, 1000, 1);
+        Start buzzer = tuned(2, BUZZER, 700, 1);
+        Change change = new Change(Optional.empty(), OptionalInt.empty(), Map.of(), second,
+                OptionalInt.empty(), OptionalInt.of(2), false, false);
         Tune tune = pitched(List.of(WAVE, new Source("saw",
                 Tunes.repeating(List.of(List.of(0, 8), List.of(1, 12)), 0))),
                 List.of(UP, WIDE), 0,
                 row(Map.of(Timer.A, first.map(cut -> cut(tone, cut)).orElse(tone),
-                        Timer.D, tuned(2, BUZZER, 700, 1)), Map.of()),
-                alone(Timer.A, new Change(Optional.empty(), OptionalInt.empty(), Map.of(),
-                        second, OptionalInt.empty(), OptionalInt.of(2), false, false)));
+                        Timer.D, shapes ? through(buzzer, 0, 0) : buzzer), Map.of()),
+                row(shapes ? Map.of(Timer.A, change, Timer.D, PitchPartsTest.shaped(1))
+                        : Map.of(Timer.A, change), Map.of()));
         Schema.Made made = Schema.of(tune);
         Pitches pitches = Objects.requireNonNull(Pitches.of(tune, 0,
                 Schema.Passes.of(Tunes.rows(tune), 0), new int[] {0, 1}));
@@ -973,7 +1000,9 @@ final class PitchesTest {
         }), Stream.of(more)).toList()) {
             damaged(pitches, columns, sources, columns.column[cell[0]], cell[1], cell[2]);
         }
-        damaged(pitches, columns, sources, sources.get(1).columns()[0], 1, 1); // a shape
+        for (Sources.Source source : sources.subList(1, sources.size())) {
+            damaged(pitches, columns, sources, source.columns()[0], 1, 1); // a shape
+        }
         damaged(pitches, columns, sources, sources.get(0).columns()[0], 2, 3); // a level
         pitches.verify(columns, sources);
         for (int i = 0; i < columns.cuts.size(); i++) {

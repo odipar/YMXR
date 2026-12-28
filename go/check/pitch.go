@@ -100,16 +100,16 @@ func (p *pitches) waitsOf() {
 }
 
 // timerRow returns what row r does to the timer of effect i, whose state after
-// the row is now.
+// the row is now. A reset of the timer writes the kept count (SPEC.md 1.9.1).
 func (p *pitches) timerRow(i, r int, now trace.Effect) ymxr.TimerRow {
 	t := ymxr.Effect + 4*i
 	out := ymxr.TimerRow{Select: -1, Count: -1, Rows: -1, Timer: now.Timer, Place: now.Place,
 		Restores: p.restores[ymxr.ClaimEntry{Row: r, Effect: i, Restore: true}]}
 	control, count := p.columns[t+2][r], p.columns[t+3][r]
-	if now.Started || control&0x80 != 0 {
+	if control&0x80 != 0 {
 		out.Select = now.Select
 	}
-	if now.Started || count != 0 || control&0x80 != 0 && control&ymxr.CountValue != 0 {
+	if now.Timer || count != 0 || control&0x80 != 0 && control&ymxr.CountValue != 0 {
 		out.Count = now.Count
 	}
 	if now.Started || p.setsCut(i, r) {

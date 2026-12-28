@@ -39,6 +39,10 @@ func TestADeferredStartWaitsForTheRowsOfTheSource(t *testing.T) {
 	once.Repeats = false
 	quick.Count = 41
 	goes.Timer = false
+	slow, keeps, counts := waits, plays, plays
+	slow.Count = 244
+	keeps.Select, keeps.Count, keeps.Timer = -1, -1, false
+	counts.Select, counts.Count, counts.Timer = -1, 41, false
 	long := ymxr.TimerRow{Starts: true, Repeats: true, Select: 1, Count: 8, Rows: 2972}
 	for _, one := range []struct {
 		name   string
@@ -103,6 +107,13 @@ func TestADeferredStartWaitsForTheRowsOfTheSource(t *testing.T) {
 			[]ymxr.TimerRow{plays, goes, quick, left, left, left, left},
 			[2][][]int{{nil, {0}, {0, 1}, {0, 1}, {1}, nil, nil},
 				{nil, {0}, {0, 1}, {0, 1}, {1}, nil, nil}}},
+		{"a start that leaves the rate has that of the timer, which can be the slow one", 10,
+			[]ymxr.TimerRow{plays, slow, faster, keeps, waits, left, left, left, left, left},
+			[2][][]int{{nil, {0}, {0}, nil, {3}, {3}, {3}, {3}, {3}, nil},
+				{nil, {0}, {0}, nil, {3}, {3}, {3}, {3}, {3}, nil}}},
+		{"a start that sets the count alone", 6,
+			[]ymxr.TimerRow{plays, slow, faster, counts, waits, left},
+			[2][][]int{{nil, {0}, {0}, nil, {3}, nil}, {nil, {0}, {0}, nil, {3}, nil}}},
 	} {
 		got := ymxr.WaitsOf(len(one.rows), one.repeat, 50, func(pass, row int) ymxr.TimerRow {
 			return one.rows[row]
@@ -182,7 +193,8 @@ func (s *sequence) one(faces int) bool {
 }
 
 // randomTimerRow returns a row for a timer. Most rows are changes without an
-// effect.
+// effect. One start in four leaves the select as it is, and one in four the
+// count.
 func randomTimerRow(s *sequence) ymxr.TimerRow {
 	out := changing()
 	switch s.below(8) {
@@ -190,6 +202,12 @@ func randomTimerRow(s *sequence) ymxr.TimerRow {
 		out = ymxr.TimerRow{Starts: true, Deferred: !s.one(3), Repeats: !s.one(4),
 			Select: 1 + s.below(7), Count: s.below(256),
 			Rows: 1 + s.below([]int{4, 64, 3000}[s.below(3)]), Timer: s.one(2), Place: s.one(2)}
+		if s.one(4) {
+			out.Select = -1
+		}
+		if s.one(4) {
+			out.Count = -1
+		}
 	case 3:
 		if s.one(2) {
 			out.Select = 1 + s.below(7)
@@ -209,11 +227,12 @@ func randomTimerRow(s *sequence) ymxr.TimerRow {
 }
 
 // player plays the rows of a timer in units of which a frame has ymxr.MFP. The
-// row of a source is that of its start, or -1 if the timer is stopped. last has
-// the row of the source that ran last, also after a stop.
+// row of a source is that of its start, or -1 if the timer is stopped. last
+// has the row of the source that ran last, also after a stop. kept has the
+// last select and count that a row set.
 type player struct {
 	rate, next                int
-	runs, waits               ymxr.TimerRow
+	runs, waits, kept         ymxr.TimerRow
 	row, pending, place, last int
 	divisor, count, rows      int
 }
@@ -247,8 +266,27 @@ func (p *player) connects(s *sequence, now, row int, start ymxr.TimerRow) {
 	p.sets(now, start.Select, start.Count, start.Timer || stopped)
 }
 
-// plays performs a row at this time.
+// plays performs a row at this time. An immediate start on a timer that runs
+// can leave its rate as it is, and any other start then has the kept one.
 func (p *player) plays(s *sequence, now, f int, row ymxr.TimerRow) {
+	if row.Select >= 0 {
+		p.kept.Select = row.Select
+	}
+	if row.Count >= 0 {
+		p.kept.Count = row.Count
+	}
+	if row.Starts {
+		rate := p.kept
+		if p.row >= 0 && !row.Deferred {
+			rate = p.runs
+		}
+		if row.Select < 0 {
+			row.Select = rate.Select
+		}
+		if row.Count < 0 {
+			row.Count = rate.Count
+		}
+	}
 	switch {
 	case row.Stops:
 		p.row, p.pending = -1, -1
@@ -309,7 +347,8 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 			return rows[row]
 		})
 		fmt.Fprint(sum, found.Before, found.After, found.Places)
-		p := player{rate: 50, row: -1, pending: -1, last: -1}
+		p := player{rate: 50, row: -1, pending: -1, last: -1,
+			kept: ymxr.TimerRow{Select: len(ymxr.Prescaler) - 1}}
 		f, since, last := 0, 0, -1
 		for frame := 0; frame < 400 && f < len(rows); frame++ {
 			pass := min(1, frame/len(rows))
@@ -354,7 +393,7 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 			" timer whose last start was not performed, and the test is for 50000, 20 and 1000 or"+
 			" more", waits, longest, others))
 	}
-	if got, want := sum.Sum32(), uint32(0x2db323a3); got != want {
+	if got, want := sum.Sum32(), uint32(0x0d85173b); got != want {
 		t.Fatalf("the sum of the lists is %#x, and it is %#x in Java", got, want)
 	}
 }

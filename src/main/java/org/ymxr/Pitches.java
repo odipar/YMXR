@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
@@ -50,12 +51,15 @@ final class Pitches {
     /** The cut of an effect before its first start. */
     private static final Cut FIRST = new Cut(0, 0);
 
-    /** A start of the tune. */
+    /** A start of the file. If {@code shapes} is true, the row has a change of
+     *  the shape part in the tune, and {@code start} has only the source and
+     *  this change. */
     private static final class TimerStart {
 
         final int row;
         final Timer timer;
         final Start start;
+        final boolean shapes;
 
         /** Null if the target is not a pitch target. */
         final @Nullable Pair pair;
@@ -70,51 +74,47 @@ final class Pitches {
          *  because the source before it is known to run. */
         boolean waits;
 
-        /** The values of this source when the next start comes, or null
-         *  without a next start. */
-        @Nullable Running ends;
+        /** The values of this source when the next start comes, in one pass or
+         *  in each. */
+        final List<Running> ends = new ArrayList<>();
 
         /** Whether the start in the file resets the place, although that of
          *  the tune does not ({@link #places}). */
         boolean resets;
 
-        TimerStart(int row, Timer timer, Start start, @Nullable Pair pair) {
+        TimerStart(int row, Timer timer, Start start, boolean shapes, @Nullable Pair pair) {
             this.row = row;
             this.timer = timer;
             this.start = start;
+            this.shapes = shapes;
             this.pair = pair;
-        }
-
-        Running ends() {
-            return Objects.requireNonNull(ends);
         }
     }
 
-    /** The note, the detune and the cut with which a source runs. A source
-     *  that is not on a pitch target has only the cut. */
-    private record Running(@Nullable Pair pair, int note, int detune, Cut cut) {
+    /** The values that the timer of a source keeps, and the cut that runs. The
+     *  pair is null for a source on another target, which uses the cut
+     *  alone. */
+    private record Running(@Nullable Pair pair, Tunes.Kept kept, Cut cut) {
+    }
 
-        /** Which value of the source a change sets to another one, its note,
-         *  its detune or its cut, or an empty text. */
-        String changes(Change change) {
-            if (pair != null && change.note().orElse(note) != note) {
-                return "note";
-            }
-            if (pair != null && change.detune().orElse(detune) != detune) {
-                return "detune";
-            }
-            return change.cut().orElse(cut).equals(cut) ? "" : "cut";
-        }
+    /** A detune of the tune through a level part, both by number. Level l has
+     *  the entry of the level to which the part maps l (YMXS, SPEC.md 3.10.4).
+     *  In the file it is one detune. The part is 0 if it leaves every level of
+     *  the source as it is. */
+    private record Mapped(int part, int detune) {
     }
 
     /** A source of the tune that a timer starts on a pitch target (SPEC.md
-     *  3.7). */
+     *  3.7). {@code shapes} has the shape of each row on pitchBuzzer, through
+     *  the shape part. The source is another one in the file for other
+     *  shapes. */
     private static final class Pair {
 
         final int effect;
         final int source;
         final Target target;
         final boolean buzzer;
+        final List<Integer> shapes;
 
         /** The first of the two registers of the period: R0, R2, R4 or
          *  R11. */
@@ -124,9 +124,9 @@ final class Pitches {
          *  on. */
         final List<Integer> levels;
 
-        /** The numbers of the detunes that the rows select for the source, in
-         *  the order of their first use. */
-        final List<Integer> detunes = new ArrayList<>();
+        /** The detunes that the rows select for the source, in the order of
+         *  their first use. */
+        final List<Mapped> detunes = new ArrayList<>();
 
         /** Whether the effect plays the source under a cut of the cut index,
          *  or whether a deferred start comes to the source or from it.
@@ -140,11 +140,13 @@ final class Pitches {
         /** The source of the file, after {@link #share}. */
         @Nullable FileSource file;
 
-        Pair(int effect, int source, Target target, List<Integer> levels) {
+        Pair(int effect, int source, Target target, List<Integer> shapes,
+             List<Integer> levels) {
             this.effect = effect;
             this.source = source;
             this.target = target;
             this.buzzer = target instanceof PitchBuzzer;
+            this.shapes = shapes;
             this.register = Chip.number(Tunes.registers(target).get(0));
             this.levels = levels;
         }
@@ -166,7 +168,7 @@ final class Pitches {
         int number;
 
         final List<Pair> pairs = new ArrayList<>();
-        List<Integer> detunes = List.of();
+        List<Mapped> detunes = List.of();
 
         /** The levels of the tune for each level of the file: more than one
          *  if they have the same entry in every detune. */
@@ -192,28 +194,29 @@ final class Pitches {
     }
 
     /** A row that sets the note and the detune of an effect. {@code ons} has
-     *  the pair that runs in each pass, and {@code cuts} its cut. */
+     *  the pair that runs in each pass, {@code cuts} its cut and
+     *  {@code detunes} its detune. */
     private static final class NoteRow {
 
         final int row;
         final int effect;
         final int note;
-        final int detune;
         final List<Pair> ons;
         final List<Cut> cuts;
+        final List<Mapped> detunes;
         boolean coarse;
 
         /** The number of the detune in the lists of both pairs. */
         int number;
 
-        NoteRow(int row, int effect, int note, int detune, List<Pair> ons, List<Cut> cuts,
-                boolean coarse) {
+        NoteRow(int row, int effect, int note, List<Pair> ons, List<Cut> cuts,
+                List<Mapped> detunes, boolean coarse) {
             this.row = row;
             this.effect = effect;
             this.note = note;
-            this.detune = detune;
             this.ons = ons;
             this.cuts = cuts;
+            this.detunes = detunes;
             this.coarse = coarse;
         }
     }
@@ -238,11 +241,17 @@ final class Pitches {
     /** The rows of the tune that this makes. */
     private final List<Row> out;
 
-    /** The starts of the tune by row, and in a row by timer, A to D. */
+    /** The starts of the file by row, and in a row by timer, A to D. */
     private final List<TimerStart> starts = new ArrayList<>();
 
-    /** The index of each start by its row and its effect. */
+    /** The index of each start by its row and its effect, or NONE. */
     private final int[][] at;
+
+    /** The source of each change in the tune that is a start in the file, and
+     *  the source of the new tune for it, both by row and effect
+     *  ({@link #findShapes}). They are 0 for every other operation. */
+    private final int[][] shaped;
+    private final int[][] begins;
 
     /** For each pass, row and effect, the last start up to the row, and the
      *  start whose effect runs when the row writes its registers. Both are
@@ -277,6 +286,8 @@ final class Pitches {
         this.frames = frames;
         this.out = new ArrayList<>(rows);
         this.at = new int[rows.size()][4];
+        this.shaped = new int[rows.size()][4];
+        this.begins = new int[rows.size()][4];
         this.lasts = new int[2][rows.size()][];
         this.runs = new int[2][rows.size()][];
         this.cuts = new Cut[2][rows.size()][];
@@ -292,6 +303,7 @@ final class Pitches {
             return null;
         }
         made.walk();
+        made.findShapes();
         made.places();
         made.overlaps();
         made.findNotes();
@@ -312,20 +324,30 @@ final class Pitches {
     /** Finds the starts and the pairs. An error is about a source or a start
      *  that the player does not have for a pitch target. */
     private void findStarts() {
+        starts.clear();
+        pairs.clear();
         for (int f = 0; f < rows.size(); f++) {
+            Arrays.fill(at[f], NONE);
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
-                if (!(one.getValue() instanceof Start start)) {
+                Timer timer = one.getKey();
+                int i = Schema.effect(timer);
+                boolean shapes = shaped[f][i] != 0;
+                Start start;
+                if (one.getValue() instanceof Start begun) {
+                    start = begun;
+                } else if (shapes && one.getValue() instanceof Change change) {
+                    start = new Start(shaped[f][i], Optional.empty(), false, change);
+                } else {
                     continue;
                 }
-                int i = Schema.effect(one.getKey());
-                List<Target> ons = passes.targets(f, one.getKey());
+                List<Target> ons = passes.targets(f, timer);
                 Pair pair = null;
                 if (ons.stream().anyMatch(Tunes::isPitch)) {
-                    limits(f, one.getKey(), start, ons);
-                    pair = pair(i, start.source(), ons.get(0));
+                    limits(f, timer, start, ons);
+                    pair = pair(f, timer, start.source(), ons.get(0));
                 }
                 at[f][i] = starts.size();
-                starts.add(new TimerStart(f, one.getKey(), start, pair));
+                starts.add(new TimerStart(f, timer, start, shapes, pair));
             }
         }
     }
@@ -358,24 +380,114 @@ final class Pitches {
         }
     }
 
-    /** The pair of this effect, source and target. */
-    private Pair pair(int effect, int source, Target target) {
+    /** The pair of a start of this source on this target. It is an error if the
+     *  shape part that the timer keeps after the row makes other shapes in the
+     *  loop than in the first pass. */
+    private Pair pair(int f, Timer timer, int source, Target target) {
+        int effect = Schema.effect(timer);
+        List<Integer> shapes = List.of();
+        if (target instanceof PitchBuzzer) {
+            Tunes.Kept once = after(0, f, timer);
+            Tunes.Kept again = after(1, f, timer);
+            shapes = shapes(source, once);
+            if (!shapes.equals(shapes(source, again))) {
+                throw keeps(f, timer, "through the shape part", part(once.shapePart()),
+                        part(again.shapePart()), "the shape part");
+            }
+        }
         for (Pair one : pairs) {
-            if (one.effect == effect && one.source == source && one.target.equals(target)) {
+            if (one.effect == effect && one.source == source && one.target.equals(target)
+                    && one.shapes.equals(shapes)) {
                 return one;
             }
         }
         Set<Integer> levels = new TreeSet<>();
-        for (List<Integer> row : tune.sources().get(source - 1).table().rows()) {
+        for (List<Integer> row : table(source)) {
             levels.add(row.get(0));
         }
-        Pair made = new Pair(effect, source, target, List.copyOf(levels));
+        Pair made = new Pair(effect, source, target, shapes, List.copyOf(levels));
         pairs.add(made);
         return made;
     }
 
+    /** The rows of a source of the tune. */
+    private List<List<Integer>> table(int source) {
+        return tune.sources().get(source - 1).table().rows();
+    }
+
+    /** The shape of each row of a source on pitchBuzzer, through the shape part
+     *  that its timer keeps (YMXS, SPEC.md 3.10.4). */
+    private List<Integer> shapes(int source, Tunes.Kept kept) {
+        return table(source).stream().map(row -> Tunes.shape(tune, kept, row)).toList();
+    }
+
+    /** The number of the transformation that a part selects. */
+    private static int part(OptionalInt part) {
+        return part.orElse(Tunes.IDENTITY);
+    }
+
+    /**
+     * Finds the changes that set other shapes for a source that runs on
+     * pitchBuzzer. A source of the file has the shapes in its rows, so such a
+     * change is a start of another source there. That one has as many rows, and
+     * goes on with the place, the rate, the note, the detune and the cut of the
+     * one before it. The row has the rate and the resets of the change.
+     *
+     * <p>While a deferred start can still wait, such a change is an error
+     * ({@link #meanwhile}). It is also one if it is for the source of one pass
+     * alone, or if the two passes would need two sources.
+     */
+    private void findShapes() {
+        boolean found = false;
+        for (int f = 0; f < rows.size(); f++) {
+            for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
+                int i = Schema.effect(one.getKey());
+                if (one.getValue() instanceof Change change && change.shapePart().isPresent()
+                        && waiting(0, f, i) == NONE && waiting(1, f, i) == NONE) {
+                    shaped[f][i] = reshaped(f, i, one.getKey());
+                    found |= shaped[f][i] != 0;
+                }
+            }
+        }
+        if (found) {
+            findStarts();
+            walk();
+        }
+        mark();
+    }
+
+    /** The source on pitchBuzzer that has other shapes after this row than
+     *  before it, or 0. */
+    private int reshaped(int f, int i, Timer timer) {
+        int[] source = new int[2];
+        boolean[] changes = new boolean[2];
+        for (int pass = 0; pass < 2; pass++) {
+            Pair on = plays(pass, f, i);
+            if (on != null && on.buzzer) {
+                source[pass] = on.source;
+                changes[pass] = !shapes(on.source, before(pass, f, timer))
+                        .equals(shapes(on.source, after(pass, f, timer)));
+            }
+        }
+        if (!changes[0] && !changes[1]) {
+            return 0;
+        }
+        if (source[0] != source[1] && changes[0] && changes[1]) {
+            throw new IllegalArgumentException("row " + frames[f] + ": Timer " + timer
+                    + " changes the shape part of the source "
+                    + tune.sources().get(source[0] - 1).name() + " in the first pass and of "
+                    + tune.sources().get(source[1] - 1).name() + " in the loop, and a row of the"
+                    + " file starts one source");
+        }
+        if (source[0] != source[1]) {
+            throw inOnePass(f, timer, "shape part");
+        }
+        return source[0];
+    }
+
     /** Finds the effects that run at each row, with their cuts, the start
-     *  before each start, and the starts that wait for their switch. */
+     *  before each start, and the starts that can still wait for their
+     *  switch. */
     private void walk() {
         int[] now = {NONE, NONE, NONE, NONE};
         int[] last = now.clone();
@@ -390,23 +502,25 @@ final class Pitches {
                 for (Map.Entry<Timer, Operation> one
                         : Tunes.operations(rows.get(f)).entrySet()) {
                     int i = Schema.effect(one.getKey());
-                    if (one.getValue() instanceof Stop) {
-                        now[i] = NONE;
-                    } else if (one.getValue() instanceof Change change) {
-                        cut[i] = change.cut().orElse(cut[i]);
-                    } else if (one.getValue() instanceof Start start) {
-                        int n = at[f][i];
+                    int n = at[f][i];
+                    if (n != NONE) {
                         for (int both = pass; both < 2; both++) {
                             starts.get(n).before[both] = last[i];
                             starts.get(n).under[both] = now[i];
                         }
                         if (now[i] != NONE) {
                             TimerStart under = starts.get(now[i]);
-                            under.ends = running(under.pair, before(pass, f, one.getKey()),
-                                    cut[i]);
+                            under.ends.add(new Running(under.pair,
+                                    before(pass, f, one.getKey()), cut[i]));
                         }
                         now[i] = n;
                         last[i] = n;
+                    }
+                    if (one.getValue() instanceof Stop) {
+                        now[i] = NONE;
+                    } else if (one.getValue() instanceof Change change) {
+                        cut[i] = change.cut().orElse(cut[i]);
+                    } else if (one.getValue() instanceof Start start) {
                         cut[i] = Tunes.cut(tune, start);
                     }
                 }
@@ -418,16 +532,21 @@ final class Pitches {
                 }
             }
         }
-        for (TimerStart start : starts) {
-            if (start.start.deferred()) {
-                defers(start);
-            }
-        }
         for (int i = 0; i < 4; i++) {
             if (pitched(i)) {
                 int effect = i;
                 waits[i] = Waits.of(rows.size(), repeat, tune.rate(),
                         (pass, f) -> timerRow(pass, f, effect));
+            }
+        }
+    }
+
+    /** Finds the starts that wait for their switch in both passes, and the
+     *  flags of the pairs for them (SPEC.md 3.7). */
+    private void mark() {
+        for (TimerStart start : starts) {
+            if (start.start.deferred()) {
+                defers(start);
             }
         }
         for (TimerStart start : starts) {
@@ -480,13 +599,6 @@ final class Pitches {
         return pairs.stream().anyMatch(one -> one.effect == i);
     }
 
-    /** The values of a source with this pair, or null, from those that its
-     *  timer keeps. */
-    private static Running running(@Nullable Pair pair, Tunes.Kept kept, Cut cut) {
-        return pair == null ? new Running(null, 0, 0, cut) : new Running(pair,
-                kept.note().orElseThrow(), kept.detune().orElseThrow(), cut);
-    }
-
     /** What row {@code f} does to the timer of effect {@code i}. A source of
      *  one row on a pitch target has two in the file. */
     private Waits.TimerRow timerRow(int pass, int f, int i) {
@@ -510,9 +622,13 @@ final class Pitches {
             row.timer = start.change().timerReset();
             row.place = start.change().placeReset();
         } else if (operation instanceof Change change) {
+            row.starts = shaped[f][i] != 0;
+            row.repeats = row.starts;
             row.select = change.prescaler().map(Schema::select).orElse(-1);
             row.count = change.count().orElse(-1);
-            row.rows = change.cut().map(cut -> Math.max(2, Tunes.size(cut))).orElse(-1);
+            if (change.cut().isPresent() || row.starts) {
+                row.rows = Math.max(2, Tunes.size(cuts[pass][f][i]));
+            }
             row.timer = change.timerReset();
             row.place = change.placeReset();
         }
@@ -549,11 +665,11 @@ final class Pitches {
     private List<Running> running(int pass, int f, int i) {
         List<Running> all = new ArrayList<>();
         for (int n : earlier(pass, f, i, true)) {
-            all.add(starts.get(n).ends());
+            all.addAll(starts.get(n).ends);
         }
         int last = runs[pass][f][i];
         if (last != NONE) {
-            all.add(running(starts.get(last).pair, before(pass, f, Schema.timer(i)),
+            all.add(new Running(starts.get(last).pair, before(pass, f, Schema.timer(i)),
                     cutBefore(pass, f, i)));
         }
         return all;
@@ -624,7 +740,7 @@ final class Pitches {
     private void places() {
         for (int n = 0; n < starts.size(); n++) {
             TimerStart now = starts.get(n);
-            if (now.start.change().placeReset()) {
+            if (now.start.change().placeReset() || now.shapes) {
                 continue;
             }
             int size = Tunes.size(tune, now.start.source());
@@ -660,16 +776,21 @@ final class Pitches {
                 }
                 for (int before : earliest.later()) {
                     TimerStart last = starts.get(before);
-                    int begins = last.ends().cut().last() + 1;
-                    if (last.pair != null && Tunes.size(tune, last.pair.source) == 1) {
-                        goes &= place(begins, size, cut) == place(begins + 1, size, cut);
-                        single = last.pair.source;
+                    boolean one = last.pair != null
+                            && Tunes.size(tune, last.pair.source) == 1;
+                    if (one) {
+                        single = last.start.source();
                         open = true;
                     } else if (last.pair == null && before != now.under[pass]) {
                         // a change can have set another cut after the next start
                         resets = false;
                     }
-                    resets &= place(begins, size, cut) == cut.first();
+                    for (Running ends : last.ends) {
+                        int begins = ends.cut().last() + 1;
+                        goes &= !one
+                                || place(begins, size, cut) == place(begins + 1, size, cut);
+                        resets &= place(begins, size, cut) == cut.first();
+                    }
                 }
             }
             if (goes) {
@@ -733,10 +854,10 @@ final class Pitches {
     }
 
     /** Finds the rows that set a note and a detune: each start on a pitch
-     *  target, and each change that sets another note, detune or cut for one
-     *  that runs. The player has a tick handler for each row that a source
-     *  plays, and for another cut it makes them again, as for another note
-     *  (SPEC.md 1.11.1). */
+     *  target, and each change that sets another note, detune, level part or
+     *  cut for one that runs. The player has a tick handler for each row that
+     *  a source plays, and for another cut it makes them again, as for another
+     *  note (SPEC.md 1.11.1). */
     private void findNotes() {
         for (int f = 0; f < rows.size(); f++) {
             for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
@@ -744,44 +865,50 @@ final class Pitches {
                 int i = Schema.effect(timer);
                 boolean recuts = one.getValue() instanceof Change change
                         && adapt(f, i, timer, change);
-                boolean part = one.getValue() instanceof Start start
-                        && !Schema.whole(tune, start);
-                Pair once = plays(0, f, i);
-                Pair again = plays(1, f, i);
-                if (once != null) {
-                    once.cuts |= recuts || part;
-                }
-                if (again != null) {
-                    again.cuts |= recuts || part;
-                }
-                if (once == null && again == null) {
-                    continue;
-                }
-                boolean coarse = true;
-                if (one.getValue() instanceof Change change) {
-                    if (!recuts && !(once != null && moves(0, f, timer))
-                            && !(again != null && moves(1, f, timer))) {
+                boolean started = at[f][i] != NONE;
+                boolean moves = started || recuts;
+                String what = "note or the detune";
+                for (int pass = 0; pass < 2; pass++) {
+                    Pair on = plays(pass, f, i);
+                    if (on == null) {
                         continue;
                     }
-                    coarse = change.placeReset() || recuts;
+                    on.cuts |= recuts || started && !cuts[pass][f][i].equals(whole(on));
+                    String value = started ? ""
+                            : moves(on, before(pass, f, timer), after(pass, f, timer));
+                    what = value.equals("level part") ? value : what;
+                    moves |= !value.isEmpty();
+                }
+                Pair once = plays(0, f, i);
+                Pair again = plays(1, f, i);
+                if (!moves || once == null && again == null) {
+                    continue;
                 }
                 if (once == null || again == null) {
                     throw new IllegalArgumentException("row " + frames[f] + ": Timer " + timer
-                            + " changes the note or the detune of a source on "
+                            + " changes the " + what + " of a source on "
                             + Tunes.name(either(f, i).target) + " that runs in one pass"
                             + " alone, and a row of the file does so in both or in neither");
                 }
-                note(f, i, timer, List.of(once, again), coarse);
+                note(f, i, timer, List.of(once, again), started || recuts
+                        || one.getValue() instanceof Change change && change.placeReset());
             }
         }
     }
 
-    /** Whether row {@code f} changes the note or the detune of the timer in
-     *  this pass. */
-    private boolean moves(int pass, int f, Timer timer) {
-        Tunes.Kept was = before(pass, f, timer);
-        Tunes.Kept is = after(pass, f, timer);
-        return !was.note().equals(is.note()) || !was.detune().equals(is.detune());
+    /** Which value for the periods of a pair is another one after a row than
+     *  before it: the note, the detune or the level part, or an empty text. A
+     *  level part that maps every level of the source to the same one is the
+     *  same. */
+    private String moves(Pair on, Tunes.Kept was, Tunes.Kept is) {
+        if (!was.note().equals(is.note())) {
+            return "note";
+        }
+        if (!was.detune().equals(is.detune())) {
+            return "detune";
+        }
+        return on.levels.stream().allMatch(level -> level(part(was.levelPart()), level)
+                == level(part(is.levelPart()), level)) ? "" : "level part";
     }
 
     /**
@@ -843,19 +970,26 @@ final class Pitches {
         if (!needs.isEmpty()) {
             throw inOnePass(f, timer, needs);
         }
-        operate(f, timer, new Change(change.prescaler(), change.count(), Map.of(),
-                recuts ? change.cut() : Optional.empty(), change.note(), change.detune(),
-                change.timerReset(), change.placeReset()));
+        operate(f, timer, with(change, Map.of(), recuts ? change.cut() : Optional.empty(),
+                change.placeReset()));
         return recuts;
+    }
+
+    /** The change with this mapping, this cut and this reset of the place. */
+    private static Change with(Change change, Map<Register, Integer> mapping,
+                               Optional<Cut> cut, boolean placeReset) {
+        return new Change(change.prescaler(), change.count(), mapping, cut, change.note(),
+                change.detune(), change.levelPart(), change.shapePart(), change.timerReset(),
+                placeReset);
     }
 
     /**
      * Does the same for a change in a row where {@code start} can wait for its
      * switch. The player makes the tick handlers of the new source in its row,
      * and those of the source before it can still be in use, so there is no
-     * space for others. Such a change therefore leaves the note, the detune and
-     * the cut of each source that can run as they are, and is an error
-     * otherwise.
+     * space for others. Such a change therefore leaves the note, the detune,
+     * the parts and the cut of each source that can run as they are, and is an
+     * error otherwise.
      *
      * <p>The mapping of the change is for a source on another target. The row
      * also sets it if a source on a pitch target runs already, which does not
@@ -867,13 +1001,13 @@ final class Pitches {
         for (int pass = 0; pass < 2; pass++) {
             boolean others = false;
             for (Running one : running(pass, f, i)) {
-                String what = one.changes(change);
+                String what = changes(one, change);
                 if (!what.isEmpty()) {
                     throw new IllegalArgumentException("row " + frames[f] + ": Timer " + timer
                             + " changes the " + what + " while the start of row "
                             + frames[starts.get(start).row] + " can still wait, and a row changes"
-                            + " the note, the detune or the cut of a source on a pitch target"
-                            + " before such a start or after its switch");
+                            + " the note, the detune, a part or the cut of a source on a pitch"
+                            + " target before such a start or after its switch");
                 }
                 others |= one.pair() == null;
             }
@@ -883,9 +1017,26 @@ final class Pitches {
         if (maps && alone) {
             throw inOnePass(f, timer, "mapping");
         }
-        operate(f, timer, new Change(change.prescaler(), change.count(),
-                maps ? change.mapping() : Map.of(), Optional.empty(), change.note(),
-                change.detune(), change.timerReset(), change.placeReset()));
+        operate(f, timer, with(change, maps ? change.mapping() : Map.of(), Optional.empty(),
+                change.placeReset()));
+    }
+
+    /** Which value of a source a change sets to another one: one of
+     *  {@link #moves}, its shape part or its cut, or an empty text. A shape
+     *  part with the same shapes for every row of the source is the same. */
+    private String changes(Running one, Change change) {
+        Pair on = one.pair();
+        if (on != null) {
+            Tunes.Kept is = one.kept().after(change);
+            String value = moves(on, one.kept(), is);
+            if (!value.isEmpty()) {
+                return value;
+            }
+            if (on.buzzer && !shapes(on.source, one.kept()).equals(shapes(on.source, is))) {
+                return "shape part";
+            }
+        }
+        return change.cut().orElse(one.cut()).equals(one.cut()) ? "" : "cut";
     }
 
     /** The error for a change that needs a column of the file in one pass,
@@ -908,19 +1059,30 @@ final class Pitches {
 
     /**
      * Adds a row that sets the note and the detune that the timer keeps after
-     * it. {@code always} is true if the row starts a source, resets the place
-     * or sets another cut. The coarse bit is then 1, and otherwise if the high
-     * byte of a period changes in one of the passes (SPEC.md 1.14).
+     * it, the detune through the level part. {@code always} is true if the row
+     * starts a source, resets the place or sets another cut. The coarse bit is
+     * then 1, and otherwise if the high byte of a period changes in one of the
+     * passes (SPEC.md 1.14).
+     *
+     * <p>A row has one number of a detune for both passes. If both play one
+     * source, and the timer keeps two level parts, both parts must therefore
+     * have the same entries for the levels of the source.
      */
     private void note(int f, int i, Timer timer, List<Pair> ons, boolean always) {
         Tunes.Kept once = after(0, f, timer);
         Tunes.Kept again = after(1, f, timer);
         int note = both(f, timer, "note", once.note().orElseThrow(), again.note().orElseThrow());
-        int detune = both(f, timer, "detune", once.detune().orElseThrow(),
-                again.detune().orElseThrow());
+        both(f, timer, "detune", once.detune().orElseThrow(), again.detune().orElseThrow());
+        List<Mapped> detunes = List.of(mapped(ons.get(0), once), mapped(ons.get(1), again));
+        if (ons.get(0) == ons.get(1) && ons.get(0).levels.stream().anyMatch(level ->
+                entry(detunes.get(0), level) != entry(detunes.get(1), level))) {
+            throw keeps(f, timer, "through the level part", part(once.levelPart()),
+                    part(again.levelPart()), "the level part");
+        }
         boolean coarse = always;
         for (int pass = 0; pass < 2; pass++) {
             Pair on = ons.get(pass);
+            Mapped detune = detunes.get(pass);
             if (!on.detunes.contains(detune)) {
                 on.detunes.add(detune);
             }
@@ -934,30 +1096,53 @@ final class Pitches {
                 highest[scale] = Math.max(highest[scale], entry);
                 if (!coarse) {
                     Tunes.Kept was = before(pass, f, timer);
-                    int before = was.note().orElseThrow()
-                            + entry(was.detune().orElseThrow(), level);
+                    int before = was.note().orElseThrow() + entry(mapped(on, was), level);
                     coarse = periods[scale][entry] >> 8 != periods[scale][before] >> 8;
                 }
             }
         }
-        notes.add(new NoteRow(f, i, note, detune, ons,
-                List.of(cuts[0][f][i], cuts[1][f][i]), coarse));
+        notes.add(new NoteRow(f, i, note, ons, List.of(cuts[0][f][i], cuts[1][f][i]), detunes,
+                coarse));
     }
 
     /** The value that a timer keeps in both passes. */
     private int both(int f, Timer timer, String name, int first, int loop) {
         if (first != loop) {
-            throw new IllegalArgumentException("row " + frames[f] + ": Timer " + timer
-                    + " plays at the " + name + " the timer keeps, " + first + " in the first"
-                    + " pass and " + loop + " in the loop, and a row has one for both: set the"
-                    + " note and the detune in this row");
+            throw keeps(f, timer, "at the " + name, first, loop, "the note and the detune");
         }
         return first;
     }
 
+    /** The error for a row in which the timer keeps another value in the loop
+     *  than in the first pass. */
+    private IllegalArgumentException keeps(int f, Timer timer, String plays, int first,
+                                           int loop, String sets) {
+        return new IllegalArgumentException("row " + frames[f] + ": Timer " + timer + " plays "
+                + plays + " the timer keeps, " + first + " in the first pass and " + loop
+                + " in the loop, and a row has one for both: set " + sets + " in this row");
+    }
+
+    /** The detune of a pair with these values. */
+    private Mapped mapped(Pair on, Tunes.Kept kept) {
+        int part = part(kept.levelPart());
+        boolean same = on.levels.stream().allMatch(level -> level(part, level) == level);
+        return new Mapped(same ? Tunes.IDENTITY : part, kept.detune().orElseThrow());
+    }
+
+    /** The level to which a level part maps one. */
+    private int level(int part, int level) {
+        return part == Tunes.IDENTITY ? level
+                : tune.transformations().get(part - 1).entries().get(level);
+    }
+
     /** The distance of a level from the note in a detune. */
-    private int entry(int detune, int level) {
-        return tune.detunes().get(detune - 1).entries().get(level);
+    private int entry(Mapped one, int level) {
+        return tune.detunes().get(one.detune() - 1).entries().get(level(one.part(), level));
+    }
+
+    /** The cut with every row of the source of a pair. */
+    private Cut whole(Pair on) {
+        return new Cut(0, Tunes.size(tune, on.source) - 1);
     }
 
     /**
@@ -1034,9 +1219,10 @@ final class Pitches {
     }
 
     /** Whether start {@code n} writes the period in row {@code f}, and does
-     *  not wait for its switch then. */
+     *  not wait for its switch then. For a change of the shape part the source
+     *  runs already. */
     private boolean begins(int pass, int f, int n) {
-        return starts.get(n).row == f
+        return starts.get(n).row == f && !starts.get(n).shapes
                 && earlier(pass, f, Schema.effect(starts.get(n).timer), true).isEmpty();
     }
 
@@ -1341,9 +1527,10 @@ final class Pitches {
 
     /**
      * Makes the sources of the file. Pairs of one source on different effects
-     * share one if the order of the levels is the same in the detunes of all
-     * of them. A timer that starts a source on two targets has two pairs, and
-     * so the file has the source twice.
+     * share one if they have the same shapes, and if the order of the levels
+     * is the same in the detunes of all of them. A timer that starts a source
+     * on two targets or with two lists of shapes has two pairs, and so the
+     * file has the source twice.
      */
     private void share() {
         for (Pair one : pairs) {
@@ -1352,12 +1539,10 @@ final class Pitches {
             String source = tune.sources().get(one.source - 1).name();
             if (clash != null) {
                 throw new IllegalArgumentException("the source " + source + " runs on "
-                        + Tunes.name(one.target) + " with detune " + clash.rises() + ", "
-                        + tune.detunes().get(clash.rises() - 1).name() + ", where level "
-                        + clash.low() + " is below level " + clash.high() + ", and with detune "
-                        + clash.falls() + ", " + tune.detunes().get(clash.falls() - 1).name()
-                        + ", where it is above it, and the player has one order for the levels"
-                        + " of a source");
+                        + Tunes.name(one.target) + " with " + name(clash.rises())
+                        + ", where level " + clash.low() + " is below level " + clash.high()
+                        + ", and with " + name(clash.falls()) + ", where it is above it, and the"
+                        + " player has one order for the levels of a source");
             }
             if (one.buzzer && ranks.size() > Pitch.LEVELS / 2) {
                 throw new IllegalArgumentException("the source " + source + " runs on "
@@ -1381,10 +1566,20 @@ final class Pitches {
         }
     }
 
+    /** A detune by number and name, with the transformation of its level part,
+     *  if there is one. */
+    private String name(Mapped one) {
+        String detune = "detune " + one.detune() + ", "
+                + tune.detunes().get(one.detune() - 1).name();
+        return one.part() == Tunes.IDENTITY ? detune : detune + ", through transformation "
+                + one.part() + ", " + tune.transformations().get(one.part() - 1).name();
+    }
+
     /** Whether the pair can use this source of the file. */
     private boolean joins(FileSource file, Pair one) {
-        List<Integer> detunes = Schema.union(file.detunes, one.detunes);
-        return file.pairs.stream().noneMatch(other -> other.effect == one.effect)
+        List<Mapped> detunes = Schema.union(file.detunes, one.detunes);
+        return file.pairs.stream().noneMatch(other -> other.effect == one.effect
+                        || !other.shapes.equals(one.shapes))
                 && clash(one, detunes) == null && detunes.size() <= Pitch.DETUNES
                 && !(one.buzzer && ranks(one, detunes).size() > Pitch.LEVELS / 2);
     }
@@ -1392,7 +1587,7 @@ final class Pitches {
     /** Two levels in another order in two detunes: {@code low} is below
      *  {@code high} in the detune {@code rises}, and above it in the detune
      *  {@code falls}. */
-    private record Clash(int low, int high, int rises, int falls) {
+    private record Clash(int low, int high, Mapped rises, Mapped falls) {
     }
 
     /**
@@ -1402,7 +1597,7 @@ final class Pitches {
      * must be the same in every detune (SPEC.md 3.7). For the buzzer there is
      * no such order.
      */
-    private @Nullable Clash clash(Pair one, List<Integer> detunes) {
+    private @Nullable Clash clash(Pair one, List<Mapped> detunes) {
         if (one.buzzer) {
             return null;
         }
@@ -1411,14 +1606,14 @@ final class Pitches {
                 if (high <= low) {
                     continue;
                 }
-                int rises = 0;
-                int falls = 0;
-                for (int detune : detunes) {
+                Mapped rises = null;
+                Mapped falls = null;
+                for (Mapped detune : detunes) {
                     int rise = entry(detune, high) - entry(detune, low);
-                    rises = rise > 0 && rises == 0 ? detune : rises;
-                    falls = rise < 0 && falls == 0 ? detune : falls;
+                    rises = rise > 0 && rises == null ? detune : rises;
+                    falls = rise < 0 && falls == null ? detune : falls;
                 }
-                if (rises != 0 && falls != 0) {
+                if (rises != null && falls != null) {
                     return new Clash(low, high, rises, falls);
                 }
             }
@@ -1431,7 +1626,7 @@ final class Pitches {
      * for the buzzer in that of their numbers. Levels with the same entry in
      * each of the detunes are one rank.
      */
-    private List<List<Integer>> ranks(Pair one, List<Integer> detunes) {
+    private List<List<Integer>> ranks(Pair one, List<Mapped> detunes) {
         List<Integer> levels = new ArrayList<>(one.levels);
         if (!one.buzzer) {
             Map<Integer, Long> sums = new HashMap<>();
@@ -1461,7 +1656,7 @@ final class Pitches {
 
     /** A detune as the entries for the levels of the file. The player needs
      *  two levels, so a source with one has its entry twice. */
-    private List<Integer> entries(FileSource file, int detune) {
+    private List<Integer> entries(FileSource file, Mapped detune) {
         List<Integer> made = new ArrayList<>();
         for (List<Integer> rank : file.ranks) {
             made.add(entry(detune, rank.get(0)));
@@ -1478,11 +1673,10 @@ final class Pitches {
      * the lists of both.
      *
      * <p>A new note is in the registers after the frame, or after the first
-     * tick whose row has another level than the row before it (YMXS, SPEC.md
-     * 3.10.6). The rows that a source plays can have one level alone, and two
-     * levels of the tune can be one in the file, whose tick then leaves the
-     * period out. Each row that sets a note of such a source therefore has the
-     * coarse bit, so that the frame writes the period.
+     * tick whose row has another level than the row before it, each through
+     * the level part (YMXS, SPEC.md 3.10.6). A row that sets a note has the
+     * coarse bit, so that the frame writes the period, if a tick can leave
+     * that one out ({@link #hides}).
      */
     private void lists() {
         for (NoteRow one : notes) {
@@ -1493,10 +1687,9 @@ final class Pitches {
                 FileSource file = on.file();
                 if (!in.contains(file)) {
                     in.add(file);
-                    entries.add(entries(file, one.detune));
-                    one.coarse |= file.ranks.size() < on.levels.size();
+                    entries.add(entries(file, one.detunes.get(pass)));
                 }
-                one.coarse |= single(on, one.cuts.get(pass));
+                one.coarse |= hides(on, one.cuts.get(pass), one.detunes.get(pass).part());
             }
             one.number = place(in, entries, false);
             if (one.number == NONE) {
@@ -1529,11 +1722,14 @@ final class Pitches {
         }
     }
 
-    /** Whether the rows of a cut have one level in the file. */
-    private boolean single(Pair on, Cut cut) {
-        return tune.sources().get(on.source - 1).table().rows()
-                .subList(cut.first(), cut.last() + 1).stream()
-                .map(row -> on.file().level(row.get(0))).distinct().count() == 1;
+    /** Whether the ticks of a pair can leave out a new note under this cut and
+     *  level part. The rows of the cut can have one level alone, or the file
+     *  can have one level for two. */
+    private boolean hides(Pair on, Cut cut, int part) {
+        return table(on.source).subList(cut.first(), cut.last() + 1).stream()
+                .map(row -> level(part, row.get(0))).distinct().count() == 1
+                || on.file().ranks.stream().anyMatch(rank -> rank.stream()
+                        .map(level -> level(part, level)).distinct().count() > 1);
     }
 
     /** The first number at which each of the lists has the entries for it, or
@@ -1572,16 +1768,19 @@ final class Pitches {
             one.number = list.size();
         }
         for (TimerStart now : starts) {
+            int source = now.pair == null ? now.start.source() : now.pair.file().number;
+            if (now.shapes) {
+                begins[now.row][Schema.effect(now.timer)] = source;
+                continue;
+            }
             if (now.pair == null && !now.resets) {
                 continue;
             }
             Change change = now.start.change();
             boolean whole = now.pair != null && Schema.whole(tune, now.start);
-            operate(now.row, now.timer, new Start(
-                    now.pair == null ? now.start.source() : now.pair.file().number,
-                    now.start.target(), now.start.deferred(), new Change(change.prescaler(),
-                    change.count(), change.mapping(), whole ? Optional.empty() : change.cut(),
-                    change.note(), change.detune(), change.timerReset(),
+            operate(now.row, now.timer, new Start(source, now.start.target(),
+                    now.start.deferred(), with(change, change.mapping(),
+                    whole ? Optional.empty() : change.cut(),
                     change.placeReset() || now.resets)));
         }
         return new org.ymxs.YMXS.Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
@@ -1591,24 +1790,45 @@ final class Pitches {
     }
 
     /** A source as the file has it. A row for the buzzer has the level in
-     *  bits 6 to 4 and the shape below it. The player needs two rows, so a
-     *  source of one row has it twice (SPEC.md 3.7). */
+     *  bits 6 to 4 and the shape below it, through the shape part. The player
+     *  needs two rows, so a source of one row has it twice (SPEC.md 3.7). */
     private Source source(FileSource one) {
-        Source source = tune.sources().get(one.source - 1);
+        Pair on = one.pairs.get(0);
         List<Integer> values = new ArrayList<>();
-        for (List<Integer> row : source.table().rows()) {
+        for (List<Integer> row : table(one.source)) {
             int value = one.level(row.get(0));
-            values.add(one.pairs.get(0).buzzer ? value << 4 | row.get(1) : value);
+            values.add(on.buzzer ? value << 4 | on.shapes.get(values.size()) : value);
         }
         if (values.size() == 1) {
             values.add(values.get(0));
         }
-        return Tunes.repeating(source.name(), values, 0);
+        return Tunes.repeating(tune.sources().get(one.source - 1).name(), values, 0);
     }
 
-    /** Writes the pitch columns into a table with all groups (SPEC.md
-     *  1.14). */
-    void write(byte[][] column) {
+    /** The source of the new tune for each change that is a start in the file,
+     *  by row and effect, and 0 for every other operation. */
+    int[][] begins() {
+        return begins;
+    }
+
+    /**
+     * Writes the pitch columns into a table with all groups (SPEC.md 1.14), and
+     * the source of each start that is a change of the shape part in the tune.
+     * {@code started} has the numbers of the sources of the new tune in the
+     * order of the file.
+     *
+     * <p>The target and the cut that the player keeps are those of the source
+     * that runs, so the row leaves their columns as they are for a change. Its
+     * rate columns are also those of a change.
+     */
+    void write(byte[][] column, List<Integer> started) {
+        for (TimerStart now : starts) {
+            int i = Schema.effect(now.timer);
+            if (now.shapes) {
+                column[Columns.EFFECT + 4 * i + 1][now.row] =
+                        (byte) (0x80 | started.indexOf(begins[now.row][i]) + 1);
+            }
+        }
         for (NoteRow one : notes) {
             int first = Columns.PITCH + one.effect;
             column[first][one.row] = (byte) one.number;
@@ -1759,13 +1979,13 @@ final class Pitches {
         }
         Tunes.Kept kept = after(pass, f, Schema.timer(i));
         Cut cut = cuts[pass][f][i];
-        List<List<Integer>> values = tune.sources().get(on.source - 1).table().rows();
+        List<Integer> entries = tune.detunes().get(kept.detune().orElseThrow() - 1).entries();
+        List<List<Integer>> values = table(on.source);
         List<List<Integer>> all = new ArrayList<>();
         all.add(List.of(cut.first(), cut.last()));
         for (List<Integer> row : values.subList(cut.first(), cut.last() + 1)) {
-            all.add(List.of(kept.note().orElseThrow()
-                    + entry(kept.detune().orElseThrow(), row.get(0)),
-                    on.buzzer ? row.get(1) : 0));
+            all.add(List.of(kept.note().orElseThrow() + entries.get(Tunes.level(tune, kept, row)),
+                    on.buzzer ? Tunes.shape(tune, kept, row) : 0));
         }
         if (values.size() == 1 && !player.isEmpty()) {
             all.set(0, player.get(0));

@@ -121,7 +121,8 @@ final class Schema {
         }
         // Sources are numbered in the order in which they first start. Copy
         // from frame is source S, after the tables (SPEC.md 3.1.5, 3.1.7).
-        List<Integer> started = started(rows);
+        List<Integer> started = pitches != null ? started(rows, pitches.begins())
+                : started(rows);
         List<Source> sources = new ArrayList<>();
         for (int number : started) {
             sources.add(tune.sources().get(number - 1));
@@ -198,7 +199,7 @@ final class Schema {
         }
         verify(column, repeat, kept.relies);
         if (pitches != null) {
-            pitches.write(column);
+            pitches.write(column, started);
         }
         // The claim list has the claims and restores of explicit timers.
         // Their effects count as used, also without a start (SPEC.md 3.3,
@@ -323,12 +324,20 @@ final class Schema {
     /** The numbers of the sources, from 1, in the order in which they first
      *  start: by row, and then by timer, A to D (SPEC.md 3.1.5). */
     static List<Integer> started(List<Row> rows) {
+        return started(rows, new int[rows.size()][4]);
+    }
+
+    /** The same with the sources that a change starts in the file.
+     *  {@code begins} has their numbers by row and effect, and 0 for every
+     *  other operation ({@link Pitches}). */
+    private static List<Integer> started(List<Row> rows, int[][] begins) {
         List<Integer> out = new ArrayList<>();
-        for (Row row : rows) {
-            for (Operation one : Tunes.operations(row).values()) {
-                if (one instanceof Start start && start.source() != Tunes.FRAME
-                        && !out.contains(start.source())) {
-                    out.add(start.source());
+        for (int f = 0; f < rows.size(); f++) {
+            for (Map.Entry<Timer, Operation> one : Tunes.operations(rows.get(f)).entrySet()) {
+                int source = one.getValue() instanceof Start start ? start.source()
+                        : begins[f][effect(one.getKey())];
+                if (source != Tunes.FRAME && !out.contains(source)) {
+                    out.add(source);
                 }
             }
         }

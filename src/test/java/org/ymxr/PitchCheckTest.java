@@ -317,6 +317,28 @@ final class PitchCheckTest {
                 + " start is from or to a pitch source"));
         out.put(p -> {
             waits(p);
+            p.column[Columns.EFFECT + 7][4] = 120;
+            p.effect(5, 1, 0, 0x83, LATER | 7, 240);
+            p.effect(6, 1, 0, 0, 0x80 | Columns.TIMER_RESET | 7); // writes the kept count
+            p.note(11, 1, 0, 0, 0);
+        }, List.of("9: effect 1 sets its note while the start of row 5 can still wait, and that"
+                        + " start is from or to a pitch source",
+                "9: effect 1 sets its cut while the start of row 5 can still wait, and that start"
+                        + " is from or to a pitch source"));
+        out.put(p -> {
+            waits(p);
+            p.effect(5, 1, 0, 0x83, LATER | 7, 60);
+            p.effect(6, 1, 0, 0x83);                    // leaves the rate to the timer
+            p.note(6, 1, COARSE, 100, 0);
+            p.effect(7, 1, 0, 0x83, LATER | 7);
+            p.note(7, 1, COARSE, 100, 0);
+            p.note(11, 1, 0, 0, 0);
+        }, List.of("9: effect 1 sets its note while the start of row 7 can still wait, and that"
+                        + " start is from or to a pitch source",
+                "9: effect 1 sets its cut while the start of row 7 can still wait, and that start"
+                        + " is from or to a pitch source"));
+        out.put(p -> {
+            waits(p);
             p.effect(5, 1, 0x80 | 8, 0x84);
             p.note(5, 1, 0, 0, 0);
             p.column[cut + 1][9] = 0;

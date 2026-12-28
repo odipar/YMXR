@@ -43,6 +43,7 @@ import org.ymxs.YMXS.Stop;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Target;
 import org.ymxs.YMXS.Timer;
+import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
@@ -225,13 +226,15 @@ final class PitchTunesTest {
                     List.of(PitchesTest.TONE_B), List.of(), List.of(TONE_C)));
 
     /** A random tune: its sources, with the numbers of those for a tone, for
-     *  the buzzer and for a volume, and its detunes. A cut of a change must be
-     *  inside each source of its timer, so it is in the first {@code least}
-     *  rows, and each source has this number of rows or more. */
+     *  the buzzer and for a volume, its detunes and its transformations. A cut
+     *  of a change must be inside each source of its timer, so it is in the
+     *  first {@code least} rows, and each source has this number of rows or
+     *  more. */
     private static final class Made {
         final int least;
         final List<Source> sources = new ArrayList<>();
         final List<Detune> detunes = new ArrayList<>();
+        final List<Transformation> transformations = new ArrayList<>();
         final List<Integer> tones = new ArrayList<>();
         final List<Integer> buzzers = new ArrayList<>();
         final List<Integer> volumes = new ArrayList<>();
@@ -260,11 +263,17 @@ final class PitchTunesTest {
         Scale buzzer = new Scale(((100 + d.below(32000)) << 16) + d.below(65536),
                 128 << d.below(8));
         List<Detune> detunes = new ArrayList<>();
-        randomDetunes(d, detunes);
+        List<Transformation> transformations =
+                new ArrayList<>(List.of(PitchesTest.HALF, PitchesTest.THIRD));
+        List<Integer> order = randomDetunes(d, detunes);
+        if (d.one(3)) {
+            randomParts(d, transformations, order);
+        }
         // Copy from frame has one row, and is in the tunes with a source of
         // one.
         Made made = new Made(d.of(List.of(1, 1, 4)));
         made.detunes.addAll(detunes);
+        made.transformations.addAll(transformations);
         randomSources(d, made);
         List<List<Target>> targets = d.of(TARGETS);
         int size = 1 + d.below(24);
@@ -303,15 +312,14 @@ final class PitchTunesTest {
                     claims && f == 0 ? Set.of(Timer.A) : Set.of(),
                     claims && f == size - 1 ? Set.of(Timer.A) : Set.of()));
         }
-        return new Tune("random", "", "PitchTunesTest", 50, made.sources,
-                List.of(PitchesTest.HALF, PitchesTest.THIRD),
+        return new Tune("random", "", "PitchTunesTest", 50, made.sources, made.transformations,
                 repeat < size ? Tunes.repeating(rows, repeat) : Tunes.once(rows), "", "",
                 Optional.of(tones), Optional.of(buzzer), made.detunes);
     }
 
     /** Adds 1 to 6 detunes of 16 levels. Most of them have the levels in one
-     *  order. */
-    private static void randomDetunes(Dice d, List<Detune> detunes) {
+     *  order, which it returns. */
+    private static List<Integer> randomDetunes(Dice d, List<Detune> detunes) {
         List<Integer> order = new ArrayList<>(IntStream.range(0, 16).boxed().toList());
         if (d.one(2)) {
             for (int left = 15; left > 0; left--) {
@@ -333,6 +341,30 @@ final class PitchTunesTest {
                 Collections.swap(entries, 0, 1);
             }
             detunes.add(new Detune("detune " + number, entries));
+        }
+        return order;
+    }
+
+    /** Adds three transformations for the level parts and the shape parts. Most
+     *  of them keep this order of the levels, and one in two leaves the ones in
+     *  the middle as they are. */
+    private static void randomParts(Dice d, List<Transformation> to, List<Integer> order) {
+        for (int number = 1; number <= 3; number++) {
+            List<Integer> entries = new ArrayList<>(Collections.nCopies(16, 0));
+            int first = d.below(8);
+            int last = 15 - d.below(8);
+            boolean steps = d.one(2);
+            for (int at = 0; at < 16; at++) {
+                if (steps && at > 0) {
+                    first = Math.min(15, first + d.below(3));
+                }
+                entries.set(order.get(at), order.get(
+                        steps ? first : Math.min(Math.max(at, first), last)));
+            }
+            if (d.one(20)) {
+                Collections.swap(entries, 0, 1);
+            }
+            to.add(new Transformation("part " + number, entries));
         }
     }
 
@@ -365,7 +397,7 @@ final class PitchTunesTest {
     }
 
     /** A cut of a source with this number of rows. */
-    private static Optional<Cut> randomPart(Dice d, int rows) {
+    private static Optional<Cut> randomCut(Dice d, int rows) {
         int first = d.below(rows);
         return Optional.of(new Cut(first, first + d.below(rows - first)));
     }
@@ -378,18 +410,22 @@ final class PitchTunesTest {
         Optional<Cut> cut = Optional.empty();
         OptionalInt note = OptionalInt.empty();
         OptionalInt detune = OptionalInt.empty();
+        OptionalInt level = OptionalInt.empty();
+        OptionalInt shape = OptionalInt.empty();
         boolean timerReset;
         boolean placeReset;
 
         Change change() {
-            return new Change(prescaler, count, mapping, cut, note, detune, timerReset,
-                    placeReset);
+            return new Change(prescaler, count, mapping, cut, note, detune, level, shape,
+                    timerReset, placeReset);
         }
     }
 
     /** An operation for a timer that keeps these values. A start has a value
      *  that the timer does not keep yet, and leaves out some of the others.
-     *  {@code volume} is the register of the timer for a volume. */
+     *  {@code volume} is the register of the timer for a volume. The parts of
+     *  the levels and the shapes are the identity and the transformations of
+     *  {@link #randomParts}. */
     private static Operation randomOperation(Dice d, Made made, Tunes.Kept kept,
                                              List<Target> targets, Register volume) {
         int note = 1500 + d.below(8000);
@@ -401,6 +437,15 @@ final class PitchTunesTest {
         int count = 50 + d.below(100);
         Prescaler prescaler = Chip.prescaler(d.of(List.of(10, 64, 200)));
         Fields change = new Fields();
+        if (made.transformations.size() > 2) {
+            List<Integer> numbers = List.of(0, 3, 4, 5);
+            if (d.one(3)) {
+                change.level = OptionalInt.of(d.of(numbers));
+            }
+            if (d.one(2)) {
+                change.shape = OptionalInt.of(d.of(numbers));
+            }
+        }
         int thrown = d.below(10);
         if (thrown < 5) {
             Target target = Tunes.setting(volume);
@@ -418,7 +463,7 @@ final class PitchTunesTest {
                     change.detune = OptionalInt.of(detune);
                 }
                 if (d.one(4)) {
-                    change.cut = randomPart(d, Tunes.size(made.sources.get(source - 1)));
+                    change.cut = randomCut(d, Tunes.size(made.sources.get(source - 1)));
                 }
             } else if (!targets.isEmpty() && targets.get(0) instanceof PitchTone tone
                     && made.least == 1 && d.one(3)) {
@@ -443,6 +488,9 @@ final class PitchTunesTest {
             boolean leaves = kept.target().equals(Optional.of(target)) && d.one(2);
             return new Start(source, leaves ? Optional.empty() : Optional.of(target), deferred,
                     change.change());
+        }
+        if ((change.level.isPresent() || change.shape.isPresent()) && d.one(2)) {
+            return change.change();
         }
         switch (thrown) {
             case 5, 6 -> change.note = OptionalInt.of(note);
@@ -469,7 +517,7 @@ final class PitchTunesTest {
             }
         }
         if (d.one(6)) {
-            change.cut = randomPart(d, made.least);
+            change.cut = randomCut(d, made.least);
         }
         return change.change();
     }
@@ -522,9 +570,10 @@ final class PitchTunesTest {
         return cut.first() + (place - cut.first() + rows - back) % rows;
     }
 
-    /** A source of the tune that runs on a timer, or that waits for its switch.
-     *  {@code rows} is empty for copy from frame. The rate is that of a running
-     *  effect, and the resets are those of the start. */
+    /** A source of the tune that runs on a timer, or that waits for its
+     *  switch. {@code rows} is empty for copy from frame. {@code levels} and
+     *  {@code shapes} are the level part and the shape part. The rate is that
+     *  of a running effect, and the resets are those of the start. */
     private static final class Playing {
         final List<List<Integer>> rows;
         final boolean repeats;
@@ -541,6 +590,8 @@ final class PitchTunesTest {
         Cut cut;
         int note;
         int detune;
+        int levels;
+        int shapes;
         int divisor;
         int count;
 
@@ -552,6 +603,8 @@ final class PitchTunesTest {
             this.parts = new EnumMap<>(kept.parts());
             this.timer = start.change().timerReset();
             this.place = start.change().placeReset();
+            this.levels = kept.levelPart().orElseThrow();
+            this.shapes = kept.shapePart().orElseThrow();
             this.divisor = Chip.divides(kept.prescaler().orElseThrow());
             this.count = Chip.ticks(kept.count().orElseThrow());
             List<List<Integer>> list = start.source() == Tunes.FRAME ? List.of()
@@ -673,6 +726,8 @@ final class PitchTunesTest {
             }
             on.note = change.note().orElse(on.note);
             on.detune = change.detune().orElse(on.detune);
+            on.levels = change.levelPart().orElse(on.levels);
+            on.shapes = change.shapePart().orElse(on.shapes);
             if (!on.single) {
                 on.cut = change.cut().orElse(on.cut);
             }
@@ -707,10 +762,25 @@ final class PitchTunesTest {
                     && (!copies || on.rows.isEmpty()) && on.writes(register));
         }
 
-        /** The row that is {@code back} rows before the place of the timer. */
+        /** The level and the shape of the row that is {@code back} rows before
+         *  the place of the timer, each through its part (YMXS, SPEC.md
+         *  3.10.4). The shape of a tone is 0. */
         List<Integer> level(int x, int back) {
             Playing on = Objects.requireNonNull(runs[x]);
-            return on.rows.get(before(place[x], on.cut, back));
+            List<Integer> row = on.rows.get(before(place[x], on.cut, back));
+            return List.of(through(on.levels, row.get(0)),
+                    row.size() > 1 ? through(on.shapes, row.get(1)) : 0);
+        }
+
+        private int through(int part, int value) {
+            return part == Tunes.IDENTITY ? value
+                    : tune.transformations().get(part - 1).entries().get(value);
+        }
+
+        /** Whether the source of the timer has one level under its cut. */
+        boolean single(int x) {
+            return IntStream.range(0, Tunes.size(Objects.requireNonNull(runs[x]).cut))
+                    .map(back -> level(x, back).get(0)).distinct().count() == 1;
         }
 
         /** Writes the period of that row, and returns the first register. */
@@ -1205,12 +1275,13 @@ final class PitchTunesTest {
      * <p>{@code known} has the registers that are the same in both. After a
      * note change without the coarse bit a register is late: it has the period
      * of the tune from the first tick on whose row has another level than the
-     * row before it (YMXS, SPEC.md 3.10.6). A register is mixed if a row of the
-     * file sets it while a pitch source runs, up to the switch to a deferred
-     * start: a tick then leaves out the byte that is the same as in the row
-     * before it. {@code lost} has the effects whose timer a row of the file
-     * starts again after a source that played once, for which the converter has
-     * a warning.
+     * row before it, each through the level part. If all rows of the cut have
+     * one level, it is not late (YMXS, SPEC.md 3.10.6). A register is mixed if
+     * a row of the file sets it while a pitch source runs, up to the switch to
+     * a deferred start: a tick then leaves out the byte that is the same as in
+     * the row before it. {@code lost} has the effects whose timer a row of the
+     * file starts again after a source that played once, for which the
+     * converter has a warning.
      *
      * <p>The file must also follow the rules of ymxr-check (SPEC.md 6.2).
      */
@@ -1233,6 +1304,10 @@ final class PitchTunesTest {
          *  target, that a tick performed after the frame of the start. */
         private int later;
 
+        /** The number of changes that start a source in the file, which has
+         *  other shapes. */
+        private int shapes;
+
         Both(Dice d, Tune tune, byte[] file) {
             this.d = d;
             this.tune = tune;
@@ -1241,8 +1316,8 @@ final class PitchTunesTest {
             Arrays.fill(known, true);
         }
 
-        /** Plays both, and returns {@link #later}. */
-        int play() {
+        /** Plays both. */
+        void play() {
             assertEquals(List.of(), Check.places(got.read), "the check of the file");
             int size = Tunes.size(tune.table());
             int frames = size + 2 * (size - tune.table().repeat().orElse(size));
@@ -1257,7 +1332,6 @@ final class PitchTunesTest {
                     // plays each tick of the frame
                 }
             }
-            return later;
         }
 
         private static int effect(int x) {
@@ -1272,6 +1346,7 @@ final class PitchTunesTest {
          *  lost effect, which waits in the file alone. */
         private boolean row(int now) {
             @Nullable Playing[] was = want.runs.clone();
+            @Nullable FilePlays[] ran = got.runs.clone();
             Row row = want.operations(now);
             got.operations(now);
             for (Timer timer : Timer.values()) {
@@ -1288,10 +1363,13 @@ final class PitchTunesTest {
                 } else if (operation instanceof Stop) {
                     lost[i] = false;
                 } else if (operation instanceof Change change) {
+                    shapes += got.runs[i] != ran[i] ? 1 : 0;
                     lost[i] = on == null && got.clocks[i].divisor != 0;
-                    if (on != null && on.pitch && was[x] == on
-                            && (change.note().isPresent() || change.detune().isPresent())) {
-                        late[Chip.number(Tunes.registers(on.target).get(0))] = true;
+                    if (on != null && on.pitch) {
+                        int n = Chip.number(Tunes.registers(on.target).get(0));
+                        late[n] |= was[x] == on && (change.note().isPresent()
+                                || change.detune().isPresent() || change.levelPart().isPresent());
+                        late[n] &= !want.single(x);
                     }
                 }
                 places(x);
@@ -1487,15 +1565,17 @@ final class PitchTunesTest {
     /** The sum of {@link #bytes} for the random tunes 0 to 2,999. The Go test
      *  has the same one, so both converters make the same file of each
      *  tune. */
-    private static final long RANDOM_SUM = 0x2057fc7bL;
+    private static final long RANDOM_SUM = 0xbc9690c8L;
 
     /** The files of random tunes play the periods of the tunes. */
     @Test
     void theFileOfARandomTuneHasItsPeriods() {
         CRC32 sum = new CRC32();
         int plays = 0;
+        int cuts = 0;
         int parts = 0;
         int later = 0;
+        int shapes = 0;
         for (int seed = 0; seed < 3000; seed++) {
             Dice d = new Dice(seed);
             Tune tune = randomTune(d);
@@ -1509,19 +1589,23 @@ final class PitchTunesTest {
             sum.update(bytes(made, error));
             if (made != null && Columns.pitches(made.columns().effects)) {
                 plays++;
-                parts += Columns.pitchCuts(made.columns().effects) ? 1 : 0;
-                byte[] file = PitchesTest.file(made);
+                cuts += Columns.pitchCuts(made.columns().effects) ? 1 : 0;
+                parts += Tunes.mapsPitches(tune) ? 1 : 0;
+                Both both = new Both(d, tune, PitchesTest.file(made));
                 try {
-                    later += new Both(d, tune, file).play();
+                    both.play();
                 } catch (AssertionError wrong) {
                     throw new AssertionError("tune " + seed + ": " + wrong.getMessage(), wrong);
                 }
+                later += both.later;
+                shapes += both.shapes;
             }
         }
-        assertTrue(plays >= 1000 && parts >= 500 && later >= 80, plays + " of the tunes have a"
-                + " pitch source, " + parts + " a cut or a deferred start on one, and " + later
-                + " such starts are performed in a later frame, and the test is for 1000, 500 and"
-                + " 80 or more");
+        assertTrue(plays >= 1000 && cuts >= 500 && parts >= 300 && later >= 80 && shapes >= 80,
+                plays + " of the tunes have a pitch source, " + cuts + " a cut or a deferred"
+                + " start on one, and " + parts + " a level part or a shape part. " + later
+                + " such starts are performed in a later frame, and " + shapes + " changes start"
+                + " a source in the file. The test is for 1000, 500, 300, 80 and 80 or more");
         assertEquals(RANDOM_SUM, sum.getValue(), "the sum of the tunes in Go");
     }
 
@@ -1604,7 +1688,8 @@ final class PitchTunesTest {
     private static Change divided(Change change, Prescaler prescaler) {
         return new Change(change.prescaler().map(one -> prescaler), change.count(),
                 change.mapping(), change.cut(), change.note(), change.detune(),
-                change.timerReset(), change.placeReset());
+                change.levelPart(), change.shapePart(), change.timerReset(),
+                change.placeReset());
     }
 
     /** The pitch tune of the kit must play the two tables of YMXS, SPEC.md

@@ -1384,21 +1384,27 @@ final class ParityTest {
         return multiOf(set);
     }
 
-    /** Structures with a cut or a deferred start on a pitch target: the files of
-     *  version 18, the warnings, and two errors. */
+    /** Structures with a cut, a deferred start, a level part or a shape part
+     *  on a pitch target: the files of versions 17 and 18, the warnings, and
+     *  four errors. */
     @Test
-    void aTuneWithACutOfAPitchSourceConvertsTheSameInBothTrees() throws Exception {
-        for (int seed : new int[] {0, 501, 1104}) {
+    void aRandomTuneWithPitchSourcesConvertsTheSameInBothTrees() throws Exception {
+        for (int seed : new int[] {3, 8, 138, 161, 1541}) {
             byte[] structure = structure(PitchTunesTest.randomTune(seed));
             Ran made = same("ymxs-to-ymxr", structure);
             assertEquals(0, made.exit(), made.said());
-            assertEquals(Tune.PITCH_CUT, TuneFile.read(made.out()).version(), "tune " + seed);
-            assertEquals(seed > 0, made.said().contains(" can still wait, and Timer A plays on"),
-                    made.said());
+            assertEquals(seed == 3 ? Tune.PITCH : Tune.PITCH_CUT,
+                    TuneFile.read(made.out()).version(), "tune " + seed);
+            assertEquals(seed > 138, made.said().contains(
+                    " can still wait, and Timer B plays on"), made.said());
         }
         for (Map.Entry<Integer, String> one : Map.of(
-                145, "row 15: Timer A changes the note while the start of row 14 can still wait",
-                344, "row 9: copy from frame starts deferred and reads R4").entrySet()) {
+                93, "row 22: copy from frame starts deferred and reads R2",
+                107, "row 5: Timer A changes the note while the start of row 4 can still wait",
+                530, "with detune 2, detune 2, through transformation 4, part 2, where it is"
+                        + " above it",
+                843, "row 1: Timer D changes the shape part while the start of row 20 can still"
+                        + " wait").entrySet()) {
             Ran wrong = same("ymxs-to-ymxr", structure(PitchTunesTest.randomTune(one.getKey())));
             assertEquals(1, wrong.exit(), wrong.said());
             assertTrue(wrong.said().contains(one.getValue()), wrong.said());
