@@ -1569,7 +1569,7 @@ final class Schema {
     }
 
     /** The cut column of effect {@code i} in a row of {@link Columns#WHOLE}
-     *  columns, 41. That is the layout in which the rows are written, before
+     *  columns, 53. That is the layout in which the rows are written, before
      *  the groups that the tune does not use are left out (SPEC.md 3.3.5). */
     private static int cutColumn(int i) {
         return Columns.CUT + i;
@@ -1685,7 +1685,7 @@ final class Schema {
     }
 
     /**
-     * Writes the sync length of each voice, less 1, into the last three of 41
+     * Writes the sync length of each voice, less 1, into the last three of 53
      * columns (SPEC.md 1.12.2). It is the length that the row sets, or
      * otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has
      * one length for both passes. If the first pass and the loop differ, that

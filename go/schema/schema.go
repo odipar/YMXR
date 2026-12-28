@@ -1831,7 +1831,7 @@ func syncs(row ymxs.Row, out []byte) {
 }
 
 // lengths writes the sync length of each voice, less 1, into the last three
-// of 41 columns (SPEC.md 1.12.2). It is the length that the row sets, or
+// of 53 columns (SPEC.md 1.12.2). It is the length that the row sets, or
 // otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has one
 // length for both passes. If the first pass and the loop differ, that is an
 // error for a voice in read, whose length this row or a tick reads. For
