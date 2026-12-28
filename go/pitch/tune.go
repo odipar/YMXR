@@ -18,6 +18,7 @@ const (
 	TuneVersion  = 17 // a tune file with pitch tables
 	BoundVersion = 12 // a bound tune with a pitch block
 	Target       = 28 // the target for voice A; 29 is voice B and 30 voice C
+	ShapeTarget  = 31 // the target of an envelope table
 	Columns      = 33 // the 30 columns of every tune, and a depth for each voice
 	DepthColumn  = 30 // the depth of voice A
 
@@ -37,7 +38,24 @@ type Song struct {
 	Voices []Voice `json:"voices"`
 	Joined bool    `json:"joined"` // rows with one level become one longer row
 
-	forms []form
+	Shapes   [][]ShapeRow `json:"shapes"`   // the envelope tables
+	Envelope *Envelope    `json:"envelope"` // and the voice that plays them
+
+	forms  []form
+	shaped []shaped
+}
+
+// Envelope is the voice with the envelope. A frame has the numbers of Voice.
+type Envelope struct {
+	Voice  int      `json:"voice"`
+	Effect int      `json:"effect"`
+	Frames [][6]int `json:"frames"`
+}
+
+// shaped is an envelope table with or without the high byte of the period.
+type shaped struct {
+	table int
+	wide  bool
 }
 
 // form is a table as its notes play it: each row has times periods of the timer
@@ -174,6 +192,8 @@ type written struct {
 	low, high     int
 	effects       int
 	whole, faster int
+
+	shapeLow, shapeHigh int
 }
 
 // highs returns the coarse half of each level that a table uses.
@@ -185,26 +205,35 @@ func highs(steps []int, note, depth int) [16]int {
 	return out
 }
 
-func columnsOf(song Song) (written, error) {
-	if len(song.Voices) == 0 || len(song.Voices) > 3 {
-		return written{}, fmt.Errorf("%d voices, and the chip has 1 to 3", len(song.Voices))
+func columnsOf(song *Song) (written, error) {
+	if len(song.Voices) > 3 {
+		return written{}, fmt.Errorf("%d voices, and the chip has 3", len(song.Voices))
 	}
-	rows := len(song.Voices[0].Frames)
-	out := written{pairs: make([]Pairs, len(song.forms)), low: 1 << 20, high: -1}
+	rows := 0
+	if song.Envelope != nil {
+		rows = len(song.Envelope.Frames)
+	} else if len(song.Voices) > 0 {
+		rows = len(song.Voices[0].Frames)
+	}
+	if rows == 0 {
+		return written{}, errors.New("the song has no rows")
+	}
+	out := written{pairs: make([]Pairs, len(song.forms)), low: 1 << 20, high: -1,
+		shapeLow: 1 << 20, shapeHigh: -1}
 	out.columns = make([][]byte, Columns)
 	for c := range out.columns {
 		out.columns[c] = make([]byte, rows)
 	}
 	column := out.columns
 	column[7][0] = 0x80 | 56
-	if song.Voices[0].Frames[0][3] == 0 {
-		return written{}, errors.New("the first row does not start a table")
-	}
 	for v, voice := range song.Voices {
 		if len(voice.Frames) != rows {
 			return written{}, errors.New("the voices have different numbers of rows")
 		}
 		out.effects |= 1 << voice.Effect
+		if voice.Frames[0][3] == 0 {
+			return written{}, errors.New("the first row does not start a table")
+		}
 		column[8+v][0] = 0x80 | 12
 		effect := column[14+4*voice.Effect:]
 		var note, depth, prescaler, count int
@@ -266,7 +295,87 @@ func columnsOf(song Song) (written, error) {
 			note, depth, prescaler, count = next, frame[2], frame[4], frame[5]
 		}
 	}
+	if song.Envelope != nil {
+		if err := shapeColumns(song, &out); err != nil {
+			return written{}, err
+		}
+	}
 	return out, nil
+}
+
+// shapeColumns writes the columns of the envelope tables. The three envelope
+// columns have the note: the low bytes of its two positions in columns 11 and
+// 12, and the high bits in bits 1-0 and 3-2 of column 13, whose bit 4 is 1. Bit
+// 7 is 1 if the row changes the note or the depth.
+func shapeColumns(song *Song, out *written) error {
+	voice, column := song.Envelope, out.columns
+	out.effects |= 1 << voice.Effect
+	column[8+voice.Voice][0] = 0x80 | 16
+	effect := column[14+4*voice.Effect:]
+	var before [6]int
+	for begin := 0; begin < len(voice.Frames); {
+		end, wide := begin, false
+		if voice.Frames[begin][3] == 0 {
+			return fmt.Errorf("row %d of the envelope does not start a table", begin+1)
+		}
+		// All tables of a note have handlers of one size.
+		for ; end < len(voice.Frames) && (end == begin || voice.Frames[end][3] == 0); end++ {
+			frame := voice.Frames[end]
+			for _, n := range shapePositions(song.Shapes[frame[0]], frame[1], frame[2]) {
+				if n < 0 {
+					return fmt.Errorf("row %d has an envelope period above 32768", end+1)
+				}
+				wide = wide || EnvelopePeriod(n) > 255
+				out.shapeLow, out.shapeHigh = min(out.shapeLow, n), max(out.shapeHigh, n)
+			}
+		}
+		for ; begin < end; begin++ {
+			frame := voice.Frames[begin]
+			table, number := frame[0], -1
+			for i, one := range song.shaped {
+				if one.table == table && one.wide == wide {
+					number = i
+				}
+			}
+			if number < 0 {
+				number = len(song.shaped)
+				song.shaped = append(song.shaped, shaped{table: table, wide: wide})
+			}
+			starts := frame[3] != 0 || table != before[0]
+			sel, known := prescalers[frame[4]]
+			if !known {
+				return fmt.Errorf("a prescaler of %d", frame[4])
+			}
+			note, scaled := shapeNote(song.Shapes[table], frame[1], frame[2])
+			mark, control, count := 0, 0, 0
+			if starts {
+				mark = 0x10
+				effect[0][begin] = byte(0x80 | ShapeTarget)
+				effect[1][begin] = byte(0x80 | len(song.forms) + number + 1)
+			}
+			switch {
+			case frame[3] != 0:
+				control, count = 0xE0|sel, frame[5]
+			case frame[4] != before[4]:
+				control, count = 0x80|sel, frame[5]
+			case frame[5] != before[5]:
+				count = frame[5]
+			}
+			if !starts && (frame[1] != before[1] || frame[2] != before[2]) {
+				mark = 0x90
+			}
+			if count == 256 {
+				control |= 0x90 | sel
+			}
+			effect[2][begin], effect[3][begin] = byte(control), byte(count)
+			if mark != 0 {
+				column[11][begin], column[12][begin] = byte(note), byte(scaled)
+				column[13][begin] = byte(mark | scaled>>8<<2 | note>>8)
+			}
+			before = frame
+		}
+	}
+	return nil
 }
 
 // Of returns the tune file of a song, and the SNDH file that plays it.
@@ -274,7 +383,7 @@ func Of(song Song, lean bool) (Made, error) {
 	if err := song.prepare(); err != nil {
 		return Made{}, err
 	}
-	out, err := columnsOf(song)
+	out, err := columnsOf(&song)
 	if err != nil {
 		return Made{}, err
 	}
@@ -289,6 +398,19 @@ func Of(song Song, lean bool) (Made, error) {
 		sources = append(sources, ymxr.SourceOf(ymxr.Sinus, 0, values, 0))
 		notes.Levels += len(values)
 	}
+	for _, one := range song.shaped {
+		var values []byte
+		for i, row := range song.Shapes[one.table] {
+			mark := byte(0)
+			if i == len(song.Shapes[one.table])-1 {
+				mark = 0x80
+			}
+			values = append(values, mark|byte(row.Shape))
+		}
+		sources = append(sources, ymxr.SourceOf(ymxr.Sinus, 0, values, 0))
+		notes.Levels += len(values)
+	}
+	notes.Sources = len(sources)
 	variant, err := ymxr.VariantOf(nil)
 	if err != nil {
 		return Made{}, err
@@ -336,28 +458,37 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 	if err != nil {
 		return nil, sndh.Set{}, 0, err
 	}
-	block := make([]byte, 6+2*len(song.forms))
-	notes.Periods = (out.high - out.low + 2) &^ 1
+	tables := len(song.forms) + len(song.shaped)
+	block := make([]byte, 10+2*tables)
+	if out.high < 0 {
+		out.low, out.high = 0, 0 // one period, so that the loop of the player ends
+	}
+	if out.shapeHigh < 0 {
+		out.shapeLow = 0
+	}
+	notes.Periods = (out.high-out.low+2)&^1 + 2*(out.shapeHigh-out.shapeLow+1)
 	binary.BigEndian.PutUint16(block, uint16(out.low))
 	binary.BigEndian.PutUint16(block[2:], uint16(out.high-out.low+1))
-	binary.BigEndian.PutUint16(block[4:], uint16(len(song.forms)))
+	binary.BigEndian.PutUint16(block[4:], uint16(out.shapeLow))
+	binary.BigEndian.PutUint16(block[6:], uint16(out.shapeHigh-out.shapeLow+1))
+	binary.BigEndian.PutUint16(block[8:], uint16(tables))
 	one, err := dtx.NewTable(1, 0, 1, [][]byte{{0}})
 	if err != nil {
 		return nil, sndh.Set{}, 0, err
 	}
 	header := dtx.WriteDtx1(one)[:16]
-	bound := make([]byte, indexAt+4*len(song.forms))
+	bound := make([]byte, indexAt+4*tables)
 	copy(bound, sndh.BoundMagic)
 	ymxr.PutWord(bound, 4, BoundVersion)
 	ymxr.PutWord(bound, ymxr.FrameRateAt, song.Rate)
 	bound[ymxr.EffectsAt] = byte(out.effects)
-	bound[ymxr.CountAt] = byte(len(song.forms))
+	bound[ymxr.CountAt] = byte(tables)
 	ymxr.PutLong(bound, sndh.StateAt, ymxr.GetLong(image, sndh.FormatAt+sndh.FormatStateAt))
 	ymxr.PutLong(bound, sndh.BoundTableAt, at[0])
 	ymxr.PutLong(bound, blockAt, len(bound))
 	most := 0
 	for i, one := range song.forms {
-		binary.BigEndian.PutUint16(block[6+2*i:], uint16(i+1))
+		binary.BigEndian.PutUint16(block[10+2*i:], uint16(i+1))
 		size := PairBytes(one.rows, lean)
 		for _, pair := range out.pairs[i] {
 			if pair {
@@ -366,9 +497,23 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 			}
 		}
 	}
+	for i, one := range song.shaped {
+		number := len(song.forms) + i
+		binary.BigEndian.PutUint16(block[10+2*number:], uint16(number+1))
+		size := 8 + len(song.Shapes[one.table])*40
+		notes.Sets += size
+		most = max(most, 2*size)
+	}
 	bound = append(bound, block...)
-	for i, one := range song.forms {
-		program, err := Program(one.rows, out.pairs[i], lean)
+	for i := range tables {
+		var program []byte
+		if i < len(song.forms) {
+			program, err = Program(song.forms[i].rows, out.pairs[i], lean)
+		} else {
+			one := song.shaped[i-len(song.forms)]
+			program, err = ShapeProgram(song.Shapes[one.table], one.wide, song.Envelope.Effect,
+				lean)
+		}
 		if err != nil {
 			return nil, sndh.Set{}, 0, fmt.Errorf("table %d: %w", i+1, err)
 		}

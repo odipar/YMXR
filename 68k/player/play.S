@@ -132,6 +132,12 @@ ymxr_regs:
 ; (ymxr_envinit).
 ymxr_noise:     WRITE   _6,$0600
                 READ2   _13
+                .if     YMXR_PITCH
+                beq.s   ymxr_unshaped
+                btst    #4,d2                   ; a note for an envelope table
+                bne.w   ymxr_emove              ; (pitch.S)
+ymxr_unshaped:
+                .endif
                 READ    _11
                 bne.s   ymxr_envfine
                 QREAD   _12
@@ -1024,6 +1030,8 @@ ymxr_sites:
                 dc.w    c_31-ymxr_frame+2,31,c_32-ymxr_frame+2,32
                 dc.w    p_30-ymxr_frame+2,30,p_31-ymxr_frame+2,31
                 dc.w    p_32-ymxr_frame+2,32
+                dc.w    e_11-ymxr_frame+2,11,e_12-ymxr_frame+2,12
+                dc.w    e_13-ymxr_frame+2,13
                 .endif
                 .if     YMXR_DEFER
                 dc.w    d_17-ymxr_frame+2,SITE_DEFER+17,d_21-ymxr_frame+2,SITE_DEFER+21

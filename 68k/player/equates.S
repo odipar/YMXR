@@ -945,22 +945,28 @@ PV_DATA         equ     16              ; the data register of its timer
 PV_COUNTS       equ     18              ; the multiples of its count
 PV_FAST         equ     22              ; the fast code of the program
 PV_SIZE         equ     32
-WS_PBASE        equ     WS_PITCH+(3*PV_SIZE)     ; position 0 of the table, plus
+WS_ESHAPE       equ     WS_PITCH+(3*PV_SIZE)    ; the record of the envelope
+WS_PBASE        equ     WS_ESHAPE+PV_SIZE       ; position 0 of the table, plus
                                                 ; 24576
 WS_PBOUND       equ     WS_PBASE+4      ; 15 bounds and a 0
-YMXR_FIXED      equ     WS_PBOUND+64
-TARGET_PITCH    equ     28              ; the first of three targets
+WS_EBASE        equ     WS_PBOUND+64    ; position 0 of the envelope periods
+YMXR_FIXED      equ     WS_EBASE+4
+TARGET_PITCH    equ     28              ; the first of three targets, and then
+TARGET_SHAPE    equ     31              ; that of an envelope table
 ; The pitch block (BINARIES.md 1.6).
 PB_LOW          equ     0               ; the lowest position of the table
 PB_COUNT        equ     2               ; its number of positions
-PB_TABLES       equ     4               ; the number of pitch tables
-PB_NUMBERS      equ     6               ; and their numbers as sources
+PB_ELOW         equ     4               ; the same two for the envelope
+PB_ECOUNT       equ     6               ; periods
+PB_TABLES       equ     8               ; the number of tables of both kinds
+PB_NUMBERS      equ     10              ; and their numbers as sources
 ; The program of a pitch table.
 PP_FULL         equ     0               ; the code that fills a set
 PP_FAST         equ     2               ; the code for the fine halves alone
 PP_SIZE         equ     4               ; the bytes of a set
 PP_ROWS         equ     6               ; the number of rows
-PP_LONGEST      equ     8               ; the length of the longest row, less 1
+PP_LONGEST      equ     8               ; the length of the longest row, less 1,
+                                        ; or -1 in an envelope table
 PP_LENGTHS      equ     10              ; for every row its length, a byte
                                         ; each, and that of the first row again
 PP_PAIRS        equ     12              ; for effects 0 to 3 the sets of voice

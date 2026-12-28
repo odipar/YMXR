@@ -141,7 +141,7 @@ ymxr_pcount:    and.w   #3,d0
                 movea.w PV_DATA(a3),a5
                 movea.l PV_PROGRAM(a3),a6
                 move.w  PP_LONGEST(a6),d3
-                bne.s   .lengths
+                bgt.s   .lengths
                 move.b  d1,(a5)
                 rts
 .lengths:       movea.l PV_COUNTS(a3),a4
@@ -303,6 +303,112 @@ ymxr_pread0:    PREAD   _0,_1,_30
 ymxr_pread1:    PREAD   _2,_3,_31
 ymxr_pread2:    PREAD   _4,_5,_32
 
+; An envelope table is a source of four rows, or of another number, for a timer
+; at that many times the frequency of the note. Each row writes the envelope
+; period and then the shape, which starts the envelope again. The period of a row
+; is that of the note times a fixed factor. As in a pitch table, a factor is a
+; distance in a table of periods, here with 48 words an octave.
+;
+; There is one set of handlers, and the program has a copy of it. A handler is
+;
+;   move.w #next,vector+2.w
+;   move.b #end,in-service.w           not with lean ticks
+;   move.l #$0B00ll00,$FFFF8800.w      the low byte of the period
+;   move.l #$0C00hh00,$FFFF8800.w      the high byte
+;   move.l #$0D00ss00,$FFFF8800.w      the shape
+;   rte
+;
+; If every period of a note is below 256, its table has no write of the high
+; byte. The start then writes a 0 to it.
+
+; ymxr_emove: a row changes the note or the depth of an envelope table. d2 is
+; the shape column, with bit 4 set. a0 is the workspace, a1 the row, and a2
+; YM_SELECT. The program writes the periods into the handlers. If a period has
+; two bytes, it writes them at level 7, 60 cycles for each row.
+ymxr_emove:     tst.b   d2
+                bpl.s   .out                    ; the start has read the columns
+                lea     WS_ESHAPE(a0),a3
+                bsr.s   ymxr_eperiods
+.out:           moveq   #0,d2                   ; the row does not write R13
+                bra     ymxr_volumes
+
+; Runs the program of the record at a3 for the envelope columns of the row. d2
+; is the shape column. a4 becomes the note in the table of periods, and a6 the
+; note with the depth. d0, d1, d3 and a3-a6 are clobbered.
+ymxr_eperiods:  moveq   #3,d0
+                and.w   d2,d0
+                lsl.w   #8,d0
+e_11:
+                move.b  $7FFF(a1),d1
+                move.b  d1,d0
+                add.w   d0,d0
+                movea.l WS_EBASE(a0),a4
+                movea.l a4,a6
+                adda.w  d0,a4
+                moveq   #12,d0
+                and.w   d2,d0
+                lsl.w   #6,d0
+e_12:
+                move.b  $7FFF(a1),d1
+                move.b  d1,d0
+                add.w   d0,d0
+                adda.w  d0,a6
+                movea.l PV_SET(a3),a5
+                movea.l PV_FAST(a3),a3
+                jmp     (a3)
+
+; ymxr_estart: a row starts an envelope table. The registers are those of
+; ymxr_pstart. The call writes the periods into the handlers, plays the last row,
+; and aims the vector at row 0. If the row does not reset the place, another
+; envelope table runs on this timer, with the same number of rows and handlers of
+; the same size. The next row is then that of the new table, and the chip keeps
+; its values until it comes.
+ymxr_estart:    move.w  d2,-(sp)
+                lsl.w   #3,d1
+                movea.l WS_SOURCES-8(a0,d1.w),a6        ; the program
+                lea     WS_ESHAPE(a0),a3
+                movea.l PP_PAIRS(a6,d3.w),a5
+                move.l  PV_SET(a3),-(sp)
+                move.l  a5,PV_SET(a3)
+                move.l  a6,PV_PROGRAM(a3)
+                move.w  d4,PV_DATA(a3)
+                swap    d3
+                move.w  d3,PV_VECTOR(a3)
+                moveq   #0,d0
+                move.w  PP_FAST(a6),d0
+                add.l   a6,d0
+                move.l  d0,PV_FAST(a3)
+e_13:
+                move.b  $7FFF(a1),d2
+                bsr.s   ymxr_eperiods
+                lea     WS_ESHAPE(a0),a3
+                move.l  (sp)+,d0
+                move.w  (sp),d2
+                btst    #5,d2
+                beq.s   .keep
+                movea.l PV_PROGRAM(a3),a6
+                move.l  #$0C000000,(a2)
+                movea.l a5,a4
+                adda.w  PP_FULL(a6),a4          ; the writes of the last row
+.write:         move.l  2(a4),(a2)
+                addq.l  #8,a4
+                cmpi.w  #$21FC,(a4)
+                beq.s   .write
+                movea.w PV_VECTOR(a3),a6
+                move.l  a5,(a6)
+                move.w  (sp)+,d2
+                rts
+.keep:          movea.w PV_VECTOR(a3),a6
+                sub.l   a5,d0                   ; from the new set to the old
+                move.w  sr,d1
+                move.w  #$2700,sr
+                move.l  (a6),d3
+                sub.l   d0,d3
+                move.l  d3,(a6)
+                move.w  d1,sr
+                move.w  (sp)+,d2
+                rts
+
 ; ymxr_pinit: makes the period table and the sets of a tune. a6 is the
 ; workspace. Every register is kept.
 ;
@@ -394,6 +500,44 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 addq.l  #1,d0
                 and.b   #$FE,d0
                 movea.l d0,a2
+
+; The envelope periods: position n is 2^(15 - n/48), a word.
+                moveq   #0,d3
+                move.w  PB_ELOW(a1),d3
+                move.l  a2,d0
+                sub.l   d3,d0
+                sub.l   d3,d0
+                move.l  d0,WS_EBASE(a6)
+                divu    #48,d3
+                move.w  d3,d5                   ; the octave
+                swap    d3
+                add.w   d3,d3
+                move.w  PB_ECOUNT(a1),d6
+                bra.s   .envelope
+.eperiod:       move.w  d3,d4
+                lsr.w   #2,d4
+                add.w   d4,d4
+                lea     ymxr_psteps(pc),a4
+                move.w  (a4,d4.w),d1
+                btst    #1,d3
+                beq.s   .half
+                mulu    #45677,d1               ; 2^(15.5 - 1/48)
+                bra.s   .whole
+.half:          mulu    #46341,d1
+.whole:         swap    d1
+                moveq   #0,d0
+                lsr.w   d5,d1
+                addx.w  d0,d1
+                bne.s   .put
+                moveq   #1,d1
+.put:           move.w  d1,(a2)+
+                addq.w  #2,d3
+                cmp.w   #96,d3
+                bne.s   .envelope
+                moveq   #0,d3
+                addq.w  #1,d5
+.envelope:      dbra    d6,.eperiod
+
                 lea     PB_NUMBERS(a1),a4
                 move.w  PB_TABLES(a1),d7
                 bra.s   .tables
@@ -422,14 +566,34 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 clr.l   (a2)+
                 clr.l   (a2)+
                 move.l  a2,PP_PAIRS(a3,d6.w)
-                bsr.s   ymxr_pset
-                bsr.s   ymxr_pset
+                tst.w   PP_LONGEST(a3)
+                bmi.s   .shapes
+                bsr     ymxr_pset
+                bsr     ymxr_pset
 .without:       addq.w  #4,d6
                 cmp.w   #48,d6
                 bne.s   .pair
 .tables:        dbra    d7,.table
                 movem.l (sp)+,d0-d7/a0-a6
                 rts
+; The handlers of an envelope table: a copy, with the address of the next one in
+; each. They have one size.
+.shapes:        lea     PP_LIST(a3),a0
+                movea.l a2,a5
+                move.w  PP_SIZE(a3),d0
+                lsr.w   #1,d0
+                subq.w  #1,d0
+.copy:          move.w  (a0)+,(a2)+
+                dbra    d0,.copy
+                move.l  a5,d1
+                move.w  PP_ROWS(a3),d2
+                subq.w  #2,d2
+.aim:           add.w   PP_LENGTHS(a3),d1
+                move.w  d1,2(a5)
+                adda.w  PP_LENGTHS(a3),a5
+                dbra    d2,.aim
+                move.w  PP_PAIRS+2(a3,d6.w),2(a5)
+                bra.s   .without
 
 ; ymxr_pset: makes a set at a2, and returns the byte after it. a3 is the
 ; program, a0 has the multiples of the count, and d6 is 12 times the effect plus

@@ -267,7 +267,12 @@ q\{ct}:         bra.w   \{tick}_done
                 bcs.s   \{tick}_nowb
                 move.l  #(\vector<<16)|(((\fx-WS_FX)/FX_SIZE)*12),d3
                 move.w  #(\data)&$FFFF,d4
+                cmp.b   #TARGET_SHAPE,d0
+                beq.s   .sh\~
                 bsr.w   ymxr_pstart
+                bra.s   .si\~
+.sh\~:          bsr.w   ymxr_estart
+.si\~:
                 move.b  #1,\fx+FX_SHAPE(a0)
                 bclr    #5,d2
                 bra.w   \{tick}_rated
