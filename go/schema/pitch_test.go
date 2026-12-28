@@ -83,6 +83,11 @@ func pitchCells(made schema.Made, effect, row int) [3]byte {
 	return [3]byte{column[at][row], column[at+4][row], column[at+8][row]}
 }
 
+// cutCells returns the cut column of an effect.
+func cutCells(made schema.Made, effect int) []byte {
+	return made.Columns.Column[ymxr.CutColumnOf(made.Columns.Effects, effect)]
+}
+
 // expectCells fails if the pitch columns of the row are not those for this
 // detune, note and coarse bit.
 func expectCells(t *testing.T, made schema.Made, effect, row, detune, note int, coarse bool) {
@@ -401,12 +406,15 @@ func TestAWarningCountsTheRowsOfTheTune(t *testing.T) {
 	}
 	expectSame(t, "the warnings", made.Warnings, []string{"row 2: the row sets R0 while Timer A" +
 		" plays on pitchToneA, and the file leaves the register out, as in 1 more"})
+	square := strike(2, by4, 100)
+	square.Change.PlaceReset = false
 	tune.Table = ymxs.Repeating([]ymxs.Row{{}, alone(ymxs.TimerA, tuned(1, toneA, 1000, 1)), {},
-		alone(ymxs.TimerA, ymxs.Recut(ymxs.Cut{First: 0, Last: 0}))}, 1)
+		alone(ymxs.TimerA, square)}, 1)
 	padded, frames = ymxr.PadToUnit(tune, 2, report.Quiet())
 	_, err = schema.Padded(padded, frames)
-	expectSame(t, "the error", fmt.Sprint(err), "row 3: pitchToneA runs under a cut, which this"+
-		" version leaves to a later one (SPEC.md section 8)")
+	expectSame(t, "the error", fmt.Sprint(err), "row 3: Timer A starts on setR8 without"+
+		" placeReset after a source on pitchToneA, and a start between a pitch target and"+
+		" another one needs placeReset")
 }
 
 // A row that restores the timer sets the value of the register for after the
@@ -480,6 +488,97 @@ func TestTheWholeSourceIsNoCut(t *testing.T) {
 	expectSame(t, "the cuts of the tune", made.Columns.Effects&ymxr.Cuts, 0)
 }
 
+// A start can have a part of its source, and a change another part. The row of
+// such a change also sets the note, with the coarse bit. A change to the cut that
+// runs is left out, and so is one on the idle timer after the source. A start
+// with the whole source has cut 0 after another one. The file is version 18, and
+// the pair has its flag.
+func TestACutOfAPitchSource(t *testing.T) {
+	part := tuned(1, toneA, 1000, 1)
+	part.Change.Cut = &ymxs.Cut{First: 1, Last: 2}
+	recut := func(first, last int) ymxs.Row {
+		return alone(ymxs.TimerA, ymxs.Recut(ymxs.Cut{First: first, Last: last}))
+	}
+	made := madeOf(t, waved(8,
+		alone(ymxs.TimerA, part),
+		recut(1, 2),
+		recut(2, 3),
+		alone(ymxs.TimerA, noted(1001)),
+		recut(0, 3),
+		alone(ymxs.TimerA, ymxs.Stop{}),
+		recut(1, 2),
+		alone(ymxs.TimerA, tuned(1, toneA, 1000, 1))))
+	expect(t, "the cut column", cutCells(made, 0), []byte{0x81, 0, 0x82, 0, 0x83, 0, 0, 0x80})
+	expectSame(t, "the cuts", made.Columns.Cuts,
+		[]ymxr.Cut{{First: 1, Last: 2}, {First: 2, Last: 3}, {First: 0, Last: 3}})
+	expectCells(t, made, 0, 0, 0, 1000, true)
+	expectCells(t, made, 0, 2, 0, 1000, true)
+	expectCells(t, made, 0, 3, 0, 1001, false)
+	expectCells(t, made, 0, 4, 0, 1001, true)
+	for _, row := range []int{1, 5, 6} {
+		expectUnset(t, made, 0, row)
+	}
+	expectSame(t, "the pairs", made.Columns.Pitch.Pairs, []ymxr.PitchPair{
+		{Effect: 0, Source: 1, Target: 31, Levels: 3, Cuts: true}})
+	read, err := ymxr.Read(file(t, made))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectSame(t, "the version", read.Version, ymxr.VersionPitchCut)
+	expectSame(t, "the block of the file", read.Pitch, made.Columns.Pitch)
+	// Timer B plays the same source without a cut, so its pair has no flag.
+	made = madeOf(t, waved(0, alone(ymxs.TimerA, part),
+		alone(ymxs.TimerB, tuned(1, toneB, 1000, 1))))
+	expectSame(t, "the pairs", made.Columns.Pitch.Pairs, []ymxr.PitchPair{
+		{Effect: 0, Source: 1, Target: 31, Levels: 3, Cuts: true},
+		{Effect: 2, Source: 1, Target: 32, Levels: 3}})
+}
+
+// If the rows of a cut have one level in the file, a new note is in the
+// registers after the frame (YMXS, SPEC.md 3.10.6). Each row that sets a note
+// under such a cut in one of the passes has the coarse bit. Levels 0 and 2 have
+// one entry in the detune flat, and are one level in the file.
+func TestANoteUnderACutWithOneLevelHasTheCoarseBit(t *testing.T) {
+	flat := ymxs.Detune{Name: "flat", Entries: []int{0, 5, 0, 9}}
+	start := func(first, last int) ymxs.Row {
+		out := tuned(1, toneA, 1000, 1)
+		out.Change.Cut = &ymxs.Cut{First: first, Last: last}
+		return alone(ymxs.TimerA, out)
+	}
+	for _, one := range []struct {
+		rows   []int
+		repeat int
+		first  ymxs.Row
+		last   ymxs.Row
+		coarse bool
+	}{
+		{[]int{0, 0, 1, 3}, 0, start(0, 1), start(0, 1), true},
+		{[]int{0, 0, 1, 3}, 0, start(1, 2), start(1, 2), false},
+		{[]int{0, 0, 1, 3}, 0, start(2, 2), start(2, 2), true},
+		{[]int{0, 0, 1, 3}, 1, start(1, 2), start(1, 2), false},
+		{[]int{0, 0, 1, 3}, 1, start(1, 2), start(0, 1), true},
+		{[]int{0, 0, 1, 3}, 1, start(2, 2), start(2, 3), true},
+		{[]int{0, 2, 1, 3}, 0, start(0, 1), start(0, 1), true},
+	} {
+		made := madeOf(t, pitched([]ymxs.Source{levels("steps", one.rows...)},
+			[]ymxs.Detune{flat}, one.repeat, one.first, alone(ymxs.TimerA, noted(1001)), one.last))
+		expectCells(t, made, 0, 1, 0, 1001, one.coarse)
+	}
+}
+
+// A cut of a source of one row is the whole source, which has two rows in the
+// file. The tune is version 17.
+func TestACutOfASourceOfOneRowIsTheWholeSource(t *testing.T) {
+	first := ymxs.Cut{First: 0, Last: 0}
+	start := tuned(1, toneA, 1000, 1)
+	start.Change.Cut = &first
+	made := madeOf(t, pitched([]ymxs.Source{levels("flat", 1)}, []ymxs.Detune{up}, 0,
+		alone(ymxs.TimerA, start), alone(ymxs.TimerA, ymxs.Recut(first))))
+	expectSame(t, "the cuts of the tune", made.Columns.Effects&(ymxr.Cuts|ymxr.PitchCuts), 0)
+	expectSame(t, "the flag of the pair", made.Columns.Pitch.Pairs[0].Cuts, false)
+	expectUnset(t, made, 0, 1)
+}
+
 // The place in a source of one row is 0, and the file has two rows for it. A
 // start after it without placeReset therefore has the bit in the file.
 func TestAStartAfterASourceOfOneRowResetsThePlace(t *testing.T) {
@@ -550,8 +649,6 @@ func TestATuneWithoutAStartOnAPitchTargetHasTheSameFile(t *testing.T) {
 // Each of these tunes is an error of the converter.
 func TestTheErrorsOfAPitchTarget(t *testing.T) {
 	const later = ", which this version leaves to a later one (SPEC.md section 8)"
-	part := tuned(1, toneA, 1000, 1)
-	part.Change.Cut = &ymxs.Cut{First: 0, Last: 1}
 	deferred := tuned(1, toneA, 1000, 1)
 	deferred.Deferred = true
 	waits := strike(2, by4, 100)
@@ -599,10 +696,6 @@ func TestTheErrorsOfAPitchTarget(t *testing.T) {
 			" at most", 0, []ymxs.Row{alone(ymxs.TimerA, tuned(5, toneA, 1000, 1))}},
 		{"the source saw runs on pitchBuzzer with 9 levels, and a source there has 8 levels" +
 			" at most", 0, []ymxs.Row{alone(ymxs.TimerA, tuned(6, buzzer, 1000, 4))}},
-		{"row 1: pitchToneA runs under a cut" + later, 0,
-			[]ymxs.Row{{}, alone(ymxs.TimerA, part)}},
-		{"row 1: pitchToneA runs under a cut" + later, 0,
-			[]ymxs.Row{pitch, alone(ymxs.TimerA, ymxs.Recut(ymxs.Cut{First: 1, Last: 2}))}},
 		{"row 0: pitchToneA starts deferred" + later, 0,
 			[]ymxs.Row{alone(ymxs.TimerA, deferred)}},
 		{"row 1: Timer A defers a start while a source on pitchToneA runs" + later, 0,
@@ -644,6 +737,10 @@ func TestTheErrorsOfAPitchTarget(t *testing.T) {
 			" alone, and a row of the file does so in both or in neither", 1,
 			[]ymxs.Row{volume, alone(ymxs.TimerA, ymxs.Recut(ymxs.Cut{First: 0, Last: 0})),
 				pitch, stop}},
+		{"row 1: Timer A changes the cut of an effect that is on a pitch target in one pass" +
+			" alone, and a row of the file does so in both or in neither", 1,
+			[]ymxs.Row{pitch, alone(ymxs.TimerA, ymxs.Recut(ymxs.Cut{First: 1, Last: 2})),
+				stop}},
 		{"row 2: copy from frame or a sync reads R0, whose value the file leaves out because a" +
 			" source on a pitch target ran on it: set R0 in this row", 2,
 			[]ymxs.Row{registers(pitch, r0), stop, copies,

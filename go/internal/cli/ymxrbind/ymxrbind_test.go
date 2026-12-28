@@ -9,6 +9,7 @@ import (
 	"github.com/odipar/ymxr/go/internal/built"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/ymxr"
 )
 
 // said returns the lines that bound_ reports for the tune file, from the
@@ -73,23 +74,42 @@ func TestTheImageOfVersion10EndsAtTheTransformationBlock(t *testing.T) {
 	}
 }
 
-// A tune of version 17 becomes a bound tune of version 12. The report has its
-// pitch block, and the bytes that the pitch sources need in the state block.
+// A tune of version 17 becomes a bound tune of version 12, and one of version
+// 18 a bound tune of version 13. The report has its pitch block, and the bytes
+// that the pitch sources need in the state block. With the cuts and the deferred
+// start the four pairs need 404, 84, 276 and 276 bytes more, and the longest
+// chain 192.
 func TestTheReportHasThePitchBlock(t *testing.T) {
-	tune, err := built.PitchFile(built.PitchedCut())
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := strings.Join([]string{
-		"bound: DTX's reader for the table in place of the table",
-		"  the reader's image     at 248, 2512 bytes",
-		"  the source tables      4 of 84 bytes",
-		"  the transformations    at 2760, 1 of 32 bytes",
-		"  the pitch block        at 64, 98 bytes, and 4168 bytes in the state block",
-		"  the state block        13824 bytes, which the host finds the workspace for",
-		"  in all                 2792 bytes, 1444 over the tune file",
-	}, "\n") + "\n"
-	if got := said(t, tune); got != want {
-		t.Fatalf("ymxr-bind reports\n%sand not\n%s", got, want)
+	for _, one := range []struct {
+		columns ymxr.Columns
+		want    []string
+	}{
+		{built.PitchedCut(), []string{
+			"bound: DTX's reader for the table in place of the table",
+			"  the reader's image     at 248, 2512 bytes",
+			"  the source tables      4 of 84 bytes",
+			"  the transformations    at 2760, 1 of 32 bytes",
+			"  the pitch block        at 64, 98 bytes, and 4168 bytes in the state block",
+			"  the state block        13824 bytes, which the host finds the workspace for",
+			"  in all                 2792 bytes, 1444 over the tune file",
+		}},
+		{built.PitchedParts(), []string{
+			"bound: DTX's reader for the table in place of the table",
+			"  the reader's image     at 268, 2580 bytes",
+			"  the source tables      4 of 84 bytes",
+			"  the transformations    at 2848, 1 of 32 bytes",
+			"  the pitch block        at 84, 98 bytes, and 5400 bytes in the state block",
+			"  the state block        15652 bytes, which the host finds the workspace for",
+			"  in all                 2880 bytes, 1448 over the tune file",
+		}},
+	} {
+		tune, err := built.PitchFile(one.columns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Join(one.want, "\n") + "\n"
+		if got := said(t, tune); got != want {
+			t.Errorf("ymxr-bind reports\n%sand not\n%s", got, want)
+		}
 	}
 }

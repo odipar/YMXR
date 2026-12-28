@@ -173,7 +173,11 @@ func randomTune(d *dice) ymxs.Tune {
 	tune.BuzzerScale = &ymxs.Scale{Period: (100+d.below(32000))<<16 + d.below(65536),
 		Octave: 128 << d.below(8)}
 	randomDetunes(d, &tune)
-	tones, buzzers, volumes := randomSources(d, &tune)
+	// A cut of a change must be inside each source of its timer, so it is in the
+	// first rows, whose number is that of the shortest source. Copy from frame
+	// has one row, and is in the tunes with one.
+	least := []int{1, 1, 4}[d.below(3)]
+	tones, buzzers, volumes := randomSources(d, &tune, least)
 	// The targets of the timers A to D. A timer has two in the second and the
 	// third set.
 	targets := [][4][]ymxs.Target{
@@ -198,7 +202,7 @@ func randomTune(d *dice) ymxs.Tune {
 		for _, timer := range ymxs.Timers {
 			if d.one(3) {
 				operation := randomOperation(d, &tune, kept[timer], targets[timer], timer, tones,
-					buzzers, volumes)
+					buzzers, volumes, least)
 				row.Operations[timer] = operation
 				kept[timer] = kept[timer].After(operation)
 			}
@@ -252,9 +256,9 @@ func randomDetunes(d *dice, tune *ymxs.Tune) {
 	}
 }
 
-// randomSources adds sources and returns the numbers of those for a tone, for
-// the buzzer and for a volume.
-func randomSources(d *dice, tune *ymxs.Tune) (tones, buzzers, volumes []int) {
+// randomSources adds sources with this number of rows or more, and returns the
+// numbers of those for a tone, for the buzzer and for a volume.
+func randomSources(d *dice, tune *ymxs.Tune, least int) (tones, buzzers, volumes []int) {
 	add := func(rows [][]int, once bool) int {
 		table := ymxs.Repeating(rows, 0)
 		if once {
@@ -266,9 +270,9 @@ func randomSources(d *dice, tune *ymxs.Tune) (tones, buzzers, volumes []int) {
 	}
 	size := func() int {
 		if d.one(5) {
-			return 1
+			return least
 		}
-		return 1 + d.below([]int{4, 12, 64}[d.below(3)])
+		return min(64, least+d.below([]int{4, 12, 64}[d.below(3)]))
 	}
 	for range 1 + d.below(3) {
 		rows, most := make([][]int, size()), 1+d.below(16)
@@ -285,7 +289,7 @@ func randomSources(d *dice, tune *ymxs.Tune) (tones, buzzers, volumes []int) {
 		buzzers = append(buzzers, add(rows, false))
 	}
 	for once := range 2 {
-		rows := make([][]int, 2+d.below(6))
+		rows := make([][]int, max(2, least)+d.below(6))
 		for r := range rows {
 			rows[r] = []int{d.below(16)}
 		}
@@ -294,11 +298,17 @@ func randomSources(d *dice, tune *ymxs.Tune) (tones, buzzers, volumes []int) {
 	return tones, buzzers, volumes
 }
 
+// randomPart returns a cut of a source with this number of rows.
+func randomPart(d *dice, rows int) *ymxs.Cut {
+	first := d.below(rows)
+	return &ymxs.Cut{First: first, Last: first + d.below(rows-first)}
+}
+
 // randomOperation returns an operation for a timer that keeps these values. A
 // start has a value that the timer does not keep yet, and leaves out some of
-// the others.
+// the others. A cut of a change is in the first rows, whose number is least.
 func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Target,
-	timer ymxs.Timer, tones, buzzers, volumes []int) ymxs.Operation {
+	timer ymxs.Timer, tones, buzzers, volumes []int, least int) ymxs.Operation {
 	note, detune := 1500+d.below(8000), 1+d.below(len(tune.Detunes))
 	if kept.Note != nil && !d.one(3) {
 		note = min(9500, max(1500, *kept.Note+d.below(41)-20))
@@ -321,7 +331,10 @@ func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Ta
 			if kept.Detune == nil || !d.one(5) {
 				change.Detune = &detune
 			}
-		} else if voice, tone := voiceOf(targets); tone && d.one(3) {
+			if d.one(4) {
+				change.Cut = randomPart(d, ymxs.SourceSize(tune.Sources[start.Source-1]))
+			}
+		} else if voice, tone := voiceOf(targets); tone && least == 1 && d.one(3) {
 			start.Source, start.Target = ymxs.Frame, ymxs.SetTone{Voice: voice}
 			change.Mapping = map[ymxs.Register]int{ymxs.Coarse(voice): ymxs.Identity}
 		} else {
@@ -359,9 +372,9 @@ func randomOperation(d *dice, tune *ymxs.Tune, kept ymxs.Kept, targets []ymxs.Ta
 		if d.one(4) {
 			change.Mapping = map[ymxs.Register]int{ymxs.R1: 1}
 		}
-		if d.one(6) {
-			change.Cut = &ymxs.Cut{First: 0, Last: 0}
-		}
+	}
+	if d.one(6) {
+		change.Cut = randomPart(d, least)
 	}
 	return change
 }
@@ -378,14 +391,15 @@ func voiceOf(targets []ymxs.Target) (ymxs.Voice, bool) {
 
 // tunePlayer has the effects of a tune on the pitch targets as YMXS defines
 // them (YMXS, SPEC.md 3.10): for each timer the source that runs, or nil, its
-// place, and the kept values. copies has the first register of a tone that
-// copy from frame writes, or -1.
+// cut and place, and the kept values. copies has the first register of a tone
+// that copy from frame writes, or -1.
 type tunePlayer struct {
 	tune    ymxs.Tune
 	rows    []ymxs.Row
 	at      int
 	kept    [4]ymxs.Kept
 	source  [4]*ymxs.Source
+	cut     [4]ymxs.Cut
 	place   [4]int
 	copies  [4]int
 	periods map[ymxs.Target][]int
@@ -420,15 +434,19 @@ func (p *tunePlayer) row() (row ymxs.Row, writes [4]bool) {
 			}
 			if ymxs.IsPitch(p.kept[x].Target) {
 				source := p.tune.Sources[o.Source-1]
-				p.source[x], writes[x] = &source, true
+				p.source[x], p.cut[x], writes[x] = &source, ymxs.StartCut(p.tune, o), true
 				p.place[x] %= ymxs.SourceSize(source)
-			}
-			if o.Change.PlaceReset {
+				p.within(x, o.Change.PlaceReset)
+			} else if o.Change.PlaceReset {
 				p.place[x] = 0
 			}
 		case ymxs.Change:
-			if o.PlaceReset && p.source[x] != nil {
-				p.place[x], writes[x] = 0, true
+			if p.source[x] != nil {
+				if o.Cut != nil {
+					p.cut[x] = *o.Cut
+				}
+				p.within(x, o.PlaceReset)
+				writes[x] = o.PlaceReset
 			}
 		}
 	}
@@ -440,11 +458,30 @@ func (p *tunePlayer) row() (row ymxs.Row, writes [4]bool) {
 	return row, writes
 }
 
+// within moves the place of a timer to the first row of its cut if it is
+// outside the cut, or if resets is true.
+func (p *tunePlayer) within(x ymxs.Timer, resets bool) {
+	if cut := p.cut[x]; resets || p.place[x] < cut.First || p.place[x] > cut.Last {
+		p.place[x] = cut.First
+	}
+}
+
+// tick moves the place of a timer to the next row of its cut.
+func (p *tunePlayer) tick(x ymxs.Timer) {
+	p.place[x]++
+	p.within(x, false)
+}
+
+// before returns the row that is back rows before the place in this cut.
+func before(place, first, last, back int) int {
+	rows := last - first + 1
+	return first + (place-first+rows-back)%rows
+}
+
 // level returns the level and the shape of the row that is back rows before the
 // place of the timer. The shape of a tone is its level.
 func (p *tunePlayer) level(x ymxs.Timer, back int) (int, int) {
-	rows := p.source[x].Table.Rows
-	row := rows[(p.place[x]+len(rows)-back)%len(rows)]
+	row := p.source[x].Table.Rows[before(p.place[x], p.cut[x].First, p.cut[x].Last, back)]
 	return row[0], row[len(row)-1]
 }
 
@@ -457,8 +494,9 @@ func (p *tunePlayer) period(x ymxs.Timer, back int) int {
 
 // filePlayer reads a tune file as the player does (SPEC.md 1.14, 3.7, 4.3). It
 // reads the pitch block from the bytes of the file. For each effect it has the
-// target, the source, or 0, the place and the periods of the levels, whose high
-// bytes stay as they are in a row without the coarse bit.
+// target, the source, or 0, the kept cut and the rows of the one that runs, the
+// place and the periods of the levels, whose high bytes stay as they are in a
+// row without the coarse bit.
 type filePlayer struct {
 	t         *testing.T
 	file      []byte
@@ -467,6 +505,8 @@ type filePlayer struct {
 	at        int
 	target    [4]int
 	source    [4]int
+	kept      [4]int
+	cut       [4]ymxr.Cut
 	place     [4]int
 	pair      [4]int
 	low, high [4][]int
@@ -505,7 +545,7 @@ func (p *filePlayer) copies(i, n int) bool {
 // place of effect i.
 func (p *filePlayer) level(i, back int) (int, int) {
 	values := p.read.Sources[p.source[i]-1].Column(0)
-	value := int(values[(p.place[i]+len(values)-back)%len(values)]) & 0x7F
+	value := int(values[before(p.place[i], p.cut[i].First, p.cut[i].Last, back)]) & 0x7F
 	if p.target[i] == 34 {
 		return value >> 4, value & 15
 	}
@@ -530,6 +570,27 @@ func (p *filePlayer) write(i, back int, all bool) {
 	}
 }
 
+// within moves the place of an effect to the first row of its cut if it is
+// outside the cut, or if resets is true.
+func (p *filePlayer) within(i int, resets bool) {
+	if cut := p.cut[i]; resets || p.place[i] < cut.First || p.place[i] > cut.Last {
+		p.place[i] = cut.First
+	}
+}
+
+// recut makes the kept cut of effect i the one that runs. Cut 0 is the whole
+// source.
+func (p *filePlayer) recut(i int) {
+	p.cut[i] = ymxr.Cut{First: 0, Last: len(p.read.Sources[p.source[i]-1].Column(0)) - 1}
+	if n := p.kept[i]; n > 0 {
+		p.cut[i] = p.read.Cuts[n-1]
+	}
+	if last := p.cut[i].Last; last >= len(p.read.Sources[p.source[i]-1].Column(0)) {
+		p.t.Fatalf("row %d: cut %d of effect %d ends at row %d of source %d", p.at, p.kept[i], i,
+			last, p.source[i])
+	}
+}
+
 // fill reads the note and the detune of the row, and sets the periods of the
 // levels.
 func (p *filePlayer) fill(i, number, note int, coarse bool) {
@@ -541,9 +602,9 @@ func (p *filePlayer) fill(i, number, note int, coarse bool) {
 	periods := ymxs.Periods(ymxs.Scale{Period: ymxr.GetLong(p.file, scale),
 		Octave: ymxr.GetWord(p.file, scale+6)}, ymxr.GetWord(p.file, scale+4))
 	list := p.pitch + ymxr.GetWord(p.file, pair+4)
-	if number >= ymxr.GetWord(p.file, pair+6) {
+	if count := ymxr.GetWord(p.file, pair+6) & 0x3FFF; number >= count {
 		p.t.Fatalf("row %d selects detune %d of effect %d, and its list has %d", p.at, number,
-			i, ymxr.GetWord(p.file, pair+6))
+			i, count)
 	}
 	here, detune := 2*note, list+ymxr.GetWord(p.file, list+2*number)
 	levels := int(p.file[pair+3])
@@ -579,12 +640,19 @@ func (p *filePlayer) row() (writes [4]bool) {
 		high := p.column(pitches + 4 + i)
 		if starts {
 			p.source[i], p.pair[i] = source&0x7F, 0
-		} else if p.target[i] >= 31 && (p.sets(ymxr.MappingColumnOf(effects, i)) ||
-			p.sets(ymxr.CutColumnOf(effects, i))) {
-			p.t.Fatalf("row %d sets the mapping or the cut of effect %d, whose last source is on"+
-				" a pitch target", p.at, i)
+		} else if p.target[i] >= 31 && p.sets(ymxr.MappingColumnOf(effects, i)) {
+			p.t.Fatalf("row %d sets the mapping of effect %d, whose last source is on a pitch"+
+				" target", p.at, i)
 		}
 		runs := p.source[i] != 0 && p.target[i] >= 31
+		recuts := false
+		if cut := ymxr.CutColumnOf(effects, i); p.sets(cut) {
+			p.kept[i], recuts = p.column(cut)&0x7F, !starts
+			if recuts && p.target[i] >= 31 && (!runs || high&0x40 == 0) {
+				p.t.Fatalf("row %d sets the cut of effect %d without a source that runs, or"+
+					" without the coarse bit", p.at, i)
+			}
+		}
 		if set := high >= 0x80; set && !runs || !set && starts && runs {
 			p.t.Fatalf("row %d: the set bit of effect %d is %v", p.at, i, set)
 		}
@@ -604,9 +672,21 @@ func (p *filePlayer) row() (writes [4]bool) {
 					p.at, p.source[i], p.target[i], i)
 			}
 			p.place[i] %= len(p.read.Sources[p.source[i]-1].Column(0))
+			if p.recut(i); p.kept[i] > 0 && p.flags(i)&0x8000 == 0 {
+				p.t.Fatalf("row %d starts source %d under cut %d, and its pair has no flag", p.at,
+					p.source[i], p.kept[i])
+			}
+			p.within(i, false)
+		} else if recuts {
+			if p.recut(i); p.flags(i)&0x8000 == 0 {
+				p.t.Fatalf("row %d sets the cut of source %d, and its pair has no flag", p.at,
+					p.source[i])
+			}
+			p.within(i, false)
 		}
 		if control >= 0x80 && control&ymxr.PlaceReset != 0 {
-			p.place[i], writes[i] = 0, true
+			p.within(i, true)
+			writes[i] = true
 		}
 		if high >= 0x80 {
 			coarse := high&0x40 != 0
@@ -630,6 +710,15 @@ func (p *filePlayer) row() (writes [4]bool) {
 		p.at = p.read.Table.Repeat()
 	}
 	return writes
+}
+
+// flags returns the flags of the pair that runs on effect i, which a file of
+// version 18 has.
+func (p *filePlayer) flags(i int) int {
+	if p.read.Version < ymxr.VersionPitchCut {
+		return 0
+	}
+	return ymxr.GetWord(p.file, p.pair[i]+6) & 0xC000
 }
 
 // rowRegisters writes the registers that the row sets, and the periods of the
@@ -673,7 +762,8 @@ func (p *filePlayer) tick(i int) {
 		}
 	}
 	p.write(i, 0, false)
-	p.place[i] = (p.place[i] + 1) % len(p.read.Sources[p.source[i]-1].Column(0))
+	p.place[i]++
+	p.within(i, false)
 }
 
 // playsThePitches plays the tune and its file in the first pass and in two
@@ -774,7 +864,7 @@ func playsThePitches(t *testing.T, d *dice, tune ymxs.Tune, file []byte) {
 			level, shape := want.level(x, 0)
 			before, _ := want.level(x, 1)
 			got.tick(effectOf(x))
-			want.place[x] = (want.place[x] + 1) % ymxs.SourceSize(*want.source[x])
+			want.tick(x)
 			n := ymxs.Number(ymxs.TargetRegisters(want.kept[x].Target)[0])
 			registers[n], registers[n+1] = period&0xFF, period>>8
 			known[n], known[n+1] = true, true
@@ -816,11 +906,11 @@ func madeBytes(made schema.Made, err error) []byte {
 
 // randomSum is the sum of madeBytes for the random tunes 0 to 2,999. The Java
 // test has the same one, so both converters make the same file of each tune.
-const randomSum = 0xdd8d0199
+const randomSum = 0xcf0a7f7d
 
 // The files of random tunes play the periods of the tunes.
 func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {
-	sum, plays := crc32.NewIEEE(), 0
+	sum, plays, parts := crc32.NewIEEE(), 0, 0
 	for seed := range 3000 {
 		d := &dice{state: uint32(seed)}
 		tune := randomTune(d)
@@ -834,11 +924,15 @@ func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {
 		}
 		if made.Columns.Effects&ymxr.Pitches != 0 {
 			plays++
+			if made.Columns.Effects&ymxr.PitchCuts != 0 {
+				parts++
+			}
 			playsThePitches(t, d, tune, file(t, made))
 		}
 	}
-	if plays < 1000 {
-		t.Fatalf("%d of the tunes have a pitch source, and the test is for 1000 or more", plays)
+	if plays < 1000 || parts < 200 {
+		t.Fatalf("%d of the tunes have a pitch source, and %d a cut of one, and the test is for"+
+			" 1000 and 200 or more", plays, parts)
 	}
 	if got := sum.Sum32(); got != randomSum {
 		t.Fatalf("the sum of the tunes is %#x, and it is %#x in Java", got, uint32(randomSum))
@@ -910,7 +1004,7 @@ func TestAFileOfEachFormatHasThePitches(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			expectSame(t, "the version", read.Version, ymxr.VersionPitch)
+			expectSame(t, "the version", read.Version, ymxr.VersionOf(made.Columns.Effects))
 			expectSame(t, "the block", read.Pitch, made.Columns.Pitch)
 			playsThePitches(t, d, padded, written.File)
 			plays++

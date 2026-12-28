@@ -317,14 +317,15 @@ func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte) ymxr.File
 	return tune
 }
 
-// pitchCore returns the core with the lookup for bound tunes to version 12.
+// pitchCore returns the core with the lookup and deferred starts for bound
+// tunes to version 13.
 func pitchCore(t *testing.T) []byte {
 	t.Helper()
-	core, err := binaries.Read(binaries.Named(false, false, true, false, true, false, false))
+	core, err := binaries.Read(binaries.Named(false, false, true, true, true, false, false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ymxr.PutWord(core, 18, ymxr.BoundPitch)
+	ymxr.PutWord(core, 18, ymxr.BoundPitchCut)
 	return core
 }
 
@@ -332,8 +333,8 @@ func pitchCore(t *testing.T) []byte {
 // effects, the table, the sources, the cuts and the pitch block.
 func sameTune(t *testing.T, bound, tune ymxr.File) {
 	t.Helper()
-	// a tune file of version 17 has a claim list, which is empty here
-	if bound.Version != ymxr.BoundPitch || bound.Effects != tune.Effects&^ymxr.ClaimList ||
+	// a tune file with a pitch block has a claim list, which is empty here
+	if bound.Version != sndh.BoundVersion(tune) || bound.Effects != tune.Effects&^ymxr.ClaimList ||
 		bound.FrameRate != tune.FrameRate {
 		t.Errorf("version %d, effects %#x at %d Hz", bound.Version, bound.Effects,
 			bound.FrameRate)
@@ -352,22 +353,33 @@ func sameTune(t *testing.T, bound, tune ymxr.File) {
 	}
 }
 
-// A bound tune of version 12 has its source index at 36, then the cut index
-// if it has cuts, and then the pitch block. Its state block also has the
-// workspace of the pitch sources (BINARIES.md 1.2, 1.6).
+// A bound tune of version 12 has its source index at 36. One of version 13 has
+// it at 40, after a long that is 0. Then come the cut index if it has cuts, and
+// the pitch block. Its state block also has the workspace of the pitch sources
+// (BINARIES.md 1.2, 1.6).
 func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
-	for _, columns := range []ymxr.Columns{built.Pitched(), built.PitchedCut()} {
-		tune := pitchTune(t, columns)
-		bound, err := sndh.Bound(pitchFile(t, columns))
+	for _, one := range []struct {
+		columns        ymxr.Columns
+		version, index int
+	}{{built.Pitched(), 12, 36}, {built.PitchedCut(), 12, 36}, {built.PitchedParts(), 13, 40}} {
+		tune := pitchTune(t, one.columns)
+		bound, err := sndh.Bound(pitchFile(t, one.columns))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if version := ymxr.GetWord(bound, 4); version != one.version ||
+			sndh.BoundVersion(tune) != one.version || sndh.BoundIndex(version) != one.index {
+			t.Fatalf("the bound tune is of version %d, not %d", version, one.version)
+		}
+		if one.version == 13 && ymxr.GetLong(bound, 36) != 0 {
+			t.Errorf("the long at 36 is %d, not 0", ymxr.GetLong(bound, 36))
 		}
 		read, err := sndh.ReadBound(bound, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sameTune(t, read, tune)
-		at := 36 + 4*len(tune.Sources)
+		at := one.index + 4*len(tune.Sources)
 		if cuts := ymxr.GetLong(bound, sndh.BoundCutsAt); len(tune.Cuts) > 0 {
 			if cuts != at {
 				t.Errorf("the cut index is at %d, not %d", cuts, at)
@@ -383,7 +395,7 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 		if got := ymxr.GetWord(bound, at+sndh.PitchSizeAt); got != size {
 			t.Errorf("the pitch block has a size of %d, not %d", got, size)
 		}
-		if first := ymxr.GetLong(bound, 36) &^ ymxr.Counted; first != ymxr.Align(at+size) {
+		if first := ymxr.GetLong(bound, one.index) &^ ymxr.Counted; first != ymxr.Align(at+size) {
 			t.Errorf("source 1 is at %d, not %d", first, ymxr.Align(at+size))
 		}
 		image := bound[ymxr.GetLong(bound, sndh.ImageAt):]
@@ -391,7 +403,7 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 		if got := ymxr.GetLong(bound, at+sndh.PitchStateAt); got != table {
 			t.Errorf("the state of the table is %d bytes, not %d", got, table)
 		}
-		state := table + tune.Pitch.Room(tune.Sources)
+		state := table + tune.Pitch.Room(tune.Sources, one.version == 13)
 		if got := ymxr.GetLong(bound, sndh.StateAt); got != state {
 			t.Errorf("the state block is %d bytes, not %d", got, state)
 		}
@@ -402,44 +414,53 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 // number of pairs and its size. The near part of a host tune is at 28
 // (BINARIES.md 6.3, 6.7).
 func TestTheLayoutHasThePitchBlock(t *testing.T) {
-	file := pitchFile(t, built.PitchedCut())
-	bound, err := sndh.Bound(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := sndh.HostTune(file, ymxr.NoFill)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for at, made := range map[int][]byte{0: bound, 28: host} {
-		record, err := sndh.Layout(made)
+	for _, tune := range []struct {
+		columns                     ymxr.Columns
+		cuts, count, pitch, sources int
+	}{{built.PitchedCut(), 52, 1, 64, 164}, {built.PitchedParts(), 56, 3, 84, 184}} {
+		file := pitchFile(t, tune.columns)
+		bound, err := sndh.Bound(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{
-			fmt.Sprintf(",\"cuts\":%d,\"pitch\":%d}\n", at+52, at+64),
-			fmt.Sprintf("{\"part\":\"cuts\",\"at\":%d,\"count\":1,\"bytes\":10}\n"+
-				"{\"part\":\"pitch\",\"at\":%d,\"count\":4,\"bytes\":98}\n"+
-				"{\"part\":\"source\",\"number\":1,\"at\":%d}\n", at+52, at+64, at+164),
-		} {
-			if !strings.Contains(record, want) {
-				t.Errorf("the record is\n%s, without\n%s", record, want)
+		host, err := sndh.HostTune(file, ymxr.NoFill)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for at, made := range map[int][]byte{0: bound, 28: host} {
+			record, err := sndh.Layout(made)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cuts, pitch := at+tune.cuts, at+tune.pitch
+			for _, want := range []string{
+				fmt.Sprintf(",\"cuts\":%d,\"pitch\":%d}\n", cuts, pitch),
+				fmt.Sprintf("{\"part\":\"cuts\",\"at\":%d,\"count\":%d,\"bytes\":%d}\n"+
+					"{\"part\":\"pitch\",\"at\":%d,\"count\":4,\"bytes\":98}\n"+
+					"{\"part\":\"source\",\"number\":1,\"at\":%d}\n", cuts, tune.count,
+					2+8*tune.count, pitch, at+tune.sources),
+			} {
+				if !strings.Contains(record, want) {
+					t.Errorf("the record is\n%s, without\n%s", record, want)
+				}
 			}
 		}
 	}
 }
 
-// Version 12 is above the others, so a set with a pitch block binds at 12, and
-// so does a multi file (BINARIES.md 1.2, tools.md 11.1).
+// Version 12 is above the versions of a tune without a pitch block, and version
+// 13 above version 12. A set binds at the highest one of its tunes, and a multi
+// file has that version too (BINARIES.md 1.2, tools.md 11.1).
 func TestASetWithAPitchBlockBindsAt12(t *testing.T) {
 	nine, ten := files(t)
 	pitch, both := pitchFile(t, built.Pitched()), pitchFile(t, built.PitchedCut())
+	parts := pitchFile(t, built.PitchedParts())
 	for _, one := range []struct {
 		tunes [][]byte
 		want  int
 	}{
 		{[][]byte{pitch}, 12}, {[][]byte{both}, 12}, {[][]byte{ten, pitch, nine}, 12},
-		{[][]byte{ten, nine}, 10},
+		{[][]byte{ten, nine}, 10}, {[][]byte{parts}, 13}, {[][]byte{pitch, parts, ten}, 13},
 	} {
 		if got := sndh.Binds(one.tunes); got != one.want {
 			t.Errorf("%d tunes bind at %d, not %d", len(one.tunes), got, one.want)
@@ -458,13 +479,13 @@ func TestASetWithAPitchBlockBindsAt12(t *testing.T) {
 	}
 }
 
-// Three subtunes with pitch sources in an SNDH file. The first and the last
-// have the same sources, which are once in the file. The state block is that
-// of the subtune that needs the most.
+// Four subtunes with pitch sources in an SNDH file. They have the same sources,
+// which are once in the file. The state block is that of the subtune that needs
+// the most.
 func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 	last := built.Pitched()
 	last.Column[ymxr.C+8][1]++
-	columns := []ymxr.Columns{built.Pitched(), built.PitchedCut(), last}
+	columns := []ymxr.Columns{built.Pitched(), built.PitchedCut(), built.PitchedParts(), last}
 	var tunes [][]byte
 	for _, one := range columns {
 		tunes = append(tunes, pitchFile(t, one))
@@ -484,24 +505,28 @@ func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 			t.Fatalf("subtune %d: %v", i+1, err)
 		}
 		sameTune(t, read, pitchTune(t, columns[i]))
+		index := at + []int{36, 36, 40, 36}[i]
 		for s := range read.Sources {
-			sources[at+ymxr.GetLong(file, at+36+4*s)&^ymxr.Counted] = true
+			sources[at+ymxr.GetLong(file, index+4*s)&^ymxr.Counted] = true
 		}
 	}
 	if len(sources) != 4 {
-		t.Errorf("the ten sources are %d tables in the file", len(sources))
+		t.Errorf("the fourteen sources are %d tables in the file", len(sources))
 	}
 	if said, err := sndh.Warnings(file, nil); err != nil || len(said) > 0 {
 		t.Errorf("the warnings are %q, %v", said, err)
 	}
 	if record, err := sndh.Layout(file); err != nil ||
-		strings.Count(record, "{\"part\":\"pitch\",") != 3 {
+		strings.Count(record, "{\"part\":\"pitch\",") != 4 {
 		t.Errorf("the record is\n%s, %v", record, err)
 	}
-	ymxr.PutWord(player, 18, ymxr.BoundPitch-1)
-	if _, err := sndh.With(player, tunes, sndh.Options{Title: "set"}); err == nil ||
-		err.Error() != "the core reads bound tunes to version 11, and this binds at 12" {
-		t.Errorf("a core for version 11: %v", err)
+	for binds, set := range map[int][][]byte{12: tunes[:2], 13: tunes} {
+		ymxr.PutWord(player, 18, binds-1)
+		if _, err := sndh.With(player, set, sndh.Options{Title: "set"}); err == nil ||
+			err.Error() != fmt.Sprintf("the core reads bound tunes to version %d, and this binds"+
+				" at %d", binds-1, binds) {
+			t.Errorf("a core for version %d: %v", binds-1, err)
+		}
 	}
 }
 
@@ -545,7 +570,7 @@ func TestTheMemoryOfAHostTuneHasThePitchSources(t *testing.T) {
 	}
 	near := host[sndh.HostHead:]
 	if at := ymxr.GetLong(host, sndh.HostMemoryAt); at != ymxr.Align(ymxr.GetLong(near,
-		sndh.StateAt)) || at < tune.Pitch.Room(tune.Sources) {
+		sndh.StateAt)) || at < tune.Pitch.Room(tune.Sources, false) {
 		t.Errorf("the memory is %d bytes", at)
 	}
 	made, err := sndh.BankOf([][]byte{file, file}, 1)

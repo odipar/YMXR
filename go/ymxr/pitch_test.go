@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/odipar/dtx/go/dtx"
 )
 
 // chords is a block with two sources. The first has a pair on two effects, and
@@ -29,10 +31,87 @@ func chords() Pitch {
 }
 
 func TestAPitchBlockReadsBack(t *testing.T) {
-	block := chords().Bytes()
-	read, err := ReadPitch(block, 0, len(block), 5)
-	if err != nil || !reflect.DeepEqual(read, chords()) {
-		t.Fatalf("the block reads as %v, %v", read, err)
+	for _, cuts := range []bool{false, true} {
+		block := chords().Bytes()
+		read, err := ReadPitch(block, 0, len(block), 5, cuts)
+		if err != nil || !reflect.DeepEqual(read, chords()) {
+			t.Fatalf("the block reads as %v, %v", read, err)
+		}
+	}
+}
+
+// In version 18 a pair has two flags above the number of its detunes. In
+// version 17 these bits are part of that number (SPEC.md 3.7).
+func TestAPairHasTwoFlagsInVersion18(t *testing.T) {
+	want := chords()
+	want.Pairs[0].Cuts = true
+	want.Pairs[2].Cuts, want.Pairs[2].Waits = true, true
+	block := want.Bytes()
+	plain := chords().Bytes()
+	for i, word := range []int{0x8002, 2, 0xC001} {
+		at := PitchHead + PitchPairBytes*i + 6
+		if got := GetWord(block, at); got != word {
+			t.Errorf("the word of pair %d is %#x, not %#x", i+1, got, word)
+		}
+		copy(plain[at:], block[at:at+2])
+	}
+	if !slices.Equal(block, plain) {
+		t.Error("the flags are also in other bytes")
+	}
+	read, err := ReadPitch(block, 0, len(block), 5, true)
+	if err != nil || !reflect.DeepEqual(read, want) {
+		t.Errorf("the block reads as %v, %v", read, err)
+	}
+	const rest = " detunes at 48 of the pitch block, and it is 1 to 256 inside the block"
+	if _, err := ReadPitch(block, 0, len(block), 5, false); err == nil ||
+		err.Error() != "the list of pair 1 is 32770"+rest {
+		t.Errorf("the error of version 17 is %v", err)
+	}
+	for bit := 0x2000; bit > 0x100; bit /= 2 {
+		PutWord(block, PitchHead+6, 0x8002|bit)
+		if _, err := ReadPitch(block, 0, len(block), 5, true); err == nil ||
+			err.Error() != fmt.Sprintf("the list of pair 1 is %d", 2+bit)+rest {
+			t.Errorf("the error of bit %#x is %v", bit, err)
+		}
+	}
+}
+
+// The workspace of version 18 has more bytes before the rows of a chain, and in
+// the record of each pair. The third pair is for the buzzer, with 4 rows. The
+// last term is the longest chain, once for each 65,536 bytes.
+func TestTheWorkspaceOfVersion18(t *testing.T) {
+	tables := func(rows []byte) *dtx.Table {
+		table, err := dtx.NewTable(len(rows), 0, 1, [][]byte{rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return table
+	}
+	tone, buzzer := tables([]byte{0, 1, 2, 1, 0, 1, 2, 0x81}), tables([]byte{0x08, 0x1A, 0x0C, 0x9E})
+	sources := []*dtx.Table{nil, tone, nil, nil, buzzer}
+	block := chords()
+	shared := Align(2*(400+90)) + pitchSource + pitchParts([]int{0, 1, 2, 1, 0, 1, 2, 1}, 3, false) +
+		pitchSource + pitchParts([]int{0, 1, 0, 1}, 2, true)
+	pair := func(row, head, rows, record int) int { return row - 2 + 2*(head+row*rows) + record }
+	for _, one := range []struct {
+		cuts  bool
+		flags [3][2]bool
+		want  int
+	}{
+		{false, [3][2]bool{}, 2*pair(32, 0, 8, 44) + pair(64, 0, 4, 44) + 256},
+		{true, [3][2]bool{}, 2*pair(32, 32, 8, 64) + pair(64, 64, 4, 64) + 320},
+		{true, [3][2]bool{{true, false}}, pair(32, 128, 8, 64) + pair(32, 32, 8, 64) +
+			pair(64, 64, 4, 64) + 384},
+		{true, [3][2]bool{{true, false}, {true, true}, {true, true}}, pair(32, 128, 8, 64) +
+			pair(32, 192, 8, 64) + pair(64, 192, 4, 64) + 448},
+	} {
+		for i, flags := range one.flags {
+			block.Pairs[i].Cuts, block.Pairs[i].Waits = flags[0], flags[1]
+		}
+		if got, want := block.Room(sources, one.cuts), Align(shared+one.want); got != want {
+			t.Errorf("version 18 is %v, with the flags %v: %d bytes, not %d", one.cuts, one.flags,
+				got, want)
+		}
 	}
 }
 
@@ -98,8 +177,11 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 		if one.bytes != nil {
 			one.bytes(block)
 		}
-		if _, err := ReadPitch(block, 0, len(block), 5); err == nil || err.Error() != one.want {
-			t.Errorf("the error is %v, not %q", err, one.want)
+		for _, cuts := range []bool{false, true} {
+			if _, err := ReadPitch(block, 0, len(block), 5, cuts); err == nil ||
+				err.Error() != one.want {
+				t.Errorf("the error is %v, not %q", err, one.want)
+			}
 		}
 	}
 }
@@ -134,7 +216,7 @@ func TestTheLimitsOfABlockWhoseDetunesOverlap(t *testing.T) {
 			}
 		}
 		got := ""
-		if _, err := ReadPitch(block, 0, len(block), one.sources); err != nil {
+		if _, err := ReadPitch(block, 0, len(block), one.sources, false); err != nil {
 			got = err.Error()
 		}
 		if got != one.want {

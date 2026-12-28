@@ -317,7 +317,7 @@ type Columns struct {
 
 	// Effects has the effects used: bits 3 to 0 for the effects, bit 4 for
 	// deferred starts, bits 5 to 7 for mappings, cuts and copy from frame
-	// (SPEC.md 3.3), and above these Syncs to Pitches.
+	// (SPEC.md 3.3), and above these Syncs to PitchCuts.
 	Effects int
 
 	// Transformations has the lookup tables. Transformation n is at index n -

@@ -8,7 +8,8 @@
 // target, version 11 the cut columns and the cut index, version 12 copy from
 // frame, which is source S, after the tables (SPEC.md 3.1.7), version 13 the
 // syncs, version 15 sync lengths above 1, version 16 the claim list and the
-// bar, and version 17 the pitch columns and the pitch block (SPEC.md 3.3.5).
+// bar, version 17 the pitch columns and the pitch block, and version 18 a cut
+// on a pitch target (SPEC.md 3.3.5).
 //
 // A mapping has three values for each effect: the one the player keeps for
 // the next start, the one the running source uses, and the one of a pending
@@ -235,6 +236,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		columns.Column = append(columns.Column,
 			column[ymxr.PitchColumn:ymxr.PitchColumn+ymxr.PitchColumns]...)
 		effects |= ymxr.Pitches
+		if pitch.parted() {
+			effects |= ymxr.PitchCuts
+		}
 		if columns.Pitch, err = pitch.block(started); err != nil {
 			return Made{}, err
 		}

@@ -142,6 +142,54 @@ func TestATuneWithAPitchSourceWritesVersion17(t *testing.T) {
 	}
 }
 
+// A cut or a deferred start on a pitch source needs version 18. The header has
+// the fields of version 17, and the pitch block has the flags of the pairs.
+func TestATuneWithACutOnAPitchSourceWritesVersion18(t *testing.T) {
+	columns := built.PitchedParts()
+	file, err := built.PitchFile(columns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const effects = 0x0F | ymxr.Defers | ymxr.Maps | ymxr.Cuts
+	if v := ymxr.GetWord(file, 4); v != 18 || int(file[ymxr.EffectsAt]) != effects {
+		t.Fatalf("version %d with the effects used %#x", v, file[ymxr.EffectsAt])
+	}
+	pitch, block := ymxr.GetLong(file, ymxr.PitchAt), columns.Pitch.Bytes()
+	if !bytes.Equal(file[pitch:pitch+len(block)], block) {
+		t.Fatalf("the pitch block at %d is another one", pitch)
+	}
+	for i, word := range []int{0xC002, 2, 0x8001, 0x8002} {
+		if got := ymxr.GetWord(block, ymxr.PitchHead+ymxr.PitchPairBytes*i+6); got != word {
+			t.Errorf("the word of pair %d is %#x, not %#x", i+1, got, word)
+		}
+	}
+	read, err := ymxr.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.Version != 18 ||
+		read.Effects != effects|ymxr.ClaimList|ymxr.Pitches|ymxr.PitchCuts ||
+		ymxr.Marked(file) != effects|ymxr.Pitches|ymxr.PitchCuts ||
+		!reflect.DeepEqual(read.Pitch, columns.Pitch) || !reflect.DeepEqual(read.Cuts, columns.Cuts) {
+		t.Fatalf("version %d reads with effects %#x, the cuts %v and the block %v", read.Version,
+			read.Effects, read.Cuts, read.Pitch)
+	}
+	for c := range columns.Column {
+		if !bytes.Equal(read.Table.Column(c), columns.Column[c]) {
+			t.Fatalf("column %d reads % x, not % x", c, read.Table.Column(c), columns.Column[c])
+		}
+	}
+	if said := reads(file[:31]); said != "not a YMXR file" {
+		t.Errorf("a file of 31 bytes reads as %q", said)
+	}
+	// the same file as version 17 has a number of detunes above 256
+	ymxr.PutWord(file, 4, 17)
+	if said := reads(file); said != "the list of pair 1 is 49154 detunes at 56 of the pitch"+
+		" block, and it is 1 to 256 inside the block" {
+		t.Errorf("as version 17 the file reads as %q", said)
+	}
+}
+
 // A table with every group has them in the order of SPEC.md 3.3.5, and its file
 // marks them, so the report has the name of each column.
 func TestATuneWithEveryGroupHasThePitchColumnsAfterTheCuts(t *testing.T) {
