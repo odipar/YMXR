@@ -648,11 +648,6 @@ func TestATuneWithoutAStartOnAPitchTargetHasTheSameFile(t *testing.T) {
 
 // Each of these tunes is an error of the converter.
 func TestTheErrorsOfAPitchTarget(t *testing.T) {
-	const later = ", which this version leaves to a later one (SPEC.md section 8)"
-	deferred := tuned(1, toneA, 1000, 1)
-	deferred.Deferred = true
-	waits := strike(2, by4, 100)
-	waits.Deferred = true
 	keeps := tuned(1, toneA, 1000, 1)
 	keeps.Change.PlaceReset = false
 	square := strike(2, by4, 100)
@@ -696,10 +691,6 @@ func TestTheErrorsOfAPitchTarget(t *testing.T) {
 			" at most", 0, []ymxs.Row{alone(ymxs.TimerA, tuned(5, toneA, 1000, 1))}},
 		{"the source saw runs on pitchBuzzer with 9 levels, and a source there has 8 levels" +
 			" at most", 0, []ymxs.Row{alone(ymxs.TimerA, tuned(6, buzzer, 1000, 4))}},
-		{"row 0: pitchToneA starts deferred" + later, 0,
-			[]ymxs.Row{alone(ymxs.TimerA, deferred)}},
-		{"row 1: Timer A defers a start while a source on pitchToneA runs" + later, 0,
-			[]ymxs.Row{pitch, alone(ymxs.TimerA, waits)}},
 		{"row 2: Timer A starts on setR8 without placeReset after a source on pitchToneA, and" +
 			" a start between a pitch target and another one needs placeReset", 0,
 			[]ymxs.Row{pitch, stop, alone(ymxs.TimerA, square)}},
@@ -752,9 +743,9 @@ func TestTheErrorsOfAPitchTarget(t *testing.T) {
 }
 
 // It is an error if two timers write a register of the period of a pitch
-// target, and the second one is known to run. A source that plays once can end
-// earlier, and a deferred start can come later. The shape of the buzzer is in
-// every tick, so another timer can write R13.
+// target, and both are known to run. A source that plays once can end earlier,
+// and a deferred start can come later. The shape of the buzzer is in every tick,
+// so another timer can write R13.
 func TestTwoTimersOnThePeriodOfAPitchTarget(t *testing.T) {
 	const a, b, d = ymxs.TimerA, ymxs.TimerB, ymxs.TimerD
 	type row = map[ymxs.Timer]ymxs.Operation
@@ -769,6 +760,7 @@ func TestTwoTimersOnThePeriodOfAPitchTarget(t *testing.T) {
 		return start
 	}
 	pitch, stop := tuned(1, toneA, 1000, 1), ymxs.Stop{}
+	waits := deferred(pitch)
 	r0, r1, r8 := ymxs.Setting(ymxs.R0), ymxs.Setting(ymxs.R1), ymxs.Setting(ymxs.R8)
 	tune := func(repeat int, rows ...row) ymxs.Tune {
 		var out []ymxs.Row
@@ -795,6 +787,12 @@ func TestTwoTimersOnThePeriodOfAPitchTarget(t *testing.T) {
 			tune(0, row{b: plays(ymxs.Frame, r0)}, row{a: pitch})},
 		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR0, and both write R0",
 			tune(0, row{b: plays(2, r0)}, row{a: pitch, b: defers(2, r8)})},
+		// The source before a deferred start runs in the row of that start, and a
+		// deferred start on a pitch target has come one row later.
+		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR0, and both write R0",
+			tune(0, row{a: pitch}, row{a: defers(2, r8), b: plays(2, r0)}, row{b: stop})},
+		{"row 2: Timer A plays on pitchToneA while Timer B runs on setR0, and both write R0",
+			tune(0, row{a: plays(2, r8)}, row{a: waits, b: plays(2, r0)}, row{}, row{b: stop})},
 		// only in the loop
 		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR1, and both write R1",
 			tune(0, row{}, row{a: pitch}, row{a: stop, b: plays(2, r1)})},
@@ -810,6 +808,8 @@ func TestTwoTimersOnThePeriodOfAPitchTarget(t *testing.T) {
 		tune(0, row{b: plays(2, ymxs.Setting(ymxs.R13)), d: tuned(4, buzzer, 1000, 1)}),
 		tune(0, row{b: plays(2, r0)}, row{a: pitch, b: stop}, row{a: stop}),
 		tune(0, row{b: plays(2, r8)}, row{b: defers(2, r0)}, row{a: pitch}, row{a: stop, b: stop}),
+		tune(0, row{a: plays(2, r8)}, row{a: waits, b: plays(2, r0)}, row{b: stop}),
+		tune(0, row{a: pitch}, row{a: defers(2, r8)}, row{b: plays(2, r0)}, row{b: stop}),
 		restored,
 	} {
 		madeOf(t, one)
