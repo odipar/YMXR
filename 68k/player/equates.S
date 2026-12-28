@@ -1146,6 +1146,9 @@ CH_WORD2        equ     -10             ; before that
 CH_FINE         equ     -8              ; the place of the fine half in its
 CH_FINE2        equ     -6              ; first handler and in its last one
 CH_NONE         equ     -4              ; a word for a place that it lacks
+CH_WAITS        equ     -2              ; the low word of the chain of a
+                                        ; deferred start that waited when this
+                                        ; one started, a word
 ; Before the head it has two or three more handlers of 48 bytes, if bit 15 or
 ; bit 14 of the flags is set.
 CH_ENTRY        equ     -80             ; row F after row L

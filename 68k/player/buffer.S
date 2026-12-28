@@ -695,7 +695,9 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 movea.l (sp)+,a1
                 sub.b   -17(a2),d5              ; less m_s
                 bpl.s   .came
-                move.w  d3,(a1)                 ; the hook
+                addq.b  #1,d5
+                bne.s   .late                   ; the pass before it as well
+.hook:          move.w  d3,(a1)                 ; the hook
                 bra.s   .back
 .came:          addq.b  #1,WS_NARM(a0)          ; the tick came: the start
                 move.w  d0,-(sp)                ; at play, the hook left out
@@ -708,6 +710,31 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.w  d3,0(a0,d1.w)           ; FX_HOOKW
                 move.w  (sp)+,sr
                 jmp     (a2)
+.late:          movem.l d0/d3-d4/a1-a2,-(sp)
+                moveq   #0,d4
+                move.b  -18(a2),d4              ; the effect's offset
+                move.b  -17(a2),d3
+                subq.b  #1,d3                   ; the count up to which it runs
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  d4,a1
+                move.w  (a1),d0
+                lsr.w   #2,d0
+                and.w   #9,d0
+                lea     WS_NPASS(a0),a2
+                adda.w  d0,a2
+                move.w  a2,d0                   ; the word with the count, as it
+                lsr.w   #1,d0                   ; is then
+                bcs.s   .low
+                move.b  d3,-(sp)
+                move.b  1(a2),1(sp)
+                bra.s   .word
+.low:           subq.l  #1,a2
+                move.b  (a2),-(sp)
+                move.b  d3,1(sp)
+.word:          move.w  (sp)+,d1
+                bsr.w   ymxr_pnpass
+                movem.l (sp)+,d0/d3-d4/a1-a2
+                bra.s   .hook
 
 ; Makes the writes of the installer of an effect at play, at level 7,
 ; instead of the tick that would make the start (#473, decision 1). If
@@ -897,6 +924,7 @@ ymxr_pntest:    tst.b   d5
 ; and -2 for ymxr_pnmake. d3 is the value of the test. a1 is the entry of
 ; the effect in ymxr_timers, and d4 its offset. a2 and d1 are those for
 ; the test (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
+ymxr_pnpass:    moveq   #2,d5
 ymxr_pnact:     move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 addq.b  #1,WS_NACT(a0)
@@ -929,13 +957,15 @@ ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
                 moveq   #0,d6                   ; the runs whose timeout is to come
                 moveq   #31,d3
                 .if     YMXR_DEFER
+                cmp.b   #2,d5
+                beq.s   .next                   ; a run before the test
                 cmp.b   #-2,d5
                 bne.s   .again
                 moveq   #1,d3                   ; two runs, then forced
                 .endif
 .again:         bsr.s   ymxr_pntest
                 beq.s   .met
-                move.b  2(a3),d0
+.next:          move.b  2(a3),d0
                 not.b   d0
                 and.b   (a5),d0                 ; the timer's tick latched
                 beq.s   .ahead
@@ -967,7 +997,7 @@ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
                 movea.w 4(a3),a6
 ymxr_pnload     equ     *
                 move.b  d7,(a6)                 ; a halt: the count reloaded
-                bra.s   .done
+                bra.w   .done
 .switch:
                 .if     YMXR_DEFER
                 swap    d7
@@ -976,10 +1006,13 @@ ymxr_pnload     equ     *
                 tst.b   d5
                 bmi.s   .done                   ; at once: the writes made
                 tst.b   d6
-                beq.s   .came
+                beq.s   .all
                 lea     ymxr_pntab(pc),a5
                 adda.w  6(a3),a5                ; the late routine
                 move.b  d6,-8(a5)               ; the timeouts to its writes
+                moveq   #0,d0                   ; without writes
+                cmp.b   #2,d5
+                beq.s   .flags
                 moveq   #-128,d0                ; the installer's writes
                 cmp.w   #$4E71,INST_SKIP(a6)
                 bne.s   .flags
@@ -996,6 +1029,8 @@ ymxr_pnload     equ     *
                 move.l  a5,(a2)                 ; the vector at the routine
                 movea.w (a3),a5
                 bra.s   .done
+.all:           cmp.b   #2,d5
+                beq.s   .done
 .came:          movea.l a6,a1                   ; the tick came: the writes
                 move.w  d4,d1                   ; made here
                 bsr.w   ymxr_pstart
@@ -4280,7 +4315,7 @@ ymxr_mloop:     tst.l   d3
                 add.l   d1,d0
                 bra.s   .mod
 .less:          add.l   d3,d0                   ; D modulo P
-.mod:           tst.l   d0
+.mod:           move.l  d0,d1
                 beq.s   .back
                 addq.w  #1,a1                   ; rounded up
                 sub.l   d0,d3
@@ -4743,8 +4778,9 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 divu    d4,d0                   ; division where the
                 bvs.s   .two                    ; quotient is a word
 .rem:           clr.w   d0
-                swap    d0
-                beq.s   .exact                  ; a tick at C - G
+                swap    d0                      ; the time since the last tick
+                bsr.w   .within
+                bls.s   .exact
                 neg.l   d0
                 add.l   d4,d0                   ; the next one, from the play
                 sub.l   d7,d0                   ; call
@@ -4800,7 +4836,7 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.w  d4,d5
                 bsr.w   ymxr_mloop              ; n in a1
                 bcs.s   .out
-                exg     a4,d1
+                exg     a4,d1                   ; D modulo P in a4
                 exg     a5,d3
                 clr.w   d5
                 swap    d5
@@ -4811,18 +4847,17 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 bcs.s   .out
                 neg.l   d3
 .first:         suba.l  a1,a1                   ; n 0, the tick tick m
+                movea.l d3,a4                   ; and tick 0 before it
 .pd:
                 .if     YMXR_MAP                ; a call for a tune of version
 ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
                 .endif                          ; (pitch_row.S, ymxr_wnear)
                 sub.l   d7,d0                   ; PD' less G, from the play
                 bcs.s   .before                 ; call
-                bsr.s   .within
-                bhi.s   .out
+                bsr.w   .count
+                bsr.w   .within
+                bhi.s   .behind
 .at:            move.l  d0,FX_PD(a3)
-                move.w  a1,d4                   ; m_s
-                add.b   FX_APASS(a3),d4
-                addq.b  #1,d4
                 add.l   d7,d3                   ; the anchor at frame a,
                 neg.l   d3                      ; tick 0 at -C
                 move.l  d3,FX_AO(a3)
@@ -4839,12 +4874,23 @@ ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
                 move.l  a3,d1
                 bsr.w   ymxr_msset              ; without a test
                 move.l  a4,d1
+                moveq   #0,d0                   ; for ymxr_wtail
+.tail:
                 .if     YMXR_MAP
 ymxr_bnarm_tail equ     *
                 .endif
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)
                 move.b  d4,-19(a6)              ; m_s
-                bra.w   ymxr_armdone
+.done:          bra.w   ymxr_armdone
+.behind:        move.l  a4,d0                   ; the time since the end of
+                bsr.s   .within                 ; the last pass
+                bls.s   .tail
+                bra.s   .done
+; m_s in d4, for n in a1.
+.count:         move.w  a1,d4
+                add.b   FX_APASS(a3),d4
+                addq.b  #1,d4
+                rts
 ; Compares d0, a time after the play call, with H. Every register is kept.
 .within:        move.l  d1,-(sp)
                 move.l  WS_L(a0),d1
@@ -4861,7 +4907,7 @@ ymxr_bnarm_before equ   *
                 beq.s   .on
                 clr.w   FX_PF(a3)               ; the timer reset at the call
                 moveq   #0,d0
-                bra.w   .at
+                bra.s   .early2
 .on:            neg.l   d0                      ; B, and FX_PF its fraction
                 moveq   #7,d4                   ; below: times the start's
                 and.b   FX_SELECT(a3),d4        ; prescaler
@@ -4886,6 +4932,7 @@ ymxr_bnarm_before equ   *
                 move.w  d0,FX_PF(a3)            ; FX_PD and FX_PF are the
                 moveq   #0,d0                   ; negative of that
                 subx.l  d4,d0
+.early2:        bsr.s   .count
                 bra.w   .at
                 .endif
 

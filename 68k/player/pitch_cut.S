@@ -362,7 +362,17 @@ ymxr_qbegin:    sf      FX_RUN(a3)              ; no mapping
                 movea.l FX_PAIR(a3),a5
                 move.l  a6,FX_PAIR(a3)
                 move.l  (a5),-(sp)              ; the chain that runs
+                .if     YMXR_DEFER
+                movea.l (a5),a5
+                cmp.b   #2,FX_DEFERS(a3)        ; a start waited (deferred.S)
+                bne.s   .waited
+                bsr.w   ymxr_qwaits
+.waited:        move.w  a5,-(sp)
                 bsr     ymxr_qfill
+                move.w  (sp)+,CH_WAITS(a5)
+                .else
+                bsr     ymxr_qfill
+                .endif
                 move.l  (sp)+,CH_FROM(a5)
                 move.w  #ymxr_qkept-ymxr_bbase,d0
                 bra.s   ymxr_qemit
@@ -424,10 +434,40 @@ ymxr_qbusy:     move.l  (sp)+,d5                ; where it returns
                 move.b  d0,FX_CRUN(a3)
                 bra     ymxr_qcut
 ; The reset of the place in a row that leaves the source as it is (pitch.S,
-; ymxr_preset).
-ymxr_qzero:     ECALL   ymxr_qfirst
+; ymxr_preset). d3 is the effect. If a start waits in the model, a tick can
+; already have made it, and ymxr_qagain tests that.
+ymxr_qzero:
+                .if     YMXR_DEFER
+                mulu    #FX_SIZE,d3
+                lea     WS_FX(a0),a3
+                adda.w  d3,a3
+                tst.b   FX_PENDING(a3)
+                beq.s   .first
+                ECALL   ymxr_qagain
+                move.l  a5,(a6)+
+                bsr.s   ymxr_qwaits
+                move.l  a5,(a6)+                ; that of the start
+                rts
+.first:
+                .endif
+                ECALL   ymxr_qfirst
                 move.l  a5,(a6)+
                 rts
+                .if     YMXR_DEFER
+; The chain of the start that waits, or that waited, on the record a3, in a5. It
+; is 0 for a source that is not a pitch source. Only a5 is clobbered.
+ymxr_qwaits:    cmp.b   #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
+                bne.s   .none
+                movea.l FX_PAIR+ARMOFF(a3),a5
+                tst.b   PR_SWAP(a5)
+                beq.s   .now
+                movea.l PR_OTHER(a5),a5         ; the pair that runs
+                rts
+.now:           movea.l (a5),a5
+                rts
+.none:          suba.l  a5,a5
+                rts
+                .endif
 
 ; The play call: the routines that the code of a frame calls (pitch.S). The
 ; first is a short fill, as ymxr_pfine is.
@@ -448,6 +488,41 @@ ymxr_qmoved:    bsr.s   ymxr_qplay
 ymxr_qkept:     bsr.s   ymxr_qplay
                 lea     ymxr_qkeep(pc),a6
                 bra.s   ymxr_qswap
+                .if     YMXR_DEFER
+; ymxr_qagain: row F of the chain that runs in the model, if the timer runs in
+; it. If not, a tick has made the start that waits, and it is row F of the chain
+; of that start, which comes after the first one. If that is 0, the timer goes on
+; at its row.
+ymxr_qagain:    bsr.s   ymxr_qplay
+                addq.l  #4,a1
+                lea     .row(pc),a6
+                bra.w   ymxr_qswap
+.row:           movea.l a5,a6
+                bsr.s   ymxr_qruns
+                bcs.s   .runs
+                move.l  -4(a1),d1
+                beq.s   .none
+                movea.l d1,a5
+                movea.l CH_PAIR(a5),a4
+                movea.l PR_ROWS(a4),a4
+.runs:          move.w  CH_FIRST(a5),d1
+                bra.w   ymxr_qindex
+.none:          moveq   #0,d1
+                rts
+; ymxr_qruns: C is set if the timer runs in the chain at a6. Returns the low word
+; of its handler in d0. d1 and d3 are clobbered.
+ymxr_qruns:     move.w  2(a3),d0
+                move.w  d0,d1
+                sub.w   a6,d1
+                sub.w   #CH_END,d1
+                move.l  a6,-(sp)
+                movea.l CH_PAIR(a6),a6
+                move.w  PR_CYCLE(a6),d3
+                movea.l (sp)+,a6
+                sub.w   #CH_END,d3
+                cmp.w   d3,d1
+                rts
+                .endif
 ; ymxr_qplay: goes on after its call with the chain in a5, the list of its rows
 ; in a4, PLACE in a3 and YM_SELECT in a2. That code returns to ymxr_pplayed.
 ymxr_qplay:     movea.l (sp)+,a2
@@ -494,7 +569,7 @@ ymxr_qswap:     move.l  a6,-(sp)
 ; handler.
 ymxr_qrow:      movea.l CH_FROM(a5),a6
 ymxr_qrowof:    move.w  2(a3),d0                ; in the chain at a6
-                moveq   #0,d1
+ymxr_qrowin:    moveq   #0,d1
                 move.w  d0,d1
                 sub.w   a6,d1
                 bmi.s   .before
@@ -525,7 +600,21 @@ ymxr_qinside:   cmp.w   CH_FIRST(a5),d1
 ; row with the number of the row where the running one is, modulo its rows, or
 ; at row F if that is outside the cut (SPEC.md 1.8.4). The frame writes the
 ; period of the row before it.
-ymxr_qkeep:     bsr.s   ymxr_qrow
+;
+; In the buffered player a tick can have made a start that waited before this
+; row. The running one is then the source of that start.
+ymxr_qkeep:
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                movea.l CH_FROM(a5),a6
+                bsr.w   ymxr_qruns
+                bcs.s   .runs
+                move.l  (a3),d1
+                move.w  CH_WAITS(a5),d1
+                movea.l d1,a6
+.runs:          bsr.s   ymxr_qrowin
+                .else
+                bsr.s   ymxr_qrow
+                .endif
                 movea.l CH_PAIR(a6),a6
                 move.w  PR_SHIFT(a6),d3
                 movea.l CH_PAIR(a5),a6
@@ -549,7 +638,7 @@ ymxr_qkeep:     bsr.s   ymxr_qrow
 ; In the buffered player a deferred start can come in another frame than in the
 ; model, if the play call is late (doc/buffered.md). The running handler is then
 ; in another chain. A row outside the cut becomes row F.
-ymxr_qchange:   bsr.s   ymxr_qrow
+ymxr_qchange:   bsr.w   ymxr_qrow
                 bcs.s   .whole
                 move.l  CH_FIRST(a5),d3
                 cmp.l   CH_FIRST(a6),d3         ; and CH_LAST

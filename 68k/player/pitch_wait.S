@@ -346,7 +346,7 @@ ymxr_whooks:    dc.w    CH_END+PX_AIM,PX_HOOKW,CH_ENTRY+PX_AIM,PX_HOOKW
 ; register is kept.
 ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bne.s   .done
-                movem.l d0-d3/a4-a5,-(sp)
+                movem.l d0-d1/a4-a5,-(sp)
                 movea.l FX_PAIR(a3),a4
                 movea.l (a4),a5
                 move.l  a5,2(a6)                ; the chain that runs
@@ -355,18 +355,9 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 subq.b  #1,d1
                 addq.w  #1,d1                   ; its count, 256 for 0
                 move.w  d1,6(a6)
-                move.w  CH_LAST(a5),d2
-                sub.w   CH_FIRST(a5),d2
-                move.w  PR_SHIFT(a4),d3
-                subq.w  #3,d3
-                lsr.w   d3,d2
-                addq.w  #1,d2                   ; the rows of the cut
-                mulu    d1,d2
-                lsr.w   #1,d2                   ; half a pass, in counts
                 divs    d5,d0
-                add.w   d0,d2
-                move.w  d2,8(a6)                ; and the time to the tick
-                movem.l (sp)+,d0-d3/a4-a5
+                move.w  d0,8(a6)                ; and the time to the tick
+                movem.l (sp)+,d0-d1/a4-a5
 .done:          rts
 
 ; ymxr_ptailp: the end of an arming while a pitch source runs, if the tick of its
@@ -382,19 +373,32 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
 ; after those of ymxr_ptailn, with a branch over them: the chain that runs, the
 ; count of the timer, and half a pass with the time from the play call to the
 ; tick, in counts of the timer. This runs at level 7.
-ymxr_ptailp:    movea.l (sp),a1
-                movem.l d2/a3/a5-a6,-(sp)
+ymxr_ptailq:    moveq   #-1,d5
+                bra.s   ymxr_ptails
+ymxr_ptailp:    moveq   #0,d5
+ymxr_ptails:    movea.l (sp),a1
+                movem.l d2/d6-d7/a3/a5-a6,-(sp)
                 movea.l 22(a1),a6
                 movea.l CH_PAIR(a6),a5
                 PLACE   a5,a3
+                move.w  PR_SHIFT(a5),d4
+                subq.w  #3,d4
+                move.w  CH_LAST(a6),d6
+                sub.w   CH_FIRST(a6),d6
+                lsr.w   d4,d6
+                addq.w  #1,d6                   ; the rows of the cut
+                mulu    26(a1),d6               ; a pass, in counts
+                move.w  28(a1),d7
+                ext.l   d7
+                tst.b   d5
+                beq.s   .next
+                add.l   d6,d7                   ; the tick a pass later
+.next:          ori.w   #$0700,sr
                 bsr     ymxr_qrowof
                 move.w  CH_LAST(a6),d3
                 sub.w   d1,d3
-                move.w  PR_SHIFT(a5),d4
-                subq.w  #3,d4
                 asr.w   d4,d3                   ; the rows from it to row L
-                move.w  26(a1),d4
-                muls    d4,d3
+                muls    26(a1),d3
                 moveq   #0,d0
                 move.b  (a1),d0                 ; the effect's offset
                 lea     ymxr_pntab-ymxr_bbase(a4),a5
@@ -411,14 +415,18 @@ ymxr_ptailp:    movea.l (sp),a1
                 and.b   d2,d0
                 bne.s   .read                   ; a tick in the meantime
                 subq.b  #1,d1
-                add.w   d1,d3
+                add.l   d1,d3
                 and.b   d2,d5
                 beq.s   .none
-                sub.w   d4,d3                   ; a latched tick comes first
+                moveq   #0,d0
+                move.w  26(a1),d0
+                sub.l   d0,d3                   ; a latched tick comes first
 .none:          moveq   #0,d0
                 move.b  (a1),d0
                 move.b  1(a1),d1
-                cmp.w   28(a1),d3
+                sub.l   d7,d3                   ; twice the time that it comes
+                add.l   d3,d3                   ; later than in the model
+                cmp.l   d6,d3
                 .if     YMXR_PERF
                 blt.s   .yet
 ; The call makes the start, and the head of the effect gets the handler of a new
@@ -430,20 +438,37 @@ ymxr_ptailp:    movea.l (sp),a1
                 movea.l 6(a5),a3
                 move.l  2(a5),(a3)
                 bra.s   .count
-.yet:           subq.b  #1,d1
-.count:
+.yet:
                 .else
                 bge.s   .count
-                subq.b  #1,d1
-.count:
                 .endif
-                lea     ymxr_timers-ymxr_bbase(a4),a5
+                subq.b  #1,d1
+                neg.l   d6
+                cmp.l   d6,d3
+                bge.s   .count
+; The tick of row L a pass earlier has yet to come as well. The ticks up to it
+; run here, until the timer is aimed as that one aims it.
+                movem.l d0-d1/a1,-(sp)
+                move.w  d0,d4
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  d4,a1
+                move.w  CH_END+PX_AIM+2(a6),d1
+                move.w  CH_LAST(a6),d0
+                cmp.w   CH_FIRST(a6),d0
+                bne.s   .rows
+                move.w  CH_ENTRY+PX_AIM+2(a6),d1        ; a cut of one row
+.rows:          movea.l CH_PAIR(a6),a2
+                PLACE   a2,a2
+                addq.l  #2,a2
+                jsr     ymxr_pnpass-ymxr_bbase(a4)
+                movem.l (sp)+,d0-d1/a1
+.count:         lea     ymxr_timers-ymxr_bbase(a4),a5
                 move.w  (a5,d0.w),d5            ; its vector
                 lsr.w   #2,d5
                 and.w   #9,d5
                 lea     WS_NPASS(a0),a5
                 move.b  d1,(a5,d5.w)
-                movem.l (sp)+,d2/a3/a5-a6
+                movem.l (sp)+,d2/d6-d7/a3/a5-a6
                 jmp     ymxr_ptailn-ymxr_bbase(a4)
                 .else
 ; ymxr_whook: the running handler, in a5. For a pitch source this goes on at the
