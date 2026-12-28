@@ -4904,7 +4904,6 @@ ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
                 move.l  a3,d1
                 bsr.w   ymxr_msset              ; without a test
                 move.l  a4,d1
-                moveq   #0,d0                   ; for ymxr_wtail
 .tail:
                 .if     YMXR_MAP
 ymxr_bnarm_tail equ     *
