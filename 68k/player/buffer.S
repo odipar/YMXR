@@ -8725,8 +8725,7 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 add.w   d2,d2
                 lea     4(a5),a1
                 move.l  a1,d0
-                lea     ymxr_cptr(pc),a1
-                move.l  d0,(a1,d2.w)            ; the register's immediate
+                bsr.w   ymxr_bcimm              ; the register's immediate
                 addq.l  #8,a5
                 dbra    d1,.col
                 .if     YMXR_PERF
