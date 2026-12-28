@@ -62,6 +62,7 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 			" period of 0 for entry 0: it has 1 to 2147483647, which is 65536 times the" +
 			" period"},
 		{nil, func(b []byte) { b[17] = 100 }, "the pitch block at 0 is outside the file"},
+		{nil, func(b []byte) { b[17] = 0 }, "the pitch block has 0 pairs, and it has 1 at least"},
 		{func(p *Pitch) { p.Pairs[0].Effect = 4 }, nil, "pair 1 of the pitch block is effect 4" +
 			" and source 2, and it is an effect of 0 to 3 and a source of 1 to 5"},
 		{func(p *Pitch) { p.Pairs[2].Source = 6 }, nil, "pair 3 of the pitch block is effect 1" +
@@ -80,14 +81,14 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 			" both source 2" + together},
 		{func(p *Pitch) { p.Pairs[1].Target = PitchBuzzer }, nil, "pairs 1 and 2 of the pitch" +
 			" block are both source 2" + together},
-		{nil, func(b []byte) { b[PitchHead+7] = 0 }, "the list of pair 1 is 0 detunes at 44 of" +
+		{nil, func(b []byte) { b[PitchHead+7] = 0 }, "the list of pair 1 is 0 detunes at 48 of" +
 			" the pitch block, and it is 1 to 256 inside the block"},
-		{nil, func(b []byte) { b[PitchHead+4] = 1 }, "the list of pair 1 is 2 detunes at 300 of" +
+		{nil, func(b []byte) { b[PitchHead+4] = 1 }, "the list of pair 1 is 2 detunes at 304 of" +
 			" the pitch block, and it is 1 to 256 inside the block"},
-		{nil, func(b []byte) { b[46], b[47] = 128, 0 }, "detune 1 of pair 1 is 32768 bytes" +
+		{nil, func(b []byte) { b[50], b[51] = 128, 0 }, "detune 1 of pair 1 is 32768 bytes" +
 			" after the start of its list, and a list reaches 32767 bytes"},
-		{nil, func(b []byte) { b[46] = 1 }, "detune 1 of pair 1 is outside the pitch block"},
-		{nil, func(b []byte) { b[51]++ }, "detune 0 of pair 1 has an odd distance"},
+		{nil, func(b []byte) { b[50] = 1 }, "detune 1 of pair 1 is outside the pitch block"},
+		{nil, func(b []byte) { b[55]++ }, "detune 0 of pair 1 has an odd distance"},
 	} {
 		p := chords()
 		if one.change != nil {
@@ -99,6 +100,45 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 		}
 		if _, err := ReadPitch(block, 0, len(block), 5); err == nil || err.Error() != one.want {
 			t.Errorf("the error is %v, not %q", err, one.want)
+		}
+	}
+}
+
+// The detunes of a file can have bytes in common, and a bound tune has them
+// apart. The reader calculates the size of that block, which has the same
+// limits (SPEC.md 3.7). Here each source has 256 detunes of 16 levels, and
+// each detune begins 2 bytes after the one before it.
+func TestTheLimitsOfABlockWhoseDetunesOverlap(t *testing.T) {
+	for _, one := range []struct {
+		sources int
+		want    string
+	}{
+		{3, ""},
+		{4, "the pitch block of the tune has a detune 32768 bytes after the start of its list," +
+			" and a list reaches 32767 bytes"},
+		{8, "the pitch block of the tune is 69720 bytes, and a pitch block is 65535 bytes at" +
+			" most"},
+	} {
+		lists := PitchHead + PitchPairBytes*one.sources
+		detunes := lists + 512*one.sources
+		block := make([]byte, detunes+512*one.sources+30)
+		copy(block, chords().Bytes()[:16])
+		PutWord(block, 16, one.sources)
+		for i := range one.sources {
+			pair := block[PitchHead+PitchPairBytes*i:]
+			pair[1], pair[3] = byte(i+1), 16
+			PutWord(pair, 4, lists+512*i)
+			PutWord(pair, 6, 256)
+			for k := range 256 {
+				PutWord(block, lists+512*i+2*k, detunes-lists+2*k)
+			}
+		}
+		got := ""
+		if _, err := ReadPitch(block, 0, len(block), one.sources); err != nil {
+			got = err.Error()
+		}
+		if got != one.want {
+			t.Errorf("%d sources: the error is %q, not %q", one.sources, got, one.want)
 		}
 	}
 }

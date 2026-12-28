@@ -212,9 +212,11 @@ final class Link {
                     }
                 }
             }
+            // the pitch block of a file can also have a pair that is not
+            // started
             for (Pitch.Pair pair : tune.pitch().pairs()) {
-                needed.add("pitch");
-                needed.add("pitch" + pair.effect());
+                needed.addAll(List.of("pitch", "pitch" + pair.effect(), "effects",
+                        "effect" + pair.effect()));
             }
             for (String lookup : lookups(tune, loops)) {
                 needed.add(lookup);

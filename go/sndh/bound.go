@@ -83,9 +83,13 @@ const ClaimMark = 0x20
 // column (SPEC.md 3.3.5).
 const BarMark = 0x10
 
-// PitchSizeAt is the word of a pitch block that has its size in a bound tune
-// (BINARIES.md 1.2). In a tune file it is 0.
-const PitchSizeAt = 18
+// PitchSizeAt is the word of a pitch block that has its size in a bound tune,
+// and PitchStateAt the long with the size of the state block of the table, a
+// multiple of 4 (BINARIES.md 1.1). In a tune file both are 0.
+const (
+	PitchSizeAt  = 18
+	PitchStateAt = 20
+)
 
 // claimBytes returns the size of the claim list at at, the end of the source
 // index, or 0 without one (BINARIES.md 1.2).
@@ -586,13 +590,15 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		cutsAt = here
 		here = ymxr.Align(here + len(cuts))
 	}
-	// The word at PitchSizeAt of the pitch block has the size of the block. The
-	// scales and the tick handlers of the pitch sources are in the state block.
+	// The scales and the tick handlers of the pitch sources come after the
+	// state block of this table. Its size is in the pitch block, because an
+	// image can have the reader and the size of another table.
 	pitchAt := here
 	var pitch []byte
 	if version == BoundPitch {
 		pitch = read.Pitch.Bytes()
 		ymxr.PutWord(pitch, PitchSizeAt, len(pitch))
+		ymxr.PutLong(pitch, PitchStateAt, ymxr.Align(state))
 		here = ymxr.Align(here + len(pitch))
 		state = ymxr.Align(state) + read.Pitch.Room(read.Sources)
 	}

@@ -202,8 +202,12 @@ is the long at offset 20 of that file, and U is the word at Q (SPEC.md
 3.5.2).
 
 **Pitch block.** Bound version 12 has the pitch block of the tune file
-(SPEC.md 3.7) with one change: the word at offset 18 of the block is the
-size of the block in bytes.
+(SPEC.md 3.7) with two changes. The word at offset 18 of the block is the
+size of the block in bytes. The long at offset 20 is the size of the state
+block for the table of this tune, rounded up to a multiple of 4. The
+memory of the pitch sources comes after that state block (1.6). The size
+in the format block of the image can be that of another tune, because the
+tunes of a set or of a host player can share one reader (3.5, 7).
 
 **1.2 Layout.** Numbers after field names identify bound versions.
 
@@ -345,7 +349,7 @@ rows of a source, and w is 32, or 64 for target 34.
 | The two scales (SPEC.md 3.7.2) | 2K for each, together rounded up to a multiple of 4 |
 | Each source of a pair | The sum of the next table |
 | Each pair | 2wR + w + 42 |
-| At the end | The largest wR, once and again for each full 65,536 bytes of the parts above |
+| At the end | L, the largest wR, once and again for each full 65,536 - L bytes of the parts above |
 
 In the next table the row before row 0 is row R - 1. A row *writes its
 period* if it has another level than the row before. For target 34 each
@@ -432,12 +436,12 @@ is not listed.
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
 | `YMXR_sndh-defer.bin` | 12 | 3,008 | - |
-| `YMXR_sndh-map.bin` | 20 | 19,590 | - |
+| `YMXR_sndh-map.bin` | 20 | 22,986 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
-| `YMXR_sndh-map-cb.bin` | 84 | 1,434 | 1,046 |
+| `YMXR_sndh-map-cb.bin` | 84 | 1,420 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 16,256 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 16,368 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -1291,7 +1295,7 @@ the keyboard processor.
 1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`). Use
    40 columns at low resolution, 80 otherwise. Clear (`ESC E`). Under
    Supexec save the palette and set the colours below. Print
-   `YMXR 0.47.1 at $`, eight-digit hex SNDH address and `, SPACE
+   `YMXR 0.47.2 at $`, eight-digit hex SNDH address and `, SPACE
    ends`. The number is the version of the release (tools.md 20.3).
    For bit 1 without 50 Hz colour (4.7 step 4), print a blank line,
    `This tune needs a 50 Hz colour display` and `Any key ends the

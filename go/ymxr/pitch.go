@@ -1,6 +1,7 @@
 package ymxr
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -45,7 +46,7 @@ const (
 // PitchHead is the size of a pitch block without its pairs, lists and
 // detunes, and PitchPairBytes that of a pair (SPEC.md 3.7).
 const (
-	PitchHead      = 20
+	PitchHead      = 24
 	PitchPairBytes = 8
 )
 
@@ -55,10 +56,12 @@ const ScaleEntries = 16384
 
 // PitchDetunes is the highest number of detunes in a list, whose numbers are
 // a byte. pitchReach is the highest offset of a detune from the first byte of
-// its list, which the player adds as a signed word (SPEC.md 3.7.4).
+// its list, which the player adds as a signed word (SPEC.md 3.7.4). pitchBytes
+// is the largest size of a block, whose offsets are words (SPEC.md 3.7.1).
 const (
 	PitchDetunes = 256
 	pitchReach   = 32767
+	pitchBytes   = 0xFFFF
 )
 
 // PitchPeriods is the highest period of entry 0, times 65,536, of each of the
@@ -161,20 +164,44 @@ func (p Pitch) DetuneOf(pair PitchPair, number int) []int {
 	return nil
 }
 
+// places returns where each list and each detune is in the block, and the size
+// of the block.
+func (p Pitch) places() (listAt, detuneAt []int, size int) {
+	size = PitchHead + PitchPairBytes*len(p.Pairs)
+	for _, list := range p.Lists {
+		listAt = append(listAt, size)
+		size += 2 * len(list)
+	}
+	for _, one := range p.Detunes {
+		detuneAt = append(detuneAt, size)
+		size += 2 * len(one)
+	}
+	return listAt, detuneAt, size
+}
+
+// Fits returns an error if the block is larger than its offsets reach, or if
+// a detune is too far after a list (SPEC.md 3.7).
+func (p Pitch) Fits() error {
+	listAt, detuneAt, size := p.places()
+	if size > pitchBytes {
+		return fmt.Errorf("the pitch block of the tune is %d bytes, and a pitch block is"+
+			" %d bytes at most", size, pitchBytes)
+	}
+	for i, list := range p.Lists {
+		for _, one := range list {
+			if offset := detuneAt[one] - listAt[i]; offset > pitchReach {
+				return fmt.Errorf("the pitch block of the tune has a detune %d bytes after"+
+					" the start of its list, and a list reaches %d bytes", offset, pitchReach)
+			}
+		}
+	}
+	return nil
+}
+
 // Bytes returns the block.
 func (p Pitch) Bytes() []byte {
-	here := PitchHead + PitchPairBytes*len(p.Pairs)
-	listAt := make([]int, len(p.Lists))
-	for i, list := range p.Lists {
-		listAt[i] = here
-		here += 2 * len(list)
-	}
-	detuneAt := make([]int, len(p.Detunes))
-	for i, one := range p.Detunes {
-		detuneAt[i] = here
-		here += 2 * len(one)
-	}
-	out := make([]byte, here)
+	listAt, detuneAt, size := p.places()
+	out := make([]byte, size)
 	for i, one := range p.Scales {
 		PutLong(out, 8*i, one.Period)
 		PutWord(out, 8*i+4, one.Entries)
@@ -237,6 +264,9 @@ func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 	if PitchHead+PitchPairBytes*pairs > len(block) {
 		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
 	}
+	if pairs == 0 {
+		return Pitch{}, errors.New("the pitch block has 0 pairs, and it has 1 at least")
+	}
 	lists, detunes := map[[3]int]int{}, map[[2]int]int{}
 	for i := 0; i < pairs; i++ {
 		one := block[PitchHead+PitchPairBytes*i:]
@@ -286,7 +316,7 @@ func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 		pair.List = lists[key]
 		out.Pairs = append(out.Pairs, pair)
 	}
-	return out, nil
+	return out, out.Fits()
 }
 
 // pairError returns the error of the next pair of a block, or nil. The pairs
@@ -340,8 +370,10 @@ const (
 )
 
 // Room returns the bytes that the player needs in its workspace for the
-// scales, the sources and the pairs. A chain does not cross a multiple of
-// 65,536, so there is room for the longest one once more for each of these.
+// scales, the sources and the pairs. A chain that would cross a multiple of
+// 65,536 begins at it instead. For each of these there is room for the longest
+// chain once more, and that room is counted too: with n of them the bytes are
+// fewer than n times 65,536.
 func (p Pitch) Room(sources []*dtx.Table) int {
 	room := Align(2 * (p.Scales[0].Entries + p.Scales[1].Entries))
 	longest, last := 0, 0
@@ -360,7 +392,7 @@ func (p Pitch) Room(sources []*dtx.Table) int {
 		room += row - 2 + 2*chain + pitchRecord
 		longest = max(longest, chain)
 	}
-	return Align(room + longest*(room>>16+1))
+	return Align(room + longest*(room/(1<<16-longest)+1))
 }
 
 // LevelsOf returns the levels of a source for this pitch target, without the

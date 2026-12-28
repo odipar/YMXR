@@ -2037,9 +2037,10 @@ if NAMES has them.
   ones. It compares each frame and each tick with the model, and each
   frame with the record of `ymxr-trace`. It also plays one tune with the
   workspace at five more addresses, and one with its handlers at the ends
-  of 64 KB (BINARIES.md 1.6). In the written tunes a tick comes inside a
-  play call: before each instruction with `-onlypitches`, and before one
-  of 24 without it.
+  of 64 KB (BINARIES.md 1.6). For a tune with fifteen long sources, init
+  must not write after the workspace. In the written tunes a tick comes
+  inside a play call: before each instruction with `-onlypitches`, and
+  before one of 24 without it.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-3-to-5).
