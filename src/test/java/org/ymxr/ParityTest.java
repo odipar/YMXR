@@ -1315,6 +1315,90 @@ final class ParityTest {
         }
     }
 
+    /**
+     * Version 17: tunes with pitch sources. Their records and checks, their
+     * bound tunes and host tunes with the layouts, and a multi file with a tune
+     * that does not have one. Then the lines of the check, the errors of a
+     * pitch block, and files that end inside it (SPEC.md 3.3.4, 3.7, 6.4, 7;
+     * BINARIES.md 1, 6).
+     */
+    @Test
+    void aTuneWithPitchSourcesReadsTheSameInBothTrees() throws Exception {
+        List<byte[]> tunes = List.of(BuiltTunes.pitchFile(BuiltTunes.pitched()),
+                BuiltTunes.pitchFile(BuiltTunes.pitchedCut()));
+        for (byte[] tune : tunes) {
+            String record = new String(both("ymxr-trace", tune), StandardCharsets.US_ASCII);
+            assertTrue(record.contains("\"pairs\":[{") && record.contains("\"note\":"), record);
+            assertEquals("standard input: the source, mapping, cut and pitch numbers pass the"
+                    + " check\n", new String(both("ymxr-check", tune), StandardCharsets.UTF_8));
+            for (String[] flags : new String[][] {{}, {"-lazy", "-restore2"}, {"-host"}}) {
+                String layout = new String(both("ymxr-layout", both("ymxr-bind", tune, flags)),
+                        StandardCharsets.US_ASCII);
+                assertTrue(layout.contains("{\"part\":\"pitch\","), layout);
+            }
+        }
+        byte[] multi = pitchSet(tunes);
+        assertEquals(Bound.PITCH, Tune.getWord(multi, 4), "a set with a pitch source");
+        both("ymxr-layout", multi);
+        for (Map.Entry<List<String>, byte[]> one : PitchCheckTest.wrong().entrySet()) {
+            assertEquals("standard input:\n  " + String.join("\n  ", one.getKey()) + "\n",
+                    new String(both("ymxr-check", one.getValue()), StandardCharsets.UTF_8));
+        }
+        byte[] file = tunes.getFirst();
+        int block = Tune.getLong(file, Tune.PITCH_AT);
+        List<byte[]> wrong = new ArrayList<>(List.of(
+                with(file, Tune.PITCH_AT, 0x7F), with(file, Tune.PITCH_AT + 3, 1),
+                with(file, block, 0xFF), with(file, block + 4, 0xFF), with(file, block + 7, 1),
+                with(file, block + 17, 100), with(file, block + Pitch.HEAD, 4),
+                with(file, block + Pitch.HEAD + 1, 9), with(file, block + Pitch.HEAD + 2, 4),
+                with(file, block + Pitch.HEAD + 3, 1), with(file, block + Pitch.HEAD + 4, 0xFF),
+                with(file, block + Pitch.HEAD + 7, 0)));
+        for (int bytes : new int[] {1, Pitch.HEAD - 1, Pitch.HEAD + 9, Pitch.HEAD + 33}) {
+            wrong.add(Arrays.copyOf(file, block + bytes));
+        }
+        for (byte[] one : wrong) {
+            Ran java = same("ymxr-trace", one);
+            assertEquals(1, java.exit(), java.said());
+            assertTrue(java.said().contains("no record: "), java.said());
+        }
+        byte[] bound = both("ymxr-bind", file, "-silent");
+        int at = Tune.getLong(bound, Bound.PITCH_AT);
+        for (byte[] one : List.of(with(bound, Bound.PITCH_AT, 0x7F),
+                Arrays.copyOf(bound, at + Bound.PITCH_SIZE_AT),
+                Arrays.copyOf(bound, at + Pitch.HEAD))) {
+            same("ymxr-layout", one);
+        }
+    }
+
+    /** The multi file of a dump and these tunes, with the same packing. */
+    private static byte[] pitchSet(List<byte[]> tunes) throws Exception {
+        List<byte[]> set = new ArrayList<>(List.of(both("ym-to-ymxr",
+                Files.readAllBytes(dumps().get(0)), "-dtx7", "-silent")));
+        set.addAll(tunes);
+        return multiOf(set);
+    }
+
+    /** The SNDH files, the programs and the host players for tunes with pitch
+     *  sources, one tune and a set, with each switch that selects another
+     *  core. */
+    @Test
+    void thePlayersForPitchSourcesAreTheSameInBothTrees() throws Exception {
+        List<byte[]> tunes = List.of(BuiltTunes.pitchFile(BuiltTunes.pitched()),
+                BuiltTunes.pitchFile(BuiltTunes.pitchedCut()));
+        for (byte[] in : List.of(tunes.getFirst(), tunes.getLast(), pitchSet(tunes))) {
+            for (String[] flags : new String[][] {{}, {"-carried"}, {"-abs"}, {"-lean"},
+                    {"-raster"}, {"-callbacks"}, {"-buffered"}, {"-host"},
+                    {"-host", "-buffered"}}) {
+                Ran made = same("ymxr-sndh", in, flags);
+                assertEquals(0, made.exit(), String.join(" ", flags) + ": " + made.said());
+                assertEquals(0, same("ymxr-layout", made.out()).exit());
+                if (!List.of(flags).contains("-host")) {
+                    assertEquals(0, same("ymxr-prg", made.out(), "-silent").exit());
+                }
+            }
+        }
+    }
+
     @Test
     void everyDumpBindsAndCombinesTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {

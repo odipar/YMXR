@@ -51,14 +51,17 @@ final class PitchCheckTest {
             sources.set(number - 1, new Sources.Source(old.kind(), 0, values, repeat));
         }
 
-        List<String> lines() {
+        byte[] file() {
             Pitch block = BuiltTunes.pitchBlock();
             Columns columns = new Columns(column, 4, BuiltTunes.pitched().effects, List.of(),
                     List.of(), Claims.NONE,
                     new Pitch(block.scales(), block.pairs(), block.lists(), detunes));
-            byte[] file = Tune.write(columns, new Sources(sources), 50, 1, 256, Tune.packers(),
+            return Tune.write(columns, new Sources(sources), 50, 1, 256, Tune.packers(),
                     new Report(), "pitch").file();
-            return Check.places(TuneFile.read(file).withClaims(claims));
+        }
+
+        List<String> lines() {
+            return Check.places(TuneFile.read(file()).withClaims(claims));
         }
     }
 
@@ -184,6 +187,20 @@ final class PitchCheckTest {
                 "5: R1's column is set while effect 0 runs on it",
                 "5: R12's column is set while effect 1 runs on it",
                 "5: R4's column is set while effect 2 runs on it"));
+        return out;
+    }
+
+    /** The tune files of these cases by their lines, for {@code ParityTest}. The
+     *  case with claims is left out, because the file does not have them. */
+    static Map<List<String>, byte[]> wrong() {
+        Map<List<String>, byte[]> out = new LinkedHashMap<>();
+        cases().forEach((change, lines) -> {
+            PitchTune tune = new PitchTune();
+            change.accept(tune);
+            if (!lines.isEmpty() && tune.claims.equals(Claims.NONE)) {
+                out.put(lines, tune.file());
+            }
+        });
         return out;
     }
 
