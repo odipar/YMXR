@@ -2465,13 +2465,16 @@ had reached the chip 12 cycles before the time in the trace. In
 `sync-copies` some syncs of length 16 start at cycle 168 of line 260,
 and are 1,012 cycles in the trace instead of 1,024.
 
-**`pitch_hatari.py`** plays four tunes with pitch sources in Hatari, for
+**`pitch_hatari.py`** plays five tunes with pitch sources in Hatari, for
 200 frames each: with a linked player, with one for `-lean`, with one
 for `-buffered`, and with the complete player with the lookup. From the
 start of a timer and its rate follows the time of each tick, and from
 the JSON file of the tune the period and the shape for it. After the
 writes of a tick the registers must have these values. In the play call
-of a frame a tick can still have the note of the row before.
+of a frame a tick can still have the note of the row before. In one of
+the tunes each source has a cut, and each start after the first is
+deferred. Such a start must come at the end of the pass that runs at the
+play call of its row.
 
 **17.2 `ym/keys.py [--keep]`** tests the keys of a program with twelve
 subtunes, in Hatari without a window (BINARIES.md 4.6 step 4). It sends
