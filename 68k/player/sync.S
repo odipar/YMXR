@@ -466,6 +466,9 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 .if     YMXR_BUFFERED
                 lea     BS_WORDS(a2),a3         ; the register block
                 .endif
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+ymxr_cstone0    equ     *                       ; ymxr_cvoice: bra.w
+                .endif
                 STONE   0,0,$0000,$0100,0,1,1
                 STONE   1,2,$0200,$0300,2,3,1
                 STONE   2,4,$0400,$0500,4,5,1

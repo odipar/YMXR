@@ -652,6 +652,7 @@ ymxr_cread:
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
+ymxr_cpend      equ     *                       ; init: bra.w ymxr_cwait
                 movea.l FX_HOOK(a4),a3          ; the word that the hook
                 move.w  FX_HOOKW(a4),d5         ; replaced, back in its place
                 cmp.w   (a3),d5                 ; after the switch
@@ -660,6 +661,9 @@ ymxr_cread:
                 lea     ARMOFF(a4),a3           ; the start a tick performed
                 .endif
 .rec:
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+ymxr_crec       equ     *
+                .endif
                 .if     YMXR_BUFFERED
                 moveq   #0,d5                   ; the handler's columns less
                 move.b  FX_SHAPE(a3),d5         ; 1, below 0 for a square and
@@ -698,6 +702,9 @@ ymxr_cread:
 .next:          lea     -FX_SIZE(a4),a4
                 subq.l  #8,a5
                 dbra    d4,.fx
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+ymxr_cfin       equ     *                       ; ymxr_cvtest: bra.w
+                .endif
                 move.w  d3,ymxr_cmask-ymxr_fv(a6)
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)  ; the effects to test
 ymxr_csteps:
