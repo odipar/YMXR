@@ -709,8 +709,9 @@ possible the exit code is 1. All errors and their messages are in
 is a row before the padding. If there are several tunes, `tune N: `
 comes before the message, and before each note of the padding (4.4).
 
-- The writer checks the starts, the mappings, the cuts and the limits of
-  the sources. A change counts only if its timer is one of the tune.
+- The writer checks the starts, the mappings, the cuts, the pitch targets
+  and the limits of the sources. A change counts only if its timer is one
+  of the tune.
 - Some errors depend on the loop: a value after row N is one number in
   the first pass and another in the loop. For the kept target,
   prescaler, count and transformation of the last register this is rule
@@ -722,6 +723,10 @@ feature. Without such a row, and without a later feature, it is version
 9 (SPEC.md 3.3.5). For keys, volumes and fades see
 [writing.md](writing.md) 5.7.
 
+A tune with a start on a pitch target, 31 to 34, is version 17. The file
+has the levels of such a source in another order than the tune, and only
+the detunes that rows select ([ymxs.md](ymxs.md#pitch-targets)).
+
 **7.2 The warnings.** If a tune breaks a rule for writers of YMXS (YMXS,
 SPEC.md 6.3), the tool prints `<tool>: warning: <finding>`, after the
 check and before the report. If there are several tunes, `tune N: `
@@ -731,6 +736,13 @@ ended. The converter calculates the end from the rate, and the result is
 not exact. If the source has ended, the player starts its timer again:
 
     <tool>: warning: row N: Timer T changes the rate of a source that can have ended before this row, and a select written to an idle timer starts it
+
+Another warning is for a register that a row sets while a pitch source
+runs on it. The file leaves it out ([ymxs.md](ymxs.md#pitch-targets)). It
+comes once for each timer, target and register, with the first such row.
+If there are M more of these rows, the line ends with `, as in M more`:
+
+    <tool>: warning: row N: the row sets Rn while Timer T plays on TARGET, and the file leaves the register out
 
 The tools for SNDH files and programs also have warnings after the
 report: about the load of the ticks (12.6), and for a buffered core about

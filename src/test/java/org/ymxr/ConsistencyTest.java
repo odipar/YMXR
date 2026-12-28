@@ -1636,18 +1636,19 @@ final class ConsistencyTest {
     }
 
     /**
-     * Each error that {@link Schema} and {@link Claims} report for a tune must
-     * be in the table of SPEC.md 6.5. The test reads the texts in the code.
-     * Where the code puts a value between two of them, the table can have any
-     * text. Two errors are left out, because they are not about a tune: a
-     * prescaler without a select, and a timer without an effect.
+     * Each error that {@link Schema}, {@link Pitches} and {@link Claims}
+     * report for a tune must be in the tables of SPEC.md 6.5. The test reads
+     * the texts in the code. Where the code puts a value between two of them,
+     * the table can have any text. Two errors are left out, because they are
+     * not about a tune: a prescaler without a select, and a timer without an
+     * effect.
      */
     @Test
     void everyErrorOfAWriterIsInTheTable() throws IOException {
         List<String> table = reported(errorsOfAWriter());
         List<String> missing = new ArrayList<>();
         int read = 0;
-        for (String name : List.of("Schema", "Claims")) {
+        for (String name : List.of("Schema", "Pitches", "Claims")) {
             Matcher thrown = Pattern.compile("throw new IllegalArgumentException\\((.*?)\\);",
                     Pattern.DOTALL).matcher(read(Path.of("src/main/java/org/ymxr", name + ".java")));
             while (thrown.find()) {
