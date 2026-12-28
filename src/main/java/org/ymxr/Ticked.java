@@ -708,7 +708,8 @@ final class Ticked {
                 } else {
                     fx.pending = null;
                     int rr = song.rowsOf(source);
-                    fx.crun = fx.cut;
+                    // a pitch source plays every row (SPEC.md 1.11.1)
+                    fx.crun = Pitch.is(fx.target) ? 0 : fx.cut;
                     long[] fl = rowsOf(fx.crun, rr);
                     if ((k & 0x80) != 0 && (k & 0x20) != 0) {
                         fx.place = fl[0];
@@ -723,7 +724,8 @@ final class Ticked {
                     fx.connected = true;
                     pitchFrame(i);
                 }
-            } else if ((x & 0x80) != 0 && counted && fx.connected && fx.source != 0) {
+            } else if ((x & 0x80) != 0 && counted && fx.connected && fx.source != 0
+                    && !Pitch.is(fx.using)) {
                 fx.crun = fx.cut;
                 long[] fl = rowsOf(fx.crun, song.rowsOf(fx.source));
                 if (!(fl[0] <= fx.place && fx.place <= fl[1])) {
@@ -746,7 +748,9 @@ final class Ticked {
                 if ((k & 0x20) != 0 && ((s & 0x80) == 0 || s == 0x80) && fx.connected
                         && fx.source != 0) {
                     fx.place = rowsOf(fx.crun, song.rowsOf(fx.source))[0];
-                    pitchFrame(i);
+                    if (counting(i)) {
+                        pitchFrame(i);
+                    }
                 }
             } else if (n != 0) {
                 timers.data(i, n);
@@ -774,9 +778,9 @@ final class Ticked {
         }
 
         /** Keeps the note and the detune that row {@code r} sets for effect
-         *  {@code i}. If a pitch source runs on the effect and the row does
-         *  not start a source there, the note sounds from here on. This comes
-         *  before every other step of the frame (SPEC.md 4.3.3). */
+         *  {@code i}. If a pitch source runs on the effect and the row leaves
+         *  it as it is, the note sounds from here on. This comes before every
+         *  other step of the frame (SPEC.md 4.3.3). */
         void pitchChange(int i, int r) {
             if (song.pitchAt < 0) {
                 return;
@@ -788,9 +792,8 @@ final class Ticked {
             Effect fx = this.fx[i];
             fx.detune = song.at(r, song.pitchAt + i);
             fx.note = (high & Pitch.HIGH) << 8 | song.at(r, song.pitchAt + 8 + i);
-            int source = song.at(r, EFFECT + 4 * i + 1);
-            boolean starts = (source & 0x80) != 0 && source != 0x80;
-            if ((high & Pitch.COARSE) != 0 && !starts && counting(i)) {
+            boolean leaves = (song.at(r, EFFECT + 4 * i + 1) & 0x80) == 0;
+            if ((high & Pitch.COARSE) != 0 && leaves && counting(i)) {
                 pitchFrame(i);
             }
         }
@@ -818,10 +821,11 @@ final class Ticked {
 
         /** The writes of the next tick of effect {@code i} if a pitch source
          *  runs on it. In a row with the level of the row before, the
-         *  registers have the period already. The coarse half is left out if
-         *  it stays the same. The order of the two halves is that of a tone
-         *  period, so the period between them is at least the smaller of the
-         *  old and the new one (SPEC.md 5.1.4). */
+         *  registers have the period already. If every row of a tone source
+         *  has that level, the player still writes it in row 0. The coarse
+         *  half is left out if it stays the same. The order of the two halves
+         *  is that of a tone period, so the period between them is at least
+         *  the smaller of the old and the new one (SPEC.md 5.1.4). */
         List<PitchByte> pitchTick(int i) {
             Effect fx = this.fx[i];
             if (!fx.connected || !Pitch.is(fx.using)) {
@@ -837,11 +841,15 @@ final class Ticked {
             PitchByte high = new PitchByte(fine + 1, row.period() >> 8);
             boolean coarse = row.period() >> 8 != before.period() >> 8;
             List<PitchByte> out = new ArrayList<>();
-            if (row.level() != before.level() && !coarse) {
+            if (row.level() == before.level()) {
+                if (fx.place == 0 && fx.using != Pitch.BUZZER && oneLevel(fx.source)) {
+                    out.addAll(List.of(high, low));
+                }
+            } else if (!coarse) {
                 out.add(low);
             } else if (row.level() > before.level() && fx.using != Pitch.BUZZER) {
                 out.addAll(List.of(low, high));
-            } else if (row.level() != before.level()) {
+            } else {
                 out.addAll(List.of(high, low));
             }
             if (fx.using == Pitch.BUZZER) {
@@ -855,6 +863,19 @@ final class Ticked {
         private long rowBefore(Effect fx) {
             long rows = song.rowsOf(fx.source);
             return (fx.place + rows - 1) % rows;
+        }
+
+        /** Whether every row of a tone source has the same level. */
+        private boolean oneLevel(int number) {
+            Source source = song.sources[number];
+            byte[] rows = source == null || source.columns() == null ? new byte[0]
+                    : source.columns()[0];
+            for (byte row : rows) {
+                if (((row ^ rows[0]) & 0x7F) != 0) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /** A row of the pitch source on effect {@code i}, or null where the
@@ -2303,13 +2324,25 @@ final class Ticked {
                     if (mapE[e]) {
                         r.run = r.map;
                     }
+                    if (Pitch.is(r.target)) {
+                        r.crun = 0;
+                        r.run = 0;
+                    }
                     start(e, source, k, n);
                 }
             } else {
+                // a pitch source uses neither, so the row only keeps them
+                boolean pitched = r.shape == PITCHED;
                 if (cutE[e] && (x & 0x80) != 0) {
-                    recut(e, x, k, n);
+                    if (pitched) {
+                        r.cut = x & 0x7F;
+                    } else {
+                        recut(e, x, k, n);
+                    }
                 }
-                if (mapE[e] && (m & 0x80) != 0) {
+                if (pitched && (m & 0x80) != 0) {
+                    r.map = m & 0x7F;
+                } else if (mapE[e] && (m & 0x80) != 0) {
                     r.map = m & 0x7F;
                     if (r.mark == RECUTS) {
                         resolve(e, n);

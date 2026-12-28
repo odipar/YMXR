@@ -5,7 +5,11 @@ package sndh
 // note or the detune whose coarse bit is set (SPEC.md 4.3.3). A tick writes the
 // period of its row (5.1.4).
 
-import "github.com/odipar/ymxr/go/ymxr"
+import (
+	"slices"
+
+	"github.com/odipar/ymxr/go/ymxr"
+)
 
 // tickedPitch has what the model needs of a tune with pitch sources: the first
 // pitch column, or -1 without these columns, the pitch block, and the periods
@@ -75,9 +79,9 @@ func (p *plain) write(i int, one pitchByte) {
 }
 
 // pitchChange keeps the note and the detune that row r sets for effect i. If a
-// pitch source runs on the effect and the row does not start a source there,
-// the note sounds from here on. This comes before every other step of the
-// frame (SPEC.md 4.3.3).
+// pitch source runs on the effect and the row leaves it as it is, the note
+// sounds from here on. This comes before every other step of the frame
+// (SPEC.md 4.3.3).
 func (p *plain) pitchChange(i, r int) {
 	s := p.song
 	if s.pitch.at < 0 {
@@ -90,9 +94,8 @@ func (p *plain) pitchChange(i, r int) {
 	fx := &p.fx[i]
 	fx.detune = s.at(r, s.pitch.at+i)
 	fx.note = high&ymxr.NoteHigh<<8 | s.at(r, s.pitch.at+8+i)
-	source := s.at(r, ymxr.Effect+4*i+1)
-	starts := source&0x80 != 0 && source != 0x80
-	if high&ymxr.NoteCoarse != 0 && !starts && p.counting(i) {
+	leaves := s.at(r, ymxr.Effect+4*i+1)&0x80 == 0
+	if high&ymxr.NoteCoarse != 0 && leaves && p.counting(i) {
 		p.pitchFrame(i)
 	}
 }
@@ -119,9 +122,10 @@ func (p *plain) pitchFrame(i int) {
 
 // pitchTick returns the writes of the next tick of effect i if a pitch source
 // runs on it. In a row with the level of the row before, the registers have the
-// period already. The coarse half is left out if it stays the same. The order
-// of the two halves is that of a tone period, so the period between them is at
-// least the smaller of the old and the new one (SPEC.md 5.1.4).
+// period already. If every row of a tone source has that level, the player
+// still writes it in row 0. The coarse half is left out if it stays the same.
+// The order of the two halves is that of a tone period, so the period between
+// them is at least the smaller of the old and the new one (SPEC.md 5.1.4).
 func (p *plain) pitchTick(i int) []pitchByte {
 	fx := &p.fx[i]
 	if !fx.connected || !ymxr.IsPitch(fx.using) {
@@ -138,6 +142,9 @@ func (p *plain) pitchTick(i int) []pitchByte {
 	var out []pitchByte
 	switch {
 	case row.level == before.level:
+		if fx.place == 0 && fx.using != ymxr.PitchBuzzer && p.oneLevel(fx.source) {
+			out = append(out, high, low)
+		}
 	case !coarse:
 		out = append(out, low)
 	case row.level > before.level && fx.using != ymxr.PitchBuzzer:
@@ -156,6 +163,12 @@ func (p *plain) pitchTick(i int) []pitchByte {
 func (p *plain) rowBefore(fx *plainEffect) int64 {
 	rows := int64(p.song.rowsOf(fx.source))
 	return (fx.place + rows - 1) % rows
+}
+
+// oneLevel reports whether every row of a tone source has the same level.
+func (p *plain) oneLevel(source int) bool {
+	rows := p.song.sources[source].columns[0]
+	return !slices.ContainsFunc(rows, func(row byte) bool { return (row^rows[0])&0x7F != 0 })
 }
 
 // pitchRow returns a row of the pitch source on effect i, or false where the

@@ -162,24 +162,60 @@ func TestThePeriodOfAPitchSourceIsRightAfterEachTick(t *testing.T) {
 	}
 }
 
+// A pitch source uses neither the mapping nor the cut of its effect. They are
+// kept for the next source on another target (SPEC.md 1.10.1, 1.11.1).
+func TestAPitchSourceUsesNoCut(t *testing.T) {
+	for _, row := range []int{0, 1} {
+		columns := built.PitchedCut()
+		columns.Column[ymxr.CutColumn][row] = 0x81 // rows 1 and 2, for effect 0
+		columns.Column[ymxr.MappingColumn][row] = 0x81
+		with, _ := sndh.PitchWrites(pitchTune(t, columns), sndh.LengthOf(50), 30)
+		without, _ := sndh.PitchWrites(pitchTune(t, built.PitchedCut()), sndh.LengthOf(50), 30)
+		if !reflect.DeepEqual(with, without) {
+			t.Errorf("a mapping and a cut in row %d change the writes", row)
+		}
+	}
+}
+
+// In a tone source with one level, only row 0 has writes, of the two halves. The
+// first tick is after 676 cycles, 4 for each count of the timer.
+func TestATickOfAToneSourceWithOneLevel(t *testing.T) {
+	tune := pitchLoad(t, 31, 169, []byte{1, 1, 0x81})
+	writes, _ := sndh.PitchWrites(tune, sndh.LengthOf(50), 1)
+	want := []sndh.PitchWrite{{Register: 0, Value: 255}, {Register: 1, Value: 500 >> 8},
+		{Register: 0, Value: 500 & 0xFF}}
+	for n := range 3 {
+		at := float64(676 * (3*n + 1))
+		want = append(want, sndh.PitchWrite{Time: at, Register: 1, Value: 500 >> 8},
+			sndh.PitchWrite{Time: at, Register: 0, Value: 500 & 0xFF})
+	}
+	if !reflect.DeepEqual(writes[:9], want) {
+		t.Errorf("the writes are\n%v, not\n%v", writes[:9], want)
+	}
+}
+
 // A row that sets the note of an effect without a running pitch source only
-// keeps it. A pitch target without its pair in the block, a detune that is not
-// in the list, and an entry outside the scale leave the registers as they are.
+// keeps it, and so does a row that stops the source. A pitch target without its
+// pair in the block, a detune that is not in the list, and an entry outside the
+// scale leave the registers as they are.
 func TestAPitchSourceWithoutAPeriodLeavesTheRegisters(t *testing.T) {
 	for name, change := range map[string]func(ymxr.Columns){
-		"row 6 stops the effect that row 7 changes": func(c ymxr.Columns) {
-			c.Column[ymxr.C+2][7] = 1
-			c.Column[ymxr.C+4+2][7] = 0x80 | 0x40 | 1
-			c.Column[ymxr.C+8+2][7] = 60
+		"a note in row 7, after the stop in row 6": func(c ymxr.Columns) {
+			c.Column[ymxr.C+4+2][7], c.Column[ymxr.C+8+2][7] = 0x80|0x40|1, 60
 		},
-		"the other effects are as before": func(ymxr.Columns) {},
+		"a note in row 6, with the stop": func(c ymxr.Columns) {
+			c.Column[ymxr.C+4+2][6], c.Column[ymxr.C+8+2][6] = 0x80|0x40|1, 60
+		},
+		"a reset of the place in row 7": func(c ymxr.Columns) {
+			c.Column[ymxr.Effect+4*2+2][7] = 0x80 | ymxr.PlaceReset
+		},
 	} {
 		columns := built.Pitched()
 		change(columns)
 		writes, _ := sndh.PitchWrites(pitchTune(t, columns), sndh.LengthOf(50), 8)
 		for _, one := range writes {
-			if one.Effect == 2 && one.Frame == 7 {
-				t.Errorf("%s: frame 7 has the write %v", name, one)
+			if one.Effect == 2 && one.Frame >= 6 {
+				t.Errorf("%s: frame %d has the write %v", name, one.Frame, one)
 			}
 		}
 	}
@@ -211,7 +247,7 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 	}{
 		{31, 2, []byte{0, 0x81}},    // the two halves
 		{31, 1, []byte{1, 0x82}},    // the fine half
-		{31, 0, []byte{1, 0x81}},    // one level
+		{31, 1, []byte{1, 0x81}},    // one level, with the two halves in row 0
 		{34, 1, []byte{0x18, 0x98}}, // the shape
 		{34, 2, []byte{0x18, 0xA8}}, // the fine half and the shape
 		{34, 3, []byte{0x08, 0x98}}, // the three registers

@@ -21,8 +21,8 @@ import org.ymxs.ym.Lha;
  * silent tone or of silent noise is compared only if the row sets it.
  *
  * <p>For a tune file without a dump, {@link #places} checks the numbers of
- * sources, transformations and cuts, and the columns that a stop ignores
- * (SPEC.md 6.4).
+ * sources, transformations and cuts, the columns that a stop ignores, and the
+ * pitch block with its columns (SPEC.md 6.4).
  */
 final class Check {
 
@@ -309,7 +309,11 @@ final class Check {
     enum Kind { DUMP, TUNE, NEITHER }
 
     /** The result for a file: its kind, and its faults, which can be none. */
-    record Result(Path file, Kind kind, List<String> wrong) {
+    record Result(Path file, Kind kind, boolean pitched, List<String> wrong) {
+
+        Result(Path file, Kind kind, List<String> wrong) {
+            this(file, kind, false, wrong);
+        }
     }
 
     /**
@@ -322,21 +326,28 @@ final class Check {
      * <li>a stop that sets a mapping or a cut column, which a stop ignores
      * <li>a start or a change of the cut after which the cut ends beyond the
      *     last row of its source
+     * <li>in a file with a pitch block, what does not follow rule 7: first in
+     *     the block, then in the rows, and last in one more pass of the loop
      * </ul>
      */
     static List<String> places(TuneFile file) {
+        PitchCheck pitch = Columns.pitches(file.effects()) ? new PitchCheck(file) : null;
         Table table = file.table();
         int transformations = file.transformations().size();
         // this count includes copy from frame, the last source, which does
         // not have a table (3.1.7)
         int sources = file.count();
         // the cut of each effect after the row, and the source that was last
-        // started on it, 0 before the first start (SPEC.md 1.11.3)
+        // started on it, 0 before the first start (SPEC.md 1.11.3) and for a
+        // pitch source, which does not use the cut (1.11.1)
         int[] kept = new int[4];
         int[] last = new int[4];
-        List<String> said = new ArrayList<>();
+        List<String> said = pitch == null ? new ArrayList<>() : pitch.block();
         byte[][] columns = Columns.of(table);
         for (int r = 0; r < table.rows(); r++) {
+            if (pitch != null) {
+                pitch.step();
+            }
             for (int i = 0; i < 4; i++) {
                 int source = columns[Columns.EFFECT + 4 * i + 1][r] & 0xFF;
                 if ((source & 0x80) != 0 && (source & 0x7F) > sources) {
@@ -358,7 +369,7 @@ final class Check {
                 boolean starts = (source & 0x80) != 0 && (source & 0x7F) >= 1
                         && (source & 0x7F) <= sources;
                 if (starts) {
-                    last[i] = source & 0x7F;
+                    last[i] = pitch != null && pitch.target(i) ? 0 : source & 0x7F;
                 }
                 int x = file.cut(i);
                 int cut = x < 0 ? 0 : columns[x][r] & 0xFF;
@@ -387,7 +398,13 @@ final class Check {
                         }
                     }
                 }
+                if (pitch != null) {
+                    said.addAll(pitch.effect(i));
+                }
             }
+        }
+        if (pitch != null) {
+            said.addAll(pitch.again(said));
         }
         return said;
     }
@@ -410,7 +427,8 @@ final class Check {
     static Result of(byte[] data, Path path, List<String> flags) {
         if (data.length >= 4 && Arrays.equals(Arrays.copyOf(data, 4), Tune.MAGIC)) {
             try {
-                return new Result(path, Kind.TUNE, places(TuneFile.read(data)));
+                TuneFile file = TuneFile.read(data);
+                return new Result(path, Kind.TUNE, Columns.pitches(file.effects()), places(file));
             } catch (RuntimeException failed) {
                 return new Result(path, Kind.TUNE, List.of("the tune file does not read: "
                         + failed.getMessage()));
@@ -540,6 +558,8 @@ final class Check {
             Out.line(name + ": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file");
         } else if (result.wrong().isEmpty()) {
             Out.line(name + (result.kind() == Kind.DUMP ? ": replays to its dump"
+                    : result.pitched()
+                    ? ": the source, mapping, cut and pitch numbers pass the check"
                     : ": the source, mapping and cut numbers pass the check"));
         } else {
             Out.line(name + ":");

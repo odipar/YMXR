@@ -346,7 +346,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
      *  the record of a pair, and the addresses of the pairs of a source. */
     static final int ROW_BYTES = 32;
     static final int SHAPE_ROW_BYTES = 64;
-    static final int RECORD_BYTES = 42;
+    static final int RECORD_BYTES = 44;
     static final int SOURCE_BYTES = 16;
 
     /** The bytes that the player needs in its workspace for the scales, the
@@ -362,7 +362,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             int row = buzzer ? SHAPE_ROW_BYTES : ROW_BYTES;
             if (pair.source() != last) {
                 last = pair.source();
-                room += SOURCE_BYTES + parts(levels, buzzer);
+                room += SOURCE_BYTES + parts(levels, pair.levels(), buzzer);
             }
             int chain = row * levels.length;
             room += row - 2 + 2 * chain + RECORD_BYTES;
@@ -384,16 +384,22 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
     }
 
     /** The bytes of the parts that the pairs of a source share: its levels
-     *  with three more, the list of the rows, the fill and the short fill. */
-    static int parts(int[] levels, boolean buzzer) {
+     *  with three more, the list of the rows, the fill and the short fill.
+     *  {@code levels} has the level of each row, and {@code count} is the
+     *  number of levels of the pairs, of which some can be without a row.
+     *
+     *  <p>In a tone source with one level, row 0 writes the period in each
+     *  pass. */
+    static int parts(int[] levels, int count, boolean buzzer) {
         int units = levels.length * (buzzer ? SHAPE_ROW_BYTES / ROW_BYTES : 1);
         int size = ((levels.length + 4) & ~1) + 4 + 4 * units;
         Map<Integer, Integer> halves = new HashMap<>();
         Set<List<Integer>> steps = new HashSet<>();
+        boolean one = Arrays.stream(levels).distinct().count() == 1;
         for (int row = 0; row < levels.length; row++) {
             int level = levels[row];
             int last = levels[(row + levels.length - 1) % levels.length];
-            if (last != level || buzzer) {
+            if (last != level || buzzer || one && row == 0) {
                 halves.merge(level, 1, Integer::sum);
                 size += 8;                      // the two halves of the row, in the fill
             }
@@ -418,6 +424,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             size += 4 + 2;                      // the period, in the fill and the short fill
             size += rows == 1 ? 4 : 2 + 4 * rows;
         }
+        size += (4 + 4) * (count - halves.size());      // a level without a row
         for (int left = steps.size(); left > 0; left -= 16) {
             size += 22;                         // the mask of a group of comparisons
             if (left < 16 && left != 8) {

@@ -3,6 +3,7 @@ package ymxr
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxs/go/ymxs"
@@ -326,7 +327,7 @@ func (p Pitch) pairError(pair PitchPair, sources int) error {
 const (
 	pitchRow      = 32
 	pitchShapeRow = 64
-	pitchRecord   = 42
+	pitchRecord   = 44
 	pitchSource   = 16
 )
 
@@ -345,7 +346,7 @@ func (p Pitch) Room(sources []*dtx.Table) int {
 		}
 		if pair.Source != last {
 			last = pair.Source
-			room += pitchSource + pitchParts(levels, buzzer)
+			room += pitchSource + pitchParts(levels, pair.Levels, buzzer)
 		}
 		chain := row * len(levels)
 		room += row - 2 + 2*chain + pitchRecord
@@ -370,8 +371,11 @@ func LevelsOf(source *dtx.Table, target int) []int {
 
 // pitchParts returns the bytes of the parts that the pairs of a source share:
 // its levels with three more, the list of the rows, the fill and the short
-// fill.
-func pitchParts(levels []int, buzzer bool) int {
+// fill. levels has the level of each row, and count is the number of levels of
+// the pairs, of which some can be without a row.
+//
+// In a tone source with one level, row 0 writes the period in each pass.
+func pitchParts(levels []int, count int, buzzer bool) int {
 	units := len(levels)
 	if buzzer {
 		units *= pitchShapeRow / pitchRow
@@ -379,9 +383,10 @@ func pitchParts(levels []int, buzzer bool) int {
 	size := (len(levels)+4)&^1 + 4 + 4*units
 	type step struct{ low, high int }
 	halves, steps := map[int]int{}, map[step]bool{}
+	one := slices.Min(levels) == slices.Max(levels)
 	for row, level := range levels {
 		last := levels[(row+len(levels)-1)%len(levels)]
-		if last != level || buzzer {
+		if last != level || buzzer || one && row == 0 {
 			halves[level]++
 			size += 8 // the two halves of the row, in the fill
 		}
@@ -389,16 +394,16 @@ func pitchParts(levels []int, buzzer bool) int {
 			continue
 		}
 		size += 4 // its change
-		one := step{min(level, last), max(level, last)}
-		if steps[one] {
+		next := step{min(level, last), max(level, last)}
+		if steps[next] {
 			continue
 		}
-		steps[one] = true
+		steps[next] = true
 		size += 4 + 6 // the comparison, and the test of its bit
 		if buzzer {
 			size += 2
 		}
-		if one.high-one.low > 1 {
+		if next.high-next.low > 1 {
 			size += 4
 		}
 	}
@@ -410,6 +415,7 @@ func pitchParts(levels []int, buzzer bool) int {
 			size += 2 + 4*rows
 		}
 	}
+	size += (4 + 4) * (count - len(halves)) // a level without a row
 	for left := len(steps); left > 0; left -= 16 {
 		size += 22 // the mask of a group of comparisons
 		if left < 16 && left != 8 {
