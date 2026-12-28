@@ -683,6 +683,26 @@ final class PitchTest {
                 name);
     }
 
+    /** A tune can have a deferred start on a pitch source and no cut columns.
+     *  Effect 0 then writes as in the tune with cut columns in which it plays
+     *  every row. */
+    @Test
+    void aDeferredStartOfAPitchSourceWithoutCutColumns() {
+        Columns with = BuiltTunes.pitchedParts();
+        Arrays.fill(with.column[Columns.CUT], (byte) 0);
+        Columns one = BuiltTunes.pitched();
+        one.column[Columns.EFFECT + 2][3] = (byte) (0x80 | Columns.DEFERRED | 5);
+        one.column[Columns.EFFECT + 3][3] = 100;
+        Columns without = new Columns(one.column, one.repeat,
+                one.effects | Columns.DEFERS | Columns.PITCH_CUTS, one.transformations,
+                one.cuts, one.claims, with.pitch);
+        for (int frame = 0; frame < one.column[0].length; frame++) {
+            String want = writesOf(with, 0, frame);
+            assertTrue(!want.isEmpty(), "frame " + frame);
+            assertEquals(want, writesOf(without, 0, frame), "frame " + frame);
+        }
+    }
+
     /** After a tick with a write, the registers have the period of its row,
      *  and no write leaves a tone period below both the old one and the new
      *  one. The run has the loop many times, where the sources begin at other

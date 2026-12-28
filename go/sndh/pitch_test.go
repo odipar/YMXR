@@ -170,6 +170,23 @@ func TestTheWritesOfACutOfAPitchSource(t *testing.T) {
 	}
 }
 
+// A tune can have a deferred start on a pitch source and no cut columns. Effect
+// 0 then writes as in the tune with cut columns in which it plays every row.
+func TestADeferredStartOfAPitchSourceWithoutCutColumns(t *testing.T) {
+	with, without := built.PitchedParts(), built.Pitched()
+	clear(with.Column[ymxr.CutColumn])
+	without.Column[ymxr.Effect+2][3] = 0x80 | ymxr.Deferred | 5
+	without.Column[ymxr.Effect+3][3] = 100
+	without.Effects |= ymxr.Defers | ymxr.PitchCuts
+	without.Pitch = with.Pitch
+	for frame := range without.Column[0] {
+		got, want := writesOf(t, without, 0, frame), writesOf(t, with, 0, frame)
+		if got != want || got == "" {
+			t.Errorf("frame %d has the writes\n%s, not\n%s", frame, got, want)
+		}
+	}
+}
+
 // After a tick with a write, the registers have the period of its row, and no
 // write leaves a tone period below both the old one and the new one. The run
 // has the loop many times, where the sources begin at other places.

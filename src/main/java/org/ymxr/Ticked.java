@@ -2847,7 +2847,7 @@ final class Ticked {
          *  cut of a source that repeats ({@link #follow}). */
         private void pitchCut(int e, int row, long n) {
             Record r = rec[e];
-            if (!song.pitchCuts) {
+            if (!song.pitchCuts || song.cutAt < 0) {
                 return;
             }
             int x = song.at(row, song.cutAt + e);

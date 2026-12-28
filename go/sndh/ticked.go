@@ -2683,7 +2683,7 @@ func (f *following) notes(row int, n int64) {
 // that repeats (follow).
 func (f *following) pitchCut(e, row int, n int64) {
 	r, s := f.rec[e], f.song
-	if !s.pitch.cuts {
+	if !s.pitch.cuts || s.cutAt < 0 {
 		return
 	}
 	if x := s.at(row, s.cutAt+e); x&0x80 != 0 {
