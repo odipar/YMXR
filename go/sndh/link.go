@@ -2,6 +2,7 @@ package sndh
 
 import (
 	"fmt"
+	"math/bits"
 	"regexp"
 	"sort"
 	"strconv"
@@ -72,7 +73,7 @@ var Blocks = func() []string {
 			all = append(all, fmt.Sprintf("%s%d", test, i))
 		}
 	}
-	for _, part := range []string{"map", "defer"} {
+	for _, part := range []string{"map", "defer", "rate", "ratesync"} {
 		for i := 0; i < 4; i++ {
 			all = append(all, fmt.Sprintf("%s%d", part, i))
 		}
@@ -346,6 +347,9 @@ func Kind(source *dtx.Table, counted bool) string {
 //     that it uses
 //   - map0 to map3 for each effect with a mapping or a cut, and defer0 to
 //     defer3 for each effect with a deferred start
+//   - rate0 to rate3 for each effect that can have another prescaler and
+//     another count in one row while its timer runs, and ratesync0 to
+//     ratesync3 if a tune of the set also syncs a voice with that effect
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - several if it starts a source that is counted or has several columns
@@ -438,6 +442,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			if tune.Effects&ymxr.Defers != 0 && sets(tune, ymxr.Effect+4*i+2, ymxr.Deferred) {
 				needed[fmt.Sprintf("defer%d", i)] = true
 			}
+			if RatesOf(tune, i) {
+				needed[fmt.Sprintf("rate%d", i)] = true
+			}
 			for _, target := range CopiesOf(tune, i) {
 				// Copy from frame uses the counted handler for the number of
 				// columns of its target. The start of several columns has the
@@ -490,6 +497,13 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 					needed["several"] = true
 				}
 			}
+		}
+	}
+	// every tune of the set runs the code of rate, so its test is needed if
+	// any of them starts the timer of the effect with a sync
+	for i := 0; i < 4; i++ {
+		if needed[fmt.Sprintf("rate%d", i)] && needed[fmt.Sprintf("synced%d", i)] {
+			needed[fmt.Sprintf("ratesync%d", i)] = true
 		}
 	}
 	var ordered []string
@@ -640,6 +654,25 @@ func TestsOf(tune ymxr.File, i int) []string {
 // and a row sets that of this effect.
 func CutsOf(tune ymxr.File, i int) bool {
 	return ymxr.HasCuts(tune.Effects) && sets(tune, tune.CutColumn(i), 0)
+}
+
+// RatesOf reports whether a row can change the prescaler and the count of
+// effect i while its timer runs: one sets both without a timer reset and
+// without a deferred start, whose tick writes them, and the rows of the
+// effect have more than one prescaler. The player then writes both at level 7
+// (68k/player/effect.S, .both).
+func RatesOf(tune ymxr.File, i int) bool {
+	controls := tune.Table.Column(ymxr.Effect + 4*i + 2)
+	counts := tune.Table.Column(ymxr.Effect + 4*i + 3)
+	selects, both := uint(0), false
+	for r, control := range controls {
+		if control&0x80 != 0 {
+			selects |= 1 << (control & 7)
+			both = both || control&(ymxr.TimerReset|ymxr.Deferred) == 0 &&
+				(counts[r] != 0 || control&ymxr.CountValue != 0)
+		}
+	}
+	return both && bits.OnesCount(selects) > 1
 }
 
 // endsAlone reports whether source s has one column with a marker and plays

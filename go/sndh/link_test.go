@@ -1,6 +1,10 @@
 package sndh_test
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -73,6 +77,75 @@ func TestARecutWithARemapNeedsTheHandlersOfBothMappings(t *testing.T) {
 			if !slices.Contains(blocks, kind) || !slices.Contains(blocks, kind+"0") {
 				t.Errorf("r%d does not have %s: %v", k+1, kind, blocks)
 			}
+		}
+	}
+}
+
+// kitTune reads a tune of the conformance kit.
+func kitTune(t *testing.T, name string) ymxr.File {
+	t.Helper()
+	file, err := os.ReadFile("../../doc/conformance/tunes/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tune, err := ymxr.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tune
+}
+
+// The effects of the kit that need the block with the count and another
+// prescaler of a running timer (SPEC.md 1.9.4). In claims.ymxr and cuts.ymxr
+// each effect has one prescaler, and in deferred.ymxr and mapped.ymxr these
+// rows are deferred starts. t9 to t12 have such a row in every frame, on
+// Timers A, B, C and D.
+func TestTheRatesOfTheKitsTunes(t *testing.T) {
+	paths, err := filepath.Glob("../../doc/conformance/tunes/*.ymxr")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no tunes: %v", err)
+	}
+	rates := map[string][]int{}
+	for _, path := range paths {
+		name := filepath.Base(path)
+		if name == "wrong-version.ymxr" {
+			continue
+		}
+		tune := kitTune(t, name)
+		for i := 0; i < 4; i++ {
+			if tune.Effects&(1<<i) != 0 && sndh.RatesOf(tune, i) {
+				rates[name] = append(rates[name], i)
+			}
+		}
+	}
+	if want := map[string][]int{"retune.ymxr": {0}, "sync-starts.ymxr": {0},
+		"synergy.ymxr": {0, 1}}; !reflect.DeepEqual(rates, want) {
+		t.Errorf("the effects are %v, not %v", rates, want)
+	}
+	both := tickedTunes(t, "prescalers.json")[8:]
+	for k, effect := range []int{0, 2, 3, 1} {
+		blocks := sndh.BlocksOf(both[k:k+1], 0, false)
+		if !slices.Contains(blocks, fmt.Sprintf("rate%d", effect)) {
+			t.Errorf("t%d does not have rate%d: %v", k+9, effect, blocks)
+		}
+	}
+}
+
+// All tunes of a set run the code of rate0. If one of them starts a source of
+// effect 0 on a sync target, the code must test whether the timer runs, also
+// if another one has the row that needs rate0.
+func TestTheRatesOfASetWithASync(t *testing.T) {
+	retune, even := kitTune(t, "retune.ymxr"), kitTune(t, "sync-even.ymxr")
+	if blocks := sndh.BlocksOf([]ymxr.File{retune}, 0, false); slices.Contains(blocks, "ratesync0") {
+		t.Errorf("retune.ymxr has %v", blocks)
+	}
+	if blocks := sndh.BlocksOf([]ymxr.File{even}, 0, false); slices.Contains(blocks, "rate0") {
+		t.Errorf("sync-even.ymxr has %v", blocks)
+	}
+	for _, set := range [][]ymxr.File{{retune, even}, {even, retune}} {
+		blocks := sndh.BlocksOf(set, 0, false)
+		if !slices.Contains(blocks, "rate0") || !slices.Contains(blocks, "ratesync0") {
+			t.Errorf("the set has %v", blocks)
 		}
 	}
 }

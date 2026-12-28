@@ -2993,6 +2993,31 @@ ymxr_pcdc:      PCD     $0F,$FFFFFA23
 ymxr_pcda:      PCA     $FFFFFA1F,$FFFFFA19
 ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
 
+; Writes the count and the select of Timer C or D at level 7, for a timer
+; that may be running (effect.S, .both). The byte after the call is the
+; select, at its place in the register, and the next one is the count.
+; For Timers A and B the code of the frame has these writes itself
+; (emits.S, ERATE).
+                .macro  PRD     keep,data
+                movea.l (sp)+,a2
+                moveq   #\keep-(2*(\keep&$80)),d1
+                move.w  sr,d0
+                move.w  #$2700,sr
+                and.b   $FFFFFA1D.w,d1
+                or.b    (a2)+,d1
+                move.b  (a2)+,\data.w
+                tst.b   \data.w
+                move.b  d1,$FFFFFA1D.w
+                move.w  d0,sr
+                jmp     (a2)
+                .endm
+                PIECE   rate1_3
+ymxr_prdd:      PRD     $F0,$FFFFFA25
+                ENDPIECE rate1_3
+                PIECE   rate3_3
+ymxr_prdc:      PRD     $0F,$FFFFFA23
+                ENDPIECE rate3_3
+
 ; ---------------------------------------------------------------- the model
 
 

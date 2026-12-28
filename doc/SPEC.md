@@ -322,6 +322,13 @@ If the timer is running, read its data register directly before this
 write. Some emulators load the last count that was read when the control
 of a running timer changes, and with this read that is the current one.
 
+If the row also writes the count of a running timer (4.3 step 4), a tick
+of this timer must not come between the two writes (4.2.1). At the end
+of a period the timer loads its count. If that is between the two, the
+next period is the new count at the old prescaler. If this period is
+shorter than a tick, the next tick follows at once, and the frame does
+not get to the write of the select.
+
 A select of 0 would stop the timer, but a file does not use it: a stop
 is source 0 (1.8.3). For the order of the writes see 4.3, and for what a
 timer does with them YMXS, SPEC.md 3.3.5 and 3.4.1.
@@ -1329,14 +1336,15 @@ one of these operations:
 4. Replacing mapping at remap (4.3.1).
 5. Replacing cut and place at recut (4.3.2).
 6. Writing select including shared register read-modify-write (4.3 step
-   5).
+   5). On a running timer also the count that the row writes before it
+   (4.3 step 4).
 7. Steps 5 to 7 together, for an effect with a sync at its start.
 8. The five writes of the sync of one voice (1.12.3).
 9. The test and the save of a deferred start (4.8).
 10. An entry of the claim list (4.1.1).
 
-For operations 3 to 5, this is a rule for the ticks of the same effect
-only.
+For operations 3 to 5, and for the count in 6, this is a rule for the
+ticks of the same effect only.
 
 A stop is two writes (2.3.3). A tick that was already pending can come
 between them. An immediate start on an effect with a pending start is
