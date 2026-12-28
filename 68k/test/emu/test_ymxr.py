@@ -6366,7 +6366,8 @@ def mapped_sizes():
     assert linked("Sync and handlers") == tuple(
         sum(pieces(d, "sync").values()) + sum(pieces(d, "copysync").values())
         for d in (False, True))
-    assert linked("Claim list") == tuple(sum(pieces(d, "claim").values()) for d in (False, True))
+    for label, block in (("Claim list", "claim"), ("Pitch sources", "pitch")):
+        assert linked(label) == tuple(sum(pieces(d, block).values()) for d in (False, True)), label
     return ("the lookup: the player %d bytes against %d, every size performance.md reads"
             % (sizes[(True, False, True)], sizes[(True, False, False)]))
 
@@ -10143,7 +10144,8 @@ def pitch_tick_costs(defines, target, cycles_of, timer=0, accesses=None):
     switches, the lowest first. The source has rows of the same level as
     before, of a level with the same bits 15 to 8, and of one with others,
     each above and below the level before it. The ticks are those of effect
-    `timer`, and if it is not 0, effect 0 runs the source too.
+    `timer`. If it is not 0, effect 0 runs a pitch source on another period,
+    because only one timer can write a period (SPEC.md rule 7(i)).
 
     The exception and the rte are not in the cycles. With accesses, the list
     of st_cycles, they are, and so are the waits of an ST."""
@@ -10151,10 +10153,13 @@ def pitch_tick_costs(defines, target, cycles_of, timer=0, accesses=None):
     PERF = "-dYMXR_PERF=1" in defines
     code, symbols = build(switched(defines, lookup=True))
     levels = [0, 1, 1, 2, 3, 3, 2, 0]
-    values = [[level, 8] for level in levels] if target == pitch_tunes.PITCH_BUZZER else levels
+    sources = [levels]
+    if target == pitch_tunes.PITCH_BUZZER:
+        sources = [[[level, 8] for level in levels], levels]
+    timers = {"A": pitch_tunes.started(len(sources), pitch_tunes.PITCH_TONE + 1, 200)}
+    timers["ADBC"[timer]] = pitch_tunes.started(1, target, 200)
     structure = pitch_tunes.written(
-        "pitch ticks", 2, [values], [[level + 40 * (level > 1) for level in range(16)]],
-        {"ADBC"[i]: pitch_tunes.started(1, target, 200) for i in {0, timer}})
+        "pitch ticks", 2, sources, [[level + 40 * (level > 1) for level in range(16)]], timers)
     work = tempfile.mkdtemp()
     bound = bind(convert(built("pitch-ticks", structure)[0], work)[0], work)
     m = Machine(code, symbols, bound)

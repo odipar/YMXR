@@ -1663,8 +1663,8 @@ have the entries of an SNDH file, and their sizes are in
 |---|---|---|
 | Plain | 15,766 | 15,464 |
 | Deferred | 21,066 | 20,944 |
-| Lookup | 35,370 | 35,138 |
-| Lookup and deferred | 48,152 | 49,956 |
+| Lookup | 38,766 | 38,534 |
+| Lookup and deferred | 51,548 | 53,352 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1788,11 +1788,12 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 13,404 | 12,244 |
+| PC-relative growth | 16,800 | 15,640 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,828 | 2,946 |
 | Sync and handlers | 5,696 | 5,754 |
 | Claim list | 1,464 | 1,552 |
+| Pitch sources | 3,396 | 3,396 |
 
 | Cut code | Routines | Frame code per effect |
 |---|---|---|
