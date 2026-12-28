@@ -2529,15 +2529,15 @@ MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
 
 def pitch_code(symbols):
     """The code for pitch sources in a core that a play call or a tick runs
-    (pitch.S, pitch_cut.S and pitch_row.S), as pairs of the first address and
-    the end. A core without the lookup, and a linked one for tunes without a
-    pitch source, do not have it."""
+    (pitch.S, pitch_cut.S, pitch_wait.S and pitch_row.S), as pairs of the
+    first address and the end. A core without the lookup, and a linked one
+    for tunes without a pitch source, do not have it."""
     if "ymxr_psites" not in symbols or "ymxr_pwreset" not in symbols:
         return []
     first = min(at for name, at in symbols.items()
                 if re.match(r"ymxr_p([0-3]_now|itches)$", name))
-    end = max(symbols[name] + size for name, size in (("ymxr_prow0", 4), ("ymxr_qlate", 6))
-              if name in symbols)
+    end = max(symbols[name] + size for name, size in (("ymxr_prow0", 4), ("ymxr_qlate", 6),
+                                                      ("ymxr_wrecut", 28)) if name in symbols)
     assert first < end, "the code for pitch sources ends before it begins"
     return [(first, end), (symbols["ymxr_pwreset"], symbols["ymxr_pcother"])]
 
@@ -7167,6 +7167,16 @@ def pitch_ticks(at, code, symbols, step):
     return calls
 
 
+def pitched_on(at, code, symbols):
+    """The player for a tune with pitch sources, as from played_on. If a row
+    defers a start, it is the core that also has the deferred start."""
+    with open(at, "rb") as f:
+        effects = f.read(9)[8]
+    if not LINKED and needs(effects)[0]:
+        return build(switched(DEFINES, defer=True, lookup=True))
+    return played_on(at, code, symbols)
+
+
 def pitch_chains(bound, code, symbols, away):
     """The chains of each pair of a bound tune after init, as the address, the
     bytes of a handler, those of the chain, and those before it. The last are
@@ -7195,7 +7205,7 @@ def pitch_boundaries(at, code, symbols):
     A chain that ends there stays. The workspace moves by a multiple of 64
     bytes, since the chains of all targets then move by the same number.
     Returns the number of addresses."""
-    code, symbols = played_on(at, code, symbols)
+    code, symbols = pitched_on(at, code, symbols)
     bound, places = bind(convert(at, tempfile.mkdtemp())[0], tempfile.mkdtemp()), 0
     for k, (chain, row, size, room) in enumerate(pitch_chains(bound, code, symbols, 0)):
         every = [into for into in range(row - room, size + 1, row) if (chain + into) % 64 == 0]
@@ -7251,15 +7261,39 @@ def pitch_room(code, symbols, cut):
     return places
 
 
+def pitch_branches():
+    """Checks the table of the branches for a deferred start of a pitch source
+    in each core with a deferred start and the lookup. For a tune of another
+    version init writes the instructions in this table over the branches, and
+    these must be the instructions of the core (68k/player/pitch_init.S,
+    ymxr_waim). Returns the number of entries of a core."""
+    counts = set()
+    for more in ([], ["-dYMXR_PERF=1"], [CB_ON], ["-dYMXR_NEST=0", "-dYMXR_AEOI=1"],
+                 ["-dYMXR_PCREL=0"]):
+        code, symbols = assembled("YMXR_sndh.S", [MAP_ON, DEFER_ON] + more,
+                                  os.path.join(ROOT, "68k"))
+        first, end = symbols["ymxr_wovers"], symbols["ymxr_wovers_end"]
+        for at in range(first, end, 10):
+            place = symbols["ymxr_frame"] + struct.unpack(">h", code[at:at + 2])[0]
+            assert code[place:place + 4] == code[at + 2:at + 6], \
+                "%s: init writes %s at %x, where the core has %s" % (
+                    " ".join(more), code[at + 2:at + 6].hex(), place, code[place:place + 4].hex())
+        counts.add((end - first) // 10)
+    assert len(counts) == 1, "the cores have different tables of branches: %s" % counts
+    return counts.pop()
+
+
 def pitches(step):
     """Plays the tunes of pitch_files on the player with the lookup, which they
     need. It compares each frame and each tick with the model, and each frame
     with the record of the reader. The first tune is played with the
     workspace at several addresses, because the handlers of a chain are at
-    multiples of 32 or 64 bytes (68k/player/pitch.S), and the one with the
-    longest chains and the one with cuts at those of pitch_boundaries.
-    pitch_room checks the size of the workspace. pitch_ticks plays the written tunes with a tick inside
-    the call, before each step-th instruction."""
+    multiples of 32 or 64 bytes (68k/player/pitch.S). The one with the
+    longest chains, the one with cuts and the one with deferred starts are
+    played at those of pitch_boundaries. pitch_room checks the size of the
+    workspace, and pitch_branches the code that init changes. pitch_ticks
+    plays the written tunes with a tick inside the call, before each step-th
+    instruction."""
     code, symbols = build(switched(DEFINES, lookup=True))
     tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
     for title, at in tunes:
@@ -7275,7 +7309,7 @@ def pitches(step):
         except AssertionError as e:
             raise AssertionError("%s, the workspace %d bytes on: %s" % (title, away, e))
     bounds = 0
-    for title, at in (tunes[2], tunes[6]):
+    for title, at in (tunes[2], tunes[6], tunes[7]):
         try:
             bounds += pitch_boundaries(at, code, symbols)
         except AssertionError as e:
@@ -7283,13 +7317,14 @@ def pitches(step):
     rooms, inside = pitch_room(code, symbols, False) + pitch_room(code, symbols, True), 0
     for title, at in tunes[:len(pitch_tunes.written_tunes())]:
         try:
-            inside += pitch_ticks(at, *played_on(at, code, symbols), step)
+            inside += pitch_ticks(at, *pitched_on(at, code, symbols), step)
         except AssertionError as e:
             raise AssertionError("%s, %s: %s" % (title, at, e))
     return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
-            " record, three tunes at %d more addresses, init of two with long sources at %d, and %d"
-            " calls with a tick before one of their instructions" % (
-                len(tunes), frames, ticks, len(addresses) + bounds, rooms, inside))
+            " record, four tunes at %d more addresses, init of two with long sources at %d, %d"
+            " branches for a deferred start in five cores, and %d calls with a tick before one of"
+            " their instructions" % (len(tunes), frames, ticks, len(addresses) + bounds, rooms,
+                                     pitch_branches(), inside))
 
 
 def tone_periods(fine, had, writes):
@@ -14944,7 +14979,7 @@ def that_copy(count):
 # The reads of the pitch columns in pitch.S and pitch_cut.S (PITCHSITES and
 # PCUTSITES in pitch_init.S), by the end of the label: ymxr_p0_nm for effect 0
 # and so on. A buffered core also has the last.
-PITCH_READS = ("nm", "nx", "nh", "nl", "nd", "ch", "cs", "cl", "cd", "xc", "cw")
+PITCH_READS = ("nm", "nx", "nh", "nl", "nd", "ch", "cs", "cl", "cd", "xc", "cw", "wd", "wh", "wl")
 
 
 def patched_code_follows_the_subtune(defines, tunes):
@@ -15032,16 +15067,25 @@ def patched_code_follows_the_subtune(defines, tunes):
             # the other targets (PITCHAIMS). One of them is for the starts
             # of a single effect, which needs it for a pitch source alone.
             # Only a tune that syncs a voice runs the tests of the effects
-            # for it (PITCHVOICES).
+            # for it (PITCHVOICES). The call in ymxr_remap is only for a tune
+            # with mappings. The jumps to the installers in a core with the
+            # raster monitor (pitch_wait.S, PWAITFX) are only for an effect
+            # with a pitch source that runs while a start waits.
             bound = body[spans[b][0]:spans[b][1]]
-            on, idle = set(), []
+            on, waits, idle = set(), set(), []
             if bound[5] in PITCHES:
-                on = {effect for effect, _ in Pitches(bound[long_at(bound, 32):]).pairs}
+                pitches = Pitches(bound[long_at(bound, 32):])
+                on = {effect for effect, _ in pitches.pairs}
+                waits = {effect for (effect, _), flags in pitches.flags.items() if flags & 1}
             else:
                 idle += ["ymxr_p%d_%s" % (i, one) for i in range(4) for one in PITCH_READS]
                 idle += ["ymxr_p%sother" % one for one in "wxrc"]
             idle += ["ymxr_p%d_other" % i for i in range(4) if i not in on]
             idle = [(label, 0) for label in idle]
+            idle += [("ymxr_p%d_wj" % i, past) for i in range(4) if i not in waits
+                     for past in (6, 12)]
+            if not bound[8] & 0x20:
+                idle.append(("ymxr_remap_vec", 0))
             if not bound[10] & 0x80:
                 idle += [("ymxr_%sbusy_%d" % (one, i), 8) for i in range(4) for one in "st"]
             for label, past in idle:
@@ -15084,7 +15128,7 @@ SWITCH_FRAMES = 60
 SWITCHED_FRAMES = 24
 
 
-def switches(defines):
+def switches(defines, tunes=None):
     """Switches between subtunes in the way of the program stub (BINARIES.md
     4.7): exit, and then init of the next one, in one loaded SNDH file. The
     chip writes of the next subtune are compared, frame by frame and with
@@ -15107,12 +15151,14 @@ def switches(defines):
     subtune before it plays on from the same place. The check of a set
     before this one calls init for one subtune after another without
     playing a frame, and here each switch comes after frames that have been
-    played."""
+    played. With a list of tune files the set has these in place of the
+    kit."""
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
     names, files = [], []
-    for name in sorted(os.listdir(kit)):
+    for at in tunes or [os.path.join(kit, name) for name in sorted(os.listdir(kit))]:
+        name = os.path.basename(at)
         if name.endswith(".ymxr") and name != "wrong-version.ymxr":
-            with open(os.path.join(kit, name), "rb") as f:
+            with open(at, "rb") as f:
                 file = f.read()
             if struct.unpack(">H", file[6:8])[0] == 50:
                 names.append(name[:-len(".ymxr")])
