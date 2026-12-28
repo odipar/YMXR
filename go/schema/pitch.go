@@ -140,8 +140,8 @@ func pitched(tune ymxs.Tune, repeat int, passes passes, frames []int) (ymxs.Tune
 		return tune, nil, err
 	}
 	p.walk()
-	for _, step := range []func() error{p.places, p.findNotes, p.registers, p.values, p.share,
-		p.lists} {
+	for _, step := range []func() error{p.places, p.overlaps, p.findNotes, p.registers, p.values,
+		p.share, p.lists} {
 		if err := step(); err != nil {
 			return tune, nil, err
 		}
@@ -509,6 +509,62 @@ func (p *pitches) note(f, i int, timer ymxs.Timer, ons [2]*pair, coarse bool) er
 // entry returns the distance of a level from the note in a detune.
 func (p *pitches) entry(detune, level int) int {
 	return p.tune.Detunes[detune-1].Entries[level]
+}
+
+// overlaps reports an error if another effect writes a register of the period
+// of a source on a pitch target while both run. A tick of that source leaves
+// out a byte that is the same as in the row before (SPEC.md 5.1.4), so the
+// value of the other effect would remain.
+//
+// The error is only about an effect that is known to run. A source that plays
+// once can end before the source on the pitch target starts, and a deferred
+// start can come after that source. For both YMXS has a warning (YMXS rule 2).
+func (p *pitches) overlaps() error {
+	for pass := range p.runs {
+		for f := pass * p.repeat; f < len(p.rows); f++ {
+			for _, timer := range ymxs.Timers {
+				on := p.plays(pass, f, effectOf(timer))
+				if on == nil || p.rows[f].Restores[timer] {
+					continue
+				}
+				for _, second := range ymxs.Timers {
+					target := p.runsOn(pass, f, second)
+					if second == timer || target == nil || p.rows[f].Restores[second] {
+						continue
+					}
+					for _, register := range ymxs.TargetRegisters(target) {
+						if n := ymxs.Number(register); n == on.register || n == on.register+1 {
+							return fmt.Errorf("row %d: Timer %s plays on %s while Timer %s runs"+
+								" on %s, and both write %s, which this version leaves to a later"+
+								" one (SPEC.md section 8)", p.frames[f], timer,
+								ymxs.TargetName(on.target), second, ymxs.TargetName(target),
+								register)
+						}
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// runsOn returns the target to which the ticks of a timer write after row f,
+// or nil if it is not known that the timer has a source then.
+func (p *pitches) runsOn(pass, f int, timer ymxs.Timer) ymxs.Target {
+	n, kept := p.runs[pass][f][effectOf(timer)], p.after(pass, f, timer)
+	if n != none && p.starts[n].start.Deferred && p.starts[n].row == f {
+		n, kept = p.starts[n].under[pass], p.before(pass, f, timer)
+	}
+	if n == none || p.starts[n].start.Deferred {
+		return nil
+	}
+	now := p.starts[n]
+	if now.row != f && now.start.Source != ymxs.Frame {
+		if _, repeats := p.tune.Sources[now.start.Source-1].Table.Repeat(); !repeats {
+			return nil
+		}
+	}
+	return kept.Target
 }
 
 // registers leaves out each register that a row sets while a source on a pitch
@@ -938,10 +994,6 @@ func (p *pitches) write(column [][]byte) {
 	}
 }
 
-// listReach is the highest offset of a detune from the first byte of its list
-// (SPEC.md 3.7).
-const listReach = 32767
-
 // block returns the pitch block. started has the numbers of the sources of
 // the new tune in the order of the file.
 func (p *pitches) block(started []int) (ymxr.Pitch, error) {
@@ -981,22 +1033,7 @@ func (p *pitches) block(started []int) (ymxr.Pitch, error) {
 				List: lists[key]})
 		}
 	}
-	block := out.Bytes()
-	if len(block) > 0xFFFF {
-		return out, fmt.Errorf("the pitch block of the tune is %d bytes, and a pitch block is"+
-			" %d bytes at most", len(block), 0xFFFF)
-	}
-	for i := range out.Pairs {
-		at := ymxr.PitchHead + ymxr.PitchPairBytes*i
-		list := ymxr.GetWord(block, at+4)
-		for k := range ymxr.GetWord(block, at+6) {
-			if offset := ymxr.GetWord(block, list+2*k); offset > listReach {
-				return out, fmt.Errorf("the pitch block of the tune has a detune %d bytes after"+
-					" the start of its list, and a list reaches %d bytes", offset, listReach)
-			}
-		}
-	}
-	return out, nil
+	return out, out.Fits()
 }
 
 // verify reads the columns as a player does, in the first pass and in the

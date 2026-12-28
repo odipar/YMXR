@@ -714,6 +714,66 @@ final class PitchesTest {
 
     /** The converter must report this error for a tune with these rows. It has
      *  the sources and the detunes that the errors are about. */
+    /** It is an error if two timers write a register of the period of a pitch
+     *  target, and the second one is known to run. A source that plays once can
+     *  end earlier, and a deferred start can come later. The shape of the
+     *  buzzer is in every tick, so another timer can write R13. */
+    @Test
+    void twoTimersOnThePeriodOfAPitchTarget() {
+        Start pitch = tuned(1, TONE_A, 1000, 1);
+        Start buzzer = tuned(4, BUZZER, 1000, 1);
+        Stop stop = new Stop();
+        overlap("row 0: Timer A plays on pitchToneA while Timer B runs on pitchToneA, and both"
+                + " write R0", row(Map.of(Timer.A, pitch, Timer.B, pitch), Map.of()));
+        overlap("row 1: Timer A plays on pitchToneA while Timer B runs on setR1, and both write R1",
+                alone(Timer.A, pitch), alone(Timer.B, plays(2, Register.R1, false)));
+        overlap("row 1: Timer D plays on pitchBuzzer while Timer B runs on setR12, and both write"
+                + " R12", alone(Timer.B, plays(2, Register.R12, false)), alone(Timer.D, buzzer));
+        String zero = "row 1: Timer A plays on pitchToneA while Timer B runs on setR0, and both"
+                + " write R0";
+        overlap(zero, alone(Timer.A, pitch), alone(Timer.B, plays(3, Register.R0, false)));
+        overlap(zero, alone(Timer.B, plays(Tunes.FRAME, Register.R0, false)),
+                alone(Timer.A, pitch));
+        overlap(zero, alone(Timer.B, plays(2, Register.R0, false)),
+                row(Map.of(Timer.A, pitch, Timer.B, plays(2, Register.R8, true)), Map.of()));
+        // only in the loop
+        overlap("row 1: Timer A plays on pitchToneA while Timer B runs on setR1, and both write R1",
+                EMPTY, alone(Timer.A, pitch),
+                row(Map.of(Timer.A, stop, Timer.B, plays(2, Register.R1, false)), Map.of()));
+
+        Schema.of(hit(1, alone(Timer.B, plays(3, Register.R0, false)), alone(Timer.A, pitch)));
+        Schema.of(hit(0, row(Map.of(Timer.B, plays(2, Register.R13, false), Timer.D, buzzer),
+                Map.of())));
+        Schema.of(hit(0, alone(Timer.B, plays(2, Register.R0, false)),
+                row(Map.of(Timer.A, pitch, Timer.B, stop), Map.of()), STOP));
+        Schema.of(hit(0, alone(Timer.B, plays(2, Register.R8, false)),
+                alone(Timer.B, plays(2, Register.R0, true)), alone(Timer.A, pitch),
+                row(Map.of(Timer.A, stop, Timer.B, stop), Map.of())));
+        Schema.of(hit(3,
+                new Row(Map.of(), Map.of(Timer.B, plays(2, Register.R0, false)), Set.of(),
+                        Map.of(), Set.of(Timer.B), Set.of()),
+                new Row(Map.of(), Map.of(Timer.A, pitch), Set.of(), Map.of(), Set.of(),
+                        Set.of(Timer.B)), EMPTY));
+    }
+
+    /** A start of a source on a register, with both resets. */
+    private static Start plays(int source, Register register, boolean deferred) {
+        return new Start(source, Optional.of(Tunes.setting(register)), deferred,
+                Tunes.retune(Prescaler.BY_10, 100, true, true));
+    }
+
+    /** A tune with the sources WAVE and TWELVE, one that plays once, and one
+     *  for the buzzer. */
+    private static Tune hit(int repeat, Row... rows) {
+        return pitched(List.of(WAVE, TWELVE, Tunes.once("hit", List.of(0, 1)),
+                new Source("saw", Tunes.repeating(List.of(List.of(0, 8), List.of(2, 10)), 0))),
+                List.of(UP), repeat, rows);
+    }
+
+    private static void overlap(String line, Row... rows) {
+        assertEquals(line + LATER, line(hit(0, rows)));
+    }
+
     private static void error(String line, int repeat, Row... rows) {
         List<Source> sources = List.of(WAVE, TWELVE, Tunes.once("hit", List.of(0, 1)),
                 Tunes.repeating("late", List.of(0, 1, 2), 1),
@@ -767,7 +827,7 @@ final class PitchesTest {
         assertEquals(full, line(pitched(sources, detunes, 257, rows.toArray(new Row[0]))));
         assertEquals("the pitch block of the tune has a detune 32768 bytes after the start of its"
                 + " list, and a list reaches 32767 bytes", line(many(4, 256)));
-        assertEquals("the pitch block of the tune is 69716 bytes, and a pitch block is 65535"
+        assertEquals("the pitch block of the tune is 69720 bytes, and a pitch block is 65535"
                 + " bytes at most", line(many(8, 256)));
     }
 

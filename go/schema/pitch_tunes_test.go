@@ -593,7 +593,7 @@ func (p *filePlayer) row() (writes [4]bool) {
 		}
 		if starts {
 			for n := range ymxr.GetWord(p.file, p.pitch+16) {
-				pair := p.pitch + 20 + 8*n
+				pair := p.pitch + ymxr.PitchHead + ymxr.PitchPairBytes*n
 				if int(p.file[pair]) == i && int(p.file[pair+1]) == p.source[i] &&
 					int(p.file[pair+2]) == p.target[i]-31 {
 					p.pair[i] = pair
@@ -816,7 +816,7 @@ func madeBytes(made schema.Made, err error) []byte {
 
 // randomSum is the sum of madeBytes for the random tunes 0 to 2,999. The Java
 // test has the same one, so both converters make the same file of each tune.
-const randomSum = 0xa3cf4f29
+const randomSum = 0xdd8d0199
 
 // The files of random tunes play the periods of the tunes.
 func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {

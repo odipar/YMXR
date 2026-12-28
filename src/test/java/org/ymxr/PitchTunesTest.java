@@ -736,7 +736,7 @@ final class PitchTunesTest {
         /** The pair that the effect starts. */
         private int pair(int i) {
             for (int n = 0; n < word(pitch + 16); n++) {
-                int found = pitch + 20 + 8 * n;
+                int found = pitch + Pitch.HEAD + Pitch.PAIR * n;
                 if (file[found] == i && file[found + 1] == source[i]
                         && file[found + 2] == target[i] - 31) {
                     return found;
@@ -974,7 +974,7 @@ final class PitchTunesTest {
     /** The sum of {@link #bytes} for the random tunes 0 to 2,999. The Go test
      *  has the same one, so both converters make the same file of each
      *  tune. */
-    private static final long RANDOM_SUM = 0xa3cf4f29L;
+    private static final long RANDOM_SUM = 0xdd8d0199L;
 
     /** The files of random tunes play the periods of the tunes. */
     @Test
