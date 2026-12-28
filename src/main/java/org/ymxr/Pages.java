@@ -210,13 +210,14 @@ final class Pages {
      *     the others.
      * <li>One of three columns is marked on setBuzzer, and plain on the
      *     voices.
+     * <li>A source on a pitch target does not need a page.
      * </ul>
      */
     static int form(TuneFile tune, int s, int target) {
         if (tune.copies() && s == tune.count()) {
             return copyForm(target);
         }
-        if (s > tune.sources().size()) {
+        if (s > tune.sources().size() || Pitch.is(target)) {
             return -1;
         }
         Table source = tune.sources().get(s - 1);

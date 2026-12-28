@@ -137,6 +137,17 @@ func (p Pitch) PairOf(effect, source int) *PitchPair {
 	return nil
 }
 
+// Has reports whether source s is a pitch source, for which the block has a
+// pair.
+func (p Pitch) Has(s int) bool {
+	for _, pair := range p.Pairs {
+		if pair.Source == s {
+			return true
+		}
+	}
+	return false
+}
+
 // DetuneOf returns the detune with this number in the list of a pair, or nil.
 func (p Pitch) DetuneOf(pair PitchPair, number int) []int {
 	if list := p.Lists[pair.List]; number < len(list) {

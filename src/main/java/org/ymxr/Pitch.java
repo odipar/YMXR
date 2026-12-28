@@ -149,6 +149,12 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
         return null;
     }
 
+    /** Whether source {@code s} is a pitch source, for which the block has a
+     *  pair. */
+    boolean has(int s) {
+        return pairs.stream().anyMatch(one -> one.source() == s);
+    }
+
     /** The detune with this number in the list of a pair, or null. */
     @Nullable List<Integer> detune(Pair pair, int number) {
         List<Integer> list = lists.get(pair.list());
@@ -290,7 +296,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
         return new Pitch(scales, pairs, lists, detunes);
     }
 
-    private static IllegalArgumentException outside(long at) {
+    static IllegalArgumentException outside(long at) {
         return new IllegalArgumentException("the pitch block at " + at + " is outside the file");
     }
 

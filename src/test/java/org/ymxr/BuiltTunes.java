@@ -898,11 +898,46 @@ final class BuiltTunes {
                         new byte[] {0x08, 0x1A, 0x2C, (byte) 0x9E}, 0)));
     }
 
+    /** {@link #pitched} with mapping and cut columns, and with effect 3 on
+     *  Timer C. It starts source 4 on {@code setR10} through a transformation
+     *  whose entry k is 15 - k. Row 2 changes the cut to rows 1 and 2 of the
+     *  source, and row 4 starts it with all rows again. */
+    static Columns pitchedCut() {
+        Columns columns = pitched();
+        int frames = columns.column[0].length;
+        byte[][] c = new byte[Columns.PITCH + Pitch.COLUMNS][frames];
+        for (int i = 0; i < columns.column.length; i++) {
+            c[i < Columns.C ? i : i + Columns.PITCH - Columns.C] = columns.column[i];
+        }
+        c[10][0] = 0;                                    // the effect sets the volume of voice C
+        int e3 = Columns.EFFECT + 12;
+        for (int row : new int[] {0, columns.repeat}) {
+            c[e3][row] = (byte) (0x80 | 10);
+            c[e3 + 1][row] = (byte) (0x80 | 4);
+            c[e3 + 2][row] = (byte) (0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET | 5);
+            c[e3 + 3][row] = (byte) 200;
+            c[Columns.MAPPING + 3][row] = (byte) (0x80 | 1);
+            c[Columns.CUT + 3][row] = (byte) 0x80;
+        }
+        c[Columns.CUT + 3][2] = (byte) (0x80 | 1);
+        byte[] down = new byte[16];
+        for (int k = 0; k < down.length; k++) {
+            down[k] = (byte) (15 - k);
+        }
+        return new Columns(c, columns.repeat, 0b1111 | Columns.MAPS | Columns.CUTS,
+                List.of(down), List.of(new org.ymxs.YMXS.Cut(1, 2)), Claims.NONE, columns.pitch);
+    }
+
     /** The tune file for these columns, with the sources of {@link #pitched}
-     *  and without padding. */
+     *  and source 4 of {@link #pitchedCut}, and without padding. */
     static byte[] pitchFile(Columns columns) {
-        return Tune.write(columns, pitchSources(), 50, 1, 256, Tune.packers(), new Report(),
-                "pitch").file();
+        List<Sources.Source> sources = new java.util.ArrayList<>(pitchSources().all());
+        if (Columns.cuts(columns.effects)) {
+            sources.add(Sources.Source.of(Effects.SID, 0, new byte[] {15, 10, 5, (byte) 0x80},
+                    0));
+        }
+        return Tune.write(columns, new Sources(sources), 50, 1, 256, Tune.packers(),
+                new Report(), "pitch").file();
     }
 
     /** Three tones without noise, for the effects of both tunes. */

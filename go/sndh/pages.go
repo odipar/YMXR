@@ -221,11 +221,12 @@ func CopyForm(target int) int {
 //   - One of two columns is plain on the targets for noise, and marked on the
 //     others.
 //   - One of three columns is marked on setBuzzer, and plain on the voices.
+//   - A source on a pitch target does not need a page.
 func PageForm(tune ymxr.File, s, target int) int {
 	if tune.Copies() && s == tune.Count() {
 		return CopyForm(target)
 	}
-	if s > len(tune.Sources) {
+	if s > len(tune.Sources) || ymxr.IsPitch(target) {
 		return -1
 	}
 	source := tune.Sources[s-1]
