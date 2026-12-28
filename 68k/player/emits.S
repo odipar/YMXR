@@ -254,8 +254,8 @@
 ;
 ; With a control byte below $E0 the start keeps the period or the place
 ; of the timer. If the model follows the timer, it then reads where the
-; timer is at the frame of the row (ymxr_mtakes). With the lookup, a
-; start that leaves the select as it is also ends the list of recuts.
+; timer is at the frame of the row (ymxr_mtakes). With the lookup, such a
+; start also ends the list of recuts.
 ;
 ; A start of $E0 or more resets the timer and the place, and the model
 ; counts the place of a source that loops from there (equates.S,

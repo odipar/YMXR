@@ -255,6 +255,13 @@ the row that starts the source, where the start writes the period.
 - The frame sync of a voice is left out while a pitch source runs on its
   period (YMXS, SPEC.md 3.9.3).
 
+**What if a second timer writes the same period?** That is an error if its
+source is known to run at the same time: one that repeats, copy from
+frame, or one that starts while the pitch source runs. A source that plays
+once can end before the pitch source starts, and a deferred start can come
+after it. For both there is only the warning of YMXS rule 2. A second timer
+can write R13 beside `pitchBuzzer`.
+
 **What about the mapping and the cut?** A pitch target does not use the
 mapping, and plays its whole source. The timer keeps both for the next
 start on another target, which then sets the columns.

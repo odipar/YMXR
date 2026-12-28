@@ -2322,7 +2322,7 @@ final class Ticked {
                     gapStart(e, source, k, n);
                     if (defers) {
                         anchor(e, k, n);
-                    } else if (mapped && (k & 0x80) == 0 && r.mark == RECUTS) {
+                    } else if (mapped && k < 0xE0 && r.mark == RECUTS) {
                         resolve(e, n);
                     }
                     if ((x & 0x80) != 0 && cutE[e]) {
@@ -2445,7 +2445,7 @@ final class Ticked {
                 return;
             }
             r.aok = false;
-            if (mapped && (k & 0x80) == 0 && r.mark == RECUTS) {
+            if (mapped && r.mark == RECUTS) {
                 resolve(e, n);
             }
         }

@@ -1512,7 +1512,7 @@ class Pitches:
         self.scales = [scale_of(*one) for one in self.fields]
         self.pairs = {}
         for n in range(word(16)):
-            at = 20 + 8 * n
+            at = 24 + 8 * n
             effect, source, target, levels = block[at:at + 4]
             first, detunes = word(at + 4), []
             for k in range(word(at + 6)):
@@ -1654,9 +1654,14 @@ class Tune:
         self.R = long_at(header, 4)
         self.RR = long_at(header, 10)
         assert len(self.rows) == self.R
-        # the columns for the sync length, the last three of the table
-        # (SPEC.md 1.12.2)
-        self.length_at = struct.unpack(">H", header[8:10])[0] - 3 if self.lengths else None
+        # The three columns for the sync length come after those of the
+        # mappings, the cuts and the pitches. A bar column can follow them
+        # (SPEC.md 1.12.2, 1.13).
+        self.length_at = None
+        if self.lengths:
+            self.length_at = C + (4 if self.effects & 0x20 else 0) \
+                + (4 if self.effects & 0x40 else 0) + (12 if self.pitches else 0)
+            assert struct.unpack(">H", header[8:10])[0] - self.length_at in (3, 4)
         # A source is (the offset of its first row in the file, R, RR, a list
         # for each column). The table is stored column by column, and each
         # column is padded to a word, so the next column is (R + 1) & ~1 bytes
@@ -4718,8 +4723,9 @@ def ticked_tunes(name):
             at += end + 1
             title = tune["tunes"][0]["title"]
             path, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune)
-            assert version == (CLAIM if "restore" in title else CUT if "cut" in title
-                               else MAPPED), \
+            assert version == (CLAIM if "restore" in title else SYNC if "sync" in title
+                               else PITCH if "pitch" in title
+                               else CUT if "cut" in title else MAPPED), \
                 "%s: ymxs-to-ymxr wrote version %d" % (title, version)
             tunes.append((title, path))
         _TICKED[name] = tunes
@@ -4896,6 +4902,15 @@ def reset_recuts():
     timer from before the reset (buffer.S, ymxr_btold). In the last tune
     the source has ended before that row, so its old cut stays."""
     return ticked_tunes("reset-recuts")
+
+
+def later_starts():
+    """The tunes in ym/ticked/later-starts.json, as (title, path) in a list. A
+    source that plays once has ended, and a row starts another one with a new
+    prescaler and count. That row does not reset both the timer and the
+    place. It first reads the select, so the model must have resolved the
+    first start (buffer.S, ymxr_mtakes)."""
+    return ticked_tunes("later-starts")
 
 
 def restored_starts():
@@ -6351,7 +6366,8 @@ def mapped_sizes():
     assert linked("Sync and handlers") == tuple(
         sum(pieces(d, "sync").values()) + sum(pieces(d, "copysync").values())
         for d in (False, True))
-    assert linked("Claim list") == tuple(sum(pieces(d, "claim").values()) for d in (False, True))
+    for label, block in (("Claim list", "claim"), ("Pitch sources", "pitch")):
+        assert linked(label) == tuple(sum(pieces(d, block).values()) for d in (False, True)), label
     return ("the lookup: the player %d bytes against %d, every size performance.md reads"
             % (sizes[(True, False, True)], sizes[(True, False, False)]))
 
@@ -7122,14 +7138,52 @@ def pitch_boundaries(at, code, symbols):
     return places
 
 
-def pitches(code, symbols, step):
-    """Plays the tunes of pitch_files. It compares each frame and each tick
-    with the model, and each frame with the record of the reader. The first
-    tune is played with the workspace at several addresses, because the
-    handlers of a chain are at multiples of 32 or 64 bytes (68k/player/
-    pitch.S), and the one with the longest chains at those of
-    pitch_boundaries. pitch_ticks plays the written tunes with a tick inside
+# The rows of the sources of pitch_room, one after the other in the workspace.
+ROOM_ROWS = (64, 46, 60, 42, 51, 64, 34, 64, 43, 64, 64, 64, 35, 53, 64)
+
+
+def pitch_room(code, symbols):
+    """Checks the size of the workspace for many chains (BINARIES.md 1.6). A
+    tune has fifteen sources for pitchBuzzer, whose chains and other parts
+    are a little shorter than 128 KB. At some addresses init must move three
+    chains to a multiple of 64 KB, because the first two moves bring a third
+    multiple into the workspace.
+    Init runs with the first multiple after several handlers of the first
+    chain. It must not write after the workspace. Returns the number of
+    addresses."""
+    timer, places = pitch_tunes.started(1, 34, 300), 0
+    timer.update(source={row: 1 + row for row in range(len(ROOM_ROWS))},
+                 placeReset={row: 1 for row in range(len(ROOM_ROWS))})
+    tune = pitch_tunes.written(
+        "Fifteen long sources", len(ROOM_ROWS),
+        [[[row % 8, 8 + n % 8] for row in range(rows)] for n, rows in enumerate(ROOM_ROWS)],
+        [[3 * level for level in range(16)]], {"A": timer})
+    at, _ = built("fifteen-long-sources", tune)
+    code, symbols = played_on(at, code, symbols)
+    bound = bind(convert(at, tempfile.mkdtemp())[0], tempfile.mkdtemp())
+    size = equate("WS_STATE", symbols) + long_at(bound, 12)
+    first, row, chain = pitch_chains(bound, code, symbols, 0)[0]
+    for into in (row, chain // 2, chain - 2 * row, chain - row, chain):
+        m, workspace = Machine(code, symbols, bound), WORK + 0x100 + (-(first + into) & 0xFFFF)
+        m.mu.mem_write(workspace + size, b"\xA5" * 0x2000)
+        assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
+        after = bytes(m.mu.mem_read(workspace + size, 0x2000)).rstrip(b"\xA5")
+        assert not after, "init writes %d bytes after a workspace of %d bytes at %x" % (
+            len(after), size, workspace)
+        places += 1
+    return places
+
+
+def pitches(step):
+    """Plays the tunes of pitch_files on the player with the lookup, which they
+    need. It compares each frame and each tick with the model, and each frame
+    with the record of the reader. The first tune is played with the
+    workspace at several addresses, because the handlers of a chain are at
+    multiples of 32 or 64 bytes (68k/player/pitch.S), and the one with the
+    longest chains at those of pitch_boundaries. pitch_room checks the size
+    of the workspace. pitch_ticks plays the written tunes with a tick inside
     the call, before each step-th instruction."""
+    code, symbols = build(switched(DEFINES, lookup=True))
     tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
     for title, at in tunes:
         try:
@@ -7148,15 +7202,16 @@ def pitches(code, symbols, step):
         bounds = pitch_boundaries(at, code, symbols)
     except AssertionError as e:
         raise AssertionError("%s, a chain at a multiple of 64 KB: %s" % (title, e))
-    inside = 0
+    rooms, inside = pitch_room(code, symbols), 0
     for title, at in tunes[:len(pitch_tunes.written_tunes())]:
         try:
             inside += pitch_ticks(at, *played_on(at, code, symbols), step)
         except AssertionError as e:
             raise AssertionError("%s, %s: %s" % (title, at, e))
     return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
-            " record, two tunes at %d more addresses, and %d calls with a tick before one of"
-            " their instructions" % (len(tunes), frames, ticks, len(addresses) + bounds, inside))
+            " record, two tunes at %d more addresses, init of fifteen long sources at %d, and %d"
+            " calls with a tick before one of their instructions" % (
+                len(tunes), frames, ticks, len(addresses) + bounds, rooms, inside))
 
 
 def tone_periods(fine, had, writes):
@@ -8938,11 +8993,12 @@ def image_ring(bound):
 WRITE = re.compile(r"ym write data reg=0x([0-9a-f]+) val=0x([0-9a-f]+) .* pc=([0-9a-f]+)")
 MFPW = re.compile(r"mfp write \S+ ([0-9a-f]+)=0x([0-9a-f]+) video_cyc=(\d+) .* pc=([0-9a-f]+)")
 VBLA = re.compile(r"^VBL=(\d+) clock=(\d+)")
-# The video cycle at which the VBL comes, and for how many cycles it is
-# pending. video_cyc counts from the first cycle of the video frame, which is
-# a few dozen before the VBL. The exception, in the line above it, waits until
-# a handler of a higher level returns.
-VBLV = re.compile(r"^VBL \d+ video_cyc=(\d+) pending_cyc=(\d+)")
+# The video cycle at which the exception of the VBL begins. video_cyc counts
+# from the first cycle of the video frame, and the VBL comes at cycle 64. The
+# exception waits for the end of the instruction, and for a handler of a
+# higher level. video_cyc includes this wait, which the line also has as
+# pending_cyc. The line with the clock comes after it.
+VBLV = re.compile(r"^VBL \d+ video_cyc=(\d+)")
 VIDEO_CYC = re.compile(r"video_cyc=(\d+)")
 CYCLE = re.compile(r"video_cyc=(\d+)")
 # The last field of the line for a write to the chip: the cycles of its
@@ -10090,7 +10146,8 @@ def pitch_tick_costs(defines, target, cycles_of, timer=0, accesses=None):
     switches, the lowest first. The source has rows of the same level as
     before, of a level with the same bits 15 to 8, and of one with others,
     each above and below the level before it. The ticks are those of effect
-    `timer`, and if it is not 0, effect 0 runs the source too.
+    `timer`. If it is not 0, effect 0 runs a pitch source on another period,
+    because only one timer can write a period (SPEC.md rule 7(i)).
 
     The exception and the rte are not in the cycles. With accesses, the list
     of st_cycles, they are, and so are the waits of an ST."""
@@ -10098,10 +10155,13 @@ def pitch_tick_costs(defines, target, cycles_of, timer=0, accesses=None):
     PERF = "-dYMXR_PERF=1" in defines
     code, symbols = build(switched(defines, lookup=True))
     levels = [0, 1, 1, 2, 3, 3, 2, 0]
-    values = [[level, 8] for level in levels] if target == pitch_tunes.PITCH_BUZZER else levels
+    sources = [levels]
+    if target == pitch_tunes.PITCH_BUZZER:
+        sources = [[[level, 8] for level in levels], levels]
+    timers = {"A": pitch_tunes.started(len(sources), pitch_tunes.PITCH_TONE + 1, 200)}
+    timers["ADBC"[timer]] = pitch_tunes.started(1, target, 200)
     structure = pitch_tunes.written(
-        "pitch ticks", 2, [values], [[level + 40 * (level > 1) for level in range(16)]],
-        {"ADBC"[i]: pitch_tunes.started(1, target, 200) for i in {0, timer}})
+        "pitch ticks", 2, sources, [[level + 40 * (level > 1) for level in range(16)]], timers)
     work = tempfile.mkdtemp()
     bound = bind(convert(built("pitch-ticks", structure)[0], work)[0], work)
     m = Machine(code, symbols, bound)
@@ -12848,7 +12908,7 @@ def hatari(ym, code, symbols, perf=False):
     for line in open(trace, errors="replace"):
         v = VBLV.match(line)
         if v:
-            last = int(v.group(1)) + int(v.group(2))
+            last = int(v.group(1))
             wrapped = True
             continue
         v = VIDEO_CYC.search(line)
@@ -15579,9 +15639,9 @@ def buffered_names(args, wide, swept=False):
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
     dropped_starts, restored_starts, fractions, near_recuts, reset_recuts,
-    once_and_cuts, unset_controls, kept_counts and cut_cases, with a copy
-    of each cut case that has a deferred start, and the first ones of
-    pitch_files. With swept, for -timed, those of sweep_cases and long_loops
+    later_starts, once_and_cuts, unset_controls, kept_counts and cut_cases,
+    with a copy of each cut case that has a deferred start, and the first
+    ones of pitch_files. With swept, for -timed, those of sweep_cases and long_loops
     are added. That of near_switches is left out, because its switches need
     a G (-near). An argument that is not a path selects the one of these
     tunes with that file name, with or without .ymxr."""
@@ -15606,6 +15666,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in fractions()]
         made += [at for _, at in near_recuts()]
         made += [at for _, at in reset_recuts()]
+        made += [at for _, at in later_starts()]
         made += [at for _, at in once_and_cuts()]
         made += [at for _, at in unset_controls()]
         made += [at for _, at, _ in kept_counts()]
@@ -17007,6 +17068,7 @@ class TickModel:
         self.repeats = [False] * 4
         self.ring = [False] * 4
         self.armed = [False] * 4
+        self.target = [0] * 4           # the kept target of each effect
         # on an effect with a deferred start, FX_DEFERS, the model follows
         # every source
         mask = m.word(CODE + symbols["ymxr_k_defer"]) \
@@ -17209,6 +17271,8 @@ class TickModel:
                 continue
             c = EFFECT + 4 * e
             src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
+            if row[c] & 0x80:
+                self.target[e] = row[c] & 0x7F
             x = row[tune.cut_at + e] if tune.cut_at is not None else 0
             cut = x & 0x80
             if count and not (src | ctl) & 0x80:
@@ -17271,9 +17335,11 @@ class TickModel:
                 # The gap is followed for a source that plays once, on an
                 # effect with deferred starts for every other source, and
                 # otherwise for a square or a source of one row after a source
-                # that plays once.
+                # that plays once. A pitch source is neither (buffer.S,
+                # ymxr_mtakes).
                 small = self.repeats[e] and not tune.counted[n] and source[3] is not None \
-                    and len(source[3]) == 1 and source[2] == 0 and source[1] <= 2
+                    and len(source[3]) == 1 and source[2] == 0 and source[1] <= 2 \
+                    and self.target[e] < PITCH_TARGET
                 gap = ctl & 0xE0 != 0xE0 and source is not None and (followed or ring) \
                     and (self.once[e] or self.tracks[e] or small and not ring)
                 deferred = ctl & 0x88 == 0x88 and self.defers
@@ -21197,7 +21263,7 @@ def main():
                           ("loops", lambda: short_loops(defines)),
                           ("voices", lambda: voices(code, symbols)),
                           ("tones", lambda: tones(code, symbols)),
-                          ("pitches", lambda: pitches(code, symbols, 1 if only else PITCH_STEP)),
+                          ("pitches", lambda: pitches(1 if only else PITCH_STEP)),
                           ("widekept", lambda: widekept(code, symbols)),
                           ("envelope", lambda: envelope(code, symbols)),
                           ("wholebyte", lambda: wholebyte(code, symbols)),
@@ -21207,7 +21273,8 @@ def main():
                           ("claims", lambda: claim_cycles(defines)),
                           ("program", program)):
             # pitches has a tick before every instruction of a call only if
-            # -only has its name, because that is a run of minutes.
+            # -only has its name. It always plays on the player with the
+            # lookup, so without -map it also needs its name there.
             # These six only run if -only has their name. sizes counts the
             # cycles of 22 runs, switches plays the set of the kit through
             # every switch, serial calls init for each speed of the serial
@@ -21219,6 +21286,7 @@ def main():
             # the ring.
             if wanted(name) and (PCREL or name != "outofreach") \
                     and (name != "loops" or not DEFER) \
+                    and (name != "pitches" or MAP or only is not None) \
                     and ("ymxr_k_target" in symbols or name != "heads") \
                     and (name not in ("sizes", "switches", "serial", "claims", "loops", "program")
                          or only is not None):

@@ -156,6 +156,23 @@ func TestOnlyATuneWithPitchSourcesHasTheirBlocks(t *testing.T) {
 	}
 }
 
+// The pitch block of a file can have a pair on an effect that the tune does
+// not use. Init still reads the timer of that effect and writes its chains, so
+// the linked player has the blocks of the effect.
+func TestAPairOnAnUnusedEffectHasTheBlocksOfTheEffect(t *testing.T) {
+	tune := kitTune(t, "pitch.ymxr")
+	for _, unused := range []int{0b100, 0b111} {
+		tune.Effects &^= unused
+		blocks := sndh.BlocksOf([]ymxr.File{tune}, 0, false)
+		for _, block := range []string{"pitch", "pitch2", "effect2", "effects"} {
+			if !slices.Contains(blocks, block) {
+				t.Errorf("without the effects %03b the blocks do not have %s: %v", unused,
+					block, blocks)
+			}
+		}
+	}
+}
+
 // All tunes of a set run the code of rate0. If one of them starts a source of
 // effect 0 on a sync target, the code must test whether the timer runs, also
 // if another one has the row that needs rate0.

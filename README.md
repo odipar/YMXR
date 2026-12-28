@@ -182,6 +182,7 @@ See [effect encoding](doc/ymxs.md),
 | Compare file sizes | [The size of each output](doc/choice.md) |
 | Link a player | [Linker](doc/LINKER.md) and [sizes](doc/sizes.md) |
 | Synchronise a voice | [Square sync](doc/sync.md) |
+| Play one vibrato on every note | [Pitch sources](doc/ymxs.md#pitch-targets) and [their costs](doc/performance.md#a-pitch-source) |
 | Use a browser or Node | [WebAssembly](wasm/README.md) |
 
 The default format is [DTX7](doc/dtx7.md), with the fewest cycles a play

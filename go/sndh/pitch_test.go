@@ -387,8 +387,11 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 			t.Errorf("source 1 is at %d, not %d", first, ymxr.Align(at+size))
 		}
 		image := bound[ymxr.GetLong(bound, sndh.ImageAt):]
-		state := ymxr.Align(ymxr.GetLong(image, sndh.FormatAt+sndh.FormatStateAt)) +
-			tune.Pitch.Room(tune.Sources)
+		table := ymxr.Align(ymxr.GetLong(image, sndh.FormatAt+sndh.FormatStateAt))
+		if got := ymxr.GetLong(bound, at+sndh.PitchStateAt); got != table {
+			t.Errorf("the state of the table is %d bytes, not %d", got, table)
+		}
+		state := table + tune.Pitch.Room(tune.Sources)
 		if got := ymxr.GetLong(bound, sndh.StateAt); got != state {
 			t.Errorf("the state block is %d bytes, not %d", got, state)
 		}
@@ -416,8 +419,8 @@ func TestTheLayoutHasThePitchBlock(t *testing.T) {
 		for _, want := range []string{
 			fmt.Sprintf(",\"cuts\":%d,\"pitch\":%d}\n", at+52, at+64),
 			fmt.Sprintf("{\"part\":\"cuts\",\"at\":%d,\"count\":1,\"bytes\":10}\n"+
-				"{\"part\":\"pitch\",\"at\":%d,\"count\":4,\"bytes\":94}\n"+
-				"{\"part\":\"source\",\"number\":1,\"at\":%d}\n", at+52, at+64, at+160),
+				"{\"part\":\"pitch\",\"at\":%d,\"count\":4,\"bytes\":98}\n"+
+				"{\"part\":\"source\",\"number\":1,\"at\":%d}\n", at+52, at+64, at+164),
 		} {
 			if !strings.Contains(record, want) {
 				t.Errorf("the record is\n%s, without\n%s", record, want)
@@ -499,6 +502,34 @@ func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 	if _, err := sndh.With(player, tunes, sndh.Options{Title: "set"}); err == nil ||
 		err.Error() != "the core reads bound tunes to version 11, and this binds at 12" {
 		t.Errorf("a core for version 11: %v", err)
+	}
+}
+
+// A tune with more columns has a larger state block, whose size is also in the
+// image that both subtunes share. The pitch block of the other tune has the
+// size for that tune, after which its pitch sources are (BINARIES.md 1.1).
+func TestAPitchTuneKeepsTheSizeOfItsStateInASet(t *testing.T) {
+	first, larger := pitchFile(t, built.Pitched()), pitchFile(t, built.PitchedCut())
+	alone, err := sndh.Bound(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := sndh.With(pitchCore(t), [][]byte{first, larger}, sndh.Options{Title: "set"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core := sndh.CoreAt(file, (ymxr.GetWord(file, 2)+3)&^1)
+	tune := file[core+ymxr.GetLong(file, core+ymxr.GetLong(file, core+28)+2):]
+	of := func(bound []byte) (table, state, image int) {
+		return ymxr.GetLong(bound, ymxr.GetLong(bound, sndh.BoundPitchAt)+sndh.PitchStateAt),
+			ymxr.GetLong(bound, sndh.StateAt),
+			ymxr.GetLong(bound[ymxr.GetLong(bound, sndh.ImageAt):], sndh.FormatAt+sndh.FormatStateAt)
+	}
+	table, state, image := of(tune)
+	wantTable, wantState, small := of(alone)
+	if table != wantTable || state != wantState || image <= small {
+		t.Errorf("the sizes are %d and %d, with %d in the image, and alone %d, %d and %d",
+			table, state, image, wantTable, wantState, small)
 	}
 }
 

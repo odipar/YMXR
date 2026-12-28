@@ -70,7 +70,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
 
     /** The size of a pitch block without its pairs, lists and detunes, and
      *  that of a pair (SPEC.md 3.7). */
-    static final int HEAD = 20;
+    static final int HEAD = 24;
     static final int PAIR = 8;
 
     /** The highest number of entries of a scale. The play call reads an entry
@@ -83,6 +83,10 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
     /** The highest offset of a detune from the first byte of its list, which
      *  the player adds as a signed word (SPEC.md 3.7.4). */
     private static final int REACH = 32767;
+
+    /** The largest size of a block, whose offsets are words (SPEC.md
+     *  3.7.1). */
+    private static final int BYTES = 0xFFFF;
 
     /** The highest period of entry 0, times 65,536, of each of the scales. The
      *  first one is the highest whose entry 0 fits the twelve bits of a tone
@@ -165,8 +169,12 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
         return number < list.size() ? detunes.get(list.get(number)) : null;
     }
 
-    /** The block as in the file (SPEC.md 3.7). */
-    byte[] bytes() {
+    /** Where each list and each detune is in the block, and the size of the
+     *  block. */
+    private record Places(int[] lists, int[] detunes, int size) {
+    }
+
+    private Places places() {
         int here = HEAD + PAIR * pairs.size();
         int[] listAt = new int[lists.size()];
         for (int i = 0; i < listAt.length; i++) {
@@ -178,7 +186,40 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             detuneAt[i] = here;
             here += 2 * detunes.get(i).size();
         }
-        byte[] out = new byte[here];
+        return new Places(listAt, detuneAt, here);
+    }
+
+    /**
+     * Returns this block.
+     *
+     * @throws IllegalArgumentException if the block is larger than its offsets
+     *     reach, or if a detune is too far after a list (SPEC.md 3.7)
+     */
+    Pitch fits() {
+        Places places = places();
+        if (places.size() > BYTES) {
+            throw new IllegalArgumentException("the pitch block of the tune is " + places.size()
+                    + " bytes, and a pitch block is " + BYTES + " bytes at most");
+        }
+        for (int i = 0; i < lists.size(); i++) {
+            for (int one : lists.get(i)) {
+                int offset = places.detunes()[one] - places.lists()[i];
+                if (offset > REACH) {
+                    throw new IllegalArgumentException("the pitch block of the tune has a"
+                            + " detune " + offset + " bytes after the start of its list, and a"
+                            + " list reaches " + REACH + " bytes");
+                }
+            }
+        }
+        return this;
+    }
+
+    /** The block as in the file (SPEC.md 3.7). */
+    byte[] bytes() {
+        Places places = places();
+        int[] listAt = places.lists();
+        int[] detuneAt = places.detunes();
+        byte[] out = new byte[places.size()];
         for (int i = 0; i < scales.size(); i++) {
             Scale one = scales.get(i);
             Tune.putLong(out, 8 * i, one.period());
@@ -248,6 +289,10 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
         if (HEAD + PAIR * count > block.length) {
             throw outside(at);
         }
+        if (count == 0) {
+            throw new IllegalArgumentException("the pitch block has 0 pairs, and it has 1 at"
+                    + " least");
+        }
         List<Pair> pairs = new ArrayList<>();
         List<List<Integer>> lists = new ArrayList<>();
         List<List<Integer>> detunes = new ArrayList<>();
@@ -303,7 +348,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             pairs.add(new Pair(pair.effect(), pair.source(), pair.target(), pair.levels(),
                     listAt.get(key)));
         }
-        return new Pitch(scales, pairs, lists, detunes);
+        return new Pitch(scales, pairs, lists, detunes).fits();
     }
 
     static IllegalArgumentException outside(long at) {
@@ -361,8 +406,10 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
     static final int SOURCE_BYTES = 16;
 
     /** The bytes that the player needs in its workspace for the scales, the
-     *  sources and the pairs. A chain does not cross a multiple of 65,536, so
-     *  there is room for the longest one once more for each of these. */
+     *  sources and the pairs. A chain that would cross a multiple of 65,536
+     *  begins at it instead. For each of these there is room for the longest
+     *  chain once more, and that room is counted too: with n of them the bytes
+     *  are fewer than n times 65,536. */
     int room(List<Table> sources) {
         int room = Tune.align(2 * (scales.get(0).entries() + scales.get(1).entries()));
         int longest = 0;
@@ -379,7 +426,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             room += row - 2 + 2 * chain + RECORD_BYTES;
             longest = Math.max(longest, chain);
         }
-        return Tune.align(room + longest * ((room >> 16) + 1));
+        return Tune.align(room + longest * (room / ((1 << 16) - longest) + 1));
     }
 
     /** The levels of a source for this pitch target, without the marker. A row

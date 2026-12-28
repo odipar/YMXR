@@ -1001,7 +1001,9 @@ PB_ENTRIES      equ     4               ; the number of its entries, or 0
 PB_OCTAVE       equ     6               ; and of those in an octave, 128 * 2^n
 PB_SCALE        equ     8               ; that of the buzzer has the same
 PB_PAIRS        equ     16              ; the number of pairs
-PB_LIST         equ     20              ; the pairs
+PB_STATE        equ     20              ; the bytes of the state block of the
+                                        ; tune's table, a multiple of 4
+PB_LIST         equ     24              ; the pairs
 PB_PAIR         equ     8               ; the size of a pair: the effect, the
                                         ; source, the target less 31, the
                                         ; number of levels, and a word with

@@ -420,9 +420,12 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 			}
 		}
+		// the pitch block of a file can also have a pair that is not started
 		for _, pair := range tune.Pitch.Pairs {
-			needed["pitch"] = true
-			needed[fmt.Sprintf("pitch%d", pair.Effect)] = true
+			for _, block := range []string{"pitch", "effect"} {
+				needed[fmt.Sprintf("%s%d", block, pair.Effect)] = true
+			}
+			needed["pitch"], needed["effects"] = true, true
 		}
 		for _, lookup := range LookupsOf(tune, loops) {
 			needed[lookup] = true

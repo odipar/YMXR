@@ -82,12 +82,12 @@ func TestTheReportHasThePitchBlock(t *testing.T) {
 	}
 	want := strings.Join([]string{
 		"bound: DTX's reader for the table in place of the table",
-		"  the reader's image     at 244, 2512 bytes",
+		"  the reader's image     at 248, 2512 bytes",
 		"  the source tables      4 of 84 bytes",
-		"  the transformations    at 2756, 1 of 32 bytes",
-		"  the pitch block        at 64, 94 bytes, and 4168 bytes in the state block",
+		"  the transformations    at 2760, 1 of 32 bytes",
+		"  the pitch block        at 64, 98 bytes, and 4168 bytes in the state block",
 		"  the state block        13824 bytes, which the host finds the workspace for",
-		"  in all                 2788 bytes, 1444 over the tune file",
+		"  in all                 2792 bytes, 1444 over the tune file",
 	}, "\n") + "\n"
 	if got := said(t, tune); got != want {
 		t.Fatalf("ymxr-bind reports\n%sand not\n%s", got, want)

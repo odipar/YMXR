@@ -1325,9 +1325,10 @@ ymxr_mlate:     movem.l d0-d7/a1-a2/a4-a5,-(sp)
 ;   of a pass of a source that loops.
 ;
 ; In the other cases, FX_MARK becomes 0 after a source that loops, bit 3
-; of FX_MARK. With the lookup, if the row leaves the select as it is,
-; the list of recuts ends with the select to which it resolves
-; (ymxr_bres).
+; of FX_MARK. With the lookup, a list of recuts, or a start that the
+; model has not read, ends with the select to which it resolves
+; (ymxr_bres). The row reads that select, also if it writes another one
+; (effect.S, .both; sync.S, ymxr_ssel).
 ;
 ; A source of two or three columns, or a counted one, has a tag from -3
 ; to -7 instead of the loop cell, and its loop cell in WS_WIDE (init.S).
@@ -1367,12 +1368,10 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 .other:         btst    #3,FX_MARK(a3)          ; a source that loops
                 bne.s   .end
                 .if     YMXR_MAP
-                tst.b   d2
-                bmi.s   .back
                 cmp.b   #MARK_RECUTS,FX_MARK(a3)
                 beq.w   ymxr_bres
                 .endif
-.back:          rts
+                rts
 .end:           clr.b   FX_MARK(a3)
                 rts
 

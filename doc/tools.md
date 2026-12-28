@@ -2006,7 +2006,7 @@ tunes after them.
 `tunes`.
 
 `switches`, `serial`, `loops`, `sizes`, `claims` and `program` run only
-if NAMES has them.
+if NAMES has them, and `pitches` also with `-map`.
 
 - `cores` reads the places that init writes in the SNDH core, for each
   subtune, with and without callbacks. It also interrupts a tick after it
@@ -2037,9 +2037,10 @@ if NAMES has them.
   ones. It compares each frame and each tick with the model, and each
   frame with the record of `ymxr-trace`. It also plays one tune with the
   workspace at five more addresses, and one with its handlers at the ends
-  of 64 KB (BINARIES.md 1.6). In the written tunes a tick comes inside a
-  play call: before each instruction with `-onlypitches`, and before one
-  of 24 without it.
+  of 64 KB (BINARIES.md 1.6). For a tune with fifteen long sources, init
+  must not write after the workspace. In the written tunes a tick comes
+  inside a play call: before each instruction with `-onlypitches`, and
+  before one of 24 without it.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-3-to-5).
@@ -2330,11 +2331,12 @@ through the example host. For another bank init must return -1. With
 ### A set with a front
 
 `set_front.py` tests SNDH files with a front (BINARIES.md 3.5). It makes
-two. The first has the DTX3 tunes of the kit at 50 Hz, which share one
+three. The first has the DTX3 tunes of the kit at 50 Hz, which share one
 reader at several periods. The second has six tunes made for the test,
 with two rates, some of them out of the reach of the ticks, so that the
-file has a room. The arguments are flags of `ymxr-sndh`, or `-framesN`.
-With `-abs` there is only the first file.
+file has a room. The third has `voices.ymxr` and a tune with pitch
+sources, whose state block is smaller. The arguments are flags of
+`ymxr-sndh`, or `-framesN`. With `-abs` the second file is left out.
 
 1. Init each subtune in turn, every second one after an exit.
 2. Play 24 frames and fire the ticks.
@@ -2440,6 +2442,14 @@ distance of 20 cycles, with write 1 at cycle 384 of line 310. That write
 had reached the chip 12 cycles before the time in the trace. In
 `sync-copies` some syncs of length 16 start at cycle 168 of line 260,
 and are 1,012 cycles in the trace instead of 1,024.
+
+**`pitch_hatari.py`** plays four tunes with pitch sources in Hatari, for
+200 frames each: with a linked player, with one for `-lean`, with one
+for `-buffered`, and with the complete player with the lookup. From the
+start of a timer and its rate follows the time of each tick, and from
+the JSON file of the tune the period and the shape for it. After the
+writes of a tick the registers must have these values. In the play call
+of a frame a tick can still have the note of the row before.
 
 **17.2 `ym/keys.py [--keep]`** tests the keys of a program with twelve
 subtunes, in Hatari without a window (BINARIES.md 4.6 step 4). It sends
@@ -2625,7 +2635,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `-cycles -kit` for syncs, the longest calls with one, and deferred starts |
 | 1 | `-cycles -onlytunes` with `-dtx7` in `YMXR_FLAGS`, for the play calls in DTX7 |
 | 1 | `-waits -map -defer` for the longest waits of a tick |
-| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
+| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` and `pitch_hatari.py` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes
 each run a part of one method of `RigCallsTest`, through `bin/suite`
@@ -2841,8 +2851,8 @@ them.
 | `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py` with `-cycles`, `-refill`, `-ticked`, `-timed`, `-masked`, `-waits`, `-split`, `-sfx` or `-cost`, and its checks `sizes`, `claims` and `loops`; `RigCallsTest`, `bin/suite` |
 | `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ChoiceTest`, `ParityTest`, `bin/suite` |
 | `DTX_RING`, `DTX_COPIES`, `JOBS` | 18.1 | `ym/convert.py` |
-| `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
-| `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` | the drivers of Hatari, `dummy` by default | `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
+| `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py`, `pitch_hatari.py` |
+| `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` | the drivers of Hatari, `dummy` by default | `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py`, `pitch_hatari.py` |
 | `VBLS` | the frames a run plays | `ym/cost.sh` |
 
 ---

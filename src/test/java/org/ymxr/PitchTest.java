@@ -95,6 +95,7 @@ final class PitchTest {
                         + " has a period of 0 for entry 0: it has 1 to 2147483647, which is 65536"
                         + " times the period"),
                 Case.bytes(b -> b[17] = 100, "the pitch block at 0 is outside the file"),
+                Case.bytes(b -> b[17] = 0, "the pitch block has 0 pairs, and it has 1 at least"),
                 Case.of(p -> p.pairs.set(0, new Pair(4, 2, Pitch.TARGET, 3, 0)), "pair 1 of the"
                         + " pitch block is effect 4 and source 2, and it is an effect of 0 to 3"
                         + " and a source of 1 to 5"),
@@ -115,14 +116,14 @@ final class PitchTest {
                         + " 2 of the pitch block are both source 2" + together),
                 Case.of(p -> p.pairs.set(1, new Pair(2, 2, Pitch.BUZZER, 3, 0)), "pairs 1 and 2"
                         + " of the pitch block are both source 2" + together),
-                Case.bytes(b -> b[Pitch.HEAD + 7] = 0, "the list of pair 1 is 0 detunes at 44 of"
+                Case.bytes(b -> b[Pitch.HEAD + 7] = 0, "the list of pair 1 is 0 detunes at 48 of"
                         + " the pitch block, and it is 1 to 256 inside the block"),
-                Case.bytes(b -> b[Pitch.HEAD + 4] = 1, "the list of pair 1 is 2 detunes at 300 of"
+                Case.bytes(b -> b[Pitch.HEAD + 4] = 1, "the list of pair 1 is 2 detunes at 304 of"
                         + " the pitch block, and it is 1 to 256 inside the block"),
-                Case.bytes(b -> Tune.putWord(b, 46, 0x8000), "detune 1 of pair 1 is 32768 bytes"
+                Case.bytes(b -> Tune.putWord(b, 50, 0x8000), "detune 1 of pair 1 is 32768 bytes"
                         + " after the start of its list, and a list reaches 32767 bytes"),
-                Case.bytes(b -> b[46] = 1, "detune 1 of pair 1 is outside the pitch block"),
-                Case.bytes(b -> b[51]++, "detune 0 of pair 1 has an odd distance"));
+                Case.bytes(b -> b[50] = 1, "detune 1 of pair 1 is outside the pitch block"),
+                Case.bytes(b -> b[55]++, "detune 0 of pair 1 has an odd distance"));
         for (Case one : cases) {
             Parts parts = new Parts();
             one.change().accept(parts);
@@ -131,6 +132,45 @@ final class PitchTest {
             assertEquals(one.message(), assertThrows(IllegalArgumentException.class,
                     () -> Pitch.read(block, 0, block.length, 5)).getMessage());
         }
+    }
+
+    /** The detunes of a file can have bytes in common, and a bound tune has
+     *  them apart. The reader calculates the size of that block, which has the
+     *  same limits (SPEC.md 3.7). Here each source has 256 detunes of 16
+     *  levels, and each detune begins 2 bytes after the one before it. */
+    @Test
+    void theLimitsOfABlockWhoseDetunesOverlap() {
+        byte[] three = overlapping(3);
+        assertEquals(768, Pitch.read(three, 0, three.length, 3).detunes().size());
+        byte[] four = overlapping(4);
+        assertEquals("the pitch block of the tune has a detune 32768 bytes after the start of its"
+                + " list, and a list reaches 32767 bytes",
+                assertThrows(IllegalArgumentException.class,
+                        () -> Pitch.read(four, 0, four.length, 4)).getMessage());
+        byte[] eight = overlapping(8);
+        assertEquals("the pitch block of the tune is 69720 bytes, and a pitch block is 65535"
+                + " bytes at most", assertThrows(IllegalArgumentException.class,
+                        () -> Pitch.read(eight, 0, eight.length, 8)).getMessage());
+    }
+
+    /** A block of this kind with a number of sources. */
+    private static byte[] overlapping(int sources) {
+        int lists = Pitch.HEAD + Pitch.PAIR * sources;
+        int detunes = lists + 512 * sources;
+        byte[] block = Arrays.copyOf(Arrays.copyOf(chords().bytes(), 16),
+                detunes + 512 * sources + 30);
+        Tune.putWord(block, 16, sources);
+        for (int i = 0; i < sources; i++) {
+            int pair = Pitch.HEAD + Pitch.PAIR * i;
+            block[pair + 1] = (byte) (i + 1);
+            block[pair + 3] = 16;
+            Tune.putWord(block, pair + 4, lists + 512 * i);
+            Tune.putWord(block, pair + 6, 256);
+            for (int k = 0; k < 256; k++) {
+                Tune.putWord(block, lists + 512 * i + 2 * k, detunes - lists + 2 * k);
+            }
+        }
+        return block;
     }
 
     /** The table of BINARIES.md 1.6 has the bytes of these sources. */
@@ -686,9 +726,10 @@ final class PitchTest {
             assertEquals(size, Tune.getWord(bound, at + Bound.PITCH_SIZE_AT));
             assertEquals(Tune.align(at + size), Tune.getLong(bound, 36) & ~Tune.COUNTED);
             int image = Tune.getLong(bound, Bound.IMAGE_AT);
-            assertEquals(Tune.align(Tune.getLong(bound,
-                            image + Bound.FORMAT_AT + Bound.FORMAT_STATE_AT))
-                            + tune.pitch().room(tune.sources()),
+            int table = Tune.align(Tune.getLong(bound,
+                    image + Bound.FORMAT_AT + Bound.FORMAT_STATE_AT));
+            assertEquals(table, Tune.getLong(bound, at + Bound.PITCH_STATE_AT));
+            assertEquals(table + tune.pitch().room(tune.sources()),
                     Tune.getLong(bound, Bound.STATE_AT));
         }
     }
@@ -705,8 +746,8 @@ final class PitchTest {
                     ",\"cuts\":" + (at + 52) + ",\"pitch\":" + (at + 64) + "}\n",
                     "{\"part\":\"cuts\",\"at\":" + (at + 52) + ",\"count\":1,\"bytes\":10}\n"
                             + "{\"part\":\"pitch\",\"at\":" + (at + 64)
-                            + ",\"count\":4,\"bytes\":94}\n"
-                            + "{\"part\":\"source\",\"number\":1,\"at\":" + (at + 160)
+                            + ",\"count\":4,\"bytes\":98}\n"
+                            + "{\"part\":\"source\",\"number\":1,\"at\":" + (at + 164)
                             + "}\n")) {
                 assertTrue(record.contains(want), record);
             }
@@ -728,6 +769,37 @@ final class PitchTest {
         byte[] multi = Multi.of(List.of(ten, pitch), List.of("ten", "pitch"));
         assertEquals(12, Tune.getWord(multi, 4));
         assertArrayEquals(pitch, Multi.read(multi).tunes().get(1));
+    }
+
+    /** A tune with more columns has a larger state block, whose size is also in
+     *  the image that both subtunes share. The pitch block of the other tune
+     *  has the size for that tune, after which its pitch sources are
+     *  (BINARIES.md 1.1). */
+    @Test
+    void aPitchTuneKeepsTheSizeOfItsStateInASet() {
+        byte[] first = BuiltTunes.pitchFile(BuiltTunes.pitched());
+        byte[] core = Binaries.core(false, false, true, false, true);
+        Tune.putWord(core, 18, Bound.PITCH);
+        byte[] file = Sndh.of(core,
+                List.of(first, BuiltTunes.pitchFile(BuiltTunes.pitchedCut())),
+                new Sndh.Options("set", null, null, false, false));
+        int at = Sndh.coreAt(file, Sndh.even(Tune.getWord(file, 2) + 2));
+        int tune = at + Tune.getLong(file, at + Tune.getLong(file, at + Sndh.CORE_TABLE_AT) + 2);
+        int[] alone = sizes(Bound.of(first));
+        int[] both = sizes(Arrays.copyOfRange(file, tune, file.length));
+        assertEquals(alone[0], both[0]);
+        assertEquals(alone[1], both[1]);
+        assertTrue(both[2] > alone[2], both[2] + " bytes in the image");
+    }
+
+    /** The size of the state block for the table in the pitch block of a bound
+     *  tune, that of the whole state block, and that in the image. */
+    private static int[] sizes(byte[] bound) {
+        return new int[] {
+                Tune.getLong(bound, Tune.getLong(bound, Bound.PITCH_AT) + Bound.PITCH_STATE_AT),
+                Tune.getLong(bound, Bound.STATE_AT),
+                Tune.getLong(bound, Tune.getLong(bound, Bound.IMAGE_AT) + Bound.FORMAT_AT
+                        + Bound.FORMAT_STATE_AT)};
     }
 
     /** Three subtunes with pitch sources in an SNDH file. The first and the

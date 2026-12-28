@@ -756,8 +756,10 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
 ; ymxr_pitchinit: writes the reads of the pitch columns, the scales, and the
 ; parts of each source and pair of a tune with a pitch source, in the workspace
 ; after the state block. The binder reserves the bytes for these as a part of
-; the state (BINARIES.md 1.6). a0 is the payload of the table of the tune, d3
-; its stride, a4 ymxr_frame and a6 the workspace. Every register is kept.
+; the state (BINARIES.md 1.6). The size of the state block comes from the tune,
+; because the image has that of another table if tunes share a reader. a0 is
+; the payload of the table of the tune, d3 its stride, a4 ymxr_frame and a6 the
+; workspace. Every register is kept.
 ymxr_pitchinit: movem.l d0-d7/a0-a5,-(sp)
                 movea.l WS_TUNE(a6),a1
                 cmp.w   #VERSION_PITCH,TF_VERSION(a1)
@@ -780,12 +782,8 @@ ymxr_pitchinit: movem.l d0-d7/a0-a5,-(sp)
                 bcs.s   .site
                 movea.l WS_TUNE(a6),a1
                 adda.l  TF_PITCH(a1),a1         ; the pitch block
-                movea.l WS_IMAGE(a6),a3
-                move.l  IM_FORMAT+4(a3),d0      ; the bytes of the state
-                addq.l  #3,d0
-                and.b   #$FC,d0
                 lea     WS_STATE(a6),a2
-                adda.l  d0,a2
+                adda.l  PB_STATE(a1),a2
                 lea     -PI_SIZE(sp),sp
                 move.l  a2,PI_TONE(sp)          ; the scale of the tones
                 bsr     ymxr_pscale

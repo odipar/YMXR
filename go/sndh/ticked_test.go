@@ -68,6 +68,9 @@ var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 750, 500, 500, 75
 // a wrong read, on Timer A. After it there is one in every 12 frames.
 const warnedReads, warnedFirst = 750, 3
 
+// laterReads has the reads in u1 to u4, starts after the end of a source.
+var laterReads = []int{1250, 1500, 750, 1250}
+
 // loopReads has the reads in s12, s2 and s13, a remap and a select after the end
 // of a source that was started without a reset of the place. In s12 a source
 // that repeats runs before it, in s2 there is none, and in s13 it is copy
@@ -319,6 +322,24 @@ func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
 	if run.Reads != warnedReads || !reflect.DeepEqual(run.Otherwise, everyTwelfth(warnedFirst)) {
 		t.Errorf("w1: %d reads, %d otherwise; the rig's %d, %d otherwise", run.Reads,
 			len(run.Otherwise), warnedReads, len(everyTwelfth(warnedFirst)))
+	}
+}
+
+// u1 to u4: a source that plays once has ended, and a row starts another one
+// with a new prescaler and count, without a reset of both the timer and the
+// place. In all but u3 that row reads the select, in u2 for the sync at the
+// start. The start of the first source is still to be resolved then.
+func TestALaterStartWithAnotherRateHasTheReadsOfTheRig(t *testing.T) {
+	tunes := tickedTunes(t, "later-starts.json")
+	if len(tunes) != len(laterReads) {
+		t.Fatalf("%d tunes of u1 to u4", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if run.Reads != laterReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("u%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), laterReads[i])
+		}
 	}
 }
 

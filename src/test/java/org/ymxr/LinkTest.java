@@ -466,6 +466,20 @@ final class LinkTest {
         assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three), pitches);
     }
 
+    /** The pitch block of a file can have a pair on an effect that the tune
+     *  does not use. Init still reads the timer of that effect and writes its
+     *  chains, so the linked player has the blocks of the effect. */
+    @Test
+    void aPairOnAnUnusedEffectHasTheBlocksOfTheEffect() throws IOException {
+        byte[] file = Files.readAllBytes(KIT.resolve("pitch.ymxr"));
+        for (int unused : new int[] {0b100, 0b111}) {
+            file[8] &= (byte) ~unused;
+            Set<String> blocks = Link.blocks(List.of(TuneFile.read(file)));
+            assertTrue(blocks.containsAll(List.of("pitch", "pitch2", "effect2", "effects")),
+                    () -> "without the effects " + unused + " the blocks are " + blocks);
+        }
+    }
+
     /** All tunes of a set run the code of {@code rate0}. If one of them
      *  starts a source of effect 0 on a sync target, the code must test
      *  whether the timer runs, also if another one has the row that needs
@@ -799,10 +813,9 @@ final class LinkTest {
         for (String name : names) {
             TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve(name)));
             boolean defers = (tune.effects() & Columns.DEFERS) != 0;
-            // a tune with mappings, cuts or copy from frame needs a core with
-            // lookups
-            boolean maps = (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES))
-                    != 0;
+            // a tune with mappings, cuts, copy from frame or a pitch source
+            // needs a core with lookups
+            boolean maps = Sndh.maps(tune);
             assertTrue(Link.links(defers, maps), name);
             Binaries.Binary binary = Binaries.binary(false, false, true, defers, maps);
             byte[] carried = Binaries.carried(binary.name());

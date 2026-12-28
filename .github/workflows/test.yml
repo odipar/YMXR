@@ -246,6 +246,7 @@ jobs:
           python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -stub
           python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -hatari
           python3 68k/test/emu/test_ymxr.py -ring
+          python3 68k/test/emu/pitch_hatari.py
       # These run at the same time. xargs ends with exit code 123 if one of
       # them fails.
       - name: the clocks, the costs and the patched displacement under Hatari

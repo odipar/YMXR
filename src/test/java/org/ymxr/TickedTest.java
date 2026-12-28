@@ -138,6 +138,9 @@ final class TickedTest {
     /** The row of the falling source with the extra marker in e1 to e10. */
     private static final int MARKED = 5;
 
+    /** The reads in u1 to u4, starts after the end of a source. */
+    private static final int[] LATER_READS = {1250, 1500, 750, 1250};
+
     /** A row that sets rate columns after the end of a source that plays
      *  once: the first word of the title, the effect, the row, the control
      *  and the count. */
@@ -325,6 +328,23 @@ final class TickedTest {
             Ticked.Run run = run(tunes.get(i));
             String named = List.of("s12", "s2", "s13").get(i);
             assertEquals(LOOP_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** u1 to u4: a source that plays once has ended, and a row starts another
+     *  one with a new prescaler and count, without a reset of both the timer
+     *  and the place. In all but u3 that row reads the select, in u2 for the
+     *  sync at the start. The start of the first source is still to be
+     *  resolved then. */
+    @Test
+    void aLaterStartWithAnotherRateHasTheReadsOfTheRig() throws IOException {
+        List<TuneFile> tunes = tunes("later-starts.json");
+        assertEquals(LATER_READS.length, tunes.size(), "u1 to u4");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            String named = "u" + (i + 1);
+            assertEquals(LATER_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
     }

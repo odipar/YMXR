@@ -1396,9 +1396,9 @@ in it are unsigned words, in bytes.
 |---|---|---|
 | 0 | 8 | Tone scale, for targets 31 to 33 (3.7.2) |
 | 8 | 8 | Buzzer scale, for target 34 (3.7.2) |
-| 16 | 2 | Number of pairs |
-| 18 | 2 | 0. In a bound tune, the size of the block (BINARIES.md 1.2). |
-| 20 | 8 for each | Pairs (3.7.3) |
+| 16 | 2 | Number of pairs, 1 or more |
+| 18 | 6 | 0. In a bound tune, two sizes (BINARIES.md 1.1). |
+| 24 | 8 for each | Pairs (3.7.3) |
 | After the pairs | 2 for each detune of a list | Lists (3.7.4) |
 | After the lists | 2 for each level of a detune | Detunes (3.7.4) |
 
@@ -1900,8 +1900,8 @@ it then writes the shape. The place goes to the next row, and after the
 last row to row 0. Step 6 is the same as for every other target.
 
 In a row with the level of the row before, the tick leaves out the
-period (YMXS, SPEC.md 3.10.6). The row before row 0 is the last row of
-the source.
+period (YMXS, SPEC.md 3.10.6). With rules 7(h) and 7(i) the registers
+still have it. The row before row 0 is the last row of the source.
 
 | Level | Writes for targets 31 to 33 | Writes for target 34 |
 |---|---|---|
@@ -1950,8 +1950,8 @@ part of the rules (6.4):
 | Check (6.4) | Rules |
 |---|---|
 | Tune with recording | 1 and 6 |
-| Tune alone | 2(b) for sources, mappings and cuts, 3(c) for mapping and cut at stop, 2(i) for cut bounds, and 7 except for syncs |
-| Writer only | Remaining conditions of 2 to 5, and 7(h) for syncs |
+| Tune alone | 2(b) for sources, mappings and cuts, 3(c) for mapping and cut at stop, 2(i) for cut bounds, and 7(a) to 7(h) except for syncs |
+| Writer only | Remaining conditions of 2 to 5, 7(h) for syncs, and 7(i) |
 
 YMXS also has rules for writers, and they are about the tune structure
 (YMXS, SPEC.md 6). A tune that breaks one of those gets a warning. The
@@ -2235,6 +2235,10 @@ of the pitch block** (1.14, 2.1.6, 3.7).
   rows also leave out the syncs of its voice, bit 5 of the coarse column
   (1.12.1). The frame skips such a sync, and the ticks of a pitch source
   do not make it (4.4.1).
+- 7(i) A pitch source is the only effect on the two registers of its
+  period while it runs. The value of a second effect would remain, for
+  the reason of 7(h). A second effect can write R13, because every tick
+  for `pitchBuzzer` writes it.
 
 **How does a writer number the levels of a pitch source (rule 7)?** In the
 file a higher level of a tone has the same or a higher entry in each detune
@@ -2552,6 +2556,7 @@ needs another one in each pass is an error.
 | Start of a pitch source under a partial cut, or a change to one while a pitch source runs | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | Deferred start of a pitch source | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
 | Deferred start on a timer whose pitch source runs | `row N: Timer X defers a start while a source on TARGET runs, which this version leaves to a later one (SPEC.md section 8)` |
+| Pitch source that runs while Timer Y writes a register Rn of its period (rule 7(i)), with a source that repeats, with copy from frame, or with a start in row N | `row N: Timer X plays on TARGET while Timer Y runs on OTHER, and both write Rn, which this version leaves to a later one (SPEC.md section 8)` |
 | Pitch source that plays once (3.7) | `the source NAME runs on TARGET and plays once, and a source there repeats from row 0` |
 | Pitch source that repeats from row R > 0 (3.7) | `the source NAME runs on TARGET and repeats from row R, and a source there repeats from row 0` |
 | Pitch source of N > 64 rows (3.7) | `the source NAME runs on TARGET and has N rows, and a source there is 64 rows at most` |
@@ -2811,3 +2816,4 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 - A deferred start, on a pitch target or while a pitch source runs.
 - A start without a place reset between a pitch target and another
   target.
+- A second effect on the registers of its period.

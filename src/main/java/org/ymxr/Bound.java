@@ -93,9 +93,11 @@ final class Bound {
      *  not have that block (BINARIES.md 1.2). */
     static final int PITCH = 0x000C;
 
-    /** The word of a pitch block that has its size in a bound tune
-     *  (BINARIES.md 1.2). In a tune file it is 0. */
+    /** The word of a pitch block that has its size in a bound tune, and the
+     *  long with the size of the state block of the table, a multiple of 4
+     *  (BINARIES.md 1.1). In a tune file both are 0. */
     static final int PITCH_SIZE_AT = 18;
+    static final int PITCH_STATE_AT = 20;
 
     /** Where the format block is in an image, and where in that block are the
      *  size of the state block and the offset of the first table (DTX, abi.md
@@ -631,14 +633,15 @@ final class Bound {
             cutsAt = here;
             here = Tune.align(here + cuts.length);
         }
-        // The word at PITCH_SIZE_AT of the pitch block has the size of the
-        // block. The scales and the tick handlers of the pitch sources are in
-        // the state block.
+        // The scales and the tick handlers of the pitch sources come after the
+        // state block of this table. Its size is in the pitch block, because
+        // an image can have the reader and the size of another table.
         int pitchAt = here;
         byte[] pitch = new byte[0];
         if (version == PITCH) {
             pitch = tune.pitch().bytes();
             Tune.putWord(pitch, PITCH_SIZE_AT, pitch.length);
+            Tune.putLong(pitch, PITCH_STATE_AT, Tune.align(state));
             here = Tune.align(here + pitch.length);
             state = Tune.align(state) + tune.pitch().room(tune.sources());
         }

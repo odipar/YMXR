@@ -654,6 +654,71 @@ func TestTheErrorsOfAPitchTarget(t *testing.T) {
 	}
 }
 
+// It is an error if two timers write a register of the period of a pitch
+// target, and the second one is known to run. A source that plays once can end
+// earlier, and a deferred start can come later. The shape of the buzzer is in
+// every tick, so another timer can write R13.
+func TestTwoTimersOnThePeriodOfAPitchTarget(t *testing.T) {
+	const a, b, d = ymxs.TimerA, ymxs.TimerB, ymxs.TimerD
+	type row = map[ymxs.Timer]ymxs.Operation
+	plays := func(source int, target ymxs.Target) ymxs.Start {
+		start := tuned(source, target, 1000, 1)
+		start.Change.Note, start.Change.Detune = nil, nil
+		return start
+	}
+	defers := func(source int, target ymxs.Target) ymxs.Start {
+		start := plays(source, target)
+		start.Deferred = true
+		return start
+	}
+	pitch, stop := tuned(1, toneA, 1000, 1), ymxs.Stop{}
+	r0, r1, r8 := ymxs.Setting(ymxs.R0), ymxs.Setting(ymxs.R1), ymxs.Setting(ymxs.R8)
+	tune := func(repeat int, rows ...row) ymxs.Tune {
+		var out []ymxs.Row
+		for _, one := range rows {
+			out = append(out, ymxs.Row{Operations: one})
+		}
+		saw := ymxs.Source{Name: "saw", Table: ymxs.Repeating([][]int{{0, 8}, {2, 10}}, 0)}
+		return pitched([]ymxs.Source{wave, twelve, ymxs.OnceSource("hit", []int{0, 1}), saw},
+			[]ymxs.Detune{up}, repeat, out...)
+	}
+	for _, one := range []struct {
+		line string
+		tune ymxs.Tune
+	}{
+		{"row 0: Timer A plays on pitchToneA while Timer B runs on pitchToneA, and both write R0",
+			tune(0, row{a: pitch, b: pitch})},
+		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR1, and both write R1",
+			tune(0, row{a: pitch}, row{b: plays(2, r1)})},
+		{"row 1: Timer D plays on pitchBuzzer while Timer B runs on setR12, and both write R12",
+			tune(0, row{b: plays(2, ymxs.Setting(ymxs.R12))}, row{d: tuned(4, buzzer, 1000, 1)})},
+		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR0, and both write R0",
+			tune(0, row{a: pitch}, row{b: plays(3, r0)})},
+		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR0, and both write R0",
+			tune(0, row{b: plays(ymxs.Frame, r0)}, row{a: pitch})},
+		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR0, and both write R0",
+			tune(0, row{b: plays(2, r0)}, row{a: pitch, b: defers(2, r8)})},
+		// only in the loop
+		{"row 1: Timer A plays on pitchToneA while Timer B runs on setR1, and both write R1",
+			tune(0, row{}, row{a: pitch}, row{a: stop, b: plays(2, r1)})},
+	} {
+		expectSame(t, "the error", lineOf(t, one.tune),
+			one.line+", which this version leaves to a later one (SPEC.md section 8)")
+	}
+	restored := tune(3, row{b: plays(2, r0)}, row{a: pitch}, row{})
+	rows := ymxs.Rows(restored)
+	rows[0].Claims[b], rows[1].Restores[b] = true, true
+	for _, one := range []ymxs.Tune{
+		tune(1, row{b: plays(3, r0)}, row{a: pitch}),
+		tune(0, row{b: plays(2, ymxs.Setting(ymxs.R13)), d: tuned(4, buzzer, 1000, 1)}),
+		tune(0, row{b: plays(2, r0)}, row{a: pitch, b: stop}, row{a: stop}),
+		tune(0, row{b: plays(2, r8)}, row{b: defers(2, r0)}, row{a: pitch}, row{a: stop, b: stop}),
+		restored,
+	} {
+		madeOf(t, one)
+	}
+}
+
 // many returns a tune in which each source plays with this number of detunes of
 // 16 levels, which are all different.
 func many(sources, detunes int) ymxs.Tune {
@@ -705,5 +770,5 @@ func TestTheLimitsOfThePitchBlock(t *testing.T) {
 		"the pitch block of the tune has a detune 32768 bytes after the start of its list, and"+
 			" a list reaches 32767 bytes")
 	expectSame(t, "the error of the block", lineOf(t, many(8, 256)),
-		"the pitch block of the tune is 69716 bytes, and a pitch block is 65535 bytes at most")
+		"the pitch block of the tune is 69720 bytes, and a pitch block is 65535 bytes at most")
 }

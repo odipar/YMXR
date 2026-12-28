@@ -229,6 +229,7 @@ final class Pitches {
         }
         made.walk();
         made.places();
+        made.overlaps();
         made.findNotes();
         made.registers();
         made.values();
@@ -673,6 +674,68 @@ final class Pitches {
         return once != NONE;
     }
 
+    /**
+     * Reports an error if another effect writes a register of the period of a
+     * source on a pitch target while both run. A tick of that source leaves
+     * out a byte that is the same as in the row before (SPEC.md 5.1.4), so the
+     * value of the other effect would remain.
+     *
+     * <p>The error is only about an effect that is known to run. A source that
+     * plays once can end before the source on the pitch target starts, and a
+     * deferred start can come after that source. For both YMXS has a warning
+     * (YMXS rule 2).
+     */
+    private void overlaps() {
+        for (int pass = 0; pass < 2; pass++) {
+            for (int f = pass * repeat; f < rows.size(); f++) {
+                Set<Timer> restores = rows.get(f).restores();
+                for (Timer timer : Timer.values()) {
+                    Pair on = plays(pass, f, Schema.effect(timer));
+                    if (on == null || restores.contains(timer)) {
+                        continue;
+                    }
+                    for (Timer second : Timer.values()) {
+                        Target target = runsOn(pass, f, second);
+                        if (second == timer || target == null || restores.contains(second)) {
+                            continue;
+                        }
+                        for (Register register : Tunes.registers(target)) {
+                            int n = Chip.number(register);
+                            if (n == on.register || n == on.register + 1) {
+                                throw new IllegalArgumentException("row " + frames[f] + ": Timer "
+                                        + timer + " plays on " + Tunes.name(on.target)
+                                        + " while Timer " + second + " runs on "
+                                        + Tunes.name(target) + ", and both write " + register
+                                        + ", which this version leaves to a later one"
+                                        + " (SPEC.md section 8)");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The target to which the ticks of a timer write after row {@code f}, or
+     *  null if it is not known that the timer has a source then. */
+    private @Nullable Target runsOn(int pass, int f, Timer timer) {
+        int n = runs[pass][f][Schema.effect(timer)];
+        Tunes.Kept kept = after(pass, f, timer);
+        if (n != NONE && starts.get(n).start.deferred() && starts.get(n).row == f) {
+            n = starts.get(n).under[pass];
+            kept = before(pass, f, timer);
+        }
+        if (n == NONE || starts.get(n).start.deferred()) {
+            return null;
+        }
+        TimerStart now = starts.get(n);
+        if (now.row != f && now.start.source() != Tunes.FRAME
+                && tune.sources().get(now.start.source() - 1).table().repeat().isEmpty()) {
+            return null;
+        }
+        return kept.target().orElseThrow();
+    }
+
     /** The first effect, by timer, that does so in this pass, or NONE. If
      *  {@code stays} is true, a timer that the row restores does not
      *  count. */
@@ -1107,10 +1170,6 @@ final class Pitches {
         }
     }
 
-    /** The highest offset of a detune from the first byte of its list
-     *  (SPEC.md 3.7). */
-    private static final int LIST_REACH = 32767;
-
     /** The pitch block. {@code started} has the numbers of the sources of the
      *  new tune in the order of the file. */
     Pitch block(List<Integer> started) {
@@ -1140,26 +1199,8 @@ final class Pitches {
                 }
             }
         }
-        Pitch pitch = new Pitch(scales, made, List.copyOf(lists.keySet()),
-                List.copyOf(detunes.keySet()));
-        byte[] block = pitch.bytes();
-        if (block.length > 0xFFFF) {
-            throw new IllegalArgumentException("the pitch block of the tune is " + block.length
-                    + " bytes, and a pitch block is " + 0xFFFF + " bytes at most");
-        }
-        for (int i = 0; i < made.size(); i++) {
-            int pair = Pitch.HEAD + Pitch.PAIR * i;
-            int list = Tune.getWord(block, pair + 4);
-            for (int k = 0; k < Tune.getWord(block, pair + 6); k++) {
-                int offset = Tune.getWord(block, list + 2 * k);
-                if (offset > LIST_REACH) {
-                    throw new IllegalArgumentException("the pitch block of the tune has a"
-                            + " detune " + offset + " bytes after the start of its list, and a"
-                            + " list reaches " + LIST_REACH + " bytes");
-                }
-            }
-        }
-        return pitch;
+        return new Pitch(scales, made, List.copyOf(lists.keySet()),
+                List.copyOf(detunes.keySet())).fits();
     }
 
     /**

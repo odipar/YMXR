@@ -8,7 +8,7 @@ interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
 grows. An SNDH file of one tune is 7 to 8 KB larger, or 12 to 23 KB
-with deferred starts, mappings, cuts or copies from frame
+with deferred starts, mappings, cuts, copies from frame or pitch sources
 ([measured](choice.md#buffered-play)). If the call is only slightly too
 long, try `-k2` first ([which flags](../README.md#choice)). [Compare the
 costs](#against-the-core-without-the-ring).
@@ -268,8 +268,10 @@ ring in place until the call of advance has returned.
 | 88 Hz timer | 27,904 MFP cycles | 0.08% |
 
 One call of advance for each frame, with `d0.w` at 0, keeps the ring
-full. With a larger ring the calls can be less regular. Each frame in
-the ring adds one frame between the preparation and the sound.
+full. With a larger ring the calls can be less regular. A tune with
+pitch sources can have fewer frames in the ring ([pitch
+sources](#pitch-sources)), and then needs the call in every frame. Each
+frame in the ring adds one frame between the preparation and the sound.
 
 ## The register block of the next frame
 

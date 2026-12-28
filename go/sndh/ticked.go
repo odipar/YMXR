@@ -2197,7 +2197,7 @@ func (f *following) effect(e, row int, n int64) {
 			f.gapStart(e, source, k, n)
 			if f.defers {
 				f.anchor(e, k, n)
-			} else if f.mapped && k&0x80 == 0 && r.mark == markRecuts {
+			} else if f.mapped && k < 0xE0 && r.mark == markRecuts {
 				f.resolve(e, n)
 			}
 			if x&0x80 != 0 && f.cutE[e] {
@@ -2323,7 +2323,7 @@ func (f *following) anchor(e, k int, n int64) {
 		return
 	}
 	r.aok = false
-	if f.mapped && k&0x80 == 0 && r.mark == markRecuts {
+	if f.mapped && r.mark == markRecuts {
 		f.resolve(e, n)
 	}
 }

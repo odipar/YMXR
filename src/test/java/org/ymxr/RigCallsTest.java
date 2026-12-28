@@ -788,6 +788,7 @@ final class RigCallsTest {
                 set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
                         && said.contains("pitch sources: 18 tunes, ")
                         && said.contains("two tunes at 17 more addresses")
+                        && said.contains("init of fifteen long sources at 5")
                         && Pattern.compile("\\b[1-9][0-9]{4} calls with a tick before one of"
                                 + " their instructions").matcher(said).find(),
                         () -> RIG + " " + String.join(" ", argv)
@@ -927,7 +928,7 @@ final class RigCallsTest {
         String doc = Files.readString(Path.of("doc", "performance.md"));
         return each(sets, "the default", set -> {
             String said = rigWith(FRONT, set, "");
-            assertTrue(said.startsWith("0\n") && said.contains(": 27 tunes, 1 reader,"
+            assertTrue(said.startsWith("0\n") && said.contains(": 29 tunes, 1 reader,"
                     + " no room") && said.contains("each subtune plays its first 24"
                     + " frames as alone on the full core"), said);
             Matcher room = Pattern.compile("6 tunes, 1 reader, (\\d+) copied into a"
