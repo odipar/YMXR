@@ -2056,7 +2056,10 @@ if NAMES has them, and `pitches` also with `-map`.
   a tick comes inside a play call: before each instruction with
   `-onlypitches`, and before one of 24 without it. In five cores with
   deferred starts, the instructions that init writes for a tune before
-  version 18 must be those of the core.
+  version 18 must be those of the core. The tunes with deferred starts are
+  also played too fast, with 0 to 7 ticks between two play calls. Each
+  start must be done after the last call, and play must not write outside
+  its memory.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-3-to-5).

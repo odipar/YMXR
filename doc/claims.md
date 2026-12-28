@@ -152,7 +152,7 @@ In `68k/player/ticks.S`, the macro `KEEP` is for claims, and `RESTORE`,
 are in the tune. For a tune with implicit timers, the last two of these,
 `ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can compute from the table when
 each timer is needed, and add entries for it. They do so for files of
-versions 7 to 17.
+versions 7 to 18.
 
 - `-lazy` makes the first claim as late as possible.
 - `-restore[G]` restores a timer after a `Stop` if it is idle for at

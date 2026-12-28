@@ -157,6 +157,16 @@ in every row has one frame in the ring. For another note that only
 changes fine halves, play writes them into the chain that runs, and
 advance goes on.
 
+A recut and a deferred start of a pitch source also fill a chain. For a
+deferred start play prepares the switch, and the tick makes it. If the
+pass before the switch ends within G of that play call, play tests
+whether the last tick of the pass has come. A pitch source does not count
+its passes, so play calculates this from the row that comes next and from
+the data register of the timer. This is right if the call is less than
+half a pass earlier or later than predicted. If a pass is shorter than
+twice G, the start can come one pass early or late. For the G of a
+program, 102 MFP cycles, that is a pass of less than 83 µs.
+
 ### Checking predictions
 
 Two checks compare the predictions with the ticks. The rig does so with

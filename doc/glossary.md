@@ -14,7 +14,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | buffered core | An SNDH core that prepares frames ahead, made with `-buffered` (`-buf` in the name, `YMXR_BUFFERED=1`, flags bit 7). Each of the 32 cores without lean ticks has one. | BINARIES.md 2.1, 2.12; buffered.md |
 | `C` | The number of columns of a table. DTX allows 1 to 256, a tune has at most 128 (R3.4), and a source has 1 to 3. | requirements.md R1.1, R3.4 |
 | callback | A routine of the host that the player enters at each tick of a timer, after the end of interrupt. A core with bit 6 of the flags has room for the jump to it. | BINARIES.md 2.11 |
-| chain | The tick handlers of a pitch source on one effect, one for each row. The player has two for each pair, and writes the periods of a new note into them. | BINARIES.md 1.6 |
+| chain | The tick handlers of a pitch source on one effect, one for each row. The player has two for each pair, or three if a deferred start of the source can come while it runs. It writes the periods of a new note into them. | BINARIES.md 1.6 |
 | claim | The start of the use of a timer by a tune: stop it, install a vector, clear the pending bit, and set the enable and mask bits. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | claim list | The list, from version 16 on, of the timers claimed at init and of the claims and restores at the end of later calls. | SPEC.md 3.6 |
 | coarse bit | Bit 6 of the pitch column with the high bits of the note. If it is 1 the frame writes a period, or after another cut the next tick. If it is 0 only the low bytes of the periods change. | SPEC.md 1.14.3 |

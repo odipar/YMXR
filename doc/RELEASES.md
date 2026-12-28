@@ -34,10 +34,11 @@ DTX compression option do not select the tune version.
 
 [version]: SPEC.md#33-the-tune-file
 
-The tools of this release read versions 7 to 17. The first release that
+The tools of this release read versions 7 to 18. The first release that
 reads each version is 0.5.0 for 7, 0.6.0 for 8, 0.7.0 for 9, 0.8.0 for
 10, 0.16.0 for 11, 0.18.0 for 12 and 13, 0.19.0 for 14, 0.21.0 for 15,
-0.27.0 for 16, and 0.47.2 for 17. A file with a bar column needs 0.42.0.
+0.27.0 for 16, 0.47.2 for 17, and 0.48.0 for 18. A file with a bar column
+needs 0.42.0.
 
 | Input | How to read or convert it |
 |---|---|
@@ -53,6 +54,7 @@ reads each version is 0.5.0 for 7, 0.6.0 for 8, 0.7.0 for 9, 0.8.0 for
 | Version 15 | Per-voice sync length columns. |
 | Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
 | Version 17 | [Pitch sources](SPEC.md#114-note-and-detune). The writer uses it only for a tune that has one. |
+| Version 18 | A pitch source under a cut, or a deferred start from or to one. |
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
 [DTX4](dtx4.md), [DTX5](dtx5.md), [DTX6](dtx6.md) and [DTX7](dtx7.md)
@@ -116,13 +118,65 @@ loop is therefore different from that of 0.45.0.
 From 0.47.0 they follow YMXS 0.19.3. Where two effects of a dump set one
 register, the tune has one of them (doc/ym.md 7.3).
 
-YMXS 0.19.4 writes structure 16 for a tune with a pitch target, and 15
+YMXS 0.19.5 writes structure 17 for a multi in which a row sets a level
+part or a shape part, 16 for any other multi with a pitch target, and 15
 for every other one. For structure 15 see [claims](claims.md) 3.5.
 
 ## Published
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
+
+### 0.48.0, 2026-12-28
+
+[v0.48.0](https://github.com/odipar/YMXR/releases/tag/v0.48.0)
+
+A pitch source can now play a part of its rows, begin at the end of the
+source before it, and play through a mapping. In 0.47.2 it could only
+start at once and play all its rows. The YMXS tools of this release are
+those of [YMXS 0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5)
+(#685).
+
+**Tunes of 0.47.2 remain as they are,** and so do their SNDH files and
+programs. A tune without these three has the same file, and its ticks and
+play calls cost the same. Its linked player has the same size, or is 2 to
+8 bytes smaller. A complete player with the lookup (`-carried`) is 1,496
+bytes larger, and 2,834 with deferred starts in it.
+
+**Cuts.** A start on a pitch target can have a `first` and a `last` row,
+and a change can set another cut while the source plays. A long source can
+so have a part for each vibrato or arpeggio.
+
+- A tick under a cut costs the same as in the whole source.
+- A start and a new note cost more on an effect with a cut, for example
+  3,076 to 3,870 cycles for a start of 32 rows, and 2,318 to 2,752
+  without one ([the costs](performance.md#a-pitch-source)).
+
+**Deferred starts.** The source before the switch, the one after it, or
+both can be pitch sources. The frame prepares the handlers of the new
+source, and the last tick of the old one changes to them.
+
+- That tick is 104 to 174 cycles longer.
+- Up to the switch a row cannot change the note, the detune or the cut.
+  The converter calculates from the rates how long that is, and reports an
+  error for such a row ([Pitch targets](ymxs.md#pitch-targets)).
+- If a source starts itself again, it needs a third chain of handlers. For
+  a tone of 32 rows that is 1,216 bytes more.
+
+**Mappings.** YMXS has two new parts of a mapping. The `level` part
+replaces the levels of a source, and the `shape` part its shapes on
+`pitchBuzzer`. A tune can so make a vibrato deeper or weaker without
+another source. The converter writes the result as detunes and sources, so
+these need no code in the player.
+
+**File versions.** A tune with a cut on a pitch source, or with a deferred
+start from or to one, is version 18, and its bound tune version 13. Older
+players reject both.
+
+**Two corrections in the specification.** In the [checks of a tune
+file](SPEC.md#tune-check) the pairs of the pitch block begin at A + 24,
+where the text of 0.47.2 had A + 20. A block with 0 pairs is now in that
+list as an error. The tools of 0.47.2 read both right.
 
 ### 0.47.2, 2026-12-28
 

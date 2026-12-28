@@ -1101,6 +1101,8 @@ final class ConsistencyTest {
         assertEquals(Tune.LENGTH, Figures.value(guide, has, "A sync length above 1", 0));
         assertEquals(Tune.CLAIM, Figures.value(guide, has, "Explicit timer ownership, or the bar", 0));
         assertEquals(Tune.PITCH, Figures.value(guide, has, "A source on a pitch target", 0));
+        assertEquals(Tune.PITCH_CUT, Figures.value(guide, has,
+                "A partial source on a pitch target, or a deferred start from or to one", 0));
         var versions = Figures.rows(read(SPEC), "Tune table");
         assertEquals(List.of(Tune.VERSION_DTX2 + " to " + Tune.VERSION_DTX2_LAST, "Reject"),
                 versions.get("DTX2"));

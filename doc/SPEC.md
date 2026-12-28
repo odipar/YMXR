@@ -437,7 +437,7 @@ is R - 1, and RR is always in the cut (3.1.4).
 ### 1.12 Sync
 
 **1.12.1** A sync starts the square wave of a voice again at a known
-point. Versions 13 to 15 have syncs, and versions 16 and 17 if bit 15 of
+point. Versions 13 to 15 have syncs, and versions 16 to 18 if bit 15 of
 the word at 10 is set (3.3). Then bit 5 of a coarse column, 1, 3 or 5,
 is a sync of voice A, B or C. It is read in every row, also if the two
 period columns are unset (1.1.4). A writer sets it for the voices in
@@ -1247,10 +1247,10 @@ zero byte that ends the name is counted.
 
 **3.4.1** A file has transformations if bit 5 of the effects byte is
 set. They are those that a start, or a change on a timer of the tune,
-selects, numbered from 1, in the order of the list in the tune (YMXS,
-SPEC.md 1.9). Two with the same content stay two. Their names are not in
-the file. A mapping column has these numbers, or 0 for the identity.
-Entry k is the value for key k (2.1.5).
+selects for a register, numbered from 1, in the order of the list in the
+tune (YMXS, SPEC.md 1.9). Two with the same content stay two. Their names
+are not in the file. A mapping column has these numbers, or 0 for the
+identity. Entry k is the value for key k (2.1.5).
 
 **3.4.2** The long at 16 is O, the offset of the transformation index.
 The offsets in the index are relative to O. The offset P of a
@@ -1355,8 +1355,8 @@ come after it (3.3.1).
 timer and restores it to the host. A timer in the list, at init or in an
 entry, is *explicit*. All others are *implicit* (YMXS, SPEC.md 1.10):
 the player claims those that the tune uses at init, and releases them at
-the stop (4.1, 4.7). Versions 16 and 17 have a claim list. The long at
-24 is P, its offset.
+the stop (4.1, 4.7). Versions 16 to 18 have a claim list. The long at 24
+is P, its offset.
 
 It begins on a long, after the source index, the name, the
 transformations and the cut index, as far as the file has them, and
@@ -2361,8 +2361,9 @@ replaces it.
 
 A shape part replaces the shapes of a source for `pitchBuzzer`. Write the
 source once for each list of shapes that its rows then have. A change from
-one of these lists to another is a start of the other source, without a
-reset of the place.
+one of these lists to another is a start of the other source at its frame,
+at the place and the rate of the one before it. It has the rate and the
+resets of the change, and leaves the target and the mapping unset.
 
 **When does a writer set the note and the detune (rule 7)?** In each start
 of a pitch source, and in each change after which the note, the detune,
@@ -2382,7 +2383,9 @@ out a period that YMXS requires (YMXS, SPEC.md 3.10.6):
 **What if a row of the tune sets a register of the target?** Leave the
 register unset while the source runs (rule 7). If copy from frame (3.1.7)
 or the sync of a voice (1.12) later reads it, set it in that row, to the
-last value that the tune structure has for it.
+last value that the tune structure has for it. After a deferred start that
+waits, this is about the new source, from the next row on. A register of
+the source before it stays in the file.
 
 ### 6.3 The padding
 
@@ -2606,8 +2609,9 @@ those of the first table, in this order:
   about the note are left out until the next start or stop.
 - If the claim list restores the timer in this row, the last condition
   is left out, and the effect has ended in the next row.
-- Registers of a period are those of the source that runs up to the
-  switch, if a deferred start waits.
+- In the row of a deferred start that waits, the registers of a period are
+  those of the source before it. From the next row on they are those of
+  the new one.
 - The number 1 is in the message as `1 row`, `1 detune` or `1 entry`.
 
 If the tune repeats, the check then goes through rows RR to R - 1 again
