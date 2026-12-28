@@ -31,11 +31,12 @@ const (
 )
 
 // result is the result for a file: its kind, and its faults, which can be
-// none.
+// none. pitched is true for a tune file with a pitch block.
 type result struct {
-	file  string
-	kind  kind
-	wrong []string
+	file    string
+	kind    kind
+	pitched bool
+	wrong   []string
 }
 
 func Main() {
@@ -120,7 +121,8 @@ func of(data []byte, name string, reads []string) result {
 			return result{file: name, kind: tune,
 				wrong: []string{"the tune file does not read: " + err.Error()}}
 		}
-		return result{file: name, kind: tune, wrong: check.Places(file)}
+		return result{file: name, kind: tune, pitched: ymxr.HasPitch(file.Effects),
+			wrong: check.Places(file)}
 	}
 	if shared.IsArchive(data) {
 		unpacked, err := shared.Unpack(data)
@@ -149,6 +151,8 @@ func says(verdicts *strings.Builder, one result) {
 		fmt.Fprintln(verdicts, name+": neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file")
 	case len(one.wrong) == 0 && one.kind == dump:
 		fmt.Fprintln(verdicts, name+": replays to its dump")
+	case len(one.wrong) == 0 && one.pitched:
+		fmt.Fprintln(verdicts, name+": the source, mapping, cut and pitch numbers pass the check")
 	case len(one.wrong) == 0:
 		fmt.Fprintln(verdicts, name+": the source, mapping and cut numbers pass the check")
 	default:
