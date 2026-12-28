@@ -10,7 +10,8 @@ In a random tune, one to four timers run pitch sources and sources on other
 targets after each other. Beside them the rows set registers and sync
 voices. A start can have a mapping or a cut, can be deferred, and can start
 copy from frame. In more than half of the tunes a pitch source can also have
-a cut, and a later row can change it. A timer can be claimed and restored.
+a cut, and a later row can change it. In half of these a start can also be
+deferred to a pitch source or from one. A timer can be claimed and restored.
 """
 
 WRITER = "68k/test/emu/pitch_tunes.py"
@@ -278,10 +279,15 @@ class RandomTimer:
     or None. The row in which a source that plays once ends is an estimate
     (YMXS, SPEC.md 6.4), so a row does not change such a source. A start
     after one of the other group resets the place. parted tells whether the
-    pitch sources of the tune can have a cut."""
+    pitch sources of the tune can have a cut, and waiting whether a start to
+    one or from one can be deferred. As long as such a start can wait, a row
+    leaves the note, the detune and the cut as they are (doc/ymxs.md)."""
 
-    def __init__(self, rng, tune, pools, groups, parted):
+    def __init__(self, rng, tune, pools, groups, parted, waiting):
         self.rng, self.tune, self.pools = rng, tune, pools
+        # the row after the last one in which a deferred start can wait, the
+        # rows of the last source, and whether the rate depends on the switch
+        self.waiting, self.waits, self.length, self.open = waiting, 0, 0, False
         self.rows, self.repeat = tune["rows"], tune["repeat"]
         self.timer = {key: {} for key in TIMER}
         registers = [register for group, register in GROUPS.items() if group in groups]
@@ -309,12 +315,25 @@ class RandomTimer:
         self.looped, self.shortest, self.recuts = False, 256, []
 
     def rate(self, row):
-        """Sets a rate of at most 2,500 ticks a second."""
+        """Sets a rate of at most 2,500 ticks a second. In a tune with
+        deferred starts of pitch sources it is mostly at least 300, because
+        such a start waits for the last row."""
         by = self.rng.choice((50, 64, 100, 200))
         lowest = min(2457600 // (by * 2500) + 2, 255)
+        highest = 2457600 // (by * 300) if self.waiting and self.rng.random() < .8 else 255
         self.timer["prescaler"][row] = by
         self.timer["count"][row] = 0 if self.rng.random() < .04 \
-            else self.rng.randint(lowest, 255)
+            else self.rng.randint(lowest, min(highest, 255))
+        self.open = False
+
+    def waited(self, row):
+        """The row after the last one in which a start that this row defers
+        can wait. It waits for the ticks of the rows of the source and one
+        more, at the rate before the row."""
+        def kept(column):
+            return self.timer[column][max(at for at in self.timer[column] if at < row)]
+        steps = (self.length + 2) * kept("prescaler") * (kept("count") or 256)
+        return max(row, self.waits) + 2 + steps * self.tune["rate"] // 2457600
 
     def note(self, row, kind):
         scale = self.tune["buzzerScale" if kind == "buzzer" else "toneScale"]
@@ -354,13 +373,21 @@ class RandomTimer:
         count = len(self.tune["sources"][source - 1]["values"]) if source else 1
         self.shortest = min(self.shortest, count)
         cut = 0, count - 1
+        waits = self.waiting and self.running in ("pitch", "other") and kind != "sync" \
+            and "pitch" in (group, self.last) and rng.random() < .5
+        until = self.waited(row) if waits else 0
+        waits = waits and (self.repeat is None or until <= self.rows)
+        if waits:
+            timer["deferred"][row] = 1
+        self.waits, self.length = until if waits else 0, count
         if group == "pitch":
             self.kind = kind
             self.note(row, kind)
             if self.cutting and self.parted and rng.random() < .7:
                 cut = sorted((rng.randrange(count), rng.randrange(count)))
         else:
-            if self.running == "other" and kind != "sync" and rng.random() < .25:
+            if not waits and self.last == "other" and self.running == "other" \
+                    and kind != "sync" and rng.random() < .25:
                 timer["deferred"][row] = 1
             if self.mapped:
                 self.map_volume(row, target if kind in ("volume", "copy") else None)
@@ -369,6 +396,7 @@ class RandomTimer:
         if self.cutting:
             timer["first"][row], timer["last"][row] = cut
         self.running = self.last = group
+        self.open = waits
         if source and self.tune["sources"][source - 1]["repeat"] is None:
             self.running = "once"
 
@@ -388,7 +416,7 @@ class RandomTimer:
             del timer["detune"][row]
         if rng.random() < .15:
             timer["placeReset"][row] = 1
-        if rng.random() < .15:
+        if self.open or rng.random() < .15:
             self.rate(row)
 
     def play(self, row):
@@ -409,7 +437,8 @@ class RandomTimer:
         if at < .16 or row == 0 or self.running is None and at < .5:
             self.start(row)
         elif self.running == "pitch" and at < .5:
-            self.change(row)
+            if row >= self.waits:
+                self.change(row)
         elif self.running == "once" and at < .72 or self.running is None:
             pass
         elif at < .56:
@@ -417,12 +446,15 @@ class RandomTimer:
             if rng.random() < .3:
                 timer["timerReset"][row] = 1
         elif at < .60:
+            if self.open:
+                self.rate(row)
             timer["placeReset"][row] = 1
         elif self.running == "other" and self.mapped and at < .66:
             timer["mapping"].setdefault("r%d" % rng.choice((8, 9, 10)), {})[row] = \
                 rng.randint(0, len(self.tune["transformations"]))
         elif self.running == "other" and self.cutting and at < .72:
-            self.recuts.append(row)
+            if row >= self.waits:
+                self.recuts.append(row)
         elif at < .78:
             timer["stop"][row] = 1
             self.running = None
@@ -449,6 +481,7 @@ def random_tune(rng, title):
     one, for example, in which a row changes the note of a source that runs
     in only one of the two passes (doc/ymxs.md)."""
     rows, parted = rng.randint(12, 40), rng.random() < .6
+    waiting = parted and rng.random() < .5
     repeat = rng.choice((None, 0, rng.randrange(rows), rng.randrange(rows)))
     sources, pools = random_sources(rng)
     tune = {"title": title, "composer": "", "writer": WRITER, "rate": 50, "rows": rows,
@@ -485,6 +518,6 @@ def random_tune(rng, title):
                       letters))
     for letter in letters:
         timer = RandomTimer(rng, tune, pools, [g for g, one in owners.items() if one == letter],
-                            parted)
+                            parted, waiting)
         tune["timer" + letter] = timer.columns()
     return structure({key: one for key, one in tune.items() if one or key[:5] != "timer"})
