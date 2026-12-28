@@ -5814,7 +5814,8 @@ def waiting_rows():
     wave, one, loop = (("a pitch source", dict(source=1, note=512), 82, 3),
                        ("a cut of one row", dict(source=2, note=512, first=2, last=2), 246, 1),
                        ("a loop", dict(source=3), 82, 3))
-    second, other = ("a pitch source", dict(source=2, note=640, detune=2)), ("a loop", dict(source=4))
+    second = ("a pitch source", dict(source=2, note=640, detune=2))
+    other = ("a loop", dict(source=4))
 
     def tones(had, waits):
         """Whether both are pitch sources. A start between the two kinds of
@@ -5973,7 +5974,8 @@ def buffered_rows():
                     for n, _, _ in tick_places(m, vector, used):
                         out = m.later(before=lambda: watch.advance(title))
                         if out not in allowed and divided is None:
-                            divided = {plain.later() for _ in tick_places(plain, vector, plain_used)}
+                            divided = {plain.later() for _ in tick_places(
+                                plain, vector, plain_used)}
                             plain.back(before)
                         assert out in allowed or out in divided, \
                             "%s: with the tick at instruction %d of the play call of row 3 of" \
