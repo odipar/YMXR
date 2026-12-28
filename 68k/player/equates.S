@@ -757,7 +757,7 @@ FX_START        equ     62
 ; row near the call of play. A drop before a start is the call of ymxr_pdrop
 ; and the installer (8). A row has at most one of these: that drop, the test of
 ; ymxr_emake (6) and the call of ymxr_qother (8). A row that defers a start on a
-; halted timer can have ymxr_pnhalt (6) and ymxr_emake. It is a start in the same
+; halted timer can have ymxr_pnlast (6) and ymxr_emake. It is a start in the same
 ; frame, which fits with both.
                 .if     YMXR_DEFER
 FX_ARM          equ     6+54+30

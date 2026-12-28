@@ -664,9 +664,10 @@ ymxr_pdrop:     movea.l (sp)+,a2
 ; the window still has to run its handler, so the hook is in time for
 ; it.
 ;
-; If the difference is -2 or less, a pass that ends before this call in
+; If the difference is from -2 to -5, a pass that ends before this call in
 ; the model has yet to end. The ticks up to that end run here first
-; (ymxr_pnpass), and the hook then comes after it, as in the model.
+; (ymxr_pnpass), and the hook then comes after it, as in the model. If it
+; is less, the timer has lost ticks, and the hook is written.
 ;
 ; The count is at most a few passes from m_s. If 128 passes or more had
 ; ended since that tick, the hook would be written, and the next pass
@@ -714,7 +715,9 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.w  d3,0(a0,d1.w)           ; FX_HOOKW
                 move.w  (sp)+,sr
                 jmp     (a2)
-.late:          movem.l d0/d3-d4/a1-a2,-(sp)
+.late:          cmp.b   #-4,d5
+                blt.s   .hook                   ; ticks were lost
+                movem.l d0/d3-d4/a1-a2,-(sp)
                 moveq   #0,d4
                 move.b  -18(a2),d4              ; the effect's offset
                 move.b  -17(a2),d3
@@ -846,7 +849,8 @@ ymxr_pqrow0:    movea.l (sp)+,a2
 ; running timer reloads. ymxr_pnmake is the same for a switch that can be
 ; a whole pass away. ymxr_pnswitch is for the other frames, and its value
 ; is 0. A halt is tested by comparing the select bits of the timer with 0,
-; and its value is the count.
+; and its value is the count. ymxr_pnlast is the same before an arming
+; (deferred.S, ymxr_arm).
 ;
 ; If the tick has not made the event yet, the call makes it at once
 ; (ymxr_pnact), and the play call does not wait for the tick (#473,
@@ -871,12 +875,16 @@ ymxr_pnsw:      movea.l (sp),a1
                 bne.s   ymxr_pnact
                 rts
                 .endif
-ymxr_pnhalt:    movea.l (sp),a1
+                .if     YMXR_DEFER
+ymxr_pnlast:    move.w  #$100,d5                ; a halt before an arming
+                bra.s   ymxr_pnh
+                .endif
+ymxr_pnhalt:    moveq   #0,d5                   ; a halt
+ymxr_pnh:       movea.l (sp),a1
                 move.b  (a1)+,d3                ; the count
                 moveq   #0,d4
                 move.b  (a1)+,d4                ; the effect's offset
                 move.l  a1,(sp)
-                moveq   #0,d5                   ; a halt
                 lea     ymxr_timers-ymxr_bbase(a4),a1
                 adda.w  d4,a1                   ; the timer
                 movea.w 2(a1),a2                ; the control register
@@ -937,17 +945,24 @@ ymxr_pntest:    tst.b   d5
 ;   The event has happened if the word at a2 is d1. The first run comes
 ;   before the first test. The late routine then returns from the timeouts
 ;   of the runs, and makes one write, that of the vector.
+; - ymxr_pnlast is for a halt before an arming.
+;
+; The last two are for ticks that come later than in the model, by less than
+; a play call. That is at most three ticks at 8,000 a second, so they make at
+; most five runs. A tick that the timer has lost does not come later, and so
+; many runs for each of these would make the play call long.
 ;
 ; If a tick of the timer makes the event before a run, the event is left
 ; to that tick. Each call adds 1 to WS_NACT.
 ;
-; d5 is the kind: 0 for a halt, 1 for a switch, -1 for a switch at once,
-; -2 for ymxr_pnmake and 2 for ymxr_pnpass. d3 is the value of the test,
-; which ymxr_pnpass does not use. a1 is the entry of the effect in
+; The low byte of d5 is the kind: 0 for a halt, 1 for a switch, -1 for a
+; switch at once, -2 for ymxr_pnmake and 2 for ymxr_pnpass. Bit 8 is set
+; before an arming, for five runs. d3 is the value of the test, which
+; ymxr_pnpass does not use. a1 is the entry of the effect in
 ; ymxr_timers, and d4 its offset. a2 and d1 are those for the test
 ; (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
                 .if     YMXR_DEFER
-ymxr_pnpass:    moveq   #2,d5
+ymxr_pnpass:    move.w  #$102,d5
                 .endif
 ymxr_pnact:     move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -981,9 +996,15 @@ ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
                 moveq   #0,d6                   ; the runs whose timeout is to come
                 moveq   #31,d3
                 .if     YMXR_DEFER
-                cmp.b   #2,d5
-                beq.s   .next                   ; a run before the test
-                cmp.b   #-2,d5
+                tst.b   d5
+                bmi.s   .once
+                btst    #8,d5
+                beq.s   .again
+                moveq   #4,d3                   ; five runs, before an arming
+                tst.b   d5
+                beq.s   .again
+                bra.s   .next                   ; a run before the test
+.once:          cmp.b   #-2,d5
                 bne.s   .again
                 moveq   #1,d3                   ; two runs, then forced
                 .endif

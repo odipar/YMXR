@@ -466,9 +466,9 @@ ymxr_armdone    equ     *
                 rts
 ; A source that plays once can have ended just before this call in the
 ; model. In play its last tick can come later, and would run the handler of
-; the new start. ymxr_pnhalt runs that tick first (buffer.S). These 6 bytes
+; the new start. ymxr_pnlast runs that tick first (buffer.S). These 6 bytes
 ; are in the part of the slot for the drop of a start.
-.halted:        ECALL   ymxr_pnhalt
+.halted:        ECALL   ymxr_pnlast
                 move.b  FX_COUNT(a3),(a6)+
                 move.b  d6,d5
                 lsl.b   #3,d5
