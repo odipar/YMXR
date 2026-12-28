@@ -139,9 +139,9 @@ those of [YMXS 0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5)
 
 **Tunes of 0.47.2 remain as they are,** and so do their SNDH files and
 programs. A tune without these three has the same file, and its ticks and
-play calls cost the same. Its linked player has the same size, or is 2 to
-8 bytes smaller. A complete player with the lookup (`-carried`) is 1,496
-bytes larger, and 2,834 with deferred starts in it.
+play calls cost the same. Its linked player has the same size, or is up
+to 16 bytes smaller. A complete player with the lookup (`-carried`) is
+1,496 bytes larger, and 2,834 with deferred starts in it.
 
 **Cuts.** A start on a pitch target can have a `first` and a `last` row,
 and a change can set another cut while the source plays. A long source can
