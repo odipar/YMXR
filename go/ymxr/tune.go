@@ -1518,12 +1518,16 @@ func (f File) CutColumn(i int) int {
 	return CutColumnOf(f.Effects, i)
 }
 
-// Marked returns the effects byte of a tune file. In version 16, the marks
-// for sync length columns and the bar column are added in the bits above it
-// (SPEC.md 3.3).
+// Marked returns the effects byte of a tune file. From version 16 on, the
+// marks for sync length columns and the bar column are added in the bits above
+// it, and in version 17 also Pitches (SPEC.md 3.3).
 func Marked(file []byte) int {
 	effects := int(file[EffectsAt])
-	if GetWord(file, 4) >= VersionClaim {
+	version := GetWord(file, 4)
+	if version == VersionPitch {
+		effects |= Pitches
+	}
+	if version >= VersionClaim {
 		marks := GetWord(file, NameAt)
 		if marks&LengthMark != 0 {
 			effects |= Lengths
@@ -1730,8 +1734,9 @@ func Read(file []byte) (File, error) {
 	}
 	// The columns of a tune also have these marks in the bits above the
 	// effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
-	// length in bit 4 of the coarse columns, and 15 sync length columns. In
-	// version 16 the word at 10 has the marks, and there is a claim list.
+	// length in bit 4 of the coarse columns, 15 sync length columns, and 17
+	// pitch columns. From version 16 on the word at 10 has the marks, and there
+	// is a claim list.
 	if version == VersionPitch {
 		effects |= Pitches
 	}

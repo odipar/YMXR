@@ -18,8 +18,9 @@ import org.dtx.Table;
 
 /**
  * A tune file (SPEC.md 3.3). It has, in this order: the header, the index of
- * the sources, the name, the optional transformations, cuts and claim list,
- * the DTX3 to DTX7 table of the tune, and a DTX1 table for each source.
+ * the sources, the name, the optional transformations, cuts, claim list and
+ * pitch block, the DTX3 to DTX7 table of the tune, and a DTX1 table for each
+ * source.
  * SPEC.md 3.3 has the offset of each field. A block begins on a long, and
  * offsets are from the first byte of the file, except for those inside the
  * transformation index.
@@ -71,15 +72,20 @@ final class Tune {
      *  1.12.2, 3.3.5). */
     static final int LENGTH = 0x000F;
 
-    /** The highest version, with a claim list or a bar column. The header has
-     *  the offset of the claim list at 24, and the source index begins at 28.
-     *  Bits 15 to 13 of the word at 10 are marks for syncs, sync length
-     *  columns and the bar column (SPEC.md 3.3.5, 3.6). */
+    /** The first version with a claim list or a bar column. The header has the
+     *  offset of the claim list at 24, and the source index begins at 28. Bits
+     *  15 to 13 of the word at 10 are marks for syncs, sync length columns and
+     *  the bar column (SPEC.md 3.3.5, 3.6). */
     static final int CLAIM = 0x0010;
 
-    /** In version 16, the marks in the word at 10: the tune has a sync, the
-     *  table has sync length columns, the table has a bar column. The other
-     *  bits are the offset of the name (SPEC.md 3.3). */
+    /** The highest version, with twelve pitch columns and a pitch block. The
+     *  header has the offset of that block at 28, and the source index begins
+     *  at 32. The rest is as in version 16 (SPEC.md 1.14, 3.3.5, 3.7). */
+    static final int PITCH = 0x0011;
+
+    /** In versions 16 and 17, the marks in the word at 10: the tune has a
+     *  sync, the table has sync length columns, the table has a bar column.
+     *  The other bits are the offset of the name (SPEC.md 3.3). */
     static final int SYNC_MARK = 0x8000;
     static final int LENGTH_MARK = 0x4000;
     static final int BAR_MARK = 0x2000;
@@ -99,22 +105,25 @@ final class Tune {
 
     /** The versions that a reader reads, as text for an error. */
     static final String READS = OLDEST + ", " + DEFERRED + ", " + UNMAPPED + ", " + VERSION
-            + ", " + CUT + ", " + COPY + ", " + SYNC + ", " + EVEN + ", " + LENGTH + " or "
-            + CLAIM;
+            + ", " + CUT + ", " + COPY + ", " + SYNC + ", " + EVEN + ", " + LENGTH + ", "
+            + CLAIM + " or " + PITCH;
 
     /** Whether a reader reads this version. */
     static boolean reads(int version) {
-        return version >= OLDEST && version <= CLAIM;
+        return version >= OLDEST && version <= PITCH;
     }
 
     /** The version of a tune with these effects, the lowest one that has what
-     *  the tune uses (SPEC.md 3.3.5). It is 16 for a claim list or a bar
-     *  column, 15 for a sync length above 1, 13 for a sync, 12 for copy from
-     *  frame, 11 for a cut, 10 for a transformation, and otherwise 9. Only
-     *  columns that were read from a file of version 14 have that version
-     *  again. */
+     *  the tune uses (SPEC.md 3.3.5). It is 17 for a pitch target, 16 for a
+     *  claim list or a bar column, 15 for a sync length above 1, 13 for a sync,
+     *  12 for copy from frame, 11 for a cut, 10 for a transformation, and
+     *  otherwise 9. Only columns that were read from a file of version 14 have
+     *  that version again. */
     static int version(int effects) {
-        return Columns.claims(effects) || Columns.bar(effects) ? CLAIM : Columns.lengths(effects) ? LENGTH : Columns.evens(effects) ? EVEN
+        return Columns.pitches(effects) ? PITCH
+                : Columns.claims(effects) || Columns.bar(effects) ? CLAIM
+                : Columns.lengths(effects) ? LENGTH
+                : Columns.evens(effects) ? EVEN
                 : Columns.syncs(effects) ? SYNC
                 : Columns.copies(effects) ? COPY
                 : Columns.cuts(effects) ? CUT : Columns.maps(effects) ? VERSION : UNMAPPED;
@@ -122,21 +131,27 @@ final class Tune {
 
     /** The number of columns of a table of this version with these effects
      *  (SPEC.md 3.3.3). Versions 7 to 9 have 30 and version 10 has 34. From
-     *  version 11 on there are 30, plus 4 for mappings, 4 for cuts, 3 for
-     *  sync lengths and 1 for the bar, for those that the table has. */
+     *  version 11 on there are 30, plus 4 for mappings, 4 for cuts, 12 for
+     *  pitches, 3 for sync lengths and 1 for the bar, for those that the table
+     *  has. */
     static int columns(int version, int effects) {
-        return version >= CUT
-                ? Columns.count(version == LENGTH ? effects | Columns.LENGTHS : effects)
-                : version == VERSION ? Columns.MAPPED : Columns.C;
+        return switch (version) {
+            case PITCH -> Columns.count(effects | Columns.PITCHES);
+            case LENGTH -> Columns.count(effects | Columns.LENGTHS);
+            default -> version >= CUT ? Columns.count(effects)
+                    : version == VERSION ? Columns.MAPPED : Columns.C;
+        };
     }
 
     /**
      * The offset of the source index. It comes after the header, which is a
      * long larger for each optional block: 16 in versions 7 to 9, 20 in
-     * version 10, 24 in versions 11 to 15 and 28 in version 16 (SPEC.md 3.3).
+     * version 10, 24 in versions 11 to 15, 28 in version 16 and 32 in version
+     * 17 (SPEC.md 3.3).
      */
     static int indexAt(int version) {
-        return version == CLAIM ? CLAIMS_AT + 4 : version >= CUT ? CUTS_AT + 4
+        return version == PITCH ? PITCH_AT + 4 : version == CLAIM ? CLAIMS_AT + 4
+                : version >= CUT ? CUTS_AT + 4
                 : version == VERSION ? TRANSFORMATIONS_AT + 4 : INDEX_AT;
     }
 
@@ -181,9 +196,13 @@ final class Tune {
      *  3.3, 3.5.2). */
     static final int CUTS_AT = 20;
 
-    /** The offset of the field for the claim list, in version 16 (SPEC.md
-     *  3.3, 3.6). */
+    /** The offset of the field for the claim list, in versions 16 and 17
+     *  (SPEC.md 3.3, 3.6). */
     static final int CLAIMS_AT = 24;
+
+    /** The offset of the field for the pitch block, in version 17 (SPEC.md
+     *  3.3, 3.7). */
+    static final int PITCH_AT = 28;
 
     /** The highest number of bytes of a name, without its zero. A longer name
      *  is cut. */
@@ -601,9 +620,9 @@ final class Tune {
         int after = index + 4 * count;
         int nameAt = named.length == 0 ? 0 : after;
         int here = align(after + named.length);
-        // The transformations come after the name, then the cut index and the
-        // claim list, and then the table. The table therefore always ends
-        // where source 1 begins (SPEC.md 3.4.3, 3.5.3).
+        // The transformations come after the name, then the cut index, the claim
+        // list and the pitch block, and then the table. The table therefore
+        // always ends where source 1 begins (SPEC.md 3.4.3, 3.5.3).
         boolean maps = Columns.maps(columns.effects);
         byte[] block = maps ? transformations(columns.transformations) : new byte[0];
         int blockAt = here;
@@ -611,9 +630,12 @@ final class Tune {
         byte[] cuts = Columns.cuts(columns.effects) ? cutIndex(columns.cuts) : new byte[0];
         int cutsAt = here;
         here = align(here + cuts.length);
-        byte[] claims = version == CLAIM ? columns.claims.bytes() : new byte[0];
+        byte[] claims = version >= CLAIM ? columns.claims.bytes() : new byte[0];
         int claimsAt = here;
         here = align(here + claims.length);
+        byte[] pitch = version == PITCH ? columns.pitch.bytes() : new byte[0];
+        int pitchAt = here;
+        here = align(here + pitch.length);
         int tableAt = here;
         here = align(here + table.length);
         int[] sourceAt = new int[tables.length];
@@ -627,14 +649,18 @@ final class Tune {
         putWord(file, FRAME_RATE_AT, frameRate);
         file[EFFECTS_AT] = (byte) columns.effects;
         file[COUNT_AT] = (byte) count;
-        // In version 16 the word at 10 also has the marks (SPEC.md 3.3).
-        putWord(file, NAME_AT, nameAt | (version == CLAIM && Columns.syncs(columns.effects)
-                ? SYNC_MARK : 0) | (version == CLAIM && Columns.lengths(columns.effects)
+        // From version 16 on the word at 10 also has the marks (SPEC.md 3.3).
+        putWord(file, NAME_AT, nameAt | (version >= CLAIM && Columns.syncs(columns.effects)
+                ? SYNC_MARK : 0) | (version >= CLAIM && Columns.lengths(columns.effects)
                 ? LENGTH_MARK : 0) | (Columns.bar(columns.effects) ? BAR_MARK : 0));
         putLong(file, TABLE_AT, tableAt);
-        if (version == CLAIM) {
+        if (version >= CLAIM) {
             putLong(file, CLAIMS_AT, claimsAt);
             System.arraycopy(claims, 0, file, claimsAt, claims.length);
+        }
+        if (version == PITCH) {
+            putLong(file, PITCH_AT, pitchAt);
+            System.arraycopy(pitch, 0, file, pitchAt, pitch.length);
         }
         if (maps) {
             putLong(file, TRANSFORMATIONS_AT, blockAt);
@@ -807,8 +833,8 @@ final class Tune {
         if (file.length < INDEX_AT) {
             return "";
         }
-        // in version 16 the upper bits of this word are marks (SPEC.md 3.3)
-        int at = getWord(file, NAME_AT) & (getWord(file, 4) == CLAIM ? NAME_BITS : 0xFFFF);
+        // from version 16 on the upper bits of this word are marks (SPEC.md 3.3)
+        int at = getWord(file, NAME_AT) & (getWord(file, 4) >= CLAIM ? NAME_BITS : 0xFFFF);
         if (at == 0 || at >= file.length) {
             return "";
         }
@@ -1062,22 +1088,24 @@ final class Tune {
                 Report.count(written.file().length, "byte", "bytes")));
     }
 
-    /** The effects byte of a tune file. In version 16, the marks for sync
-     *  length columns and the bar column are added in the bits above it
-     *  (SPEC.md 3.3). */
+    /** The effects byte of a tune file. From version 16 on, the marks for
+     *  sync length columns and the bar column are added in the bits above it,
+     *  and in version 17 also {@link Columns#PITCHES} (SPEC.md 3.3). */
     static int marked(byte[] file) {
         int effects = file[EFFECTS_AT] & 0xFF;
-        if (getWord(file, 4) == CLAIM) {
+        int version = getWord(file, 4);
+        if (version >= CLAIM) {
             int marks = getWord(file, NAME_AT);
             effects |= ((marks & LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
-                    | ((marks & BAR_MARK) != 0 ? Columns.BAR : 0);
+                    | ((marks & BAR_MARK) != 0 ? Columns.BAR : 0)
+                    | (version == PITCH ? Columns.PITCHES : 0);
         }
         return effects;
     }
 
     /**
-     * The name of a column in a report, for a table that has the mapping and
-     * the cut columns (SPEC.md 1).
+     * The name of a column in a report, for a table with every group but the
+     * bar (SPEC.md 1).
      */
     static String name(int c) {
         if (c < Columns.EFFECT) {
@@ -1085,6 +1113,13 @@ final class Tune {
         }
         if (c >= Columns.LENGTH) {
             return "voice " + (char) ('A' + c - Columns.LENGTH) + " sync length";
+        }
+        if (c >= Columns.PITCH) {
+            return "effect " + (c - Columns.PITCH) % 4 + switch ((c - Columns.PITCH) / 4) {
+                case 0 -> " detune";
+                case 1 -> " note, high";
+                default -> " note, low";
+            };
         }
         if (c >= Columns.CUT) {
             return "effect " + (c - Columns.CUT) + " cut";
@@ -1111,6 +1146,10 @@ final class Tune {
         int length = Columns.length(effects, 0);
         if (length >= 0 && c >= length) {
             return name(Columns.LENGTH + c - length);
+        }
+        int pitch = Columns.pitch(effects);
+        if (pitch >= 0 && c >= pitch) {
+            return name(Columns.PITCH + c - pitch);
         }
         if (c >= Columns.MAPPING && Columns.cuts(effects) && !Columns.maps(effects)) {
             return "effect " + (c - Columns.MAPPING) + " cut";

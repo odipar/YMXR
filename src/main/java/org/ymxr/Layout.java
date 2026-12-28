@@ -115,14 +115,15 @@ final class Layout {
     }
 
     /**
-     * Reports a bound tune (6.3): the header, the claim list if there is one,
-     * the cut index in version 11, the sources, the image, and the
-     * transformation block if the tune has mappings.
+     * Reports a bound tune (6.3): the header, the claim list, the cut index
+     * and the pitch block if the tune has them, the sources, the image, and
+     * the transformation block if the tune has mappings.
      */
     private static void bound(StringBuilder out, byte[] file) {
         out.append("{\"part\":\"header\"").append(fields(file, 0)).append("}\n");
         claims(out, file, 0);
         cuts(out, file, 0);
+        pitch(out, file, 0);
         sources(out, file, 0);
         int block = word(file, 4) >= Tune.VERSION ? Tune.getLong(file, 24) : 0;
         int image = Tune.getLong(file, 16);
@@ -195,8 +196,8 @@ final class Layout {
 
     /** Reports an SNDH file (6.4): the three entries, the tags, the core, the
      *  front, the page area and the room if it has them, the subtune table,
-     *  the subtunes with their claims, cuts and sources, the tables of shared
-     *  sources, the images, and the workspace.
+     *  the subtunes with their claims, cuts, pitch block and sources, the
+     *  tables of shared sources, the images, and the workspace.
      *
      *  <p>The SNDH file runs from {@code from} to {@code ends}, and every
      *  offset counts from its first byte. A tag block that fails the check of
@@ -280,6 +281,7 @@ final class Layout {
                     .append(fields(file, at)).append("}\n");
             claims(out, file, at);
             cuts(out, file, at);
+            pitch(out, file, at);
             sources(out, file, at);
         }
         if (poolAt < images.first()) {
@@ -415,10 +417,17 @@ final class Layout {
                 .append("}\n");
     }
 
-    /** Reports the cut index of the bound tune at {@code at}, in version 11:
+    /** Whether the bound tune at {@code at} has a cut index: each one of
+     *  version 11, and one of version 12 with cuts (BINARIES.md 1.2). */
+    static boolean hasCuts(byte[] file, int at) {
+        int version = word(file, at + 4);
+        return version == Tune.CUT || version == Bound.PITCH && Columns.cuts(file[at + 8]);
+    }
+
+    /** Reports the cut index of the bound tune at {@code at}, if it has one:
      *  where it is, its count U, and its size of 2 + 8U bytes. */
     static void cuts(StringBuilder out, byte[] file, int at) {
-        if (word(file, at + 4) != Tune.CUT) {
+        if (!hasCuts(file, at)) {
             return;
         }
         int cuts = at + Tune.getLong(file, at + Bound.CUTS_AT);
@@ -427,10 +436,23 @@ final class Layout {
                 .append(count).append(",\"bytes\":").append(2 + 8 * count).append("}\n");
     }
 
+    /** Reports the pitch block of the bound tune at {@code at}, in version
+     *  12: where it is, its number of pairs, and its size, the word at 18 of
+     *  the block (BINARIES.md 1.2). */
+    static void pitch(StringBuilder out, byte[] file, int at) {
+        if (word(file, at + 4) != Bound.PITCH) {
+            return;
+        }
+        int pitch = at + Tune.getLong(file, at + Bound.PITCH_AT);
+        out.append("{\"part\":\"pitch\",\"at\":").append(pitch).append(",\"count\":")
+                .append(word(file, pitch + 16)).append(",\"bytes\":")
+                .append(word(file, pitch + Bound.PITCH_SIZE_AT)).append("}\n");
+    }
+
     /** Reports the sources of the bound tune at {@code at}, in the order of
-     *  the index. The index is at 24, or at 28 in version 10, or at 32 in
-     *  version 11. Bit 31 of an entry marks a counted source, and is not part
-     *  of the offset. */
+     *  the index. The index is at 24, or at 28 in version 10, at 32 in version
+     *  11 or at 36 in version 12. Bit 31 of an entry marks a counted source,
+     *  and is not part of the offset. */
     private static void sources(StringBuilder out, byte[] file, int at) {
         int sources = file[at + 9] & 0xFF;
         int index = at + Bound.indexAt(word(file, at + 4));
@@ -444,8 +466,8 @@ final class Layout {
 
     /**
      * Reports the fields of the bound tune at {@code at}, with where they
-     * point to: the image, the transformation block if the tune has mappings,
-     * and the cut index in version 11 (BINARIES.md 1.2).
+     * point to: the image, and if the tune has them the transformation block,
+     * the cut index and the pitch block (BINARIES.md 1.2).
      */
     private static String fields(byte[] file, int at) {
         int version = word(file, at + 4);
@@ -456,10 +478,12 @@ final class Layout {
                 + ",\"stateblock\":" + unsigned(file, at + 12)
                 + ",\"image\":" + ((long) at + Tune.getLong(file, at + 16))
                 + ",\"table\":" + unsigned(file, at + 20)
-                + (version == Tune.VERSION || version == Tune.CUT && Columns.maps(file[at + 8])
+                + (version == Tune.VERSION || version > Tune.VERSION && Columns.maps(file[at + 8])
                         ? ",\"transformations\":" + ((long) at + Tune.getLong(file, at + 24)) : "")
-                + (version == Tune.CUT
-                        ? ",\"cuts\":" + ((long) at + Tune.getLong(file, at + Bound.CUTS_AT)) : "");
+                + (hasCuts(file, at)
+                        ? ",\"cuts\":" + ((long) at + Tune.getLong(file, at + Bound.CUTS_AT)) : "")
+                + (version == Bound.PITCH
+                        ? ",\"pitch\":" + ((long) at + Tune.getLong(file, at + Bound.PITCH_AT)) : "");
     }
 
     /** Where the next zero byte is, from {@code from} on. */

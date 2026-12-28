@@ -246,8 +246,9 @@ final class Link {
                     String kind = looped ? "square" : kind(source, counted);
                     Set<Integer> on = targets.getOrDefault(s, Set.of());
                     // a sync target has one handler for all kinds of source
-                    // (start.S, ymxr_widestart)
-                    if (on.stream().anyMatch(n -> n >= Columns.SYNC_TARGET)) {
+                    // (start.S, ymxr_widestart), and the handlers of a pitch
+                    // target are in the workspace
+                    if (on.stream().anyMatch(n -> n >= Columns.SYNC_TARGET && !Pitch.is(n))) {
                         needed.add("synced");
                         needed.add("synced" + i);
                     }
@@ -761,12 +762,13 @@ final class Link {
     }
 
     /** The lookup kind for source {@code s} on this target, or null for a
-     *  square or a source of one row (68k/player/lookup_start.S, .kind). */
+     *  square or a source of one row (68k/player/lookup_start.S, .kind), and
+     *  for a pitch target, which does not use the mapping (SPEC.md 1.10.1). */
     static @org.jspecify.annotations.Nullable String lookup(TuneFile tune, int s, int target) {
         if (tune.copies() && s == tune.count()) {
             return copyLookup(target);
         }
-        if (s < 1 || s > tune.sources().size()) {
+        if (s < 1 || s > tune.sources().size() || Pitch.is(target)) {
             return null;
         }
         Table source = tune.sources().get(s - 1);

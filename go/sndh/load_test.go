@@ -153,10 +153,11 @@ func TestAShortLoopCostsASquareInAPlayerWithItsHandlers(t *testing.T) {
 	}
 }
 
-// The targets above 27 are left to a later version (SPEC.md 8.2). A tune with
-// one has no warning, and each value of its bar column is 0. Byte 388 of
+// A start on a reserved target is left to a later version (SPEC.md 2.1, 8.2).
+// A tune with one has no warning, and each value of its bar column is 0. The
+// pitch targets are reserved in a file without the pitch columns. Byte 388 of
 // claims.ymxr is the target of a start.
-func TestATargetAbove27HasNoWarningAndNoBar(t *testing.T) {
+func TestAReservedTargetHasNoWarningAndNoBar(t *testing.T) {
 	file, err := os.ReadFile("../../doc/conformance/tunes/claims.ymxr")
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +165,7 @@ func TestATargetAbove27HasNoWarningAndNoBar(t *testing.T) {
 	if file[388] != 0x89 {
 		t.Fatalf("byte 388 is %#x, and setR9 is 0x89", file[388])
 	}
-	for _, target := range []byte{0x9C, 0xFF} {
+	for _, target := range []byte{0x9C, 0x9F, 0xA3, 0xFF} {
 		file[388] = target
 		tune, err := ymxr.Read(file)
 		if err != nil {

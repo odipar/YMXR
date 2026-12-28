@@ -45,8 +45,8 @@ final class HostLayout {
     }
 
     /** Reports a host tune (6.7): the header, the near part with its claims,
-     *  cuts and sources, the list of the tables in the bank in version 2, the
-     *  packed table and the transformation block. */
+     *  cuts, pitch block and sources, the list of the tables in the bank in
+     *  version 2, the packed table and the transformation block. */
     static void tune(StringBuilder out, byte[] file) {
         int version = Tune.getWord(file, 4);
         boolean bank = version == Host.BANK_VERSION;
@@ -83,13 +83,18 @@ final class HostLayout {
                 .append(",\"effects\":").append(file[head + Tune.EFFECTS_AT] & 0xFF)
                 .append(",\"sources\":").append(sources)
                 .append(",\"stateblock\":").append(Layout.unsigned(file, head + Bound.STATE_AT));
-        if (bound == Tune.CUT) {
+        if (Layout.hasCuts(file, head)) {
             out.append(",\"cuts\":")
                     .append((long) head + Tune.getLong(file, head + Bound.CUTS_AT));
+        }
+        if (bound == Bound.PITCH) {
+            out.append(",\"pitch\":")
+                    .append((long) head + Tune.getLong(file, head + Bound.PITCH_AT));
         }
         out.append("}\n");
         Layout.claims(out, file, head);
         Layout.cuts(out, file, head);
+        Layout.pitch(out, file, head);
         int index = Bound.indexAt(bound);
         for (int i = 0; i < sources; i++) {
             int entry = index + 4 * i;

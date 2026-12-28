@@ -14,7 +14,8 @@ import org.dtx.Table;
  * <p>The rig counted them for each kind of row (tools.md 17). Some kinds have
  * one average: a sync, a deferred start, a cut, and a start in a tune with a
  * sync, of a counted source, of a source with several columns and of copy
- * from frame.
+ * from frame. Those of a pitch source are in {@link #PITCH_WHOLE},
+ * {@link #PITCH_FINE} and {@link #PITCH_RESET}.
  */
 final class RowCycles {
 
@@ -25,13 +26,25 @@ final class RowCycles {
     private static final int SQUARE = 2;
     private static final int LONG = 3;
 
+    /** The cycles of a pitch source in a row, above those of the other columns
+     *  of its effect. PITCH_WHOLE is for a start, and for a change of the note
+     *  or the detune with the coarse bit. PITCH_FINE is for a change without
+     *  it. Each has a number for the row, and one for each row of the source.
+     *  PITCH_RESET is for a reset of the place without a start. They are
+     *  estimates from the prototype of the player, and are to be measured. */
+    private static final int[] PITCH_WHOLE = {560, 36};
+    private static final int[] PITCH_FINE = {160, 20};
+    private static final int PITCH_RESET = 270;
+
     private final byte[][] column;
     private final int effects;
+    private final List<Sources.Source> sources;
     private final int[] kinds;
 
     private RowCycles(byte[][] column, int effects, List<Sources.Source> sources) {
         this.column = column;
         this.effects = effects;
+        this.sources = sources;
         kinds = sources.stream().mapToInt(source -> kind(source, effects)).toArray();
     }
 
@@ -84,6 +97,7 @@ final class RowCycles {
     private int[] rows() {
         int[] cycles = new int[column[0].length];
         int[] running = new int[4];
+        int[] pitched = new int[4];
         for (int row = 0; row < cycles.length; row++) {
             cycles[row] = registers(row);
             if (Columns.syncs(effects) && ((column[1][row] | column[3][row] | column[5][row])
@@ -91,7 +105,7 @@ final class RowCycles {
                 cycles[row] += 700;
             }
             for (int i = 0; i < running.length; i++) {
-                cycles[row] += effect(row, i, running);
+                cycles[row] += effect(row, i, running) + pitch(row, i, pitched);
             }
         }
         return cycles;
@@ -160,7 +174,8 @@ final class RowCycles {
         }
         int kind = kinds[number - 1];
         boolean again = kind == running[i] && (flags & Columns.PLACE_RESET) == 0;
-        boolean tables = Columns.maps(effects) || Columns.cuts(effects);
+        boolean tables = Columns.maps(effects) || Columns.cuts(effects)
+                || Columns.pitches(effects);
         running[i] = kind;
         cycles += switch (kind) {
             case ONE -> tables ? 356 : 226;
@@ -169,6 +184,36 @@ final class RowCycles {
             default -> kind + 1000 * mapped;
         };
         return cycles + 1000 * cut + ((flags & Columns.DEFERRED) != 0 ? 1000 : 0);
+    }
+
+    /** The cycles for the pitch source of effect {@code i} in a row. {@code
+     *  running} has for each effect the number of rows of the pitch source
+     *  that runs, or 0 without one. A row that starts a pitch source sets the
+     *  note. */
+    private int pitch(int row, int i, int[] running) {
+        int at = Columns.pitch(effects);
+        if (at < 0) {
+            return 0;
+        }
+        int note = column[at + 4 + i][row];
+        int source = column[Columns.EFFECT + 4 * i + 1][row];
+        int control = column[Columns.EFFECT + 4 * i + 2][row];
+        int number = source & 0x7F;
+        if ((source & 0x80) != 0 && number > 0) {
+            boolean starts = (note & Pitch.SET) != 0 && number <= sources.size();
+            running[i] = starts ? sources.get(number - 1).rows() : 0;
+            return starts ? PITCH_WHOLE[0] + running[i] * PITCH_WHOLE[1] : 0;
+        }
+        int rows = running[i];
+        int cycles = rows == 0 || (note & Pitch.SET) == 0 ? 0
+                : (note & Pitch.COARSE) != 0 ? PITCH_WHOLE[0] + rows * PITCH_WHOLE[1]
+                : PITCH_FINE[0] + rows * PITCH_FINE[1];
+        if ((source & 0x80) != 0) {
+            running[i] = 0;
+            return cycles;
+        }
+        boolean resets = (control & 0x80) != 0 && (control & Columns.PLACE_RESET) != 0;
+        return cycles + (rows > 0 && resets ? PITCH_RESET : 0);
     }
 
     /** 1 if column {@code c} is set in this row, and otherwise 0. The number

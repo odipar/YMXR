@@ -39,9 +39,9 @@ func Said(table *dtx.Table) string {
 }
 
 // header writes the first line of a record: the rate, the effects and the
-// sources, then the transformations if the file has mapping columns, and the
-// cuts if it has cut columns (SPEC.md 7.2). Copy from frame does not have a
-// table, and is left out.
+// sources, then the transformations if the file has mapping columns, the cuts
+// if it has cut columns, and the scales and the pairs if it has a pitch block
+// (SPEC.md 7.2). Copy from frame does not have a table, and is left out.
 func header(line *bufio.Writer, tune ymxr.File) {
 	fmt.Fprintf(line, "{\"rate\":%d,\"effects\":%d,\"sources\":[", tune.FrameRate,
 		tune.Effects&0xFF)
@@ -90,12 +90,50 @@ func header(line *bufio.Writer, tune ymxr.File) {
 		}
 		line.WriteByte(']')
 	}
+	if ymxr.HasPitch(tune.Effects) {
+		pitches(line, tune.Pitch)
+	}
 	line.WriteString("}\n")
+}
+
+// pitches writes the two scales of a pitch block, and its pairs with their
+// detunes. A detune has the distance of each level from the note, from level 0
+// on (SPEC.md 7.2).
+func pitches(line *bufio.Writer, block ymxr.Pitch) {
+	for i, scale := range block.Scales {
+		line.WriteString([]string{",\"scales\":[", ","}[i])
+		fmt.Fprintf(line, "{\"period\":%d,\"entries\":%d,\"octave\":%d}", scale.Period,
+			scale.Entries, scale.Octave)
+	}
+	line.WriteString("],\"pairs\":[")
+	for n, pair := range block.Pairs {
+		if n > 0 {
+			line.WriteByte(',')
+		}
+		fmt.Fprintf(line, "{\"effect\":%d,\"source\":%d,\"target\":%d,\"detunes\":[",
+			pair.Effect, pair.Source, pair.Target)
+		for k, number := range block.Lists[pair.List] {
+			if k > 0 {
+				line.WriteByte(',')
+			}
+			line.WriteByte('[')
+			for v, distance := range block.Detunes[number] {
+				if v > 0 {
+					line.WriteByte(',')
+				}
+				fmt.Fprintf(line, "%d", distance)
+			}
+			line.WriteByte(']')
+		}
+		line.WriteString("]}")
+	}
+	line.WriteByte(']')
 }
 
 // Trace writes the first line and a line for each frame to to, up to calls
 // frames. A line with result -1 is the last one. From version 10 on an effect
-// has its mapping, and from version 11 on its cut (SPEC.md 7.3).
+// has its mapping, from version 11 on its cut, and in version 17 its note, its
+// detune and the coarse bit (SPEC.md 7.3).
 //
 // A record can be much larger than its tune, so it is written in blocks while
 // it is made. The error is that of the first write that fails, after which
@@ -133,9 +171,9 @@ func Trace(to io.Writer, tune ymxr.File, calls int) error {
 		if ymxr.HasLengths(tune.Effects) {
 			lengths(out, model.Lengths)
 		}
-		// In version 16 come the effects whose timers are claimed before this
-		// frame, at init or at the end of the call before it, and those that
-		// are restored at the end of this call (SPEC.md 7.3).
+		// From version 16 on come the effects whose timers are claimed before
+		// this frame, at init or at the end of the call before it, and those
+		// that are restored at the end of this call (SPEC.md 7.3).
 		claimed := tune.Claims.Init
 		if before >= 0 {
 			claimed = tune.Claims.Claimed(before)
@@ -161,6 +199,10 @@ func Trace(to io.Writer, tune ymxr.File, calls int) error {
 			}
 			if tune.Version >= ymxr.VersionCut {
 				fmt.Fprintf(out, ",\"cut\":%d", e.Cut)
+			}
+			if ymxr.HasPitch(tune.Effects) {
+				fmt.Fprintf(out, ",\"note\":%d,\"detune\":%d,\"coarse\":%t", e.Note, e.Detune,
+					e.Coarse)
 			}
 			out.WriteByte('}')
 			first = false

@@ -330,7 +330,7 @@ the image, rounded up to a multiple of 4, plus these parts:
 |---|---|
 | The two tables of periods | 2K for each |
 | Each source | Its levels, the list of its rows and its fill |
-| Each pair | Two chains, 42 bytes, and 30 to align the chains to 32 bytes. For target 34 the 30 is 62, and the 32 is 64 |
+| Each pair | Two chains, 44 bytes, and 30 to align the chains to 32 bytes. For target 34 the 30 is 62, and the 32 is 64 |
 | One place more | The longest chain, once and again for each 65,536 bytes of these parts |
 
 A *chain* has a handler for each row, of 32 bytes or for target 34 of
@@ -346,11 +346,11 @@ of 65,536, and the last part of the table is there for this.
 
 | Source | Rows | Levels | Bytes for the source | Bytes for each pair |
 |---|---|---|---|---|
-| Four steps | 8 | 4 | 228 | 584 |
-| A falling line | 16 | 16 | 650 | 1,096 |
-| A sine | 32 | 13 | 820 | 2,120 |
-| A sine | 64 | 15 | 1,080 | 4,168 |
-| Target 34 | 4 | 4 | 240 | 616 |
+| Four steps | 8 | 4 | 228 | 586 |
+| A falling line | 16 | 16 | 650 | 1,098 |
+| A sine | 32 | 13 | 820 | 2,122 |
+| A sine | 64 | 15 | 1,080 | 4,170 |
+| Target 34 | 4 | 4 | 240 | 618 |
 
 The core for such a tune is `YMXR_sndh-pitch.bin` (`-dYMXR_PITCH=1`),
 and bit 8 of its flags is set (2.3). `ymxr-sndh -pitch` selects it. It

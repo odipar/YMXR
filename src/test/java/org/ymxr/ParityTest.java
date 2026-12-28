@@ -750,8 +750,8 @@ final class ParityTest {
                     Tune.getWord(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2)
                             + Sndh.CORE_FLAGS_AT));
             String said = steady(made.said());
-            assertTrue(said.contains("; the lookup in: a subtune maps a value, cuts a source or"
-                            + " copies from frame\n")
+            assertTrue(said.contains("; the lookup in: a subtune maps a value, cuts a source,"
+                            + " copies from frame or uses a pitch target\n")
                     && said.contains("the images: 1 image of "), said);
             assertEquals(in == multi, said.contains("the front: 250 bytes, which writes the"
                     + " period of the subtune into its reader at init\n"), said);

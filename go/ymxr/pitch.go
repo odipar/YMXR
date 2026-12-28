@@ -2,9 +2,11 @@ package ymxr
 
 import (
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/odipar/dtx/go/dtx"
+	"github.com/odipar/ymxs/go/ymxs"
 )
 
 // Pitches means that the table has the twelve pitch columns, and the file a
@@ -55,6 +57,11 @@ const ScaleEntries = 16384
 // a byte.
 const PitchDetunes = 256
 
+// PitchPeriods is the highest period of entry 0, times 65,536, of each of the
+// scales. The first one is the highest whose entry 0 fits the twelve bits of a
+// tone period (YMXS, SPEC.md 1.11).
+var PitchPeriods = [2]int{268402687, math.MaxInt32}
+
 // HasPitch reports whether the table has the pitch columns.
 func HasPitch(effects int) bool {
 	return effects&Pitches != 0
@@ -74,6 +81,12 @@ func IsPitch(target int) bool {
 //	6       2      the number of entries in an octave, 128 times a power of two
 type Scale struct {
 	Period, Entries, Octave int
+}
+
+// Periods returns the period of each entry of the scale, with the calculation
+// of YMXS (SPEC.md 3.7).
+func (s Scale) Periods() []int {
+	return ymxs.Periods(ymxs.Scale{Period: s.Period, Octave: s.Octave}, s.Entries)
 }
 
 // PitchPair is a pitch source on an effect. The player has a tick handler for
@@ -123,6 +136,17 @@ func (p Pitch) PairOf(effect, source int) *PitchPair {
 		}
 	}
 	return nil
+}
+
+// Has reports whether source s is a pitch source, for which the block has a
+// pair.
+func (p Pitch) Has(s int) bool {
+	for _, pair := range p.Pairs {
+		if pair.Source == s {
+			return true
+		}
+	}
+	return false
 }
 
 // DetuneOf returns the detune with this number in the list of a pair, or nil.
@@ -197,6 +221,11 @@ func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 			return Pitch{}, fmt.Errorf("scale %d of the pitch block has %d entries, %d in an"+
 				" octave: a scale has at most %d, and an octave 128 times a power of two",
 				i+1, one.Entries, one.Octave, ScaleEntries)
+		}
+		if one.Entries > 0 && (one.Period < 1 || one.Period > PitchPeriods[i]) {
+			return Pitch{}, fmt.Errorf("scale %d of the pitch block has a period of %d for"+
+				" entry 0: it has 1 to %d, which is 65536 times the period", i+1, one.Period,
+				PitchPeriods[i])
 		}
 		out.Scales[i] = one
 	}
@@ -342,23 +371,22 @@ func LevelsOf(source *dtx.Table, target int) []int {
 
 // pitchParts returns the bytes of the parts that the pairs of a source share:
 // its levels with three more, the list of the rows, the fill and the short
-// fill.
-func pitchParts(levels []int, most int, buzzer bool) int {
+// fill. levels has the level of each row, and count is the number of levels of
+// the pairs, of which some can be without a row.
+//
+// In a tone source with one level, row 0 writes the period in each pass.
+func pitchParts(levels []int, count int, buzzer bool) int {
 	units := len(levels)
 	if buzzer {
 		units *= pitchShapeRow / pitchRow
 	}
 	size := (len(levels)+4)&^1 + 4 + 4*units
 	type step struct{ low, high int }
-	halves, steps := make([]int, most), map[step]bool{}
-	constant := !buzzer && slices.Min(levels) == slices.Max(levels)
-	if constant { // row 0 has both halves, as after a row with another level
-		halves[levels[0]]++
-		size += 8
-	}
+	halves, steps := map[int]int{}, map[step]bool{}
+	one := slices.Min(levels) == slices.Max(levels)
 	for row, level := range levels {
 		last := levels[(row+len(levels)-1)%len(levels)]
-		if last != level || buzzer {
+		if last != level || buzzer || one && row == 0 {
 			halves[level]++
 			size += 8 // the two halves of the row, in the fill
 		}
@@ -366,16 +394,16 @@ func pitchParts(levels []int, most int, buzzer bool) int {
 			continue
 		}
 		size += 4 // its change
-		one := step{min(level, last), max(level, last)}
-		if steps[one] {
+		next := step{min(level, last), max(level, last)}
+		if steps[next] {
 			continue
 		}
-		steps[one] = true
+		steps[next] = true
 		size += 4 + 6 // the comparison, and the test of its bit
 		if buzzer {
 			size += 2
 		}
-		if one.high-one.low > 1 {
+		if next.high-next.low > 1 {
 			size += 4
 		}
 	}
@@ -387,6 +415,7 @@ func pitchParts(levels []int, most int, buzzer bool) int {
 			size += 2 + 4*rows
 		}
 	}
+	size += (4 + 4) * (count - len(halves)) // a level without a row
 	for left := len(steps); left > 0; left -= 16 {
 		size += 22 // the mask of a group of comparisons
 		if left < 16 && left != 8 {

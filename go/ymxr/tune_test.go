@@ -3,6 +3,7 @@ package ymxr_test
 import (
 	"bytes"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,6 +92,119 @@ func TestAMappedTuneReadsBack(t *testing.T) {
 	}
 	if ymxr.TuneName(written(t, columns, "fade")) != "fade" {
 		t.Fatal("the name reads otherwise")
+	}
+}
+
+func TestATuneWithAPitchSourceWritesVersion17(t *testing.T) {
+	columns := built.Pitched()
+	file, err := built.PitchFile(columns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := ymxr.GetWord(file, 4); v != 17 || file[ymxr.EffectsAt] != 0x07 {
+		t.Fatalf("version %d with the effects used %#x", v, file[ymxr.EffectsAt])
+	}
+	// the source index is at 32, then come the name with its zero and the claim
+	// list without an entry, each at a multiple of 4
+	name := ymxr.GetWord(file, ymxr.NameAt)
+	claims, pitch := ymxr.GetLong(file, ymxr.ClaimsAt), ymxr.GetLong(file, ymxr.PitchAt)
+	if name != 32+4*3 || claims != name+8 || pitch != claims+4 {
+		t.Fatalf("the name is at %d, the claim list at %d and the pitch block at %d", name,
+			claims, pitch)
+	}
+	block := built.PitchBlock().Bytes()
+	if !bytes.Equal(file[pitch:pitch+len(block)], block) ||
+		ymxr.GetLong(file, ymxr.TableAt) != ymxr.Align(pitch+len(block)) {
+		t.Fatalf("the pitch block at %d is another one, or the table does not follow it", pitch)
+	}
+	read, err := ymxr.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.Version != 17 || read.Effects != 0x07|ymxr.ClaimList|ymxr.Pitches ||
+		!reflect.DeepEqual(read.Pitch, columns.Pitch) || ymxr.TuneName(file) != "pitch" {
+		t.Fatalf("version %d reads with effects %#x and the block %v", read.Version, read.Effects,
+			read.Pitch)
+	}
+	for c := range columns.Column {
+		if !bytes.Equal(read.Table.Column(c), columns.Column[c]) {
+			t.Fatalf("column %d reads % x, not % x", c, read.Table.Column(c), columns.Column[c])
+		}
+	}
+	// a file that ends in its header, and a block that begins outside the file
+	if said := reads(file[:31]); said != "not a YMXR file" {
+		t.Errorf("a file of 31 bytes reads as %q", said)
+	}
+	ymxr.PutLong(file, ymxr.PitchAt, len(file))
+	if said := reads(file); said !=
+		"the pitch block at "+strconv.Itoa(len(file))+" is outside the file" {
+		t.Errorf("a block at the end of the file reads as %q", said)
+	}
+}
+
+// A table with every group has them in the order of SPEC.md 3.3.5, and its file
+// marks them, so the report has the name of each column.
+func TestATuneWithEveryGroupHasThePitchColumnsAfterTheCuts(t *testing.T) {
+	columns := built.Pitched()
+	pitches, none := columns.Column[ymxr.C:], make([]byte, len(columns.Column[0]))
+	columns.Column = slices.Clone(columns.Column[:ymxr.C])
+	for c := ymxr.C; c < ymxr.Whole+1; c++ {
+		columns.Column = append(columns.Column, none)
+	}
+	copy(columns.Column[ymxr.PitchColumn:], pitches)
+	columns.Effects |= ymxr.Maps | ymxr.Cuts | ymxr.Lengths | ymxr.Bar
+	columns.Transformations, columns.Cuts = [][]byte{fade}, []ymxr.Cut{{First: 0, Last: 1}}
+	file, err := built.PitchFile(columns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := ymxr.Read(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.Table.Columns() != 54 || ymxr.PitchColumnOf(read.Effects) != 38 ||
+		ymxr.LengthColumnOf(read.Effects, 0) != 50 || !reflect.DeepEqual(read.Pitch, columns.Pitch) ||
+		len(read.Transformations) != 1 || len(read.Cuts) != 1 {
+		t.Fatalf("the table has %d columns, with the pitches from %d and the sync lengths from %d",
+			read.Table.Columns(), ymxr.PitchColumnOf(read.Effects),
+			ymxr.LengthColumnOf(read.Effects, 0))
+	}
+	for c, name := range map[int]string{37: "effect 3 cut", 38: "effect 0 detune",
+		41: "effect 3 detune", 42: "effect 0 note, high", 49: "effect 3 note, low",
+		50: "voice A sync length", 53: "the bar"} {
+		if got := ymxr.NameIn(c, ymxr.Marked(file)); got != name {
+			t.Errorf("column %d is %q, not %q", c, got, name)
+		}
+	}
+	// without the other groups the pitch columns come after the first thirty
+	if file, err = built.PitchFile(built.Pitched()); err != nil {
+		t.Fatal(err)
+	}
+	for c, name := range map[int]string{29: "effect 3 timer count", 30: "effect 0 detune",
+		36: "effect 2 note, high", 41: "effect 3 note, low"} {
+		if got := ymxr.NameIn(c, ymxr.Marked(file)); got != name {
+			t.Errorf("column %d is %q, not %q", c, got, name)
+		}
+	}
+}
+
+// The cycles of the pitch sources in each row: for a start or a new period with
+// the coarse half 560 and 36 for each row of the source, for a new fine half
+// 160 and 20, and for a reset of the place 270.
+func TestTheCyclesOfARowOfAPitchSource(t *testing.T) {
+	columns := built.Pitched()
+	with := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
+	for c := ymxr.C; c < len(columns.Column); c++ {
+		columns.Column[c] = make([]byte, len(with))
+	}
+	without := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
+	got := make([]int, len(with))
+	for row := range got {
+		got[row] = with[row] - without[row]
+	}
+	want := []int{2400, 320, 1872, 704, 2400, 270, 0, 848, 848, 974, 848, 1552}
+	if !slices.Equal(got, want) {
+		t.Errorf("the rows have %v, not %v", got, want)
 	}
 }
 

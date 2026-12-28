@@ -90,7 +90,7 @@ func newLoopModel(tune ymxr.File, s *song) *loopModel {
 		square: make([]bool, len(s.sources)), highest: highestOf(s.effects)}
 	for i, source := range tune.Sources {
 		l.looped[i+1] = ShortLoop(tune, i+1)
-		l.square[i+1] = Kind(source, tune.Counted[i]) == "square"
+		l.square[i+1] = Kind(source, tune.Counted[i]) == "square" && !tune.Pitch.Has(i+1)
 	}
 	l.due = func(i int) {
 		if fx := &l.fx[i]; fx.connected && l.looped[fx.source] {
@@ -116,9 +116,11 @@ func (l *loopModel) mapped(i int) int {
 	return 0
 }
 
-// ShortLoop returns whether source s is a short loop.
+// ShortLoop returns whether source s is a short loop. A pitch source is not
+// one, because it has other handlers.
 func ShortLoop(tune ymxr.File, s int) bool {
-	if s < 1 || s > len(tune.Sources) || tune.Counted[s-1] || ymxr.HasCuts(tune.Effects) {
+	if s < 1 || s > len(tune.Sources) || tune.Counted[s-1] || ymxr.HasCuts(tune.Effects) ||
+		tune.Pitch.Has(s) {
 		return false
 	}
 	source := tune.Sources[s-1]
@@ -231,7 +233,7 @@ func LoopsOf(tunes []ymxr.File) int {
 	var saved [4]int64
 	for _, tune := range tunes {
 		// false if a row starts a source or selects a cut that the file does
-		// not have, or has a target above 27
+		// not have, or has a reserved target
 		s, ok := songOf(tune)
 		if !ok {
 			continue

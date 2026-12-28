@@ -7,13 +7,13 @@ import org.ymxs.YMXS.Cut;
 /**
  * The columns of a tune, with a byte for each frame (SPEC.md 1), and what
  * belongs to them: the repeat row, the effects used, and the optional
- * transformations, cuts and claims. {@link Schema} makes them from a YMXS
- * tune. For a YM dump, the importer of YMXS makes that tune first
+ * transformations, cuts, claims and pitch block. {@link Schema} makes them
+ * from a YMXS tune. For a YM dump, the importer of YMXS makes that tune first
  * (doc/ymxs.md).
  *
  * <p>Every tune has the first thirty columns. After these come four mapping
- * columns, four cut columns, three sync length columns and the bar column,
- * each group only if the tune needs it.
+ * columns, four cut columns, twelve pitch columns, three sync length columns
+ * and the bar column, each group only if the tune needs it.
  */
 final class Columns {
 
@@ -48,11 +48,15 @@ final class Columns {
     static final int CUT = 34;
     static final int ALL = 38;
 
-    /** The first sync length column, that of voice A, in a table with all 41
+    /** The first pitch column in a table with all 53 columns (SPEC.md
+     *  1.14). */
+    static final int PITCH = 38;
+
+    /** The first sync length column, that of voice A, in a table with all 53
      *  columns, and that number (SPEC.md 1.12.2). A writer first makes such a
      *  table, and then removes the groups that the tune does not use. */
-    static final int LENGTH = 38;
-    static final int WHOLE = 41;
+    static final int LENGTH = 50;
+    static final int WHOLE = 53;
 
     /** The longest sync length n. A sync waits 2n steps of the tone generator
      *  at period 2 (YMXS, SPEC.md 3.9.1). A sync length column has n - 1, in
@@ -108,7 +112,7 @@ final class Columns {
     /** A row syncs a voice, at its frame or by a sync target (SPEC.md 1.12,
      *  3.3.5). This bit and the ones below are above the effects byte, so
      *  they are not part of the byte in the file. There the version marks
-     *  them, or in version 16 the word at 10. */
+     *  them, or from version 16 on the word at 10. */
     static final int SYNCS = 0x100;
     /** Bit 5 of a coarse column, 1, 3 or 5, from version 13 on: this row
      *  syncs the voice. The bit is read in every row (SPEC.md 1.2.2, 1.12).
@@ -129,6 +133,9 @@ final class Columns {
     /** The table has the bar column, which is always the last (SPEC.md 1.13,
      *  3.3.5). */
     static final int BAR = 0x1000;
+    /** The table has the twelve pitch columns, and the file a pitch block
+     *  (SPEC.md 1.14, 3.7). */
+    static final int PITCHES = 0x2000;
     /** The number of frames for one value of the bar column. Each group
      *  starts at a row that is a multiple of 4. */
     static final int BAR_ROWS = 4;
@@ -194,7 +201,7 @@ final class Columns {
     /**
      * The effects used: bits 3 to 0 for the effects, bit 4 for deferred
      * starts, bits 5 to 7 for mappings, cuts and copy from frame (SPEC.md
-     * 3.3), and above these {@link #SYNCS} to {@link #BAR}.
+     * 3.3), and above these {@link #SYNCS} to {@link #PITCHES}.
      */
     final int effects;
 
@@ -209,6 +216,9 @@ final class Columns {
 
     /** The claim list, or {@link Claims#NONE} (SPEC.md 3.6). */
     final Claims claims;
+
+    /** The pitch block, or {@link Pitch#NONE} (SPEC.md 3.7). */
+    final Pitch pitch;
 
     /**
      * The columns of a tune without transformations, cuts and claims.
@@ -236,12 +246,20 @@ final class Columns {
      *  not empty, {@link #CLAIMS} is added to the effects. */
     Columns(byte[][] column, int repeat, int effects, List<byte[]> transformations,
             List<Cut> cuts, Claims claims) {
+        this(column, repeat, effects, transformations, cuts, claims, Pitch.NONE);
+    }
+
+    /** The same with transformations, cuts, a claim list and a pitch block.
+     *  If the block has a pair, {@link #PITCHES} is added to the effects. */
+    Columns(byte[][] column, int repeat, int effects, List<byte[]> transformations,
+            List<Cut> cuts, Claims claims, Pitch pitch) {
         this.column = column;
         this.repeat = repeat;
-        this.effects = effects | (claims.empty() ? 0 : CLAIMS);
+        this.effects = effects | (claims.empty() ? 0 : CLAIMS) | (pitch.empty() ? 0 : PITCHES);
         this.transformations = List.copyOf(transformations);
         this.cuts = List.copyOf(cuts);
         this.claims = claims;
+        this.pitch = pitch;
     }
 
     /** The number of columns, which is also the size of a row in bytes. */
@@ -291,12 +309,18 @@ final class Columns {
         return (effects & BAR) != 0;
     }
 
+    /** Whether the table has the pitch columns (SPEC.md 1.14, 3.3.5). */
+    static boolean pitches(int effects) {
+        return (effects & PITCHES) != 0;
+    }
+
     /** The number of columns of a table with these effects: 30, plus 4 for
-     *  mappings, 4 for cuts, 3 for sync lengths and 1 for the bar (SPEC.md
-     *  3.3.5). */
+     *  mappings, 4 for cuts, 12 for pitches, 3 for sync lengths and 1 for the
+     *  bar (SPEC.md 3.3.5). */
     static int count(int effects) {
         return C + (maps(effects) ? 4 : 0) + (cuts(effects) ? 4 : 0)
-                + (lengths(effects) ? 3 : 0) + (bar(effects) ? 1 : 0);
+                + (pitches(effects) ? Pitch.COLUMNS : 0) + (lengths(effects) ? 3 : 0)
+                + (bar(effects) ? 1 : 0);
     }
 
     /** The bar column, which is the last, or -1 if the table does not have
@@ -308,8 +332,13 @@ final class Columns {
     /** The sync length column of voice {@code v}, or -1 if the table does not
      *  have one (SPEC.md 1.12.2). */
     static int length(int effects, int v) {
-        return lengths(effects) ? C + (maps(effects) ? 4 : 0) + (cuts(effects) ? 4 : 0) + v
-                : -1;
+        return lengths(effects) ? count(effects & (MAPS | CUTS | PITCHES)) + v : -1;
+    }
+
+    /** The first of the twelve pitch columns, or -1 if the table does not have
+     *  them (SPEC.md 1.14). */
+    static int pitch(int effects) {
+        return pitches(effects) ? count(effects & (MAPS | CUTS)) : -1;
     }
 
     /** The mapping column of effect {@code i}, or -1 if the table does not

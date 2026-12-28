@@ -663,7 +663,8 @@ func checkCore(core []byte, monitor, lean, pcrel, defers, maps bool, binds int) 
 	}
 	if maps && flags&coreMap == 0 {
 		return fmt.Errorf("the core's flags at %d read %d, and a subtune that maps a"+
-			" value, cuts a source or copies from frame needs bit 4 set", CoreFlagsAt, flags)
+			" value, cuts a source, copies from frame or uses a pitch target needs bit 4 set",
+			CoreFlagsAt, flags)
 	}
 	return nil
 }

@@ -318,8 +318,11 @@ final class Host {
     static byte[] tune(byte[] tuneFile, Claims.Fill fill, @Nullable Bank bank) {
         TuneFile tune = Sndh.filled(TuneFile.read(tuneFile), fill);
         byte[] image = Packager.image(tune.packed());
-        int state = Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
-        byte[] near = Bound.near(tuneFile, state, tune.claims());
+        byte[] near = Bound.near(tuneFile,
+                Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT), tune.claims());
+        // the state block of the near part also has the workspace of the pitch
+        // sources
+        int state = Tune.getLong(near, Bound.STATE_AT);
         byte[] table = tune.packed();
         byte[] block = Bound.block(tuneFile);
         int room = near.length;

@@ -48,6 +48,15 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 		{func(p *Pitch) { p.Scales[0].Octave = 384 }, nil, "scale 1 of the pitch block has" +
 			" 400 entries, 384 in an octave: a scale has at most 16384, and an octave 128" +
 			" times a power of two"},
+		{func(p *Pitch) { p.Scales[0].Period = 268402688 }, nil, "scale 1 of the pitch block" +
+			" has a period of 268402688 for entry 0: it has 1 to 268402687, which is 65536" +
+			" times the period"},
+		{func(p *Pitch) { p.Scales[1].Period = 1 << 31 }, nil, "scale 2 of the pitch block" +
+			" has a period of 2147483648 for entry 0: it has 1 to 2147483647, which is 65536" +
+			" times the period"},
+		{func(p *Pitch) { p.Scales[1].Period = 0 }, nil, "scale 2 of the pitch block has a" +
+			" period of 0 for entry 0: it has 1 to 2147483647, which is 65536 times the" +
+			" period"},
 		{nil, func(b []byte) { b[17] = 100 }, "the pitch block at 0 is outside the file"},
 		{func(p *Pitch) { p.Pairs[0].Effect = 4 }, nil, "pair 1 of the pitch block is effect 4" +
 			" and source 2, and it is an effect of 0 to 3 and a source of 1 to 5"},
@@ -124,10 +133,32 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 			numbers[level] = true
 		}
 		want := fmt.Sprintf("| %s | %d | %d | %s | %s |", one.name, len(one.levels), len(numbers),
-			thousands(pitchSource+pitchParts(one.levels, one.buzzer)),
+			thousands(pitchSource+pitchParts(one.levels, len(numbers), one.buzzer)),
 			thousands(2*row*len(one.levels)+pitchRecord+row-2))
 		if !strings.Contains(string(text), want+"\n") {
 			t.Errorf("BINARIES.md 1.6 has another row than %s", want)
+		}
+	}
+}
+
+// A level without a row has 8 bytes. In a tone source with one level, row 0
+// writes the period, which has the 8 bytes of a row and the 10 of a level. A
+// source for the buzzer writes it in each row.
+func TestTheBytesOfALevelWithoutARow(t *testing.T) {
+	for _, one := range []struct {
+		levels      []int
+		count, want int
+		buzzer      bool
+	}{
+		{[]int{0, 2, 2, 0}, 3, 126, false},
+		{[]int{0, 2, 2, 0}, 4, 134, false},
+		{[]int{1, 1}, 2, 52, false},
+		{[]int{1, 1}, 3, 60, false},
+		{[]int{1, 1}, 2, 74, true},
+	} {
+		if got := pitchParts(one.levels, one.count, one.buzzer); got != one.want {
+			t.Errorf("the rows %v of %d levels, buzzer %t: %d bytes, not %d", one.levels,
+				one.count, one.buzzer, got, one.want)
 		}
 	}
 }

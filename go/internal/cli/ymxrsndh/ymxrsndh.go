@@ -330,7 +330,7 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 	}
 	if mapped {
 		switches = append(switches, "the lookup in: a subtune maps a value, cuts a"+
-			" source or copies from frame")
+			" source, copies from frame or uses a pitch target")
 	}
 	if loops != 0 {
 		var timers []string
