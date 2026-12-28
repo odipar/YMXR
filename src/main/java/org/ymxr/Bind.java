@@ -81,8 +81,8 @@ final class Bind {
         // the end of the file (BINARIES.md 1.3). The version of the bound tune
         // determines whether its header has the offset of the block, and not
         // that of the tune file: a tune of version 12 to 16 without mappings
-        // and cuts becomes a bound tune of version 9, and one of version 17
-        // one of version 12.
+        // and cuts becomes a bound tune of version 9, one of version 17 one of
+        // version 12, and one of version 18 one of version 13.
         TuneFile file = TuneFile.read(tune);
         int sources = file.sources().size();
         int block = Tune.getWord(bound, 4) >= Tune.VERSION
@@ -113,7 +113,8 @@ final class Bind {
             int at = Tune.getLong(bound, Bound.PITCH_AT);
             report.row("the pitch block", "at " + at + ", "
                     + Report.count(Tune.getWord(bound, at + Bound.PITCH_SIZE_AT), "byte", "bytes")
-                    + ", and " + Report.count(file.pitch().room(file.sources()), "byte", "bytes")
+                    + ", and " + Report.count(file.pitch().room(file.sources(),
+                            Columns.pitchCuts(file.effects())), "byte", "bytes")
                     + " in the state block");
         }
         report.row("the state block", Report.count(state, "byte", "bytes")

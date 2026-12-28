@@ -78,14 +78,18 @@ final class Tune {
      *  the bar column (SPEC.md 3.3.5, 3.6). */
     static final int CLAIM = 0x0010;
 
-    /** The highest version, with twelve pitch columns and a pitch block. The
-     *  header has the offset of that block at 28, and the source index begins
-     *  at 32. The rest is as in version 16 (SPEC.md 1.14, 3.3.5, 3.7). */
+    /** The version with twelve pitch columns and a pitch block. The header has
+     *  the offset of that block at 28, and the source index begins at 32. The
+     *  rest is as in version 16 (SPEC.md 1.14, 3.3.5, 3.7). */
     static final int PITCH = 0x0011;
 
-    /** In versions 16 and 17, the marks in the word at 10: the tune has a
-     *  sync, the table has sync length columns, the table has a bar column.
-     *  The other bits are the offset of the name (SPEC.md 3.3). */
+    /** The highest version, with a cut or a deferred start on a pitch source.
+     *  The rest is as in version 17 (SPEC.md 1.11.1, 3.3.5, 3.7). */
+    static final int PITCH_CUT = 0x0012;
+
+    /** From version 16 on, the marks in the word at 10: the tune has a sync,
+     *  the table has sync length columns, the table has a bar column. The other
+     *  bits are the offset of the name (SPEC.md 3.3). */
     static final int SYNC_MARK = 0x8000;
     static final int LENGTH_MARK = 0x4000;
     static final int BAR_MARK = 0x2000;
@@ -106,21 +110,23 @@ final class Tune {
     /** The versions that a reader reads, as text for an error. */
     static final String READS = OLDEST + ", " + DEFERRED + ", " + UNMAPPED + ", " + VERSION
             + ", " + CUT + ", " + COPY + ", " + SYNC + ", " + EVEN + ", " + LENGTH + ", "
-            + CLAIM + " or " + PITCH;
+            + CLAIM + ", " + PITCH + " or " + PITCH_CUT;
 
     /** Whether a reader reads this version. */
     static boolean reads(int version) {
-        return version >= OLDEST && version <= PITCH;
+        return version >= OLDEST && version <= PITCH_CUT;
     }
 
     /** The version of a tune with these effects, the lowest one that has what
-     *  the tune uses (SPEC.md 3.3.5). It is 17 for a pitch target, 16 for a
-     *  claim list or a bar column, 15 for a sync length above 1, 13 for a sync,
-     *  12 for copy from frame, 11 for a cut, 10 for a transformation, and
-     *  otherwise 9. Only columns that were read from a file of version 14 have
-     *  that version again. */
+     *  the tune uses (SPEC.md 3.3.5). It is 18 for a cut or a deferred start on
+     *  a pitch source, 17 for a pitch target, 16 for a claim list or a bar
+     *  column, 15 for a sync length above 1, 13 for a sync, 12 for copy from
+     *  frame, 11 for a cut, 10 for a transformation, and otherwise 9. Only
+     *  columns that were read from a file of version 14 have that version
+     *  again. */
     static int version(int effects) {
-        return Columns.pitches(effects) ? PITCH
+        return Columns.pitchCuts(effects) ? PITCH_CUT
+                : Columns.pitches(effects) ? PITCH
                 : Columns.claims(effects) || Columns.bar(effects) ? CLAIM
                 : Columns.lengths(effects) ? LENGTH
                 : Columns.evens(effects) ? EVEN
@@ -136,7 +142,7 @@ final class Tune {
      *  has. */
     static int columns(int version, int effects) {
         return switch (version) {
-            case PITCH -> Columns.count(effects | Columns.PITCHES);
+            case PITCH, PITCH_CUT -> Columns.count(effects | Columns.PITCHES);
             case LENGTH -> Columns.count(effects | Columns.LENGTHS);
             default -> version >= CUT ? Columns.count(effects)
                     : version == VERSION ? Columns.MAPPED : Columns.C;
@@ -146,11 +152,11 @@ final class Tune {
     /**
      * The offset of the source index. It comes after the header, which is a
      * long larger for each optional block: 16 in versions 7 to 9, 20 in
-     * version 10, 24 in versions 11 to 15, 28 in version 16 and 32 in version
-     * 17 (SPEC.md 3.3).
+     * version 10, 24 in versions 11 to 15, 28 in version 16 and 32 in versions
+     * 17 and 18 (SPEC.md 3.3).
      */
     static int indexAt(int version) {
-        return version == PITCH ? PITCH_AT + 4 : version == CLAIM ? CLAIMS_AT + 4
+        return version >= PITCH ? PITCH_AT + 4 : version == CLAIM ? CLAIMS_AT + 4
                 : version >= CUT ? CUTS_AT + 4
                 : version == VERSION ? TRANSFORMATIONS_AT + 4 : INDEX_AT;
     }
@@ -196,11 +202,11 @@ final class Tune {
      *  3.3, 3.5.2). */
     static final int CUTS_AT = 20;
 
-    /** The offset of the field for the claim list, in versions 16 and 17
-     *  (SPEC.md 3.3, 3.6). */
+    /** The offset of the field for the claim list, from version 16 on (SPEC.md
+     *  3.3, 3.6). */
     static final int CLAIMS_AT = 24;
 
-    /** The offset of the field for the pitch block, in version 17 (SPEC.md
+    /** The offset of the field for the pitch block, from version 17 on (SPEC.md
      *  3.3, 3.7). */
     static final int PITCH_AT = 28;
 
@@ -633,7 +639,7 @@ final class Tune {
         byte[] claims = version >= CLAIM ? columns.claims.bytes() : new byte[0];
         int claimsAt = here;
         here = align(here + claims.length);
-        byte[] pitch = version == PITCH ? columns.pitch.bytes() : new byte[0];
+        byte[] pitch = version >= PITCH ? columns.pitch.bytes() : new byte[0];
         int pitchAt = here;
         here = align(here + pitch.length);
         int tableAt = here;
@@ -658,7 +664,7 @@ final class Tune {
             putLong(file, CLAIMS_AT, claimsAt);
             System.arraycopy(claims, 0, file, claimsAt, claims.length);
         }
-        if (version == PITCH) {
+        if (version >= PITCH) {
             putLong(file, PITCH_AT, pitchAt);
             System.arraycopy(pitch, 0, file, pitchAt, pitch.length);
         }
@@ -1090,7 +1096,8 @@ final class Tune {
 
     /** The effects byte of a tune file. From version 16 on, the marks for
      *  sync length columns and the bar column are added in the bits above it,
-     *  and in version 17 also {@link Columns#PITCHES} (SPEC.md 3.3). */
+     *  from version 17 on also {@link Columns#PITCHES}, and in version 18
+     *  {@link Columns#PITCH_CUTS} (SPEC.md 3.3). */
     static int marked(byte[] file) {
         int effects = file[EFFECTS_AT] & 0xFF;
         int version = getWord(file, 4);
@@ -1098,7 +1105,8 @@ final class Tune {
             int marks = getWord(file, NAME_AT);
             effects |= ((marks & LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
                     | ((marks & BAR_MARK) != 0 ? Columns.BAR : 0)
-                    | (version == PITCH ? Columns.PITCHES : 0);
+                    | (version >= PITCH ? Columns.PITCHES : 0)
+                    | (version == PITCH_CUT ? Columns.PITCH_CUTS : 0);
         }
         return effects;
     }

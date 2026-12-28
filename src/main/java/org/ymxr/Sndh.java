@@ -102,7 +102,7 @@ final class Sndh {
     /**
      * Bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
      * transformations, cuts, copy from frame and pitch targets. It reads
-     * bound tunes of versions 7 to 12 (SPEC.md 1.10, 1.11, 1.14, 3.3).
+     * bound tunes of versions 7 to 13 (SPEC.md 1.10, 1.11, 1.14, 3.3).
      */
     static final int CORE_MAP = 16;
 
@@ -747,15 +747,17 @@ final class Sndh {
     }
 
     /** The version of these tune files as a set, which is also that of a
-     *  multi file: 12 if a tune has a pitch block, otherwise 11 if a tune has
-     *  cuts, 10 if a tune has transformations, and otherwise 9. For a tune of
-     *  version 12 to 16, the effects used mark this (tools.md 11.1). */
+     *  multi file: 13 if a tune has a cut or a deferred start on a pitch
+     *  source, otherwise 12 if a tune has a pitch block, 11 if a tune has cuts,
+     *  10 if a tune has transformations, and otherwise 9. For a tune of version
+     *  12 to 16, the effects used mark this (tools.md 11.1). */
     static int binds(List<byte[]> tuneFiles) {
         int most = Tune.UNMAPPED;
         for (byte[] tune : tuneFiles) {
             if (tune.length >= Tune.INDEX_AT) {
                 int version = Tune.getWord(tune, 4);
-                int pitches = version >= Tune.PITCH ? Columns.PITCHES : 0;
+                int pitches = (version >= Tune.PITCH ? Columns.PITCHES : 0)
+                        | (version == Tune.PITCH_CUT ? Columns.PITCH_CUTS : 0);
                 most = Math.max(most, Bound.layout(version, tune[8] & 0xFF | pitches));
             }
         }

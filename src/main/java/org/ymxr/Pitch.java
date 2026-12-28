@@ -26,7 +26,7 @@ import org.ymxs.YMXS;
  *                  effect, the source, the target less 31, the number of
  *                  levels; a word with the offset of its list from the first
  *                  byte of the block; and a word with the number of detunes in
- *                  that list
+ *                  that list, and in version 18 two flags above it
  *           ..     the lists: a word for each detune, its offset from the
  *                  first byte of the list
  *           ..     the detunes: a word for each level
@@ -72,6 +72,11 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
      *  that of a pair (SPEC.md 3.7). */
     static final int HEAD = 24;
     static final int PAIR = 8;
+
+    /** The flags of a pair in version 18, above the number of its detunes in
+     *  the word at 6 (SPEC.md 3.7). */
+    private static final int CUTS = 0x8000;
+    private static final int WAITS = 0x4000;
 
     /** The highest number of entries of a scale. The play call reads an entry
      *  at a signed word of bytes. */
@@ -121,8 +126,25 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
     /**
      * A pitch source on an effect. The player has a tick handler for each of
      * its rows. {@code list} is the index of the list with its detunes.
+     *
+     * <p>{@code cuts} and {@code waits} are for version 18 alone. {@code cuts}
+     * means that the effect plays the source under a cut, that a deferred start
+     * of the source is in a row, or that such a start of any source waits while
+     * this one runs. {@code waits} is that last case alone.
      */
-    record Pair(int effect, int source, int target, int levels, int list) {
+    record Pair(int effect, int source, int target, int levels, int list, boolean cuts,
+                boolean waits) {
+
+        /** A pair without the flags. */
+        Pair(int effect, int source, int target, int levels, int list) {
+            this(effect, source, target, levels, list, false, false);
+        }
+
+        /** The bytes before the rows of a chain in version 18. {@code row} is the
+         *  size of a handler. */
+        private int head(int row) {
+            return !cuts ? row : waits ? WAIT_HEAD : CUT_HEAD;
+        }
     }
 
     Pitch {
@@ -235,7 +257,8 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             out[at + 2] = (byte) (one.target() - TARGET);
             out[at + 3] = (byte) one.levels();
             Tune.putWord(out, at + 4, listAt[one.list()]);
-            Tune.putWord(out, at + 6, lists.get(one.list()).size());
+            Tune.putWord(out, at + 6, lists.get(one.list()).size()
+                    | (one.cuts() ? CUTS : 0) | (one.waits() ? WAITS : 0));
         }
         for (int i = 0; i < listAt.length; i++) {
             for (int k = 0; k < lists.get(i).size(); k++) {
@@ -262,9 +285,10 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
 
     /**
      * Reads the block at {@code at}, which ends before {@code end}, in a file
-     * with this number of sources (SPEC.md 3.3.4, 3.7).
+     * with this number of sources (SPEC.md 3.3.4, 3.7). {@code cuts} is true if
+     * its pairs can have flags.
      */
-    static Pitch read(byte[] file, long at, long end, int sources) {
+    static Pitch read(byte[] file, long at, long end, int sources, boolean cuts) {
         if (at < 0 || at + HEAD > end || end > file.length) {
             throw outside(at);
         }
@@ -305,6 +329,8 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             check(pair, pairs, scales, sources);
             int from = Tune.getWord(block, one + 4);
             int size = Tune.getWord(block, one + 6);
+            int flags = cuts ? size & (CUTS | WAITS) : 0;
+            size -= flags;
             if (from + 2 * size > block.length || size < 1 || size > DETUNES) {
                 throw new IllegalArgumentException("the list of pair " + i + " is " + size
                         + " detunes at " + from + " of the pitch block, and it is 1 to " + DETUNES
@@ -346,7 +372,7 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
                 lists.add(list);
             }
             pairs.add(new Pair(pair.effect(), pair.source(), pair.target(), pair.levels(),
-                    listAt.get(key)));
+                    listAt.get(key), (flags & CUTS) != 0, (flags & WAITS) != 0));
         }
         return new Pitch(scales, pairs, lists, detunes).fits();
     }
@@ -399,18 +425,27 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
 
     /** The parts of the workspace of a pitch block, as in 68k/player/pitch.S:
      *  the bytes of a handler for a tone and of one for the buzzer, those of
-     *  the record of a pair, and the addresses of the pairs of a source. */
+     *  the record of a pair, and the addresses of the pairs of a source.
+     *  {@code CUT_RECORD_BYTES} is the record of a pair in version 18. */
     static final int ROW_BYTES = 32;
     static final int SHAPE_ROW_BYTES = 64;
     static final int RECORD_BYTES = 44;
+    static final int CUT_RECORD_BYTES = 64;
     static final int SOURCE_BYTES = 16;
 
+    /** The bytes before the rows of a chain in version 18: for a pair with
+     *  {@code cuts}, and for one with {@code waits} too. Without these flags
+     *  they are those of a handler. */
+    private static final int CUT_HEAD = 128;
+    private static final int WAIT_HEAD = 192;
+
     /** The bytes that the player needs in its workspace for the scales, the
-     *  sources and the pairs. A chain that would cross a multiple of 65,536
-     *  begins at it instead. For each of these there is room for the longest
-     *  chain once more, and that room is counted too: with n of them the bytes
-     *  are fewer than n times 65,536. */
-    int room(List<Table> sources) {
+     *  sources and the pairs. {@code cuts} is true for version 18, where a
+     *  chain has more bytes before its rows. A chain that would cross a
+     *  multiple of 65,536 begins at it instead. For each of these there is room
+     *  for the longest chain once more, and that room is counted too: with n of
+     *  them the bytes are fewer than n times 65,536. */
+    int room(List<Table> sources, boolean cuts) {
         int room = Tune.align(2 * (scales.get(0).entries() + scales.get(1).entries()));
         int longest = 0;
         int last = 0;
@@ -422,8 +457,8 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
                 last = pair.source();
                 room += SOURCE_BYTES + parts(levels, pair.levels(), buzzer);
             }
-            int chain = row * levels.length;
-            room += row - 2 + 2 * chain + RECORD_BYTES;
+            int chain = row * levels.length + (cuts ? pair.head(row) : 0);
+            room += row - 2 + 2 * chain + (cuts ? CUT_RECORD_BYTES : RECORD_BYTES);
             longest = Math.max(longest, chain);
         }
         return Tune.align(room + longest * (room / ((1 << 16) - longest) + 1));

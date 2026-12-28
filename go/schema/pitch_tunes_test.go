@@ -1357,7 +1357,7 @@ func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {
 // player of these tests, at the same times. The tunes have one prescaler,
 // because the two round the rest of a period in another way at a new one.
 func TestTheModelPlaysThePitchesOfARandomTune(t *testing.T) {
-	plays, parts, ticks := 0, 0, 0
+	plays, parts := 0, 0
 	for seed := range 1500 {
 		tune := randomTune(&dice{state: uint32(seed)})
 		divides := prescaler([]int{10, 64, 200}[seed%3])
@@ -1403,7 +1403,6 @@ func TestTheModelPlaysThePitchesOfARandomTune(t *testing.T) {
 					c := &player.clocks[i]
 					if c.divisor != 0 && c.next == now {
 						player.tick(i)
-						ticks++
 					}
 					if c.divisor != 0 {
 						next = min(next, c.next)
@@ -1428,7 +1427,6 @@ func TestTheModelPlaysThePitchesOfARandomTune(t *testing.T) {
 		t.Errorf("%d of the tunes have a pitch source, and %d a cut or a deferred start on one",
 			plays, parts)
 	}
-	t.Log(plays, parts, ticks)
 }
 
 // The pitch tune of the kit must play the two tables of YMXS, SPEC.md 3.10.8:

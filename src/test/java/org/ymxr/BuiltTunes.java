@@ -928,6 +928,44 @@ final class BuiltTunes {
                 List.of(down), List.of(new org.ymxs.YMXS.Cut(1, 2)), Claims.NONE, columns.pitch);
     }
 
+    /**
+     * {@link #pitchedCut} with cuts and a deferred start on the pitch sources,
+     * which needs version 18 (SPEC.md 3.3.5).
+     *
+     * <ul>
+     * <li>Effect 0 starts source 1 with rows 2 to 5, and row 2 changes these to
+     *     rows 4 to 7. Row 3 has the start of source 2 without a cut, and it
+     *     waits for the last of those rows.
+     * <li>Effect 1 plays rows 1 and 2 of source 3 from row 9 on. Row 4 starts
+     *     this source with all rows again.
+     * <li>Effect 2 has source 1 without a cut, so that pair has no flag.
+     * </ul>
+     */
+    static Columns pitchedParts() {
+        Columns columns = pitchedCut();
+        byte[][] c = columns.column;
+        int cut = Columns.CUT;
+        c[cut][0] = (byte) 0x82;
+        c[cut][2] = (byte) 0x83;
+        c[cut][3] = (byte) 0x80;
+        c[cut][columns.repeat] = (byte) 0x82;
+        c[Columns.EFFECT + 2][3] = (byte) (0x80 | Columns.DEFERRED | 5);
+        c[Columns.EFFECT + 3][3] = 100;
+        c[cut + 1][columns.repeat] = (byte) 0x80;
+        c[cut + 1][9] = (byte) 0x81;
+        List<org.ymxs.YMXS.Cut> cuts = new java.util.ArrayList<>(columns.cuts);
+        cuts.add(new org.ymxs.YMXS.Cut(2, 5));
+        cuts.add(new org.ymxs.YMXS.Cut(4, 7));
+        Pitch block = columns.pitch;
+        List<Pitch.Pair> pairs = List.of(new Pitch.Pair(0, 1, 31, 4, 0, true, true),
+                new Pitch.Pair(2, 1, 33, 4, 0), new Pitch.Pair(0, 2, 31, 2, 1, true, false),
+                new Pitch.Pair(1, 3, 34, 3, 2, true, false));
+        return new Columns(c, columns.repeat,
+                columns.effects | Columns.DEFERS | Columns.PITCH_CUTS, columns.transformations,
+                cuts, Claims.NONE, new Pitch(block.scales(), pairs, block.lists(),
+                        block.detunes()));
+    }
+
     /** The tune file for these columns, with the sources of {@link #pitched}
      *  and source 4 of {@link #pitchedCut}, and without padding. */
     static byte[] pitchFile(Columns columns) {

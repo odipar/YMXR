@@ -87,7 +87,7 @@ final class HostLayout {
             out.append(",\"cuts\":")
                     .append((long) head + Tune.getLong(file, head + Bound.CUTS_AT));
         }
-        if (bound == Bound.PITCH) {
+        if (bound >= Bound.PITCH) {
             out.append(",\"pitch\":")
                     .append((long) head + Tune.getLong(file, head + Bound.PITCH_AT));
         }

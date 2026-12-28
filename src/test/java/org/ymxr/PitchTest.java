@@ -23,6 +23,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import org.dtx.Table;
 import org.junit.jupiter.api.Test;
 import org.ymxr.Pitch.Pair;
 import org.ymxr.Pitch.Scale;
@@ -30,7 +31,8 @@ import org.ymxr.Pitch.Scale;
 /**
  * Tests the pitch block (SPEC.md 3.7), and what the tools make of a tune file
  * with one, with the same cases as in the Go tree. The tunes are those of
- * {@link BuiltTunes#pitched} and {@link BuiltTunes#pitchedCut}.
+ * {@link BuiltTunes#pitched}, {@link BuiltTunes#pitchedCut} and
+ * {@link BuiltTunes#pitchedParts}.
  */
 final class PitchTest {
 
@@ -57,7 +59,82 @@ final class PitchTest {
     @Test
     void aPitchBlockReadsBack() {
         byte[] block = chords().bytes();
-        assertEquals(chords(), Pitch.read(block, 0, block.length, 5));
+        for (boolean cuts : new boolean[] {false, true}) {
+            assertEquals(chords(), Pitch.read(block, 0, block.length, 5, cuts));
+        }
+    }
+
+    /** In version 18 a pair has two flags above the number of its detunes. In
+     *  version 17 these bits are part of that number (SPEC.md 3.7). */
+    @Test
+    void aPairHasTwoFlagsInVersion18() {
+        Parts parts = new Parts();
+        parts.pairs.set(0, new Pair(0, 2, Pitch.TARGET, 3, 0, true, false));
+        parts.pairs.set(2, new Pair(1, 5, Pitch.BUZZER, 2, 1, true, true));
+        byte[] block = parts.pitch().bytes();
+        byte[] plain = chords().bytes();
+        int[] words = {0x8002, 2, 0xC001};
+        for (int i = 0; i < words.length; i++) {
+            int at = Pitch.HEAD + Pitch.PAIR * i + 6;
+            assertEquals(words[i], Tune.getWord(block, at), "the word of pair " + (i + 1));
+            Tune.putWord(plain, at, words[i]);
+        }
+        assertArrayEquals(plain, block, "the flags are only in these words");
+        assertEquals(parts.pitch(), Pitch.read(block, 0, block.length, 5, true));
+        String rest = " detunes at 48 of the pitch block, and it is 1 to 256 inside the block";
+        assertEquals("the list of pair 1 is 32770" + rest,
+                assertThrows(IllegalArgumentException.class,
+                        () -> Pitch.read(block, 0, block.length, 5, false)).getMessage());
+        for (int bit = 0x2000; bit > 0x100; bit /= 2) {
+            Tune.putWord(block, Pitch.HEAD + 6, 0x8002 | bit);
+            assertEquals("the list of pair 1 is " + (2 + bit) + rest,
+                    assertThrows(IllegalArgumentException.class,
+                            () -> Pitch.read(block, 0, block.length, 5, true)).getMessage());
+        }
+    }
+
+    /** The bytes of a pair in the workspace: the padding before its two chains,
+     *  the chains with the bytes before their rows, and its record. */
+    private static int pair(int row, int head, int rows, int record) {
+        return row - 2 + 2 * (head + row * rows) + record;
+    }
+
+    /** The workspace of version 18 has more bytes before the rows of a chain,
+     *  and in the record of each pair. The third pair is for the buzzer, with 4
+     *  rows. The last term is the longest chain, once for each 65,536
+     *  bytes. */
+    @Test
+    void theWorkspaceOfVersion18() {
+        Table tone = Table.of(8, 0, 1, new byte[][] {{0, 1, 2, 1, 0, 1, 2, (byte) 0x81}});
+        Table buzzer = Table.of(4, 0, 1, new byte[][] {{0x08, 0x1A, 0x0C, (byte) 0x9E}});
+        List<Table> sources = Arrays.asList(null, tone, null, null, buzzer);
+        int shared = Tune.align(2 * (400 + 90))
+                + Pitch.SOURCE_BYTES + Pitch.parts(new int[] {0, 1, 2, 1, 0, 1, 2, 1}, 3, false)
+                + Pitch.SOURCE_BYTES + Pitch.parts(new int[] {0, 1, 0, 1}, 2, true);
+        record Room(boolean cuts, boolean[][] flags, int want) {
+        }
+        boolean[] none = {false, false};
+        boolean[] cut = {true, false};
+        boolean[] waits = {true, true};
+        for (Room one : List.of(
+                new Room(false, new boolean[][] {none, none, none},
+                        2 * pair(32, 0, 8, 44) + pair(64, 0, 4, 44) + 256),
+                new Room(true, new boolean[][] {none, none, none},
+                        2 * pair(32, 32, 8, 64) + pair(64, 64, 4, 64) + 320),
+                new Room(true, new boolean[][] {cut, none, none}, pair(32, 128, 8, 64)
+                        + pair(32, 32, 8, 64) + pair(64, 64, 4, 64) + 384),
+                new Room(true, new boolean[][] {cut, waits, waits}, pair(32, 128, 8, 64)
+                        + pair(32, 192, 8, 64) + pair(64, 192, 4, 64) + 448))) {
+            Parts parts = new Parts();
+            for (int i = 0; i < one.flags.length; i++) {
+                Pair pair = parts.pairs.get(i);
+                parts.pairs.set(i, new Pair(pair.effect(), pair.source(), pair.target(),
+                        pair.levels(), pair.list(), one.flags[i][0], one.flags[i][1]));
+            }
+            assertEquals(Tune.align(shared + one.want), parts.pitch().room(sources, one.cuts),
+                    "version 18 is " + one.cuts + ", with the flags "
+                            + Arrays.deepToString(one.flags));
+        }
     }
 
     /** A case for the errors of a block: a change of a block that is right, as
@@ -129,8 +206,10 @@ final class PitchTest {
             one.change().accept(parts);
             byte[] block = parts.pitch().bytes();
             one.bytes().accept(block);
-            assertEquals(one.message(), assertThrows(IllegalArgumentException.class,
-                    () -> Pitch.read(block, 0, block.length, 5)).getMessage());
+            for (boolean cuts : new boolean[] {false, true}) {
+                assertEquals(one.message(), assertThrows(IllegalArgumentException.class,
+                        () -> Pitch.read(block, 0, block.length, 5, cuts)).getMessage());
+            }
         }
     }
 
@@ -141,16 +220,16 @@ final class PitchTest {
     @Test
     void theLimitsOfABlockWhoseDetunesOverlap() {
         byte[] three = overlapping(3);
-        assertEquals(768, Pitch.read(three, 0, three.length, 3).detunes().size());
+        assertEquals(768, Pitch.read(three, 0, three.length, 3, false).detunes().size());
         byte[] four = overlapping(4);
         assertEquals("the pitch block of the tune has a detune 32768 bytes after the start of its"
                 + " list, and a list reaches 32767 bytes",
                 assertThrows(IllegalArgumentException.class,
-                        () -> Pitch.read(four, 0, four.length, 4)).getMessage());
+                        () -> Pitch.read(four, 0, four.length, 4, false)).getMessage());
         byte[] eight = overlapping(8);
         assertEquals("the pitch block of the tune is 69720 bytes, and a pitch block is 65535"
                 + " bytes at most", assertThrows(IllegalArgumentException.class,
-                        () -> Pitch.read(eight, 0, eight.length, 8)).getMessage());
+                        () -> Pitch.read(eight, 0, eight.length, 8, false)).getMessage());
     }
 
     /** A block of this kind with a number of sources. */
@@ -332,6 +411,41 @@ final class PitchTest {
         assertEquals("not a YMXR file", reads(Arrays.copyOf(file, 31)));
         Tune.putLong(file, Tune.PITCH_AT, file.length);
         assertEquals("the pitch block at " + file.length + " is outside the file", reads(file));
+    }
+
+    /** A cut or a deferred start on a pitch source needs version 18. The header
+     *  has the fields of version 17, and the pitch block has the flags of the
+     *  pairs. */
+    @Test
+    void aTuneWithACutOnAPitchSourceWritesVersion18() {
+        Columns columns = BuiltTunes.pitchedParts();
+        byte[] file = BuiltTunes.pitchFile(columns);
+        int effects = 0x0F | Columns.DEFERS | Columns.MAPS | Columns.CUTS;
+        assertEquals(18, Tune.getWord(file, 4));
+        assertEquals(effects, file[Tune.EFFECTS_AT] & 0xFF);
+        int pitch = Tune.getLong(file, Tune.PITCH_AT);
+        byte[] block = columns.pitch.bytes();
+        assertArrayEquals(block, Arrays.copyOfRange(file, pitch, pitch + block.length));
+        int[] words = {0xC002, 2, 0x8001, 0x8002};
+        for (int i = 0; i < words.length; i++) {
+            assertEquals(words[i], Tune.getWord(block, Pitch.HEAD + Pitch.PAIR * i + 6),
+                    "the word of pair " + (i + 1));
+        }
+        TuneFile read = TuneFile.read(file);
+        assertEquals(18, read.version());
+        assertEquals(effects | Columns.CLAIMS | Columns.PITCHES | Columns.PITCH_CUTS,
+                read.effects());
+        assertEquals(effects | Columns.PITCHES | Columns.PITCH_CUTS, Tune.marked(file));
+        assertEquals(columns.pitch, read.pitch());
+        assertEquals(columns.cuts.toString(), read.cuts().toString());
+        for (int c = 0; c < columns.count(); c++) {
+            assertArrayEquals(columns.column[c], read.table().column(c), "column " + c);
+        }
+        assertEquals("not a YMXR file", reads(Arrays.copyOf(file, 31)));
+        // the same file as version 17 has a number of detunes above 256
+        Tune.putWord(file, 4, 17);
+        assertEquals("the list of pair 1 is 49154 detunes at 56 of the pitch block, and it is 1"
+                + " to 256 inside the block", reads(file));
     }
 
     /** The message of the reader for a file with an error. */
@@ -688,8 +802,8 @@ final class PitchTest {
     /** Compares a bound tune with the tune file that it is for: the effects,
      *  the table, the sources, the cuts and the pitch block. */
     private static void same(TuneFile bound, TuneFile tune) {
-        assertEquals(Bound.PITCH, bound.version());
-        // a tune file of version 17 has a claim list, which is empty here
+        assertEquals(Bound.layout(tune), bound.version());
+        // a tune file with a pitch block has a claim list, which is empty here
         assertEquals(tune.effects() & ~Columns.CLAIMS, bound.effects());
         assertEquals(tune.frameRate(), bound.frameRate());
         assertEquals(tune.pitch(), bound.pitch());
@@ -704,16 +818,27 @@ final class PitchTest {
         }
     }
 
-    /** A bound tune of version 12 has its source index at 36, then the cut
-     *  index if it has cuts, and then the pitch block. Its state block also
-     *  has the workspace of the pitch sources (BINARIES.md 1.2, 1.6). */
+    /** A bound tune of version 12 has its source index at 36. One of version 13
+     *  has it at 40, after a long that is 0. Then come the cut index if it has
+     *  cuts, and the pitch block. Its state block also has the workspace of the
+     *  pitch sources (BINARIES.md 1.2, 1.6). */
     @Test
     void aBoundTuneWithAPitchBlockReadsBack() {
-        for (Columns columns : List.of(BuiltTunes.pitched(), BuiltTunes.pitchedCut())) {
-            TuneFile tune = tune(columns);
-            byte[] bound = Bound.of(BuiltTunes.pitchFile(columns));
+        record Tuned(Columns columns, int version, int index) {
+        }
+        for (Tuned one : List.of(new Tuned(BuiltTunes.pitched(), 12, 36),
+                new Tuned(BuiltTunes.pitchedCut(), 12, 36),
+                new Tuned(BuiltTunes.pitchedParts(), 13, 40))) {
+            TuneFile tune = tune(one.columns);
+            byte[] bound = Bound.of(BuiltTunes.pitchFile(one.columns));
+            assertEquals(one.version, Tune.getWord(bound, 4));
+            assertEquals(one.version, Bound.layout(tune));
+            assertEquals(one.index, Bound.indexAt(one.version));
+            if (one.version == 13) {
+                assertEquals(0, Tune.getLong(bound, 36));
+            }
             same(Bound.read(bound, 0), tune);
-            int at = 36 + 4 * tune.sources().size();
+            int at = one.index + 4 * tune.sources().size();
             if (tune.cuts().isEmpty()) {
                 assertEquals(0, Tune.getLong(bound, Bound.CUTS_AT));
                 assertEquals(0, Tune.getLong(bound, Bound.TRANSFORMATIONS_AT));
@@ -724,12 +849,12 @@ final class PitchTest {
             assertEquals(at, Tune.getLong(bound, Bound.PITCH_AT));
             int size = tune.pitch().bytes().length;
             assertEquals(size, Tune.getWord(bound, at + Bound.PITCH_SIZE_AT));
-            assertEquals(Tune.align(at + size), Tune.getLong(bound, 36) & ~Tune.COUNTED);
+            assertEquals(Tune.align(at + size), Tune.getLong(bound, one.index) & ~Tune.COUNTED);
             int image = Tune.getLong(bound, Bound.IMAGE_AT);
             int table = Tune.align(Tune.getLong(bound,
                     image + Bound.FORMAT_AT + Bound.FORMAT_STATE_AT));
             assertEquals(table, Tune.getLong(bound, at + Bound.PITCH_STATE_AT));
-            assertEquals(table + tune.pitch().room(tune.sources()),
+            assertEquals(table + tune.pitch().room(tune.sources(), one.version == 13),
                     Tune.getLong(bound, Bound.STATE_AT));
         }
     }
@@ -739,36 +864,57 @@ final class PitchTest {
      *  (BINARIES.md 6.3, 6.7). */
     @Test
     void theLayoutHasThePitchBlock() {
-        byte[] file = BuiltTunes.pitchFile(BuiltTunes.pitchedCut());
-        Map.of(0, Bound.of(file), 28, Host.tune(file, Claims.Fill.NONE)).forEach((at, made) -> {
-            String record = Layout.of(made);
-            for (String want : List.of(
-                    ",\"cuts\":" + (at + 52) + ",\"pitch\":" + (at + 64) + "}\n",
-                    "{\"part\":\"cuts\",\"at\":" + (at + 52) + ",\"count\":1,\"bytes\":10}\n"
-                            + "{\"part\":\"pitch\",\"at\":" + (at + 64)
-                            + ",\"count\":4,\"bytes\":98}\n"
-                            + "{\"part\":\"source\",\"number\":1,\"at\":" + (at + 164)
-                            + "}\n")) {
-                assertTrue(record.contains(want), record);
-            }
-        });
+        record Parted(Columns columns, int cuts, int count, int pitch, int sources) {
+        }
+        for (Parted one : List.of(new Parted(BuiltTunes.pitchedCut(), 52, 1, 64, 164),
+                new Parted(BuiltTunes.pitchedParts(), 56, 3, 84, 184))) {
+            byte[] file = BuiltTunes.pitchFile(one.columns);
+            Map.of(0, Bound.of(file), 28, Host.tune(file, Claims.Fill.NONE)).forEach((at, made) -> {
+                String record = Layout.of(made);
+                int cuts = at + one.cuts;
+                int pitch = at + one.pitch;
+                for (String want : List.of(
+                        ",\"cuts\":" + cuts + ",\"pitch\":" + pitch + "}\n",
+                        "{\"part\":\"cuts\",\"at\":" + cuts + ",\"count\":" + one.count
+                                + ",\"bytes\":" + (2 + 8 * one.count) + "}\n"
+                                + "{\"part\":\"pitch\",\"at\":" + pitch
+                                + ",\"count\":4,\"bytes\":98}\n"
+                                + "{\"part\":\"source\",\"number\":1,\"at\":"
+                                + (at + one.sources) + "}\n")) {
+                    assertTrue(record.contains(want), record);
+                }
+            });
+        }
     }
 
-    /** Version 12 is above the others, so a set with a pitch block binds at 12,
-     *  and so does a multi file (BINARIES.md 1.2, tools.md 11.1). */
+    /** Version 12 is above the versions of a tune without a pitch block, and
+     *  version 13 above version 12. A set binds at the highest one of its
+     *  tunes, and a multi file has that version too (BINARIES.md 1.2, tools.md
+     *  11.1). */
     @Test
     void aSetWithAPitchBlockBindsAt12() {
         byte[] nine = BuiltTunes.fourTimers().file();
         byte[] ten = BuiltTunes.mapped().file();
         byte[] pitch = BuiltTunes.pitchFile(BuiltTunes.pitched());
         byte[] both = BuiltTunes.pitchFile(BuiltTunes.pitchedCut());
+        byte[] parts = BuiltTunes.pitchFile(BuiltTunes.pitchedParts());
         assertEquals(12, Sndh.binds(List.of(pitch)));
         assertEquals(12, Sndh.binds(List.of(both)));
         assertEquals(12, Sndh.binds(List.of(ten, pitch, nine)));
         assertEquals(10, Sndh.binds(List.of(ten, nine)));
+        assertEquals(13, Sndh.binds(List.of(parts)));
+        assertEquals(13, Sndh.binds(List.of(pitch, parts, ten)));
         byte[] multi = Multi.of(List.of(ten, pitch), List.of("ten", "pitch"));
         assertEquals(12, Tune.getWord(multi, 4));
         assertArrayEquals(pitch, Multi.read(multi).tunes().get(1));
+    }
+
+    /** The core with the lookup and deferred starts, for bound tunes to version
+     *  13. */
+    private static byte[] core() {
+        byte[] core = Binaries.core(false, false, true, true, true);
+        Tune.putWord(core, 18, Bound.PITCH_CUT);
+        return core;
     }
 
     /** A tune with more columns has a larger state block, whose size is also in
@@ -778,9 +924,7 @@ final class PitchTest {
     @Test
     void aPitchTuneKeepsTheSizeOfItsStateInASet() {
         byte[] first = BuiltTunes.pitchFile(BuiltTunes.pitched());
-        byte[] core = Binaries.core(false, false, true, false, true);
-        Tune.putWord(core, 18, Bound.PITCH);
-        byte[] file = Sndh.of(core,
+        byte[] file = Sndh.of(core(),
                 List.of(first, BuiltTunes.pitchFile(BuiltTunes.pitchedCut())),
                 new Sndh.Options("set", null, null, false, false));
         int at = Sndh.coreAt(file, Sndh.even(Tune.getWord(file, 2) + 2));
@@ -802,18 +946,18 @@ final class PitchTest {
                         + Bound.FORMAT_STATE_AT)};
     }
 
-    /** Three subtunes with pitch sources in an SNDH file. The first and the
-     *  last have the same sources, which are once in the file. The state block
-     *  is that of the subtune that needs the most. */
+    /** Four subtunes with pitch sources in an SNDH file. They have the same
+     *  sources, which are once in the file. The state block is that of the
+     *  subtune that needs the most. */
     @Test
     void anSndhFileHasThePitchBlockOfEachSubtune() {
         Columns last = BuiltTunes.pitched();
         last.column[Columns.C + 8][1]++;
-        List<Columns> columns = List.of(BuiltTunes.pitched(), BuiltTunes.pitchedCut(), last);
+        List<Columns> columns = List.of(BuiltTunes.pitched(), BuiltTunes.pitchedCut(),
+                BuiltTunes.pitchedParts(), last);
         List<byte[]> tunes = columns.stream().map(BuiltTunes::pitchFile).toList();
         Sndh.Options options = new Sndh.Options("set", null, null, false, false);
-        byte[] core = Binaries.core(false, false, true, false, true);
-        Tune.putWord(core, 18, Bound.PITCH);
+        byte[] core = core();
         byte[] file = Sndh.of(core, tunes, options);
         int at = Sndh.coreAt(file, Sndh.even(Tune.getWord(file, 2) + 2));
         int table = at + Tune.getLong(file, at + Sndh.CORE_TABLE_AT);
@@ -822,17 +966,21 @@ final class PitchTest {
             int bound = at + Tune.getLong(file, table + 2 + 4 * i);
             TuneFile read = Bound.read(file, bound);
             same(read, tune(columns.get(i)));
+            int index = bound + (i == 2 ? 40 : 36);
             for (int s = 0; s < read.sources().size(); s++) {
-                sources.add(bound + Tune.getLong(file, bound + 36 + 4 * s) & ~Tune.COUNTED);
+                sources.add(bound + Tune.getLong(file, index + 4 * s) & ~Tune.COUNTED);
             }
         }
-        assertEquals(4, sources.size(), "ten sources, of which four are different");
+        assertEquals(4, sources.size(), "fourteen sources, of which four are different");
         assertEquals(List.of(), Ticked.warnings(file, null));
-        assertEquals(3, Layout.of(file).split("\"part\":\"pitch\",", -1).length - 1);
-        Tune.putWord(core, 18, Bound.PITCH - 1);
-        assertEquals("the core reads bound tunes to version 11, and this binds at 12",
-                assertThrows(IllegalArgumentException.class,
-                        () -> Sndh.of(core, tunes, options)).getMessage());
+        assertEquals(4, Layout.of(file).split("\"part\":\"pitch\",", -1).length - 1);
+        for (int binds : new int[] {12, 13}) {
+            Tune.putWord(core, 18, binds - 1);
+            List<byte[]> set = binds == 12 ? tunes.subList(0, 2) : tunes;
+            assertEquals("the core reads bound tunes to version " + (binds - 1) + ", and this"
+                    + " binds at " + binds, assertThrows(IllegalArgumentException.class,
+                            () -> Sndh.of(core, set, options)).getMessage());
+        }
     }
 
     /** The memory of a host tune is the state block of its near part, with the
@@ -845,7 +993,7 @@ final class PitchTest {
         byte[] host = Host.tune(file, Claims.Fill.NONE);
         int memory = Tune.getLong(host, Host.TUNE_MEMORY_AT);
         assertEquals(Tune.align(Tune.getLong(host, Host.TUNE_HEAD + Bound.STATE_AT)), memory);
-        assertTrue(memory >= tune.pitch().room(tune.sources()), "the memory is " + memory);
+        assertTrue(memory >= tune.pitch().room(tune.sources(), false), "the memory is " + memory);
         byte[] banked = Host.tune(file, Claims.Fill.NONE,
                 Bank.read(Bank.of(List.of(file, file), 1).file()));
         int pitch = Tune.getLong(host, Host.TUNE_HEAD + Bound.PITCH_AT);

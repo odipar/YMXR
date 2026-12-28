@@ -81,7 +81,7 @@ final class Multi {
         }
         byte[] file = new byte[bytes];
         System.arraycopy(MAGIC, 0, file, 0, 4);
-        // the version of the set: 9 to 12 (tools.md 11.1)
+        // the version of the set: 9 to 13 (tools.md 11.1)
         Tune.putWord(file, 4, Sndh.binds(tunes));
         Tune.putWord(file, COUNT_AT, tunes.size());
         int name = INDEX_AT + ENTRY * tunes.size();
