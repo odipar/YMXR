@@ -723,9 +723,10 @@ feature. Without such a row, and without a later feature, it is version
 9 (SPEC.md 3.3.5). For keys, volumes and fades see
 [writing.md](writing.md) 5.7.
 
-A tune with a start on a pitch target, 31 to 34, is version 17. The file
-has the levels of such a source in another order than the tune, and only
-the detunes that rows select ([ymxs.md](ymxs.md#pitch-targets)).
+A tune with a start on a pitch target, 31 to 34, is version 17. The levels
+of its source can have other numbers in the file than in the tune, and the
+file has only the detunes that rows select
+([ymxs.md](ymxs.md#pitch-targets)).
 
 **7.2 The warnings.** If a tune breaks a rule for writers of YMXS (YMXS,
 SPEC.md 6.3), the tool prints `<tool>: warning: <finding>`, after the

@@ -275,9 +275,9 @@ final class PitchesTest {
     }
 
     /** A source of one row has it twice in the file, and one with a single
-     *  level has a second level in its detunes, with the same entry. The ticks
-     *  of such a source leave out the period, so each row that sets a note has
-     *  the coarse bit. */
+     *  level has a second level in its detunes, with the same entry. YMXS
+     *  requires a new period of such a source at the frame, so each row that
+     *  sets a note has the coarse bit (YMXS, SPEC.md 3.10.6). */
     @Test
     void aSourceOfOneRowHasTwoRowsAndTwoLevels() {
         Schema.Made made = Schema.of(pitched(List.of(levels("flat", 1)), List.of(UP), 0,

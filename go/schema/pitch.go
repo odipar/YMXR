@@ -804,10 +804,11 @@ func (p *pitches) entriesOf(file *fileSource, detune int) []int {
 // source runs in the loop, the detune is therefore at the same place in the
 // lists of both.
 //
-// A tick of a tone writes a period only for another level than that of the row
-// before it. Two levels of the tune can be one in the file, and a source can
-// have one level alone. Each row that sets a note then has the coarse bit, so
-// that the frame writes the period (YMXS, SPEC.md 3.10.6).
+// A new note is in the registers after the frame, or after the first tick whose
+// row has another level than the row before it (YMXS, SPEC.md 3.10.6). A source
+// can have one level alone, and two levels of the tune can be one in the file,
+// whose tick then leaves the period out. Each row that sets a note of such a
+// source therefore has the coarse bit, so that the frame writes the period.
 func (p *pitches) lists() error {
 	for n := range p.notes {
 		one := &p.notes[n]

@@ -1927,6 +1927,39 @@ in order, also to those that were added. The rows of claims and restores
 (3.6.3), and RR and R - 1 in 2(c), 2(g) and 4(e), are those after the
 padding.
 
+**How does a writer number the levels of a pitch source (rule 7)?** In the
+file a higher level of a tone has the same or a higher entry in each detune
+of its source. The levels of the tune structure can be in another order.
+
+1. Use every detune that a row selects while the source runs on the effect,
+   in the first pass and in the loop.
+2. Sort the levels by their entries in these detunes, the lowest first. If
+   two of the detunes have two levels in another order, the tune is an
+   error (6.5). For target 34 the order of the tune structure stays.
+3. Write one level for all those with the same entry in each of these
+   detunes. Leave out a level that is in no row of the source.
+4. If one level is left, add a second one with the same entry. Write a
+   source of one row as two equal rows.
+5. The list of the source has the detunes in the order of their first use.
+   From the repeat row on, another source can run in the loop than in the
+   first pass. The number in a row must then be right in both lists.
+
+**When does a writer set the note and the detune (rule 7)?** In each start
+of a pitch source, and in each change after which one of the two differs
+from before, if a pitch source runs. The columns have the values that the
+timer keeps after the row (YMXS, SPEC.md 1.7). If they differ between the
+first pass and the loop, the tune is an error (6.5). The mapping and the
+cut of such a start are 0.
+
+The coarse bit is also 1 if the source has fewer levels in the file than
+in the tune structure. A tick from one of these levels to another one can
+then leave out a period that YMXS requires (YMXS, SPEC.md 3.10.6).
+
+**What if a row of the tune sets a register of the target?** Leave the
+register unset while the source runs (rule 7). If copy from frame (3.1.7)
+or the sync of a voice (1.12) later reads it, set it in that row, to the
+last value that the tune structure has for it.
+
 ### 6.3 The padding
 
 An *unset row* is one more frame, in which all register and effect

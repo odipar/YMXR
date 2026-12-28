@@ -196,8 +196,9 @@ func TestTheLevelsOfTheBuzzerAreInTheOrderOfTheirNumbers(t *testing.T) {
 }
 
 // A source of one row has it twice in the file, and one with a single level has
-// a second level in its detunes, with the same entry. The ticks of such a source
-// leave out the period, so each row that sets a note has the coarse bit.
+// a second level in its detunes, with the same entry. YMXS requires a new period
+// of such a source at the frame, so each row that sets a note has the coarse bit
+// (YMXS, SPEC.md 3.10.6).
 func TestASourceOfOneRowHasTwoRowsAndTwoLevels(t *testing.T) {
 	made := madeOf(t, pitched([]ymxs.Source{levels("flat", 1)}, []ymxs.Detune{up}, 0,
 		alone(ymxs.TimerA, tuned(1, toneA, 1000, 1)), alone(ymxs.TimerA, noted(1001))))

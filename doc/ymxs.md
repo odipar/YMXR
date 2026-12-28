@@ -237,8 +237,9 @@ so in these rows:
 - Each row that sets the note or the detune of a source with one level, or
   of one with fewer levels in the file than in the tune.
 
-After every other change the new period comes at the next tick whose row has
-another level than the row before it (YMXS, SPEC.md 3.10.6).
+After every other change a tick writes the new period. That is the next one
+for `pitchBuzzer`, and for a tone the next one whose row has another level
+than the row before it (YMXS, SPEC.md 3.10.6).
 
 **What if a row sets a register of the target?** While a pitch source runs,
 the file leaves out R0 to R5, R11 and R12 if they are a register of its
