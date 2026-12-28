@@ -159,7 +159,12 @@ func chainBytes(levels []byte) int {
 			second += 4
 		}
 	}
-	return pitchHead + first + second + 255 + 2*((pitchRow*n+255)&^255)
+	return pitchHead + first + second + 255 + copyBytes(levels)
+}
+
+// copyBytes returns the bytes of the two copies of the handlers of a chain.
+func copyBytes(levels []byte) int {
+	return 2 * ((pitchRow*len(levels) + 255) &^ 255)
 }
 
 // pitchBlock returns the pitch block of a tune whose reader has a state block
@@ -172,14 +177,18 @@ func pitchBlock(tune ymxr.File, state int) ([]byte, int, error) {
 	entries := use.Last - use.First + 1
 	area, most := pitchIndex+pitchLevels*len(use.Depths)+16*len(tune.Sources), 0
 	for _, chain := range use.Chains {
-		size := chainBytes(tune.Sources[chain.Source-1].Column(0))
-		area += size
-		most = max(most, size)
+		levels := tune.Sources[chain.Source-1].Column(0)
+		area += chainBytes(levels)
+		most = max(most, copyBytes(levels))
 	}
-	// The two copies of a chain are in one block of 65,536 bytes. A chain that
-	// would cross the end of a block begins at the next one.
-	area += most * (area>>16 + 1)
 	area = max(area, pitchOctave) + 2*entries
+	// The two copies of a chain are in one block of 65,536 bytes. Copies that
+	// would cross the end of a block begin at the next one.
+	ends := 1
+	for (area+ends*most)>>16 >= ends {
+		ends++
+	}
+	area += ends * most
 	block := make([]byte, pitchList, pitchList+4*len(use.Chains)+len(use.Depths))
 	ymxr.PutWord(block, 0, len(use.Chains))
 	ymxr.PutWord(block, 2, use.First&0xFFFF)

@@ -18,7 +18,8 @@ call where the interrupt level allows it. After each tick the test checks:
 - During the writes, the period is never below both the old and the new one.
 
 After each play call it checks that no write of the call left a voice with a
-period below all those of its source, in this frame and in the one before.
+period below all those of its source, in this frame and in the one before. At
+the end it checks that the player has written only to its workspace.
 """
 import json
 import math
@@ -88,6 +89,8 @@ class Player:
         self.mu.mem_map(0xFFFF0000, 0x10000)
         self.mu.mem_write(LOAD, file)
         self.mu.hook_add(UC_HOOK_MEM_WRITE, self.wrote, begin=0xFFFF8800, end=0xFFFF88FF)
+        self.mu.hook_add(UC_HOOK_MEM_WRITE, self.outside, begin=LOAD + len(file), end=0xFFFFF)
+        self.past = []
         self.select, self.chip, self.seen, self.writes = 0, [0] * 16, [], []
         self.context = self.mu.context_save()
 
@@ -102,6 +105,10 @@ class Player:
                 if self.select < 6:
                     self.seen.append((self.select >> 1, self.tone(self.select >> 1)))
                     self.writes.append(self.seen[-1])
+
+    def outside(self, mu, access, at, size, value, data):
+        """A write after the file. The area that init fills is at its end."""
+        self.past.append(at - LOAD)
 
     def tone(self, voice):
         return (self.chip[2 * voice + 1] & 15) << 8 | self.chip[2 * voice]
@@ -216,6 +223,8 @@ def check(name, voices, tools):
         old = now
         for _ in range(random.randrange(20, 80)):
             tick(random.randrange(count))
+    assert not player.past, "%s: a write %d bytes after the end of the workspace" % (
+        name, max(player.past) - len(file) + 1)
     return checked[0]
 
 
