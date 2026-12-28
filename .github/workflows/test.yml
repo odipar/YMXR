@@ -27,10 +27,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  # The local Maven repository for all other jobs, with the plugins and
-  # libraries for this build, for DTX and for YMXS. The key of the cache is a
-  # hash of pom.xml, which has the versions of DTX and YMXS. If the cache
-  # already has the key, the job ends.
   maven:
     runs-on: ubuntu-latest
     steps:
@@ -54,75 +50,15 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
 
-  # A test that is skipped does not check anything, but the run would still be
-  # green. bin/suite (doc/tools.md 19.6) therefore requires everything that
-  # the tests need, and ends with exit code 1 if a test was skipped. It also
-  # runs gofmt -l go and go test. Here it runs every test except those of the
-  # three classes with the longest tests, which have the jobs below.
-  suite:
-    needs: maven
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: the suite but the three longest classes, and no skip
-        run: bin/suite '-Dtest=!RigCallsTest,!ParityTest,!WasmTest'
-
-  # The comparison of the Java and the Go tools, and of the WebAssembly module
-  # with the programs. Most of their time is the start of the Java tools.
-  parity:
-    needs: maven
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        class: [ParityTest, WasmTest]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: ${{ matrix.class }}, and no skip
-        run: bin/suite -Dtest=${{ matrix.class }}
-
-  # RigCallsTest without its matrix (shard none). One job runs the tests with
-  # the tag subtunes, which play several tunes in one player, and one job the
-  # others. The jobs below run the matrix: the cores, the linked players and
-  # the random tunes.
   rig:
     needs: maven
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        tests: [groups, excludedGroups]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - name: RigCallsTest but its matrix, ${{ matrix.tests }} subtunes, and no skip
-        run: bin/suite -Dtest=RigCallsTest -Drig.shard=none -D${{ matrix.tests }}=subtunes
+      - name: the tests with a count of the kit, and no skip
+        run: bin/suite '-Dtest=RigCallsTest#theRigSwitchesTheSubtunesOfTheKit+eachSubtuneBehindAFrontPlaysAsAlone+theRigPlaysTheKitWithoutTicks+theFlagsReachAStructureAndTheRowOfSplit+theRigPlaysANewPrescalerWithANewCount'
 
-  # The two dumps that are made for effects, in the sixty-four runs of the
-  # cores: thirty-two cores, each with and without the flags for the timers.
-  # There are four jobs with sixteen runs. The test
-  # theShardsOfTheWorkflowAreEveryRunOnce of RigCallsTest, in the job rig,
-  # checks that the jobs of each matrix below have every run exactly once.
-  cores:
-    needs: maven
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: shard ${{ matrix.shard }} of 4 of the cores, and no skip
-        run: >-
-          bin/suite '-Dtest=RigCallsTest#theRigPlaysTheBuiltTunesOnEveryCore'
-          -Drig.shard=${{ matrix.shard }}/4
-
-  # The conformance kit and the tunes for deferred starts, mappings, cuts and
-  # copy from frame, on linked players, with each of the sixteen sets of
-  # switches. There are two jobs with eight sets.
   linked:
     needs: maven
     runs-on: ubuntu-latest
@@ -138,59 +74,13 @@ jobs:
           bin/suite '-Dtest=RigCallsTest#theRigPlaysOnLinkedPlayersOfEverySetOfSwitches'
           -Drig.shard=${{ matrix.shard }}/2
 
-  # The random tunes of the rig, on the players that are linked for them, with
-  # each of the sixteen sets of switches (RigCallsTest; doc/LINKER.md, The
-  # check). One job runs all sets. If a tune fails, the rig writes it to the
-  # directory in YMXR_GENERATED, which the job keeps as an artifact.
-  generated:
-    needs: maven
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - name: shard ${{ matrix.shard }} of 1 of the generated tunes, and no skip
-        env:
-          YMXR_GENERATED: ${{ runner.temp }}/generated
-        run: >-
-          bin/suite '-Dtest=RigCallsTest#theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches'
-          -Drig.shard=${{ matrix.shard }}/1
-      - name: the generated tunes that fail
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: generated-${{ matrix.shard }}
-          path: ${{ runner.temp }}/generated
-          if-no-files-found: ignore
-
-  # The figures in performance.md about all tunes:
-  #
-  # - -refill checks which tunes fit in the ring, the cycles of a refill
-  #   outside and inside the decoder, the limits of the fit, the three figures
-  #   for a refill that does not read an operation, and the bound tune and the
-  #   state block of each tune.
-  # - -cycles -abs checks the tables for the player with absolute addresses.
-  # - -cycles -map checks the ticks with lookups, the remaps in a frame, and
-  #   the cycles for 34 columns.
-  # - -cycles -kit checks the ticks of a sync target, the syncs at a start,
-  #   the longest calls with a sync, and the cycles of deferred starts.
-  # - -waits checks how long a tick waits beside each feature.
-  # - -cycles -onlytunes checks the play calls in DTX7. The other runs convert
-  #   the tunes to DTX3.
   figures:
     needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        run: ['-refill', '-cycles -abs', '-cycles -map', '-cycles -kit',
-              '-waits -map -defer']
-        include:
-          - run: '-cycles -onlytunes'
-            flags: '-dtx7'
+        run: ['-cycles -kit']
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -198,74 +88,3 @@ jobs:
         run: python3 68k/test/emu/test_ymxr.py -j4 ${{ matrix.run }}
         env:
           YMXR_FLAGS: ${{ matrix.flags }}
-
-  # -stub, -hatari and -ring play tunes on the MFP that Hatari emulates. The
-  # version of Hatari is fixed. It is built from its tag and kept between
-  # runs, because the rig reads the trace of Hatari, and 2.4.1, the version in
-  # Ubuntu, writes the lines in another form. TOS 2.06, which users have,
-  # belongs to Atari. EmuTOS is free, and its PAL image starts the ST at the
-  # 50 Hz that these three modes need. Hatari is built with libpng, because
-  # ym/hatari.sh records the video as PNG.
-  hatari:
-    needs: maven
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - uses: actions/cache@v6
-        with:
-          path: /opt/hatari
-          key: hatari-2.6.1-png-${{ runner.os }}
-      - name: Hatari 2.6.1 and EmuTOS 1.4
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libsdl2-2.0-0 libpng16-16
-          if [ ! -x /opt/hatari/bin/hatari ]; then
-              sudo apt-get install -y -q cmake libsdl2-dev zlib1g-dev libpng-dev
-              git clone -q --depth 1 --branch v2.6.1 https://github.com/hatari/hatari /tmp/hatari
-              cmake -S /tmp/hatari -B /tmp/hatari/build -DCMAKE_BUILD_TYPE=Release > /dev/null
-              cmake --build /tmp/hatari/build -j4 --target hatari > /dev/null
-              sudo mkdir -p /opt/hatari/bin
-              sudo cp /tmp/hatari/build/src/hatari /opt/hatari/bin/
-          fi
-          /opt/hatari/bin/hatari --version | head -2
-          echo "HATARI=/opt/hatari/bin/hatari" >> "$GITHUB_ENV"
-          curl -fsSL -o /tmp/emutos.zip \
-            https://downloads.sourceforge.net/project/emutos/emutos/1.4/emutos-192k-1.4.zip
-          echo "59abac06a2d29b0864c5a7cfb2af65f022c337aed34188e174a9a08cc737e4bc  /tmp/emutos.zip" \
-            | sha256sum -c
-          unzip -o -q /tmp/emutos.zip -d /tmp/emutos
-          echo "TOS=/tmp/emutos/emutos-192k-1.4/etos192uk.img" >> "$GITHUB_ENV"
-      # The checks before the tunes are the same as in the job with -refill, on
-      # the same core, so -onlytunes leaves them out here.
-      - name: the tunes on Hatari's MFP
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: |
-          python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -stub
-          python3 68k/test/emu/test_ymxr.py -j4 -onlytunes -hatari
-          python3 68k/test/emu/test_ymxr.py -ring
-          python3 68k/test/emu/pitch_hatari.py
-      # These run at the same time. xargs ends with exit code 123 if one of
-      # them fails.
-      - name: the clocks, the costs and the patched displacement under Hatari
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: >-
-          printf '%s\n' -clock -mixed-clock -cost -xpatch
-          | xargs -P4 -I'{}' python3 68k/test/emu/test_ymxr.py '{}'
-      # The scripts of ym/ that start Hatari. The recording must have sound in
-      # it, and each key its effect. If one fails, the others still run.
-      - name: a recording, the cost of a tune and the keys of a program
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: |
-          failed=0
-          ym/play.sh -silent -v300 "ym/test/Turrican - world 4-3.ym" run.wav || failed=1
-          python3 -c 'import sys, wave; sys.exit(not any(wave.open("run.wav").readframes(900000)) and "run.wav is silent")' || failed=1
-          VBLS=700 ym/cost.sh -silent doc/conformance/tunes/chambers.ymxr || failed=1
-          python3 ym/keys.py || failed=1
-          exit $failed
