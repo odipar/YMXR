@@ -1077,12 +1077,13 @@ PR_CYCLE        equ     40              ; the bytes of a chain, a word
 PR_SHIFT        equ     42              ; those of a row, 2^5 or 2^6, a word
 
 ; A tune of version 13 has a cut or a deferred start on a pitch source
-; (pitch_cut.S). In its pitch block the last word of a pair has two bits above
+; (pitch_cut.S). In its pitch block the last word of a pair has three bits above
 ; the number of the detunes. Bit 15 is set for a pair with a cut or a deferred
-; start, and bit 14 for one that runs while a deferred start waits.
+; start, bit 14 for one that runs while a deferred start waits, and bit 13 for
+; one that runs while a deferred start of the same pair waits.
 VERSION_PCUT    equ     $000D
 PB_FLAGS        equ     6
-; Its records have eight more fields. A row of a source is an index in the list
+; Its records have more fields. A row of a source is an index in the list
 ; of the rows here, 4 or 8 bytes a row.
 PR_LEVELS       equ     44              ; the level of row 0, and those of the
                                         ; other rows after it
@@ -1095,11 +1096,13 @@ PR_SAME         equ     55              ; not 0 if the first row has the level
                                         ; of the last one, a byte
 PR_SAME2        equ     56              ; and if the last row has that of the
                                         ; row before it, a byte
-PR_SWAP         equ     57              ; not 0 if a deferred start has PR_OTHER
-                                        ; and PR_NOW runs until its switch
+PR_SWAP         equ     57              ; below 0 if a deferred start has
+                                        ; PR_OTHER, and PR_NOW runs until its
+                                        ; switch (pitch_wait.S)
 PR_FLAGS        equ     58              ; PB_FLAGS of the pair, a word
 PR_DATA         equ     60              ; the first row of the source in the tune
-PR_SIZE         equ     64
+PR_THIRD        equ     64              ; the third chain of a pair with bit 13
+PR_SIZE         equ     68
 ; A chain of such a tune has its head in the 32 bytes before row 0.
 CH_HEAD         equ     32
 CH_PAIR         equ     -32             ; the pair, a long

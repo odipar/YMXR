@@ -108,7 +108,8 @@ func TestADeferredStartOnAPitchTargetIsInTheFile(t *testing.T) {
 			[]ymxr.PitchPair{{Source: 1, Target: 31, Levels: 3, Cuts: true}}},
 		{"the same source again", onRows(slow(1, toneA, 1000, 1),
 			deferred(slow(1, toneA, 1100, 1))),
-			[]ymxr.PitchPair{{Source: 1, Target: 31, Levels: 3, Cuts: true, Waits: true}}},
+			[]ymxr.PitchPair{{Source: 1, Target: 31, Levels: 3, Cuts: true, Waits: true,
+				Again: true}}},
 	} {
 		expectSame(t, one.name, madeOf(t, one.tune).Columns.Pitch.Pairs, one.pairs)
 	}
