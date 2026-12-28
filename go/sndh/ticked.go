@@ -329,6 +329,9 @@ func loopsIn(file []byte, at, flags int, tunes []ymxr.File) (int, error) {
 
 // coreNamed returns the name of the complete core with these flags.
 func coreNamed(flags int) string {
+	if flags&CorePitch != 0 {
+		return binaries.Pitch
+	}
 	return binaries.Named(flags&coreMonitor != 0, flags&coreLean != 0, flags&corePcrel != 0,
 		flags&coreDefer != 0, flags&coreMap != 0, flags&CoreCallbacks != 0,
 		flags&CoreBuffered != 0)

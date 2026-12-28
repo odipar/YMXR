@@ -58,6 +58,20 @@ const ClaimList = 0x800
 // (SPEC.md 1.13, 3.3.5).
 const Bar = 0x1000
 
+// Pitch means that the table has the four depth columns, and that a row can
+// start a source on a pitch target (SPEC.md 9). It is a proposal: only the
+// core with the pitch table plays such a tune.
+const Pitch = 0x2000
+
+// PitchTarget is the first pitch target, pitchToneA. 29 and 30 are pitchToneB
+// and pitchToneC (SPEC.md 9.1).
+const PitchTarget = 28
+
+// PitchPosition is bit 4 of a coarse column, 1, 3 or 5, in a tune with pitch
+// tables: the two tone columns of the voice are a position in this row, and
+// not a period (SPEC.md 9.2).
+const PitchPosition = 0x10
+
 // BarRows is the number of frames for one value of the bar column. Each group
 // starts at a row that is a multiple of 4.
 const BarRows = 4
@@ -149,6 +163,11 @@ func HasClaims(effects int) bool {
 	return effects&ClaimList != 0
 }
 
+// HasPitch reports whether the table has the depth columns (SPEC.md 9.3).
+func HasPitch(effects int) bool {
+	return effects&Pitch != 0
+}
+
 // HasBar reports whether the table has the bar column (SPEC.md 3.3.5).
 func HasBar(effects int) bool {
 	return effects&Bar != 0
@@ -178,6 +197,9 @@ func ColumnCount(effects int) int {
 	if HasLengths(effects) {
 		count += 3
 	}
+	if HasPitch(effects) {
+		count += 4
+	}
 	if HasBar(effects) {
 		count++
 	}
@@ -198,6 +220,16 @@ func LengthColumnOf(effects, v int) int {
 		at += 4
 	}
 	return at
+}
+
+// DepthColumnOf returns the depth column of effect i, or -1 if the table does
+// not have one. The four depth columns come after the sync length columns
+// (SPEC.md 9.3).
+func DepthColumnOf(effects, i int) int {
+	if !HasPitch(effects) {
+		return -1
+	}
+	return ColumnCount(effects&^(Pitch|Bar)) + i
 }
 
 // MappingColumnOf returns the mapping column of effect i, or -1 if the table

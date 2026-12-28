@@ -337,6 +337,9 @@ func (l *load) cost(i int) int {
 	fx := &l.fx[i]
 	copied := fx.source == l.song.copy
 	saved := 0
+	if fx.using >= ymxr.PitchTarget {
+		return LoadPitch
+	}
 	if i == l.highest {
 		saved = LoadHighest
 	}

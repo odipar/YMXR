@@ -108,7 +108,7 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     /** Whether the build makes a table for this core, which it does for every
      *  core. */
     static boolean cuts(Binaries.Binary binary) {
-        return binary.source().equals(Binaries.CORE.source());
+        return binary.source().equals(Binaries.CORE.source()) && binary != Binaries.PITCH;
     }
 
     /** The name of the file with the table of a core. */

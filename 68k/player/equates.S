@@ -29,7 +29,12 @@ TF_SYNC         equ     10              ; bit 7: a tune that syncs a voice
 TF_STATE        equ     12
 TF_IMAGE        equ     16
 TF_TABLE        equ     20              ; where this tune's table is in it
+                .if     YMXR_PITCH
+TF_PITCH        equ     24              ; the pitch block (pitch.S)
+TF_INDEX        equ     28
+                .else
 TF_INDEX        equ     24
+                .endif
                 .if     YMXR_MAP
 TF_TRANS        equ     24              ; version 10: the transformations'
                                         ; block, a signed long from the
@@ -926,7 +931,39 @@ WS_XPEND        equ     WS_BUF+BF_XPEND
 WS_NPASS        equ     WS_BUF+BF_NPASS
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
+                .if     YMXR_PITCH
+; The pitch block (pitch.S), after the claims block:
+;
+; - PW_TABLE: where the entry of position 0 is in the table of periods, or
+;   would be.
+; - PW_INDEX: the index of the chains.
+; - PW_NEW: a bit for each voice whose tone columns are a position in this row.
+; - PW_POS: for each voice the last position, in bytes of the table.
+; - PW_PX: a record for each effect.
+WS_PITCH        equ     WS_BASE+CL_SIZE
+PW_TABLE        equ     0
+PW_INDEX        equ     4
+PW_NEW          equ     8
+PW_POS          equ     10
+PW_PX           equ     16
+PX_VOICE        equ     0               ; the voice, or $FF with another target
+PX_DEPTH        equ     1
+PX_SELECT       equ     2               ; the coarse register of the voice
+PX_NEW          equ     4               ; $FF: this row starts a source. 1: the
+                                        ; source goes on
+PX_VECTOR       equ     6               ; the address of the vector
+PX_POS          equ     8               ; the position, a long
+PX_STEP         equ     12              ; the distance of two levels
+PX_LOW          equ     16              ; from level 0 to level 8, less half an
+                                        ; entry
+PX_CHAIN        equ     20              ; the chain that runs, or 0
+PX_EFFECT       equ     24              ; 4 x the number of the effect
+PX_SIZE         equ     28
+PITCH_SIZE      equ     PW_PX+(4*PX_SIZE)
+YMXR_FIXED      equ     WS_PITCH+PITCH_SIZE
+                .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
+                .endif
                 .endif
 WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
 

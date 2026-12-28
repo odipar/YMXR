@@ -89,6 +89,8 @@ func claimBytes(bound []byte, at int) int {
 // 28 in version 10 and 32 in version 11 (BINARIES.md 1.2).
 func BoundIndex(version int) int {
 	switch version {
+	case BoundPitch:
+		return BoundPitchAt + 4
 	case ymxr.VersionCut:
 		return BoundCutsAt + 4
 	case ymxr.Version:
@@ -227,6 +229,8 @@ func readable(tuneFile []byte) (ymxr.File, error) {
 // index here. It is the source after the last table (SPEC.md 3.1.7).
 func BoundVersion(tune ymxr.File) int {
 	switch {
+	case ymxr.HasPitch(tune.Effects):
+		return BoundPitch
 	case tune.Version < ymxr.VersionCopy:
 		return tune.Version
 	case ymxr.HasCuts(tune.Effects):
@@ -566,6 +570,18 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		cutsAt = here
 		here = ymxr.Align(here + len(cuts))
 	}
+	// The pitch block comes there too (pitch.go).
+	var pitch []byte
+	pitchAt := 0
+	if version == BoundPitch {
+		area := 0
+		if pitch, area, err = pitchBlock(read, ymxr.Align(state)); err != nil {
+			return nil, err
+		}
+		state = ymxr.Align(state) + area
+		pitchAt = here
+		here = ymxr.Align(here + len(pitch))
+	}
 	sourceAt := make([]int, count)
 	for i := 0; i < count; i++ {
 		sourceAt[i] = here
@@ -613,6 +629,10 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	if block != nil {
 		ymxr.PutLong(bound, BoundTransformationsAt, blockAt)
 	}
+	if version == BoundPitch {
+		ymxr.PutLong(bound, BoundPitchAt, pitchAt)
+		copy(bound[pitchAt:], pitch)
+	}
 	if version == ymxr.VersionCut {
 		ymxr.PutLong(bound, BoundCutsAt, cutsAt)
 		copy(bound[cutsAt:], cuts)
@@ -653,7 +673,7 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	}
 	header := file[at:]
 	version := ymxr.GetWord(header, 4)
-	if version < ymxr.Oldest || version > ymxr.VersionCut {
+	if version < ymxr.Oldest || version > BoundPitch {
 		return ymxr.File{}, fmt.Errorf("no bound tune at %d", at)
 	}
 	count := int(header[ymxr.CountAt])
@@ -684,6 +704,9 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 		if tune.Cuts, err = ymxr.ReadCuts(file, at+signed(header, BoundCutsAt)); err != nil {
 			return ymxr.File{}, err
 		}
+	}
+	if version == BoundPitch {
+		tune.Effects |= ymxr.Pitch
 	}
 	marks := header[SyncAt]
 	if marks&SyncMark != 0 {

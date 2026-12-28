@@ -225,6 +225,10 @@ q\{ct}:         bra.w   \{tick}_done
 ; A start: uses the source as init has resolved it, and aims the handler
 ; at its rows.
 \{tick}_now:
+                .if     YMXR_PITCH
+                tst.b   WS_PITCH+PW_PX+(((\fx-WS_FX)/FX_SIZE)*PX_SIZE)+PX_NEW(a0)
+                bne.w   \{tick}_pitch           ; a pitch target (pitch.S)
+                .endif
                 .if     YMXR_BUFFERED&(YMXR_MAP=0)
                 move.b  \fx+FX_TARGET(a0),\fx+FX_BSEL(a0)   ; for SBUSY
                 .endif
@@ -373,6 +377,16 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
+
+                .if     YMXR_PITCH
+; A start with a pitch target: the chain has every value already. FX_SHAPE is
+; that of a source of one row, whose place a reset leaves as it is.
+\{tick}_pitch: lea     WS_PITCH+PW_PX+(((\fx-WS_FX)/FX_SIZE)*PX_SIZE)(a0),a3
+                bsr.w   ymxr_pbegin
+                move.b  #1,\fx+FX_SHAPE(a0)
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+                .endif
 
 ; The loop cell separates the two shapes: -1 is a square, with two rows
 ; in turn, and -2 is a source of one row, which repeats. If the tune

@@ -85,6 +85,9 @@ ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
 ; The work of a frame (SPEC.md 4), as part of the call. a1 is the row, a2 the
 ; select register of the chip, and a0 the workspace.
 ymxr_frame:
+                .if     YMXR_PITCH
+                bsr.w   ymxr_pitch              ; the pitch tables (pitch.S)
+                .endif
 ; The effects, each with its four columns (SPEC.md 4.2 step 3).
                 PIECE   effect0_1
                 EFFECT  WS_FX,_14,_15,_16,_17,_30,$FFFFFA19,$FFFFFA1F,$FFFFFA07,5,$F0,0,0,ymxr_tick0,ymxr_sq0,ymxr_one0,effect0,$134,ymxr_lk0,_34
@@ -110,9 +113,23 @@ ymxr_regs:
                 lea     BS_WORDS(a2),a3
                 moveq   #0,d3
                 .endif
+                .if     YMXR_PITCH
+; The tone columns of a voice can be a position in this row (pitch.S).
+                btst    #0,WS_PITCH+PW_NEW(a0)
+                bne.s   ymxr_pitch_a
+                TONE    _0,_1,$0000,$0100
+ymxr_pitch_a:       btst    #1,WS_PITCH+PW_NEW(a0)
+                bne.s   ymxr_pitch_b
+                TONE    _2,_3,$0200,$0300
+ymxr_pitch_b:       btst    #2,WS_PITCH+PW_NEW(a0)
+                bne.s   ymxr_pitch_c
+                TONE    _4,_5,$0400,$0500
+ymxr_pitch_c:
+                .else
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
+                .endif
 ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
 ; the register steps of the sync continue here (sync.S).
 ;
@@ -1021,5 +1038,18 @@ ymxr_sites:
                 dc.w    d_34-ymxr_frame+2,SITE_CUT+34,d_35-ymxr_frame+2,SITE_CUT+35
                 dc.w    d_36-ymxr_frame+2,SITE_CUT+36,d_37-ymxr_frame+2,SITE_CUT+37
                 .endif
+                .endif
+                .if     YMXR_PITCH
+                dc.w    v_0-ymxr_frame+2,0,v_1-ymxr_frame+2,1
+                dc.w    v_2-ymxr_frame+2,2,v_3-ymxr_frame+2,3
+                dc.w    v_4-ymxr_frame+2,4,v_5-ymxr_frame+2,5
+                dc.w    v_14-ymxr_frame+2,14,v_15-ymxr_frame+2,15
+                dc.w    v_16-ymxr_frame+2,16,v_30-ymxr_frame+2,30
+                dc.w    v_18-ymxr_frame+2,18,v_19-ymxr_frame+2,19
+                dc.w    v_20-ymxr_frame+2,20,v_31-ymxr_frame+2,31
+                dc.w    v_22-ymxr_frame+2,22,v_23-ymxr_frame+2,23
+                dc.w    v_24-ymxr_frame+2,24,v_32-ymxr_frame+2,32
+                dc.w    v_26-ymxr_frame+2,26,v_27-ymxr_frame+2,27
+                dc.w    v_28-ymxr_frame+2,28,v_33-ymxr_frame+2,33
                 .endif
 ymxr_sites_end:

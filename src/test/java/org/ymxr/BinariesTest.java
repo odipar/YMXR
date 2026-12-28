@@ -177,8 +177,9 @@ final class BinariesTest {
         }
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(101, Binaries.all().size(), "the ninety-six cores, the stub, the"
-                + " clock, the two fronts of a host player and the front of a set");
+        assertEquals(102, Binaries.all().size(), "the ninety-six cores, the stub, the"
+                + " clock, the two fronts of a host player, the front of a set and the"
+                + " core with the pitch table");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());

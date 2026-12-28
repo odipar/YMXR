@@ -525,6 +525,23 @@ func place(core []byte, set, one Set, front int) (arrangement, int) {
 var errBufferedLean = errors.New("-buffered is built without the lean ticks: -lean" +
 	" names another core")
 
+// errPitch is the error for a feature that the core with the pitch table does
+// not have.
+var errPitch = errors.New("a tune with pitch tables plays only on the plain core: its" +
+	" subtunes and the options cannot have mappings, cuts, copy from frame, deferred" +
+	" starts, lean ticks, the monitor, callbacks or the ring")
+
+// needsPitch reports whether one of the tunes has pitch tables (SPEC.md 9).
+// The core for these plays every subtune of the file.
+func needsPitch(tunes []ymxr.File) bool {
+	for _, tune := range tunes {
+		if ymxr.HasPitch(tune.Effects) {
+			return true
+		}
+	}
+	return false
+}
+
 // needsDefer reports whether the tune needs a core with the deferred start.
 func needsDefer(tune ymxr.File) bool {
 	return tune.Effects&ymxr.Defers != 0
@@ -1085,6 +1102,13 @@ func ChosenLoops(options Options, defers bool, tunes []ymxr.File) int {
 // result of ChosenLoops.
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
 	loops int) ([]byte, error) {
+	if needsPitch(tunes) {
+		if options.Monitor || options.Lean || !pcrel || defers || maps || options.Callbacks ||
+			options.Buffered {
+			return nil, errPitch
+		}
+		return binaries.Read(binaries.Pitch)
+	}
 	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks,
 		options.Buffered)
 	core, err := binaries.Read(name)

@@ -44,8 +44,13 @@ YMXR_init:
                 subq.w  #7,d0                           ; and 11 (SPEC.md
                 cmp.w   #4,d0                           ; 3.3.5)
                 .else
+                .if     YMXR_PITCH
+                cmp.w   #YMXR_VERSION,d0
+                bne     .bad
+                .else
                 subq.w  #YMXR_VERSION-2,d0
                 cmp.w   #2,d0
+                .endif
                 .endif
                 bhi     .bad
                 move.l  a6,-(sp)
@@ -1226,6 +1231,9 @@ YMXR_init:
 ; effects in the list, and the entry to which the loop returns, which is the
 ; first one with a row at RR or later. The next entry is the first one of the
 ; list, and ymxr_clkey (play.S) writes the test for it at the end of the call.
+                .if     YMXR_PITCH
+                bsr     ymxr_pinit
+                .endif
                 PIECE   claims_2
                 movea.l a6,a0
                 lea     WS_CLAIM(a0),a3

@@ -135,6 +135,9 @@ ymxr_base:      bra.w   YMXR_init
 
                 .include "player/tables.S"
                 .include "player/sync.S"
+                .if     YMXR_PITCH
+                .include "player/pitch.S"
+                .endif
 
                 .if     YMXR_MAP
                 .include "player/lookup_start.S"
