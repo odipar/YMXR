@@ -693,6 +693,9 @@ func (p *plain) effect(i, r int) {
 			fx.pending = nil
 			rr := s.rowsOf(source)
 			fx.crun = fx.cut
+			if ymxr.IsPitch(fx.target) {
+				fx.crun = 0 // it plays every row (SPEC.md 1.11.1)
+			}
 			fl := s.cutRows(fx.crun, rr)
 			if k&0x80 != 0 && k&0x20 != 0 {
 				fx.place = fl[0]
@@ -707,7 +710,8 @@ func (p *plain) effect(i, r int) {
 			fx.connected = true
 			p.pitchFrame(i)
 		}
-	} else if x&0x80 != 0 && counted && fx.connected && fx.source != 0 {
+	} else if x&0x80 != 0 && counted && fx.connected && fx.source != 0 &&
+		!ymxr.IsPitch(fx.using) {
 		fx.crun = fx.cut
 		fl := s.cutRows(fx.crun, s.rowsOf(fx.source))
 		if !(fl[0] <= fx.place && fx.place <= fl[1]) {
@@ -732,7 +736,9 @@ func (p *plain) effect(i, r int) {
 		p.timers.control(i, k&7)
 		if k&0x20 != 0 && (src&0x80 == 0 || src == 0x80) && fx.connected && fx.source != 0 {
 			fx.place = s.cutRows(fx.crun, s.rowsOf(fx.source))[0]
-			p.pitchFrame(i)
+			if p.counting(i) {
+				p.pitchFrame(i)
+			}
 		}
 	} else if n != 0 {
 		p.timers.data(i, n)
@@ -2195,13 +2201,24 @@ func (f *following) effect(e, row int, n int64) {
 			if f.mapE[e] {
 				r.run = r.mapping
 			}
+			if ymxr.IsPitch(r.target) {
+				r.crun, r.run = 0, 0
+			}
 			f.start(e, source, k, n)
 		}
 	} else {
+		// a pitch source uses neither, so the row only keeps them
+		pitched := r.shape == shapePitch
 		if f.cutE[e] && x&0x80 != 0 {
-			f.recut(e, x, k, n)
+			if pitched {
+				r.cut = x & 0x7F
+			} else {
+				f.recut(e, x, k, n)
+			}
 		}
-		if f.mapE[e] && m&0x80 != 0 {
+		if pitched && m&0x80 != 0 {
+			r.mapping = m & 0x7F
+		} else if f.mapE[e] && m&0x80 != 0 {
 			r.mapping = m & 0x7F
 			if r.mark == markRecuts {
 				f.resolve(e, n)

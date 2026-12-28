@@ -133,10 +133,32 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 			numbers[level] = true
 		}
 		want := fmt.Sprintf("| %s | %d | %d | %s | %s |", one.name, len(one.levels), len(numbers),
-			thousands(pitchSource+pitchParts(one.levels, one.buzzer)),
+			thousands(pitchSource+pitchParts(one.levels, len(numbers), one.buzzer)),
 			thousands(2*row*len(one.levels)+pitchRecord+row-2))
 		if !strings.Contains(string(text), want+"\n") {
 			t.Errorf("BINARIES.md 1.6 has another row than %s", want)
+		}
+	}
+}
+
+// A level without a row has 8 bytes. In a tone source with one level, row 0
+// writes the period, which has the 8 bytes of a row and the 10 of a level. A
+// source for the buzzer writes it in each row.
+func TestTheBytesOfALevelWithoutARow(t *testing.T) {
+	for _, one := range []struct {
+		levels      []int
+		count, want int
+		buzzer      bool
+	}{
+		{[]int{0, 2, 2, 0}, 3, 126, false},
+		{[]int{0, 2, 2, 0}, 4, 134, false},
+		{[]int{1, 1}, 2, 52, false},
+		{[]int{1, 1}, 3, 60, false},
+		{[]int{1, 1}, 2, 74, true},
+	} {
+		if got := pitchParts(one.levels, one.count, one.buzzer); got != one.want {
+			t.Errorf("the rows %v of %d levels, buzzer %t: %d bytes, not %d", one.levels,
+				one.count, one.buzzer, got, one.want)
 		}
 	}
 }

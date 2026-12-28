@@ -145,9 +145,22 @@ final class PitchTest {
         int row = buzzer ? Pitch.SHAPE_ROW_BYTES : Pitch.ROW_BYTES;
         String want = String.format(Locale.ROOT, "| %s | %d | %d | %,d | %,d |%n", name,
                 levels.length, Arrays.stream(levels).distinct().count(),
-                Pitch.SOURCE_BYTES + Pitch.parts(levels, buzzer),
+                Pitch.SOURCE_BYTES + Pitch.parts(levels,
+                        (int) Arrays.stream(levels).distinct().count(), buzzer),
                 2 * row * levels.length + Pitch.RECORD_BYTES + row - 2);
         assertTrue(text.contains(want), "BINARIES.md 1.6 has another row than " + want);
+    }
+
+    /** A level without a row has 8 bytes. In a tone source with one level, row
+     *  0 writes the period, which has the 8 bytes of a row and the 10 of a
+     *  level. A source for the buzzer writes it in each row. */
+    @Test
+    void theBytesOfALevelWithoutARow() {
+        assertEquals(126, Pitch.parts(new int[] {0, 2, 2, 0}, 3, false));
+        assertEquals(134, Pitch.parts(new int[] {0, 2, 2, 0}, 4, false));
+        assertEquals(52, Pitch.parts(new int[] {1, 1}, 2, false));
+        assertEquals(60, Pitch.parts(new int[] {1, 1}, 3, false));
+        assertEquals(74, Pitch.parts(new int[] {1, 1}, 2, true));
     }
 
     /** A sine around 8, in which each level is replaced by the number of lower
@@ -366,21 +379,60 @@ final class PitchTest {
         assertTrue(ticks >= 4000, "only " + ticks + " ticks have a write");
     }
 
+    /** A pitch source uses neither the mapping nor the cut of its effect. They
+     *  are kept for the next source on another target (SPEC.md 1.10.1,
+     *  1.11.1). */
+    @Test
+    void aPitchSourceUsesNoCut() {
+        for (int row = 0; row < 2; row++) {
+            Columns columns = BuiltTunes.pitchedCut();
+            columns.column[Columns.CUT][row] = (byte) 0x81;   // rows 1 and 2, for effect 0
+            columns.column[Columns.MAPPING][row] = (byte) 0x81;
+            assertEquals(writes(tune(BuiltTunes.pitchedCut()), 30), writes(tune(columns), 30),
+                    "a mapping and a cut in row " + row);
+        }
+    }
+
+    /** In a tone source with one level, only row 0 has writes, of the two
+     *  halves. The first tick is after 676 cycles, 4 for each count of the
+     *  timer. */
+    @Test
+    void aTickOfAToneSourceWithOneLevel() {
+        List<Ticked.PitchWrite> want = new ArrayList<>(List.of(
+                new Ticked.PitchWrite(0, 0, 0, 0, 255), new Ticked.PitchWrite(0, 0, 0, 1, 500 >> 8),
+                new Ticked.PitchWrite(0, 0, 0, 0, 500 & 0xFF)));
+        for (int n = 0; n < 3; n++) {
+            double at = 676 * (3 * n + 1);
+            want.add(new Ticked.PitchWrite(0, at, 0, 1, 500 >> 8));
+            want.add(new Ticked.PitchWrite(0, at, 0, 0, 500 & 0xFF));
+        }
+        assertEquals(want, writes(ticks(31, 169, 1, 1, 1), 1).subList(0, 9));
+    }
+
     /** A row that sets the note of an effect without a running pitch source
-     *  only keeps it. A pitch target without its pair in the block, a detune
-     *  that is not in the list, and an entry outside the scale leave the
-     *  registers as they are. */
+     *  only keeps it, and so does a row that stops the source. A pitch target
+     *  without its pair in the block, a detune that is not in the list, and an
+     *  entry outside the scale leave the registers as they are. */
     @Test
     void aPitchSourceWithoutAPeriodLeavesTheRegisters() {
-        Columns stopped = BuiltTunes.pitched();
-        stopped.column[Columns.C + 2][7] = 1;
-        stopped.column[Columns.C + 4 + 2][7] = (byte) (0x80 | 0x40 | 1);
-        stopped.column[Columns.C + 8 + 2][7] = 60;
-        for (Columns columns : List.of(stopped, BuiltTunes.pitched())) {
+        Map<String, Consumer<byte[][]>> stopped = Map.of(
+                "a note in row 7, after the stop in row 6", c -> {
+                    c[Columns.C + 4 + 2][7] = (byte) (0x80 | 0x40 | 1);
+                    c[Columns.C + 8 + 2][7] = 60;
+                },
+                "a note in row 6, with the stop", c -> {
+                    c[Columns.C + 4 + 2][6] = (byte) (0x80 | 0x40 | 1);
+                    c[Columns.C + 8 + 2][6] = 60;
+                },
+                "a reset of the place in row 7", c ->
+                        c[Columns.EFFECT + 4 * 2 + 2][7] = (byte) (0x80 | Columns.PLACE_RESET));
+        stopped.forEach((name, change) -> {
+            Columns columns = BuiltTunes.pitched();
+            change.accept(columns.column);
             for (Ticked.PitchWrite one : writes(tune(columns), 8)) {
-                assertFalse(one.effect() == 2 && one.frame() == 7, "frame 7 has " + one);
+                assertFalse(one.effect() == 2 && one.frame() >= 6, name + ": " + one);
             }
-        }
+        });
         Map<String, Consumer<byte[][]>> changes = Map.of(
                 "source 3 on pitchToneA", c -> c[Columns.EFFECT + 1][0] = (byte) 0x83,
                 "detune 2 of a list of two", c -> c[Columns.C][0] = 2,
@@ -410,7 +462,7 @@ final class PitchTest {
     void theLoadOfAPitchSource() {
         for (Tick one : List.of(new Tick(31, 2, 0, 1),       // the two halves
                 new Tick(31, 1, 1, 2),                       // the fine half
-                new Tick(31, 0, 1, 1),                       // one level
+                new Tick(31, 1, 1, 1),                       // one level, both in row 0
                 new Tick(34, 1, 0x18, 0x18),                 // the shape
                 new Tick(34, 2, 0x18, 0x28),                 // the fine half and the shape
                 new Tick(34, 3, 0x08, 0x18))) {              // the three registers
@@ -429,10 +481,10 @@ final class PitchTest {
         }
     }
 
-    /** A tune of four rows with a pitch source of two rows on Timer A, with a
+    /** A tune of four rows with a pitch source of these rows on Timer A, with a
      *  prescaler of 4. Its three levels have the periods 1,000, 500 and
      *  495. */
-    private static TuneFile ticks(int target, int count, int first, int second) {
+    private static TuneFile ticks(int target, int count, int... levels) {
         byte[][] c = new byte[Columns.C + Pitch.COLUMNS][4];
         c[Columns.EFFECT][0] = (byte) (0x80 | target);
         c[Columns.EFFECT + 1][0] = (byte) 0x81;
@@ -442,8 +494,11 @@ final class PitchTest {
         Scale scale = new Scale(1000 << 16, 300, 256);
         Pitch pitch = new Pitch(List.of(scale, scale), List.of(new Pair(0, 1, target, 3, 0)),
                 List.of(List.of(0)), List.of(List.of(0, 256, 260)));
-        Sources.Source source = Sources.Source.of(Effects.SID, 0,
-                new byte[] {(byte) first, (byte) (0x80 | second)}, 0);
+        byte[] rows = new byte[levels.length];
+        for (int r = 0; r < rows.length; r++) {
+            rows[r] = (byte) (levels[r] | (r == rows.length - 1 ? 0x80 : 0));
+        }
+        Sources.Source source = Sources.Source.of(Effects.SID, 0, rows, 0);
         return TuneFile.read(Tune.write(new Columns(c, 0, 1 | Columns.PITCHES, List.of(),
                 List.of(), Claims.NONE, pitch), new Sources(List.of(source)), 50, 1, 256,
                 Tune.packers(), new Report(), "load").file());
