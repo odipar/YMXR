@@ -34,7 +34,7 @@ independent exercise, distribute only the [listed files](README.md).
 | `sync-starts` | `SyncTest.starts` | none | none | none | 1216 | f14ee8b6750bee06 | `syncToneA` to `syncToneC` on A to C, three and four rows. Idle starts including after exhaustion. Starts and Retunes reset running timer with or without place reset. Retune without restart. D runs `setR8` square beside C. Lengths 1, 2, 3, 4, 8 and 16. |
 | `sync-start-copies` | `SyncTest.startCopies` | none | none | none | 1248 | 4255e10f0cd6e116 | `syncToneA` and `syncToneC` copies start with both, one or neither period register set. Four-row source replaces copy and switches back with timer reset. D runs `syncToneB` beside C. B maps sample and defers start. Lengths 1, 3, 8 and 16. |
 | `claims` | `ClaimsTest.tune` | none | none | none | 580 | b4f078069460d870 | YMXS `claims.json`, six rows repeating to 2. Claim C at 1 and 5, restore at 3. Claim and restore D at repeat, claiming after row 1 and after each last row. Implicit A at init. |
-| `wrong-version` | `ConformanceTest.wrongVersion` | none | none | none | 976 | 505cc6e2a3c8616f | Copy of `chambers` with an unsupported version. Expect an empty record. |
+| `wrong-version` | `ConformanceTest.wrongVersion` | none | none | none | 976 | 27f1efa1eb1c00be | Copy of `chambers` with an unsupported version. Expect an empty record. |
 
 ### Mapped transformations
 
