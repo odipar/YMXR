@@ -943,10 +943,12 @@ ymxr_pntest:    tst.b   d5
 ;
 ; d5 is the kind: 0 for a halt, 1 for a switch, -1 for a switch at once,
 ; -2 for ymxr_pnmake and 2 for ymxr_pnpass. d3 is the value of the test,
-; which ymxr_pnpass does not use. a1 is the entry of
-; the effect in ymxr_timers, and d4 its offset. a2 and d1 are those for
-; the test (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
+; which ymxr_pnpass does not use. a1 is the entry of the effect in
+; ymxr_timers, and d4 its offset. a2 and d1 are those for the test
+; (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
+                .if     YMXR_DEFER
 ymxr_pnpass:    moveq   #2,d5
+                .endif
 ymxr_pnact:     move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 addq.b  #1,WS_NACT(a0)
@@ -1019,7 +1021,11 @@ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
                 movea.w 4(a3),a6
 ymxr_pnload     equ     *
                 move.b  d7,(a6)                 ; a halt: the count reloaded
+                .if     YMXR_DEFER
                 bra.w   .done
+                .else
+                bra.s   .done
+                .endif
 .switch:
                 .if     YMXR_DEFER
                 swap    d7
@@ -6190,7 +6196,11 @@ ymxr_esquare:   move.b  FX_SHAPE(a3),d3
                 bne.s   .aim
                 cmp.b   #1,d3
                 beq.s   .aim
+                .if     YMXR_DEFER
                 bsr.w   ymxr_esrows
+                .else
+                bsr.s   ymxr_esrows
+                .endif
                 ECALL   ymxr_ps
                 moveq   #2,d1
                 move.l  d4,d5
