@@ -5419,21 +5419,81 @@ def deferred(code, symbols):
         mapped += bool(through)
     assert stops, "no frame of the cases leaves a start pending"
     tunes, places = pending_ticks(code, symbols)
+    copied = "; %d tunes with copy from frame play on the buffered player, with this tick at" \
+        " each of %d places in the play call, and every register has the value of the row" \
+        % buffered_switches() if MAP else ""
     return ("deferred starts: %d tunes, every tick against the model, and the %d that map"
             " a value every frame against the reader's record; a stop at each of %d frames"
             " with a start pending writes the hooked word back; the tick of the switch at"
             " each of %d places in the calls of %d tunes plays as before the call or after"
-            " it, with the same registers on the chip" % (played, mapped, stops, places, tunes))
+            " it, with the same registers on the chip%s" % (
+                played, mapped, stops, places, tunes, copied))
+
+
+def copied_switches():
+    """The tunes with copy from frame before or after the switch of a deferred
+    start, for pending_ticks and buffered_switches. Each is the title, the
+    sources, the start in row 0, the ticks up to the last row of its source,
+    the deferred start in row 2, that in row 3, and the options of
+    effects_tune. The starts are those of Timer A, and row 3 sets the
+    registers that it copies.
+
+    One tune for each target from setR0 to setNoiseC (2.1) copies that target
+    before the switch. The rows set some registers to 0, which has a flag in
+    the column. The others start copy from frame, change from one register to
+    another, copy through a mapping, or sync a voice in row 3 (4.4.1)."""
+    loop = ("loop of four", [15, 12, 9, 6], 0)
+    maps = [("V10", [k * 10 // 15 for k in range(16)])]
+
+    def start(source, target, deferred=0, mapping=0):
+        return ("start", source, target, 200, 246, 1 - deferred, 1 - deferred, deferred,
+                mapping)
+
+    def late(source, target=8):
+        return start(source, target, deferred=1)
+
+    def copied(by_register, **more):
+        """The options of a tune. by_register has the values of a register in
+        rows 0 and 3."""
+        columns = {"r7": [56] + [-1] * 5}
+        for register, (first, then) in by_register.items():
+            columns["r%d" % register] = [first, -1, -1, then, -1, -1]
+        return dict(registers=columns, copies=True, **more)
+
+    cases = []
+    for target in range(24):
+        written = [register for register, _ in TARGETS[target]]
+        after = next(r for r in (8, 9) if r not in written)
+        most = {r: 63 if r == 7 else FITS[r] for r in written}
+        values = {r: (one // 3 + 1, 0 if (r + target) % 3 == 0 else one * 2 // 3)
+                  for r, one in most.items()}
+        cases.append(("copies of target %d" % target, [loop], start(0, target), 0)
+                     + ((late(1, after), None) if target % 2 else (None, late(1, after)))
+                     + (copied(values),))
+    return cases + [
+        ("copies after a loop", [loop], start(1, 8), 3, late(0, 12), None,
+         copied({12: (3, 9)})),
+        ("copies of one register and then of another one", [], start(0, 12), 0, late(0, 11),
+         None, copied({11: (100, 20), 12: (3, 9)})),
+        ("copies through a mapping", [loop], start(0, 13, mapping=[1]), 0, late(1), None,
+         copied({13: (8, 12)}, transformations=maps)),
+        ("copies beside a sync", [loop], start(0, 17), 0, late(1, 9), None,
+         copied({0: (100, 20), 1: (1, 2), 8: (7, 12), 2: (200, 0), 3: (1, 3)},
+                syncs={"b": {3: 5}})),
+        ("a sync of the voice that was copied", [loop], start(0, 14), 0, None, late(1),
+         copied({0: (100, 20), 1: (1, 2)}, syncs={"a": {3: 5}})),
+    ]
 
 
 class Accesses:
     """The instructions that a machine runs, with the memory that they use. run
     has (address, reads, writes) for each one since the last call of begin.
     reads and writes are sets of addresses, and those on the stack are left
-    out. reads also has the bytes of the instruction."""
+    out. reads also has the bytes of the instruction. workspace is that of
+    the calls (tick_places)."""
 
-    def __init__(self, m):
-        self.run = []
+    def __init__(self, m, workspace):
+        self.run, self.workspace = [], workspace
         m.mu.hook_add(UC_HOOK_CODE, self._fetched)
         m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, self._used)
 
@@ -5449,6 +5509,42 @@ class Accesses:
                 range(address, address + size))
 
 
+def tick_places(m, vector, accesses):
+    """Plays the next call of a machine many times, each time with a tick at
+    another instruction. Yields the number and the address of that
+    instruction and the writes of the tick, with the machine at the end of
+    the call.
+
+    An instruction and the tick can change places if neither of the two
+    writes an address that the other one uses. The tick therefore only comes
+    where they cannot, and where the interrupt mask is below 6."""
+    row = m.keep()
+    accesses.begin()
+    m.call("play", a0=accesses.workspace)
+    run = [one for one in accesses.run if one[0] != DONE]
+    # the reads and the writes of the tick at the place before this one
+    used = None
+    for n, (address, _, _) in enumerate(run):
+        if used is not None and not run[n - 1][2] & (used[0] | used[1]) \
+                and not run[n - 1][1] & used[1]:
+            continue
+        m.back(row)
+        passes = itertools.count(1)
+        nth = sum(1 for one in run[:n + 1] if one[0] == address)
+        m.call("play", a0=accesses.workspace, at=address, until=lambda mu: next(passes) == nth)
+        if m.status() & 0x0700 >= 0x0600 or 0 in m.masked_timers:
+            used = None
+            continue
+        here = len(m.psg)
+        accesses.begin()
+        m.fire(vector)
+        used = [set().union(*(one[part] for one in accesses.run)) for part in (1, 2)]
+        used[0].update(range(vector, vector + 4))
+        writes = tuple(m.psg[here:])
+        m.resume()
+        yield n, address, writes
+
+
 def pending_ticks(code, symbols):
     """Plays rows for an effect with a start pending, each many times. Every
     time the tick that makes this start (SPEC.md 4.8) comes at another
@@ -5458,11 +5554,7 @@ def pending_ticks(code, symbols):
     value as then. So a frame that leaves a register to a tick, and a tick
     that leaves it to the frame, may not both do so in one call (4.4). Under
     copy from frame this tick can write the old or the new value of each
-    register.
-
-    An instruction and the tick can change places if neither of the two
-    writes an address that the other one uses. The tick therefore only comes
-    where they cannot, and where the interrupt mask is below 6.
+    register. tick_places selects the instructions.
 
     The rows of the first tunes reset the place, replace the mapping or the
     cut, or defer another start. The source before the switch and the one
@@ -5471,13 +5563,8 @@ def pending_ticks(code, symbols):
     The deferred start does not set the place. So the new source can begin at
     another row than its first one, to which a reset goes.
 
-    In the other tunes copy from frame runs before or after the switch, and
-    row 3 sets the registers that it copies. The start is deferred in row 2,
-    or in row 3 itself. One tune for each target from setR0 to setNoiseC
-    (2.1) copies that target before the switch. The rows set some registers to
-    0, which has a flag in the column. The others start copy from frame,
-    change from one register to another, copy through a mapping, or sync a
-    voice in row 3 (4.4.1).
+    In the tunes of copied_switches copy from frame runs before or after the
+    switch, and row 3 sets the registers that it copies.
 
     An immediate start is not in the list. A tick can then also come after
     the pending start is discarded and before the source is connected
@@ -5498,14 +5585,6 @@ def pending_ticks(code, symbols):
 
     def late(source, target=8, mapping=0, cut=None):
         return start(source, target, deferred=1, mapping=mapping, cut=cut)
-
-    def copied(by_register, **more):
-        """The options of a tune with copy from frame. by_register has the
-        values of a register in rows 0 and 3."""
-        columns = {"r7": [56] + [-1] * 5}
-        for register, (first, then) in by_register.items():
-            columns["r%d" % register] = [first, -1, -1, then, -1, -1]
-        return dict(registers=columns, copies=True, **more)
 
     # the title, the sources, the start in row 0, the ticks up to the last
     # row of its source, the deferred start in row 2, and row 3
@@ -5529,29 +5608,7 @@ def pending_ticks(code, symbols):
         ("a recut between two cuts", [loop, three], start(1, pr=1, cut=(1, 3)), 2,
          late(2, cut=(1, 2)), ("recut", 0, 1), dict(cuts=True)),
     ]
-    # each register with its bits, for the values of the copied ones
-    for target in range(24):
-        written = [register for register, _ in TARGETS[target]]
-        after = next(r for r in (8, 9) if r not in written)
-        most = {r: 63 if r == 7 else FITS[r] for r in written}
-        values = {r: (one // 3 + 1, 0 if (r + target) % 3 == 0 else one * 2 // 3)
-                  for r, one in most.items()}
-        cases.append(("copies of target %d" % target, [loop], start(0, target), 0)
-                     + ((late(1, after), None) if target % 2 else (None, late(1, after)))
-                     + (copied(values),))
-    cases += [
-        ("copies after a loop", [loop], start(1, pr=1), 3, late(0, 12), None,
-         copied({12: (3, 9)})),
-        ("copies of one register and then of another one", [], start(0, 12), 0, late(0, 11),
-         None, copied({11: (100, 20), 12: (3, 9)})),
-        ("copies through a mapping", [loop], start(0, 13, mapping=[1]), 0, late(1), None,
-         copied({13: (8, 12)}, transformations=maps[:1])),
-        ("copies beside a sync", [loop], start(0, 17), 0, late(1, 9), None,
-         copied({0: (100, 20), 1: (1, 2), 8: (7, 12), 2: (200, 0), 3: (1, 3)},
-                syncs={"b": {3: 5}})),
-        ("a sync of the voice that was copied", [loop], start(0, 14), 0, None, late(1),
-         copied({0: (100, 20), 1: (1, 2)}, syncs={"a": {3: 5}})),
-    ]
+    cases += copied_switches()
     vector, workspace, places = TIMER[0]["vector"], WORK + 0x100, 0
 
     def ticks(m, count, chip):
@@ -5604,31 +5661,9 @@ def pending_ticks(code, symbols):
             out = ticks(m, early, chip)
             play(m, chip)
             allowed.append(out + ticks(m, 1 - early, chip) + later(m, chip))
-        accesses = Accesses(m)
         m.back(row)
-        accesses.begin()
-        play(m, {})
-        run = [one for one in accesses.run if one[0] < DONE]
-        # the reads and the writes of the tick at the place before this one
-        used = None
-        for n, (address, _, _) in enumerate(run):
-            if used is not None and not run[n - 1][2] & (used[0] | used[1]) \
-                    and not run[n - 1][1] & used[1]:
-                continue
-            m.back(row)
-            passes = itertools.count(1)
-            nth = sum(1 for one in run[:n + 1] if one[0] == address)
-            m.call("play", a0=workspace, at=address, until=lambda mu: next(passes) == nth)
-            if m.status() & 0x0700 >= 0x0600 or 0 in m.masked_timers:
-                used = None
-                continue
-            here = len(m.psg)
-            accesses.begin()
-            m.fire(vector)
-            used = [set().union(*(one[part] for one in accesses.run)) for part in (1, 2)]
-            used[0].update(range(vector, vector + 4))
-            out = [tuple(m.psg[here:])]
-            m.resume()
+        for n, address, writes in tick_places(m, vector, Accesses(m, workspace)):
+            out = [writes]
             chip = dict(masked(m.psg))
             out += later(m, chip)
             label = max((at, name) for name, at in core[1].items() if at <= address - CODE)
@@ -5638,6 +5673,67 @@ def pending_ticks(code, symbols):
                     title, n + 1, address - CODE - label[0], label[1], out, *allowed)
             places += 1
     return len(cases), places
+
+
+def buffered_switches():
+    """Plays the tunes of copied_switches on the buffered player. The tick that
+    makes the deferred start comes at each instruction of the play call of
+    row 3 in turn (tick_places). After one more tick of the timer, each
+    register that the row sets must have its new value on the chip, either as
+    the row has it or through the mapping of the copy (4.4). A register that
+    the new source writes is not compared.
+
+    The rate is 150, so the period of the timer is three frames and 48 MFP
+    cycles, and in the model this tick comes just after the call. The tune
+    whose first source has four rows is left out, because its switch comes
+    in another row.
+
+    Returns the number of tunes, and that of the places over all of them."""
+    work = tempfile.mkdtemp(prefix="ymxr-switches")
+    vector, tunes, places = TIMER[0]["vector"], 0, 0
+    for title, sources, first, before, second, op, options in copied_switches():
+        if before:
+            continue
+        ops = {row: one for row, one in ((0, first), (2, second), (3, op)) if one}
+        tune = effects_tune(title, 6, sources, {"A": ops}, **options)
+        tune["tunes"][0]["rate"] = 150
+        pair = buffered_pair(built("buffered-" + title.replace(" ", "-"), tune)[0], work,
+                             *buffered_builds(), BUFFERED_AHEAD)
+        assert not isinstance(pair, str), "%s: %s" % (title, pair)
+        m = pair[2]
+        m.hook_every()
+        watch = Advances(m, m.symbols)
+        timers = Timers.of_machine(m, pair[0].effects)
+        for row in range(3):
+            watch.advance(title)
+            m.call("play", a0=BUFFERED_WS)
+            timers.apply(m.mfp)
+            for i in timers.due(MFP_CLOCK / pair[0].rate):
+                m.interrupt(TIMER[i]["vector"])
+                timers.apply(m.mfp)
+        watch.advance(title)
+        switch = second or op
+        after = {register for register, _ in TARGETS[switch[2]]}
+        for n, address, writes in tick_places(m, vector, Accesses(m, BUFFERED_WS)):
+            chip = dict(masked(m.psg))
+            m.interrupt(vector)
+            chip.update(masked(m.psg))
+            for name, column in options["registers"].items():
+                register, value = int(name[1:]), column[3]
+                if value < 0 or register in after and switch[1]:
+                    continue
+                table = options.get("transformations")
+                wanted = {value | (0xC0 if register == 7 else 0)}
+                if table and register == first[2]:
+                    wanted.add(table[0][1][value])
+                assert chip.get(register) in wanted, \
+                    "%s: with the switch at instruction %d of the play call of the buffered" \
+                    " player, R%d is %s after the row that sets it to %d" % (
+                        title, n + 1, register, chip.get(register, "as before"), value)
+            places += 1
+        tunes += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return tunes, places
 
 
 def pending_stops(title, at, rows, code, symbols):
