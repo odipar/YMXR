@@ -23,8 +23,21 @@ type numbering struct {
 // numberingOf numbers the sources, in the order of their first start. A source
 // is a member of an array if it has two columns with the marker in the second,
 // and repeats from row 0: that is a source on a tone. An array has sources
-// with the same number of rows, and at most ymxr.MostMembers.
+// with the same number of rows, up to ymxr.MembersOf of them. If there are more
+// arrays than numbers for them, each has up to ymxr.MostMembers.
 func numberingOf(rows []ymxs.Row, passes passes, started []int,
+	sources []ymxs.Source) *numbering {
+	out := filledTo(ymxr.MembersOf, rows, passes, started, sources)
+	if out.entries > ymxr.Most {
+		most := func(int) int { return ymxr.MostMembers }
+		out = filledTo(most, rows, passes, started, sources)
+	}
+	return out
+}
+
+// filledTo does the same with a function that returns the most members of an
+// array, by the number of rows.
+func filledTo(most func(int) int, rows []ymxs.Row, passes passes, started []int,
 	sources []ymxs.Source) *numbering {
 	out := &numbering{number: make([]int, len(sources)), member: make([]int, len(sources))}
 	for i := range out.values {
@@ -45,7 +58,7 @@ func numberingOf(rows []ymxs.Row, passes passes, started []int,
 			continue
 		}
 		array, found := open[length]
-		if !found || size[array] == ymxr.MostMembers {
+		if !found || size[array] == most(length) {
 			out.entries++
 			array = out.entries
 			open[length] = array

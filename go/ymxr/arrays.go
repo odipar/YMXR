@@ -41,6 +41,21 @@ const Arrays = 0x2000
 // column has eight bits.
 const MostMembers = 256
 
+// arrayBytes is the size up to which the writer first fills an array. The
+// binder puts whole arrays within reach of a room, and smaller arrays leave
+// less space unused.
+const arrayBytes = 4096
+
+// MembersOf returns the number of members up to which the writer first fills
+// an array of sources with this many rows.
+func MembersOf(rows int) int {
+	size := 2
+	for size < rows {
+		size *= 2
+	}
+	return min(MostMembers, arrayBytes/size)
+}
+
 // MostArrayRows is the highest number of rows of a member. A start shifts the
 // member by the size of a column, and the result is a word.
 const MostArrayRows = 128
