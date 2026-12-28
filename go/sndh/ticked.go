@@ -130,8 +130,8 @@ func TickedFramesOf(tune ymxr.File) int {
 
 // Ticked runs the first frames of a tune on this core. length is the length
 // of a frame in units of 1/65,536 MFP cycle. It returns false if a row starts
-// a source or selects a cut that the file does not have, or has a target above
-// 27.
+// a source or selects a cut that the file does not have, or has a reserved
+// target (SPEC.md 2.1).
 func Ticked(tune ymxr.File, length int64, core TickedCore, frames int) (TickedRun, bool) {
 	song, ok := songOf(tune)
 	if !ok {
@@ -367,8 +367,8 @@ func frameLengths(rate int, prg []byte) []int64 {
 var tickedMarker = [28]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 1}
 
-// markerOf returns the column of the marker for target t, or 0 for a number
-// that is not a target.
+// markerOf returns the column of the marker for target t. It is 0 for a pitch
+// target, and for a number that is not a target.
 func markerOf(t int) int {
 	if t < len(tickedMarker) {
 		return tickedMarker[t]
@@ -396,15 +396,16 @@ type song struct {
 	cuts             [][2]int64
 	copy             int
 	claims           ymxr.Claims
+	pitch            tickedPitch
 }
 
 // songOf returns the tune, or false if a row starts a source or selects a cut
-// that the file does not have, or has a target above 27.
+// that the file does not have, or has a reserved target.
 func songOf(tune ymxr.File) (*song, bool) {
 	table := tune.Table
 	s := &song{rows: table.Rows(), repeat: table.Repeat(), effects: tune.Effects & 0xFF,
 		syncs: ymxr.HasSyncs(tune.Effects), mappingAt: tune.Mapping(0),
-		cutAt: tune.CutColumn(0), copy: -1, claims: tune.Claims}
+		cutAt: tune.CutColumn(0), copy: -1, claims: tune.Claims, pitch: pitchOf(tune)}
 	for c := 0; c < table.Columns(); c++ {
 		s.columns = append(s.columns, table.Column(c))
 	}
@@ -426,7 +427,7 @@ func songOf(tune ymxr.File) (*song, bool) {
 	}
 	for r := 0; r < s.rows; r++ {
 		for e := 0; e < 4; e++ {
-			if v := s.at(r, ymxr.Effect+4*e); v&0x80 != 0 && v&0x7F > ymxr.SyncTarget+2 {
+			if v := s.at(r, ymxr.Effect+4*e); v&0x80 != 0 && s.reserved(v&0x7F) {
 				return nil, false
 			}
 			if v := s.at(r, ymxr.Effect+4*e+1); v&0x80 != 0 && v&0x7F >= len(s.sources) {
@@ -440,6 +441,12 @@ func songOf(tune ymxr.File) (*song, bool) {
 		}
 	}
 	return s, true
+}
+
+// reserved reports whether a target is one that this version leaves to a later
+// one. A pitch target is reserved in a file without the pitch columns.
+func (s *song) reserved(target int) bool {
+	return target >= len(tickedMarker) && (s.pitch.at < 0 || !ymxr.IsPitch(target))
 }
 
 func sourceOf(table *dtx.Table, counted bool) *tickedSource {
@@ -592,6 +599,9 @@ type plainEffect struct {
 	cut, crun             int
 	pending               *pendingStart
 	count                 int
+	// note and detune are the kept ones: an entry of the scale and the number of
+	// a detune (SPEC.md 1.14).
+	note, detune int
 }
 
 // tickedSwitch is a switch: the tick in which a deferred start happens. It
@@ -620,6 +630,8 @@ type plain struct {
 	// start. Both are for load, and nil without it.
 	played   func(r int)
 	switched func(i int)
+	// wrote is called for each write of a pitch source on effect i, or nil.
+	wrote func(i int, one pitchByte)
 }
 
 func newPlain(s *song, length int64) *plain {
@@ -693,6 +705,7 @@ func (p *plain) effect(i, r int) {
 			fx.source = source
 			fx.using = fx.target
 			fx.connected = true
+			p.pitchFrame(i)
 		}
 	} else if x&0x80 != 0 && counted && fx.connected && fx.source != 0 {
 		fx.crun = fx.cut
@@ -719,6 +732,7 @@ func (p *plain) effect(i, r int) {
 		p.timers.control(i, k&7)
 		if k&0x20 != 0 && (src&0x80 == 0 || src == 0x80) && fx.connected && fx.source != 0 {
 			fx.place = s.cutRows(fx.crun, s.rowsOf(fx.source))[0]
+			p.pitchFrame(i)
 		}
 	} else if n != 0 {
 		p.timers.data(i, n)
@@ -756,6 +770,9 @@ func (p *plain) tick(i int) {
 	r := 1
 	if source != nil {
 		r = source.rows
+	}
+	for _, one := range p.pitchTick(i) {
+		p.write(i, one)
 	}
 	fl := s.cutRows(fx.crun, r)
 	if !p.last(i) {
@@ -829,6 +846,11 @@ func (p *plain) step() {
 	if !p.ended {
 		r := p.row
 		t.now = 0.0
+		for i := 0; i < 4; i++ {
+			if p.song.effects&(1<<i) != 0 {
+				p.pitchChange(i, r)
+			}
+		}
 		for i := 0; i < 4; i++ {
 			if p.song.effects&(1<<i) != 0 {
 				p.effect(i, r)
@@ -926,9 +948,10 @@ const (
 	// xcSelect is an entry for a row that writes the prescaler select, where
 	// others have the number of a cut.
 	xcSelect = 0xFF
-	// shapeSquare is the handler for a square. The numbers of the others are
-	// in shapeOf.
+	// shapeSquare is the handler for a square, and shapePitch is for those of a
+	// pitch source. The numbers of the others are in shapeOf.
 	shapeSquare = 0xFF
+	shapePitch  = 11
 	// accessNone and accessWrite are for the first access of a frame's code
 	// to a select: there was none, or it was a write. For a read it is the
 	// value, which is 0 or higher.
@@ -1450,7 +1473,8 @@ func (f *following) gapStart(e, s, k int, n int64) {
 		return
 	}
 	if !f.deferE[e] && (source == nil || source.columns == nil ||
-		source.repeat != source.rows && (loops(r) || !small(source))) {
+		source.repeat != source.rows &&
+			(loops(r) || !small(source) || ymxr.IsPitch(r.target))) {
 		if loops(r) {
 			r.mark = 0
 		}
@@ -2014,6 +2038,9 @@ func (f *following) shapeOf(r *record, s int) int {
 		return 0
 	}
 	columns := len(source.columns)
+	if ymxr.IsPitch(r.target) {
+		return shapePitch
+	}
 	if r.target >= ymxr.SyncTarget && f.song.syncs {
 		return 10
 	}

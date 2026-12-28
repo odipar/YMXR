@@ -36,6 +36,170 @@ func pitchTune(t *testing.T, columns ymxr.Columns) ymxr.File {
 	return tune
 }
 
+// TestTheWritesOfACallForAPitchSource has every write that the calls of the
+// first pass make. The timer of effect 0 has a period of 6,400 cycles, that of
+// effect 1 one of 12,000 and that of effect 2 one of 9,000, and a frame has
+// 49,152. The place of a source in a frame follows from these.
+func TestTheWritesOfACallForAPitchSource(t *testing.T) {
+	tune := pitchTune(t, built.Pitched())
+	tones, buzzer := tune.Pitch.Scales[0].Periods(), tune.Pitch.Scales[1].Periods()
+	var want []sndh.PitchWrite
+	for _, one := range []struct {
+		frame, effect, fine, period int
+	}{
+		{0, 0, 0, tones[44-12]},   // the last row of source 1, level 0
+		{0, 1, 11, buzzer[100]},   // the last row of source 3, level 1
+		{0, 2, 4, tones[340-24]},  // the last row of source 1
+		{2, 0, 0, tones[100-4]},   // after 15 ticks: row 6, level 1
+		{2, 1, 11, buzzer[140]},   // after 8 ticks: row 3
+		{3, 0, 0, tones[240+6]},   // after 23 ticks: row 2 of source 2, level 1
+		{4, 0, 0, tones[160-24]},  // the starts of the repeat row
+		{4, 1, 11, buzzer[100]},   //
+		{4, 2, 4, tones[300-12]},  //
+		{5, 1, 11, buzzer[100]},   // the last row, at the note of row 4
+		{7, 0, 0, tones[250-4]},   // after 23 ticks: row 6
+		{8, 2, 4, tones[400-8]},   // 10 ticks before the stop: row 1, level 1
+		{9, 1, 11, buzzer[140]},   // the change, after 16 ticks: row 3
+		{9, 1, 11, buzzer[140]},   // and the reset
+		{10, 0, 0, tones[256+4]},  // after 46 ticks: row 5, level 2
+		{11, 0, 0, tones[300+12]}, // after 53 ticks: row 4, level 3
+		{11, 1, 11, buzzer[60]},   // after 8 ticks: row 3
+	} {
+		for _, write := range [][2]int{{one.fine, 255}, {one.fine + 1, one.period >> 8},
+			{one.fine, one.period & 0xFF}} {
+			want = append(want, sndh.PitchWrite{Frame: one.frame, Effect: one.effect,
+				Register: write[0], Value: write[1]})
+		}
+	}
+	writes, ok := sndh.PitchWrites(tune, sndh.LengthOf(50), 12)
+	if !ok {
+		t.Fatal("the model does not read the tune")
+	}
+	got := slices.DeleteFunc(writes, func(one sndh.PitchWrite) bool { return one.Time > 0 })
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the calls write\n%v, not\n%v", got, want)
+	}
+}
+
+// The ticks with a write in frame 10 of effect 0, and in frame 11 of effect 1
+// (SPEC.md 5.1.4). Effect 0 plays rows 6 to 4 of source 1. In rows 0 and 4 the
+// level is that of the row before. In row 7 it is lower, so the coarse half
+// comes first, and in row 1 it is higher, so it comes last. Effect 1 plays rows
+// 0 to 3 of source 3.
+func TestTheWritesOfTheTicksOfAPitchSource(t *testing.T) {
+	writes, _ := sndh.PitchWrites(pitchTune(t, built.Pitched()), sndh.LengthOf(50), 12)
+	for effect, want := range []string{
+		"5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1, 31488: R0 239, 37888: R0 228",
+		"3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10, 27936: R11 93 R13 12," +
+			" 39936: R11 178 R13 14",
+	} {
+		var got []string
+		last := 0.0
+		for _, one := range writes {
+			if one.Effect != effect || one.Frame != 10+effect || one.Time == 0 {
+				continue
+			}
+			if one.Time != last {
+				got = append(got, fmt.Sprintf("%.0f:", one.Time))
+			}
+			last = one.Time
+			got[len(got)-1] += fmt.Sprintf(" R%d %d", one.Register, one.Value)
+		}
+		if said := strings.Join(got, ", "); said != want {
+			t.Errorf("effect %d writes\n%s, not\n%s", effect, said, want)
+		}
+	}
+}
+
+// After a tick with a write, the registers have the period of its row, and no
+// write leaves a tone period below both the old one and the new one. The run
+// has the loop many times, where the sources begin at other places.
+func TestThePeriodOfAPitchSourceIsRightAfterEachTick(t *testing.T) {
+	tune := pitchTune(t, built.Pitched())
+	writes, _ := sndh.PitchWrites(tune, sndh.LengthOf(50), 400)
+	known := [2]map[int]bool{{}, {}}
+	for i, scale := range tune.Pitch.Scales {
+		for _, period := range scale.Periods() {
+			known[i][period] = true
+		}
+	}
+	var chip [16]int
+	ticks := 0
+	for i := 0; i < len(writes); {
+		first := writes[i]
+		fine := first.Register &^ 1
+		if first.Register >= 11 {
+			fine = 11
+		}
+		period := func() int { return chip[fine+1]<<8 | chip[fine] }
+		before, least := period(), 1<<16
+		n := i
+		for ; n < len(writes) && writes[n].Effect == first.Effect &&
+			writes[n].Frame == first.Frame && writes[n].Time == first.Time &&
+			(n == i || first.Time > 0 || n < i+3); n++ {
+			chip[writes[n].Register] = writes[n].Value
+			least = min(least, period())
+		}
+		scale := 0
+		if fine == 11 {
+			scale = 1
+		}
+		if !known[scale][period()] {
+			t.Fatalf("frame %d: effect %d leaves the period %d", first.Frame, first.Effect,
+				period())
+		}
+		if fine < 11 && least < min(before, period()) {
+			t.Fatalf("frame %d: effect %d goes from %d to %d through %d", first.Frame,
+				first.Effect, before, period(), least)
+		}
+		if first.Time > 0 {
+			ticks++
+		}
+		i = n
+	}
+	if ticks < 4000 {
+		t.Errorf("only %d ticks have a write", ticks)
+	}
+}
+
+// A row that sets the note of an effect without a running pitch source only
+// keeps it. A pitch target without its pair in the block, a detune that is not
+// in the list, and an entry outside the scale leave the registers as they are.
+func TestAPitchSourceWithoutAPeriodLeavesTheRegisters(t *testing.T) {
+	for name, change := range map[string]func(ymxr.Columns){
+		"row 6 stops the effect that row 7 changes": func(c ymxr.Columns) {
+			c.Column[ymxr.C+2][7] = 1
+			c.Column[ymxr.C+4+2][7] = 0x80 | 0x40 | 1
+			c.Column[ymxr.C+8+2][7] = 60
+		},
+		"the other effects are as before": func(ymxr.Columns) {},
+	} {
+		columns := built.Pitched()
+		change(columns)
+		writes, _ := sndh.PitchWrites(pitchTune(t, columns), sndh.LengthOf(50), 8)
+		for _, one := range writes {
+			if one.Effect == 2 && one.Frame == 7 {
+				t.Errorf("%s: frame 7 has the write %v", name, one)
+			}
+		}
+	}
+	for name, change := range map[string]func(ymxr.Columns){
+		"source 3 on pitchToneA":    func(c ymxr.Columns) { c.Column[ymxr.Effect+1][0] = 0x83 },
+		"detune 2 of a list of two": func(c ymxr.Columns) { c.Column[ymxr.C][0] = 2 },
+		"an entry above the scale":  func(c ymxr.Columns) { c.Column[ymxr.C+4][0] = 0xFF },
+		"an entry below 0":          func(c ymxr.Columns) { c.Column[ymxr.C+8][0] = 3 },
+	} {
+		columns := built.Pitched()
+		change(columns)
+		writes, _ := sndh.PitchWrites(pitchTune(t, columns), sndh.LengthOf(50), 1)
+		for _, one := range writes {
+			if one.Effect == 0 && (name != "an entry below 0" || one.Time == 0) {
+				t.Errorf("%s: frame 0 has the write %v", name, one)
+			}
+		}
+	}
+}
+
 // pitchLoad returns a tune of four rows with a pitch source of these rows on
 // Timer A, with a prescaler of 4. Its three levels have the periods 1,000, 500
 // and 495.

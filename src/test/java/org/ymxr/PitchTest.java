@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -231,6 +232,151 @@ final class PitchTest {
 
     private static TuneFile tune(Columns columns) {
         return TuneFile.read(BuiltTunes.pitchFile(columns));
+    }
+
+    private static List<Ticked.PitchWrite> writes(TuneFile tune, int frames) {
+        return Objects.requireNonNull(Ticked.pitchWrites(tune, Ticked.length(50), frames));
+    }
+
+    /** The writes of a call for one effect: 255 to the fine half, and then the
+     *  two halves of the period. */
+    private record Calls(int frame, int effect, int fine, int period) {
+    }
+
+    /** Every write that the calls of the first pass make. The timer of effect
+     *  0 has a period of 6,400 cycles, that of effect 1 one of 12,000 and that
+     *  of effect 2 one of 9,000, and a frame has 49,152. The place of a source
+     *  in a frame follows from these. */
+    @Test
+    void theWritesOfACallForAPitchSource() {
+        TuneFile tune = tune(BuiltTunes.pitched());
+        int[] tones = tune.pitch().scales().get(0).periods();
+        int[] buzzer = tune.pitch().scales().get(1).periods();
+        List<Ticked.PitchWrite> want = new ArrayList<>();
+        for (Calls one : List.of(
+                new Calls(0, 0, 0, tones[44 - 12]),   // the last row of source 1, level 0
+                new Calls(0, 1, 11, buzzer[100]),     // the last row of source 3, level 1
+                new Calls(0, 2, 4, tones[340 - 24]),  // the last row of source 1
+                new Calls(2, 0, 0, tones[100 - 4]),   // after 15 ticks: row 6, level 1
+                new Calls(2, 1, 11, buzzer[140]),     // after 8 ticks: row 3
+                new Calls(3, 0, 0, tones[240 + 6]),   // after 23 ticks: row 2 of source 2
+                new Calls(4, 0, 0, tones[160 - 24]),  // the starts of the repeat row
+                new Calls(4, 1, 11, buzzer[100]),
+                new Calls(4, 2, 4, tones[300 - 12]),
+                new Calls(5, 1, 11, buzzer[100]),     // the last row, at the note of row 4
+                new Calls(7, 0, 0, tones[250 - 4]),   // after 23 ticks: row 6
+                new Calls(8, 2, 4, tones[400 - 8]),   // 10 ticks before the stop: row 1
+                new Calls(9, 1, 11, buzzer[140]),     // the change, after 16 ticks: row 3
+                new Calls(9, 1, 11, buzzer[140]),     // and the reset
+                new Calls(10, 0, 0, tones[256 + 4]),  // after 46 ticks: row 5, level 2
+                new Calls(11, 0, 0, tones[300 + 12]), // after 53 ticks: row 4, level 3
+                new Calls(11, 1, 11, buzzer[60]))) {  // after 8 ticks: row 3
+            for (int[] write : new int[][] {{one.fine, 255}, {one.fine + 1, one.period >> 8},
+                {one.fine, one.period & 0xFF}}) {
+                want.add(new Ticked.PitchWrite(one.frame, 0, one.effect, write[0], write[1]));
+            }
+        }
+        assertEquals(want, writes(tune, 12).stream().filter(one -> one.time() == 0).toList());
+    }
+
+    /** The ticks with a write in frame 10 of effect 0, and in frame 11 of
+     *  effect 1 (SPEC.md 5.1.4). Effect 0 plays rows 6 to 4 of source 1. In
+     *  rows 0 and 4 the level is that of the row before. In row 7 it is lower,
+     *  so the coarse half comes first, and in row 1 it is higher, so it comes
+     *  last. Effect 1 plays rows 0 to 3 of source 3. */
+    @Test
+    void theWritesOfTheTicksOfAPitchSource() {
+        List<Ticked.PitchWrite> writes = writes(tune(BuiltTunes.pitched()), 12);
+        List<String> want = List.of("5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1,"
+                        + " 31488: R0 239, 37888: R0 228",
+                "3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10,"
+                        + " 27936: R11 93 R13 12, 39936: R11 178 R13 14");
+        for (int effect = 0; effect < want.size(); effect++) {
+            StringBuilder got = new StringBuilder();
+            double last = 0;
+            for (Ticked.PitchWrite one : writes) {
+                if (one.effect() != effect || one.frame() != 10 + effect || one.time() == 0) {
+                    continue;
+                }
+                if (one.time() != last) {
+                    got.append(last > 0 ? ", " : "").append(Math.round(one.time())).append(':');
+                }
+                last = one.time();
+                got.append(" R").append(one.register()).append(' ').append(one.value());
+            }
+            assertEquals(want.get(effect), got.toString(), "effect " + effect);
+        }
+    }
+
+    /** After a tick with a write, the registers have the period of its row,
+     *  and no write leaves a tone period below both the old one and the new
+     *  one. The run has the loop many times, where the sources begin at other
+     *  places. */
+    @Test
+    void thePeriodOfAPitchSourceIsRightAfterEachTick() {
+        TuneFile tune = tune(BuiltTunes.pitched());
+        List<Ticked.PitchWrite> writes = writes(tune, 400);
+        List<Set<Integer>> known = new ArrayList<>();
+        for (Scale scale : tune.pitch().scales()) {
+            Set<Integer> periods = new HashSet<>();
+            Arrays.stream(scale.periods()).forEach(periods::add);
+            known.add(periods);
+        }
+        int[] chip = new int[16];
+        int ticks = 0;
+        int n;
+        for (int i = 0; i < writes.size(); i = n) {
+            Ticked.PitchWrite first = writes.get(i);
+            int fine = first.register() >= 11 ? 11 : first.register() & ~1;
+            int before = chip[fine + 1] << 8 | chip[fine];
+            int least = 1 << 16;
+            for (n = i; n < writes.size(); n++) {
+                Ticked.PitchWrite one = writes.get(n);
+                if (one.effect() != first.effect() || one.frame() != first.frame()
+                        || one.time() != first.time() || first.time() == 0 && n >= i + 3) {
+                    break;
+                }
+                chip[one.register()] = one.value();
+                least = Math.min(least, chip[fine + 1] << 8 | chip[fine]);
+            }
+            int period = chip[fine + 1] << 8 | chip[fine];
+            String where = "frame " + first.frame() + ": effect " + first.effect();
+            assertTrue(known.get(fine == 11 ? 1 : 0).contains(period), where + " leaves " + period);
+            assertTrue(fine == 11 || least >= Math.min(before, period),
+                    where + " goes from " + before + " to " + period + " through " + least);
+            ticks += first.time() > 0 ? 1 : 0;
+        }
+        assertTrue(ticks >= 4000, "only " + ticks + " ticks have a write");
+    }
+
+    /** A row that sets the note of an effect without a running pitch source
+     *  only keeps it. A pitch target without its pair in the block, a detune
+     *  that is not in the list, and an entry outside the scale leave the
+     *  registers as they are. */
+    @Test
+    void aPitchSourceWithoutAPeriodLeavesTheRegisters() {
+        Columns stopped = BuiltTunes.pitched();
+        stopped.column[Columns.C + 2][7] = 1;
+        stopped.column[Columns.C + 4 + 2][7] = (byte) (0x80 | 0x40 | 1);
+        stopped.column[Columns.C + 8 + 2][7] = 60;
+        for (Columns columns : List.of(stopped, BuiltTunes.pitched())) {
+            for (Ticked.PitchWrite one : writes(tune(columns), 8)) {
+                assertFalse(one.effect() == 2 && one.frame() == 7, "frame 7 has " + one);
+            }
+        }
+        Map<String, Consumer<byte[][]>> changes = Map.of(
+                "source 3 on pitchToneA", c -> c[Columns.EFFECT + 1][0] = (byte) 0x83,
+                "detune 2 of a list of two", c -> c[Columns.C][0] = 2,
+                "an entry above the scale", c -> c[Columns.C + 4][0] = (byte) 0xFF,
+                "an entry below 0", c -> c[Columns.C + 8][0] = 3);
+        changes.forEach((name, change) -> {
+            Columns columns = BuiltTunes.pitched();
+            change.accept(columns.column);
+            for (Ticked.PitchWrite one : writes(tune(columns), 1)) {
+                assertFalse(one.effect() == 0 && (!name.equals("an entry below 0")
+                        || one.time() == 0), name + ": frame 0 has " + one);
+            }
+        });
     }
 
     /** A tune of four rows with a pitch source of two rows on Timer A, with a
