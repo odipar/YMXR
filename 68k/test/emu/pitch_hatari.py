@@ -38,7 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 from loaded_tunes import tool
 from pitch_tunes import PITCH_BUZZER, PITCH_TONE, written, written_tunes
 from test_ymxr import (ACCESS, BANNER, CPU_CLOCK, HATARI, HATARI_ENV, HATARI_FLAGS, MFP_CLOCK,
-                       MFPW, ROM, TIMER, TOS, VBLA, VBLV, VIDEO_CYC, VIDEO_FRAME, WRITE, scale_of,
+                       MFPW, ROM, TIMER, TOS, VBL_AT, VBLV, VIDEO_CYC, VIDEO_FRAME, WRITE, scale_of,
                        spawned)
 
 FRAMES = 200
@@ -129,27 +129,26 @@ def trace_of(structure, flags, work):
 def events_of(lines, handlers):
     """The frames and the writes in a trace, each as (cycle, kind, register,
     value, whether a pitch handler wrote it). handlers is the first address
-    of these handlers. The writes of TOS are left out."""
-    events, clock, exception, seen = [], 0, 0, 0
+    of these handlers. The writes of TOS are left out.
+
+    The cycles count the video frames, as in under_hatari of test_ymxr.py. The
+    trace also has the clock at the exception of each VBL. The exception waits
+    while a handler of a timer runs (34 to 142 cycles, in 6 or 7 of 200
+    frames), so its clock does not show when the video frame began."""
+    events, began = [], 0
     for line in lines:
-        # The exception of a frame has two lines: its video cycle, and then
-        # the clock at that time.
-        begin, now, at = VBLV.match(line), VBLA.match(line), VIDEO_CYC.search(line)
+        begin, at = VBLV.match(line), VIDEO_CYC.search(line)
         if begin:
-            exception = int(begin.group(1))
-        elif now:
-            # clock is the time at video cycle 0 of this frame
-            events.append((int(now.group(2)), "frame", 0, 0, False))
-            clock, seen = int(now.group(2)) - exception, exception
+            began += VIDEO_FRAME
+            events.append((began + int(begin.group(1)), "frame", 0, 0, False))
         elif at:
-            # The video cycle starts again at 0 shortly before the exception,
-            # and a tick can come between them. Some times in the trace are a
-            # few cycles late (LATE_BY in test_ymxr.py).
+            # Before VBL_AT the trace does not have the line of the new frame
+            # yet. Some times in it are a few cycles late (LATE_BY in
+            # test_ymxr.py).
             video = int(at.group(1))
-            clock += VIDEO_FRAME * (video < seen - 64)
-            seen = video
             access, chip, mfp = ACCESS.search(line), WRITE.search(line), MFPW.search(line)
-            cycle = clock + video + (int(access.group(1)) if access else 0)
+            cycle = began + video + (VIDEO_FRAME if video < VBL_AT else 0) \
+                + (int(access.group(1)) if access else 0)
             if chip and int(chip.group(3), 16) < ROM:
                 events.append((cycle, "chip", int(chip.group(1), 16), int(chip.group(2), 16),
                                int(chip.group(3), 16) >= handlers))
