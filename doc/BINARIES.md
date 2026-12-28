@@ -2342,9 +2342,9 @@ second column of the member, modulo 65,536. A third column is 2^s bytes
 after the second.
 
 **8.1.2** A start calculates both places from the number of the member:
-F + m × 2^s, and F plus the word of the member. So the workspace has 16
-bytes for each entry of the index, and does not have a table with an
-entry for each source.
+F + m × 2^s, and F plus the word of the member. The tables of the
+workspace therefore stay as they are, with 16 bytes for each of 127
+entries. A member does not have an entry there.
 
 ### 8.2 Groups and rooms
 
