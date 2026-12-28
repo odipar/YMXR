@@ -90,7 +90,9 @@ ymxr_wnear:     sub.l   d7,d0
                 addq.l  #4,sp
                 bra.w   ymxr_bnarm_before
 ; ymxr_wtail: the target of the end of the arming, 22 bytes before a6, the pass
-; count d4 at 19 bytes before it, and the values after those of ymxr_ptail.
+; count d4 at 19 bytes before it, and the values after those of ymxr_ptail. d0 is
+; 0 if the near tick is at the play call or after it. If not, it is the time from
+; that tick to G before the call.
 ymxr_wtail:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 beq.s   .pitch
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)

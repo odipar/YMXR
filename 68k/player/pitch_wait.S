@@ -340,10 +340,10 @@ ymxr_wsite:     ext.w   d5
 .site:          bra     ymxr_arm_hsite
 ymxr_whooks:    dc.w    CH_END+PX_AIM,PX_HOOKW,CH_ENTRY+PX_AIM,PX_HOOKW
 
-; ymxr_wvalue: the values for ymxr_ptailp, from 2 bytes after a6 on, if the
-; running source of the record a3 is a pitch source. d0 is the time from the play
-; call to the tick of its row L in the model, and d5 its prescaler. Every
-; register is kept.
+; ymxr_wvalue: the values for ymxr_ptailp and ymxr_ptailq, from 2 bytes after a6
+; on, if the running source of the record a3 is a pitch source. d0 is the time
+; from the play call to the near tick of its row L in the model, and d5 its
+; prescaler. Every register is kept.
 ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bne.s   .done
                 movem.l d0-d1/a4-a5,-(sp)
@@ -356,23 +356,31 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 addq.w  #1,d1                   ; its count, 256 for 0
                 move.w  d1,6(a6)
                 divs    d5,d0
-                move.w  d0,8(a6)                ; and the time to the tick
+                move.w  d0,8(a6)                ; and that time, in counts
                 movem.l (sp)+,d0-d1/a4-a5
 .done:          rts
 
 ; ymxr_ptailp: the end of an arming while a pitch source runs, if the tick of its
 ; row L is near the play call in the model (pitch_row.S, ymxr_wnear). That tick
-; may then have run. Its handlers do not count the passes, so this finds
-; the time to the next tick of row L, from the row that comes next and the data
-; register of the timer. If that is less than half a pass more than in the
-; model, the tick has yet to come. This is right if the arming comes less than
-; half a pass early or late.
+; may then have run. Its handlers do not count the passes, so this finds the time
+; to the next tick of row L, from the row that comes next and the data register
+; of the timer. Less the time in the model, that is near one of these:
 ;
-; The byte of the effect in WS_NPASS then becomes the pass count with that tick,
-; or one less, and ymxr_ptailn makes the writes (buffer.S). More values come
-; after those of ymxr_ptailn, with a branch over them: the chain that runs, the
-; count of the timer, and half a pass with the time from the play call to the
-; tick, in counts of the timer. This runs at level 7.
+; - a pass: the tick has run, and the call makes the start;
+; - 0: the tick has yet to come;
+; - minus a pass: the tick of row L before it has yet to come as well. The ticks
+;   up to that one run here first (buffer.S, ymxr_pnpass).
+;
+; This is right if the arming comes less than half a pass early or late.
+; ymxr_ptailq is for a tick of row L that is near the play call and before it.
+; The time in the model is then a pass longer, so that the first case is left
+; out.
+;
+; The byte of the effect in WS_NPASS then becomes the pass count, and ymxr_ptailn
+; makes the writes (buffer.S). More values come after those of ymxr_ptailn, with
+; a branch over them: the chain that runs, the count of the timer, and the time
+; from the play call to the near tick, in counts of the timer. The place is read
+; at level 7, and the level stays up to the end of ymxr_ptailn.
 ymxr_ptailq:    moveq   #-1,d5
                 bra.s   ymxr_ptails
 ymxr_ptailp:    moveq   #0,d5

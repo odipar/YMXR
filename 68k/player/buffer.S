@@ -664,6 +664,10 @@ ymxr_pdrop:     movea.l (sp)+,a2
 ; the window still has to run its handler, so the hook is in time for
 ; it.
 ;
+; If the difference is -2 or less, a pass that ends before this call in
+; the model has yet to end. The ticks up to that end run here first
+; (ymxr_pnpass), and the hook then comes after it, as in the model.
+;
 ; The count is at most a few passes from m_s. If 128 passes or more had
 ; ended since that tick, the hook would be written, and the next pass
 ; would make the start.
@@ -916,12 +920,17 @@ ymxr_pntest:    tst.b   d5
 ;   that comes a little later than in the model. If the start still waits
 ;   after two, the word that the hook replaced is written back, and the
 ;   writes of the installer are made here.
+; - ymxr_pnpass is for the end of a pass, before an arming (ymxr_ptailn).
+;   The event has happened if the word at a2 is d1. The first run comes
+;   before the first test. The late routine then returns from the timeouts
+;   of the runs, and makes one write, that of the vector.
 ;
 ; If a tick of the timer makes the event before a run, the event is left
 ; to that tick. Each call adds 1 to WS_NACT.
 ;
-; d5 is the kind: 0 for a halt, 1 for a switch, -1 for a switch at once
-; and -2 for ymxr_pnmake. d3 is the value of the test. a1 is the entry of
+; d5 is the kind: 0 for a halt, 1 for a switch, -1 for a switch at once,
+; -2 for ymxr_pnmake and 2 for ymxr_pnpass. d3 is the value of the test,
+; which ymxr_pnpass does not use. a1 is the entry of
 ; the effect in ymxr_timers, and d4 its offset. a2 and d1 are those for
 ; the test (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
 ymxr_pnpass:    moveq   #2,d5
@@ -4270,8 +4279,8 @@ ymxr_mend:      move.b  FX_SHAPE(a2),d0
 ; loop.
 ;
 ; Returns CS if RR is past E, as in a source that plays once, or if the
-; rows of the loop or a quotient is more than a word. d1 and d3 are
-; clobbered.
+; rows of the loop or a quotient is more than a word. Otherwise d1 returns
+; D modulo P. d3 is clobbered.
 ymxr_mloop:     tst.l   d3
                 ble.s   .slow                   ; RR past E: the source
                 cmp.l   #$FFFF,d3               ; plays once
@@ -4703,11 +4712,12 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; Tick m = E - AR + 1 reads E.
 ;
 ; The first two tests are quick. T less P' must be G or more, where P'
-; is the running prescaler. A tick must come from G before the play call
-; to H after it: C - G modulo T is 0, or T less it is at most G + H. PD'
-; is then the time from G before the play call to the first tick from
-; there on that reads E. It is m T less C - G, or it is in a later pass
-; of the loop (ymxr_mloop).
+; is the running prescaler. A tick must come near the play call. The last
+; one before C - G is C - G modulo T before it, and that must be at most
+; H, or the next one must come at most H after the call. PD' is then the
+; time from G before the play call to the first tick from there on that
+; reads E. It is m T less C - G, or it is in a later pass of the loop
+; (ymxr_mloop).
 ;
 ; If PD' is at most G + H, the anchor moves to frame a. FX_PD is the time
 ; from the play call to the tick, FX_PF is a + 1, and FX_PENDING is $FF.
@@ -4737,10 +4747,17 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; the play call and P is a pass of the loop.
 ;
 ; In every other case the record stays as the arming has left it, and
-; the pass of the next advance calculates the switch (ymxr_mpf). The
-; arming branches to this routine, with the record in a3, and the routine
-; ends at ymxr_armdone, the end of the arming. d0, d3 to d5, d7, a1, a4
-; and a5 are clobbered, and d1 is kept.
+; the pass of the next advance calculates the switch (ymxr_mpf). If the
+; tick that read E a pass earlier, or tick 0, comes at most H before
+; C - G, the end of the arming is ymxr_ptailn all the same (.behind). The
+; start of a source comes some time after the start of its play call, and
+; its ticks come as much later than in the model. In play that tick can
+; then come after the hook, and would make the start a pass too early.
+; ymxr_ptailn runs it before it writes the hook.
+;
+; The arming branches to this routine, with the record in a3, and the
+; routine ends at ymxr_armdone, the end of the arming. d0, d3 to d5, d7,
+; a1, a4 and a5 are clobbered, and d1 is kept.
 ymxr_bnarm:     tst.b   FX_AOK(a3)
                 beq.s   .far                    ; the anchor unknown
                 moveq   #7,d5                   ; the running prescaler, not
@@ -4907,7 +4924,7 @@ ymxr_bnarm_before equ   *
                 beq.s   .on
                 clr.w   FX_PF(a3)               ; the timer reset at the call
                 moveq   #0,d0
-                bra.s   .early2
+                bra.s   .begin
 .on:            neg.l   d0                      ; B, and FX_PF its fraction
                 moveq   #7,d4                   ; below: times the start's
                 and.b   FX_SELECT(a3),d4        ; prescaler
@@ -4932,7 +4949,7 @@ ymxr_bnarm_before equ   *
                 move.w  d0,FX_PF(a3)            ; FX_PD and FX_PF are the
                 moveq   #0,d0                   ; negative of that
                 subx.l  d4,d0
-.early2:        bsr.s   .count
+.begin:         bsr.s   .count
                 bra.w   .at
                 .endif
 
