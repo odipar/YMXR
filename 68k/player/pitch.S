@@ -8,29 +8,36 @@
 ; run the other. The tool writes 68000 code for each table, its program, which
 ; calculates the periods and writes them into a set (doc/BINARIES.md 1.6).
 ;
-; The slot of a row has up to three writes to the chip, and then its tail:
+; The slot of a row has two words for the calls, and then its code. A row whose
+; period is longer than that of the row before (a lower level) has
 ;
-;   move.l #$rr00FF00,$FFFF8800.w      the fine half becomes 255
 ;   move.l #$rr00cc00,$FFFF8800.w      the coarse half
 ;   move.l #$rr00ff00,$FFFF8800.w      the fine half
 ;   move.w #next,vector+2.w            the entry of the next row
 ;   move.b #end,in-service.w           not with lean ticks
 ;   rte
-;   dc.w   before,level                for the switch from set to set
 ;
-; Rows with one coarse half after the other enter at the last write. If the
-; coarse half rises, a row enters at the second write, and if it falls at the
-; first, so that the period on the chip is at no time below both periods. A
-; slot whose level is higher than that of the row before has all three writes,
-; since only its period can fall. A slot with a lower level has two, and one
-; with the same level only has the tail.
+; and the row before enters it at the first write if the coarse half changes,
+; and at the second if it does not. A row with a shorter period has
+;
+;   move.w #next,vector+2.w
+;   move.b #end,in-service.w           not with lean ticks
+;   move.l #$rr00ff00,$FFFF8800.w      the fine half
+;   move.l #$rr00cc00,$FFFF8800.w      the coarse half
+;   rte
+;
+; and if the coarse half does not change, the first word of its last write is
+; an rte. So the period on the chip between two writes is at no time below both
+; periods. A row with the level of the row before writes neither half.
+;
+; A row can last up to 8 periods of the timer. The data register of the timer
+; has the length of the interval that begins at the next tick. So a row before
+; a row of another length also has, after the end of interrupt,
+;
+;   move.b multiple(pc),data.w         the count, times that length
 
-SL_NEXT         equ     2                       ; in a tail: the next entry
-                .if     YMXR_NEST
-SL_BEFORE       equ     14                      ; and the two words after rte
-                .else
-SL_BEFORE       equ     8
-                .endif
+SL_NEXT         equ     2                       ; the next entry, from the
+                                                ; write of the vector
 
 ; ymxr_pmove: a row changes the note or the depth of a pitch table. a0 is the
 ; workspace, and a3 the record of the voice. d0 has the two tone columns, the
@@ -58,23 +65,18 @@ ymxr_pmove:     movea.l WS_PBASE(a0),a4
                 movea.w PV_VECTOR(a3),a6
 
 ; The ticks go on in the new set. The vector has the entry of the row that is
-; next, in the old set. Its tail has two offsets for the row before that one:
-; of its next word, and of the period of its level. The call writes that period
-; to the chip, and then aims the vector at the next row of the new set. The
-; fine half is 255 between the two, as in a slot.
+; next, in the old set. The words of its slot have two offsets for the row
+; before that one: of its next entry, and of the period of its level. The call
+; writes that period to the chip, and then aims the vector at the next row of
+; the new set. The fine half is 255 between the two.
 ;
 ; A tick can come before the level is 7. Then the vector has changed, and the
 ; call begins again.
-.again:         move.w  2(a6),d0
-                move.l  PV_SET(a3),d3
-                move.w  d0,d3
-                movea.l d3,a4
-.find:          cmpi.w  #$31FC,(a4)             ; the first word of a tail
-                beq.s   .tail
-                addq.w  #8,a4
-                bra.s   .find
-.tail:          movem.w SL_BEFORE(a4),d3/d4
-                bsr.s   ymxr_pvalues
+.again:         bsr.s   ymxr_pfind
+                move.w  d3,d0
+                movem.w -4(a4),d3/d4
+                and.w   #$FF,d4
+                bsr     ymxr_pvalues
                 move.w  (a5,d3.w),d3            ; the entry in the new set
                 move.w  sr,d1
                 move.w  #$2700,sr
@@ -89,6 +91,58 @@ ymxr_pmove:     movea.l WS_PBASE(a0),a4
                 rts
 .moved:         move.w  d1,sr
                 bra.s   .again
+
+; ymxr_pfind: finds the slot of the row that comes next. a6 is the vector and a3
+; the record. It returns the entry in d3, as the low word of its address, and
+; the byte after the two words of the slot in a4. d4 is clobbered.
+ymxr_pfind:     move.w  2(a6),d3
+                move.l  PV_SET(a3),d4
+                move.w  d3,d4
+                movea.l d4,a4
+                cmpi.w  #$31FC,(a4)             ; the write of the vector
+                beq.s   .found
+.write:         addq.l  #8,a4                   ; a write to the chip
+                cmpi.w  #$31FC,(a4)
+                bne.s   .write
+                lea     -16(a4),a4
+.found:         rts
+
+; ymxr_pcount: a row writes the count of a timer that runs a pitch table. d1 is
+; the count, and d0 the voice. a0 is the workspace. d0, d3-d5 and a3-a6 are
+; clobbered.
+;
+; A tick reads the multiples of the count, so these are written first. The data
+; register then gets the multiple for the interval that begins at the next
+; tick.
+ymxr_pcount:    and.w   #3,d0
+                lsl.w   #5,d0                   ; PV_SIZE is 32
+                lea     WS_PITCH(a0),a3
+                adda.w  d0,a3
+                movea.w PV_DATA(a3),a5
+                movea.l PV_PROGRAM(a3),a6
+                move.w  PP_LONGEST(a6),d3
+                bne.s   .lengths
+                move.b  d1,(a5)
+                rts
+.lengths:       movea.l PV_COUNTS(a3),a4
+                move.b  d1,d0
+.multiple:      move.b  d0,(a4)+                ; 256 is 0
+                add.b   d1,d0
+                dbra    d3,.multiple
+                movea.w PV_VECTOR(a3),a6
+.next:          bsr.s   ymxr_pfind
+                moveq   #0,d0
+                move.b  -2(a4),d0
+                movea.l PV_COUNTS(a3),a4
+                move.w  sr,d5
+                move.w  #$2700,sr
+                cmp.w   2(a6),d3
+                bne.s   .passed
+                move.b  -1(a4,d0.w),(a5)
+                move.w  d5,sr
+                rts
+.passed:        move.w  d5,sr
+                bra.s   .next
 
 ; ymxr_pvalues: writes 255 to the fine half of the voice, and reads a period of
 ; the set at a5. d4 is its offset. It returns the words for the two halves, a
@@ -124,8 +178,9 @@ ymxr_pfill:     move.w  a5,d5
 
 ; ymxr_pstart: a row starts a pitch table. d0 is the voice, d1 the number of
 ; the source, and d3 the vector of the timer in the high word and 12 times the
-; effect in the low one. a0 is the workspace, a1 the row. d0, d1, d3-d5 and
-; a3-a6 are clobbered. d2 is kept, and a2 is YM_SELECT.
+; effect in the low one. d4 is the data register of the timer. a0 is the
+; workspace, a1 the row. d0, d1, d3-d5 and a3-a6 are clobbered. d2 is kept, and
+; a2 is YM_SELECT.
 ;
 ; The row also stops the timer (SPEC.md 9.3), so no tick comes until the select
 ; is written. The call fills the first set, writes the period of the last row
@@ -137,13 +192,16 @@ ymxr_pstart:    move.w  d2,-(sp)
                 move.w  d0,d1
                 lsl.w   #2,d1
                 move.w  d1,d2
-                lsl.w   #2,d2                   ; PV_SIZE is 16
+                lsl.w   #3,d2                   ; PV_SIZE is 32
                 lea     WS_PITCH(a0),a3
                 adda.w  d2,a3
                 add.w   d3,d1
                 movea.l PP_PAIRS(a6,d1.w),a5    ; the sets of this pair
                 move.l  a5,PV_SET(a3)
                 move.l  a6,PV_PROGRAM(a3)
+                move.w  d4,PV_DATA(a3)
+                lea     -PAIR_COUNTS(a5),a4
+                move.l  a4,PV_COUNTS(a3)
                 swap    d3
                 move.w  d3,PV_VECTOR(a3)
                 move.w  PP_SIZE(a6),PV_OTHER(a3)
@@ -293,6 +351,7 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 moveq   #0,d0                   ; the vector gets a low word at
                 move.w  PP_SIZE(a3),d0          ; each tick, so the two sets are
                 add.l   d0,d0                   ; in one block of 64 KB
+                addq.l  #PAIR_COUNTS,d0
                 move.l  a2,d1
                 add.l   d1,d0
                 subq.l  #1,d0
@@ -304,7 +363,10 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 swap    d1
                 clr.w   d1
                 movea.l d1,a2
-.fits:          move.l  a2,PP_PAIRS(a3,d6.w)
+.fits:          movea.l a2,a0                   ; the multiples of the count
+                clr.l   (a2)+
+                clr.l   (a2)+
+                move.l  a2,PP_PAIRS(a3,d6.w)
                 bsr.s   ymxr_pset
                 bsr.s   ymxr_pset
 .without:       addq.w  #4,d6
@@ -315,10 +377,10 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 rts
 
 ; ymxr_pset: makes a set at a2, and returns the byte after it. a3 is the
-; program, and d6 is 12 times the effect plus 4 times the voice. Every row
-; enters at its last write, and the first fill writes the values. d0-d5, a0 and
-; a5 are clobbered.
-ymxr_pset:      movem.l a4/a6,-(sp)
+; program, a0 has the multiples of the count, and d6 is 12 times the effect plus
+; 4 times the voice. Every row only writes the fine half, and the first fill
+; writes the values. d0-d5 and a5 are clobbered.
+ymxr_pset:      movem.l d6-d7/a4/a6,-(sp)
                 movea.l a2,a5
                 moveq   #SET_ROWS/4-1,d1
 .clear:         clr.l   (a2)+
@@ -327,7 +389,9 @@ ymxr_pset:      movem.l a4/a6,-(sp)
                 move.w  d6,d0
                 divu    #12,d0
                 move.w  d0,d1
-                lsl.w   #3,d1
+                lsl.w   #2,d1
+                add.w   d0,d1
+                add.w   d1,d1
                 lea     ymxr_pends(pc),a6
                 adda.w  d1,a6
                 swap    d0
@@ -336,53 +400,75 @@ ymxr_pset:      movem.l a4/a6,-(sp)
                 movea.l a3,a4
                 adda.w  PP_LEVELS(a3),a4
                 move.w  PP_ROWS(a3),d2
-                moveq   #0,d3
-                move.b  (a4,d2.w),d3            ; the row before the first is
+                moveq   #15,d7
+                and.b   (a4,d2.w),d7            ; the row before the first is
                 move.w  PP_LAST(a3),d4          ; the last
 .row:           moveq   #0,d0
-                move.b  (a4)+,d0
-                cmp.w   d3,d0
-                beq.s   .same
-                bcs.s   .longer
-                move.w  d5,d1
-                bsr.s   .write
-.longer:        move.w  d5,d1
-                add.w   #$0100,d1
-                bsr.s   .write
+                move.b  (a4)+,d0                ; 16 times the length, and the
+                moveq   #15,d6                  ; level
+                and.w   d0,d6
+                sub.w   d6,d0
+                lsl.w   #4,d0
+                move.w  d7,d1
+                add.w   d1,d1
+                or.w    d0,d1
+                move.w  d4,(a2)+
+                move.w  d1,(a2)+
+                cmp.w   d7,d6
+                bcc.s   .entry
+                bsr.s   .coarse
                 move.w  a2,(a5,d4.w)
-                move.w  d5,d1
-                bsr.s   .write
+                bsr.s   .fine
                 bra.s   .tail
-.same:          move.w  a2,(a5,d4.w)
+.entry:         move.w  a2,(a5,d4.w)
 .tail:          move.w  #$31FC,(a2)+
-                addq.l  #2,a2                   ; the row after this writes it
+                move.l  a2,d4
+                sub.l   a5,d4                   ; the next row writes this word
+                addq.l  #2,a2
                 move.w  (a6),(a2)+
                 .if     YMXR_NEST
                 move.l  2(a6),(a2)+
                 move.w  6(a6),(a2)+
                 .endif
-                move.w  #$4E73,(a2)+
-                move.w  d4,(a2)+
-                add.w   d3,d3
+                lsr.w   #8,d0
+                moveq   #0,d1
+                move.b  (a4),d1                 ; after the last row the first
+                lsr.b   #4,d1                   ; one is there again
+                cmp.w   d0,d1
+                beq.s   .counted
+                move.w  #$11FA,(a2)+            ; move.b multiple(pc),data.w
+                move.l  a0,d3
+                add.l   d1,d3
+                subq.l  #1,d3
+                sub.l   a2,d3
                 move.w  d3,(a2)+
-                move.w  d0,d3
-                move.l  a2,d4
-                sub.l   a5,d4
-                sub.w   #SL_BEFORE+4-SL_NEXT,d4
+                move.w  8(a6),(a2)+
+.counted:       cmp.w   d7,d6
+                bls.s   .end
+                bsr.s   .fine
+                bsr.s   .coarse
+                move.w  #$4E73,-8(a2)           ; an rte over its first word
+.end:           move.w  #$4E73,(a2)+
+                move.w  d6,d7
                 dbra    d2,.row
-                movem.l (sp)+,a4/a6
+                movem.l (sp)+,d6-d7/a4/a6
                 rts
-.write:         move.w  #$21FC,(a2)+            ; move.l #value,YM_SELECT.w
+.coarse:        move.w  d5,d1
+                add.w   #$0100,d1
+                bra.s   .put
+.fine:          move.w  d5,d1
+.put:           move.w  #$21FC,(a2)+            ; move.l #value,YM_SELECT.w
                 move.w  d1,(a2)+
                 move.w  #$FF00,(a2)+
                 move.w  #YM_SELECT&$FFFF,(a2)+
                 rts
 
-; For each effect the low word of its vector, and its end of interrupt.
-ymxr_pends:     dc.w    $136,$11FC,$DF,$FA0F
-                dc.w    $112,$11FC,$EF,$FA11
-                dc.w    $122,$11FC,$FE,$FA0F
-                dc.w    $116,$11FC,$DF,$FA11
+; For each effect the low word of its vector, its end of interrupt, and its
+; data register.
+ymxr_pends:     dc.w    $136,$11FC,$DF,$FA0F,$FA1F
+                dc.w    $112,$11FC,$EF,$FA11,$FA25
+                dc.w    $122,$11FC,$FE,$FA0F,$FA21
+                dc.w    $116,$11FC,$DF,$FA11,$FA23
 
 ; 2^(15.5 - i/24) and 2^(15.5 - j/672).
 PT_STEPS        equ     24

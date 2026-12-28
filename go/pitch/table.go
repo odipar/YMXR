@@ -50,10 +50,11 @@ func PositionOf(period float64) int {
 // Note returns the position of level 8 for a note with this period and depth.
 // It includes the correction that moves all periods of a cycle, so that their
 // mean frequency is that of the note.
-func Note(levels []int, period, depth int) int {
-	sum := 0.0
-	for _, level := range levels {
-		sum += math.Pow(2, float64((level-8)*depth)/Octave)
+func Note(rows []Row, period, depth int) int {
+	sum, length := 0.0, 0
+	for _, row := range rows {
+		sum += float64(row.Length) * math.Pow(2, float64((row.Level-8)*depth)/Octave)
+		length += row.Length
 	}
-	return PositionOf(float64(period) * sum / float64(len(levels)))
+	return PositionOf(float64(period) * sum / float64(length))
 }

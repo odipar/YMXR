@@ -35,6 +35,76 @@ type Song struct {
 	Rate   int     `json:"rate"`
 	Tables [][]int `json:"tables"`
 	Voices []Voice `json:"voices"`
+	Joined bool    `json:"joined"` // rows with one level become one longer row
+
+	forms []form
+}
+
+// form is a table with rows of up to longest periods of the timer.
+type form struct {
+	table, longest int
+	rows           []Row
+}
+
+// join returns the rows of a table, with up to longest rows of one level in one
+// row. The first and the last row have length 1: a start then begins with the
+// count of the timer as it is in the tune.
+func join(levels []int, longest int) []Row {
+	var out []Row
+	for i := 0; i < len(levels); {
+		n := 1
+		for i > 0 && n < longest && i+n < len(levels)-1 && levels[i+n] == levels[i] {
+			n++
+		}
+		out = append(out, Row{Level: levels[i], Length: n})
+		i += n
+	}
+	return out
+}
+
+// formOf returns the number of the form for a table and a count of the timer.
+func (s *Song) formOf(table, count int) int {
+	longest := 1
+	if s.Joined {
+		for longest < 8 && (longest+1)*count <= 256 {
+			longest++
+		}
+	}
+	rows := join(s.Tables[table], longest)
+	longest = 1
+	for _, row := range rows {
+		longest = max(longest, row.Length)
+	}
+	for i, one := range s.forms {
+		if one.table == table && one.longest == longest {
+			return i
+		}
+	}
+	s.forms = append(s.forms, form{table: table, longest: longest, rows: rows})
+	return len(s.forms) - 1
+}
+
+// prepare replaces the table of each frame by its form. The rows of a note have
+// one form, for the highest count in it.
+func (s *Song) prepare() error {
+	for v := range s.Voices {
+		frames := s.Voices[v].Frames
+		for begin := 0; begin < len(frames); {
+			end, count := begin, 0
+			for ; end < len(frames) && (end == begin || frames[end][3] == 0); end++ {
+				count = max(count, frames[end][5])
+			}
+			table := frames[begin][0]
+			if table < 0 || table >= len(s.Tables) {
+				return fmt.Errorf("row %d of voice %d has table %d", begin+1, v+1, table)
+			}
+			number := s.formOf(table, count)
+			for ; begin < end; begin++ {
+				frames[begin][0] = number
+			}
+		}
+	}
+	return nil
 }
 
 // Voice is what one voice plays, and the effect whose timer runs its table.
@@ -89,7 +159,7 @@ func columnsOf(song Song) (written, error) {
 		return written{}, fmt.Errorf("%d voices, and the chip has 1 to 3", len(song.Voices))
 	}
 	rows := len(song.Voices[0].Frames)
-	out := written{pairs: make([]Pairs, len(song.Tables)), low: 1 << 20, high: -1}
+	out := written{pairs: make([]Pairs, len(song.forms)), low: 1 << 20, high: -1}
 	out.columns = make([][]byte, Columns)
 	for c := range out.columns {
 		out.columns[c] = make([]byte, rows)
@@ -106,9 +176,9 @@ func columnsOf(song Song) (written, error) {
 		var note, depth, prescaler, count int
 		var half [16]int
 		for row, frame := range voice.Frames {
-			levels := song.Tables[frame[0]]
-			steps := used(levels)
-			next := Note(levels, frame[1], frame[2])
+			rows := song.forms[frame[0]].rows
+			steps := used(rows)
+			next := Note(rows, frame[1], frame[2])
 			low := next + (steps[len(steps)-1]-8)*frame[2]
 			high := next + (steps[0]-8)*frame[2]
 			if low < 1 || next > 4095 {
@@ -164,20 +234,23 @@ func columnsOf(song Song) (written, error) {
 
 // Of returns the tune file of a song, and the SNDH file that plays it.
 func Of(song Song, lean bool) (Made, error) {
+	if err := song.prepare(); err != nil {
+		return Made{}, err
+	}
 	out, err := columnsOf(song)
 	if err != nil {
 		return Made{}, err
 	}
 	var sources []ymxr.Source
-	notes := Notes{Sources: len(song.Tables), Lowest: out.low, Whole: out.whole, Fast: out.faster}
-	for _, levels := range song.Tables {
-		values := make([]byte, len(levels))
-		for i, level := range levels {
-			values[i] = byte(level)
+	notes := Notes{Sources: len(song.forms), Lowest: out.low, Whole: out.whole, Fast: out.faster}
+	for _, one := range song.forms {
+		values := make([]byte, len(one.rows))
+		for i, row := range one.rows {
+			values[i] = byte((row.Length-1)<<4 | row.Level)
 		}
 		values[len(values)-1] |= 0x80 // the marker (SPEC.md 3.2.1)
 		sources = append(sources, ymxr.SourceOf(ymxr.Sinus, 0, values, 0))
-		notes.Levels += len(levels)
+		notes.Levels += len(values)
 	}
 	variant, err := ymxr.VariantOf(nil)
 	if err != nil {
@@ -226,39 +299,39 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 	if err != nil {
 		return nil, sndh.Set{}, 0, err
 	}
-	block := make([]byte, 6+2*len(song.Tables))
+	block := make([]byte, 6+2*len(song.forms))
 	notes.Periods = (out.high - out.low + 2) &^ 1
 	binary.BigEndian.PutUint16(block, uint16(out.low))
 	binary.BigEndian.PutUint16(block[2:], uint16(out.high-out.low+1))
-	binary.BigEndian.PutUint16(block[4:], uint16(len(song.Tables)))
+	binary.BigEndian.PutUint16(block[4:], uint16(len(song.forms)))
 	one, err := dtx.NewTable(1, 0, 1, [][]byte{{0}})
 	if err != nil {
 		return nil, sndh.Set{}, 0, err
 	}
 	header := dtx.WriteDtx1(one)[:16]
-	bound := make([]byte, indexAt+4*len(song.Tables))
+	bound := make([]byte, indexAt+4*len(song.forms))
 	copy(bound, sndh.BoundMagic)
 	ymxr.PutWord(bound, 4, BoundVersion)
 	ymxr.PutWord(bound, ymxr.FrameRateAt, song.Rate)
 	bound[ymxr.EffectsAt] = byte(out.effects)
-	bound[ymxr.CountAt] = byte(len(song.Tables))
+	bound[ymxr.CountAt] = byte(len(song.forms))
 	ymxr.PutLong(bound, sndh.StateAt, ymxr.GetLong(image, sndh.FormatAt+sndh.FormatStateAt))
 	ymxr.PutLong(bound, sndh.BoundTableAt, at[0])
 	ymxr.PutLong(bound, blockAt, len(bound))
 	most := 0
-	for i, levels := range song.Tables {
+	for i, one := range song.forms {
 		binary.BigEndian.PutUint16(block[6+2*i:], uint16(i+1))
-		size := SetBytes(levels, lean)
+		size := PairBytes(one.rows, lean)
 		for _, pair := range out.pairs[i] {
 			if pair {
-				notes.Sets += 2 * size
-				most = max(most, 2*size)
+				notes.Sets += size
+				most = max(most, size)
 			}
 		}
 	}
 	bound = append(bound, block...)
-	for i, levels := range song.Tables {
-		program, err := Program(levels, out.pairs[i], lean)
+	for i, one := range song.forms {
+		program, err := Program(one.rows, out.pairs[i], lean)
 		if err != nil {
 			return nil, sndh.Set{}, 0, fmt.Errorf("table %d: %w", i+1, err)
 		}

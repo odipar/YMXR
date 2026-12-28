@@ -132,6 +132,24 @@ ymxr_unmask\~   equ     *
                 .endm
                 .endif
 
+; Writes the count in d1 to the data register of a timer. If a pitch table
+; runs, its rows can have different lengths (pitch.S, ymxr_pcount).
+                .if     YMXR_PITCH
+                .macro  PDATA   fx,data
+                move.b  \fx+FX_TARGET(a0),d0
+                sub.b   #TARGET_PITCH,d0
+                bcs.s   .pd\~
+                bsr.w   ymxr_pcount
+                bra.s   .pe\~
+.pd\~:          move.b  d1,\data.w
+.pe\~:
+                .endm
+                .else
+                .macro  PDATA   fx,data
+                move.b  d1,\data.w
+                .endm
+                .endif
+
 ; The frame code of one effect. It keeps the target, starts or stops the
 ; source, writes the count and the select of the timer, and resets the
 ; timer and the place.
@@ -177,7 +195,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 EMB     d1,\data
                 .else
-                move.b  d1,\data.w              ; the count, the timer running on
+                PDATA   \fx,\data              ; the count, the timer running on
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
 \{tick}_left:   bra.w   \{tick}_done
@@ -248,6 +266,7 @@ q\{ct}:         bra.w   \{tick}_done
                 cmp.b   #TARGET_PITCH,d0
                 bcs.s   \{tick}_nowb
                 move.l  #(\vector<<16)|(((\fx-WS_FX)/FX_SIZE)*12),d3
+                move.w  #(\data)&$FFFF,d4
                 bsr.w   ymxr_pstart
                 move.b  #1,\fx+FX_SHAPE(a0)
                 bclr    #5,d2
@@ -1019,7 +1038,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED
                 EMB     d1,\data
                 .else
-                move.b  d1,\data.w
+                PDATA   \fx,\data
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.s   \{tick}_sel
@@ -1030,7 +1049,7 @@ q\{ct}:         bra.w   \{tick}_done
                 EMB     d1,\data
                 .else
                 beq.w   \{tick}_done
-                move.b  d1,\data.w            ; the count, the timer running on
+                PDATA   \fx,\data            ; the count, the timer running on
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.w   \{tick}_done
@@ -1065,7 +1084,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bset    #4,\fx+FX_ROWF(a0)
                 EMB     d1,\data
                 .else
-                move.b  d1,\data.w
+                PDATA   \fx,\data
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
 ; The select, from bits 2 to 0 of the control column. If the tune syncs

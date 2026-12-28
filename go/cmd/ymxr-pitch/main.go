@@ -4,6 +4,7 @@
 // in every frame (go/pitch, Song).
 //
 //   - -lean: ticks that do not write an end of interrupt
+//   - -joined: rows with one level become one row of a longer time
 //   - -tuneFILE: also writes the tune file
 //   - -notesFILE: also writes the figures of the tune as JSON
 package main
@@ -26,11 +27,13 @@ func main() {
 }
 
 func run(args []string) error {
-	lean, tune, notes := false, "", ""
+	lean, joined, tune, notes := false, false, "", ""
 	for _, arg := range args {
 		switch {
 		case arg == "-lean":
 			lean = true
+		case arg == "-joined":
+			joined = true
 		case strings.HasPrefix(arg, "-tune"):
 			tune = arg[5:]
 		case strings.HasPrefix(arg, "-notes"):
@@ -47,6 +50,7 @@ func run(args []string) error {
 	if err := json.Unmarshal(data, &song); err != nil {
 		return err
 	}
+	song.Joined = song.Joined || joined
 	made, err := pitch.Of(song, lean)
 	if err != nil {
 		return err

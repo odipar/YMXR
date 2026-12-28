@@ -74,33 +74,34 @@ func (c *code) bytes() ([]byte, error) {
 // The instructions of a program. a4 is a place in the period table, a5 the set
 // and d1 the depth.
 const (
-	rts         = 0x4E75
-	addDepth    = 0xD8C1 // adda.w d1,a4
-	subDepth    = 0x98C1 // suba.w d1,a4
-	addD0       = 0xD8C0 // adda.w d0,a4
-	subD0       = 0x98C0 // suba.w d0,a4
-	depthToD0   = 0x3001 // move.w d1,d0
-	addDepthD0  = 0xD041 // add.w d1,d0
-	twiceD0     = 0xD040 // add.w d0,d0
-	readToSet   = 0x1B54 // move.b (a4),d16(a5)
-	readD0      = 0x1014 // move.b (a4),d0
-	d0ByteToSet = 0x1B40 // move.b d0,d16(a5)
-	d0ToSet     = 0x3B40 // move.w d0,d16(a5)
-	readD4      = 0x1814 // move.b (a4),d4
-	d4ByteToSet = 0x1B44 // move.b d4,d16(a5)
-	d4ToSet     = 0x3B44 // move.w d4,d16(a5)
-	pastBound   = 0xB9CE // cmpa.l a6,a4
-	ifPast      = 0x6500 // bcs.s
-	ifNot       = 0x6400 // bcc.s
-	nextHigh    = 0xD843 // add.w d3,d4
-	nextBound   = 0x2C5B // movea.l (a3)+,a6
-	push        = 0x487A // pea d16(pc)
-	list        = 0x34FC // move.w #n,(a2)+
-	endList     = 0x4252 // clr.w (a2)
-	setToSet    = 0x1B6D // move.b d16(a5),d16(a5)
-	immediateD0 = 0x303C // move.w #n,d0
-	addBase     = 0xD045 // add.w d5,d0
-	branch      = 0x6000 // bra.s
+	rts            = 0x4E75
+	addDepth       = 0xD8C1 // adda.w d1,a4
+	subDepth       = 0x98C1 // suba.w d1,a4
+	addD0          = 0xD8C0 // adda.w d0,a4
+	subD0          = 0x98C0 // suba.w d0,a4
+	depthToD0      = 0x3001 // move.w d1,d0
+	addDepthD0     = 0xD041 // add.w d1,d0
+	twiceD0        = 0xD040 // add.w d0,d0
+	readToSet      = 0x1B54 // move.b (a4),d16(a5)
+	readD0         = 0x1014 // move.b (a4),d0
+	d0ByteToSet    = 0x1B40 // move.b d0,d16(a5)
+	d0ToSet        = 0x3B40 // move.w d0,d16(a5)
+	readD4         = 0x1814 // move.b (a4),d4
+	d4ByteToSet    = 0x1B44 // move.b d4,d16(a5)
+	d4ToSet        = 0x3B44 // move.w d4,d16(a5)
+	pastBound      = 0xB9CE // cmpa.l a6,a4
+	ifPast         = 0x6500 // bcs.s
+	ifNot          = 0x6400 // bcc.s
+	nextHigh       = 0xD843 // add.w d3,d4
+	nextBound      = 0x2C5B // movea.l (a3)+,a6
+	push           = 0x487A // pea d16(pc)
+	list           = 0x34FC // move.w #n,(a2)+
+	endList        = 0x4252 // clr.w (a2)
+	setToSet       = 0x1B6D // move.b d16(a5),d16(a5)
+	immediateD0    = 0x303C // move.w #n,d0
+	immediateToSet = 0x3B7C // move.w #n,d16(a5)
+	addBase        = 0xD045 // add.w d5,d0
+	branch         = 0x6000 // bra.s
 )
 
 // times moves a4 by n times the depth, for n from -15 to 15.
