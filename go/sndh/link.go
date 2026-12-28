@@ -377,8 +377,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //     frame
 //   - pitch for a pitch source, and pitch0 to pitch3 for the effects that
 //     start one. Its tick handlers are in the workspace
-//   - pitchcut, and pitchcut0 to pitchcut3 for the same effects, in a tune with
-//     a cut or a deferred start on a pitch source
+//   - pitchcut in a tune with a cut or a deferred start on a pitch source, and
+//     pitchcut0 to pitchcut3 for each effect that has one
 //   - pitchwait, and pitchwait0 to pitchwait3 for each effect with a deferred
 //     start and with a pitch source that has a cut or such a start
 //
@@ -439,8 +439,10 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			}
 			needed["pitch"], needed["effects"] = true, true
 			if ymxr.HasPitchCuts(tune.Effects) {
-				needed[fmt.Sprintf("pitchcut%d", pair.Effect)] = true
 				needed["pitchcut"] = true
+			}
+			if pair.Cuts {
+				needed[fmt.Sprintf("pitchcut%d", pair.Effect)] = true
 			}
 			if pair.Cuts && defers(tune, pair.Effect) {
 				needed[fmt.Sprintf("pitchwait%d", pair.Effect)] = true

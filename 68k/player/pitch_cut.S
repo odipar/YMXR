@@ -25,10 +25,10 @@
 ;
 ; The head of a chain has the rows of its cut and the chain that runs before
 ; it. So a move finds the row that the timer plays next from the chain alone
-; (ymxr_qrow). In a tune of version 13 every pitch source uses this code. Init
-; aims the calls in pitch.S at it (ymxr_qaim). The constants are in equates.S.
-; This code is in the block pitchcut, and for an effect in pitchcut0 to
-; pitchcut3 (doc/LINKER.md).
+; (ymxr_qrow). Every pitch source of an effect that has a cut or a deferred start
+; on one uses this code. Init aims the calls in pitch.S at it (ymxr_qaim). The
+; constants are in equates.S. This code is in the block pitchcut, and for an
+; effect in pitchcut0 to pitchcut3 (doc/LINKER.md).
 
 ; PCUTROW: a row that changes the note of effect \i. If it sets the cut, that
 ; becomes the kept one. d1 is the number of the detune, a word, and a3 the

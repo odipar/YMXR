@@ -293,6 +293,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import warnings
 
 from unicorn import (Uc, UcError, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN,
@@ -22208,6 +22209,50 @@ def with_movep(module):
             known[key] = inner(words, sr, dn, pc, next_pc, source)
         return known[key]
     module.cycles_of = cycles_of
+    keep_flags(module)
+
+
+def keep_flags(module):
+    """Changes the cycle counter of DTX (Cycles) for an scc or a dbcc on a
+    condition. Its hook reads SR before such an instruction. Unicorn then
+    loses the condition codes, and the instruction finds another condition
+    (flags_check). Here the condition is read after the instruction: an scc
+    has set its register to $FF, and a dbcc has a count of -1 if its
+    condition was false and it did not branch."""
+    counted = module.Cycles
+    code, settle = counted._code, counted._settle
+
+    def _code(self, mu, address, size, data):
+        raw = bytes(mu.mem_read(address, 10))
+        op = raw[0] << 8 | raw[1]
+        if op & 0xF0C0 == 0x50C0 and op >> 8 & 15 > 1:
+            self._settle(address)
+            self.pending = (address, raw, None, None, None)
+        else:
+            code(self, mu, address, size, data)
+
+    def _settle(self, next_pc):
+        if self.pending is not None and self.pending[2] is None:
+            pc, raw = self.pending[:2]
+            op = raw[0] << 8 | raw[1]
+            n = self.mu.reg_read(module.D[op & 7])
+            true = n & 0xFFFF != 0xFFFF if op >> 3 & 7 == 1 else n & 0xFF == 0xFF
+            sr = next(sr for sr in range(16)
+                      if bool(module.condition(op >> 8 & 15, sr)) == true)
+            self.pending = (pc, raw, sr, None, None)
+        settle(self, next_pc)
+    counted._code, counted._settle = _code, _settle
+
+    # a cmp.b of two equal registers, and an seq
+    mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+    mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
+    mu.mem_map(0x1000, 0x1000)
+    mu.mem_write(0x1000, bytes.fromhex("b20057c24e71"))
+    counter = counted(types.SimpleNamespace(mu=mu))
+    mu.emu_start(0x1000, 0x1006)
+    counter._settle(None)
+    if (mu.reg_read(UC_M68K_REG_D2) & 0xFF, counter.cycles) != (0xFF, 4 + 6 + 4):
+        raise SystemExit("the cycle counter changes the condition of an seq")
 
 
 class CyclesOn:

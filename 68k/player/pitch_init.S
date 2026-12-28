@@ -77,24 +77,23 @@
                 ENDPIECE \{block}_4
                 .endm
 
-; PCUTAIMS: the two calls of effect \i that init aims at this file: the offset
-; of the displacement of each, and those of the routines for version 12 and for
-; version 13.
+; PCUTAIMS: the two calls of effect \i that init aims at pitch_cut.S: the offset
+; of the displacement of each, those of the routines in pitch.S and in
+; pitch_cut.S, and the bit of the effect.
                 .macro  PCUTAIMS at,block,i
                 PIECE   \{block}_3
-                dc.w    \{at}_go-ymxr_frame+2,ymxr_pbegin-ymxr_frame,ymxr_qbegin-ymxr_frame
-                dc.w    \{at}_cm-ymxr_frame+2,ymxr_pmove-ymxr_frame,\{at}_xm-ymxr_frame
+                dc.w    \{at}_go-ymxr_frame+2,ymxr_pbegin-ymxr_frame,ymxr_qbegin-ymxr_frame,1<<\i
+                dc.w    \{at}_cm-ymxr_frame+2,ymxr_pmove-ymxr_frame,\{at}_xm-ymxr_frame,1<<\i
                 ENDPIECE \{block}_3
                 .endm
                 .if     YMXR_DEFER
-; PWAITAIMS: those for a deferred start (pitch_wait.S). A tune of version 13 has
-; the second one in place of that in PCUTAIMS. The buffered player has the first
-; one alone.
+; PWAITAIMS: those for a deferred start (pitch_wait.S). The second one is in
+; place of that in PCUTAIMS. The buffered player has the first one alone.
                 .macro  PWAITAIMS at,block,i,tick
                 PIECE   \{block}_3
-                dc.w    \{tick}_dcall-ymxr_frame+2,ymxr_arm-ymxr_frame,\{at}_wa-ymxr_frame
+                dc.w    \{tick}_dcall-ymxr_frame+2,ymxr_arm-ymxr_frame,\{at}_wa-ymxr_frame,1<<\i
                 .if     YMXR_BUFFERED=0
-                dc.w    \{at}_cm-ymxr_frame+2,ymxr_pmove-ymxr_frame,\{at}_wm-ymxr_frame
+                dc.w    \{at}_cm-ymxr_frame+2,ymxr_pmove-ymxr_frame,\{at}_wm-ymxr_frame,1<<\i
                 .endif
                 ENDPIECE \{block}_3
                 .endm
@@ -937,28 +936,47 @@ ymxr_pends:
                 .endif
                 ENDPIECE pitch_10
                 PIECE   pitchcut_4
-; ymxr_qaim: aims the calls in pitch.S at this file for a tune of version 13,
-; and at pitch.S for every other tune. Init calls this for every tune, because
-; a set uses one loaded player for all of them. a6 is the workspace. Every
-; register is kept.
-ymxr_qaim:      movem.l d0-d1/a0-a5,-(sp)
+; ymxr_qaim: aims the calls in pitch.S at pitch_cut.S for each effect with a cut
+; or a deferred start on a pitch source, and at pitch.S for every other one. Init
+; calls this for every tune, because a set uses one loaded player for all of
+; them. a6 is the workspace. Every register is kept.
+ymxr_qaim:      movem.l d0-d3/a0-a5,-(sp)
                 movea.l WS_TUNE(a6),a5
-                lea     ymxr_frame(pc),a4
+                moveq   #0,d2                   ; the bits of these effects
+                moveq   #TF_PITCH,d3
+                cmp.w   #VERSION_PCUT,TF_VERSION(a5)
+                bne.s   .aim
+                addq.w  #4,d3                   ; one more long in the header
+                adda.l  TF_PITCH(a5),a5
+                move.w  PB_PAIRS(a5),d0
+                lea     PB_LIST(a5),a5
+                bra.s   .next
+.pair:          tst.w   PB_FLAGS(a5)
+                bpl.s   .plain
+                move.b  (a5),d1
+                bset    d1,d2
+.plain:         addq.l  #PB_PAIR,a5
+.next:          dbra    d0,.pair
+.aim:           lea     ymxr_frame(pc),a4
+                .if     YMXR_BUFFERED
+                move.b  d3,ymxr_pindex+3-ymxr_frame(a4) ; for ymxr_pbegin
+                .endif
                 lea     ymxr_qaims(pc),a3
 .call:          move.w  (a3)+,d0
                 lea     (a4,d0.w),a0            ; the displacement
                 move.w  (a3)+,d0
                 move.w  (a3)+,d1
-                cmp.w   #VERSION_PCUT,TF_VERSION(a5)
-                bne.s   .plain
+                move.w  (a3)+,d3
+                and.w   d2,d3
+                beq.s   .put
                 move.w  d1,d0
-.plain:         lea     (a4,d0.w),a1
+.put:           lea     (a4,d0.w),a1
                 suba.l  a0,a1
                 move.w  a1,(a0)
                 lea     ymxr_qaims_end(pc),a1
                 cmpa.l  a1,a3
                 bcs.s   .call
-                movem.l (sp)+,d0-d1/a0-a5
+                movem.l (sp)+,d0-d3/a0-a5
                 rts
 
 ; ymxr_qchains: writes the chains of a pair for a tune of version 13, each with
@@ -1188,9 +1206,9 @@ ymxr_qaims      equ     *
                 PCUTAIMS ymxr_p3,pitchcut3,3
                 PIECE   pitchcut_6
                 .if     YMXR_BUFFERED
-                dc.w    ymxr_prow0-ymxr_frame+2,ymxr_patzero-ymxr_frame,ymxr_qzero-ymxr_frame
+                dc.w    ymxr_prow0-ymxr_frame+2,ymxr_patzero-ymxr_frame,ymxr_qzero-ymxr_frame,15
                 .else
-                dc.w    ymxr_prow0-ymxr_frame+2,ymxr_pzero-ymxr_frame,ymxr_qzero-ymxr_frame
+                dc.w    ymxr_prow0-ymxr_frame+2,ymxr_pzero-ymxr_frame,ymxr_qzero-ymxr_frame,15
                 .endif
                 ENDPIECE pitchcut_6
                 .if     YMXR_DEFER

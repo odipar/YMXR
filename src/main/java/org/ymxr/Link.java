@@ -157,9 +157,9 @@ final class Link {
      * <li>{@code pitch} for a pitch source, and {@code pitch0} to
      *     {@code pitch3} for the effects that start one. Its tick handlers are
      *     in the workspace
-     * <li>{@code pitchcut}, and {@code pitchcut0} to {@code pitchcut3} for the
-     *     same effects, in a tune with a cut or a deferred start on a pitch
-     *     source
+     * <li>{@code pitchcut} in a tune with a cut or a deferred start on a pitch
+     *     source, and {@code pitchcut0} to {@code pitchcut3} for each effect
+     *     that has one
      * <li>{@code pitchwait}, and {@code pitchwait0} to {@code pitchwait3} for
      *     each effect with a deferred start and with a pitch source that has a
      *     cut or such a start
@@ -232,7 +232,10 @@ final class Link {
                 int i = pair.effect();
                 needed.addAll(List.of("pitch", "pitch" + i, "effects", "effect" + i));
                 if (Columns.pitchCuts(tune.effects())) {
-                    needed.addAll(List.of("pitchcut", "pitchcut" + i));
+                    needed.add("pitchcut");
+                }
+                if (pair.cuts()) {
+                    needed.add("pitchcut" + i);
                 }
                 if (pair.cuts() && defers(tune, i)) {
                     needed.addAll(List.of("pitchwait", "pitchwait" + i));

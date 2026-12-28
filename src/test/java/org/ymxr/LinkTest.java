@@ -475,12 +475,13 @@ final class LinkTest {
     }
 
     /** A tune of version 18 needs the code for a cut on each effect with a
-     *  pitch source, and that for a wait on an effect with a deferred start
-     *  from or to one. */
+     *  cut or a deferred start on a pitch source, and that for a wait on an
+     *  effect with a deferred start from or to one. Effect 2 has a pitch
+     *  source without them. */
     @Test
     void onlyATuneWithACutOnAPitchTargetHasTheBlocksForIt() {
         List<String> cuts = List.of("pitch", "pitch0", "pitch1", "pitch2", "pitchcut",
-                "pitchcut0", "pitchcut1", "pitchcut2");
+                "pitchcut0", "pitchcut1");
         for (boolean defers : new boolean[] {true, false}) {
             Columns columns = BuiltTunes.pitchedParts();
             List<String> want = new ArrayList<>(cuts);

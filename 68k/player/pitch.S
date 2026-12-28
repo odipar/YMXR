@@ -303,7 +303,8 @@ ymxr_pbegin:    sf      FX_RUN(a3)              ; no mapping and no cut
                 .endif
                 lsr.w   #1,d3
                 movea.l WS_TUNE(a0),a5
-                move.l  TF_PITCH(a5,d3.w),d0    ; its entry in the index
+ymxr_pindex     equ     *                       ; its entry in the index, whose
+                move.l  TF_PITCH(a5,d3.w),d0    ; place init writes (ymxr_qaim)
                 add.l   d0,d0                   ; (ymxr_pitchinit)
                 asr.l   #1,d0
                 lea     DT_PAYLOAD(a5,d0.l),a5

@@ -157,11 +157,11 @@ func TestOnlyATuneWithPitchSourcesHasTheirBlocks(t *testing.T) {
 	}
 }
 
-// A tune of version 18 needs the code for a cut on each effect with a pitch
-// source, and that for a wait on an effect with a deferred start from or to one.
+// A tune of version 18 needs the code for a cut on each effect with a cut or a
+// deferred start on a pitch source, and that for a wait on an effect with a
+// deferred start from or to one. Effect 2 has a pitch source without them.
 func TestOnlyATuneWithACutOnAPitchTargetHasTheBlocksForIt(t *testing.T) {
-	want := []string{"pitch", "pitch0", "pitch1", "pitch2", "pitchcut", "pitchcut0", "pitchcut1",
-		"pitchcut2"}
+	want := []string{"pitch", "pitch0", "pitch1", "pitch2", "pitchcut", "pitchcut0", "pitchcut1"}
 	for _, defers := range []bool{true, false} {
 		columns, waits := built.PitchedParts(), []string{"pitchwait", "pitchwait0"}
 		if !defers {
