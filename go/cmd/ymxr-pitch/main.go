@@ -28,6 +28,7 @@ type tune struct {
 	}
 	Period  int
 	Entries int
+	Steps   int
 	Pairs   []ymxr.PitchPair
 	Lists   [][]int
 	Maps    [][]int
@@ -50,8 +51,8 @@ func run() error {
 		return err
 	}
 	columns := ymxr.Columns{Repeat: in.Repeat, Effects: in.Effects | ymxr.Pitches,
-		Pitch: ymxr.Pitch{Period: in.Period, Entries: in.Entries, Pairs: in.Pairs,
-			Lists: in.Lists, Maps: in.Maps}}
+		Pitch: ymxr.Pitch{Period: in.Period, Entries: in.Entries, Steps: in.Steps,
+			Pairs: in.Pairs, Lists: in.Lists, Maps: in.Maps}}
 	for _, one := range in.Columns {
 		columns.Column = append(columns.Column, bytesOf(one))
 	}

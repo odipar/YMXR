@@ -35,12 +35,31 @@
 ;
 ; The constants are in equates.S.
 
+; PFILL: fills the chain that does not run, and makes it the one that runs. d2
+; is the position with bit 15 set, d1 the map, a3 the record of the effect and
+; a0 the workspace. Leaves the record of the pair in a6, this chain in a5 and
+; the other one in d4. d0 to d3 and a3 to a6 are clobbered.
+                .macro  PFILL
+                movea.l FX_PAIR(a3),a6
+                movea.l WS_PERIODS(a0),a4
+                add.w   d2,d2                   ; bytes, without the set bit
+                adda.w  d2,a4
+                movea.l PR_LIST(a6),a3
+                add.w   d1,d1
+                adda.w  (a3,d1.w),a3            ; the map
+                movem.l (a6),d4/a5              ; PR_NOW and PR_IDLE
+                move.l  a5,(a6)
+                move.l  d4,PR_IDLE(a6)
+                move.w  PR_CODE(a6),d3
+                jsr     (a5,d3.w)
+                movea.w PR_VECTOR(a6),a3
+                .endm
+
 ; ymxr_pstart: starts a pitch source, at row 0 of the chain that does not run.
-; a4 is the record of the pair. The other registers are as for ymxr_pfill.
+; a4 is the record of the pair, and the other registers are as for PFILL.
 ymxr_pstart:    move.l  a4,FX_PAIR(a3)
                 move.b  #SHAPE_PITCH,FX_SHAPE(a3)
-                bsr.s   ymxr_pfill
-                movea.w PR_VECTOR(a6),a3
+                PFILL
                 move.l  a5,(a3)
                 rts
 
@@ -49,8 +68,7 @@ ymxr_pstart:    move.l  a4,FX_PAIR(a3)
 ; chip is that of the old note.
 ymxr_pmove:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bne.s   .none
-                bsr.s   ymxr_pfill
-                movea.w PR_VECTOR(a6),a3
+                PFILL
                 addq.l  #2,a3
                 move.w  a5,d0
                 sub.w   d4,d0                   ; from chain to chain
@@ -62,23 +80,6 @@ ymxr_pmove:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 move.w  d1,(a3)
                 move.w  d3,sr
 .none:          rts
-
-; ymxr_pfill: fills the chain that does not run, and makes it the one that
-; runs. d0 is the position in bytes, d1 the map, a3 the record of the effect
-; and a0 the workspace. Returns the record of the pair in a6, this chain in a5
-; and the other one in d4. d0, d1, d3 and a3 to a6 are clobbered.
-ymxr_pfill:     movea.l FX_PAIR(a3),a6
-                movea.l WS_PERIODS(a0),a4
-                adda.w  d0,a4
-                movea.l PR_LIST(a6),a3
-                and.w   #$FF,d1
-                add.w   d1,d1
-                adda.w  (a3,d1.w),a3            ; the map
-                movem.l (a6),d4/a5              ; PR_NOW and PR_IDLE
-                move.l  a5,(a6)
-                move.l  d4,PR_IDLE(a6)
-                move.w  PR_CODE(a6),d3
-                jmp     (a5,d3.w)
 
 ; ymxr_preset: a row that resets the place of a pitch source, and starts none.
 ; a3 is the record of the effect.
@@ -113,8 +114,10 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 add.w   d1,d0
 .block:         lea     (a0,d0.w),a1            ; the pitch block
 
-; The table of periods: the first octave from the ratio of a step, and each
-; later one as half of the octave before it.
+; The table of periods. In the first octave every eighth entry comes from the
+; ratio of eight steps, with a line between two of these. Each entry of a later
+; octave is half of the one an octave before it. With 512 steps in an octave or
+; more, the line is at most 1/68,000 of a period away from the curve.
                 movea.l WS_IMAGE(a6),a3
                 move.l  IM_FORMAT+4(a3),d0      ; the bytes of the state
                 addq.l  #3,d0
@@ -122,24 +125,14 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 lea     WS_STATE(a6),a2
                 adda.l  d0,a2
                 move.l  a2,WS_PERIODS(a6)
+                move.l  a1,-(sp)
+                movea.l #$8000,a4               ; a half, in 16.16
                 move.l  PB_PERIOD(a1),d0
-                move.w  PB_ENTRIES(a1),d6
-                move.w  #PITCH_RATIO,d7
-                move.w  #PITCH_STEPS-1,d5
-.period:        move.w  d6,d2                   ; the entries from here on
-                ble.s   .periods
-                move.l  d0,d1
-                movea.l a2,a3
-.octave:        move.l  d1,d3
-                add.l   #$8000,d3
-                swap    d3
-                rol.w   #8,d3                   ; the fine half, the coarse one
-                move.w  d3,(a3)
-                lea     PITCH_STEPS*2(a3),a3
-                lsr.l   #1,d1
-                sub.w   #PITCH_STEPS,d2
-                bgt.s   .octave
-                move.l  d0,d1
+                move.w  PB_ENTRIES(a1),d6       ; the entries from here on
+                move.w  PB_STEPS(a1),d4
+                move.w  PB_RATIO(a1),d7
+                movea.w d4,a5                   ; those of the first octave
+.point:         move.l  d0,d1
                 swap    d1
                 mulu    d7,d1
                 move.w  d0,d2
@@ -148,12 +141,34 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 swap    d2
                 add.l   d2,d1
                 lsr.l   #8,d1
-                lsr.l   #1,d1
-                sub.l   d1,d0
+                lsr.l   #1,d1                   ; the slope of the line
+                movea.w #8,a1
+.period:        move.l  d0,d2
+                movea.l a2,a3
+                move.w  d6,d3
+.octave:        move.l  d2,d5
+                add.l   a4,d5
+                swap    d5
+                rol.w   #8,d5                   ; the fine half, the coarse one
+                move.w  d5,(a3)
+                adda.w  d4,a3
+                adda.w  d4,a3
+                lsr.l   #1,d2
+                sub.w   d4,d3
+                bgt.s   .octave
                 addq.l  #2,a2
+                sub.l   d1,d0
                 subq.w  #1,d6
-                dbra    d5,.period
-.periods:       movea.l WS_PERIODS(a6),a2
+                beq.s   .periods
+                subq.w  #1,a5
+                move.w  a5,d5
+                beq.s   .periods
+                subq.w  #1,a1
+                move.w  a1,d5
+                bne.s   .period
+                bra.s   .point
+.periods:       movea.l (sp)+,a1
+                movea.l WS_PERIODS(a6),a2
                 moveq   #0,d0
                 move.w  PB_ENTRIES(a1),d0
                 add.l   d0,d0
@@ -356,9 +371,14 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
 .last:          move.w  #$31FC,(a5)+            ; move.w #imm,(xxx).w
                 move.w  d1,(a5)+
                 move.w  (a4),(a5)+
+                .if     YMXR_AEOI=0
                 move.w  #$11FC,(a5)+            ; move.b #imm,(xxx).w
                 move.l  2(a4),(a5)+
+                .endif
                 move.w  #$4E73,(a5)+            ; rte
+                .if     YMXR_AEOI
+                addq.l  #6,a5                   ; the copy is at PC_RISE
+                .endif
                 rts
 
 ; The fill, after the rows. a3 is there the map, a4 the period, and a5 the

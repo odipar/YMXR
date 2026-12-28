@@ -9,8 +9,7 @@ error, with the table of periods that the player makes (68k/player/pitch.S).
 """
 import json, math, os, subprocess
 
-STEPS = 512                     # the steps of an octave in the table of periods
-RATIO = 45396                   # (1 - 2^(-1/STEPS)) * 2^25, rounded
+STEPS = 1024                    # the steps of an octave in the table of periods
 SELECT = [0, 4, 10, 16, 50, 64, 100, 200]
 EFFECTS = 4
 TARGET = 28                     # the pitch target of voice A
@@ -18,13 +17,15 @@ TARGET = 28                     # the pitch target of voice A
 
 def period_table(first, entries):
     """The table of periods as the player makes it: first is 16.16 fixed point."""
-    out = [0] * entries
+    out, ratio = [0] * entries, round((1 - 2 ** (-8 / STEPS)) * 2 ** 22)
     for k in range(min(STEPS, entries)):
+        if k % 8 == 0:
+            slope = ((first >> 16) * ratio + ((first & 0xFFFF) * ratio >> 16)) >> 9
         at = first
         for n in range(k, entries, STEPS):
             out[n] = (at + 0x8000) >> 16
             at >>= 1
-        first -= ((first >> 16) * RATIO + ((first & 0xFFFF) * RATIO >> 16)) >> 9
+        first -= slope
     return out
 
 
@@ -122,7 +123,7 @@ class Tune:
 
     def json(self):
         return json.dumps(dict(Rate=self.rate, Repeat=0, Effects=sum(1 << e for e in self.effects[:len(self.voices)]),
-                               Columns=self.column, Sources=self.sources, Period=self.first, Entries=self.entries,
+                               Columns=self.column, Sources=self.sources, Period=self.first, Entries=self.entries, Steps=STEPS,
                                Pairs=self.pairs, Lists=self.lists, Maps=self.maps))
 
     def file(self, folder):

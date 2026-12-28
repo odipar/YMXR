@@ -949,14 +949,14 @@ PITCH_COLUMN    equ     30              ; the map, and at + 4 and + 8 the
                                         ; position, for effect 0
 SHAPE_PITCH     equ     11              ; FX_SHAPE of a chain
 TAG_PITCH       equ     -8              ; its cell in WS_SOURCES
-PITCH_STEPS     equ     512             ; steps of the table in an octave
-PITCH_RATIO     equ     45396           ; (1 - 2^(-1/512)) * 2^25
 
 ; The pitch block (BINARIES.md 1.6), after the source index and the claims.
 PB_PERIOD       equ     0               ; period 0 of the table, 16.16
 PB_ENTRIES      equ     4               ; the number of its entries
-PB_PAIRS        equ     8               ; the number of pairs
-PB_LIST         equ     12              ; the pairs
+PB_STEPS        equ     6               ; and of those in an octave, S
+PB_RATIO        equ     8               ; (1 - 2^(-8/S)) * 2^22
+PB_PAIRS        equ     10              ; the number of pairs
+PB_LIST         equ     16              ; the pairs
 PB_PAIR         equ     8               ; the size of a pair: the effect, the
                                         ; source, the voice, the number of
                                         ; levels, and a word with the offset

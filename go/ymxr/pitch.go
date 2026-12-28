@@ -2,6 +2,7 @@ package ymxr
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/odipar/dtx/go/dtx"
 )
@@ -19,13 +20,10 @@ const PitchColumns = 12
 // of voices B and C.
 const PitchTarget = 28
 
-// PitchSteps is the number of steps of the table of periods in an octave.
-const PitchSteps = 512
-
 // PitchHead is the size of a pitch block without its pairs, lists and maps,
 // and PitchPairBytes that of a pair.
 const (
-	PitchHead      = 12
+	PitchHead      = 16
 	PitchPairBytes = 8
 )
 
@@ -46,23 +44,26 @@ type PitchPair struct {
 //	offset  bytes  what it is
 //	0       4      period 0 of the table of periods, 16.16 fixed point
 //	4       2      the number of entries of that table
-//	6       2      0
-//	8       2      N, the number of pairs
-//	10      2      0, and in a bound tune the size of the block
-//	12      8N     the pairs: the effect, the source, the voice, the number of
+//	6       2      S, the number of its entries in an octave, a multiple of 8
+//	8       2      (1 - 2^(-8/S)) times 2^22, rounded
+//	10      2      N, the number of pairs
+//	12      2      0, and in a bound tune the size of the block
+//	14      2      0
+//	16      8N     the pairs: the effect, the source, the voice, the number of
 //	               levels; a word with the offset of its list from the first
 //	               byte of the block; and a word with the number of its maps
 //	        ..     the lists: a word for each map, its offset from the first
 //	               byte of the list
 //	        ..     the maps: a word for each level
 //
-// Entry k of the table of periods is period 0 times 2^(-k/512), rounded. The
+// Entry k of the table of periods is period 0 times 2^(-k/S), rounded. The
 // first word of a map is the distance of the highest level of the source from
 // the position of the note, in bytes of that table. Each other word is that of
 // the next lower level from the level before it, which is 0 or less.
 type Pitch struct {
 	Period  int
 	Entries int
+	Steps   int
 	Pairs   []PitchPair
 	Lists   [][]int
 	Maps    [][]int
@@ -84,7 +85,9 @@ func (p Pitch) Bytes() []byte {
 	out := make([]byte, here)
 	PutLong(out, 0, p.Period)
 	PutWord(out, 4, p.Entries)
-	PutWord(out, 8, len(p.Pairs))
+	PutWord(out, 6, p.Steps)
+	PutWord(out, 8, int(math.Round((1-math.Exp2(-8/float64(p.Steps)))*(1<<22))))
+	PutWord(out, 10, len(p.Pairs))
 	for i, one := range p.Pairs {
 		at := PitchHead + PitchPairBytes*i
 		copy(out[at:], []byte{byte(one.Effect), byte(one.Source), byte(one.Voice),
@@ -111,8 +114,9 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
 	}
 	block := file[at:end]
-	out := Pitch{Period: GetLong(block, 0), Entries: GetWord(block, 4)}
-	pairs := GetWord(block, 8)
+	out := Pitch{Period: GetLong(block, 0), Entries: GetWord(block, 4),
+		Steps: GetWord(block, 6)}
+	pairs := GetWord(block, 10)
 	if PitchHead+PitchPairBytes*pairs > len(block) {
 		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
 			pairs)

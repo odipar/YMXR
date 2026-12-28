@@ -80,13 +80,16 @@ const BarMark = 0x10
 // the source index without one (a proposal, BINARIES.md 1.6).
 const PitchMark = 0x08
 
+// pitchSizeAt is the word of a pitch block that has its size.
+const pitchSizeAt = 12
+
 // pitchBytes returns the size of the pitch block at at, up to the end of its
 // last map, or 0 without one. The maps of a source are of one size.
 func pitchBytes(bound []byte, at int) int {
 	if bound[SyncAt]&PitchMark == 0 {
 		return 0
 	}
-	return ymxr.GetWord(bound, at+10)
+	return ymxr.GetWord(bound, at+pitchSizeAt)
 }
 
 // claimBytes returns the size of the claim list at at, the end of the source
@@ -583,13 +586,13 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		cutsAt = here
 		here = ymxr.Align(here + len(cuts))
 	}
-	// The pitch block comes after the claim list. Its word at 10 has its size,
-	// for a set that shares its sources.
+	// The pitch block comes after the claim list. A word of it has its size, for
+	// a set that shares its sources.
 	pitchAt := here
 	var pitch []byte
 	if ymxr.HasPitch(read.Effects) {
 		pitch = read.Pitch.Bytes()
-		ymxr.PutWord(pitch, 10, len(pitch))
+		ymxr.PutWord(pitch, pitchSizeAt, len(pitch))
 		here = ymxr.Align(here + len(pitch))
 		state = ymxr.Align(state) + read.Pitch.Room(read.Sources)
 	}

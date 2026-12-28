@@ -388,7 +388,12 @@ q\{ct}:         bra.w   \{tick}_done
 ; A start of a pitch source (pitch.S). A start without a reset of the place
 ; keeps the row, if the same source runs already.
 \{tick}_pstart: move.w  d2,-(sp)
-                bsr.s   \{tick}_pread
+\{tick}_ph:     move.b  $7FFF(a1),d2            ; the position
+                lsl.w   #8,d2
+\{tick}_pi:     move.b  $7FFF(a1),d2
+                moveq   #0,d1
+\{tick}_pn:     move.b  $7FFF(a1),d1            ; the map
+                lea     \fx(a0),a3
                 btst    #5,(sp)
                 bne.s   .paim\~
                 cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
@@ -401,17 +406,6 @@ q\{ct}:         bra.w   \{tick}_done
 .paimed\~:      move.w  (sp)+,d2
                 bclr    #5,d2
                 bra.w   \{tick}_rated
-; The three columns of the row: the position in bytes in d0, the map in d1, and
-; the record of the effect in a3.
-\{tick}_pread:
-\{tick}_ph:     move.b  $7FFF(a1),d1            ; the set bit goes out below
-                lsl.w   #8,d1
-\{tick}_pl:     move.b  $7FFF(a1),d1
-                move.w  d1,d0
-                add.w   d0,d0
-\{tick}_pm:     move.b  $7FFF(a1),d1
-                lea     \fx(a0),a3
-                rts
                 .endif
 \{tick}_shaped: addq.l  #1,d0
 \{tick}_wide:   bne.w   \{tick}_one
@@ -1270,12 +1264,18 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_done:
                 .if     YMXR_PITCH
 ; Another note or depth for a pitch source, in a row that starts none.
-\{tick}_pq:     move.b  $7FFF(a1),d1            ; the position's set bit
+\{tick}_pq:     move.b  $7FFF(a1),d2            ; the position's set bit
                 bpl.s   .pnone\~
 \{tick}_ps      equ     *
                 move.b  $7FFF(a1),d1            ; the source's
                 bmi.s   .pnone\~
-                bsr.w   \{tick}_pread
+                lsl.w   #8,d2
+\{tick}_pl      equ     *
+                move.b  $7FFF(a1),d2
+                moveq   #0,d1
+\{tick}_pm      equ     *
+                move.b  $7FFF(a1),d1            ; the map
+                lea     \fx(a0),a3
                 bsr.w   ymxr_pmove
 .pnone\~:
                 .endif
