@@ -2304,3 +2304,58 @@ started again, also after the bank has moved.
 If the tunes change, make the bank, the player and the tunes again. A
 bank with other tables has another id, and init returns -1 for a tune
 that was written with the earlier bank.
+
+---
+
+## 8. Proposal: the pitch block
+
+This section is a proposal. It defines the bound tune of a tune file with
+pitch tables (SPEC.md 9), which is version 17, and what init makes of it.
+
+**8.1** Bound version 12 has two longs after the first 24 bytes, and the
+source index comes after them. The claims, transformations and cuts of
+such a tune are left to a later version.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 24 | 4 | Offset of the pitch block |
+| 28 | 4S | Source index |
+
+**8.2** The *pitch block* has the uses of the pitch table, which the
+linker counts from the rows. A *chain* is a source on an effect.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 2 | Number of chains C |
+| 2 | 2 | First entry of the table that the tune uses, signed |
+| 4 | 2 | Number of entries E |
+| 6 | 2 | Number of depths N |
+| 8 | 4 | Offset of the *pitch area*, from the state of the reader |
+| 12 | 4C | For each chain the source, the effect, the voice and 0 |
+| 12 + 4C | N | The depths |
+
+**8.3** Init fills the pitch area, which is in the workspace after the
+state of the reader:
+
+| Part | Bytes |
+|---|---|
+| The table of periods, only the entries in use | 2E |
+| The distances of the 16 levels for each depth, with an index | 512 + 32N |
+| An index of the chains | 16S |
+| Each chain: a header, two routines and two copies of its handlers | See 8.4 |
+| Reserve, so that both copies are in one block of 65,536 bytes | The two copies of the largest chain, for each end of a block |
+
+**8.4** A handler is 64 bytes, one for each row of the source. A copy is
+padded to a multiple of 256. The routines have a write for each handler
+and a test for each level.
+
+| Source | Header and routines | Two copies |
+|---|---|---|
+| 8 rows, 4 levels | 788 | 1,024 |
+| 16 rows, 9 levels | 2,058 | 2,048 |
+| 32 rows, 13 levels | 2,878 | 4,096 |
+| 64 rows, 15 levels | 3,210 | 8,192 |
+
+**8.5** Flag bit 8 of the core (2) marks a core that plays bound version
+12, and only that version. A set with such a tune needs pitch tables in
+all of its tunes.

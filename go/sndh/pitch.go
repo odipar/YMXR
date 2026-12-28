@@ -1,6 +1,6 @@
 package sndh
 
-// The pitch block of a bound tune with pitch tables (BINARIES.md 7). From the
+// The pitch block of a bound tune with pitch tables (BINARIES.md 8). From the
 // rows of the tune it has everything that init needs to make the table of
 // periods and the chains: which part of the table the tune uses, and which
 // sources play on which effect and voice.
@@ -39,8 +39,8 @@ type Pitched struct {
 	Source, Effect, Voice int
 }
 
-// PitchUse is what a tune uses of the pitch table: the chains, the depths, and
-// the first and the last entry of the table of periods.
+// PitchUse has the parts of the pitch table that a tune uses: the chains, the
+// depths, and the first and the last entry of the table of periods.
 type PitchUse struct {
 	Chains      []Pitched
 	Depths      []int

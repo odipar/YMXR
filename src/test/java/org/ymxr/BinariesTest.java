@@ -379,7 +379,8 @@ final class BinariesTest {
                 .replace("Clock,", "\"" + Binaries.CLOCK.name() + "\",")
                 .replace("Host,", "\"" + Binaries.HOST.name() + "\",")
                 .replace("Front,", "\"" + Binaries.FRONT.name() + "\",")
-                .replace("HostBank,", "\"" + Binaries.HOST_BANK.name() + "\",");
+                .replace("HostBank,", "\"" + Binaries.HOST_BANK.name() + "\",")
+                .replace("Pitch,", "\"" + Binaries.PITCH.name() + "\",");
         List<String> order = new ArrayList<>();
         Matcher one = Pattern.compile("\"(YMXR_[A-Za-z0-9_-]*\\.bin)\"").matcher(all);
         while (one.find()) {

@@ -2347,3 +2347,117 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 
 **8.10** Transformed, cut (1 to 127) or deferred sync targets
 25 to 27. Step 7 of 4.3 at a pending switch (2.1, 4.8, rule 2(k)).
+
+---
+
+## 9. Proposal: the pitch table
+
+This section is a proposal. A *pitch table* is a source of levels that
+moves the pitch of a voice around its note, once per cycle of the table.
+The timer runs at the number of rows times the frequency of the note.
+The rows set the note and a depth, so one source plays on every note and
+at every depth. A tune with pitch tables is version 17, `$0011`.
+
+### 9.1 The targets
+
+| target | procedure | columns | the marker's column |
+|---|---|---|---|
+| 28, 29, 30 | `pitchToneA`, `pitchToneB`, `pitchToneC` → R0 R1, R2 R3, R4 R5 | 1 | 0 |
+
+**9.1.1** Each row of the source is a *level*, 0 to 15 in bits 3 to 0.
+Bits 6 to 4 are 0. Level 8 is the middle, and a higher level is a higher
+pitch. The end is marked (3.2.1), and the source repeats from row 0.
+
+**9.1.2** A tick writes the tone period of the level in its row (9.2.3).
+If that level is the one of the row before, the tick leaves the chip as
+it is. A tick that writes a longer period writes the coarse register
+first, and one that writes a shorter period the fine register first. The
+voice then never has a period below both the old and the new one.
+
+**9.1.3** A source on one effect plays on one voice in the whole tune.
+On another effect it can play on another voice.
+
+### 9.2 The position and the depth
+
+**9.2.1** If bits 7 and 4 of a coarse column (1, 3 or 5) are set, the two
+tone columns of the voice are the *position* of its note:
+
+    q = 256 × (coarse AND 15) + fine        0 to 4,095
+
+q counts steps of 1/512 octave from period 4,096 upwards in pitch. Bits
+6 and 5 of the coarse column are 0. The row does not write the two tone
+registers.
+
+**9.2.2** In such a row the depth column of the voice (9.3) is the
+*depth* D, 0 to 255. Level 15 is D / 96 of an octave above level 8. In
+every other row the depth column has no effect, so a change of the depth
+needs a position in its row.
+
+**9.2.3** The entry e of level v, and its tone period p:
+
+    e = 2q + floor((65,536 + (v - 8) × D × 199,729) / 131,072)
+    p = 4,096 / 2^(e / 1,024), rounded to the nearest, at most 4,095
+
+An entry is 1/1,024 octave, or 1.2 cents. One table with these periods
+serves every note, depth and source of the tune.
+
+**9.2.4** A position and its depth apply until the next position of that
+voice. The place in the source does not change. A tick that repeats a
+level (9.1.2) leaves the old period, so a new position comes with the
+next row that has another level.
+
+**9.2.5** A writer satisfies these rules:
+
+| Rule | Condition |
+|---|---|
+| A start on a pitch target | A position for the voice in the same row |
+| A position | A pitch table runs on the voice, or starts in the row |
+
+**9.2.6** The mean of the frequencies in a cycle is not the frequency of
+level 8. To keep the mean on a note with tone period P, the writer puts
+the correction in the position. m is the mean of 2^((v - 8) × D / 672)
+over the rows of the source:
+
+    q = 512 × log2(4,096 / (P × m)), rounded
+
+### 9.3 The columns
+
+Version 17 is version 16 with three depth columns, one for each voice.
+They come after the sync length columns and before the bar. A plain tune
+has 33 columns, with the depths in columns 30, 31 and 32. A depth column
+does not have a set bit.
+
+### 9.4 A change of the table
+
+**9.4.1** A start with place reset set begins at row 0 (4.3). With place
+reset clear, the new source begins at the place of the one before. That
+is the same row if both have the same number of rows. Otherwise row k of
+L1 rows becomes row floor(k × L2 / L1) of L2 rows.
+
+**9.4.2** The timer has another rate if the number of rows changes. The
+same row then sets its select and its count, as for every effect (1.9,
+4.3).
+
+### 9.5 The envelope table
+
+This part is not in the prototype. An *envelope table* has four rows for
+one cycle of a note, and each tick writes R11, R12 and R13. A row has a
+shape and a *speed* r, from about 1/16 to 16: the ramps that the envelope
+plays between two ticks. P is the tone period of the note. The envelope
+period of a row is P / (64r). A depth D multiplies r by D / 96, except in
+row 0.
+
+**9.5.1** This is a sum in pitch too. With e of 9.2.3 for level 8, the
+entry of a row is:
+
+    e + 1,024 × (6 + log2(r))               row 0
+    e + 1,024 × (6 + log2(r × D / 96))      rows 1 to 3
+
+**9.5.2** The table of 9.2.3 serves for it. An entry that is n octaves
+higher is the period divided by 2^n, so the frame shifts and rounds an
+entry of the first octaves. The result is at most 65,535.
+
+**9.5.3** The format needs a target 31, a source of three columns (the
+speed as two bytes, then the shape with the marker), a bit for a position
+in columns 11 and 12, and a fourth depth column. Bit 4 of column 13 can
+be the bit for the position, because it is unassigned (8.5).

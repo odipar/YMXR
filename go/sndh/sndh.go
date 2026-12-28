@@ -531,6 +531,11 @@ var errPitch = errors.New("a tune with pitch tables plays only on the plain core
 	" subtunes and the options cannot have mappings, cuts, copy from frame, deferred" +
 	" starts, lean ticks, the monitor, callbacks or the ring")
 
+// errPitchSet is the error for a set in which only some tunes have pitch
+// tables. The core with the pitch table reads one version of the bound tune.
+var errPitchSet = errors.New("a file with pitch tables has them in every subtune, and one" +
+	" of these tunes has none")
+
 // needsPitch reports whether one of the tunes has pitch tables (SPEC.md 9).
 // The core for these plays every subtune of the file.
 func needsPitch(tunes []ymxr.File) bool {
@@ -1106,6 +1111,11 @@ func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
 		if options.Monitor || options.Lean || !pcrel || defers || maps || options.Callbacks ||
 			options.Buffered {
 			return nil, errPitch
+		}
+		for _, tune := range tunes {
+			if !ymxr.HasPitch(tune.Effects) {
+				return nil, errPitchSet
+			}
 		}
 		return binaries.Read(binaries.Pitch)
 	}

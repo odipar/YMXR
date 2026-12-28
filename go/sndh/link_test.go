@@ -16,7 +16,8 @@ import (
 func TestPiecesReadBack(t *testing.T) {
 	runs := 0
 	for _, core := range binaries.All() {
-		if !strings.HasPrefix(core, "YMXR_sndh") {
+		// The core with the pitch table is always complete, so it has no table.
+		if !strings.HasPrefix(core, "YMXR_sndh") || core == binaries.Pitch {
 			continue
 		}
 		text, err := binaries.Read(strings.TrimSuffix(core, ".bin") + ".pieces")
