@@ -124,6 +124,20 @@ class WaitsTest {
         after("the period of the source before it goes on", "- 0 0,1 0,1 1 - -", plays,
                 with(starting(4, true), row -> row.timer = false),
                 with(starting(4, true), row -> row.count = 41), left, left, left, left);
+        TimerRow slow = with(starting(4, true), row -> row.count = 244);
+        TimerRow faster = with(new TimerRow(), row -> row.count = 41);
+        after("a start that leaves the rate has that of the timer, which can be the slow one",
+                "- 0 0 - 3 3 3 3 3 -", plays, slow, faster, with(starting(4, false), row -> {
+                    row.select = -1;
+                    row.count = -1;
+                    row.timer = false;
+                }), waits, left, left, left, left, left);
+        after("a start that sets the count alone", "- 0 0 - 3 -", plays, slow, faster,
+                with(starting(4, false), row -> {
+                    row.select = -1;
+                    row.count = 41;
+                    row.timer = false;
+                }), waits, left);
     }
 
     /** The place of a timer is that of the last source that ran. A stop, a
@@ -169,7 +183,8 @@ class WaitsTest {
         }
     }
 
-    /** A row for a timer. Most rows are changes without an effect. */
+    /** A row for a timer. Most rows are changes without an effect. One start in
+     *  four leaves the select as it is, and one in four the count. */
     private static TimerRow random(Sequence s) {
         TimerRow row = new TimerRow();
         switch (s.below(8)) {
@@ -182,6 +197,8 @@ class WaitsTest {
                 row.rows = 1 + s.below(new int[] {4, 64, 3000}[s.below(3)]);
                 row.timer = s.one(2);
                 row.place = s.one(2);
+                row.select = s.one(4) ? -1 : row.select;
+                row.count = s.one(4) ? -1 : row.count;
             }
             case 3 -> {
                 if (s.one(2)) {
@@ -206,7 +223,8 @@ class WaitsTest {
     /** Plays the rows of a timer in units of which a frame has
      *  {@link Columns#MFP}. The row of a source is that of its start, or -1 if
      *  the timer is stopped. {@code last} has the row of the source that ran
-     *  last, also after a stop. */
+     *  last, also after a stop. {@code keptSelect} and {@code keptCount} are
+     *  the last ones that a row set. */
     private static final class Player {
 
         static final int RATE = 50;
@@ -215,6 +233,8 @@ class WaitsTest {
         long next;
         TimerRow runs = new TimerRow();
         TimerRow waits = new TimerRow();
+        int keptSelect = Columns.PRESCALER.length - 1;
+        int keptCount;
         int row = -1;
         int pending = -1;
         int last = -1;
@@ -263,15 +283,30 @@ class WaitsTest {
             sets(now, start.timer || stopped);
         }
 
+        /** The start with its rate. An immediate one on a timer that runs can
+         *  leave the rate as it is, and any other one then has the kept one. */
+        TimerRow rated(TimerRow start) {
+            boolean goes = row >= 0 && !start.deferred;
+            TimerRow out = starting(start.rows, start.deferred);
+            out.repeats = start.repeats;
+            out.timer = start.timer;
+            out.place = start.place;
+            out.select = start.select >= 0 ? start.select : goes ? select : keptSelect;
+            out.count = start.count >= 0 ? start.count : goes ? count : keptCount;
+            return out;
+        }
+
         /** Performs a row at this time. */
         void plays(long now, int f, TimerRow operation) {
+            keptSelect = operation.select >= 0 ? operation.select : keptSelect;
+            keptCount = operation.count >= 0 ? operation.count : keptCount;
             if (operation.stops) {
                 stops();
             } else if (operation.starts && operation.deferred && row >= 0) {
-                waits = operation;
+                waits = rated(operation);
                 pending = f;
             } else if (operation.starts) {
-                connects(now, f, operation);
+                connects(now, f, rated(operation));
             } else if (row >= 0) {
                 select = operation.select >= 0 ? operation.select : select;
                 count = operation.count >= 0 ? operation.count : count;
@@ -368,7 +403,7 @@ class WaitsTest {
                 + " start that waits, up to " + longest + " frames, and " + others + " a stopped"
                 + " timer whose last start was not performed, and the test is for 50000, 20 and"
                 + " 1000 or more");
-        assertEquals(0x2db323a3L, sum.getValue(),
+        assertEquals(0x0d85173bL, sum.getValue(),
                 "the sum of the lists, which is that of the Go test");
     }
 }

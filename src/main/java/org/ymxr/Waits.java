@@ -31,7 +31,8 @@ record Waits(List<List<List<Integer>>> before, List<List<List<Integer>>> after,
      * without these a change. {@code repeats} is about the source of the
      * start. {@code select}, {@code count} and {@code rows} are the rate and
      * the rows of the cut after the row, each -1 if the row leaves it as it
-     * is. {@code timer} and {@code place} are the two resets.
+     * is. A start always has {@code rows}. {@code timer} and {@code place} are
+     * the two resets.
      */
     static final class TimerRow {
 
@@ -62,7 +63,8 @@ record Waits(List<List<List<Integer>>> before, List<List<List<Integer>>> after,
      * runs, and one tick more. Each row that resets the timer in that time adds
      * a tick. The rate is the one after each row. A new count is used from the
      * next period on (YMXS, SPEC.md 3.3.5), so the period that runs can be
-     * longer than the ones after it.
+     * longer than the ones after it. A timer that runs goes on at its rate
+     * through a start that leaves the rate as it is.
      *
      * <p>If a source plays once and can have ended, the start can be performed
      * at its row, and can also wait as long as for another source.
@@ -133,6 +135,11 @@ record Waits(List<List<List<Integer>>> before, List<List<List<Integer>>> after,
          *  list after a start. */
         List<Integer> dropped = List.of();
 
+        /** The last select and count that a row set, for a start on a stopped
+         *  timer. */
+        int select;
+        int count;
+
         Waiting(long rate) {
             this.rate = rate;
         }
@@ -144,6 +151,8 @@ record Waits(List<List<List<Integer>>> before, List<List<List<Integer>>> after,
                 out.earlier.add(one.copy());
             }
             out.dropped = dropped;
+            out.select = select;
+            out.count = count;
             return out;
         }
 
@@ -154,6 +163,8 @@ record Waits(List<List<List<Integer>>> before, List<List<List<Integer>>> after,
 
         /** Performs the operation of a row. */
         void plays(int f, TimerRow row) {
+            select = row.select >= 0 ? row.select : select;
+            count = row.count >= 0 ? row.count : count;
             if (row.stops) {
                 stops();
             } else if (row.starts) {
@@ -182,27 +193,36 @@ record Waits(List<List<List<Integer>>> before, List<List<List<Integer>>> after,
 
         /** Begins a source, at once or after the one that runs. A timer without
          *  a reset goes on with its period, which has the count of the source
-         *  before. */
+         *  before. If an immediate start leaves the select or the count as it
+         *  is, the timer has that of the source before, and the largest one if
+         *  this can be one of several. */
         void starts(int f, TimerRow row) {
+            List<Running> runs = new ArrayList<>(earlier);
+            if (last.row >= 0) {
+                runs.add(last);
+            }
             Running next = new Running();
             next.row = f;
             next.repeats = row.repeats;
             next.rows = row.rows;
-            next.divisor = divisor(row.select);
-            next.count = steps(row.count);
-            next.rest = next.whole(rate);
-            dropped = List.of();
-            if (last.row >= 0) {
-                List<Running> runs = new ArrayList<>(earlier);
-                runs.add(last);
-                for (Running one : runs) {
-                    if (!row.timer) {
-                        next.extra = Math.max(next.extra,
-                                one.left(next.divisor, rate) - next.period(rate));
-                    }
-                }
-                earlier = row.deferred ? runs : new ArrayList<>();
+            next.divisor = divisor(select);
+            next.count = steps(count);
+            if (!row.deferred && row.select < 0) {
+                next.divisor = runs.stream().mapToLong(one -> one.divisor).max()
+                        .orElse(next.divisor);
             }
+            if (!row.deferred && row.count < 0) {
+                next.count = runs.stream().mapToLong(one -> one.count).max().orElse(next.count);
+            }
+            next.rest = next.whole(rate);
+            for (Running one : runs) {
+                if (!row.timer) {
+                    next.extra = Math.max(next.extra,
+                            one.left(next.divisor, rate) - next.period(rate));
+                }
+            }
+            dropped = List.of();
+            earlier = row.deferred ? runs : new ArrayList<>();
             last = next;
         }
 

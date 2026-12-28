@@ -111,7 +111,8 @@ final class PitchCheck {
     }
 
     /** What row {@code r} does to the timer of effect {@code i}, whose state
-     *  after the row is {@code now}. */
+     *  after the row is {@code now}. A reset of the timer writes the kept count
+     *  (SPEC.md 1.9.1). */
     private Waits.TimerRow timerRow(int i, int r, Replay.Effect now) {
         int t = Columns.EFFECT + 4 * i;
         Waits.TimerRow out = new Waits.TimerRow();
@@ -120,10 +121,10 @@ final class PitchCheck {
         out.restores = restores.contains(new Claims.Entry(r, i, true));
         int control = columns[t + 2][r] & 0xFF;
         int count = columns[t + 3][r] & 0xFF;
-        if (now.started() || (control & 0x80) != 0) {
+        if ((control & 0x80) != 0) {
             out.select = now.select();
         }
-        if (now.started() || count != 0
+        if (now.timer() || count != 0
                 || (control & 0x80) != 0 && (control & Columns.COUNT_VALUE) != 0) {
             out.count = now.count();
         }
