@@ -21,7 +21,7 @@ Emit an empty record for versions outside this range (SPEC.md 3.3.5).
 | Input | Minimum | Maximum |
 |---|---|---|
 | Version word | $0007 | $0011 |
-| Target | 0 | 27 |
+| Target | 0 | 34 |
 
 Output must match byte for byte. Use decimal integers, keys in
 specification order and register names in ascending numeric order.
@@ -92,6 +92,8 @@ it starts. The sources of `envelope` are marked, as in versions 4 and 5
 | `sync-starts.ymxr` | 15 | 50 | 33 | 49 |
 | `sync-start-copies.ymxr` | 15 | 50 | 37 | 49 |
 | `claims.ymxr` | 16 | 50 | 30 | 11 |
+| `pitch.ymxr` | 17 | 50 | 42 | 21 |
+| `pitch-cut.ymxr` | 17 | 50 | 50 | 21 |
 | `wrong-version.ymxr` | $0012 | - | - | 0 |
 
 For valid files count the header plus R + (R - RR) frames for a

@@ -931,13 +931,31 @@ final class BuiltTunes {
     /** The tune file for these columns, with the sources of {@link #pitched}
      *  and source 4 of {@link #pitchedCut}, and without padding. */
     static byte[] pitchFile(Columns columns) {
+        return Tune.write(columns, pitchSources(columns), 50, 1, 256, Tune.packers(),
+                new Report(), "pitch").file();
+    }
+
+    /** The tune {@code pitch} of the conformance kit: {@link #pitched}. */
+    static Tune.Written pitch() {
+        return kit(pitched());
+    }
+
+    /** The tune {@code pitch-cut} of the kit: {@link #pitchedCut}. */
+    static Tune.Written pitchCut() {
+        return kit(pitchedCut());
+    }
+
+    private static Tune.Written kit(Columns columns) {
+        return Tune.write(columns, pitchSources(columns), 50, YmToYmxr.UNIT, RING, new Report());
+    }
+
+    private static Sources pitchSources(Columns columns) {
         List<Sources.Source> sources = new java.util.ArrayList<>(pitchSources().all());
         if (Columns.cuts(columns.effects)) {
             sources.add(Sources.Source.of(Effects.SID, 0, new byte[] {15, 10, 5, (byte) 0x80},
                     0));
         }
-        return Tune.write(columns, new Sources(sources), 50, 1, 256, Tune.packers(),
-                new Report(), "pitch").file();
+        return new Sources(sources);
     }
 
     /** Three tones without noise, for the effects of both tunes. */

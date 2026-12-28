@@ -3,6 +3,7 @@ package org.ymxr;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 
@@ -68,12 +69,14 @@ final class Ticked {
     /** The features of the core that matter here: the lookup ({@code
      *  mapped}), the deferred start ({@code defers}), and for each effect, as
      *  bit i of a mask, whether the core has its code for mappings, cuts and
-     *  deferred starts (doc/LINKER.md). */
-    record Core(boolean mapped, boolean defers, int map, int cut, int defer) {
+     *  deferred starts, and the test of the timer in a row that sets a count
+     *  and a prescaler ({@code rate}, the blocks ratesync0 to ratesync3 of
+     *  doc/LINKER.md). */
+    record Core(boolean mapped, boolean defers, int map, int cut, int defer, int rate) {
 
         /** A complete core, with the code of every effect. */
         static Core carried(boolean mapped, boolean defers) {
-            return new Core(mapped, defers, 0xF, 0xF, 0xF);
+            return new Core(mapped, defers, 0xF, 0xF, 0xF, 0xF);
         }
 
         /** The core that is linked for these tunes, with only the code that
@@ -100,7 +103,14 @@ final class Ticked {
                     }
                 }
             }
-            return new Core(mapped, defers, map, cut, defer);
+            int rate = 0;
+            Set<String> blocks = Link.blocks(tunes, 0, true);
+            for (int i = 0; i < 4; i++) {
+                if (blocks.contains("ratesync" + i)) {
+                    rate |= 1 << i;
+                }
+            }
+            return new Core(mapped, defers, map, cut, defer, rate);
         }
     }
 
@@ -1164,6 +1174,8 @@ final class Ticked {
          *  also follows a source that repeats through every row that changes
          *  its timer. */
         final boolean[] deferE = new boolean[4];
+        /** Whether the core has {@link Core#rate} for each effect. */
+        final boolean[] rateE = new boolean[4];
         final boolean early;
         long next = 65535;
         int leftHi;
@@ -1193,6 +1205,7 @@ final class Ticked {
                         && (core.cut() & 1 << e) != 0;
                 deferE[e] = defers && (song.effects & Columns.DEFERS) != 0
                         && (core.defer() & 1 << e) != 0;
+                rateE[e] = (core.rate() & 1 << e) != 0;
             }
             early = early(song);
             claims = song.owned();
@@ -2369,8 +2382,13 @@ final class Ticked {
                         r.aok = false;
                     }
                     // Without a count, the frame reads the select, and
-                    // writes the kept count again on a stopped timer.
+                    // writes the kept count again on a stopped timer. With
+                    // one, it can test whether the timer runs (effect.S,
+                    // .both).
                     boolean counts = count != 0 || (k & 0x10) != 0;
+                    if (counts && rateE[e]) {
+                        read(e);
+                    }
                     if (counts || (read(e) & 7) == 0) {
                         if (r.mark == MARK_ROW) {
                             r.rowf |= ROW_COUNT;
@@ -2724,6 +2742,23 @@ final class Ticked {
             }
         }
 
+        /** For the notes of a row. A note with the coarse bit under a running
+         *  pitch source reads the select, because the period is not written if
+         *  the timer is stopped (pitch.S, {@code PITCHROW}). */
+        private void notes(int row) {
+            if (song.pitchAt < 0) {
+                return;
+            }
+            int period = Pitch.SET | Pitch.COARSE;
+            for (int e = 0; e < 4; e++) {
+                if ((song.effects & 1 << e) != 0 && rec[e].shape == PITCHED
+                        && (song.at(row, EFFECT + 4 * e + 1) & 0x80) == 0
+                        && (song.at(row, song.pitchAt + 4 + e) & period) == period) {
+                    read(e);
+                }
+            }
+        }
+
         /** Prepares frame {@code n}: first the switches in the ticks of the
          *  frame before, then the pass, and then the work for the row.
          *  {@code row} is -1 after the end of a tune that plays once. The
@@ -2747,6 +2782,7 @@ final class Ticked {
             if (row < 0) {
                 return;
             }
+            notes(row);
             for (int e = 0; e < 4; e++) {
                 if ((song.effects & 1 << e) != 0) {
                     effect(e, row, n);

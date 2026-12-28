@@ -113,6 +113,8 @@ final class ConformanceTest {
             Fixture.built("sync-start-copies", "`SyncTest.startCopies`",
                     () -> schema(SyncTest.startCopies())),
             Fixture.built("claims", "`ClaimsTest.tune`", () -> schema(ClaimsTest.tune())),
+            Fixture.built("pitch", "`BuiltTunes.pitch`", BuiltTunes::pitch),
+            Fixture.built("pitch-cut", "`BuiltTunes.pitchCut`", BuiltTunes::pitchCut),
             Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion()));
 
     /** chambers with another version in its header, for which a reader must
@@ -558,7 +560,7 @@ final class ConformanceTest {
             }
         }
         assertEquals(0, targets.first());
-        assertEquals(Columns.MARKER.length - 1, targets.last());
+        assertEquals(Pitch.BUZZER, targets.last());
         String task = Files.readString(KIT.resolve("TASK.md"));
         assertEquals(List.of("" + targets.first(), "" + targets.last()), Figures.row(task, "Input", "Target"));
     }

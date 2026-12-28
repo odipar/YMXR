@@ -185,7 +185,7 @@
                 add.w   d2,d2
                 bpl.s   \{at}_cf
                 .if     YMXR_BUFFERED
-                tst.b   \i*FX_SIZE+WS_FX+FX_SELECT(a0)
+\{at}_ct:   tst.b   \i*FX_SIZE+WS_FX+FX_SELECT(a0)
                 .else
                 move.b  \i*8+ymxr_timers+6(pc),d0
                 and.b   \ctrl.w,d0

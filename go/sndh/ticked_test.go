@@ -37,6 +37,8 @@ var kitReads = map[string]int{
 	"deferred.ymxr":          314,
 	"four-timers.ymxr":       67,
 	"mapped.ymxr":            2429,
+	"pitch.ymxr":             2248,
+	"pitch-cut.ymxr":         4127,
 	"sync-copies.ymxr":       4950,
 	"sync-even.ymxr":         2252,
 	"sync-heads.ymxr":        3004,
@@ -193,7 +195,7 @@ func tickedTunes(t *testing.T, name string) []ymxr.File {
 
 // tickedCore returns the core that the tools select for tune alone, complete.
 func tickedCore(tune ymxr.File) sndh.TickedCore {
-	mapped := tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+	mapped := tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies|ymxr.Pitches) != 0
 	return sndh.CarriedCore(mapped, tune.Effects&ymxr.Defers != 0)
 }
 
@@ -233,7 +235,7 @@ func TestTheKitHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T) {
 	names = slices.DeleteFunc(names, func(name string) bool {
 		return filepath.Base(name) == "wrong-version.ymxr"
 	})
-	if len(names) != 29 {
+	if len(names) != 31 {
 		t.Fatalf("the kit has %d tunes", len(names))
 	}
 	for _, name := range names {
