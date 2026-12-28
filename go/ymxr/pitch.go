@@ -433,10 +433,9 @@ func (p PitchPair) head(row int) int {
 // Room returns the bytes that the player needs in its workspace for the
 // scales, the sources and the pairs. cuts is true for version 18, where a chain
 // has more bytes before its rows, and a pair with Again has a chain more. A chain
-// that would cross a multiple of
-// 65,536 begins at it instead. For each of these there is room for the longest
-// chain once more, and that room is counted too: with n of them the bytes are
-// fewer than n times 65,536.
+// that would cross a multiple of 65,536 begins at it instead. For each of these
+// there is room for the longest chain once more, and that room is counted too:
+// with n of them the bytes are fewer than n times 65,536.
 func (p Pitch) Room(sources []*dtx.Table, cuts bool) int {
 	room := Align(2 * (p.Scales[0].Entries + p.Scales[1].Entries))
 	longest, last, record := 0, 0, pitchRecord
