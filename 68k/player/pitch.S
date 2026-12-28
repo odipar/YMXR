@@ -63,6 +63,44 @@ ymxr_pstart:    move.l  a4,FX_PAIR(a3)
                 move.l  a5,(a3)
                 rts
 
+; ymxr_pkeep: starts a pitch source without a reset of the place. a4 is the
+; record of the pair, and the other registers are as for PFILL. If the source
+; runs already, only the note and the depth are other ones. For another pitch
+; source, a tick plays next the row at the same part of the cycle: row n of L
+; rows becomes row n * M / L of M rows. A tick can come during the calculation
+; of that row. The vector is another one then, and the row is calculated again.
+ymxr_pkeep:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bne.s   ymxr_pstart             ; another kind of source ran
+                movea.l FX_PAIR(a3),a5
+                cmpa.l  a4,a5
+                beq.s   ymxr_pmove
+                move.l  (a5),-(sp)              ; the chain that runs
+                move.w  PR_CODE(a5),-(sp)       ; and the bytes of its rows
+                move.l  a4,FX_PAIR(a3)
+                PFILL
+                addq.l  #2,a3
+                move.w  PR_CODE(a6),d0
+.again:         move.w  (a3),d2
+                moveq   #-PC_ROW,d1
+                and.w   d2,d1
+                sub.w   4(sp),d1                ; the row in the old chain
+                cmp.w   (sp),d0
+                beq.s   .row                    ; as many rows
+                mulu    d0,d1
+                divu    (sp),d1
+                and.w   #-PC_ROW,d1
+.row:           lea     (a5,d1.w),a4
+                move.w  sr,d3
+                move.w  #$2700,sr
+                cmp.w   (a3),d2
+                bne.s   .tick
+                move.l  a4,-2(a3)
+                move.w  d3,sr
+                addq.l  #6,sp
+                rts
+.tick:          move.w  d3,sr
+                bra.s   .again
+
 ; ymxr_pmove: another note or depth for the pitch source that runs. The row
 ; that comes next is entered at both halves, because the coarse half on the
 ; chip is that of the old note.

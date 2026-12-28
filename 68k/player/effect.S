@@ -386,7 +386,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; square, which a link can leave out.
                 .if     YMXR_PITCH
 ; A start of a pitch source (pitch.S). A start without a reset of the place
-; keeps the row, if the same source runs already.
+; keeps the place in the cycle, if a pitch source runs already.
 \{tick}_pstart: move.w  d2,-(sp)
 \{tick}_ph:     move.b  $7FFF(a1),d2            ; the position
                 lsl.w   #8,d2
@@ -396,11 +396,7 @@ q\{ct}:         bra.w   \{tick}_done
                 lea     \fx(a0),a3
                 btst    #5,(sp)
                 bne.s   .paim\~
-                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-                bne.s   .paim\~
-                cmpa.l  FX_PAIR(a3),a4
-                bne.s   .paim\~
-                bsr.w   ymxr_pmove
+                bsr.w   ymxr_pkeep
                 bra.s   .paimed\~
 .paim\~:        bsr.w   ymxr_pstart
 .paimed\~:      move.w  (sp)+,d2
