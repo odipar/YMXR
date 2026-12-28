@@ -1,4 +1,4 @@
-"""Checks the pitch tables of the core YMXR_sndh-pitch.bin (a proposal, SPEC.md 8.4), under emulation.
+"""Checks the pitch tables of the core YMXR_sndh-pitch.bin (a proposal, SPEC.md 8.11), under emulation.
 
 Usage: test_pitch.py [-frames=N]
 
@@ -63,8 +63,8 @@ def note(wave, period, depth, frames, cents=0, swell=False):
 
 
 def tables(waves, period, depth, frames):
-    """A note that changes its table in every third frame, and keeps the place in the cycle. Every sixteenth frame sets
-    the place to row 0, and starts no source."""
+    """A note that changes its table in every third frame, without a reset of the place. Every sixteenth frame sets the
+    place to row 0, and starts no source."""
     return [Frame(waves[i // 3 % len(waves)], period, depth, i == 0, i % 16 == 7) for i in range(frames)]
 
 

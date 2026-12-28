@@ -1,4 +1,4 @@
-; pitch.S - a pitch table (YMXR_PITCH=1, a proposal in SPEC.md 8.4): a source
+; pitch.S - a pitch table (YMXR_PITCH=1, a proposal in SPEC.md 8.11): a source
 ; of levels that moves the tone period of a voice in each tick.
 ;
 ; A source for a pitch target has a level in each row. The rows of the tune

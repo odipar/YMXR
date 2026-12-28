@@ -129,7 +129,7 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
-; A pitch table (a proposal, SPEC.md 8.4), off by default (rmac -dYMXR_PITCH=1
+; A pitch table (a proposal, SPEC.md 8.11), off by default (rmac -dYMXR_PITCH=1
 ; turns it on). The levels of a source then select the tone period of a voice,
 ; through a map for the depth and the position of the note. The code is in
 ; pitch.S. It is only there for the complete plain player, so without the

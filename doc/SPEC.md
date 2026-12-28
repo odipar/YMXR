@@ -2347,3 +2347,143 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 
 **8.10** Transformed, cut (1 to 127) or deferred sync targets
 25 to 27. Step 7 of 4.3 at a pending switch (2.1, 4.8, rule 2(k)).
+
+### 8.11 Proposal: a pitch table
+
+This section is a proposal for file version 17. One core has code for it
+(BINARIES.md 1.6), and only the test of that core makes such a file.
+
+A pitch table is a source that moves the pitch of a voice around its
+note once in each cycle. A row of the source has a level. The pitch
+block has maps, which are lists of the distances of the levels from the
+note, one map for each depth. A row of the tune sets the note and the
+map. The source stays the same for each note and depth.
+
+**8.11.1 The file.** Version 17 (`$0011`) is version 16 with three
+changes. The long at 28 is the offset of the pitch block, which begins
+at a multiple of 4. The source index begins at 32. The table has twelve
+more columns after column 29, before those of 1.10 to 1.13.
+
+**8.11.2 The columns.** These are the columns of effect i:
+
+| Column | Bits | What it is |
+|---|---|---|
+| 34 + i | 7 | Set bit |
+| 34 + i | 6 to 0 | The high bits of the position |
+| 38 + i | 7 to 0 | The low bits of the position |
+| 30 + i | 7 to 0 | The number of a map, from 0 |
+
+The position is the entry for the note in the table of periods (8.11.5).
+If the set bit is 0, the three columns are 0.
+
+**8.11.3 The sources.** A source for targets 28 to 31 has one column.
+The marker is bit 7 (3.2.1), and the source repeats from row 0.
+
+| Target | Registers | The row |
+|---|---|---|
+| 28, 29, 30 | R0 R1, R2 R3, R4 R5 | Bits 3 to 0: the level, 0 to 15 |
+| 31 | R11 R12 R13 | Bits 6 to 4: the level, 0 to 7. Bits 3 to 0: R13 |
+
+A source with N levels uses each number from 0 to N - 1, and N is at
+least 2. The writer numbers the levels again for this. A sine of 32 rows
+with levels from 1 to 15 uses 13 of these levels, so its N is 13.
+
+**8.11.4 The block.** All offsets are unsigned.
+
+| Offset | Bytes | What it is |
+|---|---|---|
+| 0 | 4 | Period 0 of the table of periods, times 65,536 |
+| 4 | 2 | K, the number of its entries, 1 to 16,384 |
+| 6 | 2 | S, its entries in an octave: 128 times a power of two |
+| 8 | 2 | The number of pairs |
+| 10 | 2 | 0. In a bound tune, the size of the block (BINARIES.md 1.6) |
+| 12 | 8 for each pair | The pairs |
+| | 2 for each map of a list | The lists |
+| | 2N for each map | The maps |
+
+A pair is an effect and a source that starts on it. The pair has these
+fields:
+
+| Offset | Bytes | What it is |
+|---|---|---|
+| 0 | 1 | The effect, 0 to 3 |
+| 1 | 1 | The number of the source |
+| 2 | 1 | The target less 28 |
+| 3 | 1 | N |
+| 4 | 2 | The offset of its list from the first byte of the block |
+| 6 | 2 | The number of maps in that list, 1 to 256 |
+
+A list has a word for each map: the offset of the map from the first
+byte of the list, at most 32,767. Pairs can share a list, and lists can
+share a map. The maps are separate from the transformations (3.4), and
+the 127 transformations of a tune stay free for other use.
+
+**8.11.5 The table of periods.** The file does not have this table. The
+player calculates its K entries at init, with whole numbers. Let P be
+the long at 0, and n = S / 128. For j from 0 to 127, let P(j + 1) be
+P(j) - n × D(j), and P(0) = P. D(j) is
+
+    floor((h × 45,303 + floor(l × 45,303 / 65,536)) / (128 n))
+
+with h the high word of P(j) and l the low one. Entry k = n × j + i,
+with i from 0 to n - 1, comes from the value v = P(j) - i × D(j). It is
+floor((v + 32,768) / 65,536). Entry k + S × o comes in the same way from
+floor(v / 2^o).
+
+The entry differs from P / 65,536 × 2^(-k / S) by at most 0.53 for a
+period 0 of up to 4,095, and by at most 0.79 for one of 65,535. This is
+the result of a calculation of all entries for S from 128 to 2,048 and
+five values of P.
+
+**8.11.6 The period of a level.** A map has N signed words. The first is
+the distance of level N - 1 from the position, and word j + 1 is the
+distance of level N - 2 - j from level N - 1 - j. All are in bytes, two
+for each entry. The entry of level N - 1 - j is therefore the position
+plus half of the sum of words 0 to j. Every entry that a row can select
+is in the table.
+
+For targets 28 to 30, words 1 to N - 1 are 0 or less, so a higher level
+has a shorter period. At depth 0 all words are 0.
+
+**8.11.7 A frame.** The pitch columns of an effect apply with its other
+columns (4.3).
+
+1. A start of a pitch source with a place reset, or while no pitch
+   source runs on this effect: the next tick writes row 0.
+2. A start of a pitch source without a place reset, while a pitch source
+   of L rows runs on this effect: if n is the row that comes next, the
+   next tick writes row floor(n × M / L) of the M rows of the new one.
+3. A set position without a start: the period of each level changes, and
+   the row that comes next stays the same.
+
+The timer and its count follow the rules of 1.9 in each case. The frame
+leaves the tone period of the voice as it is, and the next tick writes
+the first period of the new note.
+
+**8.11.8 A tick.** A tick for targets 28 to 30 writes the period of the
+level of its row to the two registers of the voice:
+
+| The level | The write |
+|---|---|
+| Higher than in the row before | Fine, then coarse |
+| Lower than in the row before | Coarse, then fine |
+| The same | None |
+
+The coarse half is left out if it is that of the level of the row before
+at this note and map. With this order the period between the two writes
+is at least the smaller of the old and the new one.
+
+A tick for target 31 writes R12, R11 and R13, in this order. It leaves
+R12 out in the same way, and R11 and R12 if the level is the same.
+
+The first tick after a frame of 8.11.7 writes both halves, because the
+chip still has the old note. If its level is the same as in the row
+before, coarse comes first. The period between the two writes can then
+be below both.
+
+**8.11.9 The rules for a writer.** A row that starts a source for
+targets 28 to 31 sets the position, and the effect and the source are a
+pair of the block. A position is set only while such a source runs. The
+map of the row is in the list of the pair. A source of another kind that
+starts after a pitch source on the same effect has a place reset. The
+block has at most 65,535 bytes.

@@ -68,7 +68,7 @@ const VersionLength = 0x000F
 const VersionClaim = 0x0010
 
 // VersionPitch is version 16 with twelve pitch columns after column 29 and a
-// pitch block (a proposal, SPEC.md 8.4). The header has the offset of that
+// pitch block (a proposal, SPEC.md 8.11). The header has the offset of that
 // block at 28, and the source index begins at 32.
 const VersionPitch = 0x0011
 

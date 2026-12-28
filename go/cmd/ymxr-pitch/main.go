@@ -1,5 +1,5 @@
 // Command ymxr-pitch writes a tune file with a pitch block (a proposal,
-// SPEC.md 8.4), for the test of that block. It reads the columns, the sources
+// SPEC.md 8.11), for the test of that block. It reads the columns, the sources
 // and the block as JSON from standard input, and writes the tune file on
 // standard output. A complete writer would make these from the tune.
 package main

@@ -385,8 +385,8 @@ q\{ct}:         bra.w   \{tick}_done
 ; because the start of a source of one row comes after that of the
 ; square, which a link can leave out.
                 .if     YMXR_PITCH
-; A start of a pitch source (pitch.S). A start without a reset of the place
-; keeps the place in the cycle, if a pitch source runs already.
+; A start of a pitch source (pitch.S). After a start without a reset of the
+; place, the part of the cycle stays the same, if a pitch source runs already.
 \{tick}_pstart: move.w  d2,-(sp)
 \{tick}_ph:     move.b  $7FFF(a1),d2            ; the position
                 lsl.w   #8,d2

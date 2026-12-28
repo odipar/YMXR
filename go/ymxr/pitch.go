@@ -7,7 +7,7 @@ import (
 )
 
 // Pitches means that the table has the twelve pitch columns, and the file a
-// pitch block (a proposal, SPEC.md 8.4). Like Syncs, the bit is above the
+// pitch block (a proposal, SPEC.md 8.11). Like Syncs, the bit is above the
 // effects byte of the file, where the version marks it.
 const Pitches = 0x2000
 
@@ -109,6 +109,16 @@ func (p Pitch) Bytes() []byte {
 	return out
 }
 
+// PitchEntries is the most entries of the table of periods: the
+// play call reads it at a signed word of bytes.
+const PitchEntries = 16384
+
+// isPitchSteps reports whether an octave of the table of periods can have this
+// number of entries, 128 times a power of two.
+func isPitchSteps(steps int) bool {
+	return steps >= 128 && steps&(steps-1) == 0
+}
+
 // ReadPitch reads the block at at. It ends before end.
 func ReadPitch(file []byte, at, end int) (Pitch, error) {
 	if at < 0 || at+PitchHead > end || end > len(file) {
@@ -117,6 +127,10 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 	block := file[at:end]
 	out := Pitch{Period: GetLong(block, 0), Entries: GetWord(block, 4),
 		Steps: GetWord(block, 6)}
+	if out.Entries < 1 || out.Entries > PitchEntries || !isPitchSteps(out.Steps) {
+		return Pitch{}, fmt.Errorf("the table of periods has %d entries, %d in an octave",
+			out.Entries, out.Steps)
+	}
 	pairs := GetWord(block, 8)
 	if PitchHead+PitchPairBytes*pairs > len(block) {
 		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
@@ -127,6 +141,11 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 		one := block[PitchHead+PitchPairBytes*i:]
 		pair := PitchPair{Effect: int(one[0]), Source: int(one[1]), Voice: int(one[2]),
 			Levels: int(one[3])}
+		if pair.Effect > 3 || pair.Source < 1 || pair.Source > 127 ||
+			pair.Voice > PitchEnvelope || pair.Levels < 2 || pair.Levels > 16 {
+			return Pitch{}, fmt.Errorf("pair %d has effect %d, source %d, voice %d and %d levels",
+				i+1, pair.Effect, pair.Source, pair.Voice, pair.Levels)
+		}
 		from, count := GetWord(one, 4), GetWord(one, 6)
 		if from+2*count > len(block) {
 			return Pitch{}, fmt.Errorf("the list of pair %d is outside the pitch block", i+1)

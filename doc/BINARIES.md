@@ -316,6 +316,43 @@ is the rate of the clock (5.4), and field 12 is needed for the size of
 the workspace (5.2). Of field 10 the player reads only bits 7 to 4 of
 the first byte.
 
+**1.6 Proposal: a pitch block.** This is the bound form of a tune file
+of version 17 (SPEC.md 8.11). The bound version stays that of 1.1. Bit 3
+of byte 10 marks the pitch block. The block comes after the source index
+and the claim list, at the next multiple of 4, and is a copy of the one
+in the tune file. The word at offset 10 of the copy is the size of the
+block in bytes.
+
+Field 12 includes the workspace for the block. It is the state size of
+the image, rounded up to a multiple of 4, plus these parts:
+
+| Part | Bytes |
+|---|---|
+| The table of periods | 2K |
+| Each pair | Two chains, L + 87 bytes for a source of L rows |
+| One place more | The longest chain, plus 64 bytes for each of its rows |
+
+A *chain* has a handler of 64 bytes for each row, and code that writes
+the periods into these handlers. Init makes the chains. A handler writes
+the period, aims the vector at the handler of the next row and ends the
+interrupt. A frame that sets a position writes the periods into the
+chain that does not run, and then moves the vector to it. The rows of
+the two chains of a pair do not cross a multiple of 65,536, and the last
+part of the table is there for this.
+
+| Source | Rows | Levels | Bytes of one chain |
+|---|---|---|---|
+| Four steps | 8 | 4 | 704 |
+| A falling line | 16 | 16 | 1,600 |
+| A sine | 32 | 13 | 2,752 |
+| A sine | 64 | 15 | 4,864 |
+| Target 31 | 4 | 4 | 448 |
+
+The core for such a tune is `YMXR_sndh-pitch.bin` (`-dYMXR_PITCH=1`),
+and bit 8 of its flags is set (2.3). `ymxr-sndh -pitch` selects it. It
+is the complete plain core, without the lookup, cuts, deferred starts,
+callbacks and the ring. It is not linked. The other cores do not change.
+
 ---
 
 ## 2. The SNDH core

@@ -52,7 +52,7 @@ final class Binaries {
     static final Binary HOST_BANK = new Binary("YMXR_host-bank.bin", "YMXR_host.S",
             List.of("-dYMXR_BANK=1"));
 
-    /** The core for a tune with a pitch block (a proposal, SPEC.md 8.4). It
+    /** The core for a tune with a pitch block (a proposal, SPEC.md 8.11). It
      *  has none of the other switches. */
     static final Binary PITCH = new Binary("YMXR_sndh-pitch.bin", "YMXR_sndh.S",
             List.of("-dYMXR_PITCH=1"));

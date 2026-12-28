@@ -121,7 +121,7 @@ var Rows = []string{"-r"}
 
 // Links has the flags for the choice between a linked and a complete core.
 // -link is the default, and is kept for older calls. -pitch selects the core
-// for a pitch block (a proposal, SPEC.md 8.4), which is not linked.
+// for a pitch block (a proposal, SPEC.md 8.11), which is not linked.
 var Links = []string{"-carried", "-link", "-pitch"}
 
 // Fills has the flags that add claims for the implicit timers (doc/claims.md

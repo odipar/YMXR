@@ -1,4 +1,4 @@
-"""pitch.py - a writer for tunes with a pitch block (a proposal, SPEC.md 8.4).
+"""pitch.py - a writer for tunes with a pitch block (a proposal, SPEC.md 8.11).
 
 A voice is a list of frames. Each frame has a table (wave), the tone period of the note, the depth, and whether a note
 begins there (begin). A frame with reset sets the place to row 0, and starts no source. There are two kinds of tables:

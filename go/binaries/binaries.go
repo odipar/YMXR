@@ -40,7 +40,7 @@ const (
 	// HostBank is the front of a host player that can use a resident bank.
 	HostBank = "YMXR_host-bank.bin"
 	// Pitch is the core for a tune with a pitch block (a proposal, SPEC.md
-	// 8.4).
+	// 8.11).
 	Pitch = "YMXR_sndh-pitch.bin"
 )
 

@@ -79,7 +79,7 @@ const coreLean = 2
 const corePcrel = 4
 
 // corePitch is bit 8 of the flags: the core has the code for a pitch block
-// (YMXR_PITCH=1, a proposal, SPEC.md 8.4).
+// (YMXR_PITCH=1, a proposal, SPEC.md 8.11).
 const corePitch = 0x100
 
 // coreDefer is bit 3 of the flags: the core has the deferred start
@@ -322,7 +322,7 @@ type Options struct {
 	// Buffered selects a core with the ring of slots (BINARIES.md 2.12).
 	Buffered bool
 	// Pitch selects the core for tunes with a pitch block (a proposal, SPEC.md
-	// 8.4). It is not linked, and has none of the other switches.
+	// 8.11). It is not linked, and has none of the other switches.
 	Pitch bool
 	// Bank is the resident bank for a host player, or nil.
 	Bank *Bank
