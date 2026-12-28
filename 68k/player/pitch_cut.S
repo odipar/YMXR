@@ -41,7 +41,7 @@
                 and.b   #$7F,d1
                 move.b  d1,FX_CUT(a3)
 \{at}_xk:   swap    d1
-                bra.w   ymxr_qmove
+\{at}_xg:   bra.w   ymxr_qmove
                 ENDPIECE \{block}_1
                 .endm
 

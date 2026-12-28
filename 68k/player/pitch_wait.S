@@ -35,14 +35,10 @@
 ; the detune of the row. Twice the note goes into the high word of d2, and the
 ; number of the detune into that of d3.
 ;
-; The other two are not in the buffered player, whose model updates the record.
-;
-; \at_wm: a row that changes the note (pitch.S, PITCHROW). A tick can have
-; performed a start that was pending, and the record then becomes that of the
-; new source.
-;
-; \at_wv: the test of an effect for the sync of a voice (pitch.S, PITCHVOICE),
-; with the same update.
+; \at_wv: the test of an effect for the sync of a voice (pitch.S, PITCHVOICE). A
+; tick can have performed a start that was pending, and the record then becomes
+; that of the new source. This is not in the buffered player, whose model
+; updates the record.
                 .macro  PWAITFX at,block,i
                 PIECE   \{block}_1
 \{at}_wa:       swap    d2
@@ -61,11 +57,6 @@
                 lea     \i*FX_SIZE+WS_FX(a0),a3
                 bra.w   ymxr_warm
                 .if     YMXR_BUFFERED=0
-\{at}_wm:       tst.b   FX_PENDING(a3)
-                beq.s   \{at}_wx
-                moveq   #\i,d4
-                bsr.w   ymxr_pend0
-\{at}_wx:       bra.w   \{at}_xm
 \{at}_wv:       tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a0)
                 beq.s   \{at}_wt
                 movem.l d4-d5/a3,-(sp)
@@ -131,7 +122,11 @@ ymxr_warm:      cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 move.w  d4,d0
                 lsl.w   #2,d0
                 movea.l (a6,d0.w),a6            ; the pair of the effect
-                movem.l d1/d3-d4/a3,-(sp)
+                tst.b   PR_SWAP(a6)
+                beq.s   .fill
+                tst.l   PR_THIRD(a6)            ; none: play came too early, and
+                beq.s   .arm                    ; ymxr_arm fills the armed one
+.fill:          movem.l d1/d3-d4/a3,-(sp)
                 swap    d3
                 move.w  d3,-(sp)
                 bsr.s   ymxr_wchain
@@ -294,15 +289,23 @@ ymxr_wready:    move.b  #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
                 bra     ymxr_qwhole
 
 ; ymxr_wswap: PR_NOW and PR_OTHER of the pair at a6 change places. ymxr_wthird:
-; PR_OTHER and PR_THIRD do.
+; PR_OTHER and PR_THIRD do, if the pair has a third chain. The rows of a tune
+; use the third one only for a pair that has it (SPEC.md 6.2, rule 7(d)). If a
+; host calls play faster than the rate of the tune, a start can still wait at a
+; later row, and a pair of two chains comes here too.
 ymxr_wswap:     move.l  (a6),-(sp)
                 move.l  PR_OTHER(a6),(a6)
                 move.l  (sp)+,PR_OTHER(a6)
                 rts
-ymxr_wthird:    move.l  PR_OTHER(a6),-(sp)
+ymxr_wthird:
+                .if     YMXR_BUFFERED=0
+                tst.l   PR_THIRD(a6)
+                beq.s   .two
+                .endif
+                move.l  PR_OTHER(a6),-(sp)
                 move.l  PR_THIRD(a6),PR_OTHER(a6)
                 move.l  (sp)+,PR_THIRD(a6)
-                rts
+.two:           rts
 
 ; ymxr_wturn: the chains of the pair at a6 after the switch to it. If the pair
 ; ran before, the armed chain becomes PR_NOW, and the next fill writes the one
@@ -475,6 +478,20 @@ ymxr_wturned:   rts
                 .endif
 
                 .if     YMXR_BUFFERED=0
+; ymxr_wmove: ymxr_qmove for an effect that defers a start (pitch_cut.S,
+; PCUTROW), after the update of the record as above. If the start still waits,
+; play came too early (ymxr_wthird), and the note is that of the source to come.
+; The running one then keeps its note, its detune and its cut.
+ymxr_wmove:     tst.b   FX_PENDING(a3)
+                beq     ymxr_qmove
+                move.l  a3,d4
+                sub.l   a0,d4
+                sub.w   #WS_FX,d4
+                divu    #FX_SIZE,d4             ; the effect
+                bsr     ymxr_pend0
+                beq     ymxr_qmove
+                rts
+
 ; ymxr_wremap and ymxr_wrecut: a remap and a recut in a tune with a pitch source
 ; (pitch_row.S, ymxr_premap and ymxr_precut). The running source is the one
 ; after the last tick, so the record is first updated. For a remap ymxr_remap

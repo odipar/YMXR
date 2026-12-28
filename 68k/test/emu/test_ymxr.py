@@ -7288,6 +7288,47 @@ def pitch_branches():
     return counts.pop()
 
 
+def pitch_early(at, code, symbols):
+    """Plays two passes of a tune with calls that come too early for its rate:
+    with 0, 1, 2 and 7 ticks of each timer that runs between two calls. A
+    deferred start can then wait at a row for which the writer has assumed
+    that it was over (SPEC.md 6.2, rule 7(d)), and the notes can be wrong.
+    The player must still write in its memory alone (Machine). After the last
+    call each timer has more ticks than a source has rows, and then every
+    start must have been performed. Returns the number of calls."""
+    with open(at, "rb") as f:
+        bound = bind(f.read(), tempfile.mkdtemp())
+    tune, workspace, calls = Tune(bound, tempfile.mkdtemp()), WORK + 0x100, 0
+    for between in (0, 1, 2, 7):
+        m = Machine(code, symbols, bound)
+        claimed = claims_of(m, workspace, symbols, tune.claim_list is not None)
+
+        def ready(i):
+            """Whether the timer of effect i runs. Others are the host's."""
+            return tune.effects >> i & 1 and can_tick(m, i) and (
+                claimed is None or claimed() >> i & 1)
+
+        def ticks(count):
+            for i in range(4):
+                for _ in range(count):
+                    if ready(i):
+                        m.interrupt(TIMER[i]["vector"])
+        assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
+        for _ in range(2 * tune.R):
+            if m.call("play", a0=workspace):
+                break                                   # the end of the tune
+            ticks(between)
+            calls += 1
+        ticks(66)
+        for i in range(4):
+            record = workspace + equate("WS_FX") + i * equate("FX_SIZE")
+            assert not (ready(i) and m.byte(record + equate("FX_PENDING"))
+                        and m.word(m.long(record + equate("FX_HOOK")))
+                        != m.word(record + equate("FX_HOOKW"))), \
+                "with %d ticks between two calls a start of effect %d still waits" % (between, i)
+    return calls
+
+
 def pitches(step):
     """Plays the tunes of pitch_files on the player with the lookup, which they
     need. It compares each frame and each tick with the model, and each frame
@@ -7298,7 +7339,8 @@ def pitches(step):
     played at those of pitch_boundaries. pitch_room checks the size of the
     workspace, and pitch_branches the code that init changes. pitch_ticks
     plays the written tunes with a tick inside the call, before each step-th
-    instruction."""
+    instruction. pitch_early plays each tune that defers a start with calls
+    that come too early, and two more with starts of the same two sources."""
     code, symbols = build(switched(DEFINES, lookup=True))
     tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
     for title, at in tunes:
@@ -7325,11 +7367,24 @@ def pitches(step):
             inside += pitch_ticks(at, *pitched_on(at, code, symbols), step)
         except AssertionError as e:
             raise AssertionError("%s, %s: %s" % (title, at, e))
+    early = 0
+    for title, at in tunes + [
+            (tune["tunes"][0]["title"], built("early-%d" % target, tune)[0])
+            for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER)
+            for tune in (defer_rows(8, 8, 1, target)[0],)]:
+        with open(at, "rb") as f:
+            deferred = f.read(9)[8] & 0x10
+        if deferred:
+            try:
+                early += pitch_early(at, *pitched_on(at, code, symbols))
+            except AssertionError as e:
+                raise AssertionError("%s, %s: %s" % (title, at, e))
     return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
             " record, four tunes at %d more addresses, init of two with long sources at %d, %d"
-            " branches for a deferred start in five cores, and %d calls with a tick before one of"
-            " their instructions" % (len(tunes), frames, ticks, len(addresses) + bounds, rooms,
-                                     pitch_branches(), inside))
+            " branches for a deferred start in five cores, %d calls with a tick before one of"
+            " their instructions, and %d calls that come too early" % (
+                len(tunes), frames, ticks, len(addresses) + bounds, rooms, pitch_branches(),
+                inside, early))
 
 
 def tone_periods(fine, had, writes):
@@ -10216,34 +10271,80 @@ PITCH_CHANGES = ((201, None), (329, 1), (200, None), (None, 2), (328, None), (20
                  (200, 2), (328, 2), (330, None), (331, 2), (200, 1), (201, None))
 
 
-def pitch_rows(rows, levels, step, target, both=True):
-    """A tune for pitch_read, as a YMXS structure, with the kind of each row.
-    Timer A does each operation above, and then resets the place. The rows
-    between them are unset. Each row of a source has another level than the
-    row before it. Without both, source 1 is in place of source 2."""
+def pitch_sources(rows, levels, step, target):
+    """Two sources for pitch_rows. Each row has another level than the row
+    before it."""
     wave = [row * step % levels if step > 1 else
             levels - 1 - abs(row % (2 * levels - 2) - levels + 1) for row in range(rows)]
     sources = [wave, wave[1:] + wave[:1]]
     if target == pitch_tunes.PITCH_BUZZER:
         sources = [[[level, (8, 10)[row % 2]] for row, level in enumerate(one)]
                    for one in sources]
+    return sources
+
+
+def pitch_rows(rows, levels, step, target, both=True, cut=False):
+    """A tune for pitch_read, as a YMXS structure, with the kind of each row.
+    Timer A does each operation above, and then resets the place. The rows
+    between them are unset. Without both, source 1 is in place of source 2.
+    With cut each start is under a cut of half the rows, and other cuts come
+    before the reset."""
     timer, kinds, row = pitch_tunes.started(1, target, 200), {0: "first"}, 2
-    for source, note, detune in PITCH_STARTS[1:]:
-        kinds[row] = "start"
-        for name, value in (("source", source if both else 1), ("placeReset", 1),
-                            ("timerReset", 1), ("note", note), ("detune", detune)):
-            timer[name][row] = value
-        row += 2
-    for note, detune in PITCH_CHANGES:
-        kinds[row] = "change"
-        for name, value in (("note", note), ("detune", detune)):
+    half = [(first, first + rows // 2 - 1) for first in (rows // 4, rows // 4 + 1)]
+    timer["first"], timer["last"] = {}, {}
+    operations = [("start", dict(source=source if both else 1, placeReset=1, timerReset=1,
+                                 note=note, detune=detune, **cut_of(cut and half[n % 2])))
+                  for n, (source, note, detune) in enumerate(PITCH_STARTS[1:])]
+    operations += [("change", dict(note=note, detune=detune)) for note, detune in PITCH_CHANGES]
+    if cut:
+        # the last start is under half[1]
+        operations += [("cut", cut_of(half[n % 2])) for n in range(4)]
+    for kind, columns in operations + [("reset", dict(placeReset=1))]:
+        kinds[row] = kind
+        for name, value in columns.items():
             if value is not None:
                 timer[name][row] = value
         row += 2
-    kinds[row], timer["placeReset"][row] = "reset", 1
-    return pitch_tunes.written("the cost of a pitch source", row + 2, sources[:1 + both],
-                               [list(range(16)), [16 * level for level in range(16)]],
-                               {"A": timer}), kinds
+    return pitch_tunes.written(
+        "the cost of a pitch source", row, pitch_sources(rows, levels, step, target)[:1 + both],
+        [list(range(16)), [16 * level for level in range(16)]], {"A": timer}), kinds
+
+
+def cut_of(rows):
+    """The two columns of a cut, or none."""
+    return dict(first=rows[0], last=rows[1]) if rows else {}
+
+
+# The starts in the rows of a tune for defer_rows: the kind, the source, and the
+# note and the detune, or none for a source of volumes. Sources 1 and 2 are
+# pitch sources, and 3 and 4 have volumes. Those of the kind "now" are
+# immediate, and all others are deferred.
+PITCH_DEFERS = (("pitch", 2, 201, 1), ("pitch", 1, 328, 2), ("pitch", 2, 200, 1),
+                ("same", 2, 205, 2), ("same", 2, 200, 1), ("pitch", 1, 330, 2),
+                ("volumes", 3, None, None), ("from volumes", 1, 202, 1),
+                ("volumes", 4, None, None), ("from volumes", 2, 330, 2),
+                ("now", 1, 201, 1), ("now", 2, 328, 2), ("now", 1, 200, 1))
+
+
+def defer_rows(rows, levels, step, target, letter="A", resets=False, both=True):
+    """A tune for pitch_cut_read, as that of pitch_rows, with the starts of
+    PITCH_DEFERS on this timer. With resets each deferred one has a timer
+    reset. Without both, source 1 is in place of source 2."""
+    timer, kinds, row = pitch_tunes.started(1, target, 200), {0: "first"}, 2
+    timer["deferred"] = {}
+    for kind, source, note, detune in PITCH_DEFERS:
+        kinds[row], now = kind, int(kind == "now")
+        for name, value in dict(
+                source=source if both or source > 2 else 1, target=target if note else 8, note=note,
+                detune=detune, prescaler=50, count=61, deferred=1 - now or None,
+                placeReset=now or None, timerReset=now or int(resets) or None).items():
+            if value is not None:
+                timer[name][row] = value
+        row += 2
+    volumes = [[(row * by + 1) % 16 for row in range(rows)] for by in (3, 5)]
+    return pitch_tunes.written(
+        "the cost of a deferred start", row, pitch_sources(rows, levels, step, target) + volumes,
+        [list(range(16)), [16 * level for level in range(16)]], {letter: timer}), kinds
 
 
 def idle_rows(timers, pitched, note=200):
@@ -10260,10 +10361,12 @@ def idle_rows(timers, pitched, note=200):
                                [:1 + (timers > 3)], [list(range(16))] if pitched else [], columns)
 
 
-def pitch_calls(structure, code, symbols, cycles_of):
-    """Plays a tune of pitch_rows or idle_rows once, without ticks. Returns
-    the cycles of init, those of the play call of each row without the table
-    reader, and the bound tune."""
+def pitch_calls(structure, code, symbols, cycles_of, between=0, timer=0):
+    """Plays a tune of pitch_rows, idle_rows or defer_rows once. After each
+    play call come `between` ticks of effect `timer`. Returns the cycles of
+    init, those of the play call of each row without the table reader, the
+    bound tune, and the cycles of the ticks after each row, without the
+    exception and the rte."""
     work = tempfile.mkdtemp()
     file, _ = convert(built("pitch-cycles", structure)[0], work)
     bound = bind(file, work)
@@ -10271,7 +10374,7 @@ def pitch_calls(structure, code, symbols, cycles_of):
     m = Machine(code, symbols, bound)
     cycles = CyclesOn(cycles_of)
     cycles.attach(m, (FILE + tune.image_at, FILE + tune.image_end))
-    workspace, spent = WORK + 0x100, []
+    workspace, spent, ticks = WORK + 0x100, [], []
     for entry in ["init"] + ["play"] * tune.R:
         cycles._settle(None)
         before = cycles.cycles - cycles.image
@@ -10279,8 +10382,14 @@ def pitch_calls(structure, code, symbols, cycles_of):
             "%s returned an error" % entry
         cycles._settle(None)
         spent.append(cycles.cycles - cycles.image - before)
+        ticks.append([])
+        for _ in range(between if entry == "play" else 0):
+            before = cycles.cycles
+            m.interrupt(TIMER[timer]["vector"])
+            cycles._settle(None)
+            ticks[-1].append(cycles.cycles - before)
     shutil.rmtree(work, ignore_errors=True)
-    return spent[0], spent[1:], tune
+    return spent[0], spent[1:], tune, ticks[1:]
 
 
 def pitch_tick_costs(defines, target, cycles_of, timer=0, accesses=None):
@@ -10361,7 +10470,7 @@ def pitch_read(code, symbols, cycles_of):
         starts, whole, fine, begun = set(), set(), set(), set()
         for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER)[:1 + (levels < 9)]:
             structure, kinds = pitch_rows(rows, levels, step, target)
-            init, calls, tune = pitch_calls(structure, code, symbols, cycles_of)
+            init, calls, tune, _ = pitch_calls(structure, code, symbols, cycles_of)
             idle = {calls[row] for row in range(1, tune.R) if row not in kinds}
             assert len(idle) == 1, "a row without a column costs %s cycles" % sorted(idle)
             for row, kind in kinds.items():
@@ -10383,10 +10492,71 @@ def pitch_read(code, symbols, cycles_of):
     more = {"a reset of the place": span(resets), "1,000 entries of a scale, at init": far - near_}
     for timers, cost in enumerate(unset, 1):
         more["a row that sets no column, with %d timer%s" % (timers, "s"[timers < 2:])] = cost
+    more.update(pitch_cut_read(stale, section, code, symbols, cycles_of))
     for label, cost in more.items():
         print("a pitch source: %-45s %s" % (label, cost))
         compare_row(stale, section, "Other cycles of a pitch source", label, cost)
     return stale
+
+
+def pitch_cut_read(stale, section, code, symbols, cycles_of):
+    """Compares two more tables of that section with the rig, and returns the
+    rows for the table of the other cycles:
+
+    - a start, another note or detune, another cut, and init, on an effect
+      with a cut
+    - a deferred start from or to a pitch source, the immediate start on the
+      same player, and init
+    - what the tick with the switch costs above the same tick without it
+
+    The source plays twice between two rows, because the first tick after
+    another cut has a separate handler (68k/player/pitch_cut.S)."""
+    waiting = build(switched(DEFINES, defer=True, lookup=True))
+    more, ticks = {}, {}
+    for label, (rows, levels, step) in PITCH_SOURCES.items():
+        spent, begun = {}, {}
+        for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER)[:1 + (levels < 9)]:
+            def play(made, player):
+                """The cycles of init, and those of each kind of row by its row."""
+                init, calls, tune, _ = pitch_calls(made[0], *player, cycles_of, 2 * rows + 1)
+                idle = min(calls[row] for row in range(1, tune.R) if row not in made[1])
+                return init, {(row, "fine" if kind == "change" and not
+                               tune.rows[row][tune.pitch_at + 4] & 0x40 else kind):
+                              calls[row] - idle for row, kind in made[1].items()}
+            cut = pitch_rows(rows, levels, step, target, cut=True)
+            init, plain = play(cut, (code, symbols))
+            for (_, kind), cost in list(plain.items()) + list(
+                    play(defer_rows(rows, levels, step, target), waiting)[1].items()):
+                spent.setdefault(kind, set()).add(cost)
+            for key, cost in play(cut, waiting)[1].items():
+                more.setdefault(key[1], set()).add(cost - plain[key])
+            begun.setdefault("cut", set()).add(init - play(pitch_rows(
+                rows, levels, step, target, False, True), (code, symbols))[0])
+            begun.setdefault("defer", set()).add(
+                play(defer_rows(rows, levels, step, target), waiting)[0]
+                - play(defer_rows(rows, levels, step, target, both=False), waiting)[0])
+        for header, kinds in (("Source, under a cut", ("start", "change", "fine", "cut")),
+                              ("Source, with a deferred start", ("now", "pitch", "from volumes",
+                                                                 "same", "volumes"))):
+            figures = [span(spent[kind]) for kind in kinds] + [
+                span(begun["cut" if header.endswith("cut") else "defer"])]
+            print("%s, %s: %s" % (header, label, ", ".join(map(str, figures))))
+            compare_row(stale, section, header, label, *figures)
+    rows = 8
+    for timer, letter in ((0, "A"), (3, "C")):
+        for resets in (False, True):
+            for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER):
+                structure, kinds = defer_rows(rows, rows, 1, target, letter, resets)
+                _, _, _, spent = pitch_calls(structure, *waiting, cycles_of, 2 * rows + 1, timer)
+                for row, kind in kinds.items():
+                    if kind in ("pitch", "same", "volumes"):
+                        ticks.setdefault((letter, resets), set()).add(max(
+                            now - spent[row - 1][(2 * rows + 1 + n) % rows]
+                            for n, now in enumerate(spent[row])))
+    print(more)
+    return {"the switch of a deferred start on Timer %s%s" % (
+        "A or B" if letter == "A" else "C or D", ", with `timerReset`" if resets else ""):
+        span(more) for (letter, resets), more in ticks.items()}
 
 
 def synced_read(general):
