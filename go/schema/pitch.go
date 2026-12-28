@@ -803,9 +803,10 @@ func (p *pitches) entriesOf(file *fileSource, detune int) []int {
 // source runs in the loop, the detune is therefore at the same place in the
 // lists of both.
 //
-// Where a source has one level, no tick writes a period, because a tick only
-// does so for another level than that of the row before. Each row that sets a
-// note then has the coarse bit, so that the frame writes it.
+// A tick of a tone writes a period only for another level than that of the row
+// before it. Two levels of the tune can be one in the file, and a source can
+// have one level alone. Each row that sets a note then has the coarse bit, so
+// that the frame writes the period (YMXS, SPEC.md 3.10.6).
 func (p *pitches) lists() error {
 	for n := range p.notes {
 		one := &p.notes[n]
@@ -815,7 +816,8 @@ func (p *pitches) lists() error {
 			if !slices.Contains(in, on.file) {
 				in = append(in, on.file)
 				entries = append(entries, p.entriesOf(on.file, one.detune))
-				one.coarse = one.coarse || len(on.file.ranks) == 1
+				one.coarse = one.coarse || len(on.file.ranks) == 1 ||
+					len(on.file.ranks) < len(on.levels)
 			}
 		}
 		one.number = placeOf(in, entries, false)
@@ -823,9 +825,13 @@ func (p *pitches) lists() error {
 			one.number = placeOf(in, entries, true)
 		}
 		if one.number >= ymxr.PitchDetunes {
+			on := one.ons[0]
+			if len(one.ons[1].file.list) > len(on.file.list) {
+				on = one.ons[1]
+			}
 			return fmt.Errorf("the source %s runs on %s with more than %d detunes, and the"+
-				" number of a detune is one byte", p.tune.Sources[one.ons[0].source-1].Name,
-				ymxs.TargetName(one.ons[0].target), ymxr.PitchDetunes)
+				" number of a detune is one byte", p.tune.Sources[on.source-1].Name,
+				ymxs.TargetName(on.target), ymxr.PitchDetunes)
 		}
 		for i, file := range in {
 			for len(file.list) <= one.number {
