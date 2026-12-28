@@ -23,7 +23,8 @@ There are four checks.
   between two writes of a tick the period must not be below both the old and
   the new one. The rows start, retune and stop the timers, start one on the
   voice of a stopped one, set the period of a voice, and reset the place or go
-  on from it.
+  on from it. Each tune plays a second time with ticks inside the play call,
+  directly before a start or a reset of the place masks the interrupts.
 - Small tunes with one row that a list of runs does not allow (arrays.go,
   listsPlay). Their arrays must have the coarse columns, and the tunes must
   play as without arrays. Without that row they have lists of runs.
@@ -37,14 +38,60 @@ import subprocess
 import sys
 import tempfile
 
+from unicorn import UC_HOOK_CODE, m68k_const
+
 from loaded_tunes import PLAYER, ROOT, VECTORS, Machine, alone, long, parts, word
-from test_ymxr import Draws, effects_tune
+from test_ymxr import TIMER, Draws, effects_tune
 
 MAGIC = b"YMXA"
 ROOMS = {2: 448, 1: 576}        # the bytes of a room (arrays.go, RoomBytes),
                                 # by the columns in the header of an array
 VERSION = 12                    # of a bound tune with arrays
 TIMERS = ((0, "A"), (1, "D"), (2, "B"))     # an effect and its timer
+# move.w sr,d5 or move.w sr,-(sp), and then move.w #$2700,sr
+MASKS = bytes.fromhex("40C546FC2700"), bytes.fromhex("40E746FC2700")
+REGISTERS = [getattr(m68k_const, "UC_M68K_REG_" + name) for name in
+             ("SR", "PC", *("D%d" % i for i in range(8)), *("A%d" % i for i in range(8)))]
+
+
+class Interrupted(Machine):
+    """A machine with ticks inside the play call, directly before the player
+    masks the interrupts (MASKS). No flag is in use there. In the log, "call"
+    follows the writes of such a tick."""
+
+    def __init__(self):
+        super().__init__()
+        self.rng, self.stopped, self.passed = Draws(45), False, False
+
+    def begins(self, code):
+        """Stops at each of the MASKS in the code, which is at PLAYER."""
+        def stop(*_):
+            self.stopped = not self.passed
+            self.passed = False
+            if self.stopped:
+                self.mu.emu_stop()
+        for at in range(0, len(code), 2):
+            if code[at:at + 6] in MASKS:
+                self.mu.hook_add(UC_HOOK_CODE, stop, None, PLAYER + at, PLAYER + at)
+
+    def run(self, at):
+        mu = self.mu
+        while True:
+            self.stopped = False
+            super().run(at)
+            if not self.stopped:
+                return
+            at, self.passed = mu.reg_read(REGISTERS[1]), True
+            kept = [mu.reg_read(one) for one in REGISTERS]
+            for effect, _ in TIMERS:
+                timer = TIMER[effect]
+                if self.rng.randint(0, 1) and self.byte(timer["ctrl"]) >> timer["shift"] & 7 \
+                        and self.byte(timer["ier"]) & self.byte(timer["ier"] + 12) \
+                        & 1 << timer["bit"]:
+                    self.tick(VECTORS[effect])
+                    self.log.append("call")
+            for register, value in zip(REGISTERS, kept):
+                mu.reg_write(register, value)
 
 
 def tools(work):
@@ -255,42 +302,68 @@ def periods(tune, timers, rows, played):
     """Compares the period of the voice after each tick, and between the
     writes of a tick, with the rows of the sources. The tune has rows rows, and
     repeats from the first. Returns the number of ticks, and that of the ticks
-    with one write."""
+    with one write.
+
+    A tick inside the play call can come before or after the operation of the
+    row on its timer. So each timer has two sets: what it can play before the
+    operation, for the ticks inside the call, and what it can play after it. An
+    entry is the source, the place and the fine register."""
     values = [source["values"] for source in tune["tunes"][0]["sources"]]
-    state = {VECTORS[effect]: None for effect, _ in TIMERS}
-    chip, count, short = [0] * 16, 0, 0
+
+    def after(op, state):
+        if op is None or op[0] == "stop":
+            return None if op else state
+        if op[0] == "start":
+            place = 0 if op[6] else state[1] % len(values[op[1] - 1])
+            return op[1] - 1, place, 2 * (op[2] - 14)
+        return (state[0], 0, state[2]) if state and op[4] else state
+
+    def stepped(entries, chip, bits):
+        """The entries whose next row is on the chip, each at the row after it."""
+        out = set()
+        for source, place, fine in filter(None, entries):
+            row = values[source][place]
+            if (chip[fine + 1] << 8 | chip[fine]) & bits == (row[1] << 8 | row[0]) & bits:
+                out.add((source, (place + 1) % len(values[source]), fine))
+        return out
+    now = {VECTORS[effect]: {None} for effect, _ in TIMERS}
+    # the voices whose coarse register the row has set, up to the write after it
+    chip, waits, count, short = [0] * 16, set(), 0, 0
     for row, log in enumerate(played):
+        ops = {VECTORS[effect]: timers[letter].get(row % rows) for effect, letter in TIMERS}
+        before = {vector: now[vector] if op else set() for vector, op in ops.items()}
+        now = {vector: {after(op, one) for one in now[vector]} for vector, op in ops.items()}
         marks = [at for at, entry in enumerate(log) if isinstance(entry, str)] + [len(log)]
-        for register, value in written(log[:marks[0]]):
-            # a coarse column has flags above the four bits of the register
-            chip[register] = value & 15 if register in (1, 3, 5) else value
-        for effect, letter in TIMERS:
-            op, now = timers[letter].get(row % rows), state[VECTORS[effect]]
-            if op and op[0] == "start":
-                source = values[op[1] - 1]
-                place = 0 if op[6] else now[1] % len(source)
-                state[VECTORS[effect]] = [source, place, 2 * (op[2] - 14)]
-                if place and not op[6]:
-                    # the coarse value of the row that sounds is on the chip
-                    assert chip[2 * (op[2] - 14) + 1] == source[place - 1][1], \
-                        "row %d: the start of source %d leaves another coarse value" % (row, op[1])
-            elif op and op[0] == "retune" and op[4]:
-                now[1] = 0
-        for at, end in zip(marks, marks[1:]):
-            source, place, fine = now = state[int(log[at].split()[1], 16)]
-            want = source[place][1] << 8 | source[place][0]
-            old = low = chip[fine + 1] << 8 | chip[fine]
+        ticks = [log[at] for at in marks[:-1]]
+        inside = len(ticks) - 1 - ticks[::-1].index("call") if "call" in ticks else -1
+        for k, (at, end) in enumerate(zip([-1] + marks, marks)):
             pairs = written(log[at + 1:end])
+            if at < 0 or log[at] == "call":
+                for n, (register, value) in enumerate(pairs):
+                    if register in (1, 3, 5):
+                        # a write of 15 begins the three of a start, or after a row
+                        waits = waits - {register} if value == 15 else waits | {register} \
+                            if n < 2 or pairs[n - 2] != (register, 15) else waits
+                        value &= 15             # above it are flags of the column
+                    chip[register] = value
+                continue
+            vector = int(log[at].split()[1], 16)
+            fine = pairs[0][0] & 14
+            old = low = chip[fine + 1] << 8 | chip[fine]
+            assert [register for register, _ in pairs] in ([fine], [fine + 1, fine, fine + 1]), \
+                "row %d: a tick writes %s" % (row, pairs)
             for register, value in pairs:
-                assert register in (fine, fine + 1), "row %d: a tick writes register %d" % (
-                    row, register)
                 chip[register] = value & 15 if register & 1 else value
                 low = min(low, chip[fine + 1] << 8 | chip[fine])
+            waits -= {fine + 1} if len(pairs) == 3 else set()
+            bits = 0xFF if fine + 1 in waits else 0xFFF
+            early = stepped(before[vector], chip, bits) if k <= inside else set()
+            late = stepped(now[vector], chip, bits)
             got = chip[fine + 1] << 8 | chip[fine]
-            assert got == want and low >= min(old, want), "row %d, %s: the period is %03X" \
-                " after %s, and row %d of its source is %03X" % (row, log[at], got, pairs,
-                                                                 place, want)
-            now[1] = (place + 1) % len(source)
+            assert (early or late) and low >= min(old, got), "row %d, %s: the period is %03X" \
+                " after %s, and the source, the place and the register are %s" % (
+                    row, log[at], got, pairs, now[vector])
+            before[vector], now[vector] = early, late | {after(ops[vector], one) for one in early}
             count, short = count + 1, short + (len(pairs) == 1)
     return count, short
 
@@ -340,12 +413,14 @@ def rooms(sndh):
     return found, len(places), kinds
 
 
-def played(name, sndh, frames):
+def played(name, sndh, frames, machine=Machine):
     """The frames of a tune. The arrays must be the same after the run, except
     for the rooms."""
-    m = Machine()
+    m = machine()
     m.mu.mem_write(PLAYER, sndh)
     at, core, tune = parts(sndh)
+    if machine is Interrupted:
+        m.begins(sndh[:sndh.find(tune)])
     ring = m.ring(core, tune)
     _, advance = m.call(PLAYER + at, d0=1, a4=ring or 0)
     assert m.read(PLAYER + at + word(core, 24), 1)[0] & 1, "%s: the core's init fails" % name
@@ -394,10 +469,11 @@ def main():
         found2, places2, kinds = rooms(file)
         assert kinds == {1} and places2 >= least, "the arrays have the columns %s and %d rooms" % (
             kinds, places2)
+        counts = [periods(tune, timers, frames, played("lists", file, 3 * frames // 2, machine))
+                  for machine in (Machine, Interrupted)]
         said.append("%d sources with lists of runs in %d arrays and %d rooms, %d ticks, %d with"
-                    " one write" % ((sources, found2, places2)
-                                    + periods(tune, timers, frames,
-                                              played("lists", file, 3 * frames // 2))))
+                    " one write, and %d more ticks inside the play call" % (
+                        sources, found2, places2, *counts[0], counts[1][0] - counts[0][0]))
     small = 0
     for what, tune, timers, lists in excluded(40):
         text = json.dumps(tune).encode()

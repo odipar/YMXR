@@ -156,12 +156,16 @@ class Machine:
         mu.reg_write(UC_M68K_REG_SR, 0x2700)
         mu.mem_write(STACK, struct.pack(">I", DONE))
         mu.reg_write(UC_M68K_REG_A7, STACK)
-        mu.emu_start(at, DONE, count=4000000)
+        self.run(at)
         assert mu.reg_read(UC_M68K_REG_PC) == DONE, "a call that does not return"
         assert [mu.reg_read(one) for one in KEPT] == [v & 0xFFFFFFFF for v in before], \
             "a call left a register other than d0 and a0 changed"
         self.programmed()
         return mu.reg_read(UC_M68K_REG_D0), mu.reg_read(UC_M68K_REG_A0)
+
+    def run(self, at):
+        """Runs the code at `at` until it returns."""
+        self.mu.emu_start(at, DONE, count=4000000)
 
     def tick(self, vector):
         mu, at = self.mu, long(self.read(vector, 4), 0)

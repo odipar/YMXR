@@ -53,8 +53,9 @@ const (
 )
 
 // MostRuns is the largest number of runs in a list. A start searches the list
-// for the row that sounds, 30 cycles for each run, and one after a member with
-// other rows, or in another room, does so with the interrupts masked.
+// for the row that sounds, about 28 cycles for each run. The interrupts are
+// masked after the search, and then the start adds the ticks that came in the
+// meantime.
 const MostRuns = 24
 
 // listOf returns the list of runs of a coarse column: a word for each run,

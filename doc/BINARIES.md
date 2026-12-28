@@ -2411,10 +2411,11 @@ order of 8.4.2: 165 more in each run and 72 fewer in each row.
 
 **8.4.4** A start of a member with the same list changes the place and
 the loop cell of the first column. With another list, it searches for
-the run of the row that sounds. If the coarse period of that row is
-another than the one on the chip, the start writes the row to the chip,
-as the first tick of a run does. The new period then comes up to one
-tick earlier than with two columns.
+the run of the row that sounds. It then masks the interrupts and adds
+the ticks that came during the search. If the coarse period of that row
+is another than the one on the chip, the start writes the row to the
+chip, as the first tick of a run does. The new period then comes up to
+one tick earlier than with two columns.
 
 **8.4.5** A row can set the coarse register of a voice that such a member
 plays, for example where a note begins. If the source begins at row 0

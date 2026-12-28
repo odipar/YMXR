@@ -824,7 +824,7 @@ ymxr_runs:      move.w  a4,d3
                 sub.w   a5,d5
                 subi.w  #RN_LIST-2,d5           ; that of run 1
                 btst    #5,d2
-                bne.s   .new
+                bne.s   .reset
                 cmp.w   RN_RUN1(a5),d5          ; the same list: only the first
                 bne.s   .new                    ; column is another
                 sub.w   RN_ROW1(a5),d3
@@ -834,36 +834,38 @@ ymxr_runs:      move.w  a4,d3
                 add.w   d3,RN_ROW1(a5)
                 move.w  d5,sr
                 rts
-; Another list. The search is before the interrupts are masked, and if a tick
-; comes in the meantime, there is a second one with the interrupts masked.
+.reset:         swap    d5
+                move.w  sr,d5
+                move.w  #$2700,sr
+                bra.w   ymxr_listzero
+; Another list. The search is before the interrupts are masked. The ticks that
+; come in the meantime are added after it, at level 7.
 .new:           movea.l a3,a2                   ; the first word of the list
                 swap    d5
                 move.w  RN_PTR(a5),d0
                 sub.w   RN_ROW1(a5),d0          ; the row that sounds, or -1
-                bmi.s   .level                  ; before the first tick
-                move.w  d0,d1
-.search:        move.b  (a3),d4
+                move.w  d0,d1                   ; before the first tick
+                bmi.s   .level
+.search:        sub.b   (a3),d1
                 addq.l  #2,a3
-                sub.b   d4,d1
                 bcc.s   .search
 .level:         move.w  sr,d5
                 move.w  #$2700,sr
-                btst    #5,d2
-                bne.w   ymxr_listzero
                 move.w  RN_PTR(a5),d4
-                sub.w   RN_ROW1(a5),d4
+                sub.w   RN_ROW1(a5),d4          ; the row that sounds now
                 bmi.w   ymxr_listzero
-                cmp.w   d0,d4
+                exg     d0,d4
+                sub.w   d0,d4                   ; the ticks, negative
                 beq.s   ymxr_listfound
-                movea.l a2,a3
-                move.w  d4,d0
-                bra.s   ymxr_listfind
-ymxr_listrow:   bmi.w   ymxr_listzero           ; the row that sounds is in d0
-ymxr_listfind:  move.w  d0,d1
-.find:          move.b  (a3),d4
-                addq.l  #2,a3
+                bpl.s   .again                  ; the cycle began again
                 sub.b   d4,d1
-                bcc.s   .find
+                bcs.s   ymxr_listfound          ; the same run
+                bra.s   .more
+.again:         movea.l a2,a3                   ; the row is one of the first
+                move.w  d0,d1
+.more:          sub.b   (a3),d1
+                addq.l  #2,a3
+                bcc.s   .more
 ymxr_listfound: neg.b   d1                      ; the rows left in the run, and 1
                 move.b  -1(a3),d4               ; its coarse value
                 cmp.b   RN_LEFT+1(a5),d4
@@ -933,6 +935,7 @@ ymxr_runstart:  move.l  d6,-(sp)
                 moveq   #0,d4
                 move.w  4(a2),d4
                 move.w  FX_ROWS+2(a3),-(sp)     ; R of the running source
+                move.w  d4,-(sp)                ; and of the new one
                 move.l  d4,FX_ROWS(a3)
                 move.w  d1,d5
                 add.w   d5,d5
@@ -957,46 +960,99 @@ ymxr_runstart:  move.l  d6,-(sp)
                 swap    d6
                 movea.w d6,a2                   ; the vector
                 move.b  (sp)+,d6                ; the running shape
-                move.w  sr,-(sp)
-                move.w  #$2700,sr
                 btst    #5,d2
-                bne.s   .zero
+                bne.w   .zero
                 eori.b  #SHAPE_RUNS,d6
                 andi.b  #$BF,d6
-                bne.s   .zero                   ; another kind of source
-                movem.l d4/a4,-(sp)
+                bne.w   .zero                   ; another kind of source
+; The row that sounds, and its run in the new list. The search is before the
+; interrupts are masked. The ticks that come in the meantime are added after
+; it, at level 7.
+                move.l  a3,-(sp)
+                move.w  d1,-(sp)
+                bsr.w   .row
+                move.w  sr,d5
+                move.w  #$2700,sr
+                move.l  a4,-(sp)
                 movea.l (a2),a4                 ; the running handler
-                moveq   #0,d0
-                move.w  RN_PTR(a4),d0
-                sub.w   RN_ROW1(a4),d0
-                addq.w  #1,d0                   ; the row that is next, 0 after
-                cmp.w   10(sp),d0               ; the last one
-                bne.s   .next
-                moveq   #0,d0
-.next:          divu    d4,d0                   ; modulo R
-                swap    d0
+                move.w  RN_PTR(a4),d4
+                sub.w   RN_ROW1(a4),d4          ; the row that sounds now
+                movea.l (sp)+,a4
+                sub.w   d4,d6                   ; the ticks, negative
+                beq.s   .found
+                bpl.s   .again                  ; the cycle began again
+                addq.w  #1,d4
+                cmp.w   8(sp),d4
+                beq.s   .again                  ; the last row, before row 0
+                sub.w   d6,d0
+                cmp.w   6(sp),d0
+                bge.s   .again                  ; past the R of the new source
+                sub.b   d6,d1
+                bcs.s   .found                  ; the same run
+.more:          sub.b   (a3),d1
+                addq.l  #2,a3
+                bcc.s   .more
+                bra.s   .found
+.again:         movea.l 2(sp),a3                ; the row is one of the first
+                bsr.s   .row
+.found:         move.w  d1,d6
+                move.w  (sp)+,d1
+                addq.l  #4,sp
+                move.l  a4,-(sp)
+                movea.l (a2),a4
                 move.b  RN_LEFT+1(a4),d4        ; the coarse value on the chip
                 cmp.b   RN_SEL1(a4),d1
                 beq.s   .voice
                 moveq   #-1,d4                  ; another voice
-.voice:         move.b  d4,RN_LEFT+1(a5)
-                movem.l (sp)+,d4/a4
-                bra.s   .registers
-.zero:          moveq   #0,d0
-.registers:     move.b  d1,RN_SEL1(a5)
+.voice:         movea.l (sp)+,a4
+                move.b  d4,RN_LEFT+1(a5)
+                bsr.s   .aim
+                move.w  d6,d1
+                tst.w   d0
+                bmi.s   .begin
+                bsr.w   ymxr_listfound
+                bra.s   .started
+.zero:          move.w  sr,d5
+                move.w  #$2700,sr
+                bsr.s   .aim
+.begin:         bsr.w   ymxr_listzero
+.started:       addq.l  #4,sp
+                move.l  (sp)+,d6
+                rts
+; The registers of the target in the handler, and the vector.
+.aim:           move.b  d1,RN_SEL1(a5)
                 move.b  d1,RN_SEL2(a5)
                 addq.b  #1,d1
                 move.b  d1,RN_SEL3(a5)
                 move.b  d1,RN_HIGH(a5)
                 move.l  a5,(a2)
                 lea     YM_SELECT.w,a2
-                move.w  sr,d5
-                subq.w  #1,d0                   ; the row that sounds
-                bsr.w   ymxr_listrow
-                move.w  (sp)+,sr
-                addq.l  #2,sp
-                move.l  (sp)+,d6
                 rts
+; The row that sounds, modulo the R of the new source, in d0, and the place of
+; the running source in d6. a3 is then the word after that of its run, and d1
+; the rows left of the run, negative. If the next tick begins at row 0, d0 and
+; d1 are -1, and a3 stays at the first word of the list.
+.row:           move.l  a4,-(sp)
+                movea.l (a2),a4
+                move.w  RN_PTR(a4),d0
+                sub.w   RN_ROW1(a4),d0
+                movea.l (sp)+,a4
+                move.w  d0,d6
+                move.w  10(sp),d4               ; R of the new source
+                addq.w  #1,d0                   ; the row that is next, 0 after
+                cmp.w   12(sp),d0               ; the last one
+                bne.s   .modulo
+                moveq   #0,d0
+.modulo:        sub.w   d4,d0
+                bcc.s   .modulo
+                add.w   d4,d0
+                subq.w  #1,d0
+                move.w  d0,d1
+                bmi.s   .rowed
+.run:           sub.b   (a3),d1
+                addq.l  #2,a3
+                bcc.s   .run
+.rowed:         rts
 
 ; ymxr_retone: runs after a row has written the coarse register of a voice. d1
 ; is the fine register of the voice, a0 the workspace and a2 the chip. d0 to d2
