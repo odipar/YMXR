@@ -104,6 +104,14 @@ resets the timer. Cases v2 to v5 add a start without a cut, a mapping
 and two columns. In v6 a deferred start is pending. In v7 the source has
 ended, and its old cut stays.
 
+## Starts after a source that plays once
+
+**`later-starts.json`.** A play-once source halts, and a row starts
+another source with a new prescaler and count. That row resets the
+place, the timer or neither. In u2 the start is on a sync target, and
+the voice must sync there. In u4 it is of a pitch source of one row.
+Each tune has a cut, so that the core has the lookup.
+
 ## A recut and a remap in one row
 
 `recut-remap.json` has six tunes for the linker: r1 to r6. In each, a
