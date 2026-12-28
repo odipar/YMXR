@@ -551,7 +551,7 @@ allow one stream for a set from the start.
 
 **What did the format add?** Init, constant columns and jumps, which the
 prototype leaves out. The prototype has at most 32 rows in a refill, and
-so 32 live columns, while a tune table has up to 42 columns. Above 32
+so 32 live columns, while a tune table has up to 54 columns. Above 32
 live columns DTX7 refills two of them in some rows (SPEC.md 3.3.3).
 
 **What is in use already?** The converter leaves out the period of a
@@ -565,7 +565,7 @@ the measurements of MAAT this makes the streams of DTX6 3% smaller.
 
 ## Columns that change together
 
-A tune table has 30 to 42 columns of one byte. Each live column needs a
+A tune table has 30 to 54 columns of one byte. Each live column needs a
 refill in every refill period, and up to 304 bytes of the state block.
 The columns of one voice or one effect mostly change in the same row.
 

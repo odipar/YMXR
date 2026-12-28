@@ -259,6 +259,9 @@ error, with exit code 1.
 | 30 | 60, 120, 240, 480, 960, 1,920 |
 | 34 | 68, 136, 272, 544, 1,088, 2,176 |
 | 38 | 76, 152, 304, 608, 1,216, 2,432 |
+| 42 | 84, 168, 336, 672, 1,344, 2,688 |
+| 46 | 92, 184, 368, 736, 1,472, 2,944 |
+| 50 | 100, 200, 400, 800, 1,600, 3,200 |
 
 Of these it keeps the one for which the table and the state block
 together are the smallest. With `-copies` it packs the best two again
@@ -275,6 +278,8 @@ player reaches the last one with a signed 16-bit displacement (SPEC.md
 | 38 | 885 | 11 |
 | 41 | 819 | 15 |
 | 42 | 799 | 16 with bar |
+| 53 | 630 | 17 |
+| 54 | 618 | 17 with bar |
 
 **DTX6 and DTX7.** The ring of a DTX6 table is always 256 bytes. If
 `-mN` is another number, the tool reports `the ring is 256 bytes: the
@@ -399,7 +404,7 @@ the timers of a tune at init and releases them when it stops. With these
 flags, the tool adds claims and restores to the list of the bound tune,
 so that the host has a timer while the tune does not need it. This is
 called the *fill*. It applies to the implicit timers of files of
-versions 7 to 16 (SPEC.md 3.6, BINARIES.md 1.1). Entries that the tune
+versions 7 to 17 (SPEC.md 3.6, BINARIES.md 1.1). Entries that the tune
 already has stay as they are.
 
 | Flag | Implicit timer |
@@ -909,6 +914,7 @@ file without its directory, or `standard input`.
 |---|---|
 | Dump passes | `<name>: replays to its dump` |
 | Tune passes | `<name>: the source, mapping and cut numbers pass the check` |
+| Tune with a pitch block passes | `<name>: the source, mapping, cut and pitch numbers pass the check` |
 | Neither after unpacking | `<name>: neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file` |
 | Failure | `<name>:` then each diagnostic on a new line indented two spaces |
 
@@ -960,9 +966,11 @@ A named file that is neither only counts in K.
 line `the tune file does not read: <message>`. In any other the tool
 checks the columns row by row, by the [checks of the
 format](SPEC.md#tune-check): the numbers of sources, mappings and cuts,
-the columns of a stop, and whether each cut is within its source. A
-start with bit 5 of the control at 0 is correct for every place, because
-the place is used modulo the length of the source (SPEC.md 1.8.4).
+the columns of a stop, and whether each cut is within its source. In a
+tune with pitch targets it also checks the sources of the pitch block,
+and the rows that start them or set a note. A start with bit 5 of the
+control at 0 is correct for every place, because the place is used
+modulo the length of the source (SPEC.md 1.8.4).
 
 ---
 
@@ -987,7 +995,7 @@ rows:
 | `the sources` | `S` |
 | `the rows to record` | `one pass and the loop once`, `one pass` for a tune that plays once, or ROWS |
 
-C is 30 to 42 (SPEC.md 3.3.3).
+C is 30 to 54 (SPEC.md 3.3.3).
 The summary is `ymxr-trace: B bytes of rows`, after the last block.
 
 **9.3 Errors**, with exit code 1:
@@ -1051,6 +1059,7 @@ have is left out.
 | `the source tables` | `N of B bytes` | N sources from source 1 to the image |
 | `the transformations` | `at A, T of B bytes` | T transformations from A to end of file, including padding |
 | `the claim list` | `at A, N entries` | Append init claims if present |
+| `the pitch block` | `at A, B bytes, and R bytes in the state block` | R bytes for the scales and the pitch sources (BINARIES.md 1.6) |
 | `the state block` | `B bytes, which the host finds the workspace for` | Host workspace |
 | `in all` | `B bytes, D over the tune file` | D = bound size minus input size |
 
@@ -1111,8 +1120,9 @@ same.
 
 The version of the multi file is the highest bound version in the set,
 and at least 9 (BINARIES.md 1.2). For a tune of version 10 or 11 the
-bound version is the same. For version 12 and later it is 11 if the tune
-has cuts, otherwise 10 if it has mappings, and otherwise 9.
+bound version is the same. For versions 12 to 16 it is 11 if the tune
+has cuts, otherwise 10 if it has mappings, and otherwise 9. For version
+17 it is 12.
 
 **11.2 Errors.** If file F cannot be read, the message is
 `cannot read F: <message>`, with exit code 2. A tune file with an error
@@ -1130,8 +1140,8 @@ line `ymxr-multi: <name>: B bytes` for each tune, and then
 with `YMXM` is a multi file. The tools that read one check its version,
 its count and its entries, in the order of [BINARIES.md
 0.4](BINARIES.md#multi-errors). The first error is reported, with exit
-code 1. A reader accepts versions 7 to 16, although a writer uses only 9
-to 11 (11.1).
+code 1. A reader accepts versions 7 to 17, although a writer uses only 9
+to 12 (11.1).
 
 ---
 
@@ -1181,9 +1191,9 @@ four tools that write an SNDH file or a program.
   its file was packed without `-pairs` (4.9). An SNDH file and a program
   have the state block in them, so both are smaller too.
 - If bit 4 of the effects byte is set in one of the subtunes, the core
-  has deferred starts. If bit 5, 6 or 7 is, it has the *lookup*, for
-  mappings, cuts and copy from frame. What the tunes do not use is left
-  out (BINARIES.md 2.1).
+  has deferred starts. If bit 5, 6 or 7 is, or if a subtune has a pitch
+  block, it has the *lookup*, for mappings, cuts, copy from frame and
+  pitch targets. What the tunes do not use is left out (BINARIES.md 2.1).
 - A core with the lookup has an area for the pages after it, as large as
   the subtune with the largest one needs. Its offset is in field 36. It
   is within reach of the first handler, and has T bytes for each pair of
@@ -1264,7 +1274,7 @@ in this order. One of the three about how a row is read is always there.
 | Explicit absolute | `-abs, ticks that read a row through an absolute address` |
 | Automatic absolute (12.1) | `ticks that read a row through an absolute address: the tunes end past the 32767 bytes a displacement reaches` |
 | Deferred start | `the deferred start in: a subtune defers a start` |
-| Lookup | `the lookup in: a subtune maps a value, cuts a source or copies from frame` |
+| Lookup | `the lookup in: a subtune maps a value, cuts a source, copies from frame or uses a pitch target` |
 | [Short loops](LINKER.md#short-loops) | `a handler for each row of the short loops on <timers>` |
 | Callbacks | `-callbacks, the room after each handler's rte for a jmp to a host's callback` |
 | Buffered, B = `FRAME_MAX` | `-buffered, the ring the advance fills ahead of play, slots of B bytes at most` |

@@ -80,6 +80,8 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 			" the pitch block, and it is 1 to 256 inside the block"},
 		{nil, func(b []byte) { b[PitchHead+4] = 1 }, "the list of pair 1 is 2 detunes at 300 of" +
 			" the pitch block, and it is 1 to 256 inside the block"},
+		{nil, func(b []byte) { b[46], b[47] = 128, 0 }, "detune 1 of pair 1 is 32768 bytes" +
+			" after the start of its list, and a list reaches 32767 bytes"},
 		{nil, func(b []byte) { b[46] = 1 }, "detune 1 of pair 1 is outside the pitch block"},
 		{nil, func(b []byte) { b[51]++ }, "detune 0 of pair 1 has an odd distance"},
 	} {
@@ -138,6 +140,28 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 		if !strings.Contains(string(text), want+"\n") {
 			t.Errorf("BINARIES.md 1.6 has another row than %s", want)
 		}
+	}
+}
+
+// The example of SPEC.md 3.7.4 has the words of this detune, which are the last
+// bytes of the block.
+func TestTheWordsOfADetuneAreInTheSpecification(t *testing.T) {
+	p := chords()
+	p.Pairs = []PitchPair{{Effect: 0, Source: 1, Target: PitchTarget, Levels: 4}}
+	p.Lists = [][]int{{0}}
+	p.Detunes = [][]int{{-12, -4, 4, 12}}
+	block := p.Bytes()
+	entries, words := "| Entries from the note |", "| Word |"
+	for k := range 4 {
+		entries += fmt.Sprintf(" %d |", p.Detunes[0][3-k])
+		words += fmt.Sprintf(" %d |", int16(GetWord(block, len(block)-8+2*k)))
+	}
+	text, err := os.ReadFile("../../doc/SPEC.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := entries + "\n" + words + "\n"; !strings.Contains(string(text), want) {
+		t.Errorf("SPEC.md 3.7.4 has another example than %s", want)
 	}
 }
 

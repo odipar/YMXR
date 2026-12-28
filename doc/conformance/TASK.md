@@ -4,8 +4,9 @@
 `(YMXS, SPEC.md 3.4)` refers to section 3.4 of the latter.
 
 Produce the YMXR column record (SPEC.md 7). Include the transformations,
-cuts, syncs, lengths and claims of the versions that have them, and
-track the kept mapping of each effect. Omit ticks and pending snapshots.
+cuts, syncs, lengths, claims and pitch pairs of the versions that have
+them, and track the kept mapping, note and detune of each effect. Omit
+ticks and pending snapshots.
 
 **2. What to produce.** `decode.py` in this directory, run as
 
@@ -19,7 +20,7 @@ Emit an empty record for versions outside this range (SPEC.md 3.3.5).
 
 | Input | Minimum | Maximum |
 |---|---|---|
-| Version word | $0007 | $0010 |
+| Version word | $0007 | $0011 |
 | Target | 0 | 27 |
 
 Output must match byte for byte. Use decimal integers, keys in
@@ -50,6 +51,7 @@ available (SPEC.md 1, 3.3.5).
 | 12 to 14 | 30, 34, 38 | Optional mapping and cuts |
 | 15 | 33, 37, 41 | Three extra sync length columns |
 | 16 | 30, 33, 34, 37, 38, 41, and one more with a bar | As 15 if bit 14 of the word at 10 is set, otherwise as 13. Bit 13 adds the bar |
+| 17 | 42, 45, 46, 49, 50, 53, and one more with a bar | As 16, with twelve pitch columns before the lengths |
 
 **4. The tunes.** Use selects 1 to 7, sources 0 to `S` (0 stops),
 mappings 0 to `T` (0 selects identity) and cuts 0 to `U` (0 selects the
@@ -90,7 +92,7 @@ it starts. The sources of `envelope` are marked, as in versions 4 and 5
 | `sync-starts.ymxr` | 15 | 50 | 33 | 49 |
 | `sync-start-copies.ymxr` | 15 | 50 | 37 | 49 |
 | `claims.ymxr` | 16 | 50 | 30 | 11 |
-| `wrong-version.ymxr` | $0011 | - | - | 0 |
+| `wrong-version.ymxr` | $0012 | - | - | 0 |
 
 For valid files count the header plus R + (R - RR) frames for a
 loop, or R + 1 frames for play once (SPEC.md 7).

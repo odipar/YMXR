@@ -781,7 +781,8 @@ final class ParityTest {
         Ran chosen = same("ymxr-sndh", far, "-carried");
         assertTrue(steady(chosen.said()).contains("ticks that read a row through an absolute"
                 + " address: the tunes end past the 32767 bytes a displacement reaches; the"
-                + " lookup in: a subtune maps a value, cuts a source or copies from frame\n"),
+                + " lookup in: a subtune maps a value, cuts a source, copies from frame or uses a"
+                + " pitch target\n"),
                 chosen.said());
         assertEquals(Sndh.CORE_MAP, Tune.getWord(chosen.out(),
                 Sndh.even(Tune.getWord(chosen.out(), 2) + 2) + Sndh.CORE_FLAGS_AT));
