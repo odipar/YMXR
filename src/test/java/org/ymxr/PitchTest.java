@@ -19,8 +19,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.ymxr.Pitch.Pair;
 import org.ymxr.Pitch.Scale;
@@ -152,6 +154,69 @@ final class PitchTest {
                         (int) Arrays.stream(levels).distinct().count(), buzzer),
                 2 * row * levels.length + Pitch.RECORD_BYTES + row - 2);
         assertTrue(text.contains(want), "BINARIES.md 1.6 has another row than " + want);
+    }
+
+    /** The parts of a source in BINARIES.md 1.6 have together the bytes that
+     *  the player needs for it, for sources with random levels. */
+    @Test
+    void thePartsOfAPitchSource() throws IOException {
+        String text = Files.readString(Path.of("doc", "BINARIES.md"));
+        assertEquals("2wR + w + " + (Pitch.RECORD_BYTES - 2),
+                Figures.row(text, "Part", "Each pair").getFirst());
+        int fixed = part(text, "Fixed", 1).getFirst();
+        int levels = part(text, "Levels of the rows", 1).getFirst();
+        List<Integer> row = part(text, "Each row", 3);
+        int writes = part(text, "Each row that writes its period", 1).getFirst();
+        int other = part(text, "Each row with another level than the row before", 1).getFirst();
+        List<Integer> level = part(text, "Each of the N levels (SPEC.md 3.7.3)", 2);
+        List<Integer> two = part(text, "Each two levels in two rows that follow each other", 5);
+        List<Integer> group = part(text, "Each 16 of these, and those left over", 4);
+        Random random = new Random(16);
+        for (int n = 0; n < 2000; n++) {
+            int buzzer = random.nextInt(2);
+            int count = 2 + random.nextInt(buzzer == 1 ? 7 : 15);
+            int most = 1 + random.nextInt(count);
+            int[] source = random.ints(2 + random.nextInt(63), 0, most).toArray();
+            int size = fixed + (source.length + levels + 1) / 2 * 2
+                    + source.length * row.get(buzzer);
+            boolean one = Arrays.stream(source).distinct().count() == 1;
+            int[] rows = new int[count];
+            Set<List<Integer>> pairs = new HashSet<>();
+            for (int i = 0; i < source.length; i++) {
+                int now = source[i];
+                int before = source[(i + source.length - 1) % source.length];
+                if (now != before || buzzer == 1 || one && i == 0) {
+                    rows[now]++;
+                    size += writes;
+                }
+                if (now != before) {
+                    size += other;
+                    pairs.add(List.of(Math.min(now, before), Math.max(now, before)));
+                }
+            }
+            for (int written : rows) {
+                size += level.get(written == 1 ? 1 : 0);
+            }
+            for (List<Integer> pair : pairs) {
+                size += two.get(0) + buzzer * two.get(1)
+                        + (pair.get(1) - pair.get(0) >= two.get(4) ? two.get(3) : 0);
+            }
+            for (int left = pairs.size(); left > 0; left -= group.get(3)) {
+                size += group.get(0)
+                        + (left != group.get(2) && left < group.get(3) ? group.get(1) : 0);
+            }
+            assertEquals(Pitch.SOURCE_BYTES + Pitch.parts(source, count, buzzer == 1), size,
+                    () -> count + " levels in " + Arrays.toString(source));
+        }
+    }
+
+    /** The numbers of a part in BINARIES.md 1.6. */
+    private static List<Integer> part(String text, String label, int count) {
+        List<Integer> out = Pattern.compile("[0-9]+").matcher(
+                        Figures.row(text, "Part of a source", label).getFirst())
+                .results().map(one -> Integer.parseInt(one.group())).toList();
+        assertEquals(count, out.size(), label);
+        return out;
     }
 
     /** The example of SPEC.md 3.7.4 has the words of this detune, which are the

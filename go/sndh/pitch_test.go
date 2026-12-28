@@ -453,7 +453,8 @@ func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 	for _, one := range columns {
 		tunes = append(tunes, pitchFile(t, one))
 	}
-	file, err := sndh.With(pitchCore(t), tunes, sndh.Options{Title: "set"})
+	player := pitchCore(t)
+	file, err := sndh.With(player, tunes, sndh.Options{Title: "set"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +482,8 @@ func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 		strings.Count(record, "{\"part\":\"pitch\",") != 3 {
 		t.Errorf("the record is\n%s, %v", record, err)
 	}
-	if _, err := sndh.With(mappingCore(t), tunes, sndh.Options{Title: "set"}); err == nil ||
+	ymxr.PutWord(player, 18, ymxr.BoundPitch-1)
+	if _, err := sndh.With(player, tunes, sndh.Options{Title: "set"}); err == nil ||
 		err.Error() != "the core reads bound tunes to version 11, and this binds at 12" {
 		t.Errorf("a core for version 11: %v", err)
 	}

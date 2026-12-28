@@ -14,8 +14,10 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | buffered core | An SNDH core that prepares frames ahead, made with `-buffered` (`-buf` in the name, `YMXR_BUFFERED=1`, flags bit 7). Each of the 32 cores without lean ticks has one. | BINARIES.md 2.1, 2.12; buffered.md |
 | `C` | The number of columns of a table. DTX allows 1 to 256, a tune has at most 128 (R3.4), and a source has 1 to 3. | requirements.md R1.1, R3.4 |
 | callback | A routine of the host that the player enters at each tick of a timer, after the end of interrupt. A core with bit 6 of the flags has room for the jump to it. | BINARIES.md 2.11 |
+| chain | The tick handlers of a pitch source on one effect, one for each row. The player has two for each pair, and writes the periods of a new note into them. | BINARIES.md 1.6 |
 | claim | The start of the use of a timer by a tune: stop it, install a vector, clear the pending bit, and set the enable and mask bits. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | claim list | The list, from version 16 on, of the timers claimed at init and of the claims and restores at the end of later calls. | SPEC.md 3.6 |
+| coarse bit | Bit 6 of the pitch column with the high bits of the note. If it is 1 the frame writes a period. If it is 0 only the low bytes of the periods change. | SPEC.md 1.14.3 |
 | column | One value of `W` bytes in every row. | requirements.md R1.1 |
 | conformance kit | Test files for a reader, in `doc/conformance/tunes`. `MANIFEST.txt` has the size and hash of each tune, its rows and its record. | README.md |
 | constant column | A column whose value is the same in every row. DTX3 to DTX7 store it once, without a ring. | SPEC.md 3.3.3 |
@@ -31,13 +33,14 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | deferred start | A start that waits until the running source has played the last row of its cut. The tick that plays that row makes the switch. | YMXS, SPEC.md 3.5; SPEC.md 4.8 |
 | depth | The most MAAT calls that are open at the same time in one live column of DTX5 to DTX7, 0 to `D`. DTX5 and DTX6 have a byte with it for each live column. A call at the end of another uses the same place on the stack. Each open call needs 4 bytes there, or 8 in DTX7 (DTX, SPEC.md 2.6 to 2.8, abi.md 3). | dtx5.md |
 | descriptor | Bytes 12 to 35 of a core, or to 39 with the lookup: its version, its flags, and the fields that a host or a tool reads. | BINARIES.md 2.2 |
+| detune | The distance of each level of a pitch source from the note, in entries of the scale. A row selects one by its number. | YMXS, SPEC.md 3.10.3; SPEC.md 3.7.4 |
 | digidrum | A sample that plays once on a volume register, at the rate of its recording. | terminology.md, 5. Effects |
 | DTX | The format of the tables, with `R` rows of `C` values. What a value means is defined by the format that uses the table. | README.md |
 | DTX reader | The 68000 code in an image that unpacks the rows of the table. | BINARIES.md 1 |
-| effect | A source that plays on a target, at the rate of a timer. Its columns are the target, the source, the control and the count, and optionally a mapping and a cut. | YMXS, SPEC.md 1.7; SPEC.md 1.8, 1.9, 1.10, 1.11 |
+| effect | A source that plays on a target, at the rate of a timer. Its columns are the target, the source, the control and the count, and optionally a mapping, a cut, and a note with its detune. | YMXS, SPEC.md 1.7; SPEC.md 1.8, 1.9, 1.10, 1.11, 1.14 |
 | effect rate | The ticks of an effect in each second: 2,457,600 / prescaler / count, where a count of 0 is 256. | SPEC.md 1.9 |
 | effects byte | A byte of the tune file. Bits 0 to 3 are the effects that start, bit 4 deferral, bit 5 transformations, bit 6 cuts, and bit 7 copy from frame, each in the versions that have it. | SPEC.md 3.3 |
-| entry | One value of a transformation, found by its key. It is one byte. The marker and the port bits are not replaced. | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
+| entry | One value of a transformation, found by its key. It is one byte. The marker and the port bits are not replaced. An entry of a scale is a period (SPEC.md 3.7.2). | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
 | envelope generator | The part of the YM2149 that moves the volume through one of sixteen shapes. | terminology.md, 1. The sound chip |
 | envelope period | R11 and R12, the 16-bit divider of the envelope. | terminology.md, 1. The sound chip |
 | envelope shape | R13, four bits. Four shapes repeat, and the other twelve run once. | terminology.md, 1. The sound chip |
@@ -62,14 +65,15 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | keep | To save the vector, the control, the enable bit and the mask bit of an explicit timer before the claim. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | kept cut | The last cut that a row set for an effect, at first the whole table (0). A deferred start saves a copy of it. | SPEC.md 1.11.3 |
 | kept mapping | The last mapping that a row set for an effect, at first 0. A deferred start saves a copy of it. | SPEC.md 1.10.3 |
-| kept value | The last target, select, count, mapping or cut that a row set for an effect. A later row that leaves the column unset uses it. | requirements.md R4.6 |
+| kept value | The last target, select, count, mapping, cut, note or detune that a row set for an effect. A later row that leaves the column unset uses it. | requirements.md R4.6 |
 | key | A value of a source, without the marker and the port bits, that selects an entry of a transformation. Keys are 0 to the last key. | YMXS, SPEC.md 3.6.1 |
 | last key | The highest key of a transformation, E - 1 for E entries. The keys of a source must not be higher. | YMXS, SPEC.md 3.6.1 |
 | lazy claim | A claim at the end of the call before the first use of a timer, which `-lazy` adds. Release 0.26.0 had 32 separate cores for it (lazy.md). | terminology.md, 2. The timers |
 | lean ticks | The ticks of a core made with `-lean`. They leave the interrupt level as it is and do not write the end of interrupt, because init sets the MFP to the automatic one. | BINARIES.md 2.1 |
+| level | In a row of a pitch source, the number for which a tick writes a period: 0 to 15, or 0 to 7 for `pitchBuzzer`. In a volume register, bits 3 to 0. | YMXS, SPEC.md 3.10.1; SPEC.md 2.1.6 |
 | linked player | A player with only the parts that the subtunes of a file need. | LINKER.md |
 | live column | A column whose values change. A decoder writes it to a ring: ST4 in DTX3, MAAT in DTX4 to DTX7. | SPEC.md 3.3.3 |
-| lookup | The part of a player for mappings, cuts and copy from frame, built with `YMXR_MAP=1`. | performance.md |
+| lookup | The part of a player for mappings, cuts, copy from frame and pitch targets, built with `YMXR_MAP=1`. | performance.md |
 | loop | The rows from the repeat row to the last row. | YMXS, SPEC.md 4.5 |
 | loop row | The row that follows the last row L of a cut in a source that repeats. It is `RR` if that is inside the cut, and otherwise the first row of the cut. A source that plays once ends at L. | SPEC.md 1.11.4 |
 | mapping | The choice of a transformation for each register of a target, at first the identity (0). In YMXR only the last value of a target can have another one. | YMXS, SPEC.md 3.6.3; SPEC.md 1.10 |
@@ -81,11 +85,18 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | multi file | A file with several tunes and their names. | BINARIES.md 0 |
 | noise generator | The shift register of the YM2149 that makes the noise, at the rate of the noise period. All voices share it. | terminology.md, 1. The sound chip |
 | noise period | R6, the five-bit divider of the noise. | terminology.md, 1. The sound chip |
+| note | The entry of a scale from which a pitch source plays, 0 to 16,383. A row sets it together with the detune. | YMXS, SPEC.md 3.10.3; SPEC.md 1.14 |
+| note change | To set the note and the detune of a pitch source that runs, without a start. The place and the timer go on. | SPEC.md 1.14.2, 4.3.3 |
+| pair | An effect and a pitch source that rows start on it. | SPEC.md 3.7.3 |
 | pass | All rows once, from row 0 to the last. | YMXS, SPEC.md 4.5 |
 | pending start | A deferred start whose switch has not happened yet. | YMXS, SPEC.md 3.5; SPEC.md 4.8 |
 | period | The number to which a generator counts before its next step. | terminology.md, 1. The sound chip |
 | period multiple | The option `-periodQ`, with 1 (the default), 2 or 4. The period P of DTX3 to DTX6 is then the smallest valid one that is at least Q times the number of columns (DTX, SPEC.md 2.4 to 2.7). In DTX7 P is always 32 rows. | tools.md 4.10 |
 | period `P` | The number of rows that one refill of a live column unpacks. | SPEC.md 3.3.3 |
+| pitch block | The part of a tune file of version 17 with the scales, the pairs and the detunes. | SPEC.md 3.7 |
+| pitch column | One of the twelve columns of version 17 with the note, the detune and the coarse bit, three for each effect. | SPEC.md 1.14 |
+| pitch source | A source for a pitch target, with a level in each row. It repeats from row 0, and has 2 to 64 rows. | YMXS, SPEC.md 3.10; SPEC.md 2.1.6 |
+| pitch target | One of the targets 31 to 34, `pitchToneA` to `pitchBuzzer`. A tick writes the period of the level in its row. | YMXS, SPEC.md 3.10.1; SPEC.md 2.1.6 |
 | place | The row that a source plays at the next tick. Bit 5 of the control resets it to the start of the cut, which is row 0 for the whole table (YMXS, SPEC.md 3.4.2, 3.4.3, 5.2). | YMXS, SPEC.md 3.4; SPEC.md 1.9 |
 | player | The code that writes the rows of a tune to the YM2149 and the MFP in each frame, and the rows of a source at each tick. | requirements.md R4 |
 | prescaler | The first divider of a timer. The selects 1 to 7 are 4, 10, 16, 50, 64, 100 and 200. | terminology.md, 2. The timers |
@@ -110,7 +121,8 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | `RR` | The row from which a table repeats, or `R` if it plays once. | requirements.md R1.1 |
 | running cut | The cut that the ticks use now. A deferred start replaces it by the saved cut at the switch. | SPEC.md 1.11.3 |
 | sample | A recording as a series of volumes, one for each tick, at the rate of the recording. | terminology.md, 5. Effects |
-| schema | The columns that a tune on the ST can have: 30 in the base, 4 more with mappings, 4 with cuts, 3 with sync lengths and 1 with the bar, so at most 42. | requirements.md R3 |
+| scale | A table of periods in equal steps of pitch. A tune can have one for the tones and one for the buzzer. | YMXS, SPEC.md 3.10.2; SPEC.md 3.7.2 |
+| schema | The columns that a tune on the ST can have: 30 in the base, 4 more with mappings, 4 with cuts, 12 with pitch targets, 3 with sync lengths and 1 with the bar, so at most 54. | requirements.md R3 |
 | select | Bits 2 to 0 of the control. The numbers 1 to 7 select a prescaler. | SPEC.md 1.9 |
 | set bit | Bit 7 of a column. If it is 1 the row writes the value, and if it is 0 the value is ignored. A column that needs all eight bits has 0 for unset, and a bit in a related column marks a 0 that is a value. | requirements.md R3.6, R3.7 |
 | short loop | A source of 3 to 16 rows, with one column and a marker, that repeats from row 0. A linked player can have a handler for each of its rows. | LINKER.md |
@@ -122,17 +134,17 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | SNDH file | Three branches, the tags, a core, the bound tunes with their table, the images and the workspace. It can also have a clock, a front, pages, a room, shared sources and transformations. | BINARIES.md 3 |
 | source | A DTX1 table with one to three columns, one for each register that it writes. A tune has up to 127. At the marker, or after the counted rows, it repeats from `RR` or stops. | YMXS, SPEC.md 3.2; SPEC.md 2.2, 3.1 |
 | source column | Column 14 + 4i + 1 of effect i. Bit 7 is the set bit, and bits 6 to 0 are a source, 1 to 127, or 0 for a stop. | SPEC.md 1.8 |
-| source index | The list of index entries, by source number. It begins at offset 16 in versions 7 to 9, 20 in version 10, 24 in 11 to 15, and 28 in 16. | SPEC.md 3.1 |
+| source index | The list of index entries, by source number. It begins at offset 16 in versions 7 to 9, 20 in version 10, 24 in 11 to 15, 28 in 16, and 32 in 17. | SPEC.md 3.1 |
 | square wave | A source of two rows, a level and 0, that repeats from row 0. | terminology.md, 5. Effects |
-| state block | The memory that a DTX reader needs, at the end of the workspace. The format block of the image has its size. | BINARIES.md 1 |
+| state block | The memory that a DTX reader needs, in the workspace after `YMXR_FIXED` bytes. The format block of the image has its size. | BINARIES.md 1 |
 | stop | A source column with source 0. The player writes a select of 0 and clears the pending bit. | SPEC.md 1.8 |
 | stride | The distance between two columns of a DTX1 table, R rounded up to an even number. In DTX7 also the distance from the ring of a slot of a column to that of the next: 256 bytes, or 128 for a reader with two rings in a page of 256 bytes. The format block of the image has the second one. | SPEC.md 3.1.3, 3.3.3; BINARIES.md 1 |
 | subtune | A tune in an SNDH file, numbered from 1. | BINARIES.md |
-| sync | Five writes that begin the wave of a tone again at a known point: fine 2, coarse 0 within one step, coarse 15 after 2n steps, and then the fine and coarse period. In a frame, bit 5 of a coarse tone column starts one, in versions 13 to 15, and in version 16 if bit 15 of the word at 10 is set. Ticks sync with the targets `syncToneA` to `syncToneC`. | YMXS, SPEC.md 3.9; SPEC.md 1.12 |
+| sync | Five writes that begin the wave of a tone again at a known point: fine 2, coarse 0 within one step, coarse 15 after 2n steps, and then the fine and coarse period. In a frame, bit 5 of a coarse tone column starts one, in versions 13 to 15, and from version 16 on if bit 15 of the word at 10 is set. Ticks sync with the targets `syncToneA` to `syncToneC`. | YMXS, SPEC.md 3.9; SPEC.md 1.12 |
 | sync buzzer | A source of one row on `setR13`, which starts the envelope again at each tick. The rate of the timer is the pitch. | terminology.md, 5. Effects |
-| sync length | The number n of level changes in a sync, 1 to 16, which need 2n steps at period 2. Version 15 has a column with n minus 1 for each voice, and so does version 16 if bit 14 of the word at 10 is set. | YMXS, SPEC.md 3.9; SPEC.md 1.12.2 |
+| sync length | The number n of level changes in a sync, 1 to 16, which need 2n steps at period 2. Version 15 has a column with n minus 1 for each voice, and so do versions 16 and 17 if bit 14 of the word at 10 is set. | YMXS, SPEC.md 3.9; SPEC.md 1.12.2 |
 | table | `R` rows of `C` values of `W` bytes, with a repeat row `RR`. | terminology.md, 3. Tables, rows and procedures |
-| target | The registers that an effect writes. `setR0` to `setR13` (0 to 13) are one register, `setToneA` to `setNoiseC` (14 to 24) are several, and `syncToneA` to `syncToneC` (25 to 27) also sync. The numbers 28 to 127 are unassigned. | YMXS, SPEC.md 3.1; SPEC.md 2.1 |
+| target | The registers that an effect writes. `setR0` to `setR13` (0 to 13) are one register, `setToneA` to `setNoiseC` (14 to 24) are several, and `syncToneA` to `syncToneC` (25 to 27) also sync. `pitchToneA` to `pitchBuzzer` (31 to 34) write the period of a level, in version 17. The other numbers up to 127 are unassigned. | YMXS, SPEC.md 3.1; SPEC.md 2.1 |
 | target column | Column 14 + 4i of effect i. Bit 7 is the set bit, and bits 6 to 0 are the target. | SPEC.md 1.8 |
 | tick | One interrupt of a timer, which writes one row of a source. | terminology.md, 4. Frames and ticks |
 | timer | A counter of the MFP that interrupts when it reaches zero. | terminology.md, 2. The timers |
@@ -145,16 +157,16 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | transformation | A table of 1 to 256 bytes that replaces the values of a source. A tune file has them by number, 1 to 127, without their names. | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
 | transformation index | The list of the transformations of a tune: a word T, and the offset of each as a long. In a tune with mappings, from version 10 on, the long at 16 is its offset. | SPEC.md 3.4.2 |
 | tune | A rate and rows, with a title, a composer and a writer. A tune file has the rate, the table, and the title as its name. | YMXS, SPEC.md 1.3; SPEC.md 3 |
-| tune file | A header, a name, a table in DTX3 to DTX7, and the sources in DTX1 with their index. It can also have transformations, cuts and claims. | SPEC.md 3.3 |
+| tune file | A header, a name, a table in DTX3 to DTX7, and the sources in DTX1 with their index. It can also have transformations, cuts, claims and a pitch block. | SPEC.md 3.3 |
 | ubiquitous language | The terms of this glossary, with one meaning in all documents, comments and names. | requirements.md R0.6 |
 | unit | The number of bytes `k` that a decoder writes at a time: 1, 2 or 4, and 1 or 2 in DTX7. The default is 2, and 1 in DTX7. It is the same for the whole table, and `R` and `RR` must be divisible by it. | tools.md |
 | unset row | A row that leaves all columns unset. The registers keep their values, and running timers go on. | terminology.md, 3. Tables, rows and procedures |
-| version | The word at offset 4 of a file, the version of its layout. [Tune files](SPEC.md#tune-versions) have 7 to 16. Multi files and bound tunes have separate versions (BINARIES.md 0 and 1). | SPEC.md 3.3 |
+| version | The word at offset 4 of a file, the version of its layout. [Tune files](SPEC.md#tune-versions) have 7 to 17. Multi files and bound tunes have separate versions (BINARIES.md 0 and 1). | SPEC.md 3.3 |
 | voice | One of the outputs A, B and C of the YM2149, each with a volume and mixing bits. | terminology.md, 1. The sound chip |
 | volume | R8, R9 or R10. Bits 3 to 0 are the level. If bit 4 is 1 the level of the envelope is used in its place. | terminology.md, 1. The sound chip |
 | `W` | The number of bytes in each value of a table, 1, 2 or 4. In tunes and sources it is 1. | requirements.md R1.1 |
 | whole table | Cut 0, rows 0 to R - 1. Up to version 10 every start plays it. | YMXS, SPEC.md 3.7.1; SPEC.md 1.11.1 |
-| workspace | The memory of the player: `YMXR_FIXED` bytes, and then the state block of the image, on a long. For the sizes see [the layout](BINARIES.md#2-the-sndh-core), 2.2. | BINARIES.md 1 |
+| workspace | The memory of the player, on a long: `YMXR_FIXED` bytes, the state block of the image, and for a tune with pitch targets the scales and the chains. For the sizes see [the layout](BINARIES.md#2-the-sndh-core), 2.2. | BINARIES.md 1 |
 | writer | A converter or a tracker that writes tune files, by the rules of SPEC.md 6 and YMXS, SPEC.md 6. | SPEC.md 6 |
 | yielding | To read a table one row at a time, from row 0. After row `R` - 1 it goes on from `RR` or ends. | terminology.md, 3. Tables, rows and procedures |
 | YM2149 | The sound chip of the Atari ST, Yamaha's variant of the AY-3-8910, at 2 MHz. | terminology.md, 1. The sound chip |

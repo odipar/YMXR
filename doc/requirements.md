@@ -54,7 +54,8 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R2.3** The sources, their index and the constants of a tune, which
   are outside the DTX table (R5). From version 10 on also the
   transformations (SPEC.md 3.4), from version 11 on the cuts (SPEC.md
-  3.5), and in version 16 the claim list (SPEC.md 3.6).
+  3.5), from version 16 on the claim list (SPEC.md 3.6), and in version
+  17 the pitch block (SPEC.md 3.7).
 - **R2.4** A player writes to the two chips. A reader does not, and
   reports the writes in a record (SPEC.md 7).
 - **R2.5** The layout and the packing are those of DTX (R1.2).
@@ -64,10 +65,11 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R3.1** The columns cover the registers of the YM2149 and the MFP,
   and the effects of the corpus (glossary.md): SID voices, sync buzzers,
   samples and waveforms. The transformations of YMXS add the volume of a
-  sample and fades (YMXS, SPEC.md 3.6). Only a YMXS tune can have them,
-  and a dump always uses the identity. An effect that neither the corpus
-  nor YMXS has is left out, and so are the YMXS targets 28 to 30,
-  `syncVoiceA` to `syncVoiceC` (SPEC.md 6.5).
+  sample and fades (YMXS, SPEC.md 3.6), and its pitch targets a series
+  of periods around each note (YMXS, SPEC.md 3.10). Only a YMXS tune can
+  have these, and a dump always uses the identity. An effect that
+  neither the corpus nor YMXS has is left out, and so are the YMXS
+  targets 28 to 30, `syncVoiceA` to `syncVoiceC` (SPEC.md 6.5).
 - **R3.2** Each tracker has its terms. They are translated to one
   ubiquitous language, that of the glossary.
 - **R3.3** Every choice about playback is made by the writer and is in
@@ -127,8 +129,9 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 
 - **R4.6** The player reads each row once. For later rows it remembers
   the kept value of each field of an effect: the target, the select and
-  the count, from version 10 on the mapping, and from version 11 on the
-  cut (R3.6, SPEC.md 1.10.3, 1.11.3).
+  the count, from version 10 on the mapping, from version 11 on the cut,
+  and in version 17 the note and the detune (R3.6, SPEC.md 1.10.3,
+  1.11.3, 1.14.2).
 - **R4.7** The floppy drives and the serial port are for the host. The
   player leaves the ports of the YM2149, the floppy controller and the
   serial port as they are. A tune with effect 1 uses Timer D, the clock
@@ -141,15 +144,19 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   effect unset leaves its timer running.
 - **R5.2** Four columns of an effect select its source, its target and
   its rate (SPEC.md 1.8, 1.9). Version 10 added a fifth, for the mapping
-  (SPEC.md 1.10), and version 11 one for the cut (SPEC.md 1.11).
-- **R5.3** A source has the values of the registers, or keys for a
-  transformation. The values that are written in the end must fit the
-  registers of the target (R3.3, YMXS, SPEC.md 3.2.2, 3.6.5).
+  (SPEC.md 1.10), version 11 one for the cut (SPEC.md 1.11), and version
+  17 three for the note and the detune (SPEC.md 1.14).
+- **R5.3** A source has the values of the registers, keys for a
+  transformation, or levels for a scale. The values that are written in
+  the end must fit the registers of the target (R3.3, YMXS, SPEC.md
+  3.2.2, 3.6.5, 3.10.2).
 - **R5.4** A tune file has every source that the tune uses (SPEC.md
-  3.1), and from version 10 on every transformation and from version 11
-  on every cut that a row selects (SPEC.md 3.4, 3.5).
+  3.1), from version 10 on every transformation and from version 11 on
+  every cut that a row selects (SPEC.md 3.4, 3.5), and in version 17
+  every detune (SPEC.md 3.7).
 - **R5.5** SPEC.md 3 has the numbers, sizes and indexes for these, and
-  3.4 to 3.6 those for transformations, cuts and claims.
+  3.4 to 3.7 those for transformations, cuts, claims, scales and
+  detunes.
 - **R5.6** A value that is the same for the whole tune is in the file
   once, and not in every row.
 - **R5.7** The frame rate and the effects byte are known before row 0 is
