@@ -54,8 +54,12 @@ const (
 const ScaleEntries = 16384
 
 // PitchDetunes is the highest number of detunes in a list, whose numbers are
-// a byte.
-const PitchDetunes = 256
+// a byte. pitchReach is the highest offset of a detune from the first byte of
+// its list, which the player adds as a signed word (SPEC.md 3.7.4).
+const (
+	PitchDetunes = 256
+	pitchReach   = 32767
+)
 
 // PitchPeriods is the highest period of entry 0, times 65,536, of each of the
 // scales. The first one is the highest whose entry 0 fits the twelve bits of a
@@ -248,7 +252,12 @@ func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 		}
 		var list []int
 		for k := 0; k < count; k++ {
-			detuneAt := from + GetWord(block, from+2*k)
+			offset := GetWord(block, from+2*k)
+			if offset > pitchReach {
+				return Pitch{}, fmt.Errorf("detune %d of pair %d is %d bytes after the start of"+
+					" its list, and a list reaches %d bytes", k, i+1, offset, pitchReach)
+			}
+			detuneAt := from + offset
 			if detuneAt+2*pair.Levels > len(block) {
 				return Pitch{}, fmt.Errorf("detune %d of pair %d is outside the pitch block",
 					k, i+1)
@@ -303,16 +312,15 @@ func (p Pitch) pairError(pair PitchPair, sources int) error {
 			number, pair.Target)
 	}
 	for i, one := range p.Pairs {
-		if one.Source != pair.Source {
-			continue
-		}
-		if one.Effect == pair.Effect {
+		if one.Source == pair.Source && one.Effect == pair.Effect {
 			return fmt.Errorf("pairs %d and %d of the pitch block are both effect %d and"+
 				" source %d", i+1, number, pair.Effect, pair.Source)
 		}
-		if one.Levels != pair.Levels ||
+	}
+	for i, one := range p.Pairs {
+		if one.Source == pair.Source && (one.Levels != pair.Levels ||
 			(one.Target == PitchBuzzer) != (pair.Target == PitchBuzzer) ||
-			p.Pairs[number-2].Source != pair.Source {
+			p.Pairs[number-2].Source != pair.Source) {
 			return fmt.Errorf("pairs %d and %d of the pitch block are both source %d: the"+
 				" pairs of a source are next to each other, with one number of levels and one"+
 				" scale", i+1, number, pair.Source)

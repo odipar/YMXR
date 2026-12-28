@@ -156,9 +156,12 @@ final class ConsistencyTest {
         assertEquals(Tune.REACH, number(limit.get(2)));
         assertEquals(2 * max * (max - 1), number(limit.get(1)));
         assertTrue(2 * max * (max - 1) <= Tune.REACH && 2 * max * (max + 1) > Tune.REACH);
-        assertEquals(Columns.ALL + 3, columns);
-        assertEquals(columns, Figures.value(spec, "Layout", "Full version " + Tune.LENGTH, 0));
-        assertTrue(columns <= max);
+        assertEquals(Columns.WHOLE, columns);
+        assertEquals(Columns.ALL + 3, Figures.value(spec, "Layout", "Full version " + Tune.LENGTH, 0));
+        assertEquals(columns, Figures.value(spec, "Layout", "Full version " + Tune.PITCH, 0));
+        assertEquals(columns + 1,
+                Figures.value(spec, "Layout", "Full version " + Tune.PITCH + " with bar", 0));
+        assertTrue(columns < max);
     }
 
     @Test
@@ -1097,10 +1100,11 @@ final class ConsistencyTest {
         assertEquals(Tune.SYNC, Figures.value(guide, has, "A sync", 0));
         assertEquals(Tune.LENGTH, Figures.value(guide, has, "A sync length above 1", 0));
         assertEquals(Tune.CLAIM, Figures.value(guide, has, "Explicit timer ownership, or the bar", 0));
+        assertEquals(Tune.PITCH, Figures.value(guide, has, "A source on a pitch target", 0));
         var versions = Figures.rows(read(SPEC), "Tune table");
         assertEquals(List.of(Tune.VERSION_DTX2 + " to " + Tune.VERSION_DTX2_LAST, "Reject"),
                 versions.get("DTX2"));
-        assertEquals(List.of(Tune.OLDEST + " to " + Tune.CLAIM, "Read"), versions.get("Current"));
+        assertEquals(List.of(Tune.OLDEST + " to " + Tune.PITCH, "Read"), versions.get("Current"));
         assertTrue(guide.contains("(conformance/TASK.md)"));
 
         Path kit = Path.of("doc/conformance/tunes");
@@ -1322,6 +1326,17 @@ final class ConsistencyTest {
         assertEquals(List.of(mapped, Columns.C + " + i", "" + Tune.CUT), groups.get("Cut without mapping"));
         assertEquals(List.of(Columns.CUT + " to " + (Columns.ALL - 1), Columns.CUT + " + i",
                 "" + Tune.CUT), groups.get("Cut with mapping"));
+        assertEquals(Tune.PITCH, Figures.value(spec, "Group", "Pitch", 2));
+        // 3.3.5: the pitch columns and those of the lengths, by the groups
+        // before them
+        for (int before : List.of(Columns.C, Columns.MAPPED, Columns.ALL)) {
+            int lengths = before + Pitch.COLUMNS;
+            String has = before == Columns.C ? "Neither" : before == Columns.ALL ? "Both"
+                    : "One of the two";
+            assertEquals(List.of(before + " to " + (lengths - 1), "" + lengths,
+                    lengths + " to " + (lengths + 2), "" + (lengths + 3)),
+                    Figures.row(spec, "Mappings and cuts in version " + Tune.PITCH, has));
+        }
 
         var keys = Figures.rows(spec, "Key column");
         assertEquals("0 to " + (Sources.MARK - 1), Figures.row(spec, "Key column", "Marked, with marker").getFirst());
@@ -1752,7 +1767,8 @@ final class ConsistencyTest {
         String spec = read(SPEC);
         int unit = YmToYmxr.UNIT;
         assertTrue(spec.contains("| P at k = " + unit + " |"));
-        for (int c : List.of(Columns.C, Columns.MAPPED, Columns.ALL)) {
+        for (int c : List.of(Columns.C, Columns.MAPPED, Columns.ALL, Columns.C + Pitch.COLUMNS,
+                Columns.MAPPED + Pitch.COLUMNS, Columns.ALL + Pitch.COLUMNS)) {
             assertEquals(String.join(", ", rings(c).stream().map(ConsistencyTest::string).toList()),
                     Figures.row(tools, "Columns", "" + c).getFirst());
             assertEquals(Tune.ringOf(0, c, c, unit), rings(c).getFirst().intValue());
@@ -1760,7 +1776,8 @@ final class ConsistencyTest {
                 assertEquals(Tune.period(width, unit), Figures.value(spec, "Columns C", "" + width, 0));
             }
         }
-        for (int c : List.of(2, Columns.C, Columns.MAPPED, Columns.ALL, Columns.ALL + 3, Columns.ALL + 4)) {
+        for (int c : List.of(2, Columns.C, Columns.MAPPED, Columns.ALL, Columns.ALL + 3, Columns.ALL + 4,
+                Columns.WHOLE, Columns.WHOLE + 1)) {
             assertEquals(Tune.reach(c), Figures.value(tools, "Live columns", c == 2 ? "2 or fewer" : "" + c, 0));
         }
     }

@@ -159,6 +159,7 @@ applies is the version:
 | A sync | 13 |
 | A sync length above 1 | 15 |
 | Explicit timer ownership, or the bar | 16 |
+| A source on a pitch target | 17 |
 
 A player for version 7 ignores the flag for a deferred start, and would
 start the source too early.

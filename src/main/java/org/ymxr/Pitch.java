@@ -80,6 +80,10 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
     /** The highest number of detunes in a list, whose numbers are a byte. */
     static final int DETUNES = 256;
 
+    /** The highest offset of a detune from the first byte of its list, which
+     *  the player adds as a signed word (SPEC.md 3.7.4). */
+    private static final int REACH = 32767;
+
     /** The highest period of entry 0, times 65,536, of each of the scales. The
      *  first one is the highest whose entry 0 fits the twelve bits of a tone
      *  period (YMXS, SPEC.md 1.11). */
@@ -263,7 +267,13 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
             }
             List<Integer> list = new ArrayList<>();
             for (int k = 0; k < size; k++) {
-                int detune = from + Tune.getWord(block, from + 2 * k);
+                int offset = Tune.getWord(block, from + 2 * k);
+                if (offset > REACH) {
+                    throw new IllegalArgumentException("detune " + k + " of pair " + i + " is "
+                            + offset + " bytes after the start of its list, and a list reaches "
+                            + REACH + " bytes");
+                }
+                int detune = from + offset;
                 if (detune + 2 * pair.levels() > block.length) {
                     throw new IllegalArgumentException("detune " + k + " of pair " + i
                             + " is outside the pitch block");
@@ -323,16 +333,17 @@ record Pitch(List<Pitch.Scale> scales, List<Pitch.Pair> pairs, List<List<Integer
         }
         for (int i = 1; i < number; i++) {
             Pair one = pairs.get(i - 1);
-            if (one.source() != pair.source()) {
-                continue;
-            }
-            if (one.effect() == pair.effect()) {
+            if (one.source() == pair.source() && one.effect() == pair.effect()) {
                 throw new IllegalArgumentException("pairs " + i + " and " + number + " of the"
                         + " pitch block are both effect " + pair.effect() + " and source "
                         + pair.source());
             }
-            if (one.levels() != pair.levels() || (one.target() == BUZZER) != buzzer
-                    || pairs.get(number - 2).source() != pair.source()) {
+        }
+        for (int i = 1; i < number; i++) {
+            Pair one = pairs.get(i - 1);
+            if (one.source() == pair.source() && (one.levels() != pair.levels()
+                    || (one.target() == BUZZER) != buzzer
+                    || pairs.get(number - 2).source() != pair.source())) {
                 throw new IllegalArgumentException("pairs " + i + " and " + number + " of the"
                         + " pitch block are both source " + pair.source() + ": the pairs of a"
                         + " source are next to each other, with one number of levels and one"

@@ -117,6 +117,8 @@ final class PitchTest {
                         + " the pitch block, and it is 1 to 256 inside the block"),
                 Case.bytes(b -> b[Pitch.HEAD + 4] = 1, "the list of pair 1 is 2 detunes at 300 of"
                         + " the pitch block, and it is 1 to 256 inside the block"),
+                Case.bytes(b -> Tune.putWord(b, 46, 0x8000), "detune 1 of pair 1 is 32768 bytes"
+                        + " after the start of its list, and a list reaches 32767 bytes"),
                 Case.bytes(b -> b[46] = 1, "detune 1 of pair 1 is outside the pitch block"),
                 Case.bytes(b -> b[51]++, "detune 0 of pair 1 has an odd distance"));
         for (Case one : cases) {
@@ -150,6 +152,26 @@ final class PitchTest {
                         (int) Arrays.stream(levels).distinct().count(), buzzer),
                 2 * row * levels.length + Pitch.RECORD_BYTES + row - 2);
         assertTrue(text.contains(want), "BINARIES.md 1.6 has another row than " + want);
+    }
+
+    /** The example of SPEC.md 3.7.4 has the words of this detune, which are the
+     *  last bytes of the block. */
+    @Test
+    void theWordsOfADetuneAreInTheSpecification() throws IOException {
+        List<Integer> detune = List.of(-12, -4, 4, 12);
+        byte[] block = new Pitch(BuiltTunes.pitchBlock().scales(),
+                List.of(new Pair(0, 1, Pitch.TARGET, 4, 0)), List.of(List.of(0)),
+                List.of(detune)).bytes();
+        StringBuilder entries = new StringBuilder("| Entries from the note |");
+        StringBuilder words = new StringBuilder("| Word |");
+        for (int k = 0; k < 4; k++) {
+            entries.append(' ').append(detune.get(3 - k)).append(" |");
+            words.append(' ').append((short) Tune.getWord(block, block.length - 8 + 2 * k))
+                    .append(" |");
+        }
+        String want = entries + "\n" + words + "\n";
+        assertTrue(Files.readString(Path.of("doc", "SPEC.md")).contains(want),
+                "SPEC.md 3.7.4 has another example than " + want);
     }
 
     /** A level without a row has 8 bytes. In a tone source with one level, row
