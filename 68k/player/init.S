@@ -40,9 +40,9 @@ YMXR_init:
                 cmp.l   #YMXR_MAGIC,(a0)
                 bne     .bad
                 move.w  TF_VERSION(a0),d0               ; version 7 to 9, and
-                .if     YMXR_MAP                        ; with a mapping 10
-                subq.w  #7,d0                           ; and 11 (SPEC.md
-                cmp.w   #4,d0                           ; 3.3.5)
+                .if     YMXR_MAP                        ; with the lookup 10
+                subq.w  #7,d0                           ; to 12 (SPEC.md
+                cmp.w   #YMXR_VERSION-7,d0              ; 3.3.5)
                 .else
                 subq.w  #YMXR_VERSION-2,d0
                 cmp.w   #2,d0
@@ -89,11 +89,14 @@ YMXR_init:
 ;   the source index at 28.
 ; - Version 11 has the block at 24, or 0 if the tune does not map a value, the
 ;   cut index at 28 and the source index at 32.
+; - Version 12 has the same two, each 0 if the tune does not have it, the pitch
+;   block at 32 and the source index at 36.
 ; - Earlier versions do not have a block. Their pointer is 0, and they use the
 ;   identity.
 ;
 ; Bit 5 of the effects byte is set if there are mapping columns, and bit 6 if
-; there are cut columns, only in version 11 (SPEC.md 3.3.5).
+; there are cut columns, always in version 11 and only there and in version 12
+; (SPEC.md 3.3.5).
                 moveq   #0,d1
                 subq.w  #3,d0                   ; the version less 10
                 bmi.s   .v9
@@ -107,10 +110,10 @@ YMXR_init:
                 beq.s   .v10
                 tst.l   d1
                 beq     .bad6
-.v10:           btst    #6,WS_EFFECTS(a6)       ; bit 6 in version 11, and
-                beq.s   .uncut                  ; clear in every other
-                subq.w  #1,d0
-                bne     .bad6
+.v10:           btst    #6,WS_EFFECTS(a6)       ; bit 6 in version 11, not
+                beq.s   .uncut                  ; before it, and either way in
+                subq.w  #1,d0                   ; version 12
+                bmi     .bad6
                 bra.s   .cut
 .uncut:         subq.w  #1,d0
                 beq     .bad6
@@ -161,7 +164,7 @@ YMXR_init:
                 moveq   #0,d4
                 .if     YMXR_MAP
                 move.w  TF_VERSION(a1),d4       ; the index at 28 in version
-                sub.w   #9,d4                   ; 10, and at 32 in 11
+                sub.w   #9,d4                   ; 10, at 32 in 11, 36 in 12
                 bgt.s   .later
                 moveq   #0,d4
 .later:         lsl.w   #2,d4
@@ -353,6 +356,12 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
+                .if     YMXR_MAP
+; The workspace of the pitch sources, and their reads (pitch.S).
+                PIECE   pitch_1
+                bsr.w   ymxr_pitchinit
+                ENDPIECE pitch_1
+                .endif
                 .if     HEADS
 ; A link can find in the rows of its tunes that an effect needs fewer tests
 ; (tables.S, ymxr_k_target). This loop then copies a shorter head over that of
@@ -715,8 +724,17 @@ YMXR_init:
 ; handler. A start writes the values, the loop cells and the loop word. A
 ; timer only reaches one of these handlers after a start has aimed its vector
 ; at it.
+;
+; In the largest cores some of these handlers are more than 32,767 bytes from
+; here. That is too far for a displacement, and rmac writes such a lea without
+; an error (Pieces.cut of the build reports it). ymxr_tick0 is near enough.
                 PIECE   two_1
+                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF&YMXR_BUFFERED
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_two0-ymxr_tick0,a5
+                .else
                 lea     ymxr_two0(pc),a5
+                .endif
                 adda.w  d6,a5
                 move.b  ymxr_k_two+1(pc),d4
                 moveq   #3,d2
@@ -733,9 +751,9 @@ YMXR_init:
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
                 PIECE   three_1
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
-                lea     ymxr_tick0(pc),a5       ; ymxr_three0 is past the
-                adda.w  #ymxr_three0-ymxr_tick0,a5 ; reach of a displacement
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_three0-ymxr_tick0,a5
                 .else
                 lea     ymxr_three0(pc),a5
                 .endif
@@ -758,9 +776,9 @@ YMXR_init:
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
                 PIECE   envelope_1
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
-                lea     ymxr_tick0(pc),a5       ; ymxr_env0 is past the
-                adda.w  #ymxr_env0-ymxr_tick0,a5 ; reach of a displacement
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_env0-ymxr_tick0,a5
                 .else
                 lea     ymxr_env0(pc),a5
                 .endif
@@ -783,8 +801,8 @@ YMXR_init:
                 ENDPIECE envelope_1
                 PIECE   countedthree_1
                 .if     YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
-                lea     ymxr_tick0(pc),a5       ; ymxr_cwide0 is past the
-                adda.w  #ymxr_cwide0-ymxr_tick0,a5 ; reach of a displacement
+                lea     ymxr_tick0(pc),a5
+                adda.w  #ymxr_cwide0-ymxr_tick0,a5
                 .else
                 lea     ymxr_cwide0(pc),a5
                 .endif
@@ -1181,6 +1199,12 @@ YMXR_init:
 .unlinked:      lea     RES_SIZE(a2),a2
                 dbra    d2,.over
                 ENDPIECE effects_5
+                .if     YMXR_MAP
+; The branches of the frame code for the effects with a pitch source (pitch.S).
+                PIECE   pitch_2
+                bsr.w   ymxr_pitchaim
+                ENDPIECE pitch_2
+                .endif
 
 ; The address of DTX advance, written into play. The routine in the image
 ; begins with a bra.w (DTX, abi.md 1). Its target is two bytes after that
@@ -1246,7 +1270,7 @@ YMXR_init:
                 lsl.w   #2,d0
                 .if     YMXR_MAP
                 move.w  TF_VERSION(a2),d1       ; the index at 28 in version
-                sub.w   #9,d1                   ; 10, and at 32 in 11
+                sub.w   #9,d1                   ; 10, at 32 in 11, 36 in 12
                 ble.s   .clat
                 lsl.w   #2,d1
                 add.w   d1,d0
@@ -1470,7 +1494,24 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
 .groups:        btst    #4,TF_SYNC(a1)                  ; and the bar column,
                 beq.s   .barred                         ; the last (SPEC.md
                 subq.w  #1,d4                           ; 1.13)
-.barred:        cmp.w   d4,d0                   ; a column at or past those,
+.barred:
+                .if     YMXR_MAP
+; A tune of version 12 has the twelve pitch columns before those. The table of
+; sites has them after the cut columns of a table with every group.
+                PIECE   pitch_3
+                cmp.w   #VERSION_PITCH,TF_VERSION(a1)
+                bne.s   .notpitch
+                sub.w   #PITCH_COLUMNS,d4
+                sub.w   #PITCH_COLUMN,d0
+                cmp.w   #PITCH_COLUMNS,d0
+                bcc.s   .another
+                add.w   d4,d0
+                bra.w   .in
+.another:       add.w   #PITCH_COLUMN,d0
+.notpitch:
+                ENDPIECE pitch_3
+                .endif
+                cmp.w   d4,d0                   ; a column at or past those,
                 bcs.s   .in                     ; a mapping column of a
                 move.w  #$8000,d0               ; version 9 tune: the
                 bra.s   .put                    ; constant 0

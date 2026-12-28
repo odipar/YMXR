@@ -30,6 +30,7 @@ import (
 // kitReads has the number of reads of a select in each tune of the kit, as
 // the rig counted them. A tune that is not in it does not have any.
 var kitReads = map[string]int{
+	"claims.ymxr":            749,
 	"copy-from-frame.ymxr":   2250,
 	"counted.ymxr":           1,
 	"cut.ymxr":               2750,
@@ -37,6 +38,9 @@ var kitReads = map[string]int{
 	"deferred.ymxr":          314,
 	"four-timers.ymxr":       67,
 	"mapped.ymxr":            2429,
+	"pitch-cut.ymxr":         4127,
+	"pitch.ymxr":             2248,
+	"retune.ymxr":            55,
 	"sync-copies.ymxr":       4950,
 	"sync-even.ymxr":         2252,
 	"sync-heads.ymxr":        3004,
@@ -45,13 +49,14 @@ var kitReads = map[string]int{
 	"sync-targets.ymxr":      6750,
 	"sync-volume.ymxr":       2250,
 	"sync.ymxr":              4875,
+	"synergy.ymxr":           1197,
 	"voices.ymxr":            47,
 }
 
 // deferredReads has the reads in each tune of deferred-starts.json, in their
 // order.
-var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 125, 125, 125, 125,
-	250, 375, 875, 375, 500, 875, 750}
+var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 250, 125, 125,
+	125, 250, 375, 875, 375, 625, 875, 750}
 
 // probeReads has the reads in p1 to p14. The one of a recut, for a start that
 // the model has not followed yet, is not counted if the select is not 0.
@@ -63,11 +68,14 @@ var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 750, 500, 500, 75
 // a wrong read, on Timer A. After it there is one in every 12 frames.
 const warnedReads, warnedFirst = 750, 3
 
+// laterReads has the reads in u1 to u4, starts after the end of a source.
+var laterReads = []int{1250, 1500, 750, 1250}
+
 // loopReads has the reads in s12, s2 and s13, a remap and a select after the end
 // of a source that was started without a reset of the place. In s12 a source
 // that repeats runs before it, in s2 there is none, and in s13 it is copy
 // from frame through a transformation.
-var loopReads = []int{750, 500, 2}
+var loopReads = []int{1000, 750, 3}
 
 // copyReads has the reads in c4, c4p, c4b and c5, with copy from frame beside
 // a deferred start.
@@ -79,18 +87,18 @@ var columnReads = []int{0, 376, 376, 376, 751, 751}
 
 // resolveReads is the number of reads in s15, a remap after the end of a
 // source with a recut and a mapping.
-const resolveReads = 751
+const resolveReads = 1001
 
 // restoredReads has the reads in c6 and c7, with a restore of the timer on
 // which copy from frame runs.
-var restoredReads = []int{1, 500}
+var restoredReads = []int{2, 1000}
 
 // rowReads has the reads in q1 to q12, with timer changes.
-var rowReads = []int{500, 0, 0, 0, 0, 1000, 250, 0, 0, 0, 250, 0}
+var rowReads = []int{500, 0, 0, 0, 0, 1000, 250, 0, 500, 250, 500, 250}
 
 // gapReads has the reads in g1 to g7, with the gap to a square or to a source
 // of one row.
-var gapReads = []int{375, 375, 375, 375, 375, 187, 375}
+var gapReads = []int{751, 751, 563, 751, 751, 563, 751}
 
 // gapFirst is the first frame with a wrong read in g7, on Timer A. After it
 // there is one in every 16 frames.
@@ -99,24 +107,24 @@ const gapFirst = 11
 // deferredRowReads has the reads in d1 to d17: a deferred start after a timer
 // change or a recut, or after the end of a source that a switch started, and
 // a switch to a square with a cut.
-var deferredRowReads = []int{751, 563, 563, 563, 939, 751, 939, 563, 563, 751, 563, 751,
-	938, 564, 834, 750, 375}
+var deferredRowReads = []int{751, 563, 751, 939, 939, 751, 939, 751, 751, 751, 563, 751,
+	1126, 752, 834, 750, 500}
 
 // pendingRowReads has the reads in n1 to n6, with rows that write the timer
 // while a deferred start is waiting.
-var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250, 1875}
+var pendingRowReads = []int{1500, 1500, 2000, 2125, 1625, 1875}
 
 // droppedReads has the reads in m1 to m5, with rows that drop a deferred
 // start before its switch.
-var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
+var droppedReads = []int{1875, 2250, 2125, 2125, 2000}
 
 // restoredStartReads has the reads in r1 to r6, with a restore of a timer
 // that a later row claims again.
-var restoredStartReads = []int{1, 1, 1, 1, 2, 2}
+var restoredStartReads = []int{1, 2, 2, 1, 2, 3}
 
 // markerReads has the reads in e1 to e10, with a marker before the last row of
 // the falling source.
-var markerReads = []int{250, 0, 0, 0, 750, 500, 564, 751, 500, 500}
+var markerReads = []int{250, 0, 250, 250, 750, 750, 752, 751, 500, 500}
 
 // marked is the row of the falling source with the extra marker in e1 to e10.
 const marked = 5
@@ -193,7 +201,7 @@ func tickedTunes(t *testing.T, name string) []ymxr.File {
 
 // tickedCore returns the core that the tools select for tune alone, complete.
 func tickedCore(tune ymxr.File) sndh.TickedCore {
-	mapped := tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+	mapped := tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies|ymxr.Pitches) != 0
 	return sndh.CarriedCore(mapped, tune.Effects&ymxr.Defers != 0)
 }
 
@@ -233,7 +241,7 @@ func TestTheKitHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T) {
 	names = slices.DeleteFunc(names, func(name string) bool {
 		return filepath.Base(name) == "wrong-version.ymxr"
 	})
-	if len(names) != 29 {
+	if len(names) != 31 {
 		t.Fatalf("the kit has %d tunes", len(names))
 	}
 	for _, name := range names {
@@ -314,6 +322,24 @@ func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
 	if run.Reads != warnedReads || !reflect.DeepEqual(run.Otherwise, everyTwelfth(warnedFirst)) {
 		t.Errorf("w1: %d reads, %d otherwise; the rig's %d, %d otherwise", run.Reads,
 			len(run.Otherwise), warnedReads, len(everyTwelfth(warnedFirst)))
+	}
+}
+
+// u1 to u4: a source that plays once has ended, and a row starts another one
+// with a new prescaler and count, without a reset of both the timer and the
+// place. In all but u3 that row reads the select, in u2 for the sync at the
+// start. The start of the first source is still to be resolved then.
+func TestALaterStartWithAnotherRateHasTheReadsOfTheRig(t *testing.T) {
+	tunes := tickedTunes(t, "later-starts.json")
+	if len(tunes) != len(laterReads) {
+		t.Fatalf("%d tunes of u1 to u4", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if run.Reads != laterReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("u%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), laterReads[i])
+		}
 	}
 }
 

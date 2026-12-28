@@ -76,7 +76,7 @@ final class Link {
                 all.add(test + i);
             }
         }
-        for (String part : List.of("map", "defer")) {
+        for (String part : List.of("map", "defer", "rate", "ratesync")) {
             for (int i = 0; i < 4; i++) {
                 all.add(part + i);
             }
@@ -101,6 +101,10 @@ final class Link {
         }
         all.add("claimsync");
         all.add("claimcopysync");
+        all.add("pitch");
+        for (int i = 0; i < 4; i++) {
+            all.add("pitch" + i);
+        }
         all.add("align");
         return List.copyOf(all);
     }
@@ -124,6 +128,10 @@ final class Link {
      * <li>{@code map0} to {@code map3} for each effect with a mapping or a
      *     cut, and {@code defer0} to {@code defer3} for each effect with a
      *     deferred start
+     * <li>{@code rate0} to {@code rate3} for each effect that can have
+     *     another prescaler and another count in one row while its timer
+     *     runs, and {@code ratesync0} to {@code ratesync3} if a tune of the
+     *     set also syncs a voice with that effect
      * <li>for each source that an effect starts, the handler of its kind on
      *     that effect, and the loop of init for that kind
      * <li>{@code several} if it starts a source that is counted or has
@@ -138,6 +146,9 @@ final class Link {
      *     for the effects in it, and {@code claimsync} and
      *     {@code claimcopysync} if it also has syncs, or syncs and copy from
      *     frame
+     * <li>{@code pitch} for a pitch source, and {@code pitch0} to
+     *     {@code pitch3} for the effects that start one. Its tick handlers are
+     *     in the workspace
      * </ul>
      *
      * <p>{@code align}, the padding before the second bank of handlers, is
@@ -201,6 +212,12 @@ final class Link {
                     }
                 }
             }
+            // the pitch block of a file can also have a pair that is not
+            // started
+            for (Pitch.Pair pair : tune.pitch().pairs()) {
+                needed.addAll(List.of("pitch", "pitch" + pair.effect(), "effects",
+                        "effect" + pair.effect()));
+            }
             for (String lookup : lookups(tune, loops)) {
                 needed.add(lookup);
                 needed.add(lookup.substring(0, 2));
@@ -228,6 +245,9 @@ final class Link {
                         && sets(tune, Columns.EFFECT + 4 * i + 2, Columns.DEFERRED)) {
                     needed.add("defer" + i);
                 }
+                if (rates(tune, i)) {
+                    needed.add("rate" + i);
+                }
                 for (int target : copies(tune, i)) {
                     // Copy from frame uses the counted handler for the number
                     // of columns of its target. The start of several columns
@@ -246,8 +266,9 @@ final class Link {
                     String kind = looped ? "square" : kind(source, counted);
                     Set<Integer> on = targets.getOrDefault(s, Set.of());
                     // a sync target has one handler for all kinds of source
-                    // (start.S, ymxr_widestart)
-                    if (on.stream().anyMatch(n -> n >= Columns.SYNC_TARGET)) {
+                    // (start.S, ymxr_widestart), and the handlers of a pitch
+                    // target are in the workspace
+                    if (on.stream().anyMatch(n -> n >= Columns.SYNC_TARGET && !Pitch.is(n))) {
                         needed.add("synced");
                         needed.add("synced" + i);
                     }
@@ -272,6 +293,13 @@ final class Link {
                         needed.add("several");
                     }
                 }
+            }
+        }
+        // every tune of the set runs the code of rate, so its test is needed
+        // if any of them starts the timer of the effect with a sync
+        for (int i = 0; i < 4; i++) {
+            if (needed.contains("rate" + i) && needed.contains("synced" + i)) {
+                needed.add("ratesync" + i);
             }
         }
         Set<String> ordered = new LinkedHashSet<>();
@@ -403,6 +431,27 @@ final class Link {
      *  a row sets that of this effect. */
     static boolean cuts(TuneFile tune, int i) {
         return Columns.cuts(tune.effects()) && sets(tune, tune.cut(i), 0);
+    }
+
+    /** Whether a row can change the prescaler and the count of effect
+     *  {@code i} while its timer runs: one sets both without a timer reset
+     *  and without a deferred start, whose tick writes them, and the rows of
+     *  the effect have more than one prescaler. The player then writes both
+     *  at level 7 (68k/player/effect.S, {@code .both}). */
+    static boolean rates(TuneFile tune, int i) {
+        byte[] controls = tune.table().column(Columns.EFFECT + 4 * i + 2);
+        byte[] counts = tune.table().column(Columns.EFFECT + 4 * i + 3);
+        int selects = 0;
+        boolean both = false;
+        for (int r = 0; r < controls.length; r++) {
+            int control = controls[r] & 0xFF;
+            if ((control & 0x80) != 0) {
+                selects |= 1 << (control & 7);
+                both |= (control & (Columns.TIMER_RESET | Columns.DEFERRED)) == 0
+                        && (counts[r] != 0 || (control & Columns.COUNT_VALUE) != 0);
+            }
+        }
+        return both && Integer.bitCount(selects) > 1;
     }
 
     /** Whether source {@code s} has one column with a marker and plays once.
@@ -761,12 +810,13 @@ final class Link {
     }
 
     /** The lookup kind for source {@code s} on this target, or null for a
-     *  square or a source of one row (68k/player/lookup_start.S, .kind). */
+     *  square or a source of one row (68k/player/lookup_start.S, .kind), and
+     *  for a pitch target, which does not use the mapping (SPEC.md 1.10.1). */
     static @org.jspecify.annotations.Nullable String lookup(TuneFile tune, int s, int target) {
         if (tune.copies() && s == tune.count()) {
             return copyLookup(target);
         }
-        if (s < 1 || s > tune.sources().size()) {
+        if (s < 1 || s > tune.sources().size() || Pitch.is(target)) {
             return null;
         }
         Table source = tune.sources().get(s - 1);

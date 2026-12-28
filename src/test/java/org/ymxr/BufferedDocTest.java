@@ -159,7 +159,7 @@ final class BufferedDocTest {
                 ? "By " + range + " on the eleven tunes of `ym/test` in DTX7 at unit 1"
                 : "and by " + range + " in DTX3 at unit 2."), format + ": the peak of play fell by " + range);
         if (format.equals("DTX7")) {
-            assertEquals("The longest call is " + range + " shorter. An SNDH file is about 7 KB larger",
+            assertEquals("The longest call is " + range + " shorter. An SNDH file is 7 to 8 KB larger",
                     Figures.row(Files.readString(README), "End", "G").get(1));
         } else {
             // the title of figure 1, which is for DTX3
@@ -284,9 +284,9 @@ final class BufferedDocTest {
 
     /** The limits for the split must be those of the rig, and the average
      *  overhead in each row must be within them. A tune in which a deferred
-     *  start waits for more than a frame has separate limits. The rig compares
-     *  the maximum, because the two maximum values in a row can come from
-     *  different frames. */
+     *  start waits for more than a frame has separate limits, and so has one
+     *  with a pitch source. The rig compares the maximum, because the two
+     *  maximum values in a row can come from different frames. */
     @Test
     void theLimitsOfSplitAreTheRigs() throws IOException {
         String text = Files.readString(PERFORMANCE);
@@ -298,6 +298,9 @@ final class BufferedDocTest {
                 limits.subList(1, limits.size()));
         assertEquals(List.of(cycles(f), cycles(waiting), cycles(ofTheRig("SPLIT_WAIT_MOST"))),
                 Figures.row(text, "Split limit", "`-split`, a start waits"));
+        assertEquals(List.of(cycles(f), cycles(ofTheRig("SPLIT_PITCH_MEAN")),
+                        cycles(ofTheRig("SPLIT_PITCH_MOST"))),
+                Figures.row(text, "Split limit", "`-split`, a pitch source"));
         for (String format : FORMATS) {
             for (Map<String, int[]> table : tables(format)) {
                 for (Map.Entry<String, int[]> row : table.entrySet()) {

@@ -39,6 +39,7 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 	"strings"
 
@@ -70,16 +71,18 @@ var EffectTimers = [4]string{"A", "D", "B", "C"}
 
 // TickedCore has the features of the core that matter here: the lookup
 // (Mapped), the deferred start (Defers), and for each effect, as bit i of a
-// mask, whether the core has its code for mappings, cuts and deferred starts
-// (doc/LINKER.md).
+// mask, whether the core has its code for mappings, cuts and deferred starts,
+// and the test of the timer in a row that sets a count and a prescaler (Rate,
+// the blocks ratesync0 to ratesync3 of doc/LINKER.md).
 type TickedCore struct {
-	Mapped, Defers  bool
-	Map, Cut, Defer int
+	Mapped, Defers        bool
+	Map, Cut, Defer, Rate int
 }
 
 // CarriedCore returns a complete core, with the code of every effect.
 func CarriedCore(mapped, defers bool) TickedCore {
-	return TickedCore{Mapped: mapped, Defers: defers, Map: 0xF, Cut: 0xF, Defer: 0xF}
+	return TickedCore{Mapped: mapped, Defers: defers, Map: 0xF, Cut: 0xF, Defer: 0xF,
+		Rate: 0xF}
 }
 
 // LinkedCore returns the core that is linked for these tunes, with only the
@@ -102,6 +105,12 @@ func LinkedCore(mapped, defers bool, tunes []ymxr.File) TickedCore {
 			if tune.Effects&ymxr.Defers != 0 && sets(tune, ymxr.Effect+4*i+2, ymxr.Deferred) {
 				core.Defer |= 1 << i
 			}
+		}
+	}
+	blocks := BlocksOf(tunes, 0, true)
+	for i := 0; i < 4; i++ {
+		if slices.Contains(blocks, fmt.Sprintf("ratesync%d", i)) {
+			core.Rate |= 1 << i
 		}
 	}
 	return core
@@ -130,8 +139,8 @@ func TickedFramesOf(tune ymxr.File) int {
 
 // Ticked runs the first frames of a tune on this core. length is the length
 // of a frame in units of 1/65,536 MFP cycle. It returns false if a row starts
-// a source or selects a cut that the file does not have, or has a target above
-// 27.
+// a source or selects a cut that the file does not have, or has a reserved
+// target (SPEC.md 2.1).
 func Ticked(tune ymxr.File, length int64, core TickedCore, frames int) (TickedRun, bool) {
 	song, ok := songOf(tune)
 	if !ok {
@@ -367,8 +376,8 @@ func frameLengths(rate int, prg []byte) []int64 {
 var tickedMarker = [28]int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 1}
 
-// markerOf returns the column of the marker for target t, or 0 for a number
-// that is not a target.
+// markerOf returns the column of the marker for target t. It is 0 for a pitch
+// target, and for a number that is not a target.
 func markerOf(t int) int {
 	if t < len(tickedMarker) {
 		return tickedMarker[t]
@@ -396,15 +405,16 @@ type song struct {
 	cuts             [][2]int64
 	copy             int
 	claims           ymxr.Claims
+	pitch            tickedPitch
 }
 
 // songOf returns the tune, or false if a row starts a source or selects a cut
-// that the file does not have, or has a target above 27.
+// that the file does not have, or has a reserved target.
 func songOf(tune ymxr.File) (*song, bool) {
 	table := tune.Table
 	s := &song{rows: table.Rows(), repeat: table.Repeat(), effects: tune.Effects & 0xFF,
 		syncs: ymxr.HasSyncs(tune.Effects), mappingAt: tune.Mapping(0),
-		cutAt: tune.CutColumn(0), copy: -1, claims: tune.Claims}
+		cutAt: tune.CutColumn(0), copy: -1, claims: tune.Claims, pitch: pitchOf(tune)}
 	for c := 0; c < table.Columns(); c++ {
 		s.columns = append(s.columns, table.Column(c))
 	}
@@ -426,7 +436,7 @@ func songOf(tune ymxr.File) (*song, bool) {
 	}
 	for r := 0; r < s.rows; r++ {
 		for e := 0; e < 4; e++ {
-			if v := s.at(r, ymxr.Effect+4*e); v&0x80 != 0 && v&0x7F > ymxr.SyncTarget+2 {
+			if v := s.at(r, ymxr.Effect+4*e); v&0x80 != 0 && s.reserved(v&0x7F) {
 				return nil, false
 			}
 			if v := s.at(r, ymxr.Effect+4*e+1); v&0x80 != 0 && v&0x7F >= len(s.sources) {
@@ -440,6 +450,12 @@ func songOf(tune ymxr.File) (*song, bool) {
 		}
 	}
 	return s, true
+}
+
+// reserved reports whether a target is one that this version leaves to a later
+// one. A pitch target is reserved in a file without the pitch columns.
+func (s *song) reserved(target int) bool {
+	return target >= len(tickedMarker) && (s.pitch.at < 0 || !ymxr.IsPitch(target))
 }
 
 func sourceOf(table *dtx.Table, counted bool) *tickedSource {
@@ -592,6 +608,9 @@ type plainEffect struct {
 	cut, crun             int
 	pending               *pendingStart
 	count                 int
+	// note and detune are the kept ones: an entry of the scale and the number of
+	// a detune (SPEC.md 1.14).
+	note, detune int
 }
 
 // tickedSwitch is a switch: the tick in which a deferred start happens. It
@@ -620,6 +639,8 @@ type plain struct {
 	// start. Both are for load, and nil without it.
 	played   func(r int)
 	switched func(i int)
+	// wrote is called for each write of a pitch source on effect i, or nil.
+	wrote func(i int, one pitchByte)
 }
 
 func newPlain(s *song, length int64) *plain {
@@ -681,6 +702,9 @@ func (p *plain) effect(i, r int) {
 			fx.pending = nil
 			rr := s.rowsOf(source)
 			fx.crun = fx.cut
+			if ymxr.IsPitch(fx.target) {
+				fx.crun = 0 // it plays every row (SPEC.md 1.11.1)
+			}
 			fl := s.cutRows(fx.crun, rr)
 			if k&0x80 != 0 && k&0x20 != 0 {
 				fx.place = fl[0]
@@ -693,8 +717,10 @@ func (p *plain) effect(i, r int) {
 			fx.source = source
 			fx.using = fx.target
 			fx.connected = true
+			p.pitchFrame(i)
 		}
-	} else if x&0x80 != 0 && counted && fx.connected && fx.source != 0 {
+	} else if x&0x80 != 0 && counted && fx.connected && fx.source != 0 &&
+		!ymxr.IsPitch(fx.using) {
 		fx.crun = fx.cut
 		fl := s.cutRows(fx.crun, s.rowsOf(fx.source))
 		if !(fl[0] <= fx.place && fx.place <= fl[1]) {
@@ -719,6 +745,9 @@ func (p *plain) effect(i, r int) {
 		p.timers.control(i, k&7)
 		if k&0x20 != 0 && (src&0x80 == 0 || src == 0x80) && fx.connected && fx.source != 0 {
 			fx.place = s.cutRows(fx.crun, s.rowsOf(fx.source))[0]
+			if p.counting(i) {
+				p.pitchFrame(i)
+			}
 		}
 	} else if n != 0 {
 		p.timers.data(i, n)
@@ -756,6 +785,9 @@ func (p *plain) tick(i int) {
 	r := 1
 	if source != nil {
 		r = source.rows
+	}
+	for _, one := range p.pitchTick(i) {
+		p.write(i, one)
 	}
 	fl := s.cutRows(fx.crun, r)
 	if !p.last(i) {
@@ -829,6 +861,11 @@ func (p *plain) step() {
 	if !p.ended {
 		r := p.row
 		t.now = 0.0
+		for i := 0; i < 4; i++ {
+			if p.song.effects&(1<<i) != 0 {
+				p.pitchChange(i, r)
+			}
+		}
 		for i := 0; i < 4; i++ {
 			if p.song.effects&(1<<i) != 0 {
 				p.effect(i, r)
@@ -926,9 +963,10 @@ const (
 	// xcSelect is an entry for a row that writes the prescaler select, where
 	// others have the number of a cut.
 	xcSelect = 0xFF
-	// shapeSquare is the handler for a square. The numbers of the others are
-	// in shapeOf.
+	// shapeSquare is the handler for a square, and shapePitch is for those of a
+	// pitch source. The numbers of the others are in shapeOf.
 	shapeSquare = 0xFF
+	shapePitch  = 11
 	// accessNone and accessWrite are for the first access of a frame's code
 	// to a select: there was none, or it was a write. For a read it is the
 	// value, which is 0 or higher.
@@ -988,6 +1026,7 @@ type following struct {
 	// the model also follows a source that repeats through every row that changes
 	// its timer.
 	deferE    [4]bool
+	rateE     [4]bool // Rate of TickedCore
 	early     bool
 	next      int64
 	leftHi    int
@@ -1011,6 +1050,7 @@ func newFollowing(s *song, length int64, core TickedCore, plain *plain) *followi
 		f.cutE[e] = f.mapped && s.cutAt >= 0 && s.effects&ymxr.Cuts != 0 &&
 			core.Cut&(1<<e) != 0
 		f.deferE[e] = f.defers && s.effects&ymxr.Defers != 0 && core.Defer&(1<<e) != 0
+		f.rateE[e] = core.Rate&(1<<e) != 0
 	}
 	f.early = earlyOf(s)
 	f.claims = s.owned()
@@ -1450,7 +1490,8 @@ func (f *following) gapStart(e, s, k int, n int64) {
 		return
 	}
 	if !f.deferE[e] && (source == nil || source.columns == nil ||
-		source.repeat != source.rows && (loops(r) || !small(source))) {
+		source.repeat != source.rows &&
+			(loops(r) || !small(source) || ymxr.IsPitch(r.target))) {
 		if loops(r) {
 			r.mark = 0
 		}
@@ -2014,6 +2055,9 @@ func (f *following) shapeOf(r *record, s int) int {
 		return 0
 	}
 	columns := len(source.columns)
+	if ymxr.IsPitch(r.target) {
+		return shapePitch
+	}
 	if r.target >= ymxr.SyncTarget && f.song.syncs {
 		return 10
 	}
@@ -2153,7 +2197,7 @@ func (f *following) effect(e, row int, n int64) {
 			f.gapStart(e, source, k, n)
 			if f.defers {
 				f.anchor(e, k, n)
-			} else if f.mapped && k&0x80 == 0 && r.mark == markRecuts {
+			} else if f.mapped && k < 0xE0 && r.mark == markRecuts {
 				f.resolve(e, n)
 			}
 			if x&0x80 != 0 && f.cutE[e] {
@@ -2168,13 +2212,24 @@ func (f *following) effect(e, row int, n int64) {
 			if f.mapE[e] {
 				r.run = r.mapping
 			}
+			if ymxr.IsPitch(r.target) {
+				r.crun, r.run = 0, 0
+			}
 			f.start(e, source, k, n)
 		}
 	} else {
+		// a pitch source uses neither, so the row only keeps them
+		pitched := r.shape == shapePitch
 		if f.cutE[e] && x&0x80 != 0 {
-			f.recut(e, x, k, n)
+			if pitched {
+				r.cut = x & 0x7F
+			} else {
+				f.recut(e, x, k, n)
+			}
 		}
-		if f.mapE[e] && m&0x80 != 0 {
+		if pitched && m&0x80 != 0 {
+			r.mapping = m & 0x7F
+		} else if f.mapE[e] && m&0x80 != 0 {
 			r.mapping = m & 0x7F
 			if r.mark == markRecuts {
 				f.resolve(e, n)
@@ -2206,9 +2261,12 @@ func (f *following) effect(e, row int, n int64) {
 			}
 			// Without a count, the frame reads the select, and writes the
 			// kept count again on a stopped timer.
+			// With one, it can test whether the timer runs (effect.S, .both).
 			counts := count != 0 || k&0x10 != 0
 			if !counts {
 				count = r.count
+			} else if f.rateE[e] {
+				f.read(e)
 			}
 			if counts || f.read(e)&7 == 0 {
 				if r.mark == markRow {
@@ -2265,7 +2323,7 @@ func (f *following) anchor(e, k int, n int64) {
 		return
 	}
 	r.aok = false
-	if f.mapped && k&0x80 == 0 && r.mark == markRecuts {
+	if f.mapped && r.mark == markRecuts {
 		f.resolve(e, n)
 	}
 }
@@ -2574,6 +2632,27 @@ func (f *following) switchTo(e int, n int64, now float64, place int64) {
 	}
 }
 
+// notePeriod has the two bits of a note after which a row writes a period: the
+// set bit and the coarse bit.
+const notePeriod = ymxr.NoteSet | ymxr.NoteCoarse
+
+// notes is for the notes of a row. A note with the coarse bit under a running
+// pitch source reads the select, because the period is not written if the timer
+// is stopped (pitch.S, PITCHROW).
+func (f *following) notes(row int) {
+	s := f.song
+	if s.pitch.at < 0 {
+		return
+	}
+	for e := 0; e < 4; e++ {
+		if s.effects&(1<<e) != 0 && f.rec[e].shape == shapePitch &&
+			s.at(row, ymxr.Effect+4*e+1)&0x80 == 0 &&
+			s.at(row, s.pitch.at+4+e)&notePeriod == notePeriod {
+			f.read(e)
+		}
+	}
+}
+
 // frame prepares frame n: first the switches in the ticks of the frame
 // before, then the pass, and then the work for the row. row is -1 after the
 // end of a tune that plays once. The first access to each select goes in
@@ -2600,6 +2679,7 @@ func (f *following) frame(n int64, row int, switches []tickedSwitch) {
 	if row < 0 {
 		return
 	}
+	f.notes(row)
 	for e := 0; e < 4; e++ {
 		if f.song.effects&(1<<e) != 0 {
 			f.effect(e, row, n)

@@ -1,0 +1,1124 @@
+package schema
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxs/go/ymxs"
+)
+
+// pitches is the part of a tune on the pitch targets, 31 to 34 (SPEC.md 1.14,
+// 2.1, 3.7). It makes another tune, whose sources on these targets are those
+// of the file: one column, with new numbers for the levels. The encoder then
+// writes these sources and their starts as it writes all others. The pitch
+// columns and the pitch block come from here.
+//
+// A row of the file has one value for the first pass and for the loop. pass is
+// 0 for the first one and 1 for the loop. Before the repeat row both are the
+// same.
+type pitches struct {
+	tune   ymxs.Tune
+	rows   []ymxs.Row
+	repeat int
+	passes passes
+
+	// frames has the row of the original tune for each row, for the errors.
+	frames []int
+
+	// out has the rows of the tune that this makes.
+	out []ymxs.Row
+
+	// starts has the starts of the tune by row, and in a row by timer, A to D.
+	// at has the index of each by its row and its effect.
+	starts []timerStart
+	at     map[[2]int]int
+
+	// lasts has, for each pass, row and effect, the last start up to the row,
+	// and runs the start whose effect runs when the row writes its registers.
+	// Both are indexes in starts, or none.
+	lasts, runs [2][][4]int
+
+	// pairs has the pairs in the order in which they first start, and sources
+	// the sources of the file for them.
+	pairs   []*pair
+	sources []*fileSource
+
+	// notes has the rows that set a note, and leftOut the registers that the
+	// file leaves out, for the warnings.
+	notes   []noteRow
+	leftOut []leftOut
+
+	// periods has the periods of the scale for the tones and of that for the
+	// buzzer, and highest the highest entry of each that the tune uses, or
+	// none.
+	periods [2][]int
+	highest [2]int
+}
+
+// timerStart is a start of the tune. pair is nil if its target is not a pitch
+// target.
+type timerStart struct {
+	row   int
+	timer ymxs.Timer
+	start ymxs.Start
+	pair  *pair
+
+	// before is the start before this one on the same timer, and under the
+	// one whose effect still runs, for each pass. Both are indexes in starts,
+	// or none.
+	before, under [2]int
+
+	// resets reports whether the start in the file resets the place, although
+	// that of the tune does not (places).
+	resets bool
+}
+
+// pair is a source of the tune that a timer starts on a pitch target (SPEC.md
+// 3.7).
+type pair struct {
+	effect, source int
+	target         ymxs.Target
+	buzzer         bool
+
+	// register is the first of the two registers of the period: R0, R2, R4 or
+	// R11.
+	register int
+
+	// levels has the levels in the rows of the source, from the lowest number
+	// on, and detunes the numbers of the detunes that the rows select for it,
+	// in the order of their first use.
+	levels, detunes []int
+
+	file *fileSource
+}
+
+// fileSource is a source of the file for one pair, or for several on different
+// effects. source is its number in the tune, and number that in the new tune.
+// ranks has the levels of the tune for each level of the file: more than one
+// if they have the same entry in every detune.
+type fileSource struct {
+	source, number int
+	pairs          []*pair
+	detunes        []int
+	ranks          [][]int
+
+	// list has the detunes with their numbers in the file, each as the
+	// entries for the levels of the file. A number that is still free is nil.
+	list [][]int
+}
+
+// noteRow is a row that sets the note and the detune of an effect. ons has the
+// pair that runs in each pass, and number is the number of the detune in the
+// lists of both.
+type noteRow struct {
+	row, effect, note, detune int
+	ons                       [2]*pair
+	coarse                    bool
+	number                    int
+}
+
+// leftOut is a register that rows set while a source on a pitch target of
+// this timer writes it. rows has the rows of the original tune.
+type leftOut struct {
+	timer    ymxs.Timer
+	target   ymxs.Target
+	register ymxs.Register
+	rows     []int
+}
+
+// pitched returns the tune with the sources of the file for its pitch
+// targets, and the part for the columns and the block. That part is nil for a
+// tune without a start on a pitch target.
+func pitched(tune ymxs.Tune, repeat int, passes passes, frames []int) (ymxs.Tune, *pitches,
+	error) {
+	rows := ymxs.Rows(tune)
+	p := &pitches{tune: tune, rows: rows, repeat: repeat, passes: passes, frames: frames,
+		out: slices.Clone(rows), at: map[[2]int]int{}, highest: [2]int{none, none}}
+	if err := p.findStarts(); err != nil || len(p.pairs) == 0 {
+		return tune, nil, err
+	}
+	p.walk()
+	for _, step := range []func() error{p.places, p.overlaps, p.findNotes, p.registers, p.values,
+		p.share, p.lists} {
+		if err := step(); err != nil {
+			return tune, nil, err
+		}
+	}
+	return p.tuned(), p, nil
+}
+
+// findStarts finds the starts and the pairs. An error is about a source or a
+// start that the player does not have for a pitch target.
+func (p *pitches) findStarts() error {
+	for f, row := range p.rows {
+		for _, one := range ymxs.Operations(row) {
+			start, is := one.Operation.(ymxs.Start)
+			if !is {
+				continue
+			}
+			now := timerStart{row: f, timer: one.Timer, start: start}
+			ons := p.passes.targets(f, one.Timer)
+			if slices.ContainsFunc(ons, ymxs.IsPitch) {
+				if err := p.limits(now, ons); err != nil {
+					return err
+				}
+				now.pair = p.pairOf(effectOf(one.Timer), start.Source, ons[0])
+			}
+			p.at[[2]int{f, effectOf(one.Timer)}] = len(p.starts)
+			p.starts = append(p.starts, now)
+		}
+	}
+	return nil
+}
+
+// limits returns an error if a start on a pitch target is not one that the
+// player has. ons has its target in each pass.
+func (p *pitches) limits(now timerStart, ons []ymxs.Target) error {
+	at, name := p.frames[now.row], ymxs.TargetName(ons[0])
+	if len(ons) > 1 {
+		return fmt.Errorf("row %d: Timer %s starts on the target the timer keeps, %s in the"+
+			" first pass and %s in the loop, and a start on a pitch target has one target", at,
+			now.timer, name, ymxs.TargetName(ons[1]))
+	}
+	if !whole(p.tune, now.start) {
+		return cutError(at, name)
+	}
+	if now.start.Deferred {
+		return fmt.Errorf("row %d: %s starts deferred, which this version leaves to a later"+
+			" one (SPEC.md section 8)", at, name)
+	}
+	source := p.tune.Sources[now.start.Source-1]
+	repeat, repeats := source.Table.Repeat()
+	if !repeats {
+		return fmt.Errorf("the source %s runs on %s and plays once, and a source there"+
+			" repeats from row 0", source.Name, name)
+	}
+	if repeat != 0 {
+		return fmt.Errorf("the source %s runs on %s and repeats from row %d, and a source"+
+			" there repeats from row 0", source.Name, name, repeat)
+	}
+	if rows := ymxs.SourceSize(source); rows > ymxr.PitchRows {
+		return fmt.Errorf("the source %s runs on %s and has %d rows, and a source there is %d"+
+			" rows at most", source.Name, name, rows, ymxr.PitchRows)
+	}
+	return nil
+}
+
+// cutError returns the error of an effect on this target with a part of its
+// source.
+func cutError(at int, target string) error {
+	return fmt.Errorf("row %d: %s runs under a cut, which this version leaves to a later one"+
+		" (SPEC.md section 8)", at, target)
+}
+
+// pairOf returns the pair of this effect, source and target.
+func (p *pitches) pairOf(effect, source int, target ymxs.Target) *pair {
+	for _, one := range p.pairs {
+		if one.effect == effect && one.source == source && one.target == target {
+			return one
+		}
+	}
+	out := &pair{effect: effect, source: source, target: target,
+		buzzer:   target == ymxs.Target(ymxs.PitchBuzzer{}),
+		register: ymxs.Number(ymxs.TargetRegisters(target)[0])}
+	for _, row := range p.tune.Sources[source-1].Table.Rows {
+		if !slices.Contains(out.levels, row[0]) {
+			out.levels = append(out.levels, row[0])
+		}
+	}
+	slices.Sort(out.levels)
+	p.pairs = append(p.pairs, out)
+	return out
+}
+
+// walk finds the effects that run at each row, and the start before each
+// start.
+func (p *pitches) walk() {
+	now := [4]int{none, none, none, none}
+	last := now
+	p.lasts[0], p.runs[0] = make([][4]int, len(p.rows)), make([][4]int, len(p.rows))
+	for pass := range p.runs {
+		from := 0
+		if pass == 1 {
+			from = p.repeat
+			p.lasts[1], p.runs[1] = slices.Clone(p.lasts[0]), slices.Clone(p.runs[0])
+		}
+		for f := from; f < len(p.rows); f++ {
+			for _, one := range ymxs.Operations(p.rows[f]) {
+				i := effectOf(one.Timer)
+				switch one.Operation.(type) {
+				case ymxs.Stop:
+					now[i] = none
+				case ymxs.Start:
+					n := p.at[[2]int{f, i}]
+					start := &p.starts[n]
+					for both := pass; both < 2; both++ {
+						start.before[both], start.under[both] = last[i], now[i]
+					}
+					now[i], last[i] = n, n
+				}
+			}
+			p.lasts[pass][f], p.runs[pass][f] = last, now
+			for i, timer := range timers {
+				if p.rows[f].Restores[timer] {
+					now[i] = none
+				}
+			}
+		}
+	}
+}
+
+// plays returns the pair that runs on effect i when row f writes its
+// registers, or nil.
+func (p *pitches) plays(pass, f, i int) *pair {
+	if n := p.runs[pass][f][i]; n != none {
+		return p.starts[n].pair
+	}
+	return nil
+}
+
+// after returns the values that timer keeps after row f in this pass.
+func (p *pitches) after(pass, f int, timer ymxs.Timer) ymxs.Kept {
+	if pass == 0 {
+		return p.passes.first[f][timer]
+	}
+	return p.passes.loop[f][timer]
+}
+
+// before returns the values that timer keeps before row f in this pass.
+func (p *pitches) before(pass, f int, timer ymxs.Timer) ymxs.Kept {
+	switch {
+	case pass == 1 && f == p.repeat:
+		return p.passes.first[len(p.rows)-1][timer]
+	case f == 0:
+		return ymxs.KeptNone
+	}
+	return p.after(pass, f-1, timer)
+}
+
+// places reports an error for a start without a place reset for which the
+// player does not have the place of the tune. The player has the place of a
+// source on a pitch target in the vector of the timer, and that of another
+// source in the tick handler.
+//
+// It also reports one for a deferred start while a source on a pitch target
+// runs: the ticks of that source do not make the switch.
+//
+// A source of one row has two in the file, and its place in the tune is always
+// 0. A start after it therefore resets the place in the file. That is an error
+// if in the other pass another source runs before the start.
+func (p *pitches) places() error {
+	for n := range p.starts {
+		now := &p.starts[n]
+		at := p.frames[now.row]
+		for _, under := range now.under {
+			if now.start.Deferred && under != none && p.starts[under].pair != nil {
+				return fmt.Errorf("row %d: Timer %s defers a start while a source on %s runs,"+
+					" which this version leaves to a later one (SPEC.md section 8)", at,
+					now.timer, ymxs.TargetName(p.starts[under].pair.target))
+			}
+		}
+		if now.start.Change.PlaceReset {
+			continue
+		}
+		// single is the number of a source of one row, or 0.
+		single, moves := 0, false
+		for pass, before := range now.before {
+			if before == none {
+				continue
+			}
+			last := p.starts[before].pair
+			if (last == nil) != (now.pair == nil) {
+				return fmt.Errorf("row %d: Timer %s starts on %s without placeReset after a"+
+					" source on %s, and a start between a pitch target and another one needs"+
+					" placeReset", at, now.timer,
+					ymxs.TargetName(p.after(pass, now.row, now.timer).Target),
+					ymxs.TargetName(p.before(pass, now.row, now.timer).Target))
+			}
+			if last == nil {
+				continue
+			}
+			if ymxs.SizeOf(p.tune, last.source) == 1 {
+				single = last.source
+			} else {
+				moves = true
+			}
+		}
+		if single == 0 || ymxs.SizeOf(p.tune, now.start.Source) == 1 {
+			continue
+		}
+		if moves {
+			return fmt.Errorf("row %d: Timer %s starts on %s without placeReset, in one pass"+
+				" after the source %s of one row and in the other after a longer one, and a"+
+				" source of one row has two in the file", at, now.timer,
+				ymxs.TargetName(now.pair.target), p.tune.Sources[single-1].Name)
+		}
+		now.resets = true
+	}
+	return nil
+}
+
+// findNotes finds the rows that set a note and a detune: each start on a pitch
+// target, and each change that sets another note or detune for one that runs.
+func (p *pitches) findNotes() error {
+	for f, row := range p.rows {
+		for _, one := range ymxs.Operations(row) {
+			i := effectOf(one.Timer)
+			change, changes := one.Operation.(ymxs.Change)
+			if changes {
+				if err := p.adapt(f, i, one.Timer, change); err != nil {
+					return err
+				}
+			}
+			ons := [2]*pair{p.plays(0, f, i), p.plays(1, f, i)}
+			on := ons[0]
+			if on == nil {
+				on = ons[1]
+			}
+			if on == nil {
+				continue
+			}
+			if !changes {
+				if err := p.note(f, i, one.Timer, ons, true); err != nil {
+					return err
+				}
+				continue
+			}
+			moves := false
+			for pass, on := range ons {
+				if on != nil {
+					was, is := p.before(pass, f, one.Timer), p.after(pass, f, one.Timer)
+					moves = moves || *was.Note != *is.Note || *was.Detune != *is.Detune
+				}
+			}
+			if !moves {
+				continue
+			}
+			if ons[0] == nil || ons[1] == nil {
+				return fmt.Errorf("row %d: Timer %s changes the note or the detune of a source"+
+					" on %s that runs in one pass alone, and a row of the file does so in both"+
+					" or in neither", p.frames[f], one.Timer, ymxs.TargetName(on.target))
+			}
+			if err := p.note(f, i, one.Timer, ons, change.PlaceReset); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// adapt leaves out the mapping and the cut of a change on an effect that has a
+// source on a pitch target. Such a source does not use the mapping, and plays
+// from its first row to its last. On an idle timer a change only sets the
+// values for the next start (YMXS, SPEC.md 4.3), which writes these columns.
+//
+// A row has one mapping column and one cut column for both passes. If one pass
+// needs a column for an effect on another target, and the last source in the
+// other pass is on a pitch target, that is an error.
+func (p *pitches) adapt(f, i int, timer ymxs.Timer, change ymxs.Change) error {
+	if !slices.ContainsFunc(p.pairs, func(one *pair) bool { return one.effect == i }) {
+		return nil
+	}
+	pitch, others, needs := false, false, ""
+	for pass := range p.runs {
+		last := p.lasts[pass][f][i]
+		runs := p.runs[pass][f][i] != none
+		if last != none && p.starts[last].pair != nil {
+			on := p.starts[last].pair
+			if runs && change.Cut != nil && *change.Cut != ymxs.Whole(p.tune.Sources[on.source-1]) {
+				return cutError(p.frames[f], ymxs.TargetName(on.target))
+			}
+			pitch = true
+		} else if runs {
+			others = true
+			was := p.before(pass, f, timer)
+			if change.Cut != nil {
+				needs = "cut"
+			} else if slices.ContainsFunc(ymxs.MappingOf(change),
+				func(part ymxs.RegisterValue) bool {
+					return was.Part(part.Register) != part.Value
+				}) {
+				needs = "mapping"
+			}
+		}
+	}
+	if others && !pitch {
+		return nil
+	}
+	if needs != "" {
+		return fmt.Errorf("row %d: Timer %s changes the %s of an effect that is on a pitch"+
+			" target in one pass alone, and a row of the file does so in both or in neither",
+			p.frames[f], timer, needs)
+	}
+	change.Cut, change.Mapping = nil, nil
+	p.operate(f, timer, change)
+	return nil
+}
+
+// operate replaces the operation of a timer in row f of the new tune.
+func (p *pitches) operate(f int, timer ymxs.Timer, operation ymxs.Operation) {
+	p.out[f].Operations = maps.Clone(p.out[f].Operations)
+	p.out[f].Operations[timer] = operation
+}
+
+// note adds a row that sets the note and the detune that the timer keeps after
+// it. The coarse bit is 1 if the row starts a source or resets the place, and
+// otherwise if the high byte of a period changes in one of the passes (SPEC.md
+// 1.14).
+func (p *pitches) note(f, i int, timer ymxs.Timer, ons [2]*pair, coarse bool) error {
+	once, again := p.after(0, f, timer), p.after(1, f, timer)
+	for _, one := range []struct {
+		name        string
+		first, loop int
+	}{{"note", *once.Note, *again.Note}, {"detune", *once.Detune, *again.Detune}} {
+		if one.first != one.loop {
+			return fmt.Errorf("row %d: Timer %s plays at the %s the timer keeps, %d in the"+
+				" first pass and %d in the loop, and a row has one for both: set the note and"+
+				" the detune in this row", p.frames[f], timer, one.name, one.first, one.loop)
+		}
+	}
+	note, detune := *once.Note, *once.Detune
+	for pass, on := range ons {
+		if !slices.Contains(on.detunes, detune) {
+			on.detunes = append(on.detunes, detune)
+		}
+		scale := 0
+		if on.buzzer {
+			scale = 1
+		}
+		if p.periods[scale] == nil {
+			p.periods[scale] = ymxs.Periods(*ymxs.ScaleOf(p.tune, on.target), ymxs.LastNote+1)
+		}
+		for _, level := range on.levels {
+			entry := note + p.entry(detune, level)
+			p.highest[scale] = max(p.highest[scale], entry)
+			if !coarse {
+				was := p.before(pass, f, timer)
+				before := *was.Note + p.entry(*was.Detune, level)
+				coarse = p.periods[scale][entry]>>8 != p.periods[scale][before]>>8
+			}
+		}
+	}
+	p.notes = append(p.notes, noteRow{row: f, effect: i, note: note, detune: detune, ons: ons,
+		coarse: coarse})
+	return nil
+}
+
+// entry returns the distance of a level from the note in a detune.
+func (p *pitches) entry(detune, level int) int {
+	return p.tune.Detunes[detune-1].Entries[level]
+}
+
+// overlaps reports an error if another effect writes a register of the period
+// of a source on a pitch target while both run. A tick of that source leaves
+// out a byte that is the same as in the row before (SPEC.md 5.1.4), so the
+// value of the other effect would remain.
+//
+// The error is only about an effect that is known to run. A source that plays
+// once can end before the source on the pitch target starts, and a deferred
+// start can come after that source. For both YMXS has a warning (YMXS rule 2).
+func (p *pitches) overlaps() error {
+	for pass := range p.runs {
+		for f := pass * p.repeat; f < len(p.rows); f++ {
+			for _, timer := range ymxs.Timers {
+				on := p.plays(pass, f, effectOf(timer))
+				if on == nil || p.rows[f].Restores[timer] {
+					continue
+				}
+				for _, second := range ymxs.Timers {
+					target := p.runsOn(pass, f, second)
+					if second == timer || target == nil || p.rows[f].Restores[second] {
+						continue
+					}
+					for _, register := range ymxs.TargetRegisters(target) {
+						if n := ymxs.Number(register); n == on.register || n == on.register+1 {
+							return fmt.Errorf("row %d: Timer %s plays on %s while Timer %s runs"+
+								" on %s, and both write %s, which this version leaves to a later"+
+								" one (SPEC.md section 8)", p.frames[f], timer,
+								ymxs.TargetName(on.target), second, ymxs.TargetName(target),
+								register)
+						}
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// runsOn returns the target to which the ticks of a timer write after row f,
+// or nil if it is not known that the timer has a source then.
+func (p *pitches) runsOn(pass, f int, timer ymxs.Timer) ymxs.Target {
+	n, kept := p.runs[pass][f][effectOf(timer)], p.after(pass, f, timer)
+	if n != none && p.starts[n].start.Deferred && p.starts[n].row == f {
+		n, kept = p.starts[n].under[pass], p.before(pass, f, timer)
+	}
+	if n == none || p.starts[n].start.Deferred {
+		return nil
+	}
+	now := p.starts[n]
+	if now.row != f && now.start.Source != ymxs.Frame {
+		if _, repeats := p.tune.Sources[now.start.Source-1].Table.Repeat(); !repeats {
+			return nil
+		}
+	}
+	return kept.Target
+}
+
+// registers leaves out each register that a row sets while a source on a pitch
+// target writes it. The frame writes the registers after the effects, and a
+// tick writes the high byte of a period only if it changes, so the register
+// could keep the value of the row. There is a warning for it, except in the
+// row that starts the source, where the start writes the period. A row that
+// restores the timer sets the value for after the source, and keeps it.
+//
+// It also leaves out the sync of a voice whose period such a source writes
+// (YMXS, SPEC.md 3.9.3). A register or a sync that is left out in one pass
+// alone is an error.
+func (p *pitches) registers() error {
+	alone := func(f, i int, what string) error {
+		on := p.plays(0, f, i)
+		if on == nil {
+			on = p.plays(1, f, i)
+		}
+		return fmt.Errorf("row %d: the row %s while Timer %s plays on %s in one pass alone,"+
+			" and a row of the file does so in both or in neither", p.frames[f], what,
+			timers[i], ymxs.TargetName(on.target))
+	}
+	for f, row := range p.rows {
+		for _, one := range ymxs.Registered(row) {
+			n := ymxs.Number(one.Register)
+			first, loop := p.writer(0, f, n, true), p.writer(1, f, n, true)
+			if first == none && loop == none {
+				continue
+			}
+			if first == none || loop == none {
+				return alone(f, max(first, loop), "sets "+one.Register.String())
+			}
+			p.out[f].Registers = maps.Clone(p.out[f].Registers)
+			delete(p.out[f].Registers, one.Register)
+			if p.starts[p.runs[0][f][first]].row != f || p.starts[p.runs[1][f][loop]].row != f {
+				p.warn(f, first, one.Register)
+			}
+		}
+		for v, voice := range ymxs.Voices {
+			first, loop := p.writer(0, f, 2*v, false), p.writer(1, f, 2*v, false)
+			if !row.Syncs[v] || first == none && loop == none {
+				continue
+			}
+			if first == none || loop == none {
+				return alone(f, max(first, loop), "syncs voice "+voice.String())
+			}
+			p.out[f].Syncs[v] = false
+		}
+	}
+	return nil
+}
+
+// writer returns the first effect, by timer, whose source on a pitch target
+// writes its periods to register n when row f writes its registers, or none.
+// If stays is true, a timer that the row restores does not count.
+func (p *pitches) writer(pass, f, n int, stays bool) int {
+	for _, timer := range ymxs.Timers {
+		i := effectOf(timer)
+		on := p.plays(pass, f, i)
+		if on != nil && (on.register == n || on.register+1 == n) &&
+			!(stays && p.rows[f].Restores[timer]) {
+			return i
+		}
+	}
+	return none
+}
+
+// warn adds a row for the warning about this register.
+func (p *pitches) warn(f, i int, register ymxs.Register) {
+	target := p.plays(0, f, i).target
+	at := slices.IndexFunc(p.leftOut, func(one leftOut) bool {
+		return one.timer == timers[i] && one.target == target && one.register == register
+	})
+	if at < 0 {
+		at = len(p.leftOut)
+		p.leftOut = append(p.leftOut, leftOut{timer: timers[i], target: target,
+			register: register})
+	}
+	if row := p.frames[f]; !slices.Contains(p.leftOut[at].rows, row) {
+		p.leftOut[at].rows = append(p.leftOut[at].rows, row)
+	}
+}
+
+// warnings returns one warning for each timer, target and register that rows
+// set under a source.
+func (p *pitches) warnings() []string {
+	var out []string
+	for _, one := range p.leftOut {
+		more := ""
+		if rows := len(one.rows) - 1; rows > 0 {
+			more = fmt.Sprintf(", as in %d more", rows)
+		}
+		out = append(out, fmt.Sprintf("row %d: the row sets %s while Timer %s plays on %s, and"+
+			" the file leaves the register out%s", one.rows[0], one.register, one.timer,
+			ymxs.TargetName(one.target), more))
+	}
+	return out
+}
+
+// values sets a register again in a row that reads its frame value, if the
+// file has left out the last row that set it. A frame sync reads it, and so
+// does copy from frame (YMXS, SPEC.md 3.8.1, 3.9.3). In such a row the frame
+// does not write the register itself. It is an error if the value differs
+// between the two passes, or if one of them does not read it in this row.
+func (p *pitches) values() error {
+	type state struct {
+		value [14]int
+		stale [14]bool
+	}
+	row := func(s *state, f int) {
+		for _, one := range ymxs.Registered(p.rows[f]) {
+			n := ymxs.Number(one.Register)
+			_, kept := p.out[f].Registers[one.Register]
+			s.value[n], s.stale[n] = one.Value, !kept
+		}
+	}
+	var first, loop, end state
+	for f := range p.rows {
+		row(&end, f)
+	}
+	for f := range p.rows {
+		if f == p.repeat {
+			loop = end
+		}
+		row(&first, f)
+		row(&loop, f)
+		for _, register := range ymxs.Registers {
+			n := ymxs.Number(register)
+			if !first.stale[n] && !loop.stale[n] {
+				continue
+			}
+			once, exact := p.reads(0, f, register)
+			again, also := p.reads(1, f, register)
+			if !(once && first.stale[n]) && !(again && loop.stale[n]) {
+				continue
+			}
+			if !exact || !also || first.value[n] != loop.value[n] {
+				return fmt.Errorf("row %d: copy from frame or a sync reads %s, whose value the"+
+					" file leaves out because a source on a pitch target ran on it: set %s in"+
+					" this row", p.frames[f], register, register)
+			}
+			p.out[f].Registers = maps.Clone(p.out[f].Registers)
+			if p.out[f].Registers == nil {
+				p.out[f].Registers = map[ymxs.Register]int{}
+			}
+			p.out[f].Registers[register] = first.value[n]
+			first.stale[n], loop.stale[n] = false, false
+		}
+	}
+	return nil
+}
+
+// reads reports whether row f, or a tick after it, reads the frame value of
+// the register. The second result reports whether the row can set the
+// register for that alone: no other effect runs on it, and copy from frame
+// does not start later.
+func (p *pitches) reads(pass, f int, register ymxs.Register) (bool, bool) {
+	copies, alone := false, true
+	for _, timer := range ymxs.Timers {
+		n := p.runs[pass][f][effectOf(timer)]
+		if n == none || !slices.Contains(ymxs.TargetRegisters(p.after(pass, f, timer).Target),
+			register) {
+			continue
+		}
+		now := p.starts[n]
+		if now.start.Source != ymxs.Frame {
+			alone = false
+			continue
+		}
+		copies = true
+		alone = alone && !(now.row == f && now.start.Deferred)
+	}
+	n := ymxs.Number(register)
+	syncs := n < 6 && p.out[f].Syncs[n/2] && alone && !copies
+	return copies || syncs, (copies || syncs) && alone
+}
+
+// share makes the sources of the file. Pairs of one source on different
+// effects share one if the order of the levels is the same in the detunes of
+// all of them. A timer that starts a source on two targets has two pairs, and
+// so the file has the source twice.
+func (p *pitches) share() error {
+	for _, one := range p.pairs {
+		ranks, clash := p.ranks(one, one.detunes)
+		source, name := p.tune.Sources[one.source-1], ymxs.TargetName(one.target)
+		if clash != nil {
+			return fmt.Errorf("the source %s runs on %s with detune %d, %s, where level %d is"+
+				" below level %d, and with detune %d, %s, where it is above it, and the player"+
+				" has one order for the levels of a source", source.Name, name, clash.rises,
+				p.tune.Detunes[clash.rises-1].Name, clash.low, clash.high, clash.falls,
+				p.tune.Detunes[clash.falls-1].Name)
+		}
+		if one.buzzer && len(ranks) > ymxr.PitchLevels/2 {
+			return fmt.Errorf("the source %s runs on %s with %d levels, and a source there has"+
+				" %d levels at most", source.Name, name, len(ranks), ymxr.PitchLevels/2)
+		}
+		for _, file := range p.sources {
+			if one.file == nil && file.source == one.source && p.joins(file, one) {
+				one.file = file
+			}
+		}
+		if one.file == nil {
+			one.file = &fileSource{source: one.source}
+			p.sources = append(p.sources, one.file)
+		}
+		one.file.pairs = append(one.file.pairs, one)
+		one.file.detunes = union(one.file.detunes, one.detunes)
+		one.file.ranks, _ = p.ranks(one, one.file.detunes)
+	}
+	return nil
+}
+
+// joins reports whether the pair can use this source of the file.
+func (p *pitches) joins(file *fileSource, one *pair) bool {
+	for _, other := range file.pairs {
+		if other.effect == one.effect {
+			return false
+		}
+	}
+	detunes := union(file.detunes, one.detunes)
+	ranks, clash := p.ranks(one, detunes)
+	return clash == nil && len(detunes) <= ymxr.PitchDetunes &&
+		!(one.buzzer && len(ranks) > ymxr.PitchLevels/2)
+}
+
+// clash is two levels in another order in two detunes: low is below high in
+// the detune rises, and above it in the detune falls.
+type clash struct {
+	low, high, rises, falls int
+}
+
+// ranks returns the levels of a pair in the order of their entries in these
+// detunes. Levels with the same entry in each of them are one rank. The
+// player writes the two halves of a tone in an order that depends on which of
+// two levels has the higher pitch, so this order must be the same in every
+// detune (SPEC.md 3.7). For the buzzer there is no such order, and the levels
+// are in that of their numbers.
+func (p *pitches) ranks(one *pair, detunes []int) ([][]int, *clash) {
+	levels, sums := slices.Clone(one.levels), map[int]int{}
+	for x, low := range one.levels {
+		for _, detune := range detunes {
+			sums[low] += p.entry(detune, low)
+		}
+		for _, high := range one.levels[x+1:] {
+			found := clash{low: low, high: high}
+			for _, detune := range detunes {
+				rise := p.entry(detune, high) - p.entry(detune, low)
+				if rise > 0 && found.rises == 0 {
+					found.rises = detune
+				}
+				if rise < 0 && found.falls == 0 {
+					found.falls = detune
+				}
+			}
+			if found.rises != 0 && found.falls != 0 && !one.buzzer {
+				return nil, &found
+			}
+		}
+	}
+	if !one.buzzer {
+		slices.SortStableFunc(levels, func(a, b int) int { return sums[a] - sums[b] })
+	}
+	var out [][]int
+	for _, level := range levels {
+		at := slices.IndexFunc(out, func(rank []int) bool {
+			return !slices.ContainsFunc(detunes, func(detune int) bool {
+				return p.entry(detune, rank[0]) != p.entry(detune, level)
+			})
+		})
+		if at < 0 {
+			at = len(out)
+			out = append(out, nil)
+		}
+		out[at] = append(out[at], level)
+	}
+	return out, nil
+}
+
+// entriesOf returns a detune as the entries for the levels of the file. The
+// player needs two levels, so a source with one has its entry twice.
+func (p *pitches) entriesOf(file *fileSource, detune int) []int {
+	var out []int
+	for _, rank := range file.ranks {
+		out = append(out, p.entry(detune, rank[0]))
+	}
+	if len(out) == 1 {
+		out = append(out, out[0])
+	}
+	return out
+}
+
+// lists numbers the detunes. A row has one number for both passes. If another
+// source runs in the loop, the detune is therefore at the same place in the
+// lists of both.
+//
+// A new note is in the registers after the frame, or after the first tick whose
+// row has another level than the row before it (YMXS, SPEC.md 3.10.6). A source
+// can have one level alone, and two levels of the tune can be one in the file,
+// whose tick then leaves the period out. Each row that sets a note of such a
+// source therefore has the coarse bit, so that the frame writes the period.
+func (p *pitches) lists() error {
+	for n := range p.notes {
+		one := &p.notes[n]
+		var in []*fileSource
+		var entries [][]int
+		for _, on := range one.ons {
+			if !slices.Contains(in, on.file) {
+				in = append(in, on.file)
+				entries = append(entries, p.entriesOf(on.file, one.detune))
+				one.coarse = one.coarse || len(on.file.ranks) == 1 ||
+					len(on.file.ranks) < len(on.levels)
+			}
+		}
+		one.number = placeOf(in, entries, false)
+		if one.number == none {
+			one.number = placeOf(in, entries, true)
+		}
+		if one.number >= ymxr.PitchDetunes {
+			on := one.ons[0]
+			if len(one.ons[1].file.list) > len(on.file.list) {
+				on = one.ons[1]
+			}
+			return fmt.Errorf("the source %s runs on %s with more than %d detunes, and the"+
+				" number of a detune is one byte", p.tune.Sources[on.source-1].Name,
+				ymxs.TargetName(on.target), ymxr.PitchDetunes)
+		}
+		for i, file := range in {
+			for len(file.list) <= one.number {
+				file.list = append(file.list, nil)
+			}
+			file.list[one.number] = entries[i]
+		}
+	}
+	// A number that is still free is not selected, and has the first detune.
+	for _, one := range p.sources {
+		used := slices.IndexFunc(one.list, func(entries []int) bool { return entries != nil })
+		for k := range one.list {
+			if one.list[k] == nil {
+				one.list[k] = one.list[used]
+			}
+		}
+	}
+	return nil
+}
+
+// placeOf returns the first number at which each of the lists has the entries
+// for it, or none. If free is true, the number can also be free in a list.
+func placeOf(in []*fileSource, entries [][]int, free bool) int {
+	for number := 0; ; number++ {
+		fits, ended := true, true
+		for i, one := range in {
+			if number < len(one.list) {
+				ended = false
+				fits = fits && (slices.Equal(one.list[number], entries[i]) ||
+					free && one.list[number] == nil)
+			} else {
+				fits = fits && free
+			}
+		}
+		if fits {
+			return number
+		}
+		if ended {
+			return none
+		}
+	}
+}
+
+// tuned returns the new tune. The sources of the file for pitch targets come
+// after those of the tune.
+func (p *pitches) tuned() ymxs.Tune {
+	out := p.tune
+	out.Sources = slices.Clone(out.Sources)
+	for _, one := range p.sources {
+		out.Sources = append(out.Sources, p.sourceOf(one))
+		one.number = len(out.Sources)
+	}
+	for _, now := range p.starts {
+		if now.pair == nil {
+			continue
+		}
+		start := now.start
+		start.Source, start.Change.Cut = now.pair.file.number, nil
+		start.Change.PlaceReset = start.Change.PlaceReset || now.resets
+		p.operate(now.row, now.timer, start)
+	}
+	if p.repeat < len(p.rows) {
+		out.Table = ymxs.Repeating(p.out, p.repeat)
+	} else {
+		out.Table = ymxs.Once(p.out)
+	}
+	return out
+}
+
+// sourceOf returns a source as the file has it. A row for the buzzer has the
+// level in bits 6 to 4 and the shape below it. The player needs two rows, so
+// a source of one row has it twice (SPEC.md 3.7).
+func (p *pitches) sourceOf(one *fileSource) ymxs.Source {
+	source := p.tune.Sources[one.source-1]
+	var rows [][]int
+	for _, row := range source.Table.Rows {
+		value := slices.IndexFunc(one.ranks, func(rank []int) bool {
+			return slices.Contains(rank, row[0])
+		})
+		if one.pairs[0].buzzer {
+			value = value<<4 | row[1]
+		}
+		rows = append(rows, []int{value})
+	}
+	if len(rows) == 1 {
+		rows = append(rows, rows[0])
+	}
+	return ymxs.Source{Name: source.Name, Table: ymxs.Repeating(rows, 0)}
+}
+
+// write writes the pitch columns into a table with all groups (SPEC.md 1.14).
+func (p *pitches) write(column [][]byte) {
+	for _, one := range p.notes {
+		high := ymxr.NoteSet | one.note>>8
+		if one.coarse {
+			high |= ymxr.NoteCoarse
+		}
+		at := ymxr.PitchColumn + one.effect
+		column[at][one.row] = byte(one.number)
+		column[at+4][one.row] = byte(high)
+		column[at+8][one.row] = byte(one.note)
+	}
+}
+
+// block returns the pitch block. started has the numbers of the sources of
+// the new tune in the order of the file.
+func (p *pitches) block(started []int) (ymxr.Pitch, error) {
+	var out ymxr.Pitch
+	for i, scale := range []*ymxs.Scale{p.tune.ToneScale, p.tune.BuzzerScale} {
+		if p.highest[i] != none {
+			out.Scales[i] = ymxr.Scale{Period: scale.Period, Entries: p.highest[i] + 1,
+				Octave: scale.Octave}
+		}
+	}
+	lists, detunes := map[string]int{}, map[string]int{}
+	for n, number := range started {
+		at := slices.IndexFunc(p.sources, func(one *fileSource) bool {
+			return one.number == number
+		})
+		if at < 0 {
+			continue
+		}
+		one := p.sources[at]
+		var list []int
+		for _, entries := range one.list {
+			key := fmt.Sprint(entries)
+			if _, known := detunes[key]; !known {
+				detunes[key] = len(out.Detunes)
+				out.Detunes = append(out.Detunes, entries)
+			}
+			list = append(list, detunes[key])
+		}
+		key := fmt.Sprint(list)
+		if _, known := lists[key]; !known {
+			lists[key] = len(out.Lists)
+			out.Lists = append(out.Lists, list)
+		}
+		for _, pair := range one.pairs {
+			out.Pairs = append(out.Pairs, ymxr.PitchPair{Effect: pair.effect, Source: n + 1,
+				Target: ymxs.TargetNumber(pair.target), Levels: max(2, len(one.ranks)),
+				List: lists[key]})
+		}
+	}
+	return out, out.Fits()
+}
+
+// verify reads the columns as a player does, in the first pass and in the
+// loop. After each row, each effect must have the same rows as in the tune: a
+// row is the entry of the scale for its level, and for the buzzer also its
+// shape. An error here is a fault of this package and not of the tune.
+func (p *pitches) verify(columns ymxr.Columns, sources []ymxr.Source) error {
+	at := ymxr.PitchColumnOf(columns.Effects)
+	var target, source, note, detune [4]int
+	for pass := range 2 {
+		from := 0
+		if pass == 1 {
+			from = p.repeat
+		}
+		for f := from; f < len(p.rows); f++ {
+			for i, timer := range timers {
+				if set := int(columns.Column[ymxr.Effect+4*i][f]); set >= 0x80 {
+					target[i] = set & 0x7F
+				}
+				if set := int(columns.Column[ymxr.Effect+4*i+1][f]); set >= 0x80 {
+					source[i] = set & 0x7F
+				}
+				if high := int(columns.Column[at+4+i][f]); high&ymxr.NoteSet != 0 {
+					note[i] = (high&ymxr.NoteHigh)<<8 | int(columns.Column[at+8+i][f])
+					detune[i] = int(columns.Column[at+i][f])
+				}
+				var player [][2]int
+				if source[i] != 0 && ymxr.IsPitch(target[i]) {
+					player = playerRows(columns.Pitch, i, source[i], target[i], note[i],
+						detune[i], sources)
+				}
+				if !slices.Equal(player, p.tuneRows(pass, f, i)) {
+					return fmt.Errorf("row %d: the columns of Timer %s play other periods than"+
+						" the tune on a pitch target", p.frames[f], timer)
+				}
+				if p.rows[f].Restores[timer] {
+					source[i] = 0
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// playerRows returns the entry and the shape for each row that an effect plays
+// with these values, or nil if the block does not have them.
+func playerRows(block ymxr.Pitch, effect, source, target, note, detune int,
+	sources []ymxr.Source) [][2]int {
+	pair := block.PairOf(effect, source)
+	if pair == nil || pair.Target != target {
+		return nil
+	}
+	entries := block.DetuneOf(*pair, detune)
+	var out [][2]int
+	for _, value := range sources[source-1].Columns[0] {
+		level, shape := int(value)&^ymxr.Mark, 0
+		if target == ymxr.PitchBuzzer {
+			level, shape = level>>4, level&0x0F
+		}
+		if level >= len(entries) {
+			return nil
+		}
+		out = append(out, [2]int{note + entries[level], shape})
+	}
+	return out
+}
+
+// tuneRows returns the entry and the shape for each row that an effect plays
+// in the tune after row f, or nil if it is not on a pitch target.
+func (p *pitches) tuneRows(pass, f, i int) [][2]int {
+	on := p.plays(pass, f, i)
+	if on == nil {
+		return nil
+	}
+	kept := p.after(pass, f, timers[i])
+	var out [][2]int
+	for _, row := range p.tune.Sources[on.source-1].Table.Rows {
+		shape := 0
+		if on.buzzer {
+			shape = row[1]
+		}
+		out = append(out, [2]int{*kept.Note + p.entry(*kept.Detune, row[0]), shape})
+	}
+	if len(out) == 1 {
+		out = append(out, out[0])
+	}
+	return out
+}

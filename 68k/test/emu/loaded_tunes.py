@@ -272,17 +272,24 @@ def packed(flags, work):
     return paths, live
 
 
+def without_the_lookup(host):
+    """Whether a core without the lookup plays this host tune. It does not
+    have a deferred start, a mapping, a cut, copy from frame or a pitch
+    source."""
+    return not host[HEAD + 8] & 0xF0 and word(host, HEAD + 4) < 12
+
+
 def past_the_room(files, count):
     """Checks a tune whose near part is larger than the room. Init then uses
     that part in the host tune. So the tune must play directly after the
     player, and init must return -1 for an address that is out of the reach
     of the ticks. The player is the full core for the tune with the
-    smallest near part. Only tunes without a deferred start, a mapping, a
-    cut or copy from frame are used."""
+    smallest near part, so only tunes for a core without the lookup are
+    used."""
     plain = []
     for file in files:
         host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
-        if not host[HEAD + 8] & 0xF0:
+        if without_the_lookup(host):
             plain.append((long(host, 12), file, host))
     small, large = min(plain), max(plain)
     assert small[0] < large[0], "the tunes have near parts of one size"
@@ -310,12 +317,12 @@ def past_the_workspace(files, count):
     """Checks a tune that needs more than the workspace of the player. Init
     must return -1 and leave the workspace. After the host has written the
     size of a larger workspace to the player, init must start the tune. The
-    player is the full core for the tune that needs the least. Only tunes
-    without a deferred start, a mapping, a cut or copy from frame are used."""
+    player is the full core for the tune that needs the least, so only tunes
+    for a core without the lookup are used."""
     plain = []
     for file in files:
         host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
-        if not host[HEAD + 8] & 0xF0:
+        if without_the_lookup(host):
             plain.append((long(host, MEMORY), file, host))
     small, large = min(plain), max(plain)
     assert small[0] < large[0], "the tunes need workspaces of one size"

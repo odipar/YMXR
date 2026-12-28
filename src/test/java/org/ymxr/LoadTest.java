@@ -223,14 +223,15 @@ final class LoadTest {
                 Load.warning(tune, Ticked.length(1206), PC, 0, null));
     }
 
-    /** The targets above 27 are left to a later version (SPEC.md 8.2). A tune
-     *  with one has no warning, and each value of its bar column is 0. Byte 388
-     *  of claims.ymxr is the target of a start. */
+    /** A start on a reserved target is left to a later version (SPEC.md 2.1,
+     *  8.2). A tune with one has no warning, and each value of its bar column
+     *  is 0. The pitch targets are reserved in a file without the pitch
+     *  columns. Byte 388 of claims.ymxr is the target of a start. */
     @Test
-    void aTargetAbove27HasNoWarningAndNoBar() throws IOException {
+    void aReservedTargetHasNoWarningAndNoBar() throws IOException {
         byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
         assertEquals(0x89, file[388] & 0xFF, "setR9");
-        for (int target : new int[] {0x9C, 0xFF}) {
+        for (int target : new int[] {0x9C, 0x9F, 0xA3, 0xFF}) {
             file[388] = (byte) target;
             TuneFile tune = TuneFile.read(file);
             assertEquals("null", warning(tune, PC), "target " + (target & 0x7F));
@@ -271,12 +272,23 @@ final class LoadTest {
         }
         assertTick(section, "a target of a sync", Load.HIGHEST, Load.SYNC);
         assertTick(section, "copy from frame on a target of a sync", 0, Load.SYNC_COPIED);
+        String[] writes = {"no register written", "one register", "two registers",
+            "three registers"};
+        for (int n = 0; n < 4; n++) {
+            int more = n * Load.PITCH_WRITE;
+            assertTick(section, "a pitch source, " + writes[n], 0,
+                    new int[] {Load.PITCH[0] + more, Load.PITCH[1] + more});
+        }
         assertRow(section, "a step of the sync length past the first", Load.STEP);
         assertRow(section, "a transformation", Load.MAPPED);
         assertRow(section, "the write of 15 before a tone period", Load.RAISED);
         assertRow(section, "the raster monitor", Load.MONITOR);
         assertRow(section, "the raster monitor, copy from frame on the faster handler",
                 Load.MONITOR + Load.AIMED_MONITOR);
+        int monitor = Load.MONITOR + Load.PITCH_MONITOR;
+        assertRow(section, "the raster monitor, a pitch source", monitor);
+        assertRow(section, "the raster monitor, a pitch source below the highest effect",
+                monitor + Load.HIGHEST);
         assertRow(section, "a column read through an absolute address", Load.ABSOLUTE);
         assertPass(section, "a source of several rows", Load.PASS);
         assertPass(section, "a source of one row", Load.PASS_ONE);

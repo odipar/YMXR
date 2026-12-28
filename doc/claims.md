@@ -105,7 +105,7 @@ the record. YMXS, SPEC.md 1.1, 1.6 and 1.10 describe the fields, and
 
 ### 4.1 The claim list
 
-A file of version 16 has the offset of the list in the long at 24
+From version 16 on a file has the offset of the list in the long at 24
 (SPEC.md 3.6.1). If all timers are implicit, the other columns select
 the version. Binding sets bit 5 of byte 10, and puts the list after the
 index (BINARIES.md 1.1).
@@ -152,7 +152,7 @@ In `68k/player/ticks.S`, the macro `KEEP` is for claims, and `RESTORE`,
 are in the tune. For a tune with implicit timers, the last two of these,
 `ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can compute from the table when
 each timer is needed, and add entries for it. They do so for files of
-versions 7 to 16.
+versions 7 to 17.
 
 - `-lazy` makes the first claim as late as possible.
 - `-restore[G]` restores a timer after a `Stop` if it is idle for at

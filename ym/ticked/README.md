@@ -104,6 +104,14 @@ resets the timer. Cases v2 to v5 add a start without a cut, a mapping
 and two columns. In v6 a deferred start is pending. In v7 the source has
 ended, and its old cut stays.
 
+## Starts after a source that plays once
+
+**`later-starts.json`.** A play-once source halts, and a row starts
+another source with a new prescaler and count. That row resets the
+place, the timer or neither. In u2 the start is on a sync target, and
+the voice must sync there. In u4 it is of a pitch source of one row.
+Each tune has a cut, so that the core has the lookup.
+
 ## A recut and a remap in one row
 
 `recut-remap.json` has six tunes for the linker: r1 to r6. In each, a
@@ -129,11 +137,19 @@ plays once on Timer A and a cut on Timer B.
 
 ## A new prescaler on a running timer
 
-`prescalers.json` has two tunes for each timer. In t1 to t4 a row sets
+`prescalers.json` has three tunes for each timer. In t1 to t4 a row sets
 another prescaler on the running timer. In t5 to t8 deferred starts do
 that, in a play call and in the routine for a late one. Before such a
 write the player reads the data register (SPEC.md 1.9.4). The rig
 requires that read of both players, in every tune.
+
+In t9 to t12 every row sets another prescaler and another count:
+prescaler 4 with count 71, or prescaler 64 with count 4. A tick of the
+timer must not come between the two writes (SPEC.md 1.9.4). With the new
+count 4 at the old prescaler 4 its period is about 52 cycles. That is
+shorter than a tick, so the play call does not end. With `-timed` a play
+call of 1,000 ticks is an error. With `-masked` the interrupt level must
+be 6 or 7 from the first write to the second.
 
 ## The time that interrupts wait
 

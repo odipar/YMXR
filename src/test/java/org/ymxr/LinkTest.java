@@ -143,10 +143,11 @@ final class LinkTest {
             }
             // A core with lookups has the piece for remaps and the one for
             // cuts in the frame code of each effect, the routines for cuts
-            // and lookups, and the register steps for a tune with syncs and
-            // copy from frame. The piece for deferred starts is in a core
-            // that has them. A core with deferred starts or with the ring
-            // does not have the code for the short loops.
+            // and lookups, the code for pitch sources, and the register steps
+            // for a tune with syncs and copy from frame. The piece for
+            // deferred starts is in a core that has them. A core with
+            // deferred starts or with the ring does not have the code for the
+            // short loops.
             boolean buffered = binary.name().contains("-buf");
             assertEquals(!defer && !buffered, Link.loops(table), binary.name());
             if (defer || buffered) {
@@ -157,11 +158,13 @@ final class LinkTest {
                 all.remove("lookup");
                 all.remove("copysync");
                 all.remove("claimcopysync");
+                all.remove("pitch");
             }
             for (int i = 0; i < 4; i++) {
                 if (!map) {
                     all.remove("map" + i);
                     all.remove("cut" + i);
+                    all.remove("pitch" + i);
                 }
                 if (!defer) {
                     all.remove("defer" + i);
@@ -333,7 +336,7 @@ final class LinkTest {
         assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "count0",
                 "align"),
                 List.copyOf(blocks("preempt.ymxr")));
-        assertEquals(List.of("one", "one0", "effect0", "effects", "align"),
+        assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "align"),
                 List.copyOf(blocks("retune.ymxr")));
         assertEquals(List.of("effect1", "effects", "align"),
                 List.copyOf(blocks("turrican.ymxr")));
@@ -408,6 +411,88 @@ final class LinkTest {
                 && !mapped.contains("defer3"), "mapped.ymxr: " + mapped);
         assertEquals(List.of("effect0", "effect3", "effects", "defer0", "defer3", "align"),
                 List.copyOf(blocks("deferred.ymxr")));
+    }
+
+    /** The block that writes a count and another prescaler of a running
+     *  timer (SPEC.md 1.9.4), for the effects of the kit that have such a
+     *  row. In claims.ymxr and cuts.ymxr each effect has one prescaler, and in
+     *  deferred.ymxr and mapped.ymxr these rows are deferred starts. */
+    @Test
+    void theRatesOfTheKitsTunes() throws IOException {
+        java.util.Map<String, List<Integer>> rates = new java.util.TreeMap<>();
+        try (Stream<Path> files = Files.list(KIT)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".ymxr")
+                    && !path.endsWith("wrong-version.ymxr")).toList()) {
+                TuneFile tune = TuneFile.read(Files.readAllBytes(file));
+                List<Integer> effects = new ArrayList<>();
+                for (int i = 0; i < 4; i++) {
+                    if ((tune.effects() & 1 << i) != 0 && Link.rates(tune, i)) {
+                        effects.add(i);
+                    }
+                }
+                if (!effects.isEmpty()) {
+                    rates.put(file.getFileName().toString(), effects);
+                }
+            }
+        }
+        assertEquals(java.util.Map.of("retune.ymxr", List.of(0), "sync-starts.ymxr", List.of(0),
+                "synergy.ymxr", List.of(0, 1)), rates);
+        // t9 to t12 have such a row in every frame, on Timers A, B, C and D
+        List<TuneFile> both = TickedTest.tunes("prescalers.json").subList(8, 12);
+        List<Integer> effects = List.of(0, 2, 3, 1);
+        for (int k = 0; k < both.size(); k++) {
+            assertTrue(Link.blocks(List.of(both.get(k))).contains("rate" + effects.get(k)),
+                    "t" + (k + 9));
+        }
+    }
+
+    /** The code for pitch sources is linked for the effects that start one, so
+     *  the player of a tune without the pitch columns does not have it. */
+    @Test
+    void onlyATuneWithPitchSourcesHasTheirBlocks() throws IOException {
+        java.util.Map<String, List<String>> pitches = new java.util.TreeMap<>();
+        try (Stream<Path> files = Files.list(KIT)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".ymxr")
+                    && !path.endsWith("wrong-version.ymxr")).toList()) {
+                String name = file.getFileName().toString();
+                List<String> found = blocks(name).stream()
+                        .filter(block -> block.startsWith("pitch")).toList();
+                if (!found.isEmpty()) {
+                    pitches.put(name, found);
+                }
+            }
+        }
+        List<String> three = List.of("pitch", "pitch0", "pitch1", "pitch2");
+        assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three), pitches);
+    }
+
+    /** The pitch block of a file can have a pair on an effect that the tune
+     *  does not use. Init still reads the timer of that effect and writes its
+     *  chains, so the linked player has the blocks of the effect. */
+    @Test
+    void aPairOnAnUnusedEffectHasTheBlocksOfTheEffect() throws IOException {
+        byte[] file = Files.readAllBytes(KIT.resolve("pitch.ymxr"));
+        for (int unused : new int[] {0b100, 0b111}) {
+            file[8] &= (byte) ~unused;
+            Set<String> blocks = Link.blocks(List.of(TuneFile.read(file)));
+            assertTrue(blocks.containsAll(List.of("pitch", "pitch2", "effect2", "effects")),
+                    () -> "without the effects " + unused + " the blocks are " + blocks);
+        }
+    }
+
+    /** All tunes of a set run the code of {@code rate0}. If one of them
+     *  starts a source of effect 0 on a sync target, the code must test
+     *  whether the timer runs, also if another one has the row that needs
+     *  {@code rate0}. */
+    @Test
+    void theRatesOfASetWithASync() throws IOException {
+        TuneFile retune = TuneFile.read(Files.readAllBytes(KIT.resolve("retune.ymxr")));
+        TuneFile even = TuneFile.read(Files.readAllBytes(KIT.resolve("sync-even.ymxr")));
+        assertTrue(!Link.blocks(List.of(retune)).contains("ratesync0"));
+        assertTrue(!Link.blocks(List.of(even)).contains("rate0"));
+        for (List<TuneFile> set : List.of(List.of(retune, even), List.of(even, retune))) {
+            assertTrue(Link.blocks(set).containsAll(List.of("rate0", "ratesync0")));
+        }
     }
 
     /** The handlers with lookups for a tune: for each effect, the kinds of
@@ -678,10 +763,10 @@ final class LinkTest {
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
-        // the frame code of an effect is in two pieces, before and after the
-        // starts of the handlers
+        // the frame code of an effect is in three pieces: before the starts of
+        // the handlers, after them, and after the block of the rates
         var frame = java.util.stream.IntStream.range(0, 4).map(i -> plain.entrySet().stream()
-                .filter(e -> e.getKey().matches("effect" + i + "_[15]"))
+                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11)"))
                 .mapToInt(java.util.Map.Entry::getValue).sum()).summaryStatistics();
         String range = "each effect needs " + frame.getMin() + " to " + frame.getMax()
                 + " bytes of frame code in the plain core";
@@ -728,10 +813,9 @@ final class LinkTest {
         for (String name : names) {
             TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve(name)));
             boolean defers = (tune.effects() & Columns.DEFERS) != 0;
-            // a tune with mappings, cuts or copy from frame needs a core with
-            // lookups
-            boolean maps = (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES))
-                    != 0;
+            // a tune with mappings, cuts, copy from frame or a pitch source
+            // needs a core with lookups
+            boolean maps = Sndh.maps(tune);
             assertTrue(Link.links(defers, maps), name);
             Binaries.Binary binary = Binaries.binary(false, false, true, defers, maps);
             byte[] carried = Binaries.carried(binary.name());

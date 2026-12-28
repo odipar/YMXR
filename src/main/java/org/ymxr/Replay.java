@@ -32,6 +32,10 @@ final class Replay {
      *     begins at 0, which leaves the values as they are.
      * <li>{@code cut} is the cut of the last start or recut. It begins at 0,
      *     which is the whole source.
+     * <li>{@code note} and {@code detune} are those of the last row that sets
+     *     them: an entry of the scale, and the number of a detune in the list
+     *     of the source. Both begin at 0. {@code coarse} is the coarse bit of
+     *     the row (SPEC.md 1.14).
      * </ul>
      *
      * <p>Until a deferred start has happened, the source still runs with the
@@ -40,32 +44,32 @@ final class Replay {
      */
     record Effect(int target, int source, int select, int count, boolean started,
                   boolean set, boolean timer, boolean place, boolean deferred,
-                  int mapping, int cut) {
+                  int mapping, int cut, int note, int detune, boolean coarse) {
         static final Effect NONE = new Effect(0, 0, 0, 0, false, false, false, false,
-                false, 0, 0);
+                false, 0, 0, 0, 0, false);
     }
 
     final int[] registers = new int[14];
     final int[] written = new int[14];
     /** The voices that the last row syncs, voice A in bit 0 to voice C in bit
-     *  2. This is bit 5 of each coarse column in versions 13 to 15, and in
-     *  version 16 with bit 15 of the word at 10 (SPEC.md 1.12, 3.3.5). */
+     *  2. This is bit 5 of each coarse column in versions 13 to 15, and from
+     *  version 16 on with bit 15 of the word at 10 (SPEC.md 1.12, 3.3.5). */
     int syncs;
     /** The voices with a sync length of 2 in version 14, for which the last
      *  row sets bit 4 of the coarse column, voice A in bit 0 to voice C in
      *  bit 2 (SPEC.md 1.12.2). */
     int evens;
     /** The sync length of voices A, B and C in the last row, 1 to 16. In
-     *  version 15, and in version 16 with bit 14 of the word at 10, it is the
-     *  sync length column plus 1. In version 14 it is 2 if bit 4 is set.
+     *  version 15, and from version 16 on with bit 14 of the word at 10, it is
+     *  the sync length column plus 1. In version 14 it is 2 if bit 4 is set.
      *  Otherwise it is 1 (SPEC.md 1.12.2). */
     final int[] lengths = {1, 1, 1};
     final Effect[] effect = new Effect[4];
     boolean envelopeWritten;
     private final Table table;
     private final byte[][] columns;
-    /** The effects byte. Its bits 5 and 6 mark the columns that come after
-     *  column 29 (SPEC.md 3.3.5). */
+    /** The effects byte, with the marks of the file in the bits above it.
+     *  They determine which columns come after column 29 (SPEC.md 3.3.5). */
     private final int effects;
     private int row;
 
@@ -147,10 +151,19 @@ final class Replay {
             boolean stop = (r[t + 1] & 0xFF) == 0x80;
             int mapping = mapped && !stop ? r[m] & 0x7F : was.mapping();
             int kept = cut && !stop ? r[x] & 0x7F : was.cut();
+            // A row sets the note and the detune together. An effect also
+            // keeps them while it does not run a pitch source (SPEC.md 1.14,
+            // 4.3.3).
+            int p = Columns.pitch(effects);
+            boolean noted = p >= 0 && (r[p + 4 + i] & Pitch.SET) != 0;
+            int note = noted ? (r[p + 4 + i] & Pitch.HIGH) << 8 | r[p + 8 + i] & 0xFF
+                    : was.note();
+            int detune = noted ? r[p + i] & 0xFF : was.detune();
+            boolean coarse = noted && (r[p + 4 + i] & Pitch.COARSE) != 0;
             boolean set = ((r[t] | r[t + 1] | r[t + 2]) & 0x80) != 0 || r[t + 3] != 0 || mapped
-                    || cut;
+                    || cut || noted;
             effect[i] = new Effect(target, source, select, count, started, set, timer, place,
-                    deferred, mapping, kept);
+                    deferred, mapping, kept, note, detune, coarse);
         }
         envelopeWritten = false;
         Arrays.fill(written, -1);

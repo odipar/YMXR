@@ -70,10 +70,11 @@ YMXR_DEFER      equ     0
 ; of an effect in each bank (ymxr_lfill). ymxr_fill also writes the entries
 ; for values with a marker, and the port bits of setR7.
 ;
-; With the lookup, init reads bound tunes of version 7 to 11. Version 11 adds
-; the cut (SPEC.md 1.11), and the descriptor of the core has the highest
-; version that init reads (BINARIES.md 2.2). Without the lookup, init reads
-; versions 7 to 9, and returns -1 for 10 and 11.
+; With the lookup, init reads bound tunes of version 7 to 12. Version 11 adds
+; the cut (SPEC.md 1.11), and version 12 the pitch targets (SPEC.md 1.14,
+; pitch.S). The descriptor of the core has the highest version that init reads
+; (BINARIES.md 2.2). Without the lookup, init reads versions 7 to 9, and
+; returns -1 for 10 to 12.
 ;
 ; The handlers, the installers and the padding begin at ymxr_handlers. The
 ; tools measure the distance to a source from there (BINARIES.md 2.1).
@@ -82,9 +83,10 @@ YMXR_DEFER      equ     0
 YMXR_MAP        equ     0
                 .endif
                 .if     YMXR_MAP
-YMXR_VERSION    equ     $000B           ; the descriptor's version:
-                                        ; versions 7 to 11, including
-                                        ; mapping and cut columns
+YMXR_VERSION    equ     $000C           ; the descriptor's version:
+                                        ; versions 7 to 12, including
+                                        ; mapping, cut and pitch
+                                        ; columns
                 .else
 YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
                                         ; with a table in DTX3 to DTX7

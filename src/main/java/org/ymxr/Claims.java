@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Row;
 
 /**
- * The claim list of a tune file of version 16 (SPEC.md 3.6): the timers that
- * init claims, and then the claims and restores during the tune. Each of
+ * The claim list of a tune file, from version 16 on (SPEC.md 3.6): the timers
+ * that init claims, and then the claims and restores during the tune. Each of
  * these happens at the end of the call for its row, after the last register
  * write. An effect in the list is explicit. The timers of the other effects
  * are implicit: init claims them and stop restores them (SPEC.md 4.1, 4.7).

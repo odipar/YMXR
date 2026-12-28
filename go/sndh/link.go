@@ -2,6 +2,7 @@ package sndh
 
 import (
 	"fmt"
+	"math/bits"
 	"regexp"
 	"sort"
 	"strconv"
@@ -72,7 +73,7 @@ var Blocks = func() []string {
 			all = append(all, fmt.Sprintf("%s%d", test, i))
 		}
 	}
-	for _, part := range []string{"map", "defer"} {
+	for _, part := range []string{"map", "defer", "rate", "ratesync"} {
 		for i := 0; i < 4; i++ {
 			all = append(all, fmt.Sprintf("%s%d", part, i))
 		}
@@ -92,7 +93,11 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("claim%d", i))
 	}
-	return append(all, "claimsync", "claimcopysync", "align")
+	all = append(all, "claimsync", "claimcopysync", "pitch")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("pitch%d", i))
+	}
+	return append(all, "align")
 }()
 
 // Piece is a range of bytes in a core that a link can leave out. Its name is
@@ -346,6 +351,9 @@ func Kind(source *dtx.Table, counted bool) string {
 //     that it uses
 //   - map0 to map3 for each effect with a mapping or a cut, and defer0 to
 //     defer3 for each effect with a deferred start
+//   - rate0 to rate3 for each effect that can have another prescaler and
+//     another count in one row while its timer runs, and ratesync0 to
+//     ratesync3 if a tune of the set also syncs a voice with that effect
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - several if it starts a source that is counted or has several columns
@@ -359,6 +367,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //   - claims for a claim list, claim0 to claim3 for the effects in it, and
 //     claimsync and claimcopysync if it also has syncs, or syncs and copy from
 //     frame
+//   - pitch for a pitch source, and pitch0 to pitch3 for the effects that
+//     start one. Its tick handlers are in the workspace
 //
 // align, the padding before the second bank of handlers, is always needed.
 //
@@ -410,6 +420,13 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 			}
 		}
+		// the pitch block of a file can also have a pair that is not started
+		for _, pair := range tune.Pitch.Pairs {
+			for _, block := range []string{"pitch", "effect"} {
+				needed[fmt.Sprintf("%s%d", block, pair.Effect)] = true
+			}
+			needed["pitch"], needed["effects"] = true, true
+		}
 		for _, lookup := range LookupsOf(tune, loops) {
 			needed[lookup] = true
 			needed[lookup[:2]] = true
@@ -438,6 +455,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			if tune.Effects&ymxr.Defers != 0 && sets(tune, ymxr.Effect+4*i+2, ymxr.Deferred) {
 				needed[fmt.Sprintf("defer%d", i)] = true
 			}
+			if RatesOf(tune, i) {
+				needed[fmt.Sprintf("rate%d", i)] = true
+			}
 			for _, target := range CopiesOf(tune, i) {
 				// Copy from frame uses the counted handler for the number of
 				// columns of its target. The start of several columns has the
@@ -458,9 +478,12 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 				synced, other := false, false
 				for target := range targets[s] {
-					if target >= ymxr.SyncTarget {
+					switch {
+					case ymxr.IsPitch(target):
+						// its handlers are in the workspace
+					case target >= ymxr.SyncTarget:
 						synced = true
-					} else {
+					default:
 						other = true
 					}
 				}
@@ -490,6 +513,13 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 					needed["several"] = true
 				}
 			}
+		}
+	}
+	// every tune of the set runs the code of rate, so its test is needed if
+	// any of them starts the timer of the effect with a sync
+	for i := 0; i < 4; i++ {
+		if needed[fmt.Sprintf("rate%d", i)] && needed[fmt.Sprintf("synced%d", i)] {
+			needed[fmt.Sprintf("ratesync%d", i)] = true
 		}
 	}
 	var ordered []string
@@ -640,6 +670,25 @@ func TestsOf(tune ymxr.File, i int) []string {
 // and a row sets that of this effect.
 func CutsOf(tune ymxr.File, i int) bool {
 	return ymxr.HasCuts(tune.Effects) && sets(tune, tune.CutColumn(i), 0)
+}
+
+// RatesOf reports whether a row can change the prescaler and the count of
+// effect i while its timer runs: one sets both without a timer reset and
+// without a deferred start, whose tick writes them, and the rows of the
+// effect have more than one prescaler. The player then writes both at level 7
+// (68k/player/effect.S, .both).
+func RatesOf(tune ymxr.File, i int) bool {
+	controls := tune.Table.Column(ymxr.Effect + 4*i + 2)
+	counts := tune.Table.Column(ymxr.Effect + 4*i + 3)
+	selects, both := uint(0), false
+	for r, control := range controls {
+		if control&0x80 != 0 {
+			selects |= 1 << (control & 7)
+			both = both || control&(ymxr.TimerReset|ymxr.Deferred) == 0 &&
+				(counts[r] != 0 || control&ymxr.CountValue != 0)
+		}
+	}
+	return both && bits.OnesCount(selects) > 1
 }
 
 // endsAlone reports whether source s has one column with a marker and plays
@@ -1040,12 +1089,13 @@ const (
 )
 
 // Lookup returns the lookup kind for source s on this target, or "" for a
-// square or a source of one row (68k/player/lookup_start.S, .kind).
+// square or a source of one row (68k/player/lookup_start.S, .kind), and for a
+// pitch target, which does not use the mapping (SPEC.md 1.10.1).
 func Lookup(tune ymxr.File, s, target int) string {
 	if tune.Copies() && s == tune.Count() {
 		return CopyLookup(target)
 	}
-	if s < 1 || s > len(tune.Sources) {
+	if s < 1 || s > len(tune.Sources) || ymxr.IsPitch(target) {
 		return ""
 	}
 	switch Kind(tune.Sources[s-1], tune.Counted[s-1]) {

@@ -26,9 +26,11 @@ core. `YM_CORPUS` is the folder of that corpus.
 | blocks kept | dumps | bytes |
 |---|---|---|
 | none | 461 | 1,570 |
-| effect1, effects | 69 | 3,270 |
-| square, square0, effect0, effects | 12 | 3,466 |
-| square, square0, square1, effect0, effect1, effects | 2 | 4,424 |
+| effect1, effects | 68 | 3,272 |
+| effect1, effects, rate1 | 1 | 3,336 |
+| square, square0, effect0, effects | 1 | 3,468 |
+| square, square0, effect0, effects, rate0 | 11 | 3,524 |
+| square, square0, square1, effect0, effect1, effects, rate0, rate1 | 2 | 4,548 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 3 to 5 are there once. Before both,
@@ -39,7 +41,7 @@ by 182 to 216 bytes.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 999,840 | 85% | 1,543,122 | 35% |
+| Plain core | 544 | 1,000,930 | 85% | 1,543,122 | 35% |
 
 ## The floor
 
@@ -82,7 +84,8 @@ so effects 3 and 1 have more code.
 | Timer C | 174 |
 | Timer D | 212 |
 | Shared effects | 928 |
-| Frame, handler and timer per effect | 688 to 772 |
+| Frame, handler and timer per effect | 690 to 774 |
+| `rate0` to `rate3`, each | 56 to 66 |
 | `several` | 1,636 |
 
 </details>
@@ -132,13 +135,13 @@ thousands of ticks a second, so there every cycle counts.
 | Big - Samantha Fox Strip Poker 6 | none | 1,570 | 1,682 |
 | Chambers of Shaolin 5 - you blew it! | none | 1,570 | 1,682 |
 | Circus Attractions  2 | none | 1,570 | 1,682 |
-| DBA 2 | square, square0, effect0, effects | 3,466 | 3,578 |
-| DBA 5 | square, square0, effect0, effects | 3,466 | 3,578 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 4,238 | 4,350 |
-| Retrigger retune, built | one, one0, effect0, effects | 3,278 | 3,390 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects | 4,424 | 4,536 |
-| Turrican - world 4-3 | effect1, effects | 3,270 | 3,382 |
-| Turrican 2 - world completed 1 | effect1, effects | 3,270 | 3,382 |
+| DBA 2 | square, square0, effect0, effects, rate0 | 3,524 | 3,636 |
+| DBA 5 | square, square0, effect0, effects, rate0 | 3,524 | 3,636 |
+| Digidrum preempt, built | square, square0, effect0, effect1, effects | 4,242 | 4,354 |
+| Retrigger retune, built | one, one0, effect0, effects, rate0 | 3,336 | 3,448 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,548 | 4,660 |
+| Turrican - world 4-3 | effect1, effects | 3,272 | 3,384 |
+| Turrican 2 - world completed 1 | effect1, effects | 3,272 | 3,384 |
 | capture | none | 1,570 | 1,682 |
 
 | Floor | Bytes |
@@ -163,7 +166,7 @@ which starts and changes of the cut use.
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 8,156 | 10,946 |
+| `cut.ymxr` | 8,158 | 10,948 |
 
 ## The check
 

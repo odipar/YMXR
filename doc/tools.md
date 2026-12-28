@@ -259,6 +259,9 @@ error, with exit code 1.
 | 30 | 60, 120, 240, 480, 960, 1,920 |
 | 34 | 68, 136, 272, 544, 1,088, 2,176 |
 | 38 | 76, 152, 304, 608, 1,216, 2,432 |
+| 42 | 84, 168, 336, 672, 1,344, 2,688 |
+| 46 | 92, 184, 368, 736, 1,472, 2,944 |
+| 50 | 100, 200, 400, 800, 1,600, 3,200 |
 
 Of these it keeps the one for which the table and the state block
 together are the smallest. With `-copies` it packs the best two again
@@ -275,6 +278,8 @@ player reaches the last one with a signed 16-bit displacement (SPEC.md
 | 38 | 885 | 11 |
 | 41 | 819 | 15 |
 | 42 | 799 | 16 with bar |
+| 53 | 630 | 17 |
+| 54 | 618 | 17 with bar |
 
 **DTX6 and DTX7.** The ring of a DTX6 table is always 256 bytes. If
 `-mN` is another number, the tool reports `the ring is 256 bytes: the
@@ -399,7 +404,7 @@ the timers of a tune at init and releases them when it stops. With these
 flags, the tool adds claims and restores to the list of the bound tune,
 so that the host has a timer while the tune does not need it. This is
 called the *fill*. It applies to the implicit timers of files of
-versions 7 to 16 (SPEC.md 3.6, BINARIES.md 1.1). Entries that the tune
+versions 7 to 17 (SPEC.md 3.6, BINARIES.md 1.1). Entries that the tune
 already has stay as they are.
 
 | Flag | Implicit timer |
@@ -452,7 +457,7 @@ The value of a flag is checked also if the flag is ignored (3.2).
 **Which one?** On the ten tunes of the guides, `-dtx7` had the shortest
 mean play call. For the fewest bytes with one tune in memory use
 `-dtx5 -k1`. For one tune in an SNDH file or a program there is also
-`-dtx7 -m64`: twelve SNDH files are then 5% larger than with
+`-dtx7 -m64`: twelve SNDH files are then 4% larger than with
 `-dtx5 -k1` ([sizes](choice.md#the-flags)), and the mean play call is
 30% shorter ([the formats](performance.md)). For a shorter longest call
 use `-dtx7 -k2`. The [questions in the README](../README.md#choice) lead
@@ -709,8 +714,9 @@ possible the exit code is 1. All errors and their messages are in
 is a row before the padding. If there are several tunes, `tune N: `
 comes before the message, and before each note of the padding (4.4).
 
-- The writer checks the starts, the mappings, the cuts and the limits of
-  the sources. A change counts only if its timer is one of the tune.
+- The writer checks the starts, the mappings, the cuts, the pitch targets
+  and the limits of the sources. A change counts only if its timer is one
+  of the tune.
 - Some errors depend on the loop: a value after row N is one number in
   the first pass and another in the loop. For the kept target,
   prescaler, count and transformation of the last register this is rule
@@ -722,6 +728,11 @@ feature. Without such a row, and without a later feature, it is version
 9 (SPEC.md 3.3.5). For keys, volumes and fades see
 [writing.md](writing.md) 5.7.
 
+A tune with a start on a pitch target, 31 to 34, is version 17. The levels
+of its source can have other numbers in the file than in the tune, and the
+file has only the detunes that rows select
+([ymxs.md](ymxs.md#pitch-targets)).
+
 **7.2 The warnings.** If a tune breaks a rule for writers of YMXS (YMXS,
 SPEC.md 6.3), the tool prints `<tool>: warning: <finding>`, after the
 check and before the report. If there are several tunes, `tune N: `
@@ -731,6 +742,13 @@ ended. The converter calculates the end from the rate, and the result is
 not exact. If the source has ended, the player starts its timer again:
 
     <tool>: warning: row N: Timer T changes the rate of a source that can have ended before this row, and a select written to an idle timer starts it
+
+Another warning is for a register that a row sets while a pitch source
+runs on it. The file leaves it out ([ymxs.md](ymxs.md#pitch-targets)). It
+comes once for each timer, target and register, with the first such row.
+If there are M more of these rows, the line ends with `, as in M more`:
+
+    <tool>: warning: row N: the row sets Rn while Timer T plays on TARGET, and the file leaves the register out
 
 The tools for SNDH files and programs also have warnings after the
 report: about the load of the ticks (12.6), and for a buffered core about
@@ -857,7 +875,7 @@ workspace. `ymxr-multi` combines tune files as they are.
 | A transformation that a timer adds, in the workspace | 256 |
 | The lookups in the player, if these samples bring the first transformation of the call | 6,144 |
 | The same with `-buffered` or `-fill` | 8,192 more |
-| The same with `-carried` | 14,336 more |
+| The same with `-carried` | 17,408 more |
 
 For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
 writes a tune file alone, and counts the player that `ymxs-to-sndh` links
@@ -896,6 +914,7 @@ file without its directory, or `standard input`.
 |---|---|
 | Dump passes | `<name>: replays to its dump` |
 | Tune passes | `<name>: the source, mapping and cut numbers pass the check` |
+| Tune with a pitch block passes | `<name>: the source, mapping, cut and pitch numbers pass the check` |
 | Neither after unpacking | `<name>: neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file` |
 | Failure | `<name>:` then each diagnostic on a new line indented two spaces |
 
@@ -947,9 +966,11 @@ A named file that is neither only counts in K.
 line `the tune file does not read: <message>`. In any other the tool
 checks the columns row by row, by the [checks of the
 format](SPEC.md#tune-check): the numbers of sources, mappings and cuts,
-the columns of a stop, and whether each cut is within its source. A
-start with bit 5 of the control at 0 is correct for every place, because
-the place is used modulo the length of the source (SPEC.md 1.8.4).
+the columns of a stop, and whether each cut is within its source. In a
+tune with pitch targets it also checks the sources of the pitch block,
+and the rows that start them or set a note. A start with bit 5 of the
+control at 0 is correct for every place, because the place is used
+modulo the length of the source (SPEC.md 1.8.4).
 
 ---
 
@@ -974,7 +995,7 @@ rows:
 | `the sources` | `S` |
 | `the rows to record` | `one pass and the loop once`, `one pass` for a tune that plays once, or ROWS |
 
-C is 30 to 42 (SPEC.md 3.3.3).
+C is 30 to 54 (SPEC.md 3.3.3).
 The summary is `ymxr-trace: B bytes of rows`, after the last block.
 
 **9.3 Errors**, with exit code 1:
@@ -1038,6 +1059,7 @@ have is left out.
 | `the source tables` | `N of B bytes` | N sources from source 1 to the image |
 | `the transformations` | `at A, T of B bytes` | T transformations from A to end of file, including padding |
 | `the claim list` | `at A, N entries` | Append init claims if present |
+| `the pitch block` | `at A, B bytes, and R bytes in the state block` | R bytes for the scales and the pitch sources (BINARIES.md 1.6) |
 | `the state block` | `B bytes, which the host finds the workspace for` | Host workspace |
 | `in all` | `B bytes, D over the tune file` | D = bound size minus input size |
 
@@ -1098,8 +1120,9 @@ same.
 
 The version of the multi file is the highest bound version in the set,
 and at least 9 (BINARIES.md 1.2). For a tune of version 10 or 11 the
-bound version is the same. For version 12 and later it is 11 if the tune
-has cuts, otherwise 10 if it has mappings, and otherwise 9.
+bound version is the same. For versions 12 to 16 it is 11 if the tune
+has cuts, otherwise 10 if it has mappings, and otherwise 9. For version
+17 it is 12.
 
 **11.2 Errors.** If file F cannot be read, the message is
 `cannot read F: <message>`, with exit code 2. A tune file with an error
@@ -1117,8 +1140,8 @@ line `ymxr-multi: <name>: B bytes` for each tune, and then
 with `YMXM` is a multi file. The tools that read one check its version,
 its count and its entries, in the order of [BINARIES.md
 0.4](BINARIES.md#multi-errors). The first error is reported, with exit
-code 1. A reader accepts versions 7 to 16, although a writer uses only 9
-to 11 (11.1).
+code 1. A reader accepts versions 7 to 17, although a writer uses only 9
+to 12 (11.1).
 
 ---
 
@@ -1168,9 +1191,9 @@ four tools that write an SNDH file or a program.
   its file was packed without `-pairs` (4.9). An SNDH file and a program
   have the state block in them, so both are smaller too.
 - If bit 4 of the effects byte is set in one of the subtunes, the core
-  has deferred starts. If bit 5, 6 or 7 is, it has the *lookup*, for
-  mappings, cuts and copy from frame. What the tunes do not use is left
-  out (BINARIES.md 2.1).
+  has deferred starts. If bit 5, 6 or 7 is, or if a subtune has a pitch
+  block, it has the *lookup*, for mappings, cuts, copy from frame and
+  pitch targets. What the tunes do not use is left out (BINARIES.md 2.1).
 - A core with the lookup has an area for the pages after it, as large as
   the subtune with the largest one needs. Its offset is in field 36. It
   is within reach of the first handler, and has T bytes for each pair of
@@ -1251,7 +1274,7 @@ in this order. One of the three about how a row is read is always there.
 | Explicit absolute | `-abs, ticks that read a row through an absolute address` |
 | Automatic absolute (12.1) | `ticks that read a row through an absolute address: the tunes end past the 32767 bytes a displacement reaches` |
 | Deferred start | `the deferred start in: a subtune defers a start` |
-| Lookup | `the lookup in: a subtune maps a value, cuts a source or copies from frame` |
+| Lookup | `the lookup in: a subtune maps a value, cuts a source, copies from frame or uses a pitch target` |
 | [Short loops](LINKER.md#short-loops) | `a handler for each row of the short loops on <timers>` |
 | Callbacks | `-callbacks, the room after each handler's rte for a jmp to a host's callback` |
 | Buffered, B = `FRAME_MAX` | `-buffered, the ring the advance fills ahead of play, slots of B bytes at most` |
@@ -1889,8 +1912,8 @@ pages, must be the same.
 | `-ring` | [Buffered versus plain Hatari traces](#ring-traces) |
 | `-advance` | [Buffered 68000 playback](#buffered-playback) without ticks |
 | `-ticked` | Add ticks and compare predictions with actual timers. |
-| `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. |
-| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. |
+| `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. A play call with 1,000 ticks does not end, and is an error. |
+| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. Check that a tick cannot come between a new count and a new select of a running timer (SPEC.md 1.9.4). |
 | `-waits` | With `-map -defer`, measure how long a tick waits beside each feature, on the plain and the buffered player, and compare with [performance.md](performance.md#the-longest-wait-of-a-tick). |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
@@ -1978,11 +2001,12 @@ tunes after them.
 `cores`, `sets`, `switches`, `serial`, `unplaced`, `keptcount`,
 `deferred`, `cutting`, `copying`, `mapped`, `syncing`, `fallbacks`,
 `rejected`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
-`halves`, `loops`, `voices`, `widekept`, `envelope`, `wholebyte`,
-`outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
+`halves`, `loops`, `voices`, `tones`, `pitches`, `widekept`, `envelope`,
+`wholebyte`, `outofreach`, `heads`, `sizes`, `claims`, `program`,
+`tunes`.
 
 `switches`, `serial`, `loops`, `sizes`, `claims` and `program` run only
-if NAMES has them.
+if NAMES has them, and `pitches` also with `-map`.
 
 - `cores` reads the places that init writes in the SNDH core, for each
   subtune, with and without callbacks. It also interrupts a tick after it
@@ -2006,6 +2030,17 @@ if NAMES has them.
   [performance.md](performance.md#short-loops). With `-linked`, each
   effect must have the handlers for its longest short loop. In two more
   tunes, one effect has these handlers and another one does not.
+- `tones` plays tunes in which a tick changes the coarse half of a tone
+  period (SPEC.md 5.1.3). A period between two writes of a tick that is
+  below both the old and the new one is an error.
+- `pitches` plays six written tunes with pitch sources and twelve random
+  ones. It compares each frame and each tick with the model, and each
+  frame with the record of `ymxr-trace`. It also plays one tune with the
+  workspace at five more addresses, and one with its handlers at the ends
+  of 64 KB (BINARIES.md 1.6). For a tune with fifteen long sources, init
+  must not write after the workspace. In the written tunes a tick comes
+  inside a play call: before each instruction with `-onlypitches`, and
+  before one of 24 without it.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-3-to-5).
@@ -2056,6 +2091,7 @@ only reports them.
 | plan.md | Match register instructions to rig cycles on every fixture row. Check unset groups, three gates and sample tick components over 40,000 rows per tune. |
 | `-cycles -map` | Fixture remaps and mapped ticks by build (default, `-lean`, `-abs`) |
 | Default build | Reads, starts and remaps via pages, copies or switches. Include out-of-reach frame copies. Without lookup start a source copy at current row immediately and deferred. |
+| Default build | Ticks, starts, changes, place resets and init of pitch sources by rows and levels, and the cycles of their columns in a row that leaves them unset |
 | Default build | Peaks, periods and units against remap and 34-column sections. Without deferral check cut ticks, starts, recuts and peaks. |
 | `-kit -cycles`, no tune | Sync ticks and starts by source, length and timer. Count select-site `bsr.w` through return. Separate voice row read and check every remaining select. |
 | `-kit -cycles`, no tune | The tick that makes a deferred start, and the cycles that the core with deferred starts adds to a frame |
@@ -2071,9 +2107,10 @@ without `-buffered`. In these cases the number is an average:
 
 - a sync, a deferred start or a cut
 - a start in a tune with a sync, and one of a counted source, of a
-  source with several columns or of copy from frame.
+  source with several columns or of copy from frame
+- a start of a pitch source, and a change of its note or detune.
 
-`68k/test/row-cycles.txt` has the rig's counts for 36 rows of the
+`68k/test/row-cycles.txt` has the rig's counts for 47 rows of the
 conformance tunes. The rig compares them with the player, and the tests
 of both trees compare the differences between these rows with the
 calculated ones. They allow a difference of 100 cycles and a twentieth
@@ -2144,10 +2181,11 @@ starts and the lookup are in it if the tune needs them.
 
 **`-advance`** compares the buffered player with the plain one, without
 ticks. The tunes are those you name, or the kit, the fixtures,
-`ym/square-sync`, the tunes of the check `syncing` and, if it is there,
-`ym/rhyme`. `-corpus` adds a sample of the corpus. `-abs`, `-defer` and
-`-map` select the build. A tune for which the plain init returns -1 is
-skipped.
+`ym/square-sync`, the tunes of the checks `syncing` and `tones` and, if
+it is there, `ym/rhyme`. `-abs`, `-defer` and `-map` select the build.
+`-map` adds the tunes that the rig makes for the lookup, and ten tunes of
+the check `pitches`. `-corpus` adds a sample of the corpus. A tune for
+which the plain init returns -1 is skipped.
 
 1. Advance until 4 frames are ahead. The next advance must return 0.
    Then each play call must return the same as the plain one, and make
@@ -2156,8 +2194,11 @@ skipped.
    the MFP or the read index. If it is clear, play must prepare one
    frame and play it.
 3. Play to the end of the tune, with two advances in every other frame.
-   Then play the tune again without the header of a ring. Init then uses
-   the two slots in the workspace, and each play call advances.
+   In each fourth frame an interrupt comes in the second advance, after
+   1 to 2,000 instructions. It plays the frames in the ring, and then
+   calls play once more on the empty ring. Then play the tune again
+   without the header of a ring. Init then uses the two slots in the
+   workspace, and each play call advances.
 
 For both rings the number of slots must be the one that follows from the
 size of the ring, and S for the G used (BINARIES.md 2.12). Every frame
@@ -2290,11 +2331,12 @@ through the example host. For another bank init must return -1. With
 ### A set with a front
 
 `set_front.py` tests SNDH files with a front (BINARIES.md 3.5). It makes
-two. The first has the DTX3 tunes of the kit at 50 Hz, which share one
+three. The first has the DTX3 tunes of the kit at 50 Hz, which share one
 reader at several periods. The second has six tunes made for the test,
 with two rates, some of them out of the reach of the ticks, so that the
-file has a room. The arguments are flags of `ymxr-sndh`, or `-framesN`.
-With `-abs` there is only the first file.
+file has a room. The third has `voices.ymxr` and a tune with pitch
+sources, whose state block is smaller. The arguments are flags of
+`ymxr-sndh`, or `-framesN`. With `-abs` the second file is left out.
 
 1. Init each subtune in turn, every second one after an exit.
 2. Play 24 frames and fire the ticks.
@@ -2401,6 +2443,14 @@ had reached the chip 12 cycles before the time in the trace. In
 `sync-copies` some syncs of length 16 start at cycle 168 of line 260,
 and are 1,012 cycles in the trace instead of 1,024.
 
+**`pitch_hatari.py`** plays four tunes with pitch sources in Hatari, for
+200 frames each: with a linked player, with one for `-lean`, with one
+for `-buffered`, and with the complete player with the lookup. From the
+start of a timer and its rate follows the time of each tick, and from
+the JSON file of the tune the period and the shape for it. After the
+writes of a tick the registers must have these values. In the play call
+of a frame a tick can still have the note of the row before.
+
 **17.2 `ym/keys.py [--keep]`** tests the keys of a program with twelve
 subtunes, in Hatari without a window (BINARIES.md 4.6 step 4). It sends
 the keys through the command FIFO of Hatari, and sees from the writes to
@@ -2431,6 +2481,8 @@ the runs are divided over jobs is in 19.2 and 19.6.
 | Kit, buffered | `-advance -frames120` on the four combinations of `-defer` and `-map` |
 | Kit, deferred starts, mappings and cuts | `-linked -kit -defer -map` with `-frames24` |
 | Generated tunes | `-linked -generated20 -seed0` |
+| Tunes with pitch sources | `-onlypitches -map`, also with `-perf -defer`, and with `-linked -lean -abs -cb` |
+| Six written tunes with pitch sources, buffered | `-advance -frames300`, `-ticked -frames200`, also with `-linked`, and `-timed -frames60`, each with `-map` |
 | Full `Turrican 2 - world completed 1` | `-refill` against performance.md, including a source refill |
 | Full `Turrican 2 - world completed 1` and `Chambers of Shaolin 5` | `-cycles -onlytunes` in one process and with `-j2`, which print the same lines |
 
@@ -2558,7 +2610,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 |---|---|---|
 | DTX | 0.19.7 | `github.com/odipar/dtx/go v0.19.7` |
 | MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.7` |
-| YMXS | 0.19.3 | `github.com/odipar/ymxs/go v0.19.3` |
+| YMXS | 0.19.4 | `github.com/odipar/ymxs/go v0.19.4` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
@@ -2583,7 +2635,7 @@ repository. Each has four processors, Go, rmac, unicorn and the
 | 1 | `-cycles -kit` for syncs, the longest calls with one, and deferred starts |
 | 1 | `-cycles -onlytunes` with `-dtx7` in `YMXR_FLAGS`, for the play calls in DTX7 |
 | 1 | `-waits -map -defer` for the longest waits of a tick |
-| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
+| 1 | `-onlytunes -stub`, `-onlytunes -hatari`, `-ring`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` and `pitch_hatari.py` under Hatari and EmuTOS (17), and then a recording with `ym/play.sh`, `ym/cost.sh` and `ym/keys.py` |
 
 The jobs for the built tunes, the linked kit and the generated tunes
 each run a part of one method of `RigCallsTest`, through `bin/suite`
@@ -2799,8 +2851,8 @@ them.
 | `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py` with `-cycles`, `-refill`, `-ticked`, `-timed`, `-masked`, `-waits`, `-split`, `-sfx` or `-cost`, and its checks `sizes`, `claims` and `loops`; `RigCallsTest`, `bin/suite` |
 | `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ChoiceTest`, `ParityTest`, `bin/suite` |
 | `DTX_RING`, `DTX_COPIES`, `JOBS` | 18.1 | `ym/convert.py` |
-| `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
-| `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` | the drivers of Hatari, `dummy` by default | `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
+| `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py`, `pitch_hatari.py` |
+| `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` | the drivers of Hatari, `dummy` by default | `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py`, `pitch_hatari.py` |
 | `VBLS` | the frames a run plays | `ym/cost.sh` |
 
 ---

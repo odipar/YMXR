@@ -42,6 +42,11 @@ const LoadCall = 6_656
 // LoadOne and LoadSquare are the same with a transformation, because the
 // handler has the result. In a player with a handler for each row of a short
 // loop, a short loop has the cycles of a square.
+//
+// LoadPitch is a pitch source in a row where the registers stay as they are,
+// and LoadPitchWrite is added for each register that the row writes. Its
+// handlers keep the interrupt level, so the figures are the same for the
+// highest effect.
 var (
 	LoadOne        = [2]int{140, 104}
 	LoadSquare     = [2]int{156, 120}
@@ -51,7 +56,12 @@ var (
 	LoadAimed      = [3][2]int{{140, 104}, {168, 132}, {196, 160}}
 	LoadSync       = [2]int{440, 404}
 	LoadSyncCopied = [2]int{300, 280}
+	LoadPitch      = [2]int{112, 92}
 )
+
+// LoadPitchWrite is the number of cycles of a tick of a pitch source for each
+// register that it writes.
+const LoadPitchWrite = 28
 
 // LoadHighest is the number of cycles that a tick of the highest effect of a
 // tune saves on the normal core. It does not lower the interrupt level,
@@ -77,7 +87,13 @@ const (
 
 // LoadAimedMonitor is the number of cycles that the raster monitor adds to a
 // tick of copy from frame on its faster handler, more than to another tick.
-const LoadAimedMonitor = 12
+// LoadPitchMonitor is that number for a tick of a pitch source. On the normal
+// core that tick then lowers the interrupt level too, except on the highest
+// effect.
+const (
+	LoadAimedMonitor = 12
+	LoadPitchMonitor = 28
+)
 
 // The cycles that are added on a buffered core with deferred starts, for an
 // effect that does not count its passes and for one that does. They are for
@@ -347,6 +363,16 @@ func (l *load) cost(i int) int {
 	if i == l.highest {
 		saved = LoadHighest
 	}
+	if ymxr.IsPitch(fx.using) {
+		monitor := 0
+		if l.monitor != 0 {
+			monitor = LoadPitchMonitor
+			if l.lean == 0 {
+				monitor += LoadHighest - saved
+			}
+		}
+		return LoadPitch[l.lean] + LoadPitchWrite*len(l.pitchTick(i)) + monitor
+	}
 	if fx.using >= ymxr.SyncTarget {
 		steps := l.steps
 		if l.late[i] {
@@ -447,7 +473,7 @@ const LoadVBLRate = 50
 // The model plays at least 3,000 frames, and at least the first pass and one
 // pass of the loop. A frame of a tune at 50 Hz has the length of a PAL VBL.
 // All values are 0 if a row starts a source or selects a cut that the file
-// does not have, or has a target above 27.
+// does not have, or has a reserved target.
 func LoadBar(tune ymxr.File) []byte {
 	rows := tune.Table.Rows()
 	most := make([]int64, rows)
@@ -494,7 +520,7 @@ func LoadCycles(length int64) int64 {
 // row of a short loop. core has the features of a buffered core, and is nil
 // for another one. LoadWarning returns "" if every frame leaves LoadCall
 // cycles or more. It also does so if a row starts a source or selects a cut
-// that the file does not have, or has a target above 27.
+// that the file does not have, or has a reserved target.
 func LoadWarning(tune ymxr.File, length int64, flags, loops int, core *TickedCore) string {
 	s, ok := songOf(tune)
 	if !ok {

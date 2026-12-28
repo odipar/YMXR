@@ -146,7 +146,11 @@ ymxr_unmask\~   equ     *
 ;   the start through a transformation with the remap, map<e>_1;
 ; - with the deferred start, the code that arms and reads a pending
 ;   start, defer<e>_1;
-; - the rest, \{eff}_5, which play.S ends.
+; - the stop, and the count and the select of the row, \{eff}_5;
+; - the count and the select of a running timer, rate<e>_1 and rate<e>_2,
+;   and between them the test whether the timer runs, ratesync<e>_1, for
+;   a tune that syncs a voice;
+; - the rest, \{eff}_11, which play.S ends.
 ;
 ; A link leaves out a piece that the effect does not run. If a branch
 ; that init aims has to reach past pieces that stay, init reads how many
@@ -616,9 +620,9 @@ q\{ct}:         bra.w   \{tick}_done
                 CNTOF   \fx                    ; counted instance of one
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4    ; column in bank 0
                 .if     YMXR_BUFFERED
-                bsr.w   ymxr_brecut
-                .else
-                bsr.w   ymxr_recut
+\{tick}_ccall:  bsr.w   ymxr_brecut             ; ymxr_precut in a tune with a
+                .else                           ; pitch source (pitch.S)
+\{tick}_ccall:  bsr.w   ymxr_recut
                 .endif
                 bra.w   \{tick}_remapck
 ; A start with a cut from 1 to 127. It reads the mapping column, and
@@ -806,7 +810,8 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_rmove              ; past the tests above
                 bra.s   \{tick}_rback
 \{tick}_rslow:  move.l  a2,-(sp)
-                bsr.w   ymxr_remap
+\{tick}_rcall:  bsr.w   ymxr_remap              ; ymxr_premap in a tune with a
+                                                ; pitch source (pitch.S)
                 .if     YMXR_DEFER
 ; If a start is pending, the model reads the control byte of the row, as
 ; at _retune. Such a row always comes here, because an arming clears
@@ -821,8 +826,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
 \{tick}_rid:    bsr.w   ymxr_rmove              ; past the tests above
                 bra.w   \{tick}_rate
-\{tick}_rslow:  bsr.w   ymxr_remap
-                bra.w   \{tick}_rate
+\{tick}_rslow:
+\{tick}_rcall:  bsr.w   ymxr_remap              ; ymxr_premap in a tune with a
+                bra.w   \{tick}_rate            ; pitch source (pitch.S)
                 .endif
 ; For a transformation outside the pages: uses the fallback page of the
 ; bank that the instance does not read. The page is filled if it has
@@ -1011,7 +1017,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.s   \{tick}_sel
+                bra.w   \{tick}_sel
 .live\~:        tst.b   d1
                 .if     YMXR_BUFFERED
                 beq.w   \{tick}_done
@@ -1027,6 +1033,93 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 sf      \fx+FX_AOK(a0)          ; a select alone
                 .endif
+                ENDPIECE \{eff}_5
+; The count and the select of a running timer. Both are written at level
+; 7, so a tick of the timer comes before the two writes or after them. A
+; running timer loads its count at the end of a period. If that came
+; between the two writes and its tick ran there, the next period would be
+; the new count at the old prescaler. If that is shorter than a tick, the
+; ticks follow one another and the play call does not get to the select
+; (SPEC.md 1.9.4).
+;
+; The order is that of a stopped timer: the count, the read of the data
+; register (_sel) and the select. So these writes also start a stopped
+; timer, except in a tune that syncs a voice (ymxr_ssel). There the row
+; first tests whether the timer runs. If it is stopped, the row goes on
+; at .put.
+                EPIECE  rate,_1,\fx
+                tst.b   d1
+                bne.s   .both\~
+                btst    #4,d2                 ; a count of 0, as a value
+                beq.w   .unset\~
+.both\~:
+                EENDPIECE rate,_1,\fx
+                EPIECE  ratesync,_1,\fx
+                .if     YMXR_BUFFERED
+                tst.b   \fx+FX_SELECT(a0)
+                .else
+                .if     \shared
+                moveq   #255-\keep,d0
+                and.b   \ctrl.w,d0
+                .else
+                tst.b   \ctrl.w
+                .endif
+                .endif
+                beq.w   .put\~
+                EENDPIECE ratesync,_1,\fx
+                EPIECE  rate,_2,\fx
+                move.b  d1,\fx+FX_COUNT(a0)
+                .if     YMXR_BUFFERED
+                bset    #4,\fx+FX_ROWF(a0)      ; a count (.put)
+                move.b  d1,d3
+                moveq   #7,d1
+                and.b   d2,d1
+                .if     YMXR_MAP
+                ELISTED \fx
+                .endif
+                move.b  d1,\fx+FX_SELECT(a0)
+                .if     \shift
+                lsl.b   #\shift,d1
+                .endif
+                .if     \shared
+                .if     \keep=$F0
+                ECALL   ymxr_prdd
+                .else
+                ECALL   ymxr_prdc
+                .endif
+                move.b  d1,(a6)+
+                move.b  d3,(a6)+
+                .else
+                ERATE   d3,d1,\data,\ctrl
+                .endif
+                .else
+                moveq   #7,d0
+                and.b   d2,d0
+                move.b  d0,\fx+FX_SELECT(a0)
+                .if     \shared
+                .if     \shift
+                lsl.b   #\shift,d0
+                .endif
+                moveq   #\keep-(2*(\keep&$80)),d4   ; the other timer's bits
+                move.w  sr,d3
+                move.w  #$2700,sr
+                and.b   \ctrl.w,d4
+                or.b    d4,d0
+                .else
+                move.w  sr,d3
+                move.w  #$2700,sr
+                .endif
+                move.b  d1,\data.w
+                tst.b   \data.w
+                move.b  d0,\ctrl.w
+                move.w  d3,sr
+                .endif
+                btst    #5,d2
+                beq.w   \{tick}_done
+                bra.w   \{tick}_row0
+                EENDPIECE rate,_2,\fx
+
+                PIECE   \{eff}_11
                 tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, as a value
@@ -1034,6 +1127,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; The count is unset. A running timer continues with its count. A stopped one
 ; starts with a complete period of the kept count (SPEC.md 4.3, step 5), and
 ; for that the kept count is written again.
+.unset\~:
                 .if     YMXR_BUFFERED
                 tst.b   \fx+FX_SELECT(a0)
                 .else
@@ -1066,18 +1160,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_sel:    move.b  d2,d1
                 and.b   #7,d1
                 .if     YMXR_BUFFERED&YMXR_MAP
-; If the record has a list of recuts, the select is added to it as a
-; restart (buffer.S, ymxr_bxrun). A start that the model has not read
-; yet, with XN_START in FX_XN, stays as it is. The select is then that
-; of the start itself, since a row without a start has already resolved
-; it at _rate (ETAKEK).
-                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
-                bne.s   .sl\~
-                tst.b   \fx+FX_XN(a0)
-                bmi.s   .sl\~
-                lea     \fx(a0),a3
-                bsr.w   ymxr_bxrun
-.sl\~:
+                ELISTED \fx
                 .endif
                 move.b  d1,\fx+FX_SELECT(a0)
                 .if     \shift
@@ -1135,6 +1218,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 btst    #5,d2                 ; resets the place of the
                 beq.s   \{tick}_done                ; handler that runs
+\{tick}_row0:
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
 ; A tick can make a pending start after the row has tested for one
 ; (_retune). The reset is then for the new source. So with a start

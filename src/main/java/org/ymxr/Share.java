@@ -63,7 +63,7 @@ final class Share {
     static final int BUFFERED = 8 << 10;
 
     /** The same in a complete core ({@code -carried}), in addition. */
-    static final int CARRIED = 14 << 10;
+    static final int CARRIED = 17 << 10;
 
     /** The first mapping of a timer: the ring and the decoder of its column,
      *  and the page for the identity. */
@@ -144,7 +144,8 @@ final class Share {
                     operation = new Start(use == null ? start.source() : use.source(),
                             start.target(), start.deferred(),
                             new Change(change.prescaler(), change.count(), mapping,
-                                    change.cut(), change.timerReset(), change.placeReset()));
+                                    change.cut(), change.note(), change.detune(),
+                                    change.timerReset(), change.placeReset()));
                 }
                 operations.put(one.getKey(), operation);
             }
@@ -157,7 +158,8 @@ final class Share {
         }
         return new Shared(new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
                 tune.sources(), list, new Table<>(out, tune.table().repeat()), tune.author(),
-                tune.comments()), replaced.size());
+                tune.comments(), tune.toneScale(), tune.buzzerScale(), tune.detunes()),
+                replaced.size());
     }
 
     /**

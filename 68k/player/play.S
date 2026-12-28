@@ -43,12 +43,15 @@ ymxr_bsy4:      sf      ($12345678).l
 ; Init writes the first form for each subtune (ymxr_bring), and the advance of
 ; the last row writes the second (ymxr_bover). The start of a frame therefore
 ; only tests the ring and the count of the model.
+;
+; For a tune with a pitch source, init writes branches to pitch.S at ymxr_bafter
+; and ymxr_brow.
 YMXR_advance:
 ymxr_bsy1:      st      ($12345678).l           ; busy
 ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
 ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 adda.w  d0,a3                   ; the slot
-                move.w  BS_NEXT(a3),d0          ; the ring is full where the
+ymxr_bafter:    move.w  BS_NEXT(a3),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 beq.s   ymxr_bfull              ; slot play reads next
 ymxr_bhead:     addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
@@ -56,7 +59,7 @@ ymxr_bhpl:      bpl.s   ymxr_bmodel             ; model of the ticks
 ymxr_bmodeled:  move.l  a6,-(sp)
                 movea.l a3,a2                   ; the slot, which the effects
                 lea     BS_CODE(a3),a6          ; keep, and its code
-                movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
+ymxr_brow:      movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
                 .else
 ; YMXR_play: the play call of a program that has the player alone (BINARIES.md
 ; 5.1). a0 is the workspace. It returns 0 in d0, or -1 after the last row of a
@@ -88,16 +91,16 @@ ymxr_frame:
 ; The effects, each with its four columns (SPEC.md 4.2 step 3).
                 PIECE   effect0_1
                 EFFECT  WS_FX,_14,_15,_16,_17,_30,$FFFFFA19,$FFFFFA1F,$FFFFFA07,5,$F0,0,0,ymxr_tick0,ymxr_sq0,ymxr_one0,effect0,$134,ymxr_lk0,_34
-                ENDPIECE effect0_5
+                ENDPIECE effect0_11
                 PIECE   effect1_1
                 EFFECT  WS_FX+FX_SIZE,_18,_19,_20,_21,_31,$FFFFFA1D,$FFFFFA25,$FFFFFA09,4,$F0,0,1,ymxr_tick1,ymxr_sq1,ymxr_one1,effect1,$110,ymxr_lk1,_35
-                ENDPIECE effect1_5
+                ENDPIECE effect1_11
                 PIECE   effect2_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE,_22,_23,_24,_25,_32,$FFFFFA1B,$FFFFFA21,$FFFFFA07,0,$F0,0,0,ymxr_tick2,ymxr_sq2,ymxr_one2,effect2,$120,ymxr_lk2,_36
-                ENDPIECE effect2_5
+                ENDPIECE effect2_11
                 PIECE   effect3_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
-                ENDPIECE effect3_5
+                ENDPIECE effect3_11
 ; The register columns (SPEC.md 4.4). Step 1: the tone periods. Steps 1 to 6
 ; are between this label and ymxr_played, where the rig counts the cycles of
 ; the register columns.
@@ -590,12 +593,11 @@ ymxr_cregs:     move.l  a6,-(sp)
                 move.w  ymxr_cmask-ymxr_fv(a6),d3
                 bra.w   ymxr_csteps
                 .if     YMXR_BUFFERED
-; The number of columns less 1 for each FX_SHAPE, from 0 to SHAPE_SYNCED, and
-; -1 for a source of one row.
-ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1
-                .even
-                .if     SHAPE_SYNCED<>10
-                .error  "ymxr_ccols ends at SHAPE_SYNCED"
+; The number of columns less 1 for each FX_SHAPE, from 0 to SHAPE_PITCH, and
+; -1 for a source of one row and a pitch source.
+ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1,-1
+                .if     (SHAPE_SYNCED<>10)|(SHAPE_PITCH<>11)
+                .error  "ymxr_ccols ends at SHAPE_PITCH"
                 .endif
                 .endif
                 .if     YMXR_BUFFERED

@@ -792,6 +792,172 @@ final class BuiltTunes {
         return Tune.write(columns, sources, 50, YmToYmxr.UNIT, RING, new Report());
     }
 
+    /**
+     * A tune with pitch sources, as columns (SPEC.md 1.14, 3.7). It has twelve
+     * rows and repeats to row 4, in which every effect starts again.
+     *
+     * <ul>
+     * <li>Effect 0, Timer A: sources 1 and 2 on the tone of voice A. Row 1 has
+     *     another note in which each high byte stays the same, and row 3
+     *     starts source 2 without a reset, after the eight rows of source 1.
+     * <li>Effect 1, Timer D: source 3 on the period and the shape of the
+     *     envelope. Row 5 only resets its place, and row 9 also has another
+     *     note and detune.
+     * <li>Effect 2, Timer B: source 1 on the tone of voice C. Row 2 has another
+     *     detune. Row 6 stops the timer, and row 8 starts the source again
+     *     without a reset of the place.
+     * </ul>
+     *
+     * <p>{@code go/internal/built} has the same tune.
+     */
+    static Columns pitched() {
+        int frames = 12;
+        int repeat = 4;
+        byte[][] c = new byte[Columns.C + Pitch.COLUMNS][frames];
+        // the registers without an effect: the mixer with three tones, the tone
+        // period of voice B, and the volumes, of which voice B has the envelope
+        c[7][0] = (byte) (0x80 | 0x38);
+        c[2][0] = 0x40;
+        c[3][0] = (byte) (0x80 | 2);
+        c[8][0] = (byte) (0x80 | 12);
+        c[9][0] = (byte) (0x80 | 16);
+        c[10][0] = (byte) (0x80 | 11);
+        int e0 = Columns.EFFECT;
+        int e1 = Columns.EFFECT + 4;
+        int e2 = Columns.EFFECT + 8;
+        int start = 0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET;
+        for (int row : new int[] {0, repeat}) {
+            c[e0][row] = (byte) (0x80 | 31);             // pitchToneA on Timer A
+            c[e0 + 1][row] = (byte) (0x80 | 1);
+            c[e0 + 2][row] = (byte) (start | 5);
+            c[e0 + 3][row] = 100;
+            c[e1][row] = (byte) (0x80 | 34);             // pitchBuzzer on Timer D
+            c[e1 + 1][row] = (byte) (0x80 | 3);
+            c[e1 + 2][row] = (byte) (start | 7);
+            c[e1 + 3][row] = 60;
+            c[e2][row] = (byte) (0x80 | 33);             // pitchToneC on Timer B
+            c[e2 + 1][row] = (byte) (0x80 | 1);
+            c[e2 + 2][row] = (byte) (start | 6);
+            c[e2 + 3][row] = 90;
+        }
+        note(c, 0, 0, 0, 44, true);
+        note(c, 0, 1, 0, 100, true);
+        note(c, 0, 2, 1, 340, true);
+        note(c, 1, 0, 0, 40, false);                     // each high byte is 3, as before
+        note(c, 2, 0, 0, 100, true);
+        note(c, 2, 1, 0, 140, true);
+        note(c, 2, 2, 0, 340, false);                    // another detune, each high byte is 1
+        c[e0 + 1][3] = (byte) (0x80 | 2);                // source 2 at the place of source 1
+        note(c, 3, 0, 0, 240, true);
+        note(c, repeat, 0, 1, 160, true);
+        note(c, repeat, 1, 1, 100, true);
+        note(c, repeat, 2, 0, 300, true);
+        c[e1 + 2][5] = (byte) (0x80 | Columns.PLACE_RESET | 7);   // only a reset of the place
+        c[e2 + 1][6] = (byte) 0x80;                      // a stop
+        note(c, 7, 0, 0, 250, true);
+        c[e2 + 1][8] = (byte) (0x80 | 1);                // the same source at the same place
+        c[e2 + 2][8] = (byte) (0x80 | Columns.TIMER_RESET | 6);
+        c[e2 + 3][8] = 90;
+        note(c, 8, 2, 1, 400, true);
+        c[e1 + 2][9] = (byte) (0x80 | Columns.PLACE_RESET | 7);
+        note(c, 9, 1, 0, 140, true);
+        note(c, 10, 0, 0, 256, true);
+        note(c, 11, 0, 0, 300, true);
+        note(c, 11, 1, 0, 60, true);
+        return new Columns(c, repeat, 0b0111, List.of(), List.of(), Claims.NONE, pitchBlock());
+    }
+
+    /** Sets the pitch columns of effect {@code i} in a row of
+     *  {@link #pitched}: the number of the detune, the note, and the coarse
+     *  bit. */
+    private static void note(byte[][] c, int row, int i, int detune, int note, boolean coarse) {
+        c[Columns.C + i][row] = (byte) detune;
+        c[Columns.C + 4 + i][row] = (byte) (Pitch.SET | (coarse ? Pitch.COARSE : 0) | note >> 8);
+        c[Columns.C + 8 + i][row] = (byte) note;
+    }
+
+    /** The pitch block of {@link #pitched}. Source 1 has two pairs. */
+    static Pitch pitchBlock() {
+        return new Pitch(List.of(new Pitch.Scale(1000 << 16, 425, 256),
+                new Pitch.Scale(600 << 16, 181, 128)),
+                List.of(new Pitch.Pair(0, 1, 31, 4, 0), new Pitch.Pair(2, 1, 33, 4, 0),
+                        new Pitch.Pair(0, 2, 31, 2, 1), new Pitch.Pair(1, 3, 34, 3, 2)),
+                List.of(List.of(0, 1), List.of(2), List.of(3, 4)),
+                List.of(List.of(-12, -4, 4, 12), List.of(-24, -8, 8, 24), List.of(-6, 6),
+                        List.of(-40, 0, 40), List.of(-20, 0, 20)));
+    }
+
+    /** The sources of {@link #pitched}: two for a tone, and one for the buzzer,
+     *  which has the level in bits 6 to 4 and the shape in bits 3 to 0. */
+    static Sources pitchSources() {
+        return new Sources(List.of(
+                Sources.Source.of(Effects.SID, 0,
+                        new byte[] {0, 1, 2, 3, 3, 2, 1, (byte) 0x80}, 0),
+                Sources.Source.of(Effects.SID, 0, new byte[] {0, 0, 1, (byte) 0x81}, 0),
+                Sources.Source.of(Effects.BUZZER, 0,
+                        new byte[] {0x08, 0x1A, 0x2C, (byte) 0x9E}, 0)));
+    }
+
+    /** {@link #pitched} with mapping and cut columns, and with effect 3 on
+     *  Timer C. It starts source 4 on {@code setR10} through a transformation
+     *  whose entry k is 15 - k. Row 2 changes the cut to rows 1 and 2 of the
+     *  source, and row 4 starts it with all rows again. */
+    static Columns pitchedCut() {
+        Columns columns = pitched();
+        int frames = columns.column[0].length;
+        byte[][] c = new byte[Columns.PITCH + Pitch.COLUMNS][frames];
+        for (int i = 0; i < columns.column.length; i++) {
+            c[i < Columns.C ? i : i + Columns.PITCH - Columns.C] = columns.column[i];
+        }
+        c[10][0] = 0;                                    // the effect sets the volume of voice C
+        int e3 = Columns.EFFECT + 12;
+        for (int row : new int[] {0, columns.repeat}) {
+            c[e3][row] = (byte) (0x80 | 10);
+            c[e3 + 1][row] = (byte) (0x80 | 4);
+            c[e3 + 2][row] = (byte) (0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET | 5);
+            c[e3 + 3][row] = (byte) 200;
+            c[Columns.MAPPING + 3][row] = (byte) (0x80 | 1);
+            c[Columns.CUT + 3][row] = (byte) 0x80;
+        }
+        c[Columns.CUT + 3][2] = (byte) (0x80 | 1);
+        byte[] down = new byte[16];
+        for (int k = 0; k < down.length; k++) {
+            down[k] = (byte) (15 - k);
+        }
+        return new Columns(c, columns.repeat, 0b1111 | Columns.MAPS | Columns.CUTS,
+                List.of(down), List.of(new org.ymxs.YMXS.Cut(1, 2)), Claims.NONE, columns.pitch);
+    }
+
+    /** The tune file for these columns, with the sources of {@link #pitched}
+     *  and source 4 of {@link #pitchedCut}, and without padding. */
+    static byte[] pitchFile(Columns columns) {
+        return Tune.write(columns, pitchSources(columns), 50, 1, 256, Tune.packers(),
+                new Report(), "pitch").file();
+    }
+
+    /** The tune {@code pitch} of the conformance kit: {@link #pitched}. */
+    static Tune.Written pitch() {
+        return kit(pitched());
+    }
+
+    /** The tune {@code pitch-cut} of the kit: {@link #pitchedCut}. */
+    static Tune.Written pitchCut() {
+        return kit(pitchedCut());
+    }
+
+    private static Tune.Written kit(Columns columns) {
+        return Tune.write(columns, pitchSources(columns), 50, YmToYmxr.UNIT, RING, new Report());
+    }
+
+    private static Sources pitchSources(Columns columns) {
+        List<Sources.Source> sources = new java.util.ArrayList<>(pitchSources().all());
+        if (Columns.cuts(columns.effects)) {
+            sources.add(Sources.Source.of(Effects.SID, 0, new byte[] {15, 10, 5, (byte) 0x80},
+                    0));
+        }
+        return new Sources(sources);
+    }
+
     /** Three tones without noise, for the effects of both tunes. */
     private static byte[][] bed(int frames) {
         byte[][] v = new byte[16][frames];

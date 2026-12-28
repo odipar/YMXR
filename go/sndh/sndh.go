@@ -84,8 +84,8 @@ const corePcrel = 4
 const coreDefer = 8
 
 // coreMap is bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
-// transformations, cuts and copy from frame. It reads bound tunes of versions
-// 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
+// transformations, cuts, copy from frame and pitch targets. It reads bound
+// tunes of versions 7 to 12 (SPEC.md 1.10, 1.11, 1.14, 3.3).
 const coreMap = 16
 
 // CoreLazy is bit 5 of the flags, which was only set in release 0.26.0, in a
@@ -531,9 +531,9 @@ func needsDefer(tune ymxr.File) bool {
 }
 
 // needsMap reports whether the tune needs a core with the lookup, which is
-// also for cuts and copy from frame.
+// also for cuts, copy from frame and pitch targets.
 func needsMap(tune ymxr.File) bool {
-	return tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+	return tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies|ymxr.Pitches) != 0
 }
 
 // checkArea returns an error if the page area of the set does not fit within
@@ -663,7 +663,8 @@ func checkCore(core []byte, monitor, lean, pcrel, defers, maps bool, binds int) 
 	}
 	if maps && flags&coreMap == 0 {
 		return fmt.Errorf("the core's flags at %d read %d, and a subtune that maps a"+
-			" value, cuts a source or copies from frame needs bit 4 set", CoreFlagsAt, flags)
+			" value, cuts a source, copies from frame or uses a pitch target needs bit 4 set",
+			CoreFlagsAt, flags)
 	}
 	return nil
 }

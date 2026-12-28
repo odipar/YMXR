@@ -274,11 +274,13 @@ func HostTuneOf(tuneFile []byte, fill ymxr.Fill, bank *Bank) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	state := ymxr.GetLong(image, FormatAt+FormatStateAt)
-	near, err := build(tuneFile, nil, 0, state, tune.Claims)
+	near, err := build(tuneFile, nil, 0, ymxr.GetLong(image, FormatAt+FormatStateAt), tune.Claims)
 	if err != nil {
 		return nil, err
 	}
+	// the state block of the near part also has the workspace of the pitch
+	// sources
+	state := ymxr.GetLong(near, StateAt)
 	block := Block(tuneFile, 0)
 	head, version, listed := HostHead, hostVersion, []byte(nil)
 	room := len(near)

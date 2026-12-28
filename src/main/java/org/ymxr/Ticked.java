@@ -3,6 +3,7 @@ package org.ymxr;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 
@@ -68,12 +69,14 @@ final class Ticked {
     /** The features of the core that matter here: the lookup ({@code
      *  mapped}), the deferred start ({@code defers}), and for each effect, as
      *  bit i of a mask, whether the core has its code for mappings, cuts and
-     *  deferred starts (doc/LINKER.md). */
-    record Core(boolean mapped, boolean defers, int map, int cut, int defer) {
+     *  deferred starts, and the test of the timer in a row that sets a count
+     *  and a prescaler ({@code rate}, the blocks ratesync0 to ratesync3 of
+     *  doc/LINKER.md). */
+    record Core(boolean mapped, boolean defers, int map, int cut, int defer, int rate) {
 
         /** A complete core, with the code of every effect. */
         static Core carried(boolean mapped, boolean defers) {
-            return new Core(mapped, defers, 0xF, 0xF, 0xF);
+            return new Core(mapped, defers, 0xF, 0xF, 0xF, 0xF);
         }
 
         /** The core that is linked for these tunes, with only the code that
@@ -100,7 +103,14 @@ final class Ticked {
                     }
                 }
             }
-            return new Core(mapped, defers, map, cut, defer);
+            int rate = 0;
+            Set<String> blocks = Link.blocks(tunes, 0, true);
+            for (int i = 0; i < 4; i++) {
+                if (blocks.contains("ratesync" + i)) {
+                    rate |= 1 << i;
+                }
+            }
+            return new Core(mapped, defers, map, cut, defer, rate);
         }
     }
 
@@ -140,7 +150,7 @@ final class Ticked {
      * Runs the first frames of a tune on this core. {@code length} is the
      * length of a frame in units of 1/65,536 MFP cycle. The result is null if
      * a row starts a source or selects a cut that the file does not have, or
-     * has a target above 27.
+     * has a reserved target (SPEC.md 2.1).
      */
     static @Nullable Run run(TuneFile tune, long length, Core core, int frames) {
         Song song = Song.of(tune);
@@ -171,6 +181,35 @@ final class Ticked {
             plain.frame();
         }
         return new Run(reads, out);
+    }
+
+    /** A write of a pitch source in a frame. {@code time} is the number of
+     *  MFP cycles from the call of play to the tick with the write, and 0 for
+     *  a write of the call. */
+    record PitchWrite(int frame, double time, int effect, int register, int value) {
+    }
+
+    /** The writes of the pitch sources in the first frames of a tune, in their
+     *  order. {@code length} is the length of a frame in units of 1/65,536
+     *  MFP cycle. The result is null for a tune that the model cannot play
+     *  ({@link #run}). */
+    static @Nullable List<PitchWrite> pitchWrites(TuneFile tune, long length, int frames) {
+        Song song = Song.of(tune);
+        if (song == null) {
+            return null;
+        }
+        List<PitchWrite> out = new ArrayList<>();
+        int[] frame = {0};
+        Plain player = new Plain(song, length) {
+            @Override
+            void wrote(int i, PitchByte one) {
+                out.add(new PitchWrite(frame[0], timers.now, i, one.register(), one.value()));
+            }
+        };
+        for (; frame[0] < frames; frame[0]++) {
+            player.frame();
+        }
+        return out;
     }
 
     /** The text of the warning for these reads, or null without any. It has
@@ -361,8 +400,8 @@ final class Ticked {
     private static final int[] MARKER = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                          1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 1};
 
-    /** The column of the marker for target {@code t}, or 0 for a number that
-     *  is not a target. */
+    /** The column of the marker for target {@code t}. It is 0 for a pitch
+     *  target, and for a number that is not a target. */
     private static int marker(int t) {
         return t < MARKER.length ? MARKER[t] : 0;
     }
@@ -388,6 +427,12 @@ final class Ticked {
         final long[][] cuts;
         final int copy;
         final Claims claims;
+        /** What the model needs of a tune with pitch sources: the first pitch
+         *  column, or -1 without these columns, the pitch block, and the
+         *  periods of its two scales. */
+        final int pitchAt;
+        final Pitch pitch;
+        final int[][] periods = new int[2][];
 
         private Song(TuneFile tune) {
             Table table = tune.table();
@@ -421,16 +466,21 @@ final class Ticked {
                 cuts[k] = new long[] {tune.cuts().get(k).first(), tune.cuts().get(k).last()};
             }
             claims = tune.claims();
+            pitchAt = Columns.pitch(tune.effects());
+            pitch = tune.pitch();
+            for (int i = 0; i < periods.length && pitchAt >= 0; i++) {
+                periods[i] = pitch.scales().get(i).periods();
+            }
         }
 
         /** The tune, or null if a row starts a source or selects a cut that
-         *  the file does not have, or has a target above 27. */
+         *  the file does not have, or has a reserved target. */
         static @Nullable Song of(TuneFile tune) {
             Song song = new Song(tune);
             for (int r = 0; r < song.rows; r++) {
                 for (int e = 0; e < 4; e++) {
                     int t = song.at(r, EFFECT + 4 * e);
-                    if ((t & 0x80) != 0 && (t & 0x7F) >= MARKER.length) {
+                    if ((t & 0x80) != 0 && song.reserved(t & 0x7F)) {
                         return null;
                     }
                     int s = song.at(r, EFFECT + 4 * e + 1);
@@ -444,6 +494,12 @@ final class Ticked {
                 }
             }
             return song;
+        }
+
+        /** Whether a target is one that this version leaves to a later one. A
+         *  pitch target is reserved in a file without the pitch columns. */
+        private boolean reserved(int target) {
+            return target >= MARKER.length && (pitchAt < 0 || !Pitch.is(target));
         }
 
         /** The value of column {@code c} in row {@code r}. */
@@ -568,6 +624,19 @@ final class Ticked {
         int crun;
         @Nullable Pending pending;
         int count;
+        /** The kept note and detune: an entry of the scale and the number of a
+         *  detune (SPEC.md 1.14). */
+        int note;
+        int detune;
+    }
+
+    /** A write of a pitch source: the register and the value. */
+    record PitchByte(int register, int value) {
+    }
+
+    /** A row of a pitch source: its level, the period of this level with the
+     *  kept note and detune, and for the buzzer the shape. */
+    private record PitchRow(int level, int period, int shape) {
     }
 
     /** A switch: the tick in which a deferred start happens. It has the
@@ -649,7 +718,8 @@ final class Ticked {
                 } else {
                     fx.pending = null;
                     int rr = song.rowsOf(source);
-                    fx.crun = fx.cut;
+                    // a pitch source plays every row (SPEC.md 1.11.1)
+                    fx.crun = Pitch.is(fx.target) ? 0 : fx.cut;
                     long[] fl = rowsOf(fx.crun, rr);
                     if ((k & 0x80) != 0 && (k & 0x20) != 0) {
                         fx.place = fl[0];
@@ -662,8 +732,10 @@ final class Ticked {
                     fx.source = source;
                     fx.using = fx.target;
                     fx.connected = true;
+                    pitchFrame(i);
                 }
-            } else if ((x & 0x80) != 0 && counted && fx.connected && fx.source != 0) {
+            } else if ((x & 0x80) != 0 && counted && fx.connected && fx.source != 0
+                    && !Pitch.is(fx.using)) {
                 fx.crun = fx.cut;
                 long[] fl = rowsOf(fx.crun, song.rowsOf(fx.source));
                 if (!(fl[0] <= fx.place && fx.place <= fl[1])) {
@@ -686,6 +758,9 @@ final class Ticked {
                 if ((k & 0x20) != 0 && ((s & 0x80) == 0 || s == 0x80) && fx.connected
                         && fx.source != 0) {
                     fx.place = rowsOf(fx.crun, song.rowsOf(fx.source))[0];
+                    if (counting(i)) {
+                        pitchFrame(i);
+                    }
                 }
             } else if (n != 0) {
                 timers.data(i, n);
@@ -705,6 +780,143 @@ final class Ticked {
         /** Called when a tick of effect {@code i} has made its deferred
          *  start, for {@link Load}. */
         void switched(int i) {
+        }
+
+        /** Called for each write of a pitch source on effect {@code i}, for
+         *  {@link #pitchWrites}. */
+        void wrote(int i, PitchByte one) {
+        }
+
+        /** Keeps the note and the detune that row {@code r} sets for effect
+         *  {@code i}. If a pitch source runs on the effect and the row leaves
+         *  it as it is, the note sounds from here on. This comes before every
+         *  other step of the frame (SPEC.md 4.3.3). */
+        void pitchChange(int i, int r) {
+            if (song.pitchAt < 0) {
+                return;
+            }
+            int high = song.at(r, song.pitchAt + 4 + i);
+            if ((high & Pitch.SET) == 0) {
+                return;
+            }
+            Effect fx = this.fx[i];
+            fx.detune = song.at(r, song.pitchAt + i);
+            fx.note = (high & Pitch.HIGH) << 8 | song.at(r, song.pitchAt + 8 + i);
+            boolean leaves = (song.at(r, EFFECT + 4 * i + 1) & 0x80) == 0;
+            if ((high & Pitch.COARSE) != 0 && leaves && counting(i)) {
+                pitchFrame(i);
+            }
+        }
+
+        /** Makes the writes of the frame for the pitch source on effect
+         *  {@code i}: the period of the row before its place, which is the
+         *  last row if the place is 0. The fine half is 255 while the coarse
+         *  half changes, so the period between two writes is at least the
+         *  smaller of the old and the new one. For another source there are no
+         *  writes. */
+        void pitchFrame(int i) {
+            Effect fx = this.fx[i];
+            if (!fx.connected || !Pitch.is(fx.using)) {
+                return;
+            }
+            PitchRow before = pitchRow(i, rowBefore(fx));
+            if (before == null) {
+                return;
+            }
+            int fine = pitchRegister(fx.using);
+            wrote(i, new PitchByte(fine, 255));
+            wrote(i, new PitchByte(fine + 1, before.period() >> 8));
+            wrote(i, new PitchByte(fine, before.period() & 0xFF));
+        }
+
+        /** The writes of the next tick of effect {@code i} if a pitch source
+         *  runs on it. In a row with the level of the row before, the
+         *  registers have the period already. If every row of a tone source
+         *  has that level, the player still writes it in row 0. The coarse
+         *  half is left out if it stays the same. The order of the two halves
+         *  is that of a tone period, so the period between them is at least
+         *  the smaller of the old and the new one (SPEC.md 5.1.4). */
+        List<PitchByte> pitchTick(int i) {
+            Effect fx = this.fx[i];
+            if (!fx.connected || !Pitch.is(fx.using)) {
+                return List.of();
+            }
+            PitchRow row = pitchRow(i, fx.place);
+            PitchRow before = pitchRow(i, rowBefore(fx));
+            if (row == null || before == null) {
+                return List.of();
+            }
+            int fine = pitchRegister(fx.using);
+            PitchByte low = new PitchByte(fine, row.period() & 0xFF);
+            PitchByte high = new PitchByte(fine + 1, row.period() >> 8);
+            boolean coarse = row.period() >> 8 != before.period() >> 8;
+            List<PitchByte> out = new ArrayList<>();
+            if (row.level() == before.level()) {
+                if (fx.place == 0 && fx.using != Pitch.BUZZER && oneLevel(fx.source)) {
+                    out.addAll(List.of(high, low));
+                }
+            } else if (!coarse) {
+                out.add(low);
+            } else if (row.level() > before.level() && fx.using != Pitch.BUZZER) {
+                out.addAll(List.of(low, high));
+            } else {
+                out.addAll(List.of(high, low));
+            }
+            if (fx.using == Pitch.BUZZER) {
+                out.add(new PitchByte(13, row.shape()));
+            }
+            return out;
+        }
+
+        /** The row before the place of an effect, which is the last row of the
+         *  source if the place is 0. */
+        private long rowBefore(Effect fx) {
+            long rows = song.rowsOf(fx.source);
+            return (fx.place + rows - 1) % rows;
+        }
+
+        /** Whether every row of a tone source has the same level. */
+        private boolean oneLevel(int number) {
+            Source source = song.sources[number];
+            byte[] rows = source == null || source.columns() == null ? new byte[0]
+                    : source.columns()[0];
+            for (byte row : rows) {
+                if (((row ^ rows[0]) & 0x7F) != 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** A row of the pitch source on effect {@code i}, or null where the
+         *  file does not have a period for it: without a pair for the source,
+         *  a detune with that number, or an entry of the scale. */
+        private @Nullable PitchRow pitchRow(int i, long at) {
+            Effect fx = this.fx[i];
+            Source source = song.sources[fx.source];
+            Pitch.Pair pair = song.pitch.pair(i, fx.source);
+            if (source == null || source.columns() == null || pair == null
+                    || pair.target() != fx.using) {
+                return null;
+            }
+            int row = source.columns()[0][(int) at] & 0x7F;
+            int level = fx.using == Pitch.BUZZER ? row >> 4 : row;
+            List<Integer> detune = song.pitch.detune(pair, fx.detune);
+            int[] periods = song.periods[(fx.using - Pitch.TARGET) / 3];
+            if (detune == null || level >= detune.size() || periods == null) {
+                return null;
+            }
+            int entry = fx.note + detune.get(level);
+            if (entry < 0 || entry >= periods.length) {
+                return null;
+            }
+            return new PitchRow(level, periods[entry], row & 0x0F);
+        }
+
+        /** The register with the fine half of the period of a pitch target.
+         *  The coarse half is in the next one (SPEC.md 2.1). */
+        private static int pitchRegister(int target) {
+            return target == Pitch.BUZZER ? 11 : 2 * (target - Pitch.TARGET);
         }
 
         /** Whether the next tick of effect {@code i} ends a pass. The effect
@@ -732,6 +944,9 @@ final class Ticked {
             }
             Source source = song.sources[fx.source];
             int r = source == null ? 1 : source.rows();
+            for (PitchByte one : pitchTick(i)) {
+                wrote(i, one);
+            }
             long[] fl = rowsOf(fx.crun, r);
             if (!last(i)) {
                 fx.place++;
@@ -786,6 +1001,11 @@ final class Ticked {
             if (!ended) {
                 int r = row;
                 timers.now = 0.0;
+                for (int i = 0; i < 4; i++) {
+                    if ((song.effects & 1 << i) != 0) {
+                        pitchChange(i, r);
+                    }
+                }
                 for (int i = 0; i < 4; i++) {
                     if ((song.effects & 1 << i) != 0) {
                         step(i, r);
@@ -877,6 +1097,8 @@ final class Ticked {
     /** The handler for a square. The numbers of the others are in
      *  {@link Record#shape}. */
     private static final int SQUARE = 0xFF;
+    /** The handlers of a pitch source. */
+    private static final int PITCHED = 11;
     /** The first access of a frame's code to a select: there was none, or it
      *  was a write. For a read it is the value, which is 0 or higher. */
     private static final int NONE = -1;
@@ -952,6 +1174,8 @@ final class Ticked {
          *  also follows a source that repeats through every row that changes
          *  its timer. */
         final boolean[] deferE = new boolean[4];
+        /** Whether the core has {@link Core#rate} for each effect. */
+        final boolean[] rateE = new boolean[4];
         final boolean early;
         long next = 65535;
         int leftHi;
@@ -981,6 +1205,7 @@ final class Ticked {
                         && (core.cut() & 1 << e) != 0;
                 deferE[e] = defers && (song.effects & Columns.DEFERS) != 0
                         && (core.defer() & 1 << e) != 0;
+                rateE[e] = (core.rate() & 1 << e) != 0;
             }
             early = early(song);
             claims = song.owned();
@@ -1416,7 +1641,7 @@ final class Ticked {
             }
             if (!deferE[e] && (source == null || source.columns() == null
                     || source.repeat() != source.rows()
-                            && (loops(r) || !small(source)))) {
+                            && (loops(r) || !small(source) || Pitch.is(r.target)))) {
                 if (loops(r)) {
                     r.mark = 0;
                 }
@@ -1966,6 +2191,9 @@ final class Ticked {
             }
             int columns = source.columns().length;
             boolean counted = source.counted();
+            if (Pitch.is(r.target)) {
+                return PITCHED;
+            }
             if (r.target >= Columns.SYNC_TARGET && song.syncs) {
                 return 10;
             }
@@ -2094,7 +2322,7 @@ final class Ticked {
                     gapStart(e, source, k, n);
                     if (defers) {
                         anchor(e, k, n);
-                    } else if (mapped && (k & 0x80) == 0 && r.mark == RECUTS) {
+                    } else if (mapped && k < 0xE0 && r.mark == RECUTS) {
                         resolve(e, n);
                     }
                     if ((x & 0x80) != 0 && cutE[e]) {
@@ -2109,13 +2337,25 @@ final class Ticked {
                     if (mapE[e]) {
                         r.run = r.map;
                     }
+                    if (Pitch.is(r.target)) {
+                        r.crun = 0;
+                        r.run = 0;
+                    }
                     start(e, source, k, n);
                 }
             } else {
+                // a pitch source uses neither, so the row only keeps them
+                boolean pitched = r.shape == PITCHED;
                 if (cutE[e] && (x & 0x80) != 0) {
-                    recut(e, x, k, n);
+                    if (pitched) {
+                        r.cut = x & 0x7F;
+                    } else {
+                        recut(e, x, k, n);
+                    }
                 }
-                if (mapE[e] && (m & 0x80) != 0) {
+                if (pitched && (m & 0x80) != 0) {
+                    r.map = m & 0x7F;
+                } else if (mapE[e] && (m & 0x80) != 0) {
                     r.map = m & 0x7F;
                     if (r.mark == RECUTS) {
                         resolve(e, n);
@@ -2142,8 +2382,13 @@ final class Ticked {
                         r.aok = false;
                     }
                     // Without a count, the frame reads the select, and
-                    // writes the kept count again on a stopped timer.
+                    // writes the kept count again on a stopped timer. With
+                    // one, it can test whether the timer runs (effect.S,
+                    // .both).
                     boolean counts = count != 0 || (k & 0x10) != 0;
+                    if (counts && rateE[e]) {
+                        read(e);
+                    }
                     if (counts || (read(e) & 7) == 0) {
                         if (r.mark == MARK_ROW) {
                             r.rowf |= ROW_COUNT;
@@ -2200,7 +2445,7 @@ final class Ticked {
                 return;
             }
             r.aok = false;
-            if (mapped && (k & 0x80) == 0 && r.mark == RECUTS) {
+            if (mapped && r.mark == RECUTS) {
                 resolve(e, n);
             }
         }
@@ -2497,6 +2742,23 @@ final class Ticked {
             }
         }
 
+        /** For the notes of a row. A note with the coarse bit under a running
+         *  pitch source reads the select, because the period is not written if
+         *  the timer is stopped (pitch.S, {@code PITCHROW}). */
+        private void notes(int row) {
+            if (song.pitchAt < 0) {
+                return;
+            }
+            int period = Pitch.SET | Pitch.COARSE;
+            for (int e = 0; e < 4; e++) {
+                if ((song.effects & 1 << e) != 0 && rec[e].shape == PITCHED
+                        && (song.at(row, EFFECT + 4 * e + 1) & 0x80) == 0
+                        && (song.at(row, song.pitchAt + 4 + e) & period) == period) {
+                    read(e);
+                }
+            }
+        }
+
         /** Prepares frame {@code n}: first the switches in the ticks of the
          *  frame before, then the pass, and then the work for the row.
          *  {@code row} is -1 after the end of a tune that plays once. The
@@ -2520,6 +2782,7 @@ final class Ticked {
             if (row < 0) {
                 return;
             }
+            notes(row);
             for (int e = 0; e < 4; e++) {
                 if ((song.effects & 1 << e) != 0) {
                     effect(e, row, n);

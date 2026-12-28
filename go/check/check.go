@@ -325,16 +325,27 @@ func min(a, b int) int {
 //   - a stop that sets a mapping or a cut column, which a stop ignores
 //   - a start or a change of the cut after which the cut ends beyond the last
 //     row of its source
+//   - in a file with a pitch block, what does not follow rule 7: first in the
+//     block, then in the rows, and last in one more pass of the loop
 func Places(file ymxr.File) []string {
 	var lines []string
+	var pitch *pitches
+	if ymxr.HasPitch(file.Effects) {
+		pitch = pitchesOf(file)
+		lines = pitch.block()
+	}
 	// this count includes copy from frame, the last source, which does not
 	// have a table (3.1.7)
 	sources := file.Count()
 	// the cut of each effect after the row, and the source that was last
-	// started on it, 0 before the first start (SPEC.md 1.11.3)
+	// started on it, 0 before the first start (SPEC.md 1.11.3) and for a pitch
+	// source, which does not use the cut (1.11.1)
 	var kept, last [4]int
 	columns := ymxr.TableColumns(file.Table)
 	for r := 0; r < file.Table.Rows(); r++ {
+		if pitch != nil {
+			pitch.step()
+		}
 		for i := 0; i < 4; i++ {
 			source := int(columns[ymxr.Effect+4*i+1][r])
 			if source&0x80 != 0 && source&0x7F > sources {
@@ -358,6 +369,9 @@ func Places(file ymxr.File) []string {
 			starts := source&0x80 != 0 && source&0x7F >= 1 && source&0x7F <= sources
 			if starts {
 				last[i] = source & 0x7F
+				if pitch != nil && pitch.target(i) {
+					last[i] = 0
+				}
 			}
 			cut := 0
 			if x := file.CutColumn(i); x >= 0 {
@@ -389,7 +403,13 @@ func Places(file ymxr.File) []string {
 					}
 				}
 			}
+			if pitch != nil {
+				lines = append(lines, pitch.effect(i)...)
+			}
 		}
+	}
+	if pitch != nil {
+		lines = append(lines, pitch.again(lines)...)
 	}
 	return lines
 }

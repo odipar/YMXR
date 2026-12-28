@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IntSummaryStatistics;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -212,6 +214,10 @@ class SizesTest {
         }
         assertEquals(grouped(least) + " to " + grouped(most),
                 Figures.row(doc, "Plain core block", "Frame, handler and timer per effect").getFirst());
+        IntSummaryStatistics rates = IntStream.range(0, 4).map(e -> size(blocks, "rate" + e))
+                .summaryStatistics();
+        assertEquals(rates.getMin() + " to " + rates.getMax(),
+                Figures.row(doc, "Plain core block", "`rate0` to `rate3`, each").getFirst());
         assertEquals(size(blocks, "several"), Figures.value(doc, "Plain core block", "`several`", 0));
     }
 
@@ -260,18 +266,11 @@ class SizesTest {
     }
 
     /** The table for the corpus. The size in each row must be that of the
-     *  linked core for a dump of ym/test with the same blocks. The numbers of
-     *  dumps are only checked if YM_CORPUS is set. */
+     *  core that is linked with the blocks of the row. The numbers of dumps
+     *  are only checked if YM_CORPUS is set. */
     @Test
     void theDocumentReadsTheCorpus() throws Exception {
         String doc = Files.readString(DOC);
-        // the sizes of the linked cores for the dumps of ym/test, by their
-        // blocks
-        Map<String, Integer> links = new TreeMap<>();
-        for (Path dump : dumps()) {
-            TuneFile tune = converted(dump);
-            links.put(kept(tune), today(tune));
-        }
         String section = doc.substring(doc.indexOf("\n## The corpus\n"),
                 doc.indexOf("\n## The floor\n"));
         Matcher row = Pattern.compile("^\\| ([a-z0-9, ]+) \\| ([\\d,]+) \\| ([\\d,]+) \\|$",
@@ -280,10 +279,13 @@ class SizesTest {
         long dumps = 0;
         long bytes = 0;
         while (row.find()) {
-            Integer link = links.get(row.group(1));
-            assertTrue(link != null, "no dump of ym/test keeps " + row.group(1));
-            assertEquals(link == null ? 0 : link, number(row.group(3)),
-                    "the bytes of " + row.group(1));
+            Set<String> blocks = new LinkedHashSet<>(Set.of("align"));
+            if (!row.group(1).equals("none")) {
+                blocks.addAll(List.of(row.group(1).split(", ")));
+            }
+            assertTrue(Link.BLOCKS.containsAll(blocks), "a block of " + row.group(1));
+            assertEquals(Link.link(Binaries.core(), Pieces.carried(Binaries.CORE), blocks).length,
+                    number(row.group(3)), "the bytes of " + row.group(1));
             int count = number(row.group(2));
             counts.put(row.group(1), count);
             dumps += count;

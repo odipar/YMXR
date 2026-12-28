@@ -1325,9 +1325,10 @@ ymxr_mlate:     movem.l d0-d7/a1-a2/a4-a5,-(sp)
 ;   of a pass of a source that loops.
 ;
 ; In the other cases, FX_MARK becomes 0 after a source that loops, bit 3
-; of FX_MARK. With the lookup, if the row leaves the select as it is,
-; the list of recuts ends with the select to which it resolves
-; (ymxr_bres).
+; of FX_MARK. With the lookup, a list of recuts, or a start that the
+; model has not read, ends with the select to which it resolves
+; (ymxr_bres). The row reads that select, also if it writes another one
+; (effect.S, .both; sync.S, ymxr_ssel).
 ;
 ; A source of two or three columns, or a counted one, has a tag from -3
 ; to -7 instead of the loop cell, and its loop cell in WS_WIDE (init.S).
@@ -1367,12 +1368,10 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 .other:         btst    #3,FX_MARK(a3)          ; a source that loops
                 bne.s   .end
                 .if     YMXR_MAP
-                tst.b   d2
-                bmi.s   .back
                 cmp.b   #MARK_RECUTS,FX_MARK(a3)
                 beq.w   ymxr_bres
                 .endif
-.back:          rts
+                rts
 .end:           clr.b   FX_MARK(a3)
                 rts
 
@@ -2992,6 +2991,31 @@ ymxr_pcdc:      PCD     $0F,$FFFFFA23
                 .endm
 ymxr_pcda:      PCA     $FFFFFA1F,$FFFFFA19
 ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
+
+; Writes the count and the select of Timer C or D at level 7, for a timer
+; that may be running (effect.S, .both). The byte after the call is the
+; select, at its place in the register, and the next one is the count.
+; For Timers A and B the code of the frame has these writes itself
+; (emits.S, ERATE).
+                .macro  PRD     keep,data
+                movea.l (sp)+,a2
+                moveq   #\keep-(2*(\keep&$80)),d1
+                move.w  sr,d0
+                move.w  #$2700,sr
+                and.b   $FFFFFA1D.w,d1
+                or.b    (a2)+,d1
+                move.b  (a2)+,\data.w
+                tst.b   \data.w
+                move.b  d1,$FFFFFA1D.w
+                move.w  d0,sr
+                jmp     (a2)
+                .endm
+                PIECE   rate1_3
+ymxr_prdd:      PRD     $F0,$FFFFFA25
+                ENDPIECE rate1_3
+                PIECE   rate3_3
+ymxr_prdc:      PRD     $0F,$FFFFFA23
+                ENDPIECE rate3_3
 
 ; ---------------------------------------------------------------- the model
 
@@ -7756,6 +7780,9 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 lea     WS_FX+FX_BFX(a6),a1     ; each record's effect
                 moveq   #0,d0
 .fx:            move.b  d0,(a1)
+                .if     YMXR_DEFER
+                move.b  d0,ARMOFF(a1)           ; and in what a switch copies
+                .endif                          ; into it (equates.S)
                 lea     FX_SIZE(a1),a1
                 addq.b  #1,d0
                 cmp.b   #4,d0
@@ -8168,10 +8195,11 @@ ymxr_elsquare:  move.w  d1,d3
                 rts
 
 ; Starts a source of one row through a transformation (ymxr_lstart). It
-; adds the call of ymxr_pone and its values at a6, and the model has a
-; handler of the identity. a5 is the handler, a3 the record, d0 the
-; entry for the row and d1 the vector.
+; adds the call of ymxr_pone and its values at a6. The model has a
+; handler of the identity, and the target as its register (FX_BSEL). a5 is
+; the handler, a3 the record, d0 the entry for the row and d1 the vector.
 ymxr_elone:     sf      FX_BLOOK(a3)
+                move.b  FX_TARGET(a3),FX_BSEL(a3)
                 ECALL   ymxr_pone
                 move.l  a5,(a6)+
                 move.b  FX_TARGET(a3),(a6)+

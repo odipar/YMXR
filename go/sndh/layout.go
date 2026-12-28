@@ -149,13 +149,14 @@ func layoutMulti(out *bytes.Buffer, file []byte) error {
 	return nil
 }
 
-// layoutBound reports a bound tune (6.3): the header, the claim list if there
-// is one, the cut index in version 11, the sources, the image, and the
-// transformation block if the tune has mappings.
+// layoutBound reports a bound tune (6.3): the header, the claim list, the cut
+// index and the pitch block if the tune has them, the sources, the image, and
+// the transformation block if the tune has mappings.
 func layoutBound(out *bytes.Buffer, file []byte) {
 	fmt.Fprintf(out, "{\"part\":\"header\"%s}\n", boundFields(file, 0))
 	layoutClaims(out, file, 0)
 	layoutCuts(out, file, 0)
+	layoutPitch(out, file, 0)
 	layoutSources(out, file, 0)
 	block := 0
 	if ymxr.GetWord(file, 4) >= ymxr.Version {
@@ -230,8 +231,8 @@ func layoutClocks(out *bytes.Buffer, file []byte) {
 
 // layoutSndh reports an SNDH file (6.4): the three entries, the tags, the
 // core, the front, the page area and the room if it has them, the subtune
-// table, the subtunes with their claims, cuts and sources, the tables of
-// shared sources, the images, and the workspace.
+// table, the subtunes with their claims, cuts, pitch block and sources, the
+// tables of shared sources, the images, and the workspace.
 //
 // The SNDH file runs from from to ends, and every offset counts from its
 // first byte. A tag block that fails the check of 4.5 is an error, and one
@@ -321,6 +322,7 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 			i+1, at, upto-at, boundFields(file, at))
 		layoutClaims(out, file, at)
 		layoutCuts(out, file, at)
+		layoutPitch(out, file, at)
 		layoutSources(out, file, at)
 	}
 	if poolAt < images[0] {
@@ -447,9 +449,9 @@ func layoutTags(out *bytes.Buffer, file []byte, from int) int {
 }
 
 // layoutSources reports the sources of the bound tune at at, in the order of
-// the index. The index is at 24, or at 28 in version 10, or at 32 in version
-// 11. Bit 31 of an entry marks a counted source, and is not part of the
-// offset.
+// the index. The index is at 24, or at 28 in version 10, at 32 in version 11
+// or at 36 in version 12. Bit 31 of an entry marks a counted source, and is
+// not part of the offset.
 func layoutSources(out *bytes.Buffer, file []byte, at int) {
 	index := at + BoundIndex(ymxr.GetWord(file, at+4))
 	for i := 0; i < int(file[at+9]); i++ {
@@ -459,8 +461,8 @@ func layoutSources(out *bytes.Buffer, file []byte, at int) {
 }
 
 // boundFields reports the fields of the bound tune at at, with where they
-// point to: the image, the transformation block if the tune has mappings, and
-// the cut index in version 11 (BINARIES.md 1.2).
+// point to: the image, and if the tune has them the transformation block, the
+// cut index and the pitch block (BINARIES.md 1.2).
 func boundFields(file []byte, at int) string {
 	fields := fmt.Sprintf(",\"version\":%d,\"rate\":%d,\"effects\":%d,\"sources\":%d,"+
 		"\"stateblock\":%d,\"image\":%d,\"table\":%d",
@@ -468,14 +470,24 @@ func boundFields(file []byte, at int) string {
 		ymxr.GetLong(file, at+12), at+signedLong(file, at+16),
 		ymxr.GetLong(file, at+20))
 	version := ymxr.GetWord(file, at+4)
-	if version == ymxr.Version || version == ymxr.VersionCut && ymxr.HasMapping(int(file[at+8])) {
+	if version == ymxr.Version || version > ymxr.Version && ymxr.HasMapping(int(file[at+8])) {
 		fields += fmt.Sprintf(",\"transformations\":%d",
 			at+signedLong(file, at+BoundTransformationsAt))
 	}
-	if version == ymxr.VersionCut {
+	if hasCutIndex(file, at) {
 		fields += fmt.Sprintf(",\"cuts\":%d", at+signedLong(file, at+BoundCutsAt))
 	}
+	if version == BoundPitch {
+		fields += fmt.Sprintf(",\"pitch\":%d", at+signedLong(file, at+BoundPitchAt))
+	}
 	return fields
+}
+
+// hasCutIndex reports whether the bound tune at at has a cut index: each one
+// of version 11, and one of version 12 with cuts (BINARIES.md 1.2).
+func hasCutIndex(file []byte, at int) bool {
+	version := ymxr.GetWord(file, at+4)
+	return version == ymxr.VersionCut || version == BoundPitch && ymxr.HasCuts(int(file[at+8]))
 }
 
 // layoutClaims reports the claim list of the bound tune at at, if bit 5 of
@@ -491,16 +503,28 @@ func layoutClaims(out *bytes.Buffer, file []byte, at int) {
 		claims, count, ymxr.ClaimHead+ymxr.ClaimEntryBytes*count)
 }
 
-// layoutCuts reports the cut index of the bound tune at at, in version 11:
+// layoutCuts reports the cut index of the bound tune at at, if it has one:
 // where it is, its count U, and its size of 2 + 8U bytes.
 func layoutCuts(out *bytes.Buffer, file []byte, at int) {
-	if ymxr.GetWord(file, at+4) != ymxr.VersionCut {
+	if !hasCutIndex(file, at) {
 		return
 	}
 	cuts := at + signedLong(file, at+BoundCutsAt)
 	count := ymxr.GetWord(file, cuts)
 	fmt.Fprintf(out, "{\"part\":\"cuts\",\"at\":%d,\"count\":%d,\"bytes\":%d}\n", cuts,
 		count, 2+8*count)
+}
+
+// layoutPitch reports the pitch block of the bound tune at at, in version 12:
+// where it is, its number of pairs, and its size, the word at 18 of the block
+// (BINARIES.md 1.2).
+func layoutPitch(out *bytes.Buffer, file []byte, at int) {
+	if ymxr.GetWord(file, at+4) != BoundPitch {
+		return
+	}
+	pitch := at + signedLong(file, at+BoundPitchAt)
+	fmt.Fprintf(out, "{\"part\":\"pitch\",\"at\":%d,\"count\":%d,\"bytes\":%d}\n", pitch,
+		ymxr.GetWord(file, pitch+16), ymxr.GetWord(file, pitch+PitchSizeAt))
 }
 
 // signedLong returns the long at at as a signed number, as BINARIES.md 1.2

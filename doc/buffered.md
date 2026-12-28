@@ -7,8 +7,8 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is about 7 KB larger, or 12 to 23 KB
-with deferred starts, mappings, cuts or copies from frame
+grows. An SNDH file of one tune is 7 to 8 KB larger, or 12 to 23 KB
+with deferred starts, mappings, cuts, copies from frame or pitch sources
 ([measured](choice.md#buffered-play)). If the call is only slightly too
 long, try `-k2` first ([which flags](../README.md#choice)). [Compare the
 costs](#against-the-core-without-the-ring).
@@ -142,6 +142,21 @@ to 27, and the timer has stopped where the prediction is that it runs,
 the voice does not sync. The tools print a warning for such a frame
 (tools.md 12.5).
 
+### Pitch sources
+
+A pitch source has two *chains* of tick handlers (BINARIES.md 1.6). A
+start, and another note that changes a coarse half of a period, write
+the periods into the chain that does not run. Advance does this, and
+play then moves the vector to that chain. Until play has made this move,
+the other chain runs, and advance cannot write to either of them.
+
+The ring therefore has at most one such move for each effect. If the
+next row needs another one, advance returns as if the ring were full,
+and goes on after play has made the first. A tune that makes such a move
+in every row has one frame in the ring. For another note that only
+changes fine halves, play writes them into the chain that runs, and
+advance goes on.
+
 ### Checking predictions
 
 Two checks compare the predictions with the ticks. The rig does so with
@@ -222,7 +237,8 @@ To play a buffered SNDH file (BINARIES.md 5.4):
    it prepares, or 0 to fill the ring. It returns the number of frames
    in `d0.l`, and leaves the other registers as they are. The number is
    0 if bit 0 of the state is 0, if the slot for the end of the tune is
-   already there, or if the ring is full.
+   already there, if the ring is full, or if the next row waits for a
+   frame in the ring ([pitch sources](#pitch-sources)).
 5. Call exit, or init with another subtune. Frames that are still in the
    ring are dropped.
 
@@ -252,8 +268,10 @@ ring in place until the call of advance has returned.
 | 88 Hz timer | 27,904 MFP cycles | 0.08% |
 
 One call of advance for each frame, with `d0.w` at 0, keeps the ring
-full. With a larger ring the calls can be less regular. Each frame in
-the ring adds one frame between the preparation and the sound.
+full. With a larger ring the calls can be less regular. A tune with
+pitch sources can have fewer frames in the ring ([pitch
+sources](#pitch-sources)), and then needs the call in every frame. Each
+frame in the ring adds one frame between the preparation and the sound.
 
 ## The register block of the next frame
 
@@ -357,7 +375,7 @@ and for DTX3. The three figures below are for DTX3 at unit 2.
 **How far did the peak of play fall?** By 64% to 85% on the eleven tunes
 of `ym/test` in DTX7 at unit 1, and by 78% to 88% in DTX3 at unit 2. The
 buffered play call costs the same in both formats. The advance needs 755
-to 1,654 cycles on average in DTX7, and 916 to 2,192 in DTX3.
+to 1,662 cycles on average in DTX7, and 916 to 2,202 in DTX3.
 
 ![Figure 1. Buffering lowers the longest play call of every dump to less than a third](buffered/1-play-call-at-most.svg)
 

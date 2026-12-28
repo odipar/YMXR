@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * <pre>
  *   offset  bytes  what it is
  *   0       4      YMXB
- *   4       2      the version, $0007 to $000B
+ *   4       2      the version, $0007 to $000C
  *   6       2      the frame rate, in Hz
  *   8       1      the effects used, as in the tune file
  *   9       1      S, the number of sources with a table, 0 to 127
@@ -34,10 +34,13 @@ import org.jspecify.annotations.Nullable;
  *   20      4      the offset of the table in the image
  *   24      4      from version 10: the offset of the transformation
  *                 block, signed
- *   28      4      version 11: the offset of the cut index, signed
+ *   28      4      from version 11: the offset of the cut index, signed
+ *   32      4      version 12: the offset of the pitch block, signed
  *   I       4S     the source index: the offset of the DTX1 table of each
- *                 source. I is 24, 28 in version 10 and 32 in version 11
- *           ..     the claim list, the cut index and the DTX1 tables
+ *                 source. I is 24, 28 in version 10, 32 in version 11 and 36
+ *                 in version 12
+ *           ..     the claim list, the cut index, the pitch block and the
+ *                 DTX1 tables
  *           ..     in a separate bound tune: the image
  *           ..     in a separate bound tune: the transformation block,
  *                 which is that of the tune file and then the list of
@@ -77,9 +80,24 @@ final class Bound {
      */
     static final int TRANSFORMATIONS_AT = 24;
 
-    /** The offset of the field for the cut index, in version 11 (BINARIES.md
-     *  1.2). */
+    /** The offset of the field for the cut index, from version 11 on
+     *  (BINARIES.md 1.2). */
     static final int CUTS_AT = 28;
+
+    /** The offset of the field for the pitch block, in version 12 (BINARIES.md
+     *  1.2). */
+    static final int PITCH_AT = 32;
+
+    /** The version of a bound tune with a pitch block. The offset of the
+     *  transformation block or of the cut index in it is 0 if the tune does
+     *  not have that block (BINARIES.md 1.2). */
+    static final int PITCH = 0x000C;
+
+    /** The word of a pitch block that has its size in a bound tune, and the
+     *  long with the size of the state block of the table, a multiple of 4
+     *  (BINARIES.md 1.1). In a tune file both are 0. */
+    static final int PITCH_SIZE_AT = 18;
+    static final int PITCH_STATE_AT = 20;
 
     /** Where the format block is in an image, and where in that block are the
      *  size of the state block and the offset of the first table (DTX, abi.md
@@ -97,11 +115,11 @@ final class Bound {
     }
 
     /**
-     * The offset of the source index: 24 in versions 7 to 9, 28 in version 10
-     * and 32 in version 11 (BINARIES.md 1.2).
+     * The offset of the source index: 24 in versions 7 to 9, 28 in version
+     * 10, 32 in version 11 and 36 in version 12 (BINARIES.md 1.2).
      */
     static int indexAt(int version) {
-        return version == Tune.CUT ? CUTS_AT + 4
+        return version == PITCH ? PITCH_AT + 4 : version == Tune.CUT ? CUTS_AT + 4
                 : version == Tune.VERSION ? TRANSFORMATIONS_AT + 4 : INDEX_AT;
     }
 
@@ -136,8 +154,12 @@ final class Bound {
                 return tune.length;
             }
             // with shared sources a subtune only has its header, the source
-            // index, the claim list, and in version 11 the cut index
-            // (BINARIES.md 1.2, 3.1)
+            // index, the claim list, in version 11 the cut index, and in
+            // version 12 the pitch block (BINARIES.md 1.2, 3.1)
+            if (Tune.getWord(tune, 4) == PITCH) {
+                int pitch = Tune.getLong(tune, PITCH_AT);
+                return pitch + Tune.getWord(tune, pitch + PITCH_SIZE_AT);
+            }
             if (Tune.getWord(tune, 4) == Tune.CUT) {
                 int cuts = Tune.getLong(tune, CUTS_AT);
                 return cuts + 2 + 8 * Tune.getWord(tune, cuts);
@@ -216,19 +238,22 @@ final class Bound {
     /**
      * The version for the bound tune, which determines its header
      * (BINARIES.md 1.2). For tune files up to version 11 it is the same.
-     * After that it is 11 if the tune has cuts, 10 if it only has
-     * transformations, and otherwise 9. The rest is in flags: copy from frame
-     * in bit 7 of the effects used, and syncs, sync lengths, claims and the
-     * bar column in byte 10. Copy from frame does not have an entry in the
-     * source index here. It is the source after the last table (SPEC.md
-     * 3.1.7).
+     * After that it is 12 if the tune has a pitch block, 11 if it has cuts,
+     * 10 if it only has transformations, and otherwise 9. The rest is in
+     * flags: copy from frame in bit 7 of the effects used, and syncs, sync
+     * lengths, claims and the bar column in byte 10. Copy from frame does not
+     * have an entry in the source index here. It is the source after the last
+     * table (SPEC.md 3.1.7).
      */
     static int layout(TuneFile tune) {
-        if (tune.version() < Tune.COPY) {
-            return tune.version();
-        }
-        return Columns.cuts(tune.effects()) ? Tune.CUT
-                : Columns.maps(tune.effects()) ? Tune.VERSION : Tune.UNMAPPED;
+        return layout(tune.version(), tune.effects());
+    }
+
+    /** The same for a tune file of this version with these effects. */
+    static int layout(int version, int effects) {
+        return version < Tune.COPY ? version
+                : Columns.pitches(effects) ? PITCH : Columns.cuts(effects) ? Tune.CUT
+                : Columns.maps(effects) ? Tune.VERSION : Tune.UNMAPPED;
     }
 
     /** These tunes as a set, bound with as few images as possible. */
@@ -566,8 +591,8 @@ final class Bound {
 
     /**
      * Writes a bound tune: the header, the source index, the claim list, the
-     * cut index and the DTX1 tables. With an image, this and the
-     * transformation block follow.
+     * cut index, the pitch block and the DTX1 tables. With an image, this and
+     * the transformation block follow.
      *
      * @param image the image, or null if the caller puts it and the
      *     transformation block elsewhere, and writes {@code IMAGE_AT} and
@@ -592,9 +617,9 @@ final class Bound {
         }
         // The sources come before the image, because ticks can only reach
         // them with a signed word as displacement. The transformation block
-        // is last, because only frames read it. The cut index comes directly
-        // after the source index and the claim list, as it does when the
-        // sources are shared (BINARIES.md 1.2, 3.1).
+        // is last, because only frames read it. The cut index and the pitch
+        // block come directly after the source index and the claim list, as
+        // they do when the sources are shared (BINARIES.md 1.2, 3.1).
         int here = Tune.align(index + 4 * count);
         // The claim list is directly after the source index, at a multiple of
         // four, also when the sources are shared (BINARIES.md 1.2).
@@ -602,11 +627,23 @@ final class Bound {
         here = Tune.align(here + claims.length);
         byte[] cuts = new byte[0];
         int cutsAt = 0;
-        if (version == Tune.CUT) {
+        if (Columns.cuts(tune.effects())) {
             int at = Tune.getLong(tuneFile, Tune.CUTS_AT);
             cuts = Arrays.copyOfRange(tuneFile, at, at + 2 + 8 * Tune.getWord(tuneFile, at));
             cutsAt = here;
             here = Tune.align(here + cuts.length);
+        }
+        // The scales and the tick handlers of the pitch sources come after the
+        // state block of this table. Its size is in the pitch block, because
+        // an image can have the reader and the size of another table.
+        int pitchAt = here;
+        byte[] pitch = new byte[0];
+        if (version == PITCH) {
+            pitch = tune.pitch().bytes();
+            Tune.putWord(pitch, PITCH_SIZE_AT, pitch.length);
+            Tune.putLong(pitch, PITCH_STATE_AT, Tune.align(state));
+            here = Tune.align(here + pitch.length);
+            state = Tune.align(state) + tune.pitch().room(tune.sources());
         }
         int[] sourceAt = new int[count];
         for (int i = 0; i < count; i++) {
@@ -641,6 +678,10 @@ final class Bound {
             bound[SYNC_AT] |= (byte) CLAIM_MARK;
             System.arraycopy(claims, 0, bound, index + 4 * count, claims.length);
         }
+        if (version == PITCH) {
+            Tune.putLong(bound, PITCH_AT, pitchAt);
+            System.arraycopy(pitch, 0, bound, pitchAt, pitch.length);
+        }
         bound[Tune.COUNT_AT] = (byte) count;
         Tune.putLong(bound, STATE_AT, state);
         Tune.putLong(bound, IMAGE_AT, imageAt);
@@ -651,7 +692,7 @@ final class Bound {
         if (version >= Tune.VERSION) {
             Tune.putLong(bound, TRANSFORMATIONS_AT, blockAt);
         }
-        if (version == Tune.CUT) {
+        if (Columns.cuts(tune.effects())) {
             Tune.putLong(bound, CUTS_AT, cutsAt);
             System.arraycopy(cuts, 0, bound, cutsAt, cuts.length);
         }
@@ -674,10 +715,10 @@ final class Bound {
     /**
      * Reads the bound tune at {@code at} in a file, which is an SNDH file or
      * a single bound tune. It reads the rate, the effects, the claim list,
-     * the sources, the cuts, and the table, unpacked from the image
-     * (BINARIES.md 1.2). The packed table and the transformations are left
-     * empty. The version is that of the bound tune, and a tune file of
-     * version 14 reads as one of version 13, with the same rows.
+     * the sources, the cuts, the pitch block, and the table, unpacked from
+     * the image (BINARIES.md 1.2). The packed table and the transformations
+     * are left empty. The version is that of the bound tune, and a tune file
+     * of version 14 reads as one of version 13, with the same rows.
      *
      * @throws IllegalArgumentException if there is not a bound tune at
      *     {@code at}, if something in it is outside the file, or if its table
@@ -686,7 +727,7 @@ final class Bound {
     static TuneFile read(byte[] file, long at) {
         byte[] header = part(file, at, INDEX_AT + 8);
         int version = header.length < INDEX_AT + 8 ? 0 : Tune.getWord(header, 4);
-        if (version < Tune.OLDEST || version > Tune.CUT
+        if (version < Tune.OLDEST || version > PITCH
                 || !Arrays.equals(Arrays.copyOf(header, 4), MAGIC)) {
             throw new IllegalArgumentException("no bound tune at " + at);
         }
@@ -716,19 +757,32 @@ final class Bound {
                     + (long) shape.columns() * (shape.rows() * (long) shape.width() + 1))));
             counted.add((entry & Tune.COUNTED) != 0);
         }
+        int effects = header[Tune.EFFECTS_AT] & 0xFF;
+        List<TuneFile.Cut> cuts = Columns.cuts(effects)
+                ? TuneFile.cuts(file, at + Tune.getLong(header, CUTS_AT)) : List.of();
+        Pitch pitch = version == PITCH ? pitch(file, at, count) : Pitch.NONE;
         int marks = header[SYNC_AT];
         boolean claims = (marks & CLAIM_MARK) != 0;
         return new TuneFile(version, Tune.getWord(header, Tune.FRAME_RATE_AT),
-                header[Tune.EFFECTS_AT] & 0xFF
+                effects | (version == PITCH ? Columns.PITCHES : 0)
                         | ((marks & SYNC_MARK) != 0 ? Columns.SYNCS : 0)
                         | ((marks & LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
                         | ((marks & BAR_MARK) != 0 ? Columns.BAR : 0)
                         | (claims ? Columns.CLAIMS : 0),
-                new byte[0], table, sources, counted, List.of(),
-                version == Tune.CUT
-                        ? TuneFile.cuts(file, at + Tune.getLong(header, CUTS_AT)) : List.of(),
+                new byte[0], table, sources, counted, List.of(), cuts,
                 claims ? TuneFile.claims(file, at + indexAt(version) + 4 * count)
-                        : Claims.NONE);
+                        : Claims.NONE, pitch);
+    }
+
+    /** The pitch block of the bound tune at {@code at}, for so many sources.
+     *  Its size is in the block. */
+    private static Pitch pitch(byte[] file, long at, int sources) {
+        long from = at + Tune.getLong(part(file, at + PITCH_AT, 4), 0);
+        if (from < 0 || from + Pitch.HEAD > file.length) {
+            throw Pitch.outside(from);
+        }
+        return Pitch.read(file, from,
+                from + Tune.getWord(file, (int) from + PITCH_SIZE_AT), sources);
     }
 
     /** The bytes of the file from {@code at} on, at most {@code bytes} of

@@ -37,7 +37,7 @@ const (
 	// ShareBuffered is for the same in a buffered player, in addition.
 	ShareBuffered = 8 << 10
 	// ShareCarried is for the same in a complete core (-carried), in addition.
-	ShareCarried = 14 << 10
+	ShareCarried = 17 << 10
 
 	// A page of the workspace, for each timer and transformation (BINARIES.md
 	// 5.6).

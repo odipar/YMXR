@@ -84,8 +84,8 @@ final class BinariesTest {
         assertArrayEquals(Sndh.CORE_MAGIC, Arrays.copyOfRange(core, 12, 16));
         assertEquals(1, Tune.getWord(core, 16));
         // A core without lookups plays version 9, and one with lookups also
-        // versions 10 and 11 (SPEC.md 3.3.5).
-        assertEquals(map ? Tune.CUT : Tune.UNMAPPED, Tune.getWord(core, 18),
+        // versions 10 to 12 (BINARIES.md 1.5).
+        assertEquals(map ? Bound.PITCH : Tune.UNMAPPED, Tune.getWord(core, 18),
                 "the bound tune version the core reads");
         assertEquals(PlayerTest.equates(defer, map).get("YMXR_VERSION"), Tune.getWord(core, 18),
                 "the version the player reads");
@@ -275,7 +275,8 @@ final class BinariesTest {
         IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
                 () -> Sndh.checkCore(core, false, false, true, false, true, Tune.VERSION));
         assertEquals("the core's flags at 22 read 4, and a subtune that maps a value, cuts a"
-                + " source or copies from frame needs bit 4 set", wrong.getMessage());
+                + " source, copies from frame or uses a pitch target needs bit 4 set",
+                wrong.getMessage());
         IllegalArgumentException of = assertThrows(IllegalArgumentException.class,
                 () -> Sndh.of(core, List.of(fade()), new Sndh.Options("Fade", null, null, false,
                         false)));

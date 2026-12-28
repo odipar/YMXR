@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import org.dtx.Dtx;
 import org.dtx.Packer;
@@ -14,7 +15,8 @@ import org.dtx.Table;
  * <p>The rig counted them for each kind of row (tools.md 17). Some kinds have
  * one average: a sync, a deferred start, a cut, and a start in a tune with a
  * sync, of a counted source, of a source with several columns and of copy
- * from frame.
+ * from frame. Those of a pitch source are in {@link PitchCosts} and
+ * {@link #PITCH_RESET}.
  */
 final class RowCycles {
 
@@ -25,14 +27,49 @@ final class RowCycles {
     private static final int SQUARE = 2;
     private static final int LONG = 3;
 
+    /** The cycles of a pitch source in a row, above those of the other columns
+     *  of its effect: for a start, for a change of the note or the detune with
+     *  the coarse bit, and for one without it. {@code rows} is the number of
+     *  rows of the source. */
+    private record PitchCosts(int rows, int start, int whole, int fine) {
+
+        /** These cycles for a source. They depend on the number of its
+         *  values, and on the number of rows whose value is not that of the
+         *  row before. The first two are averages: the player needs more
+         *  cycles if the handlers write other coarse halves than before
+         *  (performance.md, A pitch source). */
+        static PitchCosts of(Sources.Source source) {
+            BitSet used = new BitSet();
+            int rows = 0;
+            int before = source.columns()[0][source.rows() - 1] & 0x7F;
+            for (byte one : source.columns()[0]) {
+                int value = one & 0x7F;
+                rows += value != before ? 1 : 0;
+                used.set(value);
+                before = value;
+            }
+            int values = used.cardinality();
+            return new PitchCosts(source.rows(), 400 + 26 * rows + 30 * values,
+                    710 + 26 * rows + 30 * values, 262 + 12 * rows + 20 * values);
+        }
+    }
+
+    /** The cycles for a reset of the place without a start. PITCH_PLACE has
+     *  those for a start at the place of a pitch source that runs: with as many
+     *  rows, and with another number of rows. */
+    private static final int PITCH_RESET = 522;
+    private static final int[] PITCH_PLACE = {170, 528};
+
     private final byte[][] column;
     private final int effects;
     private final int[] kinds;
+    private final List<PitchCosts> pitches;
 
     private RowCycles(byte[][] column, int effects, List<Sources.Source> sources) {
         this.column = column;
         this.effects = effects;
         kinds = sources.stream().mapToInt(source -> kind(source, effects)).toArray();
+        pitches = sources.stream().map(PitchCosts::of).toList();
     }
 
     /** The cycles for each row of these columns, with the sources of the
@@ -84,6 +121,7 @@ final class RowCycles {
     private int[] rows() {
         int[] cycles = new int[column[0].length];
         int[] running = new int[4];
+        int[] pitched = new int[4];
         for (int row = 0; row < cycles.length; row++) {
             cycles[row] = registers(row);
             if (Columns.syncs(effects) && ((column[1][row] | column[3][row] | column[5][row])
@@ -91,7 +129,7 @@ final class RowCycles {
                 cycles[row] += 700;
             }
             for (int i = 0; i < running.length; i++) {
-                cycles[row] += effect(row, i, running);
+                cycles[row] += effect(row, i, running) + pitch(row, i, pitched);
             }
         }
         return cycles;
@@ -146,9 +184,10 @@ final class RowCycles {
         int cycles = 98 + 38 * set(target, row) + 18 * mapped;
         if (set(control, row) == 1) {
             // timers C and D have one control register
+            boolean shared = i == 1 || i == 3;
             cycles += i == 1 ? 116 : i == 3 ? 72 : 0;
             cycles += (flags & Columns.TIMER_RESET) != 0 ? counts ? 160 : 188
-                    : counts ? 118 : 134;
+                    : counts ? shared ? 138 : 172 : 134;
         }
         if (set(source, row) == 0) {
             return cycles + 240 * mapped + 1000 * cut;
@@ -160,7 +199,8 @@ final class RowCycles {
         }
         int kind = kinds[number - 1];
         boolean again = kind == running[i] && (flags & Columns.PLACE_RESET) == 0;
-        boolean tables = Columns.maps(effects) || Columns.cuts(effects);
+        boolean tables = Columns.maps(effects) || Columns.cuts(effects)
+                || Columns.pitches(effects);
         running[i] = kind;
         cycles += switch (kind) {
             case ONE -> tables ? 356 : 226;
@@ -169,6 +209,40 @@ final class RowCycles {
             default -> kind + 1000 * mapped;
         };
         return cycles + 1000 * cut + ((flags & Columns.DEFERRED) != 0 ? 1000 : 0);
+    }
+
+    /** The cycles for the pitch source of effect {@code i} in a row. {@code
+     *  running} has for each effect the number of the pitch source that runs,
+     *  or 0 without one. A row that starts a pitch source sets the note. */
+    private int pitch(int row, int i, int[] running) {
+        int at = Columns.pitch(effects);
+        if (at < 0) {
+            return 0;
+        }
+        int note = column[at + 4 + i][row];
+        int source = column[Columns.EFFECT + 4 * i + 1][row];
+        int control = column[Columns.EFFECT + 4 * i + 2][row];
+        int number = source & 0x7F;
+        if ((source & 0x80) != 0 && number > 0) {
+            int was = running[i];
+            running[i] = (note & Pitch.SET) != 0 && number <= pitches.size() ? number : 0;
+            if (running[i] == 0) {
+                return 0;
+            }
+            PitchCosts next = pitches.get(number - 1);
+            return next.start + (was == 0 || (control & Columns.PLACE_RESET) != 0 ? 0
+                    : PITCH_PLACE[next.rows == pitches.get(was - 1).rows ? 0 : 1]);
+        }
+        int now = running[i];
+        int cycles = now == 0 || (note & Pitch.SET) == 0 ? 0
+                : (note & Pitch.COARSE) != 0 ? pitches.get(now - 1).whole
+                : pitches.get(now - 1).fine;
+        if ((source & 0x80) != 0) {
+            running[i] = 0;
+            return cycles;
+        }
+        boolean resets = (control & 0x80) != 0 && (control & Columns.PLACE_RESET) != 0;
+        return cycles + (now > 0 && resets ? PITCH_RESET : 0);
     }
 
     /** 1 if column {@code c} is set in this row, and otherwise 0. The number

@@ -101,8 +101,8 @@ final class Sndh {
 
     /**
      * Bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
-     * transformations, cuts and copy from frame. It reads bound tunes of
-     * versions 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
+     * transformations, cuts, copy from frame and pitch targets. It reads
+     * bound tunes of versions 7 to 12 (SPEC.md 1.10, 1.11, 1.14, 3.3).
      */
     static final int CORE_MAP = 16;
 
@@ -606,10 +606,11 @@ final class Sndh {
         return (tune.effects() & Columns.DEFERS) != 0;
     }
 
-    /** Whether the tune needs a core with the lookup, which is also for cuts
-     *  and copy from frame. */
+    /** Whether the tune needs a core with the lookup, which is also for cuts,
+     *  copy from frame and pitch targets. */
     static boolean maps(TuneFile tune) {
-        return (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
+        return (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES
+                | Columns.PITCHES)) != 0;
     }
 
     /** Checks that the page area of the set fits within the reach of a page
@@ -746,22 +747,16 @@ final class Sndh {
     }
 
     /** The version of these tune files as a set, which is also that of a
-     *  multi file: 11 if a tune has cuts, otherwise 10 if a tune has
-     *  transformations, and otherwise 9. For a tune of version 12 or higher,
-     *  the effects used mark this (tools.md 11.1). */
+     *  multi file: 12 if a tune has a pitch block, otherwise 11 if a tune has
+     *  cuts, 10 if a tune has transformations, and otherwise 9. For a tune of
+     *  version 12 to 16, the effects used mark this (tools.md 11.1). */
     static int binds(List<byte[]> tuneFiles) {
         int most = Tune.UNMAPPED;
         for (byte[] tune : tuneFiles) {
             if (tune.length >= Tune.INDEX_AT) {
                 int version = Tune.getWord(tune, 4);
-                if (version >= Tune.COPY) {
-                    int effects = tune[8] & 0xFF;
-                    version = Columns.cuts(effects) ? Tune.CUT
-                            : Columns.maps(effects) ? Tune.VERSION : Tune.UNMAPPED;
-                }
-                if (version == Tune.CUT || version == Tune.VERSION) {
-                    most = Math.max(most, version);
-                }
+                int pitches = version >= Tune.PITCH ? Columns.PITCHES : 0;
+                most = Math.max(most, Bound.layout(version, tune[8] & 0xFF | pitches));
             }
         }
         return most;
@@ -826,8 +821,8 @@ final class Sndh {
         }
         if (maps && (flags & CORE_MAP) == 0) {
             throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
-                    + flags + ", and a subtune that maps a value, cuts a source or copies"
-                    + " from frame needs bit 4 set");
+                    + flags + ", and a subtune that maps a value, cuts a source, copies from"
+                    + " frame or uses a pitch target needs bit 4 set");
         }
     }
 
@@ -1505,8 +1500,8 @@ final class Sndh {
             switches.add("the deferred start in: a subtune defers a start");
         }
         if (map) {
-            switches.add("the lookup in: a subtune maps a value, cuts a source or copies"
-                    + " from frame");
+            switches.add("the lookup in: a subtune maps a value, cuts a source, copies from"
+                    + " frame or uses a pitch target");
         }
         if (loops != 0) {
             List<String> timers = new ArrayList<>();

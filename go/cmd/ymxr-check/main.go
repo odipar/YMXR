@@ -4,7 +4,8 @@
 //
 // A dump is converted with the flags of the converter, and its frames are
 // compared with the result. For a tune file it checks the numbers of the
-// sources, transformations and cuts, and the rows of the cuts (check.Places).
+// sources, transformations and cuts, the rows of the cuts, and the pitch block
+// with its columns (check.Places).
 //
 // With files and directories as arguments, it checks all of these, and prints
 // a line for each and the totals at the end. For a directory these are the

@@ -186,14 +186,14 @@ func TestASetOf30And34ColumnsBindsIntoTwoImages(t *testing.T) {
 	}
 }
 
-// mappingCore returns a core with lookups, which plays versions 10 and 11.
+// mappingCore returns a core with lookups, which also plays versions 10 to 12.
 func mappingCore(t *testing.T) []byte {
 	t.Helper()
 	core, err := binaries.Read(binaries.Named(false, false, true, false, true, false, false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := ymxr.GetWord(core, 18); v != ymxr.VersionCut {
+	if v := ymxr.GetWord(core, 18); v != sndh.BoundPitch {
 		t.Fatalf("the core with the lookup reads bound tunes to version %d", v)
 	}
 	return core
@@ -490,7 +490,7 @@ func TestACoreWithoutBit4ReportsTheLineOfTheLookup(t *testing.T) {
 	core := append([]byte(nil), mappingCore(t)...)
 	ymxr.PutWord(core, sndh.CoreFlagsAt, 4)
 	line := "the core's flags at 22 read 4, and a subtune that maps a value, cuts a" +
-		" source or copies from frame needs bit 4 set"
+		" source, copies from frame or uses a pitch target needs bit 4 set"
 	if _, err := sndh.With(core, [][]byte{ten}, sndh.Options{Title: "set"}); err == nil ||
 		err.Error() != line {
 		t.Fatalf("a core with bit 4 clear reads %v, and the line is %q", err, line)
