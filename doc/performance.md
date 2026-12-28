@@ -593,7 +593,7 @@ for its boot.
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1767 | 3215 | 4171 |
+| Synergy Credits | YMXR | 1776 | 3251 | 4079 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
 | Turrican - world 4-3 | YMXR | 1439 | 3475 | 4523 |
 
@@ -607,7 +607,7 @@ shorter than in DTX3 on Synergy Credits, and 36% on Turrican - world
 | YMXR against YMX | Mean saving | Peak change |
 |---|---|---|
 | Turrican - world 4-3 | 1/4 | +6% |
-| Synergy Credits | 1/4 | -12% |
+| Synergy Credits | 1/4 | -14% |
 
 **Where does the difference come from?** YMX writes all fourteen
 registers, each with a `movep`. YMXR tests the columns, writes the

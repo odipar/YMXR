@@ -7174,15 +7174,16 @@ def pitch_room(code, symbols):
     return places
 
 
-def pitches(code, symbols, step):
-    """Plays the tunes of pitch_files. It compares each frame and each tick
-    with the model, and each frame with the record of the reader. The first
-    tune is played with the workspace at several addresses, because the
-    handlers of a chain are at multiples of 32 or 64 bytes (68k/player/
-    pitch.S), and the one with the longest chains at those of
-    pitch_boundaries. pitch_room checks the size of the workspace.
-    pitch_ticks plays the written tunes with a tick inside the call, before
-    each step-th instruction."""
+def pitches(step):
+    """Plays the tunes of pitch_files on the player with the lookup, which they
+    need. It compares each frame and each tick with the model, and each frame
+    with the record of the reader. The first tune is played with the
+    workspace at several addresses, because the handlers of a chain are at
+    multiples of 32 or 64 bytes (68k/player/pitch.S), and the one with the
+    longest chains at those of pitch_boundaries. pitch_room checks the size
+    of the workspace. pitch_ticks plays the written tunes with a tick inside
+    the call, before each step-th instruction."""
+    code, symbols = build(switched(DEFINES, lookup=True))
     tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
     for title, at in tunes:
         try:
@@ -21261,7 +21262,7 @@ def main():
                           ("loops", lambda: short_loops(defines)),
                           ("voices", lambda: voices(code, symbols)),
                           ("tones", lambda: tones(code, symbols)),
-                          ("pitches", lambda: pitches(code, symbols, 1 if only else PITCH_STEP)),
+                          ("pitches", lambda: pitches(1 if only else PITCH_STEP)),
                           ("widekept", lambda: widekept(code, symbols)),
                           ("envelope", lambda: envelope(code, symbols)),
                           ("wholebyte", lambda: wholebyte(code, symbols)),
@@ -21271,7 +21272,8 @@ def main():
                           ("claims", lambda: claim_cycles(defines)),
                           ("program", program)):
             # pitches has a tick before every instruction of a call only if
-            # -only has its name, because that is a run of minutes.
+            # -only has its name. It always plays on the player with the
+            # lookup, so without -map it also needs its name there.
             # These six only run if -only has their name. sizes counts the
             # cycles of 22 runs, switches plays the set of the kit through
             # every switch, serial calls init for each speed of the serial
@@ -21283,6 +21285,7 @@ def main():
             # the ring.
             if wanted(name) and (PCREL or name != "outofreach") \
                     and (name != "loops" or not DEFER) \
+                    and (name != "pitches" or MAP or only is not None) \
                     and ("ymxr_k_target" in symbols or name != "heads") \
                     and (name not in ("sizes", "switches", "serial", "claims", "loops", "program")
                          or only is not None):
