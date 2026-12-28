@@ -7,7 +7,7 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is about 7 KB larger, or 12 to 23 KB
+grows. An SNDH file of one tune is 7 to 8 KB larger, or 12 to 23 KB
 with deferred starts, mappings, cuts or copies from frame
 ([measured](choice.md#buffered-play)). If the call is only slightly too
 long, try `-k2` first ([which flags](../README.md#choice)). [Compare the
@@ -357,7 +357,7 @@ and for DTX3. The three figures below are for DTX3 at unit 2.
 **How far did the peak of play fall?** By 64% to 85% on the eleven tunes
 of `ym/test` in DTX7 at unit 1, and by 78% to 88% in DTX3 at unit 2. The
 buffered play call costs the same in both formats. The advance needs 755
-to 1,654 cycles on average in DTX7, and 916 to 2,192 in DTX3.
+to 1,662 cycles on average in DTX7, and 916 to 2,202 in DTX3.
 
 ![Figure 1. Buffering lowers the longest play call of every dump to less than a third](buffered/1-play-call-at-most.svg)
 

@@ -159,7 +159,7 @@ final class BufferedDocTest {
                 ? "By " + range + " on the eleven tunes of `ym/test` in DTX7 at unit 1"
                 : "and by " + range + " in DTX3 at unit 2."), format + ": the peak of play fell by " + range);
         if (format.equals("DTX7")) {
-            assertEquals("The longest call is " + range + " shorter. An SNDH file is about 7 KB larger",
+            assertEquals("The longest call is " + range + " shorter. An SNDH file is 7 to 8 KB larger",
                     Figures.row(Files.readString(README), "End", "G").get(1));
         } else {
             // the title of figure 1, which is for DTX3

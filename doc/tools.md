@@ -452,7 +452,7 @@ The value of a flag is checked also if the flag is ignored (3.2).
 **Which one?** On the ten tunes of the guides, `-dtx7` had the shortest
 mean play call. For the fewest bytes with one tune in memory use
 `-dtx5 -k1`. For one tune in an SNDH file or a program there is also
-`-dtx7 -m64`: twelve SNDH files are then 5% larger than with
+`-dtx7 -m64`: twelve SNDH files are then 4% larger than with
 `-dtx5 -k1` ([sizes](choice.md#the-flags)), and the mean play call is
 30% shorter ([the formats](performance.md)). For a shorter longest call
 use `-dtx7 -k2`. The [questions in the README](../README.md#choice) lead

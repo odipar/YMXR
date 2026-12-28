@@ -15,17 +15,17 @@ In DTX7 at unit 1, the default:
 
 | Across tunes in DTX7 | Minimum | Maximum | DTX share |
 |---|---|---|---|
-| Mean call | 565 | 1,247 | 24% to 40% |
-| Peak call | 884 | 3,054 | 39% to 85% |
-| Mean frame procedure | 377 | 927 | Excluded |
+| Mean call | 565 | 1,260 | 24% to 40% |
+| Peak call | 884 | 3,346 | 39% to 85% |
+| Mean frame procedure | 377 | 940 | Excluded |
 
 In DTX3 at unit 2:
 
 | Across tunes | Minimum | Maximum | DTX share |
 |---|---|---|---|
-| Mean call | 728 | 1,791 | 48% to 56% |
-| Peak call | 1,302 | 4,582 | 59% to 87% |
-| Mean frame procedure | 377 | 926 | Excluded |
+| Mean call | 728 | 1,804 | 48% to 56% |
+| Peak call | 1,302 | 4,656 | 59% to 87% |
+| Mean frame procedure | 377 | 939 | Excluded |
 
 **Where should I look first?** If the longest call is the problem, look
 at the refill: that of ST4 in DTX3, and that of MAAT in the other
@@ -206,7 +206,7 @@ is that of a DTX3 table at unit 2.
 | Synergy Credits | Play | Ticks | Frame |
 |---|---|---|---|
 | Before changes | 2,469 | 5,380 | 7,849 |
-| After changes | 1,791 | 3,792 | 5,583 |
+| After changes | 1,804 | 3,792 | 5,596 |
 
 Of the difference, 55 cycles come from the tune, whose rows no longer set
 the periods of silent voices.
