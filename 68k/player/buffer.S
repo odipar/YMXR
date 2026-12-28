@@ -608,7 +608,23 @@ ymxr_ptail:     movea.l (sp)+,a2
                 move.w  d3,(a1)                 ; the hook
                 move.w  (sp)+,sr
                 jmp     (a2)
-.kept:          move.w  (sp)+,sr
+.kept:          move.l  a1,d4                   ; the old start still waits
+                move.w  INST_BACKW(a1),d0       ; if its hook is in place
+                movea.l INST_BACKA(a1),a1
+                cmp.w   (a1),d0
+                beq.s   .made
+                move.w  (sp)+,sr
+                jmp     (a2)
+.made:          ori.w   #$0700,sr               ; if not, the new start is
+                move.w  -16(a2),d0              ; made here
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                moveq   #-8,d1
+.find:          addq.w  #8,d1                   ; the timer with the vector
+                cmp.w   (a1,d1.w),d0
+                bne.s   .find
+                movea.l d4,a1
+                bsr.w   ymxr_pstart
+                move.w  (sp)+,sr
                 jmp     (a2)
 ; Drops a pending start (deferred.S, ymxr_pend). It writes the word back
 ; that the hook replaced. The address of the installer comes after the
@@ -725,6 +741,42 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
 .out:           movem.l (sp)+,a2-a3/a5
                 rts
 
+; Two writes of the vector for a square on which a start waits in the model
+; (ymxr_esquare, ymxr_eqrow0). A tick can already have made that start, and
+; the vector then has another handler. The values are the handler of row 0
+; and the word address of the vector. d0, d1, a1 and a2 are clobbered.
+;
+; ymxr_pqkeep aims the vector at another square, in bank 0. If the vector
+; has the handler of row 1 of a square, in one of the banks, that is the
+; handler of row 1, and otherwise that of row 0. It runs at level 7.
+;
+; ymxr_pqrow0 resets the place. If the vector has the handler of row 1, it
+; gets that of row 0. If it has any other, it stays.
+ymxr_pqkeep:    movea.l (sp)+,a2
+                move.l  (a2)+,d0
+                movea.w (a2)+,a1
+                move.l  (a1),d1
+                sub.l   d0,d1
+                sub.l   #SQ_OTHER,d1
+                beq.s   .row1
+                sub.l   #BANK,d1
+                bne.s   .aim
+.row1:          add.l   #SQ_OTHER,d0
+.aim:           move.l  d0,(a1)
+                jmp     (a2)
+ymxr_pqrow0:    movea.l (sp)+,a2
+                move.l  (a2)+,d0
+                movea.w (a2)+,a1
+                move.l  d0,d1
+                add.l   #SQ_OTHER,d1
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                cmp.l   (a1),d1
+                bne.s   .stays
+                move.l  d0,(a1)
+.stays:         move.w  (sp)+,sr
+                jmp     (a2)
+
 ; Tests whether an event near the start of the frame has happened (#473,
 ; decision 1). The tests are at the head of the code of the frame
 ; (ymxr_bnmove). After each call comes a word, with a value for the test
@@ -742,6 +794,8 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
 ; If the tick has not made the event yet, the call makes it at once
 ; (ymxr_pnact), and the play call does not wait for the tick (#473,
 ; decision 28). d0 to d5, a1 and a2 are clobbered.
+ymxr_pnmake:    moveq   #-2,d5                  ; a switch at once, forced
+                bra.s   ymxr_pnsw
 ymxr_pnatonce:  moveq   #-1,d5                  ; a switch at once
                 bra.s   ymxr_pnsw
 ymxr_pnswitch:  moveq   #1,d5                   ; a switch
@@ -857,6 +911,11 @@ ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
                 .endif
                 moveq   #0,d6                   ; the runs whose timeout is to come
                 moveq   #31,d3
+                .if     YMXR_DEFER
+                cmp.b   #-2,d5
+                bne.s   .again
+                moveq   #1,d3                   ; two runs, then forced
+                .endif
 .again:         bsr.s   ymxr_pntest
                 beq.s   .met
                 move.b  2(a3),d0
@@ -931,6 +990,11 @@ ymxr_pnload     equ     *
                 beq.s   .done
                 swap    d7
                 move.w  d7,INST_SKIP(a6)        ; the skip back
+                cmp.b   #-2,d5
+                bne.s   .done
+                movea.l INST_BACKA(a6),a2       ; the hook taken out, and the
+                move.w  INST_BACKW(a6),(a2)     ; start made here
+                bra.s   .came
                 .endif
 .done:          move.b  2(a3),d0
                 not.b   d0
@@ -1198,6 +1262,28 @@ ymxr_mtakek:
                 bsr.s   ymxr_mtake
 .kept:          move.l  (sp)+,d0
                 rts
+                .if     YMXR_DEFER
+; For the first row of the effect with record a3 after the model has made
+; a deferred start on it (ymxr_mperf), before the row does anything else.
+; The tick that makes the start can come later than in the model, or a
+; pass later if it came just before the arming. This adds the call of
+; ymxr_pnmake to the code of the frame, which tests that and makes the
+; start if it still waits. The values are the count of the timer that ran
+; before the switch, and the offset of the effect in ymxr_timers.
+ymxr_emake:     cmp.b   #1,FX_DEFERS(a3)
+                st      FX_DEFERS(a3)
+                bne.s   .none
+                ECALL   ymxr_pnmake
+                move.l  d1,-(sp)
+                move.l  a3,d1
+                bsr.w   ymxr_meff
+                lsl.w   #3,d1
+                move.b  FX_ACN(a3),(a6)+
+                move.b  d1,(a6)+
+                move.l  (sp)+,d1
+.none:          rts
+                .endif
+
 ; For a count without a control byte (emits.S, ECOUNT), before the row
 ; writes it.
 ;
@@ -1212,7 +1298,10 @@ ymxr_mtakek:
 ; is a normal timer change. d0 is clobbered.
 ymxr_mtcount:
                 .if     YMXR_DEFER
-                tst.b   FX_PENDING(a3)
+                tst.b   FX_DEFERS(a3)
+                ble.s   .synced
+                bsr.s   ymxr_emake
+.synced:        tst.b   FX_PENDING(a3)
                 bne.w   ymxr_mprowc
                 sf      FX_AOK(a3)
                 .endif
@@ -3881,6 +3970,8 @@ ymxr_mperfr:    move.b  FX_COUNT(a2),-(sp)
 ; a1, a4 and a5 are clobbered.
 ymxr_mperf:     tst.b   FX_ARATE(a2)
                 bmi.s   ymxr_mperfr
+                move.b  #1,FX_DEFERS(a2)        ; for the next row (ymxr_emake),
+                move.b  FX_AC(a2),FX_ACN(a2)    ; with the running count
                 tst.b   WS_NEARS(a0)
                 beq.s   .copy
                 move.l  a2,d1
@@ -3891,7 +3982,6 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 bne.s   .copy
                 addq.w  #4,d1
                 bsr.w   ymxr_bnset
-                move.b  FX_AC(a2),FX_ACN(a2)    ; the running count (ymxr_bnmove)
                 .if     (FX_FIRST2<>(FX_FIRST+4))|(FX_FIRST3<>(FX_FIRST+8))|(FX_ROWS<>(FX_FIRST+12))
                 .error  "the four longs the switch copies by movem are apart"
                 .endif
@@ -6009,7 +6099,7 @@ ymxr_esquare:   move.b  FX_SHAPE(a3),d3
                 bne.s   .aim
                 cmp.b   #1,d3
                 beq.s   .aim
-                bsr.s   ymxr_esrows
+                bsr.w   ymxr_esrows
                 ECALL   ymxr_ps
                 moveq   #2,d1
                 move.l  d4,d5
@@ -6030,11 +6120,16 @@ ymxr_esquare:   move.b  FX_SHAPE(a3),d3
                 .if     YMXR_DEFER
                 ELOCK
                 bsr.s   ymxr_esrows
+                cmp.b   #2,FX_DEFERS(a3)        ; a start waited on it
+                beq.s   .waited
                 tst.w   FX_BBANK(a3)
                 beq.s   .bank0
                 move.w  #$04B8,(a6)+            ; subi.l #BANK,vector.w
                 move.l  #BANK,(a6)+
-                move.w  d4,(a6)+
+                bra.s   .vector
+.waited:        ECALL   ymxr_pqkeep
+                move.l  a5,(a6)+
+.vector:        move.w  d4,(a6)+
 .bank0:         bsr.s   .count
                 EUNLOCK
                 rts
@@ -6072,6 +6167,22 @@ ymxr_esrows:    bsr.s   .row
                 pea     SQ_SEL(a5)
                 move.l  (sp)+,(a6)+
                 rts
+
+                .if     YMXR_DEFER
+; Adds the reset of the place of the running square of the record a3: the
+; vector gets the handler of row 0, which is a5 in bank 0. If a start waits
+; on the square in the model, a tick can already have made it, and
+; ymxr_pqrow0 tests that. d3 is the vector.
+ymxr_eqrow0:    adda.w  FX_BBANK(a3),a5
+                tst.b   FX_PENDING(a3)
+                bne.s   .waits
+                move.w  #$21FC,(a6)+            ; move.l #handler,vector.w
+                bra.s   .values
+.waits:         ECALL   ymxr_pqrow0
+.values:        move.l  a5,(a6)+
+                move.w  d3,(a6)+
+                rts
+                .endif
 
                 .if     YMXR_MAP
 ; Returns the running handler of effect d5 in a5, from the model in its

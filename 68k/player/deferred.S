@@ -41,6 +41,7 @@ ymxr_pend:      add.w   d4,d4
                 lsr.w   #1,d4
                 tst.w   d5
                 beq.s   .done                   ; left pending
+                move.b  #2,FX_DEFERS(a3)        ; for a square (buffer.S)
                 ECALL   ymxr_pdrop
                 lea     ymxr_timers(pc),a5
                 lsl.w   #3,d4
