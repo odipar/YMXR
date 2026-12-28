@@ -61,15 +61,16 @@ ymxr_wperf:     move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)
 ; pitch source do not count its passes. If one runs, the arming ends with
 ; ymxr_ptailp (pitch_wait.S), which has more values.
 ;
-; ymxr_wnear: d0 becomes the time from the play call to that tick. Every other
-; register is kept.
+; ymxr_wnear: d0 becomes the time from the play call to that tick. If the tick
+; is not near the call, the values that this writes after a6 are not used.
+; Every other register is kept.
 ymxr_wnear:     sub.l   d7,d0
                 bcc.w   ymxr_wvalue
                 bsr.w   ymxr_wvalue
                 addq.l  #4,sp
                 bra.w   ymxr_bnarm_before
-; ymxr_wtail: the target of the end of the arming, 22 bytes before a6, and the
-; values after those of ymxr_ptail. d6 is the effect and d4 the pass count.
+; ymxr_wtail: the target of the end of the arming, 22 bytes before a6, the pass
+; count d4 at 19 bytes before it, and the values after those of ymxr_ptail.
 ymxr_wtail:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 beq.s   .pitch
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)

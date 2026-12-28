@@ -457,8 +457,8 @@ ymxr_arm_hsite  equ     *
                 move.w  d0,(a6)+
                 move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
                 addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
-                clr.b   FX_MARK(a3)             ; which replaces the halt
-                bra.w   ymxr_bnarm              ; or the arming, which ends at
+                clr.b   FX_MARK(a3)             ; which replaces the halt, or
+                bra.w   ymxr_bnarm              ; which ends at ymxr_armdone
 .kept:          clr.l   (a6)+                   ; the hook stays
 ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1

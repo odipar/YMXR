@@ -340,7 +340,7 @@ ymxr_wsite:     ext.w   d5
 .site:          bra     ymxr_arm_hsite
 ymxr_whooks:    dc.w    CH_END+PX_AIM,PX_HOOKW,CH_ENTRY+PX_AIM,PX_HOOKW
 
-; ymxr_wvalue: the values for ymxr_ptailp, from 4 bytes after a6 on, if the
+; ymxr_wvalue: the values for ymxr_ptailp, from 2 bytes after a6 on, if the
 ; running source of the record a3 is a pitch source. d0 is the time from the play
 ; call to the tick of its row L in the model, and d5 its prescaler. Every
 ; register is kept.
@@ -370,8 +370,8 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
 .done:          rts
 
 ; ymxr_ptailp: the end of an arming while a pitch source runs, if the tick of its
-; row L is within G of the play call in the model (pitch_row.S, ymxr_wnear). That
-; tick may then have run. Its handlers do not count the passes, so this finds
+; row L is near the play call in the model (pitch_row.S, ymxr_wnear). That tick
+; may then have run. Its handlers do not count the passes, so this finds
 ; the time to the next tick of row L, from the row that comes next and the data
 ; register of the timer. If that is less than half a pass more than in the
 ; model, the tick has yet to come. This is right if the arming comes less than
