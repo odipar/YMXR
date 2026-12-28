@@ -395,16 +395,24 @@ func Kind(source *dtx.Table, counted bool) string {
 // counted handler because of a cut in another tune (CountedOf).
 func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 	needed := map[string]bool{"align": true}
-	// with the ring, the effects that any tune of the set cuts
-	cutting := 0
+	// the effects that any tune of the set cuts
+	cuts := 0
 	for _, tune := range tunes {
-		for i := 0; buffered && i < 4; i++ {
+		for i := 0; i < 4; i++ {
 			if tune.Effects&(1<<i) != 0 && CutsOf(tune, i) {
-				cutting |= 1 << i
+				cuts |= 1 << i
 			}
 		}
 	}
+	// with the ring these start some more sources on the counted handler
+	cutting := 0
+	if buffered {
+		cutting = cuts
+	}
 	for _, tune := range tunes {
+		if buffered && ymxr.HasPitchCuts(tune.Effects) {
+			needed["cut"] = true // the model reads the rows of a cut
+		}
 		if tune.Version == ymxr.Version || ymxr.HasMapping(tune.Effects) {
 			needed["lookup"] = true
 		}
@@ -462,14 +470,15 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			}
 			needed[fmt.Sprintf("effect%d", i)] = true
 			needed["effects"] = true
-			for _, test := range TestsOf(tune, i) {
+			for _, test := range TestsOf(tune, i, cuts>>i&1 != 0) {
 				needed[fmt.Sprintf("%s%d", test, i)] = true
 			}
-			cuts := CutsOf(tune, i)
-			if cuts {
-				needed["cut"] = true
+			if CutsOf(tune, i) {
 				needed[fmt.Sprintf("cut%d", i)] = true
 				needed[fmt.Sprintf("map%d", i)] = true
+			}
+			if cuts>>i&1 != 0 && cutsOther(tune, i) {
+				needed["cut"] = true
 			}
 			if ymxr.HasMapping(tune.Effects) && sets(tune, tune.Mapping(i), 0) {
 				needed[fmt.Sprintf("map%d", i)] = true
@@ -654,18 +663,19 @@ func CopiesOf(tune ymxr.File, i int) []int {
 // source finds every row that sets it. So the others only depend on the rows
 // that leave it unset:
 //
-//   - target if such a row sets the target or the cut
+//   - target if such a row sets the target, or the cut in a player with the
+//     code for it, which cut is (CutsOf)
 //   - control if such a row sets the mapping, or the control column without a
 //     count
 //   - count if such a row has a count
-func TestsOf(tune ymxr.File, i int) []string {
+func TestsOf(tune ymxr.File, i int, cut bool) []string {
 	t := ymxr.Effect + 4*i
 	none := make([]byte, tune.Table.Rows())
 	mappings, cuts := none, none
 	if ymxr.HasMapping(tune.Effects) {
 		mappings = tune.Table.Column(tune.Mapping(i))
 	}
-	if ymxr.HasCuts(tune.Effects) {
+	if cut && ymxr.HasCuts(tune.Effects) {
 		cuts = tune.Table.Column(tune.CutColumn(i))
 	}
 	targets, sources := tune.Table.Column(t), tune.Table.Column(t+1)
@@ -688,10 +698,64 @@ func TestsOf(tune ymxr.File, i int) []string {
 	return out
 }
 
-// CutsOf reports whether effect i cuts a source: the tune has cut columns,
-// and a row sets that of this effect.
+// CutsOf reports whether effect i needs the code for its cut column: the tune
+// has cut columns, and a row sets that of this effect. The code of a pitch
+// source also reads the column, at a start and with a note
+// (68k/player/pitch_cut.S). So an effect that only starts pitch sources needs
+// this code in three cases: it defers a start, the tune claims its timer, or
+// another row sets the column.
 func CutsOf(tune ymxr.File, i int) bool {
-	return ymxr.HasCuts(tune.Effects) && sets(tune, tune.CutColumn(i), 0)
+	if !ymxr.HasCuts(tune.Effects) || !sets(tune, tune.CutColumn(i), 0) {
+		return false
+	}
+	return !ymxr.HasPitchCuts(tune.Effects) || startsOther(tune, i) || defers(tune, i) ||
+		tune.Claims.Effects()&(1<<i) != 0 || cutAlone(tune, i, false)
+}
+
+// cutsOther reports whether effect i, in a player with the code for its cut
+// column, can go to the code that the effects share for a cut (68k/player/cut.S).
+// A pitch source does not use that. It can be another source, or a cut in a row
+// before the first start, while the timer runs for another program.
+func cutsOther(tune ymxr.File, i int) bool {
+	return ymxr.HasCuts(tune.Effects) &&
+		(!ymxr.HasPitchCuts(tune.Effects) || startsOther(tune, i) ||
+			tune.Claims.Effects()&(1<<i) != 0 || cutAlone(tune, i, true))
+}
+
+// startsOther reports whether effect i starts a source that is not a pitch
+// source.
+func startsOther(tune ymxr.File, i int) bool {
+	for _, targets := range TargetsOf(tune, i) {
+		for target := range targets {
+			if !ymxr.IsPitch(target) {
+				return true
+			}
+		}
+	}
+	return len(CopiesOf(tune, i)) > 0
+}
+
+// cutAlone reports whether a row sets the cut column of effect i without a start
+// and without a note for a pitch source that runs. With early that is only for
+// the rows before the first start of the effect. The tune has pitch columns.
+func cutAlone(tune ymxr.File, i int, early bool) bool {
+	sources := tune.Table.Column(ymxr.Effect + 4*i + 1)
+	cuts := tune.Table.Column(tune.CutColumn(i))
+	notes := tune.Table.Column(ymxr.PitchColumnOf(tune.Effects) + 4 + i)
+	started, runs := false, false
+	for pass, first := range []int{0, tune.Table.Repeat()} {
+		for row := first; row < tune.Table.Rows(); row++ {
+			switch {
+			case sources[row]&0x80 != 0:
+				runs = sources[row]&0x7F != 0
+				started = started || runs
+			case cuts[row]&0x80 != 0 && !(runs && notes[row]&ymxr.NoteSet != 0) &&
+				!(early && (started || pass > 0)):
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // RatesOf reports whether a row can change the prescaler and the count of
@@ -1039,7 +1103,7 @@ func countedRow(tune ymxr.File, columns [][]byte, row, cutting int, all *[4]unde
 // (68k/player/buffer.S). With the ring cutting is not 0.
 func handlers(tune ymxr.File, i, cutting int, one *under, add func(string)) {
 	for r := range one.runs {
-		if !r.counting {
+		if !r.counting || ymxr.IsPitch(r.target) {
 			continue
 		}
 		var kind string

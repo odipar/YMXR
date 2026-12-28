@@ -176,6 +176,65 @@ func TestOnlyATuneWithACutOnAPitchTargetHasTheBlocksForIt(t *testing.T) {
 	}
 }
 
+// An effect that only starts pitch sources reads its cut column in their code.
+// It needs the block for that column with a deferred start (effect 0), with a
+// cut in another row than a note, and with a timer that the tune claims
+// (effect 1). The shared code for a cut is for another source, for a claimed
+// timer and for a cut before the first start.
+func TestACutOfPitchSourcesAloneLeavesOutTheOtherCode(t *testing.T) {
+	e1, e2, cut := ymxr.Effect+4, ymxr.Effect+8, ymxr.CutColumn
+	for name, one := range map[string]struct {
+		edit func(c [][]byte, columns *ymxr.Columns)
+		want []string
+	}{
+		"a deferred start": {func([][]byte, *ymxr.Columns) {}, []string{"map0", "cut0"}},
+		"notes and starts": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+		}, nil},
+		"a cut in another row": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			c[cut+1][5] = 0x81
+		}, []string{"map1", "cut1"}},
+		"a cut before the first start": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			c[e1+1][0], c[cut+1][1] = 0, 0x81
+		}, []string{"map1", "cut", "cut1"}},
+		"a claim": {func(c [][]byte, columns *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			columns.Effects |= ymxr.ClaimList
+			columns.Claims = ymxr.Claims{Entries: []ymxr.ClaimEntry{{Row: 0, Effect: 1},
+				{Row: 1, Effect: 1, Restore: true}, {Row: 3, Effect: 1}}}
+		}, []string{"map1", "cut", "cut1"}},
+		"another source": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			c[e2][8], c[cut+2][8] = 0x88, 0x81
+		}, []string{"counted", "counted2", "map2", "cut", "cut2"}},
+	} {
+		columns := built.PitchedParts()
+		for c := range columns.Column { // without effect 3
+			if c >= ymxr.Effect+12 && c < ymxr.Effect+16 || c == cut+3 || c == cut-1 {
+				clear(columns.Column[c])
+			}
+		}
+		columns.Effects &^= 1 << 3
+		one.edit(columns.Column, &columns)
+		tune := pitchTune(t, columns)
+		of := func(buffered bool) []string {
+			return slices.DeleteFunc(sndh.BlocksOf([]ymxr.File{tune}, 0, buffered),
+				func(block string) bool {
+					return !slices.Contains([]string{"map", "cut", "counted", "several"},
+						strings.TrimRight(block, "0123"))
+				})
+		}
+		if blocks := of(false); !slices.Equal(blocks, one.want) {
+			t.Errorf("%s: the blocks are %v, not %v", name, blocks, one.want)
+		}
+		if blocks := of(true); !slices.Contains(blocks, "cut") {
+			t.Errorf("%s: with the ring the blocks do not have cut: %v", name, blocks)
+		}
+	}
+}
+
 // The pitch block of a file can have a pair on an effect that the tune does
 // not use. Init still reads the timer of that effect and writes its chains, so
 // the linked player has the blocks of the effect.

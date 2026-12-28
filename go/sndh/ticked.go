@@ -2217,10 +2217,12 @@ func (f *following) effect(e, row int, n int64) {
 			} else if f.mapped && k < 0xE0 && r.mark == markRecuts {
 				f.resolve(e, n)
 			}
-			if x&0x80 != 0 && f.cutE[e] {
+			// the start of a pitch source reads the cut itself
+			cuts := f.cutE[e] || s.pitch.cuts && ymxr.IsPitch(r.target)
+			if cuts && x&0x80 != 0 {
 				r.cut = x & 0x7F
 			}
-			if f.cutE[e] {
+			if cuts {
 				r.crun = r.cut
 			}
 			if m&0x80 != 0 && f.mapE[e] {
@@ -2681,7 +2683,7 @@ func (f *following) notes(row int, n int64) {
 // that repeats (follow).
 func (f *following) pitchCut(e, row int, n int64) {
 	r, s := f.rec[e], f.song
-	if !s.pitch.cuts || !f.cutE[e] {
+	if !s.pitch.cuts {
 		return
 	}
 	if x := s.at(row, s.cutAt+e); x&0x80 != 0 {

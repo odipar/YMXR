@@ -2476,12 +2476,13 @@ def ticks_at(symbols):
 HEAD_TESTS = ("target", "control", "count")
 
 
-def head_tests(tune):
+def head_tests(tune, blocks_out=()):
     """What the head of each effect has to test besides the source, as names of
     blocks, such as target0 (doc/LINKER.md). They are about the rows that
     leave the source of the effect unset:
 
-    - target: such a row sets the target or the cut
+    - target: such a row sets the target, or the cut if the block of the
+      effect for it, such as cut0, is not in blocks_out
     - control: such a row sets the mapping, or the control column without a
       count
     - count: such a row has a count"""
@@ -2494,7 +2495,8 @@ def head_tests(tune):
             if source & 0x80:
                 continue
             mapping = row[tune.mapping_at + i] if tune.mapping_at is not None else 0
-            cut = row[tune.cut_at + i] if tune.cut_at is not None else 0
+            cut = row[tune.cut_at + i] if tune.cut_at is not None \
+                and "cut%d" % i not in blocks_out else 0
             for name, needed in zip(HEAD_TESTS, (
                     (target | cut) & 0x80,
                     mapping & 0x80 or control & 0x80 and not count, count)):
@@ -14000,7 +14002,7 @@ def linked_file(ym, defines):
     # from the rows of each tune here.
     tests = set()
     for one in ym if isinstance(ym, list) else [ym]:
-        tests |= head_tests(Tune(bind(convert(one, work)[0], work), work))
+        tests |= head_tests(Tune(bind(convert(one, work)[0], work), work), blocks_out)
     ours, lost = link(core_code, table, blocks_out, tests)
     assert len(ours) == int(said.group(2)), "the rig links %d bytes, and the tool %s" % (
         len(ours), said.group(2))

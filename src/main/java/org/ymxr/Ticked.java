@@ -2400,10 +2400,12 @@ final class Ticked {
                     } else if (mapped && k < 0xE0 && r.mark == RECUTS) {
                         resolve(e, n);
                     }
-                    if ((x & 0x80) != 0 && cutE[e]) {
+                    // the start of a pitch source reads the cut itself
+                    boolean cuts = cutE[e] || song.pitchCuts && Pitch.is(r.target);
+                    if (cuts && (x & 0x80) != 0) {
                         r.cut = x & 0x7F;
                     }
-                    if (cutE[e]) {
+                    if (cuts) {
                         r.crun = r.cut;
                     }
                     if ((m & 0x80) != 0 && mapE[e]) {
@@ -2845,7 +2847,7 @@ final class Ticked {
          *  cut of a source that repeats ({@link #follow}). */
         private void pitchCut(int e, int row, long n) {
             Record r = rec[e];
-            if (!song.pitchCuts || !cutE[e]) {
+            if (!song.pitchCuts) {
                 return;
             }
             int x = song.at(row, song.cutAt + e);
