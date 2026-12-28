@@ -804,9 +804,11 @@ ymxr_pitchinit: movem.l d0-d7/a0-a5,-(sp)
 .site:          move.w  (a3)+,d4
                 move.w  (a3)+,d1
                 move.w  d1,d0
-                and.w   #$FF,d0
+                cmp.w   #$100,d1                ; ymxr_xcol is only for the
+                bcs.s   .column                 ; mapping and cut columns,
+                and.w   #$FF,d0                 ; and these have a mark
                 bsr.w   ymxr_xcol
-                bsr.w   ymxr_col
+.column:        bsr.w   ymxr_col
                 lea     ymxr_psites_end(pc),a5
                 cmpa.l  a5,a3
                 bcs.s   .site
