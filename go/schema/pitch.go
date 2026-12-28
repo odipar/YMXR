@@ -323,7 +323,8 @@ func (p *pitches) places() error {
 		if now.start.Change.PlaceReset {
 			continue
 		}
-		single, moves := "", false
+		// single is the number of a source of one row, or 0.
+		single, moves := 0, false
 		for pass, before := range now.before {
 			if before == none {
 				continue
@@ -339,20 +340,20 @@ func (p *pitches) places() error {
 			if last == nil {
 				continue
 			}
-			if source := p.tune.Sources[last.source-1]; ymxs.SourceSize(source) == 1 {
-				single = source.Name
+			if ymxs.SizeOf(p.tune, last.source) == 1 {
+				single = last.source
 			} else {
 				moves = true
 			}
 		}
-		if single == "" || ymxs.SizeOf(p.tune, now.start.Source) == 1 {
+		if single == 0 || ymxs.SizeOf(p.tune, now.start.Source) == 1 {
 			continue
 		}
 		if moves {
 			return fmt.Errorf("row %d: Timer %s starts on %s without placeReset, in one pass"+
 				" after the source %s of one row and in the other after a longer one, and a"+
 				" source of one row has two in the file", at, now.timer,
-				ymxs.TargetName(now.pair.target), single)
+				ymxs.TargetName(now.pair.target), p.tune.Sources[single-1].Name)
 		}
 		now.resets = true
 	}

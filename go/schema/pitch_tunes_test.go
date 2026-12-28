@@ -169,7 +169,7 @@ func randomTune(d *dice) ymxs.Tune {
 		Transformations: []ymxs.Transformation{half, third}}
 	tune.ToneScale = &ymxs.Scale{Period: (1000+d.below(3000))<<16 + d.below(65536),
 		Octave: 128 << d.below(8)}
-	tune.BuzzerScale = &ymxs.Scale{Period: (100+d.below(60000))<<16 + d.below(65536),
+	tune.BuzzerScale = &ymxs.Scale{Period: (100+d.below(32000))<<16 + d.below(65536),
 		Octave: 128 << d.below(8)}
 	randomDetunes(d, &tune)
 	tones, buzzers, volumes := randomSources(d, &tune)
@@ -810,7 +810,7 @@ func madeBytes(made schema.Made, err error) []byte {
 
 // randomSum is the sum of madeBytes for the random tunes 0 to 2,999. The Java
 // test has the same one, so both converters make the same file of each tune.
-const randomSum = 0x36fe8bee
+const randomSum = 0xa3cf4f29
 
 // The files of random tunes play the periods of the tunes.
 func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {

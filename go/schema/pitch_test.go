@@ -142,8 +142,8 @@ func TestAStartOnAPitchTargetWritesTheNoteTheDetuneAndTheBlock(t *testing.T) {
 
 // The levels of a tone source are numbered in the order of their entries, the
 // lowest first. Two levels with one entry in each detune become one. A tick
-// from one of them to the other writes no period in the file, so each row that
-// sets a note has the coarse bit.
+// from one of them to the other leaves out the period in the file, so each row
+// that sets a note has the coarse bit.
 func TestTheLevelsOfAToneAreInTheOrderOfTheirEntries(t *testing.T) {
 	source := levels("wave", 0, 1, 2, 3, 4)
 	made := madeOf(t, pitched([]ymxs.Source{source}, []ymxs.Detune{
@@ -196,8 +196,8 @@ func TestTheLevelsOfTheBuzzerAreInTheOrderOfTheirNumbers(t *testing.T) {
 }
 
 // A source of one row has it twice in the file, and one with a single level has
-// a second level in its detunes, with the same entry. No tick of such a source
-// writes a period, so each row that sets a note has the coarse bit.
+// a second level in its detunes, with the same entry. The ticks of such a source
+// leave out the period, so each row that sets a note has the coarse bit.
 func TestASourceOfOneRowHasTwoRowsAndTwoLevels(t *testing.T) {
 	made := madeOf(t, pitched([]ymxs.Source{levels("flat", 1)}, []ymxs.Detune{up}, 0,
 		alone(ymxs.TimerA, tuned(1, toneA, 1000, 1)), alone(ymxs.TimerA, noted(1001))))
@@ -491,16 +491,46 @@ func TestAStartAfterASourceOfOneRowResetsThePlace(t *testing.T) {
 		alone(ymxs.TimerA, one),
 		alone(ymxs.TimerA, keeps),
 		alone(ymxs.TimerA, keeps))
-	column := madeOf(t, tune).Columns.Column
-	for row, place := range []int{0, 0, ymxr.PlaceReset, 0} {
-		expectSame(t, fmt.Sprintf("bit 5 of row %d", row),
-			int(cell(column, 2, row))&ymxr.PlaceReset, place)
+	for _, name := range []string{"one", ""} {
+		tune.Sources[1].Name = name
+		column := madeOf(t, tune).Columns.Column
+		for row, place := range []int{0, 0, ymxr.PlaceReset, 0} {
+			expectSame(t, fmt.Sprintf("bit 5 of row %d", row),
+				int(cell(column, 2, row))&ymxr.PlaceReset, place)
+		}
 	}
+	tune.Sources[1].Name = "one"
 	tune.Table = ymxs.Repeating([]ymxs.Row{alone(ymxs.TimerA, keeps),
 		alone(ymxs.TimerA, keeps), alone(ymxs.TimerA, one)}, 1)
 	expectSame(t, "the error", lineOf(t, tune), "row 1: Timer A starts on pitchToneA without"+
 		" placeReset, in one pass after the source one of one row and in the other after a"+
 		" longer one, and a source of one row has two in the file")
+}
+
+// A tune in which a sample uses the source of another one has the pitch columns
+// and the block of the tune before that.
+func TestATuneWithASharedSampleHasTheSamePitches(t *testing.T) {
+	row := func(first, second ymxs.Operation) ymxs.Row {
+		return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{ymxs.TimerA: first,
+			ymxs.TimerB: second}}
+	}
+	change := noted(1001)
+	change.Detune = detuned(2).Detune
+	tune := pitched([]ymxs.Source{wave, sampleOf(schema.ShareLeast, 0),
+		sampleOf(schema.ShareLeast, 2)}, []ymxs.Detune{up, wide}, 1,
+		row(tuned(1, toneA, 1000, 2), play(2, ymxs.R9, 0)),
+		row(change, play(3, ymxs.R9, 0)),
+		row(tuned(1, toneA, 900, 1), play(2, ymxs.R9, 0)))
+	shared, replaced := schema.Share(tune)
+	expectSame(t, "the number of samples", replaced, 1)
+	made, other := madeOf(t, shared), madeOf(t, tune)
+	expectSame(t, "the block", made.Columns.Pitch, other.Columns.Pitch)
+	for row, detune := range []int{0, 0, 1} {
+		expectSame(t, fmt.Sprintf("the pitch columns of row %d", row), pitchCells(made, 0, row),
+			pitchCells(other, 0, row))
+		expectByte(t, fmt.Sprintf("the detune of row %d", row), pitchCells(made, 0, row)[0],
+			byte(detune))
+	}
 }
 
 // A tune with scales, detunes and notes, but without a start on a pitch target,
