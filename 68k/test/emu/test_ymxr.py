@@ -7181,25 +7181,33 @@ def pitched_on(at, code, symbols):
     return played_on(at, code, symbols)
 
 
-def pitch_chains(bound, code, symbols, away):
-    """The chains of each pair of a bound tune after init, as the address, the
-    bytes of a handler, those of the chain, and those before it. The last are
-    for the head of the chain and the handlers for a cut in a tune of
-    version 13 (68k/player/pitch_cut.S). The workspace begins away bytes
-    after its usual address."""
-    m, workspace = Machine(code, symbols, bound), WORK + 0x100 + away
-    assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
-    block, chains = Pitches(bound[long_at(bound, 32):]), []
+def chains_after(m, block, symbols, workspace):
+    """The chains of each pair of a pitch block in machine m after init, as the
+    effect, the address, the bytes of a handler, those of the chain, and
+    those of the head and the handlers for a cut before it
+    (68k/player/pitch_cut.S), or 0 if the pair does not have them."""
+    chains = []
     for effect, source in sorted(block.pairs):
         pair = m.long(m.long(workspace + equate("WS_SOURCES", symbols) - 8 + 8 * source)
                       + 4 * effect)
         size, row = m.word(pair + equate("PR_CYCLE")), 1 << m.word(pair + equate("PR_SHIFT"))
         flags = block.flags[effect, source]
-        room = 0 if bound[5] == PITCHED else \
-            equate("CH_ROOM3" if flags & 2 else "CH_ROOM") if flags else row
-        chains += [(m.long(pair + equate(name)), row, size, room)
+        room = equate("CH_ROOM3" if flags & 2 else "CH_ROOM") if flags else 0
+        chains += [(effect, m.long(pair + equate(name)), row, size, room)
                    for name in ("PR_NOW", "PR_OTHER", "PR_THIRD")[:2 + (flags & 1)]]
     return chains
+
+
+def pitch_chains(bound, code, symbols, away):
+    """The chains of a bound tune after init (chains_after), each without its
+    effect. In a tune of version 13, a chain without handlers for a cut has
+    the bytes of a handler before it. The workspace begins away bytes after
+    its usual address."""
+    m, workspace = Machine(code, symbols, bound), WORK + 0x100 + away
+    assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
+    return [(at, row, size, room or (0 if bound[5] == PITCHED else row))
+            for _, at, row, size, room in chains_after(
+                m, Pitches(bound[long_at(bound, 32):]), symbols, workspace)]
 
 
 def pitch_boundaries(at, code, symbols):
@@ -19322,8 +19330,9 @@ class PlacedTicks(TimedTicks):
     frame again with each tick at the place among the writes of the call
     that it had in another play of the frame (SPEC.md 4.2.1). Between two
     writes of the call, a tick can be at the first instruction with an
-    interrupt mask below 6, and after each store to a vector or to the code
-    of the player, which has the operands of the ticks.
+    interrupt mask below 6, and after each store to a vector, to the code of
+    the player or to the chain that the timer runs. These have the operands
+    of the ticks.
 
     From step 4 of the frame on, a frame value can change to that of the
     row at any time before the write of its register (SPEC.md 4.4). In such
@@ -19344,6 +19353,22 @@ class PlacedTicks(TimedTicks):
     def stored(self, mu, access, address, size, value, data):
         if self.m.rte_at is None:
             self.stores += 1
+
+    def chains(self, chains):
+        """Counts the stores to the chains of a tune with pitch sources
+        (chains_after). A new fine value goes there, and the branch of a
+        deferred start."""
+        for effect, at, _, size, room in chains:
+            low, high = at - room, at + size - 1
+            self.m.mu.hook_add(UC_HOOK_MEM_WRITE, self.chained,
+                               (low, high, TIMER[effect]["vector"]), begin=low, end=high)
+
+    def chained(self, mu, access, address, size, value, data):
+        """A tick reads the chain that its vector points to. A store to
+        another chain is therefore not counted."""
+        low, high, vector = data
+        if low <= self.m.long(vector) <= high:
+            self.stored(mu, access, address, size, value, data)
 
     def code(self, mu, address, size, data):
         """In a play with places, stops at each place between the two writes
@@ -19681,6 +19706,8 @@ def timed_runs(names):
             timers.apply(m.mfp)
             timed.append(ticks(test_dtx, m, timers))
         placing, other = timed
+        if tune.pitches:
+            placing.chains(chains_after(one, tune.pitches, plain[1], BUFFERED_WS))
         clocks = host_length(tune.rate, path) / 65536.0
         while watch.advance(name):
             pass
@@ -21148,7 +21175,7 @@ SPLIT_WAIT_MOST = 3800
 # kit.
 SPLIT_PITCH_MEAN = 1500
 SPLIT_PITCH_MOST = 4200
-# And for a tune with both, a pitch source and a start that waits. The highest
+# And for a tune with a deferred start from or to a pitch source. The highest
 # are 3,677 cycles on average and 6,494 at most, for `pitch-deferred`.
 SPLIT_BOTH_MEAN = 3800
 SPLIT_BOTH_MOST = 6600
@@ -21171,6 +21198,23 @@ def split_reference():
     return _SPLIT_REFERENCE[0]
 
 
+def pitch_deferred(tune):
+    """Whether a row of the tune defers a start from or to a pitch source."""
+    if not tune.pitches:
+        return False
+    if any(flags & 2 for flags in tune.pitches.flags.values()):
+        return True
+    target = [0] * 4
+    for row in tune.rows:
+        for i in range(4):
+            t = EFFECT + 4 * i
+            if row[t] & 0x80:
+                target[i] = row[t] & 0x7F
+            if target[i] >= PITCH_TARGET and row[t + 1] & 0x80 and row[t + 2] & 0x88 == 0x88:
+                return True
+    return False
+
+
 def split_tune(path, work, plain, buffered, test_dtx):
     """Counts the cycles of the tune at path for -split, for at most
     buffered_frames frames, with an advance before each play call. Returns
@@ -21179,9 +21223,10 @@ def split_tune(path, work, plain, buffered, test_dtx):
     plain call for each frame without code and without a register write in
     both cores, and the cycles of the play call for each frame whose code
     begins with a test of an event near its start (#473, decision 28). The
-    last two are whether a deferred start waits for more than a frame, and
-    whether the tune has a pitch source. If buffered_pair leaves the tune
-    out, the result is the reason.
+    last three are whether a deferred start waits for more than a frame,
+    whether the tune has a pitch source, and whether a deferred start is
+    from or to one. If buffered_pair leaves the tune out, the result is the
+    reason.
 
     A frame of the plain core is without code if its call leaves the
     registers of the chip and the MFP, the vectors and the core. This must
@@ -21245,7 +21290,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
             fixed.append(a + b - p)
         if test:
             tested.append(b)
-    return plays, advances, rings, fixed, tested, waits, bool(tune.pitches)
+    return plays, advances, rings, fixed, tested, waits, bool(tune.pitches), pitch_deferred(tune)
 
 
 def split_runs(names):
@@ -21271,8 +21316,9 @@ def split_runs(names):
       average, or F + SPLIT_MOST at most. If a deferred start of the tune
       waits for more than a frame, the limits are F + SPLIT_WAIT_MEAN and
       F + SPLIT_WAIT_MOST, with a pitch source F + SPLIT_PITCH_MEAN and
-      F + SPLIT_PITCH_MOST, and with both F + SPLIT_BOTH_MEAN and F +
-      SPLIT_BOTH_MOST. The highest one applies. The run then fails.
+      F + SPLIT_PITCH_MOST, and with a deferred start from or to a pitch
+      source F + SPLIT_BOTH_MEAN and F + SPLIT_BOTH_MOST. The highest one
+      applies. The run then fails.
     - The tunes with the highest extra cost, on average and at most.
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
@@ -21328,7 +21374,7 @@ def split_runs(names):
             print("%-34s left out: %s" % (name[:34], run))
             left += 1
             continue
-        plays, advances, rings, frames, tests, waits, pitched = run
+        plays, advances, rings, frames, tests, waits, pitched, pitch_starts = run
         fixed += frames
         tested += tests
         if not plays:
@@ -21336,7 +21382,7 @@ def split_runs(names):
         n = len(plays)
         both = [a + b for a, b in zip(advances, rings)]
         tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both), waits,
-                      pitched))
+                      pitched, pitch_starts))
         print("%-34s %6.0f %6d %6.0f %6d %6.0f %6d %5.1f%% %5.1f%%" % (
             name[:34], sum(plays) / n, max(plays), sum(advances) / n, max(advances),
             sum(rings) / n, max(rings), 100 * (sum(both) / sum(plays) - 1),
@@ -21373,14 +21419,14 @@ def split_runs(names):
               " average" % (NEAR[0], len(tested), max(tested or [0]),
                             sum(tested) / max(1, len(tested))))
     past = []
-    waits, pitched = {t[0] for t in tunes if t[5]}, {t[0] for t in tunes if t[6]}
+    waits, pitched, pitch_starts = ({t[0] for t in tunes if t[k]} for k in (5, 6, 7))
     for how, limits, extra in (
             ("on average", (SPLIT_MEAN, SPLIT_WAIT_MEAN, SPLIT_PITCH_MEAN, SPLIT_BOTH_MEAN),
              {t[0]: t[3] - t[1] - f for t in tunes}),
             ("at most", (SPLIT_MOST, SPLIT_WAIT_MOST, SPLIT_PITCH_MOST, SPLIT_BOTH_MOST),
              {t[0]: t[4] - t[2] - f for t in tunes})):
         for name, over in extra.items():
-            above = max(one for one, among in zip(limits, (extra, waits, pitched, waits & pitched))
+            above = max(one for one, among in zip(limits, (extra, waits, pitched, pitch_starts))
                         if name in among)
             if over > above:
                 past.append(name)
@@ -21393,11 +21439,11 @@ def split_runs(names):
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
                " and F + %d at most, or F + %d and F + %d for the %d with a deferred start"
                " that waits, or F + %d and F + %d for the %d with a pitch source, or F + %d and"
-               " F + %d for the %d with both" % (
+               " F + %d for the %d with a deferred start from or to one" % (
                    len(tunes), left, f, len(tunes) - len(set(past)), SPLIT_MEAN, SPLIT_MOST,
                    SPLIT_WAIT_MEAN, SPLIT_WAIT_MOST, len(waits), SPLIT_PITCH_MEAN,
                    SPLIT_PITCH_MOST, len(pitched), SPLIT_BOTH_MEAN, SPLIT_BOTH_MOST,
-                   len(waits & pitched)))
+                   len(pitch_starts)))
     print("\n".join(lines + wrong))
     if differ:
         raise SystemExit("-split: %s; %s differ from performance.md" % (
