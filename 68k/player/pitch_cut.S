@@ -134,7 +134,7 @@ ymxr_qfill:     add.w   d1,d1
                 move.w  PR_FIRST(a6),d1
                 move.b  PR_SAME(a6),d2
                 lea     CH_ENTRY(a5),a2
-                bsr.s   ymxr_qafter
+                bsr.w   ymxr_qafter
                 move.w  d3,CH_FINE(a5)
                 move.w  PR_LAST(a6),d1
                 move.w  (a4,d1.w),d1            ; the aim of row L
@@ -144,6 +144,11 @@ ymxr_qfill:     add.w   d1,d1
 ; Row L after the row before it. If the cut has one row, that is row L too.
 .whole:         btst    #6,PR_FLAGS(a6)
                 beq.s   .aims
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                move.w  #PITCH_AIM,d1           ; a hook can be left here, if
+                move.w  d1,CH_ENTRY+PX_AIM(a5)  ; its start came in another
+                move.w  d1,CH_END+PX_AIM(a5)    ; frame than in the model
+                .endif
                 move.w  PR_LAST(a6),d1
                 cmp.w   PR_FIRST(a6),d1
                 beq.s   .aims
@@ -463,7 +468,7 @@ ymxr_qswap:     move.l  a6,-(sp)
 ; index of the row in d1, a long, and that chain in a6. C is set for its whole
 ; handler.
 ymxr_qrow:      movea.l CH_FROM(a5),a6
-                move.w  2(a3),d0
+ymxr_qrowof:    move.w  2(a3),d0                ; in the chain at a6
                 moveq   #0,d1
                 move.w  d0,d1
                 sub.w   a6,d1
@@ -515,11 +520,21 @@ ymxr_qkeep:     bsr.s   ymxr_qrow
 ; ymxr_qchange: another note, detune or cut. With the same cut the timer goes
 ; on at the same row, after the row before it. With another one it goes on in
 ; the whole handler, and so it does if that has not played yet.
+;
+; In the buffered player a deferred start can come in another frame than in the
+; model, if the play call is late (doc/buffered.md). The running handler is then
+; in another chain. A row outside the cut becomes row F.
 ymxr_qchange:   bsr.s   ymxr_qrow
                 bcs.s   .whole
                 move.l  CH_FIRST(a5),d3
                 cmp.l   CH_FIRST(a6),d3         ; and CH_LAST
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                bne.s   .whole
+                bsr.s   ymxr_qinside
+                bra.s   ymxr_qindex
+                .else
                 beq.s   ymxr_qindex
+                .endif
 .whole:         bsr.s   ymxr_qinside
                 bsr.s   ymxr_qwhole
                 move.w  sr,d1

@@ -292,6 +292,7 @@ ymxr_wready:    move.b  #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
                 subq.w  #3,d0
                 lsl.w   d0,d1                   ; as an index in the list
                 bra     ymxr_qwhole
+
 ; ymxr_wswap: PR_NOW and PR_OTHER of the pair at a6 change places. ymxr_wthird:
 ; PR_OTHER and PR_THIRD do.
 ymxr_wswap:     move.l  (a6),-(sp)
@@ -302,6 +303,19 @@ ymxr_wthird:    move.l  PR_OTHER(a6),-(sp)
                 move.l  PR_THIRD(a6),PR_OTHER(a6)
                 move.l  (sp)+,PR_THIRD(a6)
                 rts
+
+; ymxr_wturn: the chains of the pair at a6 after the switch to it. If the pair
+; ran before, the armed chain becomes PR_NOW, and the next fill writes the one
+; that was free. PR_SWAP is 2 if a fill has already written that chain, which is
+; then PR_NOW, for a start that ymxr_arm has yet to arm. The other chain that
+; does not run becomes PR_THIRD.
+ymxr_wturn:     tst.b   PR_SWAP(a6)
+                beq.s   .done
+                bpl.s   .filled
+                bsr.s   ymxr_wswap
+.filled:        sf      PR_SWAP(a6)
+                bra.s   ymxr_wthird
+.done:          rts
 
                 .if     YMXR_BUFFERED
 ; ymxr_wsite: d5 is the shape of the running source, a byte, and becomes twice
@@ -322,6 +336,112 @@ ymxr_wsite:     ext.w   d5
                 addq.l  #4,a4
 .site:          bra     ymxr_arm_hsite
 ymxr_whooks:    dc.w    CH_END+PX_AIM,PX_HOOKW,CH_ENTRY+PX_AIM,PX_HOOKW
+
+; ymxr_wvalue: the values for ymxr_ptailp, from 4 bytes after a6 on, if the
+; running source of the record a3 is a pitch source. d0 is the time from the play
+; call to the tick of its row L in the model, and d5 its prescaler. Every
+; register is kept.
+ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bne.s   .done
+                movem.l d0-d3/a4-a5,-(sp)
+                movea.l FX_PAIR(a3),a4
+                movea.l (a4),a5
+                move.l  a5,4(a6)                ; the chain that runs
+                moveq   #0,d1
+                move.b  FX_AC(a3),d1
+                subq.b  #1,d1
+                addq.w  #1,d1                   ; its count, 256 for 0
+                move.w  d1,8(a6)
+                move.w  CH_LAST(a5),d2
+                sub.w   CH_FIRST(a5),d2
+                move.w  PR_SHIFT(a4),d3
+                subq.w  #3,d3
+                lsr.w   d3,d2
+                addq.w  #1,d2                   ; the rows of the cut
+                mulu    d1,d2
+                lsr.w   #1,d2                   ; half a pass, in counts
+                divs    d5,d0
+                add.w   d0,d2
+                move.w  d2,10(a6)               ; and the time to the tick
+                movem.l (sp)+,d0-d3/a4-a5
+.done:          rts
+
+; ymxr_ptailp: the end of an arming while a pitch source runs, if the tick of its
+; row L is within G of the play call in the model (pitch_row.S, ymxr_wnear). That
+; tick may then have run. Its handlers do not count the passes, so this finds
+; the time to the next tick of row L, from the row that comes next and the data
+; register of the timer. If that is less than half a pass more than in the
+; model, the tick has yet to come. This is right if the arming comes less than
+; half a pass early or late.
+;
+; The byte of the effect in WS_NPASS then becomes the pass count with that tick,
+; or one less, and ymxr_ptailn makes the writes (buffer.S). More values come
+; after those of ymxr_ptailn, with a branch over them: the chain that runs, the
+; count of the timer, and half a pass with the time from the play call to the
+; tick, in counts of the timer. This runs at level 7.
+ymxr_ptailp:    movea.l (sp),a1
+                movem.l d2/a3/a5-a6,-(sp)
+                movea.l 24(a1),a6
+                movea.l CH_PAIR(a6),a5
+                PLACE   a5,a3
+                bsr     ymxr_qrowof
+                move.w  CH_LAST(a6),d3
+                sub.w   d1,d3
+                move.w  PR_SHIFT(a5),d4
+                subq.w  #3,d4
+                asr.w   d4,d3                   ; the rows from it to row L
+                move.w  28(a1),d4
+                muls    d4,d3
+                moveq   #0,d0
+                move.b  20(a1),d0               ; the effect's offset
+                lea     ymxr_pntab-ymxr_bbase(a4),a5
+                adda.w  d0,a5
+                move.b  2(a5),d2
+                not.b   d2                      ; the bit of the timer
+                movea.w (a5),a3                 ; its pending register
+                movea.w 4(a5),a5                ; its data register
+.read:          moveq   #0,d1
+                move.b  (a3),d5
+                move.b  (a5),d1
+                move.b  (a3),d0
+                eor.b   d5,d0
+                and.b   d2,d0
+                bne.s   .read                   ; a tick in the meantime
+                subq.b  #1,d1
+                add.w   d1,d3
+                and.b   d2,d5
+                beq.s   .none
+                sub.w   d4,d3                   ; a latched tick comes first
+.none:          moveq   #0,d0
+                move.b  20(a1),d0
+                move.b  21(a1),d1
+                cmp.w   30(a1),d3
+                .if     YMXR_PERF
+                blt.s   .yet
+; The call makes the start, and the head of the effect gets the handler of a new
+; pitch source, as from the jump of a chain.
+                lea     ymxr_at_wj(pc),a5
+                move.w  d0,d3
+                lsr.w   #2,d3
+                adda.w  (a5,d3.w),a5
+                movea.l 6(a5),a3
+                move.l  2(a5),(a3)
+                bra.s   .count
+.yet:           subq.b  #1,d1
+.count:
+                .else
+                bge.s   .count
+                subq.b  #1,d1
+.count:
+                .endif
+                lea     ymxr_timers-ymxr_bbase(a4),a5
+                move.w  (a5,d0.w),d5            ; its vector
+                lsr.w   #2,d5
+                and.w   #9,d5
+                lea     WS_NPASS(a0),a5
+                move.b  d1,(a5,d5.w)
+                movem.l (sp)+,d2/a3/a5-a6
+                jmp     ymxr_ptailn-ymxr_bbase(a4)
                 .else
 ; ymxr_whook: the running handler, in a5. For a pitch source this goes on at the
 ; hook, with its place in a2 and the branch in d4.
@@ -354,20 +474,7 @@ ymxr_wtake:     move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
 ymxr_wturned:   rts
                 .endif
 
-; ymxr_wturn: the chains of the pair at a6 after the switch to it. If the pair
-; ran before, the armed chain becomes PR_NOW, and the next fill writes the one
-; that was free. PR_SWAP is 2 if a fill has already written that chain, which is
-; then PR_NOW, for a start that ymxr_arm has yet to arm. The other chain that
-; does not run becomes PR_THIRD.
-ymxr_wturn:     tst.b   PR_SWAP(a6)
-                beq.s   .done
-                bpl.s   .filled
-                bsr.s   ymxr_wswap
-.filled:        sf      PR_SWAP(a6)
-                bra.s   ymxr_wthird
-.done:          rts
                 .if     YMXR_BUFFERED=0
-
 ; ymxr_wremap and ymxr_wrecut: a remap and a recut in a tune with a pitch source
 ; (pitch_row.S, ymxr_premap and ymxr_precut). The running source is the one
 ; after the last tick, so the record is first updated. For a remap ymxr_remap

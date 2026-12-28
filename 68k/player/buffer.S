@@ -4705,7 +4705,11 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 bcs.s   .out
                 neg.l   d3
 .first:         suba.l  a1,a1                   ; n 0, the tick tick m
-.pd:            sub.l   d7,d0                   ; PD' less G, from the play
+.pd:
+                .if     YMXR_MAP                ; a call for a tune of version
+ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
+                .endif                          ; (pitch_row.S, ymxr_wnear)
+                sub.l   d7,d0                   ; PD' less G, from the play
                 bcs.s   .before                 ; call
                 cmp.l   d7,d0
                 bhi.s   .out                    ; more than G after it
@@ -4729,12 +4733,19 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.l  a3,d1
                 bsr.w   ymxr_msset              ; without a test
                 move.l  a4,d1
+                .if     YMXR_MAP
+ymxr_bnarm_tail equ     *
+                .endif
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)
                 lsl.b   #3,d6
                 move.b  d6,(a6)+                ; the effect's offset
                 move.b  d4,(a6)+                ; m_s
                 bra.w   ymxr_armdone
-.before:        btst    #6,FX_ACTL(a3)
+.before:
+                .if     YMXR_MAP
+ymxr_bnarm_before equ   *
+                .endif
+                btst    #6,FX_ACTL(a3)
                 beq.s   .on
                 clr.w   FX_PF(a3)               ; the timer reset at the call
                 moveq   #0,d0

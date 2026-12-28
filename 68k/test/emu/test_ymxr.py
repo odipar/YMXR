@@ -20222,9 +20222,16 @@ def near_runs(names):
     the plain one. The test compares the number of passes of the effect
     (WS_NPASS) with m_s, the number after that tick. It finds that the tick
     has come (WS_NARM), and the start is made at play. The writes are then
-    compared as multisets, with the control registers after them. A frame
-    has one test for each start that it arms, each with a tick of its
-    effect. The writes of the tick are at its time on both timers.
+    compared as multisets, with the control registers after them. Of the
+    control register that Timers C and D share, the changes of the bits of
+    each timer are compared. A frame has one test for each start that it
+    arms, each with a tick of its effect. The writes of the tick are at its
+    time on both timers.
+
+    The handlers of a pitch source do not count its passes. If one runs, the
+    arming ends with ymxr_ptailp, which finds from the vector and the count
+    of the timer whether the tick has come. The rig then looks at the row
+    that each tick plays, and not at the number of passes.
 
     With -neart, every second such tick, in a frame that arms one start in
     this way, is pending at the call instead. The call finds a pass count
@@ -20323,12 +20330,13 @@ def near_runs(names):
             at_once = call_of("ymxr_pnatonce")
             tests = {call_of("ymxr_pnhalt"): "h", call_of("ymxr_pnswitch"): "s", at_once: "s"}
             tailn, tail = call_of("ymxr_ptailn"), call_of("ymxr_ptail")
+            tailp = call_of("ymxr_ptailp")
             counts = [BUFFERED_WS + equate(f, s) for f in ("WS_NACT", "WS_NARM")]
             npass = BUFFERED_WS + equate("WS_NPASS", s) if "ymxr_ptailn" in s else None
             code_at = equate("BS_CODE", s)
             # the installer of an effect and its late routine, which a link
             # leaves out for an effect without a deferred start
-            armed_of = [(CODE + m.symbols["ymxr_inst%d" % e] + equate("INST_VEC", m.symbols))
+            armed_of = [CODE + m.symbols["ymxr_inst%d" % e]
                         if "ymxr_inst%d" % e in m.symbols else None
                         for m in (one, other) for e in range(4)]
             routines = [CODE + s["ymxr_late%d" % e] if "ymxr_late%d" % e in s else None
@@ -20350,13 +20358,34 @@ def near_runs(names):
 
             def armed(c):
                 # For each effect whose start this frame arms with a test of
-                # the count, its m_s.
-                found, at = {}, c.find(tailn) if tailn else -1
-                while at >= 0:
-                    if at % 2 == 0:
-                        found[c[at + 24] >> 3] = c[at + 25]
-                    at = c.find(tailn, at + 1)
+                # the count, its m_s. If a pitch source runs, whose handlers
+                # do not count the passes, this is the address of its chain
+                # in a list.
+                found = {}
+                for call in (tailn, tailp):
+                    at = c.find(call) if call else -1
+                    while at >= 0:
+                        if at % 2 == 0:
+                            found[c[at + 24] >> 3] = c[at + 25] if call == tailn \
+                                else [int.from_bytes(c[at + 28:at + 32], "big")]
+                        at = c.find(call, at + 1)
                 return found
+
+            def ends_pass(e):
+                # whether the next tick of effect e, whose pitch source runs in
+                # the chain of armt, plays the last row of the cut
+                if not isinstance(armt.get(e), list):
+                    return False
+                chain, = armt[e]
+                C = {k: equate("CH_" + k) for k in ("PAIR", "FIRST", "LAST", "ROW", "ENTRY",
+                                                    "WHOLE", "END")}
+                pair = other.long(chain + C["PAIR"])
+                at = other.long(other.long(pair + equate("PR_PLACE"))) - chain
+                last = other.word(chain + C["LAST"])
+                if at == C["WHOLE"]:
+                    return other.word(chain + C["ROW"]) == last
+                end = C["ENTRY" if other.word(chain + C["FIRST"]) == last else "END"]
+                return end <= at <= end + equate("PX_AIM")
 
             def passes(e):
                 return other.byte(npass + (TIMER[e]["vector"] >> 2 & 9))
@@ -20366,7 +20395,11 @@ def near_runs(names):
                 t = TIMER[e]
                 if kind == "h":
                     return bool(m.byte(t["ctrl"]) & 7 << t["shift"])
-                return m.long(t["vector"]) != m.long(armed_of[4 * (m is other) + e])
+                # a switch as the player tests it: the word that the hook has
+                # replaced is back
+                inst = armed_of[4 * (m is other) + e]
+                return m.word(m.long(inst + equate("INST_BACKA", m.symbols))) \
+                    != m.word(inst + equate("INST_BACKW", m.symbols))
 
             def timer_writes(e, writes):
                 # the writes to the control, data and pending registers of
@@ -20386,6 +20419,21 @@ def near_runs(names):
                 if mask == 0xFF:
                     return list(writes)
                 return [(a, v & mask) if a == 0xFFFFFA1D else (a, v) for a, v in writes]
+
+            def in_any_order(writes, was):
+                # The writes as a multiset. A start made at play can come
+                # before a write of the frame for the other timer of the
+                # shared control register, and a tick makes it after that
+                # write. For each of the two timers this has the changes of
+                # its bits, from the value of the register before.
+                changes = [w for w in writes if w[0] != 0xFFFFFA1D]
+                for mask in (0x70, 0x07):
+                    last = was & mask
+                    for a, v in writes:
+                        if a == 0xFFFFFA1D and v & mask != last:
+                            last = v & mask
+                            changes.append((a, mask, last))
+                return sorted(changes)
             listed = tune.claim_list is not None
             tr = Timers.of_machine(one, tune.effects, claims_of(one, BUFFERED_WS, r, listed))
             tb = Timers.of_machine(other, tune.effects, claims_of(other, BUFFERED_WS, s, listed))
@@ -20422,7 +20470,9 @@ def near_runs(names):
                 # the armed starts whose tick has come, and the tick that is
                 # pending at the call
                 caught = next((e for e, _, _, held in kept if held), None)
-                came = [e for e, m_s in armt.items() if (passes(e) - m_s) & 0xFF < 128]
+                came = [e for e, m_s in armt.items()
+                        if (any(k[0] == e and not k[3] for k in kept) if isinstance(m_s, list)
+                            else (passes(e) - m_s) & 0xFF < 128)]
                 if caught is None and sorted(came) != sorted({e for e, _, _, _ in kept}):
                     wrote = "frame %d: the pass counts have the ticks of effects %r come, and" \
                         " the rig %r" % (frame, sorted(came), sorted({k[0] for k in kept}))
@@ -20638,9 +20688,11 @@ def near_runs(names):
                     for e in came:
                         model.performs[e].append(0.0)
                     mine_all = (sorted([w for k in kept for w in k[1]] + other.psg),
-                                sorted([w for k in kept for w in k[2]] + theirs))
+                                in_any_order([w for k in kept for w in k[2]] + theirs,
+                                             shared_was))
                     theirs_all = (sorted(expected + late_psg),
-                                  sorted(first_mfp + event_mfp + calls[1] + late_mfp))
+                                  in_any_order(first_mfp + event_mfp + calls[1] + late_mfp,
+                                               shared_was))
                     # Only the control registers are compared. A data register
                     # reads as the count of the timer (Machine._count), and
                     # the handlers of the two cores are at different
@@ -20795,10 +20847,10 @@ def near_runs(names):
                             latch(i)
                             kept.append((i, [], [], True))
                             continue
-                    count = passes(i) if i in armt else None
+                    count, ending = passes(i) if i in armt else None, ends_pass(i)
                     other.interrupt(TIMER[i]["vector"])
                     ticks += 1
-                    if near_tail and (count != armt[i] == passes(i)
+                    if near_tail and (ending or count != armt[i] == passes(i)
                                       or any(k[0] == i for k in kept)):
                         kept.append((i, list(other.psg), list(other.mfp), False))
                         tb.apply(other.mfp)

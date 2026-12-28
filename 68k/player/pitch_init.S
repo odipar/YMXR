@@ -1206,11 +1206,15 @@ ymxr_wovers     equ     *
                 PIECE   pitchwait_5
                 .if     YMXR_BUFFERED
 ; movea.l d8(a0,d3.w),a4, move.l d3,d16(a3), and ext.w d5 with add.w d5,d5, in
-; ymxr_arm, and the first four bytes of move.b d16(a2),d16(a2) in ymxr_mperf
+; ymxr_arm, and the first four bytes of move.b d16(a2),d16(a2) in ymxr_mperf.
+; Then sub.l d7,d0 with bcs.s, and the first four bytes of move.w #,d16(a6), in
+; ymxr_bnarm.
                 PWAITOVER ymxr_arm_rows,$2870,$3000|(WS_SOURCES-8),$6100,ymxr_wrows
                 PWAITOVER ymxr_arm_row,$2743,FX_APLACE,$6100,ymxr_wplace
                 PWAITOVER ymxr_arm_shape,$4885,$DA45,$6100,ymxr_wsite
                 PWAITOVER ymxr_mperf_copy,$156A,FX_SHAPE+ARMOFF,$6000,ymxr_wperf
+                PWAITOVER ymxr_bnarm_pd,$9087,$6500|((ymxr_bnarm_before-ymxr_bnarm_pd-4)&$FF),$6100,ymxr_wnear
+                PWAITOVER ymxr_bnarm_tail,$3D7C,(ymxr_ptailn-ymxr_bbase)&$FFFF,$6000,ymxr_wtail
                 ENDPIECE pitchwait_5
                 .else
 ; movea.l d8(a0,d3.w),a4, move.w d4,d16(a3), and movea.w (a6),a5 with movea.l
