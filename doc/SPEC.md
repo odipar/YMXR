@@ -2366,7 +2366,8 @@ at every depth. A tune with pitch tables is version 17, `$0011`.
 
 **9.1.1** Each row of the source is a *level*, 0 to 15 in bits 3 to 0.
 Bits 6 to 4 are 0. Level 8 is the middle, and a higher level is a higher
-pitch. The end is marked (3.2.1), and the source repeats from row 0.
+pitch. The end is marked (3.2.1), and the source repeats from row 0. It
+has 1 to 256 rows.
 
 **9.1.2** A tick writes the tone period of the level in its row (9.2.3).
 If that level is the one of the row before, the tick leaves the chip as

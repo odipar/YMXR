@@ -21,6 +21,10 @@ const (
 // CorePitch is the flag of the core with the pitch table.
 const CorePitch = 1 << 8
 
+// PitchRows is the most rows of a pitch table. The player has a word for the
+// distance between two of its handlers.
+const PitchRows = 256
+
 // LoadPitch is the most cycles that a tick on a pitch target needs.
 const LoadPitch = 168
 
@@ -98,6 +102,10 @@ func PitchUseOf(tune ymxr.File) (PitchUse, error) {
 			if source[i] > len(tune.Sources) {
 				return use, fmt.Errorf("row %d starts source %d, and the tune has %d", row,
 					source[i], len(tune.Sources))
+			}
+			if rows := tune.Sources[source[i]-1].Rows(); rows > PitchRows {
+				return use, fmt.Errorf("source %d has %d rows, and a pitch table has at most %d",
+					source[i], rows, PitchRows)
 			}
 			chain := Pitched{source[i], i, voice}
 			if !chains[chain] {

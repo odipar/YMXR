@@ -244,10 +244,12 @@ def main():
         deep = [(JUMPS, 900 + i // 2, 4 * i, i == 0) for i in range(60)]
         other = [((SINE, HALF, SAW, JUMPS)[i // 5 % 4], 1300 + i // 5 * 20, 96, i % 30 == 0)
                  for i in range(60)]
-        # Two rows, one level, a level in many places, and notes without a depth.
+        # Two rows, and then one level. A level in many places. A small depth, with
+        # another coarse half in each frame: period 768 is at position 1,237.
         odd = [[([3, 12] if i < 30 else [9] * 8, 1200 + i, 60 - 2 * i if i < 30 else 0, i == 0)
                 for i in range(60)],
-               [([5, 11] * 16, 900 + 3 * i, 48, i == 0) for i in range(60)]]
+               [([5, 11] * 16, 900 + 3 * i, 48, i == 0) for i in range(60)],
+               [(JUMPS, 1236 + i % 2 * 2, i % 3, i == 0) for i in range(60)]]
         for name, voices in (("small moves", [near]), ("far moves", [far]), ("depth", [deep]),
                              ("other tables", [other]), ("three voices", [near, far, deep]),
                              ("odd tables", odd)):
