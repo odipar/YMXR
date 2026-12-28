@@ -801,7 +801,7 @@ timer.
 | Counted, one column | 874 | - |
 
 The kit's tune voices starts four sources of two and three columns in
-row 32. That call costs 7,776 cycles in DTX3 at unit 2, and it is the
+row 32. That call costs 8,128 cycles in DTX3 at unit 2, and it is the
 only one of the kit over the limit of R4.5 without a mapping, a cut,
 copy from frame or a sync.
 
@@ -1330,11 +1330,11 @@ it, each of these calls is within the budget.
 
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
-| sync-starts | 7,938 | 3,334 |
-| sync-copies | 8,892 | 5,688 |
-| sync-start-copies | 11,254 | 5,874 |
-| sync-heads | 8,512 | 4,330 |
-| sync-targets | 8,450 | 4,262 |
+| sync-starts | 7,986 | 3,334 |
+| sync-copies | 8,940 | 5,714 |
+| sync-start-copies | 11,302 | 5,900 |
+| sync-heads | 8,560 | 4,330 |
+| sync-targets | 8,474 | 4,262 |
 | square-sync, DTX3 | 8,942 | 5,526 |
 
 ## A tick through an absolute address
