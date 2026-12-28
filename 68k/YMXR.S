@@ -114,6 +114,9 @@ ymxr_base:      bra.w   YMXR_init
                 .if     YMXR_MAP&(YMXR_BUFFERED=0)
                 .include "player/pitch.S"
                 .include "player/pitch_cut.S"
+                .if     YMXR_DEFER
+                .include "player/pitch_wait.S"
+                .endif
                 .endif
                 .if     YMXR_BUFFERED
                 .include "player/buffer.S"

@@ -101,6 +101,10 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("pitchcut%d", i))
 	}
+	all = append(all, "pitchwait")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("pitchwait%d", i))
+	}
 	return append(all, "align")
 }()
 
@@ -375,6 +379,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //     start one. Its tick handlers are in the workspace
 //   - pitchcut, and pitchcut0 to pitchcut3 for the same effects, in a tune with
 //     a cut or a deferred start on a pitch source
+//   - pitchwait, and pitchwait0 to pitchwait3 for each effect with a deferred
+//     start and with a pitch source that has a cut or such a start
 //
 // align, the padding before the second bank of handlers, is always needed.
 //
@@ -436,6 +442,10 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				needed[fmt.Sprintf("pitchcut%d", pair.Effect)] = true
 				needed["pitchcut"] = true
 			}
+			if pair.Cuts && defers(tune, pair.Effect) {
+				needed[fmt.Sprintf("pitchwait%d", pair.Effect)] = true
+				needed["pitchwait"] = true
+			}
 		}
 		for _, lookup := range LookupsOf(tune, loops) {
 			needed[lookup] = true
@@ -462,7 +472,7 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			if ymxr.HasMapping(tune.Effects) && sets(tune, tune.Mapping(i), 0) {
 				needed[fmt.Sprintf("map%d", i)] = true
 			}
-			if tune.Effects&ymxr.Defers != 0 && sets(tune, ymxr.Effect+4*i+2, ymxr.Deferred) {
+			if defers(tune, i) {
 				needed[fmt.Sprintf("defer%d", i)] = true
 			}
 			if RatesOf(tune, i) {
@@ -725,6 +735,11 @@ func sets(tune ymxr.File, c int, bits byte) bool {
 		}
 	}
 	return false
+}
+
+// defers reports whether a row of the tune has a deferred start of effect i.
+func defers(tune ymxr.File, i int) bool {
+	return tune.Effects&ymxr.Defers != 0 && sets(tune, ymxr.Effect+4*i+2, ymxr.Deferred)
 }
 
 // LookupsOf returns the lookup handlers that a tune uses, as blocks such as

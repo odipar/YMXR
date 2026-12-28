@@ -109,6 +109,10 @@ final class Link {
         for (int i = 0; i < 4; i++) {
             all.add("pitchcut" + i);
         }
+        all.add("pitchwait");
+        for (int i = 0; i < 4; i++) {
+            all.add("pitchwait" + i);
+        }
         all.add("align");
         return List.copyOf(all);
     }
@@ -156,6 +160,9 @@ final class Link {
      * <li>{@code pitchcut}, and {@code pitchcut0} to {@code pitchcut3} for the
      *     same effects, in a tune with a cut or a deferred start on a pitch
      *     source
+     * <li>{@code pitchwait}, and {@code pitchwait0} to {@code pitchwait3} for
+     *     each effect with a deferred start and with a pitch source that has a
+     *     cut or such a start
      * </ul>
      *
      * <p>{@code align}, the padding before the second bank of handlers, is

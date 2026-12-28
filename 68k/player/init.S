@@ -1196,6 +1196,11 @@ YMXR_init:
                 PIECE   pitchcut_5
                 bsr.w   ymxr_qaim
                 ENDPIECE pitchcut_5
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                PIECE   pitchwait_6
+                bsr.w   ymxr_waim
+                ENDPIECE pitchwait_6
+                .endif
                 .endif
 
 ; The address of DTX advance, written into play. The routine in the image

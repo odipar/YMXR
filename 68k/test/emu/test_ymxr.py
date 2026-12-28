@@ -1743,7 +1743,8 @@ class Model:
         #   source on the counted handler of the player, for a source of any
         #   shape (68k/player/cut.S)
         # - moved tells whether the next tick of a pitch source writes the
-        #   complete period, because it plays another cut (5.1.4)
+        #   complete period, because it plays another cut or a source that a
+        #   tick started (5.1.4)
         self.fx = [dict(target=0, using=0, source=0, select=0, count=0, place=None,
                         running=False, pending=None, mapping=0, run=0, cut=0, crun=0,
                         counting=False, note=0, detune=0, pitch=(0, 0), moved=False)
@@ -2047,7 +2048,7 @@ class Model:
                     source=source, using=fx["target"], reset=bool(r[t + 2] & 0x20),
                     select=r[t + 2] & 7,
                     count=r[t + 3] if r[t + 3] or r[t + 2] & 0x10 else fx["count"],
-                    mapping=fx["mapping"], cut=fx["cut"])
+                    mapping=fx["mapping"], cut=fx["cut"], pitch=(fx["note"], fx["detune"]))
                 return
             # a stop, and a start in the frame itself, drop a pending start
             # (4.8)
@@ -2221,6 +2222,9 @@ class Model:
             write, kind = self.pitch_tick(i)
             self.apply(write)
             F, L = self.rows_of(fx["crun"], R)
+            if fx["place"] == L and fx["pending"]:
+                self.switch(i, L)
+                return write, "switch"
             fx.update(place=F if fx["place"] == L else fx["place"] + 1, moved=False)
             return write, kind
         write = self.ticking(i)
@@ -2240,21 +2244,8 @@ class Model:
         else:
             last = bool(columns[TARGETS[fx["using"]][-1][1]][fx["place"]] & 0x80)
         if last:
-            pending = fx["pending"]
-            if pending:
-                # A pending start happens in the tick of the last row of the
-                # running cut, also if the source repeats. The next tick reads
-                # the new source with the mapping and the cut of the row that
-                # deferred it. The kept mapping and the kept cut do not change
-                # (SPEC.md 4.8, 1.10.3, 1.11.3).
-                R2 = self.tune.sources[pending["source"]][1]
-                F2, L2 = self.rows_of(pending["cut"], R2)
-                place = F2 if pending["reset"] else (L + 1) % R2
-                fx.update(source=pending["source"], using=pending["using"],
-                          place=place if F2 <= place <= L2 else F2,
-                          select=pending["select"], count=pending["count"], running=True,
-                          pending=None, run=pending["mapping"], crun=pending["cut"],
-                          counting=pending["cut"] != 0, switched=True, synced=False)
+            if fx["pending"]:
+                self.switch(i, L)
                 return write, "switch"
             if RR < R:
                 fx["place"] = self.loop_row(i)
@@ -2263,6 +2254,26 @@ class Model:
             return write, "stop"
         fx["place"] += 1
         return write, "on"
+
+    def switch(self, i, L):
+        """Performs the pending start of effect i. This happens in the tick of
+        the last row of the running cut, L, also if the source repeats. The
+        next tick reads the new source with the mapping, the cut, the note and
+        the detune of the row that deferred it, and that of a pitch source
+        writes its complete period. The kept ones do not change (SPEC.md 4.8,
+        1.10.3, 1.11.3)."""
+        fx = self.fx[i]
+        pending, fx["pending"] = fx["pending"], None
+        R = self.tune.sources[pending["source"]][1]
+        F2, L2 = self.rows_of(pending["cut"], R)
+        place = F2 if pending["reset"] else (L + 1) % R
+        pitched = pending["using"] >= PITCH_TARGET
+        fx.update(source=pending["source"], using=pending["using"],
+                  place=place if F2 <= place <= L2 else F2,
+                  select=pending["select"], count=pending["count"], running=True,
+                  run=0 if pitched else pending["mapping"], crun=pending["cut"],
+                  counting=pending["cut"] != 0 and not pitched, switched=True, synced=False,
+                  pitch=pending["pitch"], moved=pitched)
 
     def ticking(self, i):
         """The writes that a tick of effect i would make now, without a change
@@ -3216,8 +3227,12 @@ class Machine:
 
         The run then continues from the context of the CPU before the tick,
         with the exact condition codes. The condition codes in the frame
-        itself come from a read of SR, and need not be correct (status)."""
+        itself come from a read of SR, and need not be correct (status).
+
+        The rule for a new select (_prescaled) is about one stretch of code,
+        so the reads of a call are kept apart from those of the tick."""
         mu = self.mu
+        reads, self.counts_read = self.counts_read, set()
         handler = self.long(vector)
         mu.context_update(self._stopped)
         pc, sr, sp = self._tick_in.read()
@@ -3233,6 +3248,7 @@ class Machine:
         assert not self.pitch_run, "a tick ran the code for a pitch source at %x, and the tune" \
             " has none" % self.pitch_run[0]
         self.returned_at, self.rte_at = self.rte_at, None
+        self.counts_read = reads
         left, at = self._tick_regs.read(), self._tick_sp.read()[0]
         mu.context_restore(self._stopped)
         assert at == sp - 6 and self._read(at, 6) == frame, \
@@ -7099,7 +7115,8 @@ def pitch_ticks(at, code, symbols, step):
 
     for f in range(tune.R - 1):
         kept, trace = m.keep(), []
-        running = [i for i in range(4) if model.fx[i]["running"] and model.pitched(i)]
+        running = [i for i in range(4) if model.fx[i]["running"]
+                   and (model.pitched(i) or any(one[0] == i for one in tune.pitches.pairs))]
         if running:
             hook = m.mu.hook_add(UC_HOOK_CODE, lambda mu, address, size, data:
                                  trace.append(address))
@@ -8296,11 +8313,19 @@ def pitch_running(m, symbols, model, i, workspace, said):
 
     Under a cut there are three handlers before the rows (pitch_cut.S): one
     for the first row of the cut, one for the last row if a deferred start can
-    wait, and the whole handler for a row after one of another cut."""
+    wait, and the whole handler for a row after one of another cut.
+
+    A deferred start can go from one chain of a pair to the other. The record
+    then still has the first one as the chain that runs, until a row sets a
+    column of the effect (pitch_wait.S)."""
     fx = model.fx[i]
     source = m.long(workspace + equate("WS_SOURCES", symbols) - 8 + 8 * fx["source"])
     pair = m.long(source + 4 * i)
-    chain, shift = m.long(pair + equate("PR_NOW")), m.word(pair + equate("PR_SHIFT"))
+    old = "ymxr_warm" in symbols and fx["pending"] is None and m.byte(
+        workspace + equate("WS_FX", symbols) + i * equate("FX_SIZE", symbols)
+        + equate("FX_PENDING", symbols)) and m.byte(pair + equate("PR_SWAP"))
+    chain = m.long(pair + equate("PR_OTHER" if old else "PR_NOW"))
+    shift = m.word(pair + equate("PR_SHIFT"))
     at = m.long(m.long(pair + equate("PR_PLACE")))
     R = model.tune.sources[fx["source"]][1]
     F, L = model.rows_of(fx["crun"], R)

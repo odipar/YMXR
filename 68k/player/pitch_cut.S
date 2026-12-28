@@ -502,12 +502,7 @@ ymxr_qchange:   bsr.s   ymxr_qrow
                 cmp.l   CH_FIRST(a6),d3         ; and CH_LAST
                 beq.s   ymxr_qindex
 .whole:         bsr.s   ymxr_qinside
-                move.w  d1,CH_ROW(a5)
-                movea.l CH_PAIR(a5),a6
-                lea     CH_WHOLE(a5),a2
-                bsr     ymxr_qvalues
-                move.w  (a4,d1.w),d1            ; its aim is that of the row
-                move.w  (a5,d1.w),PX_AIM+2(a2)
+                bsr.s   ymxr_qwhole
                 move.w  sr,d1
                 move.w  #$2700,sr
                 cmp.w   2(a3),d0
@@ -533,4 +528,35 @@ ymxr_qlate:     move.w  d1,sr
                 moveq   #1,d1
                 rts
 
+; ymxr_qwhole: makes the whole handler of the chain at a5 play row d1, an index
+; in the list a4. Returns this handler in a2 and the pair in a6. d1 and d3 to d5
+; are clobbered.
+ymxr_qwhole:    move.w  d1,CH_ROW(a5)
+                movea.l CH_PAIR(a5),a6
+                lea     CH_WHOLE(a5),a2
+                bsr     ymxr_qvalues
+                move.w  d1,d3
+                move.w  (a4,d1.w),d1            ; its aim is that of the row
+                move.w  (a5,d1.w),PX_AIM+2(a2)
                 ENDPIECE pitchcut_3
+                .if     YMXR_DEFER
+; For row L of a source from which a start is deferred, the aim is the one with
+; the hook (pitch_wait.S).
+                PIECE   pitchwait_1
+                btst    #6,PR_FLAGS(a6)
+                beq.s   .aimed
+                move.w  #PITCH_AIM,d1
+                cmp.w   CH_LAST(a5),d3
+                bne.s   .aim
+                move.w  #PX_TOEND,d1
+                cmp.w   CH_FIRST(a5),d3
+                bne.s   .aim
+                move.w  #PX_TOENTRY,d1
+.aim:           move.w  d1,PX_AIM(a2)
+.aimed:
+                ENDPIECE pitchwait_1
+                .endif
+                PIECE   pitchcut_7
+                rts
+
+                ENDPIECE pitchcut_7

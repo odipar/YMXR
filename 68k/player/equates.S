@@ -1095,8 +1095,11 @@ PR_SAME         equ     55              ; not 0 if the first row has the level
                                         ; of the last one, a byte
 PR_SAME2        equ     56              ; and if the last row has that of the
                                         ; row before it, a byte
+PR_SWAP         equ     57              ; not 0 if a deferred start has PR_OTHER
+                                        ; and PR_NOW runs until its switch
 PR_FLAGS        equ     58              ; PB_FLAGS of the pair, a word
-PR_SIZE         equ     60
+PR_DATA         equ     60              ; the first row of the source in the tune
+PR_SIZE         equ     64
 ; A chain of such a tune has its head in the 32 bytes before row 0.
 CH_HEAD         equ     32
 CH_PAIR         equ     -32             ; the pair, a long
@@ -1138,6 +1141,13 @@ PX_ENDED        equ     PX_AIM+12+(2*YMXR_PERF)
 ; In a write, the long with the register and the value, and the value alone.
 PX_LONG         equ     2
 PX_VALUE        equ     4
+; Three branches that can be in the first word of an aim. The hook of a deferred
+; start goes to the jump of the same handler. The whole handler of row L goes on
+; at the aim of the end handler, or at that of the entry handler if the cut has
+; one row.
+PX_HOOKW        equ     $6000|(PX_JUMP-PX_AIM-2)
+PX_TOEND        equ     $6000|((CH_END-CH_WHOLE-2)&$FF)
+PX_TOENTRY      equ     $6000|(CH_ENTRY-CH_WHOLE-2)
 
 ; The frame of ymxr_pitchinit on the stack.
 PI_TONE         equ     0               ; the scale of the tones
