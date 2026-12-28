@@ -998,6 +998,54 @@ ymxr_runstart:  move.l  d6,-(sp)
                 move.l  (sp)+,d6
                 rts
 
+; ymxr_retone: runs after a row has written the coarse register of a voice. d1
+; is the fine register of the voice, a0 the workspace and a2 the chip. d0 to d2
+; and a3 to a5 are clobbered.
+;
+; If a member with a list of runs plays the voice, the next tick can be one that
+; only writes the fine value. The routine then writes the row that sounds once
+; more. Before the first tick of the source the values of the row stay, because
+; that tick writes both registers.
+ymxr_retone:    lea     WS_FX(a0),a3
+                lea     .timers(pc),a4
+                moveq   #3,d0
+.effect:        cmp.b   #SHAPE_MOVED,FX_SHAPE(a3)
+                blt.s   .other                  ; not a member of an array
+                btst    #1,FX_SHAPE(a3)
+                beq.s   .other                  ; no list of runs
+                movea.w (a4),a5
+                movea.l (a5),a5                 ; its handler
+                cmp.b   RN_SEL1(a5),d1
+                bne.s   .other                  ; another voice
+                movea.w 2(a4),a5
+                move.b  (a5),d2
+                and.b   5(a4),d2
+                bne.s   .voice                  ; the timer runs
+.other:         lea     FX_SIZE(a3),a3
+                addq.l  #6,a4
+                dbra    d0,.effect
+                rts
+.voice:         movea.w (a4),a5
+                movea.l (a5),a5
+                move.w  sr,-(sp)
+                move.w  #$2700,sr
+                move.w  RN_PTR(a5),d0
+                cmp.w   RN_ROW1(a5),d0
+                blt.s   .first
+                move.l  RN_HIGH(a5),(a2)        ; 15 to the coarse register
+                move.b  d1,(a2)
+                move.b  RN_PTR-1(a5,d0.w),2(a2)
+                move.b  RN_SEL3(a5),(a2)
+                move.b  RN_LEFT+1(a5),2(a2)
+.first:         move.w  (sp)+,sr
+                rts
+; The vector of effects 0 to 3, the control register of the timer, and the bits
+; of the select in it.
+.timers:        dc.w    $134,$FA19,$0F
+                dc.w    $110,$FA1D,$0F
+                dc.w    $120,$FA1B,$0F
+                dc.w    $114,$FA1D,$F0
+
 ; ymxr_settle: stores the first row of the running member of an array in
 ; FX_FIRST. a3 is the record and a2 the handler. a2 is clobbered.
 ymxr_settle:    lea     TW2_PTR1(a2),a2

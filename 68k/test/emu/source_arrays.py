@@ -22,8 +22,8 @@ There are four checks.
   of runs. After each tick, the chip must have the period of the row, and
   between two writes of a tick the period must not be below both the old and
   the new one. The rows start, retune and stop the timers, start one on the
-  voice of a stopped one, set the period of a free voice, and reset the place
-  or keep it.
+  voice of a stopped one, set the period of a voice, and reset the place or go
+  on from it.
 - Small tunes with one row that a list of runs does not allow (arrays.go,
   listsPlay). Their arrays must have the coarse columns, and the tunes must
   play as without arrays. Without that row they have lists of runs.
@@ -171,11 +171,12 @@ def listed_tune(frames, count, lengths, most, by=200, fast=20, slow=90):
             waits = stopped if stopped < moved else None
         for i, letter in enumerate(letters):
             kind = rng.random()
+            if rng.random() < 0.2:
+                registers["r%d" % (2 * voices[i])][row] = rng.randint(0, 255)
+                registers["r%d" % (2 * voices[i] + 1)][row] = rng.randint(0, 15)
             if i == waits or i != moved and not running[i] and row and kind < 0.5:
-                if i != waits and rng.random() < 0.5:
-                    registers["r%d" % (2 * voices[i])][row] = rng.randint(0, 255)
-                    registers["r%d" % (2 * voices[i] + 1)][row] = rng.randint(0, 15)
-            elif i == moved or not running[i] or kind < 0.8:
+                continue
+            if i == moved or not running[i] or kind < 0.8:
                 source = left.pop(0) if left else rng.randint(1, count)
                 reset = int(not running[i] or rng.random() < 0.1)
                 timers[letter][row] = ("start", source, 14 + voices[i], by,
@@ -197,7 +198,7 @@ def listed_tune(frames, count, lengths, most, by=200, fast=20, slow=90):
 
 def excluded(frames):
     """The small tunes of the fourth check, each as (what the row does, the
-    tune, whether it has lists of runs)."""
+    tune, its timers, whether it has lists of runs)."""
     rng = Draws(44)
     tones = [period_source(rng, 32, steps(rng, 32, 4)) for _ in range(2)]
     sources = [("one", tones[0], 0), ("other", tones[1], 0),
@@ -214,16 +215,16 @@ def excluded(frames):
              {"D": {12: ("stop",), 15: start(1, 15, 1)}}, {}),
             ("a voice that an earlier effect leaves", True,
              {"A": {12: start(2, 16, 0)}, "D": {12: start(1, 14, 0)}}, {}),
-            ("a coarse register on a free voice", True, {}, {"r5": {12: 3}}),
+            ("a coarse register on each voice", True, {}, {"r1": {12: 3}, "r3": {9: 1},
+                                                           "r5": {12: 3}}),
+            ("a coarse register in the row of a start", True,
+             {"A": {12: start(1, 14, 1)}}, {"r1": {12: 3}}),
             ("a start after a stop, at the old place", False,
              {"D": {12: ("stop",), 15: start(1, 15, 0)}}, {}),
             ("a start after a volume, at the old place", False,
              {"D": {12: start(3, 9, 1), 15: start(1, 15, 0)}}, {}),
             ("a volume at the old place", False, {"D": {12: start(3, 9, 0)}}, {}),
             ("a member for the noise and a volume", False, {"B": {12: start(5, 22, 1)}}, {}),
-            ("a coarse register on a voice of a member", False, {}, {"r3": {12: 3}}),
-            ("a coarse register in the row of a start", False,
-             {"A": {12: start(1, 14, 1)}}, {"r1": {12: 3}}),
             ("another timer on the voice", False, {"B": {12: start(4, 1, 1)}}, {}),
             ("a voice that a later effect leaves", False,
              {"A": {12: start(2, 15, 0)}, "D": {12: start(1, 14, 0)}}, {})):
@@ -240,7 +241,7 @@ def excluded(frames):
         for register, rows in registers.items():
             columns[register] = [rows.get(row, -1) for row in range(frames)]
         yield what, effects_tune(what, frames, [sources[one - 1] for one in used], timers,
-                                 columns), lists
+                                 columns), timers, lists
 
 
 def written(log):
@@ -398,16 +399,18 @@ def main():
                                     + periods(tune, timers, frames,
                                               played("lists", file, 3 * frames // 2))))
     small = 0
-    for what, tune, lists in excluded(40):
-        tune = json.dumps(tune).encode()
-        files = [run("ymxr-sndh", data=run("ymxs-to-ymxr", *flags, data=tune))
+    for what, tune, timers, lists in excluded(40):
+        text = json.dumps(tune).encode()
+        files = [run("ymxr-sndh", data=run("ymxs-to-ymxr", *flags, data=text))
                  for flags in ((), ("-arrays",))]
         kinds = rooms(files[1])[2]
         assert kinds == ({1} if lists else {2}), "%s: the arrays have the columns %s" % (what,
                                                                                          kinds)
-        with_arrays = played(what, files[1], 40)
-        if not lists:
-            assert with_arrays == alone(what, files[0], 40), "%s: the writes differ" % what
+        with_arrays = played(what, files[1], 60)
+        if lists:
+            periods(tune, timers, 40, with_arrays)
+        else:
+            assert with_arrays == alone(what, files[0], 60), "%s: the writes differ" % what
             small += 1
     print("arrays: %d frames and %d ticks as without arrays; 1400 sources in %d arrays and"
           " %d rooms, %d ticks write the rows of the model; %s; %d small tunes without lists of"

@@ -2400,7 +2400,7 @@ the binder makes lists for a tune only if
 - each start of such a member is on a tone, `setToneA` to `setToneC`,
 - a start of one after a stop or after another kind of source resets the
   place, and a start of another kind after one does so too,
-- no row sets the coarse register of a voice that such a member plays,
+- a timer that starts again without a source, after a stop, resets it,
 - and only one timer writes the period of that voice, also within the
   row of the start: a tick of a later effect can come between two starts
   of one row (SPEC.md 4.2.1).
@@ -2415,3 +2415,10 @@ the run of the row that sounds. If the coarse period of that row is
 another than the one on the chip, the start writes the row to the chip,
 as the first tick of a run does. The new period then comes up to one
 tick earlier than with two columns.
+
+**8.4.5** A row can set the coarse register of a voice that such a member
+plays, for example where a note begins. If the source begins at row 0
+with the next tick, after a reset or a start, that tick writes both
+registers. In every other case the player writes the row that sounds to
+the chip once more, after the registers of the row and in the order of
+8.4.2.

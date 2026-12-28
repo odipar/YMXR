@@ -92,6 +92,9 @@ q\{col}:
 ; coarse column tests its set bit. The two reads of the coarse column are named
 ; with equ, because a label with a colon would end the scope of the labels that
 ; begin with a dot.
+;
+; With arrays of sources, ymxr_retone (start.S) runs after the write of a coarse
+; value, because a list of runs can play the voice.
                 .macro  TONE    fine,coarse,fsel,csel
                 READ    \fine
                 bne.s   .go\~
@@ -115,6 +118,10 @@ q\{coarse}      equ     *
                 move.w  #\csel,d0
                 move.b  d1,d0
                 YMW     d0
+                .if     YMXR_ARRAYS
+                moveq   #(\csel>>8)-1,d1
+                bsr.w   ymxr_retone
+                .endif
 .nc\~:
                 .endm
 

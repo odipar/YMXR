@@ -372,17 +372,17 @@ func arraysPlay(tune ymxr.File, options Options) error {
 // listsPlay reports whether the members of two columns in a tune can have
 // lists of runs. A tick then writes the coarse register only in the first row
 // of a run, so the coarse value of the run must stay on the chip until the
-// next one. The result is false if a row
+// next one. If a row sets the coarse register of the voice, the player writes
+// the row of the source again (start.S, ymxr_retone). The result is false if a
+// row
 //
 //   - starts such a member on a target other than a tone,
 //   - starts one after a stop, or after another kind of source, without a
 //     reset of the place, or starts another kind after one without it,
 //   - starts the timer of one again after a stop, without a source,
-//   - sets the coarse register of a voice that one plays, also in the row of
-//     its start, because a tick can come before that write (SPEC.md 4.2.1),
 //   - or leaves two timers on the voice of one. A later effect that leaves the
 //     voice in the row of the start is such a timer, because its ticks can come
-//     after the start.
+//     after the start (SPEC.md 4.2.1).
 func listsPlay(tune ymxr.File) bool {
 	type effect struct {
 		kept, target    int  // the kept target, and that of the running source
@@ -431,9 +431,6 @@ func listsPlay(tune ymxr.File) bool {
 					continue
 				}
 				voice := one.target - 14
-				if _, set := column(2*voice + 1); set {
-					return false
-				}
 				for k := range now {
 					if k != i && now[k].running && writesPeriod(now[k].target, voice) ||
 						k > i && started[i] && before[k].running &&
