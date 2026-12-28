@@ -35,10 +35,15 @@ type MultiRead struct {
 	Names []string
 }
 
+// BoundPitch is the version of a bound tune with a pitch block. The offset of
+// the transformation block or of the cut index in it is 0 if the tune does
+// not have that block (BINARIES.md 1.2).
+const BoundPitch = 0x000C
+
 // BindsAt returns the version of a set of tune files, in a multi file and
-// when they are bound: 11 if a tune has cuts, otherwise 10 if a tune has
-// transformations, and otherwise 9. For a tune of version 12 or higher, the
-// effects used mark this (tools.md 11.1).
+// when they are bound: 12 if a tune has a pitch block, otherwise 11 if a tune
+// has cuts, 10 if a tune has transformations, and otherwise 9. For a tune of
+// version 12 to 16, the effects used mark this (tools.md 11.1).
 func BindsAt(tunes [][]byte) int {
 	most := Unmapped
 	for _, tune := range tunes {
@@ -48,6 +53,8 @@ func BindsAt(tunes [][]byte) int {
 		version := GetWord(tune, 4)
 		if version >= VersionCopy {
 			switch effects := int(tune[8]); {
+			case version >= VersionPitch:
+				version = BoundPitch
 			case HasCuts(effects):
 				version = VersionCut
 			case HasMapping(effects):
@@ -56,8 +63,8 @@ func BindsAt(tunes [][]byte) int {
 				version = Unmapped
 			}
 		}
-		if (version == VersionCut || version == Version) && version > most {
-			most = version
+		if version >= Version {
+			most = max(most, version)
 		}
 	}
 	return most

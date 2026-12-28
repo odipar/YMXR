@@ -62,10 +62,8 @@ const (
 	BoundPitchAt           = 32
 )
 
-// BoundPitch is the version of a bound tune with a pitch block. The offset of
-// the transformation block or of the cut index in it is 0 if the tune does
-// not have that block (BINARIES.md 1.2).
-const BoundPitch = 0x000C
+// BoundPitch is the version of a bound tune with a pitch block.
+const BoundPitch = ymxr.BoundPitch
 
 // SyncAt is the offset of the byte with flags. SyncMark, bit 7, means that
 // the tune syncs a voice, and LengthMark, bit 6, that the table has sync

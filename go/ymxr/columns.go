@@ -31,7 +31,7 @@ const Copies = 0x80
 // Syncs means that a row syncs a voice, at its frame or by a sync target
 // (SPEC.md 1.12, 3.3.5). This bit and the ones below are above the effects
 // byte, so they are not part of the byte in the file. There the version marks
-// them, or in version 16 the word at 10.
+// them, or from version 16 on the word at 10.
 const Syncs = 0x100
 
 // Sync is bit 5 of a coarse column, 1, 3 or 5, from version 13 on: this row

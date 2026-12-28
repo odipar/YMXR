@@ -2,8 +2,10 @@ package ymxr
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/odipar/dtx/go/dtx"
+	"github.com/odipar/ymxs/go/ymxs"
 )
 
 // Pitches means that the table has the twelve pitch columns, and the file a
@@ -54,6 +56,11 @@ const ScaleEntries = 16384
 // a byte.
 const PitchDetunes = 256
 
+// PitchPeriods is the highest period of entry 0, times 65,536, of each of the
+// scales. The first one is the highest whose entry 0 fits the twelve bits of a
+// tone period (YMXS, SPEC.md 1.11).
+var PitchPeriods = [2]int{268402687, math.MaxInt32}
+
 // HasPitch reports whether the table has the pitch columns.
 func HasPitch(effects int) bool {
 	return effects&Pitches != 0
@@ -73,6 +80,12 @@ func IsPitch(target int) bool {
 //	6       2      the number of entries in an octave, 128 times a power of two
 type Scale struct {
 	Period, Entries, Octave int
+}
+
+// Periods returns the period of each entry of the scale, with the calculation
+// of YMXS (SPEC.md 3.7).
+func (s Scale) Periods() []int {
+	return ymxs.Periods(ymxs.Scale{Period: s.Period, Octave: s.Octave}, s.Entries)
 }
 
 // PitchPair is a pitch source on an effect. The player has a tick handler for
@@ -122,6 +135,17 @@ func (p Pitch) PairOf(effect, source int) *PitchPair {
 		}
 	}
 	return nil
+}
+
+// Has reports whether source s is a pitch source, for which the block has a
+// pair.
+func (p Pitch) Has(s int) bool {
+	for _, pair := range p.Pairs {
+		if pair.Source == s {
+			return true
+		}
+	}
+	return false
 }
 
 // DetuneOf returns the detune with this number in the list of a pair, or nil.
@@ -196,6 +220,11 @@ func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 			return Pitch{}, fmt.Errorf("scale %d of the pitch block has %d entries, %d in an"+
 				" octave: a scale has at most %d, and an octave 128 times a power of two",
 				i+1, one.Entries, one.Octave, ScaleEntries)
+		}
+		if one.Entries > 0 && (one.Period < 1 || one.Period > PitchPeriods[i]) {
+			return Pitch{}, fmt.Errorf("scale %d of the pitch block has a period of %d for"+
+				" entry 0: it has 1 to %d, which is 65536 times the period", i+1, one.Period,
+				PitchPeriods[i])
 		}
 		out.Scales[i] = one
 	}

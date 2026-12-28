@@ -13,14 +13,15 @@ import (
 // The rig counted them for each kind of row (tools.md 17). Some kinds have
 // one average: a sync, a deferred start, a cut, and a start in a tune with a
 // sync, of a counted source, of a source with several columns and of copy
-// from frame.
+// from frame. Those of a pitch source are in pitchWhole, pitchFine and
+// pitchReset.
 func RowCycles(column [][]byte, effects int, sources []Source) []int {
 	kinds := make([]int, len(sources))
 	for n, source := range sources {
 		kinds[n] = startKind(source, effects)
 	}
 	cycles := make([]int, len(column[0]))
-	var running [4]int
+	var running, pitched [4]int
 	for row := range cycles {
 		cycles[row] = registerCycles(column, row)
 		if HasSyncs(effects) && (column[1][row]|column[3][row]|column[5][row])&Sync != 0 {
@@ -29,6 +30,8 @@ func RowCycles(column [][]byte, effects int, sources []Source) []int {
 		for i := range running {
 			var more int
 			more, running[i] = effectCycles(column, effects, row, i, kinds, running[i])
+			cycles[row] += more
+			more, pitched[i] = pitchCycles(column, effects, row, i, sources, pitched[i])
 			cycles[row] += more
 		}
 	}
@@ -98,6 +101,54 @@ func registerCycles(column [][]byte, row int) int {
 		cycles += 26
 	}
 	return cycles
+}
+
+// The cycles of a pitch source in a row, above those of the other columns of
+// its effect. pitchWhole is for a start, and for a change of the note or the
+// detune with the coarse bit. pitchFine is for a change without it. Each has a
+// number for the row, and one for each row of the source. pitchReset is for a
+// reset of the place without a start. They are estimates from the prototype of
+// the player, and are to be measured.
+var (
+	pitchWhole = [2]int{560, 36}
+	pitchFine  = [2]int{160, 20}
+)
+
+const pitchReset = 270
+
+// pitchCycles returns these cycles for effect i in a row, and the number of
+// rows of the pitch source that runs after it, or 0 without one. running is
+// that number before the row. A row that starts a pitch source sets the note.
+func pitchCycles(column [][]byte, effects, row, i int, sources []Source, running int) (int, int) {
+	at := PitchColumnOf(effects)
+	if at < 0 {
+		return 0, 0
+	}
+	note, source := column[at+4+i][row], column[Effect+4*i+1][row]
+	number := int(source & 0x7F)
+	if source&0x80 != 0 && number > 0 {
+		if note&NoteSet == 0 || number > len(sources) {
+			return 0, 0
+		}
+		rows := sources[number-1].Rows()
+		return pitchWhole[0] + rows*pitchWhole[1], rows
+	}
+	cycles := 0
+	switch {
+	case running == 0 || note&NoteSet == 0:
+	case note&NoteCoarse != 0:
+		cycles = pitchWhole[0] + running*pitchWhole[1]
+	default:
+		cycles = pitchFine[0] + running*pitchFine[1]
+	}
+	if source&0x80 != 0 {
+		return cycles, 0
+	}
+	if control := column[Effect+4*i+2][row]; running > 0 && control&0x80 != 0 &&
+		control&PlaceReset != 0 {
+		cycles += pitchReset
+	}
+	return cycles, running
 }
 
 // The kinds of a start with exact cycles, by the source: one row, a loop of
@@ -170,7 +221,7 @@ func effectCycles(column [][]byte, effects, row, i int, kinds []int, running int
 	}
 	kind := kinds[number-1]
 	again := kind == running && flags&PlaceReset == 0
-	tables := HasMapping(effects) || HasCuts(effects)
+	tables := HasMapping(effects) || HasCuts(effects) || HasPitch(effects)
 	switch {
 	case kind == startOne && tables:
 		cycles += 356

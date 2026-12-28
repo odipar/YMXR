@@ -458,9 +458,12 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 				synced, other := false, false
 				for target := range targets[s] {
-					if target >= ymxr.SyncTarget {
+					switch {
+					case ymxr.IsPitch(target):
+						// its handlers are in the workspace
+					case target >= ymxr.SyncTarget:
 						synced = true
-					} else {
+					default:
 						other = true
 					}
 				}
@@ -1040,12 +1043,13 @@ const (
 )
 
 // Lookup returns the lookup kind for source s on this target, or "" for a
-// square or a source of one row (68k/player/lookup_start.S, .kind).
+// square or a source of one row (68k/player/lookup_start.S, .kind), and for a
+// pitch target, which does not use the mapping (SPEC.md 1.10.1).
 func Lookup(tune ymxr.File, s, target int) string {
 	if tune.Copies() && s == tune.Count() {
 		return CopyLookup(target)
 	}
-	if s < 1 || s > len(tune.Sources) {
+	if s < 1 || s > len(tune.Sources) || ymxr.IsPitch(target) {
 		return ""
 	}
 	switch Kind(tune.Sources[s-1], tune.Counted[s-1]) {

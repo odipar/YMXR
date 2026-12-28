@@ -82,15 +82,17 @@ final class Loops extends Ticked.Plain {
         square = new boolean[song.sources.length];
         for (int s = 1; s <= tune.sources().size(); s++) {
             looped[s] = in(tune, s);
-            square[s] = Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1))
-                    .equals("square");
+            square[s] = !tune.pitch().has(s)
+                    && Link.kind(tune.sources().get(s - 1), tune.counted().get(s - 1))
+                            .equals("square");
         }
     }
 
-    /** Whether source {@code s} is a short loop. */
+    /** Whether source {@code s} is a short loop. A pitch source is not one,
+     *  because it has other handlers. */
     static boolean in(TuneFile tune, int s) {
         if (s < 1 || s > tune.sources().size() || tune.counted().get(s - 1)
-                || Columns.cuts(tune.effects())) {
+                || Columns.cuts(tune.effects()) || tune.pitch().has(s)) {
             return false;
         }
         Table source = tune.sources().get(s - 1);
@@ -188,7 +190,7 @@ final class Loops extends Ticked.Plain {
         long[] saved = new long[4];
         for (TuneFile tune : any(tunes) ? tunes : List.<TuneFile>of()) {
             // null if a row starts a source or selects a cut that the file
-            // does not have, or has a target above 27
+            // does not have, or has a reserved target
             Ticked.Song song = Ticked.Song.of(tune);
             if (song == null) {
                 continue;

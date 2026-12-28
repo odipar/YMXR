@@ -10,17 +10,17 @@ import org.dtx.Table;
 
 /**
  * A tune file that was read: the header fields, the table as packed and
- * unpacked, the sources, and the optional transformations, cuts and claims
- * (SPEC.md 3.3 to 3.6). Transformation n and cut n are at index n - 1, and
- * entry k of a transformation is the result for value k. Copy from frame is
- * source S, but it is not in the list of sources, since it does not have a
- * table (SPEC.md 3.1.7). The effects have the bits from {@link Columns#SYNCS}
- * on above the byte of the file, as the version or the word at 10 marks them
- * (SPEC.md 3.3, 3.3.5).
+ * unpacked, the sources, and the optional transformations, cuts, claims and
+ * pitch block (SPEC.md 3.3 to 3.7). Transformation n and cut n are at index n
+ * - 1, and entry k of a transformation is the result for value k. Copy from
+ * frame is source S, but it is not in the list of sources, since it does not
+ * have a table (SPEC.md 3.1.7). The effects have the bits from
+ * {@link Columns#SYNCS} on above the byte of the file, as the version or the
+ * word at 10 marks them (SPEC.md 3.3, 3.3.5).
  */
 record TuneFile(int version, int frameRate, int effects, byte[] packed, Table table,
                 List<Table> sources, List<Boolean> counted, List<byte[]> transformations,
-                List<Cut> cuts, Claims claims) {
+                List<Cut> cuts, Claims claims, Pitch pitch) {
 
     /** A cut of a source: its first and its last row, each an unsigned long
      *  in the file (SPEC.md 3.5). */
@@ -32,7 +32,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     TuneFile withClaims(Claims list) {
         int marked = list.empty() ? effects & ~Columns.CLAIMS : effects | Columns.CLAIMS;
         return new TuneFile(version, frameRate, marked, packed, table, sources, counted,
-                transformations, cuts, list);
+                transformations, cuts, list, pitch);
     }
 
     /** Whether a row starts copy from frame (SPEC.md 3.1.7). */
@@ -96,13 +96,14 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                     + " effects used " + (copies ? "set" : "clear"));
         }
         if (version >= Tune.CUT && file.length < Tune.CUTS_AT + 4
-                || version == Tune.CLAIM && file.length < Tune.CLAIMS_AT + 4) {
+                || version == Tune.CLAIM && file.length < Tune.CLAIMS_AT + 4
+                || version == Tune.PITCH && file.length < Tune.PITCH_AT + 4) {
             throw new IllegalArgumentException("not a YMXR file");
         }
         List<byte[]> transformations = maps ? transformations(file) : List.of();
         List<Cut> cutList = cuts ? cuts(file, Tune.getLong(file, Tune.CUTS_AT) & 0xFFFFFFFFL)
                 : List.of();
-        Claims claims = version == Tune.CLAIM
+        Claims claims = version >= Tune.CLAIM
                 ? claims(file, Tune.getLong(file, Tune.CLAIMS_AT) & 0xFFFFFFFFL) : Claims.NONE;
         int index = Tune.indexAt(version);
         int count = file[Tune.COUNT_AT] & 0xFF;
@@ -134,6 +135,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             throw new IllegalArgumentException("the table is at " + tableAt + " to "
                     + end + ", and the file has " + file.length + " bytes");
         }
+        Pitch pitch = version == Tune.PITCH
+                ? Pitch.read(file, Tune.getLong(file, Tune.PITCH_AT) & 0xFFFFFFFFL, tableAt,
+                        tables) : Pitch.NONE;
         byte[] packed = Arrays.copyOfRange(file, (int) tableAt, end);
         int variant = packed.length > 3 ? packed[3] & 0xFF : 0;
         if (variant < Dtx.DTX3 || variant > Dtx.DTX7) {
@@ -144,12 +148,12 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         // payload has one byte for each column, so with another number it
         // would not be a valid one (DTX, SPEC.md 2.4 to 2.8).
         Dtx.Header shape = Dtx.header(packed);
-        // in version 16, bit 14 of the word at 10 is for the sync length
+        // from version 16 on, bit 14 of the word at 10 is for the sync length
         // columns (SPEC.md 3.3)
-        boolean lengths = version == Tune.CLAIM
+        boolean lengths = version >= Tune.CLAIM
                 && (Tune.getWord(file, Tune.NAME_AT) & Tune.LENGTH_MARK) != 0;
         // and bit 13 for the bar column
-        boolean bar = version == Tune.CLAIM
+        boolean bar = version >= Tune.CLAIM
                 && (Tune.getWord(file, Tune.NAME_AT) & Tune.BAR_MARK) != 0;
         int columns = Tune.columns(version, effects | (lengths ? Columns.LENGTHS : 0)
                 | (bar ? Columns.BAR : 0));
@@ -170,7 +174,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         if (variant != Dtx.DTX7) {
             reachable(packed);
         }
-        if (version == Tune.CLAIM) {
+        if (version >= Tune.CLAIM) {
             owners(claims, table.rows(), table.repeat(), file);
         }
         List<Table> sources = new ArrayList<>();
@@ -200,17 +204,20 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         }
         // The columns of a tune also have these marks in the bits above the
         // effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
-        // length in bit 4 of the coarse columns, and 15 sync length columns.
+        // length in bit 4 of the coarse columns, 15 sync length columns, and 17
+        // pitch columns. From version 16 on the word at 10 has the marks, and
+        // there is a claim list.
         int marks = Tune.getWord(file, Tune.NAME_AT);
-        boolean claiming = version == Tune.CLAIM;
+        boolean claiming = version >= Tune.CLAIM;
         return new TuneFile(version, Tune.getWord(file, Tune.FRAME_RATE_AT),
                 effects | (claiming ? Columns.CLAIMS : 0)
                         | ((claiming ? (marks & Tune.SYNC_MARK) != 0 : version >= Tune.SYNC)
                         ? Columns.SYNCS : 0)
                         | (version == Tune.EVEN ? Columns.EVENS : 0)
                         | ((claiming ? (marks & Tune.LENGTH_MARK) != 0 : version == Tune.LENGTH)
-                        ? Columns.LENGTHS : 0) | (bar ? Columns.BAR : 0), packed, table,
-                sources, counted, transformations, cutList, claims);
+                        ? Columns.LENGTHS : 0) | (bar ? Columns.BAR : 0)
+                        | (version == Tune.PITCH ? Columns.PITCHES : 0), packed, table,
+                sources, counted, transformations, cutList, claims, pitch);
     }
 
     /** Checks that a tune can have this DTX7 table. The player reads each
@@ -246,8 +253,8 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads the claim list at {@code at}, in a tune file of version 16 or in
-     * a bound tune. It checks, in this order, the first four bytes, the size,
+     * Reads the claim list at {@code at}, in a tune file from version 16 on or
+     * in a bound tune. It checks, in this order, the first four bytes, the size,
      * the claims at init, and then each entry: its effect, its operation, and
      * that it comes after the entry before it (SPEC.md 3.3.4, 3.6).
      */

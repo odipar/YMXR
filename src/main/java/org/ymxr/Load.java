@@ -54,6 +54,14 @@ final class Load extends Ticked.Plain {
     static final int[] SYNC = {440, 404};
     static final int[] SYNC_COPIED = {300, 280};
 
+    /** For a pitch source in a row where the registers stay as they are, and
+     *  what is added for each register that the row writes. Its handlers keep
+     *  the interrupt level, so the figures are the same for the highest
+     *  effect. They are estimates from the prototype of the player, and are to
+     *  be measured. */
+    static final int[] PITCH = {118, 90};
+    static final int PITCH_WRITE = 25;
+
     /** The cycles that a tick of the highest effect of a tune saves on the
      *  normal core. It does not lower the interrupt level, because no other
      *  timer of the tune can interrupt it. A tick of copy from frame on the
@@ -319,6 +327,9 @@ final class Load extends Ticked.Plain {
         Ticked.Effect effect = fx[i];
         boolean copied = effect.source == song.copy;
         int saved = i == highest ? HIGHEST : 0;
+        if (Pitch.is(effect.using)) {
+            return PITCH[lean] + PITCH_WRITE * pitchTick(i).size();
+        }
         if (effect.using >= Columns.SYNC_TARGET) {
             int voice = effect.using - Columns.SYNC_TARGET;
             return (copied ? SYNC_COPIED[lean] : SYNC[lean] + 2 * absolute - saved)
@@ -392,7 +403,7 @@ final class Load extends Ticked.Plain {
      * <p>The model plays at least 3,000 frames, and at least the first pass
      * and one pass of the loop. A frame of a tune at 50 Hz has the length of
      * a PAL VBL. All values are 0 if a row starts a source or selects a cut
-     * that the file does not have, or has a target above 27.
+     * that the file does not have, or has a reserved target.
      */
     static byte[] bar(TuneFile tune) {
         int rows = tune.table().rows();
@@ -435,8 +446,8 @@ final class Load extends Ticked.Plain {
      *  row of a short loop. {@code core} has the features of a buffered core,
      *  and is null for another one. The result is null if every frame leaves
      *  {@link #CALL} cycles or more. It is also null if a row starts a source
-     *  or selects a cut that the file does not have, or has a target above
-     *  27. */
+     *  or selects a cut that the file does not have, or has a reserved
+     *  target. */
     static @Nullable String warning(TuneFile tune, long length, int flags, int loops,
                                     Ticked.@Nullable Core core) {
         Ticked.Song song = Ticked.Song.of(tune);

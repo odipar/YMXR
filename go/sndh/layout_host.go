@@ -33,8 +33,8 @@ func layoutHostPlayer(out *bytes.Buffer, file []byte) {
 }
 
 // layoutHostTune reports a host tune (6.7): the header, the near part with
-// its claims, cuts and sources, the list of the tables in the bank in version
-// 2, the packed table and the transformation block.
+// its claims, cuts, pitch block and sources, the list of the tables in the
+// bank in version 2, the packed table and the transformation block.
 func layoutHostTune(out *bytes.Buffer, file []byte) {
 	version := ymxr.GetWord(file, 4)
 	near, table := ymxr.GetLong(file, HostNearAt), ymxr.GetLong(file, HostTuneTableAt)
@@ -60,12 +60,16 @@ func layoutHostTune(out *bytes.Buffer, file []byte) {
 		"\"effects\":%d,\"sources\":%d,\"stateblock\":%d", head, near, bound,
 		ymxr.GetWord(file, head+6), file[head+ymxr.EffectsAt], file[head+ymxr.CountAt],
 		ymxr.GetLong(file, head+StateAt))
-	if bound == ymxr.VersionCut {
+	if hasCutIndex(file, head) {
 		fmt.Fprintf(out, ",\"cuts\":%d", head+signedLong(file, head+BoundCutsAt))
+	}
+	if bound == BoundPitch {
+		fmt.Fprintf(out, ",\"pitch\":%d", head+signedLong(file, head+BoundPitchAt))
 	}
 	out.WriteString("}\n")
 	layoutClaims(out, file, head)
 	layoutCuts(out, file, head)
+	layoutPitch(out, file, head)
 	index := BoundIndex(bound)
 	for i := 0; i < int(file[head+ymxr.CountAt]); i++ {
 		if at, found := banked[index+4*i]; found {
