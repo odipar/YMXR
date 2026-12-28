@@ -46,7 +46,13 @@ type Packing struct {
 	Share    schema.ShareWhen
 	Lookups  int
 	Plain    dtx.Packer
+	Arrays   bool
 }
+
+// Arrays is the flag for arrays of sources in a tune that does not need them
+// (schema.Arrayed). A tune with more sources than a source column numbers has
+// them without the flag.
+const Arrays = "-arrays"
 
 // Bar is the flag for the bar column (SPEC.md 1.13).
 const Bar = "-perf"
@@ -65,7 +71,7 @@ const Unit = 2
 // PackingFlags has the flags for the packer.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
 	"-dtx7", ymxr.PairsFlag, ymxr.ExtraFlag, "-cap", ymxr.DepthFlag, ymxr.PeriodFlag, Bar,
-	Share, Separate}
+	Share, Separate, Arrays}
 
 // Tags has the flags of ymxs-to-sndh for the tags, for the choice of the
 // core, and for the clock.
@@ -317,6 +323,8 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 		switch {
 		case flag == Bar:
 			out.Bar = true
+		case flag == Arrays:
+			out.Arrays = true
 		case flag == Share:
 			out.Share = schema.ShareAlways
 		case flag == Separate:
@@ -629,7 +637,7 @@ func Shared(tunes []ymxs.Tune, packing Packing, said *report.Report) []ymxs.Tune
 func PreparedTune(t *tool.Tool, tune ymxs.Tune, packing Packing,
 	said *report.Report, number string) schema.Made {
 	padded, frames := ymxr.PadNumbered(tune, packing.Unit, said, number)
-	made, err := schema.Padded(padded, frames)
+	made, err := schema.Arrayed(padded, frames, packing.Arrays)
 	if err != nil {
 		t.Wrong(tool.Wrong, number+err.Error())
 	}

@@ -77,6 +77,13 @@ func Of(tune ymxs.Tune) (Made, error) {
 // setR7, a value or a key that is out of range, or a start that leaves a
 // value to its timer where the player would keep another one.
 func Padded(tune ymxs.Tune, frames []int) (Made, error) {
+	return Arrayed(tune, frames, false)
+}
+
+// Arrayed does the same. With arrays it also makes arrays of sources
+// (arrays.go) for a tune with at most ymxr.Most sources. By default a tune
+// only has arrays if it needs them.
+func Arrayed(tune ymxs.Tune, frames []int, arrays bool) (Made, error) {
 	rows := ymxs.Rows(tune)
 	size := len(rows)
 	repeat := size
@@ -94,7 +101,15 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	for n, number := range started {
 		sources[n] = tune.Sources[number-1]
 	}
-	count := len(sources)
+	entries := len(sources)
+	// With more sources than a source column numbers, the sources of two
+	// columns are members of arrays (arrays.go).
+	var numbers *numbering
+	if entries > ymxr.Most || arrays {
+		numbers = numberingOf(rows, passes, started, sources)
+		entries = numbers.entries
+	}
+	count := entries
 	if copiesFrom(rows) {
 		count++
 	}
@@ -133,6 +148,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		}
 	}
 	kept := keptOf(tune, rows, repeat, passes, used, claimed, cuts)
+	kept.numbers = numbers
 	// A remap on a timer that the tune does not use is left out. The limit on
 	// transformations is therefore only for a tune in which a start or a
 	// remap uses one (SPEC.md 6, rule 2(a)).
@@ -170,7 +186,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		}
 		for _, one := range ymxs.Operations(rows[f]) {
 			bits, err := kept.encode(out, effectOf(one.Timer), one.Timer, one.Operation, f,
-				frames[f], started, len(sources))
+				frames[f], started, entries)
 			if err != nil {
 				return Made{}, err
 			}
@@ -218,6 +234,10 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 			columns.Cuts = append(columns.Cuts, ymxr.Cut{First: one.First, Last: one.Last})
 		}
 	}
+	if numbers.has() {
+		columns.Column = append(columns.Column, numbers.columns(size)...)
+		effects |= ymxr.Arrays
+	}
 	if long {
 		columns.Column = append(columns.Column, column[ymxr.LengthColumn:ymxr.Whole]...)
 		effects |= ymxr.Lengths
@@ -234,6 +254,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	built, err := sourceTables(sources, marks)
 	if err != nil {
 		return Made{}, err
+	}
+	if numbers.has() {
+		built = numbers.join(built)
 	}
 	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate,
 		Warnings: kept.warnings}, nil
@@ -897,6 +920,10 @@ type rely struct {
 type kept struct {
 	target [4]int
 
+	// numbers has the array and the member of each source, or is nil in a
+	// tune without arrays.
+	numbers *numbering
+
 	// rate has the rates after the rows so far. last has those after the last
 	// row of the first pass, for the repeat row (rule 4(e)).
 	rate, last rates
@@ -1438,6 +1465,8 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 	number := slices.Index(started, start.Source) + 1
 	if copies {
 		number = tables + 1
+	} else if k.numbers != nil {
+		number = k.numbers.start(number-1, i, f)
 	}
 	out[t+1] = byte(0x80 | number)
 	prescalers := afterOf(k.passes, f, timer,

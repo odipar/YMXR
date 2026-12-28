@@ -175,6 +175,9 @@ func ColumnCount(effects int) int {
 	if HasCuts(effects) {
 		count += 4
 	}
+	if HasArrays(effects) {
+		count += 4
+	}
 	if HasLengths(effects) {
 		count += 3
 	}
@@ -195,6 +198,9 @@ func LengthColumnOf(effects, v int) int {
 		at += 4
 	}
 	if HasCuts(effects) {
+		at += 4
+	}
+	if HasArrays(effects) {
 		at += 4
 	}
 	return at
@@ -346,6 +352,9 @@ func NameIn(c, effects int) string {
 	}
 	if length := LengthColumnOf(effects, 0); length >= 0 && c >= length {
 		return Name(LengthColumn + c - length)
+	}
+	if member := MemberColumnOf(effects, 0); member >= 0 && c >= member {
+		return "effect " + itoa(c-member) + " member"
 	}
 	if c >= MappingColumn && HasCuts(effects) && !HasMapping(effects) {
 		return "effect " + itoa(c-MappingColumn) + " cut"

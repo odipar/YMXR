@@ -34,6 +34,10 @@ type Source struct {
 	Columns [][]byte
 	Repeat  int
 	Counted bool
+
+	// Array has the members if this is an array of sources, and is nil
+	// otherwise. Columns then has those of the first member.
+	Array *Array
 }
 
 // SourceOf returns a source with one column, as made from a YM dump.

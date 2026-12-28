@@ -92,11 +92,11 @@ const Oldest = 0x0007
 // Reads has the versions that a reader reads, as text for an error.
 var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
 	VersionDeferred, Unmapped, Version, VersionCut, VersionCopy, VersionSync, VersionEven,
-	VersionLength, VersionClaim)
+	VersionLength, VersionClaim) + fmt.Sprintf(", or %d with arrays", VersionArray)
 
 // ReadsVersion reports whether a reader reads this version.
 func ReadsVersion(version int) bool {
-	return version >= Oldest && version <= VersionClaim
+	return version >= Oldest && version <= VersionArray
 }
 
 // VersionOf returns the version of a tune with these effects, the lowest one
@@ -106,6 +106,8 @@ func ReadsVersion(version int) bool {
 // that were read from a file of version 14 have that version again.
 func VersionOf(effects int) int {
 	switch {
+	case HasArrays(effects):
+		return VersionArray
 	case HasClaims(effects), HasBar(effects):
 		return VersionClaim
 	case HasLengths(effects):
@@ -132,7 +134,7 @@ func ColumnsOf(version, effects int) int {
 	switch version {
 	case VersionLength:
 		return ColumnCount(effects | Lengths)
-	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionClaim:
+	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionClaim, VersionArray:
 		return ColumnCount(effects)
 	case Version:
 		return Mapped
@@ -158,7 +160,7 @@ const Counted = 1 << 31
 // in version 10, 24 in versions 11 to 15 and 28 in version 16 (SPEC.md 3.3).
 func IndexAt(version int) int {
 	switch version {
-	case VersionClaim:
+	case VersionClaim, VersionArray:
 		return ClaimsAt + 4
 	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionLength:
 		return CutsAt + 4
@@ -594,7 +596,7 @@ func TuneName(file []byte) string {
 	}
 	// in version 16 the upper bits of this word are marks (SPEC.md 3.3)
 	at := GetWord(file, NameAt)
-	if GetWord(file, 4) == VersionClaim {
+	if claimed(GetWord(file, 4)) {
 		at &= NameBits
 	}
 	if at == 0 || at >= len(file) {
@@ -724,6 +726,12 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	sourceRows := 0
 	sourceBytes := 0
 	for i, one := range all {
+		if one.Array != nil {
+			tables[i] = one.Array.bytes(0)
+			sourceRows += one.Array.Rows() * len(one.Array.Fine)
+			sourceBytes += len(tables[i])
+			continue
+		}
 		built, err := dtx.NewTable(one.Rows(), one.Repeat, 1, one.Columns)
 		if err != nil {
 			return Written{}, err
@@ -765,7 +773,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	claimsAt := here
 	var claims []byte
-	if version == VersionClaim {
+	if claimed(version) {
 		claims = columns.Claims.Bytes()
 		here = Align(here + len(claims))
 	}
@@ -776,7 +784,25 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		sourceAt[i] = here
 		here = Align(here + len(tables[i]))
 	}
+	// The pools of coarse columns are last, each once.
+	pools := map[*Pool]int{}
+	for i, one := range all {
+		if one.Array == nil {
+			continue
+		}
+		at, found := pools[one.Array.Pool]
+		if !found {
+			at = here
+			pools[one.Array.Pool] = at
+			here = Align(here + len(one.Array.Pool.bytes()))
+			sourceBytes += len(one.Array.Pool.bytes())
+		}
+		tables[i] = one.Array.bytes(at - sourceAt[i])
+	}
 	file := make([]byte, here)
+	for pool, at := range pools {
+		copy(file[at:], pool.bytes())
+	}
 	copy(file, Magic)
 	PutWord(file, 4, version)
 	PutWord(file, FrameRateAt, frameRate)
@@ -784,10 +810,10 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	file[CountAt] = byte(entries)
 	// In version 16 the word at 10 also has the marks (SPEC.md 3.3).
 	marks := 0
-	if version == VersionClaim && HasSyncs(columns.Effects) {
+	if claimed(version) && HasSyncs(columns.Effects) {
 		marks |= SyncMark
 	}
-	if version == VersionClaim && HasLengths(columns.Effects) {
+	if claimed(version) && HasLengths(columns.Effects) {
 		marks |= LengthMark
 	}
 	if HasBar(columns.Effects) {
@@ -795,7 +821,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	PutWord(file, NameAt, nameAt|marks)
 	PutLong(file, TableAt, tableAt)
-	if version == VersionClaim {
+	if claimed(version) {
 		PutLong(file, ClaimsAt, claimsAt)
 		copy(file[claimsAt:], claims)
 	}
@@ -1450,6 +1476,10 @@ type File struct {
 	Transformations [][]byte
 	Cuts            []Cut
 	Claims          Claims
+
+	// Arrays has, for each source, the array of sources, or nil for a source
+	// with a table. It is nil below version 17.
+	Arrays []*Array
 }
 
 // WithClaims returns the tune with another claim list, for a tool that fills
@@ -1495,10 +1525,13 @@ func (f File) CutColumn(i int) int {
 // (SPEC.md 3.3).
 func Marked(file []byte) int {
 	effects := int(file[EffectsAt])
-	if GetWord(file, 4) == VersionClaim {
+	if claimed(GetWord(file, 4)) {
 		marks := GetWord(file, NameAt)
 		if marks&LengthMark != 0 {
 			effects |= Lengths
+		}
+		if GetWord(file, 4) == VersionArray {
+			effects |= Arrays
 		}
 		if marks&BarMark != 0 {
 			effects |= Bar
@@ -1545,7 +1578,7 @@ func Read(file []byte) (File, error) {
 			setOrClear(copies))
 	}
 	if version >= VersionCut && len(file) < CutsAt+4 ||
-		version == VersionClaim && len(file) < ClaimsAt+4 {
+		claimed(version) && len(file) < ClaimsAt+4 {
 		return File{}, errors.New("not a YMXR file")
 	}
 	var transformations [][]byte
@@ -1565,7 +1598,7 @@ func Read(file []byte) (File, error) {
 		cuts = read
 	}
 	var claims Claims
-	if version == VersionClaim {
+	if claimed(version) {
 		read, err := ReadClaims(file, GetLong(file, ClaimsAt))
 		if err != nil {
 			return File{}, err
@@ -1575,7 +1608,7 @@ func Read(file []byte) (File, error) {
 	// In version 16 the word at 10 has marks for syncs, sync length columns
 	// and the bar column (SPEC.md 3.3).
 	marks := 0
-	if version == VersionClaim {
+	if claimed(version) {
 		marks = GetWord(file, NameAt)
 	}
 	index := IndexAt(version)
@@ -1634,6 +1667,9 @@ func Read(file []byte) (File, error) {
 	if marks&BarMark != 0 {
 		marked |= Bar
 	}
+	if version == VersionArray {
+		marked |= Arrays
+	}
 	columns := ColumnsOf(version, effects|marked)
 	if shape.Columns != columns || shape.Width != 1 {
 		return File{}, fmt.Errorf("the table is %d columns of %d bytes, and a tune's"+
@@ -1658,13 +1694,18 @@ func Read(file []byte) (File, error) {
 			return File{}, err
 		}
 	}
-	if version == VersionClaim {
+	if claimed(version) {
 		if err := owners(claims, table.Rows(), table.Repeat()); err != nil {
 			return File{}, err
 		}
 	}
 	var sources []*dtx.Table
 	var counted []bool
+	var arrays []*Array
+	if version == VersionArray {
+		arrays = make([]*Array, tables)
+	}
+	pools := map[int]*Pool{}
 	for i := 0; i < tables; i++ {
 		entry := GetLong(file, index+4*i)
 		at := entry &^ Counted
@@ -1676,6 +1717,19 @@ func Read(file []byte) (File, error) {
 		if at < 0 || to > len(file) || at > to {
 			return File{}, fmt.Errorf("source %d is at %d to %d, and the file has"+
 				" %d bytes", i+1, at, to, len(file))
+		}
+		if version == VersionArray && isArray(file, at) {
+			array, err := readArray(file, at, pools)
+			if err != nil {
+				return File{}, err
+			}
+			source, err := array.first()
+			if err != nil {
+				return File{}, err
+			}
+			arrays[i] = array
+			sources = append(sources, source)
+			continue
 		}
 		source, err := dtx.ReadDtx1(file[at:to])
 		if err != nil {
@@ -1695,7 +1749,7 @@ func Read(file []byte) (File, error) {
 	// effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
 	// length in bit 4 of the coarse columns, and 15 sync length columns. In
 	// version 16 the word at 10 has the marks, and there is a claim list.
-	if version == VersionClaim {
+	if claimed(version) {
 		effects |= ClaimList | marked
 		if marks&SyncMark != 0 {
 			effects |= Syncs
@@ -1714,7 +1768,7 @@ func Read(file []byte) (File, error) {
 	return File{Version: version, FrameRate: GetWord(file, FrameRateAt),
 		Effects: effects, Packed: packed, Table: table, Sources: sources,
 		Counted: counted, Transformations: transformations, Cuts: cuts,
-		Claims: claims}, nil
+		Claims: claims, Arrays: arrays}, nil
 }
 
 // TooManyRows is the error for a table with more rows than MostRows.

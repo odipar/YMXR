@@ -128,6 +128,10 @@ type Set struct {
 	// 10.
 	Blocks [][]byte
 
+	// far has, for each tune, the number of bytes at its end that the
+	// handlers of the core do not read: the arrays with rooms.
+	far []int
+
 	sources sourcePool
 }
 
@@ -186,6 +190,9 @@ func poolSources(tunes [][]byte) sourcePool {
 	pool := sourcePool{tune: make([][]int, len(tunes))}
 	shared := false
 	for i, tune := range tunes {
+		if ymxr.GetWord(tune, 4) == BoundArrays {
+			return sourcePool{}
+		}
 		index := BoundIndex(ymxr.GetWord(tune, 4))
 		count := int(tune[ymxr.CountAt])
 		pool.tune[i] = make([]int, count)
@@ -227,6 +234,8 @@ func readable(tuneFile []byte) (ymxr.File, error) {
 // index here. It is the source after the last table (SPEC.md 3.1.7).
 func BoundVersion(tune ymxr.File) int {
 	switch {
+	case ymxr.HasArrays(tune.Effects):
+		return BoundArrays
 	case tune.Version < ymxr.VersionCopy:
 		return tune.Version
 	case ymxr.HasCuts(tune.Effects):
@@ -260,15 +269,21 @@ func Bind(tuneFiles [][]byte) (Set, error) {
 // 256 bytes, and a smaller state block (ymxr.Alone, SPEC.md 3.3.3). Several
 // tunes share the state block, and have one ring in a page.
 func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims, loops int) (Set, error) {
+	return bindRooms(tuneFiles, lists, loops, false)
+}
+
+// bindRooms does the same, with rooms for the handlers of the arrays or
+// without.
+func bindRooms(tuneFiles [][]byte, lists []ymxr.Claims, loops int, rooms bool) (Set, error) {
 	if len(tuneFiles) == 1 {
-		return bindWith(tuneFiles, lists, loops, ymxr.Alone)
+		return bindWith(tuneFiles, lists, loops, rooms, ymxr.Alone)
 	}
-	return bindWith(tuneFiles, lists, loops, pack.Images)
+	return bindWith(tuneFiles, lists, loops, rooms, pack.Images)
 }
 
 // bindWith does the same with the images that a function of DTX's packager
 // makes.
-func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
+func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int, rooms bool,
 	imagesOf func(tables [][]byte) ([]byte, []int, error)) (Set, error) {
 	// A tune joins the group with the same kind of table. The shape marks the
 	// kind, and has everything for which DTX's packager would not accept two
@@ -325,17 +340,21 @@ func bindWith(tuneFiles [][]byte, lists []ymxr.Claims, loops int,
 	}
 	var tunes [][]byte
 	blocks := make([][]byte, len(tuneFiles))
+	far := make([]int, len(tuneFiles))
 	for i, file := range tuneFiles {
-		built, err := build(file, nil, table[i],
-			ymxr.GetLong(images[image[i]], FormatAt+FormatStateAt), lists[i])
+		built, arrays, err := buildRooms(file, nil, table[i],
+			ymxr.GetLong(images[image[i]], FormatAt+FormatStateAt), lists[i], rooms)
 		if err != nil {
 			return Set{}, err
 		}
 		tunes = append(tunes, built)
 		blocks[i] = Block(file, loops)
+		if rooms {
+			far[i] = arrays
+		}
 	}
 	return Set{Images: images, Shapes: keys, Tunes: tunes, Image: image, Table: table,
-		Blocks: blocks, sources: poolSources(tunes)}, nil
+		Blocks: blocks, far: far, sources: poolSources(tunes)}, nil
 }
 
 // shape returns what all tables of an image must have in common, as text,
@@ -527,9 +546,18 @@ func Transformations(blocks [][]byte) ([]byte, []int) {
 // transformation block follow. With a nil image, the caller puts these
 // elsewhere and writes ImageAt and BoundTransformationsAt.
 func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, error) {
+	bound, _, err := buildRooms(tuneFile, image, table, state, list, false)
+	return bound, err
+}
+
+// buildRooms does the same with rooms for the handlers of the arrays or
+// without. It also returns the size of the arrays, which are the last bytes of
+// a bound tune without an image.
+func buildRooms(tuneFile, image []byte, table, state int, list ymxr.Claims,
+	rooms bool) ([]byte, int, error) {
 	read, err := ymxr.Read(tuneFile)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	version := BoundVersion(read)
 	// only the sources with a table, so without copy from frame
@@ -537,7 +565,11 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	from := ymxr.IndexAt(read.Version)
 	index := BoundIndex(version)
 	tables := make([][]byte, count)
+	arrayed := ymxr.HasArrays(read.Effects)
 	for i := 0; i < count; i++ {
+		if arrayed && read.Arrays[i] != nil {
+			continue
+		}
 		at := ymxr.GetLong(tuneFile, from+4*i) &^ ymxr.Counted
 		to := len(tuneFile)
 		if i+1 < count {
@@ -570,6 +602,23 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	for i := 0; i < count; i++ {
 		sourceAt[i] = here
 		here = ymxr.Align(here + len(tables[i]))
+	}
+	// The arrays come after the sources with a table, which the handlers of
+	// the core have to reach.
+	var arrays []byte
+	arraysAt := here
+	if arrayed {
+		block, at, err := layArrays(read.Arrays, rooms)
+		if err != nil {
+			return nil, 0, err
+		}
+		arrays = block
+		for i, one := range at {
+			if one >= 0 {
+				sourceAt[i] = arraysAt + one
+			}
+		}
+		here = ymxr.Align(here + len(arrays))
 	}
 	imageAt := 0
 	blockAt := 0
@@ -633,7 +682,8 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	for i := 0; i < count; i++ {
 		copy(bound[sourceAt[i]:], tables[i])
 	}
-	return bound, nil
+	copy(bound[arraysAt:], arrays)
+	return bound, len(bound) - arraysAt, nil
 }
 
 // ReadBound reads the bound tune at at in a file, which is an SNDH file or a

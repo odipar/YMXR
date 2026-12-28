@@ -354,6 +354,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	claimed := 0
 	defers := false
 	maps := false
+	arrays := false
 	var read []ymxr.File
 	var lists []ymxr.Claims
 	for i, file := range tuneFiles {
@@ -377,6 +378,13 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		claimed |= Claims(tune.Effects)
 		defers = defers || needsDefer(tune)
 		maps = maps || needsMap(tune)
+		arrays = arrays || ymxr.HasArrays(tune.Effects)
+		if err := arraysPlay(tune, options); err != nil {
+			return nil, fmt.Errorf("subtune %d: %w", i+1, err)
+		}
+	}
+	if arrays && n > 1 {
+		return nil, errors.New("a set with arrays of sources is not built")
 	}
 	if options.Buffered && options.Lean {
 		return nil, errBufferedLean
@@ -429,6 +437,12 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		// with a core of the caller, its flags mark the ticks that it has
 		pcrel = ymxr.GetWord(core, CoreFlagsAt)&corePcrel != 0
 	}
+	if core == nil && arrays {
+		core, err = arrayCore(options, read, loops)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if core == nil {
 		core, err = chosen(options, pcrel, defers, maps, read, loops)
 		if err != nil {
@@ -446,7 +460,15 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	// A front writes the period of the subtune into the reader. Tunes with
 	// different periods can then share one reader for each variant and unit.
 	parts, fronts := place(core, set, one, len(front))
-	if pcrel && parts.after(core, fronts) > pcrelReach {
+	if arrays && parts.after(core, fronts) > pcrelReach {
+		// the arrays bring the handlers with them (arrays.go)
+		if set, err = bindRooms(tuneFiles, lists, loops, true); err != nil {
+			return nil, err
+		}
+		one = set
+		parts, fronts = place(core, set, one, len(front))
+	}
+	if pcrel && !arrays && parts.after(core, fronts) > pcrelReach {
 		if near, fits := roomed(core, one, len(front)); fits {
 			parts, fronts = near, len(front)
 		} else if named == nil && options.Ticks == Chosen {

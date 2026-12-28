@@ -211,6 +211,9 @@ func arrange(core []byte, set Set, front int, order []int, moved, room int) arra
 	put(order[:moved])
 	if moved > 0 {
 		out.reached = at
+		if last := order[moved-1]; set.far != nil {
+			out.reached -= set.far[last]
+		}
 	}
 	for _, i := range order[moved:] {
 		out.copied[i] = true
