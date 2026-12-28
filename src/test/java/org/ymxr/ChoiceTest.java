@@ -234,21 +234,23 @@ class ChoiceTest {
             byte[] file = Files.readAllBytes(one);
             TuneFile tune = TuneFile.read(file);
             boolean defers = Sndh.defers(tune);
-            String features = Sndh.maps(tune) ? defers ? "both" : "mappings, cuts or copies from"
-                    + " frame" : defers ? "deferred starts" : "none of these";
+            String features = Sndh.maps(tune) ? defers ? "both"
+                    : (tune.effects() & Columns.PITCHES) != 0 ? "pitch sources"
+                    : "mappings, cuts or copies from frame"
+                    : defers ? "deferred starts" : "none of these";
             added.computeIfAbsent(features, any -> new IntSummaryStatistics())
                     .accept(Sndh.of(List.of(file), options(true)).length
                             - Sndh.of(List.of(file), options(false)).length);
         }
         String doc = Files.readString(DOC);
-        assertEquals(4, added.size());
+        assertEquals(5, added.size());
         // buffered.md and performance.md have these figures in thousands
         IntSummaryStatistics few = at(added, "none of these");
         String small = Math.round(few.getMin() / 1000.0) + " to "
                 + Math.round(few.getMax() / 1000.0) + " KB ";
         String large = Math.round(at(added, "deferred starts").getMin() / 1000.0) + " to "
                 + Math.round(at(added, "both").getMax() / 1000.0) + " KB with deferred starts,"
-                + " mappings, cuts or copies from frame";
+                + " mappings, cuts, copies from frame or pitch sources";
         has(Path.of("doc/buffered.md"), small + "larger, or " + large);
         has(PERFORMANCE, small + "more memory, or " + large);
         added.forEach((features, bytes) -> assertEquals(List.of(grouped(bytes.getMin())

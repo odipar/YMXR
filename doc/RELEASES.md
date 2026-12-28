@@ -143,7 +143,7 @@ release. Tune files remain as they are.
 tune sets a note and a detune for the timer ([SPEC.md
 1.14](SPEC.md#114-note-and-detune)). With `setTone` the source has
 the periods, so a tune needs it again for every note. The file of such a
-tune is version 17.
+tune is version 17 (#684).
 
 - The frame calculates the period of each level, and the ticks only write
   it. On an ST a tick of a tone period is 112 to 168 cycles, and 232 to
@@ -151,14 +151,16 @@ tune is version 17.
 - A new note leaves the timer at its place and its rate.
 - They play on all four timers, with and without `-buffered`, and beside
   every other kind of source.
+- Only one timer can write a period. `ymxs-to-ymxr` reports an error for a
+  second timer on the period of a pitch source.
 - The handlers of the ticks are in the workspace ([the
   sizes](BINARIES.md#1-the-bound-tune), 1.6). For a source of 32 rows on
   one timer they need about 4 KB.
 
 A tune without a pitch source has the same ticks and play calls as on a
-player without this feature. Its linked player has the same size, or 4 to
-16 bytes more with `-buffered` and the lookup. A complete player with the
-lookup (`-carried`) is 3,408 bytes larger.
+player without this feature. Its linked player has the same size, or up
+to 12 bytes more with `-buffered` and the lookup. A complete player with
+the lookup (`-carried`) is 3,396 bytes larger.
 
 **No short period between two writes.** A tone period has two registers,
 and a tick wrote the low byte first. If the high bits rise and the low
@@ -187,11 +189,14 @@ costs 30 cycles more on Timers A and B, and 8 fewer on C and D. The linker
 includes the code only for a tune that needs it, with 56 to 66 bytes for
 each timer. Every other player is 2 bytes larger for each effect.
 
-**Two faults of `-buffered` with mappings.** After a deferred start on
-effect 1, 2 or 3, a later start with a mapping could use the handlers of
-effect 0. A start with a mapping of a source of one row could keep the
-register of the effect before it, and the later syncs of that voice were
-then left out.
+**Three faults of `-buffered` with mappings or cuts.** After a deferred
+start on effect 1, 2 or 3, a later start with a mapping could use the
+handlers of effect 0. A start with a mapping of a source of one row could
+keep the register of the effect before it, and the later syncs of that
+voice were then left out. The third one is a start on a sync target after
+the end of a source that plays once on that timer. It was without its
+sync if it set a prescaler and did not reset the timer. The tools printed
+a warning for such a tune ([tools.md 12.5](tools.md#12-ymxr-sndh)).
 
 ### 0.47.1, 2026-12-27
 

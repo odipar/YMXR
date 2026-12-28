@@ -50,7 +50,8 @@ which it does so. `LinkTest` compares the table with the cores.
 | Mappings | `lookup`, `map0` to `map3` |  | 3,702 |
 | Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,538 |
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,558 |
-| Whole core |  | 18,940 | 38,530 |
+| Pitch sources | `pitch`, `pitch0` to `pitch3` | | 3,396 |
+| Whole core | | 18,940 | 41,926 |
 
 Of the plain core, 4,352 bytes are the tick handlers for sources, and
 1,624 those for the targets of a sync. The handlers for rows 2 to 15 of
@@ -571,7 +572,7 @@ A field is the distance between two labels. The pieces across which it
 refers therefore follow one another in the core, and have the same c: 1
 if the field becomes larger, and -1 if it becomes smaller. With an
 assembly for each piece the build would find them one by one, but a core
-has up to 396 pieces. It finds them from a few assemblies instead:
+has up to 423 pieces. It finds them from a few assemblies instead:
 
 1. It makes 16 sets of pieces. Each piece is in two of them. A random
    generator with a fixed seed draws these two.
@@ -675,8 +676,8 @@ tune without effects needs only the common code.
 |---|---:|
 | plain | 18,940 |
 | the deferred start | 21,948 |
-| the lookup | 38,530 |
-| the lookup and the deferred start | 49,052 |
+| the lookup | 41,926 |
+| the lookup and the deferred start | 52,448 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
@@ -713,6 +714,8 @@ tune without effects needs only the common code.
 | `turrican.ymxr` | plain | effect1, effects | 3,272 |
 | `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 7,606 |
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 6,254 |
+| `pitch-cut.ymxr` | the lookup | effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,696 |
+| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 9,278 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several
@@ -727,6 +730,7 @@ much the gaps that remain are shorter.
 | `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,298 | 240 |
 | `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 11,926 | 158 |
 | `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,174 | 32 |
+| `pitch-cut.ymxr` | 2 | 2 | 38 | 8 | 6,142 | -84 |
 
 ## The check
 
@@ -749,11 +753,12 @@ tunes are:
 
 | Input | Tunes | Options |
 |---|---|---|
-| Kit | 29 | Each combination below, full length |
+| Kit | 31 | Each combination below, full length |
 | `ym/test` | 11 | Plain core |
 | Deferred starts | 20 | `-defer -map`, each combination, every tick |
 | Mappings | 33 | `-map`, each combination, every tick |
 | Cuts | 18 | `-map`, each combination, every tick |
+| Pitch sources | 18 | `-map`, each combination, every tick |
 | Copy from frame | 7 | `-map`, each combination, every tick |
 | Sample of `YM_CORPUS` | Varies | `-linked -corpus` |
 
@@ -765,8 +770,9 @@ The combinations are plain, `-lean`, `-abs -perf`, `-lean -abs` and
 whether there are deferred starts and the lookup, so this tests all 32
 cores, with and without the fill.
 
-- Two jobs, `linked`, run `-linked -kit -defer -map` with `-frames24`,
-  on the kit and the tunes with deferred starts, mappings and cuts.
+- Two jobs, `linked`, run `-linked -kit -defer -map` with `-frames24`, on
+  the kit and the tunes with deferred starts, mappings, cuts and pitch
+  sources.
 - One job, `generated`, runs `-linked -generated20 -seed0`. Each tick is
   compared with the model, and each frame with the record of the reader.
   Every operation, shape, effect and target must occur in these tunes.

@@ -82,12 +82,12 @@ shorter (tools.md 4.9). Both make the tune file larger:
 
 If the call is still too long, use [buffering](buffered.md), which needs
 7 to 8 KB more memory, or 12 to 23 KB with deferred starts, mappings,
-cuts or copies from frame ([measured](choice.md#buffered-play)). The
-main loop then prepares frames in advance and puts them in a ring, and
-the play call in the interrupt only writes the next one to the chip. The
-main loop must keep frames in the ring. If it is empty, play can have to
-prepare a frame as well. These tables are for the default units, 1 in
-DTX7 and 2 in DTX3.
+cuts, copies from frame or pitch sources
+([measured](choice.md#buffered-play)). The main loop then prepares
+frames in advance and puts them in a ring, and the play call in the
+interrupt only writes the next one to the chip. The main loop must keep
+frames in the ring. If it is empty, play can have to prepare a frame as
+well. These tables are for the default units, 1 in DTX7 and 2 in DTX3.
 
 | Synergy Credits in DTX7, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|
@@ -139,7 +139,7 @@ call, and the yellow one an estimate of the time for the ticks. Add
 **Does a set of tunes play slower than one tune?** No. One reader is
 enough for all tables of a set that differ only in their period, because
 the [front](BINARIES.md#3-the-sndh-file) of the file writes the period
-at init. The kit's 27 DTX3 tunes at 50 Hz need 4 readers without a
+at init. The kit's 29 DTX3 tunes at 50 Hz need 6 readers without a
 front, and 1 with it, if each is packed separately. In DTX7 the period
 is 32 rows in every tune, so the same tunes need 1 reader without a
 front. A set can also be too long for PC-relative ticks to reach all of
@@ -2274,21 +2274,21 @@ The front is 250 bytes, before the core, and each bound tune has 4 bytes
 more before it (BINARIES.md 3.5). The play entry of the file branches
 past the front, so a play call costs the same as without one.
 
-**The kit's 27 DTX3 tunes at 50 Hz, each packed separately, `ymxr-sndh
+**The kit's 29 DTX3 tunes at 50 Hz, each packed separately, `ymxr-sndh
 -carried` (bytes)**
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 4 | 36,552 | 121,542 |
-| DTX3 at unit 2, with a front | 1 | 32,172 | 117,518 |
-| DTX7 at unit 2, without a front | 1 | 24,320 | 91,778 |
+| DTX3 at unit 2, without a front | 6 | 41,556 | 141,310 |
+| DTX3 at unit 2, with a front | 1 | 34,256 | 134,374 |
+| DTX7 at unit 2, without a front | 1 | 26,060 | 102,030 |
 
-The four readers were of 30, 33, 34 and 37 columns. The file shrank by
-4,024 bytes, 3.3%. In DTX7 the period is 32 rows for each number of
+The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
+6,936 bytes, 4.9%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 94,998 bytes in DTX3 with a front, and 91,778
+tunes at unit 2 is then 105,054 bytes in DTX3 with a front, and 102,030
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a
