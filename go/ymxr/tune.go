@@ -1768,10 +1768,10 @@ func TooManyRows(rows int) error {
 		" 3.3.3)", rows, MostRows)
 }
 
-// ReadClaims reads the claim list at at, in a tune file of version 16 or in a
-// bound tune. It checks, in this order, the first four bytes, the size, the
-// claims at init, and then each entry: its effect, its operation, and that it
-// comes after the entry before it (SPEC.md 3.3.4, 3.6).
+// ReadClaims reads the claim list at at, in a tune file from version 16 on or
+// in a bound tune. It checks, in this order, the first four bytes, the size,
+// the claims at init, and then each entry: its effect, its operation, and that
+// it comes after the entry before it (SPEC.md 3.3.4, 3.6).
 func ReadClaims(file []byte, at int) (Claims, error) {
 	if at < 0 || at+ClaimHead > len(file) {
 		return Claims{}, fmt.Errorf("the claim list at %d is outside the file", at)
