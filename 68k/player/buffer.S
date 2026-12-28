@@ -5688,7 +5688,7 @@ ymxr_bstl       equ     *
                 movea.l FX_FIRST(a3),a1
                 move.l  DT_ROWS-DT_PAYLOAD(a1),d4
                 bra.s   .p0
-.scut:          bsr.w   ymxr_xrows              ; F and L (cut.S)
+.scut:          bsr.w   ymxr_xrows              ; F and L (start.S)
                 move.l  d0,d5
                 move.l  d1,d4
                 sub.l   d0,d4
@@ -5696,7 +5696,7 @@ ymxr_bstl       equ     *
                 bra.s   .p0
 .ffol:          tst.b   d0
                 beq.s   .p0
-                bsr.w   ymxr_xrows              ; F (cut.S)
+                bsr.w   ymxr_xrows              ; F (start.S)
                 move.l  d0,d5
 .p0:            movea.l WS_TUNE(a0),a1          ; the cut index
                 adda.l  TF_CUTS(a1),a1

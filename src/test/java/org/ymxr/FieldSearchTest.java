@@ -146,19 +146,23 @@ final class FieldSearchTest {
 
     /** rmac writes a lea of 32,832 bytes forward without an error, as a
      *  negative displacement. A backward one of that value is right, and so is
-     *  a word that does not belong to such an instruction. */
+     *  a word that does not belong to such an instruction. That is also so if
+     *  the word before it is a field, as in a table. */
     @Test
     void aDisplacementThatIsTooLongStopsTheBuild() {
         byte[] lea = {0x4B, (byte) 0xFA, (byte) 0x80, 0x40};
+        Pieces.Field forward = new Pieces.Field(2, 2, Map.of("made_1", 1));
         IllegalStateException stopped = assertThrows(IllegalStateException.class,
-                () -> Pieces.reaches("made", lea, new Pieces.Field(2, 2, Map.of("made_1", 1))));
+                () -> Pieces.reaches("made", lea, List.of(forward)));
         assertEquals("made: the displacement at 2 is 32832 bytes, and the most is 32767",
                 stopped.getMessage());
-        Pieces.reaches("made", lea, new Pieces.Field(2, 2, Map.of("made_1", -1)));
+        Pieces.reaches("made", lea, List.of(new Pieces.Field(2, 2, Map.of("made_1", -1))));
+        Pieces.reaches("made", lea,
+                List.of(new Pieces.Field(0, 2, Map.of("made_1", -1)), forward));
         lea[2] = 0x7F;
-        Pieces.reaches("made", lea, new Pieces.Field(2, 2, Map.of("made_1", 1)));
+        Pieces.reaches("made", lea, List.of(forward));
         byte[] table = {0x00, 0x04, (byte) 0x80, 0x40};
-        Pieces.reaches("made", table, new Pieces.Field(2, 2, Map.of("made_1", 1)));
+        Pieces.reaches("made", table, List.of(forward));
     }
 
     private static void stops(FieldSearch search, boolean gaps, String said) {
