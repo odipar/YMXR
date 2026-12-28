@@ -256,21 +256,34 @@ YMXR_init:
                 dbra    d1,.source
                 .if     YMXR_ARRAYS
                 bra.w   .listed
-; An array of sources. A start needs its first fine column, its handlers, its
-; rows, and the tag. The tag is negative, as that of a source of several
-; columns, and its low word is not. Every row must be within reach of the
-; handlers. init returns -1 if one is not.
+; An array of sources. A start needs its first column, the distance from the
+; handlers of the player to those in the room of the array (0 for an array
+; without a room), its rows, the bytes of a column if a member has three, and
+; the tag. The tag is negative, as that of a source of several columns, and its
+; low word is not. Every row must be within reach of the handlers. init returns
+; -1 if one is not.
 .array:         movea.l a3,a5
                 adda.l  AR_FIRST(a3),a5
                 lea     -TW2_PTR1(a5),a5
                 move.l  a5,(a4)+
-                lea     ymxr_two0(pc),a5        ; the handlers of the player,
-                move.l  AR_ROOM(a3),d0          ; or their copies in the room
-                beq.s   .shared
-                lea     (a3,d0.l),a5
-.shared:        move.l  a5,WS_WIDE-WS_SOURCES-4(a4)
-                move.w  AR_ROWS(a3),WS_WIDE-WS_SOURCES(a4)
-                move.l  AR_HIGH(a3),d0
+                moveq   #0,d2
+                clr.l   WS_WIDE-WS_SOURCES-4(a4)
+                cmp.b   #3,AR_COLUMNS(a3)
+                bne.s   .pairs
+                move.b  AR_SHIFT(a3),d3
+                bset    d3,d2
+                lea     ymxr_three0(pc),a5
+                move.l  #4*TW3_SIZE,d3          ; the bytes of the handlers
+                bra.s   .handlers
+.pairs:         move.l  #ARRAY_ROOM,d3
+                lea     ymxr_two0(pc),a5
+                move.l  AR_ROOM(a3),d0
+                beq.s   .handlers
+                add.l   a3,d0
+                sub.l   a5,d0
+                move.l  d0,WS_WIDE-WS_SOURCES-4(a4)
+                adda.l  d0,a5
+.handlers:      move.l  AR_HIGH(a3),d0
                 add.l   a3,d0
                 sub.l   a5,d0
                 cmp.l   #32767,d0
@@ -278,15 +291,22 @@ YMXR_init:
                 move.l  AR_LOW(a3),d0
                 add.l   a3,d0
                 sub.l   a5,d0
-                sub.l   #ARRAY_ROOM,d0
+                sub.l   d3,d0
                 cmp.l   #-32768,d0
                 blt     .bad6
+                move.w  d2,WS_WIDE-WS_SOURCES+2(a4)
+                moveq   #0,d0
+                move.b  AR_ROWS(a3),d0
+                move.w  d0,WS_WIDE-WS_SOURCES(a4)
                 move.w  #$8000,d0
                 move.b  AR_SHIFT(a3),d0
                 swap    d0
                 move.w  #SHAPE_ARRAY<<8,d0
                 move.b  AR_CLASS(a3),d0
-                bra.s   .tagged
+                tst.w   d2
+                beq.w   .tagged
+                bset    #8,d0                   ; three columns, in the shape
+                bra.w   .tagged
 .listed:
                 .endif
                 ENDPIECE effects_1
@@ -790,12 +810,12 @@ YMXR_init:
                 bpl.s   .copied
                 tst.w   d0
                 bmi.s   .copied
-                movea.l WS_WIDE-WS_SOURCES-4(a4),a5
-                cmpa.l  a0,a5
+                move.l  WS_WIDE-WS_SOURCES-4(a4),d0
+                beq.s   .copied                 ; an array without a room
+                lea     (a2,d0.l),a5
+                cmpa.l  a0,a5                   ; the room before it
                 beq.s   .copied
                 movea.l a5,a0
-                cmpa.l  a2,a5
-                beq.s   .copied
                 movea.l a2,a3
                 move.w  #4*TW2_SIZE/2-1,d0
 .copy:          move.w  (a3)+,(a5)+

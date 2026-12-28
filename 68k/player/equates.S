@@ -62,18 +62,20 @@ DT_PAYLOAD      equ     16
 
                 .if     YMXR_ARRAYS
 ; An array of sources in a bound tune: the header, then a word for each member
-; in reverse order, and then the fine column of each member. The word of
-; member m is 2m + 2 bytes before the first fine column. It is the distance
-; from there to the coarse column of the member, modulo 65,536. AR_LOW and
-; AR_HIGH are the lowest and the highest byte that a tick reads. The offsets
-; are from the first byte of the header, and signed.
+; in reverse order, and then the first column of each member. The word of
+; member m is 2m + 2 bytes before all first columns. It is the distance from
+; there to the second column of the member, modulo 65,536. A third column comes
+; after the second one. AR_LOW and AR_HIGH are the lowest and the highest byte
+; that a tick reads. The offsets are from the first byte of the header, and
+; signed.
 ARRAY_MAGIC     equ     $594D5841       ; YMXA
-AR_ROWS         equ     4               ; R, the rows of each member
-AR_FIRST        equ     8               ; the first fine column
+AR_COLUMNS      equ     4               ; 2 or 3
+AR_ROWS         equ     5               ; R, the rows of each member
+AR_FIRST        equ     8               ; the first column of member 0
 AR_ROOM         equ     12              ; the room for handlers, or 0
 AR_LOW          equ     16
 AR_HIGH         equ     20
-AR_SHIFT        equ     24              ; a fine column has 1 << this bytes
+AR_SHIFT        equ     24              ; a column has 1 << this bytes
 AR_CLASS        equ     25              ; the same for arrays with the same R
                                         ; and the same room
 ; The room for a copy of the four handlers for two columns.
@@ -135,8 +137,8 @@ FX_COUNT        equ     2               ; the current count
                 .if     YMXR_ARRAYS
 ; With arrays, the shape is the high byte of a word, and the class of the
 ; running array is the low byte. A start compares both at once (effect.S,
-; _array). The shape of an array has bit 4 set. Bit 6 is clear if a row has
-; set the target after its start.
+; _array). The shape of an array has bit 4 set, and bit 0 if its members have
+; three columns. Bit 6 is clear if a row has set the target after its start.
 FX_SHAPE        equ     20
 FX_CLASS        equ     21
 SHAPE_ARRAY     equ     $50

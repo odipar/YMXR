@@ -6,15 +6,19 @@ Usage: source_arrays.py [-framesN]
 The Go tools make the files, because the Java reference does not read arrays.
 There are two checks.
 
-- The same tune with the flag -arrays and without it. It has 100 sources: tone
-  periods with several numbers of rows, one source that plays once, and volumes.
-  Its rows start, retune and stop three timers, on changing targets, with a
-  reset of the place and without one. Both files must write the same values to
-  the chip in each frame and in each tick.
+- The same tune with the flag -arrays and without it. It has 120 sources: tone
+  periods with several numbers of rows, one source that plays once, volumes,
+  and sources for a voice, for the envelope with its shape, and for the noise
+  with a volume. Its rows start, retune and stop three timers, on changing
+  targets, with a reset of the place and without one. Both files must write the
+  same values to the chip in each frame and in each tick.
 - A tune with 1,400 sources, more than a source column numbers. Its arrays are
   in groups with a room for the handlers in each. Each tick must write
   the fine value and then the coarse value of the row that the model below
   calculates from the tune.
+
+After each run, every byte of the arrays outside the rooms must be the same as
+in the file.
 """
 import json
 import os
@@ -22,10 +26,11 @@ import subprocess
 import sys
 import tempfile
 
-from loaded_tunes import ROOT, VECTORS, alone, long, parts, word
+from loaded_tunes import PLAYER, ROOT, VECTORS, Machine, alone, long, parts, word
 from test_ymxr import Draws, effects_tune
 
 MAGIC = b"YMXA"
+ROOM = 448                      # the bytes of a room (arrays.go, RoomBytes)
 VERSION = 12                    # of a bound tune with arrays
 TIMERS = ((0, "A"), (1, "D"), (2, "B"))     # an effect and its timer
 
@@ -43,6 +48,11 @@ def tools(work):
     return run
 
 
+def signed(data, at):
+    """The signed long at an offset."""
+    return int.from_bytes(data[at:at + 4], "big", signed=True)
+
+
 def period_source(rng, rows, coarse=None):
     """A source of tone periods, one [fine, coarse] for each row."""
     high = coarse or [rng.randint(0, 15) for _ in range(rows)]
@@ -57,15 +67,31 @@ def mixed_tune(frames):
     sources.append(("once", period_source(rng, 40), None))
     for i in range(19):
         sources.append(("volume", [rng.randint(0, 15) for _ in range((2, 16, 1)[i % 3])], 0))
+    # sources 101 to 120: a voice, an envelope with its shape, and a noise with
+    # a volume; the second value of a voice and of an envelope is the same in
+    # many of them
+    for i in range(20):
+        rows = (4, 8, 12)[i // 3 % 3]
+        kind, most = (("voice", (255, 15, 15)), ("buzzer", (255, 1, 15)),
+                      ("noise", (31, 15)))[i % 3 if i < 18 else 0]
+        sources.append((kind, [[rng.randint(0, high) for high in most]
+                               for _ in range(rows)], 0))
+    kinds = {kind: [n for n, source in enumerate(sources, 1) if source[0] == kind]
+             for kind in ("tone", "once", "volume", "voice", "buzzer", "noise")}
+    first = {"tone": 14, "once": 14, "volume": 8, "voice": 17, "buzzer": 21, "noise": 22}
     timers = {}
     for (_, letter), voice in zip(TIMERS, (0, 1, 2)):
         ops, running = {}, False
         for row in range(frames):
             kind = rng.random()
             if not running or kind < 0.6:
-                tone = rng.random() < 0.85
-                source = rng.randint(1, 81) if tone else rng.randint(82, 100)
-                ops[row] = ("start", source, (14 if tone else 8) + voice, 200,
+                # runs of one kind, so that a start over a source of the same
+                # kind is the most common
+                if not running or rng.random() < 0.3:
+                    name = ("tone", "tone", "tone", "once", "volume", "voice", "noise",
+                            "buzzer" if letter == "A" else "voice")[rng.randint(0, 7)]
+                source = kinds[name][rng.randint(0, len(kinds[name]) - 1)]
+                ops[row] = ("start", source, first[name] + voice * (name != "buzzer"), 200,
                             rng.randint(20, 90), int(rng.random() < 0.3),
                             int(rng.random() < 0.3), 0)
                 running = True
@@ -131,14 +157,41 @@ def expected(tune, frames, played):
 
 def rooms(sndh):
     """The number of arrays in an SNDH file, and that of the rooms."""
-    at, found, places = sndh.find(MAGIC), 0, set()
+    at, found, places = sndh.find(MAGIC, sndh.find(parts(sndh)[2])), 0, set()
     while at >= 0:
         found += 1
-        room = long(sndh, at + 12)
+        room = signed(sndh, at + 12)
         if room:
-            places.add((at + room) & 0xFFFFFFFF)
+            places.add(at + room)
         at = sndh.find(MAGIC, at + 4)
     return found, len(places)
+
+
+def played(name, sndh, frames):
+    """The frames of a tune. The arrays must be the same after the run, except
+    for the rooms."""
+    m = Machine()
+    m.mu.mem_write(PLAYER, sndh)
+    at, core, tune = parts(sndh)
+    ring = m.ring(core, tune)
+    _, advance = m.call(PLAYER + at, d0=1, a4=ring or 0)
+    assert m.read(PLAYER + at + word(core, 24), 1)[0] & 1, "%s: the core's init fails" % name
+    out = m.frames(PLAYER + at + 8, frames, advance if ring else 0, tune)
+    rows, rooms = set(), set()
+    header = sndh.find(MAGIC, sndh.find(tune))
+    while header >= 0:
+        members, first = word(sndh, header + 6), header + long(sndh, header + 8)
+        low, high = (header + signed(sndh, header + at) for at in (16, 20))
+        rows.update(range(header, first + (members << sndh[header + 24])), range(low, high + 1))
+        room = header + signed(sndh, header + 12)
+        if room != header:
+            rooms.update(range(room, room + ROOM))
+        header = sndh.find(MAGIC, header + 4)
+    after = m.read(PLAYER, len(sndh))
+    changed = sorted(at for at in rows - rooms if after[at] != sndh[at])
+    assert not changed, "%s: the player writes %d bytes of the arrays, the first at %d" % (
+        name, len(changed), changed[0])
+    return out
 
 
 def main():
@@ -149,14 +202,15 @@ def main():
     plain, arrays = run("ymxs-to-ymxr", data=tune), run("ymxs-to-ymxr", "-arrays", data=tune)
     files = [run("ymxr-sndh", data=one) for one in (plain, arrays)]
     assert word(parts(files[1])[2], 4) == VERSION, "the tune has no arrays"
-    first, second = (alone("the mixed tune", one, frames) for one in files)
+    first = alone("the mixed tune", files[0], frames)
+    second = played("the mixed tune with arrays", files[1], frames)
     for frame, (mine, other) in enumerate(zip(second, first)):
         assert mine == other, "frame %d writes %s with arrays, and %s without" % (
             frame, mine[:12], other[:12])
     ticks = sum(isinstance(one, str) for frame in first for one in frame)
     tune = large_tune(frames)
     file = run("ymxr-sndh", data=run("ymxs-to-ymxr", data=json.dumps(tune).encode()))
-    count = expected(tune, frames, alone("the large tune", file, frames))
+    count = expected(tune, frames, played("the large tune", file, frames))
     found, places = rooms(file)
     assert places > 1, "the arrays have %d rooms" % places
     print("arrays: %d frames and %d ticks as without arrays; 1400 sources in %d arrays and"

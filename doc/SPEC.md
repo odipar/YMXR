@@ -2347,3 +2347,101 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 
 **8.10** Transformed, cut (1 to 127) or deferred sync targets
 25 to 27. Step 7 of 4.3 at a pending switch (2.1, 4.8, rule 2(k)).
+
+## 9. Proposal: arrays of sources
+
+This section is a proposal. The Go tools write it, and one extra core
+plays it (BINARIES.md 8). The Java reference does not read it, and
+sections 1 to 8 do not refer to it.
+
+A source column has the numbers 1 to 127 (1.8.3). A tune that moves the
+period of a tone in each cycle of the note needs more: a source for each
+table, note period and depth. With arrays, a tune can have 127 × 256 =
+32,512 sources of two or three columns.
+
+### 9.1 The array
+
+**9.1.1** An *array* is an entry of the source index, next to the
+sources with a table. It has 1 to 256 *members*, numbered from 0. A
+member is a source (3.1):
+
+- It has C columns, 2 or 3, one for each register of the target. The
+  target has a marker column (2.1), so `setEnvelope` is excluded.
+- It has R rows, 1 to 128, and repeats from row 0. C and R are the same
+  for all members.
+- Its columns are in the order in which a tick writes them (2.1.1). The
+  last one has the marker (3.2.1).
+
+**9.1.2** The first column of a member is in the array. The columns
+after it are a *block*, which members can share. Blocks are in a *pool*.
+Many notes have the same coarse periods (`setToneA`), and nearly all
+notes have the same high bytes and shapes (`setBuzzer`), while the first
+column is different for each period and depth.
+
+### 9.2 The member columns
+
+**9.2.1** In a file with arrays, effect i has a *member column*, 30 + i.
+In a file with mappings or cuts it comes after those columns (1.10,
+1.11). The sync length columns and the bar column come after it. All
+eight bits are the number of the member.
+
+**9.2.2** The member column has a meaning in a row whose source column
+selects an array. In every other row a writer repeats the byte of the
+row before it, which packs best.
+
+### 9.3 The start of a member
+
+**9.3.1** A start of a member is a start of a source (1.8.4, 1.9, 4.3),
+and a tick writes its row as in 5.1.
+
+**9.3.2** Without a reset, the place is the current row modulo the R of
+the new member (1.8.4), also if the running source has another R. The
+place in the cycle of the note stays the same if both have the same R.
+For another R it does not: row 20 of 32 is 5/8 of the cycle, and becomes
+row 4 of 16, which is 1/4. A writer that changes the table within a note
+therefore uses tables with the same number of rows.
+
+**9.3.3** A mapping applies to the last value of a row (1.10.1), and a
+cut to all columns of the member (1.11). The core of this proposal does
+not play these, nor deferred starts, copy from frame and syncs.
+
+### 9.4 The tune file
+
+**9.4.1** A file with arrays is version 17, `$0011`. It has the header
+and the parts of version 16 (3.3), and its claim list can be empty. The
+entry of an array in the source index is the offset of these bytes:
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 4 | `YMXA` |
+| 4 | 1 | C, the columns of each member |
+| 5 | 1 | R, the rows of each member |
+| 6 | 2 | M, the number of members |
+| 8 | 4 | Offset of the pool, from the first byte of the array |
+| 12 | 2M | Number of the block of each member |
+| 12 + 2M | MS | First column of each member, S bytes each |
+
+S is R, rounded up to an even number.
+
+**9.4.2** The arrays with the same C and R share one pool:
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 2 | K, the number of blocks |
+| 2 | 1 | C |
+| 3 | 1 | R |
+| 4 | K(C - 1)S | The blocks, C - 1 columns of S bytes each |
+
+### 9.5 The writer
+
+**9.5.1** By default a tune with at most 127 sources does not have
+arrays. The flag `-arrays` of `ymxs-to-ymxr` makes them for such a tune
+too. A source is then a member if it meets 9.1.1. Every other source is
+an entry with a table.
+
+**9.5.2** The entries and the members are numbered in the order of the
+first start. The writer closes an array when its first columns have 4,096
+bytes, where a column counts as the next power of two: 128 members of 32
+rows. Small arrays leave less space unused in a bound tune (BINARIES.md
+8.2). If the index would have more than 127 entries, an array gets up to
+256 members.

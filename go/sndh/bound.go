@@ -551,8 +551,8 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 }
 
 // buildRooms does the same with rooms for the handlers of the arrays or
-// without. It also returns the size of the arrays, which are the last bytes of
-// a bound tune without an image.
+// without. It also returns the size of the arrays with a room, which are the
+// last bytes of a bound tune without an image.
 func buildRooms(tuneFile, image []byte, table, state int, list ymxr.Claims,
 	rooms bool) ([]byte, int, error) {
 	read, err := ymxr.Read(tuneFile)
@@ -605,20 +605,18 @@ func buildRooms(tuneFile, image []byte, table, state int, list ymxr.Claims,
 	}
 	// The arrays come after the sources with a table, which the handlers of
 	// the core have to reach.
-	var arrays []byte
+	var arrays arrayLayout
 	arraysAt := here
 	if arrayed {
-		block, at, err := layArrays(read.Arrays, rooms)
-		if err != nil {
+		if arrays, err = layArrays(read.Arrays, rooms); err != nil {
 			return nil, 0, err
 		}
-		arrays = block
-		for i, one := range at {
+		for i, one := range arrays.at {
 			if one >= 0 {
 				sourceAt[i] = arraysAt + one
 			}
 		}
-		here = ymxr.Align(here + len(arrays))
+		here = ymxr.Align(here + len(arrays.bytes))
 	}
 	imageAt := 0
 	blockAt := 0
@@ -682,8 +680,8 @@ func buildRooms(tuneFile, image []byte, table, state int, list ymxr.Claims,
 	for i := 0; i < count; i++ {
 		copy(bound[sourceAt[i]:], tables[i])
 	}
-	copy(bound[arraysAt:], arrays)
-	return bound, len(bound) - arraysAt, nil
+	copy(bound[arraysAt:], arrays.bytes)
+	return bound, len(bound) - arraysAt - arrays.near, nil
 }
 
 // ReadBound reads the bound tune at at in a file, which is an SNDH file or a

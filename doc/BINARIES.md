@@ -2304,3 +2304,70 @@ started again, also after the bank has moved.
 If the tunes change, make the bank, the player and the tunes again. A
 bank with other tables has another id, and init returns -1 for a tune
 that was written with the earlier bank.
+
+## 8. Proposal: a bound tune with arrays of sources
+
+This section is a proposal, for the tune files of SPEC.md 9. They play
+on the core `YMXR_sndh-arrays.bin`. That is the complete core (2.1) with
+the switch `YMXR_ARRAYS`, and bit 9 of its flags at 22 is set. A tune
+with mappings, cuts, copy from frame, deferred starts or syncs does not
+play on it. `ymxr-sndh` also returns an error for a set of several tunes
+and for the flags `-perf`, `-lean`, `-abs`, `-callbacks` and
+`-buffered`.
+
+### 8.1 The array in memory
+
+**8.1.1** The bound tune is version 12, `$000C`, with the layout of
+versions 7 to 9 (1). An entry of the source index is an array if its
+offset leads to `YMXA`:
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 4 | `YMXA` |
+| 4 | 1 | C, the columns of each member |
+| 5 | 1 | R, the rows of each member |
+| 6 | 2 | M, the number of members |
+| 8 | 4 | F, the first column of member 0 |
+| 12 | 4 | The room (8.2), or 0 |
+| 16 | 4 | The lowest byte that a tick reads |
+| 20 | 4 | The highest byte that a tick reads |
+| 24 | 1 | Shift s: a column has 2^s bytes |
+| 25 | 1 | The class (8.3) |
+| 26 | 2M | The block of each member, member 0 last |
+| F | M × 2^s | The first column of each member, member 0 first |
+
+The longs are signed, and count from the first byte of the array. The
+word of member m is at F - 2 - 2m. It is the distance from F to the
+second column of the member, modulo 65,536. A third column is 2^s bytes
+after the second.
+
+**8.1.2** A start calculates both places from the number of the member:
+F + m × 2^s, and F plus the word of the member. So the workspace has 16
+bytes for each entry of the index, and does not have a table with an
+entry for each source.
+
+### 8.2 Groups and rooms
+
+A tick reads a row with a displacement of a signed word, so every row is
+within 32,767 bytes of its handler. If the arrays do not fit there, the
+binder divides those of two columns over *groups*. Each group has a
+*room* of 448 bytes in its middle. Init copies the four handlers for two
+columns into each room and writes the addresses of the places of each
+copy. A tick therefore has the same number of cycles in every group.
+Blocks come after the room, once in each group that uses them. The end
+of a longer block can be a shorter one.
+
+Arrays of three columns do not have a room. They come before the first
+group, within reach of the handlers of the core. Init returns -1 if a
+row is out of reach.
+
+### 8.3 The start
+
+Two arrays with the same C and R in the same group have the same
+*class*. There are three kinds of start:
+
+| Running source | What the start writes | Timers |
+|---|---|---|
+| A member of two columns, of the same class, on the same target | The two places and the two loop cells, each by its distance | Level 7 for four writes |
+| A member with the same C on the same target, with any R and in any group | The places, the loop cells, and the vector if the handler is another one | Level 7 from the read of the row to the write of the vector |
+| Any other | As a start of a source of several columns | The timer of the effect is masked |

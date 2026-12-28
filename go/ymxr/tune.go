@@ -728,7 +728,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	for i, one := range all {
 		if one.Array != nil {
 			tables[i] = one.Array.bytes(0)
-			sourceRows += one.Array.Rows() * len(one.Array.Fine)
+			sourceRows += one.Array.Rows() * len(one.Array.First)
 			sourceBytes += len(tables[i])
 			continue
 		}
@@ -784,7 +784,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		sourceAt[i] = here
 		here = Align(here + len(tables[i]))
 	}
-	// The pools of coarse columns are last, each once.
+	// The pools are last, each once.
 	pools := map[*Pool]int{}
 	for i, one := range all {
 		if one.Array == nil {

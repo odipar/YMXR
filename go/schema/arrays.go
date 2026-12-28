@@ -14,6 +14,7 @@ import (
 type numbering struct {
 	number  []int
 	member  []int
+	marker  []int // the column with the marker, which a tick writes last
 	entries int
 
 	// values has the member at each start, by the effect and the row.
@@ -21,10 +22,10 @@ type numbering struct {
 }
 
 // numberingOf numbers the sources, in the order of their first start. A source
-// is a member of an array if it has two columns with the marker in the second,
-// and repeats from row 0: that is a source on a tone. An array has sources
-// with the same number of rows, up to ymxr.MembersOf of them. If there are more
-// arrays than numbers for them, each has up to ymxr.MostMembers.
+// is a member of an array if it has two or three columns, one with the marker,
+// and repeats from row 0. An array has sources with the same number of columns
+// and of rows, up to ymxr.MembersOf of them. If there are more entries than
+// numbers for them, each array has up to ymxr.MostMembers.
 func numberingOf(rows []ymxs.Row, passes passes, started []int,
 	sources []ymxs.Source) *numbering {
 	out := filledTo(ymxr.MembersOf, rows, passes, started, sources)
@@ -46,22 +47,24 @@ func filledTo(most func(int) int, rows []ymxs.Row, passes passes, started []int,
 	// An error here is reported later, where the tables of the sources are
 	// made.
 	marks, failed := markers(rows, passes, started, sources)
-	open := map[int]int{} // the last array for a number of rows
-	size := map[int]int{} // the members of an array
+	out.marker = marks.column
+	open := map[[2]int]int{} // the last array for a number of columns and of rows
+	size := map[int]int{}    // the members of an array
 	for n, source := range sources {
 		to, repeats := source.Table.Repeat()
-		length := len(source.Table.Rows)
-		if failed != nil || ymxs.SourceColumns(source) != 2 || marks.column[n] != 1 ||
-			!repeats || to != 0 || length > ymxr.MostArrayRows {
+		columns, length := ymxs.SourceColumns(source), len(source.Table.Rows)
+		if failed != nil || columns < 2 || marks.column[n] < 0 || !repeats || to != 0 ||
+			length > ymxr.MostArrayRows {
 			out.entries++
 			out.number[n], out.member[n] = out.entries, -1
 			continue
 		}
-		array, found := open[length]
+		kind := [2]int{columns, length}
+		array, found := open[kind]
 		if !found || size[array] == most(length) {
 			out.entries++
 			array = out.entries
-			open[length] = array
+			open[kind] = array
 		}
 		out.number[n], out.member[n] = array, size[array]
 		size[array]++
@@ -101,28 +104,32 @@ func (n *numbering) columns(rows int) [][]byte {
 }
 
 // join returns the entries of the source index: the sources with a table, and
-// the arrays with their members. The arrays with the same number of rows share
-// a pool of coarse columns.
+// the arrays with their members. The arrays with the same number of columns and
+// of rows share a pool.
 func (n *numbering) join(built []ymxr.Source) []ymxr.Source {
 	out := make([]ymxr.Source, n.entries)
-	pools := map[int]*ymxr.Pool{}
+	pools := map[[2]int]*ymxr.Pool{}
 	for s, source := range built {
 		at := n.number[s] - 1
 		if n.member[s] < 0 {
 			out[at] = source
 			continue
 		}
-		fine, coarse := source.Columns[0], source.Columns[1]
 		if out[at].Array == nil {
-			pool := pools[len(fine)]
-			if pool == nil {
-				pool = &ymxr.Pool{}
-				pools[len(fine)] = pool
+			kind := [2]int{len(source.Columns), len(source.Columns[0])}
+			if pools[kind] == nil {
+				pools[kind] = &ymxr.Pool{}
 			}
 			out[at] = source
-			out[at].Array = &ymxr.Array{Pool: pool}
+			out[at].Array = &ymxr.Array{Pool: pools[kind]}
 		}
-		out[at].Array.Add(fine, coarse)
+		var written [][]byte
+		for c, column := range source.Columns {
+			if c != n.marker[s] {
+				written = append(written, column)
+			}
+		}
+		out[at].Array.Add(append(written, source.Columns[n.marker[s]]))
 	}
 	return out
 }

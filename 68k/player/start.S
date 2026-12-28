@@ -604,8 +604,14 @@ ymxr_widereset:
                 .if     YMXR_ARRAYS
                 cmp.b   #SHAPE_MOVED,FX_SHAPE(a3)
                 blt.s   .single
-                move.w  TW2_CELLS(a5),TW2_PTR1(a5)      ; a member of an array
+                btst    #0,FX_SHAPE(a3)         ; a member of an array: row 0
+                bne.s   .member3                ; is in the loop cells
+                move.w  TW2_CELLS(a5),TW2_PTR1(a5)
                 move.w  TW2_CELLS+CELL_STRIDE(a5),TW2_PTR2(a5)
+                bra.w   .reset
+.member3:       move.w  TW3_CELLS(a5),TW3_PTR1(a5)
+                move.w  TW3_CELLS+CELL_STRIDE(a5),TW3_PTR2(a5)
+                move.w  2*CELL_STRIDE+TW3_CELLS(a5),TW3_PTR3(a5)
                 bra.w   .reset
 .single:
                 .endif
@@ -643,24 +649,33 @@ ymxr_widereset:
                 .endif
 
                 .if     YMXR_ARRAYS
+                .if     (TW3_PTR1<>TW2_PTR1)|(TW3_PTR2<>TW2_PTR2)
+                .error  "the handlers for two and three columns differ in their first two writes"
+                .endif
 ; ymxr_arraystart: every start of a member of an array that is not in the class
-; of the running source (effect.S). The distance between the two columns is a
-; word, modulo 65,536, and so is every place.
+; of the running source (effect.S), and every start of a member of three
+; columns. The distance between two columns is a word, modulo 65,536, and so is
+; every place.
 ;
 ; - d0 is the tag of the array, d1 the member, d5 the number of the array times
-;   8, a4 its first fine column less TW2_PTR1, and d2, d3 and d4 are as for
+;   8, a4 its first column less TW2_PTR1, and d2, d3 and d4 are as for
 ;   ymxr_widestart.
 ; - On return a3 is the record of the effect.
 ;
-; If the timer has a member with as many rows on the same target, the new one is
-; in another room. Its handler does not run, so the frame writes the registers
-; and the loop cells without a mask. At level 7 it only reads the current row,
-; and writes the two places and the vector. Any other start writes the handler
-; as a start of a source of two columns does.
+; If the timer has a member with as many columns on the same target, the start
+; only writes the places and the loop cells, at level 7. The place is the
+; current row, modulo the rows of the new member (SPEC.md 1.8.4). The new
+; handler can be in another room, and the vector is then aimed at it. For any
+; other start, the timer is masked as for a source of several columns, and the
+; registers are written as well (.first, below).
 ymxr_arraystart:
                 move.w  d0,-(sp)                ; the shape and the class
                 bsr.s   .member
-                move.w  (sp)+,FX_SHAPE(a3)
+                move.w  (sp)+,d0
+                btst    #8,d0                   ; three columns: another class
+                beq.s   .shape                  ; than that of the tag, so that
+                not.b   d0                      ; every start comes here
+.shape:         move.w  d0,FX_SHAPE(a3)
                 rts
 .member:        move.l  d6,-(sp)
                 move.l  d4,d6
@@ -670,54 +685,91 @@ ymxr_arraystart:
                 move.w  d1,d4
                 add.w   d4,d4
                 neg.w   d4
-                move.w  TW2_PTR1-2(a4,d4.w),d4  ; the coarse column
+                move.w  TW2_PTR1-2(a4,d4.w),d4  ; the second column
                 swap    d0
-                lsl.w   d0,d1                   ; the fine column
-; The handler of this effect: that of the player, or the copy of it in the room
-; of the array.
-                lea     ymxr_at_two(pc),a5
-                move.w  d6,d0
-                add.w   d0,d0
-                adda.w  (a5,d0.w),a5
-                lea     ymxr_two0(pc),a2
-                suba.l  a2,a5
+                lsl.w   d0,d1                   ; the first column
                 lea     WS_WIDE-8(a0),a2
-                adda.w  d5,a2                   ; its handlers and its rows
-                adda.l  (a2),a5
+                adda.w  d5,a2                   ; its room and its rows
+                lea     ymxr_at_two(pc),a5
+                move.w  6(a2),d5                ; the bytes of a column, if
+                beq.s   .pair                   ; there are three
+                add.w   d4,d5                   ; the third column
+                lea     ymxr_at_three(pc),a5
+.pair:          move.w  d6,d0
+                add.w   d0,d0
+                adda.w  (a5,d0.w),a5            ; the handler of the player, or
+                adda.l  (a2),a5                 ; its copy in the room
                 moveq   #0,d0
                 move.w  4(a2),d0
-                cmp.b   #SHAPE_ARRAY,FX_SHAPE(a3)
-                bne.s   .whole
-                cmp.l   FX_ROWS(a3),d0
-                bne.s   .whole
-                suba.l  a5,a4
+                move.l  d0,FX_ROWS(a3)
+                suba.l  a5,a4                   ; the displacements for row 0
                 add.w   a4,d1
                 add.w   a4,d4
+                add.w   a4,d5
                 subi.w  #TW2_PTR2-TW2_PTR1,d4
-                move.w  d1,TW2_CELLS(a5)
-                move.w  d4,TW2_CELLS+CELL_STRIDE(a5)
+                subi.w  #TW3_PTR3-TW3_PTR1,d5
+                move.b  8(sp),d0                ; the shape in the tag
+                cmp.b   FX_SHAPE(a3),d0
+                bne.w   .whole
                 swap    d6
                 movea.w d6,a2                   ; the vector
                 movea.l (a2),a4                 ; the running handler
-                move.b  TW2_SEL1(a4),TW2_SEL1(a5)
-                move.b  TW2_SEL2(a4),TW2_SEL2(a5)
-                move.w  TW2_ONCEW(a4),TW2_ONCEW(a5)
+                btst    #0,d0
+                bne.s   .three
+                move.b  TW2_SEL1(a4),TW2_SEL1(a5)       ; the loop word is
+                move.b  TW2_SEL2(a4),TW2_SEL2(a5)       ; that of a repeat
+                moveq   #0,d0
                 move.w  sr,d5
                 move.w  #$2700,sr
                 btst    #5,d2                   ; a reset of the place
-                bne.s   .row0
-                move.w  TW2_PTR1(a4),d0         ; the current row
+                bne.s   .row
+                move.w  TW2_PTR1(a4),d0
                 sub.w   TW2_CELLS(a4),d0
+                cmp.w   FX_ROWS+2(a3),d0
+                bcs.s   .row
+                divu    FX_ROWS+2(a3),d0        ; modulo R
+                swap    d0
+.row:           move.w  d1,TW2_CELLS(a5)
+                move.w  d4,TW2_CELLS+CELL_STRIDE(a5)
                 add.w   d0,d1
                 add.w   d0,d4
-.row0:          move.w  d1,TW2_PTR1(a5)
+                move.w  d1,TW2_PTR1(a5)
                 move.w  d4,TW2_PTR2(a5)
                 move.l  a5,(a2)
                 move.w  d5,sr
-                lea     YM_SELECT.w,a2
+.written:       lea     YM_SELECT.w,a2
                 move.l  (sp)+,d6
                 rts
-.whole:         move.l  d0,-(sp)                ; R
+.three:         moveq   #0,d0
+                move.w  sr,d3
+                move.w  #$2700,sr
+                btst    #5,d2
+                bne.s   .row3
+                move.w  TW3_PTR1(a5),d0
+                sub.w   TW3_CELLS(a5),d0
+                cmp.w   FX_ROWS+2(a3),d0
+                bcs.s   .row3
+                divu    FX_ROWS+2(a3),d0
+                swap    d0
+.row3:          move.w  d1,TW3_CELLS(a5)
+                move.w  d4,TW3_CELLS+CELL_STRIDE(a5)
+                move.w  d5,2*CELL_STRIDE+TW3_CELLS(a5)
+                add.w   d0,d1
+                add.w   d0,d4
+                add.w   d0,d5
+                move.w  d1,TW3_PTR1(a5)
+                move.w  d4,TW3_PTR2(a5)
+                move.w  d5,TW3_PTR3(a5)
+                move.w  d3,sr
+                bra.s   .written
+.whole:         swap    d1                      ; the second displacement in
+                move.w  d4,d1                   ; the high word
+                swap    d1
+                moveq   #6,d4                   ; for .at: a member of two
+                btst    #0,d0                   ; columns, or 7 for one of
+                beq.s   .kind                   ; three
+                moveq   #7,d4
+.kind:          move.w  d5,d0
                 cmp.b   #SHAPE_MOVED,FX_SHAPE(a3)
                 blt.s   .settled
                 swap    d6
@@ -725,19 +777,17 @@ ymxr_arraystart:
                 swap    d6
                 movea.l (a2),a2                 ; the running handler
                 bsr.s   ymxr_settle
-.settled:       move.l  (sp)+,FX_ROWS(a3)
-                sub.w   d1,d4                   ; the distance between the two
-                lea     TW2_PTR1(a4,d1.l),a4
-                move.w  d4,d1
-                move.l  a4,d0                   ; the loop cell: row 0
-                moveq   #2,d4                   ; two columns
-                bra.w   ymxr_wrunning
+.settled:       bra.w   ymxr_wrunning
 
 ; ymxr_settle: stores the first row of the running member of an array in
 ; FX_FIRST. a3 is the record and a2 the handler. a2 is clobbered.
 ymxr_settle:    lea     TW2_PTR1(a2),a2
+                btst    #0,FX_SHAPE(a3)
+                bne.s   .three
                 adda.w  TW2_CELLS-TW2_PTR1(a2),a2
-                move.l  a2,FX_FIRST(a3)
+                bra.s   .first
+.three:         adda.w  TW3_CELLS-TW3_PTR1(a2),a2
+.first:         move.l  a2,FX_FIRST(a3)
                 rts
                 .endif
 
@@ -876,6 +926,10 @@ ymxr_wrunning   equ     *
                 lsl.w   #3,d5                   ; registers begin at 14 (SPEC.md
                 lea     ymxr_wide(pc),a2        ; 2.1): eight bytes a target in
                 adda.w  d5,a2                   ; the map, two a column
+                .if     YMXR_ARRAYS
+                cmp.w   #6,d4
+                bcc.w   .member
+                .endif
                 cmp.w   #3,d4
                 beq.w   .slots
                 WSLOT   TW2_SEL1,TW2_PTR1,TW2_CELLS,FX_FIRST,0
@@ -890,6 +944,38 @@ ymxr_wrunning   equ     *
                 tst.l   d0
                 LOOPHD  TW3_CELLS,TW3_ONCEW
                 move.b  #3,FX_SHAPE(a3)
+                .if     YMXR_ARRAYS
+                bra.s   .aimed
+; A member of an array. Its columns are in the order of the writes, so the map
+; is only read for the registers. The low word of d1 is the displacement of the
+; first column at row 0, the high word that of the second, and d0 that of the
+; third. d3 is the row. A member always repeats from row 0.
+.member:        move.b  (a2),TW2_SEL1(a5)       ; at the same offset in both
+                move.b  2(a2),TW2_SEL2(a5)      ; handlers
+                cmp.w   #7,d4
+                beq.s   .member3
+                move.w  d1,TW2_CELLS(a5)
+                add.w   d3,d1
+                move.w  d1,TW2_PTR1(a5)
+                swap    d1
+                move.w  d1,TW2_CELLS+CELL_STRIDE(a5)
+                add.w   d3,d1
+                move.w  d1,TW2_PTR2(a5)
+                move.w  #LOOPW,TW2_CELLS-2(a5)
+                bra.s   .aimed
+.member3:       move.b  4(a2),TW3_SEL3(a5)
+                move.w  d1,TW3_CELLS(a5)
+                add.w   d3,d1
+                move.w  d1,TW3_PTR1(a5)
+                swap    d1
+                move.w  d1,TW3_CELLS+CELL_STRIDE(a5)
+                add.w   d3,d1
+                move.w  d1,TW3_PTR2(a5)
+                move.w  d0,2*CELL_STRIDE+TW3_CELLS(a5)
+                add.w   d3,d0
+                move.w  d0,TW3_PTR3(a5)
+                move.w  #LOOPW,TW3_CELLS-2(a5)
+                .endif
 ; Writes the vector, with the timer masked. A tick that was due in the meantime
 ; then runs the new handler.
 ymxr_waimed     equ     *
