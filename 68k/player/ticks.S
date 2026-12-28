@@ -514,6 +514,67 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endr
                 .endm
 
+; TSAFE: the write before a handler of several columns, for a tone period whose
+; coarse half changes from row to row (SPEC.md 5.1.3). It writes 15 to the
+; coarse register. Until the write of the new coarse half, the period is then
+; at least $F00, and the square does not flip early. The vector has the
+; address of this write, and the tick continues at the handler. That costs 24
+; cycles. For every other source the vector has the address of the handler.
+;
+; WSAFE is the distance to the handler, and WSAFE_SEL the offset of the coarse
+; register from the handler, where a start writes it.
+WSAFE           equ     8
+WSAFE_SEL       equ     2-WSAFE
+                .macro  TSAFE   name
+\{name}_safe:   move.l  #$01000F00,YM_SELECT.w  ; +2: the coarse register, its 15
+                .endm
+
+; WBASE: the handler of several columns or with a marker, from the address that
+; the vector has in \at. Only the write before a handler has the address of the
+; chip in its fourth word. A handler of one row and that of a square also have
+; it there, so the shape is one of the others.
+                .macro  WBASE   at
+                cmpi.w  #YM_SELECT&$FFFF,WSAFE-2(\at)
+                bne.s   .base\~
+                addq.l  #WSAFE,\at
+.base\~:
+                .endm
+
+; WCOARSE: the end of a start whose ticks begin with the write before the
+; handler. That write gets the coarse register, which follows the first one of
+; the handler at a5. a5 becomes the address of the write. \scratch is a data
+; register.
+                .macro  WCOARSE scratch
+                move.b  TICK_SEL(a5),\scratch
+                addq.b  #1,\scratch
+                move.b  \scratch,WSAFE_SEL(a5)
+                subq.l  #WSAFE,a5
+                .endm
+
+; WSTART: the end of a start of several columns whose second column has more
+; than one value, as init found it (init.S). If the handler at a5 writes a tone
+; period, its first register is the fine one, R0, R2 or R4, and WCOARSE
+; follows. \scratch is a data register.
+                .macro  WSTART  scratch
+                cmp.b   #8,TICK_SEL(a5)         ; R8 to R11: another target
+                bcc.s   .start\~
+                WCOARSE \scratch
+.start\~:
+                .endm
+
+; WKEEP: aims the vector at \vec at another handler of the running source of
+; several columns, \new. If the vector has the address of the write before the
+; running handler, it gets that of the write before the new one, for the same
+; register. \old is clobbered.
+                .macro  WKEEP   vec,new,old
+                movea.l (\vec),\old
+                cmpi.w  #YM_SELECT&$FFFF,WSAFE-2(\old)
+                bne.s   .keep\~
+                move.b  WSAFE+WSAFE_SEL(\old),WSAFE_SEL(\new)
+                subq.l  #WSAFE,\new
+.keep\~:        move.l  \new,(\vec)
+                .endm
+
                 .macro  TICKW   name,columns,counted,eoi,eoir,ctrl,keep,ier,bit,colour,inst,sync
                 .if     \sync
 ; If \sync is 1, this is the handler for a sync target (SPEC.md 5.1). It has a
@@ -606,6 +667,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 dc.w    0
                 .endif
                 .else
+                TSAFE   \name
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register

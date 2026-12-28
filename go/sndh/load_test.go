@@ -42,7 +42,8 @@ func highest(cycles [2]int) [2]int {
 	return [2]int{cycles[0] - sndh.LoadHighest, cycles[1]}
 }
 
-// loadCases has l1 to l18; l19 and l20 have the two timers of issue 356.
+// loadCases has l1 to l18, and after them l21 and l22. Tunes l19 and l20 have
+// the two timers of issue 356.
 var loadCases = []loadCase{
 	{8, highest(sndh.LoadOne), 0},
 	{8, highest(sndh.LoadSquare), 0},
@@ -62,6 +63,8 @@ var loadCases = []loadCase{
 	{16, sndh.LoadSyncCopied, 0},
 	{12, plus(highest(sndh.LoadMarked[0]), sndh.LoadMapped), 1},
 	{16, plus(highest(sndh.LoadMarked[1]), sndh.LoadMapped), 2},
+	{16, plus(highest(sndh.LoadMarked[1]), sndh.LoadRaised), 2},
+	{16, plus(highest(sndh.LoadMarked[2]), sndh.LoadRaised), 3},
 }
 
 // loadWarning returns the warning on a core that is not buffered.
@@ -91,6 +94,9 @@ func TestEachKindOfTickCostsItsFigureOnEachCore(t *testing.T) {
 		t.Fatalf("loads.json has %d tunes", len(tunes))
 	}
 	for i, one := range loadCases {
+		if i >= 18 {
+			i += 2
+		}
 		ticks := ymxr.MFP / 4 / 50 / one.count
 		for lean, tick := range one.cycles {
 			for _, core := range []struct{ flags, tick int }{

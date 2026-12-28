@@ -961,7 +961,8 @@ ymxr_arm_wide   equ     *
                 bmi.s   .h1                     ; a square and one row by
                 cmp.b   #1,d5                   ; their handler; a handler
                 beq.s   .h2                     ; that steps a place by its
-                bsr.w   ymxr_kindof             ; kind, the lookup instance's
+                WBASE   a5                      ; kind, the lookup instance's
+                bsr.w   ymxr_kindof
                 tst.b   FX_RUN(a3)              ; where the source runs
                 bne.s   .hk                     ; through a transformation
                 move.w  d1,d0
@@ -995,7 +996,8 @@ ymxr_arm_wide   equ     *
                 lea     ONE_LAST(a5),a2
                 move.w  #ONE_HOOKW,d4
                 bra.s   .hook
-.h3:            cmp.b   #2,d5
+.h3:            WBASE   a5
+                cmp.b   #2,d5
                 bne.s   .h4
                 lea     TW2_LAST(a5),a2
                 move.w  #TW2_HOOKW,d4

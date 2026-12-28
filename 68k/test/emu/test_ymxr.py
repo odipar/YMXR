@@ -996,6 +996,21 @@ def read_doc(name="performance"):
         return f.read()
 
 
+_RAISE = []
+
+
+def raise_cost():
+    """The cycles that the write of 15 before a tone period adds to a tick,
+    from the sentence about it in performance.md. It is read once in a
+    run."""
+    if not _RAISE:
+        m = re.search(r"A tick that first writes 15 to the coarse register of a tone period"
+                      r" \(SPEC\.md 5\.1\.3\) costs (\d+) cycles more", " ".join(read_doc().split()))
+        assert m, "performance.md has no cycles for the write of 15 before a tone period"
+        _RAISE.append(int(m.group(1)))
+    return _RAISE[0]
+
+
 def table_rows(text, header, second=None):
     """The rows of the table whose first column has this heading, and whose
     second column has the heading second, if that is there."""
@@ -1242,8 +1257,8 @@ NEAR = None
 CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "deferred", "cutting",
           "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
           "mapped_sizes", "absolute_sizes", "halves", "loops",
-          "voices", "widekept", "envelope", "wholebyte", "outofreach", "heads", "sizes",
-          "claims", "program", "tunes")
+          "voices", "tones", "widekept", "envelope", "wholebyte", "outofreach", "heads",
+          "sizes", "claims", "program", "tunes")
 
 
 def spread(most):
@@ -2055,7 +2070,21 @@ class Model:
             # (SPEC.md 5.1)
             (f, fine), (c, coarse) = writes
             return self.synced(fine, coarse, f, c)
+        if self.raises(i):
+            return [(writes[-1][0], 15)] + writes
         return writes
+
+    def raises(self, i):
+        """Whether a tick of effect i first writes 15 to the coarse register
+        of its voice. That is so on a target of a tone or a voice, for a
+        source whose coarse column has more than one value, without the
+        marker (SPEC.md 5.1). Copy from frame is left out."""
+        fx = self.fx[i]
+        if fx["source"] == 0 or not 14 <= fx["using"] <= 19 or self.copying(i):
+            return False
+        counted = self.tune.counted[fx["source"]]
+        coarse = self.tune.sources[fx["source"]][3][1]
+        return len({byte & (0xFF if counted else 0x7F) for byte in coarse}) > 1
 
     def through(self, i, c, byte):
         """A value of a source after the running mapping. It only changes the
@@ -5394,6 +5423,9 @@ _MAPPED = []
 # square or one row. running adds them, because run and mapped do not keep
 # them.
 RAN = set()
+# The names of the handlers of several columns that a tick has entered at the
+# write before them (68k/player/ticks.S, TSAFE).
+RAISED = set()
 
 # The effects that have used a fallback page for a tick (pages).
 FELL = set()
@@ -6582,6 +6614,93 @@ def voices(code, symbols):
             % (frames, ticks))
 
 
+_TONE_TUNES = []
+
+
+def tone_cases():
+    """The tunes that tones plays, each as (title, path, lookup), with lookup
+    set if the tune needs YMXR_MAP. The periods of a source are on both sides
+    of $100, as those of a note at about 440 Hz with a vibrato, so the coarse
+    half changes in a tick. The tunes have, in this order:
+
+    - marked sources of two and three columns, on two timers
+    - the same, marked and under a cut, each through the identity and through
+      a transformation
+    - a counted source (SPEC.md 3.1.6). The two values in its coarse column
+      only differ in bit 7, and a transformation maps them to 0 and 1. The
+      writer marks every source of a tone, so this one is an edit."""
+    if _TONE_TUNES:
+        return _TONE_TUNES
+    note = ("note", [[0xF8, 0], [0x04, 1], [0x02, 1], [0xFC, 0]], 0)
+    voice = ("voice", [[0xF8, 0, 15], [0x04, 1, 12], [0x02, 1, 9], [0xFC, 0, 12]], 0)
+    keys = ("keys", [[0xF8, 1], [0x04, 1], [0x02, 1], [0xFC, 1]], 0)
+    up = ("one up", [min(key + 1, 15) for key in range(16)])
+    top = ("bit 7", [key >> 7 for key in range(130)])
+
+    def start(source, target, mapping=0, cut=None):
+        # 1,024 ticks a second, so about 20 in a frame
+        return ("start", source, target, 16, 150, 1, 1, 0, mapping, cut)
+    cases = [
+        ("notes across a multiple of 256", [note, voice], [],
+         {"A": {0: start(1, 14), 6: start(2, 18)}, "B": {0: start(2, 19), 6: start(1, 16)}}),
+        ("notes under a cut and through a transformation", [note, voice], [up],
+         {"A": {0: start(1, 14, [0, 1]), 3: start(2, 17, [0, 0, 1]),
+                6: start(1, 14, 0, (1, 3)), 9: start(2, 17, 0, (1, 3))},
+          "B": {0: start(1, 15, [0, 1], (1, 3)), 3: start(2, 18, [0, 0, 1], (0, 2)),
+                6: start(1, 15), 9: start(2, 18)}}),
+        ("notes of a counted source", [keys], [top],
+         {"A": {0: start(1, 14, [0, 1])}, "B": {0: start(1, 15, [0, 1])}})]
+    for title, sources, tables, timers in cases:
+        at, _ = built(re.sub(r"[^a-z0-9]+", "-", title.lower()), effects_tune(
+            title, 12, sources, timers, transformations=tables, cuts=bool(tables)))
+        if sources[0] is keys:
+            with open(at, "rb") as f:
+                file = bytearray(reformed(f.read(), {1: (1, True)}))
+            coarse = (long_at(file, tune_file(file)[4]) & ~COUNTED) + 16 + 4
+            file[coarse + 1] |= 0x80
+            file[coarse + 2] |= 0x80
+            with open(at, "wb") as f:
+                f.write(file)
+        _TONE_TUNES.append((title, at, bool(tables)))
+    return _TONE_TUNES
+
+
+def tone_periods(fine, had, writes):
+    """The tone periods of the voice with this fine register: the one of the
+    registers in had, and the one after each of the writes."""
+    registers = list(had)
+    periods = [(registers[fine + 1] & 15) << 8 | registers[fine]]
+    for register, value in writes:
+        registers[register] = value
+        periods.append((registers[fine + 1] & 15) << 8 | registers[fine])
+    return periods
+
+
+def tones(code, symbols):
+    """Checks the write of 15 to the coarse register in a tick (SPEC.md 5.1.3)
+    with the tunes of tone_cases. check compares every tick with the model.
+    Between the writes of a tick there must not be a period below both the
+    old one and the new one. Each handler of several columns that writes a
+    tone period must have run."""
+    names, ticks, played = {"two", "three"}, 0, 0
+    if "ymxr_lt0" in symbols:
+        names |= {"env", "cwide", "lt", "lv", "le", "lh"}
+    RAISED.clear()
+    for title, at, lookup in tone_cases():
+        if lookup and "ymxr_lt0" not in symbols:
+            continue
+        try:
+            ticks += check(at, *played_on(at, code, symbols), kit=True)[1]
+        except AssertionError as e:
+            raise AssertionError("%s: %s" % (title, e))
+        played += 1
+    assert RAISED == names, "the write of 15 was in the handlers %s, and not in %s" % (
+        sorted(RAISED), sorted(names))
+    return ("tone periods whose coarse half changes: %d tunes, %d ticks in %d handlers, and"
+            " no period between two writes is below the old and the new one"
+            % (played, ticks, len(names)))
+
+
 def widekept(code, symbols):
     """Checks starts through ymxr_widestart, for a source that is counted or
     has several columns, with bits 5 and 6 of the control column at 0 and a
@@ -7074,8 +7193,16 @@ def handler_at(m, symbols, name, i):
         # a player without the deferred start only has bank 0
         return at
     bank = bank_of(symbols)
-    named = (0, symbols["SQ_OTHER"]) if name == "sq" else (0,)
+    named = (0, symbols["SQ_OTHER"]) if name == "sq" else (0, first_byte(symbols, name, i) - at)
     return at + bank if vector_of(m, symbols, i) - at - bank in named else at
+
+
+def first_byte(symbols, name, i):
+    """The address of the first byte of effect i's handler with this name. A
+    handler of several columns begins with the write of 15 to the coarse
+    register, before its label (68k/player/ticks.S, TSAFE)."""
+    label = "ymxr_%s%d" % (name, i)
+    return CODE + symbols.get(label + "_safe", symbols[label])
 
 
 def lookup_kind(model, i):
@@ -7485,6 +7612,15 @@ def running(m, symbols, model, i, said, ticked=False):
         return
     assert m.byte(at + sel) == first, \
         "%seffect %d's handler selects R%d first, not R%d" % (said, i, m.byte(at + sel), first)
+    if model.raises(i):
+        # the vector has the address of the write before the handler, a move.l
+        # whose third byte is the coarse register
+        coarse = TARGETS[fx["using"]][-1][0]
+        at -= equate("WSAFE", symbols)
+        actual = m.byte(at + 2)
+        assert actual == coarse, "%seffect %d first writes 15 to R%d, not to R%d" % (
+            said, i, actual, coarse)
+        RAISED.add(name)
     assert vector_of(m, symbols, i) == at, \
         "%seffect %d's vector is at %x, not at its handler at %x" % (
             said, i, vector_of(m, symbols, i), at)
@@ -8130,6 +8266,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             # whether the tick runs its separate handler
             copy = copy_kind(model, i, deferred=False)
             moved = copy and aimed(m, symbols, i)
+            raised = model.raises(i)
+            using, had = fx["using"], list(m.regs)
             if fx.get("synced"):
                 # the word that the frame writes: the displacement of the
                 # bra.w into the pads for n - 1 steps, with TPAD bytes for
@@ -8178,10 +8316,16 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                                             cut_shape(tune, read[0]), then)
                 if i == highest(tune.effects):
                     kind += HIGHEST
-                tick_cost.setdefault(kind, set()).add(cycles.cycles - before)
+                # the tables have the ticks without the write of 15
+                tick_cost.setdefault(kind, set()).add(
+                    cycles.cycles - before - (raise_cost() if raised else 0))
                 tick_cycles += cycles.cycles - before
             ticks += 1
             assert masked(m.psg) == masked(want), "frame %d: tick of effect %d wrote %s, not %s" % (f, i, m.psg, want)
+            if raised:
+                periods = tone_periods(TARGETS[using][0][0], had, m.psg)
+                assert min(periods) == min(periods[0], periods[-1]), \
+                    "frame %d: a tick of effect %d writes the periods %s" % (f, i, periods)
             if ticked is not None:
                 ticked.append((f, i) + read + (list(m.psg),))
             timers.apply(m.mfp)
@@ -8866,7 +9010,7 @@ def mapped_read(code, symbols, cycles_of, general, plays):
                 span(ident or {0}), span(looked or {0}))
     three = moves.get("lb", set()) | moves.get("lv", set())
     every = set().union(*moves.values()) if moves else {0}
-    if moves.get("lk") != {min(every)} or three != {max(every)}:
+    if moves.get("lk") != {min(every)} or max(three, default=0) != max(every):
         stale.append("the moves between the identity and a transformation are %s" % moves)
     compare_row(stale, frame_at, "Remap operation", "Move one column", span(moves.get("lk", {0})))
     compare_row(stale, frame_at, "Remap operation", "Move three columns", span(three or {0}))
@@ -9241,13 +9385,15 @@ def cut_read(code, symbols, cycles_of, general):
             f = cost.index(max(cost))
             whole.append((max(cost), f, [(what, shape) for g, _, what, shape in cuts
                                          if g == f and what.startswith("start")]))
-    # The complete calls that are over the budget, the most expensive one
-    # first. Each must be at the first row of its tune, and all must start the
-    # same number of sources. The first has them with a transformation, and
-    # the second has sources of two and three columns with a cut.
-    whole.sort(reverse=True)
+    # The complete calls that are over the budget. Each must be at the first
+    # row of its tune, and all must start the same number of sources. One has
+    # them with a transformation, and the other has sources of two and three
+    # columns with a cut.
     wide = ("two columns", "three columns", "counted two columns", "counted three columns")
     starts = {len(begun) for _, _, begun in whole}
+    def mapped(begun):
+        return sum(shape.startswith("mapped ") for _, shape in begun)
+    whole.sort(key=lambda one: -mapped(one[2]))
     if any(f for _, f, _ in whole) or len(starts) != 1:
         stale.append("the calls past R4.5 counted whole are at %s"
                      % [(cost, f, begun) for cost, f, begun in whole])
@@ -9255,9 +9401,8 @@ def cut_read(code, symbols, cycles_of, general):
         stale.append("cut call peaks or starts differ from the budget comparison")
     else:
         (_, _, a), (_, _, b) = whole
-        compare_row(stale, section, "Cut sample", "First rows by cost",
-                    len(played), len(whole), next(iter(starts)),
-                    sum(shape.startswith("mapped ") for _, shape in a),
+        compare_row(stale, section, "Cut sample", "First rows",
+                    len(played), len(whole), next(iter(starts)), mapped(a),
                     sum("under a cut" in what for what, _ in a),
                     sum("under a cut" in what and shape in wide for what, shape in b), cycles=())
     return stale
@@ -11862,12 +12007,11 @@ def hatari(ym, code, symbols, perf=False):
             for i in range(4)]
     # the two handlers for a target that writes several registers, also one
     # for each effect (68k/player/ticks.S, TICKW)
-    two = symbols["ymxr_two1"] - symbols["ymxr_two0"]
-    twos = [(base + symbols["ymxr_two%d" % i], base + symbols["ymxr_two%d" % i] + two)
-            for i in range(4)]
-    three = symbols["ymxr_three1"] - symbols["ymxr_three0"]
-    threes = [(base + symbols["ymxr_three%d" % i],
-               base + symbols["ymxr_three%d" % i] + three) for i in range(4)]
+    def several(name):
+        size = symbols["ymxr_%s1" % name] - symbols["ymxr_%s0" % name]
+        begins = [base + first_byte(symbols, name, i) - CODE for i in range(4)]
+        return [(begin, begin + size) for begin in begins]
+    twos, threes = several("two"), several("three")
     # The two counted handlers, for one column and for several
     # (68k/player/ticks.S, TICKC and TICKW with a counter). Without a handler
     # in these lists, its writes would not belong to an effect. Its ticks
@@ -11876,17 +12020,13 @@ def hatari(ym, code, symbols, perf=False):
     cnt = symbols["ymxr_cnt1"] - symbols["ymxr_cnt0"]
     cnts = [(base + symbols["ymxr_cnt%d" % i], base + symbols["ymxr_cnt%d" % i] + cnt)
             for i in range(4)]
-    env = symbols["ymxr_env1"] - symbols["ymxr_env0"]
-    envs = [(base + symbols["ymxr_env%d" % i], base + symbols["ymxr_env%d" % i] + env)
-            for i in range(4)]
-    # the counted handler for three columns, which a start and a recut with a
-    # cut use (68k/player/cut.S)
-    cwide = symbols["ymxr_cwide1"] - symbols["ymxr_cwide0"]
-    cwides = [(base + symbols["ymxr_cwide%d" % i], base + symbols["ymxr_cwide%d" % i] + cwide)
-              for i in range(4)]
+    # cwide is for three columns, which a start and a recut with a cut use
+    # (68k/player/cut.S)
+    envs, cwides = several("env"), several("cwide")
     # in a core with the lookup, each kind of lookup handler, from its label
     # to the label of its end (68k/player/lookup_ticks.S)
-    looks = [[(base + symbols["ymxr_%s%d" % (kind, i)], base + symbols["ymxr_%s%d_end" % (kind, i)])
+    looks = [[(base + first_byte(symbols, kind, i) - CODE,
+               base + symbols["ymxr_%s%d_end" % (kind, i)])
               for kind in ("lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh")
               if "ymxr_%s%d_end" % (kind, i) in symbols]
              for i in range(4)]
@@ -13027,7 +13167,7 @@ def played_on(at, code, symbols):
 
 # The checks before the tunes that get their player from played_on. With
 # -linked these play their tunes on linked players.
-LINKABLE = ("deferred", "mapped", "cutting", "copying", "syncing", "loops")
+LINKABLE = ("deferred", "mapped", "cutting", "copying", "syncing", "loops", "tones")
 
 # The tunes of -generated. Tune N comes from a random generator with seed N.
 # So tune I of a run from seed S is tune S + I, and -generated1 -seedN plays
@@ -14695,9 +14835,9 @@ def buffered_names(args, wide, swept=False):
     """The tunes for a check of the buffered player. These are the tunes in
     the arguments, or without any those of the conformance kit, the
     fixtures in ym/test, the hard sync of ym/square-sync, and the songs of
-    ym/rhyme if that folder is there. Those of sync_cases come after them,
-    without -map only the ones that do not need the lookup. With -corpus a
-    selection from the corpus comes last.
+    ym/rhyme if that folder is there. Those of sync_cases and tone_cases
+    come after them, without -map only the ones that do not need the lookup.
+    With -corpus a selection from the corpus comes last.
 
     With -map these come before that: the tunes of mapped_tunes, the copies
     for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
@@ -14711,7 +14851,7 @@ def buffered_names(args, wide, swept=False):
     without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
-    made = [at for _, at, lookup in sync_cases() if MAP or not lookup]
+    made = [at for _, at, lookup in sync_cases() + tone_cases() if MAP or not lookup]
     if MAP:
         work = tempfile.mkdtemp(prefix="ymxr-undeferred")
         kit = os.path.join(ROOT, "doc", "conformance", "tunes")
@@ -18774,13 +18914,15 @@ def waits_runs():
         compare_row(stale, text, "a tick waits for", label, *row)
         if late > (longest if has(label, "deferred") else buffered) + 20:
             stale.append("%s, buffered: %d cycles on the same timer" % (label, late))
-    for label, tick in (("a tick of one column", "one column"),
-                        ("a tick of three columns", "three columns"),
-                        ("a tick of a sync target, length 1", "a target of a sync")):
+    # the three columns are those of setVoice, with several coarse values
+    more, = numbers(text, "a tick with", "the write of 15 before a tone period")
+    for label, tick, write in (("a tick of one column", "one column", 0),
+                               ("a tick of three columns", "three columns", more),
+                               ("a tick of a sync target, length 1", "a target of a sync", 0)):
         for cost, drum in zip(numbers(text, "a tick of", tick), (True, False)):
-            counted = result.get((label, drum), (None, cost))[1]
-            if counted != cost:
-                stale.append("%s: %d cycles from Hatari, counted %d" % (label, cost, counted))
+            counted = result.get((label, drum), (None, cost + write))[1]
+            if counted != cost + write:
+                stale.append("%s: %d cycles in the table, counted %d" % (label, cost + write, counted))
     if stale:
         raise SystemExit("-waits: performance.md differs:\n" + "\n".join(stale))
     return "%d operations: the longest waits of a tick are those in performance.md" % len(WAITS)
@@ -20126,6 +20268,7 @@ def main():
                           ("halves", lambda: halves(code, symbols)),
                           ("loops", lambda: short_loops(defines)),
                           ("voices", lambda: voices(code, symbols)),
+                          ("tones", lambda: tones(code, symbols)),
                           ("widekept", lambda: widekept(code, symbols)),
                           ("envelope", lambda: envelope(code, symbols)),
                           ("wholebyte", lambda: wholebyte(code, symbols)),

@@ -73,6 +73,7 @@
 ; \columns uses the transformation. The others are written as in TICKW
 ; (SPEC.md 1.10.1).
                 .macro  TICKWL  name,columns,counted,look,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
+                TSAFE   \name
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register
@@ -339,7 +340,7 @@ KD_SIZE         equ     32
                 .if     (\{p}_KEY-1)<>KEY_\{p}
                 .error  "a lookup instance reads its page at another offset than its KEY_ equate"
                 .endif
-                .if     \{p}_SIZE>256
+                .if     \{p}_SIZE>(256-WSAFE)
                 .error  "a lookup instance is larger than a page"
                 .endif
                 .endm
@@ -384,9 +385,10 @@ KEY_LG          equ     KEY_LB
 KEY_LH          equ     KEY_LV
 LOOK_KINDS      equ     10
 ; The distance between the references of two effects, modulo 256. It is the
-; size of a marked handler of three columns. The padding before each handler
-; puts its page read at e * LOOK_STRIDE after that of effect 0, modulo 256,
-; where the pages of effect e are.
+; size of a marked handler of three columns with the write before it (ticks.S,
+; TSAFE). The padding before each handler puts its page read at
+; e * LOOK_STRIDE after that of effect 0, modulo 256, where the pages of
+; effect e are.
 ;
 ; With a distance of 128, two effects would have their reads at the same
 ; address modulo 256. If the code of such a handler is 128 bytes, it therefore
@@ -394,7 +396,7 @@ LOOK_KINDS      equ     10
 ; deferred starts, the path of the loop ends in a bra.w to the end of a pass
 ; (ticks.S, PASSEND), instead of the end of the mark, an end of interrupt and
 ; an rte.
-LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)-(6*YMXR_PERF)))
+LOOK_CODE       equ     WSAFE+96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)-(6*YMXR_PERF)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else
