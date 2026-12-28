@@ -1,17 +1,20 @@
 """The tunes with pitch sources that the rig plays (test_ymxr.py).
 
 written_tunes has the tunes that are written out here, and random_tune makes
-one from random numbers. Each is a YMXS structure of version 16 (YMXS,
-SPEC.md 3.10, json.md), which ymxs-to-ymxr converts to a tune file of
-version 17, or of version 18 if a pitch source has a cut or a deferred
-start (SPEC.md 3.7).
+one from random numbers. Each is a YMXS structure (YMXS, SPEC.md 3.10,
+json.md), of version 17 if a timer has a level part or a shape part, and of
+version 16 otherwise. ymxs-to-ymxr converts it to a tune file of version 17,
+or of version 18 if a pitch source has a cut or a deferred start (SPEC.md
+3.7).
 
 In a random tune, one to four timers run pitch sources and sources on other
 targets after each other. Beside them the rows set registers and sync
 voices. A start can have a mapping or a cut, can be deferred, and can start
 copy from frame. In more than half of the tunes a pitch source can also have
 a cut, and a later row can change it. In half of these a start can also be
-deferred to a pitch source or from one. A timer can be claimed and restored.
+deferred to a pitch source or from one. In one tune of three the pitch
+sources have a level part, and those for pitchBuzzer a shape part, which
+later rows change. A timer can be claimed and restored.
 """
 
 WRITER = "68k/test/emu/pitch_tunes.py"
@@ -27,6 +30,9 @@ TIMER = ("source", "target", "prescaler", "count", "timerReset", "placeReset", "
 # up.
 SCALE = {"period": 4095 * 65536, "octave": 128}
 
+# The columns of a mapping in their order (YMXS, json.md 6.7).
+MAPPING = ["r%d" % register for register in range(14)] + ["level", "shape"]
+
 # The number of values that each register can have.
 VALUES = (256, 16, 256, 16, 256, 16, 32, 64, 32, 32, 32, 256, 256, 16)
 
@@ -35,20 +41,22 @@ PITCH_TONE, PITCH_BUZZER, TONE, ENVELOPE, SYNC_TONE = 31, 34, 14, 20, 25
 
 
 def structure(tune):
-    """A structure with one tune, whose fields are in their order."""
-    return {"format": "ymxs", "version": 16,
+    """A structure with one tune, whose fields are in their order. A level part
+    and a shape part need version 17 (YMXS, json.md 2.1)."""
+    maps = [tune[key].get("mapping", {}) for key in TUNE if key[:5] == "timer" and key in tune]
+    version = 17 if any("level" in one or "shape" in one for one in maps) else 16
+    return {"format": "ymxs", "version": version,
             "tunes": [{key: tune[key] for key in TUNE if key in tune}]}
 
 
 def columns(rows, timer):
     """The columns of a timer. timer has a dictionary from a row to a value for
-    each. A column without a value is left out, and a mapping has one column
-    for each register."""
+    each. A column without a value is left out, and a mapping has a column
+    for each of its parts."""
     def column(by_row):
         return [by_row.get(row, -1) for row in range(rows)]
-    return {key: {name: column(one) for name, one in sorted(
-        timer[key].items(), key=lambda one: int(one[0][1:]))} if key == "mapping"
-            else column(timer[key]) for key in TIMER if timer.get(key)}
+    return {key: {name: column(timer[key][name]) for name in MAPPING if timer[key].get(name)}
+            if key == "mapping" else column(timer[key]) for key in TIMER if timer.get(key)}
 
 
 def written(title, rows, sources, detunes, timers, repeat=0, registers=None, maps=()):
@@ -98,7 +106,11 @@ def written_tunes():
       and to and from a source of volumes. Some wait for several frames, in
       which another start replaces them, a stop or a start drops them, or a row
       resets the place, changes the rate or changes the mapping of the volumes
-      that run"""
+      that run
+    - level parts and shape parts: changes of one alone, with a note, a cut, a
+      rate or a reset, and to a part with the same values. They come under a
+      cut of one level, after a deferred start, and before a start that uses
+      the kept part"""
     wave = [0, 1, 2, 3, 3, 2, 1, 0]
     flat = [0] * 16
     even = [3 * level for level in range(16)]
@@ -180,6 +192,30 @@ def written_tunes():
         placeReset={0: 1, 3: 1, 14: 1, 24: 1}, deferred={3: 1, 14: 1, 24: 1},
         note={3: 512, 12: 520, 24: 515}, detune={3: 1, 24: 2},
         mapping={"r10": {0: 1, 4: 2, 5: 0, 14: 2, 25: 1}})
+    # Transformation 1 has one level for two, 2 has the level above, 3 has
+    # other shapes and another order of the levels, and 4 is the identity.
+    maps = [[level // 2 for level in range(16)], [min(level + 1, 15) for level in range(16)],
+            [value ^ 2 for value in range(16)], list(range(16))]
+    through = {"A": started(1, 31, 512), "B": started(3, 9, 0, prescaler=200, count=99),
+               "D": started(2, 34, 300, 2, count=83)}
+    through["A"].update(
+        source={0: 1, 12: 1, 20: 1}, deferred={12: 1, 20: 1}, placeReset={0: 1, 12: 1, 18: 1},
+        prescaler={0: 50, 18: 50}, count={0: 61, 18: 70},
+        note={0: 512, 4: 520, 12: 530, 20: 540}, detune={0: 1, 18: 2},
+        first={0: 0, 6: 3, 10: 0, 12: 2, 20: 0}, last={0: 7, 6: 4, 10: 7, 12: 5, 20: 7},
+        mapping={"level": {0: 0, 2: 1, 4: 2, 6: 1, 8: 2, 10: 4, 12: 1, 16: 0, 18: 2}})
+    through["B"].update(
+        source={0: 3, 5: 1, 15: 1}, target={0: 9, 5: 32}, prescaler={0: 200, 5: 50, 9: 64},
+        count={0: 99, 5: 77, 9: 50}, timerReset={0: 1, 5: 1, 15: 1},
+        placeReset={0: 1, 5: 1, 15: 1}, stop={11: 1}, note={5: 640, 15: 650},
+        detune={5: 1}, mapping={"level": {3: 1, 9: 0, 13: 2}})
+    through["D"].update(
+        source={0: 2, 13: 2, 22: 2}, deferred={13: 1, 22: 1}, prescaler={0: 50, 8: 64},
+        count={0: 83, 8: 60}, timerReset={0: 1, 10: 1}, placeReset={0: 1, 10: 1, 13: 1},
+        note={0: 300, 4: 301, 13: 310, 22: 305}, detune={0: 2, 17: 1, 22: 2},
+        first={0: 0, 6: 1, 13: 0, 19: 2, 22: 0}, last={0: 5, 6: 4, 13: 5, 19: 2, 22: 5},
+        mapping={"level": {0: 0, 6: 3, 13: 0, 17: 1, 22: 0},
+                 "shape": {0: 0, 2: 3, 4: 0, 6: 3, 8: 0, 10: 3, 13: 0, 17: 3, 19: 4, 20: 0}})
     return [
         ("three voices with a pitch source",
          written("three voices", 24, [wave, [0, 3, 6, 9, 12, 15], [15, 0]],
@@ -210,7 +246,10 @@ def written_tunes():
                                          [2] * 6, [15, 9, 4], [12, 10, 8, 6, 4, 2, 0, 1],
                                          [[2, 10], [0, 8], [3, 12], [1, 14]]],
                  [even, wide, down], waits,
-                 maps=[[15 - level for level in range(16)], [level // 2 for level in range(16)]]))]
+                 maps=[[15 - level for level in range(16)], [level // 2 for level in range(16)]])),
+        ("level parts and shape parts of pitch sources",
+         written("parts", 26, [wave, [[0, 8], [1, 12], [1, 10], [2, 14], [3, 8], [0, 10]],
+                               [15, 12, 9, 6, 3, 0]], [even, wide], through, maps=maps))]
 
 
 def drawn(rng, weights):
@@ -311,8 +350,9 @@ class RandomTimer:
             self.claims = "inside"
         self.claimed = self.claims is None
         # whether a start came at or after the repeat row, the lowest number
-        # of rows of the started sources, and the rows with a recut
-        self.looped, self.shortest, self.recuts = False, 256, []
+        # of rows of the started sources, the rows with a recut, and the
+        # starts and changes of a pitch source, for the parts
+        self.looped, self.shortest, self.recuts, self.pitches = False, 256, [], []
 
     def rate(self, row):
         """Sets a rate of at most 2,500 ticks a second. In a tune with
@@ -383,6 +423,7 @@ class RandomTimer:
         if group == "pitch":
             self.kind = kind
             self.note(row, kind)
+            self.pitches.append((row, kind, True))
             if self.cutting and self.parted and rng.random() < .7:
                 cut = sorted((rng.randrange(count), rng.randrange(count)))
         else:
@@ -405,6 +446,7 @@ class RandomTimer:
         cut, the note and the detune can stay."""
         rng, timer = self.rng, self.timer
         self.note(row, self.kind)
+        self.pitches.append((row, self.kind, False))
         if self.cutting and self.parted and rng.random() < .4:
             self.recuts.append(row)
             if rng.random() < .4:
@@ -463,15 +505,30 @@ class RandomTimer:
             timer["claimRestore"][row] = 3 if timer["claimRestore"].get(row) == 1 else 2
             self.claimed, self.running = False, None
 
-    def columns(self):
-        """Plays the rows, and returns the columns. A recut is inside every
-        source that the timer has started."""
+    def play_all(self):
+        """Plays the rows. A recut is inside every source that the timer has
+        started."""
         for row in range(self.rows):
             self.play(row)
         for row in self.recuts:
             self.timer["first"][row], self.timer["last"][row] = sorted(
                 (self.rng.randrange(self.shortest), self.rng.randrange(self.shortest)))
-        return columns(self.rows, self.timer)
+
+    def map_pitches(self, tones, every):
+        """Sets the level part and on pitchBuzzer the shape part, at most of
+        the starts and half of the changes of a pitch source. The note and
+        the detune of such a change can then stay. tones has the numbers of
+        the level parts for a tone, and every the numbers for the rest."""
+        rng, timer = self.rng, self.timer
+        for row, kind, starts in self.pitches:
+            sets = [part for part in ("level", "shape")[:1 + (kind == "buzzer")]
+                    if rng.random() < (.9 if starts else .5)]
+            for part in sets:
+                timer["mapping"].setdefault(part, {})[row] = rng.choice(
+                    every if kind == "buzzer" else tones)
+            if sets and not starts and rng.random() < .4:
+                for value in (timer["note"], timer["detune"]):
+                    value.pop(row, None)
 
 
 def random_tune(rng, title):
@@ -516,8 +573,20 @@ def random_tune(rng, title):
     # each timer has a group with a pitch target
     owners.update(zip(rng.sample(("tone A", "tone B", "tone C", "envelope"), len(letters)),
                       letters))
+    timers = {}
     for letter in letters:
-        timer = RandomTimer(rng, tune, pools, [g for g, one in owners.items() if one == letter],
-                            parted, waiting)
-        tune["timer" + letter] = timer.columns()
+        timers[letter] = RandomTimer(
+            rng, tune, pools, [g for g, one in owners.items() if one == letter], parted, waiting)
+        timers[letter].play_all()
+    # The parts are drawn last, so the other draws are the same with them and
+    # without them. Two transformations keep the order of the levels, because
+    # the player has one order for those of a tone (SPEC.md 3.7).
+    if rng.random() < 1 / 3:
+        tune["transformations"] += [
+            {"name": "transformation %d" % n, "entries": sorted(
+                rng.randrange(16) for _ in range(16))} for n in (3, 4)]
+        for timer in timers.values():
+            timer.map_pitches((0, 4, 5), range(6))
+    for letter, timer in timers.items():
+        tune["timer" + letter] = columns(rows, timer.timer)
     return structure({key: one for key, one in tune.items() if one or key[:5] != "timer"})
