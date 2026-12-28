@@ -64,11 +64,8 @@ ymxr_wperf:     move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)
 ; ymxr_wnear: d0 becomes the time from the play call to that tick. Every other
 ; register is kept.
 ymxr_wnear:     sub.l   d7,d0
-                bcs.s   .before
-                cmp.l   d7,d0
-                bls.w   ymxr_wvalue
-                rts                             ; more than G after the call
-.before:        bsr.w   ymxr_wvalue
+                bcc.w   ymxr_wvalue
+                bsr.w   ymxr_wvalue
                 addq.l  #4,sp
                 bra.w   ymxr_bnarm_before
 ; ymxr_wtail: the target of the end of the arming, 22 bytes before a6, and the
@@ -78,9 +75,7 @@ ymxr_wtail:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)
                 bra.w   ymxr_bnarm_tail+6
 .pitch:         move.w  #(ymxr_ptailp-ymxr_bbase)&$FFFF,-22(a6)
-                lsl.b   #3,d6
-                move.b  d6,(a6)+                ; the effect's offset
-                move.b  d4,(a6)+
+                move.b  d4,-19(a6)
                 move.w  #$6008,(a6)+            ; bra.s, over the three values
                 addq.l  #8,a6                   ; of ymxr_wnear
                 bra.w   ymxr_armdone

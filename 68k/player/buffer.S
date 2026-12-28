@@ -584,7 +584,9 @@ ymxr_parmh:     dc.l    0
 ;
 ; d0, d1, d3, d4, a1 and a2 are clobbered.
 ymxr_ptail:     movea.l (sp)+,a2
-                addq.l  #2,a2                   ; the vector
+                moveq   #0,d5
+                move.b  (a2),d5                 ; the effect's offset
+                addq.l  #2,a2
                 movea.l (a2)+,a1                ; the installer
                 move.l  ymxr_parmh-ymxr_bbase(a4),INST_VEC(a1)
                 move.b  (a2)+,INST_CNT(a1)
@@ -592,37 +594,39 @@ ymxr_ptail:     movea.l (sp)+,a2
                 move.w  (a2)+,d1
                 move.b  d0,0(a1,d1.w)           ; the select
                 move.w  (a2)+,INST_SKIP(a1)
+                move.l  a1,d4
                 move.l  (a2)+,d1                ; the hook's address
                 beq.s   .kept
                 move.l  d1,INST_BACKA(a1)
-                move.l  a1,d4
                 movea.l d1,a1
                 move.w  (a2)+,d3                ; the branch
                 move.w  (a1),d0                 ; the word the hook replaces
                 exg     d4,a1
                 move.w  d0,INST_BACKW(a1)
-                movea.l d4,a1
+                exg     d4,a1
                 move.w  (a2)+,d1
                 move.w  d3,0(a0,d1.w)           ; FX_HOOKW
+                move.l  a1,d0
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  d5,a1
+                move.b  6(a1),d1                ; the bits of its select
+                movea.w 2(a1),a1
                 ori.w   #$0700,sr
+                and.b   (a1),d1
+                beq.s   .start                  ; the timer has stopped
+                movea.l d0,a1
                 move.w  d3,(a1)                 ; the hook
                 move.w  (sp)+,sr
                 jmp     (a2)
-.kept:          move.l  a1,d4                   ; the old start still waits
-                move.w  INST_BACKW(a1),d0       ; if its hook is in place
-                movea.l INST_BACKA(a1),a1
+.kept:          move.w  INST_BACKW(a1),d0       ; the hook in its place: the
+                movea.l INST_BACKA(a1),a1       ; old start still waits
                 cmp.w   (a1),d0
                 beq.s   .made
                 move.w  (sp)+,sr
                 jmp     (a2)
-.made:          ori.w   #$0700,sr               ; if not, the new start is
-                move.w  -16(a2),d0              ; made here
-                lea     ymxr_timers-ymxr_bbase(a4),a1
-                moveq   #-8,d1
-.find:          addq.w  #8,d1                   ; the timer with the vector
-                cmp.w   (a1,d1.w),d0
-                bne.s   .find
-                movea.l d4,a1
+.made:          ori.w   #$0700,sr
+.start:         movea.l d4,a1                   ; the start is made here
+                move.w  d5,d1
                 bsr.w   ymxr_pstart
                 move.w  (sp)+,sr
                 jmp     (a2)
@@ -656,7 +660,7 @@ ymxr_pdrop:     movea.l (sp)+,a2
 ; the tick is within G of the play call. The count is therefore only one
 ; or two passes from m_s.
 ymxr_ptailn:    movea.l (sp)+,a2
-                addq.l  #2,a2                   ; the vector
+                addq.l  #2,a2
                 movea.l (a2)+,a1                ; the installer
                 move.l  ymxr_parmh-ymxr_bbase(a4),INST_VEC(a1)
                 move.b  (a2)+,INST_CNT(a1)
@@ -671,16 +675,17 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.w  (a2)+,d3                ; the branch
                 move.w  (a1),d0                 ; the word the hook replaces
                 moveq   #0,d1
-                move.b  2(a2),d1                ; the effect's offset
+                move.b  -18(a2),d1              ; the effect's offset
                 move.l  a1,-(sp)
                 lea     ymxr_timers-ymxr_bbase(a4),a1
                 move.w  (a1,d1.w),d5            ; its vector
                 lsr.w   #2,d5
                 and.w   #9,d5
+                ori.w   #$0700,sr
                 lea     WS_NPASS(a0),a1
                 move.b  (a1,d5.w),d5            ; its pass count
                 movea.l (sp)+,a1
-                sub.b   3(a2),d5                ; less m_s
+                sub.b   -17(a2),d5              ; less m_s
                 bpl.s   .came
                 move.w  d3,(a1)                 ; the hook
                 bra.s   .back
@@ -693,7 +698,6 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.w  d0,INST_BACKW(a1)
                 move.w  (a2)+,d1
                 move.w  d3,0(a0,d1.w)           ; FX_HOOKW
-                addq.l  #2,a2
                 move.w  (sp)+,sr
                 jmp     (a2)
 
@@ -1240,27 +1244,10 @@ ymxr_mtakek:
 .set:
                 .endif
                 move.l  d0,-(sp)
-                .if     YMXR_DEFER
-                cmp.b   #$E0,d2                 ; the timer and the place
-                bcs.s   .flags                  ; reset
-                btst    #3,FX_MARK(a3)          ; a source that loops, on an
-                beq.s   .flags                  ; effect that defers a start
-                tst.b   FX_DEFERS(a3)
-                beq.s   .flags
-                tst.w   WS_G(a0)                ; the pass count, which the
-                bne.s   .flags                  ; near rule reads, runs on
-                moveq   #7,d0                   ; a select of 0 stops it
-                and.b   d2,d0
-                beq.s   .flags
-                sf      FX_AOK(a3)
-                bsr.w   ymxr_mlfrom             ; followed as from a start
-                bra.s   .kept
-.flags:
-                .endif
                 moveq   #-32,d0                 ; bits 7 to 5
                 and.b   d2,d0
                 bsr.s   ymxr_mtake
-.kept:          move.l  (sp)+,d0
+                move.l  (sp)+,d0
                 rts
                 .if     YMXR_DEFER
 ; For the first row of the effect with record a3 after the model has made
@@ -4738,10 +4725,12 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
 .rem:           clr.w   d0
                 swap    d0
                 beq.s   .exact                  ; a tick at C - G
-                sub.l   d4,d0
-                add.l   d7,d0
-                add.l   d7,d0
-                bpl.s   .exact                  ; the next at most 2 G on
+                neg.l   d0
+                add.l   d4,d0                   ; the next one, from the play
+                sub.l   d7,d0                   ; call
+                bcs.s   .exact                  ; before the call
+                bsr.w   .within
+                bls.s   .exact
 .far:           bra.w   ymxr_armdone
 .two:           clr.w   d0                      ; otherwise the high word's
                 swap    d0                      ; remainder, then the low
@@ -4808,8 +4797,8 @@ ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
                 .endif                          ; (pitch_row.S, ymxr_wnear)
                 sub.l   d7,d0                   ; PD' less G, from the play
                 bcs.s   .before                 ; call
-                cmp.l   d7,d0
-                bhi.s   .out                    ; more than G after it
+                bsr.s   .within
+                bhi.s   .out
 .at:            move.l  d0,FX_PD(a3)
                 move.w  a1,d4                   ; m_s
                 add.b   FX_APASS(a3),d4
@@ -4834,10 +4823,17 @@ ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
 ymxr_bnarm_tail equ     *
                 .endif
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)
-                lsl.b   #3,d6
-                move.b  d6,(a6)+                ; the effect's offset
-                move.b  d4,(a6)+                ; m_s
+                move.b  d4,-19(a6)              ; m_s
                 bra.w   ymxr_armdone
+; Compares d0, a time after the play call, with G + L / 8. Every register is
+; kept.
+.within:        move.l  d1,-(sp)
+                move.l  WS_L(a0),d1
+                lsr.l   #3,d1
+                add.l   d7,d1
+                cmp.l   d1,d0
+                movem.l (sp)+,d1                ; the flags stay
+                rts
 .before:
                 .if     YMXR_MAP
 ymxr_bnarm_before equ   *

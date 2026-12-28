@@ -349,12 +349,12 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 movem.l d0-d3/a4-a5,-(sp)
                 movea.l FX_PAIR(a3),a4
                 movea.l (a4),a5
-                move.l  a5,4(a6)                ; the chain that runs
+                move.l  a5,2(a6)                ; the chain that runs
                 moveq   #0,d1
                 move.b  FX_AC(a3),d1
                 subq.b  #1,d1
                 addq.w  #1,d1                   ; its count, 256 for 0
-                move.w  d1,8(a6)
+                move.w  d1,6(a6)
                 move.w  CH_LAST(a5),d2
                 sub.w   CH_FIRST(a5),d2
                 move.w  PR_SHIFT(a4),d3
@@ -365,7 +365,7 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 lsr.w   #1,d2                   ; half a pass, in counts
                 divs    d5,d0
                 add.w   d0,d2
-                move.w  d2,10(a6)               ; and the time to the tick
+                move.w  d2,8(a6)                ; and the time to the tick
                 movem.l (sp)+,d0-d3/a4-a5
 .done:          rts
 
@@ -384,7 +384,7 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
 ; tick, in counts of the timer. This runs at level 7.
 ymxr_ptailp:    movea.l (sp),a1
                 movem.l d2/a3/a5-a6,-(sp)
-                movea.l 24(a1),a6
+                movea.l 22(a1),a6
                 movea.l CH_PAIR(a6),a5
                 PLACE   a5,a3
                 bsr     ymxr_qrowof
@@ -393,10 +393,10 @@ ymxr_ptailp:    movea.l (sp),a1
                 move.w  PR_SHIFT(a5),d4
                 subq.w  #3,d4
                 asr.w   d4,d3                   ; the rows from it to row L
-                move.w  28(a1),d4
+                move.w  26(a1),d4
                 muls    d4,d3
                 moveq   #0,d0
-                move.b  20(a1),d0               ; the effect's offset
+                move.b  (a1),d0                 ; the effect's offset
                 lea     ymxr_pntab-ymxr_bbase(a4),a5
                 adda.w  d0,a5
                 move.b  2(a5),d2
@@ -416,9 +416,9 @@ ymxr_ptailp:    movea.l (sp),a1
                 beq.s   .none
                 sub.w   d4,d3                   ; a latched tick comes first
 .none:          moveq   #0,d0
-                move.b  20(a1),d0
-                move.b  21(a1),d1
-                cmp.w   30(a1),d3
+                move.b  (a1),d0
+                move.b  1(a1),d1
+                cmp.w   28(a1),d3
                 .if     YMXR_PERF
                 blt.s   .yet
 ; The call makes the start, and the head of the effect gets the handler of a new

@@ -379,7 +379,10 @@ ymxr_arm_wide   equ     *
                 move.w  d6,d5
                 lsl.w   #3,d5
                 adda.w  d5,a5                   ; the effect's timer
-.tail:          move.w  (a5),(a6)+
+.tail:          move.w  d6,d0
+                lsl.w   #3,d0
+                move.b  d0,(a6)+                ; the effect's offset, and a
+                sf      (a6)+                   ; byte for ymxr_bnarm
                 lea     ymxr_timers(pc),a4
                 adda.w  4(a5),a4                ; the effect's installer
                 move.l  a4,(a6)+
@@ -455,9 +458,7 @@ ymxr_arm_hsite  equ     *
                 move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
                 addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
                 clr.b   FX_MARK(a3)             ; which replaces the halt
-                tst.w   WS_G(a0)                ; or where G is not 0, the
-                beq.s   .done                   ; arming (#473, decision 1),
-                bra.w   ymxr_bnarm              ; which ends at ymxr_armdone
+                bra.w   ymxr_bnarm              ; or the arming, which ends at
 .kept:          clr.l   (a6)+                   ; the hook stays
 ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1
