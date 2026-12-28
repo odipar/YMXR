@@ -803,7 +803,8 @@ final class RigCallsTest {
         List<String> names = List.of("three-voices-with-a-pitch-source",
                 "pitch-sources-of-one-level", "pitch-sources-of-64-rows-and-of-16-levels",
                 "a-pitch-source-at-the-place-of-one-before-it",
-                "pitch-sources-after-stops-and-beside-other-sources");
+                "pitch-sources-after-stops-and-beside-other-sources",
+                "one-pitch-source-on-two-timers-at-the-ends-of-the-scale");
         return played(List.of(List.of("-advance", "-frames300"), List.of("-ticked", "-frames200"),
                 List.of("-timed", "-frames60"), List.of("-ticked", "-frames200", "-linked")), "",
                 run -> {

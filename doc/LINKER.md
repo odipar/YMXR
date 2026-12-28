@@ -77,6 +77,8 @@ code: the linker only writes a bit for them.
 | `ratesync0` to `ratesync3` | `rate` and `synced` of the effect included | Test whether the timer runs |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11) | Read the cut column |
 | `cut` | Any effect cut block included | Shared cut, deferred start and remap paths under cuts |
+| `pitch0` to `pitch3` | Lookup core, version 12 and a row starts this effect on a pitch target (SPEC.md 1.14) | Start of a pitch source, and another note or detune, with the reads of the note columns |
+| `pitch` | Any effect pitch block included | At init, the scales, the handlers and the code for each source. In a frame, the start, the new note and the place reset |
 | `lookup` | Version 10 or bit 5 set | Mapped starts, remaps, page routines and tables, initial page fill and lookup loops |
 | `several` | Counted or multi-column start | Multi-column start, its supporting routines, and the test at init for several coarse values (SPEC.md 5.1.3) |
 | `loop` | An effect has the handlers for [short loops](#short-loops) | The tags of short loops at init, the links of their handlers, the start and the remap |
@@ -227,6 +229,13 @@ tune. The blocks are:
   of one, two or three registers, with the handler of the effect. With a
   transformation there is also the counted lookup instance, and after a
   recut the counted kind that it needs.
+
+**Pitch sources.** If a row starts a pitch target (SPEC.md 1.14), a core
+with the lookup is needed. The tick handlers of a pitch source are not
+in the player. Init makes them in the workspace, with the code that
+writes their periods (BINARIES.md 1.6). For a tune with a pitch source
+init also writes the branches from the frame code to these blocks. A
+tune without one runs the same code as on a player without them.
 
 **Other blocks.** The bits in this table are those of byte 10 of the
 bound tune, for each subtune (BINARIES.md 1.1, 1.5).
@@ -412,6 +421,24 @@ of `loop` are:
 | `loop_4` | Mapped start, after `lookup_8` |
 | `loop_5` | The start, and the routine that writes the rows |
 | `loop_6` | Remap, after `lookup_10` |
+
+**The pieces for pitch sources.** In a player without `-buffered`:
+
+| Piece | Contents |
+|---|---|
+| `pitch0_1` | The start. A source of another kind goes on at its start in the frame code |
+| `pitch0_2` | Another note or detune in a row that leaves the source column unset |
+| `pitch0_3` | The reads of the first two, each with its column |
+| `pitch0_4` | The branches in the frame code of effect 0 that init aims at these blocks |
+| `pitch0_5` | The register of a pitch source for the sync of a voice |
+| `pitch0_6` | The places in the frame code that call `pitch0_5` |
+| `pitch_1` to `pitch_3` | In init, the calls of `pitch_4`, and the numbers of the note columns |
+| `pitch_4` | The routines for a frame and for init |
+| `pitch_7` | A place reset, a remap and a recut of a pitch source. It comes directly after the frame code |
+
+A buffered core has `pitch0_7` in place of `pitch0_5` and `pitch0_6`: the
+test at the start of an advance (BINARIES.md 2.12), with `pitch_5` and
+`pitch_6` around those of the four effects.
 
 In a core with deferred starts, `ymxr_rehook` is between `lookup_2` and
 `lookup_3`. Init calls the fill of the pages for every tune. It returns

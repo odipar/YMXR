@@ -10000,6 +10000,193 @@ def frame_registers(at, code, symbols, cycles_of, frames):
     return out
 
 
+# The sources of the section on pitch sources in performance.md, by the first
+# cell of its table: the rows, the levels, and the step from a row to the next
+# one in levels.
+PITCH_SOURCES = {"8 rows, 8 levels": (8, 8, 1), "16 rows, 8 levels": (16, 8, 1),
+                 "32 rows, 16 levels": (32, 16, 1), "64 rows, 16 levels": (64, 16, 1),
+                 "64 rows, 16 levels, in steps of 5": (64, 16, 5)}
+# The operations in the rows of such a tune: a start of source 1 or 2, or a
+# change of the running one. Each has a note and a detune, both of which are
+# optional. Detune 1 has the levels 1 entry apart, and detune 2 has them 16
+# entries apart. At note 200 two levels then mostly have the same bits 15 to 8
+# in detune 1, and never in detune 2. The two chains of a source are filled
+# in turn, so each detune comes twice.
+PITCH_STARTS = ((1, 200, 1), (2, 200, 2), (1, 200, 1), (2, 200, 2), (1, 200, 1), (2, 200, 1),
+                (1, 200, 2), (2, 328, 1), (1, 200, 2), (2, 200, 2), (1, 200, 1))
+PITCH_CHANGES = ((201, None), (329, 1), (200, None), (None, 2), (328, None), (200, 1), (328, None),
+                 (200, 2), (328, 2), (330, None), (331, 2), (200, 1), (201, None))
+
+
+def pitch_rows(rows, levels, step, target, both=True):
+    """A tune for pitch_read, as a YMXS structure, with the kind of each row.
+    Timer A does each operation above, and then resets the place. The rows
+    between them are unset. Each row of a source has another level than the
+    row before it. Without both, source 1 is in place of source 2."""
+    wave = [row * step % levels if step > 1 else
+            levels - 1 - abs(row % (2 * levels - 2) - levels + 1) for row in range(rows)]
+    sources = [wave, wave[1:] + wave[:1]]
+    if target == pitch_tunes.PITCH_BUZZER:
+        sources = [[[level, (8, 10)[row % 2]] for row, level in enumerate(one)]
+                   for one in sources]
+    timer, kinds, row = pitch_tunes.started(1, target, 200), {0: "first"}, 2
+    for source, note, detune in PITCH_STARTS[1:]:
+        kinds[row] = "start"
+        for name, value in (("source", source if both else 1), ("placeReset", 1),
+                            ("timerReset", 1), ("note", note), ("detune", detune)):
+            timer[name][row] = value
+        row += 2
+    for note, detune in PITCH_CHANGES:
+        kinds[row] = "change"
+        for name, value in (("note", note), ("detune", detune)):
+            if value is not None:
+                timer[name][row] = value
+        row += 2
+    kinds[row], timer["placeReset"][row] = "reset", 1
+    return pitch_tunes.written("the cost of a pitch source", row + 2, sources[:1 + both],
+                               [list(range(16)), [16 * level for level in range(16)]],
+                               {"A": timer}), kinds
+
+
+def idle_rows(timers, pitched, note=200):
+    """A tune of four rows for pitch_read, as a YMXS structure. Each of its
+    timers starts a source in row 0, and the other rows are unset. The
+    sources are pitch sources or sources of volumes."""
+    targets = (31, 32, 33, 34) if pitched else (8, 9, 10, 13)
+    columns = {letter: pitch_tunes.started(1 + (n == 3), targets[n], note)
+               for n, letter in enumerate("ABCD"[:timers])}
+    if not pitched:
+        for one in columns.values():
+            del one["note"], one["detune"]
+    return pitch_tunes.written("unset rows", 4, [[0, 1], [[0, 8], [1, 10]] if pitched else [8, 10]]
+                               [:1 + (timers > 3)], [list(range(16))] if pitched else [], columns)
+
+
+def pitch_calls(structure, code, symbols, cycles_of):
+    """Plays a tune of pitch_rows or idle_rows once, without ticks. Returns
+    the cycles of init, those of the play call of each row without the table
+    reader, and the bound tune."""
+    work = tempfile.mkdtemp()
+    file, _ = convert(built("pitch-cycles", structure)[0], work)
+    bound = bind(file, work)
+    tune = Tune(bound, work)
+    m = Machine(code, symbols, bound)
+    cycles = CyclesOn(cycles_of)
+    cycles.attach(m, (FILE + tune.image_at, FILE + tune.image_end))
+    workspace, spent = WORK + 0x100, []
+    for entry in ["init"] + ["play"] * tune.R:
+        cycles._settle(None)
+        before = cycles.cycles - cycles.image
+        assert m.call(entry, a0=FILE if entry == "init" else workspace, a1=workspace) == 0, \
+            "%s returned an error" % entry
+        cycles._settle(None)
+        spent.append(cycles.cycles - cycles.image - before)
+    shutil.rmtree(work, ignore_errors=True)
+    return spent[0], spent[1:], tune
+
+
+def pitch_tick_costs(defines, target, cycles_of, timer=0, accesses=None):
+    """The cycles of the ticks of a pitch source on a player with these
+    switches, the lowest first. The source has rows of the same level as
+    before, of a level with the same bits 15 to 8, and of one with others,
+    each above and below the level before it. The ticks are those of effect
+    `timer`, and if it is not 0, effect 0 runs the source too.
+
+    The exception and the rte are not in the cycles. With accesses, the list
+    of st_cycles, they are, and so are the waits of an ST."""
+    global PERF                 # Machine then allows the writes of the colour
+    PERF = "-dYMXR_PERF=1" in defines
+    code, symbols = build(switched(defines, lookup=True))
+    levels = [0, 1, 1, 2, 3, 3, 2, 0]
+    values = [[level, 8] for level in levels] if target == pitch_tunes.PITCH_BUZZER else levels
+    structure = pitch_tunes.written(
+        "pitch ticks", 2, [values], [[level + 40 * (level > 1) for level in range(16)]],
+        {"ADBC"[i]: pitch_tunes.started(1, target, 200) for i in {0, timer}})
+    work = tempfile.mkdtemp()
+    bound = bind(convert(built("pitch-ticks", structure)[0], work)[0], work)
+    m = Machine(code, symbols, bound)
+    cycles = CyclesOn(cycles_of)
+    cycles.attach(m, (0, 0))
+    if accesses is not None:
+        for begin, end in ((PSG, PSG + 3), (MFP, MFP + 0x3F)):
+            m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE,
+                          lambda *access: accesses.append(1), begin=begin, end=end)
+    for entry, at in (("init", FILE), ("play", WORK + 0x100)):
+        assert m.call(entry, a0=at, a1=WORK + 0x100) == 0, "%s returned an error" % entry
+    spent = set()
+    for _ in levels:
+        cycles._settle(None)
+        before = cycles.cycles
+        m.interrupt(TIMER[timer]["vector"])
+        cycles._settle(None)
+        spent.add(cycles.cycles - before + (0 if accesses is None else WaitTicks.ENTRY + 20))
+    PERF = "-perf" in sys.argv
+    shutil.rmtree(work, ignore_errors=True)
+    return sorted(spent)
+
+
+def pitch_read(code, symbols, cycles_of):
+    """Compares the section on a pitch source in performance.md with the rig,
+    on the normal player with the lookup:
+
+    - the ticks, by the registers that they write, also on the lean player
+    - a start, a change of the note or the detune, and init, for the sources
+      of PITCH_SOURCES. The cycles of a row are those above a row that sets
+      no column.
+    - a reset of the place
+    - what the note columns cost in a row that sets no column, for one to
+      four timers
+    - an entry of the scale at init"""
+    text = read_doc()
+    if "\n## A pitch source\n" not in text:
+        return ["performance.md has no section on a pitch source"]
+    section = text[text.index("\n## A pitch source\n") + 1:]
+    if "\n## " in section:
+        section = section[:section.index("\n## ")]
+    stale, resets = [], set()
+    ticks = {}
+    for lean in ([], ["-dYMXR_NEST=0", "-dYMXR_AEOI=1"]):
+        for target, written in ((pitch_tunes.PITCH_TONE, 0), (pitch_tunes.PITCH_BUZZER, 1)):
+            costs = pitch_tick_costs(lean, target, cycles_of)
+            assert len(costs) == 3, "the ticks on target %d cost %s cycles" % (target, costs)
+            for n, cost in enumerate(costs, written):
+                ticks.setdefault((n, bool(lean)), set()).add(cost)
+    for n, label in enumerate(("none", "one", "two", "three")):
+        figures = [span(ticks[n, lean]) for lean in (False, True)]
+        print("a tick of a pitch source that writes %-5s: %s, lean %s" % (label, *figures))
+        compare_row(stale, section, "Registers written", label, *figures)
+    for label, (rows, levels, step) in PITCH_SOURCES.items():
+        starts, whole, fine, begun = set(), set(), set(), set()
+        for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER)[:1 + (levels < 9)]:
+            structure, kinds = pitch_rows(rows, levels, step, target)
+            init, calls, tune = pitch_calls(structure, code, symbols, cycles_of)
+            idle = {calls[row] for row in range(1, tune.R) if row not in kinds}
+            assert len(idle) == 1, "a row without a column costs %s cycles" % sorted(idle)
+            for row, kind in kinds.items():
+                coarse = tune.rows[row][tune.pitch_at + 4] & 0x40
+                if kind != "first":
+                    (starts if kind == "start" else resets if kind == "reset"
+                     else whole if coarse else fine).add(calls[row] - min(idle))
+            begun.add(init - pitch_calls(pitch_rows(rows, levels, step, target, False)[0],
+                                         code, symbols, cycles_of)[0])
+        figures = [span(one) for one in (starts, whole, fine, begun)]
+        print("a pitch source of %-33s: a start %s, a change %s, of the fine bytes %s, init %s"
+              % (label, *figures))
+        compare_row(stale, section, "Source", label, *figures)
+    unset = [pitch_calls(idle_rows(timers, True), code, symbols, cycles_of)[1][2]
+             - pitch_calls(idle_rows(timers, False), code, symbols, cycles_of)[1][2]
+             for timers in range(1, 5)]
+    far, near_ = (pitch_calls(idle_rows(1, True, note), code, symbols, cycles_of)[0]
+                  for note in (1200, 200))
+    more = {"a reset of the place": span(resets), "1,000 entries of a scale, at init": far - near_}
+    for timers, cost in enumerate(unset, 1):
+        more["a row that sets no column, with %d timer%s" % (timers, "s"[timers < 2:])] = cost
+    for label, cost in more.items():
+        print("a pitch source: %-45s %s" % (label, cost))
+        compare_row(stale, section, "Other cycles of a pitch source", label, cost)
+    return stale
+
+
 def synced_read(general):
     """Compares the section on a tick of a sync target in performance.md with
     the ticks of that handler in the kit, on the normal player. A row, the
@@ -19372,13 +19559,49 @@ WAITS = {
     "a start on a sync target, length 16": (2, "start", 16),
     "a tick of a sync target, length 1": (2, "once", 1),
     "a tick of a sync target, length 16": (2, "once", 16),
+    "a tick of a pitch source": (2, "once", ("pitch",)),
+    "a start of a pitch source": (2, "start", ("pitch",)),
+    "a new note of a pitch source": (2, "note", ("pitch",)),
+    "a new note of a pitch source, the fine bytes alone": (2, "fine", ("pitch",)),
 }
+# The rows of the table with the cycles of a tick for a pitch source, by the
+# number of registers that the tick writes.
+PITCH_WRITES = ("a pitch source, no register written", "a pitch source, one register",
+                "a pitch source, two registers", "a pitch source, three registers")
+
+
+def pitch_wait_tune(kind, rate):
+    """The tune of wait_tune for a pitch source of 64 rows and 16 levels, which
+    starts again or gets a new note in every row. The new notes have other
+    bits 15 to 8, or with kind "fine" the same ones."""
+    rows, same = 64, rate == WAIT_DRUM
+    first = 1 if same else 2
+    waves = [[(row * 5 + away) % 16 for row in range(rows)] for away in range(2)]
+    timers = {}
+    for voice, letter in enumerate("A" if same else "BCD"):
+        timer = pitch_tunes.started(first, pitch_tunes.PITCH_TONE + voice, 200,
+                                    prescaler=rate[0], count=rate[1])
+        for row in range(1, rows):
+            if kind == "start":
+                timer["source"][row], timer["placeReset"][row] = first + row % 2, 1
+            if kind != "once":
+                timer["note"][row] = 200 + (1 if kind == "fine" else 128) * (row % 2)
+                timer["detune"][row] = 1
+        timers[letter] = timer
+    if not same:
+        timers["A"] = {name: {0: value} for name, value in zip(
+            ("source", "target", "prescaler", "count", "timerReset", "placeReset"),
+            (1, 8, *WAIT_DRUM, 1, 1))}
+        waves.insert(0, [i * 7 % 16 for i in range(256)])
+    return pitch_tunes.written("waits", rows, waves, [list(range(16))], timers, repeat=1)
 
 
 def wait_tune(columns, kind, has, rate):
     """A tune of 64 rows for -waits, as a YMXS structure. Timers B, C and D
     each have the feature, at this rate, and Timer A has a digidrum. If the
     rate is WAIT_DRUM, only Timer A has the feature."""
+    if not isinstance(has, int) and "pitch" in has:
+        return pitch_wait_tune(kind, rate)
     rows, same = 64, rate == WAIT_DRUM
     first = 1 if same else 2
     syncs, regs = None, {"r7": [56] + [-1] * (rows - 1)}
@@ -19491,6 +19714,39 @@ class WaitTicks(TimedTicks):
         return max((n, cost) for (one, cost), n in self.costs.items() if one == i)[1]
 
 
+def pitch_waits(stale, text, module, accesses):
+    """Compares the ticks of a pitch source in performance.md with the model of
+    the ST: for each number of registers that a tick writes, on the normal
+    and on the lean player, and what the raster monitor adds. Each has the
+    same cycles on the highest effect, except with the monitor, which lowers
+    the interrupt level on every other one."""
+    tone, buzzer = pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER
+    lean = ["-dYMXR_NEST=0", "-dYMXR_AEOI=1"]
+    costs = {}
+    for name, defines, timer in (("highest", [], 0), ("other", [], 2), ("lean", lean, 0),
+                                 ("lean, other", lean, 2), ("monitor", ["-dYMXR_PERF=1"], 0),
+                                 ("monitor, other", ["-dYMXR_PERF=1"], 2)):
+        one, three = (pitch_tick_costs(defines, target, module, timer, accesses)
+                      for target in (tone, buzzer))
+        if "monitor" in name:
+            # a tone row with a higher level jumps over the coarse write
+            costs[name] = [n for n in one if n + three[0] - one[0] in three] + three[2:]
+            costs["jump"] = [n - costs[name][1] for n in one if n not in costs[name]]
+        else:
+            assert one[1:] == three[:2], "a tick on target 31 costs %s, and on 34 %s" % (one, three)
+            costs[name] = one + three[2:]
+    assert costs["lean"] == costs["lean, other"], "a lean tick costs more on another effect"
+    for label, *figures in zip(PITCH_WRITES, costs["highest"], costs["other"], costs["lean"]):
+        print("a tick of %-37s: %d, of another effect %d, lean %d" % (label, *figures))
+        compare_row(stale, text, "a tick of", label, *figures)
+    for label, name in (("the raster monitor, a pitch source", "monitor"),
+                        ("the raster monitor, a pitch source below the highest effect",
+                         "monitor, other")):
+        more = {n - m for n, m in zip(costs[name], costs["highest"])}
+        print("%s: %s cycles more, and %s with a jump" % (label, sorted(more), costs["jump"]))
+        compare_row(stale, text, "a tick with", label, *more)
+
+
 def waits_runs():
     """Measures the longest time that a tick waits for each entry of WAITS
     (-waits), on the plain and on the buffered player, both with the lookup
@@ -19579,6 +19835,7 @@ def waits_runs():
             counted = result.get((label, drum), (None, cost + write))[1]
             if counted != cost + write:
                 stale.append("%s: %d cycles in the table, counted %d" % (label, cost + write, counted))
+    pitch_waits(stale, text, test_dtx, accesses)
     if stale:
         raise SystemExit("-waits: performance.md differs:\n" + "\n".join(stale))
     return "%d operations: the longest waits of a tick are those in performance.md" % len(WAITS)
@@ -21254,6 +21511,7 @@ def main():
             # player
             stale += cut_read(code, symbols, cycles_of, general)
             stale += copy_read(code, symbols, cycles_of)
+            stale += pitch_read(code, symbols, cycles_of)
     if costs and kit and not args and PCREL and not LEAN:
         # the ticks of a sync target and the syncs at a start in the kit,
         # and the cycles of deferred starts, compared with performance.md

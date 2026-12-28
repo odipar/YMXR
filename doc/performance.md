@@ -1422,6 +1422,10 @@ same instruction.
 | copy from frame, three columns, faster handler | 180 | 196 | 160 |
 | a target of a sync | 424 | 440 | 404 |
 | copy from frame on a target of a sync | 300 | 300 | 280 |
+| a pitch source, no register written | 112 | 112 | 92 |
+| a pitch source, one register | 140 | 140 | 120 |
+| a pitch source, two registers | 168 | 168 | 148 |
+| a pitch source, three registers | 196 | 196 | 176 |
 
 If the next interrupt comes before the return, the figure still includes
 the 20 cycles of the `rte`. Copy from frame runs the counted handler for
@@ -1437,11 +1441,14 @@ of 1. Add the following where they apply:
 | the write of 15 before a tone period | 28 |
 | the raster monitor | 40 |
 | the raster monitor, copy from frame on the faster handler | 52 |
+| the raster monitor, a pitch source | 68 |
+| the raster monitor, a pitch source below the highest effect | 84 |
 | a column read through an absolute address | 12 |
 
-The write of 15 (SPEC.md 5.1.3) was not measured in Hatari. Its 28 cycles
-are from the model of the ST in the rig (`-waits`), which has the figures
-of the first table for ticks of one and of three columns.
+The write of 15 (SPEC.md 5.1.3) and the ticks of a [pitch
+source](#a-pitch-source) were not measured in Hatari. Their cycles are
+from the model of the ST in the rig (`-waits`), which has the figures of
+the first table for ticks of one and of three columns.
 
 In a buffered core with deferred starts, the last tick of a pass is
 longer. These cycles are added, for an effect that does not count its
@@ -1512,6 +1519,10 @@ another timer. In the buffered player it is the same on all timers.
 | the same, with the switch at a play call | - | - | **1,564** |
 | a recut of three columns beside a pending start | **3,735** | 520 | 760 |
 | a recut of three columns beside a pending mapped start | **4,383** | 520 | 992 |
+| a tick of a pitch source | - | 168 | 168 |
+| a start of a pitch source | 86 | 168 | 168 |
+| a new note of a pitch source | 94 | 168 | 168 |
+| a new note of a pitch source, the fine bytes alone | 94 | 168 | 168 |
 | a sync of length 1 | - | 184 | 184 |
 | a sync of length 16 | - | **1,144** | **1,144** |
 | a start on a sync target, length 1 | - | 420 | 520 |
@@ -1941,6 +1952,76 @@ In release 0.26.0, a player with `-lazy` read the next row in every call
 until all timers were claimed. That cost 100 cycles, plus 26 to 106 for
 each effect (lazy.md). With a claim list, only the comparison of the row
 is left until the next claim.
+
+</details>
+
+<details>
+<summary>Pitch sources</summary>
+
+## A pitch source
+
+A pitch source has a level in each row. The note and the detune of its
+timer select a period for each level (SPEC.md 1.14). It needs a player
+with `YMXR_MAP=1`. A tune without pitch sources runs the same code as on
+a player without that feature, and its ticks and play calls cost the
+same.
+
+Init makes a tick handler for each row (BINARIES.md 1.6). The period of
+the row is in its instructions, and a tick leaves out each register that
+keeps its value (SPEC.md 5.1.4). For a tone that is up to two registers,
+and for the buzzer one to three, because each tick writes the shape.
+These cycles are without the entry and the `rte`:
+
+| Registers written | Normal | Lean |
+|---|---|---|
+| none | 32 | 16 |
+| one | 56 | 40 |
+| two | 80 | 64 |
+| three | 104 | 88 |
+
+The handlers keep the interrupt level, so an effect costs the same as
+the highest one. With callbacks a tick is 12 cycles longer on the
+highest effect, and 28 on the others. The [cycles on the
+ST](#the-cycles-of-a-tick-on-the-st) include the entry and the waits for
+the bus.
+
+**What does a note cost?** At a start, and at another note or detune, the
+frame calculates the period of each level and writes it into the handlers.
+These are the cycles above those of a row that sets no column. A start
+includes the reset of the timer and of the place, and its count. With a
+coarse bit of 0 the frame only writes the low bytes. The high bytes are
+the same as before.
+
+| Source | Start | Another note or detune | The same with a coarse bit of 0 | Init |
+|---|---|---|---|---|
+| 8 rows, 8 levels | 1,538 to 1,768 | 1,106 to 1,336 | 490 | 40,160 to 40,780 |
+| 16 rows, 8 levels | 1,710 to 1,992 | 1,278 to 1,560 | 614 | 67,250 to 68,774 |
+| 32 rows, 16 levels | 2,318 to 2,752 | 2,152 to 2,320 | 966 | 192,376 |
+| 64 rows, 16 levels | 3,106 to 3,708 | 2,978 to 3,276 | 1,354 | 376,590 |
+| 64 rows, 16 levels, in steps of 5 | 3,286 to 4,580 | 3,224 to 4,148 | 1,354 | 382,056 |
+
+From one row to the next the level changes by 1, and in the last source
+by 5. The sources play with two detunes, whose levels are 1 and 16
+entries apart, on a scale with 128 entries in an octave. The more
+handlers change their high byte, the more cycles a start and a new note
+cost. The limit for the play call does not include these cycles
+([R4.5](requirements.md)).
+
+**What does a pitch source cost at init?** The time in the last column,
+once for each effect that plays it, and that of the scales. A source of 64
+rows and 16 levels needs 47 ms at 8 MHz.
+
+| Other cycles of a pitch source | Cycles |
+|---|---|
+| a reset of the place | 754 |
+| a row that sets no column, with 1 timer | 96 |
+| a row that sets no column, with 2 timers | 100 |
+| a row that sets no column, with 3 timers | 104 |
+| a row that sets no column, with 4 timers | 108 |
+| 1,000 entries of a scale, at init | 86,000 |
+
+The twelve columns of the note and the detune are the largest part of the
+cost of a row that sets no column.
 
 </details>
 

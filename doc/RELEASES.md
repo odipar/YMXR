@@ -34,10 +34,10 @@ DTX compression option do not select the tune version.
 
 [version]: SPEC.md#33-the-tune-file
 
-The tools of this release read versions 7 to 16. The first release that
+The tools of this release read versions 7 to 17. The first release that
 reads each version is 0.5.0 for 7, 0.6.0 for 8, 0.7.0 for 9, 0.8.0 for
 10, 0.16.0 for 11, 0.18.0 for 12 and 13, 0.19.0 for 14, 0.21.0 for 15,
-and 0.27.0 for 16. A file with a bar column needs 0.42.0.
+0.27.0 for 16, and 0.47.2 for 17. A file with a bar column needs 0.42.0.
 
 | Input | How to read or convert it |
 |---|---|
@@ -52,6 +52,7 @@ and 0.27.0 for 16. A file with a bar column needs 0.42.0.
 | Version 14 | Read even syncs from releases 0.19.0 and 0.20.0. The writer uses version 15 for lengths above 1 unless claims or the bar require 16. |
 | Version 15 | Per-voice sync length columns. |
 | Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
+| Version 17 | [Pitch sources](SPEC.md#114-note-and-detune). The writer uses it only for a tune that has one. |
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
 [DTX4](dtx4.md), [DTX5](dtx5.md), [DTX6](dtx6.md) and [DTX7](dtx7.md)
@@ -115,12 +116,82 @@ loop is therefore different from that of 0.45.0.
 From 0.47.0 they follow YMXS 0.19.3. Where two effects of a dump set one
 register, the tune has one of them (doc/ym.md 7.3).
 
-For the structure version YMXS 0.19.3 writes see [claims](claims.md) 3.5.
+YMXS 0.19.4 writes structure 16 for a tune with a pitch target, and 15
+for every other one. For structure 15 see [claims](claims.md) 3.5.
 
 ## Published
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
+
+### 0.47.2, 2026-12-28
+
+[v0.47.2](https://github.com/odipar/YMXR/releases/tag/v0.47.2)
+
+A timer can play a pitch effect, such as a fast vibrato, with one source
+for every note. A tick of a tone period no longer makes a short period
+between its writes, and a play call always ends if a row changes the
+rate of a timer. The YMXS tools of this release are those of [YMXS
+0.19.4](https://github.com/odipar/YMXS/releases/tag/v0.19.4).
+
+**Write SNDH files and programs again for the two repairs.** The player
+is in them. Also write the host player again, with the binaries of this
+release. Tune files remain as they are.
+
+**Pitch sources.** On the targets `pitchToneA` to `pitchToneC` and
+`pitchBuzzer` of YMXS, a source has a level in each row, and a row of the
+tune sets a note and a detune for the timer ([SPEC.md
+1.14](SPEC.md#114-note-and-detune)). With `setTone` the source has
+the periods, so a tune needs it again for every note. The file of such a
+tune is version 17.
+
+- The frame calculates the period of each level, and the ticks only write
+  it. On an ST a tick of a tone period is 112 to 168 cycles, and 232 to
+  276 with `setTone` ([the costs](performance.md#a-pitch-source)).
+- A new note leaves the timer at its place and its rate.
+- They play on all four timers, with and without `-buffered`, and beside
+  every other kind of source.
+- The handlers of the ticks are in the workspace ([the
+  sizes](BINARIES.md#1-the-bound-tune), 1.6). For a source of 32 rows on
+  one timer they need about 4 KB.
+
+A tune without a pitch source has the same ticks and play calls as on a
+player without this feature. Its linked player has the same size, or 4 to
+16 bytes more with `-buffered` and the lookup. A complete player with the
+lookup (`-carried`) is 3,408 bytes larger.
+
+**No short period between two writes.** A tone period has two registers,
+and a tick wrote the low byte first. If the high bits rise and the low
+byte falls, the voice had a very short period until the second write, and
+the wave flipped early. A tick of `setTone` or `setVoice` now writes 15 to
+the high bits first ([SPEC.md 5.1.3](SPEC.md#51-a-tick)). That
+is 28 cycles more on an ST. It does so only if the source has several
+values of the high bits, and every other tick costs the same (#678).
+
+**A new count and a new prescaler are now one write.** A row can set both
+for a timer that runs. The player wrote the count first, and the
+prescaler 60 to 120 cycles later. If the timer ended a period between the
+two, the next one was the new count at the old prescaler. If that was
+shorter than a tick, the ticks followed one another and the play call did
+not end, so the program stopped (#683). Both conditions are necessary,
+and they need a high rate:
+
+| Tick of the timer with the highest priority | Cycles | Ticks a second for a change from prescaler 4 to 10 |
+|---|---:|---:|
+| `setTone` | 232 | 14,500 |
+| `setR8` to `setR10` | 168 | 20,500 |
+
+If the timer runs, the player now writes both at interrupt level 7, so a
+tick comes before the two or after them. In a linked player such a row
+costs 30 cycles more on Timers A and B, and 8 fewer on C and D. The linker
+includes the code only for a tune that needs it, with 56 to 66 bytes for
+each timer. Every other player is 2 bytes larger for each effect.
+
+**Two faults of `-buffered` with mappings.** After a deferred start on
+effect 1, 2 or 3, a later start with a mapping could use the handlers of
+effect 0. A start with a mapping of a source of one row could keep the
+register of the effect before it, and the later syncs of that voice were
+then left out.
 
 ### 0.47.1, 2026-12-27
 

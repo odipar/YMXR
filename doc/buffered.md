@@ -142,6 +142,21 @@ to 27, and the timer has stopped where the prediction is that it runs,
 the voice does not sync. The tools print a warning for such a frame
 (tools.md 12.5).
 
+### Pitch sources
+
+A pitch source has two *chains* of tick handlers (BINARIES.md 1.6). A
+start, and another note that changes a coarse half of a period, write
+the periods into the chain that does not run. Advance does this, and
+play then moves the vector to that chain. Until play has made this move,
+the other chain runs, and advance cannot write to either of them.
+
+The ring therefore has at most one such move for each effect. If the
+next row needs another one, advance returns as if the ring were full,
+and goes on after play has made the first. A tune that makes such a move
+in every row has one frame in the ring. For another note that only
+changes fine halves, play writes them into the chain that runs, and
+advance goes on.
+
 ### Checking predictions
 
 Two checks compare the predictions with the ticks. The rig does so with
@@ -222,7 +237,8 @@ To play a buffered SNDH file (BINARIES.md 5.4):
    it prepares, or 0 to fill the ring. It returns the number of frames
    in `d0.l`, and leaves the other registers as they are. The number is
    0 if bit 0 of the state is 0, if the slot for the end of the tune is
-   already there, or if the ring is full.
+   already there, if the ring is full, or if the next row waits for a
+   frame in the ring ([pitch sources](#pitch-sources)).
 5. Call exit, or init with another subtune. Frames that are still in the
    ring are dropped.
 

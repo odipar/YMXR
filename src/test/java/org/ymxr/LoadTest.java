@@ -272,12 +272,23 @@ final class LoadTest {
         }
         assertTick(section, "a target of a sync", Load.HIGHEST, Load.SYNC);
         assertTick(section, "copy from frame on a target of a sync", 0, Load.SYNC_COPIED);
+        String[] writes = {"no register written", "one register", "two registers",
+            "three registers"};
+        for (int n = 0; n < 4; n++) {
+            int more = n * Load.PITCH_WRITE;
+            assertTick(section, "a pitch source, " + writes[n], 0,
+                    new int[] {Load.PITCH[0] + more, Load.PITCH[1] + more});
+        }
         assertRow(section, "a step of the sync length past the first", Load.STEP);
         assertRow(section, "a transformation", Load.MAPPED);
         assertRow(section, "the write of 15 before a tone period", Load.RAISED);
         assertRow(section, "the raster monitor", Load.MONITOR);
         assertRow(section, "the raster monitor, copy from frame on the faster handler",
                 Load.MONITOR + Load.AIMED_MONITOR);
+        int monitor = Load.MONITOR + Load.PITCH_MONITOR;
+        assertRow(section, "the raster monitor, a pitch source", monitor);
+        assertRow(section, "the raster monitor, a pitch source below the highest effect",
+                monitor + Load.HIGHEST);
         assertRow(section, "a column read through an absolute address", Load.ABSOLUTE);
         assertPass(section, "a source of several rows", Load.PASS);
         assertPass(section, "a source of one row", Load.PASS_ONE);

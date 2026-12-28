@@ -2230,10 +2230,11 @@ of the pitch block** (1.14, 2.1.6, 3.7).
   round. A player can have the two places in different forms.
 - 7(h) While a pitch source runs, the rows leave the two registers of
   its period unset (rule 1). A tick leaves out a byte that stays the
-  same, so the value of a row would remain (5.1.4). The rows also leave
-  out the syncs of its voice, bit 5 of the coarse column (1.12.1). The
-  frame skips such a sync, and the ticks of a pitch source do not make
-  it (4.4.1).
+  same, so the value of a row would remain (5.1.4). A row that restores
+  the timer can set them, because no tick comes after it (3.6.3). The
+  rows also leave out the syncs of its voice, bit 5 of the coarse column
+  (1.12.1). The frame skips such a sync, and the ticks of a pitch source
+  do not make it (4.4.1).
 
 **How does a writer number the levels of a pitch source (rule 7)?** In the
 file a higher level of a tone has the same or a higher entry in each detune

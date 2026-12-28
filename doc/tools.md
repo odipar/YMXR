@@ -2001,8 +2001,9 @@ tunes after them.
 `cores`, `sets`, `switches`, `serial`, `unplaced`, `keptcount`,
 `deferred`, `cutting`, `copying`, `mapped`, `syncing`, `fallbacks`,
 `rejected`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
-`halves`, `loops`, `voices`, `widekept`, `envelope`, `wholebyte`,
-`outofreach`, `heads`, `sizes`, `claims`, `program`, `tunes`.
+`halves`, `loops`, `voices`, `tones`, `pitches`, `widekept`, `envelope`,
+`wholebyte`, `outofreach`, `heads`, `sizes`, `claims`, `program`,
+`tunes`.
 
 `switches`, `serial`, `loops`, `sizes`, `claims` and `program` run only
 if NAMES has them.
@@ -2029,6 +2030,16 @@ if NAMES has them.
   [performance.md](performance.md#short-loops). With `-linked`, each
   effect must have the handlers for its longest short loop. In two more
   tunes, one effect has these handlers and another one does not.
+- `tones` plays tunes in which a tick changes the coarse half of a tone
+  period (SPEC.md 5.1.3). A period between two writes of a tick that is
+  below both the old and the new one is an error.
+- `pitches` plays six written tunes with pitch sources and twelve random
+  ones. It compares each frame and each tick with the model, and each
+  frame with the record of `ymxr-trace`. It also plays one tune with the
+  workspace at five more addresses, and one with its handlers at the ends
+  of 64 KB (BINARIES.md 1.6). In the written tunes a tick comes inside a
+  play call: before each instruction with `-onlypitches`, and before one
+  of 24 without it.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-3-to-5).
@@ -2079,6 +2090,7 @@ only reports them.
 | plan.md | Match register instructions to rig cycles on every fixture row. Check unset groups, three gates and sample tick components over 40,000 rows per tune. |
 | `-cycles -map` | Fixture remaps and mapped ticks by build (default, `-lean`, `-abs`) |
 | Default build | Reads, starts and remaps via pages, copies or switches. Include out-of-reach frame copies. Without lookup start a source copy at current row immediately and deferred. |
+| Default build | Ticks, starts, changes, place resets and init of pitch sources by rows and levels, and the cycles of their columns in a row that leaves them unset |
 | Default build | Peaks, periods and units against remap and 34-column sections. Without deferral check cut ticks, starts, recuts and peaks. |
 | `-kit -cycles`, no tune | Sync ticks and starts by source, length and timer. Count select-site `bsr.w` through return. Separate voice row read and check every remaining select. |
 | `-kit -cycles`, no tune | The tick that makes a deferred start, and the cycles that the core with deferred starts adds to a frame |
@@ -2094,9 +2106,10 @@ without `-buffered`. In these cases the number is an average:
 
 - a sync, a deferred start or a cut
 - a start in a tune with a sync, and one of a counted source, of a
-  source with several columns or of copy from frame.
+  source with several columns or of copy from frame
+- a start of a pitch source, and a change of its note or detune.
 
-`68k/test/row-cycles.txt` has the rig's counts for 36 rows of the
+`68k/test/row-cycles.txt` has the rig's counts for 47 rows of the
 conformance tunes. The rig compares them with the player, and the tests
 of both trees compare the differences between these rows with the
 calculated ones. They allow a difference of 100 cycles and a twentieth
@@ -2167,10 +2180,11 @@ starts and the lookup are in it if the tune needs them.
 
 **`-advance`** compares the buffered player with the plain one, without
 ticks. The tunes are those you name, or the kit, the fixtures,
-`ym/square-sync`, the tunes of the check `syncing` and, if it is there,
-`ym/rhyme`. `-corpus` adds a sample of the corpus. `-abs`, `-defer` and
-`-map` select the build. A tune for which the plain init returns -1 is
-skipped.
+`ym/square-sync`, the tunes of the checks `syncing` and `tones` and, if
+it is there, `ym/rhyme`. `-abs`, `-defer` and `-map` select the build.
+`-map` adds the tunes that the rig makes for the lookup, and ten tunes of
+the check `pitches`. `-corpus` adds a sample of the corpus. A tune for
+which the plain init returns -1 is skipped.
 
 1. Advance until 4 frames are ahead. The next advance must return 0.
    Then each play call must return the same as the plain one, and make
@@ -2179,8 +2193,11 @@ skipped.
    the MFP or the read index. If it is clear, play must prepare one
    frame and play it.
 3. Play to the end of the tune, with two advances in every other frame.
-   Then play the tune again without the header of a ring. Init then uses
-   the two slots in the workspace, and each play call advances.
+   In each fourth frame an interrupt comes in the second advance, after
+   1 to 2,000 instructions. It plays the frames in the ring, and then
+   calls play once more on the empty ring. Then play the tune again
+   without the header of a ring. Init then uses the two slots in the
+   workspace, and each play call advances.
 
 For both rings the number of slots must be the one that follows from the
 size of the ring, and S for the G used (BINARIES.md 2.12). Every frame
@@ -2454,6 +2471,8 @@ the runs are divided over jobs is in 19.2 and 19.6.
 | Kit, buffered | `-advance -frames120` on the four combinations of `-defer` and `-map` |
 | Kit, deferred starts, mappings and cuts | `-linked -kit -defer -map` with `-frames24` |
 | Generated tunes | `-linked -generated20 -seed0` |
+| Tunes with pitch sources | `-onlypitches -map`, also with `-perf -defer`, and with `-linked -lean -abs -cb` |
+| Six written tunes with pitch sources, buffered | `-advance -frames300`, `-ticked -frames200`, also with `-linked`, and `-timed -frames60`, each with `-map` |
 | Full `Turrican 2 - world completed 1` | `-refill` against performance.md, including a source refill |
 | Full `Turrican 2 - world completed 1` and `Chambers of Shaolin 5` | `-cycles -onlytunes` in one process and with `-j2`, which print the same lines |
 
