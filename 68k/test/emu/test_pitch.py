@@ -4,9 +4,10 @@ emulation. It runs for a few seconds.
 Usage: test_pitch.py
 
 The check makes tunes with small moves, far moves, changes of the depth and
-changes of the table, on one voice and on three. pitch-to-ymxr writes the tune
-file and ymxr-sndh the SNDH file. The model of the test calculates the period
-of each level from the definition in SPEC.md 9.2.
+changes of the table that keep the place in the cycle, on one voice and on
+three. pitch-to-ymxr writes the tune file and ymxr-sndh the SNDH file. The
+model of the test calculates the period of each level from the definition in
+SPEC.md 9.2.
 
 The ticks come after a random number of instructions, also inside the play
 call where the interrupt level allows it. After each tick the test checks:
@@ -42,6 +43,7 @@ RTE = 0x4E73
 REGISTERS = [*range(UC_M68K_REG_D0, UC_M68K_REG_D7 + 1),
              *range(UC_M68K_REG_A0, UC_M68K_REG_A7 + 1)]
 SINE = [round(8 + 7 * math.sin(2 * math.pi * i / 32)) for i in range(32)]
+HALF = [8 + (level - 8) // 2 for level in SINE]
 SAW = list(range(15, -1, -1))
 JUMPS = [8, 11, 0, 14, 7, 7, 1, 5, 3, 11, 15, 12]
 
@@ -237,7 +239,7 @@ def main():
         near = [(SINE, 1457 + round(9 * math.sin(i / 3)), 48, i == 0) for i in range(60)]
         far = [(SAW, 1100 + 43 * random.randrange(24), 96, i % 9 == 0) for i in range(60)]
         deep = [(JUMPS, 900 + i // 2, 4 * i, i == 0) for i in range(60)]
-        other = [((SINE, SAW, JUMPS)[i // 5 % 3], 1300 + i // 5 * 20, 96, i % 30 == 0)
+        other = [((SINE, HALF, SAW, JUMPS)[i // 5 % 4], 1300 + i // 5 * 20, 96, i % 30 == 0)
                  for i in range(60)]
         for name, voices in (("small moves", [near]), ("far moves", [far]), ("depth", [deep]),
                              ("other tables", [other]), ("three voices", [near, far, deep])):
