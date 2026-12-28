@@ -200,6 +200,19 @@ func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
 		p.effect(9, 1, 0, 0, 0)
 		p.columns.Pitch.Pairs[3].Waits = true
 	}
+	// volume makes that start one of source 4 on a volume, and row 8 starts this
+	// source again without a reset of the place.
+	volume := func(p *pitchTune) {
+		waits(p)
+		p.effect(5, 1, 0x80|8, 0x84)
+		p.effect(8, 1, 0, 0x84, 0x80|7)
+		p.columns.Column[cut+1][9] = 0
+		for _, row := range []int{5, 9, 11} {
+			p.note(row, 1, 0, 0, 0)
+		}
+	}
+	const other = "8: effect 1 can start source 4 at the place of source 3, and only one of the" +
+		" two is a pitch source"
 	for _, one := range []struct {
 		name   string
 		change func(p *pitchTune)
@@ -274,6 +287,20 @@ func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
 		}, []string{
 			"9: effect 1 sets its note while the start of row 5 can still wait, and that start" +
 				" is from or to a pitch source"}},
+		{"a start while a start on another target waits", volume, []string{other}},
+		{"a start after a stop while it waits", func(p *pitchTune) {
+			volume(p)
+			p.effect(7, 1, 0, 0x80)
+		}, []string{other}},
+		{"a start after a restore while it waits", func(p *pitchTune) {
+			volume(p)
+			p.claims = ymxr.Claims{Init: 2, Entries: []ymxr.ClaimEntry{
+				{Row: 7, Effect: 1, Restore: true}, {Row: 8, Effect: 1}}}
+		}, []string{other}},
+		{"a second deferred start while it waits", func(p *pitchTune) {
+			volume(p)
+			p.effect(8, 1, 0, 0x84, deferred|7)
+		}, nil},
 		{"a deferred start on another target", func(p *pitchTune) {
 			p.effect(3, 0, 0x80|8, 0x84)
 			p.note(3, 0, 0, 0, 0)

@@ -18,11 +18,15 @@ type TimerRow struct {
 // switch (SPEC.md 4.8). A start has the number of its row.
 //
 // Before has these starts for each row before its operation, and After those
-// after it. The first list is for the first pass, and the second one for all
-// later passes together, where the rows before the repeat row are those of the
-// first pass.
+// after it. Places has the starts, before the operation, whose source can be the
+// last one that ran although there is a later start. These are the starts of
+// Before, and after a stop or a restore those that could still run when it came:
+// it is not known whether the deferred start was performed.
+//
+// The first list is for the first pass, and the second one for all later passes
+// together, where the rows before the repeat row are those of the first pass.
 type Waits struct {
-	Before, After [2][][]int
+	Before, After, Places [2][][]int
 }
 
 // WaitsOf finds the waits in a table with these rows and this repeat row, for a
@@ -44,6 +48,7 @@ func WaitsOf(rows, repeat, rate int, at func(pass, row int) TimerRow) Waits {
 		for f := from; f < rows; f++ {
 			row := at(pass, f)
 			out.Before[pass][f] = also(out.Before[pass][f], now.earlier)
+			out.Places[pass][f] = also(also(out.Places[pass][f], now.earlier), now.dropped)
 			now.plays(f, row)
 			out.After[pass][f] = also(out.After[pass][f], now.earlier)
 			if row.Restores {
@@ -52,11 +57,15 @@ func WaitsOf(rows, repeat, rate int, at func(pass, row int) TimerRow) Waits {
 			now.frame()
 		}
 	}
-	out.Before[0], out.After[0] = make([][]int, rows), make([][]int, rows)
+	lists := []*[2][][]int{&out.Before, &out.After, &out.Places}
+	for _, list := range lists {
+		list[0] = make([][]int, rows)
+	}
 	play(0, 0)
-	out.Before[1], out.After[1] = make([][]int, rows), make([][]int, rows)
-	copy(out.Before[1][:repeat], out.Before[0])
-	copy(out.After[1][:repeat], out.After[0])
+	for _, list := range lists {
+		list[1] = make([][]int, rows)
+		copy(list[1][:repeat], list[0])
+	}
 	for repeat < rows {
 		before := now
 		before.earlier = slices.Clone(now.earlier)
@@ -84,11 +93,12 @@ func also(list []int, sources []running) []int {
 
 // waiting is a timer after a row: the last start, as if it was performed at its
 // row, and the earlier ones that can still run while it waits, the first one
-// first. The row of the last start is -1 if the timer is stopped.
+// first. The row of the last start is -1 if the timer is stopped. dropped then
+// has the earlier ones that could still run at the stop.
 type waiting struct {
-	last    running
-	earlier []running
-	rate    int64
+	last             running
+	earlier, dropped []running
+	rate             int64
 }
 
 // running is a source that a start runs. row is the row of the start, and rows
@@ -129,6 +139,9 @@ func (w *waiting) plays(f int, row TimerRow) {
 
 // stops ends the source and every wait.
 func (w *waiting) stops() {
+	if len(w.earlier) > 0 {
+		w.dropped = w.earlier
+	}
 	w.last, w.earlier = running{row: -1}, nil
 }
 
@@ -138,6 +151,7 @@ func (w *waiting) starts(f int, row TimerRow) {
 	next := running{row: f, repeats: row.Repeats, rows: int64(row.Rows),
 		divisor: divisor(row.Select), count: steps(row.Count)}
 	next.rest = next.whole(w.rate)
+	w.dropped = nil
 	if w.last.row >= 0 {
 		runs := append(slices.Clone(w.earlier), w.last)
 		for _, one := range runs {
@@ -176,6 +190,11 @@ func (w *waiting) frame() {
 func (w waiting) within(other waiting) bool {
 	if !w.last.within(other.last) {
 		return false
+	}
+	for _, one := range w.dropped {
+		if !slices.ContainsFunc(other.dropped, func(was running) bool { return was.row == one.row }) {
+			return false
+		}
 	}
 	for _, one := range w.earlier {
 		if !one.loops && !slices.ContainsFunc(other.earlier, one.within) {

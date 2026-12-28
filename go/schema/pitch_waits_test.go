@@ -266,6 +266,71 @@ func TestThePlaceOfADeferredStart(t *testing.T) {
 	}
 }
 
+// A stop, a restore and another start each end the wait of a deferred start. If
+// one of them comes while that start can still wait, it is not known which source
+// ran last. A start without placeReset after it must then have the right place
+// after each of them.
+func TestAStartAfterAStopThatEndsAWait(t *testing.T) {
+	expectPlaces(t, func(next ymxs.Start) []ymxs.Row {
+		return []ymxs.Row{alone(ymxs.TimerA, ymxs.Stop{}), alone(ymxs.TimerA, next)}
+	})
+}
+
+func TestAStartAfterARestoreThatEndsAWait(t *testing.T) {
+	expectPlaces(t, func(next ymxs.Start) []ymxs.Row {
+		restores, starts := ymxs.Row{}, alone(ymxs.TimerA, next)
+		restores.Restores[ymxs.TimerA], starts.Claims[ymxs.TimerA] = true, true
+		return []ymxs.Row{restores, starts}
+	})
+}
+
+func TestAStartThatEndsAWait(t *testing.T) {
+	expectPlaces(t, func(next ymxs.Start) []ymxs.Row {
+		return []ymxs.Row{alone(ymxs.TimerA, next)}
+	})
+}
+
+// expectPlaces checks a start without placeReset after a deferred one. ends
+// returns the rows that end the wait, and the last of them has this start.
+func expectPlaces(t *testing.T, ends func(next ymxs.Start) []ymxs.Row) {
+	t.Helper()
+	pitch, volume := slow(1, toneA, 1000, 1), slow(2, ymxs.Setting(ymxs.R8), 1000, 1)
+	single := slow(3, toneA, 1000, 1)
+	const between = ", and a start between a pitch target and another one needs placeReset"
+	for _, one := range []struct {
+		name          string
+		first, second ymxs.Start
+		idle          int // the rows after the deferred start without an operation
+		next          []ymxs.Start
+		line          string
+	}{
+		{"a volume after a pitch source", pitch, volume, 0, []ymxs.Start{keeping(volume)},
+			"setR8 without placeReset after a source on pitchToneA" + between},
+		{"a pitch source after a volume", volume, pitch, 0, []ymxs.Start{keeping(pitch)},
+			"pitchToneA without placeReset after a source on setR8" + between},
+		{"a pitch source after one of one row", single, pitch, 0, []ymxs.Start{keeping(pitch)},
+			"pitchToneA without placeReset after the source one of one row, and a source of one" +
+				" row has two in the file"},
+		{"pitch sources alone", pitch, pitch, 0, []ymxs.Start{keeping(pitch)}, ""},
+		{"a start with placeReset", pitch, volume, 0, []ymxs.Start{volume}, ""},
+		{"the second start", pitch, volume, 0, []ymxs.Start{volume, keeping(volume)}, ""},
+		{"after the switch", pitch, volume, 2, []ymxs.Start{keeping(volume)}, ""},
+	} {
+		rows := []ymxs.Row{alone(ymxs.TimerA, one.first), alone(ymxs.TimerA, deferred(one.second))}
+		rows = append(append(rows, make([]ymxs.Row, one.idle)...), ends(one.next[0])...)
+		rows[0].Claims[ymxs.TimerA] = rows[len(rows)-1].Claims[ymxs.TimerA]
+		if one.line != "" {
+			one.line = fmt.Sprintf("row %d: Timer A starts on %s", len(rows)-1, one.line)
+		}
+		for _, start := range one.next[1:] {
+			rows = append(rows, alone(ymxs.TimerA, start))
+		}
+		tune := once(waved(0, rows...))
+		tune.Sources = append(tune.Sources, levels("one", 1))
+		expectSame(t, one.name, errorOf(tune), one.line)
+	}
+}
+
 // A row that sets a register of the source before a deferred start leaves it out
 // in the row of the start alone. As long as the start can wait, the file has the
 // register, with a warning. A register of the source that the start begins is

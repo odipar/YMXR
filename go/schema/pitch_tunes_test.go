@@ -682,7 +682,8 @@ type filePlays struct {
 
 // filePlayer plays a tune file as the player does (SPEC.md 1.9 to 1.14, 3.7,
 // 4.3, 4.8). It reads the pitch block from the bytes of the file. The arrays of
-// numbers have the kept values of each effect.
+// numbers have the kept values of each effect. last has the source of each effect
+// that ran last, also after a stop.
 type filePlayer struct {
 	t                                    *testing.T
 	file                                 []byte
@@ -690,7 +691,7 @@ type filePlayer struct {
 	pitch                                int
 	at                                   int
 	target, mapping, cut, divisor, count [4]int
-	runs, waits                          [4]*filePlays
+	runs, waits, last                    [4]*filePlays
 	place                                [4]int
 	clocks                               [4]clock
 
@@ -945,13 +946,20 @@ func (p *filePlayer) operations(now int) (writes [4]bool) {
 	return writes
 }
 
-// start connects a source, which goes on at this place without a reset.
+// start connects a source, which goes on at this place without a reset. The
+// player has the place of a pitch source apart from that of another source, and
+// both at a switch.
 func (p *filePlayer) start(i int, next *filePlays, place int) {
 	rows := 1
 	if next.source <= len(p.read.Sources) {
 		rows = p.read.Sources[next.source-1].Rows()
 	}
-	p.runs[i], p.waits[i] = next, nil
+	if last := p.last[i]; last != nil && !next.place && p.waits[i] != next &&
+		(last.target >= 31) != (next.target >= 31) {
+		p.t.Fatalf("row %d starts source %d on effect %d at the place of source %d", p.at,
+			next.source, i, last.source)
+	}
+	p.runs[i], p.last[i], p.waits[i] = next, next, nil
 	p.place[i] = within(place%rows, next.cut.First, next.cut.Last, next.place)
 }
 
@@ -1319,7 +1327,7 @@ func madeBytes(made schema.Made, err error) []byte {
 
 // randomSum is the sum of madeBytes for the random tunes 0 to 2,999. The Java
 // test has the same one, so both converters make the same file of each tune.
-const randomSum = 0x8eb335d
+const randomSum = 0x547a51b7
 
 // The files of random tunes play the periods of the tunes.
 func TestTheFileOfARandomTuneHasItsPeriods(t *testing.T) {

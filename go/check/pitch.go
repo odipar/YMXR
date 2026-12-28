@@ -25,13 +25,11 @@ type pitches struct {
 
 	// runs has the pair of the pitch source that runs on each effect, or nil,
 	// and wrong is true if the source that was started does not have one. last
-	// has the source that was last started on the effect, 0 before the first
-	// start, and pitched is true if that was on a pitch target. A deferred start
-	// is here as if it was performed at its row.
-	runs    [4]*ymxr.PitchPair
-	wrong   [4]bool
-	last    [4]int
-	pitched [4]bool
+	// has the last start on the effect. A deferred start is here as if it was
+	// performed at its row.
+	runs  [4]*ymxr.PitchPair
+	wrong [4]bool
+	last  [4]begun
 
 	// repeats is true if the source that was last started repeats and was not
 	// stopped, so that a deferred start waits for its switch (SPEC.md 4.8).
@@ -40,21 +38,32 @@ type pitches struct {
 	// parts is true in version 18, in which a pitch source plays under a cut, and
 	// a start from or to one can be deferred. pass is 0 in the first pass and 1 in
 	// the loop. For each effect, waits has the starts that can still wait, begun
-	// the pair of the start in each row, or nil, and start the row of the last
-	// one. flagged has the lines about the flags of a pair, of which each comes
-	// once.
+	// the start in each row, and start the row of the last one. flagged has the
+	// lines about the flags of a pair, of which each comes once.
 	parts   bool
 	pass    int
 	waits   [4]ymxr.Waits
-	begun   [4]map[int]*ymxr.PitchPair
+	begun   [4]map[int]begun
 	start   [4]int
 	flagged map[string]bool
+}
+
+// begun is a start of the table: its source, the pair, or nil for a source
+// without one, and whether its target is a pitch target. The source is 0 before
+// the first start.
+type begun struct {
+	source int
+	pair   *ymxr.PitchPair
+	pitch  bool
 }
 
 func pitchesOf(file ymxr.File) *pitches {
 	p := &pitches{file: file, columns: ymxr.TableColumns(file.Table),
 		model: trace.Of(file.Table, file.Effects), restores: map[ymxr.ClaimEntry]bool{},
 		parts: file.Version >= ymxr.VersionPitchCut, flagged: map[string]bool{}}
+	for i := range p.begun {
+		p.begun[i] = map[int]begun{}
+	}
 	for i, scale := range file.Pitch.Scales {
 		if scale.Entries > 0 {
 			p.periods[i] = scale.Periods()
@@ -84,7 +93,6 @@ func (p *pitches) waitsOf() {
 		}
 	}
 	for i := range p.waits {
-		p.begun[i] = map[int]*ymxr.PitchPair{}
 		p.waits[i] = ymxr.WaitsOf(rows, repeat, p.file.FrameRate, func(pass, r int) ymxr.TimerRow {
 			return p.timerRow(i, r, after[pass][r][i])
 		})
@@ -285,7 +293,7 @@ func (p *pitches) part(i int, now trace.Effect, under *ymxr.PitchPair, noted boo
 	pair, cuts := p.runs[i], p.setsCut(i, p.row)
 	if now.Started {
 		p.flags(i, now, append(p.earlier(i), under), add)
-		p.begun[i][p.row], p.start[i] = pair, p.row
+		p.start[i] = p.row
 		return
 	}
 	if len(p.meanwhile(i, now)) > 0 {
@@ -307,8 +315,17 @@ func (p *pitches) part(i int, now trace.Effect, under *ymxr.PitchPair, noted boo
 // this row although a later start waits. It is nil for a source without one.
 func (p *pitches) earlier(i int) []*ymxr.PitchPair {
 	var out []*ymxr.PitchPair
-	if p.parts {
-		for _, row := range p.waits[i].Before[p.pass][p.row] {
+	for _, one := range p.startsOf(p.waits[i].Before, i) {
+		out = append(out, one.pair)
+	}
+	return out
+}
+
+// startsOf returns the starts of effect i in a list of the waits for this row.
+func (p *pitches) startsOf(list [2][][]int, i int) []begun {
+	var out []begun
+	if rows := list[p.pass]; rows != nil {
+		for _, row := range rows[p.row] {
 			out = append(out, p.begun[i][row])
 		}
 	}
@@ -381,12 +398,34 @@ func (p *pitches) starts(i int, now trace.Effect, waits bool, add func(string, .
 		add("defers the start of source %d, and a start from or to a pitch source is"+
 			" immediate", now.Source)
 	}
-	if p.last[i] > 0 && p.pitched[i] != pitch && !now.Place && !waits {
-		add("starts source %d at the place of source %d, and only one of the two is a pitch"+
-			" source", now.Source, p.last[i])
+	if !now.Place && !waits {
+		p.place(i, now, pitch, add)
 	}
-	p.runs[i], p.last[i], p.pitched[i] = pair, now.Source, pitch
+	p.runs[i], p.last[i] = pair, begun{source: now.Source, pair: pair, pitch: pitch}
+	p.begun[i][p.row] = p.last[i]
 	p.repeats[i] = p.repeating(now.Source)
+}
+
+// place checks a start without a reset of the place that is performed at its
+// row. The source that ran last must be on a pitch target too, or neither of the
+// two. It is not known which one that is if a stop, a restore or this start ends
+// the wait of a deferred start. A deferred start instead waits for the sources
+// that can still run, and is performed at once after the last one alone.
+func (p *pitches) place(i int, now trace.Effect, pitch bool, add func(string, ...any)) {
+	starts, others := "starts", p.startsOf(p.waits[i].Places, i)
+	if now.Deferred && len(p.earlier(i)) > 0 {
+		others = nil
+	}
+	if len(others) > 0 {
+		starts = "can start"
+	}
+	for _, one := range append(others, p.last[i]) {
+		if one.source > 0 && one.pitch != pitch {
+			add("%s source %d at the place of source %d, and only one of the two is a pitch"+
+				" source", starts, now.Source, one.source)
+			return
+		}
+	}
 }
 
 // note checks the note, the detune and the coarse bit that the row sets for a

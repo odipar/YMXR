@@ -379,12 +379,16 @@ func (p *pitches) timerRow(pass, f, i int) ymxr.TimerRow {
 // a later one waits for its switch. If operates is false, that is before the
 // operation of the row.
 func (p *pitches) earlier(pass, f, i int, operates bool) []int {
-	rows := p.waits[i].Before[pass]
 	if operates {
-		rows = p.waits[i].After[pass]
+		return p.startsOf(p.waits[i].After[pass], f, i)
 	}
+	return p.startsOf(p.waits[i].Before[pass], f, i)
+}
+
+// startsOf returns the starts of effect i in a list of the waits for row f.
+func (p *pitches) startsOf(rows [][]int, f, i int) []int {
 	if rows == nil {
-		return nil
+		return nil // the effect does not have a pair
 	}
 	var out []int
 	for _, row := range rows[f] {
@@ -460,10 +464,14 @@ func (p *pitches) previous(pass, f int) (int, int) {
 // at the row after the last one of the source before it, which the player has
 // for every two sources.
 //
+// If a stop, a restore or another start comes while a deferred start can wait,
+// it is not known which source ran last, so the place must be right after each
+// of them.
+//
 // A source of one row has two in the file, and its place in the tune is always
 // 0. A start after it therefore resets the place in the file. That is an error
-// if in the other pass another source runs before the start, or if a deferred
-// start after it begins at another row than the first one of its cut.
+// if the start can also come after another source, or if a deferred start after
+// it begins at another row than the first one of its cut.
 func (p *pitches) places() error {
 	for n := range p.starts {
 		now := &p.starts[n]
@@ -474,11 +482,12 @@ func (p *pitches) places() error {
 		cut := ymxs.StartCut(p.tune, now.start)
 		// goes reports whether the start has the right place without a reset, and
 		// resets whether it has it with one. single is the number of a source of
-		// one row, or 0, and switches reports whether the start waits for its
-		// switch.
-		goes, resets, single, switches := true, true, 0, false
+		// one row, or 0, and open reports whether the start comes after it or
+		// after another source in the same pass, or waits for its switch.
+		goes, resets, single, open := true, true, 0, false
 		for pass := range p.runs {
 			immediate, later := p.earliest(pass, n)
+			open = open || len(immediate) > 1
 			for _, before := range immediate {
 				last := p.starts[before].pair
 				if (last == nil) != (now.pair == nil) {
@@ -498,7 +507,7 @@ func (p *pitches) places() error {
 				begins := last.ends.cut.Last + 1
 				if last.pair != nil && ymxs.SizeOf(p.tune, last.pair.source) == 1 {
 					goes = goes && place(begins, rows, cut) == place(begins+1, rows, cut)
-					single, switches = last.pair.source, true
+					single, open = last.pair.source, true
 				} else if last.pair == nil && before != now.under[pass] {
 					resets = false // a change can have set another cut after the next start
 				}
@@ -509,7 +518,7 @@ func (p *pitches) places() error {
 			continue
 		}
 		name := p.tune.Sources[single-1].Name
-		if !resets && switches {
+		if !resets && open {
 			return fmt.Errorf("row %d: Timer %s starts on %s without placeReset after the source"+
 				" %s of one row, and a source of one row has two in the file", at, now.timer,
 				ymxs.TargetName(p.targetOf(0, n)), name)
@@ -525,13 +534,13 @@ func (p *pitches) places() error {
 	return nil
 }
 
-// earliest returns the starts whose source can be the one before start n: those
-// after which it is performed at its row, and those after which it waits for its
-// switch.
+// earliest returns the starts whose source can be the last one that ran before
+// start n: those after which it is performed at its row, and those after which it
+// waits for its switch.
 func (p *pitches) earliest(pass, n int) (immediate, later []int) {
 	now := p.starts[n]
 	i := effectOf(now.timer)
-	earlier := p.earlier(pass, now.row, i, false)
+	earlier := p.startsOf(p.waits[i].Places[pass], now.row, i)
 	under := now.under[pass]
 	if now.start.Deferred && under != none {
 		later = append(earlier, under)

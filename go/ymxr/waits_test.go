@@ -112,6 +112,59 @@ func TestADeferredStartWaitsForTheRowsOfTheSource(t *testing.T) {
 	}
 }
 
+// The place of a timer is that of the last source that ran. A stop, a restore and
+// an immediate start each end a wait, and it is then not known whether the
+// deferred start was performed. The next start is performed for certain, except
+// a deferred one on a timer that runs.
+func TestTheSourcesThatCanBeTheLastOne(t *testing.T) {
+	left, stops, restores := changing(), changing(), changing()
+	stops.Stops, restores.Restores = true, true
+	plays, waits := starting(4, false), starting(4, true)
+	for _, one := range []struct {
+		name   string
+		repeat int
+		rows   []ymxr.TimerRow
+		places [2][][]int // of the first pass and of the loop
+	}{
+		{"a stop", 7, []ymxr.TimerRow{plays, waits, stops, left, stops, plays, left},
+			[2][][]int{{nil, nil, {0}, {0}, {0}, {0}, nil}, {nil, nil, {0}, {0}, {0}, {0}, nil}}},
+		{"a stop after the switch", 7, []ymxr.TimerRow{plays, waits, left, left, stops, plays, left},
+			[2][][]int{{nil, nil, {0}, {0}, nil, nil, nil}, {nil, nil, {0}, {0}, nil, nil, nil}}},
+		{"a restore", 5, []ymxr.TimerRow{plays, waits, restores, left, waits},
+			[2][][]int{{nil, nil, {0}, {0}, {0}}, {nil, nil, {0}, {0}, {0}}}},
+		{"a restore in the row of the start", 4,
+			[]ymxr.TimerRow{plays, {Starts: true, Deferred: true, Repeats: true, Restores: true,
+				Select: 7, Count: 122, Rows: 4}, left, plays},
+			[2][][]int{{nil, nil, {0}, {0}}, {nil, nil, {0}, {0}}}},
+		{"an immediate start", 5, []ymxr.TimerRow{plays, waits, plays, plays, left},
+			[2][][]int{{nil, nil, {0}, nil, nil}, {nil, nil, {0}, nil, nil}}},
+		{"two deferred starts", 5, []ymxr.TimerRow{plays, waits, waits, stops, plays},
+			[2][][]int{{nil, nil, {0}, {0, 1}, {0, 1}}, {nil, nil, {0}, {0, 1}, {0, 1}}}},
+		{"a stop before the wrap", 0, []ymxr.TimerRow{plays, waits, stops},
+			[2][][]int{{nil, nil, {0}}, {{0}, nil, {0}}}},
+	} {
+		got := ymxr.WaitsOf(len(one.rows), one.repeat, 50, func(pass, row int) ymxr.TimerRow {
+			return one.rows[row]
+		})
+		if !reflect.DeepEqual(got.Places, one.places) {
+			t.Errorf("%s: %v, and it is %v", one.name, got.Places, one.places)
+		}
+	}
+	// In the first pass the rate is faster, and the wait ends before the stop.
+	rows, quick := []ymxr.TimerRow{plays, waits, left, stops}, plays
+	quick.Count = 41
+	got := ymxr.WaitsOf(4, 0, 50, func(pass, row int) ymxr.TimerRow {
+		if pass == 0 && row == 0 {
+			return quick
+		}
+		return rows[row]
+	})
+	places := [2][][]int{{nil, nil, nil, nil}, {{0}, nil, {0}, {0}}}
+	if !reflect.DeepEqual(got.Places, places) {
+		t.Errorf("a stop in the loop: %v, and it is %v", got.Places, places)
+	}
+}
+
 // sequence returns the numbers of a sequence that depends on its first value,
 // the same as in the Java test.
 type sequence struct {
@@ -155,12 +208,13 @@ func randomTimerRow(s *sequence) ymxr.TimerRow {
 }
 
 // player plays the rows of a timer in units of which a frame has ymxr.MFP. The
-// row of a source is that of its start, or -1 if the timer is stopped.
+// row of a source is that of its start, or -1 if the timer is stopped. last has
+// the row of the source that ran last, also after a stop.
 type player struct {
-	rate, next           int
-	runs, waits          ymxr.TimerRow
-	row, pending, place  int
-	divisor, count, rows int
+	rate, next                int
+	runs, waits               ymxr.TimerRow
+	row, pending, place, last int
+	divisor, count, rows      int
 }
 
 func steps(count int) int {
@@ -185,7 +239,7 @@ func (p *player) sets(now, selects, count int, resets bool) {
 // connects connects a source at this time. The place is random without a reset.
 func (p *player) connects(s *sequence, now, row int, start ymxr.TimerRow) {
 	stopped := p.row < 0
-	p.runs, p.row, p.rows, p.pending = start, row, start.Rows, -1
+	p.runs, p.row, p.last, p.rows, p.pending = start, row, row, start.Rows, -1
 	if p.place = s.below(p.rows); start.Place {
 		p.place = 0
 	}
@@ -237,10 +291,12 @@ func (p *player) ticks(s *sequence, end int) {
 }
 
 // A timer that plays random rows must not have a source before a deferred start
-// in a row where the lists do not have it. A frame is a thousandth shorter here
-// than at 50 Hz, and a row comes up to a sixteenth of a frame later.
+// in a row where the lists do not have it. Before a row, the source that ran last
+// must be that of the last start, or one in the list for the place. A frame is a
+// thousandth shorter here than at 50 Hz, and a row comes up to a sixteenth of a
+// frame later.
 func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
-	waits, longest := 0, 0
+	waits, longest, others := 0, 0, 0
 	for seed := range 3000 {
 		s := &sequence{state: uint32(seed)}
 		rows := make([]ymxr.TimerRow, 1+s.below(30))
@@ -251,8 +307,8 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 		found := ymxr.WaitsOf(len(rows), repeat, 50, func(pass, row int) ymxr.TimerRow {
 			return rows[row]
 		})
-		p := player{rate: 50, row: -1, pending: -1}
-		f, since := 0, 0
+		p := player{rate: 50, row: -1, pending: -1, last: -1}
+		f, since, last := 0, 0, -1
 		for frame := 0; frame < 400 && f < len(rows); frame++ {
 			pass := min(1, frame/len(rows))
 			now := frame*(ymxr.MFP-ymxr.MFP/1000) + s.below(ymxr.MFP/16)
@@ -269,6 +325,18 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 			}
 			p.ticks(s, now)
 			expects(found.Before, "before")
+			if p.last != last {
+				if p.row < 0 {
+					others++
+				}
+				if !slices.Contains(found.Places[pass][f], p.last) {
+					t.Fatalf("list %d: at frame %d the source of row %d ran last before row %d, and"+
+						" the list has %v", seed, frame, p.last, f, found.Places[pass][f])
+				}
+			}
+			if rows[f].Starts {
+				last = f
+			}
 			p.plays(s, now, f, rows[f])
 			expects(found.After, "after")
 			if rows[f].Restores {
@@ -279,8 +347,9 @@ func TestNoStartWaitsLongerThanTheLists(t *testing.T) {
 			}
 		}
 	}
-	if waits < 50000 || longest < 20 {
-		t.Fatal(fmt.Sprintf("%d rows have a start that waits, up to %d frames, and the test is"+
-			" for 50000 and 20 or more", waits, longest))
+	if waits < 50000 || longest < 20 || others < 1000 {
+		t.Fatal(fmt.Sprintf("%d rows have a start that waits, up to %d frames, and %d a stopped"+
+			" timer whose last start was not performed, and the test is for 50000, 20 and 1000 or"+
+			" more", waits, longest, others))
 	}
 }
