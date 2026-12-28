@@ -98,8 +98,8 @@ func TestTheReportHasThePitchBlock(t *testing.T) {
 			"  the reader's image     at 268, 2580 bytes",
 			"  the source tables      4 of 84 bytes",
 			"  the transformations    at 2848, 1 of 32 bytes",
-			"  the pitch block        at 84, 98 bytes, and 5400 bytes in the state block",
-			"  the state block        15652 bytes, which the host finds the workspace for",
+			"  the pitch block        at 84, 98 bytes, and 5416 bytes in the state block",
+			"  the state block        15668 bytes, which the host finds the workspace for",
 			"  in all                 2880 bytes, 1448 over the tune file",
 		}},
 	} {
