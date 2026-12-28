@@ -40,3 +40,45 @@ ymxr_pcother:   bne.w   ymxr_recut
                 .endif
                 rts
                 ENDPIECE pitch_7
+
+                .if     YMXR_DEFER&YMXR_BUFFERED
+; ymxr_wperf: the switch of the model to the armed start of the record a2
+; (buffer.S, ymxr_mperf), for a pitch source also in its chains. In a tune of
+; version 13 init writes a branch to this over the first instruction there
+; (pitch_wait.S). Every register is kept.
+                PIECE   pitchwait_9
+ymxr_wperf:     move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a2)
+                bne.s   .done
+                move.l  a6,-(sp)
+                movea.l FX_PAIR+ARMOFF(a2),a6
+                bsr.w   ymxr_wturn
+                movea.l (sp)+,a6
+.done:          bra.w   ymxr_mperf_copy+6
+                ENDPIECE pitchwait_9
+; ymxr_qfollow: the model of the timer for a row that changes the note, and
+; perhaps the cut, of the pitch source that runs on the record a3, on an effect
+; that defers a start (pitch_cut.S, ymxr_qmove). It follows another cut as that
+; of any other source (buffer.S, ymxr_brecut), and the cut becomes the running
+; one. d0, d4, d5 and a5 are clobbered.
+                PIECE   pitchcut_9
+ymxr_qfollow:   move.b  FX_CUT(a3),d0
+                cmp.b   FX_CRUN(a3),d0
+                beq.s   .done
+                tst.b   FX_MARK(a3)
+                beq.s   .done
+                movem.l d1/a4,-(sp)
+                cmp.b   #MARK_LOOP,FX_MARK(a3)
+                beq.s   .loop
+                cmp.b   #MARK_LROW,FX_MARK(a3)
+                beq.s   .loop
+                bsr.w   ymxr_bfol
+                bra.s   .followed
+.loop:          move.b  FX_CRUN(a3),-(sp)
+                move.b  d0,FX_CRUN(a3)
+                bsr.w   ymxr_mrecut
+                addq.l  #2,sp
+.followed:      movem.l (sp)+,d1/a4
+.done:          rts
+                ENDPIECE pitchcut_9
+                .endif

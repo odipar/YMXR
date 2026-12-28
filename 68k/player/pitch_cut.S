@@ -102,7 +102,7 @@ ymxr_qcut:      cmp.b   PR_CUT(a6),d0
 ; can be in use, and the third one is filled (pitch_wait.S).
 ymxr_qfill:     add.w   d1,d1
                 ENDPIECE pitchcut_3
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 PIECE   pitchwait_8
                 tst.b   PR_SWAP(a6)
                 beq.s   .two
@@ -356,7 +356,14 @@ ymxr_qmove:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 move.l  a5,(a6)+
                 move.l  (a4),(a6)+              ; PR_NOW
 .none:          rts
-.coarse:        bsr.s   ymxr_qbusy
+.coarse:
+                .if     YMXR_DEFER
+                tst.b   FX_DEFERS(a3)
+                beq.s   .follows
+                bsr.w   ymxr_qfollow
+.follows:
+                .endif
+                bsr.s   ymxr_qbusy
                 bsr     ymxr_qfill
                 move.w  #ymxr_qmoved-ymxr_bbase,d0
 ; ymxr_qemit: the end of both: jsr d16(a4) to the routine, whose distance from
