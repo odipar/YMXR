@@ -456,7 +456,7 @@ final class RigCallsTest {
             argv.addAll(core);
             return argv;
         }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("31 tunes play as the specification reads")
+                        && said.contains("32 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
                         && said.contains("cuts: 21 tunes")
@@ -747,7 +747,7 @@ final class RigCallsTest {
                     argv.add("-onlyswitches");
                     return argv;
                 }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("switches: the kit's 30 tunes at 50 Hz")
+                        && said.contains("switches: the kit's 31 tunes at 50 Hz")
                         && said.contains("with a deferred start's hook in place: " + plays),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not switch the kit's subtunes:\n" + said));
@@ -932,7 +932,7 @@ final class RigCallsTest {
         String doc = Files.readString(Path.of("doc", "performance.md"));
         return each(sets, "the default", set -> {
             String said = rigWith(FRONT, set, "");
-            assertTrue(said.startsWith("0\n") && said.contains(": 29 tunes, 1 reader,"
+            assertTrue(said.startsWith("0\n") && said.contains(": 30 tunes, 1 reader,"
                     + " no room") && said.contains("each subtune plays its first 24"
                     + " frames as alone on the full core"), said);
             Matcher room = Pattern.compile("6 tunes, 1 reader, (\\d+) copied into a"
@@ -1032,7 +1032,7 @@ final class RigCallsTest {
      *  be those of the player without the ring, and the record of each timer
      *  in the core must be that of the rig. The repeat row of {@code mapped}
      *  writes a count that its timer already has. The builds without the
-     *  lookup leave out the twelve tunes that need it, and every build leaves
+     *  lookup leave out the thirteen tunes that need it, and every build leaves
      *  out the tune of another version. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysTheKitWithoutTicks() throws IOException {
@@ -1047,8 +1047,8 @@ final class RigCallsTest {
             argv.addAll(kit);
             return argv;
         }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains(argv.contains("-map") ? "\n31 tunes, 1 left out: "
-                                : "\n19 tunes, 13 left out: "),
+                        && said.contains(argv.contains("-map") ? "\n32 tunes, 1 left out: "
+                                : "\n19 tunes, 14 left out: "),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play the kit without ticks:\n" + said));
     }
