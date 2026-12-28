@@ -96,6 +96,7 @@ final class Link {
         all.add("copydefer");
         all.add("sync");
         all.add("copysync");
+        all.add("copysyncdefer");
         all.add("claims");
         for (int i = 0; i < 4; i++) {
             all.add("claim" + i);
@@ -151,7 +152,8 @@ final class Link {
      *     cuts a source, with the counted handlers that this needs
      * <li>{@code copy} for copy from frame, with {@code copydefer} if an
      *     effect with it also has a deferred start, and {@code sync} for
-     *     syncs, with {@code copysync} if it has both
+     *     syncs, with {@code copysync} if it has both, and
+     *     {@code copysyncdefer} if it has all three
      * <li>{@code claims} for a claim list, {@code claim0} to {@code claim3}
      *     for the effects in it, and {@code claimsync} and
      *     {@code claimcopysync} if it also has syncs, or syncs and copy from
@@ -289,6 +291,9 @@ final class Link {
                     needed.add("several");
                     if (defers(tune, i)) {
                         needed.add("copydefer");
+                        if (Columns.syncs(tune.effects())) {
+                            needed.add("copysyncdefer");
+                        }
                     }
                 }
                 Map<Integer, Set<Integer>> targets = targets(tune, i);
