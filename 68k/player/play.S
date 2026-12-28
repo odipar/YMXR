@@ -1056,6 +1056,8 @@ ymxr_sites:
                 dc.w    v_22-ymxr_frame+2,22,v_23-ymxr_frame+2,23
                 dc.w    v_24-ymxr_frame+2,24,v_32-ymxr_frame+2,32
                 dc.w    v_26-ymxr_frame+2,26,v_27-ymxr_frame+2,27
-                dc.w    v_28-ymxr_frame+2,28,v_33-ymxr_frame+2,33
+                dc.w    v_28-ymxr_frame+2,28
+                dc.w    c2_15-ymxr_frame+2,15,c2_19-ymxr_frame+2,19
+                dc.w    c2_23-ymxr_frame+2,23,c2_27-ymxr_frame+2,27
                 .endif
 ymxr_sites_end:

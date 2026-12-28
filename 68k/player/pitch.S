@@ -35,11 +35,14 @@
 ; its fine half alone, at 8 or at 32. The two aims at a row differ only in
 ; their low byte.
 ;
-; A chain has two copies of its handlers. If every level has the same coarse
-; half as before, the play call writes the fine halves into the copy that
-; runs: a tick then plays either the old period or the new one. Otherwise it
-; fills the other copy, with the coarse halves and the aims, and moves the
-; vector to the same row there.
+; A chain has two copies of its handlers, and the routines that fill them.
+; The first routine works in the copy that runs. For a level with the same
+; coarse half as before it writes the fine halves: a tick then plays either
+; the old period or the new one. For a level with another coarse half it also
+; writes that half and the aims beside its rows, with the interrupts off. If
+; the position moves far, or more than three levels have another coarse half,
+; the second routine fills the other copy, and the vector then moves to the
+; same row there.
 
 ; The pitch block of the bound tune, at TF_PITCH.
 PB_CHAINS       equ     0               ; the number of chains
@@ -53,16 +56,25 @@ PB_LIST         equ     12              ; for each chain a source, an effect,
 ; The steps of the table: 1,024 in an octave. A position is in steps of 512.
 PT_OCTAVE       equ     1024
 
-; A chain: this header, the two copies, and the two routines that fill them.
-CH_ROWS         equ     0               ; the first copy
-CH_FINE         equ     4               ; the routine for the fine halves
-CH_ALL          equ     8               ; the one for a whole copy
-CH_BYTES        equ     12              ; the size of a copy
-CH_COPY         equ     14              ; the copy that runs: 0 or CH_SECOND
-CH_SECOND       equ     16              ; the distance of the copies
-CH_LEVELS       equ     18              ; the coarse half of each level, in the
+; A chain: this header, and from CH_HEAD on the first routine, the second one
+; and the two copies. The offsets are from the first routine.
+CH_HEAD         equ     60
+CH_ROWS         equ     -60             ; the first copy
+CH_ALL          equ     -56             ; the second routine
+CH_OPERAND      equ     -52             ; where the first one has its copy
+CH_BYTES        equ     -48             ; the size of a copy
+CH_COPY         equ     -46             ; the copy that runs: 0 or CH_SECOND
+CH_SECOND       equ     -44             ; the distance of the copies
+CH_POS          equ     -42             ; the last position, in table bytes
+CH_DEPTH        equ     -40             ; 2 x the last depth
+CH_BUDGET       equ     -38             ; the levels that can have another
+                                        ; coarse half: 3, or 0 at a start
+CH_VECTOR       equ     -36             ; the address of the vector
+CH_SELECT       equ     -34             ; the coarse register x 256
+CH_LEVELS       equ     -32             ; the coarse half of each level, in the
                                         ; high byte of a word
-CH_HEAD         equ     CH_LEVELS+32+2
+PT_FAR          equ     96              ; a far move, in bytes of the table
+PT_BUDGET       equ     3
 
 PR_SIZE         equ     64              ; a handler
 PR_AIM          equ     18              ; the operand of its end
@@ -72,27 +84,15 @@ PR_FINE         equ     54
 
 ; ---------------------------------------------------------------- a frame
 
-; Reads the tone columns of voice \k. If bit 4 of the coarse column is set,
-; they are a position.
-                .macro  PVOICE  k,fine,coarse
-v\{coarse}      equ     *
+; A start of effect \e: if its target is a pitch target, the chain of its
+; source runs on that voice from now on.
+                .macro  PSTART  e,ct,cs,cc
+v\{cs}          equ     *
                 move.b  $7FFF(a1),d1
-                btst    #4,d1
-                beq.s   .no\~
-                and.w   #$000F,d1
-                lsl.w   #8,d1
-v\{fine}        equ     *
-                move.b  $7FFF(a1),d1
-                add.w   d1,d1
-                add.w   d1,d1
-                move.w  d1,WS_PITCH+PW_POS+(2*\k)(a0)
-                bset    #\k,d5
-.no\~:
-                .endm
-
-; The pitch columns of effect \e: its target, source and control, and the
-; depth. d5 has a bit for each voice with a new position.
-                .macro  PEFFECT e,ct,cs,cc,cd
+                bpl.s   .next\~
+                and.w   #$7F,d1
+                beq.s   .next\~                 ; source 0 is a stop
+                move.w  d1,d0
 v\{ct}          equ     *
                 move.b  $7FFF(a1),d1
                 bmi.s   .set\~
@@ -100,20 +100,31 @@ v\{ct}          equ     *
 .set\~:         and.w   #$7F,d1
                 sub.w   #28,d1                  ; the voice
                 bcs.s   .next\~
-                btst    d1,d5
-                beq.s   .next\~
-                move.w  d1,d4
-                lea     WS_PITCH+PW_PX+(\e*PX_SIZE)(a0),a3
-                moveq   #0,d1
-v\{cd}          equ     *
-                move.b  $7FFF(a1),d1
-                move.w  d1,d3
 v\{cc}          equ     *
                 move.b  $7FFF(a1),d2
-v\{cs}          equ     *
-                move.b  $7FFF(a1),d1
-                bsr.w   ymxr_peffect
+                lea     WS_PITCH+PW_PX+(\e*PX_SIZE)(a0),a3
+                bsr.w   ymxr_pstart
 .next\~:
+                .endm
+
+; The tone columns and the depth of a voice, whose chain is at \runs. If bit 4
+; of the coarse column is set, they are a position.
+                .macro  PVOICE  fine,coarse,depth,runs
+v\{coarse}      equ     *
+                move.b  $7FFF(a1),d1
+                btst    #4,d1
+                beq.s   .no\~
+                move.b  d1,-(sp)
+                move.w  (sp)+,d0                ; the coarse column x 256
+v\{fine}        equ     *
+                move.b  $7FFF(a1),d1
+                move.b  d1,d0
+                moveq   #0,d1
+v\{depth}       equ     *
+                move.b  $7FFF(a1),d1
+                movea.l \runs(a0),a3
+                bsr.w   ymxr_pmove
+.no\~:
                 .endm
 
 ; The tone columns of one voice in such a row, unless they are a position.
@@ -144,148 +155,180 @@ ymxr_ptones:    PTONE   _0,_1,$0000,$0100
 
 ; A row with a position for one or more voices, before the effects. a0 is the
 ; workspace, a1 the row, and a2 the chip.
-ymxr_pitch:     moveq   #0,d5
-                PVOICE  0,_0,_1
-                PVOICE  1,_2,_3
-                PVOICE  2,_4,_5
-                PEFFECT 0,_14,_15,_16,_30
-                PEFFECT 1,_18,_19,_20,_31
-                PEFFECT 2,_22,_23,_24,_32
-                PEFFECT 3,_26,_27,_28,_33
+ymxr_pitch:
+c2_15           equ     *
+                move.b  $7FFF(a1),d1
+c2_19           equ     *
+                or.b    $7FFF(a1),d1
+c2_23           equ     *
+                or.b    $7FFF(a1),d1
+c2_27           equ     *
+                or.b    $7FFF(a1),d1
+                bpl.w   ymxr_pmoves
+                PSTART  0,_14,_15,_16
+                PSTART  1,_18,_19,_20
+                PSTART  2,_22,_23,_24
+                PSTART  3,_26,_27,_28
+ymxr_pmoves:    move.w  #$00FF,d5
+                move.w  sr,d3
+                PVOICE  _0,_1,_30,WS_PITCH+PW_RUNS
+                PVOICE  _2,_3,_31,WS_PITCH+PW_RUNS+4
+                PVOICE  _4,_5,_32,WS_PITCH+PW_RUNS+8
                 movea.w #1,a6                   ; for the tone columns
                 bra.w   ymxr_pitched
 
-; One effect with a new position. a3 is its record, d4 its voice, d1 the
-; source column, d2 the control column, and d3 the depth.
-ymxr_peffect:   add.w   d4,d4
-                lea     WS_PITCH+PW_POS(a0),a4
-                move.w  0(a4,d4.w),d0           ; the position
-                movea.l PX_CHAIN(a3),a4
-                tst.b   d1
-                bpl.s   .goes
-                and.w   #$7F,d1
-                beq.s   .kept                   ; source 0 is a stop
-                lsl.w   #4,d1
-                add.w   PX_EFFECT(a3),d1
+; The start of source d0 on voice d1. a3 is the record of the effect, and d2
+; its control column. If the row does not reset the place, the source begins
+; at the place in the cycle that the one before it has reached (PX_FROM), and
+; the same source goes on.
+ymxr_pstart:    lsl.w   #4,d0
+                add.w   PX_EFFECT(a3),d0
                 movea.l WS_PITCH+PW_INDEX(a0),a5
-                movea.l -16(a5,d1.w),a5         ; the chain
-                move.b  #1,PX_NEW(a3)
-                cmpa.l  a4,a5
-                bne.s   .start
+                movea.l -16(a5,d0.w),a5         ; the chain
+                clr.l   PX_FROM(a3)
                 tst.b   d2
-                bpl.s   .goes                   ; the same source goes on
+                bpl.s   .place
                 btst    #5,d2
+                bne.s   .start
+.place:         move.b  #1,PX_NEW(a3)
+                movea.l PX_CHAIN(a3),a4
+                cmpa.l  a4,a5
                 beq.s   .goes
-.start:         movea.l a5,a4
-                move.l  a4,PX_CHAIN(a3)
+                move.l  a4,PX_FROM(a3)
+.start:         move.l  a5,PX_CHAIN(a3)
                 st      PX_NEW(a3)
-                addq.w  #1,d4
-                move.b  d4,PX_SELECT(a3)        ; the coarse register
-                bra.s   ymxr_pfill
-.goes:          move.l  a4,d1
-                bne.s   ymxr_pfill
-.kept:          rts
+                clr.w   CH_BUDGET(a5)
+                add.w   d1,d1
+                add.w   d1,d1
+                lea     WS_PITCH+PW_RUNS(a0),a4
+                move.l  a5,0(a4,d1.w)
+.goes:          rts
 
-; Writes the periods for the position d0 and the depth d3 into the chain at
-; a4. a3 is the record of the effect.
-ymxr_pfill:     move.w  d5,-(sp)
-                move.l  a3,-(sp)
-                move.l  a4,-(sp)
-                add.w   d3,d3
+; Moves the chain at a3 to the position d0 and the depth d1. d5 is 255 and d3
+; the status register. In the position, bits 15 to 12 are those of the coarse
+; column, 1001. PW_TABLE leaves room for them.
+ymxr_pmove:     add.w   d0,d0
+                add.w   d0,d0
+                add.w   d1,d1
                 movea.l WS_PITCH+PW_DEPTHS(a0),a6
-                adda.w  0(a6,d3.w),a6           ; the distances of the levels
+                adda.w  0(a6,d1.w),a6           ; the distances of the levels
+                move.w  d0,d2
+                sub.w   CH_POS(a3),d2
+                move.w  d0,CH_POS(a3)
+                move.w  d1,CH_DEPTH(a3)
+                add.w   #PT_FAR,d2
+                cmp.w   #2*PT_FAR,d2
+                bhi.s   ymxr_pwhole
+                move.w  CH_BUDGET(a3),d4
+                jmp     (a3)                    ; the first routine
+
+; Fills the other copy of the chain at a3 for CH_POS and CH_DEPTH. The first
+; routine continues here too, if too many levels have another coarse half.
+ymxr_pwhole:    move.w  CH_POS(a3),d0
+                move.w  CH_DEPTH(a3),d1
+                movea.l WS_PITCH+PW_DEPTHS(a0),a6
+                adda.w  0(a6,d1.w),a6
+                movea.l CH_ROWS(a3),a5
+                move.w  a5,d4
+                move.w  CH_COPY(a3),d1
+                add.w   d1,d4                   ; where the ticks run now
+                move.w  CH_SECOND(a3),d2
+                eor.w   d2,d1
+                move.w  d1,CH_COPY(a3)
+                adda.w  d1,a5
+                movea.l CH_OPERAND(a3),a4
+                move.l  a5,(a4)
+                lea     CH_LEVELS(a3),a4
+                movea.l CH_ALL(a3),a2
+                move.l  a3,-(sp)
                 movea.l WS_PITCH+PW_TABLE(a0),a3
                 adda.w  d0,a3                   ; the entry of the position
-                movea.l CH_ROWS(a4),a5
-                adda.w  CH_COPY(a4),a5
-                movea.l CH_FINE(a4),a2
-                lea     CH_LEVELS(a4),a4
-                move.w  #$00FF,d5
-                move.l  a3,d1
-                move.l  a6,d2
                 jsr     (a2)
-                movea.l (sp)+,a4
-                beq.s   .done
-; A level has another coarse half: the other copy.
-                movea.l d1,a3
-                movea.l d2,a6
-                movea.l CH_ROWS(a4),a5
-                move.w  a5,d3
-                move.w  CH_COPY(a4),d0
-                add.w   d0,d3                   ; where the ticks run now
-                move.w  CH_SECOND(a4),d1
-                eor.w   d1,d0
-                move.w  d0,CH_COPY(a4)
-                adda.w  d0,a5
-                movea.l CH_ALL(a4),a2
-                move.l  a4,-(sp)
-                lea     CH_LEVELS(a4),a4
-                jsr     (a2)
-                movea.l (sp)+,a4
                 movea.l (sp)+,a3
                 lea     YM_SELECT.w,a2
-                tst.b   PX_NEW(a3)
-                bmi.s   .kept                   ; ymxr_pbegin sets the vector
+                tst.w   CH_BUDGET(a3)
+                beq.s   .start                  ; ymxr_pbegin sets the vector
 ; The row that the next tick plays is the one of its vector. The period of
 ; the row before it goes to the chip, and its aim to the vector.
-                movea.w PX_VECTOR(a3),a6
-                move.w  sr,d5
+                movea.w CH_VECTOR(a3),a6
                 move.w  #$2700,sr
                 move.w  2(a6),d0
-                sub.w   d3,d0
+                sub.w   d4,d0
                 and.w   #-PR_SIZE,d0
                 bne.s   .row
-                move.w  CH_BYTES(a4),d0
+                move.w  CH_BYTES(a3),d0
 .row:           lea     -PR_SIZE(a5,d0.w),a5
                 bsr.s   ymxr_pchip
-                move.w  d5,sr
-.kept:          move.w  (sp)+,d5
-                rts
-.done:          movea.l (sp)+,a3
-                lea     YM_SELECT.w,a2
-                move.w  (sp)+,d5
-                rts
+                move.w  d3,sr
+.start:         rts
 
 ; Writes the period of the handler at a5 to the chip, and its aim to the
-; vector at a6. a4 is the chain and a3 the record of the effect. The coarse
-; register gets 15 first, so that the voice does not have a period below both.
-ymxr_pchip:     move.w  PX_SELECT(a3),d3        ; the coarse register
-                move.b  #15,d3
+; vector at a6. a3 is the chain. The coarse register gets 15 first, so that
+; the voice does not have a period below both.
+ymxr_pchip:     move.w  CH_SELECT(a3),d2        ; the coarse register
+                move.b  #15,d2
                 move.w  PR_LEVEL(a5),d1
-                move.b  CH_LEVELS(a4,d1.w),d4
+                move.b  CH_LEVELS(a3,d1.w),d0
                 move.w  PR_FINE(a5),d1
                 move.b  0(a5,d1.w),d1
-                movep.w d3,0(a2)
-                sub.w   #$0100,d3
-                move.b  d1,d3
-                movep.w d3,0(a2)
-                add.w   #$0100,d3
-                move.b  d4,d3
-                movep.w d3,0(a2)
+                movep.w d2,0(a2)
+                sub.w   #$0100,d2
+                move.b  d1,d2
+                movep.w d2,0(a2)
+                add.w   #$0100,d2
+                move.b  d0,d2
+                movep.w d2,0(a2)
                 move.w  PR_AIM(a5),2(a6)
                 rts
 
 ; The start of an effect with a pitch target, after its timer is stopped if
-; the row resets it. a3 is the record. The chip gets the period of the last
-; row, and the vector goes to the first. A source that goes on keeps its
-; vector.
+; the row resets it. a3 is the record. The vector goes to the first row, or to
+; the row at the place of the source before, and the chip gets the period of
+; the row before that one. A source that goes on keeps its vector. d2 is kept.
 ymxr_pbegin:    tst.b   PX_NEW(a3)
                 sf      PX_NEW(a3)
                 bpl.s   .on
-                movea.l PX_CHAIN(a3),a4
-                movea.l CH_ROWS(a4),a5
-                move.l  a5,d0
-                swap    d0
-                adda.w  CH_COPY(a4),a5
-                adda.w  CH_BYTES(a4),a5
-                lea     -PR_SIZE(a5),a5         ; the last row
-                movea.w PX_VECTOR(a3),a6
-                move.w  sr,d5
+                move.w  d2,-(sp)
+                move.l  PX_FROM(a3),d1
+                movea.l PX_CHAIN(a3),a3
+                move.w  #PT_BUDGET,CH_BUDGET(a3)
+                movea.w CH_VECTOR(a3),a6
+                movea.l CH_ROWS(a3),a5
+                move.l  a5,d4
+                swap    d4
+                adda.w  CH_COPY(a3),a5
+                moveq   #0,d0                   ; the first row
+                move.w  sr,d3
                 move.w  #$2700,sr
-                move.w  d0,(a6)
+                tst.l   d1
+                bne.s   .place
+.row:           tst.w   d0
+                bne.s   .inside
+                move.w  CH_BYTES(a3),d0
+.inside:        lea     -PR_SIZE(a5,d0.w),a5    ; the row before
+                move.w  d4,(a6)
                 bsr.s   ymxr_pchip
-                move.w  d5,sr
+                move.w  d3,sr
+                move.w  (sp)+,d2
 .on:            rts
+; If the two sources have other numbers of rows, the place is the same part of
+; the cycle.
+.place:         movea.l d1,a4
+                move.w  CH_COPY(a4),d1
+                add.w   CH_ROWS+2(a4),d1
+                move.w  2(a6),d0
+                sub.w   d1,d0
+                move.w  CH_BYTES(a4),d1
+                cmp.w   d1,d0
+                bcs.s   .running
+                moveq   #0,d0                   ; it does not run
+.running:       and.w   #-PR_SIZE,d0
+                cmp.w   CH_BYTES(a3),d1
+                beq.s   .row
+                mulu    CH_BYTES(a3),d0
+                divu    d1,d0
+                and.w   #-PR_SIZE,d0
+                bra.s   .row
 
 ; ---------------------------------------------------------------- init
 
@@ -308,12 +351,9 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 lea     WS_STATE(a6),a5
                 adda.l  PB_AREA(a1),a5
                 lea     WS_PITCH+PW_PX(a6),a2
-                lea     ymxr_pends(pc),a3
                 moveq   #0,d1
                 moveq   #3,d0
-.record:        move.w  (a3),PX_VECTOR(a2)
-                addq.l  #8,a3
-                move.w  d1,PX_EFFECT(a2)
+.record:        move.w  d1,PX_EFFECT(a2)
                 addq.w  #4,d1
                 lea     PX_SIZE(a2),a2
                 dbra    d0,.record
@@ -326,6 +366,7 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 add.l   d0,d0
                 movea.l a5,a2
                 suba.l  d0,a2
+                suba.w  #$4000,a2               ; bit 4 of the coarse column
                 move.l  a2,WS_PITCH+PW_TABLE(a6)
                 moveq   #0,d7
                 move.w  PB_ENTRIES(a1),d7
@@ -457,89 +498,194 @@ ymxr_pchain:    moveq   #0,d0
                 add.w   d1,d1
                 add.w   d1,d1
                 add.w   d1,d0
-                movea.l WS_PITCH+PW_INDEX(a6),a2
-                move.l  a5,-16(a2,d0.w)
-                movea.l a5,a2                   ; the header
+                lea     CH_HEAD(a5),a2          ; the chain
+                movea.l WS_PITCH+PW_INDEX(a6),a5
+                move.l  a2,-16(a5,d0.w)
                 moveq   #0,d5
                 move.b  2(a1),d5
                 add.w   d5,d5
                 ror.l   #8,d5                   ; the fine register, bits 31-24
                 add.w   d1,d1
-                lea     ymxr_pends+2(pc),a1
+                lea     ymxr_pends(pc),a1
                 adda.w  d1,a1
-
-; Each copy begins at a multiple of 256, so that the low byte of an aim is the
-; same in both. They are in one block of 65,536 bytes, because an aim is a
-; word.
-                move.l  a2,d0
-                add.l   #CH_HEAD+255,d0
-                clr.b   d0
+                move.w  (a1)+,CH_VECTOR(a2)
+                move.l  d5,d0
+                swap    d0
+                add.w   #$0100,d0
+                move.w  d0,CH_SELECT(a2)
+                clr.w   CH_POS(a2)
+                clr.w   CH_COPY(a2)
+                move.w  #PT_BUDGET,CH_BUDGET(a2)
                 move.l  DT_ROWS-DT_PAYLOAD(a0),d7
                 move.w  d7,d6
                 lsl.w   #6,d6
                 move.w  d6,CH_BYTES(a2)
-                clr.w   CH_COPY(a2)
                 add.w   #255,d6
                 clr.b   d6
                 move.w  d6,CH_SECOND(a2)
-                moveq   #0,d1
-                move.w  d6,d1
-                add.l   d1,d1
-                subq.l  #1,d1
-                add.l   d0,d1
-                eor.l   d0,d1
-                swap    d1
-                tst.w   d1
-                beq.s   .near
-                or.l    #$FFFF,d0
-                addq.l  #1,d0
-.near:          movea.l d0,a3
-                move.l  a3,CH_ROWS(a2)
                 lea     CH_LEVELS(a2),a4
                 moveq   #15,d0
 .unknown:       move.w  #$8000,(a4)+            ; no period has this half
                 dbra    d0,.unknown
-                movea.l a3,a5
-                bsr     .copy
-                movea.l a3,a5
-                adda.w  d6,a5
-                bsr     .copy
-                adda.w  d6,a5                   ; after both copies
 
-; The routine for the fine halves. When it runs, a3 is the entry of the
-; position, a6 the distances of the levels, a4 the coarse halves, a5 the
-; copy, and d5 is 255. It returns with Z set, or with Z clear before the
-; first level with another coarse half.
-                move.l  #$70014E75,(a5)+        ; moveq #1,d0; rts
-                move.l  a5,CH_FINE(a2)
-                movea.l a5,a3
-                moveq   #0,d2                   ; the level
+; The first routine. When it runs, d0 is the position, a6 the distances of the
+; levels, d5 is 255, d4 the budget and d3 the status register.
+                movea.l a2,a5
+                move.w  #$267C,(a5)+            ; movea.l #table,a3
+                move.l  WS_PITCH+PW_TABLE(a6),(a5)+
+                move.l  #$D6C0287C,(a5)+        ; adda.w d0,a3
+                lea     CH_LEVELS(a2),a4        ; movea.l #levels,a4
+                move.l  a4,(a5)+
+                move.w  #$2A7C,(a5)+            ; movea.l #copy,a5
+                move.l  a5,CH_OPERAND(a2)
+                clr.l   (a5)+
+                lea     -128(sp),sp             ; for each level where it has
+                movea.l sp,a4                   ; its branch, and where that
+                moveq   #0,d2                   ; returns
 .level:         move.w  #$D6DE,(a5)+            ; adda.w (a6)+,a3
                 bsr     .uses
                 bne.s   .used
                 move.w  #$548C,(a5)+            ; addq.l #2,a4
+                clr.l   (a4)+
                 bra.s   .step
 .used:          move.l  #$3013905C,(a5)+        ; move.w (a3),d0
-                move.w  #$B045,(a5)+            ; sub.w (a4)+,d0; cmp.w d5,d0
-                move.l  a3,d0
-                sub.l   a5,d0
-                subq.l  #6,d0                   ; to the first routine line
-                cmp.l   #-128,d0
-                blt.s   .far
-                move.w  #$6200,d1               ; bhi.s
-                move.b  d0,d1
-                move.w  d1,(a5)+
-                bra.s   .halves
-.far:           move.w  #$6200,(a5)+            ; bhi.w
-                move.w  d0,(a5)+
-.halves:        bsr     .fines
-.step:          addq.w  #1,d2
+                move.l  #$B0456200,(a5)+        ; sub.w (a4)+,d0; cmp.w d5,d0
+                move.l  a5,(a4)+                ; bhi.w
+                clr.w   (a5)+
+                bsr     .fines
+.step:          move.l  a5,(a4)+
+                addq.w  #1,d2
                 cmp.w   #16,d2
                 bne.s   .level
-                move.l  #$70004E75,(a5)+        ; moveq #0,d0; rts
+                move.w  #$4E75,(a5)+
 
-; The routine for a whole copy, with the same registers. First the levels:
-; the fine halves, and the coarse half for the runs of rows.
+; After a level with another coarse half, with the interrupts off: the vector
+; gets the aim of the row that played last. If that row has this level (d2 is
+; 2 x the level), the chip gets the new period: d0, with its coarse half in d1.
+                movea.l a5,a3
+                move.w  #$3A38,(a5)+            ; move.w (vector+2).w,d5
+                move.w  (a1),(a5)+
+                move.l  #$9A4DCA7C,(a5)+        ; sub.w a5,d5; and.w #-64,d5
+                move.l  #$FFC06604,(a5)+        ; bne.s 4
+                move.w  #$3A3C,(a5)+            ; move.w #size,d5
+                move.w  CH_BYTES(a2),(a5)+
+                move.l  #$31F55000+((PR_AIM-PR_SIZE)&$FF),(a5)+
+                move.w  (a1),(a5)+              ; move.w -46(a5,d5.w),(vector+2)
+                move.l  #$B4355000+((PR_LEVEL+1-PR_SIZE)&$FF),(a5)+
+                move.l  #$67063A3C,(a5)+        ; cmp.b -33(a5,d5.w),d2
+                move.l  #$00FF4E75,(a5)+        ; beq.s 6; move.w #255,d5; rts
+                move.w  CH_SELECT(a2),d0
+                move.b  #15,d0
+                bsr     .select
+                sub.w   #$010F,d0
+                bsr     .choose
+                move.w  #$1A00,(a5)+            ; move.b d0,d5
+                bsr     .period
+                add.w   #$0100,d0
+                bsr     .choose
+                move.w  #$1A01,(a5)+            ; move.b d1,d5
+                bsr     .period
+                move.l  #$3A3C00FF,(a5)+        ; move.w #255,d5
+                move.w  #$4E75,(a5)+
+
+; Too many levels with another coarse half: the other copy.
+                movea.l a5,a6
+                move.w  #$267C,(a5)+            ; movea.l #chain,a3
+                move.l  a2,(a5)+
+                move.w  #$4EF9,(a5)+            ; jmp ymxr_pwhole
+                lea     ymxr_pwhole(pc),a4
+                move.l  a4,(a5)+
+
+; Each level with another coarse half: d0 is its period less the old half.
+                movea.l sp,a4
+                moveq   #0,d2
+.other:         move.l  (a4)+,d0                ; its branch
+                move.l  (a4)+,d6                ; where that returns
+                tst.l   d0
+                beq     .most
+                move.l  a4,-(sp)
+                movea.l d0,a4
+                move.l  a5,d1
+                sub.l   d0,d1
+                move.w  d1,(a4)
+                move.l  #$53446B00,(a5)+        ; subq.w #1,d4; bmi.w
+                move.l  a6,d0
+                sub.l   a5,d0
+                move.w  d0,(a5)+
+                move.l  #$D06CFFFE,(a5)+        ; add.w -2(a4),d0
+                move.l  #$32004201,(a5)+        ; move.w d0,d1; clr.b d1
+                move.l  #$3941FFFE,(a5)+        ; move.w d1,-2(a4)
+                move.l  #$122CFFFE,(a5)+        ; move.b -2(a4),d1
+                move.l  #$46FC2700,(a5)+        ; move.w #$2700,sr
+                bsr     .fines
+                moveq   #0,d1
+.run:           bsr     .next                   ; each run of rows with it
+                cmp.b   d2,d0
+                bne.s   .ran
+                bsr     .before
+                cmp.b   d3,d0
+                beq.s   .ran
+                shi     d4
+                and.w   #8,d4                   ; second if the level rises
+                addq.w  #4,d4
+                move.w  d1,d0
+                lsl.w   #6,d0
+                add.w   d0,d4
+                move.w  #$1B41,(a5)+            ; move.b d1,d16(a5)
+                move.w  d4,(a5)+
+                move.w  d3,d4                   ; the level before
+                bsr     .aims
+                move.w  d1,-(sp)
+.end_of_run:    addq.w  #1,d1
+                cmp.w   d7,d1
+                bne.s   .in_run
+                moveq   #0,d1
+.in_run:        bsr     .next
+                cmp.b   d2,d0
+                beq.s   .end_of_run
+; The row after this run gets its coarse half too: the second routine leaves
+; it out where the aim is at the fine half alone.
+                move.w  #$1B6C,(a5)+            ; move.b d16(a4),d16(a5)
+                move.w  d0,d4                   ; the level after
+                sub.w   d2,d4
+                add.w   d4,d4
+                subq.w  #2,d4
+                move.w  d4,(a5)+
+                cmp.b   d2,d0
+                shi     d4
+                and.w   #8,d4
+                addq.w  #4,d4
+                move.w  d1,d3
+                lsl.w   #6,d3
+                add.w   d3,d4
+                move.w  d4,(a5)+
+                move.w  d0,d4
+                bsr     .aims
+                move.w  (sp)+,d1
+.ran:           addq.w  #1,d1
+                cmp.w   d7,d1
+                bne.s   .run
+                move.w  d2,d0
+                add.w   d0,d0
+                add.w   #$7400,d0               ; moveq #2 x the level,d2
+                move.w  d0,(a5)+
+                move.w  #$6100,(a5)+            ; bsr.w
+                move.l  a3,d0
+                sub.l   a5,d0
+                move.w  d0,(a5)+
+                move.l  #$46C36000,(a5)+        ; move.w d3,sr; bra.w
+                move.l  d6,d0
+                sub.l   a5,d0
+                move.w  d0,(a5)+
+                movea.l (sp)+,a4
+.most:          addq.w  #1,d2
+                cmp.w   #16,d2
+                bne     .other
+                lea     128(sp),sp
+
+; The second routine. When it runs, a3 is the entry of the position, a4 the
+; coarse halves, a5 the copy and a6 the distances. First the levels: the fine
+; halves, and the coarse half for the rows.
                 move.l  a5,CH_ALL(a2)
                 moveq   #0,d2
 .whole:         move.w  #$D6DE,(a5)+            ; adda.w (a6)+,a3
@@ -612,8 +758,8 @@ ymxr_pchain:    moveq   #0,d0
                 add.w   #PR_AIM+1,d2
                 move.w  #$1B41,(a5)+            ; move.b d1,d16(a5)
                 move.w  d2,(a5)+
-                bsr.s   .next
-                bsr.s   .before
+                bsr     .next
+                bsr     .before
                 cmp.b   d3,d0
                 bls.s   .single
                 add.w   #PR_AIM2-PR_AIM,d2
@@ -627,10 +773,83 @@ ymxr_pchain:    moveq   #0,d0
                 cmp.w   d7,d1
                 bne     .aim
                 move.w  #$4E75,(a5)+
+
+; The two copies. Each begins at a multiple of 256, so that the low byte of an
+; aim is the same in both. They are in one block of 65,536 bytes, because an
+; aim is a word.
+                move.w  CH_SECOND(a2),d6
                 move.l  a5,d0
-                addq.l  #3,d0
-                and.w   #-4,d0
+                add.l   #255,d0
+                clr.b   d0
+                moveq   #0,d1
+                move.w  d6,d1
+                add.l   d1,d1
+                subq.l  #1,d1
+                add.l   d0,d1
+                eor.l   d0,d1
+                swap    d1
+                tst.w   d1
+                beq.s   .near
+                or.l    #$FFFF,d0
+                addq.l  #1,d0
+.near:          move.l  d0,CH_ROWS(a2)
+                movea.l CH_OPERAND(a2),a4
+                move.l  d0,(a4)
                 movea.l d0,a5
+                bsr     .copy
+                adda.w  d6,a5
+                bsr     .copy
+                adda.w  d6,a5                   ; after both copies
+                rts
+
+; The aim at row d1, the first of a run: at its fine half alone if the coarse
+; half of level d4 is the one in d1. a4 is after the level d2 in the array.
+.aims:          movem.w d1-d2,-(sp)
+                bsr     .next
+                bsr     .before
+                add.w   d4,d4
+                sub.w   d2,d4
+                sub.w   d2,d4
+                subq.w  #2,d4
+                cmp.b   d3,d0
+                shi     d3
+                and.w   #24,d3
+                addq.w  #8,d3                   ; the fine half: 8 or 32
+                move.w  d1,d0
+                lsl.w   #6,d0
+                add.b   d0,d3
+                add.w   #$7400,d3
+                move.w  d3,(a5)+                ; moveq #n,d2
+                move.w  #$B22C,(a5)+            ; cmp.b d16(a4),d1
+                move.w  d4,(a5)+
+                move.w  #$6702,(a5)+            ; beq.s 2
+                move.w  #$7400,d3
+                move.b  d0,d3
+                move.w  d3,(a5)+                ; moveq #n,d2
+                tst.w   d1
+                bne.s   .aiming
+                move.w  d7,d1
+.aiming:        subq.w  #1,d1                   ; the row before
+                move.w  d1,d2
+                lsl.w   #6,d2
+                add.w   #PR_AIM+1,d2
+                move.w  #$1B42,(a5)+            ; move.b d2,d16(a5)
+                move.w  d2,(a5)+
+                bsr     .next
+                bsr     .before
+                cmp.b   d3,d0
+                bls.s   .one_end
+                add.w   #PR_AIM2-PR_AIM,d2
+                move.w  #$1B42,(a5)+
+                move.w  d2,(a5)+
+.one_end:       movem.w (sp)+,d1-d2
+                rts
+; A register of the chip and its value.
+.select:        bsr.s   .choose
+.period:        move.l  #$0B8A0000,(a5)+        ; movep.w d5,0(a2)
+                rts
+.choose:        move.w  #$3A3C,(a5)+            ; move.w #n,d5
+                move.w  d0,(a5)+
                 rts
 
 ; .next: d0 is the level of row d1. .before: d3 is the level of the row before

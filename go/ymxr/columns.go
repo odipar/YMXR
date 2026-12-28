@@ -58,7 +58,7 @@ const ClaimList = 0x800
 // (SPEC.md 1.13, 3.3.5).
 const Bar = 0x1000
 
-// Pitch means that the table has the four depth columns, and that a row can
+// Pitch means that the table has the three depth columns, and that a row can
 // start a source on a pitch target (SPEC.md 9). It is a proposal: only the
 // core with the pitch table plays such a tune.
 const Pitch = 0x2000
@@ -198,7 +198,7 @@ func ColumnCount(effects int) int {
 		count += 3
 	}
 	if HasPitch(effects) {
-		count += 4
+		count += 3
 	}
 	if HasBar(effects) {
 		count++
@@ -222,14 +222,14 @@ func LengthColumnOf(effects, v int) int {
 	return at
 }
 
-// DepthColumnOf returns the depth column of effect i, or -1 if the table does
-// not have one. The four depth columns come after the sync length columns
+// DepthColumnOf returns the depth column of voice v, or -1 if the table does
+// not have one. The three depth columns come after the sync length columns
 // (SPEC.md 9.3).
-func DepthColumnOf(effects, i int) int {
+func DepthColumnOf(effects, v int) int {
 	if !HasPitch(effects) {
 		return -1
 	}
-	return ColumnCount(effects&^(Pitch|Bar)) + i
+	return ColumnCount(effects&^(Pitch|Bar)) + v
 }
 
 // MappingColumnOf returns the mapping column of effect i, or -1 if the table

@@ -3,7 +3,7 @@
 // targets and the depth yet.
 //
 // It reads the rows as JSON on standard input: the frame rate, the row to
-// which the tune repeats, the effects used, the 34 columns, and the levels of
+// which the tune repeats, the effects used, the 33 columns, and the levels of
 // each source.
 package main
 

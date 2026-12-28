@@ -27,7 +27,7 @@ const LoadPitch = 168
 // The sizes of the player's data (68k/player/pitch.S).
 const (
 	pitchOctave = 2048 // the octave from which init makes the table
-	pitchHead   = 52   // the header of a chain
+	pitchHead   = 60   // the header of a chain
 	pitchRow    = 64   // the handler of a row
 	pitchList   = 12   // the header of the pitch block
 	pitchIndex  = 512  // the index of the depths
@@ -110,7 +110,7 @@ func PitchUseOf(tune ymxr.File) (PitchUse, error) {
 				chains[chain] = true
 				use.Chains = append(use.Chains, chain)
 			}
-			depth := int(columns[ymxr.DepthColumnOf(tune.Effects, i)][row])
+			depth := int(columns[ymxr.DepthColumnOf(tune.Effects, voice)][row])
 			if !depths[depth] {
 				depths[depth] = true
 				use.Depths = append(use.Depths, depth)
@@ -134,7 +134,8 @@ func PitchUseOf(tune ymxr.File) (PitchUse, error) {
 // padding before its first row.
 func chainBytes(levels []byte) int {
 	n := len(levels)
-	fine, all := 4+4, 4+2
+	// The parts of the two routines that every chain has.
+	first, second := 20+2+68+12, 4+2
 	used := [16]bool{}
 	for i, one := range levels {
 		level, before := one&15, levels[(i+n-1)%n]&15
@@ -146,22 +147,19 @@ func chainBytes(levels []byte) int {
 		if level > before {
 			writes = 8
 		}
-		fine += writes
-		all += writes + 20
-		if before > levels[(i+2*n-2)%n]&15 {
-			all += 4
-		}
+		first += 2*writes + 4 + 6 + 2*22
+		second += writes + 20 + 4
 	}
 	for _, one := range used {
 		if one {
-			fine += 12
-			all += 8
+			first += 12 + 38
+			second += 8
 		} else {
-			fine += 4
-			all += 4
+			first += 4
+			second += 4
 		}
 	}
-	return pitchHead + 255 + 2*((pitchRow*n+255)&^255) + ymxr.Align(fine+all)
+	return pitchHead + first + second + 255 + 2*((pitchRow*n+255)&^255)
 }
 
 // pitchBlock returns the pitch block of a tune whose reader has a state block

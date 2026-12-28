@@ -938,19 +938,17 @@ YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
 ;   would be.
 ; - PW_DEPTHS: the distances of the levels for each depth.
 ; - PW_INDEX: the index of the chains.
-; - PW_POS: for each voice the position in this row, in bytes of the table.
+; - PW_RUNS: for each voice the chain that runs.
 ; - PW_PX: a record for each effect.
 WS_PITCH        equ     WS_BASE+CL_SIZE
 PW_TABLE        equ     0
 PW_DEPTHS       equ     4
 PW_INDEX        equ     8
-PW_POS          equ     12
-PW_PX           equ     20
+PW_RUNS         equ     12
+PW_PX           equ     24
 PX_CHAIN        equ     0               ; the chain that runs, or 0
-PX_EFFECT       equ     4               ; 4 x the number of the effect
-PX_VECTOR       equ     6               ; the address of the vector
-PX_SELECT       equ     8               ; the coarse register of the voice, and
-                                        ; a byte of 0
+PX_FROM         equ     4               ; the chain whose place it gets, or 0
+PX_EFFECT       equ     8               ; 4 x the number of the effect
 PX_NEW          equ     10              ; $FF: this row starts a source. 1: the
                                         ; source goes on
 PX_SIZE         equ     12

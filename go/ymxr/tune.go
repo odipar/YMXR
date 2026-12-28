@@ -67,7 +67,7 @@ const VersionLength = 0x000F
 // columns and the bar column (SPEC.md 3.3.5, 3.6).
 const VersionClaim = 0x0010
 
-// VersionPitch is version 16 with four depth columns, for the pitch table
+// VersionPitch is version 16 with three depth columns, for the pitch table
 // (SPEC.md 9). It is a proposal.
 const VersionPitch = 0x0011
 
