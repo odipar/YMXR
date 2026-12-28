@@ -15347,7 +15347,7 @@ def buffered_pair(path, work, plain, buffered, frames):
         past = [(BUFFERED_WS + m.symbols["YMXR_FIXED"] + long_at(bound, 12),
                  (BUFFERED_HEAD if head else WORK + 0x40000) - 1)]
         if head:
-            past.append((ring + (frames + 1) * slot, WORK + 0x3FFFF))
+            past.append((ring + (frames + 1) * slot, SFX_AT - 1))
         for begin, end in past:
             m.mu.hook_add(UC_HOOK_MEM_WRITE,
                           lambda mu, access, address, size, value, data, m=m:
