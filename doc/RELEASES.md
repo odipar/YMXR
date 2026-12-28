@@ -170,10 +170,10 @@ the high bits first ([SPEC.md 5.1.3](SPEC.md#51-a-tick)). That
 is 28 cycles more on an ST. It does so only if the source has several
 values of the high bits, and every other tick costs the same (#678).
 
-**A new count and a new prescaler are now one write.** A row can set both
-for a timer that runs. The player wrote the count first, and the
-prescaler 60 to 120 cycles later. If the timer ended a period between the
-two, the next one was the new count at the old prescaler. If that was
+**A play call always ends after a new count and a new prescaler.** A row
+can set both for a timer that runs. The player wrote the count first, and
+the prescaler 60 to 120 cycles later. If the timer ended a period between
+the two, the next one was the new count at the old prescaler. If that was
 shorter than a tick, the ticks followed one another and the play call did
 not end, so the program stopped (#683). Both conditions are necessary,
 and they need a high rate:
