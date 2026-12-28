@@ -7,8 +7,8 @@
 // it is version 9. Version 10 adds a transformation of the last value of a
 // target, version 11 the cut columns and the cut index, version 12 copy from
 // frame, which is source S, after the tables (SPEC.md 3.1.7), version 13 the
-// syncs, version 15 sync lengths above 1, and version 16 the claim list and
-// the bar (SPEC.md 3.3.5).
+// syncs, version 15 sync lengths above 1, version 16 the claim list and the
+// bar, and version 17 the pitch columns and the pitch block (SPEC.md 3.3.5).
 //
 // A mapping has three values for each effect: the one the player keeps for
 // the next start, the one the running source uses, and the one of a pending
@@ -49,7 +49,8 @@ func Timer(i int) ymxs.Timer {
 // Made is an encoded tune: the columns, with the tables of the
 // transformations if there are any, the sources in the order in which they
 // first start, and the frame rate (SPEC.md 3.1, 3.4). The warnings are about
-// changes on a timer whose source can have ended (doc/tools.md 7.2).
+// changes on a timer whose source can have ended, and about registers that the
+// file leaves out (doc/tools.md 7.2).
 type Made struct {
 	Columns  ymxr.Columns
 	Sources  *ymxr.Sources
@@ -74,8 +75,9 @@ func Of(tune ymxs.Tune) (Made, error) {
 // transformations, a count that is not a byte, a transformation of another
 // value than the last of the target, a target this version does not play, a
 // source whose targets need different markers, a source that is shared with
-// setR7, a value or a key that is out of range, or a start that leaves a
-// value to its timer where the player would keep another one.
+// setR7, a value or a key that is out of range, a start that leaves a value to
+// its timer where the player would keep another one, or a use of a pitch target
+// that the player does not have.
 func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	rows := ymxs.Rows(tune)
 	size := len(rows)
@@ -87,6 +89,24 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err := targets(rows, passes, frames); err != nil {
 		return Made{}, err
 	}
+	// The transformations that a part selects, in the order of the tune's
+	// list (SPEC.md 3.4.1).
+	claimed := map[ymxs.Timer]bool{}
+	for _, timer := range ymxs.TimersOf(tune) {
+		claimed[timer] = true
+	}
+	used := usedOf(rows, claimed)
+	list := make([]ymxs.Transformation, len(used))
+	for n, number := range used {
+		list[n] = tune.Transformations[number-1]
+	}
+	// A source on a pitch target becomes one of the file, with new numbers for
+	// its levels (SPEC.md 3.7).
+	tune, pitch, err := pitched(tune, repeat, passes, frames)
+	if err != nil {
+		return Made{}, err
+	}
+	rows = ymxs.Rows(tune)
 	// Sources are numbered in the order in which they first start. Copy from
 	// frame is source S, after the tables (SPEC.md 3.1.5, 3.1.7).
 	started := startedOf(rows)
@@ -101,17 +121,6 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if count > ymxr.Most {
 		return Made{}, fmt.Errorf("the tune runs %d sources, and a source column numbers"+
 			" %d", count, ymxr.Most)
-	}
-	// The transformations that a part selects, in the order of the tune's
-	// list (SPEC.md 3.4.1).
-	claimed := map[ymxs.Timer]bool{}
-	for _, timer := range ymxs.TimersOf(tune) {
-		claimed[timer] = true
-	}
-	used := usedOf(rows, claimed)
-	list := make([]ymxs.Transformation, len(used))
-	for n, number := range used {
-		list[n] = tune.Transformations[number-1]
 	}
 	// Cuts are numbered in the order in which they are first used, by row and
 	// then by timer, A to D. A start with the whole table of its source has
@@ -189,6 +198,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err := verify(column, repeat, kept.relies); err != nil {
 		return Made{}, err
 	}
+	if pitch != nil {
+		pitch.write(column)
+	}
 	// The claim list has the claims and restores of explicit timers. Their
 	// effects count as used, also without a start (SPEC.md 3.3, 3.6).
 	claims, err := claimsOf(rows, repeat)
@@ -198,8 +210,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	effects |= claims.Effects()
 	// A tune only has the optional columns that it uses: four mapping columns
 	// if a row selects a transformation, then four cut columns if a row
-	// selects a cut 1 to 127, then three sync length columns if a sync length
-	// is above 1 (SPEC.md 1.12.2, 3.3.5).
+	// selects a cut 1 to 127, then twelve pitch columns if a row starts a source
+	// on a pitch target, then three sync length columns if a sync length is
+	// above 1 (SPEC.md 1.12.2, 1.14, 3.3.5).
 	long := lengthy(column)
 	if anyOf(synced) || long {
 		effects |= ymxr.Syncs
@@ -218,6 +231,15 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 			columns.Cuts = append(columns.Cuts, ymxr.Cut{First: one.First, Last: one.Last})
 		}
 	}
+	if pitch != nil {
+		columns.Column = append(columns.Column,
+			column[ymxr.PitchColumn:ymxr.PitchColumn+ymxr.PitchColumns]...)
+		effects |= ymxr.Pitches
+		if columns.Pitch, err = pitch.block(started); err != nil {
+			return Made{}, err
+		}
+		kept.warnings = append(kept.warnings, pitch.warnings()...)
+	}
 	if long {
 		columns.Column = append(columns.Column, column[ymxr.LengthColumn:ymxr.Whole]...)
 		effects |= ymxr.Lengths
@@ -234,6 +256,11 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	built, err := sourceTables(sources, marks)
 	if err != nil {
 		return Made{}, err
+	}
+	if pitch != nil {
+		if err := pitch.verify(columns, built); err != nil {
+			return Made{}, err
+		}
 	}
 	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate,
 		Warnings: kept.warnings}, nil
@@ -423,6 +450,12 @@ func isSync(target ymxs.Target) bool {
 	return ok && tone.Sync
 }
 
+// The targets 28 to 30 set a voice and sync it (SPEC.md section 8).
+const (
+	firstVoiceSync = 28
+	lastVoiceSync  = 30
+)
+
 // targets reports an error for a start on targets 28 to 30, in either pass.
 // These are the voice targets of a sync, for a later version of the player
 // (SPEC.md section 8).
@@ -433,10 +466,11 @@ func targets(rows []ymxs.Row, passes passes, frames []int) error {
 				continue
 			}
 			for _, on := range passes.targets(f, one.Timer) {
-				if ymxs.TargetNumber(on) >= len(ymxr.Marker) {
+				if number := ymxs.TargetNumber(on); number >= firstVoiceSync &&
+					number <= lastVoiceSync {
 					return fmt.Errorf("row %d: Timer %s starts on %s, and the player has no"+
 						" routine for targets %d to %d", frames[f], one.Timer,
-						ymxs.TargetName(on), len(ymxr.Marker), ymxs.LastTarget)
+						ymxs.TargetName(on), firstVoiceSync, lastVoiceSync)
 				}
 			}
 		}
@@ -981,7 +1015,8 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, repeat int, passes passes, used []i
 				out.last.start(i, o.Deferred, o.Deferred, selectOf(*first.Prescaler), *first.Count,
 					ymxs.RepeatsOf(tune, o.Source))
 				for _, after := range passes.after(f, one.Timer) {
-					out.maps[i] = out.maps[i] || !isIdentity(after.PartsOf(after.Target))
+					out.maps[i] = out.maps[i] || !ymxs.IsPitch(after.Target) &&
+						!isIdentity(after.PartsOf(after.Target))
 				}
 				ons := passes.targets(f, one.Timer)
 				if len(out.runs[i]) == 0 {
@@ -1028,12 +1063,12 @@ func (k *kept) stop(i int) {
 	k.cutRunning[i] = k.cut[i]
 }
 
-// union returns the targets of both lists, each once.
-func union(one, other []ymxs.Target) []ymxs.Target {
+// union returns the values of both lists, each once.
+func union[T comparable](one, other []T) []T {
 	out := slices.Clone(one)
-	for _, on := range other {
-		if !slices.Contains(out, on) {
-			out = append(out, on)
+	for _, value := range other {
+		if !slices.Contains(out, value) {
+			out = append(out, value)
 		}
 	}
 	return out
@@ -1523,8 +1558,12 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 // voice and for noise, the shape for the buzzer, the coarse nibble for a
 // tone, and the high byte for the envelope. The parts for its other registers
 // must be the identity (SPEC.md 1.10.1), and otherwise there is an error for
-// row at.
+// row at. A pitch target does not use the mapping, and always has the identity
+// (SPEC.md 3.7).
 func (k *kept) mapped(kept ymxs.Kept, target ymxs.Target, at int) (int, error) {
+	if ymxs.IsPitch(target) {
+		return 0, nil
+	}
 	parts := kept.PartsOf(target)
 	last := len(parts) - 1
 	for v := 0; v < last; v++ {
@@ -1792,7 +1831,7 @@ func syncs(row ymxs.Row, out []byte) {
 }
 
 // lengths writes the sync length of each voice, less 1, into the last three
-// of 41 columns (SPEC.md 1.12.2). It is the length that the row sets, or
+// of 53 columns (SPEC.md 1.12.2). It is the length that the row sets, or
 // otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has one
 // length for both passes. If the first pass and the loop differ, that is an
 // error for a voice in read, whose length this row or a tick reads. For
@@ -1872,13 +1911,17 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 			for _, kept := range passes.after(f, one.Timer) {
 				on := kept.Target
 				number := ymxs.TargetNumber(on)
-				through := !isIdentity(kept.PartsOf(on))
+				through := !ymxs.IsPitch(on) && !isIdentity(kept.PartsOf(on))
 				identity[n] = identity[n] || !through
 				out.mixer[n] = out.mixer[n] || through && number == ymxr.MixerTarget
 				// -1 is a target whose register needs all eight bits. Its
 				// rows do not have room for a marker, so the player counts
-				// them (SPEC.md 3.1).
-				at := ymxr.Marker[number]
+				// them (SPEC.md 3.1). A source on a pitch target has one column
+				// (SPEC.md 3.7).
+				at := 0
+				if !ymxs.IsPitch(on) {
+					at = ymxr.Marker[number]
+				}
 				// The marker of a source of one column is in column 0 for
 				// every other target. If one target needs eight bits, the rows
 				// are counted for all of them (SPEC.md 3.1.6).

@@ -39,8 +39,9 @@ import org.ymxs.YMXS.Voice;
  * transformations it is version 9. Version 10 adds a transformation of the
  * last value of a target, version 11 the cut columns and the cut index,
  * version 12 copy from frame, which is source S, after the tables (SPEC.md
- * 3.1.7), version 13 the syncs, version 15 sync lengths above 1, and version
- * 16 the claim list and the bar (SPEC.md 3.3.5).
+ * 3.1.7), version 13 the syncs, version 15 sync lengths above 1, version 16
+ * the claim list and the bar, and version 17 the pitch columns and the pitch
+ * block (SPEC.md 3.3.5).
  *
  * <p>A mapping has three values for each effect: the one the player keeps for
  * the next start, the one the running source uses, and the one of a pending
@@ -66,7 +67,8 @@ final class Schema {
      * An encoded tune: the columns, with the tables of the transformations if
      * there are any, the sources in the order in which they first start, and
      * the frame rate (SPEC.md 3.1, 3.4). The warnings are about changes on a
-     * timer whose source can have ended (doc/tools.md 7.2).
+     * timer whose source can have ended, and about registers that the file
+     * leaves out (doc/tools.md 7.2).
      */
     record Made(Columns columns, Sources sources, int rate, List<String> warnings) {
     }
@@ -90,8 +92,9 @@ final class Schema {
      *     byte, a transformation of another value than the last of the
      *     target, a target this version does not play, a source whose targets
      *     need different markers, a source that is shared with setR7, a value
-     *     or a key that is out of range, or a start that leaves a value to
-     *     its timer where the player would keep another one
+     *     or a key that is out of range, a start that leaves a value to its
+     *     timer where the player would keep another one, or a use of a pitch
+     *     target that the player does not have
      */
     static Made of(Padding.Padded padded) {
         org.ymxs.YMXS.Tune tune = padded.tune();
@@ -101,6 +104,21 @@ final class Schema {
         int[] frames = padded.frames();
         Passes passes = Passes.of(rows, repeat);
         targets(rows, passes, frames);
+        // The transformations that a part selects, in the order of the tune's
+        // list (SPEC.md 3.4.1).
+        Set<Timer> timers = Tunes.timers(tune);
+        List<Integer> used = used(rows, timers);
+        List<Transformation> list = new ArrayList<>();
+        for (int number : used) {
+            list.add(tune.transformations().get(number - 1));
+        }
+        // A source on a pitch target becomes one of the file, with new
+        // numbers for its levels (SPEC.md 3.7).
+        Pitches pitches = Pitches.of(tune, repeat, passes, frames);
+        if (pitches != null) {
+            tune = pitches.tuned();
+            rows = Tunes.rows(tune);
+        }
         // Sources are numbered in the order in which they first start. Copy
         // from frame is source S, after the tables (SPEC.md 3.1.5, 3.1.7).
         List<Integer> started = started(rows);
@@ -112,14 +130,6 @@ final class Schema {
         if (count > Sources.MOST) {
             throw new IllegalArgumentException("the tune runs " + count
                     + " sources, and a source column numbers " + Sources.MOST);
-        }
-        // The transformations that a part selects, in the order of the tune's
-        // list (SPEC.md 3.4.1).
-        Set<Timer> timers = Tunes.timers(tune);
-        List<Integer> used = used(rows, timers);
-        List<Transformation> list = new ArrayList<>();
-        for (int number : used) {
-            list.add(tune.transformations().get(number - 1));
         }
         // Cuts are numbered in the order in which they are first used, by row
         // and then by timer, A to D. A start with the whole table of its
@@ -187,6 +197,9 @@ final class Schema {
             }
         }
         verify(column, repeat, kept.relies);
+        if (pitches != null) {
+            pitches.write(column);
+        }
         // The claim list has the claims and restores of explicit timers.
         // Their effects count as used, also without a start (SPEC.md 3.3,
         // 3.6).
@@ -194,17 +207,19 @@ final class Schema {
         effects |= claims.effects();
         // A tune only has the optional columns that it uses: four mapping
         // columns if a row selects a transformation, then four cut columns if
-        // a row selects a cut 1 to 127, then three sync length columns if a
-        // sync length is above 1 (SPEC.md 1.12.2, 3.3.5).
+        // a row selects a cut 1 to 127, then twelve pitch columns if a row
+        // starts a source on a pitch target, then three sync length columns if
+        // a sync length is above 1 (SPEC.md 1.12.2, 1.14, 3.3.5).
         boolean maps = selects(column, Columns.MAPPING);
         boolean cutting = selects(column, Columns.CUT);
         boolean lengths = lengthy(column);
         byte[][] table = new byte[Columns.C + (maps ? 4 : 0) + (cutting ? 4 : 0)
-                + (lengths ? 3 : 0)][];
+                + (pitches != null ? Pitch.COLUMNS : 0) + (lengths ? 3 : 0)][];
         int at = 0;
         for (int c = 0; c < Columns.WHOLE; c++) {
             if (c < Columns.C || maps && c >= Columns.MAPPING && c < Columns.CUT
-                    || cutting && c >= Columns.CUT && c < Columns.LENGTH
+                    || cutting && c >= Columns.CUT && c < Columns.PITCH
+                    || pitches != null && c >= Columns.PITCH && c < Columns.LENGTH
                     || lengths && c >= Columns.LENGTH) {
                 table[at++] = column[c];
             }
@@ -213,10 +228,14 @@ final class Schema {
                 effects | (maps ? Columns.MAPS : 0) | (cutting ? Columns.CUTS : 0)
                         | (any(synced) || lengths ? Columns.SYNCS : 0)
                         | (lengths ? Columns.LENGTHS : 0),
-                maps ? tables(list) : List.of(), cutting ? cuts : List.of(), claims);
-        return new Made(columns, new Sources(sources(sources,
-                markers(rows, passes, started, sources))), tune.rate(),
-                List.copyOf(kept.warnings));
+                maps ? tables(list) : List.of(), cutting ? cuts : List.of(), claims,
+                pitches != null ? pitches.block(started) : Pitch.NONE);
+        List<Sources.Source> made = sources(sources, markers(rows, passes, started, sources));
+        if (pitches != null) {
+            kept.warnings.addAll(pitches.warnings());
+            pitches.verify(columns, made);
+        }
+        return new Made(columns, new Sources(made), tune.rate(), List.copyOf(kept.warnings));
     }
 
     /**
@@ -349,6 +368,10 @@ final class Schema {
         return target instanceof SetTone tone && tone.sync();
     }
 
+    /** The targets 28 to 30 set a voice and sync it (SPEC.md section 8). */
+    private static final int FIRST_VOICE_SYNC = 28;
+    private static final int LAST_VOICE_SYNC = 30;
+
     /** Reports an error for a start on targets 28 to 30, in either pass.
      *  These are the voice targets of a sync, for a later version of the
      *  player (SPEC.md section 8). */
@@ -359,11 +382,12 @@ final class Schema {
                     continue;
                 }
                 for (Target on : passes.targets(f, one.getKey())) {
-                    if (Tunes.number(on) >= Columns.MARKER.length) {
+                    int number = Tunes.number(on);
+                    if (number >= FIRST_VOICE_SYNC && number <= LAST_VOICE_SYNC) {
                         throw new IllegalArgumentException("row " + frames[f] + ": Timer "
                                 + one.getKey() + " starts on " + Tunes.name(on)
                                 + ", and the player has no routine for targets "
-                                + Columns.MARKER.length + " to " + Tunes.LAST_TARGET);
+                                + FIRST_VOICE_SYNC + " to " + LAST_VOICE_SYNC);
                     }
                 }
             }
@@ -420,7 +444,7 @@ final class Schema {
 
     /** Whether a start uses the whole table of its source: it does not have a
      *  cut, or its cut is rows 0 to R - 1 (YMXS, SPEC.md 3.7.1). */
-    private static boolean whole(org.ymxs.YMXS.Tune tune, Start start) {
+    static boolean whole(org.ymxs.YMXS.Tune tune, Start start) {
         return Tunes.cut(tune, start).equals(new Cut(0, Tunes.size(tune, start.source()) - 1));
     }
 
@@ -906,7 +930,8 @@ final class Schema {
                                     Tunes.repeats(tune, start.source()));
                             for (Tunes.Kept after : passes.after(f, one.getKey())) {
                                 Target on = after.target().orElseThrow();
-                                maps[i] |= !Tunes.isIdentity(after.parts(on));
+                                maps[i] |= !Tunes.isPitch(on)
+                                        && !Tunes.isIdentity(after.parts(on));
                             }
                             List<Target> ons = passes.targets(f, one.getKey());
                             if (runs.get(i).isEmpty()) {
@@ -1365,12 +1390,17 @@ final class Schema {
          * number of the transformation for its last value. That is the volume
          * for a voice and for noise, the shape for the buzzer, the coarse
          * nibble for a tone, and the high byte for the envelope. The parts
-         * for its other registers must be the identity (SPEC.md 1.10.1).
+         * for its other registers must be the identity (SPEC.md 1.10.1). A
+         * pitch target does not use the mapping, and always has the identity
+         * (SPEC.md 3.7).
          *
          * @throws IllegalArgumentException if another part is a
          *     transformation, with row {@code at}
          */
         private int mapped(Tunes.Kept kept, Target target, int at) {
+            if (Tunes.isPitch(target)) {
+                return 0;
+            }
             List<Integer> parts = kept.parts(target);
             int last = parts.size() - 1;
             for (int v = 0; v < last; v++) {
@@ -1397,12 +1427,12 @@ final class Schema {
         }
     }
 
-    /** The targets of both lists, each once. */
-    private static List<Target> union(List<Target> one, List<Target> other) {
-        List<Target> out = new ArrayList<>(one);
-        for (Target on : other) {
-            if (!out.contains(on)) {
-                out.add(on);
+    /** The values of both lists, each once. */
+    static <T> List<T> union(List<T> one, List<T> other) {
+        List<T> out = new ArrayList<>(one);
+        for (T value : other) {
+            if (!out.contains(value)) {
+                out.add(value);
             }
         }
         return out;
@@ -1539,7 +1569,7 @@ final class Schema {
     }
 
     /** The cut column of effect {@code i} in a row of {@link Columns#WHOLE}
-     *  columns, 41. That is the layout in which the rows are written, before
+     *  columns, 53. That is the layout in which the rows are written, before
      *  the groups that the tune does not use are left out (SPEC.md 3.3.5). */
     private static int cutColumn(int i) {
         return Columns.CUT + i;
@@ -1655,7 +1685,7 @@ final class Schema {
     }
 
     /**
-     * Writes the sync length of each voice, less 1, into the last three of 41
+     * Writes the sync length of each voice, less 1, into the last three of 53
      * columns (SPEC.md 1.12.2). It is the length that the row sets, or
      * otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has
      * one length for both passes. If the first pass and the loop differ, that
@@ -1720,7 +1750,7 @@ final class Schema {
     }
 
     /** The effect of a timer (SPEC.md 2.3). */
-    private static int effect(Timer timer) {
+    static int effect(Timer timer) {
         for (int i = 0; i < TIMERS.length; i++) {
             if (TIMERS[i] == timer) {
                 return i;
@@ -1784,13 +1814,14 @@ final class Schema {
                 for (Tunes.Kept one : passes.after(f, op.getKey())) {
                     Target on = one.target().orElseThrow();
                     int number = Tunes.number(on);
-                    boolean through = !Tunes.isIdentity(one.parts(on));
+                    boolean through = !Tunes.isPitch(on) && !Tunes.isIdentity(one.parts(on));
                     identity[n] |= !through;
                     mixer[n] |= through && number == Columns.MIXER_TARGET;
                     // -1 is a target whose register needs all eight bits. Its
                     // rows do not have room for a marker, so the player
-                    // counts them (SPEC.md 3.1).
-                    int at = Columns.MARKER[number];
+                    // counts them (SPEC.md 3.1). A source on a pitch target
+                    // has one column (SPEC.md 3.7).
+                    int at = Tunes.isPitch(on) ? 0 : Columns.MARKER[number];
                     // The marker of a source of one column is in column 0 for
                     // every other target. If one target needs eight bits, the
                     // rows are counted for all of them (SPEC.md 3.1.6).
