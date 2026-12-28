@@ -25,11 +25,16 @@ type pitches struct {
 	// runs has the pair of the pitch source that runs on each effect, or nil,
 	// and wrong is true if the source that was started does not have one. last
 	// has the source that was last started on the effect, 0 before the first
-	// start, and pitched is true if that was on a pitch target.
+	// start, and pitched is true if that was on a pitch target. A deferred start
+	// is here as if it was performed at its row.
 	runs    [4]*ymxr.PitchPair
 	wrong   [4]bool
 	last    [4]int
 	pitched [4]bool
+
+	// repeats is true if the source that was last started repeats and was not
+	// stopped, so that a deferred start waits for its switch (SPEC.md 4.8).
+	repeats [4]bool
 }
 
 func pitchesOf(file ymxr.File) *pitches {
@@ -136,16 +141,18 @@ func (p *pitches) effect(i int) []string {
 	}
 	now := p.model.Effect[i]
 	noted := p.columns[ymxr.PitchColumnOf(p.file.Effects)+4+i][p.row]&ymxr.NoteSet != 0
+	under := p.runs[i]
+	waits := now.Started && now.Deferred && p.repeats[i] && p.file.Version >= ymxr.VersionPitchCut
 	switch {
 	case now.Started && now.Source > p.file.Count():
 		p.runs[i], p.wrong[i] = nil, true
 	case now.Started:
-		p.starts(i, now, add)
+		p.starts(i, now, waits, add)
 		if p.runs[i] != nil && !noted {
 			add("starts source %d, and its note is unset", now.Source)
 		}
 	case now.Source == 0:
-		p.runs[i], p.wrong[i] = nil, false
+		p.runs[i], p.wrong[i], p.repeats[i] = nil, false, false
 	}
 	pair := p.runs[i]
 	if noted && pair != nil {
@@ -154,9 +161,13 @@ func (p *pitches) effect(i int) []string {
 		add("sets its note, and it does not run a pitch source")
 	}
 	if p.restores[ymxr.ClaimEntry{Row: p.row, Effect: i, Restore: true}] {
-		p.runs[i], p.wrong[i] = nil, false // the effect stops at the end of the frame
+		p.runs[i], p.wrong[i], p.repeats[i] = nil, false, false // it stops after the frame
+		return lines
 	}
-	if pair = p.runs[i]; pair == nil {
+	if pair = p.runs[i]; waits {
+		pair = under // the source before the start runs up to the switch
+	}
+	if pair == nil {
 		return lines
 	}
 	first := 2 * (pair.Target - ymxr.PitchTarget)
@@ -172,8 +183,9 @@ func (p *pitches) effect(i int) []string {
 	return lines
 }
 
-// starts checks the start of a source, and keeps its pair.
-func (p *pitches) starts(i int, now trace.Effect, add func(string, ...any)) {
+// starts checks the start of a source, and keeps its pair. waits is true for a
+// deferred start that waits for its switch.
+func (p *pitches) starts(i int, now trace.Effect, waits bool, add func(string, ...any)) {
 	pitch := ymxr.IsPitch(now.Target)
 	pair := p.file.Pitch.PairOf(i, now.Source)
 	p.wrong[i] = pitch && pair == nil || pair != nil && pair.Target != now.Target
@@ -185,15 +197,17 @@ func (p *pitches) starts(i int, now trace.Effect, add func(string, ...any)) {
 			now.Target, pair.Target)
 		pair = nil
 	}
-	if now.Deferred && (pitch || p.runs[i] != nil) {
+	if now.Deferred && (pitch || p.runs[i] != nil) && p.file.Version < ymxr.VersionPitchCut {
 		add("defers the start of source %d, and a start from or to a pitch source is"+
 			" immediate", now.Source)
 	}
-	if p.last[i] > 0 && p.pitched[i] != pitch && !now.Place {
+	if p.last[i] > 0 && p.pitched[i] != pitch && !now.Place && !waits {
 		add("starts source %d at the place of source %d, and only one of the two is a pitch"+
 			" source", now.Source, p.last[i])
 	}
 	p.runs[i], p.last[i], p.pitched[i] = pair, now.Source, pitch
+	p.repeats[i] = now.Source > len(p.file.Sources) ||
+		p.file.Sources[now.Source-1].Repeat() < p.file.Sources[now.Source-1].Rows()
 }
 
 // note checks the note, the detune and the coarse bit that the row sets for a

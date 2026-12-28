@@ -1228,7 +1228,9 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, f,
 	}
 	var numbers []int
 	var left []ymxs.Target
-	for _, on := range k.runs[i] {
+	// A pitch target does not use the mapping (SPEC.md 1.10.1).
+	ons := slices.DeleteFunc(slices.Clone(k.runs[i]), ymxs.IsPitch)
+	for _, on := range ons {
 		if isSync(on) && k.rate.idle[i] == idle {
 			continue // after a stop, the next start writes its mapping
 		}
@@ -1282,7 +1284,7 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, f,
 	if len(numbers) > 1 || k.late[i] && len(left) > 0 {
 		return fmt.Errorf("row %d: Timer %s changes the parts of an effect on %s to other"+
 			" parts for their last values, and a mapping column is one number a row", at,
-			timer, names(k.runs[i]))
+			timer, names(ons))
 	}
 	m := numbers[0]
 	if k.running[i] == m {

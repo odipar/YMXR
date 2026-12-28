@@ -37,19 +37,22 @@ type pitches struct {
 
 	// lasts has, for each pass, row and effect, the last start up to the row,
 	// and runs the start whose effect runs when the row writes its registers.
-	// Both are indexes in starts, or none. cuts has the cut of that effect.
+	// Both are indexes in starts, or none. cuts has the cut of that effect. A
+	// deferred start is here as if it was performed at its row, and waits has
+	// the starts that can still run until then, for each effect with a pair.
 	lasts, runs [2][][4]int
 	cuts        [2][][4]ymxs.Cut
+	waits       [4]ymxr.Waits
 
 	// pairs has the pairs in the order in which they first start, and sources
 	// the sources of the file for them.
 	pairs   []*pair
 	sources []*fileSource
 
-	// notes has the rows that set a note, and leftOut the registers that the
-	// file leaves out, for the warnings.
-	notes   []noteRow
-	leftOut []leftOut
+	// notes has the rows that set a note, and conflicts the registers for the
+	// warnings.
+	notes     []noteRow
+	conflicts []conflict
 
 	// periods has the periods of the scale for the tones and of that for the
 	// buzzer, and highest the highest entry of each that the tune uses, or
@@ -71,9 +74,24 @@ type timerStart struct {
 	// or none.
 	before, under [2]int
 
+	// waits reports whether a deferred start waits for its switch in both
+	// passes, because the source before it is known to run.
+	waits bool
+
+	// ends has the values of this source when the next start comes.
+	ends values
+
 	// resets reports whether the start in the file resets the place, although
 	// that of the tune does not (places).
 	resets bool
+}
+
+// values are the note, the detune and the cut with which a source runs. A
+// source that is not on a pitch target has only the cut.
+type values struct {
+	pair         *pair
+	note, detune int
+	cut          ymxs.Cut
 }
 
 // pair is a source of the tune that a timer starts on a pitch target (SPEC.md
@@ -93,8 +111,9 @@ type pair struct {
 	levels, detunes []int
 
 	// cuts reports whether the effect plays the source under a cut of the cut
-	// index (SPEC.md 3.7).
-	cuts bool
+	// index, or whether a deferred start comes to the source or from it. waits
+	// reports whether such a start waits while the source runs (SPEC.md 3.7).
+	cuts, waits bool
 
 	file *fileSource
 }
@@ -125,12 +144,15 @@ type noteRow struct {
 	number                    int
 }
 
-// leftOut is a register that rows set while a source on a pitch target of
-// this timer writes it. rows has the rows of the original tune.
-type leftOut struct {
+// conflict is a register that rows set while a source on a pitch target of
+// this timer writes it. rows has the rows of the original tune. The file leaves
+// the register out if start is none. Otherwise the source runs only up to the
+// switch to this deferred start, and the file has the register.
+type conflict struct {
 	timer    ymxs.Timer
 	target   ymxs.Target
 	register ymxs.Register
+	start    int
 	rows     []int
 }
 
@@ -156,7 +178,8 @@ func pitched(tune ymxs.Tune, repeat int, passes passes, frames []int) (ymxs.Tune
 }
 
 // parted reports whether an effect plays a source on a pitch target under a
-// cut, which needs version 18 of the file (SPEC.md 3.3.5).
+// cut, or has a deferred start to or from one, which needs version 18 of the
+// file (SPEC.md 3.3.5).
 func (p *pitches) parted() bool {
 	return slices.ContainsFunc(p.pairs, func(one *pair) bool { return one.cuts })
 }
@@ -193,10 +216,6 @@ func (p *pitches) limits(now timerStart, ons []ymxs.Target) error {
 		return fmt.Errorf("row %d: Timer %s starts on the target the timer keeps, %s in the"+
 			" first pass and %s in the loop, and a start on a pitch target has one target", at,
 			now.timer, name, ymxs.TargetName(ons[1]))
-	}
-	if now.start.Deferred {
-		return fmt.Errorf("row %d: %s starts deferred, which this version leaves to a later"+
-			" one (SPEC.md section 8)", at, name)
 	}
 	source := p.tune.Sources[now.start.Source-1]
 	repeat, repeats := source.Table.Repeat()
@@ -235,8 +254,8 @@ func (p *pitches) pairOf(effect, source int, target ymxs.Target) *pair {
 	return out
 }
 
-// walk finds the effects that run at each row, with their cuts, and the start
-// before each start.
+// walk finds the effects that run at each row, with their cuts, the start before
+// each start, and the starts that wait for their switch.
 func (p *pitches) walk() {
 	now := [4]int{none, none, none, none}
 	last := now
@@ -266,6 +285,10 @@ func (p *pitches) walk() {
 					for both := pass; both < 2; both++ {
 						start.before[both], start.under[both] = last[i], now[i]
 					}
+					if now[i] != none {
+						under := &p.starts[now[i]]
+						under.ends = p.valuesOf(under.pair, p.before(pass, f, one.Timer), cuts[i])
+					}
 					now[i], last[i], cuts[i] = n, n, ymxs.StartCut(p.tune, o)
 				}
 			}
@@ -277,6 +300,123 @@ func (p *pitches) walk() {
 			}
 		}
 	}
+	for n := range p.starts {
+		start := &p.starts[n]
+		if !start.start.Deferred {
+			continue
+		}
+		start.waits = true
+		if start.pair != nil {
+			start.pair.cuts = true
+		}
+		for _, under := range start.under {
+			if under == none {
+				start.waits = false
+				continue
+			}
+			start.waits = start.waits && ymxs.RepeatsOf(p.tune, p.starts[under].start.Source)
+			if pair := p.starts[under].pair; pair != nil {
+				pair.cuts, pair.waits = true, true
+			}
+		}
+	}
+	for i := range p.waits {
+		if p.pitched(i) {
+			p.waits[i] = ymxr.WaitsOf(len(p.rows), p.repeat, p.tune.Rate,
+				func(pass, f int) ymxr.TimerRow { return p.timerRow(pass, f, i) })
+		}
+	}
+}
+
+// pitched reports whether effect i has a start on a pitch target.
+func (p *pitches) pitched(i int) bool {
+	return slices.ContainsFunc(p.pairs, func(one *pair) bool { return one.effect == i })
+}
+
+// valuesOf returns the values of a source with this pair, or nil, from those
+// that its timer keeps.
+func (p *pitches) valuesOf(pair *pair, kept ymxs.Kept, cut ymxs.Cut) values {
+	if pair == nil {
+		return values{cut: cut}
+	}
+	return values{pair: pair, note: *kept.Note, detune: *kept.Detune, cut: cut}
+}
+
+// timerRow returns what row f does to the timer of effect i. A source of one row
+// on a pitch target has two in the file.
+func (p *pitches) timerRow(pass, f, i int) ymxr.TimerRow {
+	timer := timers[i]
+	out := ymxr.TimerRow{Select: -1, Count: -1, Rows: -1, Restores: p.rows[f].Restores[timer]}
+	switch o := p.rows[f].Operations[timer].(type) {
+	case ymxs.Stop:
+		out.Stops = true
+	case ymxs.Start:
+		kept := p.after(pass, f, timer)
+		out.Starts, out.Deferred = true, o.Deferred
+		out.Repeats = ymxs.RepeatsOf(p.tune, o.Source)
+		out.Select, out.Count = selectOf(*kept.Prescaler), *kept.Count
+		out.Rows = ymxs.CutSize(ymxs.StartCut(p.tune, o))
+		if p.starts[p.at[[2]int{f, i}]].pair != nil && ymxs.SizeOf(p.tune, o.Source) == 1 {
+			out.Rows = 2
+		}
+		out.Timer, out.Place = o.Change.TimerReset, o.Change.PlaceReset
+	case ymxs.Change:
+		if o.Prescaler != nil {
+			out.Select = selectOf(*o.Prescaler)
+		}
+		if o.Count != nil {
+			out.Count = *o.Count
+		}
+		if o.Cut != nil {
+			out.Rows = max(2, ymxs.CutSize(*o.Cut))
+		}
+		out.Timer, out.Place = o.TimerReset, o.PlaceReset
+	}
+	return out
+}
+
+// earlier returns the starts on effect i that can still run at row f, because
+// a later one waits for its switch. If operates is false, that is before the
+// operation of the row.
+func (p *pitches) earlier(pass, f, i int, operates bool) []int {
+	rows := p.waits[i].Before[pass]
+	if operates {
+		rows = p.waits[i].After[pass]
+	}
+	if rows == nil {
+		return nil
+	}
+	var out []int
+	for _, row := range rows[f] {
+		out = append(out, p.at[[2]int{row, i}])
+	}
+	return out
+}
+
+// waiting returns the start that can wait for its switch at row f, if this start
+// or one that can still run is on a pitch target, or none.
+func (p *pitches) waiting(pass, f, i int) int {
+	last, earlier := p.runs[pass][f][i], p.earlier(pass, f, i, true)
+	if len(earlier) > 0 && slices.ContainsFunc(append(earlier, last), func(n int) bool {
+		return p.starts[n].pair != nil
+	}) {
+		return last
+	}
+	return none
+}
+
+// running returns the values of each source that can run on effect i before the
+// change in row f.
+func (p *pitches) running(pass, f, i int) []values {
+	var out []values
+	for _, n := range p.earlier(pass, f, i, true) {
+		out = append(out, p.starts[n].ends)
+	}
+	if last := p.runs[pass][f][i]; last != none {
+		out = append(out, p.valuesOf(p.starts[last].pair, p.before(pass, f, timers[i]),
+			p.cutBefore(pass, f, i)))
+	}
+	return out
 }
 
 // plays returns the pair that runs on effect i when row f writes its
@@ -316,63 +456,108 @@ func (p *pitches) previous(pass, f int) (int, int) {
 // places reports an error for a start without a place reset for which the
 // player does not have the place of the tune. The player has the place of a
 // source on a pitch target in the vector of the timer, and that of another
-// source in the tick handler.
-//
-// It also reports one for a deferred start while a source on a pitch target
-// runs: the ticks of that source do not make the switch.
+// source in the tick handler. A deferred start that waits for its switch begins
+// at the row after the last one of the source before it, which the player has
+// for every two sources.
 //
 // A source of one row has two in the file, and its place in the tune is always
 // 0. A start after it therefore resets the place in the file. That is an error
-// if in the other pass another source runs before the start.
+// if in the other pass another source runs before the start, or if a deferred
+// start after it begins at another row than the first one of its cut.
 func (p *pitches) places() error {
 	for n := range p.starts {
 		now := &p.starts[n]
-		at := p.frames[now.row]
-		for _, under := range now.under {
-			if now.start.Deferred && under != none && p.starts[under].pair != nil {
-				return fmt.Errorf("row %d: Timer %s defers a start while a source on %s runs,"+
-					" which this version leaves to a later one (SPEC.md section 8)", at,
-					now.timer, ymxs.TargetName(p.starts[under].pair.target))
-			}
-		}
 		if now.start.Change.PlaceReset {
 			continue
 		}
-		// single is the number of a source of one row, or 0.
-		single, moves := 0, false
-		for pass, before := range now.before {
-			if before == none {
-				continue
+		at, rows := p.frames[now.row], ymxs.SizeOf(p.tune, now.start.Source)
+		cut := ymxs.StartCut(p.tune, now.start)
+		// goes reports whether the start has the right place without a reset, and
+		// resets whether it has it with one. single is the number of a source of
+		// one row, or 0, and switches reports whether the start waits for its
+		// switch.
+		goes, resets, single, switches := true, true, 0, false
+		for pass := range p.runs {
+			immediate, later := p.earliest(pass, n)
+			for _, before := range immediate {
+				last := p.starts[before].pair
+				if (last == nil) != (now.pair == nil) {
+					return fmt.Errorf("row %d: Timer %s starts on %s without placeReset after a"+
+						" source on %s, and a start between a pitch target and another one needs"+
+						" placeReset", at, now.timer, ymxs.TargetName(p.targetOf(pass, n)),
+						ymxs.TargetName(p.targetOf(pass, before)))
+				}
+				if last != nil && ymxs.SizeOf(p.tune, last.source) == 1 {
+					goes, single = goes && rows == 1, last.source
+				} else {
+					resets = false
+				}
 			}
-			last := p.starts[before].pair
-			if (last == nil) != (now.pair == nil) {
-				return fmt.Errorf("row %d: Timer %s starts on %s without placeReset after a"+
-					" source on %s, and a start between a pitch target and another one needs"+
-					" placeReset", at, now.timer,
-					ymxs.TargetName(p.after(pass, now.row, now.timer).Target),
-					ymxs.TargetName(p.before(pass, now.row, now.timer).Target))
-			}
-			if last == nil {
-				continue
-			}
-			if ymxs.SizeOf(p.tune, last.source) == 1 {
-				single = last.source
-			} else {
-				moves = true
+			for _, before := range later {
+				last := p.starts[before]
+				begins := last.ends.cut.Last + 1
+				if last.pair != nil && ymxs.SizeOf(p.tune, last.pair.source) == 1 {
+					goes = goes && place(begins, rows, cut) == place(begins+1, rows, cut)
+					single, switches = last.pair.source, true
+				} else if last.pair == nil && before != now.under[pass] {
+					resets = false // a change can have set another cut after the next start
+				}
+				resets = resets && place(begins, rows, cut) == cut.First
 			}
 		}
-		if single == 0 || ymxs.SizeOf(p.tune, now.start.Source) == 1 {
+		if goes {
 			continue
 		}
-		if moves {
+		name := p.tune.Sources[single-1].Name
+		if !resets && switches {
+			return fmt.Errorf("row %d: Timer %s starts on %s without placeReset after the source"+
+				" %s of one row, and a source of one row has two in the file", at, now.timer,
+				ymxs.TargetName(p.targetOf(0, n)), name)
+		}
+		if !resets {
 			return fmt.Errorf("row %d: Timer %s starts on %s without placeReset, in one pass"+
 				" after the source %s of one row and in the other after a longer one, and a"+
 				" source of one row has two in the file", at, now.timer,
-				ymxs.TargetName(now.pair.target), p.tune.Sources[single-1].Name)
+				ymxs.TargetName(now.pair.target), name)
 		}
 		now.resets = true
 	}
 	return nil
+}
+
+// earliest returns the starts whose source can be the one before start n: those
+// after which it is performed at its row, and those after which it waits for its
+// switch.
+func (p *pitches) earliest(pass, n int) (immediate, later []int) {
+	now := p.starts[n]
+	i := effectOf(now.timer)
+	earlier := p.earlier(pass, now.row, i, false)
+	under := now.under[pass]
+	if now.start.Deferred && under != none {
+		later = append(earlier, under)
+		if ymxs.RepeatsOf(p.tune, p.starts[under].start.Source) {
+			return nil, later
+		}
+		earlier = nil
+	}
+	if now.before[pass] != none {
+		earlier = append(earlier, now.before[pass])
+	}
+	return earlier, later
+}
+
+// place returns the row at which a source of this many rows begins under a cut,
+// if a source before it ends before this row (YMXS, SPEC.md 3.5.3).
+func place(row, rows int, cut ymxs.Cut) int {
+	if row %= rows; row < cut.First || row > cut.Last {
+		return cut.First
+	}
+	return row
+}
+
+// targetOf returns the target of a start in this pass.
+func (p *pitches) targetOf(pass, n int) ymxs.Target {
+	return p.after(pass, p.starts[n].row, p.starts[n].timer).Target
 }
 
 // findNotes finds the rows that set a note and a detune: each start on a pitch
@@ -446,8 +631,13 @@ func (p *pitches) findNotes() error {
 // on a pitch target gets another cut and runs in one pass alone, because the row
 // also sets the note.
 func (p *pitches) adapt(f, i int, timer ymxs.Timer, change ymxs.Change) (bool, error) {
-	if !slices.ContainsFunc(p.pairs, func(one *pair) bool { return one.effect == i }) {
+	if !p.pitched(i) {
 		return false, nil
+	}
+	for pass := range p.runs {
+		if start := p.waiting(pass, f, i); start != none {
+			return false, p.meanwhile(f, i, timer, change, start)
+		}
 	}
 	pitch, others, needs := false, false, ""
 	plays, recuts := 0, false
@@ -480,9 +670,7 @@ func (p *pitches) adapt(f, i int, timer ymxs.Timer, change ymxs.Change) (bool, e
 		needs = "cut"
 	}
 	if needs != "" {
-		return false, fmt.Errorf("row %d: Timer %s changes the %s of an effect that is on a"+
-			" pitch target in one pass alone, and a row of the file does so in both or in"+
-			" neither", p.frames[f], timer, needs)
+		return false, p.inOnePass(f, timer, needs)
 	}
 	if !recuts {
 		change.Cut = nil
@@ -490,6 +678,64 @@ func (p *pitches) adapt(f, i int, timer ymxs.Timer, change ymxs.Change) (bool, e
 	change.Mapping = nil
 	p.operate(f, timer, change)
 	return recuts, nil
+}
+
+// meanwhile is adapt for a change in a row where this start can wait for its
+// switch. The player makes the tick handlers of the new source in its row, and
+// those of the source before it can still be in use, so there is no space for
+// others. Such a change therefore leaves the note, the detune and the cut of
+// each source that can run as they are, and is an error otherwise.
+//
+// The mapping of the change is for a source on another target. The row also sets
+// it if a source on a pitch target runs already, which does not use it.
+func (p *pitches) meanwhile(f, i int, timer ymxs.Timer, change ymxs.Change, start int) error {
+	maps, alone := false, false
+	for pass := range p.runs {
+		last := p.lasts[pass][f][i]
+		pitch, others := last != none && p.starts[last].pair != nil, false
+		for _, one := range p.running(pass, f, i) {
+			if what := one.changes(change); what != "" {
+				return fmt.Errorf("row %d: Timer %s changes the %s while the start of row %d can"+
+					" still wait, and a row changes the note, the detune or the cut of a source"+
+					" on a pitch target before such a start or after its switch", p.frames[f],
+					timer, what, p.frames[p.starts[start].row])
+			}
+			others = others || one.pair == nil
+		}
+		maps = maps || others && len(change.Mapping) > 0
+		alone = alone || pitch && !others
+	}
+	if maps && alone {
+		return p.inOnePass(f, timer, "mapping")
+	}
+	if !maps {
+		change.Mapping = nil
+	}
+	change.Cut = nil
+	p.operate(f, timer, change)
+	return nil
+}
+
+// changes returns which value of a source a change sets to another one, its
+// note, its detune or its cut, or an empty text.
+func (v values) changes(change ymxs.Change) string {
+	switch {
+	case v.pair != nil && change.Note != nil && *change.Note != v.note:
+		return "note"
+	case v.pair != nil && change.Detune != nil && *change.Detune != v.detune:
+		return "detune"
+	case change.Cut != nil && *change.Cut != v.cut:
+		return "cut"
+	}
+	return ""
+}
+
+// inOnePass returns the error for a change that needs a column of the file in
+// one pass, while a source on a pitch target runs in the other one.
+func (p *pitches) inOnePass(f int, timer ymxs.Timer, what string) error {
+	return fmt.Errorf("row %d: Timer %s changes the %s of an effect that is on a pitch target"+
+		" in one pass alone, and a row of the file does so in both or in neither",
+		p.frames[f], timer, what)
 }
 
 // cutBefore returns the cut under which effect i runs before row f in this
@@ -560,22 +806,24 @@ func (p *pitches) entry(detune, level int) int {
 // out a byte that is the same as in the row before (SPEC.md 5.1.4), so the
 // value of the other effect would remain.
 //
-// The error is only about an effect that is known to run. A source that plays
+// The error is only about effects that are known to run. A source that plays
 // once can end before the source on the pitch target starts, and a deferred
 // start can come after that source. For both YMXS has a warning (YMXS rule 2).
 func (p *pitches) overlaps() error {
 	for pass := range p.runs {
 		for f := pass * p.repeat; f < len(p.rows); f++ {
 			for _, timer := range ymxs.Timers {
-				on := p.plays(pass, f, effectOf(timer))
-				if on == nil || p.rows[f].Restores[timer] {
+				n := p.known(pass, f, timer)
+				if n == none || p.starts[n].pair == nil || p.rows[f].Restores[timer] {
 					continue
 				}
+				on := p.starts[n].pair
 				for _, second := range ymxs.Timers {
-					target := p.runsOn(pass, f, second)
-					if second == timer || target == nil || p.rows[f].Restores[second] {
+					other := p.known(pass, f, second)
+					if second == timer || other == none || p.rows[f].Restores[second] {
 						continue
 					}
+					target := p.targetOf(pass, other)
 					for _, register := range ymxs.TargetRegisters(target) {
 						if n := ymxs.Number(register); n == on.register || n == on.register+1 {
 							return fmt.Errorf("row %d: Timer %s plays on %s while Timer %s runs"+
@@ -592,23 +840,31 @@ func (p *pitches) overlaps() error {
 	return nil
 }
 
-// runsOn returns the target to which the ticks of a timer write after row f,
-// or nil if it is not known that the timer has a source then.
-func (p *pitches) runsOn(pass, f int, timer ymxs.Timer) ymxs.Target {
-	n, kept := p.runs[pass][f][effectOf(timer)], p.after(pass, f, timer)
-	if n != none && p.starts[n].start.Deferred && p.starts[n].row == f {
-		n, kept = p.starts[n].under[pass], p.before(pass, f, timer)
+// known returns the start whose source a timer has after row f, or none if that
+// is not known. In the row of a deferred start it is the source before it. A
+// source on a pitch target runs after such a start once the switch is certain.
+// For another source this is left open.
+func (p *pitches) known(pass, f int, timer ymxs.Timer) int {
+	i := effectOf(timer)
+	n := p.runs[pass][f][i]
+	if n == none {
+		return none
 	}
-	if n == none || p.starts[n].start.Deferred {
-		return nil
+	switched := func(n int, operates bool) bool {
+		return !p.starts[n].start.Deferred || p.starts[n].pair != nil &&
+			len(p.earlier(pass, f, i, operates)) == 0
 	}
-	now := p.starts[n]
-	if now.row != f && now.start.Source != ymxs.Frame {
-		if _, repeats := p.tune.Sources[now.start.Source-1].Table.Repeat(); !repeats {
-			return nil
+	if now := p.starts[n]; now.start.Deferred && now.row == f && !switched(n, true) {
+		if n = now.under[pass]; n == none || !switched(n, false) {
+			return none
 		}
+	} else if !switched(n, true) {
+		return none
 	}
-	return kept.Target
+	if now := p.starts[n]; now.row != f && !ymxs.RepeatsOf(p.tune, now.start.Source) {
+		return none
+	}
+	return n
 }
 
 // registers leaves out each register that a row sets while a source on a pitch
@@ -621,21 +877,28 @@ func (p *pitches) runsOn(pass, f int, timer ymxs.Timer) ymxs.Target {
 // It also leaves out the sync of a voice whose period such a source writes
 // (YMXS, SPEC.md 3.9.3). A register or a sync that is left out in one pass
 // alone is an error.
+//
+// A deferred start counts as performed from the row after it on. The source
+// before it can still run then, and a register of that one stays, with a
+// warning.
 func (p *pitches) registers() error {
-	alone := func(f, i int, what string) error {
-		on := p.plays(0, f, i)
-		if on == nil {
-			on = p.plays(1, f, i)
-		}
+	alone := func(f, n int, what string) error {
 		return fmt.Errorf("row %d: the row %s while Timer %s plays on %s in one pass alone,"+
 			" and a row of the file does so in both or in neither", p.frames[f], what,
-			timers[i], ymxs.TargetName(on.target))
+			p.starts[n].timer, ymxs.TargetName(p.starts[n].pair.target))
+	}
+	// begins reports whether start n writes the period in row f, and does not
+	// wait for its switch then.
+	begins := func(pass, f, n int) bool {
+		return p.starts[n].row == f &&
+			len(p.earlier(pass, f, effectOf(p.starts[n].timer), true)) == 0
 	}
 	for f, row := range p.rows {
 		for _, one := range ymxs.Registered(row) {
 			n := ymxs.Number(one.Register)
 			first, loop := p.writer(0, f, n, true), p.writer(1, f, n, true)
 			if first == none && loop == none {
+				p.meets(f, one.Register)
 				continue
 			}
 			if first == none || loop == none {
@@ -643,8 +906,8 @@ func (p *pitches) registers() error {
 			}
 			p.out[f].Registers = maps.Clone(p.out[f].Registers)
 			delete(p.out[f].Registers, one.Register)
-			if p.starts[p.runs[0][f][first]].row != f || p.starts[p.runs[1][f][loop]].row != f {
-				p.warn(f, first, one.Register)
+			if !begins(0, f, first) || !begins(1, f, loop) {
+				p.warn(f, first, one.Register, none)
 			}
 		}
 		for v, voice := range ymxs.Voices {
@@ -661,49 +924,92 @@ func (p *pitches) registers() error {
 	return nil
 }
 
-// writer returns the first effect, by timer, whose source on a pitch target
-// writes its periods to register n when row f writes its registers, or none.
-// If stays is true, a timer that the row restores does not count.
+// writer returns the start whose source on a pitch target writes its periods to
+// register n when row f writes its registers, or none. That is the one on the
+// first timer. If stays is true, a timer that the row restores does not count.
+//
+// In the row of a deferred start that waits for its switch, it is the source
+// before the start. If the start waits in one pass alone, the row leaves out the
+// registers of both sources: the new one writes its period after the switch.
 func (p *pitches) writer(pass, f, n int, stays bool) int {
+	writes := func(start int) bool {
+		if start == none || p.starts[start].pair == nil {
+			return false
+		}
+		register := p.starts[start].pair.register
+		return register == n || register+1 == n
+	}
 	for _, timer := range ymxs.Timers {
-		i := effectOf(timer)
-		on := p.plays(pass, f, i)
-		if on != nil && (on.register == n || on.register+1 == n) &&
-			!(stays && p.rows[f].Restores[timer]) {
-			return i
+		last := p.runs[pass][f][effectOf(timer)]
+		if last == none || stays && p.rows[f].Restores[timer] {
+			continue
+		}
+		now := p.starts[last]
+		if now.row == f && now.start.Deferred && writes(now.under[pass]) {
+			return now.under[pass]
+		}
+		if writes(last) && !(now.row == f && now.waits) {
+			return last
 		}
 	}
 	return none
 }
 
-// warn adds a row for the warning about this register.
-func (p *pitches) warn(f, i int, register ymxs.Register) {
-	target := p.plays(0, f, i).target
-	at := slices.IndexFunc(p.leftOut, func(one leftOut) bool {
-		return one.timer == timers[i] && one.target == target && one.register == register
+// meets adds a row for the warning about a register that the file has, although
+// a source on a pitch target can still write it, because the start after this
+// source waits for its switch.
+func (p *pitches) meets(f int, register ymxs.Register) {
+	n := ymxs.Number(register)
+	for pass := range p.runs {
+		for i, timer := range timers {
+			for _, one := range p.earlier(pass, f, i, true) {
+				pair := p.starts[one].pair
+				if pair != nil && (pair.register == n || pair.register+1 == n) &&
+					!p.rows[f].Restores[timer] {
+					p.warn(f, one, register, p.runs[pass][f][i])
+				}
+			}
+		}
+	}
+}
+
+// warn adds a row for the warning about this register under the source of start
+// n. before is the deferred start that ends this source, or none.
+func (p *pitches) warn(f, n int, register ymxs.Register, before int) {
+	timer, target := p.starts[n].timer, p.starts[n].pair.target
+	at := slices.IndexFunc(p.conflicts, func(one conflict) bool {
+		return one.timer == timer && one.target == target && one.register == register &&
+			(one.start == none) == (before == none)
 	})
 	if at < 0 {
-		at = len(p.leftOut)
-		p.leftOut = append(p.leftOut, leftOut{timer: timers[i], target: target,
-			register: register})
+		at = len(p.conflicts)
+		p.conflicts = append(p.conflicts, conflict{timer: timer, target: target,
+			register: register, start: before})
 	}
-	if row := p.frames[f]; !slices.Contains(p.leftOut[at].rows, row) {
-		p.leftOut[at].rows = append(p.leftOut[at].rows, row)
+	if row := p.frames[f]; !slices.Contains(p.conflicts[at].rows, row) {
+		p.conflicts[at].rows = append(p.conflicts[at].rows, row)
 	}
 }
 
 // warnings returns one warning for each timer, target and register that rows
-// set under a source.
+// set under a source, and one for each that rows set while such a source can
+// still run.
 func (p *pitches) warnings() []string {
 	var out []string
-	for _, one := range p.leftOut {
-		more := ""
+	for _, one := range p.conflicts {
+		more, target := "", ymxs.TargetName(one.target)
 		if rows := len(one.rows) - 1; rows > 0 {
 			more = fmt.Sprintf(", as in %d more", rows)
 		}
-		out = append(out, fmt.Sprintf("row %d: the row sets %s while Timer %s plays on %s, and"+
-			" the file leaves the register out%s", one.rows[0], one.register, one.timer,
-			ymxs.TargetName(one.target), more))
+		if one.start == none {
+			out = append(out, fmt.Sprintf("row %d: the row sets %s while Timer %s plays on %s,"+
+				" and the file leaves the register out%s", one.rows[0], one.register, one.timer,
+				target, more))
+		} else {
+			out = append(out, fmt.Sprintf("row %d: the row sets %s while the start of row %d can"+
+				" still wait, and Timer %s plays on %s until its switch%s", one.rows[0],
+				one.register, p.frames[p.starts[one.start].row], one.timer, target, more))
+		}
 	}
 	return out
 }
@@ -746,6 +1052,11 @@ func (p *pitches) values() error {
 				continue
 			}
 			if !exact || !also || first.value[n] != loop.value[n] {
+				if p.deferredCopy(f, register) {
+					return fmt.Errorf("row %d: copy from frame starts deferred and reads %s, whose"+
+						" value the file leaves out because a source on a pitch target runs on it"+
+						" until the switch", p.frames[f], register)
+				}
 				return fmt.Errorf("row %d: copy from frame or a sync reads %s, whose value the"+
 					" file leaves out because a source on a pitch target ran on it: set %s in"+
 					" this row", p.frames[f], register, register)
@@ -761,29 +1072,52 @@ func (p *pitches) values() error {
 	return nil
 }
 
+// deferredCopy reports whether row f starts copy from frame on this register
+// deferred, while a source on a pitch target runs on it.
+func (p *pitches) deferredCopy(f int, register ymxs.Register) bool {
+	return slices.ContainsFunc(p.starts, func(now timerStart) bool {
+		return now.row == f && now.start.Deferred && now.start.Source == ymxs.Frame &&
+			slices.ContainsFunc(now.under[:], func(under int) bool {
+				return under != none && p.starts[under].pair != nil && slices.Contains(
+					ymxs.TargetRegisters(p.starts[under].pair.target), register)
+			})
+	})
+}
+
 // reads reports whether row f, or a tick after it, reads the frame value of
 // the register. The second result reports whether the row can set the
-// register for that alone: no other effect runs on it, and copy from frame
-// does not start later.
+// register for that alone: no other effect runs on it, no source on a pitch
+// target can still run on it until a switch, and copy from frame does not start
+// later.
 func (p *pitches) reads(pass, f int, register ymxs.Register) (bool, bool) {
-	copies, alone := false, true
+	copies, alone, switched := false, true, true
 	for _, timer := range ymxs.Timers {
-		n := p.runs[pass][f][effectOf(timer)]
+		i := effectOf(timer)
+		n := p.runs[pass][f][i]
+		for _, before := range p.earlier(pass, f, i, true) {
+			if pair := p.starts[before].pair; pair != nil {
+				switched = switched &&
+					!slices.Contains(ymxs.TargetRegisters(pair.target), register)
+			}
+		}
 		if n == none || !slices.Contains(ymxs.TargetRegisters(p.after(pass, f, timer).Target),
 			register) {
 			continue
 		}
 		now := p.starts[n]
+		if now.pair != nil && now.row == f && now.waits {
+			continue // it writes its periods from the switch on
+		}
 		if now.start.Source != ymxs.Frame {
 			alone = false
 			continue
 		}
 		copies = true
-		alone = alone && !(now.row == f && now.start.Deferred)
+		switched = switched && !(now.row == f && now.start.Deferred)
 	}
 	n := ymxs.Number(register)
 	syncs := n < 6 && p.out[f].Syncs[n/2] && alone && !copies
-	return copies || syncs, (copies || syncs) && alone
+	return copies || syncs, (copies || syncs) && alone && switched
 }
 
 // share makes the sources of the file. Pairs of one source on different
@@ -1005,13 +1339,15 @@ func (p *pitches) tuned() ymxs.Tune {
 		one.number = len(out.Sources)
 	}
 	for _, now := range p.starts {
-		if now.pair == nil {
+		if now.pair == nil && !now.resets {
 			continue
 		}
 		start := now.start
-		start.Source = now.pair.file.number
-		if whole(p.tune, now.start) {
-			start.Change.Cut = nil
+		if now.pair != nil {
+			start.Source = now.pair.file.number
+			if whole(p.tune, now.start) {
+				start.Change.Cut = nil
+			}
 		}
 		start.Change.PlaceReset = start.Change.PlaceReset || now.resets
 		p.operate(now.row, now.timer, start)
@@ -1093,7 +1429,7 @@ func (p *pitches) block(started []int) (ymxr.Pitch, error) {
 		for _, pair := range one.pairs {
 			out.Pairs = append(out.Pairs, ymxr.PitchPair{Effect: pair.effect, Source: n + 1,
 				Target: ymxs.TargetNumber(pair.target), Levels: max(2, len(one.ranks)),
-				List: lists[key], Cuts: pair.cuts})
+				List: lists[key], Cuts: pair.cuts, Waits: pair.waits})
 		}
 	}
 	return out, out.Fits()
@@ -1102,7 +1438,9 @@ func (p *pitches) block(started []int) (ymxr.Pitch, error) {
 // verify reads the columns as a player does, in the first pass and in the
 // loop. After each row, each effect must play the same rows as in the tune: a
 // row is the entry of the scale for its level, and for the buzzer also its
-// shape. An error here is a fault of this package and not of the tune.
+// shape. A deferred start counts as performed at its row, and while it can wait
+// no other row sets the note or the cut. An error here is a fault of this
+// package and not of the tune.
 func (p *pitches) verify(columns ymxr.Columns, sources []ymxr.Source) error {
 	at := ymxr.PitchColumnOf(columns.Effects)
 	var target, source, note, detune, kept, cut [4]int
@@ -1129,6 +1467,11 @@ func (p *pitches) verify(columns ymxr.Columns, sources []ymxr.Source) error {
 				if high := int(columns.Column[at+4+i][f]); high&ymxr.NoteSet != 0 {
 					note[i] = (high&ymxr.NoteHigh)<<8 | int(columns.Column[at+8+i][f])
 					detune[i] = int(columns.Column[at+i][f])
+					recuts = recuts || !starts
+				}
+				if recuts && !starts && p.waiting(pass, f, i) != none {
+					return fmt.Errorf("row %d: the columns of Timer %s change a source while a"+
+						" deferred start can wait", p.frames[f], timer)
 				}
 				var player [][2]int
 				if source[i] != 0 && ymxr.IsPitch(target[i]) {
