@@ -1509,9 +1509,9 @@ another timer. In the buffered player it is the same on all timers.
 | a deferred start of one column | 335 | 336 | 472 |
 | a deferred start of three columns | 333 | 448 | 716 |
 | a deferred mapped start of three columns | 335 | 472 | 996 |
-| the same, with the switch at a play call | - | - | **1,536** |
-| a recut of three columns beside a pending start | **3,616** | 520 | 760 |
-| a recut of three columns beside a pending mapped start | **4,304** | 520 | 948 |
+| the same, with the switch at a play call | - | - | **1,564** |
+| a recut of three columns beside a pending start | **3,735** | 520 | 760 |
+| a recut of three columns beside a pending mapped start | **4,383** | 520 | 992 |
 | a sync of length 1 | - | 184 | 184 |
 | a sync of length 16 | - | **1,144** | **1,144** |
 | a start on a sync target, length 1 | - | 420 | 520 |
