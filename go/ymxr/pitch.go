@@ -2,7 +2,6 @@ package ymxr
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/odipar/dtx/go/dtx"
 )
@@ -20,10 +19,14 @@ const PitchColumns = 12
 // of voices B and C.
 const PitchTarget = 28
 
+// PitchEnvelope is the target of a source for the envelope, less PitchTarget. A
+// row has the shape in bits 3 to 0, and the level in bits 6 to 4.
+const PitchEnvelope = 3
+
 // PitchHead is the size of a pitch block without its pairs, lists and maps,
 // and PitchPairBytes that of a pair.
 const (
-	PitchHead      = 16
+	PitchHead      = 12
 	PitchPairBytes = 8
 )
 
@@ -44,12 +47,11 @@ type PitchPair struct {
 //	offset  bytes  what it is
 //	0       4      period 0 of the table of periods, 16.16 fixed point
 //	4       2      the number of entries of that table
-//	6       2      S, the number of its entries in an octave, a multiple of 8
-//	8       2      (1 - 2^(-8/S)) times 2^22, rounded
-//	10      2      N, the number of pairs
-//	12      2      0, and in a bound tune the size of the block
-//	14      2      0
-//	16      8N     the pairs: the effect, the source, the voice, the number of
+//	6       2      S, the number of its entries in an octave, 128 times a power
+//	               of two
+//	8       2      N, the number of pairs
+//	10      2      0, and in a bound tune the size of the block
+//	12      8N     the pairs: the effect, the source, the voice, the number of
 //	               levels; a word with the offset of its list from the first
 //	               byte of the block; and a word with the number of its maps
 //	        ..     the lists: a word for each map, its offset from the first
@@ -86,8 +88,7 @@ func (p Pitch) Bytes() []byte {
 	PutLong(out, 0, p.Period)
 	PutWord(out, 4, p.Entries)
 	PutWord(out, 6, p.Steps)
-	PutWord(out, 8, int(math.Round((1-math.Exp2(-8/float64(p.Steps)))*(1<<22))))
-	PutWord(out, 10, len(p.Pairs))
+	PutWord(out, 8, len(p.Pairs))
 	for i, one := range p.Pairs {
 		at := PitchHead + PitchPairBytes*i
 		copy(out[at:], []byte{byte(one.Effect), byte(one.Source), byte(one.Voice),
@@ -116,7 +117,7 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 	block := file[at:end]
 	out := Pitch{Period: GetLong(block, 0), Entries: GetWord(block, 4),
 		Steps: GetWord(block, 6)}
-	pairs := GetWord(block, 10)
+	pairs := GetWord(block, 8)
 	if PitchHead+PitchPairBytes*pairs > len(block) {
 		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
 			pairs)
@@ -176,25 +177,31 @@ func (p Pitch) Room(sources []*dtx.Table) int {
 	room := Align(2 * p.Entries)
 	longest := 0
 	for _, pair := range p.Pairs {
-		levels := levelsOf(sources[pair.Source-1])
-		room += len(levels) + 3 + pitchRow + 2*pitchChain(levels) + pitchRecord
+		envelope := pair.Voice == PitchEnvelope
+		levels := levelsOf(sources[pair.Source-1], envelope)
+		room += 4 + len(levels) + 3 + pitchRow + 2*pitchChain(levels, envelope) + pitchRecord
 		longest = max(longest, pitchMost*len(levels)+pitchMost0)
 	}
 	return Align(room + longest)
 }
 
-// levelsOf returns the levels of a source, without the marker.
-func levelsOf(source *dtx.Table) []int {
+// levelsOf returns the levels of a source, without the marker. A row for the
+// envelope has its level above the shape.
+func levelsOf(source *dtx.Table, envelope bool) []int {
 	var out []int
 	for _, one := range source.Column(0) {
-		out = append(out, int(one)&^Mark)
+		level := int(one) &^ Mark
+		if envelope {
+			level >>= 4
+		}
+		out = append(out, level)
 	}
 	return out
 }
 
 // pitchChain returns the bytes of one chain with its fill, a multiple of
 // pitchRow.
-func pitchChain(levels []int) int {
+func pitchChain(levels []int, envelope bool) int {
 	type step struct{ low, high int }
 	size := pitchRow*len(levels) + 2
 	seen, steps := map[int]bool{}, map[step]bool{}
@@ -207,16 +214,19 @@ func pitchChain(levels []int) int {
 			size += 4
 		}
 		last := before(row, 1)
-		if last == level {
+		if last == level && !envelope {
 			continue
 		}
 		// the writes of the row, and the aims at it in the row before
 		size += 8 + 6
-		if level > last {
+		if level > last && !envelope {
 			size += 4
 		}
-		if before(row, 2) < last {
+		if before(row, 2) < last && !envelope {
 			size += 6
+		}
+		if last == level {
+			continue
 		}
 		one := step{min(level, last), max(level, last)}
 		if !steps[one] {

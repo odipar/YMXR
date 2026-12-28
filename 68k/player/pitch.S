@@ -152,10 +152,10 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 add.w   d1,d0
 .block:         lea     (a0,d0.w),a1            ; the pitch block
 
-; The table of periods. In the first octave every eighth entry comes from the
-; ratio of eight steps, with a line between two of these. Each entry of a later
-; octave is half of the one an octave before it. With 512 steps in an octave or
-; more, the line is at most 1/68,000 of a period away from the curve.
+; The table of periods. In the first octave 128 entries come from the ratio of
+; 1/128 of an octave, with a line between two of these. Each entry of a later
+; octave is half of the one an octave before it. The line is at most 1/270,000
+; of a period away from the curve.
                 movea.l WS_IMAGE(a6),a3
                 move.l  IM_FORMAT+4(a3),d0      ; the bytes of the state
                 addq.l  #3,d0
@@ -168,19 +168,28 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 move.l  PB_PERIOD(a1),d0
                 move.w  PB_ENTRIES(a1),d6       ; the entries from here on
                 move.w  PB_STEPS(a1),d4
-                move.w  PB_RATIO(a1),d7
                 movea.w d4,a5                   ; those of the first octave
+                move.w  d4,d7
+                lsr.w   #7,d7                   ; and those of a line, 2^n
+                move.w  d7,d5
+                swap    d7
+                move.w  #7,d7                   ; the shift, 7 + n
+.line:          lsr.w   #1,d5
+                beq.s   .point
+                addq.w  #1,d7
+                bra.s   .line
 .point:         move.l  d0,d1
                 swap    d1
-                mulu    d7,d1
+                mulu    #PITCH_RATIO,d1
                 move.w  d0,d2
-                mulu    d7,d2
+                mulu    #PITCH_RATIO,d2
                 clr.w   d2
                 swap    d2
                 add.l   d2,d1
-                lsr.l   #8,d1
-                lsr.l   #1,d1                   ; the slope of the line
-                movea.w #8,a1
+                lsr.l   d7,d1                   ; the slope of the line
+                move.l  d7,d5
+                swap    d5
+                movea.w d5,a1
 .period:        move.l  d0,d2
                 movea.l a2,a3
                 move.w  d6,d3
@@ -228,7 +237,8 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 move.w  DT_ROWS+2(a3),d7
                 lea     DT_PAYLOAD(a3),a5       ; its rows
 ; The levels without the marker, with the last two before them and the first
-; after them.
+; after them. The address of the rows is before these, for the shapes.
+                move.l  a5,(a2)+
                 movea.l a2,a3
                 addq.l  #2,a3
                 move.w  d7,d2
@@ -236,7 +246,10 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 movea.l a3,a4
 .level:         moveq   #$7F,d1
                 and.b   (a5)+,d1
-                move.b  d1,(a4)+
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                bne.s   .plain
+                lsr.b   #4,d1                   ; the shape is below the level
+.plain:         move.b  d1,(a4)+
                 dbra    d2,.level
                 move.b  (a3),(a4)
                 move.b  -1(a4),-1(a3)
@@ -270,7 +283,10 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 dbra    d2,.copy
                 lea     (a2,d1.w),a5
                 moveq   #0,d2
-.row:           move.b  (a3,d2.w),d3
+.row:           moveq   #PC_AIMSHAPE,d4
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                beq.s   .one
+                move.b  (a3,d2.w),d3
                 moveq   #PC_AIM,d4
                 cmp.b   -1(a3,d2.w),d3
                 bcs.s   .one
@@ -323,13 +339,19 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 mulu    #6,d5
                 lea     ymxr_pwords(pc),a4
                 adda.w  d5,a4
+                moveq   #11,d6
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                beq.s   .register
                 moveq   #0,d6
                 move.b  2(a1),d6                ; the voice
                 add.w   d6,d6
-                lsl.w   #8,d6                   ; the select of its fine half
+.register:      lsl.w   #8,d6                   ; the select of the fine half
 ; A row that has the level of the row before it reads the two halves from the
 ; last row that has them as immediates. a0 is the coarse half there, and a6 the
-; fine one. For row 0 that can be one of the last rows.
+; fine one. For row 0 that can be one of the last rows. A row for the envelope
+; always has the two as immediates.
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                beq.s   .halves
                 move.w  d7,d0
 .back:          subq.w  #1,d0
                 move.b  (a3,d0.w),d1
@@ -353,7 +375,13 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 cmp.w   d7,d4
                 bcs.s   .in
                 move.w  a2,d1                   ; after the last row the first
-.in:            moveq   #PC_SAME,d2
+.in:            cmp.b   #PITCH_ENVELOPE,2(a1)
+                bne.s   .tone
+                moveq   #PC_SHAPE,d2
+                cmp.b   (a3,d4.w),d0
+                beq.s   .entry
+                bra.s   .lower
+.tone:          moveq   #PC_SAME,d2
                 cmp.b   (a3,d4.w),d0
                 beq.s   .entry
                 bhi.s   .lower
@@ -361,6 +389,8 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 bra.s   .entry
 .lower:         moveq   #PC_FALL,d2
 .entry:         add.w   d2,d1
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                beq     .envelope
                 cmp.b   d3,d0
                 beq.s   .same
                 bcs.s   .falls
@@ -368,7 +398,7 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 lea     10(a5),a0
                 bsr.s   .fine
                 bsr.s   .coarse
-                bsr.s   .last
+                bsr     .last
                 addq.l  #2,a5                   ; PC_RISE
                 bsr.s   .fine
                 bsr.s   .last
@@ -389,8 +419,23 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 and.b   #-PC_ROW,d2
                 movea.l d2,a5
                 cmp.w   d7,d4
-                bcs.s   .row
-                bra.s   .fill
+                bcs     .row
+                bra     .fill
+
+; A row for the envelope: both halves in one order, because the write of the
+; shape starts the envelope again.
+.envelope:      bsr.s   .coarse
+                bsr.s   .fine                   ; PC_FALL
+                move.w  #$21FC,(a5)+            ; PC_SHAPE
+                move.w  #13*256,(a5)+
+                movea.l -6(a3),a0
+                moveq   #15,d2
+                and.b   -1(a0,d4.w),d2
+                lsl.w   #8,d2
+                move.w  d2,(a5)+
+                move.w  #YM_SELECT&$FFFF,(a5)+
+                bsr.s   .last
+                bra.s   .pad
 
 .coarse:        move.w  #$21FC,(a5)+            ; move.l #imm,(xxx).w
                 move.w  d6,(a5)
@@ -441,14 +486,20 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 move.b  (a3,d4.w),d0
                 moveq   #0,d1
                 move.b  -1(a3,d4.w),d1
-                cmp.w   d0,d1
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                bne.s   .sound
+                cmp.w   d6,d0
+                bne.s   .steps
+                move.w  d1,-(sp)
+                bra.s   .falling
+.sound:         cmp.w   d0,d1
                 beq.s   .nextrow
                 cmp.w   d6,d0
                 bne.s   .steps
                 move.w  d1,-(sp)
                 cmp.w   d0,d1
                 bcs.s   .rising
-                moveq   #PC_FALL+4,d1
+.falling:       moveq   #PC_FALL+4,d1
                 bsr     .putfine
                 moveq   #4,d1
                 bra.s   .putcoarse
@@ -517,7 +568,7 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
 ; For each comparison the code that changes the aims between the two entries of
 ; a row, and the condition of its branch: eori.b #imm,d16(a5) for each.
 .toggle:        cmpa.l  a4,sp
-                beq.s   .built
+                beq     .built
                 movea.l (sp)+,a0                ; the branch
                 move.b  2(a0),d5                ; the lower level
                 move.b  3(a0),d6                ; and the higher one
@@ -540,7 +591,12 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 bne.s   .other
                 cmp.b   d1,d6
                 bne.s   .other
-                move.b  -1(a3,d4.w),d0          ; the row before
+                cmp.b   #PITCH_ENVELOPE,2(a1)
+                bne.s   .before
+                moveq   #PC_FALL,d3
+                moveq   #PC_AIMSHAPE+1,d1
+                bra.s   .aim
+.before:        move.b  -1(a3,d4.w),d0          ; the row before
                 cmp.b   -2(a3,d4.w),d0
                 beq.s   .aimsame
                 bcs.s   .aimone
@@ -564,7 +620,7 @@ ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
                 addq.w  #4,d0
                 sub.w   a5,d0
                 move.w  d0,(a5)+
-                bra.s   .toggle
+                bra     .toggle
 .change:        move.w  #$0A2D,(a5)+
                 move.w  d3,(a5)+
                 add.w   d2,d1

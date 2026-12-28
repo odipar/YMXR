@@ -944,19 +944,20 @@ WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
                 .if     YMXR_PITCH
 ; A pitch table (pitch.S).
 PITCH_TARGET    equ     28              ; the targets of voices A, B and C
+PITCH_ENVELOPE  equ     3               ; in place of the voice: the envelope
 PITCH_MARK      equ     3               ; bit of TF_SYNC: a pitch block
 PITCH_COLUMN    equ     30              ; the map, and at + 4 and + 8 the
                                         ; position, for effect 0
 SHAPE_PITCH     equ     11              ; FX_SHAPE of a chain
 TAG_PITCH       equ     -8              ; its cell in WS_SOURCES
+PITCH_RATIO     equ     45303           ; (1 - 2^(-1/128)) * 2^23
 
 ; The pitch block (BINARIES.md 1.6), after the source index and the claims.
 PB_PERIOD       equ     0               ; period 0 of the table, 16.16
 PB_ENTRIES      equ     4               ; the number of its entries
-PB_STEPS        equ     6               ; and of those in an octave, S
-PB_RATIO        equ     8               ; (1 - 2^(-8/S)) * 2^22
-PB_PAIRS        equ     10              ; the number of pairs
-PB_LIST         equ     16              ; the pairs
+PB_STEPS        equ     6               ; and of those in an octave, 128 * 2^n
+PB_PAIRS        equ     8               ; the number of pairs
+PB_LIST         equ     12              ; the pairs
 PB_PAIR         equ     8               ; the size of a pair: the effect, the
                                         ; source, the voice, the number of
                                         ; levels, and a word with the offset
@@ -971,6 +972,9 @@ PC_RISE         equ     32              ; and where it rises, a copy
 PC_SAME         equ     12              ; the entry without a write
 PC_AIM          equ     18              ; the aim, 8 bytes less far in the copy
                                         ; and at PC_SAME+2 without a write
+PC_SHAPE        equ     16              ; for the envelope, the entry with the
+                                        ; shape alone
+PC_AIMSHAPE     equ     26              ; and the aim there
 PC_MOST         equ     2*(PC_ROW+46)   ; the most bytes of the two chains of a
 PC_MOST0        equ     2*(16*4+2+PC_ROW)       ; pair, for each row and more
 
