@@ -88,17 +88,15 @@ def stops(first, second, volume):
             [Frame(None, other=(volume, [15, 9, 4, 0, 6], (50, 99)))] * 4 + go(second, 3))
 
 
-def played(voices, effects, count, player=PLAYER):
-    """Plays the tune with the file at this address, and checks each tick. Returns the number of ticks and of those that
-    write one half alone."""
+def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
+    """Plays the tune with the file at this address, and checks each tick. flags is the form of the player. Returns the
+    number of ticks and of those that write one half alone."""
     tune = pitch.Tune(voices, timer, effects)
-    done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-carried", "-pitch", "-vbl"], input=tune.file(BIN),
-                          capture_output=True)
+    done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-vbl", *flags], input=tune.file(BIN), capture_output=True)
     assert done.returncode == 0, done.stderr.decode()
     m = Machine()
     m.mu.mem_write(player, done.stdout)
     at, core, bound = parts(done.stdout)
-    assert word(core, 22) & 256, "the core has no code for a pitch block"
     strays = []
 
     def wrote(mu, access, where, size, value, data):
@@ -134,11 +132,11 @@ def played(voices, effects, count, player=PLAYER):
         before = list(chip)
         steps = writes(True)
         for k, frames in enumerate(voices):
-            now, last = frames[f], frames[f - 1] if f else None
+            now, last, place = frames[f], frames[f - 1] if f else None, row[k]
             if now.begin or now.reset or last.other is not now.other:
                 row[k] = 0
             elif now.wave:
-                row[k] = row[k] * len(now.wave) // rows[k]
+                row[k] %= len(now.wave)
             if not now.wave:
                 continue
             rows[k] = len(now.wave)
@@ -152,8 +150,8 @@ def played(voices, effects, count, player=PLAYER):
             stale[k] = False
             want = tune.plays[k][f][row[k] - 1]
             assert new == want, "%s: the call writes the period %d, not %d" % (where, new, want)
-            # a row that resets the place first writes the last period of the note before
-            least = min([old, new] + ([tune.plays[k][f - 1][-1]] if now.reset and not now.begin else []))
+            # a row with a reset first changes the note at the place of before
+            least = min([old, new] + ([tune.plays[k][f][place % rows[k] - 1]] if now.reset and not now.begin else []))
             for at in steps:
                 between = at[coarse] << 8 | at[fine]
                 assert between >= least, "%s: %d comes between %d and %d" % (where, between, old, new)
@@ -195,13 +193,12 @@ def played(voices, effects, count, player=PLAYER):
     return ticks, alone
 
 
-def interrupted(voices, effects, count):
+def interrupted(voices, effects, count, flags=("-carried",)):
     """Plays the first frames of a tune, and plays each call once more for each of its instructions, with a tick of the
     first voice before that instruction. A tick only comes where the timer runs and its interrupt is enabled. Checks the
     period after the call and those of the next two ticks. Returns the number of these calls."""
     tune = pitch.Tune(voices, timer, effects)
-    done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-carried", "-pitch", "-vbl"], input=tune.file(BIN),
-                          capture_output=True)
+    done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-vbl", *flags], input=tune.file(BIN), capture_output=True)
     assert done.returncode == 0, done.stderr.decode()
     m, player, size = Machine(), PLAYER, len(done.stdout)
     mu, one, vector = m.mu, TIMER[effects[0]], VECTORS[effects[0]]
@@ -228,58 +225,67 @@ def interrupted(voices, effects, count):
         return ((status(mu, spare) >> 8 & 7) < 6 and m.byte(one["ctrl"]) >> one["shift"] & 7 and
                 m.byte(one["ier"]) >> one["bit"] & 1 and m.byte(one["ier"] + 12) >> one["bit"] & 1)
 
+    aims = [0]                                      # the writes of the player to the vector
+
+    def aimed(mu, access, where, size, value, data):
+        aims[0] += 1
+
+    mu.hook_add(UC_HOOK_MEM_WRITE, aimed, begin=vector, end=vector + 3)
+
     def called(steps):
-        """The play call at level 3, with a tick after this number of instructions. Returns the vector before the tick,
-        or None where the call has ended before."""
+        """The play call at level 3, with a tick after this number of instructions, or without one where steps is None.
+        Returns the number of writes to the vector before the tick, or None where the call has ended before. The number
+        is -1 where a tick cannot come."""
         mu.ctl_flush_tb()
         mu.reg_write(UC_M68K_REG_SR, 0x2300)
         mu.mem_write(STACK, struct.pack(">I", DONE))
         mu.reg_write(UC_M68K_REG_A7, STACK)
-        if steps:
-            mu.emu_start(player + 8, DONE, count=steps)
+        aims[0] = 0
+        if steps != 0:
+            mu.emu_start(player + 8, DONE, count=steps or 100000)
         else:
             mu.reg_write(UC_M68K_REG_PC, player + 8)
         at = mu.reg_read(UC_M68K_REG_PC)
         if at == DONE:
-            return None
-        aim = m.read(vector, 4) if enabled() else b""
-        if aim:
+            return None if steps is not None else aims[0]
+        done = aims[0] if enabled() else -1
+        if done >= 0:
             mu.context_update(stopped)
             m.tick(vector)
             mu.context_restore(stopped)
         mu.ctl_flush_tb()
         mu.emu_start(at, DONE, count=100000)
         assert mu.reg_read(UC_M68K_REG_PC) == DONE, "a call that does not return"
-        return aim
+        return done
 
     applied = m.programmed
     for f in range(count):
         now, before, old = frames[f], state(), list(chip)
-        first, start = m.read(vector, 4), select[0]
+        start = select[0]
         length, key = len(now.wave), pitch.keys(now.wave)
         fine, coarse = (11, 12) if pitch.is_envelope(now.wave) else (0, 1)
         zero, periods = now.begin or now.reset, tune.plays[0][f]
         m.programmed = m.mfp.clear                      # these calls do not reach the model of the timers
-        steps = 0
+        steps, last = 0, called(None) if f else 0
         while f:
             for at, data in before:
                 mu.mem_write(at, data)
             chip[:], select[0] = old, start
             m.log.clear()
-            aim = called(steps)
-            if aim is None:
+            done = called(steps)
+            if done is None:
                 break
             steps += 1
-            if not aim:
+            if done < 0:
                 continue
             calls += 1
-            switched = aim != first
+            switched = done == last > 0             # the tick comes after the last aim of the call
             if zero:
                 following = int(switched)
             elif switched:
-                following = row * length // rows + 1
+                following = row % length + 1
             else:
-                following = (row + 1) % rows * length // rows
+                following = (row + 1) % rows
             following %= length
             writes()
             where = "frame %d, instruction %d, row %d after the call" % (f, steps, following)
@@ -290,8 +296,8 @@ def interrupted(voices, effects, count):
                 m.tick(vector)
                 writes()
                 stale = stale and key[following] == key[following - 1]
-                last, got = got, chip[coarse] << 8 | chip[fine]
-                want = last if stale else periods[following]
+                old_period, got = got, chip[coarse] << 8 | chip[fine]
+                want = old_period if stale else periods[following]
                 assert got == want, "%s, tick %d: the period is %d, not %d" % (where, i + 1, got, want)
                 following = (following + 1) % length
         for at, data in before:
@@ -301,7 +307,7 @@ def interrupted(voices, effects, count):
         m.mfp.clear()
         m.log.clear()
         m.call(player + 8)
-        row, rows = 0 if zero else row * length // rows, length
+        row, rows = 0 if zero else row % length, length
         for effect in m.timers.due(MFP_CLOCK / 50):
             m.tick(VECTORS[effect])
             row = (row + (effect == effects[0])) % rows

@@ -2,6 +2,7 @@ package ymxr
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/odipar/dtx/go/dtx"
 )
@@ -297,7 +298,7 @@ func (p Pitch) pairError(pair PitchPair, sources int) error {
 const (
 	pitchRow      = 32
 	pitchShapeRow = 64
-	pitchRecord   = 42
+	pitchRecord   = 44
 	pitchSource   = 16
 )
 
@@ -316,7 +317,7 @@ func (p Pitch) Room(sources []*dtx.Table) int {
 		}
 		if pair.Source != last {
 			last = pair.Source
-			room += pitchSource + pitchParts(levels, buzzer)
+			room += pitchSource + pitchParts(levels, pair.Levels, buzzer)
 		}
 		chain := row * len(levels)
 		room += row - 2 + 2*chain + pitchRecord
@@ -342,14 +343,19 @@ func LevelsOf(source *dtx.Table, target int) []int {
 // pitchParts returns the bytes of the parts that the pairs of a source share:
 // its levels with three more, the list of the rows, the fill and the short
 // fill.
-func pitchParts(levels []int, buzzer bool) int {
+func pitchParts(levels []int, most int, buzzer bool) int {
 	units := len(levels)
 	if buzzer {
 		units *= pitchShapeRow / pitchRow
 	}
 	size := (len(levels)+4)&^1 + 4 + 4*units
 	type step struct{ low, high int }
-	halves, steps := map[int]int{}, map[step]bool{}
+	halves, steps := make([]int, most), map[step]bool{}
+	constant := !buzzer && slices.Min(levels) == slices.Max(levels)
+	if constant { // row 0 has both halves, as after a row with another level
+		halves[levels[0]]++
+		size += 8
+	}
 	for row, level := range levels {
 		last := levels[(row+len(levels)-1)%len(levels)]
 		if last != level || buzzer {

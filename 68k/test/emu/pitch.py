@@ -71,6 +71,15 @@ def marked(values):
     return values[:-1] + [values[-1] | 0x80]
 
 
+def entries(steps):
+    """The distance of each level from the note, from the distances in bytes, highest level first."""
+    out, here = [], 0
+    for one in steps:
+        here += one
+        out.append(here // 2)
+    return out[::-1]
+
+
 def is_envelope(wave):
     return isinstance(wave[0], tuple)
 
@@ -169,7 +178,7 @@ class Tune:
                         lists[used] = len(self.lists)
                         self.lists.append([])
                 if (e, number[wave]) not in ((one["Effect"], one["Source"]) for one in self.pairs):
-                    self.pairs.append(dict(Effect=e, Source=number[wave], Voice=voice, Levels=len(used),
+                    self.pairs.append(dict(Effect=e, Source=number[wave], Target=TARGET + voice, Levels=len(used),
                                            List=lists[used]))
                 one, away = self.map_of(known, lists[used], used, wave, f.depth)
                 at = self.position(wave, away, f.period, f.depth)
@@ -245,8 +254,9 @@ class Tune:
     def json(self):
         return json.dumps(dict(Rate=self.rate, Repeat=0, Effects=sum(1 << e for e in self.effects[:len(self.voices)]),
                                Columns=self.column, Sources=self.sources, Pairs=self.pairs, Lists=self.lists,
-                               Maps=self.maps, Tables=[dict(Period=one.first, Entries=one.entries, Steps=one.steps)
-                                                       for one in self.tables]))
+                               Detunes=[entries(one) for one in self.maps],
+                               Scales=[dict(Period=one.first, Entries=one.entries, Octave=one.steps)
+                                       for one in self.tables]))
 
     def file(self, folder):
         """The tune file. folder has the tools."""

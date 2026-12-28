@@ -360,10 +360,6 @@ q\{ct}:         bra.w   \{tick}_done
 ; It masks the timer of the effect (MASK), whose mask register and bit
 ; it gets in d3. The high word of d4 has the address of the vector.
 \{tick}_widen:
-                .if     YMXR_PITCH
-                cmp.w   #TAG_PITCH+1,d0         ; a pitch source (pitch.S)
-                beq.w   \{tick}_pstart
-                .endif
                 .if     YMXR_BUFFERED
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 .else
@@ -385,27 +381,6 @@ q\{ct}:         bra.w   \{tick}_done
 ; goes straight to that shape. The branch has a word displacement,
 ; because the start of a source of one row comes after that of the
 ; square, which a link can leave out.
-                .if     YMXR_PITCH
-; A start of a pitch source (pitch.S). After a start without a reset of the
-; place, the part of the cycle stays the same, if a pitch source runs already.
-\{tick}_pstart: swap    d2                      ; the row's control bits
-\{tick}_ph:     move.b  $7FFF(a1),d2            ; the position
-                lsl.w   #8,d2
-\{tick}_pi:     move.b  $7FFF(a1),d2
-                add.w   d2,d2
-                moveq   #0,d1
-\{tick}_pn:     move.b  $7FFF(a1),d1            ; the map
-                movea.l ((\fx-WS_FX)/FX_SIZE)*4(a4),a4  ; the pair of the effect
-                lea     \fx(a0),a3
-                btst    #5+16,d2                ; the reset of the place
-                bne.s   .paim\~
-                bsr.w   ymxr_pkeep
-                bra.s   .paimed\~
-.paim\~:        bsr.w   ymxr_pstart
-.paimed\~:      swap    d2
-                bclr    #5,d2
-                bra.w   \{tick}_rated
-                .endif
 \{tick}_shaped: addq.l  #1,d0
 \{tick}_wide:   bne.w   \{tick}_one
                 ENDPIECE \{eff}_1
@@ -643,8 +618,8 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED
                 bsr.w   ymxr_brecut
                 .else
-                bsr.w   ymxr_recut
-                .endif
+\{tick}_ccall:  bsr.w   ymxr_recut              ; ymxr_precut in a tune with a
+                .endif                          ; pitch source (pitch.S)
                 bra.w   \{tick}_remapck
 ; A start with a cut from 1 to 127. It reads the mapping column, and
 ; then uses the counted kind for the columns of the source, through the
@@ -846,8 +821,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
 \{tick}_rid:    bsr.w   ymxr_rmove              ; past the tests above
                 bra.w   \{tick}_rate
-\{tick}_rslow:  bsr.w   ymxr_remap
-                bra.w   \{tick}_rate
+\{tick}_rslow:
+\{tick}_rcall:  bsr.w   ymxr_remap              ; ymxr_premap in a tune with a
+                bra.w   \{tick}_rate            ; pitch source (pitch.S)
                 .endif
 ; For a transformation outside the pages: uses the fallback page of the
 ; bank that the instance does not read. The page is filled if it has
@@ -1262,21 +1238,4 @@ q\{ct}:         bra.w   \{tick}_done
                 UNMASK  d3,(\ier+12).w
                 .endif
 \{tick}_done:
-                .if     YMXR_PITCH
-; Another note or depth for a pitch source, in a row that starts none.
-\{tick}_pq:     move.b  $7FFF(a1),d2            ; the position's set bit
-                bpl.s   .pnone\~
-\{tick}_ps      equ     *
-                move.b  $7FFF(a1),d1            ; the source's
-                bmi.s   .pnone\~
-                lsl.w   #8,d2
-\{tick}_pl      equ     *
-                move.b  $7FFF(a1),d2
-                moveq   #0,d1
-\{tick}_pm      equ     *
-                move.b  $7FFF(a1),d1            ; the map
-                lea     \fx(a0),a3
-                bsr.w   ymxr_pmove
-.pnone\~:
-                .endif
                 .endm

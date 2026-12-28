@@ -40,9 +40,9 @@ YMXR_init:
                 cmp.l   #YMXR_MAGIC,(a0)
                 bne     .bad
                 move.w  TF_VERSION(a0),d0               ; version 7 to 9, and
-                .if     YMXR_MAP                        ; with a mapping 10
-                subq.w  #7,d0                           ; and 11 (SPEC.md
-                cmp.w   #4,d0                           ; 3.3.5)
+                .if     YMXR_MAP                        ; with the lookup 10
+                subq.w  #7,d0                           ; to 12 (SPEC.md
+                cmp.w   #YMXR_VERSION-7,d0              ; 3.3.5)
                 .else
                 subq.w  #YMXR_VERSION-2,d0
                 cmp.w   #2,d0
@@ -89,11 +89,14 @@ YMXR_init:
 ;   the source index at 28.
 ; - Version 11 has the block at 24, or 0 if the tune does not map a value, the
 ;   cut index at 28 and the source index at 32.
+; - Version 12 has the same two, each 0 if the tune does not have it, the pitch
+;   block at 32 and the source index at 36.
 ; - Earlier versions do not have a block. Their pointer is 0, and they use the
 ;   identity.
 ;
 ; Bit 5 of the effects byte is set if there are mapping columns, and bit 6 if
-; there are cut columns, only in version 11 (SPEC.md 3.3.5).
+; there are cut columns, always in version 11 and only there and in version 12
+; (SPEC.md 3.3.5).
                 moveq   #0,d1
                 subq.w  #3,d0                   ; the version less 10
                 bmi.s   .v9
@@ -107,10 +110,10 @@ YMXR_init:
                 beq.s   .v10
                 tst.l   d1
                 beq     .bad6
-.v10:           btst    #6,WS_EFFECTS(a6)       ; bit 6 in version 11, and
-                beq.s   .uncut                  ; clear in every other
-                subq.w  #1,d0
-                bne     .bad6
+.v10:           btst    #6,WS_EFFECTS(a6)       ; bit 6 in version 11, not
+                beq.s   .uncut                  ; before it, and either way in
+                subq.w  #1,d0                   ; version 12
+                bmi     .bad6
                 bra.s   .cut
 .uncut:         subq.w  #1,d0
                 beq     .bad6
@@ -161,7 +164,7 @@ YMXR_init:
                 moveq   #0,d4
                 .if     YMXR_MAP
                 move.w  TF_VERSION(a1),d4       ; the index at 28 in version
-                sub.w   #9,d4                   ; 10, and at 32 in 11
+                sub.w   #9,d4                   ; 10, at 32 in 11, 36 in 12
                 bgt.s   .later
                 moveq   #0,d4
 .later:         lsl.w   #2,d4
@@ -353,15 +356,11 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
-                .if     YMXR_PITCH
-; The table of periods and the chains of a tune with a pitch block. Their
-; sources are of a shape that ymxr_widen starts.
-                movea.l WS_TUNE(a6),a1
-                btst    #PITCH_MARK,TF_SYNC(a1)
-                beq.s   .level
-                bset    #2,d5
-                bsr     ymxr_pinit
-.level:
+                .if     PITCHED
+; The workspace of the pitch sources, and their reads (pitch.S).
+                PIECE   pitch_1
+                bsr.w   ymxr_pinit
+                ENDPIECE pitch_1
                 .endif
                 .if     HEADS
 ; A link can find in the rows of its tunes that an effect needs fewer tests
@@ -1191,6 +1190,12 @@ YMXR_init:
 .unlinked:      lea     RES_SIZE(a2),a2
                 dbra    d2,.over
                 ENDPIECE effects_5
+                .if     PITCHED
+; The branches of the frame code for the effects with a pitch source (pitch.S).
+                PIECE   pitch_2
+                bsr.w   ymxr_paim
+                ENDPIECE pitch_2
+                .endif
 
 ; The address of DTX advance, written into play. The routine in the image
 ; begins with a bra.w (DTX, abi.md 1). Its target is two bytes after that
@@ -1256,7 +1261,7 @@ YMXR_init:
                 lsl.w   #2,d0
                 .if     YMXR_MAP
                 move.w  TF_VERSION(a2),d1       ; the index at 28 in version
-                sub.w   #9,d1                   ; 10, and at 32 in 11
+                sub.w   #9,d1                   ; 10, at 32 in 11, 36 in 12
                 ble.s   .clat
                 lsl.w   #2,d1
                 add.w   d1,d0
@@ -1480,20 +1485,27 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
 .groups:        btst    #4,TF_SYNC(a1)                  ; and the bar column,
                 beq.s   .barred                         ; the last (SPEC.md
                 subq.w  #1,d4                           ; 1.13)
-.barred:        cmp.w   d4,d0                   ; a column at or past those,
+.barred:
+                .if     PITCHED
+; A tune of version 12 has the twelve pitch columns before those. The table of
+; sites has them after the cut columns of a table with every group.
+                PIECE   pitch_3
+                cmp.w   #VERSION_PITCH,TF_VERSION(a1)
+                bne.s   .notpitch
+                sub.w   #PITCH_COLUMNS,d4
+                sub.w   #PITCH_COLUMN,d0
+                cmp.w   #PITCH_COLUMNS,d0
+                bcc.s   .another
+                add.w   d4,d0
+                bra.w   .in
+.another:       add.w   #PITCH_COLUMN,d0
+.notpitch:
+                ENDPIECE pitch_3
+                .endif
+                cmp.w   d4,d0                   ; a column at or past those,
                 bcs.s   .in                     ; a mapping column of a
                 move.w  #$8000,d0               ; version 9 tune: the
                 bra.s   .put                    ; constant 0
-.in:
-                .endif
-                .if     YMXR_PITCH
-                cmp.w   #PITCH_COLUMN,d0        ; the pitch columns of a tune
-                bcs.s   .in                     ; without them: the constant 0
-                movea.l WS_TUNE(a6),a1
-                btst    #PITCH_MARK,TF_SYNC(a1)
-                bne.s   .in
-                move.w  #$8000,d0
-                bra.s   .put
 .in:
                 .endif
 ; A read of a sync length column enters here, with its operand at a5 (sync.S).
@@ -1575,7 +1587,7 @@ ymxr_kept:      and.w   #$FF,d0
                 cmp.w   #16,d0
                 bcs.s   .effect
                 sub.w   #16,d0                  ; a mapping column's effect
-                .if     YMXR_MAP|YMXR_PITCH
+                .if     YMXR_MAP
                 and.w   #3,d0                   ; or a cut column's
                 .endif
                 bra.s   .at

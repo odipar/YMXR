@@ -70,10 +70,11 @@ YMXR_DEFER      equ     0
 ; of an effect in each bank (ymxr_lfill). ymxr_fill also writes the entries
 ; for values with a marker, and the port bits of setR7.
 ;
-; With the lookup, init reads bound tunes of version 7 to 11. Version 11 adds
-; the cut (SPEC.md 1.11), and the descriptor of the core has the highest
-; version that init reads (BINARIES.md 2.2). Without the lookup, init reads
-; versions 7 to 9, and returns -1 for 10 and 11.
+; With the lookup, init reads bound tunes of version 7 to 12. Version 11 adds
+; the cut (SPEC.md 1.11), and version 12 the pitch targets (SPEC.md 1.14,
+; pitch.S). The descriptor of the core has the highest version that init reads
+; (BINARIES.md 2.2). Without the lookup, init reads versions 7 to 9, and
+; returns -1 for 10 to 12.
 ;
 ; The handlers, the installers and the padding begin at ymxr_handlers. The
 ; tools measure the distance to a source from there (BINARIES.md 2.1).
@@ -81,16 +82,22 @@ YMXR_DEFER      equ     0
                 .else
 YMXR_MAP        equ     0
                 .endif
+PITCHED         equ     YMXR_MAP&(YMXR_BUFFERED=0)      ; TEMPORARY
+                .if     PITCHED
+YMXR_VERSION    equ     $000C           ; the descriptor's version:
+                                        ; versions 7 to 12, including
+                                        ; mapping, cut and pitch
+                                        ; columns
+                .else
                 .if     YMXR_MAP
-YMXR_VERSION    equ     $000B           ; the descriptor's version:
-                                        ; versions 7 to 11, including
-                                        ; mapping and cut columns
+YMXR_VERSION    equ     $000B
                 .else
 YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
                                         ; with a table in DTX3 to DTX7
                                         ; (SPEC.md 3.3.5), and 8, read as 9,
                                         ; and 7, whose control columns have
                                         ; bit 3 at 0
+                .endif
                 .endif
 ; How a tick reads its row, relative to the program counter by default. The
 ; place is then a displacement in the instruction that reads the row. The read
@@ -129,18 +136,6 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
-; A pitch table (a proposal, SPEC.md 8.11), off by default (rmac -dYMXR_PITCH=1
-; turns it on). The levels of a source then select the tone period of a voice,
-; through a map for the depth and the position of the note. The code is in
-; pitch.S. It is only there for the complete plain player, so without the
-; lookup, deferred starts, callbacks and the ring.
-                .if     ^^defined YMXR_PITCH
-                .else
-YMXR_PITCH      equ     0
-                .endif
-                .if     YMXR_PITCH&(YMXR_MAP|YMXR_DEFER)
-                .error  "YMXR_PITCH=1 is for the player without the lookup and deferred starts"
-                .endif
 ; The buffered player (BINARIES.md 2.12), off by default (rmac
 ; -dYMXR_BUFFERED=1 turns it on). Its advance does the work of a frame before
 ; the call of play, and stores the frame in a slot of a ring. A slot has the

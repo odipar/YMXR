@@ -103,6 +103,13 @@ ymxr_base:      bra.w   YMXR_init
                 bra.w   YMXR_stop
                 .if     YMXR_BUFFERED
                 bra.w   YMXR_advance
+                .endif
+; The pitch targets come before the rest, so that the distances between the
+; other parts stay as they are in a core without this code.
+                .if     PITCHED
+                .include "player/pitch.S"
+                .endif
+                .if     YMXR_BUFFERED
                 .include "player/buffer.S"
                 .endif
 
