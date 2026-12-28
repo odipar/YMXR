@@ -984,6 +984,11 @@ final class BuiltTunes {
         return kit(pitchedCut());
     }
 
+    /** The tune {@code pitch-deferred} of the kit: {@link #pitchedParts}. */
+    static Tune.Written pitchDeferred() {
+        return kit(pitchedParts());
+    }
+
     private static Tune.Written kit(Columns columns) {
         return Tune.write(columns, pitchSources(columns), 50, YmToYmxr.UNIT, RING, new Report());
     }

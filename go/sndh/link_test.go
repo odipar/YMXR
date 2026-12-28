@@ -152,7 +152,9 @@ func TestOnlyATuneWithPitchSourcesHasTheirBlocks(t *testing.T) {
 		}
 	}
 	if want := map[string][]string{"pitch.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"},
-		"pitch-cut.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"}}; !reflect.DeepEqual(pitches, want) {
+		"pitch-cut.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"},
+		"pitch-deferred.ymxr": {"pitch", "pitch0", "pitch1", "pitch2", "pitchcut", "pitchcut0",
+			"pitchcut1", "pitchwait", "pitchwait0"}}; !reflect.DeepEqual(pitches, want) {
 		t.Errorf("the blocks are %v, not %v", pitches, want)
 	}
 }

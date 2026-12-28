@@ -20,7 +20,7 @@ Emit an empty record for versions outside this range (SPEC.md 3.3.5).
 
 | Input | Minimum | Maximum |
 |---|---|---|
-| Version word | $0007 | $0011 |
+| Version word | $0007 | $0012 |
 | Target | 0 | 34 |
 
 Output must match byte for byte. Use decimal integers, keys in
@@ -52,6 +52,7 @@ available (SPEC.md 1, 3.3.5).
 | 15 | 33, 37, 41 | Three extra sync length columns |
 | 16 | 30, 33, 34, 37, 38, 41, and one more with a bar | As 15 if bit 14 of the word at 10 is set, otherwise as 13. Bit 13 adds the bar |
 | 17 | 42, 45, 46, 49, 50, 53, and one more with a bar | As 16, with twelve pitch columns before the lengths |
+| 18 | 42, 45, 46, 49, 50, 53, and one more with a bar | As 17 |
 
 **4. The tunes.** Use selects 1 to 7, sources 0 to `S` (0 stops),
 mappings 0 to `T` (0 selects identity) and cuts 0 to `U` (0 selects the
@@ -94,7 +95,8 @@ it starts. The sources of `envelope` are marked, as in versions 4 and 5
 | `claims.ymxr` | 16 | 50 | 30 | 11 |
 | `pitch.ymxr` | 17 | 50 | 42 | 21 |
 | `pitch-cut.ymxr` | 17 | 50 | 50 | 21 |
-| `wrong-version.ymxr` | $0012 | - | - | 0 |
+| `pitch-deferred.ymxr` | 18 | 50 | 50 | 21 |
+| `wrong-version.ymxr` | $0013 | - | - | 0 |
 
 For valid files count the header plus R + (R - RR) frames for a
 loop, or R + 1 frames for play once (SPEC.md 7).

@@ -472,7 +472,10 @@ final class LinkTest {
             }
         }
         List<String> three = List.of("pitch", "pitch0", "pitch1", "pitch2");
-        assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three), pitches);
+        List<String> deferred = List.of("pitch", "pitch0", "pitch1", "pitch2", "pitchcut",
+                "pitchcut0", "pitchcut1", "pitchwait", "pitchwait0");
+        assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three,
+                "pitch-deferred.ymxr", deferred), pitches);
     }
 
     /** A tune of version 18 needs the code for a cut on each effect with a

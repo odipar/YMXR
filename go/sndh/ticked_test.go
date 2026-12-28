@@ -39,6 +39,7 @@ var kitReads = map[string]int{
 	"four-timers.ymxr":       67,
 	"mapped.ymxr":            2429,
 	"pitch-cut.ymxr":         4127,
+	"pitch-deferred.ymxr":    4128,
 	"pitch.ymxr":             2248,
 	"retune.ymxr":            55,
 	"sync-copies.ymxr":       4950,
@@ -241,7 +242,7 @@ func TestTheKitHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T) {
 	names = slices.DeleteFunc(names, func(name string) bool {
 		return filepath.Base(name) == "wrong-version.ymxr"
 	})
-	if len(names) != 31 {
+	if len(names) != 32 {
 		t.Fatalf("the kit has %d tunes", len(names))
 	}
 	for _, name := range names {

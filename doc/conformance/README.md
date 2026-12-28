@@ -8,7 +8,7 @@ The table counts the lines of all records, with their first lines.
 
 | Kit | Tunes | Entries |
 |---|---:|---:|
-| Total | 32 | 19,145 |
+| Total | 33 | 19,166 |
 
 **2. Coverage.** The record is defined in section 7 of
 [SPEC.md](../SPEC.md), which builds on the [YMXS
@@ -38,13 +38,13 @@ two built dumps are `preempt` and `retune`. Published music belongs to
 the composers. LICENSE excludes it. Use kit copies only for the
 exercise.
 
-The tunes from `fine-zero` to `deferred` in [SOURCES.md](SOURCES.md),
-`pitch` and `pitch-cut` were built for the kit, column by column. Those
-from `mapped` to `claims` were converted by `ymxs-to-ymxr`. The tunes
-`cut` and `cuts` have the rows of `doc/tunes/cut.json` of YMXS and of
-`cuts.json` in its kit, with another title. `claims` is `claims.json` of
-that kit, and `sync-targets` is its `sync.json` with the identity and
-prescaler 10 on A and C.
+The tunes from `fine-zero` to `deferred` in [SOURCES.md](SOURCES.md) and
+those from `pitch` to `pitch-deferred` were built for the kit, column by
+column. Those from `mapped` to `claims` were converted by `ymxs-to-ymxr`.
+The tunes `cut` and `cuts` have the rows of `doc/tunes/cut.json` of YMXS
+and of `cuts.json` in its kit, with another title. `claims` is
+`claims.json` of that kit, and `sync-targets` is its `sync.json` with the
+identity and prescaler 10 on A and C.
 
 **4. Independent implementation.** The kit is also a test of the
 specification: can somebody write a reader from the documents alone? For

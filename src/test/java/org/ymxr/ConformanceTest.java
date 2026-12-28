@@ -115,6 +115,8 @@ final class ConformanceTest {
             Fixture.built("claims", "`ClaimsTest.tune`", () -> schema(ClaimsTest.tune())),
             Fixture.built("pitch", "`BuiltTunes.pitch`", BuiltTunes::pitch),
             Fixture.built("pitch-cut", "`BuiltTunes.pitchCut`", BuiltTunes::pitchCut),
+            Fixture.built("pitch-deferred", "`BuiltTunes.pitchDeferred`",
+                    BuiltTunes::pitchDeferred),
             Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion()));
 
     /** chambers with another version in its header, for which a reader must
