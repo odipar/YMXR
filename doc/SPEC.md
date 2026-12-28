@@ -2500,6 +2500,7 @@ be below both.
 targets 28 to 31 sets the position, and the effect and the source are a
 pair of the block. A position is set only while such a source runs. The
 map of the row is in the list of the pair. A source of another kind that
-starts after a pitch source on the same effect has a place reset. The
-block has at most 65,535 bytes. A row for targets 28 to 30 selects only
-entries of at most 4,095, the largest tone period.
+starts after a pitch source on the same effect has a place reset. A
+source for targets 28 to 31 has at most 64 rows, and the block at most
+65,535 bytes. A row for targets 28 to 30 selects only entries of at most
+4,095, the largest tone period.
