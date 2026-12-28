@@ -2555,6 +2555,8 @@ class Machine:
         self.counter = None
         self.until = None
         self.ending = None
+        # the stack pointer before a call
+        self.top = STACK + 0x8000
         mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
         mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
         # mem_read of Unicorn makes a new buffer for each read. This machine
@@ -2907,7 +2909,7 @@ class Machine:
             self.stray.append((address, size, value))
 
     def call(self, name, a0=0, a1=0, d0=0, at=None, until=None, d1=0, d2=0, a2=None, a3=0,
-             sr=0x2000, stops=()):
+             sr=0x2000, stops=(), after=0):
         """Calls an entry of the jump table, and returns d0 when the call is
         back at DONE. The entries of the core are in another order than
         those of the player (BINARIES.md 2), so each has a name of the form
@@ -2922,6 +2924,10 @@ class Machine:
         With stops, the call returns None if it stops at one of these
         addresses, which are in the loop of a wait (go_on).
 
+        With after, the call stops after this number of instructions, if it
+        has as many. It then returns None, and resume continues it. inside
+        runs another call between the two.
+
         d1, d2, a2 and a3 are for the callbacks of the core's init
         (BINARIES.md 2.7). Without a2, the player's init gets the page area
         in it, and the core gets 0. sr is the status register during the
@@ -2932,7 +2938,7 @@ class Machine:
         self.filling = name == "init"
         if name in ("init", "core-init"):
             self.unpitched = False
-        sp = STACK + 0x8000
+        sp = self.top
         mu.mem_write(sp - 4, struct.pack(">I", DONE))
         # the page area for init, or 0 if the tune does not need one (5.1)
         self._call_in.write(d0, d1, d2, a3, 0x6D6D6D6D, 0x7D7D7D7D, 0x00046000, a0, a1,
@@ -2950,7 +2956,14 @@ class Machine:
                 mu.hook_add(UC_HOOK_CODE, self._wait, begin=wait, end=wait)
         # play is called in the core, because the play entry of a file with a
         # front only branches to it
-        self._run((self.entry if name in ("core-init", "core-exit") else CODE) + slot, name)
+        entry = (self.entry if name in ("core-init", "core-exit") else CODE) + slot
+        if after:
+            mu.emu_start(entry, DONE, count=after)
+            if mu.reg_read(UC_M68K_REG_PC) != DONE:
+                self.stopped = mu.reg_read(UC_M68K_REG_PC)
+                return None
+        else:
+            self._run(entry, name)
         if mu.reg_read(UC_M68K_REG_PC) in self.stops:
             return None
         self.stops = set()
@@ -2991,6 +3004,21 @@ class Machine:
         assert at is not None, "no call is at an address"
         self._run(self.mu.reg_read(UC_M68K_REG_PC), name)
         return self._returned(name)
+
+    def inside(self, run):
+        """Calls run() while a call has stopped, as an interrupt in it. The
+        calls and ticks in run use the stack below that of the stopped call.
+        After it, the registers and the lists of the writes are those of the
+        stopped call."""
+        lists = ("stopped", "psg", "mfp", "stray", "palette", "timed", "top")
+        context, kept = self.mu.context_save(), [getattr(self, one) for one in lists]
+        self.top = self.mu.reg_read(UC_M68K_REG_A7) - 64
+        self.mu.ctl_flush_tb()
+        run()
+        for one, value in zip(lists, kept):
+            setattr(self, one, value)
+        self.mu.context_restore(context)
+        self.mu.ctl_flush_tb()
 
     def keep(self):
         """The state of the machine between two calls, for back."""
@@ -3165,7 +3193,7 @@ class Machine:
 
     def interrupt(self, vector):
         """Runs a tick through its vector, outside a call."""
-        self._tick_out.write(STACK + 0x8000, 0x2000, DONE)
+        self._tick_out.write(self.top, 0x2000, DONE)
         self.psg, self.mfp, self.stray, self.palette = [], [], [], []
         self.timed = []
         self.fire(vector)
@@ -15591,6 +15619,7 @@ class Advances:
         self.vectors = []
         self.ends = {}
         self.running = False
+        self.interrupted = 0
 
         def read(mu, access, address, size, value, data):
             if self.running:
@@ -15619,12 +15648,20 @@ class Advances:
         at = CODE + symbols["ymxr_bempty"]
         m.mu.hook_add(UC_HOOK_CODE, empty, begin=at, end=at)
 
-    def advance(self, name):
+    def advance(self, name, after=0, inside=None):
         """Runs one advance, which must leave the chip, the MFP and the
         vectors of the timers. Returns 1 if it wrote a frame, and 0 if the
-        ring is full or the tune has ended."""
+        ring is full or the tune has ended. With after, inside() comes as an
+        interrupt after this number of instructions, if the advance has as
+        many."""
         self.running = True
-        wrote = self.m.call("advance", a0=BUFFERED_WS)
+        wrote = self.m.call("advance", a0=BUFFERED_WS, after=after)
+        if wrote is None:
+            self.running = False
+            self.m.inside(inside)
+            self.interrupted += 1
+            self.running = True
+            wrote = self.m.resume("advance")
         self.running = False
         assert not self.reads and not self.vectors and not self.m.psg and not self.m.mfp, \
             "%s: an advance read %r, read or wrote the vectors at %r and wrote %r %r" % (
@@ -16137,6 +16174,11 @@ def advance_runs(names):
       frame.
     - Then two advances come after every second frame, up to the end of the
       tune. Both cores return -1 there, and an advance after it returns 0.
+    - In each frame at a multiple of INSIDE_EVERY, an interrupt comes in the
+      second advance, which play can interrupt at any instruction
+      (BINARIES.md 2.12). It plays the frames in the ring, and then calls
+      play on the empty ring, with busy set or in the first instructions of
+      the advance, before it sets busy.
 
     Without a header, init makes a ring of two slots in the workspace, and
     each play call runs the advance. An advance may not read or write the
@@ -16149,7 +16191,7 @@ def advance_runs(names):
     before the code of the frame, as a tick would do it (advance_tune)."""
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-advance")
-    played, largest, left = 0, 0, 0
+    played, largest, left, inside = 0, 0, 0, 0
     models = []
     most = buffered_frames()
 
@@ -16159,9 +16201,9 @@ def advance_runs(names):
         pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
         if isinstance(pair, str):
             return pair
-        its = []
+        its, inside = [], []
         return advance_tune(os.path.basename(path), path, work, plain, buffered, pair, most,
-                            its), its
+                            its, inside), its, sum(inside)
     for path, run in zip(names, in_parts(tune_run, names, work)):
         name = os.path.basename(path)
         if isinstance(run, str):
@@ -16170,12 +16212,13 @@ def advance_runs(names):
             continue
         largest = max(largest, run[0])
         models += run[1]
+        inside += run[2]
         played += 1
     shutil.rmtree(work, ignore_errors=True)
     return ("%d tunes, %d left out: no advance reads or writes the chip, the MFP or a timer's"
-            " vector, the ring's indices and busy byte as 0.33.0 has them, and the largest"
-            " slot is %d bytes of FRAME_MAX's %d; %s"
-            % (played, left, largest, buffered[1]["FRAME_MAX"],
+            " vector, the ring's indices and busy byte as 0.33.0 has them, %d advances with play"
+            " calls inside, and the largest slot is %d bytes of FRAME_MAX's %d; %s"
+            % (played, left, inside, largest, buffered[1]["FRAME_MAX"],
                TickModel.summary(models, ticked=False)))
 
 
@@ -16410,11 +16453,18 @@ def frames_ahead(tune, most):
     return most
 
 
-def advance_tune(name, path, work, plain, buffered, pair, most, models):
+# In advance_tune, play calls come inside the advance at each multiple of
+# INSIDE_EVERY frames, after a number of its instructions that is at most one
+# of INSIDE_AFTER.
+INSIDE_EVERY, INSIDE_AFTER = 4, (20, 200, 2000)
+
+
+def advance_tune(name, path, work, plain, buffered, pair, most, models, interrupted):
     """Runs the checks of advance_runs for one tune, with the result of
     buffered_pair in pair, for at most `most` frames. Returns the largest
     slot. The TickModel of each run is added to models. It checks the
-    starts without ticks."""
+    starts without ticks. The number of advances with play calls inside is
+    added to interrupted."""
     largest = 0
     tune, one, other = pair
     plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
@@ -16511,23 +16561,47 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
     assert filled == room and watch.advance(name) == 0, \
         "%s: a ring of %d frames filled with %d, not %d" % (name, BUFFERED_AHEAD, filled, room)
     at, ended = 0, False
+
+    def played():
+        nonlocal at, ended
+        ended = frame(at)
+        at += 1
+
+    def idle():
+        # a play call on the empty ring with busy set
+        index = bytes(mu.mem_read(BUFFERED_HEAD + 8, 4))
+        assert other.call("play", a0=BUFFERED_WS) == 0 and not other.psg and not other.mfp \
+            and bytes(mu.mem_read(BUFFERED_HEAD + 8, 4)) == index, \
+            "%s: a play call on the empty ring with busy set wrote %r %r" % (
+                name, other.psg[:4], other.mfp[:4])
+
+    def drained():
+        # an interrupt in an advance: the play calls that empty the ring, and
+        # one more. If the advance has not set busy yet, that call prepares
+        # its frame.
+        while not ended and at < most:
+            read, write, busy = struct.unpack(">2HB", mu.mem_read(BUFFERED_HEAD + 8, 5))
+            if read == write and busy:
+                idle()
+                break
+            played()
+            if read == write:
+                break
     for _ in range(filled):
-        ended = frame(at)
-        at += 1
-    index = bytes(mu.mem_read(BUFFERED_HEAD + 8, 4))
+        played()
     mu.mem_write(BUFFERED_HEAD + 12, b"\xff")
-    assert other.call("play", a0=BUFFERED_WS) == 0 and not other.psg and not other.mfp \
-        and bytes(mu.mem_read(BUFFERED_HEAD + 8, 4)) == index, \
-        "%s: a play call on the empty ring with busy set wrote %r %r" % (
-            name, other.psg[:4], other.mfp[:4])
+    idle()
     mu.mem_write(BUFFERED_HEAD + 12, b"\x00")
-    before = watch.empty
+    before, draws = watch.empty, Draws(0)
     while not ended and at < most:
-        ended = frame(at)
-        at += 1
+        played()
         if at % 2 == 0:
             watch.advance(name)
-            watch.advance(name)
+            if at % INSIDE_EVERY == 0:
+                watch.advance(name, 1 + draws.randrange(draws.choice(INSIDE_AFTER)), drained)
+            else:
+                watch.advance(name)
+    interrupted.append(watch.interrupted)
     assert watch.empty > before or ended or most <= filled, \
         "%s: no play call ran the advance" % name
     if ended:
