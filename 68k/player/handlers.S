@@ -123,6 +123,13 @@ ymxr_handlers:
                 TICKW   ymxr_two3,2,0,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3,0
                 ENDPIECE two3_1
 
+                .if     YMXR_ARRAYS
+                TICKR   ymxr_per0,$DF,$FFFFFA0F
+                TICKR   ymxr_per1,$EF,$FFFFFA11
+                TICKR   ymxr_per2,$FE,$FFFFFA0F
+                TICKR   ymxr_per3,$DF,$FFFFFA11
+                .endif
+
                 PIECE   three0_1
                 TICKW   ymxr_three0,3,0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0,0
                 ENDPIECE three0_1
@@ -1302,6 +1309,33 @@ TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0
                 .endif
                 .endif
 TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0
+                .if     YMXR_ARRAYS
+; The offsets of the handler for a member with a list of runs: the addresses
+; that init writes, the registers, the place, the place in the list, those of
+; row 1 and of run 1, and the word of the count.
+RN_COUNTA       equ     ymxr_per0_count-ymxr_per0+2
+RN_SEL1         equ     ymxr_per0_sel1-ymxr_per0+3
+RN_PTR          equ     ymxr_per0_ptr-ymxr_per0+2
+RN_STEPA        equ     ymxr_per0_step-ymxr_per0+2
+RN_HIGH         equ     ymxr_per0_high-ymxr_per0+2
+RN_SEL2         equ     ymxr_per0_sel2-ymxr_per0+3
+RN_LIST         equ     ymxr_per0_list-ymxr_per0+2
+RN_SEL3         equ     ymxr_per0_sel3-ymxr_per0+3
+RN_LSTEPA       equ     ymxr_per0_lstep-ymxr_per0+2
+RN_RSTEPA       equ     ymxr_per0_rstep-ymxr_per0+2
+RN_RESTA        equ     ymxr_per0_rest-ymxr_per0+2
+RN_SR           equ     ymxr_per0_sr-ymxr_per0        ; the two ends
+RN_SR2          equ     ymxr_per0_sr2-ymxr_per0
+RN_ROW1         equ     ymxr_per0_loop1-ymxr_per0+2
+RN_ROW1A        equ     ymxr_per0_loop1-ymxr_per0+4
+RN_RUN1         equ     ymxr_per0_loop2-ymxr_per0+2
+RN_RUN1A        equ     ymxr_per0_loop2-ymxr_per0+4
+RN_LEFT         equ     ymxr_per0_left-ymxr_per0
+RN_SIZE         equ     ymxr_per0_past-ymxr_per0
+                .if     (4*RN_SIZE)>RUN_ROOM
+                .error  "the handlers for lists of runs do not fit in a room"
+                .endif
+                .endif
 
 ; The counted handler for two columns has the offsets above, and two more: the
 ; place of the last row, and the address of the first place in the compare.

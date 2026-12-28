@@ -604,7 +604,17 @@ ymxr_widereset:
                 .if     YMXR_ARRAYS
                 cmp.b   #SHAPE_MOVED,FX_SHAPE(a3)
                 blt.s   .single
-                btst    #0,FX_SHAPE(a3)         ; a member of an array: row 0
+                btst    #1,FX_SHAPE(a3)
+                beq.s   .columned               ; a list of runs: run 0 begins
+                move.w  RN_ROW1(a5),d4          ; at the next tick
+                subq.w  #1,d4
+                move.w  d4,RN_PTR(a5)
+                move.w  RN_RUN1(a5),d4
+                subq.w  #2,d4
+                move.w  d4,RN_LIST(a5)
+                move.b  #1,RN_LEFT(a5)
+                bra.w   .reset
+.columned:      btst    #0,FX_SHAPE(a3)         ; a member of an array: row 0
                 bne.s   .member3                ; is in the loop cells
                 move.w  TW2_CELLS(a5),TW2_PTR1(a5)
                 move.w  TW2_CELLS+CELL_STRIDE(a5),TW2_PTR2(a5)
@@ -669,6 +679,8 @@ ymxr_widereset:
 ; other start, the timer is masked as for a source of several columns, and the
 ; registers are written as well (.first, below).
 ymxr_arraystart:
+                btst    #9,d0
+                bne.w   ymxr_runstart
                 move.w  d0,-(sp)                ; the shape and the class
                 bsr.s   .member
                 move.w  (sp)+,d0
@@ -776,8 +788,215 @@ ymxr_arraystart:
                 movea.w d6,a2
                 swap    d6
                 movea.l (a2),a2                 ; the running handler
-                bsr.s   ymxr_settle
+                bsr.w   ymxr_settle
 .settled:       bra.w   ymxr_wrunning
+
+; ymxr_perlink: writes the addresses that the four handlers at a5 use. a3, a5
+; and d2 are clobbered.
+ymxr_perlink:   moveq   #3,d2
+.one:           lea     RN_LEFT(a5),a3
+                move.l  a3,RN_COUNTA(a5)
+                move.l  a3,RN_RESTA(a5)
+                lea     RN_PTR(a5),a3
+                move.l  a3,RN_STEPA(a5)
+                move.l  a3,RN_RSTEPA(a5)
+                move.l  a3,RN_ROW1A(a5)
+                lea     RN_LIST(a5),a3
+                move.l  a3,RN_LSTEPA(a5)
+                move.l  a3,RN_RUN1A(a5)
+                lea     RN_SIZE(a5),a5
+                dbra    d2,.one
+                rts
+
+; ymxr_runs: the start of a member with a list of runs over one of the same
+; class on the same target. a5 is the running handler, a3 the list, a4 the
+; first column, a2 the chip and d2 the control byte.
+;
+; The row that sounds is the one before the place. The routine finds its run in
+; the list, and writes the places and the rows that are left of that run. If the
+; coarse value of the row is another than that on the chip, it writes the row
+; to the chip, because the next tick can be one that only writes the fine value.
+; The writes are at level 7. d0, d1, d3 to d5 and a3 are clobbered.
+ymxr_runs:      move.w  a4,d3
+                sub.w   a5,d3
+                subi.w  #RN_PTR-1,d3            ; the place of row 1
+                move.w  a3,d5
+                sub.w   a5,d5
+                subi.w  #RN_LIST-2,d5           ; that of run 1
+                btst    #5,d2
+                bne.s   .new
+                cmp.w   RN_RUN1(a5),d5          ; the same list: only the first
+                bne.s   .new                    ; column is another
+                sub.w   RN_ROW1(a5),d3
+                move.w  sr,d5
+                move.w  #$2700,sr
+                add.w   d3,RN_PTR(a5)
+                add.w   d3,RN_ROW1(a5)
+                move.w  d5,sr
+                rts
+; Another list. The search is before the interrupts are masked, and if a tick
+; comes in the meantime, there is a second one with the interrupts masked.
+.new:           movea.l a3,a2                   ; the first word of the list
+                swap    d5
+                move.w  RN_PTR(a5),d0
+                sub.w   RN_ROW1(a5),d0          ; the row that sounds, or -1
+                bmi.s   .level                  ; before the first tick
+                move.w  d0,d1
+.search:        move.b  (a3),d4
+                addq.l  #2,a3
+                sub.b   d4,d1
+                bcc.s   .search
+.level:         move.w  sr,d5
+                move.w  #$2700,sr
+                btst    #5,d2
+                bne.w   ymxr_listzero
+                move.w  RN_PTR(a5),d4
+                sub.w   RN_ROW1(a5),d4
+                bmi.w   ymxr_listzero
+                cmp.w   d0,d4
+                beq.s   ymxr_listfound
+                movea.l a2,a3
+                move.w  d4,d0
+                bra.s   ymxr_listfind
+ymxr_listrow:   bmi.w   ymxr_listzero           ; the row that sounds is in d0
+ymxr_listfind:  move.w  d0,d1
+.find:          move.b  (a3),d4
+                addq.l  #2,a3
+                sub.b   d4,d1
+                bcc.s   .find
+ymxr_listfound: neg.b   d1                      ; the rows left in the run, and 1
+                move.b  -1(a3),d4               ; its coarse value
+                cmp.b   RN_LEFT+1(a5),d4
+                beq.s   .same
+                ori.b   #$80,d4                 ; the one with the mark
+                cmp.b   RN_LEFT+1(a5),d4
+                beq.s   .same
+                lea     YM_SELECT.w,a2
+                move.l  RN_HIGH(a5),(a2)        ; 15 to the coarse register
+                move.b  RN_SEL1(a5),(a2)
+                move.b  (a4,d0.w),2(a2)
+                move.b  RN_SEL3(a5),(a2)
+                move.b  d4,2(a2)
+.same:          move.b  d1,RN_LEFT(a5)
+                move.b  d4,RN_LEFT+1(a5)
+                move.w  d3,RN_ROW1(a5)
+                add.w   d0,d3
+                move.w  d3,RN_PTR(a5)
+                move.w  a3,d4
+                sub.w   a5,d4
+                subi.w  #RN_LIST,d4
+                move.w  d4,RN_LIST(a5)
+                swap    d5
+                move.w  d5,RN_RUN1(a5)
+                swap    d5
+                move.w  d5,sr
+                lea     YM_SELECT.w,a2
+                rts
+ymxr_listzero:  move.w  d3,RN_ROW1(a5)          ; row 0 and run 0 are next
+                subq.w  #1,d3
+                move.w  d3,RN_PTR(a5)
+                swap    d5
+                move.w  d5,RN_RUN1(a5)
+                subq.w  #2,d5
+                move.w  d5,RN_LIST(a5)
+                swap    d5
+                move.b  #1,RN_LEFT(a5)
+                move.w  d5,sr
+                lea     YM_SELECT.w,a2
+                rts
+; The places of row 1 (d3) and of run 1 (the high word of d5).
+ymxr_listcells: move.w  a4,d3
+                sub.w   a5,d3
+                subi.w  #RN_PTR-1,d3
+                move.w  a3,d5
+                sub.w   a5,d5
+                subi.w  #RN_LIST-2,d5
+                swap    d5
+                rts
+
+; ymxr_runstart: every other start of a member with a list of runs, with the
+; registers of ymxr_arraystart. It also writes the registers of the target and
+; the vector. Over another kind of source it begins at row 0: the binder only
+; makes lists of runs for a tune where such a start resets the place.
+ymxr_runstart:  move.l  d6,-(sp)
+                move.l  d4,d6
+                mulu    #FX_SIZE,d4
+                lea     WS_FX(a0),a3
+                adda.w  d4,a3                   ; the effect's record
+                lea     WS_WIDE-8(a0),a2
+                adda.w  d5,a2                   ; its room and its rows
+                lea     ymxr_at_per(pc),a5
+                move.w  d6,d4
+                add.w   d4,d4
+                adda.w  (a5,d4.w),a5
+                adda.l  (a2),a5                 ; the handler, or its copy
+                moveq   #0,d4
+                move.w  4(a2),d4
+                move.w  FX_ROWS+2(a3),-(sp)     ; R of the running source
+                move.l  d4,FX_ROWS(a3)
+                move.w  d1,d5
+                add.w   d5,d5
+                neg.w   d5
+                move.w  TW2_PTR1-2(a4,d5.w),d5
+                add.w   a4,d5
+                sub.w   a5,d5
+                lea     TW2_PTR1(a5,d5.w),a2    ; its list
+                move.w  d1,d5
+                move.b  FX_SHAPE(a3),-(sp)      ; the running shape
+                move.w  d0,FX_SHAPE(a3)
+                swap    d0
+                lsl.w   d0,d1
+                add.w   d5,d1
+                lea     TW2_PTR1(a4,d1.w),a4    ; its first column
+                moveq   #0,d1
+                move.b  FX_TARGET(a3),d1
+                subi.b  #14,d1
+                add.b   d1,d1                   ; the fine register
+                exg     a2,a3                   ; a3 the list, a2 the record
+                bsr.w   ymxr_listcells
+                swap    d6
+                movea.w d6,a2                   ; the vector
+                move.b  (sp)+,d6                ; the running shape
+                move.w  sr,-(sp)
+                move.w  #$2700,sr
+                btst    #5,d2
+                bne.s   .zero
+                eori.b  #SHAPE_RUNS,d6
+                andi.b  #$BF,d6
+                bne.s   .zero                   ; another kind of source
+                movem.l d4/a4,-(sp)
+                movea.l (a2),a4                 ; the running handler
+                moveq   #0,d0
+                move.w  RN_PTR(a4),d0
+                sub.w   RN_ROW1(a4),d0
+                addq.w  #1,d0                   ; the row that is next, 0 after
+                cmp.w   10(sp),d0               ; the last one
+                bne.s   .next
+                moveq   #0,d0
+.next:          divu    d4,d0                   ; modulo R
+                swap    d0
+                move.b  RN_LEFT+1(a4),d4        ; the coarse value on the chip
+                cmp.b   RN_SEL1(a4),d1
+                beq.s   .voice
+                moveq   #-1,d4                  ; another voice
+.voice:         move.b  d4,RN_LEFT+1(a5)
+                movem.l (sp)+,d4/a4
+                bra.s   .registers
+.zero:          moveq   #0,d0
+.registers:     move.b  d1,RN_SEL1(a5)
+                move.b  d1,RN_SEL2(a5)
+                addq.b  #1,d1
+                move.b  d1,RN_SEL3(a5)
+                move.b  d1,RN_HIGH(a5)
+                move.l  a5,(a2)
+                lea     YM_SELECT.w,a2
+                move.w  sr,d5
+                subq.w  #1,d0                   ; the row that sounds
+                bsr.w   ymxr_listrow
+                move.w  (sp)+,sr
+                addq.l  #2,sp
+                move.l  (sp)+,d6
+                rts
 
 ; ymxr_settle: stores the first row of the running member of an array in
 ; FX_FIRST. a3 is the record and a2 the handler. a2 is clobbered.

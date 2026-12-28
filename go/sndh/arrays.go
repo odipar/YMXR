@@ -45,8 +45,69 @@ import (
 // BoundArrays is the version of a bound tune with arrays.
 const BoundArrays = 0x000C
 
-// RoomBytes is the size of a room, for the four handlers for two columns.
-const RoomBytes = 448
+// RoomBytes is the size of a room, for the four handlers for two columns, and
+// RunRoomBytes that for the four handlers for lists of runs.
+const (
+	RoomBytes    = 448
+	RunRoomBytes = 576
+)
+
+// MostRuns is the largest number of runs in a list. A start searches the list
+// for the row that sounds, 30 cycles for each run, and one after a member with
+// other rows, or in another room, does so with the interrupts masked.
+const MostRuns = 24
+
+// listOf returns the list of runs of a coarse column: a word for each run,
+// with the number of its rows and its value, and then the first word again,
+// with bit 7 set. A run has 127 rows at most.
+func listOf(coarse []byte) []byte {
+	var out []byte
+	for _, one := range coarse {
+		value := one &^ ymxr.Mark
+		if n := len(out); n > 0 && out[n-1] == value && out[n-2] < 127 {
+			out[n-2]++
+		} else {
+			out = append(out, 1, value)
+		}
+	}
+	return append(out, out[0], out[1]|ymxr.Mark)
+}
+
+// withRuns returns the arrays of a tune. Those of two columns have lists of
+// runs if listsPlay reports true, and if the ticks need fewer cycles then: 165
+// more for each run and 72 fewer for each row, against a tick that writes both
+// columns in the right order.
+func withRuns(tune ymxr.File) []*ymxr.Array {
+	if !listsPlay(tune) {
+		return tune.Arrays
+	}
+	runs, all := 0, 0
+	for _, array := range tune.Arrays {
+		if array == nil || array.Columns() != 2 {
+			continue
+		}
+		for _, number := range array.Block {
+			list := len(listOf(array.Pool.Blocks[number][0]))/2 - 1
+			if list > MostRuns || array.Rows() > 127 {
+				return tune.Arrays
+			}
+			runs, all = runs+list, all+array.Rows()
+		}
+	}
+	if 165*runs >= 72*all {
+		return tune.Arrays
+	}
+	out := make([]*ymxr.Array, len(tune.Arrays))
+	for i, array := range tune.Arrays {
+		out[i] = array
+		if array != nil && array.Columns() == 2 {
+			one := *array
+			one.Runs = true
+			out[i] = &one
+		}
+	}
+	return out
+}
 
 // The offsets in the header of an array.
 const (
@@ -82,6 +143,9 @@ func shiftOf(array *ymxr.Array) int {
 // blockOf returns a block of an array as it is in a bound tune. A third column
 // is 1 << shift bytes after the second.
 func blockOf(array *ymxr.Array, number int) []byte {
+	if array.Runs {
+		return listOf(array.Pool.Blocks[number][0])
+	}
 	var out []byte
 	for c, column := range array.Pool.Blocks[number] {
 		out = append(out, make([]byte, c<<shiftOf(array)-len(out))...)
@@ -92,7 +156,25 @@ func blockOf(array *ymxr.Array, number int) []byte {
 
 // arrayBytes returns the size of an array, with its header and its list.
 func arrayBytes(array *ymxr.Array) int {
-	return arrayListAt + 2*len(array.First) + len(array.First)<<shiftOf(array)
+	return even(arrayListAt + 2*len(array.First) + len(array.First)*strideOf(array))
+}
+
+// strideOf returns the distance between two first columns. With a list of
+// runs, a column has row 0 again after the last one.
+func strideOf(array *ymxr.Array) int {
+	stride := 1 << shiftOf(array)
+	if array.Runs {
+		stride++
+	}
+	return stride
+}
+
+// roomOf returns the size of the room that the handlers of an array need.
+func roomOf(array *ymxr.Array) int {
+	if array.Runs {
+		return RunRoomBytes
+	}
+	return RoomBytes
 }
 
 // missing returns the blocks of an array that the group does not have, and
@@ -140,7 +222,7 @@ func groupsOf(arrays []*ymxr.Array, rooms bool) []*arrayGroup {
 		if !rooms || array.Columns() == 3 {
 			g = groups[0]
 		} else if !g.room {
-			g = &arrayGroup{room: true, afterEnd: RoomBytes}
+			g = &arrayGroup{room: true, afterEnd: roomOf(array)}
 			groups = append(groups, g)
 		}
 		more, bytes := g.missing(array)
@@ -148,7 +230,7 @@ func groupsOf(arrays []*ymxr.Array, rooms bool) []*arrayGroup {
 		switch {
 		case !g.room:
 			g.after = append(g.after, i)
-		case g.beforeBytes+size <= pcrelReach-RoomBytes && after <= pcrelReach:
+		case g.beforeBytes+size <= pcrelReach-roomOf(array) && after <= pcrelReach:
 			g.before = append(g.before, i)
 			g.beforeBytes += size
 		case after+size <= pcrelReach:
@@ -156,7 +238,7 @@ func groupsOf(arrays []*ymxr.Array, rooms bool) []*arrayGroup {
 			g.afterEnd += size
 		default:
 			g = &arrayGroup{room: true, before: []int{i}, beforeBytes: size,
-				afterEnd: RoomBytes}
+				afterEnd: roomOf(array)}
 			more, bytes = g.missing(array)
 			groups = append(groups, g)
 		}
@@ -201,7 +283,7 @@ func layArrays(arrays []*ymxr.Array, rooms bool) (arrayLayout, error) {
 		}
 		room := len(out)
 		if g.room {
-			out = append(out, make([]byte, RoomBytes)...)
+			out = append(out, make([]byte, roomOf(arrays[g.before[0]]))...)
 		}
 		first := make([]int, len(blocks))
 		for k, block := range blocks {
@@ -234,6 +316,9 @@ func layArrays(arrays []*ymxr.Array, rooms bool) (arrayLayout, error) {
 			start := arrayListAt + 2*members
 			copy(header, ymxr.ArrayMagic)
 			header[arrayColumnsAt] = byte(array.Columns())
+			if array.Runs {
+				header[arrayColumnsAt] = 1
+			}
 			header[arrayRowsAt] = byte(array.Rows())
 			ymxr.PutWord(header, arrayMembersAt, members)
 			ymxr.PutLong(header, arrayFirstAt, start)
@@ -242,9 +327,13 @@ func layArrays(arrays []*ymxr.Array, rooms bool) (arrayLayout, error) {
 			}
 			header[arrayShiftAt] = byte(shift)
 			header[arrayClassAt] = byte(class)
-			low, high := at[i]+start, at[i]+start+members<<shift-1
+			stride := strideOf(array)
+			low, high := at[i]+start, at[i]+start+members*stride-1
 			for m, column := range array.First {
-				copy(header[start+m<<shift:], column)
+				copy(header[start+m*stride:], column)
+				if array.Runs {
+					header[start+m*stride+len(column)] = column[0]
+				}
 				block := blockOf(array, array.Block[m])
 				k := endOf(blocks, block)
 				from := first[k] + len(blocks[k]) - len(block)
@@ -278,6 +367,90 @@ func arraysPlay(tune ymxr.File, options Options) error {
 			" none of -raster, -lean, -abs, -callbacks and -buffered", ArrayCore)
 	}
 	return nil
+}
+
+// listsPlay reports whether the members of two columns in a tune can have
+// lists of runs. A tick then writes the coarse register only in the first row
+// of a run, so the coarse value of the run must stay on the chip until the
+// next one. The result is false if a row
+//
+//   - starts such a member on a target other than a tone,
+//   - starts one after a stop, or after another kind of source, without a
+//     reset of the place, or starts another kind after one without it,
+//   - starts the timer of one again after a stop, without a source,
+//   - sets the coarse register of a voice that one plays, also in the row of
+//     its start, because a tick can come before that write (SPEC.md 4.2.1),
+//   - or leaves two timers on the voice of one. A later effect that leaves the
+//     voice in the row of the start is such a timer, because its ticks can come
+//     after the start.
+func listsPlay(tune ymxr.File) bool {
+	type effect struct {
+		kept, target    int  // the kept target, and that of the running source
+		listed, running bool // the source is such a member, and its timer runs
+	}
+	now := [4]effect{{target: -1}, {target: -1}, {target: -1}, {target: -1}}
+	rows, found := tune.Table.Rows(), false
+	// the rows, and then the loop once more after the last one
+	for _, from := range []int{0, tune.Table.Repeat()} {
+		for r := from; r < rows; r++ {
+			column := func(c int) (int, bool) {
+				one := tune.Table.Column(c)[r]
+				return int(one &^ 0x80), one&0x80 != 0
+			}
+			before, started := now, [4]bool{}
+			for i := range now {
+				one := &now[i]
+				if target, set := column(14 + 4*i); set {
+					one.kept = target
+				}
+				number, source := column(15 + 4*i)
+				control, controlled := column(16 + 4*i)
+				reset := controlled && control&0x20 != 0
+				if source && number == 0 {
+					one.running = false
+				}
+				switch {
+				case source && number != 0:
+					array := tune.Arrays[number-1]
+					list := array != nil && array.Columns() == 2
+					if list && (one.kept < 14 || one.kept > 16) ||
+						!reset && (list || one.listed) && !(list && one.listed && one.running) {
+						return false
+					}
+					one.target, one.listed, one.running, started[i] = one.kept, list, true, true
+					found = found || list
+				case controlled && !one.running:
+					if one.listed && !reset {
+						return false
+					}
+					one.running, started[i] = true, true
+				}
+			}
+			for i, one := range now {
+				if !one.listed || !one.running {
+					continue
+				}
+				voice := one.target - 14
+				if _, set := column(2*voice + 1); set {
+					return false
+				}
+				for k := range now {
+					if k != i && now[k].running && writesPeriod(now[k].target, voice) ||
+						k > i && started[i] && before[k].running &&
+							writesPeriod(before[k].target, voice) {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return found
+}
+
+// writesPeriod reports whether a target writes the period of a voice: one of
+// its two registers, the tone or the voice.
+func writesPeriod(target, voice int) bool {
+	return target == 2*voice || target == 2*voice+1 || target == 14+voice || target == 17+voice
 }
 
 // ArrayCore is the core for a tune with arrays of sources.

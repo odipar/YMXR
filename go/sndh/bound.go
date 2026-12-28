@@ -608,7 +608,7 @@ func buildRooms(tuneFile, image []byte, table, state int, list ymxr.Claims,
 	var arrays arrayLayout
 	arraysAt := here
 	if arrayed {
-		if arrays, err = layArrays(read.Arrays, rooms); err != nil {
+		if arrays, err = layArrays(withRuns(read), rooms); err != nil {
 			return nil, 0, err
 		}
 		for i, one := range arrays.at {

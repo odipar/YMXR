@@ -682,6 +682,50 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
+; The handler for the period of a tone as a member of an array with a list of
+; runs. A run is rows one after the other with the same coarse value. A tick
+; writes the fine value. The first tick of a run writes 15 to the coarse
+; register, then the fine value, then the coarse value of the run. The voice
+; then has no period below both the old and the new one.
+;
+; A word of the list has the rows of a run in its high byte, and the coarse
+; value in its low byte. After the last run comes the word of the first run
+; again, with bit 7 set. The first column has one more row, the same as row 0,
+; which the tick reads before it writes the places of row 1 and of run 1.
+                .macro  TICKR   name,eoi,eoir
+\name:
+\{name}_count:  subq.b  #1,($12345678).l        ; +2 the address of the count
+                beq.s   \{name}_run
+\{name}_sel1:   move.b  #0,YM_SELECT.w          ; +3 the fine register
+\{name}_ptr:    move.b  \{name}_run(pc),YM_SELECT+2.w ; +2 the place
+\{name}_step:   addq.w  #1,($12345678).l        ; +2 its address
+                DROP    \{name}_sr
+                move.b  #\eoi,\eoir.w
+                RETURN  \{name}_x1
+\{name}_run:    move.l  d0,-(sp)
+                move.w  \{name}_ptr+2(pc),d0
+\{name}_high:   move.l  #$01000F00,YM_SELECT.w  ; +2 the coarse register
+\{name}_sel2:   move.b  #0,YM_SELECT.w          ; +3 the fine register
+                move.b  \{name}_ptr+2(pc,d0.w),YM_SELECT+2.w
+\{name}_list:   move.w  \{name}_run(pc),d0      ; +2 the place in the list
+\{name}_sel3:   move.b  #1,YM_SELECT.w          ; +3 the coarse register
+                move.b  d0,YM_SELECT+2.w
+                bmi.s   \{name}_wrap
+\{name}_lstep:  addq.w  #2,($12345678).l        ; +2 the address of the place
+\{name}_rstep:  addq.w  #1,($12345678).l        ; in the list, and of the
+\{name}_rest:   move.w  d0,($12345678).l        ; place; +2 that of the count
+                move.l  (sp)+,d0
+                DROP    \{name}_sr2
+                move.b  #\eoi,\eoir.w
+                RETURN  \{name}_x2
+\{name}_wrap:
+\{name}_loop1:  move.w  #0,($12345678).l        ; +2 row 1, +4 the place's
+\{name}_loop2:  move.w  #0,($12345678).l        ; +2 run 1, +4 the list's
+                bra.s   \{name}_rest
+\{name}_left:   dc.w    0                       ; the rows left in the run and
+\{name}_past:                                   ; 1, and its coarse value
+                .endm
+
 ; SQUARE: the ticks for a square, a source of two rows that repeats from row
 ; 0. There are two handlers, one for each row (SQROW). Each has the value of
 ; its row as an immediate. It writes that row, and then aims the vector at the

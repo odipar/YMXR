@@ -409,12 +409,14 @@ q\{ct}:         bra.w   \{tick}_done
 ; to the places and to the cells. The four words are written at level 7, so
 ; that a tick does not read one column of each source.
 \{tick}_array:  cmp.w   \fx+FX_SHAPE(a0),d0
-                bne.s   \{tick}_first
+                bne.w   \{tick}_first
                 moveq   #0,d1
                 READ    \cm                     ; the member
                 move.w  d1,d4
                 add.w   d4,d4
                 neg.w   d4
+                btst    #9,d0
+                bne.w   \{tick}_runs
                 move.w  TW2_PTR1-2(a4,d4.w),d4  ; its second column
                 swap    d0
                 lsl.w   d0,d1                   ; its first column
@@ -442,6 +444,20 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d1,TW2_CELLS(a5)
                 move.w  d4,TW2_CELLS+CELL_STRIDE(a5)
                 move.w  d5,sr
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+; The same for a member with a list of runs.
+\{tick}_runs:   move.w  TW2_PTR1-2(a4,d4.w),d4
+                movea.l \vector.w,a5            ; the running handler
+                add.w   a4,d4
+                sub.w   a5,d4
+                lea     TW2_PTR1(a5,d4.w),a3    ; its list
+                move.w  d1,d4
+                swap    d0
+                lsl.w   d0,d1
+                add.w   d4,d1                   ; a column has one more byte
+                lea     TW2_PTR1(a4,d1.w),a4    ; its first column
+                bsr.w   ymxr_runs
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 ; Any other start of a member, in a routine that all effects share (start.S).

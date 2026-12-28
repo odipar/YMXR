@@ -2392,7 +2392,10 @@ row before it, which packs best.
 ### 9.3 The start of a member
 
 **9.3.1** A start of a member is a start of a source (1.8.4, 1.9, 4.3),
-and a tick writes its row as in 5.1.
+and a tick writes its row as in 5.1. For a tone, a player can leave out
+the coarse period while the same value is on the chip, and write 15 to
+that register before the fine period (BINARIES.md 8.4). The period of
+the voice after each tick is the same.
 
 **9.3.2** Without a reset, the place is the current row modulo the R of
 the new member (1.8.4), also if the running source has another R. The

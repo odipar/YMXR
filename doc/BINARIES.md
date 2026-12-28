@@ -2324,7 +2324,7 @@ offset leads to `YMXA`:
 | offset | bytes | what it is |
 |---|---|---|
 | 0 | 4 | `YMXA` |
-| 4 | 1 | C, the columns of each member |
+| 4 | 1 | C, the columns of each member, or 1 with lists of runs (8.4) |
 | 5 | 1 | R, the rows of each member |
 | 6 | 2 | M, the number of members |
 | 8 | 4 | F, the first column of member 0 |
@@ -2351,11 +2351,12 @@ entries. A member does not have an entry there.
 A tick reads a row with a displacement of a signed word, so every row is
 within 32,767 bytes of its handler. If the arrays do not fit there, the
 binder divides those of two columns over *groups*. Each group has a
-*room* of 448 bytes in its middle. Init copies the four handlers for two
-columns into each room and writes the addresses of the places of each
-copy. A tick therefore has the same number of cycles in every group.
-Blocks come after the room, once in each group that uses them. The end
-of a longer block can be a shorter one.
+*room* in its middle, of 448 bytes, or of 576 with lists of runs (8.4).
+Init copies four handlers into each room, those for two columns or those
+for lists, and writes the addresses of the places of each copy. A tick
+therefore has the same number of cycles in every group. Blocks and lists
+come after the room, once in each group that uses them. The end of a
+longer block can be a shorter one.
 
 Arrays of three columns do not have a room. They come before the first
 group, within reach of the handlers of the core. Init returns -1 if a
@@ -2371,3 +2372,46 @@ Two arrays with the same C and R in the same group have the same
 | A member of two columns, of the same class, on the same target | The two places and the two loop cells, each by its distance | Level 7 for four writes |
 | A member with the same C on the same target, with any R and in any group | The places, the loop cells, and the vector if the handler is another one | Level 7 from the read of the row to the write of the vector |
 | Any other | As a start of a source of several columns | The timer of the effect is masked |
+
+### 8.4 Lists of runs
+
+**8.4.1** A *run* is rows one after the other with the same coarse
+period, at most 127. A cycle of a smooth table has few of them. In an
+array with 1 in the byte at 4, the word of a member leads to a list of
+its runs, in place of the second column:
+
+| Word | High byte | Low byte |
+|---|---|---|
+| One for each run | The number of its rows | The coarse period |
+| After the last run | As the first run | As the first run, with bit 7 set |
+
+The first column of such a member has R + 1 bytes: after the last row
+comes row 0 again. The first column of member m is at F + m × (2^s + 1).
+
+**8.4.2** A tick writes the fine period. The first tick of a run writes
+15 to the coarse register, then the fine period, and then the coarse
+period of the run. While it writes, the period on the chip is never
+below both the old and the new one.
+
+**8.4.3** All arrays of two columns in a tune have lists, or none. The
+coarse period of a run must be on the chip until the next run begins, so
+the binder makes lists for a tune only if
+
+- each start of such a member is on a tone, `setToneA` to `setToneC`,
+- a start of one after a stop or after another kind of source resets the
+  place, and a start of another kind after one does so too,
+- no row sets the coarse register of a voice that such a member plays,
+- and only one timer writes the period of that voice, also within the
+  row of the start: a tick of a later effect can come between two starts
+  of one row (SPEC.md 4.2.1).
+
+It also makes them only if each list has at most 24 runs, R is at most
+127, and the ticks then have fewer cycles than with both columns in the
+order of 8.4.2: 165 more in each run and 72 fewer in each row.
+
+**8.4.4** A start of a member with the same list changes the place and
+the loop cell of the first column. With another list, it searches for
+the run of the row that sounds. If the coarse period of that row is
+another than the one on the chip, the start writes the row to the chip,
+as the first tick of a run does. The new period then comes up to one
+tick earlier than with two columns.

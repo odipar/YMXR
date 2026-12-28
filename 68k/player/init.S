@@ -268,6 +268,10 @@ YMXR_init:
                 move.l  a5,(a4)+
                 moveq   #0,d2
                 clr.l   WS_WIDE-WS_SOURCES-4(a4)
+                move.l  #4*RN_SIZE,d3
+                lea     ymxr_per0(pc),a5
+                cmp.b   #1,AR_COLUMNS(a3)       ; a first column and a list of
+                beq.s   .room                   ; runs
                 cmp.b   #3,AR_COLUMNS(a3)
                 bne.s   .pairs
                 move.b  AR_SHIFT(a3),d3
@@ -277,7 +281,7 @@ YMXR_init:
                 bra.s   .handlers
 .pairs:         move.l  #ARRAY_ROOM,d3
                 lea     ymxr_two0(pc),a5
-                move.l  AR_ROOM(a3),d0
+.room:          move.l  AR_ROOM(a3),d0
                 beq.s   .handlers
                 add.l   a3,d0
                 sub.l   a5,d0
@@ -303,7 +307,10 @@ YMXR_init:
                 swap    d0
                 move.w  #SHAPE_ARRAY<<8,d0
                 move.b  AR_CLASS(a3),d0
-                tst.w   d2
+                cmp.b   #1,AR_COLUMNS(a3)
+                bne.s   .columned
+                bset    #9,d0                   ; a list of runs, in the shape
+.columned:      tst.w   d2
                 beq.w   .tagged
                 bset    #8,d0                   ; three columns, in the shape
                 bra.w   .tagged
@@ -810,6 +817,8 @@ YMXR_init:
                 bpl.s   .copied
                 tst.w   d0
                 bmi.s   .copied
+                btst    #9,d0                   ; an array with lists of runs
+                bne.s   .copied                 ; has its handlers below
                 move.l  WS_WIDE-WS_SOURCES-4(a4),d0
                 beq.s   .copied                 ; an array without a room
                 lea     (a2,d0.l),a5
@@ -821,6 +830,7 @@ YMXR_init:
 .copy:          move.w  (a3)+,(a5)+
                 dbra    d0,.copy
                 movea.l a0,a5
+                move.w  d3,-(sp)
                 move.b  ymxr_k_two+1(pc),d3
                 moveq   #3,d2
 .linkcopy:      lsr.b   #1,d3
@@ -833,10 +843,52 @@ YMXR_init:
                 move.l  a3,TW2_LOOP2W(a5)
                 lea     TW2_SIZE(a5),a5
 .nolinkcopy:    dbra    d2,.linkcopy
+                move.w  (sp)+,d3
 .copied:        addq.l  #8,a4
 .nextarray:     dbra    d4,.eacharray
                 .endif
                 ENDPIECE two_1
+                .if     YMXR_ARRAYS
+; The same for the handlers of members with a list of runs: those of the
+; player, and a copy in the room of each group.
+                lea     ymxr_per0(pc),a5
+                bsr.w   ymxr_perlink
+                lea     ymxr_per0(pc),a5
+                moveq   #3,d2
+.endlist:       bsr     ymxr_tail3
+                dc.w    RN_SR
+                bsr     ymxr_tail3
+                dc.w    RN_SR2
+                lea     RN_SIZE(a5),a5
+                dbra    d2,.endlist
+                movea.l WS_TUNE(a6),a1
+                moveq   #0,d4
+                move.b  TF_SOURCES(a1),d4
+                lea     WS_SOURCES+4(a6),a4
+                lea     ymxr_per0(pc),a2
+                movea.l a2,a0
+                bra.s   .nextlist
+.eachlist:      move.l  (a4),d0                 ; its tag
+                bpl.s   .listed2
+                tst.w   d0
+                bmi.s   .listed2
+                btst    #9,d0
+                beq.s   .listed2
+                move.l  WS_WIDE-WS_SOURCES-4(a4),d0
+                beq.s   .listed2
+                lea     (a2,d0.l),a5
+                cmpa.l  a0,a5                   ; the room before it
+                beq.s   .listed2
+                movea.l a5,a0
+                movea.l a2,a3
+                move.w  #4*RN_SIZE/2-1,d0
+.copylist:      move.w  (a3)+,(a5)+
+                dbra    d0,.copylist
+                movea.l a0,a5
+                bsr.w   ymxr_perlink
+.listed2:       addq.l  #8,a4
+.nextlist:      dbra    d4,.eachlist
+                .endif
                 PIECE   three_1
                 .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
                 lea     ymxr_tick0(pc),a5       ; ymxr_three0 is past the

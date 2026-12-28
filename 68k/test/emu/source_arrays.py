@@ -4,7 +4,7 @@ emulation.
 Usage: source_arrays.py [-framesN]
 
 The Go tools make the files, because the Java reference does not read arrays.
-There are two checks.
+There are four checks.
 
 - The same tune with the flag -arrays and without it. It has 120 sources: tone
   periods with several numbers of rows, one source that plays once, volumes,
@@ -17,6 +17,16 @@ There are two checks.
   in groups with a room for the handlers in each. Each tick must write
   the fine value and then the coarse value of the row that the model below
   calculates from the tune.
+- Two tunes with sources whose coarse values change in few rows: one of 300
+  sources with five numbers of rows, and one of 1,000. Their arrays have lists
+  of runs. After each tick, the chip must have the period of the row, and
+  between two writes of a tick the period must not be below both the old and
+  the new one. The rows start, retune and stop the timers, start one on the
+  voice of a stopped one, set the period of a free voice, and reset the place
+  or keep it.
+- Small tunes with one row that a list of runs does not allow (arrays.go,
+  listsPlay). Their arrays must have the coarse columns, and the tunes must
+  play as without arrays. Without that row they have lists of runs.
 
 After each run, every byte of the arrays outside the rooms must be the same as
 in the file.
@@ -31,7 +41,8 @@ from loaded_tunes import PLAYER, ROOT, VECTORS, Machine, alone, long, parts, wor
 from test_ymxr import Draws, effects_tune
 
 MAGIC = b"YMXA"
-ROOM = 448                      # the bytes of a room (arrays.go, RoomBytes)
+ROOMS = {2: 448, 1: 576}        # the bytes of a room (arrays.go, RoomBytes),
+                                # by the columns in the header of an array
 VERSION = 12                    # of a bound tune with arrays
 TIMERS = ((0, "A"), (1, "D"), (2, "B"))     # an effect and its timer
 
@@ -126,6 +137,163 @@ def large_tune(frames):
     return effects_tune("more sources than a column numbers", frames, sources, timers)
 
 
+def steps(rng, rows, most):
+    """Coarse values with at most `most` runs."""
+    out, value = [], rng.randint(0, 15)
+    ends = sorted({rng.randint(1, rows) for _ in range(rng.randint(1, most) - 1)} | {rows})
+    for end in ends:
+        out += [value] * (end - len(out))
+        value = min(15, max(0, value + rng.randint(-2, 2)))
+    return out
+
+
+def listed_tune(frames, count, lengths, most, by=200, fast=20, slow=90):
+    """A tune of the third check, and the operations on its timers. The timers
+    have the divisor by, and a count from fast to slow."""
+    rng, sources = Draws(43), []
+    for i in range(count):
+        rows = lengths[i % len(lengths)]
+        sources.append(("tone %d" % i, period_source(rng, rows, steps(rng, rows, most)), 0))
+    left = list(range(1, count + 1))
+    letters, voices = [letter for _, letter in TIMERS], [0, 1, 2]
+    timers = {letter: {} for letter in letters}
+    registers = {"r%d" % r: [-1] * frames for r in range(6)}
+    registers["r7"] = [56] + [-1] * (frames - 1)
+    running = [False] * 3
+    for row in range(frames - 1):
+        # a running timer starts on the voice of a stopped one, which starts
+        # on the other voice, in the same row if its effect comes later
+        moved, waits = None, None
+        if row and not all(running) and any(running) and rng.random() < 0.5:
+            stopped = running.index(False)
+            moved = running.index(True)
+            voices[stopped], voices[moved] = voices[moved], voices[stopped]
+            waits = stopped if stopped < moved else None
+        for i, letter in enumerate(letters):
+            kind = rng.random()
+            if i == waits or i != moved and not running[i] and row and kind < 0.5:
+                if i != waits and rng.random() < 0.5:
+                    registers["r%d" % (2 * voices[i])][row] = rng.randint(0, 255)
+                    registers["r%d" % (2 * voices[i] + 1)][row] = rng.randint(0, 15)
+            elif i == moved or not running[i] or kind < 0.8:
+                source = left.pop(0) if left else rng.randint(1, count)
+                reset = int(not running[i] or rng.random() < 0.1)
+                timers[letter][row] = ("start", source, 14 + voices[i], by,
+                                       rng.randint(fast, slow), int(rng.random() < 0.2),
+                                       reset, 0)
+                running[i] = True
+            elif kind < 0.9:
+                timers[letter][row] = ("retune", by, rng.randint(fast, slow), 0,
+                                       int(rng.random() < 0.5))
+            elif kind < 0.95:
+                timers[letter][row] = ("stop",)
+                running[i] = False
+    # at the repeat the voices are in another order
+    for i, letter in enumerate(letters):
+        if running[i]:
+            timers[letter][frames - 1] = ("stop",)
+    return effects_tune("lists of runs", frames, sources, timers, registers), timers
+
+
+def excluded(frames):
+    """The small tunes of the fourth check, each as (what the row does, the
+    tune, whether it has lists of runs)."""
+    rng = Draws(44)
+    tones = [period_source(rng, 32, steps(rng, 32, 4)) for _ in range(2)]
+    sources = [("one", tones[0], 0), ("other", tones[1], 0),
+               ("volume", [rng.randint(0, 15) for _ in range(8)], 0),
+               ("coarse", [rng.randint(0, 15) for _ in range(8)], 0),
+               ("noise", [[rng.randint(0, 31), rng.randint(0, 15)] for _ in range(8)], 0)]
+
+    def start(source, target, reset):
+        return ("start", source, target, 200, 40, 0, reset, 0)
+    first = {"A": {0: start(1, 14, 1), 9: start(2, 14, 0)}, "D": {0: start(2, 15, 1)}}
+    for what, lists, more, registers in (
+            ("only starts on two voices", True, {}, {}),
+            ("a start with a reset after a stop", True,
+             {"D": {12: ("stop",), 15: start(1, 15, 1)}}, {}),
+            ("a voice that an earlier effect leaves", True,
+             {"A": {12: start(2, 16, 0)}, "D": {12: start(1, 14, 0)}}, {}),
+            ("a coarse register on a free voice", True, {}, {"r5": {12: 3}}),
+            ("a start after a stop, at the old place", False,
+             {"D": {12: ("stop",), 15: start(1, 15, 0)}}, {}),
+            ("a start after a volume, at the old place", False,
+             {"D": {12: start(3, 9, 1), 15: start(1, 15, 0)}}, {}),
+            ("a volume at the old place", False, {"D": {12: start(3, 9, 0)}}, {}),
+            ("a member for the noise and a volume", False, {"B": {12: start(5, 22, 1)}}, {}),
+            ("a coarse register on a voice of a member", False, {}, {"r3": {12: 3}}),
+            ("a coarse register in the row of a start", False,
+             {"A": {12: start(1, 14, 1)}}, {"r1": {12: 3}}),
+            ("another timer on the voice", False, {"B": {12: start(4, 1, 1)}}, {}),
+            ("a voice that a later effect leaves", False,
+             {"A": {12: start(2, 15, 0)}, "D": {12: start(1, 14, 0)}}, {})):
+        timers = {letter: {**first.get(letter, {}), **more.get(letter, {})} for letter in "ADB"}
+        # a tune file only has the sources that a row starts
+        used = sorted({op[1] for ops in timers.values() for op in ops.values()
+                       if op[0] == "start"})
+        timers = {letter: {row: (op[0], used.index(op[1]) + 1, *op[2:]) if op[0] == "start"
+                           else op for row, op in ops.items()} for letter, ops in timers.items()}
+        for ops in timers.values():
+            if ops:
+                ops[frames - 1] = ("stop",)     # before the repeat from row 0
+        columns = {"r7": [56] + [-1] * (frames - 1)}
+        for register, rows in registers.items():
+            columns[register] = [rows.get(row, -1) for row in range(frames)]
+        yield what, effects_tune(what, frames, [sources[one - 1] for one in used], timers,
+                                 columns), lists
+
+
+def written(log):
+    """The writes of a list as pairs of a register and a value."""
+    selects, values = log[::2], log[1::2]
+    assert all(at == 0x8800 for at, _ in selects) and all(at == 0x8802 for at, _ in values)
+    return [(select, value) for (_, select), (_, value) in zip(selects, values)]
+
+
+def periods(tune, timers, rows, played):
+    """Compares the period of the voice after each tick, and between the
+    writes of a tick, with the rows of the sources. The tune has rows rows, and
+    repeats from the first. Returns the number of ticks, and that of the ticks
+    with one write."""
+    values = [source["values"] for source in tune["tunes"][0]["sources"]]
+    state = {VECTORS[effect]: None for effect, _ in TIMERS}
+    chip, count, short = [0] * 16, 0, 0
+    for row, log in enumerate(played):
+        marks = [at for at, entry in enumerate(log) if isinstance(entry, str)] + [len(log)]
+        for register, value in written(log[:marks[0]]):
+            # a coarse column has flags above the four bits of the register
+            chip[register] = value & 15 if register in (1, 3, 5) else value
+        for effect, letter in TIMERS:
+            op, now = timers[letter].get(row % rows), state[VECTORS[effect]]
+            if op and op[0] == "start":
+                source = values[op[1] - 1]
+                place = 0 if op[6] else now[1] % len(source)
+                state[VECTORS[effect]] = [source, place, 2 * (op[2] - 14)]
+                if place and not op[6]:
+                    # the coarse value of the row that sounds is on the chip
+                    assert chip[2 * (op[2] - 14) + 1] == source[place - 1][1], \
+                        "row %d: the start of source %d leaves another coarse value" % (row, op[1])
+            elif op and op[0] == "retune" and op[4]:
+                now[1] = 0
+        for at, end in zip(marks, marks[1:]):
+            source, place, fine = now = state[int(log[at].split()[1], 16)]
+            want = source[place][1] << 8 | source[place][0]
+            old = low = chip[fine + 1] << 8 | chip[fine]
+            pairs = written(log[at + 1:end])
+            for register, value in pairs:
+                assert register in (fine, fine + 1), "row %d: a tick writes register %d" % (
+                    row, register)
+                chip[register] = value & 15 if register & 1 else value
+                low = min(low, chip[fine + 1] << 8 | chip[fine])
+            got = chip[fine + 1] << 8 | chip[fine]
+            assert got == want and low >= min(old, want), "row %d, %s: the period is %03X" \
+                " after %s, and row %d of its source is %03X" % (row, log[at], got, pairs,
+                                                                 place, want)
+            now[1] = (place + 1) % len(source)
+            count, short = count + 1, short + (len(pairs) == 1)
+    return count, short
+
+
 def expected(tune, frames, played):
     """Compares the ticks of the frames with the rows of the sources. Returns
     the number of ticks."""
@@ -158,15 +326,17 @@ def expected(tune, frames, played):
 
 
 def rooms(sndh):
-    """The number of arrays in an SNDH file, and that of the rooms."""
-    at, found, places = sndh.find(MAGIC, sndh.find(parts(sndh)[2])), 0, set()
+    """The number of arrays in an SNDH file, that of the rooms, and the bytes
+    for the columns in the headers of the arrays."""
+    at, found, places, kinds = sndh.find(MAGIC, sndh.find(parts(sndh)[2])), 0, set(), set()
     while at >= 0:
         found += 1
+        kinds.add(sndh[at + 4])
         room = signed(sndh, at + 12)
         if room:
             places.add(at + room)
         at = sndh.find(MAGIC, at + 4)
-    return found, len(places)
+    return found, len(places), kinds
 
 
 def played(name, sndh, frames):
@@ -184,10 +354,11 @@ def played(name, sndh, frames):
     while header >= 0:
         members, first = word(sndh, header + 6), header + long(sndh, header + 8)
         low, high = (header + signed(sndh, header + at) for at in (16, 20))
-        rows.update(range(header, first + (members << sndh[header + 24])), range(low, high + 1))
+        columns, size = sndh[header + 4], 1 << sndh[header + 24]
+        rows.update(range(header, first + members * (size + (columns == 1))), range(low, high + 1))
         room = header + signed(sndh, header + 12)
         if room != header:
-            rooms.update(range(room, room + ROOM))
+            rooms.update(range(room, room + ROOMS[columns]))
         header = sndh.find(MAGIC, header + 4)
     after = m.read(PLAYER, len(sndh))
     changed = sorted(at for at in rows - rooms if after[at] != sndh[at])
@@ -213,11 +384,34 @@ def main():
     tune = large_tune(frames)
     file = run("ymxr-sndh", data=run("ymxs-to-ymxr", data=json.dumps(tune).encode()))
     count = expected(tune, frames, played("the large tune", file, frames))
-    found, places = rooms(file)
-    assert places > 1, "the arrays have %d rooms" % places
+    found, places, kinds = rooms(file)
+    assert places > 1 and kinds == {2}, "the arrays have %d rooms" % places
+    said = []
+    for sources, lengths, most, least in ((300, (8, 16, 24, 32, 64), 6, 0), (1000, (64,), 12, 2)):
+        tune, timers = listed_tune(frames, sources, lengths, most)
+        file = run("ymxr-sndh", data=run("ymxs-to-ymxr", data=json.dumps(tune).encode()))
+        found2, places2, kinds = rooms(file)
+        assert kinds == {1} and places2 >= least, "the arrays have the columns %s and %d rooms" % (
+            kinds, places2)
+        said.append("%d sources with lists of runs in %d arrays and %d rooms, %d ticks, %d with"
+                    " one write" % ((sources, found2, places2)
+                                    + periods(tune, timers, frames,
+                                              played("lists", file, 3 * frames // 2))))
+    small = 0
+    for what, tune, lists in excluded(40):
+        tune = json.dumps(tune).encode()
+        files = [run("ymxr-sndh", data=run("ymxs-to-ymxr", *flags, data=tune))
+                 for flags in ((), ("-arrays",))]
+        kinds = rooms(files[1])[2]
+        assert kinds == ({1} if lists else {2}), "%s: the arrays have the columns %s" % (what,
+                                                                                         kinds)
+        with_arrays = played(what, files[1], 40)
+        if not lists:
+            assert with_arrays == alone(what, files[0], 40), "%s: the writes differ" % what
+            small += 1
     print("arrays: %d frames and %d ticks as without arrays; 1400 sources in %d arrays and"
-          " %d rooms, %d ticks write the rows of the model" % (len(first), ticks, found, places,
-                                                              count))
+          " %d rooms, %d ticks write the rows of the model; %s; %d small tunes without lists of"
+          " runs" % (len(first), ticks, found, places, count, "; ".join(said), small))
 
 
 if __name__ == "__main__":

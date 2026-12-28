@@ -55,6 +55,9 @@ ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 dc.w    \{first}2-ymxr_at_\kind,\{first}3-ymxr_at_\kind
                 .endm
                 AT      tick,ymxr_tick
+                .if     YMXR_ARRAYS
+                AT      per,ymxr_per
+                .endif
                 .if     YMXR_DEFER|YMXR_MAP|YMXR_BUFFERED
                 AT      square,ymxr_sq
                 AT      one,ymxr_one

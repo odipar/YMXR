@@ -69,7 +69,7 @@ DT_PAYLOAD      equ     16
 ; that a tick reads. The offsets are from the first byte of the header, and
 ; signed.
 ARRAY_MAGIC     equ     $594D5841       ; YMXA
-AR_COLUMNS      equ     4               ; 2 or 3
+AR_COLUMNS      equ     4               ; 2 or 3, or 1 with lists of runs
 AR_ROWS         equ     5               ; R, the rows of each member
 AR_FIRST        equ     8               ; the first column of member 0
 AR_ROOM         equ     12              ; the room for handlers, or 0
@@ -78,8 +78,10 @@ AR_HIGH         equ     20
 AR_SHIFT        equ     24              ; a column has 1 << this bytes
 AR_CLASS        equ     25              ; the same for arrays with the same R
                                         ; and the same room
-; The room for a copy of the four handlers for two columns.
+; The room for a copy of the four handlers for two columns, and for one of the
+; four handlers for lists of runs.
 ARRAY_ROOM      equ     448
+RUN_ROOM        equ     576
                 .endif
 
 ; The distance between the frame values of two registers (copy.S, ymxr_fv).
@@ -143,6 +145,7 @@ FX_SHAPE        equ     20
 FX_CLASS        equ     21
 SHAPE_ARRAY     equ     $50
 SHAPE_MOVED     equ     $10
+SHAPE_RUNS      equ     $52             ; bit 1: a member with a list of runs
                 .else
 FX_SHAPE        equ     3               ; which handler the vector of the timer
                                         ; points at. 0 is the general one. $FF

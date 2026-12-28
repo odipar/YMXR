@@ -110,6 +110,9 @@ type Array struct {
 	First [][]byte
 	Block []int
 	Pool  *Pool
+	// Runs is set by the binder for an array whose members have a list of
+	// runs in place of the second column.
+	Runs bool
 }
 
 // Rows returns R, the number of rows of each member.
