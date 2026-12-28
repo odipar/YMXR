@@ -19,6 +19,9 @@ import (
 //     leaves the values as they are.
 //   - Cut is the cut of the last start or recut. It begins at 0, which is the
 //     whole source.
+//   - Note and Detune are those of the last row that sets them: an entry of
+//     the scale, and the number of a detune in the list of the source. Both
+//     begin at 0. Coarse is the coarse bit of the row (SPEC.md 1.14).
 //
 // Until a deferred start has happened, the source still runs with the mapping
 // and the cut from before it. The model does not have this, since it does not
@@ -35,6 +38,9 @@ type Effect struct {
 	Deferred bool
 	Mapping  int
 	Cut      int
+	Note     int
+	Detune   int
+	Coarse   bool
 }
 
 // Replay is the model for a table. Its Registers have the values after the
@@ -64,8 +70,8 @@ type Replay struct {
 	columns [][]byte
 	row     int
 
-	// effects is the effects byte. Its bits 5 and 6 mark the columns that come
-	// after column 29 (SPEC.md 3.3.5).
+	// effects is the effects byte, with the marks of the file in the bits above
+	// it. They determine which columns come after column 29 (SPEC.md 3.3.5).
 	effects int
 }
 
@@ -171,10 +177,21 @@ func (m *Replay) Step() {
 		if cut && !stop {
 			kept = int(r[xc]) & 0x7F
 		}
-		set := (r[t]|r[t+1]|r[t+2])&0x80 != 0 || r[t+3] != 0 || mapped || cut
+		// A row sets the note and the detune together. An effect also keeps
+		// them while it does not run a pitch source (SPEC.md 1.14, 4.3.3).
+		pc := ymxr.PitchColumnOf(m.effects)
+		noted := pc >= 0 && r[pc+4+i]&ymxr.NoteSet != 0
+		note, detune, coarse := was.Note, was.Detune, false
+		if noted {
+			note = int(r[pc+4+i]&ymxr.NoteHigh)<<8 | int(r[pc+8+i])
+			detune = int(r[pc+i])
+			coarse = r[pc+4+i]&ymxr.NoteCoarse != 0
+		}
+		set := (r[t]|r[t+1]|r[t+2])&0x80 != 0 || r[t+3] != 0 || mapped || cut || noted
 		m.Effect[i] = Effect{Target: target, Source: source, Select: selects,
 			Count: count, Started: started, Set: set, Timer: timer, Place: place,
-			Deferred: deferred, Mapping: mapping, Cut: kept}
+			Deferred: deferred, Mapping: mapping, Cut: kept, Note: note, Detune: detune,
+			Coarse: coarse}
 	}
 	m.EnvelopeWritten = false
 	for i := range m.Written {

@@ -47,10 +47,11 @@ final class Trace {
     }
 
     /**
-     * Writes the first line of a record: the rate, the effects and the sources, then
-     * the transformations if the file has mapping columns, and the cuts if it
-     * has cut columns (SPEC.md 7.2). Copy from frame does not have a table,
-     * and is left out.
+     * Writes the first line of a record: the rate, the effects and the
+     * sources, then the transformations if the file has mapping columns, the
+     * cuts if it has cut columns, and the scales and the pairs if it has a
+     * pitch block (SPEC.md 7.2). Copy from frame does not have a table, and is
+     * left out.
      */
     private static void header(Writer line, TuneFile tune) throws IOException {
         line.append("{\"rate\":" + tune.frameRate() + ",\"effects\":" + (tune.effects() & 0xFF)
@@ -90,14 +91,44 @@ final class Trace {
             }
             line.append(']');
         }
+        if (Columns.pitches(tune.effects())) {
+            pitches(line, tune.pitch());
+        }
         line.append("}\n");
+    }
+
+    /** Writes the two scales of a pitch block, and its pairs with their
+     *  detunes. A detune has the distance of each level from the note, from
+     *  level 0 on (SPEC.md 7.2). */
+    private static void pitches(Writer line, Pitch block) throws IOException {
+        line.append(",\"scales\":[");
+        for (int i = 0; i < block.scales().size(); i++) {
+            Pitch.Scale scale = block.scales().get(i);
+            line.append(i == 0 ? "" : ",").append("{\"period\":" + scale.period()
+                    + ",\"entries\":" + scale.entries() + ",\"octave\":" + scale.octave() + '}');
+        }
+        line.append("],\"pairs\":[");
+        for (int n = 0; n < block.pairs().size(); n++) {
+            Pitch.Pair pair = block.pairs().get(n);
+            line.append(n == 0 ? "" : ",").append("{\"effect\":" + pair.effect()
+                    + ",\"source\":" + pair.source() + ",\"target\":" + pair.target()
+                    + ",\"detunes\":[");
+            List<Integer> list = block.lists().get(pair.list());
+            for (int k = 0; k < list.size(); k++) {
+                // a list in Java has spaces after its commas
+                line.append(k == 0 ? "" : ",").append(block.detunes().get(list.get(k))
+                        .toString().replace(" ", ""));
+            }
+            line.append("]}");
+        }
+        line.append(']');
     }
 
     /**
      * Writes the first line and a line for each frame to {@code to}, up to
      * {@code calls} frames. A line with result -1 is the last one. From
-     * version 10 on an effect has its mapping, and from version 11 on its cut
-     * (SPEC.md 7.3).
+     * version 10 on an effect has its mapping, from version 11 on its cut, and
+     * in version 17 its note, its detune and the coarse bit (SPEC.md 7.3).
      *
      * <p>A record can be much larger than its tune, so it is written in
      * blocks while it is made.
@@ -108,6 +139,7 @@ final class Trace {
         header(out, tune);
         boolean mapped = tune.version() >= Tune.VERSION;
         boolean cuts = tune.version() >= Tune.CUT;
+        boolean pitches = Columns.pitches(tune.effects());
         Table table = tune.table();
         Replay model = new Replay(table, tune.effects());
         int before = -1;
@@ -136,9 +168,10 @@ final class Trace {
             if (Columns.lengths(tune.effects())) {
                 lengths(line, model.lengths);
             }
-            // In version 16 come the effects whose timers are claimed before
-            // this frame, at init or at the end of the call before it, and
-            // those that are restored at the end of this call (SPEC.md 7.3).
+            // From version 16 on come the effects whose timers are claimed
+            // before this frame, at init or at the end of the call before it,
+            // and those that are restored at the end of this call (SPEC.md
+            // 7.3).
             Claims claims = tune.claims();
             effects(line, "claims", before < 0 ? claims.init() : claims.claimed(before));
             effects(line, "restores", claims.restored(f));
@@ -161,6 +194,10 @@ final class Trace {
                 }
                 if (cuts) {
                     line.append(",\"cut\":").append(e.cut());
+                }
+                if (pitches) {
+                    line.append(",\"note\":").append(e.note()).append(",\"detune\":")
+                            .append(e.detune()).append(",\"coarse\":").append(e.coarse());
                 }
                 line.append('}');
                 first = false;

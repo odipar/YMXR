@@ -129,3 +129,42 @@ func TestAVersion9RecordIsAsBefore(t *testing.T) {
 			strings.Join(want, "\n"))
 	}
 }
+
+// The first line has the scales and the pairs of a pitch block. An effect has
+// its kept note and detune, and the coarse bit of the row. A row that only sets
+// a note also has its effect in the record (SPEC.md 7.2, 7.3).
+func TestAVersion17RecordHasTheScalesThePairsAndTheNotes(t *testing.T) {
+	file, err := built.PitchFile(built.Pitched())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(trace.Record(file, 8)), "\n")
+	if pitches := `"rows":[8,26,44,158],"repeat":0}],` +
+		`"scales":[{"period":65536000,"entries":425,"octave":256},` +
+		`{"period":39321600,"entries":181,"octave":128}],` +
+		`"pairs":[{"effect":0,"source":1,"target":31,"detunes":[[-12,-4,4,12],[-24,-8,8,24]]},` +
+		`{"effect":2,"source":1,"target":33,"detunes":[[-12,-4,4,12],[-24,-8,8,24]]},` +
+		`{"effect":0,"source":2,"target":31,"detunes":[[-6,6]]},` +
+		`{"effect":1,"source":3,"target":34,"detunes":[[-40,0,40],[-20,0,20]]}]}`; !strings.HasSuffix(
+		lines[0], pitches) {
+		t.Errorf("the first line is\n%s, and does not end in\n%s", lines[0], pitches)
+	}
+	for row, want := range map[int]string{
+		// a new note without the coarse bit
+		1: `"e":{"0":{"target":31,"source":1,"select":5,"count":100,"timer":false,"place":false,` +
+			`"deferred":false,"mapping":0,"cut":0,"note":40,"detune":0,"coarse":false}}}`,
+		// source 2, at the place of source 1
+		3: `"e":{"0":{"target":31,"source":2,"select":5,"count":100,"timer":false,"place":false,` +
+			`"deferred":false,"mapping":0,"cut":0,"note":240,"detune":0,"coarse":true}}}`,
+		// a reset of the place, with the note and the detune of row 4
+		5: `"e":{"1":{"target":34,"source":3,"select":7,"count":60,"timer":false,"place":true,` +
+			`"deferred":false,"mapping":0,"cut":0,"note":100,"detune":1,"coarse":false}}}`,
+		// a stop
+		6: `"e":{"2":{"target":33,"source":0,"select":6,"count":90,"timer":false,"place":false,` +
+			`"deferred":false,"mapping":0,"cut":0,"note":300,"detune":0,"coarse":false}}}`,
+	} {
+		if want = `{"result":0,"w":{},` + want; lines[row+1] != want {
+			t.Errorf("row %d is\n%s, not\n%s", row, lines[row+1], want)
+		}
+	}
+}
