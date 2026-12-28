@@ -456,7 +456,7 @@ final class RigCallsTest {
             argv.addAll(core);
             return argv;
         }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("29 tunes play as the specification reads")
+                        && said.contains("31 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
                         && said.contains("cuts: 21 tunes")
@@ -747,7 +747,7 @@ final class RigCallsTest {
                     argv.add("-onlyswitches");
                     return argv;
                 }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("switches: the kit's 28 tunes at 50 Hz")
+                        && said.contains("switches: the kit's 30 tunes at 50 Hz")
                         && said.contains("with a deferred start's hook in place: " + plays),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not switch the kit's subtunes:\n" + said));
@@ -772,6 +772,55 @@ final class RigCallsTest {
                                 : "between the rows of a start"),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not play the short loops:\n" + said));
+    }
+
+    /** The pitch sources (SPEC.md 5.1.4): six tunes that are written for
+     *  them and twelve random ones, on the complete player, on one with the
+     *  raster monitor and deferred starts, and on the players that ymxr-sndh
+     *  links. A tick comes before every instruction of a call. Without -only
+     *  the rig has a tick before one of 24 instructions, so the sixty-four
+     *  runs of the cores are shorter. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysPitchSources() {
+        return played(List.of(List.of("-onlypitches", "-map"),
+                List.of("-onlypitches", "-map", "-perf", "-defer"),
+                List.of("-onlypitches", "-map", "-linked", "-lean", "-abs", "-cb")), "",
+                set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("pitch sources: 18 tunes, ")
+                        && said.contains("two tunes at 17 more addresses")
+                        && Pattern.compile("\\b[1-9][0-9]{4} calls with a tick before one of"
+                                + " their instructions").matcher(said).find(),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not play the pitch sources:\n" + said));
+    }
+
+    /** The six written tunes with pitch sources on the buffered player:
+     *  without ticks, where play calls also interrupt an advance (BINARIES.md
+     *  2.12), with ticks, with ticks at their cycles, and on the players that
+     *  ymxr-sndh links. */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysPitchSourcesThroughTheRing() {
+        List<String> names = List.of("three-voices-with-a-pitch-source",
+                "pitch-sources-of-one-level", "pitch-sources-of-64-rows-and-of-16-levels",
+                "a-pitch-source-at-the-place-of-one-before-it",
+                "pitch-sources-after-stops-and-beside-other-sources");
+        return played(List.of(List.of("-advance", "-frames300"), List.of("-ticked", "-frames200"),
+                List.of("-timed", "-frames60"), List.of("-ticked", "-frames200", "-linked")), "",
+                run -> {
+                    List<String> argv = new ArrayList<>(run);
+                    argv.addAll(List.of("-map", "-j1"));
+                    argv.addAll(names);
+                    return argv;
+                }, (argv, said) -> {
+                    theDtxRigIsThere();
+                    assertTrue(said.startsWith("0\n") && said.contains(names.size()
+                                    + " tunes, 0 left out")
+                                    && (!argv.contains("-advance") || Pattern.compile("\\b[1-9]"
+                                            + "[0-9]* advances with play calls inside")
+                                            .matcher(said).find()),
+                            () -> RIG + " " + String.join(" ", argv)
+                                    + " does not play the pitch sources:\n" + said);
+                });
     }
 
     /** Random tunes on the complete player with a handler for each row of
@@ -977,7 +1026,7 @@ final class RigCallsTest {
      *  be those of the player without the ring, and the record of each timer
      *  in the core must be that of the rig. The repeat row of {@code mapped}
      *  writes a count that its timer already has. The builds without the
-     *  lookup leave out the ten tunes that need it, and every build leaves
+     *  lookup leave out the twelve tunes that need it, and every build leaves
      *  out the tune of another version. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysTheKitWithoutTicks() throws IOException {
@@ -992,8 +1041,8 @@ final class RigCallsTest {
             argv.addAll(kit);
             return argv;
         }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains(argv.contains("-map") ? "\n29 tunes, 1 left out: "
-                                : "\n19 tunes, 11 left out: "),
+                        && said.contains(argv.contains("-map") ? "\n31 tunes, 1 left out: "
+                                : "\n19 tunes, 13 left out: "),
                 () -> RIG + " " + String.join(" ", argv)
                         + " does not play the kit without ticks:\n" + said));
     }

@@ -1087,6 +1087,10 @@ def player_source(name="YMXR.S"):
     return _SOURCE[name]
 
 
+# The terms of each equate that was looked up, as (sign, factors).
+_EQUATES = {}
+
+
 def equate(name, symbols=None):
     """The value of an equate in the source of the player, so that the rig
     uses the same values. Other equates in it are looked up as well. A name
@@ -1097,19 +1101,22 @@ def equate(name, symbols=None):
         return DEFINED[name]
     if symbols and name in symbols:
         return symbols[name]
-    m = re.search(r"^%s\s+equ\s+([-$\w+*]+)" % name, player_source(), re.M)
-    assert m, name + " is not an equate of the player's source"
+    if name not in _EQUATES:
+        m = re.search(r"^%s\s+equ\s+([-$\w+*]+)" % name, player_source(), re.M)
+        assert m, name + " is not an equate of the player's source"
+        _EQUATES[name] = [(signed.group(1), signed.group(2).split("*")) for signed
+                          in re.finditer(r"([+-]?)([$\w*]+)", m.group(1))]
     whole = 0
-    for signed in re.finditer(r"([+-]?)([$\w*]+)", m.group(1)):
+    for sign, factors in _EQUATES[name]:
         product = 1
-        for factor in signed.group(2).split("*"):
+        for factor in factors:
             if factor.startswith("$"):
                 product *= int(factor[1:], 16)
             elif factor.isdigit():
                 product *= int(factor)
             else:
                 product *= equate(factor, symbols)
-        whole += -product if signed.group(1) == "-" else product
+        whole += -product if sign == "-" else product
     return whole
 
 
@@ -6915,6 +6922,9 @@ _PITCH_TUNES = []
 # checks of the buffered player (buffered_names).
 RANDOM_PITCHES = 12
 BUFFERED_PITCHES = 10
+# How many instructions of a call are between two ticks of pitch_ticks. With
+# -onlypitches every instruction has a tick.
+PITCH_STEP = 24
 
 
 def pitch_files():
@@ -6954,11 +6964,12 @@ def can_tick(m, i):
                 and (m.byte(t["ier"]) & m.byte(t["ier"] + 12)) >> t["bit"] & 1)
 
 
-def pitch_ticks(at, code, symbols):
+def pitch_ticks(at, code, symbols, step):
     """Plays the rows of a tune with pitch sources. Before each frame it plays
     the call once more for every instruction up to the end of the last
     effect, with a tick of a pitch source before that instruction, where the
-    timer runs and its interrupt is enabled.
+    timer runs and its interrupt is enabled. With a step above 1, these are
+    the first instruction of a call and each step-th one after it.
 
     In the model that tick has three possible places: before the changes of
     the notes, between these and the step of its effect, and after that step
@@ -7036,9 +7047,12 @@ def pitch_ticks(at, code, symbols):
             seen, periods = Counter(), {0}          # and how many writes end a period
             places = [one for one in (placed(f, i, place) for place in range(3)) if one]
             for n, address in enumerate(trace[:len(trace) - trace[::-1].index(end)]):
-                m.back(kept)
-                m.call("play", a0=workspace, at=address, until=nth(seen[address]))
+                passed = seen[address]
                 seen[address] += 1
+                if n % step:
+                    continue
+                m.back(kept)
+                m.call("play", a0=workspace, at=address, until=nth(passed))
                 if not ready(i):
                     continue
                 before = len(m.psg)
@@ -7108,14 +7122,14 @@ def pitch_boundaries(at, code, symbols):
     return places
 
 
-def pitches(code, symbols):
+def pitches(code, symbols, step):
     """Plays the tunes of pitch_files. It compares each frame and each tick
     with the model, and each frame with the record of the reader. The first
     tune is played with the workspace at several addresses, because the
     handlers of a chain are at multiples of 32 or 64 bytes (68k/player/
     pitch.S), and the one with the longest chains at those of
     pitch_boundaries. pitch_ticks plays the written tunes with a tick inside
-    the call."""
+    the call, before each step-th instruction."""
     tunes, frames, ticks, addresses = pitch_files(), 0, 0, (2, 14, 30, 34, 62)
     for title, at in tunes:
         try:
@@ -7137,7 +7151,7 @@ def pitches(code, symbols):
     inside = 0
     for title, at in tunes[:len(pitch_tunes.written_tunes())]:
         try:
-            inside += pitch_ticks(at, *played_on(at, code, symbols))
+            inside += pitch_ticks(at, *played_on(at, code, symbols), step)
         except AssertionError as e:
             raise AssertionError("%s, %s: %s" % (title, at, e))
     return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
@@ -20925,7 +20939,7 @@ def main():
                           ("loops", lambda: short_loops(defines)),
                           ("voices", lambda: voices(code, symbols)),
                           ("tones", lambda: tones(code, symbols)),
-                          ("pitches", lambda: pitches(code, symbols)),
+                          ("pitches", lambda: pitches(code, symbols, 1 if only else PITCH_STEP)),
                           ("widekept", lambda: widekept(code, symbols)),
                           ("envelope", lambda: envelope(code, symbols)),
                           ("wholebyte", lambda: wholebyte(code, symbols)),
@@ -20934,6 +20948,8 @@ def main():
                           ("sizes", lambda: sizes(code, symbols)),
                           ("claims", lambda: claim_cycles(defines)),
                           ("program", program)):
+            # pitches has a tick before every instruction of a call only if
+            # -only has its name, because that is a run of minutes.
             # These six only run if -only has their name. sizes counts the
             # cycles of 22 runs, switches plays the set of the kit through
             # every switch, serial calls init for each speed of the serial
