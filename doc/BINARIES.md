@@ -477,7 +477,7 @@ is not listed.
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 16,530 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 16,526 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -1806,7 +1806,10 @@ the bound tune. The host also does this:
   itself, also those of the host. If a handler of the host lowers the
   level, every timer can interrupt it, also the one that it handles.
 - Call play once in each frame, at the rate in field 6 of the bound
-  tune. Call stop before another init with the same workspace.
+  tune. With faster calls a deferred start from or to a pitch source can
+  still wait in a row that sets a note or a cut for the source after it
+  (SPEC.md 6.2, rule 7(d)). That note or cut can then be left out. Call
+  stop before another init with the same workspace.
 - Call play at interrupt level 5 or lower. A handler of an MFP timer
   begins at level 6, so it first lowers the level (`move.w #$2500,sr`).
   At level 6 or 7 every tick waits until play returns, and a timer with

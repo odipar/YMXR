@@ -464,6 +464,13 @@ ymxr_whook:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
 .site:          move.w  #PX_HOOKW,d4
                 bra     ymxr_arm_hook
 
+; ymxr_wpend: the end of ymxr_pend after a switch. No tick makes that switch
+; again, and none reads the record. So this updates it at the interrupt level of
+; the caller, which is on the stack.
+ymxr_wpend:     move.w  (sp),sr
+                bsr     ymxr_take
+                bra     ymxr_pend_done
+
 ; ymxr_wtake: the update of the record a3 after the switch (deferred.S,
 ; ymxr_take). The branch here is over its first instruction.
 ymxr_wtake:     move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)

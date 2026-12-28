@@ -1240,8 +1240,9 @@ ymxr_wovers     equ     *
                 PWAITOVER ymxr_arm_rows,$2870,$3000|(WS_SOURCES-8),$6100,ymxr_wrows
                 PWAITOVER ymxr_arm_bank,$3744,FX_ABANK,$6100,ymxr_wfill
                 PWAITOVER ymxr_arm_run,$3A56,$2A55,$6100,ymxr_whook
-; move.b d16(a3),d16(a3), and two cmpi.b #SHAPE_PITCH,d16(a3)
+; move.b d16(a3),d16(a3), bsr.s with bra.s, and two cmpi.b #SHAPE_PITCH,d16(a3)
                 PWAITOVER ymxr_take,$176B,FX_SHAPE+ARMOFF,$6000,ymxr_wtake
+                PWAITOVER ymxr_pend_take,$6100|((ymxr_take-ymxr_pend_take-2)&$FF),$6000|((ymxr_pend_done-ymxr_pend_take-4)&$FF),$6000,ymxr_wpend
                 PWAITOVER ymxr_premap,$0C2B,SHAPE_PITCH,$6000,ymxr_wremap
                 PWAITOVER ymxr_precut,$0C2B,SHAPE_PITCH,$6000,ymxr_wrecut
                 ENDPIECE pitchwait_5

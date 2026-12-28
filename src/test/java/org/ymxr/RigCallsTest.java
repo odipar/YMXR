@@ -774,8 +774,8 @@ final class RigCallsTest {
                                 + " does not play the short loops:\n" + said));
     }
 
-    /** The pitch sources (SPEC.md 5.1.4): six tunes that are written for
-     *  them and twelve random ones, on the complete player, on one with the
+    /** The pitch sources (SPEC.md 5.1.4): nine tunes that are written for
+     *  them and eighteen random ones, on the complete player, on one with the
      *  raster monitor and deferred starts, and on the players that ymxr-sndh
      *  links. A tick comes before every instruction of a call. Without -only
      *  the rig has a tick before one of 24 instructions, so the sixty-four
@@ -786,16 +786,18 @@ final class RigCallsTest {
                 List.of("-onlypitches", "-map", "-perf", "-defer"),
                 List.of("-onlypitches", "-map", "-linked", "-lean", "-abs", "-cb")), "",
                 set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("pitch sources: 18 tunes, ")
-                        && said.contains("two tunes at 17 more addresses")
-                        && said.contains("init of fifteen long sources at 5")
-                        && Pattern.compile("\\b[1-9][0-9]{4} calls with a tick before one of"
-                                + " their instructions").matcher(said).find(),
+                        && said.contains("pitch sources: 27 tunes, ")
+                        && said.contains("four tunes at 146 more addresses")
+                        && said.contains("init of two with long sources at 10")
+                        && said.contains("12 branches for a deferred start in five cores")
+                        && Pattern.compile("\\b[1-9][0-9]{4,} calls with a tick before one of"
+                                + " their instructions, and [1-9][0-9]{3} calls that come too"
+                                + " early").matcher(said).find(),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not play the pitch sources:\n" + said));
     }
 
-    /** The six written tunes with pitch sources on the buffered player:
+    /** The nine written tunes with pitch sources on the buffered player:
      *  without ticks, where play calls also interrupt an advance (BINARIES.md
      *  2.12), with ticks, with ticks at their cycles, and on the players that
      *  ymxr-sndh links. */
@@ -805,7 +807,9 @@ final class RigCallsTest {
                 "pitch-sources-of-one-level", "pitch-sources-of-64-rows-and-of-16-levels",
                 "a-pitch-source-at-the-place-of-one-before-it",
                 "pitch-sources-after-stops-and-beside-other-sources",
-                "one-pitch-source-on-two-timers-at-the-ends-of-the-scale");
+                "one-pitch-source-on-two-timers-at-the-ends-of-the-scale",
+                "cuts-of-pitch-sources", "deferred-starts-of-pitch-sources",
+                "level-parts-and-shape-parts-of-pitch-sources");
         return played(List.of(List.of("-advance", "-frames300"), List.of("-ticked", "-frames200"),
                 List.of("-timed", "-frames60"), List.of("-ticked", "-frames200", "-linked")), "",
                 run -> {

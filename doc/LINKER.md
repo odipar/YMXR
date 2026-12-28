@@ -716,7 +716,7 @@ tune without effects needs only the common code.
 | plain | 18,940 |
 | the deferred start | 21,944 |
 | the lookup | 43,422 |
-| the lookup and the deferred start | 55,278 |
+| the lookup and the deferred start | 55,282 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
@@ -755,7 +755,7 @@ tune without effects needs only the common code.
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 6,254 |
 | `pitch-cut.ymxr` | the lookup | effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,684 |
 | `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 9,266 |
-| `pitch-deferred.ymxr` | the lookup and the deferred start | effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 22,978 |
+| `pitch-deferred.ymxr` | the lookup and the deferred start | effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 23,030 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several

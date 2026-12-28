@@ -10326,17 +10326,19 @@ PITCH_DEFERS = (("pitch", 2, 201, 1), ("pitch", 1, 328, 2), ("pitch", 2, 200, 1)
                 ("now", 1, 201, 1), ("now", 2, 328, 2), ("now", 1, 200, 1))
 
 
-def defer_rows(rows, levels, step, target, letter="A", resets=False, both=True):
+def defer_rows(rows, levels, step, target, letter="A", resets=False, both=True, again=False):
     """A tune for pitch_cut_read, as that of pitch_rows, with the starts of
     PITCH_DEFERS on this timer. With resets each deferred one has a timer
-    reset. Without both, source 1 is in place of source 2."""
-    timer, kinds, row = pitch_tunes.started(1, target, 200), {0: "first"}, 2
+    reset. Without both, source 1 is in place of source 2. With again the
+    last start is a deferred one of source 1 while it runs, as others are of
+    source 2. A pass of the source is shorter than a frame."""
+    timer, kinds, row = pitch_tunes.started(1, target, 200, 1, 10), {0: "first"}, 2
     timer["deferred"] = {}
-    for kind, source, note, detune in PITCH_DEFERS:
+    for kind, source, note, detune in PITCH_DEFERS + (("same", 1, 201, 1),) * again:
         kinds[row], now = kind, int(kind == "now")
         for name, value in dict(
                 source=source if both or source > 2 else 1, target=target if note else 8, note=note,
-                detune=detune, prescaler=50, count=61, deferred=1 - now or None,
+                detune=detune, prescaler=10, count=61, deferred=1 - now or None,
                 placeReset=now or None, timerReset=now or int(resets) or None).items():
             if value is not None:
                 timer[name][row] = value
@@ -10504,15 +10506,16 @@ def pitch_cut_read(stale, section, code, symbols, cycles_of):
     rows for the table of the other cycles:
 
     - a start, another note or detune, another cut, and init, on an effect
-      with a cut
-    - a deferred start from or to a pitch source, the immediate start on the
-      same player, and init
+      with a cut, and in the text what the player with deferred starts adds
+    - a deferred start of a pitch source, an immediate one on the same
+      player, and init with two and with three chains
+    - a deferred start of a source of volumes after a pitch source
     - what the tick with the switch costs above the same tick without it
 
     The source plays twice between two rows, because the first tick after
     another cut has a separate handler (68k/player/pitch_cut.S)."""
     waiting = build(switched(DEFINES, defer=True, lookup=True))
-    more, ticks = {}, {}
+    more, ticks, volumes = {}, {}, set()
     for label, (rows, levels, step) in PITCH_SOURCES.items():
         spent, begun = {}, {}
         for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER)[:1 + (levels < 9)]:
@@ -10532,14 +10535,18 @@ def pitch_cut_read(stale, section, code, symbols, cycles_of):
                 more.setdefault(key[1], set()).add(cost - plain[key])
             begun.setdefault("cut", set()).add(init - play(pitch_rows(
                 rows, levels, step, target, False, True), (code, symbols))[0])
-            begun.setdefault("defer", set()).add(
-                play(defer_rows(rows, levels, step, target), waiting)[0]
-                - play(defer_rows(rows, levels, step, target, both=False), waiting)[0])
-        for header, kinds in (("Source, under a cut", ("start", "change", "fine", "cut")),
-                              ("Source, with a deferred start", ("now", "pitch", "from volumes",
-                                                                 "same", "volumes"))):
-            figures = [span(spent[kind]) for kind in kinds] + [
-                span(begun["cut" if header.endswith("cut") else "defer"])]
+            # in the tune without source 2, source 1 has three chains, as source 2
+            # has in the others
+            alone = play(defer_rows(rows, levels, step, target, both=False), waiting)[0]
+            for again in (False, True):
+                begun.setdefault(again, set()).add(
+                    play(defer_rows(rows, levels, step, target, again=again), waiting)[0] - alone)
+        volumes |= spent["volumes"]
+        for header, kinds, inits in (
+                ("Source, under a cut", ("start", "change", "fine", "cut"), ("cut",)),
+                ("Source, with a deferred start", ("now", "pitch", "from volumes", "same"),
+                 (False, True))):
+            figures = [span(spent[kind]) for kind in kinds] + [span(begun[one]) for one in inits]
             print("%s, %s: %s" % (header, label, ", ".join(map(str, figures))))
             compare_row(stale, section, header, label, *figures)
     rows = 8
@@ -10553,10 +10560,19 @@ def pitch_cut_read(stale, section, code, symbols, cycles_of):
                         ticks.setdefault((letter, resets), set()).add(max(
                             now - spent[row - 1][(2 * rows + 1 + n) % rows]
                             for n, now in enumerate(spent[row])))
-    print(more)
-    return {"the switch of a deferred start on Timer %s%s" % (
-        "A or B" if letter == "A" else "C or D", ", with `timerReset`" if resets else ""):
-        span(more) for (letter, resets), more in ticks.items()}
+    print("a pitch source under a cut, on the player with deferred starts: %s" % ", ".join(
+        "%s %s more" % (kind, span(cost)) for kind, cost in more.items()))
+    listed = [more[kind] for kind in ("start", "change", "fine", "cut")]
+    least, most = min(map(min, listed)), max(map(max, listed))
+    said = re.search(r"With deferred starts in the player each of them is ([\d,]+) to ([\d,]+)"
+                     r" cycles more", " ".join(section.split()))
+    if not said or [int(n.replace(",", "")) for n in said.groups()] != [least, most]:
+        stale.append("performance.md reads %s cycles more under a cut with deferred starts, and"
+                     " the rig counts %d to %d" % (said and said.groups(), least, most))
+    return {"a deferred start of a source of volumes, after a pitch source": span(volumes),
+            **{"the switch of a deferred start on Timer %s%s" % (
+                "A or B" if letter == "A" else "C or D", ", with `timerReset`" if resets else ""):
+               span(cost) for (letter, resets), cost in ticks.items()}}
 
 
 def synced_read(general):
@@ -19981,6 +19997,9 @@ WAITS = {
     "a start of a pitch source": (2, "start", ("pitch",)),
     "a new note of a pitch source": (2, "note", ("pitch",)),
     "a new note of a pitch source, the fine bytes alone": (2, "fine", ("pitch",)),
+    "a recut of a pitch source": (2, "recut", ("pitch",)),
+    "a deferred start of a pitch source": (2, "start", ("pitch", "deferred")),
+    "a deferred start of the pitch source that runs": (2, "start", ("pitch", "deferred", "same")),
 }
 # The rows of the table with the cycles of a tick for a pitch source, by the
 # number of registers that the tick writes.
@@ -19988,10 +20007,11 @@ PITCH_WRITES = ("a pitch source, no register written", "a pitch source, one regi
                 "a pitch source, two registers", "a pitch source, three registers")
 
 
-def pitch_wait_tune(kind, rate):
-    """The tune of wait_tune for a pitch source of 64 rows and 16 levels, which
-    starts again or gets a new note in every row. The new notes have other
-    bits 15 to 8, or with kind "fine" the same ones."""
+def pitch_wait_tune(kind, has, rate):
+    """The tune of wait_tune for a pitch source of 64 rows and 16 levels. In
+    every row it starts, gets a new note or gets another cut. The new notes
+    have other bits 15 to 8, or with kind "fine" the same ones. The starts are
+    of two sources in turn, or with "same" always of one."""
     rows, same = 64, rate == WAIT_DRUM
     first = 1 if same else 2
     waves = [[(row * 5 + away) % 16 for row in range(rows)] for away in range(2)]
@@ -20001,8 +20021,12 @@ def pitch_wait_tune(kind, rate):
                                     prescaler=rate[0], count=rate[1])
         for row in range(1, rows):
             if kind == "start":
-                timer["source"][row], timer["placeReset"][row] = first + row % 2, 1
-            if kind != "once":
+                timer["source"][row] = first + (0 if "same" in has else row % 2)
+                timer.setdefault("deferred" if "deferred" in has else "placeReset", {})[row] = 1
+            if kind == "recut":
+                timer.setdefault("first", {})[row] = row % 3
+                timer.setdefault("last", {})[row] = rows - 4 + row % 4
+            elif kind != "once":
                 timer["note"][row] = 200 + (1 if kind == "fine" else 128) * (row % 2)
                 timer["detune"][row] = 1
         timers[letter] = timer
@@ -20019,7 +20043,7 @@ def wait_tune(columns, kind, has, rate):
     each have the feature, at this rate, and Timer A has a digidrum. If the
     rate is WAIT_DRUM, only Timer A has the feature."""
     if not isinstance(has, int) and "pitch" in has:
-        return pitch_wait_tune(kind, rate)
+        return pitch_wait_tune(kind, has, rate)
     rows, same = 64, rate == WAIT_DRUM
     first = 1 if same else 2
     syncs, regs = None, {"r7": [56] + [-1] * (rows - 1)}
@@ -20237,6 +20261,8 @@ def waits_runs():
             own = "-"
         if has(label, "near"):
             plain = "-"
+        if kind == "recut" and has(label, "pitch"):
+            buffered = max(buffered, late)      # the timer of the recut waits longer
         row = ["**%d**" % n if n != "-" and n > WAIT_PERIOD else str(n)
                for n in (own, plain, buffered)]
         print("%-66s plain: %8s on the same timer, %8s on another; buffered: %8s"
@@ -21118,10 +21144,14 @@ SPLIT_WAIT_MEAN = 2400
 SPLIT_WAIT_MOST = 3800
 # The same limits for a tune with a pitch source. If a row changes the note or
 # starts the source, the advance fills a chain of handlers. The highest are
-# 1,172 cycles on average and 3,366 at most, for two random tunes of
-# pitch_files.
-SPLIT_PITCH_MEAN = 1300
-SPLIT_PITCH_MOST = 3600
+# 1,474 cycles on average and 4,156 at most, for the tune `pitch-cut` of the
+# kit.
+SPLIT_PITCH_MEAN = 1500
+SPLIT_PITCH_MOST = 4200
+# And for a tune with both, a pitch source and a start that waits. The highest
+# are 3,677 cycles on average and 6,494 at most, for `pitch-deferred`.
+SPLIT_BOTH_MEAN = 3800
+SPLIT_BOTH_MOST = 6600
 
 
 # The tune on which -split measures F if the tunes of a run do not have a
@@ -21240,8 +21270,9 @@ def split_runs(names):
     - Each tune whose extra cost is more than F + SPLIT_MEAN cycles on
       average, or F + SPLIT_MOST at most. If a deferred start of the tune
       waits for more than a frame, the limits are F + SPLIT_WAIT_MEAN and
-      F + SPLIT_WAIT_MOST, and with a pitch source F + SPLIT_PITCH_MEAN and
-      F + SPLIT_PITCH_MOST. The highest one applies. The run then fails.
+      F + SPLIT_WAIT_MOST, with a pitch source F + SPLIT_PITCH_MEAN and
+      F + SPLIT_PITCH_MOST, and with both F + SPLIT_BOTH_MEAN and F +
+      SPLIT_BOTH_MOST. The highest one applies. The run then fails.
     - The tunes with the highest extra cost, on average and at most.
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
@@ -21344,12 +21375,12 @@ def split_runs(names):
     past = []
     waits, pitched = {t[0] for t in tunes if t[5]}, {t[0] for t in tunes if t[6]}
     for how, limits, extra in (
-            ("on average", (SPLIT_MEAN, SPLIT_WAIT_MEAN, SPLIT_PITCH_MEAN),
+            ("on average", (SPLIT_MEAN, SPLIT_WAIT_MEAN, SPLIT_PITCH_MEAN, SPLIT_BOTH_MEAN),
              {t[0]: t[3] - t[1] - f for t in tunes}),
-            ("at most", (SPLIT_MOST, SPLIT_WAIT_MOST, SPLIT_PITCH_MOST),
+            ("at most", (SPLIT_MOST, SPLIT_WAIT_MOST, SPLIT_PITCH_MOST, SPLIT_BOTH_MOST),
              {t[0]: t[4] - t[2] - f for t in tunes})):
         for name, over in extra.items():
-            above = max(one for one, among in zip(limits, (extra, waits, pitched))
+            above = max(one for one, among in zip(limits, (extra, waits, pitched, waits & pitched))
                         if name in among)
             if over > above:
                 past.append(name)
@@ -21361,10 +21392,12 @@ def split_runs(names):
                 how, highest, extra[highest]))
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
                " and F + %d at most, or F + %d and F + %d for the %d with a deferred start"
-               " that waits, or F + %d and F + %d for the %d with a pitch source" % (
+               " that waits, or F + %d and F + %d for the %d with a pitch source, or F + %d and"
+               " F + %d for the %d with both" % (
                    len(tunes), left, f, len(tunes) - len(set(past)), SPLIT_MEAN, SPLIT_MOST,
                    SPLIT_WAIT_MEAN, SPLIT_WAIT_MOST, len(waits), SPLIT_PITCH_MEAN,
-                   SPLIT_PITCH_MOST, len(pitched)))
+                   SPLIT_PITCH_MOST, len(pitched), SPLIT_BOTH_MEAN, SPLIT_BOTH_MOST,
+                   len(waits & pitched)))
     print("\n".join(lines + wrong))
     if differ:
         raise SystemExit("-split: %s; %s differ from performance.md" % (

@@ -1499,7 +1499,9 @@ of these operations in each row. The sources of three columns are for
 `setVoice` and have several coarse values, so their ticks first write 15
 (SPEC.md 5.1.3). Waits above 1,003 cycles are in bold. In the plain
 player a wait can be longer on the timer of the operation itself than on
-another timer. In the buffered player it is the same on all timers.
+another timer. In the buffered player it is the same on all timers. Only
+for a recut of a pitch source it is shorter on another timer, 196 cycles
+as in the plain player.
 
 | a tick waits for | plain, the same timer | plain, another timer | buffered |
 |---|---:|---:|---:|
@@ -1523,6 +1525,9 @@ another timer. In the buffered player it is the same on all timers.
 | a start of a pitch source | 86 | 168 | 168 |
 | a new note of a pitch source | 94 | 168 | 168 |
 | a new note of a pitch source, the fine bytes alone | 94 | 168 | 168 |
+| a recut of a pitch source | 524 | 196 | 554 |
+| a deferred start of a pitch source | 144 | 304 | 348 |
+| a deferred start of the pitch source that runs | 141 | 304 | 348 |
 | a sync of length 1 | - | 184 | 184 |
 | a sync of length 16 | - | **1,144** | **1,144** |
 | a start on a sync target, length 1 | - | 420 | 520 |
@@ -1662,9 +1667,9 @@ have the entries of an SNDH file, and their sizes are in
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
 | Plain | 15,766 | 15,464 |
-| Deferred | 21,066 | 20,944 |
-| Lookup | 38,766 | 38,534 |
-| Lookup and deferred | 51,548 | 53,352 |
+| Deferred | 21,062 | 20,940 |
+| Lookup | 40,262 | 40,030 |
+| Lookup and deferred | 54,382 | 56,186 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1788,12 +1793,12 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 16,800 | 15,640 |
+| PC-relative growth | 18,296 | 18,474 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,828 | 2,946 |
 | Sync and handlers | 5,696 | 5,754 |
 | Claim list | 1,464 | 1,552 |
-| Pitch sources | 3,396 | 3,396 |
+| Pitch sources | 4,892 | 6,234 |
 
 | Cut code | Routines | Frame code per effect |
 |---|---|---|
@@ -2012,6 +2017,40 @@ cost. The limit for the play call does not include these cycles
 once for each effect that plays it, and that of the scales. A source of 64
 rows and 16 levels needs 47 ms at 8 MHz.
 
+**What does a cut cost?** A tick under a cut writes the same registers as
+in the whole source, for the same number of cycles. The first tick after
+another cut costs 104 cycles, as one that writes three registers. On an
+effect on which a cut of the source or a deferred start comes at any time
+in the tune, a start and a new note cost more:
+
+| Source, under a cut | Start | Another note or detune | The same with a coarse bit of 0 | Another cut | Init |
+|---|---|---|---|---|---|
+| 8 rows, 8 levels | 2,296 to 2,930 | 2,050 to 2,356 | 780 to 782 | 2,890 to 3,198 | 43,368 to 43,740 |
+| 16 rows, 8 levels | 2,468 to 3,170 | 2,222 to 2,596 | 904 to 906 | 3,062 to 3,348 | 70,458 to 71,734 |
+| 32 rows, 16 levels | 3,076 to 3,870 | 3,096 to 3,338 | 1,256 | 3,670 to 3,970 | 195,584 |
+| 64 rows, 16 levels | 3,864 to 4,740 | 3,922 to 4,220 | 1,644 | 4,458 to 4,882 | 379,798 |
+| 64 rows, 16 levels, in steps of 5 | 4,044 to 5,732 | 4,168 to 5,146 | 1,644 | 4,638 to 5,008 | 385,264 |
+
+These cycles are for a player without deferred starts. With deferred
+starts in the player each of them is 92 to 172 cycles more, except init.
+The other effects of the tune cost what they do without a cut.
+
+**What does a deferred start cost?** The frame of its row fills the
+handlers, as for an immediate start. It also prepares the switch, and
+replaces a start that still waits. This table is for a player with
+deferred starts:
+
+| Source, with a deferred start | Immediate start | Deferred start after another pitch source | After a source of volumes | After the same source | Init | Init with a third chain |
+|---|---|---|---|---|---|---|
+| 8 rows, 8 levels | 2,474 to 3,430 | 4,782 to 5,728 | 5,420 to 5,558 | 5,524 to 5,682 | 44,630 to 44,878 | 51,118 to 51,550 |
+| 16 rows, 8 levels | 2,646 to 3,590 | 4,954 to 5,888 | 5,584 to 5,710 | 5,724 to 5,878 | 71,720 to 72,872 | 82,316 to 84,184 |
+| 32 rows, 16 levels | 3,554 to 4,302 | 5,828 to 6,550 | 6,372 | 6,540 to 6,598 | 196,846 | 215,826 |
+| 64 rows, 16 levels | 4,412 to 5,192 | 6,654 to 7,440 | 7,262 | 7,424 to 7,496 | 381,060 | 416,836 |
+| 64 rows, 16 levels, in steps of 5 | 4,724 to 5,768 | 7,032 to 8,148 | 7,706 to 7,978 | 7,670 to 8,104 | 386,526 | 422,610 |
+
+A source has a third chain of handlers if a deferred start of it can come
+while it runs (BINARIES.md 1.6).
+
 | Other cycles of a pitch source | Cycles |
 |---|---|
 | a reset of the place | 754 |
@@ -2020,9 +2059,15 @@ rows and 16 levels needs 47 ms at 8 MHz.
 | a row that sets no column, with 3 timers | 104 |
 | a row that sets no column, with 4 timers | 108 |
 | 1,000 entries of a scale, at init | 86,000 |
+| a deferred start of a source of volumes, after a pitch source | 3,168 |
+| the switch of a deferred start on Timer A or B | 104 |
+| the switch of a deferred start on Timer A or B, with `timerReset` | 134 |
+| the switch of a deferred start on Timer C or D | 144 |
+| the switch of a deferred start on Timer C or D, with `timerReset` | 174 |
 
 The twelve columns of the note and the detune are the largest part of the
-cost of a row that sets no column.
+cost of a row that sets no column. The cycles of a switch are those above
+the same tick without the switch.
 
 </details>
 
@@ -2099,13 +2144,15 @@ cheaper, and the overhead is the same.
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
 | `-split`, a start waits | 380 | 2,400 | 3,800 |
-| `-split`, a pitch source | 380 | 1,300 | 3,600 |
+| `-split`, a pitch source | 380 | 1,500 | 4,200 |
+| `-split`, a pitch source and a start waits | 380 | 3,800 | 6,600 |
 
 The second row is for a tune in which a deferred start waits for more
 than a frame. The advance follows the running timer in each frame of the
 wait. In the next two tables these tunes are `deferred` and `cuts`. The
 third row is for a tune with a pitch source, because the advance fills a
-chain of handlers for a new note.
+chain of handlers for a new note. The last row is for a tune with both,
+such as `pitch-deferred` of the kit.
 
 The next two tables have seven tunes of the kit, with deferred starts,
 mappings, cuts, copy from frame and syncs. They ran on
@@ -2280,16 +2327,16 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 148,790 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 141,858 |
-| DTX7 at unit 2, without a front | 1 | 27,064 | 107,834 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 148,794 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 141,862 |
+| DTX7 at unit 2, without a front | 1 | 27,064 | 107,838 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
 6,932 bytes, 4.7%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 110,838 bytes in DTX3 with a front, and 107,834
+tunes at unit 2 is then 110,842 bytes in DTX3 with a front, and 107,838
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

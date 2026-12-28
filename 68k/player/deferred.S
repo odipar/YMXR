@@ -625,12 +625,16 @@ ymxr_pend:      move.w  d4,-(sp)
                 move.w  FX_HOOKW(a3),d4
                 cmp.w   (a5),d4
                 bne.s   .still
+; In a tune that defers a start from or to a pitch source, init writes a branch
+; over the next two instructions (pitch_wait.S, ymxr_wpend).
+ymxr_pend_take  equ     *
                 bsr.s   ymxr_take
                 bra.s   .done
 .still:         tst.w   d5
                 beq.s   .done                   ; left pending
                 move.w  d4,(a5)                 ; dropped
                 clr.b   FX_PENDING(a3)
+ymxr_pend_done  equ     *
 .done:          move.w  (sp)+,sr
                 move.w  (sp)+,d4
                 tst.b   FX_PENDING(a3)
