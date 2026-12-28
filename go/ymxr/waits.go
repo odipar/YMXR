@@ -1,11 +1,15 @@
 package ymxr
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
-// TimerRow has the operation of a row on one timer, for WaitsOf: a start, a stop
-// or a restore, or without these a change. Repeats is about the source of the
-// start. Select, Count and Rows are the rate and the rows of the cut after the
-// row, each -1 if the row leaves it as it is. Timer and Place are the two resets.
+// TimerRow has the operation of a row on one timer, for WaitsOf: a start, a
+// stop or a restore, or without these a change. Repeats is about the source of
+// the start. Select, Count and Rows are the rate and the rows of the cut after
+// the row, each -1 if the row leaves it as it is. A start always has Rows.
+// Timer and Place are the two resets.
 type TimerRow struct {
 	Starts, Deferred, Repeats bool
 	Stops, Restores           bool
@@ -34,10 +38,12 @@ type Waits struct {
 // loop, 1.
 //
 // The rows do not determine the tick of the switch, so this counts how late it
-// can be. A start waits for the ticks of all rows of the cut that runs, and one
-// tick more. Each row that resets the timer in that time adds a tick. The rate
-// is the one after each row. A new count is used from the next period on (YMXS,
-// SPEC.md 3.3.5), so the period that runs can be longer than the ones after it.
+// can be. A start waits for the ticks of all rows of the cut that runs, and
+// one tick more. Each row that resets the timer in that time adds a tick. The
+// rate is the one after each row. A new count is used from the next period on
+// (YMXS, SPEC.md 3.3.5), so the period that runs can be longer than the ones
+// after it. A timer that runs goes on at its rate through a start that leaves
+// the rate as it is.
 //
 // If a source plays once and can have ended, the start can be performed at its
 // row, and can also wait as long as for another source.
@@ -91,13 +97,15 @@ func also(list []int, sources []running) []int {
 	return list
 }
 
-// waiting is a timer after a row: the last start, as if it was performed at its
-// row, and the earlier ones that can still run while it waits, the first one
-// first. The row of the last start is -1 if the timer is stopped. dropped then
-// has the earlier ones that could still run at the stop.
+// waiting is a timer after a row: the last start, as if it was performed at
+// its row, and the earlier ones that can still run while it waits, the first
+// one first. The row of the last start is -1 if the timer is stopped. dropped
+// then has the earlier ones that could still run at the stop. selects and
+// count are the last ones that a row set, for a start on a stopped timer.
 type waiting struct {
 	last             running
 	earlier, dropped []running
+	selects, count   int
 	rate             int64
 }
 
@@ -119,6 +127,12 @@ type running struct {
 
 // plays performs the operation of a row.
 func (w *waiting) plays(f int, row TimerRow) {
+	if row.Select >= 0 {
+		w.selects = row.Select
+	}
+	if row.Count >= 0 {
+		w.count = row.Count
+	}
 	switch {
 	case row.Stops:
 		w.stops()
@@ -145,24 +159,38 @@ func (w *waiting) stops() {
 	w.last, w.earlier = running{row: -1}, nil
 }
 
-// starts begins a source, at once or after the one that runs. A timer without a
-// reset goes on with its period, which has the count of the source before.
+// starts begins a source, at once or after the one that runs. A timer without
+// a reset goes on with its period, which has the count of the source before.
+// If an immediate start leaves the select or the count as it is, the timer has
+// that of the source before, and the largest one if this can be one of
+// several.
 func (w *waiting) starts(f int, row TimerRow) {
 	next := running{row: f, repeats: row.Repeats, rows: int64(row.Rows),
-		divisor: divisor(row.Select), count: steps(row.Count)}
-	next.rest = next.whole(w.rate)
-	w.dropped = nil
+		divisor: divisor(w.selects), count: steps(w.count)}
+	var runs []running
 	if w.last.row >= 0 {
-		runs := append(slices.Clone(w.earlier), w.last)
-		for _, one := range runs {
-			if !row.Timer {
-				next.extra = max(next.extra, one.left(next.divisor, w.rate)-next.period(w.rate))
-			}
+		runs = append(slices.Clone(w.earlier), w.last)
+	}
+	goes := len(runs) > 0 && !row.Deferred
+	if goes && row.Select < 0 {
+		next.divisor = slices.MaxFunc(runs, func(a, b running) int {
+			return cmp.Compare(a.divisor, b.divisor)
+		}).divisor
+	}
+	if goes && row.Count < 0 {
+		next.count = slices.MaxFunc(runs, func(a, b running) int {
+			return cmp.Compare(a.count, b.count)
+		}).count
+	}
+	next.rest = next.whole(w.rate)
+	for _, one := range runs {
+		if !row.Timer {
+			next.extra = max(next.extra, one.left(next.divisor, w.rate)-next.period(w.rate))
 		}
-		w.earlier = nil
-		if row.Deferred {
-			w.earlier = runs
-		}
+	}
+	w.dropped, w.earlier = nil, nil
+	if row.Deferred {
+		w.earlier = runs
 	}
 	w.last = next
 }

@@ -303,6 +303,30 @@ func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
 			p.effect(8, 1, 0, 0, 0x80|ymxr.PlaceReset|7)
 		}, []string{"11: effect 1 sets its note while the start of row 5 can still wait, and" +
 			" that start is from or to a pitch source"}},
+		{"a reset of the timer, which writes the kept count", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[ymxr.Effect+7][4] = 120
+			p.effect(5, 1, 0, 0x83, deferred|7, 240)
+			p.effect(6, 1, 0, 0, 0x80|ymxr.TimerReset|7)
+			p.note(11, 1, 0, 0, 0)
+		}, []string{
+			"9: effect 1 sets its note while the start of row 5 can still wait, and that start" +
+				" is from or to a pitch source",
+			"9: effect 1 sets its cut while the start of row 5 can still wait, and that start" +
+				" is from or to a pitch source"}},
+		{"an immediate start that leaves the rate to the timer", func(p *pitchTune) {
+			waits(p)
+			p.effect(5, 1, 0, 0x83, deferred|7, 60)
+			p.effect(6, 1, 0, 0x83)
+			p.note(6, 1, coarse, 100, 0)
+			p.effect(7, 1, 0, 0x83, deferred|7)
+			p.note(7, 1, coarse, 100, 0)
+			p.note(11, 1, 0, 0, 0)
+		}, []string{
+			"9: effect 1 sets its note while the start of row 7 can still wait, and that start" +
+				" is from or to a pitch source",
+			"9: effect 1 sets its cut while the start of row 7 can still wait, and that start" +
+				" is from or to a pitch source"}},
 		{"a note while a start on another target waits", func(p *pitchTune) {
 			waits(p)
 			p.effect(5, 1, 0x80|8, 0x84)
