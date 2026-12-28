@@ -53,8 +53,8 @@ kit](conformance/README.md), each in one SNDH file.
 | none of these | 7,048 to 7,508 |
 | deferred starts | 11,756 |
 | mappings, cuts or copies from frame | 13,032 to 15,600 |
-| both | 19,792 to 23,020 |
-| pitch sources | 12,824 to 15,652 |
+| both | 19,796 to 23,024 |
+| pitch sources | 12,824 to 15,648 |
 
 ## Tunes with the same samples
 
