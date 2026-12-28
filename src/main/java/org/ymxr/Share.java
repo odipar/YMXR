@@ -145,6 +145,7 @@ final class Share {
                             start.target(), start.deferred(),
                             new Change(change.prescaler(), change.count(), mapping,
                                     change.cut(), change.note(), change.detune(),
+                                    change.levelPart(), change.shapePart(),
                                     change.timerReset(), change.placeReset()));
                 }
                 operations.put(one.getKey(), operation);

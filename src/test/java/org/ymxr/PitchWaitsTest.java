@@ -54,7 +54,7 @@ final class PitchWaitsTest {
 
     /** A start on this target at that rate, with this note and detune and both
      *  resets. */
-    private static Start slow(int source, Target target, int note, int detune) {
+    static Start slow(int source, Target target, int note, int detune) {
         return new Start(source, Optional.of(target), false,
                 new Change(Optional.of(Prescaler.BY_200), OptionalInt.of(122), Map.of(),
                         Optional.empty(), OptionalInt.of(note), OptionalInt.of(detune), true,
@@ -62,7 +62,7 @@ final class PitchWaitsTest {
     }
 
     /** The start as a deferred one. */
-    private static Start deferred(Start start) {
+    static Start deferred(Start start) {
         return new Start(start.source(), start.target(), true, start.change());
     }
 
@@ -71,7 +71,8 @@ final class PitchWaitsTest {
         Change change = start.change();
         return new Start(start.source(), start.target(), start.deferred(),
                 new Change(change.prescaler(), change.count(), change.mapping(), change.cut(),
-                        change.note(), change.detune(), change.timerReset(), false));
+                        change.note(), change.detune(), change.levelPart(), change.shapePart(),
+                        change.timerReset(), false));
     }
 
     /** The start with this cut. */
@@ -80,12 +81,12 @@ final class PitchWaitsTest {
     }
 
     /** A row with this operation of Timer A. */
-    private static Row on(Operation operation) {
+    static Row on(Operation operation) {
         return PitchesTest.alone(Timer.A, operation);
     }
 
     /** The error of the converter for a tune, or an empty text. */
-    private static String errorOf(Tune tune) {
+    static String errorOf(Tune tune) {
         try {
             Schema.of(tune);
             return "";
@@ -141,12 +142,12 @@ final class PitchWaitsTest {
                 new Pitch.Pair(0, 2, 32, 3, 1, true, true, false));
     }
 
-    private static void pairs(String name, Tune tune, Pitch.Pair... want) {
+    static void pairs(String name, Tune tune, Pitch.Pair... want) {
         assertEquals(List.of(want), Schema.of(tune).columns().pitch.pairs(), name);
     }
 
     /** The end of the error for a change while a start waits. */
-    private static final String REST = " can still wait, and a row changes the note, the detune"
+    static final String REST = " can still wait, and a row changes the note, the detune, a part"
             + " or the cut of a source on a pitch target before such a start or after its"
             + " switch";
 
