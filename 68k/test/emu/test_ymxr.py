@@ -5743,43 +5743,190 @@ def buffered_switches():
 
 
 def waiting_rows():
-    """The tunes of buffered_rows, each as the sources, the cases, and the
-    options of effects_tune. A case is ten rows: its title, the operations of
-    Timer A by row, whether its tick is late, and the values of R12.
+    """The tunes of buffered_rows, each with its cases. A case is ten rows of
+    Timer A: its title, and by how many MFP cycles the ticks come later than
+    in the model.
 
     In a case, a source runs from row 0 on, and its last tick comes 48 MFP
-    cycles after the call of row 3 in the model, or 352 or 552 before it. A
-    deferred start in row 2 or 3 waits for that tick. The next row has
-    another operation for the timer, or no later row has one. In the last
-    tune copy from frame waits, and later rows set the register that it
-    copies."""
-    def start(source, by=200, count=200, reset=0, deferred=0, target=8):
-        return ("start", source, target, by, count, reset, reset, deferred)
+    cycles after the call of row 3. If the ticks are late, that is 152 to 552
+    before the call in the model. A deferred start in row 2 or 3 waits for
+    that tick. The next row has another operation for the timer, or no later
+    row has one. With the lookup there are two more tunes. In one, copy from
+    frame waits, and later rows set the register that it copies. In the other
+    a pitch source runs, or waits, or both."""
+    def cases(pairs, operations):
+        """Every second combination of a running source and one that waits,
+        the row of the start, a late tick or not, and what the next row does.
+        So of two that differ in one part, one is a case."""
+        for (p, ((one, *first), (two, *second))), row, late in itertools.product(
+                enumerate(pairs), (2, 3), (0, 1)):
+            for o, (name, op) in enumerate(operations(first, second, late)):
+                if (p + row + late + o) % 2:
+                    yield first, second, row, late, op, \
+                        "%s, and %s that waits from row %d%s%s" % (
+                            one, two, row, ", with a late tick" if late else "",
+                            ", then " + name if name else "")
 
-    running = [("square", [14, 1], 0), ("loop", [13, 8, 4], 0), ("fall", [13, 8, 4], None)]
-    waiting = [("square", [15, 0], 0), ("loop", [12, 11, 7, 6], 0), ("fall", [10, 9, 5], None)]
-    others = [("square", [9, 2], 0), ("loop", [10, 5, 3], 0)]
-    cases = []
-    # each running source, its count, and the source that waits
-    for (one, count, two), row, late in itertools.product(
-            ((1, 123, 4), (1, 123, 6), (2, 82, 5), (3, 82, 6)), (2, 3), (False, True)):
-        ops = {0: start(one, count=count - late, reset=1), row: start(two, deferred=1)}
-        title = "a %s, and a %s that waits from row %d%s" % (
-            running[one - 1][0], waiting[two - 4][0], row, ", with a late tick" if late else "")
-        cases.append((title, ops, late, None))
-        cases += [("%s, then %s" % (title, name), {**ops, row + 1: op}, late, None)
-                  for name, op in (
-                      ("a deferred start", start(8, 64, 99, reset=int(late), deferred=1)),
-                      ("a start of a square", start(7, 100, 150)),
-                      ("another count", ("retune", 200, 77, 0, 0)),
-                      ("both resets", ("retune", 200, 77, 1, 1)), ("a stop", ("stop",)))]
-    tunes = [(running + waiting + others, cases, {})]
-    if MAP:
-        tunes.append((running[1:2], [
-            ("a loop, and copy from frame that waits", {
-                0: start(1, count=82, reset=1), 3: start(0, deferred=1, target=12)}, False,
-             [3, -1, -1, -1, 9, 7, -1, 5, -1, 6])], dict(copies=True)))
+    def start(source, by=200, count=200, timer=0, place=0, deferred=0, target=8):
+        return ("start", source, target, by, count, timer, place, deferred)
+
+    # the name, the number of the source, its count, and the ticks to its last row
+    square, loop, ends = (("a square", 1, 123, 2), ("a loop", 2, 82, 3),
+                          ("a source that ends", 3, 82, 3))
+    sources = [("square", [14, 1], 0), ("loop", [13, 8, 4], 0), ("fall", [13, 8, 4], None),
+               ("square", [15, 0], 0), ("loop", [12, 11, 7, 6], 0), ("fall", [10, 9, 5], None),
+               ("square", [9, 2], 0), ("loop", [10, 5, 3], 0)]
+    ops, titles = {}, []
+    for (one, count, ticks), (two,), row, late, op, title in cases(
+            ((square, ("a square", 4)), (square, ("a source that ends", 6)),
+             (loop, ("a loop", 5)), (ends, ("a source that ends", 6))),
+            lambda _, __, late: [
+                ("", None), ("a deferred start", start(8, 64, 99, late, late, 1)),
+                ("a start of a square", start(7, 100, 150)),
+                ("another count", ("retune", 200, 77, 0, 0)),
+                ("both resets", ("retune", 200, 77, 1, 1)), ("a stop", ("stop",))]):
+        at = 10 * len(titles)
+        ops[at] = start(one, count=count - late, timer=1, place=1)
+        ops[at + row] = start(two, place=int("resets" in title), deferred=1)
+        if op:
+            ops[at + row + 1] = op
+        titles.append((title, 200 * ticks * late))
+    tunes = [(effects_tune("waiting", 10 * len(titles), sources, {"A": ops}), titles)]
+    if not MAP:
+        return tunes
+    tunes.append((effects_tune(
+        "waiting copy", 10, sources[1:2],
+        {"A": {0: start(1, count=82, timer=1, place=1), 3: start(0, deferred=1, target=12)}},
+        {"r7": [56] + [-1] * 9, "r12": [3, -1, -1, -1, 9, 7, -1, 5, -1, 6]}, copies=True),
+        [("a loop, and copy from frame that waits", 0)]))
+
+    def begin(source, note=None, first=0, last=None, detune=1, **more):
+        """The columns of a start: of a pitch source with a note, and of a
+        source of volumes without one."""
+        length = len(waves[source - 1]) - 1
+        return dict({"source": source, "target": 8 if note is None else pitch_tunes.PITCH_TONE,
+                     "prescaler": 200, "count": 200, "first": first,
+                     "last": length if last is None else last},
+                    **({} if note is None else {"note": note, "detune": detune}), **more)
+
+    waves = [[0, 2, 1], [3, 1, 0, 2], [13, 8, 4], [12, 11, 7, 6]]
+    columns, titles = collections.defaultdict(dict), []
+    wave, one, loop = (("a pitch source", dict(source=1, note=512), 82, 3),
+                       ("a cut of one row", dict(source=2, note=512, first=2, last=2), 246, 1),
+                       ("a loop", dict(source=3), 82, 3))
+    second, other = ("a pitch source", dict(source=2, note=640, detune=2)), ("a loop", dict(source=4))
+
+    def tones(had, waits):
+        """Whether both are pitch sources. A start between the two kinds of
+        target has to reset the place."""
+        return "note" in had[0] and "note" in waits[0]
+
+    resets = {"prescaler": 200, "placeReset": 1}
+    for (had, count, ticks), (waits,), row, late, op, title in cases(
+            ((wave, second), (loop, second), (wave, other), (one, second)),
+            lambda had, waits, late: [
+                ("", None),
+                ("a deferred start", begin(1, 700, timerReset=late, placeReset=1, deferred=1,
+                                           prescaler=64, count=99)),
+                ("a reset of the place", resets),
+                ("a start", begin(1, 700, prescaler=100, count=150,
+                                  placeReset=int(not tones(had, waits)))),
+                ("both resets", dict(resets, count=77, timerReset=1))]):
+        at = 10 * len(titles)
+        rows = {0: dict(begin(**had), timerReset=1, placeReset=1), row: dict(
+            begin(**waits), deferred=1, placeReset=int(late or not tones([had], [waits])))}
+        rows[0]["count"] = count - late
+        if op:
+            rows[row + 1] = op
+        for n, one_row in rows.items():
+            for name, value in one_row.items():
+                if value or name in ("first", "last"):      # a flag is 1 or unset
+                    columns[name][at + n] = value
+        titles.append((title, 200 * ticks * late))
+    tunes.append((pitch_tunes.written(
+        "waiting pitch", 10 * len(titles), waves,
+        [[n * step for n in range(16)] for step in (3, 16)],
+        {"A": columns}), titles))
     return tunes
+
+
+class InTime:
+    """A machine of buffered_rows whose Timer A runs in time (Timers). A tick
+    in a call comes DUE MFP cycles after its start, at the instruction that
+    tick_places selects. It only comes if the timer has reached its end there:
+    the call may have stopped the timer or started it again before."""
+
+    DUE = 60
+
+    def __init__(self, m, effects, clocks):
+        self.m, self.clocks, self.done = m, clocks, 0
+        self.timers = Timers.of_machine(m, effects)
+
+    def __getattr__(self, name):
+        return getattr(self.m, name)
+
+    def applied(self):
+        """Moves the timer on to the last write of the call."""
+        self.timers.apply(self.m.mfp[self.done:])
+        self.done = len(self.m.mfp)
+
+    def counted(self):
+        """Writes the counter of the timer to its data register, which the
+        player reads."""
+        self.m.mu.mem_write(TIMER[0]["data"], bytes([self.timers.counter(0) & 255]))
+
+    def call(self, name, **registers):
+        self.done, self.timers.now = 0, 0.0
+        self.counted()
+        return self.m.call(name, **registers)
+
+    def fire(self, vector):
+        """The tick in a call, for tick_places."""
+        self.timers.now = self.DUE
+        self.applied()
+        if self.timers.live(0) and self.timers.phase[0] <= self.DUE:
+            self.timers.fire_now(0, self.DUE)
+            self.counted()
+            self.m.fire(vector)
+            self.applied()
+
+    def early(self):
+        """The same tick just before the call. Returns its writes."""
+        self.timers.fire_now(0, self.DUE)
+        self.counted()
+        self.m.interrupt(TIMER[0]["vector"])
+        self.timers.apply(self.m.mfp)
+        return masked(self.m.psg)
+
+    def between(self):
+        """The ticks from a call to the next one. Returns the writes of the
+        call and of these ticks, in order."""
+        self.applied()
+        writes = masked(self.m.psg)
+        for _ in self.timers.due(self.clocks):
+            self.counted()
+            self.m.interrupt(TIMER[0]["vector"])
+            self.timers.apply(self.m.mfp)
+            writes += masked(self.m.psg)
+        return writes
+
+    def later(self, first=(), before=lambda: None):
+        """The writes of row 3, after `first`, and those of each row up to 9,
+        with the ticks after its call. Then the select and the count of the
+        timer. before runs before each call."""
+        rows = [tuple([*first, *self.between()])]
+        for _ in range(4, 10):
+            before()
+            self.call("play", a0=BUFFERED_WS)
+            rows.append(tuple(self.between()))
+        return (*rows, (self.timers.mode[0], self.timers.count[0], self.timers.pending[0]))
+
+    def keep(self):
+        return self.m.keep(), self.timers.keep()
+
+    def back(self, kept):
+        self.m.back(kept[0])
+        self.timers.back(kept[1])
 
 
 def buffered_rows():
@@ -5787,51 +5934,16 @@ def buffered_rows():
     plain player plays row 3 twice. The tick that makes the deferred start
     comes just before the call in one, and just after it in the other. In the
     buffered player it comes at each instruction of that call in turn
-    (tick_places). After each later row come two ticks, unless the timer has
-    stopped.
-
-    In rows 6 to 9 the calls and the ticks must then write the values of one
-    of the two, and the timer must have the select and the count of one of
-    the two (4.2.1, 4.8). These can be different ones, because the tick can
-    also come between two steps of row 3. R12 must have the value of a row
-    that sets it after the two ticks (4.4).
+    (tick_places). From row 3 on, the call and the ticks of each row must then
+    write the same as in one of the two, in the same order, and the timer must
+    end with the same select and count (4.2.1, 4.8). If they do not, the tick
+    comes at each instruction of the call of the plain player as well, because
+    it can also come between two steps of row 3.
 
     Returns the number of cases, and that of the places over all of them."""
     work = tempfile.mkdtemp(prefix="ymxr-rows")
-    timer, played, places = TIMER[0], 0, 0
-    vector = timer["vector"]
-
-    def ticked(m):
-        """Runs a tick, unless the timer is stopped. Returns its writes."""
-        if not m.byte(timer["ctrl"]) & 15:
-            return ()
-        m.interrupt(vector)
-        return tuple(masked(m.psg))
-
-    def later(m, values, watch=None):
-        """Plays rows 4 to 9 with their ticks. Returns the writes of rows 6 to
-        9, the control and the data register of the timer, and the first row
-        that sets R12 to a value that it does not have after the ticks."""
-        writes, chip, left = set(), {}, None
-        for row in range(4, 10):
-            if watch is not None:
-                watch.advance(title)
-            m.call("play", a0=BUFFERED_WS)
-            calls = [tuple(masked(m.psg)), ticked(m), ticked(m)]
-            for one in calls:
-                chip.update(one)
-            if left is None and values and values[row] not in (-1, chip.get(12)):
-                left = row
-            if row >= 6:
-                writes.update(calls)
-        return writes, (m.byte(timer["ctrl"]), m.byte(timer["data"])), left
-
-    for number, (sources, cases, options) in enumerate(waiting_rows()):
-        ops = {10 * n + row: op for n, case in enumerate(cases) for row, op in case[1].items()}
-        columns = {"r7": [56] + [-1] * (10 * len(cases) - 1)}
-        if cases[0][3]:
-            columns["r12"] = [value for case in cases for value in case[3]]
-        tune = effects_tune("waiting", 10 * len(cases), sources, {"A": ops}, columns, **options)
+    vector, played, places = TIMER[0]["vector"], 0, 0
+    for number, (tune, cases) in enumerate(waiting_rows()):
         tune["tunes"][0]["rate"] = 150
         # without -lazy and -restore, so that the timer stays with the player
         filled, FILLS[:] = FILLS[:], []
@@ -5841,51 +5953,40 @@ def buffered_rows():
         finally:
             FILLS[:] = filled
         assert not isinstance(pair, str), pair
-        plain, m = both = pair[1:]
-        for one in both:
+        for one in pair[1:]:
             one.hook_every()
-        watch, accesses = Advances(m, m.symbols), Accesses(m, BUFFERED_WS)
-        timers = Timers.of_machine(m, pair[0].effects)
-        for title, ops, late, values in cases:
-            length, ticks, held = len(sources[ops[0][1] - 1][1]), 0, 0
+        plain, m = both = [InTime(one, pair[0].effects, MFP_CLOCK / 150) for one in pair[1:]]
+        watch = Advances(m.m, m.symbols)
+        plain_used, used = Accesses(plain.m, BUFFERED_WS), Accesses(m.m, BUFFERED_WS)
+        for title, late in cases:
             for row in range(10):
                 watch.advance(title)
                 if row == 3:
-                    kept, before, allowed = m.keep(), plain.keep(), []
-                    for early in (True, False):
-                        plain.back(before)
-                        if early:
-                            ticked(plain)
-                        plain.call("play", a0=BUFFERED_WS)
-                        if not early:
-                            ticked(plain)
-                        allowed.append(later(plain, values))
+                    kept, before, divided = m.keep(), plain.keep(), None
+                    first = plain.early()
+                    plain.call("play", a0=BUFFERED_WS)
+                    allowed = [plain.later(first)]
                     plain.back(before)
-                    for n, address, _ in tick_places(m, vector, accesses):
-                        out = later(m, values, watch)
-                        assert all(part in both for part, *both in zip(out, *allowed)), \
+                    plain.call("play", a0=BUFFERED_WS)
+                    allowed.append(plain.later())
+                    plain.back(before)
+                    for n, _, _ in tick_places(m, vector, used):
+                        out = m.later(before=lambda: watch.advance(title))
+                        if out not in allowed and divided is None:
+                            divided = {plain.later() for _ in tick_places(plain, vector, plain_used)}
+                            plain.back(before)
+                        assert out in allowed or out in divided, \
                             "%s: with the tick at instruction %d of the play call of row 3 of" \
-                            " the buffered player, rows 6 to 9 write %s, the timer has %s, and" \
-                            " the first row whose R12 is left out is %s, not %s or %s" % (
-                                title, n + 1, *out, *allowed)
+                            " the buffered player, rows 3 to 9 write %s, not %s or %s" % (
+                                title, n + 1, out, *allowed)
                         places += 1
                     m.back(kept)
                 for one in both:
                     one.call("play", a0=BUFFERED_WS)
-                timers.apply(m.mfp)
-                for _ in range(held):
-                    for one in both:
-                        ticked(one)
-                    timers.apply(m.mfp)
-                held = 0
-                for _ in timers.due(MFP_CLOCK / pair[0].rate):
-                    ticks += 1
-                    if late and row == 2 and ticks == length:
-                        held = 1
-                    else:
-                        for one in both:
-                            ticked(one)
-                        timers.apply(m.mfp)
+                    if row == 0:
+                        one.applied()
+                        one.timers.phase[0] += late
+                    one.between()
             played += 1
     shutil.rmtree(work, ignore_errors=True)
     return played, places

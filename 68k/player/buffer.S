@@ -745,8 +745,15 @@ ymxr_ptailn:    movea.l (sp)+,a2
 ; the start resets the timer (INST_SKIP is a nop), the timer is stopped
 ; and its latched tick is dropped. Then come the count, the vector and
 ; the select, as in the installer (ticks.S, INSTALL), and the pass count
-; of the effect becomes 0. a1 is the installer, and d1 the offset of the
-; effect in ymxr_timers and in ymxr_pntab. d0 is clobbered.
+; of the effect becomes 0.
+;
+; Without the reset, that tick can have halted the timer, at the end of a
+; source that plays once. In the model the timer goes on, and its next
+; period has the count that the halt has loaded. So the select then comes
+; before the count as well.
+;
+; a1 is the installer, and d1 the offset of the effect in ymxr_timers and
+; in ymxr_pntab. d0 is clobbered.
 ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 lea     ymxr_timers-ymxr_bbase(a4),a2
                 adda.w  d1,a2                   ; the timer
@@ -754,11 +761,16 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 adda.w  d1,a3                   ; its other registers
                 movea.w 2(a2),a5                ; the control register
                 cmp.w   #$4E71,INST_SKIP(a1)
-                bne.s   .run
+                bne.s   .goes
                 move.b  3(a3),d0
                 and.b   d0,(a5)                 ; the timer stopped
                 movea.w (a3),a5
                 move.b  2(a3),(a5)              ; its latched tick dropped
+                bra.s   .run
+.goes:          move.b  6(a2),d0
+                and.b   (a5),d0
+                bne.s   .run
+                bsr.s   .select                 ; halted: it goes on
 .run:           movea.w 4(a3),a5
                 move.b  INST_CNT(a1),(a5)       ; the count
                 movea.w (a2),a5
@@ -768,20 +780,21 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 and.w   #9,d0                   ; WS_NPASS)
                 lea     WS_NPASS(a0),a5
                 clr.b   (a5,d0.w)
+                bsr.s   .select
+                movem.l (sp)+,a2-a3/a5
+                rts
+.select:        move.l  a3,-(sp)
                 movea.w 2(a2),a5
+                move.b  INST_SEL(a1),d0
                 tst.b   7(a2)
                 bpl.s   .alone
                 move.b  (a5),d0                 ; the other timer's bits kept
                 and.b   3(a3),d0
                 or.b    INSTS_SEL(a1),d0
-                movea.w 4(a3),a3
-                tst.b   (a3)                    ; the count read (effect.S)
-                move.b  d0,(a5)
-                bra.s   .out
 .alone:         movea.w 4(a3),a3
-                tst.b   (a3)
-                move.b  INST_SEL(a1),(a5)       ; the select
-.out:           movem.l (sp)+,a2-a3/a5
+                tst.b   (a3)                    ; the count read (effect.S)
+                move.b  d0,(a5)                 ; the select
+                movea.l (sp)+,a3
                 rts
 
 ; Two writes of the vector for a square on which a start waits in the model

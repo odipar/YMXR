@@ -112,7 +112,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 .endif
                 moveq   #7,d5                   ; the model's select, 0 where
                 and.b   FX_SELECT(a3),d5        ; the timer is stopped
-                beq.w   .stopped
+                beq.w   .halted
                 move.b  d5,FX_ASEL(a3)          ; the anchor, and the running
                 bsr.w   ymxr_manch              ; rate, for the model
                 move.b  FX_COUNT(a3),FX_AC(a3)  ; (buffer.S, ymxr_mpf)
@@ -464,6 +464,15 @@ ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1
                 moveq   #0,d0
                 rts
+; A source that plays once can have ended just before this call in the
+; model. In play its last tick can come later, and would run the handler of
+; the new start. ymxr_pnhalt runs that tick first (buffer.S). These 6 bytes
+; are in the part of the slot for the drop of a start.
+.halted:        ECALL   ymxr_pnhalt
+                move.b  FX_COUNT(a3),(a6)+
+                move.b  d6,d5
+                lsl.b   #3,d5
+                move.b  d5,(a6)+
 .stopped:       sf      FX_AOK(a3)              ; an arming derives it
                 movem.l (sp)+,d3/d6-d7/a1
                 move.w  d3,d1                   ; the source
