@@ -779,7 +779,9 @@ final class RigCallsTest {
      *  raster monitor and deferred starts, and on the players that ymxr-sndh
      *  links. A tick comes before every instruction of a call. Without -only
      *  the rig has a tick before one of 24 instructions, so the sixty-four
-     *  runs of the cores are shorter. */
+     *  runs of the cores are shorter. The number of addresses depends on the
+     *  address of each chain in 64 bytes, and with -defer two of them begin
+     *  at another one. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysPitchSources() {
         return played(List.of(List.of("-onlypitches", "-map"),
@@ -787,7 +789,8 @@ final class RigCallsTest {
                 List.of("-onlypitches", "-map", "-linked", "-lean", "-abs", "-cb")), "",
                 set -> set, (argv, said) -> assertTrue(said.startsWith("0\n")
                         && said.contains("pitch sources: 27 tunes, ")
-                        && said.contains("four tunes at 146 more addresses")
+                        && said.contains("four tunes at " + (argv.contains("-defer") ? 144 : 146)
+                                + " more addresses")
                         && said.contains("init of two with long sources at 10")
                         && said.contains("12 branches for a deferred start in five cores")
                         && Pattern.compile("\\b[1-9][0-9]{4,} calls with a tick before one of"

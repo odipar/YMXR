@@ -7258,7 +7258,7 @@ def pitch_room(code, symbols, cut):
         "Long sources", len(long),
         [[[row % 8, 8 + n % 8] for row in range(rows)] for n, rows in enumerate(long)],
         [[3 * level for level in range(16)]], {"A": timer})
-    at, _ = built("long-sources%s" % ("-cut" * cut), tune)
+    at, _ = built("cuts-of-long-sources" if cut else "long-sources", tune)
     code, symbols = played_on(at, code, symbols)
     bound = bind(convert(at, tempfile.mkdtemp())[0], tempfile.mkdtemp())
     size = equate("WS_STATE", symbols) + long_at(bound, 12)
