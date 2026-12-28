@@ -163,6 +163,9 @@ func (p *pitches) block() []string {
 		if pair.Waits && !pair.Cuts {
 			lines = append(lines, fmt.Sprintf("pair %d has bit 14 set, and its bit 15 is 0", k+1))
 		}
+		if pair.Again && !pair.Waits {
+			lines = append(lines, fmt.Sprintf("pair %d has bit 13 set, and its bit 14 is 0", k+1))
+		}
 		if pair.Target == ymxr.PitchBuzzer {
 			continue
 		}
@@ -344,7 +347,7 @@ func (p *pitches) meanwhile(i int, now trace.Effect) []*ymxr.PitchPair {
 		func(one *ymxr.PitchPair) bool { return one == nil })
 }
 
-// flags checks bits 15 and 14 of the pairs for a row that starts a source or
+// flags checks bits 15 to 13 of the pairs for a row that starts a source or
 // changes the cut. before has the pairs of the sources that can run before the
 // row, or nil. Each line comes once for a pair.
 func (p *pitches) flags(i int, now trace.Effect, before []*ymxr.PitchPair,
@@ -371,6 +374,8 @@ func (p *pitches) flags(i int, now trace.Effect, before []*ymxr.PitchPair,
 	for _, one := range before {
 		if one != nil {
 			once(one, one.Waits, "defers a start while source %d runs, and bit 14 of its pair is 0")
+			once(one, one.Again || one != pair,
+				"defers another start of source %d, which runs, and bit 13 of its pair is 0")
 		}
 	}
 }

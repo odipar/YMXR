@@ -40,15 +40,16 @@ func TestAPitchBlockReadsBack(t *testing.T) {
 	}
 }
 
-// In version 18 a pair has two flags above the number of its detunes. In
+// In version 18 a pair has three flags above the number of its detunes. In
 // version 17 these bits are part of that number (SPEC.md 3.7).
-func TestAPairHasTwoFlagsInVersion18(t *testing.T) {
+func TestAPairHasThreeFlagsInVersion18(t *testing.T) {
 	want := chords()
 	want.Pairs[0].Cuts = true
-	want.Pairs[2].Cuts, want.Pairs[2].Waits = true, true
+	want.Pairs[1].Cuts, want.Pairs[1].Waits = true, true
+	want.Pairs[2].Cuts, want.Pairs[2].Waits, want.Pairs[2].Again = true, true, true
 	block := want.Bytes()
 	plain := chords().Bytes()
-	for i, word := range []int{0x8002, 2, 0xC001} {
+	for i, word := range []int{0x8002, 0xC002, 0xE001} {
 		at := PitchHead + PitchPairBytes*i + 6
 		if got := GetWord(block, at); got != word {
 			t.Errorf("the word of pair %d is %#x, not %#x", i+1, got, word)
@@ -67,7 +68,7 @@ func TestAPairHasTwoFlagsInVersion18(t *testing.T) {
 		err.Error() != "the list of pair 1 is 32770"+rest {
 		t.Errorf("the error of version 17 is %v", err)
 	}
-	for bit := 0x2000; bit > 0x100; bit /= 2 {
+	for bit := 0x1000; bit > 0x100; bit /= 2 {
 		PutWord(block, PitchHead+6, 0x8002|bit)
 		if _, err := ReadPitch(block, 0, len(block), 5, true); err == nil ||
 			err.Error() != fmt.Sprintf("the list of pair 1 is %d", 2+bit)+rest {
@@ -77,8 +78,9 @@ func TestAPairHasTwoFlagsInVersion18(t *testing.T) {
 }
 
 // The workspace of version 18 has more bytes before the rows of a chain, and in
-// the record of each pair. The third pair is for the buzzer, with 4 rows. The
-// last term is the longest chain, once for each 65,536 bytes.
+// the record of each pair. A pair with the third flag has three chains. The
+// third pair is for the buzzer, with 4 rows. The last term is the longest chain,
+// once for each 65,536 bytes.
 func TestTheWorkspaceOfVersion18(t *testing.T) {
 	tables := func(rows []byte) *dtx.Table {
 		table, err := dtx.NewTable(len(rows), 0, 1, [][]byte{rows})
@@ -95,18 +97,21 @@ func TestTheWorkspaceOfVersion18(t *testing.T) {
 	pair := func(row, head, rows, record int) int { return row - 2 + 2*(head+row*rows) + record }
 	for _, one := range []struct {
 		cuts  bool
-		flags [3][2]bool
+		flags [3][3]bool
 		want  int
 	}{
-		{false, [3][2]bool{}, 2*pair(32, 0, 8, 44) + pair(64, 0, 4, 44) + 256},
-		{true, [3][2]bool{}, 2*pair(32, 32, 8, 64) + pair(64, 64, 4, 64) + 320},
-		{true, [3][2]bool{{true, false}}, pair(32, 128, 8, 64) + pair(32, 32, 8, 64) +
-			pair(64, 64, 4, 64) + 384},
-		{true, [3][2]bool{{true, false}, {true, true}, {true, true}}, pair(32, 128, 8, 64) +
-			pair(32, 192, 8, 64) + pair(64, 192, 4, 64) + 448},
+		{false, [3][3]bool{}, 2*pair(32, 0, 8, 44) + pair(64, 0, 4, 44) + 256},
+		{true, [3][3]bool{}, 2*pair(32, 32, 8, 68) + pair(64, 64, 4, 68) + 320},
+		{true, [3][3]bool{{true}}, pair(32, 128, 8, 68) + pair(32, 32, 8, 68) +
+			pair(64, 64, 4, 68) + 384},
+		{true, [3][3]bool{{true}, {true, true}, {true, true}}, pair(32, 128, 8, 68) +
+			pair(32, 192, 8, 68) + pair(64, 192, 4, 68) + 448},
+		{true, [3][3]bool{{true}, {true, true}, {true, true, true}}, pair(32, 128, 8, 68) +
+			pair(32, 192, 8, 68) + pair(64, 192, 4, 68) + 448 + 448},
 	} {
 		for i, flags := range one.flags {
 			block.Pairs[i].Cuts, block.Pairs[i].Waits = flags[0], flags[1]
+			block.Pairs[i].Again = flags[2]
 		}
 		if got, want := block.Room(sources, one.cuts), Align(shared+one.want); got != want {
 			t.Errorf("version 18 is %v, with the flags %v: %d bytes, not %d", one.cuts, one.flags,

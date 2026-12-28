@@ -14,6 +14,10 @@
 ;   with the note and the detune of its row. The handler for the installer is
 ;   the whole handler of that chain, at the row where the source begins. So the
 ;   first tick after the switch writes the complete period.
+; - A deferred start of the pair that runs. Up to the switch the running chain
+;   stays PR_NOW, PR_OTHER is the armed one, and PR_SWAP is below 0. Another
+;   deferred start can replace this one, so such a pair has a third chain, and
+;   each fill in that time writes the third one.
 ;
 ; Everything else is as for the other sources. Init writes calls of this file
 ; over some instructions of the frame code and of deferred.S, and for every other
@@ -80,13 +84,8 @@
                 PIECE   pitchwait_2
 ; ymxr_warm: arms a deferred start as ymxr_arm does (deferred.S), with the note
 ; and the detune in the high words of d2 and d3. a3 is the record and d4 the
-; effect.
-;
-; If another start is pending, ymxr_arm masks the timer, so the chain is filled
-; before that. In one case both chains of the pair are in use up to the switch:
-; the running source and the pending start have the same pair as the new start.
-; The fill then comes after the pending start is removed, with the timer masked
-; (ymxr_wfill).
+; effect. If another start is pending, ymxr_arm masks the timer, so the chain is
+; filled before that. For a third chain PR_SWAP is then 2 (ymxr_wturn).
 ymxr_warm:      cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bne.s   .new
                 movea.l FX_PAIR(a3),a4          ; for the number of its rows
@@ -101,13 +100,7 @@ ymxr_warm:      cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 move.w  d4,d0
                 lsl.w   #2,d0
                 movea.l (a6,d0.w),a6            ; the pair of the effect
-                cmp.b   #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
-                bne.s   .fill
-                cmpa.l  FX_PAIR+ARMOFF(a3),a6
-                bne.s   .fill
-                tst.b   PR_SWAP(a6)
-                bne.s   .arm
-.fill:          movem.l d1/d3-d4/a3,-(sp)
+                movem.l d1/d3-d4/a3,-(sp)
                 swap    d3
                 move.w  d3,-(sp)
                 bsr.s   ymxr_wchain
@@ -176,7 +169,7 @@ ymxr_wfill:     cmpi.l  #TAG_PITCH,d0
                 movea.l (a6),a5
                 movea.l PR_ROWS(a6),a4
 ; If the running source has the same pair, its chain stays PR_NOW up to the
-; switch (ymxr_wtake).
+; switch (ymxr_wturn).
                 sf      PR_SWAP(a6)
                 cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bne.s   .idle
@@ -205,10 +198,15 @@ ymxr_wfill:     cmpi.l  #TAG_PITCH,d0
                 .endif
                 movea.l (sp)+,a6
                 bra     ymxr_arm_armed
-; ymxr_wswap: the two chains of the pair at a6 change places.
+; ymxr_wswap: PR_NOW and PR_OTHER of the pair at a6 change places. ymxr_wthird:
+; PR_OTHER and PR_THIRD do.
 ymxr_wswap:     move.l  (a6),-(sp)
                 move.l  PR_OTHER(a6),(a6)
                 move.l  (sp)+,PR_OTHER(a6)
+                rts
+ymxr_wthird:    move.l  PR_OTHER(a6),-(sp)
+                move.l  PR_THIRD(a6),PR_OTHER(a6)
+                move.l  (sp)+,PR_THIRD(a6)
                 rts
 
 ; ymxr_whook: the running handler, in a5. For a pitch source this goes on at the
@@ -230,20 +228,28 @@ ymxr_whook:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bra     ymxr_arm_hook
 
 ; ymxr_wtake: the update of the record a3 after the switch (deferred.S,
-; ymxr_take). The branch here is over its first instruction. If the new source
-; is the one that ran before, its armed chain becomes PR_NOW.
+; ymxr_take). The branch here is over its first instruction.
 ymxr_wtake:     move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
                 bsr     ymxr_take+6
                 cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-                bne.s   .done
+                bne.s   ymxr_wturned
                 move.l  a6,-(sp)
                 movea.l FX_PAIR(a3),a6
-                tst.b   PR_SWAP(a6)
-                beq.s   .alone
-                sf      PR_SWAP(a6)
+                bsr.s   ymxr_wturn
+                movea.l (sp)+,a6
+ymxr_wturned:   rts
+
+; ymxr_wturn: the chains of the pair at a6 after the switch to it. If the pair
+; ran before, the armed chain becomes PR_NOW, and the next fill writes the one
+; that was free. PR_SWAP is 2 if a fill has already written that chain, which is
+; then PR_NOW, for a start that ymxr_arm has yet to arm. The other chain that
+; does not run becomes PR_THIRD.
+ymxr_wturn:     tst.b   PR_SWAP(a6)
+                beq.s   ymxr_wturned
+                bpl.s   .filled
                 bsr.s   ymxr_wswap
-.alone:         movea.l (sp)+,a6
-.done:          rts
+.filled:        sf      PR_SWAP(a6)
+                bra.s   ymxr_wthird
 
 ; ymxr_wremap and ymxr_wrecut: a remap and a recut in a tune with a pitch source
 ; (pitch_row.S, ymxr_premap and ymxr_precut). The running source is the one

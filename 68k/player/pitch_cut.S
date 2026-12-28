@@ -98,8 +98,20 @@ ymxr_qcut:      cmp.b   PR_CUT(a6),d0
 
 ; ymxr_qfill: fills the chain of the pair a6 that does not run, for the cut of
 ; the pair, and makes it the one that runs. The registers are those of PFILL
-; (pitch.S), and the high word of d2 is kept.
+; (pitch.S), and the high word of d2 is kept. While PR_SWAP is not 0, two chains
+; can be in use, and the third one is filled (pitch_wait.S).
 ymxr_qfill:     add.w   d1,d1
+                ENDPIECE pitchcut_3
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                PIECE   pitchwait_8
+                tst.b   PR_SWAP(a6)
+                beq.s   .two
+                move.b  #2,PR_SWAP(a6)
+                bsr.w   ymxr_wthird
+.two:
+                ENDPIECE pitchwait_8
+                .endif
+                PIECE   pitchcut_8
                 movem.l (a6),d3/a2-a5           ; PR_NOW to PR_OTHER
                 move.l  a5,(a6)
                 move.l  d3,PR_OTHER(a6)
@@ -538,7 +550,7 @@ ymxr_qwhole:    move.w  d1,CH_ROW(a5)
                 move.w  d1,d3
                 move.w  (a4,d1.w),d1            ; its aim is that of the row
                 move.w  (a5,d1.w),PX_AIM+2(a2)
-                ENDPIECE pitchcut_3
+                ENDPIECE pitchcut_8
                 .if     YMXR_DEFER
 ; For row L of a source from which a start is deferred, the aim is the one with
 ; the hook (pitch_wait.S).

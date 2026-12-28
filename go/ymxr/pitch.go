@@ -59,6 +59,7 @@ const (
 const (
 	pairCuts  = 0x8000
 	pairWaits = 0x4000
+	pairAgain = 0x2000
 )
 
 // ScaleEntries is the highest number of entries of a scale. The play call
@@ -116,13 +117,13 @@ func (s Scale) Periods() []int {
 // PitchPair is a pitch source on an effect. The player has a tick handler for
 // each of its rows. List is the index of the list with its detunes.
 //
-// Cuts and Waits are for version 18 alone. Cuts means that the effect plays the
-// source under a cut, that a deferred start of the source is in a row, or that
-// such a start of any source waits while this one runs. Waits is that last case
-// alone.
+// Cuts, Waits and Again are for version 18 alone. Cuts means that the effect
+// plays the source under a cut, that a deferred start of the source is in a row,
+// or that such a start of any source waits while this one runs. Waits is that
+// last case alone, and Again the case that the start is one of the same pair.
 type PitchPair struct {
 	Effect, Source, Target, Levels, List int
-	Cuts, Waits                          bool
+	Cuts, Waits, Again                   bool
 }
 
 // Pitch is the pitch block of a tune (SPEC.md 3.7).
@@ -243,6 +244,9 @@ func (p Pitch) Bytes() []byte {
 		if one.Waits {
 			count |= pairWaits
 		}
+		if one.Again {
+			count |= pairAgain
+		}
 		PutWord(out, at+6, count)
 	}
 	for i, list := range p.Lists {
@@ -309,7 +313,8 @@ func ReadPitch(file []byte, at, end, sources int, cuts bool) (Pitch, error) {
 		from, count := GetWord(one, 4), GetWord(one, 6)
 		if cuts {
 			pair.Cuts, pair.Waits = count&pairCuts != 0, count&pairWaits != 0
-			count &^= pairCuts | pairWaits
+			pair.Again = count&pairAgain != 0
+			count &^= pairCuts | pairWaits | pairAgain
 		}
 		if from+2*count > len(block) || count < 1 || count > PitchDetunes {
 			return Pitch{}, fmt.Errorf("the list of pair %d is %d detunes at %d of the pitch"+
@@ -402,7 +407,7 @@ const (
 	pitchRow       = 32
 	pitchShapeRow  = 64
 	pitchRecord    = 44
-	pitchCutRecord = 64
+	pitchCutRecord = 68
 	pitchSource    = 16
 )
 
@@ -427,7 +432,8 @@ func (p PitchPair) head(row int) int {
 
 // Room returns the bytes that the player needs in its workspace for the
 // scales, the sources and the pairs. cuts is true for version 18, where a chain
-// has more bytes before its rows. A chain that would cross a multiple of
+// has more bytes before its rows, and a pair with Again has a chain more. A chain
+// that would cross a multiple of
 // 65,536 begins at it instead. For each of these there is room for the longest
 // chain once more, and that room is counted too: with n of them the bytes are
 // fewer than n times 65,536.
@@ -452,7 +458,11 @@ func (p Pitch) Room(sources []*dtx.Table, cuts bool) int {
 		if cuts {
 			chain += pair.head(row)
 		}
-		room += row - 2 + 2*chain + record
+		chains := 2
+		if pair.Again {
+			chains = 3
+		}
+		room += row - 2 + chains*chain + record
 		longest = max(longest, chain)
 	}
 	return Align(room + longest*(room/(1<<16-longest)+1))

@@ -198,7 +198,7 @@ func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
 		p.effect(5, 1, 0, 0x83, deferred|7)
 		p.note(5, 1, coarse, 100, 0)
 		p.effect(9, 1, 0, 0, 0)
-		p.columns.Pitch.Pairs[3].Waits = true
+		p.columns.Pitch.Pairs[3].Waits, p.columns.Pitch.Pairs[3].Again = true, true
 	}
 	// volume makes that start one of source 4 on a volume, and row 8 starts this
 	// source again without a reset of the place.
@@ -252,6 +252,20 @@ func TestCutsAndDeferredStartsAreCheckedAgainstRule7(t *testing.T) {
 		{"bit 14 without bit 15", func(p *pitchTune) {
 			p.columns.Pitch.Pairs[1].Waits = true
 		}, []string{"pair 2 has bit 14 set, and its bit 15 is 0"}},
+		{"bit 13 without bit 14", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[cut+1][9] = 0
+			p.note(9, 1, 0, 0, 0)
+			p.columns.Pitch.Pairs[3].Waits = false
+		}, []string{"pair 4 has bit 13 set, and its bit 14 is 0",
+			"5: effect 1 defers a start while source 3 runs, and bit 14 of its pair is 0"}},
+		{"the same source again without bit 13", func(p *pitchTune) {
+			waits(p)
+			p.columns.Column[cut+1][9] = 0
+			p.note(9, 1, 0, 0, 0)
+			p.columns.Pitch.Pairs[3].Again = false
+		}, []string{"5: effect 1 defers another start of source 3, which runs, and bit 13 of its" +
+			" pair is 0"}},
 		{"a start that waits", func(p *pitchTune) {
 			waits(p)
 			p.columns.Column[cut+1][9] = 0

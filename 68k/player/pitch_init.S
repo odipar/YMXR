@@ -956,17 +956,26 @@ ymxr_qaim:      movem.l d0-d1/a0-a5,-(sp)
                 movem.l (sp)+,d0-d1/a0-a5
                 rts
 
-; ymxr_qchains: writes the two chains of a pair for a tune of version 13, each
-; with its head and its handlers before the rows. The registers are those of
-; ymxr_pchain (pitch.S). Returns the first chain in d2 and the second one in
-; a5, with Z set. For every other tune it returns with Z clear.
+; ymxr_qchains: writes the chains of a pair for a tune of version 13, each with
+; its head and its handlers before the rows. There are three if bit 13 of the
+; flags is set, and otherwise two. The registers are those of ymxr_pchain
+; (pitch.S). Returns the first chain in d2 and the second one in a5, with Z set.
+; CH_FROM of the second one is the third one, or 0. For every other tune this
+; returns with Z clear. a3 is clobbered.
 ymxr_qchains:   movea.l WS_TUNE(a6),a5
                 cmp.w   #VERSION_PCUT,TF_VERSION(a5)
                 bne.s   .done
                 bsr.s   .chain
                 move.l  a5,d2
                 bsr.s   .chain
-                cmp.w   d0,d0
+                btst    #5,PB_FLAGS(a1)
+                beq.s   .laid
+                move.l  a5,-(sp)
+                bsr.s   .chain
+                movea.l a5,a3
+                movea.l (sp)+,a5
+                move.l  a3,CH_FROM(a5)
+.laid:          cmp.w   d0,d0
 .done:          rts
 .chain:         move.l  d2,-(sp)                ; for ymxr_pchained
                 moveq   #PT_ROW,d5
@@ -1058,6 +1067,10 @@ ymxr_qrecord:   movea.l WS_TUNE(a6),a5
                 move.l  a5,CH_PAIR(a3)
                 movea.l PR_OTHER(a5),a3
                 move.l  a5,CH_PAIR(a3)
+                move.l  CH_FROM(a3),(a2)+       ; PR_THIRD
+                beq.s   .done
+                movea.l CH_FROM(a3),a3
+                move.l  a5,CH_PAIR(a3)
 .done:          rts
                 ENDPIECE pitchcut_4
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
@@ -1112,6 +1125,10 @@ ymxr_wrecord:   btst    #6,PB_FLAGS(a1)
                 movea.l PR_NOW-PR_SIZE(a2),a5
                 bsr.s   .chain
                 movea.l PR_OTHER-PR_SIZE(a2),a5
+                bsr.s   .chain
+                move.l  PR_THIRD-PR_SIZE(a2),d0
+                beq.s   .done
+                movea.l d0,a5
 .chain:         move.l  a3,CH_END+PX_JUMP+2(a5)
                 move.l  a3,CH_ENTRY+PX_JUMP+2(a5)
 .done:          rts

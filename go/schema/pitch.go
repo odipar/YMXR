@@ -112,8 +112,9 @@ type pair struct {
 
 	// cuts reports whether the effect plays the source under a cut of the cut
 	// index, or whether a deferred start comes to the source or from it. waits
-	// reports whether such a start waits while the source runs (SPEC.md 3.7).
-	cuts, waits bool
+	// reports whether such a start waits while the source runs, and again whether
+	// that is one of this pair (SPEC.md 3.7).
+	cuts, waits, again bool
 
 	file *fileSource
 }
@@ -324,6 +325,21 @@ func (p *pitches) walk() {
 		if p.pitched(i) {
 			p.waits[i] = ymxr.WaitsOf(len(p.rows), p.repeat, p.tune.Rate,
 				func(pass, f int) ymxr.TimerRow { return p.timerRow(pass, f, i) })
+		}
+	}
+	for n := range p.starts {
+		if start := &p.starts[n]; start.start.Deferred && start.pair != nil {
+			for pass, under := range start.under {
+				before := p.earlier(pass, start.row, start.pair.effect, false)
+				if under != none {
+					before = append(before, under)
+				}
+				if slices.ContainsFunc(before, func(one int) bool {
+					return p.starts[one].pair == start.pair
+				}) {
+					start.pair.again = true
+				}
+			}
 		}
 	}
 }
@@ -1438,7 +1454,7 @@ func (p *pitches) block(started []int) (ymxr.Pitch, error) {
 		for _, pair := range one.pairs {
 			out.Pairs = append(out.Pairs, ymxr.PitchPair{Effect: pair.effect, Source: n + 1,
 				Target: ymxs.TargetNumber(pair.target), Levels: max(2, len(one.ranks)),
-				List: lists[key], Cuts: pair.cuts, Waits: pair.waits})
+				List: lists[key], Cuts: pair.cuts, Waits: pair.waits, Again: pair.again})
 		}
 	}
 	return out, out.Fits()

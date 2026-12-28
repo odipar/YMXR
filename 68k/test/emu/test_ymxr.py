@@ -1508,8 +1508,9 @@ class Pitches:
     """The pitch block of a bound tune (SPEC.md 3.7): the periods of the two
     scales, and for each pair of an effect and a source its target and its
     detunes. A detune is a list of the entries from the note, for level 0 and
-    up. flags has two bits for each pair: 2 if it plays under a cut or has a
-    deferred start, and 1 if a deferred start can wait while it plays."""
+    up. flags has three bits for each pair: 4 if it plays under a cut or has a
+    deferred start, 2 if a deferred start can wait while it plays, and 1 if
+    that can be one of the same pair."""
 
     def __init__(self, block):
         def word(at):
@@ -1521,8 +1522,8 @@ class Pitches:
             at = 24 + 8 * n
             effect, source, target, levels = block[at:at + 4]
             first, detunes = word(at + 4), []
-            self.flags[effect, source] = word(at + 6) >> 14
-            for k in range(word(at + 6) & 0x3FFF):
+            self.flags[effect, source] = word(at + 6) >> 13
+            for k in range(word(at + 6) & 0x1FFF):
                 one = first + word(first + 2 * k)
                 steps = struct.unpack(">%dh" % levels, block[one:one + 2 * levels])
                 detunes.append([sum(steps[:levels - level]) // 2 for level in range(levels)])
@@ -7190,10 +7191,11 @@ def pitch_chains(bound, code, symbols, away):
         pair = m.long(m.long(workspace + equate("WS_SOURCES", symbols) - 8 + 8 * source)
                       + 4 * effect)
         size, row = m.word(pair + equate("PR_CYCLE")), 1 << m.word(pair + equate("PR_SHIFT"))
-        room = 0 if bound[5] == PITCHED else {
-            0: row, 2: equate("CH_ROOM"), 3: equate("CH_ROOM3")}[block.flags[effect, source]]
+        flags = block.flags[effect, source]
+        room = 0 if bound[5] == PITCHED else \
+            equate("CH_ROOM3" if flags & 2 else "CH_ROOM") if flags else row
         chains += [(m.long(pair + equate(name)), row, size, room)
-                   for name in ("PR_NOW", "PR_OTHER")]
+                   for name in ("PR_NOW", "PR_OTHER", "PR_THIRD")[:2 + (flags & 1)]]
     return chains
 
 
@@ -8366,7 +8368,7 @@ def pitch_running(m, symbols, model, i, workspace, said):
     F, L = model.rows_of(fx["crun"], R)
     before = "CH_WHOLE" if fx["moved"] else \
         "CH_ENTRY" if fx["place"] == F and (F, L) != (0, R - 1) else \
-        "CH_END" if fx["place"] == L and model.tune.pitches.flags[i, fx["source"]] & 1 else None
+        "CH_END" if fx["place"] == L and model.tune.pitches.flags[i, fx["source"]] & 2 else None
     if before:
         first = chain + equate(before)
         assert first <= at < first + (4 if fx["moved"] else equate("PX_AIM") + 4), \
@@ -15076,7 +15078,7 @@ def patched_code_follows_the_subtune(defines, tunes):
             if bound[5] in PITCHES:
                 pitches = Pitches(bound[long_at(bound, 32):])
                 on = {effect for effect, _ in pitches.pairs}
-                waits = {effect for (effect, _), flags in pitches.flags.items() if flags & 1}
+                waits = {effect for (effect, _), flags in pitches.flags.items() if flags & 2}
             else:
                 idle += ["ymxr_p%d_%s" % (i, one) for i in range(4) for one in PITCH_READS]
                 idle += ["ymxr_p%sother" % one for one in "wxrc"]
