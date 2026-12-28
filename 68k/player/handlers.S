@@ -179,7 +179,7 @@ ymxr_look:
 ; In the buffered core, that of effect 0 is at the page read of the first
 ; handler, so that no padding is needed before that handler in either bank.
                 .if     YMXR_BUFFERED
-FB_AT0          equ     (ymxr_look+KEY_LT-ymxr_ref)&255
+FB_AT0          equ     (ymxr_look+WSAFE+KEY_LT-ymxr_ref)&255
                 .else
 FB_AT0          equ     0
                 .endif
@@ -191,7 +191,7 @@ ymxr_ref1       equ     ymxr_ref+FB_AT1
 ymxr_ref2       equ     ymxr_ref+FB_AT2
 ymxr_ref3       equ     ymxr_ref+FB_AT3
                 PIECE   lt0_1
-                LPAD    KEY_LT,ymxr_ref0
+                LPAD    WSAFE+KEY_LT,ymxr_ref0
                 ENDPIECE lt0_1
                 PIECE   lt0_2
                 TICKWL  ymxr_lt0,2,0,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -202,7 +202,7 @@ ymxr_n_lt0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lt0_1 equ     ymxr_refat+0
                 ENDPIECE lt0_2
                 PIECE   lt1_1
-                LPAD    KEY_LT,ymxr_ref1
+                LPAD    WSAFE+KEY_LT,ymxr_ref1
                 ENDPIECE lt1_1
                 PIECE   lt1_2
                 TICKWL  ymxr_lt1,2,0,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -213,7 +213,7 @@ ymxr_n_lt1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lt1_1 equ     ymxr_refat+2
                 ENDPIECE lt1_2
                 PIECE   lt2_1
-                LPAD    KEY_LT,ymxr_ref2
+                LPAD    WSAFE+KEY_LT,ymxr_ref2
                 ENDPIECE lt2_1
                 PIECE   lt2_2
                 TICKWL  ymxr_lt2,2,0,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -224,7 +224,7 @@ ymxr_n_lt2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lt2_1 equ     ymxr_refat+4
                 ENDPIECE lt2_2
                 PIECE   lt3_1
-                LPAD    KEY_LT,ymxr_ref3
+                LPAD    WSAFE+KEY_LT,ymxr_ref3
                 ENDPIECE lt3_1
                 PIECE   lt3_2
                 TICKWL  ymxr_lt3,2,0,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -235,7 +235,7 @@ ymxr_n_lt3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lt3_1 equ     ymxr_refat+6
                 ENDPIECE lt3_2
                 PIECE   le0_1
-                LPAD    KEY_LE,ymxr_ref0
+                LPAD    WSAFE+KEY_LE,ymxr_ref0
                 ENDPIECE le0_1
                 PIECE   le0_2
                 TICKWL  ymxr_le0,2,1,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -246,7 +246,7 @@ ymxr_n_le0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_le0_1 equ     ymxr_refat+0
                 ENDPIECE le0_2
                 PIECE   le1_1
-                LPAD    KEY_LE,ymxr_ref1
+                LPAD    WSAFE+KEY_LE,ymxr_ref1
                 ENDPIECE le1_1
                 PIECE   le1_2
                 TICKWL  ymxr_le1,2,1,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -257,7 +257,7 @@ ymxr_n_le1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_le1_1 equ     ymxr_refat+2
                 ENDPIECE le1_2
                 PIECE   le2_1
-                LPAD    KEY_LE,ymxr_ref2
+                LPAD    WSAFE+KEY_LE,ymxr_ref2
                 ENDPIECE le2_1
                 PIECE   le2_2
                 TICKWL  ymxr_le2,2,1,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -268,7 +268,7 @@ ymxr_n_le2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_le2_1 equ     ymxr_refat+4
                 ENDPIECE le2_2
                 PIECE   le3_1
-                LPAD    KEY_LE,ymxr_ref3
+                LPAD    WSAFE+KEY_LE,ymxr_ref3
                 ENDPIECE le3_1
                 PIECE   le3_2
                 TICKWL  ymxr_le3,2,1,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -279,7 +279,7 @@ ymxr_n_le3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_le3_1 equ     ymxr_refat+6
                 ENDPIECE le3_2
                 PIECE   lf0_1
-                LPAD    KEY_LF,ymxr_ref0
+                LPAD    WSAFE+KEY_LF,ymxr_ref0
                 ENDPIECE lf0_1
                 PIECE   lf0_2
                 TICKWL  ymxr_lf0,2,1,1,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -290,7 +290,7 @@ ymxr_n_lf0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lf0_1 equ     ymxr_refat+0
                 ENDPIECE lf0_2
                 PIECE   lf1_1
-                LPAD    KEY_LF,ymxr_ref1
+                LPAD    WSAFE+KEY_LF,ymxr_ref1
                 ENDPIECE lf1_1
                 PIECE   lf1_2
                 TICKWL  ymxr_lf1,2,1,1,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -301,7 +301,7 @@ ymxr_n_lf1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lf1_1 equ     ymxr_refat+2
                 ENDPIECE lf1_2
                 PIECE   lf2_1
-                LPAD    KEY_LF,ymxr_ref2
+                LPAD    WSAFE+KEY_LF,ymxr_ref2
                 ENDPIECE lf2_1
                 PIECE   lf2_2
                 TICKWL  ymxr_lf2,2,1,1,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -312,7 +312,7 @@ ymxr_n_lf2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lf2_1 equ     ymxr_refat+4
                 ENDPIECE lf2_2
                 PIECE   lf3_1
-                LPAD    KEY_LF,ymxr_ref3
+                LPAD    WSAFE+KEY_LF,ymxr_ref3
                 ENDPIECE lf3_1
                 PIECE   lf3_2
                 TICKWL  ymxr_lf3,2,1,1,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -367,7 +367,7 @@ ymxr_n_lk3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lk3_1 equ     ymxr_refat+6
                 ENDPIECE lk3_2
                 PIECE   lb0_1
-                LPAD    KEY_LB,ymxr_ref0
+                LPAD    WSAFE+KEY_LB,ymxr_ref0
                 ENDPIECE lb0_1
                 PIECE   lb0_2
                 TICKWL  ymxr_lb0,3,0,3,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -378,7 +378,7 @@ ymxr_n_lb0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lb0_1 equ     ymxr_refat+0
                 ENDPIECE lb0_2
                 PIECE   lb1_1
-                LPAD    KEY_LB,ymxr_ref1
+                LPAD    WSAFE+KEY_LB,ymxr_ref1
                 ENDPIECE lb1_1
                 PIECE   lb1_2
                 TICKWL  ymxr_lb1,3,0,3,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -389,7 +389,7 @@ ymxr_n_lb1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lb1_1 equ     ymxr_refat+2
                 ENDPIECE lb1_2
                 PIECE   lb2_1
-                LPAD    KEY_LB,ymxr_ref2
+                LPAD    WSAFE+KEY_LB,ymxr_ref2
                 ENDPIECE lb2_1
                 PIECE   lb2_2
                 TICKWL  ymxr_lb2,3,0,3,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -400,7 +400,7 @@ ymxr_n_lb2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lb2_1 equ     ymxr_refat+4
                 ENDPIECE lb2_2
                 PIECE   lb3_1
-                LPAD    KEY_LB,ymxr_ref3
+                LPAD    WSAFE+KEY_LB,ymxr_ref3
                 ENDPIECE lb3_1
                 PIECE   lb3_2
                 TICKWL  ymxr_lb3,3,0,3,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -411,7 +411,7 @@ ymxr_n_lb3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lb3_1 equ     ymxr_refat+6
                 ENDPIECE lb3_2
                 PIECE   ln0_1
-                LPAD    KEY_LN,ymxr_ref0
+                LPAD    WSAFE+KEY_LN,ymxr_ref0
                 ENDPIECE ln0_1
                 PIECE   ln0_2
                 TICKWL  ymxr_ln0,2,0,1,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -422,7 +422,7 @@ ymxr_n_ln0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_ln0_1 equ     ymxr_refat+0
                 ENDPIECE ln0_2
                 PIECE   ln1_1
-                LPAD    KEY_LN,ymxr_ref1
+                LPAD    WSAFE+KEY_LN,ymxr_ref1
                 ENDPIECE ln1_1
                 PIECE   ln1_2
                 TICKWL  ymxr_ln1,2,0,1,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -433,7 +433,7 @@ ymxr_n_ln1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_ln1_1 equ     ymxr_refat+2
                 ENDPIECE ln1_2
                 PIECE   ln2_1
-                LPAD    KEY_LN,ymxr_ref2
+                LPAD    WSAFE+KEY_LN,ymxr_ref2
                 ENDPIECE ln2_1
                 PIECE   ln2_2
                 TICKWL  ymxr_ln2,2,0,1,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -444,7 +444,7 @@ ymxr_n_ln2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_ln2_1 equ     ymxr_refat+4
                 ENDPIECE ln2_2
                 PIECE   ln3_1
-                LPAD    KEY_LN,ymxr_ref3
+                LPAD    WSAFE+KEY_LN,ymxr_ref3
                 ENDPIECE ln3_1
                 PIECE   ln3_2
                 TICKWL  ymxr_ln3,2,0,1,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -499,7 +499,7 @@ ymxr_n_lc3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lc3_1 equ     ymxr_refat+6
                 ENDPIECE lc3_2
                 PIECE   lv0_1
-                LPAD    KEY_LV,ymxr_ref0
+                LPAD    WSAFE+KEY_LV,ymxr_ref0
                 ENDPIECE lv0_1
                 PIECE   lv0_2
                 TICKWL  ymxr_lv0,3,0,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -510,7 +510,7 @@ ymxr_n_lv0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lv0_1 equ     ymxr_refat+0
                 ENDPIECE lv0_2
                 PIECE   lv1_1
-                LPAD    KEY_LV,ymxr_ref1
+                LPAD    WSAFE+KEY_LV,ymxr_ref1
                 ENDPIECE lv1_1
                 PIECE   lv1_2
                 TICKWL  ymxr_lv1,3,0,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -521,7 +521,7 @@ ymxr_n_lv1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lv1_1 equ     ymxr_refat+2
                 ENDPIECE lv1_2
                 PIECE   lv2_1
-                LPAD    KEY_LV,ymxr_ref2
+                LPAD    WSAFE+KEY_LV,ymxr_ref2
                 ENDPIECE lv2_1
                 PIECE   lv2_2
                 TICKWL  ymxr_lv2,3,0,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -532,7 +532,7 @@ ymxr_n_lv2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lv2_1 equ     ymxr_refat+4
                 ENDPIECE lv2_2
                 PIECE   lv3_1
-                LPAD    KEY_LV,ymxr_ref3
+                LPAD    WSAFE+KEY_LV,ymxr_ref3
                 ENDPIECE lv3_1
                 PIECE   lv3_2
                 TICKWL  ymxr_lv3,3,0,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -543,7 +543,7 @@ ymxr_n_lv3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lv3_1 equ     ymxr_refat+6
                 ENDPIECE lv3_2
                 PIECE   lh0_1
-                LPAD    KEY_LH,ymxr_ref0
+                LPAD    WSAFE+KEY_LH,ymxr_ref0
                 ENDPIECE lh0_1
                 PIECE   lh0_2
                 TICKWL  ymxr_lh0,3,1,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -554,7 +554,7 @@ ymxr_n_lh0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lh0_1 equ     ymxr_refat+0
                 ENDPIECE lh0_2
                 PIECE   lg0_1
-                LPAD    KEY_LG,ymxr_ref0
+                LPAD    WSAFE+KEY_LG,ymxr_ref0
                 ENDPIECE lg0_1
                 PIECE   lg0_2
                 TICKWL  ymxr_lg0,3,1,3,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -565,7 +565,7 @@ ymxr_n_lg0_1 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lg0_1 equ     ymxr_refat+0
                 ENDPIECE lg0_2
                 PIECE   lh1_1
-                LPAD    KEY_LH,ymxr_ref1
+                LPAD    WSAFE+KEY_LH,ymxr_ref1
                 ENDPIECE lh1_1
                 PIECE   lh1_2
                 TICKWL  ymxr_lh1,3,1,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -576,7 +576,7 @@ ymxr_n_lh1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lh1_1 equ     ymxr_refat+2
                 ENDPIECE lh1_2
                 PIECE   lg1_1
-                LPAD    KEY_LG,ymxr_ref1
+                LPAD    WSAFE+KEY_LG,ymxr_ref1
                 ENDPIECE lg1_1
                 PIECE   lg1_2
                 TICKWL  ymxr_lg1,3,1,3,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -587,7 +587,7 @@ ymxr_n_lg1_1 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lg1_1 equ     ymxr_refat+2
                 ENDPIECE lg1_2
                 PIECE   lh2_1
-                LPAD    KEY_LH,ymxr_ref2
+                LPAD    WSAFE+KEY_LH,ymxr_ref2
                 ENDPIECE lh2_1
                 PIECE   lh2_2
                 TICKWL  ymxr_lh2,3,1,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -598,7 +598,7 @@ ymxr_n_lh2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lh2_1 equ     ymxr_refat+4
                 ENDPIECE lh2_2
                 PIECE   lg2_1
-                LPAD    KEY_LG,ymxr_ref2
+                LPAD    WSAFE+KEY_LG,ymxr_ref2
                 ENDPIECE lg2_1
                 PIECE   lg2_2
                 TICKWL  ymxr_lg2,3,1,3,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -609,7 +609,7 @@ ymxr_n_lg2_1 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lg2_1 equ     ymxr_refat+4
                 ENDPIECE lg2_2
                 PIECE   lh3_1
-                LPAD    KEY_LH,ymxr_ref3
+                LPAD    WSAFE+KEY_LH,ymxr_ref3
                 ENDPIECE lh3_1
                 PIECE   lh3_2
                 TICKWL  ymxr_lh3,3,1,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -620,7 +620,7 @@ ymxr_n_lh3_1 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lh3_1 equ     ymxr_refat+6
                 ENDPIECE lh3_2
                 PIECE   lg3_1
-                LPAD    KEY_LG,ymxr_ref3
+                LPAD    WSAFE+KEY_LG,ymxr_ref3
                 ENDPIECE lg3_1
                 PIECE   lg3_2
                 TICKWL  ymxr_lg3,3,1,3,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -749,7 +749,7 @@ ymxr_bank1:
                 ENDPIECE countedthree3_2
                 .if     YMXR_MAP
                 PIECE2  lt0_3,lt0_1
-                LPAD    KEY_LT,ymxr_ref0
+                LPAD    WSAFE+KEY_LT,ymxr_ref0
                 ENDPIECE lt0_3
                 PIECE2  lt0_4,lt0_2
                 TICKWL  ymxr_lt0b,2,0,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -760,7 +760,7 @@ ymxr_n_lt0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lt0_3 equ     ymxr_refat+0
                 ENDPIECE lt0_4
                 PIECE2  lt1_3,lt1_1
-                LPAD    KEY_LT,ymxr_ref1
+                LPAD    WSAFE+KEY_LT,ymxr_ref1
                 ENDPIECE lt1_3
                 PIECE2  lt1_4,lt1_2
                 TICKWL  ymxr_lt1b,2,0,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -771,7 +771,7 @@ ymxr_n_lt1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lt1_3 equ     ymxr_refat+2
                 ENDPIECE lt1_4
                 PIECE2  lt2_3,lt2_1
-                LPAD    KEY_LT,ymxr_ref2
+                LPAD    WSAFE+KEY_LT,ymxr_ref2
                 ENDPIECE lt2_3
                 PIECE2  lt2_4,lt2_2
                 TICKWL  ymxr_lt2b,2,0,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -782,7 +782,7 @@ ymxr_n_lt2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lt2_3 equ     ymxr_refat+4
                 ENDPIECE lt2_4
                 PIECE2  lt3_3,lt3_1
-                LPAD    KEY_LT,ymxr_ref3
+                LPAD    WSAFE+KEY_LT,ymxr_ref3
                 ENDPIECE lt3_3
                 PIECE2  lt3_4,lt3_2
                 TICKWL  ymxr_lt3b,2,0,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -793,7 +793,7 @@ ymxr_n_lt3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lt3_3 equ     ymxr_refat+6
                 ENDPIECE lt3_4
                 PIECE2  le0_3,le0_1
-                LPAD    KEY_LE,ymxr_ref0
+                LPAD    WSAFE+KEY_LE,ymxr_ref0
                 ENDPIECE le0_3
                 PIECE2  le0_4,le0_2
                 TICKWL  ymxr_le0b,2,1,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -804,7 +804,7 @@ ymxr_n_le0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_le0_3 equ     ymxr_refat+0
                 ENDPIECE le0_4
                 PIECE2  le1_3,le1_1
-                LPAD    KEY_LE,ymxr_ref1
+                LPAD    WSAFE+KEY_LE,ymxr_ref1
                 ENDPIECE le1_3
                 PIECE2  le1_4,le1_2
                 TICKWL  ymxr_le1b,2,1,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -815,7 +815,7 @@ ymxr_n_le1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_le1_3 equ     ymxr_refat+2
                 ENDPIECE le1_4
                 PIECE2  le2_3,le2_1
-                LPAD    KEY_LE,ymxr_ref2
+                LPAD    WSAFE+KEY_LE,ymxr_ref2
                 ENDPIECE le2_3
                 PIECE2  le2_4,le2_2
                 TICKWL  ymxr_le2b,2,1,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -826,7 +826,7 @@ ymxr_n_le2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_le2_3 equ     ymxr_refat+4
                 ENDPIECE le2_4
                 PIECE2  le3_3,le3_1
-                LPAD    KEY_LE,ymxr_ref3
+                LPAD    WSAFE+KEY_LE,ymxr_ref3
                 ENDPIECE le3_3
                 PIECE2  le3_4,le3_2
                 TICKWL  ymxr_le3b,2,1,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -837,7 +837,7 @@ ymxr_n_le3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_le3_3 equ     ymxr_refat+6
                 ENDPIECE le3_4
                 PIECE2  lf0_3,lf0_1
-                LPAD    KEY_LF,ymxr_ref0
+                LPAD    WSAFE+KEY_LF,ymxr_ref0
                 ENDPIECE lf0_3
                 PIECE2  lf0_4,lf0_2
                 TICKWL  ymxr_lf0b,2,1,1,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -848,7 +848,7 @@ ymxr_n_lf0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lf0_3 equ     ymxr_refat+0
                 ENDPIECE lf0_4
                 PIECE2  lf1_3,lf1_1
-                LPAD    KEY_LF,ymxr_ref1
+                LPAD    WSAFE+KEY_LF,ymxr_ref1
                 ENDPIECE lf1_3
                 PIECE2  lf1_4,lf1_2
                 TICKWL  ymxr_lf1b,2,1,1,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -859,7 +859,7 @@ ymxr_n_lf1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lf1_3 equ     ymxr_refat+2
                 ENDPIECE lf1_4
                 PIECE2  lf2_3,lf2_1
-                LPAD    KEY_LF,ymxr_ref2
+                LPAD    WSAFE+KEY_LF,ymxr_ref2
                 ENDPIECE lf2_3
                 PIECE2  lf2_4,lf2_2
                 TICKWL  ymxr_lf2b,2,1,1,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -870,7 +870,7 @@ ymxr_n_lf2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lf2_3 equ     ymxr_refat+4
                 ENDPIECE lf2_4
                 PIECE2  lf3_3,lf3_1
-                LPAD    KEY_LF,ymxr_ref3
+                LPAD    WSAFE+KEY_LF,ymxr_ref3
                 ENDPIECE lf3_3
                 PIECE2  lf3_4,lf3_2
                 TICKWL  ymxr_lf3b,2,1,1,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -925,7 +925,7 @@ ymxr_n_lk3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lk3_3 equ     ymxr_refat+6
                 ENDPIECE lk3_4
                 PIECE2  lb0_3,lb0_1
-                LPAD    KEY_LB,ymxr_ref0
+                LPAD    WSAFE+KEY_LB,ymxr_ref0
                 ENDPIECE lb0_3
                 PIECE2  lb0_4,lb0_2
                 TICKWL  ymxr_lb0b,3,0,3,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -936,7 +936,7 @@ ymxr_n_lb0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lb0_3 equ     ymxr_refat+0
                 ENDPIECE lb0_4
                 PIECE2  lb1_3,lb1_1
-                LPAD    KEY_LB,ymxr_ref1
+                LPAD    WSAFE+KEY_LB,ymxr_ref1
                 ENDPIECE lb1_3
                 PIECE2  lb1_4,lb1_2
                 TICKWL  ymxr_lb1b,3,0,3,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -947,7 +947,7 @@ ymxr_n_lb1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lb1_3 equ     ymxr_refat+2
                 ENDPIECE lb1_4
                 PIECE2  lb2_3,lb2_1
-                LPAD    KEY_LB,ymxr_ref2
+                LPAD    WSAFE+KEY_LB,ymxr_ref2
                 ENDPIECE lb2_3
                 PIECE2  lb2_4,lb2_2
                 TICKWL  ymxr_lb2b,3,0,3,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -958,7 +958,7 @@ ymxr_n_lb2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lb2_3 equ     ymxr_refat+4
                 ENDPIECE lb2_4
                 PIECE2  lb3_3,lb3_1
-                LPAD    KEY_LB,ymxr_ref3
+                LPAD    WSAFE+KEY_LB,ymxr_ref3
                 ENDPIECE lb3_3
                 PIECE2  lb3_4,lb3_2
                 TICKWL  ymxr_lb3b,3,0,3,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -969,7 +969,7 @@ ymxr_n_lb3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lb3_3 equ     ymxr_refat+6
                 ENDPIECE lb3_4
                 PIECE2  ln0_3,ln0_1
-                LPAD    KEY_LN,ymxr_ref0
+                LPAD    WSAFE+KEY_LN,ymxr_ref0
                 ENDPIECE ln0_3
                 PIECE2  ln0_4,ln0_2
                 TICKWL  ymxr_ln0b,2,0,1,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -980,7 +980,7 @@ ymxr_n_ln0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_ln0_3 equ     ymxr_refat+0
                 ENDPIECE ln0_4
                 PIECE2  ln1_3,ln1_1
-                LPAD    KEY_LN,ymxr_ref1
+                LPAD    WSAFE+KEY_LN,ymxr_ref1
                 ENDPIECE ln1_3
                 PIECE2  ln1_4,ln1_2
                 TICKWL  ymxr_ln1b,2,0,1,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -991,7 +991,7 @@ ymxr_n_ln1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_ln1_3 equ     ymxr_refat+2
                 ENDPIECE ln1_4
                 PIECE2  ln2_3,ln2_1
-                LPAD    KEY_LN,ymxr_ref2
+                LPAD    WSAFE+KEY_LN,ymxr_ref2
                 ENDPIECE ln2_3
                 PIECE2  ln2_4,ln2_2
                 TICKWL  ymxr_ln2b,2,0,1,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -1002,7 +1002,7 @@ ymxr_n_ln2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_ln2_3 equ     ymxr_refat+4
                 ENDPIECE ln2_4
                 PIECE2  ln3_3,ln3_1
-                LPAD    KEY_LN,ymxr_ref3
+                LPAD    WSAFE+KEY_LN,ymxr_ref3
                 ENDPIECE ln3_3
                 PIECE2  ln3_4,ln3_2
                 TICKWL  ymxr_ln3b,2,0,1,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -1057,7 +1057,7 @@ ymxr_n_lc3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lc3_3 equ     ymxr_refat+6
                 ENDPIECE lc3_4
                 PIECE2  lv0_3,lv0_1
-                LPAD    KEY_LV,ymxr_ref0
+                LPAD    WSAFE+KEY_LV,ymxr_ref0
                 ENDPIECE lv0_3
                 PIECE2  lv0_4,lv0_2
                 TICKWL  ymxr_lv0b,3,0,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -1068,7 +1068,7 @@ ymxr_n_lv0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lv0_3 equ     ymxr_refat+0
                 ENDPIECE lv0_4
                 PIECE2  lv1_3,lv1_1
-                LPAD    KEY_LV,ymxr_ref1
+                LPAD    WSAFE+KEY_LV,ymxr_ref1
                 ENDPIECE lv1_3
                 PIECE2  lv1_4,lv1_2
                 TICKWL  ymxr_lv1b,3,0,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -1079,7 +1079,7 @@ ymxr_n_lv1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lv1_3 equ     ymxr_refat+2
                 ENDPIECE lv1_4
                 PIECE2  lv2_3,lv2_1
-                LPAD    KEY_LV,ymxr_ref2
+                LPAD    WSAFE+KEY_LV,ymxr_ref2
                 ENDPIECE lv2_3
                 PIECE2  lv2_4,lv2_2
                 TICKWL  ymxr_lv2b,3,0,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -1090,7 +1090,7 @@ ymxr_n_lv2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lv2_3 equ     ymxr_refat+4
                 ENDPIECE lv2_4
                 PIECE2  lv3_3,lv3_1
-                LPAD    KEY_LV,ymxr_ref3
+                LPAD    WSAFE+KEY_LV,ymxr_ref3
                 ENDPIECE lv3_3
                 PIECE2  lv3_4,lv3_2
                 TICKWL  ymxr_lv3b,3,0,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -1101,7 +1101,7 @@ ymxr_n_lv3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lv3_3 equ     ymxr_refat+6
                 ENDPIECE lv3_4
                 PIECE2  lh0_3,lh0_1
-                LPAD    KEY_LH,ymxr_ref0
+                LPAD    WSAFE+KEY_LH,ymxr_ref0
                 ENDPIECE lh0_3
                 PIECE2  lh0_4,lh0_2
                 TICKWL  ymxr_lh0b,3,1,2,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -1112,7 +1112,7 @@ ymxr_n_lh0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lh0_3 equ     ymxr_refat+0
                 ENDPIECE lh0_4
                 PIECE2  lg0_3,lg0_1
-                LPAD    KEY_LG,ymxr_ref0
+                LPAD    WSAFE+KEY_LG,ymxr_ref0
                 ENDPIECE lg0_3
                 PIECE2  lg0_4,lg0_2
                 TICKWL  ymxr_lg0b,3,1,3,ymxr_ref0,ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,PERF_FX0,ymxr_inst0
@@ -1123,7 +1123,7 @@ ymxr_n_lg0_3 equ     ymxr_ref0-ymxr_ref
 ymxr_w_lg0_3 equ     ymxr_refat+0
                 ENDPIECE lg0_4
                 PIECE2  lh1_3,lh1_1
-                LPAD    KEY_LH,ymxr_ref1
+                LPAD    WSAFE+KEY_LH,ymxr_ref1
                 ENDPIECE lh1_3
                 PIECE2  lh1_4,lh1_2
                 TICKWL  ymxr_lh1b,3,1,2,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -1134,7 +1134,7 @@ ymxr_n_lh1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lh1_3 equ     ymxr_refat+2
                 ENDPIECE lh1_4
                 PIECE2  lg1_3,lg1_1
-                LPAD    KEY_LG,ymxr_ref1
+                LPAD    WSAFE+KEY_LG,ymxr_ref1
                 ENDPIECE lg1_3
                 PIECE2  lg1_4,lg1_2
                 TICKWL  ymxr_lg1b,3,1,3,ymxr_ref1,ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,PERF_FX1,ymxr_inst1
@@ -1145,7 +1145,7 @@ ymxr_n_lg1_3 equ     ymxr_ref1-ymxr_ref
 ymxr_w_lg1_3 equ     ymxr_refat+2
                 ENDPIECE lg1_4
                 PIECE2  lh2_3,lh2_1
-                LPAD    KEY_LH,ymxr_ref2
+                LPAD    WSAFE+KEY_LH,ymxr_ref2
                 ENDPIECE lh2_3
                 PIECE2  lh2_4,lh2_2
                 TICKWL  ymxr_lh2b,3,1,2,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -1156,7 +1156,7 @@ ymxr_n_lh2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lh2_3 equ     ymxr_refat+4
                 ENDPIECE lh2_4
                 PIECE2  lg2_3,lg2_1
-                LPAD    KEY_LG,ymxr_ref2
+                LPAD    WSAFE+KEY_LG,ymxr_ref2
                 ENDPIECE lg2_3
                 PIECE2  lg2_4,lg2_2
                 TICKWL  ymxr_lg2b,3,1,3,ymxr_ref2,ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,PERF_FX2,ymxr_inst2
@@ -1167,7 +1167,7 @@ ymxr_n_lg2_3 equ     ymxr_ref2-ymxr_ref
 ymxr_w_lg2_3 equ     ymxr_refat+4
                 ENDPIECE lg2_4
                 PIECE2  lh3_3,lh3_1
-                LPAD    KEY_LH,ymxr_ref3
+                LPAD    WSAFE+KEY_LH,ymxr_ref3
                 ENDPIECE lh3_3
                 PIECE2  lh3_4,lh3_2
                 TICKWL  ymxr_lh3b,3,1,2,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -1178,7 +1178,7 @@ ymxr_n_lh3_3 equ     ymxr_ref3-ymxr_ref
 ymxr_w_lh3_3 equ     ymxr_refat+6
                 ENDPIECE lh3_4
                 PIECE2  lg3_3,lg3_1
-                LPAD    KEY_LG,ymxr_ref3
+                LPAD    WSAFE+KEY_LG,ymxr_ref3
                 ENDPIECE lg3_3
                 PIECE2  lg3_4,lg3_2
                 TICKWL  ymxr_lg3b,3,1,3,ymxr_ref3,ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,PERF_FX3,ymxr_inst3
@@ -1295,19 +1295,19 @@ TW3_SEL3        equ     ymxr_three0_sel3-ymxr_three0+3
 TW3_PTR3        equ     ymxr_three0_ptr3-ymxr_three0+2
 TW3_STEP3       equ     ymxr_three0_step3-ymxr_three0+2
 TW3_LOOP3W      equ     ymxr_three0_loop3-ymxr_three0+2+CELL_SIZE
-TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0
-TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0
+TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0_safe
+TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0_safe
 
 ; The counted handler for two columns has the offsets above, and two more: the
 ; place of the last row, and the address of the first place in the compare.
                 TWAT    TWC,ymxr_env0
 TWC_LASTP       equ     ymxr_env0_cnt-ymxr_env0+2
 TWC_CNT         equ     ymxr_env0_cnt-ymxr_env0+4
-TWC_SIZE        equ     ymxr_e_envelope0_1-ymxr_env0
+TWC_SIZE        equ     ymxr_e_envelope0_1-ymxr_env0_safe
                 TWAT    TWCT,ymxr_cwide0
 TWCT_LASTP       equ     ymxr_cwide0_cnt-ymxr_cwide0+2
 TWCT_CNT         equ     ymxr_cwide0_cnt-ymxr_cwide0+4
-TWCT_SIZE        equ     ymxr_e_countedthree0_1-ymxr_cwide0
+TWCT_SIZE        equ     ymxr_e_countedthree0_1-ymxr_cwide0_safe
 TWCT_SEL3        equ     ymxr_cwide0_sel3-ymxr_cwide0+3
 TWCT_PTR3        equ     ymxr_cwide0_ptr3-ymxr_cwide0+2
 TWCT_STEP3       equ     ymxr_cwide0_step3-ymxr_cwide0+2
@@ -1315,10 +1315,11 @@ TWCT_LOOP3W      equ     ymxr_cwide0_loop3-ymxr_cwide0+2+CELL_SIZE
 
 ; The handler for a sync target. From its first byte it has the offsets TWC_.
 ; TWS_HEAD is the size of the head before it, and TWS_SIZE that of the head
-; and the handler together.
+; and the handler together. It is without the write before TWC (ticks.S,
+; TSAFE), because the head writes 15 to the coarse register.
 TWS_HEAD        equ     ymxr_syn0-ymxr_p_synced0_1
 TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
-                .if     (ymxr_syn0_past-ymxr_syn0)<>TWC_SIZE
+                .if     (WSAFE+ymxr_syn0_past-ymxr_syn0)<>TWC_SIZE
                 .error  "the handler of a target of a sync is laid out apart from TWC"
                 .endif
                 .if     (ymxr_syn0_ptr1-ymxr_syn0)<>(ymxr_env0_ptr1-ymxr_env0)

@@ -43,7 +43,8 @@ final class LoadTest {
         return new int[] {cycles[0] - Load.HIGHEST, cycles[1]};
     }
 
-    /** l1 to l18; l19 and l20 have the two timers of issue 356. */
+    /** l1 to l18, and after them l21 and l22. Tunes l19 and l20 have the two
+     *  timers of issue 356. */
     private static final List<Case> CASES = List.of(
             of(8, highest(Load.ONE), 0),
             of(8, highest(Load.SQUARE), 0),
@@ -62,7 +63,9 @@ final class LoadTest {
             of(32, plus(highest(Load.SYNC), 3 * Load.STEP), 2),
             of(16, Load.SYNC_COPIED, 0),
             of(12, plus(highest(Load.MARKED[0]), Load.MAPPED), 1),
-            of(16, plus(highest(Load.MARKED[1]), Load.MAPPED), 2));
+            of(16, plus(highest(Load.MARKED[1]), Load.MAPPED), 2),
+            of(16, plus(highest(Load.MARKED[1]), Load.RAISED), 2),
+            of(16, plus(highest(Load.MARKED[2]), Load.RAISED), 3));
 
     /** The tunes for the warning, which are beside ym/ticked. */
     private static List<TuneFile> tunes() throws IOException {
@@ -93,16 +96,17 @@ final class LoadTest {
         assertEquals(CASES.size() + 2, tunes.size(), "the tunes of loads.json");
         for (int i = 0; i < CASES.size(); i++) {
             Case one = CASES.get(i);
+            int at = i < 18 ? i : i + 2;
+            TuneFile tune = tunes.get(at);
             for (int lean = 0; lean < 2; lean++) {
                 int flags = lean * Sndh.CORE_LEAN;
                 long tick = one.cycles()[lean];
-                String name = "l" + (i + 1) + (lean == 1 ? ", lean" : "");
-                assertEquals(every(one.ticks() * tick), warning(tunes.get(i), flags | PC), name);
+                String name = "l" + (at + 1) + (lean == 1 ? ", lean" : "");
+                assertEquals(every(one.ticks() * tick), warning(tune, flags | PC), name);
                 assertEquals(every(one.ticks() * (tick + Load.MONITOR)),
-                        warning(tunes.get(i), flags | PC | Sndh.CORE_MONITOR),
-                        name + ", the monitor");
+                        warning(tune, flags | PC | Sndh.CORE_MONITOR), name + ", the monitor");
                 assertEquals(every(one.ticks() * (tick + one.columns() * Load.ABSOLUTE)),
-                        warning(tunes.get(i), flags), name + ", absolute");
+                        warning(tune, flags), name + ", absolute");
             }
         }
     }
@@ -269,6 +273,7 @@ final class LoadTest {
         assertTick(section, "copy from frame on a target of a sync", 0, Load.SYNC_COPIED);
         assertRow(section, "a step of the sync length past the first", Load.STEP);
         assertRow(section, "a transformation", Load.MAPPED);
+        assertRow(section, "the write of 15 before a tone period", Load.RAISED);
         assertRow(section, "the raster monitor", Load.MONITOR);
         assertRow(section, "the raster monitor, copy from frame on the faster handler",
                 Load.MONITOR + Load.AIMED_MONITOR);

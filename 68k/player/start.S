@@ -199,7 +199,7 @@ ymxr_runrow:    moveq   #0,d3
                 bmi.s   .square
                 cmp.b   #1,d5
                 beq.s   .row
-.steps:
+.steps:         WBASE   a2
                 .if     YMXR_PCREL
                 move.w  TICK_PTR(a2),d3
                 lea     TICK_PTR(a2,d3.w),a2
@@ -407,14 +407,29 @@ ymxr_wstart_handler equ *
                 adda.w  d5,a2
                 .if     YMXR_MAP
                 move.b  (a2),FX_BSEL(a3)        ; the first register of the
-                .endif                          ; target's row (SPEC.md 2.1)
-                cmp.w   #4,d4                   ; a counted source of two
+                sf      FX_BSAFE(a3)            ; target's row (SPEC.md 2.1)
+                .endif
+; If bit 0 of the stride is set, the second column changes (init.S). On a tone
+; target from 14 to 19 that is the coarse half, and the values are then those
+; for the write before the handler (ticks.S, TSAFE; buffer.S, ymxr_pw).
+                moveq   #0,d3
+                bclr    #0,d1
+                beq.s   .even
+                cmp.w   #(20-14)*8,d5
+                bcc.s   .even
+                subq.l  #WSAFE,-4(a6)           ; the address of that write
+                move.l  #(WSAFE<<16)-BW_SAFE,d3 ; the cells and the columns
+                .if     YMXR_MAP
+                st      FX_BSAFE(a3)
+                .endif
+.even:          cmp.w   #4,d4                   ; a counted source of two
                 beq.w   .envaim                 ; columns
                 cmp.w   #5,d4
                 beq.w   .cwideaim
                 cmp.w   #3,d4
                 beq.w   .slots
-                move.l  #(TW2_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
+                add.l   #(TW2_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),d3
+                move.l  d3,(a6)+
                 EWDATA  TW2_PTR2,FX_FIRST2,2
                 EWDATA  TW2_PTR1,FX_FIRST,0
                 EWLOOP  TW2_ONCEW,FX_FIRST(a3)
@@ -422,7 +437,8 @@ ymxr_wstart_handler equ *
                                                 ; 0 in this handler
                 move.b  #2,FX_SHAPE(a3)
                 bra.w   .aimed
-.slots:         move.l  #(TW3_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
+.slots:         add.l   #(TW3_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),d3
+                move.l  d3,(a6)+
                 EWDATA  TW3_PTR3,FX_FIRST3,4
                 EWDATA  TW3_PTR2,FX_FIRST2,2
                 EWDATA  TW3_PTR1,FX_FIRST,0
@@ -430,6 +446,7 @@ ymxr_wstart_handler equ *
                 clr.w   (a6)+
                 move.b  #3,FX_SHAPE(a3)
 ; The vector.
+ymxr_wended     equ     *
 ymxr_waimed     equ     *
 .aimed:         lea     ymxr_timers(pc),a2
                 lsl.w   #3,d6                   ; the effect's, eight bytes a
@@ -484,7 +501,8 @@ ymxr_waimed     equ     *
                 move.b  #4,FX_SHAPE(a3)
                 move.l  a4,FX_FIRST(a3)
                 bra.w   .aimed
-.envaim:        move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
+.envaim:        add.l   #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),d3
+                move.l  d3,(a6)+
                 EWDATA  TWC_PTR2,FX_FIRST2,2
                 EWDATA  TWC_PTR1,FX_FIRST,0
                 EWLOOP  TWC_ONCEW,FX_FIRST(a3)
@@ -496,12 +514,15 @@ ymxr_waimed     equ     *
                 .endif
                 add.w   d5,d4
                 subq.w  #1,d4
-                move.w  #TWC_LASTP,(a6)+
+                swap    d3                      ; the cells, from the address
+                add.w   #TWC_LASTP-TWC_CELLS,d3 ; in the values
+                move.w  d3,(a6)+
                 move.w  d4,(a6)+
                 move.b  #5,FX_SHAPE(a3)
 ymxr_wenv       equ     *
                 bra.w   .aimed
-.cwideaim:      move.l  #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
+.cwideaim:      add.l   #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),d3
+                move.l  d3,(a6)+
                 EWDATA  TWCT_PTR3,FX_FIRST3,4
                 EWDATA  TWCT_PTR2,FX_FIRST2,2
                 EWDATA  TWCT_PTR1,FX_FIRST,0
@@ -514,7 +535,9 @@ ymxr_wenv       equ     *
                 .endif
                 add.w   d5,d4
                 subq.w  #1,d4
-                move.w  #TWCT_LASTP,(a6)+
+                swap    d3
+                add.w   #TWCT_LASTP-TWCT_CELLS,d3
+                move.w  d3,(a6)+
                 move.w  d4,(a6)+
                 move.b  #6,FX_SHAPE(a3)
                 bra.w   .aimed
@@ -556,6 +579,7 @@ ymxr_widereset:
                 lsl.w   #3,d3
                 movea.w (a5,d3.w),a5
                 movea.l (a5),a5                 ; the running handler
+                WBASE   a5
                 bsr     ymxr_kindof             ; d0 the lookup kind, d1 the
                 tst.b   FX_RUN(a3)              ; identity's
                 bne.s   .kind
@@ -599,6 +623,7 @@ ymxr_widereset:
                 lsl.w   #3,d3
                 movea.w (a5,d3.w),a5
                 movea.l (a5),a5                 ; the running handler
+                WBASE   a5
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 cmp.b   #2,FX_SHAPE(a3)
@@ -673,6 +698,7 @@ ymxr_widestart:
                 lea     ARMOFF(a3),a3
                 .endif
 .rec:           lea     WS_WIDE(a0),a2
+                ext.l   d1                      ; bit 31 is 0 (.handler)
                 move.l  -8(a2,d1.w),d5          ; the source's loop cell
                 addq.l  #1,d0
                 beq.s   .two                    ; two columns
@@ -692,6 +718,15 @@ ymxr_wstart_handler equ *
                 add.w   d0,d0                   ; of the kind's table
                 adda.w  (a5,d0.w),a5
                 move.l  d5,d0                   ; the loop cell
+; Bit 0 of the stride is set if the second column changes (init.S). For
+; setTone and setVoice, targets 14 to 19, it moves to bit 31, and a tick then
+; begins with the write before its handler (ticks.S, TSAFE).
+                bclr    #0,d1
+                beq.s   .even
+                cmp.b   #20,FX_TARGET(a3)
+                bcc.s   .even
+                bset    #31,d1
+.even:
 ; Stores R, which a deferred start and a reset of the place read. Then the
 ; timer is masked, from the read of the place to the write of the vector.
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
@@ -725,7 +760,7 @@ ymxr_wstart_handler equ *
                 bmi.s   .square
                 cmp.b   #1,d5
                 beq.w   .at
-.steps:
+.steps:         WBASE   a2
                 .if     YMXR_PCREL
                 move.w  TICK_PTR(a2),d3
                 ext.l   d3
@@ -771,13 +806,18 @@ ymxr_wstart_handler equ *
                 tst.l   d0
                 LOOPHD  TW2_CELLS,TW2_ONCEW
                 move.b  #2,FX_SHAPE(a3)
-                bra.w   .aimed
+                bra.w   .wide
 .slots:         WSLOT   TW3_SEL1,TW3_PTR1,TW3_CELLS,FX_FIRST,0
                 WSLOT   TW3_SEL2,TW3_PTR2,TW3_CELLS+CELL_STRIDE,FX_FIRST2,2
                 WSLOT   TW3_SEL3,TW3_PTR3,2*CELL_STRIDE+TW3_CELLS,FX_FIRST3,4
                 tst.l   d0
                 LOOPHD  TW3_CELLS,TW3_ONCEW
                 move.b  #3,FX_SHAPE(a3)
+; The end of a start of several columns, but for a sync target.
+ymxr_wended     equ     *
+.wide:          tst.l   d1                      ; from the write before the
+                bpl.s   .aimed                  ; handler on
+                WCOARSE d5
 ; Writes the vector, with the timer masked. A tick that was due in the meantime
 ; then runs the new handler.
 ymxr_waimed     equ     *
@@ -873,10 +913,10 @@ ymxr_waimed     equ     *
                 move.b  #5,FX_SHAPE(a3)
                 move.l  (sp),2(sp)              ; the two words, over R
                 addq.l  #2,sp
-; The branch to the write of the vector. In a tune that syncs a voice, init
-; aims it at ymxr_syncenv (sync.S, ymxr_syncaim).
+; The branch to the end of the start. In a tune that syncs a voice, init aims
+; it at ymxr_syncenv (sync.S, ymxr_syncaim).
 ymxr_wenv       equ     *
-                bra.w   .aimed
+                bra.w   .wide
 .cwideaim:      moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
                 sub.w   #14,d5                  ; the targets of several
@@ -896,7 +936,7 @@ ymxr_wenv       equ     *
                 move.b  #6,FX_SHAPE(a3)
                 move.l  (sp),2(sp)              ; the two words, over R
                 addq.l  #2,sp
-                bra.w   .aimed
+                bra.w   .wide
                 .endif
 
                 ENDPIECE several_1

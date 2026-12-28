@@ -380,7 +380,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.w  KD_ONCEW(a2),-2(a5,d7.w)
                 bra.s   .whead
 .wloop:         move.w  #LOOPW,-2(a5,d7.w)
-.whead:         swap    d1                      ; the stride
+.whead:         swap    d1                      ; the stride, and in its bit
+                move.w  d1,-(sp)                ; 0 that the coarse half
+                bclr    #0,d1                   ; changes (init.S)
                 moveq   #0,d6                   ; four bytes a column
 .col:           move.w  KD_SEL(a2,d6.w),d2
                 move.b  (a1)+,(a5,d2.w)         ; the register
@@ -421,7 +423,11 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 add.w   TICK_PTR+PLACE_LO(a5),d0
                 move.w  d0,(a5,d4.w)
 ; The vector, which for a deferred start the installer writes, and the shape.
-.aim:
+.aim:           move.w  (sp)+,d4
+                lsr.w   #1,d4
+                bcc.s   .even
+                WSTART  d4
+.even:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)
                 bne.s   .armed
