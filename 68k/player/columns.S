@@ -95,7 +95,7 @@ q\{col}:
                 .if     YMXR_PITCH
 ; PTONE: the same, in a player with pitch tables. If bit 5 of the coarse column
 ; is set, the two columns have the note of a pitch table on this voice, and
-; bit 7 is 1 if this row changes the note or the depth (SPEC.md 9.2). rec is
+; bit 7 is 1 if this row changes the note or the depth (SPEC.md 9.3). rec is
 ; the record of the voice.
                 .macro  PTONE   fine,coarse,fsel,csel,depth,rec
                 READ    \fine

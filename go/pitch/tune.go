@@ -41,8 +41,21 @@ type Song struct {
 	Shapes   [][]ShapeRow `json:"shapes"`   // the envelope tables
 	Envelope *Envelope    `json:"envelope"` // and the voice that plays them
 
+	Plain []Plain `json:"plain"` // sources as every tune has them
+
 	forms  []form
 	shaped []shaped
+}
+
+// Plain is a source of one column for a register, on an effect without a pitch
+// table. Its rows are 1 to start it, 2 to stop it, and 0 otherwise.
+type Plain struct {
+	Effect    int   `json:"effect"`
+	Target    int   `json:"target"`
+	Values    []int `json:"values"`
+	Prescaler int   `json:"prescaler"`
+	Count     int   `json:"count"`
+	Frames    []int `json:"frames"`
 }
 
 // Envelope is the voice with the envelope. A frame has the numbers of Voice.
@@ -160,7 +173,9 @@ func (s *Song) prepare() error {
 	return nil
 }
 
-// Voice has the rows of one voice, and the effect whose timer runs its table.
+// Voice has the rows of one voice, and the effect whose timer runs its table. A
+// begin of 1 starts the table, and one of 2 stops it. The voice then has a plain
+// tone period up to the next start.
 type Voice struct {
 	Effect int      `json:"effect"`
 	Frames [][6]int `json:"frames"` // table, period, depth, begin, prescaler, count
@@ -240,7 +255,19 @@ func columnsOf(song *Song) (written, error) {
 		effect := column[14+4*voice.Effect:]
 		var note, depth, prescaler, count int
 		var half [16]int
+		stopped := false
 		for row, frame := range voice.Frames {
+			if stopped = frame[3] == 2 || stopped && frame[3] == 0; stopped {
+				if frame[3] == 2 {
+					effect[1][row] = 0x80
+					column[2*v][row] = byte(frame[1])
+					column[2*v+1][row] = byte(0x80 | frame[1]>>8)
+					if frame[1]&255 == 0 {
+						column[2*v+1][row] |= 0x40 // a fine half of 0 (SPEC.md 1.2.2)
+					}
+				}
+				continue
+			}
 			rows := song.forms[frame[0]].rows
 			steps := used(rows)
 			next := Note(rows, frame[1], frame[2])
@@ -299,6 +326,21 @@ func columnsOf(song *Song) (written, error) {
 	if song.Envelope != nil {
 		if err := shapeColumns(song, &out); err != nil {
 			return written{}, err
+		}
+	}
+	for i, plain := range song.Plain {
+		out.effects |= 1 << plain.Effect
+		effect := column[14+4*plain.Effect:]
+		for row, begin := range plain.Frames {
+			switch begin {
+			case 1:
+				effect[0][row] = byte(0x80 | plain.Target)
+				effect[1][row] = byte(0x80 | len(song.forms) + len(song.shaped) + i + 1)
+				effect[2][row] = byte(0xF0 | prescalers[plain.Prescaler])
+				effect[3][row] = byte(plain.Count)
+			case 2:
+				effect[1][row] = 0x80
+			}
 		}
 	}
 	return out, nil
@@ -379,6 +421,16 @@ func shapeColumns(song *Song, out *written) error {
 	return nil
 }
 
+// marked returns the values of a source, with the marker in the last row.
+func (p Plain) marked() []byte {
+	out := make([]byte, len(p.Values))
+	for i, value := range p.Values {
+		out[i] = byte(value)
+	}
+	out[len(out)-1] |= 0x80
+	return out
+}
+
 // Of returns the tune file of a song, and the SNDH file that plays it.
 func Of(song Song, lean bool) (Made, error) {
 	if err := song.prepare(); err != nil {
@@ -403,6 +455,9 @@ func Of(song Song, lean bool) (Made, error) {
 		from, shapes := shapeBytes(song.Shapes[one.table])
 		sources = append(sources, ymxr.Source{Kind: ymxr.Sinus, Columns: [][]byte{from, shapes}})
 		notes.Levels += len(from) + len(shapes)
+	}
+	for _, plain := range song.Plain {
+		sources = append(sources, ymxr.SourceOf(ymxr.Sinus, 0, plain.marked(), 0))
 	}
 	notes.Sources = len(sources)
 	variant, err := ymxr.VariantOf(nil)
@@ -471,12 +526,12 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 		return nil, sndh.Set{}, 0, err
 	}
 	header := dtx.WriteDtx1(one)[:16]
-	bound := make([]byte, indexAt+4*tables)
+	bound := make([]byte, indexAt+4*(tables+len(song.Plain)))
 	copy(bound, sndh.BoundMagic)
 	ymxr.PutWord(bound, 4, BoundVersion)
 	ymxr.PutWord(bound, ymxr.FrameRateAt, song.Rate)
 	bound[ymxr.EffectsAt] = byte(out.effects)
-	bound[ymxr.CountAt] = byte(tables)
+	bound[ymxr.CountAt] = byte(tables + len(song.Plain))
 	ymxr.PutLong(bound, sndh.StateAt, ymxr.GetLong(image, sndh.FormatAt+sndh.FormatStateAt))
 	ymxr.PutLong(bound, sndh.BoundTableAt, at[0])
 	ymxr.PutLong(bound, blockAt, len(bound))
@@ -519,6 +574,16 @@ func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte
 			bound = append(append(bound, header...), program...)
 		}
 		ymxr.PutLong(bound, indexAt+4*i, at)
+	}
+	for i, plain := range song.Plain {
+		values := plain.marked()
+		one, err := dtx.NewTable(len(values), 0, 1, [][]byte{values})
+		if err != nil {
+			return nil, sndh.Set{}, 0, err
+		}
+		bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
+		ymxr.PutLong(bound, indexAt+4*(tables+i), len(bound))
+		bound = append(bound, dtx.WriteDtx1(one)...)
 	}
 	bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
 	notes.Bound = len(bound) + len(image)

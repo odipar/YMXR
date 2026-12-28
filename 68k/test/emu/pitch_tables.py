@@ -5,10 +5,10 @@ Usage: pitch_tables.py [flag ...]
 
 ymxr-pitch makes an SNDH file from a test tune, with the flags in the
 arguments. Without a flag the check runs for no flag, -joined, -lean, and both.
-The tune has a pitch table on each voice, and in a second file two voices with
-a pitch table and one with an envelope table. In every row the note or the
-depth of a voice changes, and some rows change the table and keep the place in
-the cycle.
+The tune has a pitch table on each voice. In a second file one voice has an
+envelope table, and in a third one a source for the volume, as every tune can
+have it. In every row the note or the depth of a voice changes. Some rows
+change the table and keep the place in the cycle, and some stop it.
 
 Ticks come after a random number of instructions of the play call, and after
 the call. The check calculates every period itself. A tick in the call has the
@@ -116,44 +116,63 @@ class Shapes:
             (chip[12] << 8 | chip[11], chip[13]) == self.rows[k][1:]
 
 
+class Volume:
+    """The rows of a source for the volume of a voice."""
+
+    def __init__(self, table, period, depth, longest):
+        self.rows, self.cents = [(1, value) for value in table], 0
+
+    def check(self, k, chip, wrote, voice):
+        end = 0x80 if k == len(self.rows) - 1 else 0        # the marker
+        return wrote == [(8 + voice, self.rows[k][1] | end)]
+
+
 def timer(rows, period):
     """The count for one tick a row with the prescaler 4."""
     return min(256, round(2457600 / 4 * period / 125000 / rows))
 
 
-def song(shaped):
+def song(third):
     """The voices of a tune: for each row the kind of the table, the table, the
-    period of the note, the depth, and whether the note begins."""
+    period of the note, the depth, and 1 if the note begins or 2 if it ends.
+    third is the kind of the table on the last voice."""
     voices = []
     for v, tables in enumerate(((SINE, SHORT), (SAW, STEPPED), (LONG,))):
         rows = []
         for i in range(48):
             table = tables[i // 5 % len(tables) if v < 2 else 0]
             rows.append((Pitch, table, round((568, 300, 420)[v] * 2 ** (0.4 * math.sin(i / (v + 2)))),
-                         (i * 7 + 40 * v) % 160, i % 20 == 0))
+                         (i * 7 + 40 * v) % 160, {0: 1, (17, 14, 20)[v]: 2}.get(i % 20, 0)))
         voices.append(rows)
-    if shaped:
+    if third is Volume:
+        voices[2] = [(Volume, SAW, 500, 0, {0: 1, 13: 2}.get(i % 16, 0)) for i in range(48)]
+    if third is Shapes:
         voices[2] = [(Shapes, SHAPES[i // 6 % 2], round(700 * 2 ** (0.5 * math.sin(i / 5))),
-                      24 + i * 5 % 100, i % 20 == 0) for i in range(48)]
+                      24 + i * 5 % 100, int(i % 20 == 0)) for i in range(48)]
     return voices
 
 
 def tune(voices):
     """The voices as ymxr-pitch reads them. Voice v is on effect v."""
-    tables, out, shapes = [], [], None
+    tables, out, shapes, plain = [], [], None, []
     for v, rows in enumerate(voices):
+        if rows[0][0] is Volume:
+            plain.append(dict(effect=v, target=8 + v, values=rows[0][1], prescaler=4,
+                              count=timer(len(rows[0][1]), rows[0][2]) & 255,
+                              frames=[row[4] for row in rows]))
+            continue
         frames = []
         for kind, table, period, depth, begin in rows:
             known = SHAPES if kind is Shapes else tables
             if table not in known:
                 known.append(table)
-            frames.append([known.index(table), period, depth, int(begin), 4,
+            frames.append([known.index(table), period, depth, begin, 4,
                            timer(len(table), period)])
         if rows[0][0] is Shapes:
             shapes = dict(voice=v, effect=v, frames=frames)
         else:
             out.append(dict(effect=v, frames=frames))
-    made = dict(rate=50, tables=tables, voices=out)
+    made = dict(rate=50, tables=tables, voices=out, plain=plain)
     if shapes:
         made.update(envelope=shapes, shapes=[[dict(shape=s, ramps=r, scaled=d) for s, r, d in one]
                                              for one in SHAPES])
@@ -211,12 +230,12 @@ class Player(Machine):
         self.programmed()
 
 
-def play(flags, shaped, seed=1):
+def play(flags, third, seed=1):
     """Plays a tune and checks it. Returns the number of ticks, the number of
     those in a play call, and how far a note is from its frequency at most, in
     cents. The notes have periods of 200 and more, and a period is a whole
     number."""
-    draw, voices = random.Random(seed), song(shaped)
+    draw, voices = random.Random(seed), song(third)
     run = subprocess.run(["go", "run", "./cmd/ymxr-pitch", *flags], input=tune(voices),
                          cwd=os.path.join(ROOT, "go"), capture_output=True)
     assert run.returncode == 0, run.stderr.decode()
@@ -233,7 +252,7 @@ def play(flags, shaped, seed=1):
         begin = max(r for r in range(i + 1) if voices[v][r][4])
         end = next((r for r in range(i + 1, len(voices[v])) if voices[v][r][4]), len(voices[v]))
         note = voices[v][begin:end]
-        if not joined or note[0][0] is Shapes or any(one[1] != note[0][1] for one in note):
+        if not joined or note[0][0] is not Pitch or any(one[1] != note[0][1] for one in note):
             return 1
         return max(1, min(8, 256 // max(timer(len(one[1]), one[2]) for one in note)))
 
@@ -243,6 +262,7 @@ def play(flags, shaped, seed=1):
     for turn in range(60):                          # the tune repeats after 48 rows
         i = turn % len(voices[0])
         now, begins = [rows[i] for rows in made], [rows[i][4] for rows in voices]
+        runs = [v for v in range(len(voices)) if begins[v] == 1 or places[v] and not begins[v]]
 
         def after(v, place):
             """The place of a voice after its change in this row."""
@@ -276,7 +296,7 @@ def play(flags, shaped, seed=1):
         def early():
             nonlocal inside
             v = draw.randrange(len(voices))
-            if begins[v]:
+            if begins[v] or v not in runs:
                 return                              # the row stops the timer
             places[v] = {p for one in places[v] for p in (one, after(v, one))}
             counts(v, i - 1, i)
@@ -287,11 +307,17 @@ def play(flags, shaped, seed=1):
         for register, value in m.writes():
             chip[register] = value
         for v in range(len(voices)):
+            if v not in runs:
+                places[v] = None
+                assert voices[v][i][0] is not Pitch or begins[v] != 2 or \
+                    (chip[2 * v + 1] & 15) << 8 | chip[2 * v] == voices[v][i][2], \
+                    "row %d, voice %d: the tone period after the stop is wrong" % (i, v)
+                continue
             places[v] = {(now[v], 0)} if begins[v] else {
                 one if one[0] is now[v] else after(v, one) for one in places[v]}
         for n in range(40):
-            v = n if n < len(voices) else draw.randrange(len(voices))
-            if n >= len(voices):
+            v = runs[n] if n < len(runs) else draw.choice(runs)
+            if n >= len(runs):
                 tick(v)
             counts(v, i)
     # neither init nor a call nor a tick writes into the bound tune
@@ -306,7 +332,7 @@ def play(flags, shaped, seed=1):
 def main():
     asked = [a for a in sys.argv[1:] if a.startswith("-")]
     for flags in [asked] if asked else [[], ["-joined"], ["-lean"], ["-lean", "-joined"]]:
-        counted, inside, cents = zip(play(flags, False), play(flags, True))
+        counted, inside, cents = zip(*(play(flags, third) for third in (Pitch, Shapes, Volume)))
         print("ymxr-pitch%s: %d ticks have the values of their rows, %d of them in a play call, "
               "and each note is within %.1f cents"
               % ("".join(" " + one for one in flags), sum(counted), sum(inside), max(cents)))
