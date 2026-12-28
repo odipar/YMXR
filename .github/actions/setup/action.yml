@@ -58,8 +58,10 @@ runs:
         echo "DTX $dtx, YMXS $ymxs"
         git clone --depth 1 --branch "v$dtx" \
             https://github.com/odipar/DTX "$RUNNER_TEMP/DTX"
-        git clone --depth 1 --branch "v$ymxs" \
+        # YMXS 0.19.5 is not released: its branch, for this run only
+        git clone --depth 1 --branch pitch-mapping \
             https://github.com/odipar/YMXS "$RUNNER_TEMP/YMXS"
+        (cd go && go mod edit -replace "github.com/odipar/ymxs/go=$RUNNER_TEMP/YMXS/go")
         mvn -B -q --no-transfer-progress -f "$RUNNER_TEMP/DTX" install -DskipTests
         mvn -B -q --no-transfer-progress -f "$RUNNER_TEMP/YMXS" install -DskipTests
         # RigCallsTest uses the packer in DTX_WRITE, and the rig in the
