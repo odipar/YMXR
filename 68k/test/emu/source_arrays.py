@@ -10,8 +10,9 @@ There are two checks.
   periods with several numbers of rows, one source that plays once, volumes,
   and sources for a voice, for the envelope with its shape, and for the noise
   with a volume. Its rows start, retune and stop three timers, on changing
-  targets, with a reset of the place and without one. Both files must write the
-  same values to the chip in each frame and in each tick.
+  targets, with a reset of the place and without one. The tune repeats from a
+  third of its rows, and the check goes on after the repeat. Both files must
+  write the same values to the chip in each frame and in each tick.
 - A tune with 1,400 sources, more than a source column numbers. Its arrays are
   in groups with a room for the handlers in each. Each tick must write
   the fine value and then the coarse value of the row that the model below
@@ -100,7 +101,8 @@ def mixed_tune(frames):
             elif kind < 0.75:
                 ops[row], running = ("stop",), False
         timers[letter] = ops
-    return effects_tune("arrays and other sources", frames, sources, timers)
+    return effects_tune("arrays and other sources", frames, sources, timers,
+                        repeat=frames // 3)
 
 
 def large_tune(frames):
@@ -202,8 +204,8 @@ def main():
     plain, arrays = run("ymxs-to-ymxr", data=tune), run("ymxs-to-ymxr", "-arrays", data=tune)
     files = [run("ymxr-sndh", data=one) for one in (plain, arrays)]
     assert word(parts(files[1])[2], 4) == VERSION, "the tune has no arrays"
-    first = alone("the mixed tune", files[0], frames)
-    second = played("the mixed tune with arrays", files[1], frames)
+    first = alone("the mixed tune", files[0], 3 * frames // 2)
+    second = played("the mixed tune with arrays", files[1], 3 * frames // 2)
     for frame, (mine, other) in enumerate(zip(second, first)):
         assert mine == other, "frame %d writes %s with arrays, and %s without" % (
             frame, mine[:12], other[:12])
@@ -214,7 +216,7 @@ def main():
     found, places = rooms(file)
     assert places > 1, "the arrays have %d rooms" % places
     print("arrays: %d frames and %d ticks as without arrays; 1400 sources in %d arrays and"
-          " %d rooms, %d ticks write the rows of the model" % (frames, ticks, found, places,
+          " %d rooms, %d ticks write the rows of the model" % (len(first), ticks, found, places,
                                                               count))
 
 

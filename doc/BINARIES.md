@@ -2312,7 +2312,7 @@ on the core `YMXR_sndh-arrays.bin`. That is the complete core (2.1) with
 the switch `YMXR_ARRAYS`, and bit 9 of its flags at 22 is set. A tune
 with mappings, cuts, copy from frame, deferred starts or syncs does not
 play on it. `ymxr-sndh` also returns an error for a set of several tunes
-and for the flags `-perf`, `-lean`, `-abs`, `-callbacks` and
+and for the flags `-raster`, `-lean`, `-abs`, `-callbacks` and
 `-buffered`.
 
 ### 8.1 The array in memory

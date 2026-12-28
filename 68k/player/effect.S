@@ -398,7 +398,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.w   \{tick}_rated
 
                 .if     YMXR_ARRAYS
-; The start of a member of an array. a4 is the first fine column less
+; The start of a member of an array. a4 is its first column less
 ; TW2_PTR1, and d0 has the shift of a member in its high word, and the shape
 ; and the class in its low word.
 ;
@@ -415,9 +415,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d1,d4
                 add.w   d4,d4
                 neg.w   d4
-                move.w  TW2_PTR1-2(a4,d4.w),d4  ; its coarse column
+                move.w  TW2_PTR1-2(a4,d4.w),d4  ; its second column
                 swap    d0
-                lsl.w   d0,d1                   ; its fine column
+                lsl.w   d0,d1                   ; its first column
                 movea.l \vector.w,a5            ; the running handler
                 suba.l  a5,a4
                 add.w   a4,d1                   ; the new loop cells

@@ -275,7 +275,7 @@ func arraysPlay(tune ymxr.File, options Options) error {
 	if options.Lean || options.Monitor || options.Callbacks || options.Buffered ||
 		options.Ticks == Absolute {
 		return fmt.Errorf("a tune with arrays of sources plays on one core, %s, which has"+
-			" none of -perf, -lean, -abs, -callbacks and -buffered", ArrayCore)
+			" none of -raster, -lean, -abs, -callbacks and -buffered", ArrayCore)
 	}
 	return nil
 }
