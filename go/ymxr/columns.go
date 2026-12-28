@@ -78,13 +78,17 @@ const (
 	All       = 38
 )
 
+// PitchColumn is the first pitch column in a table with all 53 columns
+// (SPEC.md 1.14).
+const PitchColumn = 38
+
 // LengthColumn is the first sync length column, that of voice A, in a table
-// with all 41 columns, and Whole is that number (SPEC.md 1.12.2). A writer
+// with all 53 columns, and Whole is that number (SPEC.md 1.12.2). A writer
 // first makes such a table, and then removes the groups that the tune does
 // not use.
 const (
-	LengthColumn = 38
-	Whole        = 41
+	LengthColumn = 50
+	Whole        = 53
 )
 
 // MostSyncLength is the longest sync length n. A sync waits 2n steps of the
@@ -165,8 +169,8 @@ func TableColumns(table *dtx.Table) [][]byte {
 }
 
 // ColumnCount returns the number of columns of a table with these effects:
-// 30, plus 4 for mappings, 4 for cuts, 3 for sync lengths and 1 for the bar
-// (SPEC.md 3.3.5).
+// 30, plus 4 for mappings, 4 for cuts, 12 for pitches, 3 for sync lengths and
+// 1 for the bar (SPEC.md 3.3.5).
 func ColumnCount(effects int) int {
 	count := C
 	if HasMapping(effects) {
@@ -175,11 +179,11 @@ func ColumnCount(effects int) int {
 	if HasCuts(effects) {
 		count += 4
 	}
-	if HasLengths(effects) {
-		count += 3
-	}
 	if HasPitch(effects) {
 		count += PitchColumns
+	}
+	if HasLengths(effects) {
+		count += 3
 	}
 	if HasBar(effects) {
 		count++
@@ -193,17 +197,16 @@ func LengthColumnOf(effects, v int) int {
 	if !HasLengths(effects) {
 		return -1
 	}
-	at := C + v
-	if HasPitch(effects) {
-		at += PitchColumns
+	return ColumnCount(effects&(Maps|Cuts|Pitches)) + v
+}
+
+// PitchColumnOf returns the first of the twelve pitch columns, or -1 if the
+// table does not have them (SPEC.md 1.14).
+func PitchColumnOf(effects int) int {
+	if !HasPitch(effects) {
+		return -1
 	}
-	if HasMapping(effects) {
-		at += 4
-	}
-	if HasCuts(effects) {
-		at += 4
-	}
-	return at
+	return ColumnCount(effects & (Maps | Cuts))
 }
 
 // MappingColumnOf returns the mapping column of effect i, or -1 if the table
@@ -314,7 +317,7 @@ type Columns struct {
 
 	// Effects has the effects used: bits 3 to 0 for the effects, bit 4 for
 	// deferred starts, bits 5 to 7 for mappings, cuts and copy from frame
-	// (SPEC.md 3.3), and above these Syncs to Bar.
+	// (SPEC.md 3.3), and above these Syncs to Pitches.
 	Effects int
 
 	// Transformations has the lookup tables. Transformation n is at index n -
@@ -328,7 +331,7 @@ type Columns struct {
 	// ClaimList set.
 	Claims Claims
 
-	// Pitch is the pitch block, if Effects has Pitches set.
+	// Pitch is the pitch block, if Effects has Pitches set (SPEC.md 3.7).
 	Pitch Pitch
 }
 
@@ -356,21 +359,28 @@ func NameIn(c, effects int) string {
 	if length := LengthColumnOf(effects, 0); length >= 0 && c >= length {
 		return Name(LengthColumn + c - length)
 	}
+	if pitch := PitchColumnOf(effects); pitch >= 0 && c >= pitch {
+		return Name(PitchColumn + c - pitch)
+	}
 	if c >= MappingColumn && HasCuts(effects) && !HasMapping(effects) {
 		return "effect " + itoa(c-MappingColumn) + " cut"
 	}
 	return Name(c)
 }
 
-// Name returns the name of a column in a report, for a table that has the
-// mapping and the cut columns: the number of a register, or the effect and
-// which of its columns it is.
+// Name returns the name of a column in a report, for a table with every group
+// but the bar: the number of a register, or the effect and which of its
+// columns it is.
 func Name(c int) string {
 	if c < Effect {
 		return "R" + itoa(c)
 	}
 	if c >= LengthColumn {
 		return "voice " + string(rune('A'+c-LengthColumn)) + " sync length"
+	}
+	if c >= PitchColumn {
+		part := [3]string{" detune", " note, high", " note, low"}[(c-PitchColumn)/4]
+		return "effect " + itoa((c-PitchColumn)%4) + part
 	}
 	if c >= CutColumn {
 		return "effect " + itoa(c-CutColumn) + " cut"

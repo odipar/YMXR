@@ -19,7 +19,7 @@ import (
 //
 //	offset  bytes  what it is
 //	0       4      YMXB
-//	4       2      the version, $0007 to $000B
+//	4       2      the version, $0007 to $000C
 //	6       2      the frame rate, in Hz
 //	8       1      the effects used, as in the tune file
 //	9       1      S, the number of sources with a table, 0 to 127
@@ -29,10 +29,13 @@ import (
 //	20      4      the offset of the table in the image
 //	24      4      from version 10: the offset of the transformation
 //	               block, signed
-//	28      4      version 11: the offset of the cut index, signed
+//	28      4      from version 11: the offset of the cut index, signed
+//	32      4      version 12: the offset of the pitch block, signed
 //	I       4S     the source index: the offset of the DTX1 table of each
-//	               source. I is 24, 28 in version 10 and 32 in version 11
-//	        ..     the claim list, the cut index and the DTX1 tables
+//	               source. I is 24, 28 in version 10, 32 in version 11 and 36
+//	               in version 12
+//	        ..     the claim list, the cut index, the pitch block and the
+//	               DTX1 tables
 //	        ..     in a separate bound tune: the image
 //	        ..     in a separate bound tune: the transformation block,
 //	               which is that of the tune file and then the list of
@@ -47,8 +50,8 @@ var BoundMagic = []byte{'Y', 'M', 'X', 'B'}
 
 // The offsets of the header fields. The source index is at BoundIndexAt in
 // versions 7 to 9. Version 10 has the offset of the transformation block
-// there, and version 11 also that of the cut index after it, so their source
-// index comes later.
+// there, version 11 also that of the cut index after it, and version 12 that
+// of the pitch block after these, so their source index comes later.
 const (
 	StateAt                = 12
 	ImageAt                = 16
@@ -56,7 +59,13 @@ const (
 	BoundIndexAt           = 24
 	BoundTransformationsAt = 24
 	BoundCutsAt            = 28
+	BoundPitchAt           = 32
 )
+
+// BoundPitch is the version of a bound tune with a pitch block. The offset of
+// the transformation block or of the cut index in it is 0 if the tune does
+// not have that block (BINARIES.md 1.2).
+const BoundPitch = 0x000C
 
 // SyncAt is the offset of the byte with flags. SyncMark, bit 7, means that
 // the tune syncs a voice, and LengthMark, bit 6, that the table has sync
@@ -76,21 +85,9 @@ const ClaimMark = 0x20
 // column (SPEC.md 3.3.5).
 const BarMark = 0x10
 
-// PitchMark is bit 3 of that byte: a pitch block follows the claim list, or
-// the source index without one (a proposal, BINARIES.md 1.6).
-const PitchMark = 0x08
-
-// pitchSizeAt is the word of a pitch block that has its size.
-const pitchSizeAt = 18
-
-// pitchBytes returns the size of the pitch block at at, up to the end of its
-// last map, or 0 without one. The maps of a source are of one size.
-func pitchBytes(bound []byte, at int) int {
-	if bound[SyncAt]&PitchMark == 0 {
-		return 0
-	}
-	return ymxr.GetWord(bound, at+pitchSizeAt)
-}
+// PitchSizeAt is the word of a pitch block that has its size in a bound tune
+// (BINARIES.md 1.2). In a tune file it is 0.
+const PitchSizeAt = 18
 
 // claimBytes returns the size of the claim list at at, the end of the source
 // index, or 0 without one (BINARIES.md 1.2).
@@ -102,9 +99,11 @@ func claimBytes(bound []byte, at int) int {
 }
 
 // BoundIndex returns the offset of the source index: 24 in versions 7 to 9,
-// 28 in version 10 and 32 in version 11 (BINARIES.md 1.2).
+// 28 in version 10, 32 in version 11 and 36 in version 12 (BINARIES.md 1.2).
 func BoundIndex(version int) int {
 	switch version {
+	case BoundPitch:
+		return BoundPitchAt + 4
 	case ymxr.VersionCut:
 		return BoundCutsAt + 4
 	case ymxr.Version:
@@ -173,17 +172,18 @@ func (set Set) TuneBytes(i int) int {
 		return len(tune)
 	}
 	// with shared sources a subtune only has its header, the source index,
-	// the claim list, and in version 11 the cut index (BINARIES.md 1.2, 3.1)
-	if ymxr.GetWord(tune, 4) == ymxr.VersionCut {
+	// the claim list, in version 11 the cut index, and in version 12 the pitch
+	// block (BINARIES.md 1.2, 3.1)
+	switch ymxr.GetWord(tune, 4) {
+	case BoundPitch:
+		pitch := ymxr.GetLong(tune, BoundPitchAt)
+		return pitch + ymxr.GetWord(tune, pitch+PitchSizeAt)
+	case ymxr.VersionCut:
 		cuts := ymxr.GetLong(tune, BoundCutsAt)
 		return cuts + 2 + 8*ymxr.GetWord(tune, cuts)
 	}
 	index := BoundIndex(ymxr.GetWord(tune, 4)) + 4*len(set.sources.tune[i])
-	claims := claimBytes(tune, index)
-	if tune[SyncAt]&PitchMark != 0 {
-		return ymxr.Align(index+claims) + pitchBytes(tune, ymxr.Align(index+claims))
-	}
-	return index + claims
+	return index + claimBytes(tune, index)
 }
 
 // SharedSourceBytes returns the size of the shared source tables, with the
@@ -240,15 +240,17 @@ func readable(tuneFile []byte) (ymxr.File, error) {
 
 // BoundVersion returns the version for the bound tune, which determines its
 // header (BINARIES.md 1.2). For tune files up to version 11 it is the same.
-// After that it is 11 if the tune has cuts, 10 if it only has
-// transformations, and otherwise 9. The rest is in flags: copy from frame in
-// bit 7 of the effects used, and syncs, sync lengths, claims and the bar
-// column in byte 10. Copy from frame does not have an entry in the source
-// index here. It is the source after the last table (SPEC.md 3.1.7).
+// After that it is 12 if the tune has a pitch block, 11 if it has cuts, 10 if
+// it only has transformations, and otherwise 9. The rest is in flags: copy
+// from frame in bit 7 of the effects used, and syncs, sync lengths, claims and
+// the bar column in byte 10. Copy from frame does not have an entry in the
+// source index here. It is the source after the last table (SPEC.md 3.1.7).
 func BoundVersion(tune ymxr.File) int {
 	switch {
 	case tune.Version < ymxr.VersionCopy:
 		return tune.Version
+	case ymxr.HasPitch(tune.Effects):
+		return BoundPitch
 	case ymxr.HasCuts(tune.Effects):
 		return ymxr.VersionCut
 	case ymxr.HasMapping(tune.Effects):
@@ -543,8 +545,8 @@ func Transformations(blocks [][]byte) ([]byte, []int) {
 }
 
 // build writes a bound tune: the header, the source index, the claim list,
-// the cut index and the DTX1 tables. With an image, this and the
-// transformation block follow. With a nil image, the caller puts these
+// the cut index, the pitch block and the DTX1 tables. With an image, this and
+// the transformation block follow. With a nil image, the caller puts these
 // elsewhere and writes ImageAt and BoundTransformationsAt.
 func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, error) {
 	read, err := ymxr.Read(tuneFile)
@@ -567,9 +569,9 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	}
 	// The sources come before the image, because ticks can only reach them
 	// with a signed word as displacement. The transformation block is last,
-	// because only frames read it. The cut index comes directly after the
-	// source index and the claim list, as it does when the sources are shared
-	// (BINARIES.md 1.2, 3.1).
+	// because only frames read it. The cut index and the pitch block come
+	// directly after the source index and the claim list, as they do when the
+	// sources are shared (BINARIES.md 1.2, 3.1).
 	here := ymxr.Align(index + 4*count)
 	// The claim list is directly after the source index, at a multiple of
 	// four, also when the sources are shared (BINARIES.md 1.2).
@@ -580,19 +582,19 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	here = ymxr.Align(here + len(claims))
 	var cuts []byte
 	cutsAt := 0
-	if version == ymxr.VersionCut {
+	if ymxr.HasCuts(read.Effects) {
 		at := ymxr.GetLong(tuneFile, ymxr.CutsAt)
 		cuts = tuneFile[at : at+2+8*ymxr.GetWord(tuneFile, at)]
 		cutsAt = here
 		here = ymxr.Align(here + len(cuts))
 	}
-	// The pitch block comes after the claim list. A word of it has its size, for
-	// a set that shares its sources.
+	// The word at PitchSizeAt of the pitch block has the size of the block. The
+	// scales and the tick handlers of the pitch sources are in the state block.
 	pitchAt := here
 	var pitch []byte
-	if ymxr.HasPitch(read.Effects) {
+	if version == BoundPitch {
 		pitch = read.Pitch.Bytes()
-		ymxr.PutWord(pitch, pitchSizeAt, len(pitch))
+		ymxr.PutWord(pitch, PitchSizeAt, len(pitch))
 		here = ymxr.Align(here + len(pitch))
 		state = ymxr.Align(state) + read.Pitch.Room(read.Sources)
 	}
@@ -633,8 +635,8 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		bound[SyncAt] |= ClaimMark
 		copy(bound[index+4*count:], claims)
 	}
-	if len(pitch) > 0 {
-		bound[SyncAt] |= PitchMark
+	if version == BoundPitch {
+		ymxr.PutLong(bound, BoundPitchAt, pitchAt)
 		copy(bound[pitchAt:], pitch)
 	}
 	bound[ymxr.CountAt] = byte(count)
@@ -647,7 +649,7 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	if block != nil {
 		ymxr.PutLong(bound, BoundTransformationsAt, blockAt)
 	}
-	if version == ymxr.VersionCut {
+	if ymxr.HasCuts(read.Effects) {
 		ymxr.PutLong(bound, BoundCutsAt, cutsAt)
 		copy(bound[cutsAt:], cuts)
 	}
@@ -672,10 +674,10 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 
 // ReadBound reads the bound tune at at in a file, which is an SNDH file or a
 // single bound tune. It reads the rate, the effects, the claim list, the
-// sources, the cuts, and the table, unpacked from the image (BINARIES.md
-// 1.2). The packed table and the transformations are left empty. The version
-// is that of the bound tune, and a tune file of version 14 reads as one of
-// version 13, with the same rows.
+// sources, the cuts, the pitch block, and the table, unpacked from the image
+// (BINARIES.md 1.2). The packed table and the transformations are left empty.
+// The version is that of the bound tune, and a tune file of version 14 reads
+// as one of version 13, with the same rows.
 //
 // It returns an error if there is not a bound tune at at, if something in it
 // is outside the file, or if its table has more rows than a tune can have
@@ -687,7 +689,7 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	}
 	header := file[at:]
 	version := ymxr.GetWord(header, 4)
-	if version < ymxr.Oldest || version > ymxr.VersionCut {
+	if version < ymxr.Oldest || version > BoundPitch {
 		return ymxr.File{}, fmt.Errorf("no bound tune at %d", at)
 	}
 	count := int(header[ymxr.CountAt])
@@ -714,8 +716,19 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 		tune.Sources = append(tune.Sources, source)
 		tune.Counted = append(tune.Counted, entry&ymxr.Counted != 0)
 	}
-	if version == ymxr.VersionCut {
+	if ymxr.HasCuts(tune.Effects) {
 		if tune.Cuts, err = ymxr.ReadCuts(file, at+signed(header, BoundCutsAt)); err != nil {
+			return ymxr.File{}, err
+		}
+	}
+	if version == BoundPitch {
+		from := at + signed(header, BoundPitchAt)
+		if from < 0 || from+ymxr.PitchHead > len(file) {
+			return ymxr.File{}, fmt.Errorf("the pitch block at %d is outside the file", from)
+		}
+		tune.Effects |= ymxr.Pitches
+		if tune.Pitch, err = ymxr.ReadPitch(file, from,
+			from+ymxr.GetWord(file, from+PitchSizeAt), count); err != nil {
 			return ymxr.File{}, err
 		}
 	}

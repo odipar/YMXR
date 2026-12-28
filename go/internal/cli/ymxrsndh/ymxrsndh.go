@@ -133,8 +133,6 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 			options.Link = false
 		case flag == "-callbacks":
 			options.Callbacks = true
-		case flag == "-pitch":
-			options.Pitch, options.Link = true, false
 		case flag == "-buffered" || strings.HasPrefix(flag, "-fill"):
 			// -fill is a flag of ymxr-prg, and fills the ring of a buffered
 			// core
@@ -265,9 +263,6 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 	mapped, callbacks := flags&16 != 0, flags&64 != 0
 	buffered := flags&sndh.CoreBuffered != 0
 	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered)
-	if options.Pitch {
-		carried = binaries.Pitch
-	}
 	whole, err := binaries.Read(carried)
 	if err != nil {
 		return

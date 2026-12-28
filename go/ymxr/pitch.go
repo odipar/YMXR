@@ -7,77 +7,129 @@ import (
 )
 
 // Pitches means that the table has the twelve pitch columns, and the file a
-// pitch block (a proposal, SPEC.md 8.11). Like Syncs, the bit is above the
-// effects byte of the file, where the version marks it.
+// pitch block (SPEC.md 1.14, 3.7). Like Syncs, the bit is above the effects
+// byte of the file, where the version marks it.
 const Pitches = 0x2000
 
 // PitchColumns is the number of pitch columns: for each effect the number of
-// a map, and the position of the note, the high byte and the low one.
+// a detune, and the note in a high and a low byte (SPEC.md 1.14).
 const PitchColumns = 12
 
-// PitchTarget is the first pitch target, that of voice A. 32 and 33 are those
-// of voices B and C. YMXS has 28 to 30 for a voice with a sync.
-const PitchTarget = 31
+// The high byte of a note has the set bit, the coarse bit and the high bits
+// of the entry (SPEC.md 1.14).
+const (
+	NoteSet    = 0x80
+	NoteCoarse = 0x40
+	NoteHigh   = 0x3F
+)
 
-// PitchEnvelope is target 34, a source for the envelope, less PitchTarget. A
-// row has the shape in bits 3 to 0, and the level in bits 6 to 4.
-const PitchEnvelope = 3
+// PitchTarget is the first pitch target, pitchToneA, and PitchBuzzer the last
+// one. 32 and 33 are pitchToneB and pitchToneC, and YMXS has 28 to 30 for a
+// voice with a sync (SPEC.md 2.1).
+const (
+	PitchTarget = 31
+	PitchBuzzer = 34
+)
 
-// PitchHead is the size of a pitch block without its pairs, lists and maps,
-// and PitchPairBytes that of a pair.
+// PitchRows is the highest number of rows of a pitch source, and PitchLevels
+// that of its levels. A row for pitchBuzzer has its level in three bits, so
+// there are at most half as many (SPEC.md 3.7).
+const (
+	PitchRows   = 64
+	PitchLevels = 16
+)
+
+// PitchHead is the size of a pitch block without its pairs, lists and
+// detunes, and PitchPairBytes that of a pair (SPEC.md 3.7).
 const (
 	PitchHead      = 20
 	PitchPairBytes = 8
 )
+
+// ScaleEntries is the highest number of entries of a scale. The play call
+// reads an entry at a signed word of bytes.
+const ScaleEntries = 16384
+
+// PitchDetunes is the highest number of detunes in a list, whose numbers are
+// a byte.
+const PitchDetunes = 256
 
 // HasPitch reports whether the table has the pitch columns.
 func HasPitch(effects int) bool {
 	return effects&Pitches != 0
 }
 
-// PitchPair is a source of levels on an effect, for which the player has a
-// handler in each row. Levels is the number of its levels, and List the list
-// with its maps.
+// IsPitch reports whether a target is a pitch target.
+func IsPitch(target int) bool {
+	return target >= PitchTarget && target <= PitchBuzzer
+}
+
+// Scale has the periods of the pitch targets, in equal steps of pitch. Entry
+// k is that of entry 0 times 2^(-k/Octave), rounded (SPEC.md 3.7).
+//
+//	offset  bytes  what it is
+//	0       4      the period of entry 0, times 65,536
+//	4       2      the number of entries, or 0 if no source uses the scale
+//	6       2      the number of entries in an octave, 128 times a power of two
+type Scale struct {
+	Period, Entries, Octave int
+}
+
+// PitchPair is a pitch source on an effect. The player has a tick handler for
+// each of its rows. List is the index of the list with its detunes.
 type PitchPair struct {
-	Effect, Source, Voice, Levels, List int
+	Effect, Source, Target, Levels, List int
 }
 
-// PitchTable is a table of periods. Entry k is period 0 times 2^(-k/S),
-// rounded.
+// Pitch is the pitch block of a tune (SPEC.md 3.7).
 //
 //	offset  bytes  what it is
-//	0       4      period 0, 16.16 fixed point
-//	4       2      the number of entries, or 0 if no source reads the table
-//	6       2      S, the number of entries in an octave, 128 times a power of
-//	               two
-type PitchTable struct {
-	Period, Entries, Steps int
-}
-
-// Pitch is the pitch block of a tune.
-//
-//	offset  bytes  what it is
-//	0       8      the table of periods of the voices
-//	8       8      that of the envelope
+//	0       8      the scale of pitchToneA to pitchToneC
+//	8       8      that of pitchBuzzer
 //	16      2      N, the number of pairs
 //	18      2      0, and in a bound tune the size of the block
 //	20      8N     the pairs, those of a source next to each other: the effect,
-//	               the source, the voice, the number of levels; a word with
-//	               the offset of its list from the first byte of the block;
-//	               and a word with the number of its maps
-//	        ..     the lists: a word for each map, its offset from the first
+//	               the source, the target less 31, the number of levels; a word
+//	               with the offset of its list from the first byte of the
+//	               block; and a word with the number of detunes in that list
+//	        ..     the lists: a word for each detune, its offset from the first
 //	               byte of the list
-//	        ..     the maps: a word for each level
+//	        ..     the detunes: a word for each level
 //
-// The first word of a map is the distance of the highest level of the source
-// from the position of the note, in bytes of its table of periods. Each other
-// word is that of the next lower level from the level before it, which is 0 or
-// less for a voice.
+// In a detune the first word is the distance of the highest level from the
+// note, in bytes of the scale. Each other word is that of the next lower
+// level from the level before it.
 type Pitch struct {
-	Tables [2]PitchTable
+	Scales [2]Scale
 	Pairs  []PitchPair
 	Lists  [][]int
-	Maps   [][]int
+
+	// Detunes has the detunes. Entry v is the distance of level v from the
+	// note, in entries of the scale.
+	Detunes [][]int
+}
+
+// ScaleOf returns the scale of a pitch target.
+func (p Pitch) ScaleOf(target int) Scale {
+	return p.Scales[(target-PitchTarget)/3]
+}
+
+// PairOf returns the pair of this effect and this source, or nil.
+func (p Pitch) PairOf(effect, source int) *PitchPair {
+	for i := range p.Pairs {
+		if p.Pairs[i].Effect == effect && p.Pairs[i].Source == source {
+			return &p.Pairs[i]
+		}
+	}
+	return nil
+}
+
+// DetuneOf returns the detune with this number in the list of a pair, or nil.
+func (p Pitch) DetuneOf(pair PitchPair, number int) []int {
+	if list := p.Lists[pair.List]; number < len(list) {
+		return p.Detunes[list[number]]
+	}
+	return nil
 }
 
 // Bytes returns the block.
@@ -88,133 +140,160 @@ func (p Pitch) Bytes() []byte {
 		listAt[i] = here
 		here += 2 * len(list)
 	}
-	mapAt := make([]int, len(p.Maps))
-	for i, one := range p.Maps {
-		mapAt[i] = here
+	detuneAt := make([]int, len(p.Detunes))
+	for i, one := range p.Detunes {
+		detuneAt[i] = here
 		here += 2 * len(one)
 	}
 	out := make([]byte, here)
-	for i, one := range p.Tables {
+	for i, one := range p.Scales {
 		PutLong(out, 8*i, one.Period)
 		PutWord(out, 8*i+4, one.Entries)
-		PutWord(out, 8*i+6, one.Steps)
+		PutWord(out, 8*i+6, one.Octave)
 	}
 	PutWord(out, 16, len(p.Pairs))
 	for i, one := range p.Pairs {
 		at := PitchHead + PitchPairBytes*i
-		copy(out[at:], []byte{byte(one.Effect), byte(one.Source), byte(one.Voice),
-			byte(one.Levels)})
+		copy(out[at:], []byte{byte(one.Effect), byte(one.Source),
+			byte(one.Target - PitchTarget), byte(one.Levels)})
 		PutWord(out, at+4, listAt[one.List])
 		PutWord(out, at+6, len(p.Lists[one.List]))
 	}
 	for i, list := range p.Lists {
 		for k, one := range list {
-			PutWord(out, listAt[i]+2*k, mapAt[one]-listAt[i])
+			PutWord(out, listAt[i]+2*k, detuneAt[one]-listAt[i])
 		}
 	}
-	for i, one := range p.Maps {
-		for k, step := range one {
-			PutWord(out, mapAt[i]+2*k, step&0xFFFF)
+	for i, one := range p.Detunes {
+		from := 0
+		for k := range one {
+			entry := one[len(one)-1-k]
+			PutWord(out, detuneAt[i]+2*k, 2*(entry-from)&0xFFFF)
+			from = entry
 		}
 	}
 	return out
 }
 
-// PitchEntries is the most entries of the table of periods: the
-// play call reads it at a signed word of bytes.
-const PitchEntries = 16384
-
-// isPitchSteps reports whether an octave of the table of periods can have this
-// number of entries, 128 times a power of two.
-func isPitchSteps(steps int) bool {
-	return steps >= 128 && steps&(steps-1) == 0
+// isOctave reports whether an octave of a scale can have this number of
+// entries, 128 times a power of two.
+func isOctave(entries int) bool {
+	return entries >= 128 && entries <= ScaleEntries && entries&(entries-1) == 0
 }
 
-// ReadPitch reads the block at at. It ends before end.
-func ReadPitch(file []byte, at, end int) (Pitch, error) {
+// ReadPitch reads the block at at, which ends before end, in a file with this
+// number of sources (SPEC.md 3.3.4, 3.7).
+func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 	if at < 0 || at+PitchHead > end || end > len(file) {
 		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
 	}
 	block := file[at:end]
 	var out Pitch
-	for i := range out.Tables {
-		one := PitchTable{Period: GetLong(block, 8*i), Entries: GetWord(block, 8*i+4),
-			Steps: GetWord(block, 8*i+6)}
-		if one.Entries > PitchEntries || one.Entries > 0 && !isPitchSteps(one.Steps) {
-			return Pitch{}, fmt.Errorf("table of periods %d has %d entries, %d in an octave",
-				i+1, one.Entries, one.Steps)
+	for i := range out.Scales {
+		one := Scale{Period: GetLong(block, 8*i), Entries: GetWord(block, 8*i+4),
+			Octave: GetWord(block, 8*i+6)}
+		if one.Entries > ScaleEntries || one.Entries > 0 && !isOctave(one.Octave) {
+			return Pitch{}, fmt.Errorf("scale %d of the pitch block has %d entries, %d in an"+
+				" octave: a scale has at most %d, and an octave 128 times a power of two",
+				i+1, one.Entries, one.Octave, ScaleEntries)
 		}
-		out.Tables[i] = one
+		out.Scales[i] = one
 	}
 	pairs := GetWord(block, 16)
 	if PitchHead+PitchPairBytes*pairs > len(block) {
-		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
-			pairs)
+		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
 	}
-	lists, maps, of := map[int]int{}, map[int]int{}, map[int]int{}
+	lists, detunes := map[[3]int]int{}, map[[2]int]int{}
 	for i := 0; i < pairs; i++ {
 		one := block[PitchHead+PitchPairBytes*i:]
-		pair := PitchPair{Effect: int(one[0]), Source: int(one[1]), Voice: int(one[2]),
-			Levels: int(one[3])}
-		if pair.Effect > 3 || pair.Source < 1 || pair.Source > 127 ||
-			pair.Voice > PitchEnvelope || pair.Levels < 2 || pair.Levels > 16 {
-			return Pitch{}, fmt.Errorf("pair %d has effect %d, source %d, voice %d and %d levels",
-				i+1, pair.Effect, pair.Source, pair.Voice, pair.Levels)
-		}
-		// the pairs of a source share the code of its fill
-		if last, known := of[pair.Source]; known && (last != i-1 ||
-			out.Pairs[last].Levels != pair.Levels ||
-			(out.Pairs[last].Voice == PitchEnvelope) != (pair.Voice == PitchEnvelope)) {
-			return Pitch{}, fmt.Errorf("pair %d has source %d, and pair %d of that source has"+
-				" another place, number of levels or kind of target", i+1, pair.Source, last+1)
-		}
-		of[pair.Source] = i
-		for k, one := range out.Pairs {
-			if one.Source == pair.Source && one.Effect == pair.Effect {
-				return Pitch{}, fmt.Errorf("pairs %d and %d are both effect %d and source %d",
-					k+1, i+1, pair.Effect, pair.Source)
-			}
-		}
-		if out.Tables[pair.Voice/PitchEnvelope].Entries == 0 {
-			return Pitch{}, fmt.Errorf("pair %d has voice %d, and its table of periods is empty",
-				i+1, pair.Voice)
+		pair := PitchPair{Effect: int(one[0]), Source: int(one[1]),
+			Target: PitchTarget + int(one[2]), Levels: int(one[3])}
+		if err := out.pairError(pair, sources); err != nil {
+			return Pitch{}, err
 		}
 		from, count := GetWord(one, 4), GetWord(one, 6)
-		if from+2*count > len(block) {
-			return Pitch{}, fmt.Errorf("the list of pair %d is outside the pitch block", i+1)
+		if from+2*count > len(block) || count < 1 || count > PitchDetunes {
+			return Pitch{}, fmt.Errorf("the list of pair %d is %d detunes at %d of the pitch"+
+				" block, and it is 1 to %d inside the block", i+1, count, from, PitchDetunes)
 		}
-		number, known := lists[from]
-		if !known {
-			var list []int
-			for k := 0; k < count; k++ {
-				mapAt := from + GetWord(block, from+2*k)
-				if mapAt+2*pair.Levels > len(block) {
-					return Pitch{}, fmt.Errorf("map %d of pair %d is outside the pitch block",
-						k, i+1)
-				}
-				if _, known := maps[mapAt]; !known {
-					maps[mapAt] = len(out.Maps)
-					var steps []int
-					for v := 0; v < pair.Levels; v++ {
-						steps = append(steps, int(int16(GetWord(block, mapAt+2*v))))
-					}
-					out.Maps = append(out.Maps, steps)
-				}
-				list = append(list, maps[mapAt])
+		var list []int
+		for k := 0; k < count; k++ {
+			detuneAt := from + GetWord(block, from+2*k)
+			if detuneAt+2*pair.Levels > len(block) {
+				return Pitch{}, fmt.Errorf("detune %d of pair %d is outside the pitch block",
+					k, i+1)
 			}
-			number = len(out.Lists)
-			lists[from] = number
+			key := [2]int{detuneAt, pair.Levels}
+			if _, known := detunes[key]; !known {
+				detunes[key] = len(out.Detunes)
+				entries, here := make([]int, pair.Levels), 0
+				for v := range entries {
+					here += GetWord(block, detuneAt+2*v)
+					if here&1 != 0 {
+						return Pitch{}, fmt.Errorf("detune %d of pair %d has an odd"+
+							" distance", k, i+1)
+					}
+					entries[pair.Levels-1-v] = int(int16(here)) / 2
+				}
+				out.Detunes = append(out.Detunes, entries)
+			}
+			list = append(list, detunes[key])
+		}
+		key := [3]int{from, count, pair.Levels}
+		if _, known := lists[key]; !known {
+			lists[key] = len(out.Lists)
 			out.Lists = append(out.Lists, list)
 		}
-		pair.List = number
+		pair.List = lists[key]
 		out.Pairs = append(out.Pairs, pair)
 	}
 	return out, nil
 }
 
+// pairError returns the error of the next pair of a block, or nil. The pairs
+// of a source share the code that writes the periods of a note, so they are
+// next to each other.
+func (p Pitch) pairError(pair PitchPair, sources int) error {
+	number := len(p.Pairs) + 1
+	if pair.Effect > 3 || pair.Source < 1 || pair.Source > sources {
+		return fmt.Errorf("pair %d of the pitch block is effect %d and source %d, and it is"+
+			" an effect of 0 to 3 and a source of 1 to %d", number, pair.Effect, pair.Source,
+			sources)
+	}
+	most := PitchLevels
+	if pair.Target == PitchBuzzer {
+		most /= 2
+	}
+	if !IsPitch(pair.Target) || pair.Levels < 2 || pair.Levels > most {
+		return fmt.Errorf("pair %d of the pitch block is target %d with %d levels, and it is"+
+			" 31 to 33 with 2 to 16, or 34 with 2 to 8", number, pair.Target, pair.Levels)
+	}
+	if p.ScaleOf(pair.Target).Entries == 0 {
+		return fmt.Errorf("pair %d of the pitch block is target %d, whose scale has 0 entries",
+			number, pair.Target)
+	}
+	for i, one := range p.Pairs {
+		if one.Source != pair.Source {
+			continue
+		}
+		if one.Effect == pair.Effect {
+			return fmt.Errorf("pairs %d and %d of the pitch block are both effect %d and"+
+				" source %d", i+1, number, pair.Effect, pair.Source)
+		}
+		if one.Levels != pair.Levels ||
+			(one.Target == PitchBuzzer) != (pair.Target == PitchBuzzer) ||
+			p.Pairs[number-2].Source != pair.Source {
+			return fmt.Errorf("pairs %d and %d of the pitch block are both source %d: the"+
+				" pairs of a source are next to each other, with one number of levels and one"+
+				" scale", i+1, number, pair.Source)
+		}
+	}
+	return nil
+}
+
 // The parts of the workspace of a pitch block, as in 68k/player/pitch.S: the
-// bytes of a handler for a voice and of one for the envelope, those of the
-// record of a pair, and the addresses of the pairs of a source.
+// bytes of a handler for a tone and of one for the buzzer, those of the record
+// of a pair, and the addresses of the pairs of a source.
 const (
 	pitchRow      = 32
 	pitchShapeRow = 64
@@ -222,22 +301,22 @@ const (
 	pitchSource   = 16
 )
 
-// Room returns the bytes that the player needs in its workspace for the tables
-// of periods, the sources and the pairs. A chain does not cross a multiple of
+// Room returns the bytes that the player needs in its workspace for the
+// scales, the sources and the pairs. A chain does not cross a multiple of
 // 65,536, so there is room for the longest one once more for each of these.
 func (p Pitch) Room(sources []*dtx.Table) int {
-	room := Align(2 * (p.Tables[0].Entries + p.Tables[1].Entries))
+	room := Align(2 * (p.Scales[0].Entries + p.Scales[1].Entries))
 	longest, last := 0, 0
 	for _, pair := range p.Pairs {
-		envelope := pair.Voice == PitchEnvelope
-		levels := levelsOf(sources[pair.Source-1], envelope)
+		buzzer := pair.Target == PitchBuzzer
+		levels := LevelsOf(sources[pair.Source-1], pair.Target)
 		row := pitchRow
-		if envelope {
+		if buzzer {
 			row = pitchShapeRow
 		}
 		if pair.Source != last {
 			last = pair.Source
-			room += pitchSource + pitchParts(levels, envelope)
+			room += pitchSource + pitchParts(levels, buzzer)
 		}
 		chain := row * len(levels)
 		room += row - 2 + 2*chain + pitchRecord
@@ -246,13 +325,13 @@ func (p Pitch) Room(sources []*dtx.Table) int {
 	return Align(room + longest*(room>>16+1))
 }
 
-// levelsOf returns the levels of a source, without the marker. A row for the
-// envelope has its level above the shape.
-func levelsOf(source *dtx.Table, envelope bool) []int {
+// LevelsOf returns the levels of a source for this pitch target, without the
+// marker. A row for pitchBuzzer has its level above the shape.
+func LevelsOf(source *dtx.Table, target int) []int {
 	var out []int
 	for _, one := range source.Column(0) {
 		level := int(one) &^ Mark
-		if envelope {
+		if target == PitchBuzzer {
 			level >>= 4
 		}
 		out = append(out, level)
@@ -263,9 +342,9 @@ func levelsOf(source *dtx.Table, envelope bool) []int {
 // pitchParts returns the bytes of the parts that the pairs of a source share:
 // its levels with three more, the list of the rows, the fill and the short
 // fill.
-func pitchParts(levels []int, envelope bool) int {
+func pitchParts(levels []int, buzzer bool) int {
 	units := len(levels)
-	if envelope {
+	if buzzer {
 		units *= pitchShapeRow / pitchRow
 	}
 	size := (len(levels)+4)&^1 + 4 + 4*units
@@ -273,7 +352,7 @@ func pitchParts(levels []int, envelope bool) int {
 	halves, steps := map[int]int{}, map[step]bool{}
 	for row, level := range levels {
 		last := levels[(row+len(levels)-1)%len(levels)]
-		if last != level || envelope {
+		if last != level || buzzer {
 			halves[level]++
 			size += 8 // the two halves of the row, in the fill
 		}
@@ -287,7 +366,7 @@ func pitchParts(levels []int, envelope bool) int {
 		}
 		steps[one] = true
 		size += 4 + 6 // the comparison, and the test of its bit
-		if envelope {
+		if buzzer {
 			size += 2
 		}
 		if one.high-one.low > 1 {

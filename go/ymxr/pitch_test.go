@@ -10,52 +10,81 @@ import (
 )
 
 // chords is a block with two sources. The first has a pair on two effects, and
-// the second is for the envelope.
+// the second is for the buzzer. The first detune has the longest distance that
+// a word of bytes can have, in both directions.
 func chords() Pitch {
 	return Pitch{
-		Tables: [2]PitchTable{{Period: 1000 << 16, Entries: 400, Steps: 1024},
-			{Period: 40 << 16, Entries: 90, Steps: 128}},
-		Pairs: []PitchPair{{Effect: 0, Source: 2, Voice: 0, Levels: 3, List: 0},
-			{Effect: 2, Source: 2, Voice: 1, Levels: 3, List: 0},
-			{Effect: 1, Source: 5, Voice: PitchEnvelope, Levels: 2, List: 1}},
-		Lists: [][]int{{0, 1}, {2}},
-		Maps:  [][]int{{40, -20, -60}, {0, 0, 0}, {12, 30}},
+		Scales: [2]Scale{{Period: 1000 << 16, Entries: 400, Octave: 1024},
+			{Period: 40 << 16, Entries: 90, Octave: 128}},
+		Pairs: []PitchPair{{Effect: 0, Source: 2, Target: PitchTarget, Levels: 3, List: 0},
+			{Effect: 2, Source: 2, Target: PitchTarget + 1, Levels: 3, List: 0},
+			{Effect: 1, Source: 5, Target: PitchBuzzer, Levels: 2, List: 1}},
+		Lists:   [][]int{{0, 1}, {2}},
+		Detunes: [][]int{{-16383, 10, 16383}, {0, 0, 0}, {21, 6}},
 	}
 }
 
 func TestAPitchBlockReadsBack(t *testing.T) {
 	block := chords().Bytes()
-	read, err := ReadPitch(block, 0, len(block))
+	read, err := ReadPitch(block, 0, len(block), 5)
 	if err != nil || !reflect.DeepEqual(read, chords()) {
 		t.Fatalf("the block reads as %v, %v", read, err)
 	}
 }
 
-// The pairs of a source share the code of its fill, so they are next to each
-// other, with the same number of levels and one kind of target.
-func TestThePairsOfAPitchSourceAreTogether(t *testing.T) {
-	for name, change := range map[string]func(*Pitch){
-		"place":  func(p *Pitch) { p.Pairs[1], p.Pairs[2] = p.Pairs[2], p.Pairs[1] },
-		"levels": func(p *Pitch) { p.Pairs[1].Levels = 2 },
-		"target": func(p *Pitch) { p.Pairs[1].Voice = PitchEnvelope },
+// The errors of a block (SPEC.md 3.3.4). Each case changes a block that is
+// right, as a structure or in its bytes.
+func TestTheErrorsOfAPitchBlock(t *testing.T) {
+	together := ": the pairs of a source are next to each other, with one number of levels" +
+		" and one scale"
+	for _, one := range []struct {
+		change func(*Pitch)
+		bytes  func([]byte)
+		want   string
+	}{
+		{func(p *Pitch) { p.Scales[1].Entries = 16385 }, nil, "scale 2 of the pitch block has" +
+			" 16385 entries, 128 in an octave: a scale has at most 16384, and an octave 128" +
+			" times a power of two"},
+		{func(p *Pitch) { p.Scales[0].Octave = 384 }, nil, "scale 1 of the pitch block has" +
+			" 400 entries, 384 in an octave: a scale has at most 16384, and an octave 128" +
+			" times a power of two"},
+		{nil, func(b []byte) { b[17] = 100 }, "the pitch block at 0 is outside the file"},
+		{func(p *Pitch) { p.Pairs[0].Effect = 4 }, nil, "pair 1 of the pitch block is effect 4" +
+			" and source 2, and it is an effect of 0 to 3 and a source of 1 to 5"},
+		{func(p *Pitch) { p.Pairs[2].Source = 6 }, nil, "pair 3 of the pitch block is effect 1" +
+			" and source 6, and it is an effect of 0 to 3 and a source of 1 to 5"},
+		{nil, func(b []byte) { b[PitchHead+2] = 4 }, "pair 1 of the pitch block is target 35" +
+			" with 3 levels, and it is 31 to 33 with 2 to 16, or 34 with 2 to 8"},
+		{nil, func(b []byte) { b[PitchHead+19] = 9 }, "pair 3 of the pitch block is target 34" +
+			" with 9 levels, and it is 31 to 33 with 2 to 16, or 34 with 2 to 8"},
+		{func(p *Pitch) { p.Scales[1].Entries = 0 }, nil, "pair 3 of the pitch block is target" +
+			" 34, whose scale has 0 entries"},
+		{func(p *Pitch) { p.Pairs[1].Effect = 0 }, nil, "pairs 1 and 2 of the pitch block are" +
+			" both effect 0 and source 2"},
+		{func(p *Pitch) { p.Pairs[1], p.Pairs[2] = p.Pairs[2], p.Pairs[1] }, nil, "pairs 1 and" +
+			" 3 of the pitch block are both source 2" + together},
+		{func(p *Pitch) { p.Pairs[1].Levels = 2 }, nil, "pairs 1 and 2 of the pitch block are" +
+			" both source 2" + together},
+		{func(p *Pitch) { p.Pairs[1].Target = PitchBuzzer }, nil, "pairs 1 and 2 of the pitch" +
+			" block are both source 2" + together},
+		{nil, func(b []byte) { b[PitchHead+7] = 0 }, "the list of pair 1 is 0 detunes at 44 of" +
+			" the pitch block, and it is 1 to 256 inside the block"},
+		{nil, func(b []byte) { b[PitchHead+4] = 1 }, "the list of pair 1 is 2 detunes at 300 of" +
+			" the pitch block, and it is 1 to 256 inside the block"},
+		{nil, func(b []byte) { b[46] = 1 }, "detune 1 of pair 1 is outside the pitch block"},
+		{nil, func(b []byte) { b[51]++ }, "detune 0 of pair 1 has an odd distance"},
 	} {
 		p := chords()
-		change(&p)
-		block := p.Bytes()
-		if _, err := ReadPitch(block, 0, len(block)); err == nil ||
-			!strings.Contains(err.Error(), "of that source has another place") {
-			t.Errorf("a pair with another %s: %v", name, err)
+		if one.change != nil {
+			one.change(&p)
 		}
-	}
-}
-
-func TestAPairIsInTheBlockOnce(t *testing.T) {
-	p := chords()
-	p.Pairs[1].Effect = 0
-	block := p.Bytes()
-	_, err := ReadPitch(block, 0, len(block))
-	if want := "pairs 1 and 2 are both effect 0 and source 2"; err == nil || err.Error() != want {
-		t.Fatalf("the error is %v, not %q", err, want)
+		block := p.Bytes()
+		if one.bytes != nil {
+			one.bytes(block)
+		}
+		if _, err := ReadPitch(block, 0, len(block), 5); err == nil || err.Error() != one.want {
+			t.Errorf("the error is %v, not %q", err, one.want)
+		}
 	}
 }
 
@@ -77,9 +106,9 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, one := range []struct {
-		name     string
-		levels   []int
-		envelope bool
+		name   string
+		levels []int
+		buzzer bool
 	}{
 		{"Four steps", []int{3, 3, 2, 2, 1, 1, 0, 0}, false},
 		{"A falling line", line, false},
@@ -88,14 +117,14 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 		{"Target 34", []int{1, 3, 0, 2}, true},
 	} {
 		row, numbers := pitchRow, map[int]bool{}
-		if one.envelope {
+		if one.buzzer {
 			row = pitchShapeRow
 		}
 		for _, level := range one.levels {
 			numbers[level] = true
 		}
 		want := fmt.Sprintf("| %s | %d | %d | %s | %s |", one.name, len(one.levels), len(numbers),
-			thousands(pitchSource+pitchParts(one.levels, one.envelope)),
+			thousands(pitchSource+pitchParts(one.levels, one.buzzer)),
 			thousands(2*row*len(one.levels)+pitchRecord+row-2))
 		if !strings.Contains(string(text), want+"\n") {
 			t.Errorf("BINARIES.md 1.6 has another row than %s", want)

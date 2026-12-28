@@ -133,9 +133,6 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/deferred.S"
                 .endif
 
-                .if     YMXR_PITCH
-                .include "player/pitch.S"
-                .endif
                 .include "player/tables.S"
                 .include "player/sync.S"
 

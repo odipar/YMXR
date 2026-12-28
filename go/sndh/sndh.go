@@ -78,18 +78,14 @@ const coreLean = 2
 // (BINARIES.md 5.5).
 const corePcrel = 4
 
-// corePitch is bit 8 of the flags: the core has the code for a pitch block
-// (YMXR_PITCH=1, a proposal, SPEC.md 8.11).
-const corePitch = 0x100
-
 // coreDefer is bit 3 of the flags: the core has the deferred start
 // (YMXR_DEFER=1, doc/performance.md). A tune needs it if bit 4 of its effects
 // used is set (SPEC.md 3.3).
 const coreDefer = 8
 
 // coreMap is bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
-// transformations, cuts and copy from frame. It reads bound tunes of versions
-// 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
+// transformations, cuts, copy from frame and pitch targets. It reads bound
+// tunes of versions 7 to 12 (SPEC.md 1.10, 1.11, 1.14, 3.3).
 const coreMap = 16
 
 // CoreLazy is bit 5 of the flags, which was only set in release 0.26.0, in a
@@ -321,9 +317,6 @@ type Options struct {
 	Callbacks bool
 	// Buffered selects a core with the ring of slots (BINARIES.md 2.12).
 	Buffered bool
-	// Pitch selects the core for tunes with a pitch block (a proposal, SPEC.md
-	// 8.11). It is not linked, and has none of the other switches.
-	Pitch bool
 	// Bank is the resident bank for a host player, or nil.
 	Bank *Bank
 	// Program selects an SNDH file for inside a program. That has a clock for
@@ -480,13 +473,6 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		return nil, fmt.Errorf("the core's flags at %d read %d, and the ring asked for needs"+
 			" bit 7 set", CoreFlagsAt, flags)
 	}
-	for i, one := range read {
-		if ymxr.HasPitch(one.Effects) && ymxr.GetWord(core, CoreFlagsAt)&corePitch == 0 {
-			return nil, fmt.Errorf("subtune %d has a pitch block, and the core's flags at %d"+
-				" read %d: such a tune needs bit 8 set", i+1, CoreFlagsAt,
-				ymxr.GetWord(core, CoreFlagsAt))
-		}
-	}
 	if pcrel {
 		// This core reads the rows of a source relative to the program
 		// counter, so every source must end within reach of the handlers
@@ -545,9 +531,9 @@ func needsDefer(tune ymxr.File) bool {
 }
 
 // needsMap reports whether the tune needs a core with the lookup, which is
-// also for cuts and copy from frame.
+// also for cuts, copy from frame and pitch targets.
 func needsMap(tune ymxr.File) bool {
-	return tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+	return tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies|ymxr.Pitches) != 0
 }
 
 // checkArea returns an error if the page area of the set does not fit within
@@ -1099,9 +1085,6 @@ func ChosenLoops(options Options, defers bool, tunes []ymxr.File) int {
 // result of ChosenLoops.
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
 	loops int) ([]byte, error) {
-	if options.Pitch {
-		return binaries.Read(binaries.Pitch)
-	}
 	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks,
 		options.Buffered)
 	core, err := binaries.Read(name)

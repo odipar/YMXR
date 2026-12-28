@@ -1,7 +1,6 @@
-// Command ymxr-pitch writes a tune file with a pitch block (a proposal,
-// SPEC.md 8.11), for the test of that block. It reads the columns, the sources
-// and the block as JSON from standard input, and writes the tune file on
-// standard output. A complete writer would make these from the tune.
+// Command ymxr-pitch writes a tune file with a pitch block, for the test of
+// the player. It reads the columns, the sources and the block as JSON from
+// standard input, and writes the tune file on standard output.
 package main
 
 import (
@@ -14,8 +13,8 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// tune is the input: the columns of SPEC.md 1.10 with the twelve pitch columns
-// after them, the levels of each source, and the block. A byte is a number.
+// tune is the input: the thirty columns and the twelve pitch columns, the rows
+// of each source, and the block. A byte is a number.
 type tune struct {
 	Rate    int
 	Repeat  int
@@ -26,10 +25,10 @@ type tune struct {
 		Repeat int
 		Rows   []int
 	}
-	Tables [2]ymxr.PitchTable
-	Pairs  []ymxr.PitchPair
-	Lists  [][]int
-	Maps   [][]int
+	Scales  [2]ymxr.Scale
+	Pairs   []ymxr.PitchPair
+	Lists   [][]int
+	Detunes [][]int
 }
 
 func main() {
@@ -49,7 +48,8 @@ func run() error {
 		return err
 	}
 	columns := ymxr.Columns{Repeat: in.Repeat, Effects: in.Effects | ymxr.Pitches,
-		Pitch: ymxr.Pitch{Tables: in.Tables, Pairs: in.Pairs, Lists: in.Lists, Maps: in.Maps}}
+		Pitch: ymxr.Pitch{Scales: in.Scales, Pairs: in.Pairs, Lists: in.Lists,
+			Detunes: in.Detunes}}
 	for _, one := range in.Columns {
 		columns.Column = append(columns.Column, bytesOf(one))
 	}

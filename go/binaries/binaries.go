@@ -39,9 +39,6 @@ const (
 	Front = "YMXR_set.bin"
 	// HostBank is the front of a host player that can use a resident bank.
 	HostBank = "YMXR_host-bank.bin"
-	// Pitch is the core for a tune with a pitch block (a proposal, SPEC.md
-	// 8.11).
-	Pitch = "YMXR_sndh-pitch.bin"
 )
 
 // all has the names of the files. release/publish.sh reads them from here.
@@ -91,7 +88,7 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, Clock, Host, Front, HostBank, Pitch,
+	Stub, Clock, Host, Front, HostBank,
 }
 
 // All returns the names of the files in the order of the build: the
