@@ -16200,9 +16200,9 @@ def advance_runs(names):
     FRAME_MAX.
 
     On cores with the deferred start, each core runs the installer for each
-    switch that the model makes. On these, and for a tune with pitch
-    sources, a timer that the model stops is also stopped in each core
-    before the code of the frame, as a tick would do it (advance_tune)."""
+    switch that the model makes. A timer that the model stops is also
+    stopped in each core before the code of the frame, as a tick would do it
+    (advance_tune)."""
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-advance")
     played, largest, left, inside = 0, 0, 0, 0
@@ -16530,9 +16530,10 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
     def halted(at, inside):
         # Without ticks the timers do not stop, but a frame reads the control
         # register. The plain core does this when it arms a deferred start
-        # (deferred.S, ymxr_arm and ymxr_pend), or when a row starts a source
-        # without a reset of the timer (sync.S, ymxr_ssel), and both cores
-        # when a row writes a timer whose control register is shared.
+        # (deferred.S, ymxr_arm and ymxr_pend), and when a row starts a source
+        # without a reset of the timer (sync.S, ymxr_ssel) or without a count.
+        # Both cores do it when a row writes a timer whose control register is
+        # shared.
         #
         # So before the code of frame `at`, two things are done on each core.
         # If a start is pending on the plain core and the model makes the
@@ -16546,7 +16547,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
         # If the model reads a start later (#473, decision 19), its timer
         # stops at the halt that the rig has calculated for it
         # (TickModel.select), after the frames before it have been followed.
-        if not (model.defers or tune.pitches) or not 0 < at < len(model.heads):
+        if not 0 < at < len(model.heads):
             return
         # a timer that the tune has not claimed at this time belongs to the
         # host, and its bits stay as the host has set them (claims_of)
