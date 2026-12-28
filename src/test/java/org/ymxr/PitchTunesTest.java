@@ -800,6 +800,8 @@ final class PitchTunesTest {
      * <p>A register that no source writes has the value of the last row or
      * tick. That is not compared after a row that sets it while a source runs,
      * because the file leaves the register out.
+     *
+     * <p>The file must also follow the rules of ymxr-check (SPEC.md 6.2).
      */
     private static final class Both {
 
@@ -820,6 +822,7 @@ final class PitchTunesTest {
         }
 
         void play() {
+            assertEquals(List.of(), Check.places(got.read), "the check of the file");
             int size = Tunes.size(tune.table());
             int frames = size + 2 * (size - tune.table().repeat().orElse(size));
             for (int frame = 0; frame < frames; frame++) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/ymxr/go/check"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
 	"github.com/odipar/ymxr/go/ymxr"
@@ -684,9 +685,14 @@ func (p *filePlayer) tick(i int) {
 // A register that no source writes has the value of the last row or tick. That
 // is not compared after a row that sets it while a source runs, because the
 // file leaves the register out.
+//
+// The file must also follow the rules of ymxr-check (SPEC.md 6.2).
 func playsThePitches(t *testing.T, d *dice, tune ymxs.Tune, file []byte) {
 	t.Helper()
 	want, got := playerOf(tune), readerOf(t, file)
+	if lines := check.Places(got.read); len(lines) > 0 {
+		t.Fatalf("the check of the file: %s", strings.Join(lines, "\n"))
+	}
 	size := len(want.rows)
 	frames := size
 	if repeat, repeats := tune.Table.Repeat(); repeats {
