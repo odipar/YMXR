@@ -180,8 +180,13 @@ final class PlayerTest {
         int block = field(said, "Map 10");
         assertEquals(Bound.TRANSFORMATIONS_AT, block);
         assertEquals(block, field(said, "Map 11"));
+        assertEquals(block, field(said, "Map 12"));
         assertEquals(Bound.indexAt(Tune.CUT), field(said, "Index 11"));
         assertEquals(Bound.indexAt(Tune.CUT) - 4, field(said, "Cuts 11"));
+        assertEquals(field(said, "Cuts 11"), field(said, "Cuts 12"));
+        assertEquals(mapped.get("TF_PITCH"), field(said, "Pitch 12"));
+        assertEquals(Bound.PITCH_AT, field(said, "Pitch 12"));
+        assertEquals(Bound.indexAt(Bound.PITCH), field(said, "Index 12"));
         assertEquals(mapped.get("TF_TRANS"), block, "the player's long of the block");
         assertEquals(Objects.requireNonNull(mapped.get("TF_TRANS")) + 4,
                 field(said, "Index 10"),
@@ -190,7 +195,8 @@ final class PlayerTest {
                 field(said, "Index 10"));
         assertEquals(e.get("TF_INDEX"), mapped.get("TF_INDEX"),
                 "the player reads the index 4 bytes past TF_INDEX in version 10");
-        assertEquals(List.of(Tune.OLDEST, Tune.DEFERRED, Tune.UNMAPPED, Tune.VERSION, Tune.CUT),
+        assertEquals(List.of(Tune.OLDEST, Tune.DEFERRED, Tune.UNMAPPED, Tune.VERSION, Tune.CUT,
+                        Bound.PITCH),
                 Pattern.compile("\\$([0-9A-Fa-f]+)").matcher(Objects.requireNonNull(said.get("Version")).getLast())
                         .results().map(m -> Integer.parseInt(m.group(1), 16)).toList());
     }
@@ -249,7 +255,7 @@ final class PlayerTest {
         List<Integer> reads = values(Figures.rows(binaries, "Core field"), "Maximum version");
         assertEquals(List.of(equates(false, false).get("YMXR_VERSION"),
                 equates(false, true).get("YMXR_VERSION")), reads, "2.2's versions");
-        assertEquals(List.of(Tune.UNMAPPED, Tune.CUT), reads);
+        assertEquals(List.of(Tune.UNMAPPED, Bound.PITCH), reads);
         List<Integer> fixed = new java.util.ArrayList<>();
         for (boolean[] one : new boolean[][] {{false, false}, {true, false}, {false, true},
                 {true, true}}) {
@@ -335,10 +341,10 @@ final class PlayerTest {
         assertEquals(java.nio.ByteBuffer.wrap(Bound.MAGIC).getInt(), e.get("YMXR_MAGIC"),
                 "the player's magic is the bound tune's");
         // In version 9 the source index is at 24. In version 10 the offset of
-        // the transformation block is at 24, and in version 11 also that of
-        // the cut index at 28, with the source index after them. The player
-        // reads the number of columns in the header of the table (BINARIES.md
-        // 1.2; SPEC.md 3.3.5).
+        // the transformation block is at 24, in version 11 also that of the cut
+        // index at 28, and in version 12 that of the pitch block at 32, with
+        // the source index after them. The player reads the number of columns
+        // in the header of the table (BINARIES.md 1.2; SPEC.md 3.3.5).
         for (boolean defer : new boolean[] {false, true}) {
             Map<String, Integer> plain = equates(defer, false);
             Map<String, Integer> mapped = equates(defer, true);
@@ -346,7 +352,7 @@ final class PlayerTest {
                     "the version the player reads (SPEC.md 3.3.5)");
             assertEquals(Bound.indexAt(Tune.UNMAPPED), plain.get("TF_INDEX"));
             assertTrue(!plain.containsKey("TF_TRANS"), "TF_TRANS without the lookup");
-            assertEquals(Tune.CUT, mapped.get("YMXR_VERSION"),
+            assertEquals(Bound.PITCH, mapped.get("YMXR_VERSION"),
                     "the version the player with the lookup reads");
             assertEquals(Bound.TRANSFORMATIONS_AT, mapped.get("TF_TRANS"));
             assertEquals(Bound.indexAt(Tune.VERSION),
@@ -356,6 +362,10 @@ final class PlayerTest {
             assertEquals(Bound.indexAt(Tune.CUT),
                     Objects.requireNonNull(mapped.get("TF_CUTS")) + 4,
                     "the index of version 11 follows the cut index's long");
+            assertEquals(Bound.PITCH_AT, mapped.get("TF_PITCH"));
+            assertEquals(Bound.indexAt(Bound.PITCH),
+                    Objects.requireNonNull(mapped.get("TF_PITCH")) + 4,
+                    "the index of version 12 follows the pitch block's long");
             assertEquals(Bound.indexAt(Tune.UNMAPPED), mapped.get("TF_INDEX"),
                     "versions 7 to 9 on the player with the lookup");
         }

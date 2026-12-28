@@ -3,8 +3,12 @@ package ymxr
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -139,6 +143,86 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 			thousands(2*row*len(one.levels)+pitchRecord+row-2))
 		if !strings.Contains(string(text), want+"\n") {
 			t.Errorf("BINARIES.md 1.6 has another row than %s", want)
+		}
+	}
+}
+
+// The parts of a source in BINARIES.md 1.6 have together the bytes that the
+// player needs for it, for sources with random levels.
+func TestThePartsOfAPitchSource(t *testing.T) {
+	text, err := os.ReadFile("../../doc/BINARIES.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("\n| Each pair | 2wR + w + %d |\n", pitchRecord-2); !strings.Contains(
+		string(text), want) {
+		t.Errorf("BINARIES.md 1.6 does not have the row %q", want)
+	}
+	part := func(label string) []int {
+		var out []int
+		_, cell, _ := strings.Cut(string(text), "\n| "+label+" | ")
+		cell, _, _ = strings.Cut(cell, "\n")
+		for _, number := range regexp.MustCompile("[0-9]+").FindAllString(cell, -1) {
+			value, _ := strconv.Atoi(number)
+			out = append(out, value)
+		}
+		return out
+	}
+	fixed, levels, row := part("Fixed"), part("Levels of the rows"), part("Each row")
+	writes := part("Each row that writes its period")
+	other := part("Each row with another level than the row before")
+	level := part("Each of the N levels (SPEC.md 3.7.3)")
+	two := part("Each two levels in two rows that follow each other")
+	group := part("Each 16 of these, and those left over")
+	if counts := []int{len(fixed), len(levels), len(row), len(writes), len(other), len(level),
+		len(two), len(group)}; !reflect.DeepEqual(counts, []int{1, 1, 3, 1, 1, 2, 5, 4}) {
+		t.Fatalf("the parts in BINARIES.md 1.6 have %v numbers", counts)
+	}
+	random := rand.New(rand.NewPCG(1, 6))
+	for range 2000 {
+		buzzer := random.IntN(2)
+		count := 2 + random.IntN([]int{15, 7}[buzzer])
+		source := make([]int, 2+random.IntN(63))
+		most := 1 + random.IntN(count)
+		for i := range source {
+			source[i] = random.IntN(most)
+		}
+		size := fixed[0] + (len(source)+levels[0]+1)/2*2 + len(source)*row[buzzer]
+		one := slices.Min(source) == slices.Max(source)
+		rows, pairs := make([]int, count), map[[2]int]bool{}
+		for i, now := range source {
+			before := source[(i+len(source)-1)%len(source)]
+			if now != before || buzzer == 1 || one && i == 0 {
+				rows[now]++
+				size += writes[0]
+			}
+			if now != before {
+				size += other[0]
+				pairs[[2]int{min(now, before), max(now, before)}] = true
+			}
+		}
+		for _, n := range rows {
+			if n == 1 {
+				size += level[1]
+			} else {
+				size += level[0]
+			}
+		}
+		for pair := range pairs {
+			size += two[0] + buzzer*two[1]
+			if pair[1]-pair[0] >= two[4] {
+				size += two[3]
+			}
+		}
+		for left := len(pairs); left > 0; left -= group[3] {
+			size += group[0]
+			if left != group[2] && left < group[3] {
+				size += group[1]
+			}
+		}
+		if want := pitchSource + pitchParts(source, count, buzzer == 1); size != want {
+			t.Fatalf("the parts of %v with %d levels are %d bytes, and the player needs %d",
+				source, count, size, want)
 		}
 	}
 }
