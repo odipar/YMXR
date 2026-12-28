@@ -56,6 +56,26 @@ ymxr_wperf:     move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)
                 movea.l (sp)+,a6
 .done:          bra.w   ymxr_mperf_copy+6
 
+; ymxr_wreset: a row without a start while a start waits, in place of two
+; instructions of ymxr_mprow (buffer.S). If the row resets the place, a pitch
+; source waits, and another kind of source runs, a tick can already have made
+; that start. The reset is then for the pitch source. ymxr_qzero has the reset
+; of a pitch source that runs (pitch_cut.S). These 8 bytes are in the part of
+; the slot for the drop of a start, which such a row does not have.
+ymxr_wreset:    btst    #5,d2
+                beq.s   .done
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                beq.s   .done
+                move.l  a5,-(sp)
+                bsr.w   ymxr_qwaits
+                move.l  a5,d0
+                beq.s   .none
+                ECALL   ymxr_qother
+                move.l  a5,(a6)+
+.none:          movea.l (sp)+,a5
+.done:          moveq   #-32,d0
+                and.b   d2,d0
+                rts
 ; ymxr_wnear and ymxr_wtail: an arming whose tick can come near the play call
 ; (buffer.S, ymxr_bnarm), in place of two instructions there. The handlers of a
 ; pitch source do not count its passes. If one runs, the arming ends with

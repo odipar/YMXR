@@ -755,8 +755,8 @@ FX_START        equ     62
 ; place, with the call, the place and the values of ymxr_pw (54), and at most
 ; 30 bytes for ymxr_ptail: the call and its values with the test for a last
 ; row near the call of play. A drop before a start is the call of ymxr_pdrop
-; and the installer (8). The test of ymxr_emake is 6 bytes, and only comes in a
-; row without a drop.
+; and the installer (8). The test of ymxr_emake is 6 bytes, and the call of
+; ymxr_qother 8, and a row has at most one of the three.
                 .if     YMXR_DEFER
 FX_ARM          equ     6+54+30
 FX_DROP         equ     8

@@ -479,21 +479,21 @@ ymxr_qshort:    movea.l (sp)+,a1
                 bra.w   ymxr_pplayed
 ; ymxr_qfirst: row F of a chain. ymxr_qmoved: the row that comes next, after
 ; another note, detune or cut. ymxr_qkept: that of another source.
-ymxr_qfirst:    bsr.s   ymxr_qplay
+ymxr_qfirst:    bsr.w   ymxr_qplay
                 move.w  CH_NEXT(a5),d1
                 bra.w   ymxr_pafter
-ymxr_qmoved:    bsr.s   ymxr_qplay
+ymxr_qmoved:    bsr.w   ymxr_qplay
                 lea     ymxr_qchange(pc),a6
-                bra.s   ymxr_qswap
-ymxr_qkept:     bsr.s   ymxr_qplay
+                bra.w   ymxr_qswap
+ymxr_qkept:     bsr.w   ymxr_qplay
                 lea     ymxr_qkeep(pc),a6
-                bra.s   ymxr_qswap
+                bra.w   ymxr_qswap
                 .if     YMXR_DEFER
 ; ymxr_qagain: row F of the chain that runs in the model, if the timer runs in
 ; it. If not, a tick has made the start that waits, and it is row F of the chain
 ; of that start, which comes after the first one. If that is 0, the timer goes on
 ; at its row.
-ymxr_qagain:    bsr.s   ymxr_qplay
+ymxr_qagain:    bsr.w   ymxr_qplay
                 addq.l  #4,a1
                 lea     .row(pc),a6
                 bra.w   ymxr_qswap
@@ -509,9 +509,42 @@ ymxr_qagain:    bsr.s   ymxr_qplay
                 bra.w   ymxr_qindex
 .none:          moveq   #0,d1
                 rts
+; ymxr_qother: row F of the chain of a start that waits while a source that is
+; not a pitch source runs, if a tick has made that start (pitch_row.S,
+; ymxr_wreset). The test comes at the end of the code of the frame, after the
+; reset of the source that runs. A tick after that reset does not make the
+; start. a5 is where the code of the frame ends.
+ymxr_qother:    movea.l (sp)+,a1
+                move.l  a5,-(sp)
+                move.l  a1,-(sp)                ; for ymxr_qplay
+                lea     .end(pc),a5
+                jmp     4(a1)
+.end:           bsr.w   ymxr_qplay
+                lea     .back(pc),a1
+                lea     .row(pc),a6
+                bra.w   ymxr_qswap
+.back:          movea.l (sp)+,a5
+                jmp     (a5)
+.row:           movea.l a5,a6
+                bsr.s   ymxr_qruns
+                bcc.s   .none
+                move.w  CH_FIRST(a5),d1
+                bra.w   ymxr_qindex
+.none:          moveq   #0,d1
+                rts
 ; ymxr_qruns: C is set if the timer runs in the chain at a6. Returns the low word
 ; of its handler in d0. d1 and d3 are clobbered.
 ymxr_qruns:     move.w  2(a3),d0
+                .if     YMXR_PERF
+; The vector of a pitch source has the head of the effect.
+                moveq   #-PHEAD_ROW,d1
+                add.l   a3,d1
+                move.l  a6,-(sp)
+                movea.w PHEAD_VECTOR(a3),a6
+                sub.l   (a6),d1
+                movea.l (sp)+,a6
+                bne.s   .other
+                .endif
                 move.w  d0,d1
                 sub.w   a6,d1
                 sub.w   #CH_END,d1
@@ -522,6 +555,10 @@ ymxr_qruns:     move.w  2(a3),d0
                 sub.w   #CH_END,d3
                 cmp.w   d3,d1
                 rts
+                .if     YMXR_PERF
+.other:         tst.w   d1                      ; C clear
+                rts
+                .endif
                 .endif
 ; ymxr_qplay: goes on after its call with the chain in a5, the list of its rows
 ; in a4, PLACE in a3 and YM_SELECT in a2. That code returns to ymxr_pplayed.
