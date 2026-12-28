@@ -619,7 +619,7 @@ final class Pitches {
      * Leaves out each register that a row sets while a source on a pitch
      * target writes it. The frame writes the registers after the effects, and
      * a tick writes the high byte of a period only if it changes, so the
-     * register would keep the value of the row. There is a warning for it,
+     * register could keep the value of the row. There is a warning for it,
      * except in the row that starts the source, where the start writes the
      * period. A row that restores the timer sets the value for after the
      * source, and keeps it.

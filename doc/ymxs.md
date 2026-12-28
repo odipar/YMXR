@@ -228,14 +228,14 @@ targets if one order of the levels fits the detunes of both.
 A source of one row has that row twice, and a source with one level has a
 second level that no row uses. The player needs two of each (3.7).
 
-**When does the frame write the period?** If the coarse bit is 1. That is
-so in these rows:
+**When does the frame write the period?** In these rows. If such a row sets
+the note and the detune, its coarse bit is 1 (1.14).
 
 - A row that starts a pitch source or resets its place.
-- A row that sets the note or the detune, if this changes the high byte of
-  the period of a level, in the first pass or in the loop.
-- Each row that sets the note or the detune of a source with one level, or
-  of one with fewer levels in the file than in the tune.
+- A row that changes the note or the detune, if the high byte of the period
+  of a level changes, in the first pass or in the loop.
+- Each row that changes the note or the detune of a source with one level,
+  or of one with fewer levels in the file than in the tune.
 
 After every other change a tick writes the new period. That is the next one
 for `pitchBuzzer`, and for a tone the next one whose row has another level
@@ -245,7 +245,7 @@ than the row before it (YMXS, SPEC.md 3.10.6).
 the file leaves out R0 to R5, R11 and R12 if they are a register of its
 target. The player writes the registers of a row after its effects, and a
 tick writes the high byte of a period only if it changes, so the register
-would keep the value of the row. The tool prints a
+could keep the value of the row. The tool prints a
 [warning](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg), except for
 the row that starts the source, where the start writes the period.
 
