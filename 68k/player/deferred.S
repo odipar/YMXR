@@ -747,6 +747,9 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
 ; to row 0 with bit 5, if the cut begins after it.
                 move.w  4(sp),d3
                 lsl.w   #3,d3
+; In a tune that defers a start from or to a pitch source, init writes a call
+; over the next instruction, and over two more below (pitch_wait.S).
+ymxr_arm_rows   equ     *
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
                 move.l  WS_SOURCES-4(a0,d3.w),d0    ; its cell
                 move.w  d3,d1                   ; its entry, for widestart
@@ -804,7 +807,9 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
                 cmpa.l  a2,a5
                 bcc.s   .bank
                 move.w  #BANK,d4
-.bank:          move.w  d4,FX_ABANK(a3)
+.bank:
+ymxr_arm_bank   equ     *
+                move.w  d4,FX_ABANK(a3)
                 .if     YMXR_MAP
                 tst.b   FX_CUT(a3)              ; under a cut 1 to 127, the
                 bne.w   .xarm                   ; counted kind
@@ -927,7 +932,9 @@ ymxr_arm_wide   equ     *
                 lea     -ARMOFF(a3),a3          ; the record, past its mirror
 ; The installer: the count, the handler, the select and the reset of the
 ; timer.
-.armed:         move.l  a5,FX_ARMED(a3)
+.armed:
+ymxr_arm_armed  equ     *
+                move.l  a5,FX_ARMED(a3)
                 lea     ymxr_timers(pc),a4
                 adda.w  4(a6),a4                ; the effect's installer
                 move.b  d7,INST_CNT(a4)
@@ -954,6 +961,7 @@ ymxr_arm_wide   equ     *
 .unhooked:
 ; The hook: the word where the running handler begins the path that ends
 ; its source, which depends on its shape, and the branch to its stub.
+ymxr_arm_run    equ     *
                 movea.w (a6),a5
                 movea.l (a5),a5                 ; the running handler
                 move.b  FX_SHAPE(a3),d5
@@ -1020,7 +1028,9 @@ ymxr_arm_wide   equ     *
 .h7:            lea     TWCT_LAST(a5),a2
                 move.w  #TWCT_HOOKW,d4
                 .endif
-.hook:          move.w  (a2),FX_HOOKW(a3)       ; the word as it is, written
+.hook:
+ymxr_arm_hook   equ     *
+                move.w  (a2),FX_HOOKW(a3)       ; the word as it is, written
                 move.w  (a2),INST_BACKW(a4)     ; back at the switch or the
                 move.l  a2,INST_BACKA(a4)       ; drop
                 move.l  a2,FX_HOOK(a3)

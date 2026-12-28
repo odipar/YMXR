@@ -1,0 +1,276 @@
+; pitch_wait.S - a deferred start from or to a pitch source, for a bound tune of
+; version 13 (SPEC.md 4.8, pitch_cut.S).
+;
+; The tick that plays the last row of the running source goes to the installer of
+; the effect, which performs the start (deferred.S). These parts differ for a
+; pitch source:
+;
+; - The hook in a pitch source. Row L is played by the end handler, or by the
+;   entry handler if the cut has one row. The aim there comes after the writes,
+;   and the hook replaces its first word with a branch. That goes to a jump at
+;   the end of the handler, and the jump goes to the installer. In row L the
+;   whole handler goes on at the same aim (pitch_cut.S, ymxr_qwhole).
+; - The start of a pitch source. The arming fills a chain that does not run,
+;   with the note and the detune of its row. The handler for the installer is
+;   the whole handler of that chain, at the row where the source begins. So the
+;   first tick after the switch writes the complete period.
+;
+; Everything else is as for the other sources. Init writes calls of this file
+; over some instructions of the frame code and of deferred.S, and for every other
+; tune the instructions themselves (ymxr_waim). This code is in the block
+; pitchwait, and for an effect in pitchwait0 to pitchwait3 (doc/LINKER.md).
+
+; PWAITFX: the calls that init aims here for effect \i.
+;
+; \at_wa: a row that defers a start (effect.S, _defer). It reads the note and
+; the detune of the row. Twice the note goes into the high word of d2, and the
+; number of the detune into that of d3.
+;
+; \at_wm: a row that changes the note (pitch.S, PITCHROW). A tick can have
+; performed a start that was pending, and the record then becomes that of the
+; new source.
+;
+; \at_wv: the test of an effect for the sync of a voice (pitch.S, PITCHVOICE),
+; with the same update.
+                .macro  PWAITFX at,block,i
+                PIECE   \{block}_1
+\{at}_wa:       swap    d2
+\{at}_wh:       move.b  $7FFF(a1),d2            ; the note
+                lsl.w   #8,d2
+\{at}_wl:       move.b  $7FFF(a1),d2
+                add.w   d2,d2
+                swap    d2
+                move.w  d1,d0                   ; the count column
+                moveq   #0,d1
+\{at}_wd:       move.b  $7FFF(a1),d1            ; the detune
+                swap    d3
+                move.w  d1,d3
+                swap    d3
+                move.w  d0,d1
+                lea     \i*FX_SIZE+WS_FX(a0),a3
+                bra.w   ymxr_warm
+\{at}_wm:       tst.b   FX_PENDING(a3)
+                beq.s   \{at}_wx
+                moveq   #\i,d4
+                bsr.w   ymxr_pend0
+\{at}_wx:       bra.w   \{at}_xm
+\{at}_wv:       tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a0)
+                beq.s   \{at}_wt
+                movem.l d4-d5/a3,-(sp)
+                moveq   #\i,d4
+                bsr.w   ymxr_pend0
+                movem.l (sp)+,d4-d5/a3
+\{at}_wt:       cmp.b   #SHAPE_PITCH,\i*FX_SIZE+WS_FX+FX_SHAPE(a0)
+                bra.w   \{at}_voice+6
+                .if     YMXR_PERF
+; With the monitor the jump of a chain goes here. The head of the effect gets
+; the handler of the new source, which the arming writes. Init writes the other
+; two addresses.
+\{at}_wj:       move.l  #0,($12345678).l
+                jmp     ($12345678).l
+                .endif
+                ENDPIECE \{block}_1
+                .endm
+
+                PWAITFX ymxr_p0,pitchwait0,0
+                PWAITFX ymxr_p1,pitchwait1,1
+                PWAITFX ymxr_p2,pitchwait2,2
+                PWAITFX ymxr_p3,pitchwait3,3
+
+                PIECE   pitchwait_2
+; ymxr_warm: arms a deferred start as ymxr_arm does (deferred.S), with the note
+; and the detune in the high words of d2 and d3. a3 is the record and d4 the
+; effect.
+;
+; If another start is pending, ymxr_arm masks the timer, so the chain is filled
+; before that. In one case both chains of the pair are in use up to the switch:
+; the running source and the pending start have the same pair as the new start.
+; The fill then comes after the pending start is removed, with the timer masked
+; (ymxr_wfill).
+ymxr_warm:      cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bne.s   .new
+                movea.l FX_PAIR(a3),a4          ; for the number of its rows
+                move.l  PR_DATA(a4),FX_FIRST(a3)
+.new:           move.w  d3,d0
+                lsl.w   #3,d0
+                cmpi.l  #TAG_PITCH,WS_SOURCES-4(a0,d0.w)
+                bne     ymxr_arm
+                tst.b   FX_PENDING(a3)
+                beq.s   .arm
+                movea.l WS_SOURCES-8(a0,d0.w),a6
+                move.w  d4,d0
+                lsl.w   #2,d0
+                movea.l (a6,d0.w),a6            ; the pair of the effect
+                cmp.b   #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
+                bne.s   .fill
+                cmpa.l  FX_PAIR+ARMOFF(a3),a6
+                bne.s   .fill
+                tst.b   PR_SWAP(a6)
+                bne.s   .arm
+.fill:          movem.l d1/d3-d4/a3,-(sp)
+                swap    d3
+                move.w  d3,-(sp)
+                bsr.s   ymxr_wchain
+                addq.l  #2,sp
+                movem.l (sp)+,d1/d3-d4/a3
+                bset    #31,d3                  ; the chain is filled
+.arm:           move.b  FX_MAP(a3),-(sp)        ; a pitch source has no mapping
+                move.l  a3,-(sp)
+                sf      FX_MAP(a3)
+                bsr     ymxr_arm
+                movea.l (sp)+,a3
+                move.b  (sp)+,FX_MAP(a3)
+                tst.w   d0
+                rts
+
+; ymxr_wchain: fills the chain of the pair a6 that does not run, for the kept cut
+; of the record a3. The detune is the word on the stack above the address of the
+; return, and the note is in the high word of d2. d0, d1, d3 to d5 and a2 to a5
+; are clobbered.
+ymxr_wchain:    move.b  FX_CUT(a3),d0
+                bsr     ymxr_qcut
+                move.w  4(sp),d1
+                swap    d2
+                bsr     ymxr_qfill
+                swap    d2
+                rts
+
+; Three calls that ymxr_arm makes, each in place of one or two instructions. d6
+; is the effect.
+;
+; ymxr_wrows: the first row of the new source, in a4.
+ymxr_wrows:     movea.l WS_SOURCES-8(a0,d3.w),a4
+                cmpi.l  #TAG_PITCH,WS_SOURCES-4(a0,d3.w)
+                bne.s   .done
+                move.w  d6,d0
+                lsl.w   #2,d0
+                movea.l (a4,d0.w),a4            ; the pair of the effect
+                move.l  a4,FX_PAIR+ARMOFF(a3)
+                movea.l PR_DATA(a4),a4
+.done:          rts
+
+; ymxr_wfill: the bank for the new source, d4. d3 is the row where it begins and
+; d0 its tag. For a pitch source this writes the mirror and the chain, and goes
+; on at the installer. a6 is the timer of the effect.
+ymxr_wfill:     cmpi.l  #TAG_PITCH,d0
+                beq.s   .pitch
+                move.w  d4,FX_ABANK(a3)
+                rts
+.pitch:         move.l  a6,(sp)                 ; over the address of the return
+                move.b  #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
+                move.l  a4,FX_FIRST+ARMOFF(a3)
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
+                moveq   #-31,d0                 ; as in ymxr_pbegin
+                add.b   FX_TARGET(a3),d0
+                add.b   d0,d0
+                move.b  d0,FX_PITCHSEL+ARMOFF(a3)
+                movea.l FX_PAIR+ARMOFF(a3),a6
+                move.w  6(sp),d0                ; the detune (ymxr_arm), or
+                bmi.s   .filled                 ; the chain is filled
+                movem.l d3/a3,-(sp)
+                move.w  d0,-(sp)
+                bsr.s   ymxr_wchain
+                addq.l  #2,sp
+                movem.l (sp)+,d3/a3
+.filled:        move.w  d3,d1                   ; the row
+                movea.l (a6),a5
+                movea.l PR_ROWS(a6),a4
+; If the running source has the same pair, its chain stays PR_NOW up to the
+; switch (ymxr_wtake).
+                sf      PR_SWAP(a6)
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bne.s   .idle
+                cmpa.l  FX_PAIR(a3),a6
+                bne.s   .idle
+                st      PR_SWAP(a6)
+                bsr.s   ymxr_wswap
+.idle:          move.w  PR_SHIFT(a6),d0
+                subq.w  #3,d0
+                lsl.w   d0,d1                   ; as an index in the list
+                bsr     ymxr_qwhole
+                movea.l a2,a5
+                .if     YMXR_PERF
+; The vector gets the head of the effect, whose jump has the handler. If the
+; running source is a pitch source, the tick of the switch writes that.
+                lea     ymxr_at_wj(pc),a4
+                move.w  d6,d0
+                add.w   d0,d0
+                adda.w  (a4,d0.w),a4
+                move.l  a5,2(a4)
+                movea.l PR_PLACE(a6),a5
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                beq.s   .head
+                move.l  2(a4),(a5)
+.head:          lea     -PHEAD_ROW(a5),a5
+                .endif
+                movea.l (sp)+,a6
+                bra     ymxr_arm_armed
+; ymxr_wswap: the two chains of the pair at a6 change places.
+ymxr_wswap:     move.l  (a6),-(sp)
+                move.l  PR_OTHER(a6),(a6)
+                move.l  (sp)+,PR_OTHER(a6)
+                rts
+
+; ymxr_whook: the running handler, in a5. For a pitch source this goes on at the
+; hook, with its place in a2 and the branch in d4.
+ymxr_whook:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                beq.s   .pitch
+                movea.w (a6),a5
+                movea.l (a5),a5
+                rts
+.pitch:         addq.l  #4,sp
+                movea.l FX_PAIR(a3),a5
+                movea.l (a5),a5                 ; the chain that runs
+                lea     CH_END+PX_AIM(a5),a2
+                move.w  CH_FIRST(a5),d0
+                cmp.w   CH_LAST(a5),d0
+                bne.s   .site
+                lea     CH_ENTRY+PX_AIM(a5),a2
+.site:          move.w  #PX_HOOKW,d4
+                bra     ymxr_arm_hook
+
+; ymxr_wtake: the update of the record a3 after the switch (deferred.S,
+; ymxr_take). The branch here is over its first instruction. If the new source
+; is the one that ran before, its armed chain becomes PR_NOW.
+ymxr_wtake:     move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
+                bsr     ymxr_take+6
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bne.s   .done
+                move.l  a6,-(sp)
+                movea.l FX_PAIR(a3),a6
+                tst.b   PR_SWAP(a6)
+                beq.s   .alone
+                sf      PR_SWAP(a6)
+                bsr.s   ymxr_wswap
+.alone:         movea.l (sp)+,a6
+.done:          rts
+
+; ymxr_wremap and ymxr_wrecut: a remap and a recut in a tune with a pitch source
+; (pitch_row.S, ymxr_premap and ymxr_precut). The running source is the one
+; after the last tick, so the record is first updated. For a remap ymxr_remap
+; does that, with the timer masked, and calls ymxr_wshape before it changes the
+; running source. d4 is the effect.
+ymxr_wremap:    tst.b   FX_PENDING(a3)
+                bne     ymxr_remap
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bra     ymxr_prother
+ymxr_wshape:    movea.l (a6),a5
+                moveq   #0,d4
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                beq.s   .pitch
+                rts
+.pitch:         addq.l  #4,sp                   ; only the kept mapping changes
+                sf      FX_RUN(a3)
+                bra     ymxr_remap_done
+ymxr_wrecut:    tst.b   FX_PENDING(a3)
+                beq.s   .test
+                movem.l d5/a5,-(sp)
+                bsr     ymxr_pend0
+                movem.l (sp)+,d5/a5
+.test:          cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
+                bra     ymxr_pcother
+                .if     YMXR_PERF
+ymxr_at_wj:     dc.w    ymxr_p0_wj-ymxr_at_wj,ymxr_p1_wj-ymxr_at_wj
+                dc.w    ymxr_p2_wj-ymxr_at_wj,ymxr_p3_wj-ymxr_at_wj
+                .endif
+                ENDPIECE pitchwait_2

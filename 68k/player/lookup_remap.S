@@ -118,7 +118,9 @@ ymxr_rmove      equ     *
                 beq     .done
                 move.b  d1,FX_RUN(a3)
                 .endif
-.vec:           movea.l (a6),a5                 ; the running handler
+.vec:
+ymxr_remap_vec  equ     *                       ; (pitch_wait.S)
+                movea.l (a6),a5                 ; the running handler
                 moveq   #0,d4                   ; and its bank
                 .if     YMXR_DEFER
                 lea     ymxr_bank1(pc),a4
@@ -396,6 +398,7 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 move.b  d1,ONE_VAL(a5)
                 .endif
 .done:
+ymxr_remap_done equ     *
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 move.w  (sp)+,d0                ; the bit to set again
                 beq.s   .unmasked

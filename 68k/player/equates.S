@@ -972,7 +972,8 @@ CPU_CLOCK       equ     8021247         ; the ST's 68000, cycles a second
 
                 .if     YMXR_MAP
 ; The pitch targets (pitch.S).
-VERSION_PITCH   equ     $000C           ; a bound tune with a pitch block
+VERSION_PITCH   equ     $000C           ; a bound tune with a pitch block, and
+                                        ; the first version that has one
 SHAPE_PITCH     equ     11              ; FX_SHAPE of a pitch source
 FX_PAIR         equ     FX_FIRST3       ; its pair. Only a source of three
                                         ; columns uses this long otherwise
@@ -1074,6 +1075,79 @@ PR_PLACE        equ     36              ; the address of the long that has the
                                         ; running handler (PLACE)
 PR_CYCLE        equ     40              ; the bytes of a chain, a word
 PR_SHIFT        equ     42              ; those of a row, 2^5 or 2^6, a word
+
+; A tune of version 13 has a cut or a deferred start on a pitch source
+; (pitch_cut.S). In its pitch block the last word of a pair has two bits above
+; the number of the detunes. Bit 15 is set for a pair with a cut or a deferred
+; start, and bit 14 for one that runs while a deferred start waits.
+VERSION_PCUT    equ     $000D
+PB_FLAGS        equ     6
+; Its records have eight more fields. A row of a source is an index in the list
+; of the rows here, 4 or 8 bytes a row.
+PR_LEVELS       equ     44              ; the level of row 0, and those of the
+                                        ; other rows after it
+PR_FIRST        equ     48              ; the first row of the cut, a word,
+PR_LAST         equ     50              ; the last one, a word,
+PR_NEXT         equ     52              ; and the index after it, a word. It is
+                                        ; 0 for a cut with every row
+PR_CUT          equ     54              ; the number of the cut, a byte
+PR_SAME         equ     55              ; not 0 if the first row has the level
+                                        ; of the last one, a byte
+PR_SAME2        equ     56              ; and if the last row has that of the
+                                        ; row before it, a byte
+PR_SWAP         equ     57              ; not 0 if a deferred start has PR_OTHER
+                                        ; and PR_NOW runs until its switch
+PR_FLAGS        equ     58              ; PB_FLAGS of the pair, a word
+PR_DATA         equ     60              ; the first row of the source in the tune
+PR_SIZE         equ     64
+; A chain of such a tune has its head in the 32 bytes before row 0.
+CH_HEAD         equ     32
+CH_PAIR         equ     -32             ; the pair, a long
+CH_FROM         equ     -28             ; the chain that runs before this one,
+                                        ; a long
+CH_FIRST        equ     -24             ; PR_FIRST, PR_LAST and PR_NEXT of its
+CH_LAST         equ     -22             ; last fill, a word each
+CH_NEXT         equ     -20
+CH_ROW          equ     -18             ; the row of its whole handler, a word
+CH_AIM          equ     -16             ; the aim of the last row: its place,
+CH_WORD         equ     -14             ; and the entry that it has without the
+                                        ; cut, a word each
+CH_AIM2         equ     -12             ; and the same for the aim of the row
+CH_WORD2        equ     -10             ; before that
+CH_FINE         equ     -8              ; the place of the fine half in its
+CH_FINE2        equ     -6              ; first handler and in its last one
+CH_NONE         equ     -4              ; a word for a place that it lacks
+; Before the head it has two or three more handlers of 48 bytes, if bit 15 or
+; bit 14 of the flags is set.
+CH_ENTRY        equ     -80             ; row F after row L
+CH_WHOLE        equ     -128            ; a row after a row of another cut
+CH_END          equ     -176            ; row L with its aim last
+CH_ROOM         equ     128             ; the bytes before row 0 for two of
+CH_ROOM3        equ     192             ; them, and for three
+; Such a handler has three writes of 8 bytes, the aim, the end of a row and a
+; jump, which a deferred start uses. Its entry is at one of the writes or at
+; the aim.
+PX_WRITE1       equ     0
+PX_WRITE2       equ     8
+PX_WRITE3       equ     16
+PX_AIM          equ     24
+PX_JUMP         equ     42
+PX_SIZE         equ     48
+                .if     YMXR_AEOI&(PITCH_ENDS=0)
+PX_ENDED        equ     PX_AIM+6        ; the end of what ymxr_pended writes
+                .else
+PX_ENDED        equ     PX_AIM+12+(2*YMXR_PERF)
+                .endif
+; In a write, the long with the register and the value, and the value alone.
+PX_LONG         equ     2
+PX_VALUE        equ     4
+; Three branches that can be in the first word of an aim. The hook of a deferred
+; start goes to the jump of the same handler. The whole handler of row L goes on
+; at the aim of the end handler, or at that of the entry handler if the cut has
+; one row.
+PX_HOOKW        equ     $6000|(PX_JUMP-PX_AIM-2)
+PX_TOEND        equ     $6000|((CH_END-CH_WHOLE-2)&$FF)
+PX_TOENTRY      equ     $6000|(CH_ENTRY-CH_WHOLE-2)
 
 ; The frame of ymxr_pitchinit on the stack.
 PI_TONE         equ     0               ; the scale of the tones

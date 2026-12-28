@@ -923,7 +923,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 DREAD   \cn                     ; the count column
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
-                bsr.w   ymxr_arm
+\{tick}_dcall:  bsr.w   ymxr_arm                ; the pitch code in a tune that
+                                                ; defers a start on a pitch
+                                                ; source (pitch_wait.S)
                 beq.w   \{tick}_done
                 bclr    #3,d2                   ; the timer is stopped: d1 the
                 bra.w   \{tick}_now             ; source, started at once
