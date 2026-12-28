@@ -945,18 +945,18 @@ in such a player.
 | A start over a loop with as many rows | 238 | 58 | 226 | 562 |
 | The same with a place reset | 304 | 356 | 524 | 860 |
 | A start over a source of one row | 424 | 506 | 674 | 1,010 |
-| A start over a loop with one row more | 782 | 820 | 990 | 1,158 |
+| A start over a loop with one row more | 756 | 820 | 990 | 1,184 |
 
 | Added through a transformation, by rows | 2 | 4 | 8 | 16 |
 |---|---:|---:|---:|---:|
 | The first start | 440 | 624 | 882 | 1,192 |
-| A start over a loop with as many rows | -154 | 32 | 288 | 800 |
+| A start over a loop with as many rows | -154 | 6 | 262 | 774 |
 | The same with a place reset | 242 | 494 | 750 | 1,262 |
 | A start over a source of one row | 320 | 514 | 770 | 1,282 |
-| A start over a loop with one row more | 782 | 962 | 1,220 | 1,564 |
+| A start over a loop with one row more | 756 | 936 | 1,194 | 1,564 |
 | A remap | 48 | 670 | 926 | 1,438 |
-| A remap to the identity | 134 | -522 | -354 | -18 |
-| A remap from the identity | 42 | -774 | -518 | -6 |
+| A remap to the identity | 134 | -586 | -418 | -82 |
+| A remap from the identity | 42 | -838 | -582 | -70 |
 
 The rig counts these on Timer A (`-onlyloops`). The model of the linker
 has [figures](LINKER.md#short-loops) close to these.
