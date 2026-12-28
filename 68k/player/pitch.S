@@ -6,10 +6,11 @@
 ; (PV_SET). The handlers of all rows are a set, and there are two sets for each
 ; pair of a table and a voice, so that a call can fill one set while the ticks
 ; run the other. The tool writes 68000 code for each table, its program, which
-; calculates the periods and writes them into a set (doc/BINARIES.md 1.6).
+; calculates the periods and writes them into a set (doc/BINARIES.md 8.2).
 ;
 ; The slot of a row has a word for the calls, four times the number of the row,
-; and then its code. A row whose period is longer than that of the row before (a lower level) has
+; and then its code. A row whose period is longer than that of the row before (a
+; lower level) has
 ;
 ;   move.l #$rr00cc00,$FFFF8800.w      the coarse half
 ;   move.l #$rr00ff00,$FFFF8800.w      the fine half

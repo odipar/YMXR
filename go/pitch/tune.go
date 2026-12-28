@@ -13,7 +13,7 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The new parts of the format (SPEC.md 9, BINARIES.md 1.6, both proposals).
+// The new parts of the format (SPEC.md 9, BINARIES.md 8, both proposals).
 const (
 	TuneVersion  = 17 // a tune file with pitch tables
 	BoundVersion = 12 // a bound tune with a pitch block

@@ -16,8 +16,7 @@ values of its row before the change or after it, and a tick after the call has
 those after it. A tick writes nothing if its level is that of the row before.
 If it writes both halves of a tone period, the period between the two writes
 must not be below both the old and the new one. The data register of a timer
-must have the count times the length of the interval that begins at the next
-tick.
+must have the length of the interval that begins at the next tick.
 """
 import json
 import math
@@ -39,6 +38,7 @@ SINE = [round(8 + 7 * math.sin(math.pi * i / 16)) for i in range(32)]
 SHORT = SINE[::2]
 SAW = [15 - i for i in range(16)]
 STEPPED = [8, 15, 15, 12, 12, 12, 3, 3, 1, 1, 1, 1, 6, 6, 9, 9]
+LONG = [8] + 4 * [15] + 5 * [12] + 3 * [3] + 8 * [1] + 4 * [6] + 6 * [9] + [8]
 SHAPES = [[(8, 1, False), (12, 2, True), (10, 0.5, True), (14, 4, True)],
           [(9, 2, False), (13, 1 / 16, True), (11, 8, True), (15, 1, True)]]
 
@@ -124,7 +124,7 @@ def song(shaped):
     """The voices of a tune: for each row the kind of the table, the table, the
     period of the note, the depth, and whether the note begins."""
     voices = []
-    for v, tables in enumerate(((SINE, SHORT), (SAW, STEPPED), (STEPPED,))):
+    for v, tables in enumerate(((SINE, SHORT), (SAW, STEPPED), (LONG,))):
         rows = []
         for i in range(48):
             table = tables[i // 5 % len(tables) if v < 2 else 0]
@@ -247,6 +247,14 @@ def play(flags, shaped, seed=1):
             table, k = place
             return now[v], k * len(now[v].rows) // len(table.rows)
 
+        def counts(v, *periods):
+            """Whether the data register has the length of the interval that
+            begins at the next tick, in counts of the timer."""
+            right = {timer(len(voices[v][r][1]), voices[v][r][2]) * table.rows[k][0] & 255
+                     for table, k in places[v] for r in periods}
+            assert m.counts[v] in right, "row %d, voice %d: the data register is %d, not %s" % (
+                i, v, m.counts[v], right)
+
         def tick(v):
             nonlocal counted
             for register, value in m.writes():      # those of the call
@@ -269,22 +277,21 @@ def play(flags, shaped, seed=1):
             if begins[v]:
                 return                              # the row stops the timer
             places[v] = {p for one in places[v] for p in (one, after(v, one))}
+            counts(v, i - 1, i)
             tick(v)
             inside += 1
 
-        m.broken(PLAYER + 8, [draw.randrange(5, 90) for _ in range(40)], early)
+        m.broken(PLAYER + 8, [draw.randrange(1, draw.choice((4, 90))) for _ in range(60)], early)
         for register, value in m.writes():
             chip[register] = value
         for v in range(len(voices)):
             places[v] = {(now[v], 0)} if begins[v] else {
                 one if one[0] is now[v] else after(v, one) for one in places[v]}
-        for _ in range(40):
-            v = draw.randrange(len(voices))
-            tick(v)
-            count = timer(len(voices[v][i][1]), voices[v][i][2])
-            data = {count * table.rows[k][0] & 255 for table, k in places[v]}
-            assert m.counts[v] in data, "row %d, voice %d: the data register is %d, not %s" % (
-                i, v, m.counts[v], data)
+        for n in range(40):
+            v = n if n < len(voices) else draw.randrange(len(voices))
+            if n >= len(voices):
+                tick(v)
+            counts(v, i)
     worst = max(one.cents for rows in made for one in rows)
     assert worst < 5, "a note is %.2f cents beside its frequency" % worst
     return counted, inside, worst

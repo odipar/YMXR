@@ -952,7 +952,7 @@ WS_EBASE        equ     WS_PWHOLE+4     ; position 0 of the envelope periods
 YMXR_FIXED      equ     WS_EBASE+4
 TARGET_PITCH    equ     28              ; the first of three targets, and then
 TARGET_SHAPE    equ     31              ; that of an envelope table
-; The pitch block (BINARIES.md 1.6).
+; The pitch block (BINARIES.md 8.1).
 PB_LOW          equ     0               ; the lowest position of the table
 PB_COUNT        equ     2               ; its number of positions
 PB_ELOW         equ     4               ; the same two for the envelope

@@ -16,8 +16,9 @@ import (
 func TestPiecesReadBack(t *testing.T) {
 	runs := 0
 	for _, core := range binaries.All() {
-		if !strings.HasPrefix(core, "YMXR_sndh") {
-			continue
+		if !strings.HasPrefix(core, "YMXR_sndh") || core == binaries.Pitch ||
+			core == binaries.PitchLean {
+			continue // the prototype for pitch tables has no table of pieces
 		}
 		text, err := binaries.Read(strings.TrimSuffix(core, ".bin") + ".pieces")
 		if err != nil || text == nil {

@@ -82,7 +82,7 @@ func used(rows []Row) []int {
 }
 
 // Program returns the program of a table: the code that calculates its periods
-// and writes them into a set (BINARIES.md 1.6). The first byte is that of the
+// and writes them into a set (BINARIES.md 8.2). The first byte is that of the
 // payload of the source.
 func Program(rows []Row, lean bool) ([]byte, error) {
 	if len(rows) < 2 || len(rows) > 256 {
