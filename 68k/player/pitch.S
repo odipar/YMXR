@@ -359,7 +359,9 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 dbra    d0,.record
 
 ; The table. The octave comes first, after its end: 1,024 words, where entry
-; i is 32,768 x 2^(-i / 1,024). 45,411 is 2^26 x (1 - 2^(-1 / 1,024)).
+; i is 32,768 x 2^(-i / 1,024). 45,411 is 2^26 x (1 - 2^(-1 / 1,024)). mulu
+; leaves out the low word of the last value, and each step subtracts 16 for
+; that. With this start, every entry of the table is the nearest whole number.
                 move.w  PB_FIRST(a1),d6
                 ext.l   d6
                 move.l  d6,d0
@@ -374,7 +376,7 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 adda.l  d7,a5
                 adda.l  d7,a5
                 movea.l a5,a2
-                move.l  #$80000000,d0
+                move.l  #$80000190,d0
                 move.w  #45411,d3
                 move.w  #PT_OCTAVE-1,d2
 .octave:        move.l  d0,d1
@@ -384,6 +386,8 @@ ymxr_pinit:     movem.l d0-d7/a0-a6,-(sp)
                 lsr.l   #8,d1
                 lsr.l   #2,d1
                 sub.l   d1,d0
+                subq.l  #8,d0
+                subq.l  #8,d0
                 dbra    d2,.octave
 ; An entry is 4,096 x 2^(-i / 1,024), rounded, and at most 4,095.
                 move.w  #4095,d2

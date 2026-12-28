@@ -263,6 +263,10 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 	mapped, callbacks := flags&16 != 0, flags&64 != 0
 	buffered := flags&sndh.CoreBuffered != 0
 	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered)
+	pitch := flags&sndh.CorePitch != 0
+	if pitch {
+		carried = binaries.Pitch
+	}
 	whole, err := binaries.Read(carried)
 	if err != nil {
 		return
@@ -282,7 +286,7 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 		lists = append(lists, one.Claims)
 	}
 	loops := sndh.ChosenLoops(options, deferred, read)
-	if options.Link && sndh.Links(deferred, mapped) {
+	if options.Link && !pitch && sndh.Links(deferred, mapped) {
 		table, err := sndh.CarriedPieces(carried)
 		if err != nil {
 			return
