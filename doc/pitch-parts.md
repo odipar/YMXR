@@ -95,7 +95,7 @@ The tick of the entry is up to 56 cycles longer than the usual tick of
 that row, and the longest tick of a tone stays 168 cycles. Every tick
 outside a cut and a switch costs the same as in 0.47.2.
 
-One of the largest complete players has 37 bytes left for a distance in
+One of the largest complete players has 49 bytes left for a distance in
 its code. Other code has to move there before this fits.
 
 ## 7. The order of the work
