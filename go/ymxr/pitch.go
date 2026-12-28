@@ -132,12 +132,12 @@ type PitchPair struct {
 //	0       8      the scale of pitchToneA to pitchToneC
 //	8       8      that of pitchBuzzer
 //	16      2      N, the number of pairs
-//	18      2      0, and in a bound tune the size of the block
-//	20      8N     the pairs, those of a source next to each other: the effect,
+//	18      6      0, and in a bound tune two sizes (BINARIES.md 1.1)
+//	24      8N     the pairs, those of a source next to each other: the effect,
 //	               the source, the target less 31, the number of levels; a word
 //	               with the offset of its list from the first byte of the
 //	               block; and a word with the number of detunes in that list,
-//	               and in version 18 two flags above it
+//	               and in version 18 three flags above it
 //	        ..     the lists: a word for each detune, its offset from the first
 //	               byte of the list
 //	        ..     the detunes: a word for each level

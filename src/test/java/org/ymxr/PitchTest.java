@@ -281,13 +281,35 @@ final class PitchTest {
         assertTrue(text.contains(want), "BINARIES.md 1.6 has another row than " + want);
     }
 
+    /** BINARIES.md 1.6 has the bytes of a pair for each set of flags, with a
+     *  source of 32 rows. */
+    @Test
+    void theBytesOfAPairByItsFlags() throws IOException {
+        String text = Files.readString(Path.of("doc", "BINARIES.md"));
+        List<String> bits = List.of("None", "15", "15 and 14", "15, 14 and 13");
+        int row = Pitch.ROW_BYTES;
+        for (int n = 0; n < bits.size(); n++) {
+            Pair pair = new Pair(0, 1, Pitch.TARGET, 4, 0, n > 0, n > 1, n > 2);
+            int chains = pair.again() ? 3 : 2;
+            String want = String.format(Locale.ROOT, "| %s | %d | %s | %,d |%n", bits.get(n),
+                    chains, n == 0 ? "w" : "" + pair.head(row),
+                    chains * (pair.head(row) + 32 * row) + row + Pitch.CUT_RECORD_BYTES - 2);
+            assertTrue(text.contains(want), "BINARIES.md 1.6 has another row than " + want);
+        }
+        String before = String.format(Locale.ROOT, "which are %,d in version 12",
+                2 * 32 * row + row + Pitch.RECORD_BYTES - 2);
+        assertTrue(text.contains(before), "BINARIES.md 1.6 does not have " + before);
+    }
+
     /** The parts of a source in BINARIES.md 1.6 have together the bytes that
      *  the player needs for it, for sources with random levels. */
     @Test
     void thePartsOfAPitchSource() throws IOException {
         String text = Files.readString(Path.of("doc", "BINARIES.md"));
         assertEquals("2wR + w + " + (Pitch.RECORD_BYTES - 2),
-                Figures.row(text, "Part", "Each pair").getFirst());
+                Figures.row(text, "Part", "Each pair in version 12").getFirst());
+        assertEquals("n(h + wR) + w + " + (Pitch.CUT_RECORD_BYTES - 2),
+                Figures.row(text, "Part", "Each pair in version 13").getFirst());
         int fixed = part(text, "Fixed", 1).getFirst();
         int levels = part(text, "Levels of the rows", 1).getFirst();
         List<Integer> row = part(text, "Each row", 3);

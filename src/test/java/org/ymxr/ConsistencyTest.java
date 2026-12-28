@@ -158,9 +158,9 @@ final class ConsistencyTest {
         assertTrue(2 * max * (max - 1) <= Tune.REACH && 2 * max * (max + 1) > Tune.REACH);
         assertEquals(Columns.WHOLE, columns);
         assertEquals(Columns.ALL + 3, Figures.value(spec, "Layout", "Full version " + Tune.LENGTH, 0));
-        assertEquals(columns, Figures.value(spec, "Layout", "Full version " + Tune.PITCH, 0));
-        assertEquals(columns + 1,
-                Figures.value(spec, "Layout", "Full version " + Tune.PITCH + " with bar", 0));
+        String full = "Full versions " + Tune.PITCH + " and " + Tune.PITCH_CUT;
+        assertEquals(columns, Figures.value(spec, "Layout", full, 0));
+        assertEquals(columns + 1, Figures.value(spec, "Layout", full + " with bar", 0));
         assertTrue(columns < max);
     }
 
@@ -1104,7 +1104,8 @@ final class ConsistencyTest {
         var versions = Figures.rows(read(SPEC), "Tune table");
         assertEquals(List.of(Tune.VERSION_DTX2 + " to " + Tune.VERSION_DTX2_LAST, "Reject"),
                 versions.get("DTX2"));
-        assertEquals(List.of(Tune.OLDEST + " to " + Tune.PITCH, "Read"), versions.get("Current"));
+        assertEquals(List.of(Tune.OLDEST + " to " + Tune.PITCH_CUT, "Read"),
+                versions.get("Current"));
         assertTrue(guide.contains("(conformance/TASK.md)"));
 
         Path kit = Path.of("doc/conformance/tunes");
@@ -1335,7 +1336,7 @@ final class ConsistencyTest {
                     : "One of the two";
             assertEquals(List.of(before + " to " + (lengths - 1), "" + lengths,
                     lengths + " to " + (lengths + 2), "" + (lengths + 3)),
-                    Figures.row(spec, "Mappings and cuts in version " + Tune.PITCH, has));
+                    Figures.row(spec, "Mappings and cuts from version " + Tune.PITCH + " on", has));
         }
 
         var keys = Figures.rows(spec, "Key column");

@@ -274,6 +274,35 @@ func TestTheBytesOfAPitchSource(t *testing.T) {
 	}
 }
 
+// BINARIES.md 1.6 has the bytes of a pair for each set of flags, with a source
+// of 32 rows.
+func TestTheBytesOfAPairByItsFlags(t *testing.T) {
+	text, err := os.ReadFile("../../doc/BINARIES.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range []struct {
+		bits   string
+		chains int
+		pair   PitchPair
+	}{
+		{"None", 2, PitchPair{}},
+		{"15", 2, PitchPair{Cuts: true}},
+		{"15 and 14", 2, PitchPair{Cuts: true, Waits: true}},
+		{"15, 14 and 13", 3, PitchPair{Cuts: true, Waits: true, Again: true}},
+	} {
+		head := strconv.Itoa(one.pair.head(pitchRow))
+		if !one.pair.Cuts {
+			head = "w"
+		}
+		want := fmt.Sprintf("| %s | %d | %s | %s |\n", one.bits, one.chains, head,
+			thousands(one.chains*(one.pair.head(pitchRow)+32*pitchRow)+pitchRow+pitchCutRecord-2))
+		if !strings.Contains(string(text), want) {
+			t.Errorf("BINARIES.md 1.6 has another row than %s", want)
+		}
+	}
+}
+
 // The parts of a source in BINARIES.md 1.6 have together the bytes that the
 // player needs for it, for sources with random levels.
 func TestThePartsOfAPitchSource(t *testing.T) {
@@ -281,9 +310,13 @@ func TestThePartsOfAPitchSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := fmt.Sprintf("\n| Each pair | 2wR + w + %d |\n", pitchRecord-2); !strings.Contains(
-		string(text), want) {
-		t.Errorf("BINARIES.md 1.6 does not have the row %q", want)
+	for _, want := range []string{
+		fmt.Sprintf("\n| Each pair in version 12 | 2wR + w + %d |\n", pitchRecord-2),
+		fmt.Sprintf("\n| Each pair in version 13 | n(h + wR) + w + %d |\n", pitchCutRecord-2),
+	} {
+		if !strings.Contains(string(text), want) {
+			t.Errorf("BINARIES.md 1.6 does not have the row %q", want)
+		}
 	}
 	part := func(label string) []int {
 		var out []int

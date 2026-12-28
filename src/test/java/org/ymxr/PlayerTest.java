@@ -180,13 +180,15 @@ final class PlayerTest {
         int block = field(said, "Map 10");
         assertEquals(Bound.TRANSFORMATIONS_AT, block);
         assertEquals(block, field(said, "Map 11"));
-        assertEquals(block, field(said, "Map 12"));
+        assertEquals(block, field(said, "Map 12 and 13"));
         assertEquals(Bound.indexAt(Tune.CUT), field(said, "Index 11"));
         assertEquals(Bound.indexAt(Tune.CUT) - 4, field(said, "Cuts 11"));
-        assertEquals(field(said, "Cuts 11"), field(said, "Cuts 12"));
-        assertEquals(mapped.get("TF_PITCH"), field(said, "Pitch 12"));
-        assertEquals(Bound.PITCH_AT, field(said, "Pitch 12"));
+        assertEquals(field(said, "Cuts 11"), field(said, "Cuts 12 and 13"));
+        assertEquals(mapped.get("TF_PITCH"), field(said, "Pitch 12 and 13"));
+        assertEquals(Bound.PITCH_AT, field(said, "Pitch 12 and 13"));
         assertEquals(Bound.indexAt(Bound.PITCH), field(said, "Index 12"));
+        assertEquals(Bound.indexAt(Bound.PITCH), field(said, "Reserved 13"));
+        assertEquals(Bound.indexAt(Bound.PITCH_CUT), field(said, "Index 13"));
         assertEquals(mapped.get("TF_TRANS"), block, "the player's long of the block");
         assertEquals(Objects.requireNonNull(mapped.get("TF_TRANS")) + 4,
                 field(said, "Index 10"),
@@ -196,7 +198,7 @@ final class PlayerTest {
         assertEquals(e.get("TF_INDEX"), mapped.get("TF_INDEX"),
                 "the player reads the index 4 bytes past TF_INDEX in version 10");
         assertEquals(List.of(Tune.OLDEST, Tune.DEFERRED, Tune.UNMAPPED, Tune.VERSION, Tune.CUT,
-                        Bound.PITCH),
+                        Bound.PITCH, Bound.PITCH_CUT),
                 Pattern.compile("\\$([0-9A-Fa-f]+)").matcher(Objects.requireNonNull(said.get("Version")).getLast())
                         .results().map(m -> Integer.parseInt(m.group(1), 16)).toList());
     }
