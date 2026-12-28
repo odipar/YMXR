@@ -546,8 +546,8 @@ final class PitchTest {
                 6, "\"2\":{\"target\":33,\"source\":0,\"select\":6,\"count\":90,\"timer\":false,"
                         + "\"place\":false,\"deferred\":false,\"mapping\":0,\"cut\":0,"
                         + "\"note\":300,\"detune\":0,\"coarse\":false")
-                .forEach((row, want) -> assertEquals("{\"result\":0,\"w\":{},\"e\":{" + want + "}}}",
-                        lines[row + 1], "row " + row));
+                .forEach((row, want) -> assertEquals("{\"result\":0,\"w\":{},\"e\":{" + want
+                        + "}}}", lines[row + 1], "row " + row));
     }
 
     /** The writes of a call for one effect: 255 to the fine half, and then the

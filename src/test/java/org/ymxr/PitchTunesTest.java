@@ -225,13 +225,20 @@ final class PitchTunesTest {
                     List.of(PitchesTest.TONE_B), List.of(), List.of(TONE_C)));
 
     /** A random tune: its sources, with the numbers of those for a tone, for
-     *  the buzzer and for a volume, and its detunes. */
+     *  the buzzer and for a volume, and its detunes. A cut of a change must be
+     *  inside each source of its timer, so it is in the first {@code least}
+     *  rows, and each source has this number of rows or more. */
     private static final class Made {
+        final int least;
         final List<Source> sources = new ArrayList<>();
         final List<Detune> detunes = new ArrayList<>();
         final List<Integer> tones = new ArrayList<>();
         final List<Integer> buzzers = new ArrayList<>();
         final List<Integer> volumes = new ArrayList<>();
+
+        Made(int least) {
+            this.least = least;
+        }
 
         /** Adds a source, and its number to the list. */
         void add(List<Integer> to, Table<List<Integer>> table) {
@@ -247,11 +254,16 @@ final class PitchTunesTest {
                 128 << d.below(8));
         Scale buzzer = new Scale(((100 + d.below(32000)) << 16) + d.below(65536),
                 128 << d.below(8));
-        Made made = new Made();
-        randomDetunes(d, made.detunes);
+        List<Detune> detunes = new ArrayList<>();
+        randomDetunes(d, detunes);
+        // Copy from frame has one row, and is in the tunes with a source of
+        // one.
+        Made made = new Made(d.of(List.of(1, 1, 4)));
+        made.detunes.addAll(detunes);
         randomSources(d, made);
         List<List<Target>> targets = d.of(TARGETS);
         int size = 1 + d.below(24);
+        int seldom = d.of(List.of(3, 3, 8));
         int repeat = d.one(4) ? size : d.below(size);
         // Timer A can be one that the tune claims in row 0 and restores in the
         // last row.
@@ -263,7 +275,7 @@ final class PitchTunesTest {
             Map<Timer, Operation> operations = new EnumMap<>(Timer.class);
             for (Timer timer : Timer.values()) {
                 int x = timer.ordinal();
-                if (d.one(3)) {
+                if (d.one(seldom)) {
                     Operation operation = randomOperation(d, made, kept[x], targets.get(x),
                             Register.values()[8 + x % 3]);
                     operations.put(timer, operation);
@@ -323,14 +335,14 @@ final class PitchTunesTest {
     private static void randomSources(Dice d, Made made) {
         int size = 1 + d.below(3);
         for (int i = 0; i < size; i++) {
-            int rows = randomSize(d);
+            int rows = randomSize(d, made.least);
             int most = 1 + d.below(16);
             made.add(made.tones, Tunes.repeating(Stream.generate(() -> List.of(d.below(most)))
                     .limit(rows).toList(), 0));
         }
         size = 1 + d.below(2);
         for (int i = 0; i < size; i++) {
-            int rows = randomSize(d);
+            int rows = randomSize(d, made.least);
             int most = 1 + d.below(8);
             made.add(made.buzzers, Tunes.repeating(
                     Stream.generate(() -> List.of(d.below(most), 8 + d.below(8)))
@@ -338,19 +350,25 @@ final class PitchTunesTest {
         }
         for (boolean once : new boolean[] {false, true}) {
             List<List<Integer>> rows = Stream.generate(() -> List.of(d.below(16)))
-                    .limit(2 + d.below(6)).toList();
+                    .limit(Math.max(2, made.least) + d.below(6)).toList();
             made.add(made.volumes, once ? Tunes.once(rows) : Tunes.repeating(rows, 0));
         }
     }
 
-    private static int randomSize(Dice d) {
-        return d.one(5) ? 1 : 1 + d.below(d.of(List.of(4, 12, 64)));
+    private static int randomSize(Dice d, int least) {
+        return d.one(5) ? least : Math.min(64, least + d.below(d.of(List.of(4, 12, 64))));
+    }
+
+    /** A cut of a source with this number of rows. */
+    private static Optional<Cut> randomPart(Dice d, int rows) {
+        int first = d.below(rows);
+        return Optional.of(new Cut(first, first + d.below(rows - first)));
     }
 
     /** The fields of a change. */
     private static final class Fields {
-        boolean rate;
-        int count;
+        Optional<Prescaler> prescaler = Optional.empty();
+        OptionalInt count = OptionalInt.empty();
         Map<Register, Integer> mapping = Map.of();
         Optional<Cut> cut = Optional.empty();
         OptionalInt note = OptionalInt.empty();
@@ -359,9 +377,8 @@ final class PitchTunesTest {
         boolean placeReset;
 
         Change change() {
-            return new Change(rate ? Optional.of(Prescaler.BY_10) : Optional.empty(),
-                    count == 0 ? OptionalInt.empty() : OptionalInt.of(count), mapping, cut,
-                    note, detune, timerReset, placeReset);
+            return new Change(prescaler, count, mapping, cut, note, detune, timerReset,
+                    placeReset);
         }
     }
 
@@ -377,12 +394,12 @@ final class PitchTunesTest {
                     kept.note().getAsInt() + d.below(41) - 20));
         }
         int count = 50 + d.below(100);
+        Prescaler prescaler = Chip.prescaler(d.of(List.of(10, 64, 200)));
         Fields change = new Fields();
         int thrown = d.below(10);
         if (thrown < 5) {
             Target target = Tunes.setting(volume);
             int source = d.of(made.volumes);
-            boolean deferred = false;
             if (thrown < 4 && !targets.isEmpty()) {
                 target = d.of(targets);
                 source = d.of(made.tones);
@@ -395,13 +412,15 @@ final class PitchTunesTest {
                 if (kept.detune().isEmpty() || !d.one(5)) {
                     change.detune = OptionalInt.of(detune);
                 }
+                if (d.one(4)) {
+                    change.cut = randomPart(d, Tunes.size(made.sources.get(source - 1)));
+                }
             } else if (!targets.isEmpty() && targets.get(0) instanceof PitchTone tone
-                    && d.one(3)) {
+                    && made.least == 1 && d.one(3)) {
                 source = Tunes.FRAME;
                 target = new SetTone(tone.voice(), false);
                 change.mapping = Map.of(Chip.coarse(tone.voice()), Tunes.IDENTITY);
             } else {
-                deferred = d.one(6);
                 if (d.one(4)) {
                     change.mapping = Map.of(volume, d.below(3));
                 }
@@ -410,11 +429,12 @@ final class PitchTunesTest {
                 }
             }
             if (kept.prescaler().isEmpty() || !d.one(3)) {
-                change.rate = true;
-                change.count = count;
+                change.prescaler = Optional.of(prescaler);
+                change.count = OptionalInt.of(count);
             }
             change.timerReset = d.one(2);
-            change.placeReset = !d.one(4);
+            change.placeReset = !d.one(6);
+            boolean deferred = d.one(3);
             boolean leaves = kept.target().equals(Optional.of(target)) && d.one(2);
             return new Start(source, leaves ? Optional.empty() : Optional.of(target), deferred,
                     change.change());
@@ -431,25 +451,122 @@ final class PitchTunesTest {
                 if (d.one(3)) {
                     return new Stop();
                 }
-                change.count = count;
+                change.count = OptionalInt.of(count);
                 change.placeReset = d.one(3);
-                if (d.one(4)) {
-                    change.mapping = Map.of(Register.R1, 1);
+                if (d.one(3)) {
+                    change.mapping = d.one(2) ? Map.of(volume, d.below(3))
+                            : Map.of(Register.R1, 1);
                 }
-                if (d.one(6)) {
-                    change.cut = Optional.of(new Cut(0, 0));
+                if (d.one(3)) {
+                    change.prescaler = Optional.of(prescaler);
+                    change.timerReset = d.one(2);
                 }
             }
+        }
+        if (d.one(6)) {
+            change.cut = randomPart(d, made.least);
         }
         return change.change();
     }
 
-    /**
-     * The effects of a tune on the pitch targets as YMXS defines them (YMXS,
-     * SPEC.md 3.10): for each timer the source that runs, or null, its place,
-     * and the kept values. {@code copies} has the first register of a tone
-     * that copy from frame writes, or -1.
-     */
+    /** The time of a frame at 50 Hz, in cycles of the MFP. */
+    private static final int FRAME = Columns.MFP / 50;
+
+    /** The timer of an effect: the divisor and the count of its next periods,
+     *  and the time of its next tick. The divisor of a stopped one is 0. */
+    private static final class Clock {
+        int divisor;
+        int count;
+        int next;
+
+        /** Sets a rate at this time. A new divisor applies to the steps that
+         *  are left of the period, and a new count is used from the next period
+         *  on (YMXS, SPEC.md 3.3.5). */
+        void sets(int now, int divisor, int count, boolean resets) {
+            if (resets || this.divisor == 0) {
+                next = now + divisor * count;
+            } else if (divisor != this.divisor) {
+                next = now + (next - now + this.divisor - 1) / this.divisor * divisor;
+            }
+            this.divisor = divisor;
+            this.count = count;
+        }
+
+        /** The time of the tick that is next. The one after it is a period
+         *  later. */
+        int tick() {
+            int now = next;
+            next += divisor * count;
+            return now;
+        }
+    }
+
+    private static Clock[] clocks() {
+        return Stream.generate(Clock::new).limit(4).toArray(Clock[]::new);
+    }
+
+    /** The place, or the first row of the cut if the place is outside the cut,
+     *  or if {@code resets} is true. */
+    private static int within(int place, Cut cut, boolean resets) {
+        return resets || place < cut.first() || place > cut.last() ? cut.first() : place;
+    }
+
+    /** The row that is {@code back} rows before the place in this cut. */
+    private static int before(int place, Cut cut, int back) {
+        int rows = Tunes.size(cut);
+        return cut.first() + (place - cut.first() + rows - back) % rows;
+    }
+
+    /** A source of the tune that runs on a timer, or that waits for its switch.
+     *  {@code rows} is empty for copy from frame. The rate is that of a running
+     *  effect, and the resets are those of the start. */
+    private static final class Playing {
+        final List<List<Integer>> rows;
+        final boolean repeats;
+        final Target target;
+        final boolean pitch;
+        final Map<Register, Integer> parts;
+        final boolean timer;
+        final boolean place;
+
+        /** Marks a source of one row on a pitch target. It has two rows here,
+         *  as in the file, so its last row comes at the same tick in both. */
+        final boolean single;
+
+        Cut cut;
+        int note;
+        int detune;
+        int divisor;
+        int count;
+
+        /** The source of a start with the values kept after its row. */
+        Playing(Tune tune, Start start, Tunes.Kept kept) {
+            this.repeats = Tunes.repeats(tune, start.source());
+            this.target = kept.target().orElseThrow();
+            this.pitch = Tunes.isPitch(target);
+            this.parts = new EnumMap<>(kept.parts());
+            this.timer = start.change().timerReset();
+            this.place = start.change().placeReset();
+            this.divisor = Chip.divides(kept.prescaler().orElseThrow());
+            this.count = Chip.ticks(kept.count().orElseThrow());
+            List<List<Integer>> list = start.source() == Tunes.FRAME ? List.of()
+                    : tune.sources().get(start.source() - 1).table().rows();
+            this.single = pitch && list.size() == 1;
+            this.rows = single ? List.of(list.get(0), list.get(0)) : list;
+            this.cut = single ? new Cut(0, 1) : Tunes.cut(tune, start);
+            if (pitch) {
+                note = kept.note().orElseThrow();
+                detune = kept.detune().orElseThrow();
+            }
+        }
+
+        boolean writes(Register register) {
+            return Tunes.registers(target).contains(register);
+        }
+    }
+
+    /** Plays a tune as YMXS defines it (YMXS, SPEC.md 3 to 5). {@code last} has
+     *  the last source of each timer, also after a stop. */
     private static final class TunePlayer {
 
         private final Tune tune;
@@ -457,14 +574,19 @@ final class PitchTunesTest {
         private final Map<Target, int[]> periods = new HashMap<>();
         private int at;
 
-        final Tunes.Kept[] kept = new Tunes.Kept[4];
-        final @Nullable Source[] source = new Source[4];
+        private final Tunes.Kept[] kept = new Tunes.Kept[4];
+        final @Nullable Playing[] runs = new Playing[4];
+        final @Nullable Playing[] waits = new Playing[4];
+        private final @Nullable Playing[] last = new Playing[4];
         final int[] place = new int[4];
-        final int[] copies = {-1, -1, -1, -1};
+        final Clock[] clocks = clocks();
+        final int[] registers = new int[14];
+        private final int[] frame = new int[14];
 
-        /** Whether the last row starts a pitch source or resets its place. The
-         *  effect then writes a period at the frame. */
+        /** The timers whose source on a pitch target writes a period at the
+         *  last frame, and the voices that its row syncs. */
         final boolean[] writes = new boolean[4];
+        final boolean[] syncs = new boolean[3];
 
         TunePlayer(Tune tune) {
             this.tune = tune;
@@ -477,37 +599,29 @@ final class PitchTunesTest {
             }
         }
 
-        /** Plays the operations of the next row, and returns it. */
-        Row row() {
+        /** Performs the operations of the next row at this time, and returns
+         *  the row. */
+        Row operations(int now) {
             Row row = rows.get(at);
             Arrays.fill(writes, false);
             for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
                 int x = one.getKey().ordinal();
                 kept[x] = kept[x].after(one.getValue());
                 switch (one.getValue()) {
-                    case Stop ignored -> restore(x);
+                    case Stop ignored -> stop(x);
                     case Start start -> {
-                        restore(x);
-                        Target on = kept[x].target().orElseThrow();
-                        if (start.source() == Tunes.FRAME) {
-                            copies[x] = register(x);
-                        }
-                        if (Tunes.isPitch(on)) {
-                            Source next = tune.sources().get(start.source() - 1);
-                            source[x] = next;
-                            writes[x] = true;
-                            place[x] %= Tunes.size(next);
-                        }
-                        if (start.change().placeReset()) {
-                            place[x] = 0;
+                        Playing next = new Playing(tune, start, kept[x]);
+                        if (start.deferred() && runs[x] != null) {
+                            waits[x] = next;
+                        } else {
+                            start(x, now, next, place[x]);
+                            writes[x] = next.pitch;
                         }
                     }
-                    case Change change -> {
-                        if (change.placeReset() && source[x] != null) {
-                            place[x] = 0;
-                            writes[x] = true;
-                        }
-                    }
+                    case Change change -> writes[x] = change(x, now, change);
+                }
+                if (writes[x]) {
+                    write(x, 1);
                 }
             }
             at++;
@@ -517,72 +631,202 @@ final class PitchTunesTest {
             return row;
         }
 
-        /** Ends the effect of a timer. */
-        void restore(int x) {
-            source[x] = null;
-            copies[x] = -1;
+        /** Connects a source, which goes on at this place without a reset. The
+         *  place in a source of one row is 0. */
+        private void start(int x, int now, Playing next, int from) {
+            Playing before = last[x];
+            boolean single = before != null && before.single && runs[x] != next && !next.single
+                    && waits[x] != next;
+            runs[x] = next;
+            last[x] = next;
+            waits[x] = null;
+            place[x] = within(single ? 0 : from % Math.max(1, next.rows.size()), next.cut,
+                    next.place);
+            clocks[x].sets(now, next.divisor, next.count, next.timer);
         }
 
-        /** The first register of the target of a timer. */
-        int register(int x) {
-            return Chip.number(Tunes.registers(kept[x].target().orElseThrow()).get(0));
+        /** Ends the source of a timer and the start that waits. */
+        void stop(int x) {
+            runs[x] = null;
+            waits[x] = null;
+            clocks[x].divisor = 0;
         }
 
-        /** Whether a source of this timer runs on the target. */
-        boolean plays(int x, Target target) {
-            return source[x] != null && kept[x].target().equals(Optional.of(target));
+        /** Performs a change, and returns whether the source writes a
+         *  period. */
+        private boolean change(int x, int now, Change change) {
+            Playing on = runs[x];
+            if (on == null) {
+                return false;
+            }
+            on.divisor = change.prescaler().map(Chip::divides).orElse(on.divisor);
+            on.count = change.count().isPresent() ? Chip.ticks(change.count().getAsInt())
+                    : on.count;
+            if (change.prescaler().isPresent() || change.count().isPresent()
+                    || change.timerReset()) {
+                clocks[x].sets(now, on.divisor, on.count, change.timerReset());
+            }
+            on.note = change.note().orElse(on.note);
+            on.detune = change.detune().orElse(on.detune);
+            if (!on.single) {
+                on.cut = change.cut().orElse(on.cut);
+            }
+            on.parts.putAll(change.mapping());
+            place[x] = within(place[x], on.cut, change.placeReset());
+            return change.placeReset() && on.pitch;
         }
 
-        /** The row that is {@code back} rows before the place of the timer: its
-         *  level, and for the buzzer its shape. */
+        /** Writes the registers of the row, and the periods of the voices that
+         *  it syncs (YMXS, SPEC.md 3.9, 4.4). */
+        void sets(Row row) {
+            for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
+                int n = Chip.number(one.getKey());
+                frame[n] = one.getValue();
+                if (!writes(one.getKey(), true)) {
+                    registers[n] = one.getValue();
+                }
+            }
+            for (Voice voice : Voice.values()) {
+                int v = voice.ordinal();
+                syncs[v] = row.syncs().contains(voice) && !writes(Chip.fine(voice), false);
+                if (syncs[v]) {
+                    System.arraycopy(frame, 2 * v, registers, 2 * v, 2);
+                }
+            }
+        }
+
+        /** Whether a timer writes to this register, by copy from frame alone if
+         *  {@code copies} is true. */
+        private boolean writes(Register register, boolean copies) {
+            return Arrays.stream(runs).anyMatch(on -> on != null
+                    && (!copies || on.rows.isEmpty()) && on.writes(register));
+        }
+
+        /** The row that is {@code back} rows before the place of the timer. */
         List<Integer> level(int x, int back) {
-            List<List<Integer>> list = Objects.requireNonNull(source[x]).table().rows();
-            return list.get((place[x] + list.size() - back) % list.size());
+            Playing on = Objects.requireNonNull(runs[x]);
+            return on.rows.get(before(place[x], on.cut, back));
         }
 
-        /** The period of that row. */
-        int period(int x, int back) {
-            Detune detune = tune.detunes().get(kept[x].detune().orElseThrow() - 1);
-            int entry = kept[x].note().orElseThrow() + detune.entries().get(level(x, back).get(0));
-            return Objects.requireNonNull(periods.get(kept[x].target().orElseThrow()))[entry];
+        /** Writes the period of that row, and returns the first register. */
+        int write(int x, int back) {
+            Playing on = Objects.requireNonNull(runs[x]);
+            int entry = on.note
+                    + tune.detunes().get(on.detune - 1).entries().get(level(x, back).get(0));
+            int period = Objects.requireNonNull(periods.get(on.target))[entry];
+            int n = Chip.number(Tunes.registers(on.target).get(0));
+            registers[n] = period & 0xFF;
+            registers[n + 1] = period >> 8;
+            return n;
+        }
+
+        /** Plays a tick of a timer (YMXS, SPEC.md 5.2). */
+        void tick(int x) {
+            Playing on = Objects.requireNonNull(runs[x]);
+            int now = clocks[x].tick();
+            if (on.pitch) {
+                if (write(x, 0) == 11) {
+                    registers[13] = level(x, 0).get(1);
+                }
+            } else {
+                List<Register> to = Tunes.registers(on.target);
+                for (int c = 0; c < to.size(); c++) {
+                    int n = Chip.number(to.get(c));
+                    int value = on.rows.isEmpty() ? frame[n] : on.rows.get(place[x]).get(c);
+                    int part = on.parts.getOrDefault(to.get(c), Tunes.IDENTITY);
+                    registers[n] = part == Tunes.IDENTITY ? value
+                            : Tunes.written(tune.transformations().get(part - 1), value);
+                }
+            }
+            Playing next = waits[x];
+            if (place[x] != on.cut.last()) {
+                place[x]++;
+            } else if (next != null) {
+                start(x, now, next, on.single ? 1 : on.cut.last() + 1);
+            } else if (on.repeats) {
+                place[x] = on.cut.first();
+            } else {
+                stop(x);
+            }
         }
     }
 
     /**
-     * Reads a tune file as the player does (SPEC.md 1.14, 3.7, 4.3). It reads
-     * the pitch block from the bytes of the file. For each effect it has the
-     * target, the source, or 0, the place and the periods of the levels, whose
-     * high bytes stay as they are in a row without the coarse bit.
+     * A source of the file that runs on an effect, or that waits for its
+     * switch. It has the number of the source, the target, the mapping, the cut
+     * and the pair, and the periods of the levels for a pitch source, whose
+     * high bytes stay as they are in a row without the coarse bit. {@code whole}
+     * is whether the next tick writes both halves, after a switch to the source
+     * or a cut with other rows. The rate and the resets are those of the start.
+     */
+    private static final class FilePlays {
+        final int source;
+        final int target;
+        final boolean pitch;
+        int mapping;
+        int pair;
+        Cut cut = new Cut(0, 0);
+        int[] low = {};
+        int[] high = {};
+        boolean whole;
+        int divisor;
+        int count;
+        boolean timer;
+        boolean place;
+
+        FilePlays(int source, int target) {
+            this.source = source;
+            this.target = target;
+            this.pitch = target >= 31;
+        }
+    }
+
+    /**
+     * Plays a tune file as the player does (SPEC.md 1.9 to 1.14, 3.7, 4.3,
+     * 4.8). It reads the pitch block from the bytes of the file. The arrays of
+     * numbers have the kept values of each effect. {@code last} has the source
+     * of each effect that ran last, also after a stop.
      */
     private static final class FilePlayer {
 
         private final byte[] file;
-        private final TuneFile read;
+        final TuneFile read;
         private final byte[][] column;
-        private final byte[][] rows;
+        private final List<byte[][]> sources;
         private final int pitch;
         private int at;
 
-        final int[] target = new int[4];
-        final int[] source = new int[4];
-        private final int[] place = new int[4];
-        private final int[] pair = new int[4];
-        private final int[][] low = {{}, {}, {}, {}};
-        private final int[][] high = {{}, {}, {}, {}};
+        private final int[] target = new int[4];
+        private final int[] mapping = new int[4];
+        private final int[] cut = new int[4];
+        private final int[] divisor = new int[4];
+        private final int[] count = new int[4];
+        final @Nullable FilePlays[] runs = new FilePlays[4];
+        final @Nullable FilePlays[] waits = new FilePlays[4];
+        private final @Nullable FilePlays[] last = new FilePlays[4];
+        final int[] place = new int[4];
+        final Clock[] clocks = clocks();
 
         /** The registers of the chip, and the values that the rows last set
          *  (SPEC.md 3.1.7). */
         final int[] registers = new int[14];
         private final int[] frame = new int[14];
 
-        /** The effects that write a period in the last row. */
+        /** The registers as the pitch sources of each effect alone write
+         *  them. */
+        final int[][] pitches = new int[4][14];
+
+        /** The effects that write a period at the last frame, and the registers
+         *  and the voices that its row sets and syncs. */
         final boolean[] writes = new boolean[4];
+        final boolean[] sets = new boolean[14];
+        final boolean[] syncs = new boolean[3];
 
         FilePlayer(byte[] file) {
             this.file = file;
             this.read = TuneFile.read(file);
             this.column = Columns.of(read.table());
-            this.rows = read.sources().stream().map(one -> one.column(0)).toArray(byte[][]::new);
+            this.sources = read.sources().stream().map(Columns::of).toList();
             this.pitch = org.ymxr.Tune.getLong(file, 28);
         }
 
@@ -590,69 +834,120 @@ final class PitchTunesTest {
             return org.ymxr.Tune.getWord(file, offset);
         }
 
-        /** The value of a column in the row that is next. */
+        /** The value of a column in the row that is next, or 0 if the table
+         *  does not have it. */
         private int column(int c) {
-            return column[c][at] & 0xFF;
+            return c < 0 ? 0 : column[c][at] & 0xFF;
         }
 
-        /** Whether the table has this column and the row sets it. */
-        private boolean sets(int c) {
-            return c >= 0 && column(c) >= 0x80;
+        /** The number of the rows of a source. Copy from frame has one. */
+        private int rows(FilePlays on) {
+            return copies(on) ? 1 : read.sources().get(on.source - 1).rows();
         }
 
-        /** Whether effect {@code i} is copy from frame on register {@code n} of
-         *  a tone. */
-        private boolean copies(int i, int n) {
-            return read.copies() && source[i] == read.sources().size() + 1 && n < 6
-                    && target[i] == Tunes.number(new SetTone(Voice.values()[n / 2], false));
-        }
-
-        private boolean copies(int n) {
-            return IntStream.range(0, 4).anyMatch(i -> copies(i, n));
+        private boolean copies(FilePlays on) {
+            return on.source > read.sources().size();
         }
 
         /** The bits of the row that is {@code back} rows before the place of
          *  the effect, and its level. */
-        private int value(int i, int back) {
-            byte[] values = rows[source[i] - 1];
-            return values[(place[i] + values.length - back) % values.length] & 0x7F;
+        private int value(int i, FilePlays on, int back) {
+            return sources.get(on.source - 1)[0][before(place[i], on.cut, back)] & 0x7F;
         }
 
-        private int level(int i, int back) {
-            return target[i] == 34 ? value(i, back) >> 4 : value(i, back);
+        private int level(int i, FilePlays on, int back) {
+            return on.target == 34 ? value(i, on, back) >> 4 : value(i, on, back);
         }
 
         /** Writes the period of the row that is {@code back} rows before the
          *  place. If {@code all} is false, it is a tick: it leaves out a level
          *  equal to the one before it, and a high byte equal to that of the
          *  level before it. */
-        private void write(int i, int back, boolean all) {
-            int level = level(i, back);
-            int last = level(i, back + 1);
-            int register = new int[] {0, 2, 4, 11}[target[i] - 31];
-            if (all || level != last || target[i] == 34) {
-                registers[register] = low[i][level];
+        private void write(int i, FilePlays on, int back, boolean all) {
+            int level = level(i, on, back);
+            int before = level(i, on, back + 1);
+            int register = List.of(0, 2, 4, 11).get(on.target - 31);
+            if (all || level != before) {
+                set(i, register, on.low[level]);
             }
-            if (all || high[i][level] != high[i][last]) {
-                registers[register + 1] = high[i][level];
+            if (all || on.high[level] != on.high[before]) {
+                set(i, register + 1, on.high[level]);
             }
-            if (!all && target[i] == 34) {
-                registers[13] = value(i, back) & 15;
+            if (back == 0 && on.target == 34) {
+                set(i, 13, value(i, on, 0) & 15);
             }
+        }
+
+        private void set(int i, int n, int value) {
+            registers[n] = value;
+            pitches[i][n] = value;
+        }
+
+        /** The source of a start on effect {@code i} with the kept values. */
+        private FilePlays starting(int i, int source, boolean timer, boolean reset) {
+            FilePlays next = new FilePlays(source, target[i]);
+            next.mapping = mapping[i];
+            next.divisor = divisor[i];
+            next.count = count[i];
+            next.timer = timer;
+            next.place = reset;
+            cuts(next, cut[i]);
+            if (next.pitch) {
+                next.pair = pair(i, next);
+            }
+            return next;
+        }
+
+        /** The pair that the effect starts. */
+        private int pair(int i, FilePlays on) {
+            for (int n = 0; n < word(pitch + 16); n++) {
+                int found = pitch + Pitch.HEAD + Pitch.PAIR * n;
+                if (file[found] == i && file[found + 1] == on.source
+                        && file[found + 2] == on.target - 31) {
+                    return found;
+                }
+            }
+            return fail("row " + at + " starts source " + on.source + " on target " + on.target
+                    + ", which is no pair of effect " + i);
+        }
+
+        /** Sets the cut of a source by its number. Cut 0 is the whole
+         *  source. */
+        private void cuts(FilePlays on, int number) {
+            int rows = rows(on);
+            on.cut = new Cut(0, rows - 1);
+            if (number > 0) {
+                TuneFile.Cut one = read.cuts().get(number - 1);
+                on.cut = new Cut((int) one.first(), (int) one.last());
+            }
+            assertTrue(on.cut.last() < rows, () -> "row " + at + ": cut " + number
+                    + " ends at row " + on.cut.last() + " of source " + on.source);
+        }
+
+        /** A pitch source must have this flag of version 18 in its pair. */
+        private void flag(FilePlays on, int flag) {
+            assertTrue(!on.pitch || read.version() == org.ymxr.Tune.PITCH_CUT
+                    && (word(on.pair + 6) & flag) == flag, () -> "row " + at + ": the pair of"
+                    + " source " + on.source + " does not have the flag "
+                    + Integer.toHexString(flag));
         }
 
         /** Reads the note and the detune of the row, and sets the periods of
          *  the levels. */
-        private void fill(int i, int number, int note, boolean coarse) {
-            int scale = target[i] == 34 ? pitch + 8 : pitch;
+        private void fill(int i, FilePlays on) {
+            int from = Columns.pitch(read.effects());
+            int number = column(from + i);
+            int set = column(from + 4 + i);
+            int scale = on.target == 34 ? pitch + 8 : pitch;
             int[] periods = Tunes.periods(new Scale(org.ymxr.Tune.getLong(file, scale),
                     word(scale + 6)), word(scale + 4));
-            int list = pitch + word(pair[i] + 4);
-            assertTrue(number < word(pair[i] + 6), () -> "row " + at + " selects detune " + number
-                    + " of effect " + i + ", and its list has " + word(pair[i] + 6));
-            int here = 2 * note;
+            int list = pitch + word(on.pair + 4);
+            int count = word(on.pair + 6) & 0x3FFF;
+            assertTrue(number < count, () -> "row " + at + " selects detune " + number
+                    + " of effect " + i + ", and its list has " + count);
+            int here = 2 * ((set & 0x3F) << 8 | column(from + 8 + i));
             int detune = list + word(list + 2 * number);
-            int levels = file[pair[i] + 3];
+            int levels = file[on.pair + 3];
             int[] fine = new int[levels];
             int[] rough = new int[levels];
             for (int level = levels - 1; level >= 0; level--) {
@@ -661,70 +956,174 @@ final class PitchTunesTest {
                 int period = periods[here / 2];
                 fine[level] = period & 0xFF;
                 rough[level] = period >> 8;
-                if (!coarse && high[i][level] != period >> 8) {
+                if ((set & Pitch.COARSE) == 0 && on.high[level] != period >> 8) {
                     fail("row " + at + " changes the high byte of level " + level + " on effect "
                             + i + " without the coarse bit");
                 }
             }
-            low[i] = fine;
-            high[i] = rough;
+            on.low = fine;
+            on.high = rough;
         }
 
-        /** Plays the next row of the file: the effects, the registers and the
-         *  restores of the claim list. */
-        void row() {
-            int effects = read.effects();
-            int pitches = Columns.pitch(effects);
-            Arrays.fill(writes, false);
+        /** Performs the columns of the effects in the next row at this time. */
+        void operations(int now) {
             for (int i = 0; i < 4; i++) {
-                int control = column(16 + 4 * i);
-                int start = column(15 + 4 * i);
-                int set = column(pitches + 4 + i);
-                if (sets(14 + 4 * i)) {
-                    target[i] = column(14 + 4 * i) & 0x7F;
+                writes[i] = operation(i, now);
+            }
+        }
+
+        /** Performs the columns of an effect, and returns whether it writes a
+         *  period. */
+        private boolean operation(int i, int now) {
+            int effects = read.effects();
+            int source = column(15 + 4 * i);
+            int control = column(16 + 4 * i);
+            int counted = column(17 + 4 * i);
+            int maps = column(Columns.mapping(effects, i));
+            int cuts = column(Columns.cut(effects, i));
+            int high = column(Columns.pitch(effects) + 4 + i);
+            boolean starts = source > 0x80;
+            boolean noted = high >= 0x80;
+            boolean coarse = (high & Pitch.COARSE) != 0;
+            Clock clock = clocks[i];
+            if (source == 0x80) {
+                assertEquals(0, maps | cuts | high, () -> "row " + at + " stops effect " + i
+                        + " and sets another column");
+                runs[i] = null;
+                waits[i] = null;
+                clock.divisor = 0;
+                return false;
+            }
+            int on = column(14 + 4 * i);
+            target[i] = on >= 0x80 ? on & 0x7F : target[i];
+            mapping[i] = maps >= 0x80 ? maps & 0x7F : mapping[i];
+            cut[i] = cuts >= 0x80 ? cuts & 0x7F : cut[i];
+            boolean counts = counted != 0 || (control & 0x90) == 0x90;
+            if (counts) {
+                count[i] = Chip.ticks(counted);
+            }
+            divisor[i] = control >= 0x80 ? Columns.PRESCALER[control & 7] : divisor[i];
+            boolean timer = (control & 0xC0) == 0xC0;
+            boolean reset = (control & 0xA0) == 0xA0;
+            FilePlays running = clock.divisor == 0 ? null : runs[i];
+            if (starts) {
+                FilePlays next = starting(i, source & 0x7F, timer, reset);
+                assertTrue(next.pitch ? noted && coarse : !noted, () -> "row " + at
+                        + " starts source " + next.source + " on effect " + i
+                        + ", and the note column is " + high);
+                if (noted) {
+                    fill(i, next);
                 }
-                if (start == 0x80) {
-                    source[i] = 0;
+                if (cut[i] > 0) {
+                    flag(next, 0x8000);
                 }
-                boolean starts = start > 0x80;
-                if (starts) {
-                    source[i] = start & 0x7F;
-                    pair[i] = 0;
-                } else if (target[i] >= 31) {
-                    assertFalse(sets(Columns.mapping(effects, i)) || sets(Columns.cut(effects, i)),
-                            "row " + at + " sets the mapping or the cut of effect " + i
-                                    + ", whose last source is on a pitch target");
+                if ((control & 0x88) == 0x88) {
+                    flag(next, 0x8000);
+                    if (running != null) {
+                        flag(running, 0xC000);
+                        waits[i] = next;
+                        return false;
+                    }
                 }
-                boolean runs = source[i] != 0 && target[i] >= 31;
-                assertTrue(set >= 0x80 ? runs : !starts || !runs,
-                        "row " + at + ": the set bit of effect " + i);
-                if (!runs) {
-                    continue;
+                start(i, next, place[i]);
+            } else {
+                changes(i, running, maps, cuts, high);
+            }
+            // A timer without a new count in the row goes on with the one in
+            // its data register, and a stopped one starts with the kept count.
+            int ticks = counts || timer || clock.divisor == 0 ? count[i] : clock.count;
+            if (control >= 0x80) {
+                clock.sets(now, divisor[i], ticks, timer);
+            } else {
+                clock.count = ticks;
+            }
+            FilePlays plays = runs[i];
+            if (plays == null) {
+                return false;
+            }
+            if (reset) {
+                place[i] = plays.cut.first();
+            }
+            boolean writes = plays.pitch && (starts || reset || coarse && !plays.whole);
+            if (writes) {
+                write(i, plays, 1, true);
+                plays.whole = false;
+            }
+            return writes;
+        }
+
+        /** Performs the mapping, the cut and the note of a row without a start.
+         *  {@code on} is the source that runs, or null. */
+        private void changes(int i, @Nullable FilePlays on, int maps, int cuts, int high) {
+            FilePlays next = waits[i];
+            boolean pitch = on != null && on.pitch;
+            boolean noted = high >= 0x80;
+            assertFalse((cuts >= 0x80 || noted) && next != null && (pitch || next.pitch),
+                    () -> "row " + at + " changes effect " + i + " while a deferred start waits");
+            assertFalse(noted && !pitch || pitch && cuts >= 0x80 && (high & Pitch.COARSE) == 0,
+                    () -> "row " + at + ": the note column of effect " + i + " is " + high);
+            if (on == null) {
+                return;
+            }
+            if (cuts >= 0x80) {
+                flag(on, 0x8000);
+                Cut was = on.cut;
+                cuts(on, cut[i]);
+                place[i] = within(place[i], on.cut, false);
+                on.whole |= pitch && !on.cut.equals(was);
+            }
+            if (maps >= 0x80) {
+                on.mapping = mapping[i];
+            }
+            if (noted) {
+                fill(i, on);
+            }
+        }
+
+        /** Connects a source, which goes on at this place without a reset. The
+         *  player has the place of a pitch source apart from that of another
+         *  source, and both at a switch. */
+        private void start(int i, FilePlays next, int from) {
+            FilePlays before = last[i];
+            if (before != null && !next.place && waits[i] != next && before.pitch != next.pitch) {
+                fail("row " + at + " starts source " + next.source + " on effect " + i
+                        + " at the place of source " + before.source);
+            }
+            runs[i] = next;
+            last[i] = next;
+            waits[i] = null;
+            place[i] = within(from % rows(next), next.cut, next.place);
+        }
+
+        /** Writes the registers that the row sets, and the periods of the
+         *  voices that it syncs (SPEC.md 1.12, 4.4), and performs the
+         *  restores. */
+        void sets() {
+            for (int c = 0; c < 14; c++) {
+                int value = column(c);
+                if (c < 13 && Columns.BESIDE_COLUMN[c] >= 0) {
+                    sets[c] = value != 0
+                            || (column(Columns.BESIDE_COLUMN[c]) & Columns.BESIDE_BIT[c]) != 0;
+                } else {
+                    sets[c] = value >= 0x80;
+                    value &= Chip.most(Chip.register(c));
                 }
-                if (starts) {
-                    pair[i] = pair(i);
-                    place[i] %= rows[source[i] - 1].length;
-                }
-                if (control >= 0x80 && (control & Columns.PLACE_RESET) != 0) {
-                    place[i] = 0;
-                    writes[i] = true;
-                }
-                if (set >= 0x80) {
-                    boolean coarse = (set & 0x40) != 0;
-                    assertTrue(coarse || !starts, "row " + at + " starts a source on effect " + i
-                            + " without the coarse bit");
-                    fill(i, column(pitches + i), (set & 0x3F) << 8 | column(pitches + 8 + i),
-                            coarse);
-                    writes[i] |= coarse;
-                }
-                if (writes[i]) {
-                    write(i, 1, true);
+                if (sets[c]) {
+                    frame[c] = value;
+                    registers[c] = writing(c, true) ? registers[c] : value;
                 }
             }
-            registers();
+            for (int v = 0; v < 3; v++) {
+                syncs[v] = (column(1 + 2 * v) & Columns.SYNC) != 0 && !writing(2 * v, false);
+                if (syncs[v]) {
+                    System.arraycopy(frame, 2 * v, registers, 2 * v, 2);
+                }
+            }
             for (Claims.Entry one : read.claims().entries()) {
                 if (one.row() == at && one.restore()) {
-                    source[one.effect()] = 0;
+                    runs[one.effect()] = null;
+                    waits[one.effect()] = null;
+                    clocks[one.effect()].divisor = 0;
                 }
             }
             at++;
@@ -733,73 +1132,65 @@ final class PitchTunesTest {
             }
         }
 
-        /** The pair that the effect starts. */
-        private int pair(int i) {
-            for (int n = 0; n < word(pitch + 16); n++) {
-                int found = pitch + Pitch.HEAD + Pitch.PAIR * n;
-                if (file[found] == i && file[found + 1] == source[i]
-                        && file[found + 2] == target[i] - 31) {
-                    return found;
+        /** Whether an effect whose timer counts writes to register {@code n},
+         *  by copy from frame alone if {@code copies} is true. */
+        private boolean writing(int n, boolean copies) {
+            for (int i = 0; i < 4; i++) {
+                FilePlays on = runs[i];
+                if (on != null && clocks[i].divisor != 0 && (!copies || copies(on))
+                        && Tunes.registers(Tunes.target(on.target)).contains(Chip.register(n))) {
+                    return true;
                 }
             }
-            return fail("row " + at + " starts source " + source[i] + " on target " + target[i]
-                    + ", which is no pair of effect " + i);
+            return false;
         }
 
-        /** Writes the registers that the row sets, and the periods of the
-         *  voices that it syncs (SPEC.md 1.12). */
-        private void registers() {
-            for (int c = 0; c < 14; c++) {
-                int value = column(c);
-                boolean sets = value >= 0x80;
-                if (c < 13 && Columns.BESIDE_COLUMN[c] >= 0) {
-                    sets = value != 0
-                            || (column(Columns.BESIDE_COLUMN[c]) & Columns.BESIDE_BIT[c]) != 0;
-                } else {
-                    value &= Chip.most(Chip.register(c));
-                }
-                if (sets) {
-                    frame[c] = value;
-                    registers[c] = copies(c) ? registers[c] : value;
-                }
-            }
-            for (int v = 0; v < 3; v++) {
-                if ((column(1 + 2 * v) & Columns.SYNC) == 0) {
-                    continue;
-                }
-                for (int i = 0; i < 4; i++) {
-                    assertFalse(source[i] != 0 && target[i] == 31 + v, "row " + at
-                            + " syncs voice " + v + ", whose period effect " + i + " writes");
-                }
-                if (!copies(2 * v)) {
-                    System.arraycopy(frame, 2 * v, registers, 2 * v, 2);
-                }
-            }
-        }
-
-        /** Plays a tick of effect {@code i}. */
+        /** Plays a tick of effect {@code i} (SPEC.md 5.1). */
         void tick(int i) {
-            for (int n = 0; n < 6; n += 2) {
-                if (copies(i, n)) {
-                    System.arraycopy(frame, n, registers, n, 2);
-                    return;
+            FilePlays on = Objects.requireNonNull(runs[i]);
+            int now = clocks[i].tick();
+            if (on.pitch) {
+                write(i, on, 0, on.whole);
+                on.whole = false;
+            } else {
+                List<Register> to = Tunes.registers(Tunes.target(on.target));
+                for (int c = 0; c < to.size(); c++) {
+                    int n = Chip.number(to.get(c));
+                    int value = copies(on) ? frame[n]
+                            : sources.get(on.source - 1)[c][place[i]] & 0x7F;
+                    registers[n] = c == to.size() - 1 && on.mapping > 0
+                            ? read.transformations().get(on.mapping - 1)[value] : value;
                 }
             }
-            write(i, 0, false);
-            place[i] = (place[i] + 1) % rows[source[i] - 1].length;
+            FilePlays next = waits[i];
+            if (place[i] != on.cut.last()) {
+                place[i]++;
+            } else if (next != null) {
+                next.whole = next.pitch;
+                start(i, next, on.cut.last() + 1);
+                clocks[i].sets(now, next.divisor, next.count, next.timer);
+            } else if (copies(on) || read.sources().get(on.source - 1).repeat() < rows(on)) {
+                place[i] = on.cut.first();
+            } else {
+                clocks[i].divisor = 0;
+            }
         }
     }
 
     /**
-     * Plays a tune and its file in the first pass and in two more, with a
-     * random number of ticks after each row. After each tick the registers
-     * have the period of the tune. After a change without the coarse bit that
-     * is from the first tick on whose row has another level than the row
-     * before it (YMXS, SPEC.md 3.10.6).
+     * Plays a tune and its file in the first pass and in two more of the loop,
+     * tick by tick, and compares the effects and the registers. A row comes up
+     * to a sixteenth of a frame later than the frame.
      *
-     * <p>A register that no source writes has the value of the last row or
-     * tick. That is not compared after a row that sets it while a source runs,
-     * because the file leaves the register out.
+     * <p>{@code known} has the registers that are the same in both. After a
+     * note change without the coarse bit a register is late: it has the period
+     * of the tune from the first tick on whose row has another level than the
+     * row before it (YMXS, SPEC.md 3.10.6). A register is mixed if a row of the
+     * file sets it while a pitch source runs, up to the switch to a deferred
+     * start: a tick then leaves out the byte that is the same as in the row
+     * before it. {@code lost} has the effects whose timer a row of the file
+     * starts again after a source that played once, for which the converter has
+     * a warning.
      *
      * <p>The file must also follow the rules of ymxr-check (SPEC.md 6.2).
      */
@@ -809,144 +1200,248 @@ final class PitchTunesTest {
         private final Tune tune;
         private final TunePlayer want;
         private final FilePlayer got;
-        private final int[] registers = new int[14];
-        private final int[] last = new int[14];
+        private int at;
         private final boolean[] known = new boolean[14];
         private final boolean[] late = new boolean[14];
+        private final boolean[] mixed = new boolean[14];
+        private final boolean[] lost = new boolean[4];
+
+        /** The frame of the last start of each timer. */
+        private final int[] since = new int[4];
+
+        /** The number of deferred starts, from or to a source on a pitch
+         *  target, that a tick performed after the frame of the start. */
+        private int later;
 
         Both(Dice d, Tune tune, byte[] file) {
             this.d = d;
             this.tune = tune;
             this.want = new TunePlayer(tune);
             this.got = new FilePlayer(file);
+            Arrays.fill(known, true);
         }
 
-        void play() {
-            assertEquals(List.of(), Check.places(got.read), "the check of the file");
+        /** Plays both, and returns {@link #later}. */
+        int play() {
+            if (got.read.version() < org.ymxr.Tune.PITCH_CUT) {
+                assertEquals(List.of(), Check.places(got.read), "the check of the file");
+            }
             int size = Tunes.size(tune.table());
             int frames = size + 2 * (size - tune.table().repeat().orElse(size));
-            for (int frame = 0; frame < frames; frame++) {
-                Row row = want.row();
-                got.row();
-                effects(frame, row);
-                rows(row);
-                for (int n = 0; n < 14; n++) {
-                    if (known[n]) {
-                        assertEquals(registers[n], got.registers[n], "frame " + frame + ": R" + n);
-                    }
+            int next = 0;
+            for (at = 0; at < frames; at++) {
+                int now = next;
+                next = (at + 1) * FRAME + d.below(FRAME / 16);
+                if (!row(now)) {
+                    break;
                 }
-                for (Timer timer : row.restores()) {
-                    want.restore(timer.ordinal());
-                }
-                int ticks = d.below(4) * d.below(20);
-                for (int tick = 0; tick < ticks; tick++) {
-                    tick(frame, d.below(4));
+                while (tick(next)) {
+                    // plays each tick of the frame
                 }
             }
+            return later;
         }
 
         private static int effect(int x) {
             return Schema.effect(Timer.values()[x]);
         }
 
-        private void set(int n, int fine, int coarse) {
-            registers[n] = fine;
-            registers[n + 1] = coarse;
-            known[n] = true;
-            known[n + 1] = true;
+        private AssertionError wrong(String what) {
+            return new AssertionError("frame " + at + ": " + what);
         }
 
-        private void unknown(int n) {
-            known[n] = false;
-            known[n + 1] = false;
-        }
-
-        /** The periods that the effects write at the frame. */
-        private void effects(int frame, Row row) {
-            for (int x = 0; x < 4; x++) {
+        /** Plays a row in both. It returns false if a deferred start comes on a
+         *  lost effect, which waits in the file alone. */
+        private boolean row(int now) {
+            @Nullable Playing[] was = want.runs.clone();
+            Row row = want.operations(now);
+            got.operations(now);
+            for (Timer timer : Timer.values()) {
+                int x = timer.ordinal();
                 int i = effect(x);
-                boolean runs = want.source[x] != null;
-                assertTrue(runs == (got.source[i] != 0 && got.target[i] >= 31)
-                        || row.restores().contains(Timer.values()[x]), "frame " + frame
-                        + ": the pitch source of Timer " + Timer.values()[x]
-                        + " runs in one of the two");
-                if (!runs) {
-                    continue;
+                Playing on = want.runs[x];
+                Operation operation = row.operations().get(timer);
+                if (operation instanceof Start start) {
+                    if (lost[i] && start.deferred()) {
+                        return false;
+                    }
+                    lost[i] = false;
+                    since[x] = at;
+                } else if (operation instanceof Stop) {
+                    lost[i] = false;
+                } else if (operation instanceof Change change) {
+                    lost[i] = on == null && got.clocks[i].divisor != 0;
+                    if (on != null && on.pitch && was[x] == on
+                            && (change.note().isPresent() || change.detune().isPresent())) {
+                        late[Chip.number(Tunes.registers(on.target).get(0))] = true;
+                    }
                 }
-                int n = want.register(x);
-                int period = want.period(x, 1);
-                if (want.writes[x] || got.writes[i]) {
-                    set(n, period & 0xFF, period >> 8);
+                places(x);
+                if (got.writes[i]) {
+                    int n = want.write(x, 1);
+                    known[n] = true;
+                    known[n + 1] = true;
                     late[n] = false;
-                } else if (registers[n] != (period & 0xFF)) {
-                    late[n] = true;
-                    unknown(n);
+                    mixed[n] = false;
+                    mixed[n + 1] = false;
+                } else if (want.writes[x]) {
+                    throw wrong("the row leaves out the period of Timer " + timer);
                 }
             }
-        }
-
-        /** The registers and the syncs of the row. */
-        private void rows(Row row) {
-            for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
-                int n = Chip.number(one.getKey());
-                last[n] = one.getValue();
-                if (n < 6 && Arrays.stream(want.copies).anyMatch(copy -> copy == (n & ~1))) {
-                    continue;
-                }
-                registers[n] = one.getValue();
-                known[n] = true;
-                for (Timer timer : Timer.values()) {
-                    int x = timer.ordinal();
-                    if (want.source[x] != null && !row.restores().contains(timer)
-                            && Tunes.registers(want.kept[x].target().orElseThrow())
-                                    .contains(one.getKey())) {
-                        known[n] = n == 13;
+            want.sets(row);
+            got.sets();
+            for (Register register : Tunes.registers(row).keySet()) {
+                sets(register);
+            }
+            for (int v = 0; v < 3; v++) {
+                if (want.syncs[v] && !got.syncs[v]) {
+                    known[2 * v] = false;
+                    known[2 * v + 1] = false;
+                    if (!newest(Chip.register(2 * v))) {
+                        throw wrong("the file leaves out the sync of voice " + v);
                     }
                 }
             }
-            for (Voice voice : row.syncs()) {
-                int n = 2 * voice.ordinal();
-                if (IntStream.range(0, 4).noneMatch(x -> want.copies[x] == n
-                        || want.plays(x, new PitchTone(voice)))) {
-                    set(n, last[n], last[n + 1]);
+            for (Timer timer : row.restores()) {
+                want.stop(timer.ordinal());
+            }
+            same("the row");
+            return true;
+        }
+
+        /** Compares a register that the row of the tune sets. */
+        private void sets(Register register) {
+            int n = Chip.number(register);
+            known[n] = got.sets[n];
+            if (!got.sets[n]) {
+                if (n < 6 && !newest(register)) {
+                    throw wrong("the file leaves out " + register);
+                }
+                return;
+            }
+            for (int i = 0; i < 4; i++) {
+                FilePlays on = got.runs[i];
+                Playing other = want.runs[Schema.timer(i).ordinal()];
+                if (on != null && on.pitch && n != 13 && other != null
+                        && other.writes(register)) {
+                    mixed[n] = true;
+                    if (got.waits[i] == null) {
+                        throw wrong("the file sets " + register + " under effect " + i);
+                    }
                 }
             }
         }
 
-        /** Plays a tick of timer {@code x} in both. */
-        private void tick(int frame, int x) {
-            int copy = want.copies[x];
-            if (copy >= 0) {
-                got.tick(effect(x));
-                set(copy, last[copy], last[copy + 1]);
-                assertEquals(List.of(last[copy], last[copy + 1]),
-                        List.of(got.registers[copy], got.registers[copy + 1]),
-                        "frame " + frame + ": copy from frame");
+        /** Sets the cut and the place of a source of one row to those of the
+         *  file. The file has this row twice, and each cut of it plays the
+         *  same. */
+        private void places(int x) {
+            Playing one = want.runs[x];
+            FilePlays other = got.runs[effect(x)];
+            if (one != null && one.single && other != null) {
+                one.cut = other.cut;
+                want.place[x] = got.place[effect(x)];
             }
-            Source source = want.source[x];
-            if (source == null) {
-                return;
+        }
+
+        /** Whether the last start of a timer is on a pitch target with this
+         *  register, or a source before it that still runs. */
+        private boolean newest(Register register) {
+            return Stream.concat(Arrays.stream(want.runs), Arrays.stream(want.waits))
+                    .anyMatch(one -> one != null && one.pitch && one.writes(register));
+        }
+
+        /** Plays the next tick before this time in both, or returns false. */
+        private boolean tick(int end) {
+            int x = 0;
+            int now = end;
+            for (int timer = 0; timer < 4; timer++) {
+                for (Clock one : List.of(want.clocks[timer], got.clocks[effect(timer)])) {
+                    if (one.divisor != 0 && one.next < now) {
+                        x = timer;
+                        now = one.next;
+                    }
+                }
             }
-            int period = want.period(x, 0);
-            List<Integer> row = want.level(x, 0);
-            boolean moves = !row.get(0).equals(want.level(x, 1).get(0));
-            got.tick(effect(x));
-            want.place[x] = (want.place[x] + 1) % Tunes.size(source);
-            int n = want.register(x);
-            set(n, period & 0xFF, period >> 8);
-            int now = got.registers[n] | got.registers[n + 1] << 8;
-            if (now != period) {
-                assertTrue(late[n] && !moves, "frame " + frame + ": a tick of Timer "
-                        + Timer.values()[x] + " writes the period " + now + ", and it is "
-                        + period);
-                unknown(n);
-            } else {
-                late[n] = false;
+            if (now == end) {
+                return false;
             }
-            if (n == 11) {
-                registers[13] = row.get(1);
-                known[13] = true;
-                assertEquals(row.get(1), got.registers[13], "frame " + frame + ": the shape");
+            int i = effect(x);
+            Timer timer = Timer.values()[x];
+            if (lost[i]) {
+                Target target = Tunes.target(Objects.requireNonNull(got.runs[i]).target);
+                got.tick(i);
+                for (Register register : Tunes.registers(target)) {
+                    known[Chip.number(register)] = false;
+                }
+                return true;
+            }
+            Playing on = want.runs[x];
+            Playing next = want.waits[x];
+            if (on == null || want.clocks[x].next != now || got.clocks[i].next != now
+                    || got.clocks[i].divisor == 0) {
+                throw wrong("a tick of Timer " + timer + " comes in one of the two");
+            }
+            boolean moves = on.pitch
+                    && !want.level(x, 0).get(0).equals(want.level(x, 1).get(0));
+            want.tick(x);
+            got.tick(i);
+            places(x);
+            if (next != null && want.waits[x] == null && since[x] < at
+                    && (on.pitch || next.pitch)) {
+                later++;
+            }
+            List<Register> registers = Tunes.registers(on.target);
+            int first = Chip.number(registers.get(0));
+            for (Register register : registers) {
+                int n = Chip.number(register);
+                boolean same = got.registers[n] == want.registers[n];
+                known[n] = same;
+                boolean open = on.rows.isEmpty() && next != null && next.pitch;
+                if (on.pitch && n != 13) {
+                    open = mixed[n] || late[first] && !moves;
+                    mixed[n] &= !same;
+                    if (n == first + 1 && known[first] && same) {
+                        late[first] = false;
+                    }
+                }
+                if (!same && !open) {
+                    throw wrong("a tick of Timer " + timer + " writes " + got.registers[n]
+                            + " to " + register + ", and it is " + want.registers[n]);
+                }
+            }
+            same("a tick of Timer " + timer);
+            return true;
+        }
+
+        private static String state(int target, int place, Cut cut, int next, boolean waits) {
+            return "target " + target + " at row " + place + " of " + cut + ", tick at " + next
+                    + ", waiting " + waits;
+        }
+
+        /** Compares the effects and the known registers of the two. */
+        private void same(String what) {
+            for (int x = 0; x < 4; x++) {
+                int i = effect(x);
+                if (lost[i]) {
+                    continue;
+                }
+                Playing one = want.runs[x];
+                FilePlays other = got.clocks[i].divisor == 0 ? null : got.runs[i];
+                String expected = one == null ? "no source" : state(Tunes.number(one.target),
+                        want.place[x], one.cut, want.clocks[x].next, want.waits[x] != null);
+                String found = other == null ? "no source" : state(other.target, got.place[i],
+                        other.cut, got.clocks[i].next, got.waits[i] != null);
+                if (!expected.equals(found)) {
+                    throw wrong("after " + what + " Timer " + Timer.values()[x] + " has " + found
+                            + ", and it is " + expected);
+                }
+            }
+            for (int n = 0; n < 14; n++) {
+                if (known[n] && got.registers[n] != want.registers[n]) {
+                    throw wrong("after " + what + " R" + n + " is " + got.registers[n]
+                            + ", and it is " + want.registers[n] + " in the tune");
+                }
             }
         }
     }
@@ -974,13 +1469,15 @@ final class PitchTunesTest {
     /** The sum of {@link #bytes} for the random tunes 0 to 2,999. The Go test
      *  has the same one, so both converters make the same file of each
      *  tune. */
-    private static final long RANDOM_SUM = 0xdd8d0199L;
+    private static final long RANDOM_SUM = 0x547a51b7L;
 
     /** The files of random tunes play the periods of the tunes. */
     @Test
     void theFileOfARandomTuneHasItsPeriods() {
         CRC32 sum = new CRC32();
         int plays = 0;
+        int parts = 0;
+        int later = 0;
         for (int seed = 0; seed < 3000; seed++) {
             Dice d = new Dice(seed);
             Tune tune = randomTune(d);
@@ -994,15 +1491,19 @@ final class PitchTunesTest {
             sum.update(bytes(made, error));
             if (made != null && Columns.pitches(made.columns().effects)) {
                 plays++;
+                parts += Columns.pitchCuts(made.columns().effects) ? 1 : 0;
                 byte[] file = PitchesTest.file(made);
                 try {
-                    new Both(d, tune, file).play();
+                    later += new Both(d, tune, file).play();
                 } catch (AssertionError wrong) {
                     throw new AssertionError("tune " + seed + ": " + wrong.getMessage(), wrong);
                 }
             }
         }
-        assertTrue(plays >= 1000, plays + " of the tunes have a pitch source");
+        assertTrue(plays >= 1000 && parts >= 500 && later >= 80, plays + " of the tunes have a"
+                + " pitch source, " + parts + " a cut or a deferred start on one, and " + later
+                + " such starts are performed in a later frame, and the test is for 1000, 500 and"
+                + " 80 or more");
         assertEquals(RANDOM_SUM, sum.getValue(), "the sum of the tunes in Go");
     }
 
@@ -1012,14 +1513,17 @@ final class PitchTunesTest {
     @Test
     void thePitchTuneOfTheKitPlaysItsTables() {
         FilePlayer player = new FilePlayer(PitchesTest.file(Schema.of(tune(PITCH))));
-        player.row();
+        player.operations(0);
+        player.sets();
         assertEquals("[222, 1]", registers(player, 0, 2), "frame 0");
         for (int low : new int[] {231, 222, 213, 222}) {
             player.tick(Schema.effect(Timer.A));
             assertEquals("[" + low + ", 1]", registers(player, 0, 2), "a tick of Timer A");
         }
-        player.row();
-        player.row();
+        for (int frame = 1; frame < 3; frame++) {
+            player.operations(frame * FRAME);
+            player.sets();
+        }
         assertEquals("[60, 0]", registers(player, 11, 13), "frame 2");
         for (String want : List.of("[119, 0, 8]", "[60, 0, 12]")) {
             player.tick(Schema.effect(Timer.C));
@@ -1066,7 +1570,7 @@ final class PitchTunesTest {
                         org.ymxr.Tune.packers(variant, false, 0), new Report(), tune.title())
                         .file();
                 TuneFile read = TuneFile.read(file);
-                assertEquals(17, read.version());
+                assertEquals(org.ymxr.Tune.version(made.columns().effects), read.version());
                 assertEquals(made.columns().pitch, read.pitch());
                 new Both(d, padded.tune(), file).play();
                 plays++;

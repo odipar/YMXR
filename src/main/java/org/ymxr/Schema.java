@@ -40,8 +40,8 @@ import org.ymxs.YMXS.Voice;
  * last value of a target, version 11 the cut columns and the cut index,
  * version 12 copy from frame, which is source S, after the tables (SPEC.md
  * 3.1.7), version 13 the syncs, version 15 sync lengths above 1, version 16
- * the claim list and the bar, and version 17 the pitch columns and the pitch
- * block (SPEC.md 3.3.5).
+ * the claim list and the bar, version 17 the pitch columns and the pitch
+ * block, and version 18 a cut on a pitch target (SPEC.md 3.3.5).
  *
  * <p>A mapping has three values for each effect: the one the player keeps for
  * the next start, the one the running source uses, and the one of a pending
@@ -227,7 +227,8 @@ final class Schema {
         Columns columns = new Columns(table, repeat,
                 effects | (maps ? Columns.MAPS : 0) | (cutting ? Columns.CUTS : 0)
                         | (any(synced) || lengths ? Columns.SYNCS : 0)
-                        | (lengths ? Columns.LENGTHS : 0),
+                        | (lengths ? Columns.LENGTHS : 0)
+                        | (pitches != null && pitches.parted() ? Columns.PITCH_CUTS : 0),
                 maps ? tables(list) : List.of(), cutting ? cuts : List.of(), claims,
                 pitches != null ? pitches.block(started) : Pitch.NONE);
         List<Sources.Source> made = sources(sources, markers(rows, passes, started, sources));
@@ -1113,7 +1114,9 @@ final class Schema {
             }
             Set<Integer> numbers = new TreeSet<>();
             List<Target> left = new ArrayList<>();
-            for (Target on : runs.get(i)) {
+            // A pitch target does not use the mapping (SPEC.md 1.10.1).
+            List<Target> ons = runs.get(i).stream().filter(on -> !Tunes.isPitch(on)).toList();
+            for (Target on : ons) {
                 if (isSync(on) && rate.idle[i] == IDLE) {
                     continue;       // after a stop, the next start writes its mapping
                 }
@@ -1155,7 +1158,7 @@ final class Schema {
             }
             if (numbers.size() > 1 || late[i] && !left.isEmpty()) {
                 throw new IllegalArgumentException("row " + at + ": Timer " + timer
-                        + " changes the parts of an effect on " + names(runs.get(i))
+                        + " changes the parts of an effect on " + names(ons)
                         + " to other parts for their last values, and a mapping column is"
                         + " one number a row");
             }
@@ -1739,7 +1742,7 @@ final class Schema {
     }
 
     /** The value of the control register for a prescaler (SPEC.md 1.9). */
-    private static int select(Prescaler prescaler) {
+    static int select(Prescaler prescaler) {
         int by = Chip.divides(prescaler);
         for (int i = 1; i < Columns.PRESCALER.length; i++) {
             if (Columns.PRESCALER[i] == by) {
