@@ -89,8 +89,8 @@ becomes the number of the nearest level (R5.3).
 **timers**, A to D. Its clock is 2,457,600 Hz, and is independent of
 that of the YM2149. Effects 0, 1, 2 and 3 use Timers A, D, B and C
 (SPEC.md 2.3). The player claims the timers of a tune at init, before
-the first row, unless a tune of version 16 has another moment for it
-(2.5).
+the first row, unless the tune has another moment for it, from version
+16 on (2.5).
 
 Timer C is also the 200 Hz clock of the operating system, which stops
 when a tune claims it. The player must then be called from another
@@ -232,7 +232,8 @@ exceptions are R13, copy from frame, and the sync of a voice (rules
 **5.1 An effect.** An **effect** is a source that plays on a target, at
 the rate of one timer (YMXS, SPEC.md 1.7). It has columns for the
 target, the source, the control and the count (SPEC.md 1.8, 1.9), and
-can also have one for a mapping and one for a cut (SPEC.md 1.10, 1.11).
+can also have one for a mapping, one for a cut, and three for a note
+with its detune (SPEC.md 1.10, 1.11, 1.14).
 
 The **effect rate** is the rate of the timer (2.2). The control and the
 count set it, at a start or in a later row. A row that leaves both unset
@@ -274,3 +275,17 @@ last part to lower and lower tables, down to `V0`. The pitch does not
 change. On `setR8` the mapping has only that one part. Without a
 transformation a source plays as it is, with the identity
 ([writing.md](writing.md) 5.7; SPEC.md 1.10, 2.1.5).
+
+**5.7 Pitch source.** A row of most sources is a value for a register. A
+row of a **pitch source** is a **level**, a number from 0 to 15, and a
+**pitch target** writes the period of that level (SPEC.md 2.1.6). The
+rows of the tune set a **note** and a **detune** for the effect. The
+period is an entry of a **scale**, a table of periods in equal steps of
+pitch:
+
+    period = scale[note + detune[level]]
+
+The same detune therefore has the same intervals on every note. One
+source can play a vibrato or a chord (YMXS, SPEC.md 3.10.9), and a new
+note needs one row of the tune and no new start. The scales and the
+detunes are in the **pitch block** of the tune file (SPEC.md 3.7).

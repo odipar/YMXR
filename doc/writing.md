@@ -40,6 +40,7 @@ DTX3 to DTX7, and an index of its sources, which are DTX1 tables (SPEC.md
 | Copy from frame | [Source index](SPEC.md#31-the-source-index) |
 | Square sync | [Sync procedure](sync.md) |
 | Explicit timer ownership | [Claim list](SPEC.md#36-the-claim-list) |
+| Pitch target | [Pitch block](SPEC.md#37-the-pitch-block) |
 
 The file has only data. Binding adds the code that reads the table
 (BINARIES.md 1).
@@ -82,6 +83,7 @@ the envelope.
 - 0 to 13 write one register.
 - 14 to 24 write two or three.
 - 25 to 27 sync the tone of voice A, B or C, and need sync enabled (2.1).
+- 31 to 34 write the period of a level, and need a pitch block (5.8).
 
 The YMXS targets 28 to 30 cannot be encoded (rule 2(k)). The source byte
 selects what the row does:
@@ -115,7 +117,7 @@ Rule 2(g) defines when a row sets the mapping column.
 **4.4** Section 6 of SPEC.md has the rules for which columns a row sets,
 and for the flags of a start. Follow them closely: a player does not check
 them, and plays every column that is set (SPEC.md 6.1). Rule 1 is the same
-as rule 1 of YMXS, where the converter warns (tools.md 7.2). Rules 2 to 6
+as rule 1 of YMXS, where the converter warns (tools.md 7.2). Rules 2 to 7
 are about this format only.
 
 ---
@@ -225,6 +227,25 @@ marker (SPEC.md 3.1.6):
 |---|---|---|---|
 | One column, transformations only | 1 to 127 | 10 | 128 |
 
+**5.8 Pitch sources.** A source on a pitch target has one column with a
+level in each row, and bit 7 of the last row is the marker. It has 2 to 64
+rows and repeats from row 0. For these the file has a pitch block (SPEC.md
+3.7):
+
+- The two numbers of each scale from the tune, and the number of entries
+  that the tune uses.
+- A pair for each effect on which rows start the source, with its target
+  and its number of levels.
+- For each pair a list with the detunes that rows select on it.
+
+Every start of a pitch source sets the note and the detune, in the pitch
+columns of its effect (SPEC.md 1.14). To play another note, set these
+columns alone. The source goes on at its place, and the timer at its rate.
+
+The coarse bit can be 1 in each of these rows. A frame needs fewer cycles
+where it is 0. For that, compare the periods of all levels before and
+after the row (SPEC.md 1.14.3).
+
 ---
 
 <a id="frame-rings"></a>
@@ -311,8 +332,8 @@ ymxr-bind < tune.ymxr > tune.ymxb
 ```
 
 `ymxr-check` checks the numbers of sources, mappings and cuts, the rows of
-a cut, and the mapping and the cut of a stop (SPEC.md 6.4). It leaves out
-the other rules of SPEC.md 6.
+a cut, the mapping and the cut of a stop, and the rules for pitch targets
+(SPEC.md 6.4). It leaves out the other rules of SPEC.md 6.
 
 In a source checkout, put `bin/` before these commands. There you can also
 play the tune on [an emulated 68000 and in Hatari](tools.md#17-the-rigs).
