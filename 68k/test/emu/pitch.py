@@ -78,12 +78,13 @@ class Tune:
         longest, shortest, notes = 1.0, 65535.0, set()
         for frames in voices:
             for wave, period, depth in {(tuple(f.wave), f.period, f.depth) for f in frames if f.wave}:
-                most = 65535.0 if is_envelope(wave) else 4095.0
-                each = [min(most, max(1.0, period * x)) for x in shares(wave, depth)]
+                each = [min(65535.0, max(1.0, period * x)) for x in shares(wave, depth)]
+                if not is_envelope(wave) and max(each) > 4095:
+                    raise ValueError("a tone period of %.0f, and the chip has 12 bits" % max(each))
                 longest, shortest = max(longest, *each, period), min(shortest, *each)
                 notes.add(period)
         self.first = round(longest * 65536)
-        self.entries = round(steps * math.log2(longest / shortest)) + 2
+        self.entries = min(16384, round(steps * math.log2(longest / shortest)) + 2)
         self.table = period_table(self.first, self.entries, steps)
         self.notes = notes
         column[7][0] = 0x80 | 56
