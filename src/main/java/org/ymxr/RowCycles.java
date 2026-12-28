@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import org.dtx.Dtx;
 import org.dtx.Packer;
@@ -14,8 +15,8 @@ import org.dtx.Table;
  * <p>The rig counted them for each kind of row (tools.md 17). Some kinds have
  * one average: a sync, a deferred start, a cut, and a start in a tune with a
  * sync, of a counted source, of a source with several columns and of copy
- * from frame. Those of a pitch source are in {@link #PITCH_WHOLE},
- * {@link #PITCH_FINE} and {@link #PITCH_RESET}.
+ * from frame. Those of a pitch source are in {@link PitchCosts} and
+ * {@link #PITCH_RESET}.
  */
 final class RowCycles {
 
@@ -27,25 +28,48 @@ final class RowCycles {
     private static final int LONG = 3;
 
     /** The cycles of a pitch source in a row, above those of the other columns
-     *  of its effect. PITCH_WHOLE is for a start, and for a change of the note
-     *  or the detune with the coarse bit. PITCH_FINE is for a change without
-     *  it. Each has a number for the row, and one for each row of the source.
-     *  PITCH_RESET is for a reset of the place without a start. They are
-     *  estimates from the prototype of the player, and are to be measured. */
-    private static final int[] PITCH_WHOLE = {560, 36};
-    private static final int[] PITCH_FINE = {160, 20};
-    private static final int PITCH_RESET = 270;
+     *  of its effect: for a start, for a change of the note or the detune with
+     *  the coarse bit, and for one without it. {@code rows} is the number of
+     *  rows of the source. */
+    private record PitchCosts(int rows, int start, int whole, int fine) {
+
+        /** These cycles for a source. They depend on the number of its
+         *  values, and on the number of rows whose value is not that of the
+         *  row before. The first two are averages: the player needs more
+         *  cycles if the handlers write other coarse halves than before
+         *  (performance.md, A pitch source). */
+        static PitchCosts of(Sources.Source source) {
+            BitSet used = new BitSet();
+            int rows = 0;
+            int before = source.columns()[0][source.rows() - 1] & 0x7F;
+            for (byte one : source.columns()[0]) {
+                int value = one & 0x7F;
+                rows += value != before ? 1 : 0;
+                used.set(value);
+                before = value;
+            }
+            int values = used.cardinality();
+            return new PitchCosts(source.rows(), 400 + 26 * rows + 30 * values,
+                    710 + 26 * rows + 30 * values, 262 + 12 * rows + 20 * values);
+        }
+    }
+
+    /** The cycles for a reset of the place without a start. PITCH_PLACE has
+     *  those for a start at the place of a pitch source that runs: with as many
+     *  rows, and with another number of rows. */
+    private static final int PITCH_RESET = 522;
+    private static final int[] PITCH_PLACE = {170, 528};
 
     private final byte[][] column;
     private final int effects;
-    private final List<Sources.Source> sources;
     private final int[] kinds;
+    private final List<PitchCosts> pitches;
 
     private RowCycles(byte[][] column, int effects, List<Sources.Source> sources) {
         this.column = column;
         this.effects = effects;
-        this.sources = sources;
         kinds = sources.stream().mapToInt(source -> kind(source, effects)).toArray();
+        pitches = sources.stream().map(PitchCosts::of).toList();
     }
 
     /** The cycles for each row of these columns, with the sources of the
@@ -188,9 +212,8 @@ final class RowCycles {
     }
 
     /** The cycles for the pitch source of effect {@code i} in a row. {@code
-     *  running} has for each effect the number of rows of the pitch source
-     *  that runs, or 0 without one. A row that starts a pitch source sets the
-     *  note. */
+     *  running} has for each effect the number of the pitch source that runs,
+     *  or 0 without one. A row that starts a pitch source sets the note. */
     private int pitch(int row, int i, int[] running) {
         int at = Columns.pitch(effects);
         if (at < 0) {
@@ -201,20 +224,25 @@ final class RowCycles {
         int control = column[Columns.EFFECT + 4 * i + 2][row];
         int number = source & 0x7F;
         if ((source & 0x80) != 0 && number > 0) {
-            boolean starts = (note & Pitch.SET) != 0 && number <= sources.size();
-            running[i] = starts ? sources.get(number - 1).rows() : 0;
-            return starts ? PITCH_WHOLE[0] + running[i] * PITCH_WHOLE[1] : 0;
+            int was = running[i];
+            running[i] = (note & Pitch.SET) != 0 && number <= pitches.size() ? number : 0;
+            if (running[i] == 0) {
+                return 0;
+            }
+            PitchCosts next = pitches.get(number - 1);
+            return next.start + (was == 0 || (control & Columns.PLACE_RESET) != 0 ? 0
+                    : PITCH_PLACE[next.rows == pitches.get(was - 1).rows ? 0 : 1]);
         }
-        int rows = running[i];
-        int cycles = rows == 0 || (note & Pitch.SET) == 0 ? 0
-                : (note & Pitch.COARSE) != 0 ? PITCH_WHOLE[0] + rows * PITCH_WHOLE[1]
-                : PITCH_FINE[0] + rows * PITCH_FINE[1];
+        int now = running[i];
+        int cycles = now == 0 || (note & Pitch.SET) == 0 ? 0
+                : (note & Pitch.COARSE) != 0 ? pitches.get(now - 1).whole
+                : pitches.get(now - 1).fine;
         if ((source & 0x80) != 0) {
             running[i] = 0;
             return cycles;
         }
         boolean resets = (control & 0x80) != 0 && (control & Columns.PLACE_RESET) != 0;
-        return cycles + (rows > 0 && resets ? PITCH_RESET : 0);
+        return cycles + (now > 0 && resets ? PITCH_RESET : 0);
     }
 
     /** 1 if column {@code c} is set in this row, and otherwise 0. The number

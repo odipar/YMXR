@@ -188,9 +188,11 @@ func TestATuneWithEveryGroupHasThePitchColumnsAfterTheCuts(t *testing.T) {
 	}
 }
 
-// The cycles of the pitch sources in each row: for a start or a new period with
-// the coarse half 560 and 36 for each row of the source, for a new fine half
-// 160 and 20, and for a reset of the place 270.
+// The cycles of the pitch sources in each row: 400 for a start, 710 for a new
+// period with the coarse half and 262 for a new fine half, each with more for
+// the rows and the levels of the source, and 522 for a reset of the place. The
+// start in row 3 has 528 more, because it goes on at the place of a source with
+// another number of rows.
 func TestTheCyclesOfARowOfAPitchSource(t *testing.T) {
 	columns := built.Pitched()
 	with := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
@@ -202,7 +204,7 @@ func TestTheCyclesOfARowOfAPitchSource(t *testing.T) {
 	for row := range got {
 		got[row] = with[row] - without[row]
 	}
-	want := []int{2400, 320, 1872, 704, 2400, 270, 0, 848, 848, 974, 848, 1552}
+	want := []int{1976, 414, 2334, 1040, 1976, 522, 0, 986, 676, 1456, 986, 1920}
 	if !slices.Equal(got, want) {
 		t.Errorf("the rows have %v, not %v", got, want)
 	}

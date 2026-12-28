@@ -57,10 +57,9 @@ final class Load extends Ticked.Plain {
     /** For a pitch source in a row where the registers stay as they are, and
      *  what is added for each register that the row writes. Its handlers keep
      *  the interrupt level, so the figures are the same for the highest
-     *  effect. They are estimates from the prototype of the player, and are to
-     *  be measured. */
-    static final int[] PITCH = {118, 90};
-    static final int PITCH_WRITE = 25;
+     *  effect. */
+    static final int[] PITCH = {112, 92};
+    static final int PITCH_WRITE = 28;
 
     /** The cycles that a tick of the highest effect of a tune saves on the
      *  normal core. It does not lower the interrupt level, because no other
@@ -83,8 +82,11 @@ final class Load extends Ticked.Plain {
     static final int ABSOLUTE = 12;
 
     /** The cycles that the raster monitor adds to a tick of copy from frame
-     *  on its faster handler, more than to another tick. */
+     *  on its faster handler, and to one of a pitch source, more than to
+     *  another tick. On the normal core a tick of a pitch source then lowers
+     *  the interrupt level too, except on the highest effect. */
     static final int AIMED_MONITOR = 12;
+    static final int PITCH_MONITOR = 28;
 
     /** The cycles that are added on a buffered core with deferred starts, for
      *  an effect that does not count its passes and for one that does. They
@@ -328,7 +330,9 @@ final class Load extends Ticked.Plain {
         boolean copied = effect.source == song.copy;
         int saved = i == highest ? HIGHEST : 0;
         if (Pitch.is(effect.using)) {
-            return PITCH[lean] + PITCH_WRITE * pitchTick(i).size();
+            int more = monitor == 0 ? 0
+                    : PITCH_MONITOR + (lean == 0 ? HIGHEST - saved : 0);
+            return PITCH[lean] + PITCH_WRITE * pitchTick(i).size() + more;
         }
         if (effect.using >= Columns.SYNC_TARGET) {
             int voice = effect.using - Columns.SYNC_TARGET;

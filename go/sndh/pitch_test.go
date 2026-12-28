@@ -261,14 +261,20 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 	}
 	frames := "frames 0, 1, 2, 3, 4 and 2995 more"
 	for _, one := range []struct{ count, flags, percent int }{
-		{13, pcrelFlag, 99},                // 945 ticks of 168 cycles
-		{11, pcrelFlag | leanFlag, 97},     // 1,117 ticks of 140
-		{13, pcrelFlag | monitorFlag, 123}, // 945 ticks of 208
+		{13, pcrelFlag, 99},                           // 945 ticks of 168 cycles
+		{11, pcrelFlag | leanFlag, 103},               // 1,117 ticks of 148
+		{13, pcrelFlag | monitorFlag, 139},            // 945 ticks of 236
+		{13, pcrelFlag | leanFlag | monitorFlag, 127}, // 945 ticks of 216
 	} {
 		tune := pitchLoad(t, 31, one.count, []byte{0, 0x81})
 		if got, want := loadWarning(tune, one.flags), loadSaid(one.percent, frames); got != want {
 			t.Errorf("a count of %d, flags %d: %q, want %q", one.count, one.flags, got, want)
 		}
+	}
+	// On Timer B, below Timer A, 945 ticks of 252 cycles.
+	tune := pitchLoadOn(t, 2, 31, 13, []byte{0, 0x81})
+	if got, want := loadWarning(tune, pcrelFlag|monitorFlag), loadSaid(148, frames); got != want {
+		t.Errorf("on Timer B: %q, want %q", got, want)
 	}
 }
 
@@ -277,19 +283,26 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 // and 495.
 func pitchLoad(t *testing.T, target, count int, rows []byte) ymxr.File {
 	t.Helper()
+	return pitchLoadOn(t, 0, target, count, rows)
+}
+
+// pitchLoadOn does the same on another effect. Timer A is then a timer of the
+// tune too, and does not run.
+func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte) ymxr.File {
+	t.Helper()
 	c := make([][]byte, ymxr.C+ymxr.PitchColumns)
 	for i := range c {
 		c[i] = make([]byte, 4)
 	}
-	c[ymxr.Effect][0] = byte(0x80 | target)
-	c[ymxr.Effect+1][0] = 0x81
-	c[ymxr.Effect+2][0] = 0x80 | ymxr.TimerReset | ymxr.PlaceReset | 1
-	c[ymxr.Effect+3][0] = byte(count)
-	c[ymxr.C+4][0] = ymxr.NoteSet | ymxr.NoteCoarse
+	c[ymxr.Effect+4*effect][0] = byte(0x80 | target)
+	c[ymxr.Effect+4*effect+1][0] = 0x81
+	c[ymxr.Effect+4*effect+2][0] = 0x80 | ymxr.TimerReset | ymxr.PlaceReset | 1
+	c[ymxr.Effect+4*effect+3][0] = byte(count)
+	c[ymxr.C+4+effect][0] = ymxr.NoteSet | ymxr.NoteCoarse
 	scale := ymxr.Scale{Period: 1000 << 16, Entries: 300, Octave: 256}
-	out, err := ymxr.Pack(ymxr.Columns{Column: c, Effects: 1 | ymxr.Pitches,
+	out, err := ymxr.Pack(ymxr.Columns{Column: c, Effects: 1 | 1<<effect | ymxr.Pitches,
 		Pitch: ymxr.Pitch{Scales: [2]ymxr.Scale{scale, scale},
-			Pairs:   []ymxr.PitchPair{{Effect: 0, Source: 1, Target: target, Levels: 3}},
+			Pairs:   []ymxr.PitchPair{{Effect: effect, Source: 1, Target: target, Levels: 3}},
 			Lists:   [][]int{{0}},
 			Detunes: [][]int{{0, 256, 260}}}},
 		ymxr.Passed([]ymxr.Source{ymxr.SourceOf(ymxr.SID, 0, rows, 0)}), 50, 1, 256,

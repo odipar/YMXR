@@ -331,9 +331,11 @@ final class PitchTest {
                 .forEach((c, name) -> assertEquals(name, Tune.name(c, alone)));
     }
 
-    /** The cycles of the pitch sources in each row: for a start or a new
-     *  period with the coarse half 560 and 36 for each row of the source, for
-     *  a new fine half 160 and 20, and for a reset of the place 270. */
+    /** The cycles of the pitch sources in each row: 400 for a start, 710 for a
+     *  new period with the coarse half and 262 for a new fine half, each with
+     *  more for the rows and the levels of the source, and 522 for a reset of
+     *  the place. The start in row 3 has 528 more, because it goes on at the
+     *  place of a source with another number of rows. */
     @Test
     void theCyclesOfARowOfAPitchSource() {
         Columns columns = BuiltTunes.pitched();
@@ -344,8 +346,8 @@ final class PitchTest {
         }
         int[] without = RowCycles.of(columns.column, columns.effects, sources);
         Arrays.setAll(got, row -> got[row] - without[row]);
-        assertArrayEquals(new int[] {2400, 320, 1872, 704, 2400, 270, 0, 848, 848, 974, 848,
-            1552}, got);
+        assertArrayEquals(new int[] {1976, 414, 2334, 1040, 1976, 522, 0, 986, 676, 1456, 986,
+            1920}, got);
     }
 
     private static TuneFile tune(Columns columns) {
@@ -599,35 +601,48 @@ final class PitchTest {
         String frames = "frames 0, 1, 2, 3, 4 and 2995 more";
         for (int[] one : new int[][] {
             {13, Sndh.CORE_PCREL, 99},                       // 945 ticks of 168 cycles
-            {11, Sndh.CORE_PCREL | Sndh.CORE_LEAN, 97},      // 1,117 ticks of 140
-            {13, Sndh.CORE_PCREL | Sndh.CORE_MONITOR, 123}}) {  // 945 ticks of 208
+            {11, Sndh.CORE_PCREL | Sndh.CORE_LEAN, 103},     // 1,117 ticks of 148
+            {13, Sndh.CORE_PCREL | Sndh.CORE_MONITOR, 139},  // 945 ticks of 236
+            {13, Sndh.CORE_PCREL | Sndh.CORE_LEAN | Sndh.CORE_MONITOR, 127}}) {  // of 216
             assertEquals("the ticks use up to " + one[2] + "% of the cycles of an 8 MHz ST and"
                             + " leave the play call less than 6656 cycles in " + frames,
                     Load.warning(ticks(31, one[0], 0, 1), Ticked.length(50), one[1], 0, null));
         }
+        // On Timer B, below Timer A, 945 ticks of 252 cycles.
+        assertEquals("the ticks use up to 148% of the cycles of an 8 MHz ST and"
+                        + " leave the play call less than 6656 cycles in " + frames,
+                Load.warning(ticksOn(2, 31, 13, 0, 1), Ticked.length(50),
+                        Sndh.CORE_PCREL | Sndh.CORE_MONITOR, 0, null));
     }
 
     /** A tune of four rows with a pitch source of these rows on Timer A, with a
      *  prescaler of 4. Its three levels have the periods 1,000, 500 and
      *  495. */
     private static TuneFile ticks(int target, int count, int... levels) {
+        return ticksOn(0, target, count, levels);
+    }
+
+    /** The same on another effect. Timer A is then a timer of the tune too, and
+     *  does not run. */
+    private static TuneFile ticksOn(int effect, int target, int count, int... levels) {
         byte[][] c = new byte[Columns.C + Pitch.COLUMNS][4];
-        c[Columns.EFFECT][0] = (byte) (0x80 | target);
-        c[Columns.EFFECT + 1][0] = (byte) 0x81;
-        c[Columns.EFFECT + 2][0] = (byte) (0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET | 1);
-        c[Columns.EFFECT + 3][0] = (byte) count;
-        c[Columns.C + 4][0] = (byte) (Pitch.SET | Pitch.COARSE);
+        int at = Columns.EFFECT + 4 * effect;
+        c[at][0] = (byte) (0x80 | target);
+        c[at + 1][0] = (byte) 0x81;
+        c[at + 2][0] = (byte) (0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET | 1);
+        c[at + 3][0] = (byte) count;
+        c[Columns.C + 4 + effect][0] = (byte) (Pitch.SET | Pitch.COARSE);
         Scale scale = new Scale(1000 << 16, 300, 256);
-        Pitch pitch = new Pitch(List.of(scale, scale), List.of(new Pair(0, 1, target, 3, 0)),
+        Pitch pitch = new Pitch(List.of(scale, scale), List.of(new Pair(effect, 1, target, 3, 0)),
                 List.of(List.of(0)), List.of(List.of(0, 256, 260)));
         byte[] rows = new byte[levels.length];
         for (int r = 0; r < rows.length; r++) {
             rows[r] = (byte) (levels[r] | (r == rows.length - 1 ? 0x80 : 0));
         }
         Sources.Source source = Sources.Source.of(Effects.SID, 0, rows, 0);
-        return TuneFile.read(Tune.write(new Columns(c, 0, 1 | Columns.PITCHES, List.of(),
-                List.of(), Claims.NONE, pitch), new Sources(List.of(source)), 50, 1, 256,
-                Tune.packers(), new Report(), "load").file());
+        return TuneFile.read(Tune.write(new Columns(c, 0, 1 | 1 << effect | Columns.PITCHES,
+                List.of(), List.of(), Claims.NONE, pitch), new Sources(List.of(source)), 50, 1,
+                256, Tune.packers(), new Report(), "load").file());
     }
 
     /** Compares a bound tune with the tune file that it is for: the effects,

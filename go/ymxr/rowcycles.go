@@ -13,12 +13,11 @@ import (
 // The rig counted them for each kind of row (tools.md 17). Some kinds have
 // one average: a sync, a deferred start, a cut, and a start in a tune with a
 // sync, of a counted source, of a source with several columns and of copy
-// from frame. Those of a pitch source are in pitchWhole, pitchFine and
-// pitchReset.
+// from frame. Those of a pitch source are in pitchCosts and pitchReset.
 func RowCycles(column [][]byte, effects int, sources []Source) []int {
-	kinds := make([]int, len(sources))
+	kinds, pitches := make([]int, len(sources)), make([]pitchCosts, len(sources))
 	for n, source := range sources {
-		kinds[n] = startKind(source, effects)
+		kinds[n], pitches[n] = startKind(source, effects), pitchCostsOf(source)
 	}
 	cycles := make([]int, len(column[0]))
 	var running, pitched [4]int
@@ -31,7 +30,7 @@ func RowCycles(column [][]byte, effects int, sources []Source) []int {
 			var more int
 			more, running[i] = effectCycles(column, effects, row, i, kinds, running[i])
 			cycles[row] += more
-			more, pitched[i] = pitchCycles(column, effects, row, i, sources, pitched[i])
+			more, pitched[i] = pitchCycles(column, effects, row, i, pitches, pitched[i])
 			cycles[row] += more
 		}
 	}
@@ -103,49 +102,79 @@ func registerCycles(column [][]byte, row int) int {
 	return cycles
 }
 
-// The cycles of a pitch source in a row, above those of the other columns of
-// its effect. pitchWhole is for a start, and for a change of the note or the
-// detune with the coarse bit. pitchFine is for a change without it. Each has a
-// number for the row, and one for each row of the source. pitchReset is for a
-// reset of the place without a start. They are estimates from the prototype of
-// the player, and are to be measured.
-var (
-	pitchWhole = [2]int{560, 36}
-	pitchFine  = [2]int{160, 20}
-)
+// pitchCosts has the cycles of a pitch source in a row, above those of the
+// other columns of its effect: for a start, for a change of the note or the
+// detune with the coarse bit, and for one without it. rows is the number of
+// rows of the source.
+type pitchCosts struct{ rows, start, whole, fine int }
 
-const pitchReset = 270
+// pitchReset is the number of cycles for a reset of the place without a start.
+// pitchPlace is that for a start at the place of a pitch source that runs: with
+// as many rows, and with another number of rows.
+const pitchReset = 522
 
-// pitchCycles returns these cycles for effect i in a row, and the number of
-// rows of the pitch source that runs after it, or 0 without one. running is
-// that number before the row. A row that starts a pitch source sets the note.
-func pitchCycles(column [][]byte, effects, row, i int, sources []Source, running int) (int, int) {
+var pitchPlace = [2]int{170, 528}
+
+// pitchCostsOf returns these cycles for a source. They depend on the number of
+// its values, and on the number of rows whose value is not that of the row
+// before. The first two are averages: the player needs more cycles if the
+// handlers write other coarse halves than before (performance.md, A pitch
+// source).
+func pitchCostsOf(source Source) pitchCosts {
+	var used [0x80]bool
+	rows, values := 0, 0
+	before := source.Columns[0][source.Rows()-1] & 0x7F
+	for _, value := range source.Columns[0] {
+		value &= 0x7F
+		if value != before {
+			rows++
+		}
+		if !used[value] {
+			used[value] = true
+			values++
+		}
+		before = value
+	}
+	return pitchCosts{rows: source.Rows(), start: 400 + 26*rows + 30*values,
+		whole: 710 + 26*rows + 30*values, fine: 262 + 12*rows + 20*values}
+}
+
+// pitchCycles returns these cycles for effect i in a row, and the number of the
+// pitch source that runs after it, or 0 without one. running is that number
+// before the row. A row that starts a pitch source sets the note.
+func pitchCycles(column [][]byte, effects, row, i int, costs []pitchCosts, running int) (int, int) {
 	at := PitchColumnOf(effects)
 	if at < 0 {
 		return 0, 0
 	}
-	note, source := column[at+4+i][row], column[Effect+4*i+1][row]
+	note, source, control := column[at+4+i][row], column[Effect+4*i+1][row], column[Effect+4*i+2][row]
 	number := int(source & 0x7F)
 	if source&0x80 != 0 && number > 0 {
-		if note&NoteSet == 0 || number > len(sources) {
+		if note&NoteSet == 0 || number > len(costs) {
 			return 0, 0
 		}
-		rows := sources[number-1].Rows()
-		return pitchWhole[0] + rows*pitchWhole[1], rows
+		cycles := costs[number-1].start
+		switch {
+		case running == 0 || control&PlaceReset != 0:
+		case costs[number-1].rows == costs[running-1].rows:
+			cycles += pitchPlace[0]
+		default:
+			cycles += pitchPlace[1]
+		}
+		return cycles, number
 	}
 	cycles := 0
 	switch {
 	case running == 0 || note&NoteSet == 0:
 	case note&NoteCoarse != 0:
-		cycles = pitchWhole[0] + running*pitchWhole[1]
+		cycles = costs[running-1].whole
 	default:
-		cycles = pitchFine[0] + running*pitchFine[1]
+		cycles = costs[running-1].fine
 	}
 	if source&0x80 != 0 {
 		return cycles, 0
 	}
-	if control := column[Effect+4*i+2][row]; running > 0 && control&0x80 != 0 &&
-		control&PlaceReset != 0 {
+	if running > 0 && control&0x80 != 0 && control&PlaceReset != 0 {
 		cycles += pitchReset
 	}
 	return cycles, running

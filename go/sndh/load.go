@@ -46,8 +46,7 @@ const LoadCall = 6_656
 // LoadPitch is a pitch source in a row where the registers stay as they are,
 // and LoadPitchWrite is added for each register that the row writes. Its
 // handlers keep the interrupt level, so the figures are the same for the
-// highest effect. They are estimates from the prototype of the player, and are
-// to be measured.
+// highest effect.
 var (
 	LoadOne        = [2]int{140, 104}
 	LoadSquare     = [2]int{156, 120}
@@ -57,12 +56,12 @@ var (
 	LoadAimed      = [3][2]int{{140, 104}, {168, 132}, {196, 160}}
 	LoadSync       = [2]int{440, 404}
 	LoadSyncCopied = [2]int{300, 280}
-	LoadPitch      = [2]int{118, 90}
+	LoadPitch      = [2]int{112, 92}
 )
 
 // LoadPitchWrite is the number of cycles of a tick of a pitch source for each
 // register that it writes.
-const LoadPitchWrite = 25
+const LoadPitchWrite = 28
 
 // LoadHighest is the number of cycles that a tick of the highest effect of a
 // tune saves on the normal core. It does not lower the interrupt level,
@@ -88,7 +87,13 @@ const (
 
 // LoadAimedMonitor is the number of cycles that the raster monitor adds to a
 // tick of copy from frame on its faster handler, more than to another tick.
-const LoadAimedMonitor = 12
+// LoadPitchMonitor is that number for a tick of a pitch source. On the normal
+// core that tick then lowers the interrupt level too, except on the highest
+// effect.
+const (
+	LoadAimedMonitor = 12
+	LoadPitchMonitor = 28
+)
 
 // The cycles that are added on a buffered core with deferred starts, for an
 // effect that does not count its passes and for one that does. They are for
@@ -359,7 +364,14 @@ func (l *load) cost(i int) int {
 		saved = LoadHighest
 	}
 	if ymxr.IsPitch(fx.using) {
-		return LoadPitch[l.lean] + LoadPitchWrite*len(l.pitchTick(i))
+		monitor := 0
+		if l.monitor != 0 {
+			monitor = LoadPitchMonitor
+			if l.lean == 0 {
+				monitor += LoadHighest - saved
+			}
+		}
+		return LoadPitch[l.lean] + LoadPitchWrite*len(l.pitchTick(i)) + monitor
 	}
 	if fx.using >= ymxr.SyncTarget {
 		steps := l.steps
