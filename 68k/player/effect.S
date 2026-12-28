@@ -616,10 +616,10 @@ q\{ct}:         bra.w   \{tick}_done
                 CNTOF   \fx                    ; counted instance of one
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4    ; column in bank 0
                 .if     YMXR_BUFFERED
-                bsr.w   ymxr_brecut
-                .else
-\{tick}_ccall:  bsr.w   ymxr_recut              ; ymxr_precut in a tune with a
-                .endif                          ; pitch source (pitch.S)
+\{tick}_ccall:  bsr.w   ymxr_brecut             ; ymxr_precut in a tune with a
+                .else                           ; pitch source (pitch.S)
+\{tick}_ccall:  bsr.w   ymxr_recut
+                .endif
                 bra.w   \{tick}_remapck
 ; A start with a cut from 1 to 127. It reads the mapping column, and
 ; then uses the counted kind for the columns of the source, through the
@@ -806,7 +806,8 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_rmove              ; past the tests above
                 bra.s   \{tick}_rback
 \{tick}_rslow:  move.l  a2,-(sp)
-                bsr.w   ymxr_remap
+\{tick}_rcall:  bsr.w   ymxr_remap              ; ymxr_premap in a tune with a
+                                                ; pitch source (pitch.S)
                 .if     YMXR_DEFER
 ; If a start is pending, the model reads the control byte of the row, as
 ; at _retune. Such a row always comes here, because an arming clears

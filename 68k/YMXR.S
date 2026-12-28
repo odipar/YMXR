@@ -105,8 +105,10 @@ ymxr_base:      bra.w   YMXR_init
                 bra.w   YMXR_advance
                 .endif
 ; The pitch targets come before the rest, so that the distances between the
-; other parts stay as they are in a core without this code.
-                .if     PITCHED
+; other parts stay as they are in a core without this code. In the buffered
+; player they come before the handlers, because a branch from here does not
+; reach every part there.
+                .if     YMXR_MAP&(YMXR_BUFFERED=0)
                 .include "player/pitch.S"
                 .endif
                 .if     YMXR_BUFFERED
@@ -170,6 +172,9 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
+                .if     YMXR_BUFFERED
+                .include "player/pitch.S"
+                .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 INSTALLERS
                 .endif

@@ -356,10 +356,10 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
-                .if     PITCHED
+                .if     YMXR_MAP
 ; The workspace of the pitch sources, and their reads (pitch.S).
                 PIECE   pitch_1
-                bsr.w   ymxr_pinit
+                bsr.w   ymxr_pitchinit
                 ENDPIECE pitch_1
                 .endif
                 .if     HEADS
@@ -1190,10 +1190,10 @@ YMXR_init:
 .unlinked:      lea     RES_SIZE(a2),a2
                 dbra    d2,.over
                 ENDPIECE effects_5
-                .if     PITCHED
+                .if     YMXR_MAP
 ; The branches of the frame code for the effects with a pitch source (pitch.S).
                 PIECE   pitch_2
-                bsr.w   ymxr_paim
+                bsr.w   ymxr_pitchaim
                 ENDPIECE pitch_2
                 .endif
 
@@ -1486,7 +1486,7 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 beq.s   .barred                         ; the last (SPEC.md
                 subq.w  #1,d4                           ; 1.13)
 .barred:
-                .if     PITCHED
+                .if     YMXR_MAP
 ; A tune of version 12 has the twelve pitch columns before those. The table of
 ; sites has them after the cut columns of a table with every group.
                 PIECE   pitch_3

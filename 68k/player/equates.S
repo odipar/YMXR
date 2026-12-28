@@ -967,14 +967,20 @@ CPU_CLOCK       equ     8021247         ; the ST's 68000, cycles a second
 ; in it. Their equates come after the handlers, because the assembler measures
 ; them from labels, with the code of the raster monitor in between.
 
-                .if     PITCHED
+                .if     YMXR_MAP
 ; The pitch targets (pitch.S).
 VERSION_PITCH   equ     $000C           ; a bound tune with a pitch block
 SHAPE_PITCH     equ     11              ; FX_SHAPE of a pitch source
 FX_PAIR         equ     FX_FIRST3       ; its pair. Only a source of three
                                         ; columns uses this long otherwise
-TAG_PITCH       equ     -8              ; its tag in WS_SOURCES, after the
-                                        ; address of its four pairs
+                .if     YMXR_BUFFERED
+FX_PITCHSEL     equ     FX_BSEL         ; the register that it writes, for the
+                .else                   ; sync of a voice (sync.S, SBUSY)
+FX_PITCHSEL     equ     FX_FIRST2
+                .endif
+TAG_PITCH       equ     -9              ; its tag in WS_SOURCES, after the
+                                        ; address of its four pairs. -8 is
+                                        ; that of copy from frame (copy.S)
 PITCH_COLUMN    equ     38              ; the first pitch column in a table
 PITCH_COLUMNS   equ     12              ; with every group, and their number
 PITCH_BUZZER    equ     3               ; the target of a pair for the buzzer
@@ -1064,7 +1070,7 @@ PR_PLACE        equ     36              ; the address of the long that has the
 PR_CYCLE        equ     40              ; the bytes of a chain, a word
 PR_SHIFT        equ     42              ; those of a row, 2^5 or 2^6, a word
 
-; The frame of ymxr_pinit on the stack.
+; The frame of ymxr_pitchinit on the stack.
 PI_TONE         equ     0               ; the scale of the tones
 PI_BUZZER       equ     4               ; and that of the buzzer
 PI_BLOCK        equ     8               ; the pitch block

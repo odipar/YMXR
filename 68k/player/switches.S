@@ -82,22 +82,17 @@ YMXR_DEFER      equ     0
                 .else
 YMXR_MAP        equ     0
                 .endif
-PITCHED         equ     YMXR_MAP&(YMXR_BUFFERED=0)      ; TEMPORARY
-                .if     PITCHED
+                .if     YMXR_MAP
 YMXR_VERSION    equ     $000C           ; the descriptor's version:
                                         ; versions 7 to 12, including
                                         ; mapping, cut and pitch
                                         ; columns
-                .else
-                .if     YMXR_MAP
-YMXR_VERSION    equ     $000B
                 .else
 YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
                                         ; with a table in DTX3 to DTX7
                                         ; (SPEC.md 3.3.5), and 8, read as 9,
                                         ; and 7, whose control columns have
                                         ; bit 3 at 0
-                .endif
                 .endif
 ; How a tick reads its row, relative to the program counter by default. The
 ; place is then a displacement in the instruction that reads the row. The read

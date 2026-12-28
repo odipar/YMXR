@@ -32,10 +32,10 @@ import subprocess
 import sys
 
 from unicorn import UC_HOOK_MEM_WRITE
-from unicorn.m68k_const import UC_M68K_REG_A7, UC_M68K_REG_PC, UC_M68K_REG_SR
+from unicorn.m68k_const import UC_M68K_REG_A7, UC_M68K_REG_D0, UC_M68K_REG_PC, UC_M68K_REG_SR
 
 import pitch
-from loaded_tunes import DONE, MFP_CLOCK, PLAYER, ROOT, STACK, VECTORS, Machine, parts, word
+from loaded_tunes import DONE, HEADER, MFP_CLOCK, PLAYER, ROOT, SLOTS, STACK, VECTORS, Machine, parts, word
 from test_ymxr import SPURIOUS, TIMER, status
 
 BIN = os.environ.get("YMXR_BIN", os.path.join(ROOT, "bin"))
@@ -88,9 +88,75 @@ def stops(first, second, volume):
             [Frame(None, other=(volume, [15, 9, 4, 0, 6], (50, 99)))] * 4 + go(second, 3))
 
 
-def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
-    """Plays the tune with the file at this address, and checks each tick. flags is the form of the player. Returns the
-    number of ticks and of those that write one half alone."""
+class Ahead:
+    """A host that calls advance of the buffered player (BINARIES.md 2.12). rng selects when, and for how many frames.
+    count is the number of frames that the ring has for the play call, and waits that of the calls of advance that
+    append fewer frames than the ring has room for."""
+
+    def __init__(self, m, rng, advance, play):
+        self.m, self.rng, self.advance, self.play = m, rng, advance, play
+        self.count = self.waits = self.inside = 0
+        self.stopped = m.mu.context_save()
+
+    def prepare(self):
+        """A call of advance between two ticks. It writes to the workspace and the ring only."""
+        most = self.rng.choice((0, 0, 1, 2, 3))
+        applied, self.m.programmed = self.m.programmed, lambda: None
+        done, _ = self.m.call(self.advance, d0=most)
+        self.m.programmed = applied
+        self.wrote(done, most)
+        assert done or self.count, "advance leaves an empty ring as it is"
+
+    def wrote(self, done, most):
+        assert not self.m.log and not self.m.mfp, "advance writes to the chip or to a timer"
+        self.count += done
+        self.waits += done < (most or SLOTS - 1) and self.count < SLOTS - 1
+
+    def next(self):
+        """The play call. If the ring has a frame, the call can also interrupt advance after some of its instructions."""
+        if not self.count or self.rng.random() < .5:
+            self.m.call(self.play)
+            self.count -= self.count > 0
+            return
+        mu, most = self.m.mu, self.rng.choice((0, 1, 2))
+        self.start(self.advance, STACK, most)
+        mu.emu_start(self.advance, DONE, count=self.rng.randint(1, self.rng.choice((40, 400, 4000))))
+        at = mu.reg_read(UC_M68K_REG_PC)
+        if at != DONE:
+            mu.context_update(self.stopped)
+            self.start(self.play, mu.reg_read(UC_M68K_REG_A7) - 64, 0)
+            assert not self.m.log and not self.m.mfp, "advance writes to the chip or to a timer"
+            mu.emu_start(self.play, DONE, count=100000)
+            assert mu.reg_read(UC_M68K_REG_PC) == DONE, "a play call that does not return"
+            log, mfp = list(self.m.log), list(self.m.mfp)
+            self.m.log.clear()
+            self.m.mfp.clear()
+            mu.context_restore(self.stopped)
+            mu.ctl_flush_tb()
+            mu.emu_start(at, DONE, count=400000)
+            assert mu.reg_read(UC_M68K_REG_PC) == DONE, "an advance that does not return"
+            self.inside += 1
+            self.wrote(mu.reg_read(UC_M68K_REG_D0), most)
+            self.m.log[:], self.m.mfp[:] = log, mfp
+            self.m.programmed()
+        else:
+            self.wrote(mu.reg_read(UC_M68K_REG_D0), most)
+            self.m.call(self.play)
+        self.count -= 1
+
+    def start(self, at, stack, d0):
+        mu = self.m.mu
+        mu.ctl_flush_tb()
+        mu.reg_write(UC_M68K_REG_SR, 0x2700)
+        mu.reg_write(UC_M68K_REG_D0, d0)
+        mu.mem_write(stack, struct.pack(">I", DONE))
+        mu.reg_write(UC_M68K_REG_A7, stack)
+
+
+def played(voices, effects, count, player=PLAYER, flags=("-carried",), ahead=None):
+    """Plays the tune with the file at this address, and checks each tick. flags is the form of the player. With ahead,
+    a random.Random, the player is a buffered one and the host calls its advance. Returns the number of ticks and of
+    those that write one half alone, and then the host."""
     tune = pitch.Tune(voices, timer, effects)
     done = subprocess.run([os.path.join(BIN, "ymxr-sndh"), "-vbl", *flags], input=tune.file(BIN), capture_output=True)
     assert done.returncode == 0, done.stderr.decode()
@@ -101,11 +167,15 @@ def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
 
     def wrote(mu, access, where, size, value, data):
         if not (player <= where and where + size <= player + len(done.stdout) or STACK - 1024 <= where < STACK or
-                any(v <= where < v + 4 for v in (SPURIOUS, *VECTORS))):
+                any(v <= where < v + 4 for v in (SPURIOUS, *VECTORS)) or ahead and HEADER <= where < m.behind):
             strays.append(where)
 
     m.mu.hook_add(UC_HOOK_MEM_WRITE, wrote, begin=0, end=0x7FFFFF)
-    m.call(player, d0=1)
+    host = None
+    if ahead:
+        host = Ahead(m, ahead, m.call(player, d0=1, a4=m.ring(core, bound))[1], player + 8)
+    else:
+        m.call(player, d0=1)
     m.timers.effects = bound[8] & 15
     chip, select = [0] * 16, [0]
     row, rows, stale = [0] * len(voices), [1] * len(voices), [False] * len(voices)
@@ -128,7 +198,12 @@ def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
 
     for f in range(count):
         m.log.clear()
-        m.call(player + 8)
+        if host:
+            if ahead.random() < .5:
+                host.prepare()
+            host.next()
+        else:
+            m.call(player + 8)
         before = list(chip)
         steps = writes(True)
         for k, frames in enumerate(voices):
@@ -155,7 +230,11 @@ def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
             for at in steps:
                 between = at[coarse] << 8 | at[fine]
                 assert between >= least, "%s: %d comes between %d and %d" % (where, between, old, new)
-        for effect in m.timers.due(MFP_CLOCK / 50):
+        due = list(m.timers.due(MFP_CLOCK / 50))
+        pause = ahead.randrange(len(due) + 1) if ahead and ahead.random() < .7 else -1
+        for i, effect in enumerate(due):
+            if i == pause:
+                host.prepare()
             k = effects.index(effect)
             frame, periods = voices[k][f], tune.plays[k][f]
             where = "voice %d, frame %d, row %d" % (k, f, row[k])
@@ -192,7 +271,7 @@ def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
             row[k] = (row[k] + 1) % len(frame.wave)
             ticks += 1
     assert not strays, "writes at %s" % ", ".join("$%X" % where for where in strays[:8])
-    return ticks, alone
+    return (ticks, alone, host) if host else (ticks, alone)
 
 
 def interrupted(voices, effects, count, flags=("-carried",)):

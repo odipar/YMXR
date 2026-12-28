@@ -84,7 +84,9 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ;
 ; The player without the ring finds the handler through \vec, the vector of
 ; the timer. The register is at TICK_SEL. In a square and in a source of one
-; row it is at SQ_SEL, after the opcode of a move.l. a5 is clobbered.
+; row it is at SQ_SEL, after the opcode of a move.l. a5 is clobbered. In a tune
+; with a pitch source on the effect, init writes a call over the read of \vec
+; (pitch.S, PITCHVOICE).
 ;
 ; The buffered player does not read the timer. It reads the select in the
 ; record of the effect, which includes the effects of this frame. That select
@@ -131,6 +133,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 cmp.w   #$21FC,SQ_SEL-2(a5)
                 bne.s   .reg\~
                 move.b  SQ_SEL(a5),d0
+\{p}v\{n}       equ     *
 .reg\~:         lea     ymxr_svoice(pc),a5
                 .endif
                 cmp.w   #28,d0
@@ -139,6 +142,18 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 not.b   d0
                 and.b   d0,d4
 .no\~:
+                .endm
+
+; SAMEBUSY: an error if a test of effect \n is not as long as the first one,
+; from its mask to ymxr_svoice. The code for a pitch source returns past that
+; part of each (pitch.S, PITCHVOICE).
+                .macro  SAMEBUSY n
+                .if     (ymxr_sbusyv\n-ymxr_sbusy\n)<>(ymxr_sbusyv_0-ymxr_sbusy_0)
+                .error  "SBUSY of a frame has another length for one of the effects"
+                .endif
+                .if     (ymxr_tbusyv\n-ymxr_tbusy\n)<>(ymxr_sbusyv_0-ymxr_sbusy_0)
+                .error  "SBUSY with copy from frame has another length than without"
+                .endif
                 .endm
 
 ; SLEN: makes the sync lengths of the row current for the syncs of the frame,
@@ -441,6 +456,12 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 PIECE   copysync_5
                 SLEN
                 SSYNC   1,ymxr_tbusy
+                .if     YMXR_BUFFERED=0
+                SAMEBUSY _0
+                SAMEBUSY _1
+                SAMEBUSY _2
+                SAMEBUSY _3
+                .endif
                 SFV
                 .if     YMXR_BUFFERED
                 lea     BS_WORDS(a2),a3         ; the register block

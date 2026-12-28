@@ -92,7 +92,11 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("claim%d", i))
 	}
-	return append(all, "claimsync", "claimcopysync", "align")
+	all = append(all, "claimsync", "claimcopysync", "pitch")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("pitch%d", i))
+	}
+	return append(all, "align")
 }()
 
 // Piece is a range of bytes in a core that a link can leave out. Its name is
@@ -359,6 +363,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //   - claims for a claim list, claim0 to claim3 for the effects in it, and
 //     claimsync and claimcopysync if it also has syncs, or syncs and copy from
 //     frame
+//   - pitch for a pitch source, and pitch0 to pitch3 for the effects that
+//     start one. Its tick handlers are in the workspace
 //
 // align, the padding before the second bank of handlers, is always needed.
 //
@@ -409,6 +415,10 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 					needed[fmt.Sprintf("claim%d", i)] = true
 				}
 			}
+		}
+		for _, pair := range tune.Pitch.Pairs {
+			needed["pitch"] = true
+			needed[fmt.Sprintf("pitch%d", pair.Effect)] = true
 		}
 		for _, lookup := range LookupsOf(tune, loops) {
 			needed[lookup] = true

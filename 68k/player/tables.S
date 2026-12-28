@@ -121,7 +121,8 @@ ymxr_jumps:     dc.l    -1,-1,-1,-1
 ; The bit of each timer in its mask register, and the address of that register,
 ; for MASK (effect.S). The entry of a timer is at the address of its vector less
 ; $110 (MASKOF). From ymxr_emasks on, there is also one for each effect, eight
-; bytes apart as in ymxr_timers. The buffered player does not use these tables.
+; bytes apart as in ymxr_timers. The buffered player uses only the first table,
+; for a pitch source, and has it in pitch.S.
                 .if     (YMXR_MAP|YMXR_DEFER)&(YMXR_BUFFERED=0)
 ymxr_masks:     dc.w    $10,$FA15,$20,$FA15     ; $110 and $114, Timers D and C
                 dc.w    0,0,0,0

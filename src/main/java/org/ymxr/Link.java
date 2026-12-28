@@ -101,6 +101,10 @@ final class Link {
         }
         all.add("claimsync");
         all.add("claimcopysync");
+        all.add("pitch");
+        for (int i = 0; i < 4; i++) {
+            all.add("pitch" + i);
+        }
         all.add("align");
         return List.copyOf(all);
     }
@@ -138,6 +142,9 @@ final class Link {
      *     for the effects in it, and {@code claimsync} and
      *     {@code claimcopysync} if it also has syncs, or syncs and copy from
      *     frame
+     * <li>{@code pitch} for a pitch source, and {@code pitch0} to
+     *     {@code pitch3} for the effects that start one. Its tick handlers are
+     *     in the workspace
      * </ul>
      *
      * <p>{@code align}, the padding before the second bank of handlers, is
@@ -200,6 +207,10 @@ final class Link {
                         needed.add("claim" + i);
                     }
                 }
+            }
+            for (Pitch.Pair pair : tune.pitch().pairs()) {
+                needed.add("pitch");
+                needed.add("pitch" + pair.effect());
             }
             for (String lookup : lookups(tune, loops)) {
                 needed.add(lookup);
