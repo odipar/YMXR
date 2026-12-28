@@ -230,6 +230,23 @@ final class PitchTest {
                 .forEach((c, name) -> assertEquals(name, Tune.name(c, alone)));
     }
 
+    /** The cycles of the pitch sources in each row: for a start or a new
+     *  period with the coarse half 560 and 36 for each row of the source, for
+     *  a new fine half 160 and 20, and for a reset of the place 270. */
+    @Test
+    void theCyclesOfARowOfAPitchSource() {
+        Columns columns = BuiltTunes.pitched();
+        List<Sources.Source> sources = BuiltTunes.pitchSources().all();
+        int[] got = RowCycles.of(columns.column, columns.effects, sources);
+        for (int c = Columns.C; c < columns.count(); c++) {
+            columns.column[c] = new byte[got.length];
+        }
+        int[] without = RowCycles.of(columns.column, columns.effects, sources);
+        Arrays.setAll(got, row -> got[row] - without[row]);
+        assertArrayEquals(new int[] {2400, 320, 1872, 704, 2400, 270, 0, 848, 848, 974, 848,
+            1552}, got);
+    }
+
     private static TuneFile tune(Columns columns) {
         return TuneFile.read(BuiltTunes.pitchFile(columns));
     }
@@ -377,6 +394,39 @@ final class PitchTest {
                         || one.time() == 0), name + ": frame 0 has " + one);
             }
         });
+    }
+
+    /** A tick for the test of the load: its target, the two rows of its source
+     *  and the number of registers that it writes. */
+    private record Tick(int target, int writes, int first, int second) {
+    }
+
+    /** A tick of a pitch source needs {@link Load#PITCH} cycles, and {@link
+     *  Load#PITCH_WRITE} for each register that it writes. The timer starts
+     *  again in each fourth frame, so a frame of a PAL VBL has 944 of these
+     *  ticks, and one of {@link Ticked#length} 945. The bar is 1 plus the
+     *  cycles divided by 1,024. */
+    @Test
+    void theLoadOfAPitchSource() {
+        for (Tick one : List.of(new Tick(31, 2, 0, 1),       // the two halves
+                new Tick(31, 1, 1, 2),                       // the fine half
+                new Tick(31, 0, 1, 1),                       // one level
+                new Tick(34, 1, 0x18, 0x18),                 // the shape
+                new Tick(34, 2, 0x18, 0x28),                 // the fine half and the shape
+                new Tick(34, 3, 0x08, 0x18))) {              // the three registers
+            int want = 1 + 944 * (Load.PITCH[0] + one.writes * Load.PITCH_WRITE) / 1024;
+            assertEquals(want, Load.bar(ticks(one.target, 13, one.first, one.second))[0] & 0xFF,
+                    one.toString());
+        }
+        String frames = "frames 0, 1, 2, 3, 4 and 2995 more";
+        for (int[] one : new int[][] {
+            {13, Sndh.CORE_PCREL, 99},                       // 945 ticks of 168 cycles
+            {11, Sndh.CORE_PCREL | Sndh.CORE_LEAN, 97},      // 1,117 ticks of 140
+            {13, Sndh.CORE_PCREL | Sndh.CORE_MONITOR, 123}}) {  // 945 ticks of 208
+            assertEquals("the ticks use up to " + one[2] + "% of the cycles of an 8 MHz ST and"
+                            + " leave the play call less than 6656 cycles in " + frames,
+                    Load.warning(ticks(31, one[0], 0, 1), Ticked.length(50), one[1], 0, null));
+        }
     }
 
     /** A tune of four rows with a pitch source of two rows on Timer A, with a

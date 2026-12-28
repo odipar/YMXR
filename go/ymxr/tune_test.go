@@ -188,6 +188,26 @@ func TestATuneWithEveryGroupHasThePitchColumnsAfterTheCuts(t *testing.T) {
 	}
 }
 
+// The cycles of the pitch sources in each row: for a start or a new period with
+// the coarse half 560 and 36 for each row of the source, for a new fine half
+// 160 and 20, and for a reset of the place 270.
+func TestTheCyclesOfARowOfAPitchSource(t *testing.T) {
+	columns := built.Pitched()
+	with := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
+	for c := ymxr.C; c < len(columns.Column); c++ {
+		columns.Column[c] = make([]byte, len(with))
+	}
+	without := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
+	got := make([]int, len(with))
+	for row := range got {
+		got[row] = with[row] - without[row]
+	}
+	want := []int{2400, 320, 1872, 704, 2400, 270, 0, 848, 848, 974, 848, 1552}
+	if !slices.Equal(got, want) {
+		t.Errorf("the rows have %v, not %v", got, want)
+	}
+}
+
 func TestAnUnmappedTuneWritesVersion9(t *testing.T) {
 	file := written(t, built.Unmapped(), "")
 	if v := ymxr.GetWord(file, 4); v != 9 {

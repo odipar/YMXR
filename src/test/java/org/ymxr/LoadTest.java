@@ -223,14 +223,15 @@ final class LoadTest {
                 Load.warning(tune, Ticked.length(1206), PC, 0, null));
     }
 
-    /** The targets above 27 are left to a later version (SPEC.md 8.2). A tune
-     *  with one has no warning, and each value of its bar column is 0. Byte 388
-     *  of claims.ymxr is the target of a start. */
+    /** A start on a reserved target is left to a later version (SPEC.md 2.1,
+     *  8.2). A tune with one has no warning, and each value of its bar column
+     *  is 0. The pitch targets are reserved in a file without the pitch
+     *  columns. Byte 388 of claims.ymxr is the target of a start. */
     @Test
-    void aTargetAbove27HasNoWarningAndNoBar() throws IOException {
+    void aReservedTargetHasNoWarningAndNoBar() throws IOException {
         byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/claims.ymxr"));
         assertEquals(0x89, file[388] & 0xFF, "setR9");
-        for (int target : new int[] {0x9C, 0xFF}) {
+        for (int target : new int[] {0x9C, 0x9F, 0xA3, 0xFF}) {
             file[388] = (byte) target;
             TuneFile tune = TuneFile.read(file);
             assertEquals("null", warning(tune, PC), "target " + (target & 0x7F));

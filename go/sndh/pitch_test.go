@@ -200,6 +200,42 @@ func TestAPitchSourceWithoutAPeriodLeavesTheRegisters(t *testing.T) {
 	}
 }
 
+// A tick of a pitch source needs LoadPitch cycles, and LoadPitchWrite for each
+// register that it writes. The timer starts again in each fourth frame, so a
+// frame of a PAL VBL has 944 of these ticks, and one of LengthOf 945. The bar is
+// 1 plus the cycles divided by 1,024.
+func TestTheLoadOfAPitchSource(t *testing.T) {
+	for _, one := range []struct {
+		target, writes int
+		rows           []byte
+	}{
+		{31, 2, []byte{0, 0x81}},    // the two halves
+		{31, 1, []byte{1, 0x82}},    // the fine half
+		{31, 0, []byte{1, 0x81}},    // one level
+		{34, 1, []byte{0x18, 0x98}}, // the shape
+		{34, 2, []byte{0x18, 0xA8}}, // the fine half and the shape
+		{34, 3, []byte{0x08, 0x98}}, // the three registers
+	} {
+		tune := pitchLoad(t, one.target, 13, one.rows)
+		want := byte(1 + 944*(sndh.LoadPitch[0]+one.writes*sndh.LoadPitchWrite)>>10)
+		if bar := sndh.LoadBar(tune); bar[0] != want {
+			t.Errorf("target %d, %d writes: the bar is %d, not %d", one.target, one.writes,
+				bar[0], want)
+		}
+	}
+	frames := "frames 0, 1, 2, 3, 4 and 2995 more"
+	for _, one := range []struct{ count, flags, percent int }{
+		{13, pcrelFlag, 99},                // 945 ticks of 168 cycles
+		{11, pcrelFlag | leanFlag, 97},     // 1,117 ticks of 140
+		{13, pcrelFlag | monitorFlag, 123}, // 945 ticks of 208
+	} {
+		tune := pitchLoad(t, 31, one.count, []byte{0, 0x81})
+		if got, want := loadWarning(tune, one.flags), loadSaid(one.percent, frames); got != want {
+			t.Errorf("a count of %d, flags %d: %q, want %q", one.count, one.flags, got, want)
+		}
+	}
+}
+
 // pitchLoad returns a tune of four rows with a pitch source of these rows on
 // Timer A, with a prescaler of 4. Its three levels have the periods 1,000, 500
 // and 495.
