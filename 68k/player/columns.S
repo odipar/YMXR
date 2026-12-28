@@ -92,6 +92,51 @@ q\{col}:
 ; coarse column tests its set bit. The two reads of the coarse column are named
 ; with equ, because a label with a colon would end the scope of the labels that
 ; begin with a dot.
+                .if     YMXR_PITCH
+; PTONE: the same, in a player with pitch tables. If bit 5 of the coarse column
+; is set, the two columns have the note of a pitch table on this voice, and
+; bit 7 is 1 if this row changes the note or the depth (SPEC.md 9.2). rec is
+; the record of the voice.
+                .macro  PTONE   fine,coarse,fsel,csel,depth,rec
+                READ    \fine
+c\{coarse}      equ     *
+                move.b  $7FFF(a1),d2
+                beq.s   .fo\~                   ; the coarse half is unset
+                btst    #5,d2
+                bne.s   .pt\~
+                tst.b   d1
+                bne.s   .go\~
+                btst    #6,d2
+                beq.s   .nf\~
+.go\~:          move.w  #\fsel,d0
+                move.b  d1,d0
+                YMW     d0
+.nf\~:          tst.b   d2
+                bpl.s   .nc\~
+                move.w  #\csel,d0
+                move.b  d2,d0
+                YMW     d0
+                bra.s   .nc\~
+.pt\~:          tst.b   d2
+                bpl.s   .nc\~                   ; the start has read them
+                move.b  d2,-(sp)
+                move.w  (sp)+,d0
+                move.b  d1,d0
+                moveq   #0,d1
+c\{depth}       equ     *
+                move.b  $7FFF(a1),d1
+                lea     \rec(a0),a3
+                bsr.w   ymxr_pmove
+                bra.s   .nc\~
+.fo\~:          tst.b   d1
+                beq.s   .nc\~
+                move.w  #\fsel,d0
+                move.b  d1,d0
+                YMW     d0
+.nc\~:
+                .endm
+                .endif
+
                 .macro  TONE    fine,coarse,fsel,csel
                 READ    \fine
                 bne.s   .go\~

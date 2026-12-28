@@ -240,6 +240,19 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED&(YMXR_DEFER=0)
                 ETAKES  \fx
                 .endif
+                .if     YMXR_PITCH
+; Targets 28 to 30 are the pitch tables of voices A, B and C (pitch.S,
+; ymxr_pstart). The handlers of the table do not read a place, so the record
+; has the shape of a source of one row.
+                move.b  \fx+FX_TARGET(a0),d0
+                cmp.b   #TARGET_PITCH,d0
+                bcs.s   \{tick}_nowb
+                move.l  #(\vector<<16)|(((\fx-WS_FX)/FX_SIZE)*12),d3
+                bsr.w   ymxr_pstart
+                move.b  #1,\fx+FX_SHAPE(a0)
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+                .endif
 \{tick}_nowb:
                 .if     YMXR_MAP
                 bra.w   \{tick}_mapped          ; init aims it at _start in a

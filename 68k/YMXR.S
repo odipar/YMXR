@@ -109,6 +109,9 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/init.S"
                 .include "player/stop.S"
                 .include "player/play.S"
+                .if     YMXR_PITCH
+                .include "player/pitch.S"
+                .endif
 
 ; The macros with the handlers and their offsets. Without the lookup they are
 ; used here. With it, they come after the lookup routines below, so that the

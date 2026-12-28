@@ -1,0 +1,277 @@
+package pitch
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+
+	"github.com/odipar/dtx/go/dtx"
+
+	"github.com/odipar/ymxr/go/binaries"
+	"github.com/odipar/ymxr/go/report"
+	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/ymxr"
+)
+
+// The new parts of the format (SPEC.md 9, BINARIES.md 1.6, both proposals).
+const (
+	TuneVersion  = 17 // a tune file with pitch tables
+	BoundVersion = 12 // a bound tune with a pitch block
+	Target       = 28 // the target for voice A; 29 is voice B and 30 voice C
+	Columns      = 33 // the 30 columns of every tune, and a depth for each voice
+	DepthColumn  = 30 // the depth of voice A
+
+	marksNote  = 0x20 // of a coarse column: the two columns have a note
+	marksSet   = 0x80 // the row changes the note or the depth
+	marksWhole = 0x40 // the coarse half of a level changes as well
+
+	blockAt = 24 // in a bound tune: the offset of the pitch block
+	indexAt = 28
+)
+
+// Song is a tune with a pitch table on each voice. It is a test tune: the
+// voices have a constant volume, and the mixer has the three tones.
+type Song struct {
+	Rate   int     `json:"rate"`
+	Tables [][]int `json:"tables"`
+	Voices []Voice `json:"voices"`
+}
+
+// Voice is what one voice plays, and the effect whose timer runs its table.
+type Voice struct {
+	Effect int      `json:"effect"`
+	Frames [][6]int `json:"frames"` // table, period, depth, begin, prescaler, count
+}
+
+// Notes has the figures of a tune.
+type Notes struct {
+	Sources   int `json:"sources"`
+	Levels    int `json:"levels"`    // bytes of the levels
+	Programs  int `json:"programs"`  // bytes of the programs in the bound tune
+	Periods   int `json:"periods"`   // bytes of the period table
+	Sets      int `json:"sets"`      // bytes of the sets
+	Workspace int `json:"workspace"` // of the core, with the two above
+	Core      int `json:"core"`      // bytes of the core
+	Bound     int `json:"bound"`     // bytes of the bound tune with its image
+	Whole     int `json:"whole"`     // updates that fill a set
+	Fast      int `json:"fast"`      // updates of the fine halves alone
+	Lowest    int `json:"lowest"`    // the lowest position of the table
+}
+
+// Made is a tune in its three forms.
+type Made struct {
+	Tune, Sndh []byte
+	Notes      Notes
+}
+
+var prescalers = map[int]int{4: 1, 10: 2, 16: 3, 50: 4, 64: 5, 100: 6, 200: 7}
+
+// written has what the writer keeps of a song while it makes the columns.
+type written struct {
+	columns       [][]byte
+	pairs         []Pairs
+	low, high     int
+	effects       int
+	whole, faster int
+}
+
+// highs returns the coarse half of each level that a table uses.
+func highs(steps []int, note, depth int) [16]int {
+	var out [16]int
+	for _, level := range steps {
+		out[level] = Period(note+(level-8)*depth) >> 8
+	}
+	return out
+}
+
+func columnsOf(song Song) (written, error) {
+	if len(song.Voices) == 0 || len(song.Voices) > 3 {
+		return written{}, fmt.Errorf("%d voices, and the chip has 1 to 3", len(song.Voices))
+	}
+	rows := len(song.Voices[0].Frames)
+	out := written{pairs: make([]Pairs, len(song.Tables)), low: 1 << 20, high: -1}
+	out.columns = make([][]byte, Columns)
+	for c := range out.columns {
+		out.columns[c] = make([]byte, rows)
+	}
+	column := out.columns
+	column[7][0] = 0x80 | 56
+	for v, voice := range song.Voices {
+		if len(voice.Frames) != rows {
+			return written{}, errors.New("the voices have different numbers of rows")
+		}
+		out.effects |= 1 << voice.Effect
+		column[8+v][0] = 0x80 | 12
+		effect := column[14+4*voice.Effect:]
+		var note, depth, prescaler, count int
+		var half [16]int
+		for row, frame := range voice.Frames {
+			levels := song.Tables[frame[0]]
+			steps := used(levels)
+			next := Note(levels, frame[1], frame[2])
+			low := next + (steps[len(steps)-1]-8)*frame[2]
+			high := next + (steps[0]-8)*frame[2]
+			if low < 1 || next > 4095 {
+				return written{}, fmt.Errorf("row %d of voice %d has the periods of the"+
+					" positions %d to %d, and level 8 at %d", row+1, v+1, low, high, next)
+			}
+			out.low, out.high = min(out.low, low), max(out.high, high)
+			moved := row == 0 || next != note || frame[2] != depth
+			halves := highs(steps, next, frame[2])
+			marks := 0
+			sel, known := prescalers[frame[4]]
+			if !known {
+				return written{}, fmt.Errorf("a prescaler of %d", frame[4])
+			}
+			control, value := 0, 0
+			if frame[3] != 0 {
+				out.pairs[frame[0]][3*voice.Effect+v] = true
+				effect[0][row] = byte(0x80 | Target + v)
+				effect[1][row] = byte(0x80 | frame[0] + 1)
+				control, value = 0xE0|sel, frame[5]
+				marks = marksNote
+			} else {
+				if moved {
+					marks = marksNote | marksSet
+					if halves != half {
+						marks |= marksWhole
+						out.whole++
+					} else {
+						out.faster++
+					}
+				}
+				if frame[4] != prescaler {
+					control, value = 0x80|sel, frame[5]
+				} else if frame[5] != count {
+					value = frame[5]
+				}
+			}
+			if value == 256 { // the count 0 is 256, and needs bit 4
+				control |= 0x90 | sel
+			}
+			effect[2][row], effect[3][row] = byte(control), byte(value)
+			if marks != 0 {
+				column[2*v][row] = byte(next)
+				column[2*v+1][row] = byte(marks | next>>8)
+				half = halves
+			}
+			column[DepthColumn+v][row] = byte(frame[2])
+			note, depth, prescaler, count = next, frame[2], frame[4], frame[5]
+		}
+	}
+	return out, nil
+}
+
+// Of returns the tune file of a song, and the SNDH file that plays it.
+func Of(song Song, lean bool) (Made, error) {
+	out, err := columnsOf(song)
+	if err != nil {
+		return Made{}, err
+	}
+	var sources []ymxr.Source
+	notes := Notes{Sources: len(song.Tables), Lowest: out.low, Whole: out.whole, Fast: out.faster}
+	for _, levels := range song.Tables {
+		values := make([]byte, len(levels))
+		for i, level := range levels {
+			values[i] = byte(level)
+		}
+		values[len(values)-1] |= 0x80 // the marker (SPEC.md 3.2.1)
+		sources = append(sources, ymxr.SourceOf(ymxr.Sinus, 0, values, 0))
+		notes.Levels += len(levels)
+	}
+	variant, err := ymxr.VariantOf(nil)
+	if err != nil {
+		return Made{}, err
+	}
+	file, err := ymxr.Pack(ymxr.Columns{Column: out.columns, Effects: out.effects},
+		ymxr.Passed(sources), song.Rate, variant.Unit(), ymxr.Choose,
+		ymxr.PackersOf(variant, false, 0), report.Of(false), "")
+	if err != nil {
+		return Made{}, err
+	}
+	ymxr.PutWord(file.File, 4, TuneVersion)
+
+	name := binaries.Pitch
+	if lean {
+		name = binaries.PitchLean
+	}
+	core, err := binaries.Read(name)
+	if err != nil {
+		return Made{}, err
+	}
+	notes.Core = len(core)
+	bound, set, area, err := bind(song, out, file.Table, lean, &notes)
+	if err != nil {
+		return Made{}, err
+	}
+	state := ymxr.GetLong(bound, sndh.StateAt)
+	notes.Workspace = ymxr.Align(ymxr.GetWord(core, sndh.CoreFixedAt)) + ymxr.Align(state) + area
+	tags, err := sndh.Tags(sndh.Options{Title: "table", Asked: sndh.AskedVBL}, song.Rate, 1,
+		[]int{0}, sndh.Claims(out.effects))
+	if err != nil {
+		return Made{}, err
+	}
+	made, err := sndh.Combine(core, set, tags, notes.Workspace+sndh.WorkRounding)
+	if err != nil {
+		return Made{}, err
+	}
+	return Made{Tune: file.File, Sndh: made, Notes: notes}, nil
+}
+
+// bind returns the bound tune with its image apart, and the bytes that the
+// pitch tables need in the workspace.
+func bind(song Song, out written, table []byte, lean bool, notes *Notes) ([]byte, sndh.Set, int,
+	error) {
+	image, at, err := ymxr.Alone([][]byte{table})
+	if err != nil {
+		return nil, sndh.Set{}, 0, err
+	}
+	block := make([]byte, 6+2*len(song.Tables))
+	notes.Periods = (out.high - out.low + 2) &^ 1
+	binary.BigEndian.PutUint16(block, uint16(out.low))
+	binary.BigEndian.PutUint16(block[2:], uint16(out.high-out.low+1))
+	binary.BigEndian.PutUint16(block[4:], uint16(len(song.Tables)))
+	one, err := dtx.NewTable(1, 0, 1, [][]byte{{0}})
+	if err != nil {
+		return nil, sndh.Set{}, 0, err
+	}
+	header := dtx.WriteDtx1(one)[:16]
+	bound := make([]byte, indexAt+4*len(song.Tables))
+	copy(bound, sndh.BoundMagic)
+	ymxr.PutWord(bound, 4, BoundVersion)
+	ymxr.PutWord(bound, ymxr.FrameRateAt, song.Rate)
+	bound[ymxr.EffectsAt] = byte(out.effects)
+	bound[ymxr.CountAt] = byte(len(song.Tables))
+	ymxr.PutLong(bound, sndh.StateAt, ymxr.GetLong(image, sndh.FormatAt+sndh.FormatStateAt))
+	ymxr.PutLong(bound, sndh.BoundTableAt, at[0])
+	ymxr.PutLong(bound, blockAt, len(bound))
+	most := 0
+	for i, levels := range song.Tables {
+		binary.BigEndian.PutUint16(block[6+2*i:], uint16(i+1))
+		size := SetBytes(levels, lean)
+		for _, pair := range out.pairs[i] {
+			if pair {
+				notes.Sets += 2 * size
+				most = max(most, 2*size)
+			}
+		}
+	}
+	bound = append(bound, block...)
+	for i, levels := range song.Tables {
+		program, err := Program(levels, out.pairs[i], lean)
+		if err != nil {
+			return nil, sndh.Set{}, 0, fmt.Errorf("table %d: %w", i+1, err)
+		}
+		notes.Programs += len(program)
+		bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
+		ymxr.PutLong(bound, indexAt+4*i, len(bound))
+		bound = append(append(bound, header...), program...)
+	}
+	bound = append(bound, make([]byte, ymxr.Align(len(bound))-len(bound))...)
+	notes.Bound = len(bound) + len(image)
+	set := sndh.Set{Images: [][]byte{image}, Shapes: []string{"DTX7"}, Tunes: [][]byte{bound},
+		Image: []int{0}, Table: at}
+	// The two sets of a pair are in one block of 64 KB, so up to the size of a
+	// pair is left free before one of them.
+	return bound, set, ymxr.Align(notes.Periods + notes.Sets + most), nil
+}

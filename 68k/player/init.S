@@ -44,8 +44,13 @@ YMXR_init:
                 subq.w  #7,d0                           ; and 11 (SPEC.md
                 cmp.w   #4,d0                           ; 3.3.5)
                 .else
+                .if     YMXR_PITCH
+                cmp.w   #YMXR_VERSION,d0        ; a tune with pitch tables
+                bne     .bad
+                .else
                 subq.w  #YMXR_VERSION-2,d0
                 cmp.w   #2,d0
+                .endif
                 .endif
                 bhi     .bad
                 move.l  a6,-(sp)
@@ -411,6 +416,9 @@ YMXR_init:
                 PIECE   sync_2
                 bsr     ymxr_syncinit
                 ENDPIECE sync_2
+                .if     YMXR_PITCH
+                bsr     ymxr_pinit
+                .endif
 ; The start for several columns of each effect: aimed at the code for the sync
 ; targets in a tune that syncs, and otherwise back (sync.S).
                 PIECE   synced_3

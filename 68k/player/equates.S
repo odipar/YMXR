@@ -29,7 +29,12 @@ TF_SYNC         equ     10              ; bit 7: a tune that syncs a voice
 TF_STATE        equ     12
 TF_IMAGE        equ     16
 TF_TABLE        equ     20              ; where this tune's table is in it
+                .if     YMXR_PITCH
+TF_PITCH        equ     24              ; the pitch block, a signed long from
+TF_INDEX        equ     28              ; the first byte of the tune
+                .else
 TF_INDEX        equ     24
+                .endif
                 .if     YMXR_MAP
 TF_TRANS        equ     24              ; version 10: the transformations'
                                         ; block, a signed long from the
@@ -926,7 +931,45 @@ WS_XPEND        equ     WS_BUF+BF_XPEND
 WS_NPASS        equ     WS_BUF+BF_NPASS
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
+                .if     YMXR_PITCH
+; The pitch tables (pitch.S): a record for each voice, then the period table
+; and its bounds.
+WS_PITCH        equ     WS_BASE+CL_SIZE
+PV_SET          equ     0               ; the set that the ticks run
+PV_PROGRAM      equ     4               ; the program of its table
+PV_VECTOR       equ     8               ; the vector of its timer
+PV_OTHER        equ     10              ; from this set to the other one
+PV_FINE         equ     12              ; the registers of the voice, as the
+PV_COARSE       equ     14              ; high byte of a word
+PV_SIZE         equ     16
+WS_PBASE        equ     WS_PITCH+(3*PV_SIZE)     ; position 0 of the table, plus
+                                                ; 24576
+WS_PBOUND       equ     WS_PBASE+4      ; 15 bounds and a 0
+YMXR_FIXED      equ     WS_PBOUND+64
+TARGET_PITCH    equ     28              ; the first of three targets
+; The pitch block (BINARIES.md 1.6).
+PB_LOW          equ     0               ; the lowest position of the table
+PB_COUNT        equ     2               ; its number of positions
+PB_TABLES       equ     4               ; the number of pitch tables
+PB_NUMBERS      equ     6               ; and their numbers as sources
+; The program of a pitch table.
+PP_FULL         equ     0               ; the code that fills a set
+PP_LEVELS       equ     2               ; the levels, a byte each
+PP_ROWS         equ     4               ; L - 1
+PP_SIZE         equ     6               ; the bytes of a set
+PP_LAST         equ     8               ; of the last row: its next word, and
+                                        ; the period of its level
+PP_PAIRS        equ     12              ; for effects 0 to 3 the sets of voice
+                                        ; A, B and C, a long each
+PP_FAST         equ     60              ; the code for the fine halves alone
+; A set: the period of each level, the list of the rows that write the coarse
+; half, and then the slots.
+SET_LEVELS      equ     0
+SET_LIST        equ     32
+SET_ROWS        equ     64
+                .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
+                .endif
                 .endif
 WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
 

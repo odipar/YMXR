@@ -81,6 +81,20 @@ YMXR_DEFER      equ     0
                 .else
 YMXR_MAP        equ     0
                 .endif
+; Pitch tables, off by default (pitch.S; doc/SPEC.md 9, a proposal). This
+; player reads the bound tunes of version 12, which have a pitch block. It is
+; the plain player with this addition, so without the lookup, deferred starts
+; and the ring.
+                .if     ^^defined YMXR_PITCH
+                .else
+YMXR_PITCH      equ     0
+                .endif
+                .if     YMXR_PITCH&(YMXR_MAP|YMXR_DEFER)
+                .error  "YMXR_PITCH requires YMXR_MAP=0 and YMXR_DEFER=0"
+                .endif
+                .if     YMXR_PITCH
+YMXR_VERSION    equ     $000C
+                .else
                 .if     YMXR_MAP
 YMXR_VERSION    equ     $000B           ; the descriptor's version:
                                         ; versions 7 to 11, including
@@ -91,6 +105,7 @@ YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
                                         ; (SPEC.md 3.3.5), and 8, read as 9,
                                         ; and 7, whose control columns have
                                         ; bit 3 at 0
+                .endif
                 .endif
 ; How a tick reads its row, relative to the program counter by default. The
 ; place is then a displacement in the instruction that reads the row. The read

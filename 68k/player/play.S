@@ -110,9 +110,15 @@ ymxr_regs:
                 lea     BS_WORDS(a2),a3
                 moveq   #0,d3
                 .endif
+                .if     YMXR_PITCH
+                PTONE   _0,_1,$0000,$0100,_30,WS_PITCH
+                PTONE   _2,_3,$0200,$0300,_31,WS_PITCH+PV_SIZE
+                PTONE   _4,_5,$0400,$0500,_32,WS_PITCH+(2*PV_SIZE)
+                .else
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
+                .endif
 ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
 ; the register steps of the sync continue here (sync.S).
 ;
@@ -1011,6 +1017,13 @@ ymxr_sites:
                 dc.w    c_36-ymxr_frame+2,SITE_CUT+36,c_37-ymxr_frame+2,SITE_CUT+37
                 dc.w    m_34-ymxr_frame+2,SITE_CUT+34,m_35-ymxr_frame+2,SITE_CUT+35
                 dc.w    m_36-ymxr_frame+2,SITE_CUT+36,m_37-ymxr_frame+2,SITE_CUT+37
+                .endif
+                .if     YMXR_PITCH
+                dc.w    p_0-ymxr_frame+2,0,p_2-ymxr_frame+2,2
+                dc.w    p_4-ymxr_frame+2,4,c_30-ymxr_frame+2,30
+                dc.w    c_31-ymxr_frame+2,31,c_32-ymxr_frame+2,32
+                dc.w    p_30-ymxr_frame+2,30,p_31-ymxr_frame+2,31
+                dc.w    p_32-ymxr_frame+2,32
                 .endif
                 .if     YMXR_DEFER
                 dc.w    d_17-ymxr_frame+2,SITE_DEFER+17,d_21-ymxr_frame+2,SITE_DEFER+21

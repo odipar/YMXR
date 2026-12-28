@@ -39,6 +39,10 @@ const (
 	Front = "YMXR_set.bin"
 	// HostBank is the front of a host player that can use a resident bank.
 	HostBank = "YMXR_host-bank.bin"
+	// Pitch is the plain core with pitch tables (SPEC.md 9, a proposal), and
+	// PitchLean the same with lean ticks.
+	Pitch     = "YMXR_sndh-pitch.bin"
+	PitchLean = "YMXR_sndh-pitch-lean.bin"
 )
 
 // all has the names of the files. release/publish.sh reads them from here.
@@ -88,14 +92,14 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, Clock, Host, Front, HostBank,
+	Stub, Clock, Host, Front, HostBank, Pitch, PitchLean,
 }
 
 // All returns the names of the files in the order of the build: the
 // thirty-two cores without callbacks, the same thirty-two with callbacks, the
 // thirty-two buffered cores in the same order, the stub, the clock for mixed
-// rates, the front of a host player, the front of a set, and the front of a
-// host player that can use a resident bank.
+// rates, the front of a host player, the front of a set, the front of a host
+// player that can use a resident bank, and the two cores with pitch tables.
 func All() []string {
 	return append([]string(nil), all...)
 }

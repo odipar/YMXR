@@ -113,6 +113,12 @@ YMXR_LOOPS      equ     2
                 .endif
                 .endif
 
+; Pitch tables, off by default (switches.S).
+                .if     ^^defined YMXR_PITCH
+                .else
+YMXR_PITCH      equ     0
+                .endif
+
 ; The macros for the pieces, for the code here that comes before the player:
 ; for each effect the claim of its timer and its restore (doc/LINKER.md).
                 .include "player/pieces.S"
@@ -125,7 +131,7 @@ sndh_core:
                 dc.w    1
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
-                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)
+                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)|(YMXR_PITCH<<8)
                                         ; the flags, in the order of their
                                         ; bits
                 dc.w    sndh_state-sndh_core
