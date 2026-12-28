@@ -599,7 +599,7 @@ STUB_CLOCKS = 600
 # bit 4 of a coarse column is a sync length of 2. 8 is read as 9, and in 7 bit
 # 3 of the control column is 0. The binder writes the versions from 12 on in
 # the layout of 9, 10 or 11 (BINARIES.md 1).
-TUNE_VERSIONS = (16, 15, 14, 13, 12, 11, 10, 9, 8, 7)
+TUNE_VERSIONS = (17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7)
 WRITTEN = 9
 MAPPED = 10
 CUT = 11
@@ -608,6 +608,10 @@ SYNC = 13
 EVEN = 14
 LENGTH = 15
 CLAIM = 16
+# A tune file with pitch targets, and the version of its bound tune (SPEC.md
+# 3.3.5, BINARIES.md 1.2).
+PITCH = 17
+PITCHED = 12
 # The first target for a sync, syncToneA (SPEC.md 2.1).
 SYNC_TARGET = 25
 
@@ -617,10 +621,10 @@ COUNTED = 1 << 31
 
 
 def bound_versions(symbols):
-    """The versions of a bound tune that this player accepts: 7 to 11 with the
+    """The versions of a bound tune that this player accepts: 7 to 12 with the
     lookup, and 7 to 9 without it (BINARIES.md 1.5; YMXR_MAP).
     """
-    return (7, 8, 9, 10, 11) if "ymxr_look" in symbols else (7, 8, 9)
+    return (7, 8, 9, 10, 11, 12) if "ymxr_look" in symbols else (7, 8, 9)
 
 
 # The background colour, which the raster monitor changes in a tick.
@@ -662,7 +666,8 @@ def list_of(tune_bytes):
     list of pages, each (effect, form, transformation). It returns None for
     a tune without a transformation block, and None for the entries if
     there is no list after the block (BINARIES.md 1.1)."""
-    if tune_bytes[:4] != b"YMXB" or struct.unpack(">H", tune_bytes[4:6])[0] not in (MAPPED, CUT):
+    if tune_bytes[:4] != b"YMXB" or struct.unpack(">H", tune_bytes[4:6])[0] not in (MAPPED, CUT,
+                                                                                  PITCHED):
         return None
     block = struct.unpack(">i", tune_bytes[24:28])[0]
     if block <= 0:
@@ -1129,6 +1134,13 @@ TARGETS.update({14: [(0, 0), (1, 1)], 15: [(2, 0), (3, 1)], 16: [(4, 0), (5, 1)]
                 22: [(8, 1), (6, 0)], 23: [(9, 1), (6, 0)], 24: [(10, 1), (6, 0)],
                 25: [(0, 0), (1, 1)], 26: [(2, 0), (3, 1)], 27: [(4, 0), (5, 1)]})
 
+# The pitch targets (SPEC.md 2.1.6). A source on one has a column of levels, and
+# a tick writes the period of its level. These are the registers that it writes,
+# without a column: the two of the period, and for pitchBuzzer the shape.
+PITCH_TARGET, PITCH_BUZZER = 31, 34
+TARGETS.update({31: [(0, None), (1, None)], 32: [(2, None), (3, None)],
+                33: [(4, None), (5, None)], 34: [(11, None), (12, None), (13, None)]})
+
 # For each target the column that a mapping can change, which has the last
 # value of the target. For setRn it is the only value, for setToneX the coarse
 # nibble, for a target of voice or noise the volume, for setEnvelope the high
@@ -1447,6 +1459,54 @@ def room_of(body):
     return long_at(front, 44) - len(front) if front and long_at(front, 44) else 0
 
 
+def scale_of(period, entries, octave):
+    """The periods of a scale from its three fields (YMXS, SPEC.md 3.10.2). In
+    the first octave, 128 entries are 1/128 of an octave apart, and the others
+    are on a line between two of these. The entries of each later octave are
+    half of those of the octave before it."""
+    if not entries:
+        return []               # the tune does not use this scale
+    out, line = [0] * entries, octave // 128
+    for start in range(0, min(entries, octave), line):
+        high, low = period >> 16, period & 0xFFFF
+        step = (high * 45303 + (low * 45303 >> 16)) // octave
+        for k in range(start, min(start + line, entries, octave)):
+            at = period - (k - start) * step
+            for one in range(k, entries, octave):
+                out[one] = (at + 0x8000) >> 16
+                at >>= 1
+        period -= line * step
+    return out
+
+
+class Pitches:
+    """The pitch block of a bound tune (SPEC.md 3.7): the periods of the two
+    scales, and for each pair of an effect and a source its target and its
+    detunes. A detune is a list of the entries from the note, for level 0 and
+    up."""
+
+    def __init__(self, block):
+        def word(at):
+            return struct.unpack(">H", block[at:at + 2])[0]
+        self.scales = [scale_of(long_at(block, at), word(at + 4), word(at + 6)) for at in (0, 8)]
+        self.pairs = {}
+        for n in range(word(16)):
+            at = 20 + 8 * n
+            effect, source, target, levels = block[at:at + 4]
+            first, detunes = word(at + 4), []
+            for k in range(word(at + 6)):
+                one = first + word(first + 2 * k)
+                steps = struct.unpack(">%dh" % levels, block[one:one + 2 * levels])
+                detunes.append([sum(steps[:levels - level]) // 2 for level in range(levels)])
+            self.pairs[effect, source] = (PITCH_TARGET + target, detunes)
+
+    def periods(self, effect, source, note, detune):
+        """The period of each level of this pair, at a note and a detune."""
+        target, detunes = self.pairs[effect, source]
+        scale = self.scales[target == PITCH_BUZZER]
+        return [scale[note + away] for away in detunes[detune]]
+
+
 class Tune:
     """A bound tune that is read back: the header, the rows from the table in
     its image, read with dtx-write, and the rows of the sources."""
@@ -1500,17 +1560,27 @@ class Tune:
         # set. The cuts are only in version 11, at 30, or at 34 after the
         # mappings (SPEC.md 3.3.5).
         self.mapping_at = C if self.version == MAPPED or (
-            self.version == CUT and self.effects & 0x20) else None
-        self.cut_at = (C + 4 if self.effects & 0x20 else C) if self.version == CUT else None
+            self.version >= CUT and self.effects & 0x20) else None
+        self.cut_at = (C + 4 if self.effects & 0x20 else C) if self.version == CUT or (
+            self.version == PITCHED and self.effects & 0x40) else None
         index_at, end = 24, len(file)
         block = struct.unpack(">i", file[24:28])[0] if self.version >= MAPPED else 0
-        if self.version == CUT:
+        # In version 12 the offset of the pitch block is at 32, and the source
+        # index begins at 36. The twelve pitch columns come after those of the
+        # mappings and the cuts (BINARIES.md 1.2, SPEC.md 1.14).
+        self.pitches = self.pitch_at = None
+        if self.version == PITCHED:
+            self.pitches = Pitches(file[struct.unpack(">i", file[32:36])[0]:])
+            self.pitch_at = C + (4 if self.effects & 0x20 else 0) + (4 if self.effects & 0x40 else 0)
+        if self.cut_at is not None:
             index_at = 32
             at = struct.unpack(">i", file[28:32])[0]
             self.cuts = [(long_at(file, at + 2 + 8 * k), long_at(file, at + 6 + 8 * k))
                          for k in range(struct.unpack(">H", file[at:at + 2])[0])]
+        if self.version == PITCHED:
+            index_at = 36
         if block:
-            index_at, end = (28 if self.version == MAPPED else 32), block
+            index_at, end = {MAPPED: 28, CUT: 32, PITCHED: 36}[self.version], block
             t = struct.unpack(">H", file[block:block + 2])[0]
             last = block + 2 + 4 * t
             for n in range(t):
@@ -1639,7 +1709,7 @@ class Model:
         #   shape (68k/player/cut.S)
         self.fx = [dict(target=0, using=0, source=0, select=0, count=0, place=None,
                         running=False, pending=None, mapping=0, run=0, cut=0, crun=0,
-                        counting=False)
+                        counting=False, note=0, detune=0)
                    for _ in range(4)]
         # fv has the frame value of each register, 0 until a row sets its
         # column (SPEC.md 3.1.7, 4.1 step 4). row_writes has the writes of the
@@ -1674,7 +1744,8 @@ class Model:
         self.point = {}
         self.point_fv = list(self.fv)
         # the syncs at a start in this frame, in their order, each (effect,
-        # voice, writes) (SPEC.md 4.3 step 7)
+        # voice, writes) (SPEC.md 4.3 step 7). The writes of a period for a
+        # pitch source are between these, with None for the voice (4.3.3).
         self.starts = []
 
     def apply(self, writes):
@@ -1720,14 +1791,16 @@ class Model:
         """Plays a frame, and returns its chip writes in order."""
         self.begin()
         for i in range(4):
+            self.note(i)
+        for i in range(4):
             self.step(i)
         writes = self.started_writes() + self.writes()
         self.apply(writes)
         return writes
 
     def started_writes(self, starts=None):
-        """The writes of the syncs at a start, in their order: those of this
-        frame, or those in starts."""
+        """The writes of the syncs at a start and of the periods of the pitch
+        sources, in their order: those of this frame, or those in starts."""
         return [w for _, _, writes in (self.starts if starts is None else starts)
                 for w in writes]
 
@@ -1742,6 +1815,67 @@ class Model:
         self.row += 1
         if self.row == self.tune.R:
             self.row = self.tune.RR
+
+    def pitched(self, i):
+        """Whether the source of effect i is a pitch source (SPEC.md 2.1.6)."""
+        return self.fx[i]["source"] != 0 and self.fx[i]["using"] >= PITCH_TARGET
+
+    def note(self, i):
+        """Does the change of the note and the detune of effect i, which comes
+        before the steps of all effects (SPEC.md 4.3.3). With a coarse bit of 1
+        it writes a period."""
+        r, at, fx = self.playing, self.tune.pitch_at, self.fx[i]
+        if at is None or not r[at + 4 + i] & 0x80:
+            return
+        fx["note"] = (r[at + 4 + i] & 0x3F) << 8 | r[at + 8 + i]
+        fx["detune"] = r[at + i]
+        if not r[EFFECT + 4 * i + 1] & 0x80 and fx["running"] and self.pitched(i) \
+                and r[at + 4 + i] & 0x40:
+            self.write_period(i)
+
+    def levels(self, i):
+        """The level of each row of the pitch source of effect i, and the shape
+        for pitchBuzzer."""
+        rows = [one & 0x7F for one in self.tune.sources[self.fx[i]["source"]][3][0]]
+        if self.fx[i]["using"] == PITCH_BUZZER:
+            return [one >> 4 for one in rows], [one & 15 for one in rows]
+        return rows, None
+
+    def periods(self, i):
+        """The period of each level of the pitch source of effect i."""
+        fx = self.fx[i]
+        return self.tune.pitches.periods(i, fx["source"], fx["note"], fx["detune"])
+
+    def write_period(self, i):
+        """The three writes of a frame for the pitch source of effect i: the
+        period of the row before the place, after 255 in its fine register
+        (SPEC.md 4.3.3)."""
+        (fine, _), (coarse, _) = TARGETS[self.fx[i]["using"]][:2]
+        period = self.periods(i)[self.levels(i)[0][self.fx[i]["place"] - 1]]
+        self.starts.append((i, None, [(fine, 255), (coarse, period >> 8), (fine, period & 255)]))
+
+    def pitch_tick(self, i):
+        """The writes of a tick of the pitch source of effect i, and what kind
+        of tick it is (SPEC.md 5.1.4)."""
+        fx = self.fx[i]
+        (fine, _), (coarse, _) = TARGETS[fx["using"]][:2]
+        (levels, shapes), periods = self.levels(i), self.periods(i)
+        level, last = levels[fx["place"]], levels[fx["place"] - 1]
+        low, high = (fine, periods[level] & 255), (coarse, periods[level] >> 8)
+        moves = periods[level] >> 8 != periods[last] >> 8
+        if shapes is not None:
+            shape = [(13, shapes[fx["place"]])]
+            if level == last:
+                return shape, "pitch buzzer same"
+            return ([high] if moves else []) + [low] + shape, \
+                "pitch buzzer" + ("" if moves else " fine")
+        if len(set(levels)) == 1:
+            return ([high, low], "pitch lower") if fx["place"] == 0 else ([], "pitch same")
+        if level == last:
+            return [], "pitch same"
+        if not moves:
+            return [low], "pitch higher fine" if level > last else "pitch lower fine"
+        return ([low, high], "pitch higher") if level > last else ([high, low], "pitch lower")
 
     def step(self, i):
         """Does the step for the four columns of effect i. The four effects
@@ -1769,6 +1903,7 @@ class Model:
         fx["selected"] = False
         fx["reset_place"] = False
         fx["set"] = bool((r[t] | r[t + 1] | r[t + 2] | m | x) & 0x80) or r[t + 3] != 0
+        fx["noted"] = tune.pitch_at is not None and bool(r[tune.pitch_at + 4 + i] & 0x80)
         # Whether a tick has performed a deferred start since the last row
         # that set a column of this effect. The player updates its record at
         # the first such row, but only after a recut in it. The code for an
@@ -1782,7 +1917,7 @@ class Model:
             # stay the same. A stopped timer remains stopped, and a pending
             # start keeps its mapping (SPEC.md 1.10.2, 1.10.3).
             fx["mapping"] = m & 0x7F
-            if fx["running"]:
+            if fx["running"] and not self.pitched(i):
                 fx["run"] = fx["mapping"]
         elif r[t + 1] & 0x7F and m & 0x80:
             # A start can change the kept mapping. In a row with a stop the
@@ -1802,7 +1937,7 @@ class Model:
             # the record of the player a start is pending from its row until
             # the frame after the tick that performs it.
             fx["cut"] = x & 0x7F
-            if fx["running"]:
+            if fx["running"] and not self.pitched(i):
                 whole = fx["pending"] is None and not switched and (
                     self.onerow(i) or self.square(i)
                     and self.rows_of(fx["cut"], 2) == (0, 1))
@@ -1863,7 +1998,9 @@ class Model:
                 # it, it starts at the place modulo R of this source, or at
                 # the first row of the cut if that is outside the cut (SPEC.md
                 # 1.8.4, 4.3 step 3).
-                fx["crun"] = fx["cut"]
+                # A pitch source has cut 0 and the identity (1.10.1, 1.11.1).
+                pitched = fx["target"] >= PITCH_TARGET
+                fx["crun"] = 0 if pitched else fx["cut"]
                 fx["counting"] = fx["crun"] != 0
                 F, L = self.rows_of(fx["crun"], R)
                 if r[t + 2] & 0x80 and r[t + 2] & 0x20:
@@ -1877,18 +2014,20 @@ class Model:
                 # before the register steps of the frame have the current sync
                 # length of the voice, and the first one after these has that
                 # of the row (SPEC.md 5.1; 68k/player/sync.S, ymxr_syncwide).
-                fx["synced"] = fx["using"] >= SYNC_TARGET
+                fx["synced"] = SYNC_TARGET <= fx["using"] < PITCH_TARGET
                 if fx["synced"]:
                     v = fx["using"] - SYNC_TARGET
                     fx.update(voice=v, fresh=True, first=self.slen[v], rowl=self.slen[v])
                     self.started[i] = self.slen[v]
                 # The mapping of the row, or the kept one if the row does not
                 # set its column (SPEC.md 1.10.2).
-                fx["run"] = fx["mapping"]
+                fx["run"] = 0 if pitched else fx["mapping"]
                 # The effect runs from here. A select starts a stopped timer,
                 # with or without bit 6. In a row with a source the select
                 # cannot be 0, so the timer always runs (SPEC.md 1.9).
                 fx["running"] = True
+                if pitched:
+                    self.write_period(i)
         if r[t + 2] & 0x80:
             if r[t + 2] & 0x40:
                 fx["restart"] = True
@@ -1905,6 +2044,8 @@ class Model:
                 # started last (4.3 step 6)
                 fx["reset_place"] = True
                 fx["place"] = tune.cuts[fx["crun"] - 1][0] if fx["crun"] else 0
+                if not r[t + 1] & 0x80 and fx["running"] and self.pitched(i):
+                    self.write_period(i)
         elif r[t + 3]:
             fx["count"] = r[t + 3]
         if self.starting(i, fx["idle"]):
@@ -1919,7 +2060,7 @@ class Model:
         k = self.playing[EFFECT + 4 * i + 2]
         fx = self.fx[i]
         return bool(k & 0x80 and k & 7 and (k & 0x40 or idle) and fx.get("synced")
-                    and fx["using"] >= SYNC_TARGET and fx["source"])
+                    and SYNC_TARGET <= fx["using"] < PITCH_TARGET and fx["source"])
 
     def start_at(self, i):
         """The sync at the start of effect i, after the step has read the row.
@@ -2007,6 +2148,11 @@ class Model:
         of the target, and what happened: 'on', 'loop', 'stop' or 'switch'."""
         fx = self.fx[i]
         at, R, RR, columns = self.tune.sources[fx["source"]]
+        if self.pitched(i):
+            write, kind = self.pitch_tick(i)
+            self.apply(write)
+            fx["place"] = (fx["place"] + 1) % R
+            return write, kind
         write = self.ticking(i)
         self.apply(write)
         # Whether this is the last row of the source. With a cut, and for a
@@ -2054,6 +2200,8 @@ class Model:
         fx = self.fx[i]
         if not fx["running"]:
             return None
+        if self.pitched(i):
+            return self.pitch_tick(i)[0]
         if self.copying(i):
             # The frame value of each register of the target, the last one
             # through the mapping. For R7, bits 7 and 6 are 1 (SPEC.md 2.1.5,
@@ -2135,6 +2283,7 @@ class Model:
             return None
         keep, playing, starts = copy.deepcopy(self.fx), self.playing, list(self.starts)
         self.playing = self.tune.rows[self.row]
+        self.note(i)
         self.step(i)
         then = self.ticking(i)
         self.fx, self.playing, self.starts = keep, playing, starts
@@ -2160,7 +2309,7 @@ class Model:
 
     def syncing(self, i):
         """Whether effect i runs on a sync target (SPEC.md 5.1)."""
-        return self.fx[i]["running"] and self.fx[i]["using"] >= SYNC_TARGET
+        return self.fx[i]["running"] and SYNC_TARGET <= self.fx[i]["using"] < PITCH_TARGET
 
     # For how many rows each effect has a handler (row_handlers).
     most = (2, 2, 2, 2)
@@ -2170,7 +2319,7 @@ class Model:
         and in a player with short loops also one of those (68k/player/ticks.S,
         ROWS). A source on a counted handler is left out."""
         fx = self.fx[i]
-        if fx["source"] == 0 or self.counting(i) or self.copying(i):
+        if fx["source"] == 0 or self.counting(i) or self.copying(i) or self.pitched(i):
             return False
         return by_rows(self.tune, fx["source"], self.most[i])
 
@@ -2178,7 +2327,7 @@ class Model:
         """Whether the source of effect i has one row that repeats, for which
         the player has a separate handler (68k/player/ticks.S, ONEROW)."""
         fx = self.fx[i]
-        if fx["source"] == 0 or self.counting(i) or self.copying(i):
+        if fx["source"] == 0 or self.counting(i) or self.copying(i) or self.pitched(i):
             return False
         at, R, RR, columns = self.tune.sources[fx["source"]]
         return len(columns) == 1 and R == 1 and RR == 0
@@ -2218,7 +2367,7 @@ class Model:
         next, in the column that it writes first (68k/player/ticks.S,
         TICKW)."""
         fx = self.fx[i]
-        if fx["place"] is None or fx["source"] == 0:
+        if fx["place"] is None or fx["source"] == 0 or self.pitched(i):
             return None
         if self.copying(i):
             # the frame value of the first register that the handler writes
