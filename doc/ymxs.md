@@ -56,7 +56,9 @@ the lowest one that has every feature of the tune (3.3.5). A later version
 includes the earlier features. A tune with an explicit claim needs version
 16, for example, even if it only plays a square wave. So does a tune with
 the [bar column](SPEC.md#113-the-bar) of `-perf`. A tune with a start on a
-[pitch target](#pitch-targets) needs version 17.
+[pitch target](#pitch-targets) needs version 17. If a source there plays
+under a cut from 1 to 127, or a deferred start is from or to it, the tune
+needs version 18.
 
 **Can I convert a YM file?** Yes. To edit the tune first, use
 [`ym-to-ymxs`](tools.md#ym-import) of YMXS. `ym-to-ymxr` does both steps
@@ -89,25 +91,31 @@ stays unset, which packs well.
 | Remap | Leave source unset. Write the new part if the effect might use another mapping (rule 2(g)). |
 | Cut at a start | Write a changed cut. Use 0 for the whole table (rule 2(i)). |
 | Recut | Leave source unset. Write the cut number if the running cut differs (1.11.2). |
-| Start on a pitch target | Also set the note and the detune, with a coarse bit of 1 (1.14). |
-| Change of the note or the detune of a pitch source that runs | Set both if one of the two is another one than before (1.14). |
-| The same on an idle timer or under another effect | Leave both unset until the next start on a pitch target. |
+| Start on a pitch target | Also set the note and the detune, with a coarse bit of 1 (1.14). The mapping is the identity. |
+| Change of the note, the detune or the level part of a pitch source that runs | Set the note and the detune if one of the three is another one than before (1.14). |
+| Recut of a pitch source that runs | If the running cut differs, write the cut number, and set the note and the detune with a coarse bit of 1 (1.14.3). |
+| Change of the shape part of a pitch source that runs | If a shape of the source changes, start the source with the new shapes. Leave the target unset, and set the rate columns as for every other change. Set the note and the detune with a coarse bit of 1. |
+| Change of the note, the detune, the level part or the shape part on an idle timer, or while a source runs on another target | Leave the pitch columns unset until the next start on a pitch target. |
+| Remap on a timer whose last source is on a pitch target | Leave the mapping column unset until the next start on another target. |
+| Recut on an idle timer whose last source is on a pitch target | Leave the cut column unset until the next start. |
 | Change outside the tune's timers | Leave every column unset (rule 2(a)). |
 | Cuts | Number distinct cuts from 1 in first-use order (3.5). |
-| Transformations | Number selected transformations from 1 in tune list order (3.4). |
-| Scales and detunes | The pitch block has the part that the tune uses (3.7). |
+| Transformations | Number those that a part of a register selects, from 1 in tune list order (3.4). |
+| Scales | The pitch block has the two numbers of each scale, and the number of entries that the tune uses (3.7.2). |
+| Detunes | The pitch block has those that rows select, each through its level part (3.7.4). |
 | Stored source | One column per target register. Mark the last row with bit 7 or count rows and set index bit 31 (3.1.6, 3.2). |
-| Source on a pitch target | One column with the levels, which have new numbers, and with the shape for `pitchBuzzer` (3.7) |
+| Source on a pitch target | One column with the levels, which have new numbers, and for `pitchBuzzer` with the shapes through the shape part (3.7) |
 | Single column always mapped, key at least 128 | Count rows and set index bit 31 (3.1.6). |
 | Transformed `setR7` | Store k + 192 for key k to set both port directions (rule 2(f)). |
 | Timers A, D, B, C | Effects 0, 1, 2, 3 respectively (2.3). |
-| Stored source numbers | Number from 1 by first start, then timer A to D on ties. Skip unused sources and retain distinct duplicates (3.1.5). |
+| Stored source numbers | Number from 1 by first start in the file, then timer A to D on ties. Skip unused sources and retain distinct duplicates (3.1.5). |
 | Copy from frame (YMXS source 0) | Reserve the last number S with index entry 0. A YMXR source byte of `$80` stops the effect (3.1.7). |
 | Claims and restores | [Claim list](claims.md#41-the-claim-list) |
 
 ## Kept values
 
-A timer keeps its target, prescaler, count, mapping, note and detune
+A timer keeps its target, prescaler, count, note and detune, and each part
+of its mapping: those of the registers, the level part and the shape part
 (YMXS, SPEC.md 1.7). A start can leave these out, and the converter first
 computes their values after each row. It then compares them with what the
 player has. A start without a cut plays the whole table.
@@ -116,7 +124,9 @@ player has. A start without a cut plays the whole table.
   column. A reset and a count of 0 need the control column too.
 - On an idle timer, a new prescaler or count is written at the next start,
   and a new mapping or cut in the row of the change (rules 2(g) and 2(i)).
-  A timer is also idle after a source that plays once has ended.
+  If the last source is on a pitch target, that row leaves these two to a
+  later start as well. A timer is also idle after a source that plays once
+  has ended.
 
 **What happens at the repeat row?** The player can reach it in two ways:
 from the row before it, and from the last row. A value can be left out
@@ -146,8 +156,10 @@ the same length, because of an older rule 3(a).
 
 The player has the place of a pitch source separately from that of every
 other one. A start from a pitch target to another target therefore needs
-`placeReset`, and so does one the other way round. The first start of a
-timer begins at row 0 in both cases.
+`placeReset`, and so does one the other way round. A deferred start after
+a source that repeats is correct without it, because its place follows
+from the last row of that source. Before the first start of a timer the
+place is 0.
 
 ## A deferred start
 
@@ -170,6 +182,10 @@ follows these rules (4(e)):
   from then on, and the next remap is written even if it is the same (rule
   2(g)). At the switch the saved mapping is installed, and the kept one
   does not change (1.10.3).
+
+If the running source or that of the pending start is on a pitch target,
+fewer values can change before the switch
+([Pitch targets](#pitch-targets)).
 
 ## Optional transformations
 
@@ -208,37 +224,116 @@ period of each level (YMXS, SPEC.md 3.10). In the file the scales and the
 detunes are in the pitch block (3.7), and the note and the detune of a row
 are in the pitch columns (1.14). The player calculates the periods.
 
+**What does the file have for a level part and a shape part?** The mapping
+column is only for the parts of registers. The converter applies the other
+two:
+
+- A level part replaces each level by another one (YMXS, SPEC.md 3.10.4).
+  The file has the result as a detune, in which a level has the entry of
+  the one that replaces it. A change of the level part is a change of the
+  detune there.
+- A shape part replaces the shapes in the rows of a source on
+  `pitchBuzzer`. The file has the source once for each list of shapes. If
+  the shape part alone changes while the source runs, the file has a start
+  of the source with the new shapes, at the same place and rate.
+
+In this example a tune of four rows plays once, with a source on
+`pitchBuzzer`. Transformation 1 maps every level to 1, which stops the
+vibrato, and transformation 2 maps shape 8 to shape 12. In a column -N is
+N rows that leave the field unset (YMXS, json.md 1.9). The scale, the rate
+and the resets are left out here.
+
+```json
+"sources": [
+  {"name": "wave", "repeat": 0, "values": [[0,8],[1,8],[2,8],[1,8]]}
+],
+"transformations": [
+  {"name": "still", "entries": [1,1,1]},
+  {"name": "up", "entries": [0,0,0,0,0,0,0,0,12]}
+],
+"detunes": [{"name": "vibrato", "entries": [-14,0,14]}],
+"timerA": {
+  "source": [1,-3], "target": [34,-3],
+  "mapping": {"level": [1,0,-2], "shape": [0,-1,2,-1]},
+  "first": [-3,0], "last": [-3,1],
+  "note": [1024,-3], "detune": [1,-3]
+}
+```
+
+The rows of the file have these values:
+
+| Row | Timer A | Source | Cut | Note | Detune | Coarse bit |
+|---:|---|---|---|---:|---:|---:|
+| 0 | Start with level part 1 | 1 | Unset | 1,024 | 0 | 1 |
+| 1 | Level part 0 | Unset | Unset | 1,024 | 1 | 0 |
+| 2 | Shape part 2 | 2 | Unset | 1,024 | 0 | 1 |
+| 3 | Cut to rows 0 and 1 | Unset | 1 | 1,024 | 0 | 1 |
+
+Source 1 of the file has shape 8 in each row, and its list has the detunes
+0, 0, 0 and -14, 0, 14. Source 2 has shape 12, and its list has only the
+second detune, as number 0. The file is version 18, because of the cut in
+row 3. Without that cut it is version 17.
+
 **Which numbers do the levels have?** For a tone the converter numbers them
 again in the order of their entries in the scale, the lowest first. The
 player writes the two halves of a period in an order that depends on which
 of two levels has the higher pitch, and one order must fit all detunes of
-the source. Two levels with the same entry in each of these detunes become
-one. For `pitchBuzzer` the levels are in the order of their numbers in the
-tune. A level that no row of the source has is left out.
+the source, each through its level part. Two levels with the same entry in
+each of these detunes become one. For `pitchBuzzer` the levels are in the
+order of their numbers in the tune. A level that no row of the source has
+is left out.
 
 **Which detunes does the file have?** Those that a row selects while a
-pitch source runs. Each source has a list of them, in the order of their
-first use, and the row has the number of a detune in that list. Detunes
-with the same entries are one, and sources with the same list share it.
+pitch source runs, once for each level part. Each source has a list of
+them, in the order of their first use, and the row has the number of a
+detune in that list. Detunes with the same entries are one, and sources
+with the same list share it.
 
-**When is a source in the file twice?** If a timer starts it on two pitch
-targets, or on a pitch target and another one. Two timers share it on pitch
-targets if one order of the levels fits the detunes of both.
+**When is a source in the file more than once?** If a timer starts it on
+two pitch targets, on a pitch target and another one, or on `pitchBuzzer`
+with two lists of shapes. Two timers share it on pitch targets if the
+shapes are the same, if one order of the levels fits the detunes of both,
+and if the [limits](#conversion-errors) for levels and detunes allow it.
 
 A source of one row has that row twice, and a source with one level has a
-second level that no row uses. The player needs two of each (3.7).
+second level that no row uses. The player needs two of each (3.7). After a
+source of one row, an immediate start of a longer one resets the place in
+the file, also without `placeReset` in the tune. The place in the tune is
+0 then.
+
+**Can a pitch source have a cut?** Yes. A start can play a part of the
+source, and a change can set another cut while it runs. The row of such a
+change also sets the note and the detune, because the player makes the
+handlers of the source again, as for a new note.
+
+**Can a start be deferred?** Yes, to a pitch source, from one, or both. The
+player makes the handlers of the new source in the row of the start, and
+uses those of the source before it until the switch. Until then a change
+can set the rate, the resets, and the mapping of a source on another
+target. Another note, detune, level part, shape part or cut for one of the
+two sources is an error. Set it in the row of the start, or after the wait.
+
+The converter calculates from the rates and the cuts in which rows the
+start can still wait (6.2, rule 7(d)). For example, the source before it
+plays at prescaler 50 and count 61 in a tune of 50 Hz. If its cut has 15
+rows, the row after the start can set another note. If the cut has 16
+rows, that is an error.
 
 **When does the frame write the period?** In these rows. If such a row sets
 the note and the detune, its coarse bit is 1 (1.14).
 
-- A row that starts a pitch source or resets its place.
-- A row that changes the note or the detune, if the high byte of the period
-  of a level changes, in the first pass or in the loop.
-- Each row that changes the note or the detune of a source with one level,
-  or of one with fewer levels in the file than in the tune.
+- A row that starts a pitch source at its frame, or resets its place. In
+  the file, a change of the shape part is such a start.
+- A row that changes the note, the detune or the level part, if the high
+  byte of the period of a level changes, in the first pass or in the loop.
+- Each row that changes one of these three, if all rows of the cut have the
+  same level through the level part. This also applies if the file has one
+  level for two that the level part maps to different ones.
 
 After every other change the new period comes with a tick: the next one
 whose row has another level than the row before it (YMXS, SPEC.md 3.10.6).
+After a change of the cut and at the switch of a deferred start, the next
+tick writes the period, also for the same level (4.3.3, 4.8).
 
 **What if a row sets a register of the target?** While a pitch source runs,
 the file leaves out R0 to R5, R11 and R12 if they are a register of its
@@ -254,17 +349,21 @@ the row that starts the source, where the start writes the period.
   register, the row in which it does so sets the register.
 - The frame sync of a voice is left out while a pitch source runs on its
   period (YMXS, SPEC.md 3.9.3).
+- After a deferred start that waits, this is about the new source from the
+  next row on. The registers of the source before it stay in the file, and
+  the tool prints a warning if that source can still run.
 
 **What if a second timer writes the same period?** That is an error if its
 source is known to run at the same time: one that repeats, copy from
 frame, or one that starts while the pitch source runs. A source that plays
 once can end before the pitch source starts, and a deferred start can come
-after it. For both there is only the warning of YMXS rule 2. A second timer
-can write R13 beside `pitchBuzzer`.
+after it. For both there is only the warning of YMXS rule 2. The same is
+true of a pitch source as long as its deferred start can wait. A second
+timer can write R13 beside `pitchBuzzer`.
 
-**What about the mapping and the cut?** A pitch target does not use the
-mapping, and plays its whole source. The timer keeps both for the next
-start on another target, which then sets the columns.
+**What about the parts of registers?** A pitch target does not use them.
+The timer keeps them for the next start on another target, which then sets
+the mapping column.
 
 <a id="what-is-an-error"></a>
 
@@ -276,8 +375,8 @@ and one of [these messages](SPEC.md#65-errors-of-a-writer).
 | Data | Limit | Reason |
 |---|---|---|
 | Frame rate | 1 to 65,535 | Word at offset 6 (3.3) |
-| Sources used | 127 | Numbers 1 to 127 include copy from frame if used (3.1.5). |
-| Selected transformations used by starts or remaps | 127 | Mapping numbers 1 to 127 (1.10) |
+| Sources in the file | 127 | Numbers 1 to 127 include copy from frame if used (3.1.5). |
+| Transformations that a start or a remap selects for a register | 127 | Mapping numbers 1 to 127 (1.10) |
 | Distinct cuts requiring a number | 127 | Cut numbers 1 to 127 (1.11) |
 | Rows in a numbered cut | 65,535 | Word count (section 8) |
 | Rows in a counted source | 65,535 | Word count (section 8) |
@@ -287,8 +386,8 @@ and one of [these messages](SPEC.md#65-errors-of-a-writer).
 | Value in a marked source's marker column | 127 | Bit 7 marks the end (3.2) |
 | Transformed `setR7` key | 63 | Bits 7 and 6 set the port directions (6, rule 2(f)) |
 | Rows of a pitch source | 64 | The workspace of the player has a handler for each row (3.7). |
-| Levels of a source on `pitchBuzzer` | 8 | Bits 6 to 4 of a row (3.7) |
-| Detunes of a pitch source | 256 | The detune column is one byte (1.14). |
+| Levels of a source on `pitchBuzzer` in the file | 8 | Bits 6 to 4 of a row (3.7) |
+| Detunes of a pitch source in the file | 256 | The detune column is one byte (1.14). |
 | Bytes of the pitch block | 65,535 | Its offsets are words (3.7). |
 | Bytes from a list to one of its detunes | 32,767 | The player adds this word with its sign (3.7). |
 | Source value | 255 | One byte per column (3.1.3) |
@@ -303,10 +402,9 @@ deferred start can be pending, it can also leave the part of each as it
 was. A source on a pitch target is in the file separately, so it can also
 be used for every other target of one column.
 
-**Which pitch sources can be used?** Those that repeat from row 0, play the
-whole source and start immediately. While one runs, a deferred start on its
-timer is an error too. For a tone, two levels must be in the same order in
-all detunes that rows select for the source on that timer. If a song needs
+**Which pitch sources can be used?** Those that repeat from row 0. For a
+tone, two levels must be in the same order in all detunes that rows select
+for the source on that timer, each through its level part. If a song needs
 two orders, start the source on another timer, or use a second source for
 the detunes with the other order.
 
@@ -333,14 +431,18 @@ tune can be an error ([SPEC.md 6.5](SPEC.md#65-errors-of-a-writer)):
 - A change writes the control column, and the timer runs in only one of
   the passes. That write starts an idle timer (rule 4(e)).
 - The length of a sync is different in the loop (1.12.2).
-- A row sets only one of the note and the detune of a pitch source, and
-  the timer keeps another value of the second one in the loop.
+- A row sets only some of the note, the detune and the level part of a
+  pitch source, and the timer keeps another value of the rest in the loop.
+- A start on `pitchBuzzer` leaves out the shape part, and the timer keeps
+  another one in the loop.
 - A pitch source runs in only one of the passes, in a row that changes its
-  note or its detune, sets a register of its target, or syncs its voice.
+  note, its detune, its cut or one of the two parts, sets a register of
+  its target, or syncs its voice.
 
 To prevent the first two, begin the loop of a timer with an immediate
 start that sets all four values. For a pitch source, also set the note and
-the detune there.
+the detune there, and the level part and the shape part if the tune has
+them.
 
 ## The tools
 
