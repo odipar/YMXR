@@ -2017,10 +2017,13 @@ cheaper, and the overhead is the same.
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
 | `-split`, a start waits | 380 | 2,400 | 3,800 |
+| `-split`, a pitch source | 380 | 1,300 | 3,600 |
 
 The second row is for a tune in which a deferred start waits for more
 than a frame. The advance follows the running timer in each frame of the
-wait. In the next two tables these tunes are `deferred` and `cuts`.
+wait. In the next two tables these tunes are `deferred` and `cuts`. The
+third row is for a tune with a pitch source, because the advance fills a
+chain of handlers for a new note.
 
 The next two tables have seven tunes of the kit, with deferred starts,
 mappings, cuts, copy from frame and syncs. They ran on
