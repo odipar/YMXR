@@ -728,7 +728,7 @@ final class Bound {
                 version == Tune.CUT
                         ? TuneFile.cuts(file, at + Tune.getLong(header, CUTS_AT)) : List.of(),
                 claims ? TuneFile.claims(file, at + indexAt(version) + 4 * count)
-                        : Claims.NONE);
+                        : Claims.NONE, Pitch.NONE);
     }
 
     /** The bytes of the file from {@code at} on, at most {@code bytes} of

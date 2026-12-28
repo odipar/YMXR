@@ -436,7 +436,7 @@ final class Ymxs {
         column[columns.count()] = bar;
         return new Schema.Made(new Columns(column, columns.repeat,
                 columns.effects | Columns.BAR, columns.transformations, columns.cuts,
-                columns.claims), made.sources(), made.rate(), made.warnings());
+                columns.claims, columns.pitch), made.sources(), made.rate(), made.warnings());
     }
 
     /** Prints the row of a tune in the report (tools.md 7.3). */

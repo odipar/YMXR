@@ -48,6 +48,15 @@ func TestTheErrorsOfAPitchBlock(t *testing.T) {
 		{func(p *Pitch) { p.Scales[0].Octave = 384 }, nil, "scale 1 of the pitch block has" +
 			" 400 entries, 384 in an octave: a scale has at most 16384, and an octave 128" +
 			" times a power of two"},
+		{func(p *Pitch) { p.Scales[0].Period = 268402688 }, nil, "scale 1 of the pitch block" +
+			" has a period of 268402688 for entry 0: it has 1 to 268402687, which is 65536" +
+			" times the period"},
+		{func(p *Pitch) { p.Scales[1].Period = 1 << 31 }, nil, "scale 2 of the pitch block" +
+			" has a period of 2147483648 for entry 0: it has 1 to 2147483647, which is 65536" +
+			" times the period"},
+		{func(p *Pitch) { p.Scales[1].Period = 0 }, nil, "scale 2 of the pitch block has a" +
+			" period of 0 for entry 0: it has 1 to 2147483647, which is 65536 times the" +
+			" period"},
 		{nil, func(b []byte) { b[17] = 100 }, "the pitch block at 0 is outside the file"},
 		{func(p *Pitch) { p.Pairs[0].Effect = 4 }, nil, "pair 1 of the pitch block is effect 4" +
 			" and source 2, and it is an effect of 0 to 3 and a source of 1 to 5"},
