@@ -520,7 +520,8 @@ transformed, also where it is written before the marker.
 that the column with the marker comes last. The byte that was written
 last is then tested for the end (5.1). For a tone, a voice or a sync,
 fine therefore comes before coarse, and for a buzzer the period before
-the shape (YMXS, SPEC.md 3.1.1).
+the shape (YMXS, SPEC.md 3.1.1). A tone and a voice can have one write
+more, before these (5.1 step 1).
 
 For example, `setVoiceA` writes columns 0, 2 and 1, and a transformation
 can only change column 2 (2.1.5). A tick writes whole bytes, and a
@@ -1565,7 +1566,10 @@ the running mapping and the running cut that a frame installed (4.3,
 write is the number of the register to `$FFFF8800`, and the value to
 `$FFFF8802`.
 
-1. Write the columns in order, except the one with the marker (2.1).
+1. For targets 14 to 19, `setTone` and `setVoice`, first write 15 to the
+   coarse register if the coarse column of the source has more than one
+   value (5.1.3). Then write the columns in order, except the one with
+   the marker (2.1).
 2. Write the column with the marker. It is not always the last column.
    In a source of one column this is the only write.
 3. Test for the end. Under a cut 1 to 127, the end is where the place is
@@ -1617,6 +1621,22 @@ same or a lower priority wait, and so does a frame from the VBL, which
 has level 4. Before step 4 the level must not be lowered. A
 frame could then start another source, and step 4 would move the place
 of that source in place of the one that was read.
+
+**5.1.3** The write of 15 in step 1 prevents an early flip of the wave.
+An example is a tick from the period $0F8 to $104. The fine write alone
+makes the period $004. The count of the tone generator is usually past 4
+already, so the wave flips at once, and the note is too high. After a
+write of 15 the period is at least $F00 until the coarse write, and the
+wave flips when the count reaches the new period.
+
+A source has more than one coarse value if two of its rows differ in the
+coarse column. In a marked source bit 7 is left out of the comparison.
+The mapping, the cut and the rows that are played do not matter.
+
+Two cases do not have the write of 15. In a source with one coarse value,
+a tick changes the coarse register only after a start or after a frame
+that set it. The values of copy from frame change at most once in a
+frame.
 
 ### 5.2 The timer at a tick
 
