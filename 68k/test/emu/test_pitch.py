@@ -182,6 +182,8 @@ def played(voices, effects, count, player=PLAYER, flags=("-carried",)):
                 registers.pop()
             stays = periods[row[k] - 1] >> 8 == new >> 8
             want = [] if same else [fine] if stays else sorted([fine, coarse])
+            if row[k] == 0 and len(set(pitch.keys(frame.wave))) == 1 and not envelope:
+                want = sorted([fine, coarse])   # a source with one level
             assert sorted(registers) == want, "%s: writes %s, not %s" % (where, registers, want)
             if len(registers) == 2 and not envelope:
                 between = old & 0xF00 | new & 0xFF if registers[0] == fine else new & 0xF00 | old & 0xFF

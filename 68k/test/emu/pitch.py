@@ -168,6 +168,9 @@ class Tune:
                 wave, now = tuple(f.wave), timer(f.wave, f.period)
                 key = keys(wave)
                 used = tuple(sorted(set(key)))
+                constant = len(used) == 1
+                if constant:                    # a pair has two levels or more
+                    used = tuple(sorted((*used, used[0] * 2 if envelope else (used[0] + 5) % 16)))
                 if wave not in number:
                     number[wave] = len(self.sources) + 1
                     levels = [used.index(v) for v in key]
@@ -184,9 +187,10 @@ class Tune:
                 at = self.position(wave, away, f.period, f.depth)
                 state = (number[wave], one, at)
                 periods = [self.tables[envelope].values[at + away[v]] for v in key]
+                changed = constant and state != last
                 starts = f.begin or last is None or last[0] != number[wave]
                 before, high = high, [x >> 8 for x in periods]
-                changes = starts or getattr(f, "reset", False) or high != before
+                changes = starts or getattr(f, "reset", False) or high != before or changed
                 if starts or state != last:
                     placed.append((e, i, one, WHOLE if changes else 0, at))
                 plays.append(periods)
@@ -228,6 +232,8 @@ class Tune:
             else:
                 for v in used:
                     away[v] = round(table.steps * octaves(v, depth))
+            for v in used:                      # a level that no row has
+                away.setdefault(v, away[keys(wave)[0]])
             order = [away[v] for v in reversed(used)]
             steps = [2 * order[0]] + [2 * (b - a) for a, b in zip(order, order[1:])]
             if steps not in self.maps:
