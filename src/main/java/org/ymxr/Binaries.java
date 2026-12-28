@@ -52,6 +52,10 @@ final class Binaries {
     static final Binary HOST_BANK = new Binary("YMXR_host-bank.bin", "YMXR_host.S",
             List.of("-dYMXR_BANK=1"));
 
+    /** The core for a tune with arrays of sources, a proposal (SPEC.md). */
+    static final Binary ARRAYS = new Binary("YMXR_sndh-arrays.bin", "YMXR_sndh.S",
+            List.of("-dYMXR_ARRAYS=1"));
+
     private Binaries() {
     }
 
@@ -93,6 +97,7 @@ final class Binaries {
         all.add(HOST);
         all.add(FRONT);
         all.add(HOST_BANK);
+        all.add(ARRAYS);
         return all;
     }
 

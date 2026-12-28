@@ -54,6 +54,14 @@ YMXR_CALLBACKS  equ     0
                 .else
 YMXR_DEFER      equ     0
                 .endif
+; Arrays of sources (the proposal in SPEC.md), off by default (rmac
+; -dYMXR_ARRAYS=1 turns them on). A source column then selects an array of up
+; to 256 sources, and a column of each effect selects its member. The player
+; reads a bound tune with arrays, of version 12, and versions 7 to 9.
+                .if     ^^defined YMXR_ARRAYS
+                .else
+YMXR_ARRAYS     equ     0
+                .endif
 ; The lookup, for transformations (SPEC.md 1.10, 3.4), off by default (rmac
 ; -dYMXR_MAP=1 turns it on). It only changes the last value of a target.
 ; Mapping 0 writes the values of the source unchanged. A remap changes the
@@ -86,11 +94,15 @@ YMXR_VERSION    equ     $000B           ; the descriptor's version:
                                         ; versions 7 to 11, including
                                         ; mapping and cut columns
                 .else
+                .if     YMXR_ARRAYS
+YMXR_VERSION    equ     $000C           ; versions 7 to 9, and 12
+                .else
 YMXR_VERSION    equ     $0009           ; the version it reads, a bound tune
                                         ; with a table in DTX3 to DTX7
                                         ; (SPEC.md 3.3.5), and 8, read as 9,
                                         ; and 7, whose control columns have
                                         ; bit 3 at 0
+                .endif
                 .endif
 ; How a tick reads its row, relative to the program counter by default. The
 ; place is then a displacement in the instruction that reads the row. The read
@@ -138,6 +150,9 @@ CELL_STRIDE     equ     6+CELL_SIZE
                 .if     ^^defined YMXR_BUFFERED
                 .else
 YMXR_BUFFERED   equ     0
+                .endif
+                .if     YMXR_ARRAYS&(YMXR_MAP|YMXR_DEFER|YMXR_BUFFERED|(YMXR_PCREL=0))
+                .error  "YMXR_ARRAYS is for the core with none of the other parts"
                 .endif
 ; Short loops, off by default. A source of one column with a marker that
 ; repeats from row 0, with 3 to 16 rows, then has a handler for each row, as a

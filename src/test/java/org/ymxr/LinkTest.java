@@ -84,6 +84,8 @@ final class LinkTest {
                 }
             }
         }
+        // the core for arrays of sources, a proposal (SPEC.md)
+        all.add("YMXR_sndh-arrays.bin");
         assertEquals(all, names);
     }
 

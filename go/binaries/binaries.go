@@ -88,7 +88,7 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, Clock, Host, Front, HostBank,
+	Stub, Clock, Host, Front, HostBank, "YMXR_sndh-arrays.bin",
 }
 
 // All returns the names of the files in the order of the build: the

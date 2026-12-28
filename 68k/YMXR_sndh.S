@@ -62,6 +62,7 @@
 ;          bit 5  0. In release 0.26.0 it was lazy claims, YMXR_LAZY=1
 ;          bit 6  callbacks, YMXR_CALLBACKS=1
 ;          bit 7  the ring, YMXR_BUFFERED=1
+;          bit 9  arrays of sources, YMXR_ARRAYS=1
 ;   +24  the offset of the state byte. Its bit 0 is set while a tune plays,
 ;        and bit 1 after a tune has ended
 ;   +26  the offset from which the reach of a source is measured: the first
@@ -102,6 +103,10 @@ YMXR_BUFFERED   equ     0
                 .else
 YMXR_DEFER      equ     0
                 .endif
+                .if     ^^defined YMXR_ARRAYS
+                .else
+YMXR_ARRAYS     equ     0
+                .endif
 ; The pieces for the short loops, in every core that can have them
 ; (switches.S).
                 .if     ^^defined YMXR_LOOPS
@@ -125,7 +130,7 @@ sndh_core:
                 dc.w    1
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
-                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)
+                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)|(YMXR_ARRAYS<<9)
                                         ; the flags, in the order of their
                                         ; bits
                 dc.w    sndh_state-sndh_core

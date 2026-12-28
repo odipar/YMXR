@@ -60,6 +60,26 @@ DT_COLUMNS      equ     8
 DT_REPEAT       equ     10
 DT_PAYLOAD      equ     16
 
+                .if     YMXR_ARRAYS
+; An array of sources in a bound tune: the header, then a word for each member
+; in reverse order, and then the fine column of each member. The word of
+; member m is 2m + 2 bytes before the first fine column. It is the distance
+; from there to the coarse column of the member, modulo 65,536. AR_LOW and
+; AR_HIGH are the lowest and the highest byte that a tick reads. The offsets
+; are from the first byte of the header, and signed.
+ARRAY_MAGIC     equ     $594D5841       ; YMXA
+AR_ROWS         equ     4               ; R, the rows of each member
+AR_FIRST        equ     8               ; the first fine column
+AR_ROOM         equ     12              ; the room for handlers, or 0
+AR_LOW          equ     16
+AR_HIGH         equ     20
+AR_SHIFT        equ     24              ; a fine column has 1 << this bytes
+AR_CLASS        equ     25              ; the same for arrays with the same R
+                                        ; and the same room
+; The room for a copy of the four handlers for two columns.
+ARRAY_ROOM      equ     448
+                .endif
+
 ; The distance between the frame values of two registers (copy.S, ymxr_fv).
 ; This is the frame value, the number of its register, and the header of the
 ; next one, which is a source of one row.
@@ -112,6 +132,16 @@ WS_FX           equ     2056            ; four effects, FX_SIZE each. The
 FX_TARGET       equ     0               ; the current target
 FX_SELECT       equ     1               ; the current select
 FX_COUNT        equ     2               ; the current count
+                .if     YMXR_ARRAYS
+; With arrays, the shape is the high byte of a word, and the class of the
+; running array is the low byte. A start compares both at once (effect.S,
+; _array). The shape of an array has bit 4 set. Bit 6 is clear if a row has
+; set the target after its start.
+FX_SHAPE        equ     20
+FX_CLASS        equ     21
+SHAPE_ARRAY     equ     $50
+SHAPE_MOVED     equ     $10
+                .else
 FX_SHAPE        equ     3               ; which handler the vector of the timer
                                         ; points at. 0 is the general one. $FF
                                         ; is that for a square, and 1 that for
@@ -129,6 +159,7 @@ FX_SHAPE        equ     3               ; which handler the vector of the timer
                                         ; start has aimed the vector at it. The
                                         ; next start then writes the register
                                         ; and the vector too (effect.S)
+                .endif
 FX_FIRST        equ     4               ; the first row of the running source,
                                         ; in the column that the handler
                                         ; writes first
@@ -361,8 +392,13 @@ FX_BSEL         equ     59              ; the target of the running handler
 FX_SIZE         equ     60
 WS_BASE         equ     2296
                 .else
+                .if     YMXR_ARRAYS
+FX_SIZE         equ     24              ; and the word of FX_SHAPE
+WS_BASE         equ     2152
+                .else
 FX_SIZE         equ     20              ; up to and with FX_ROWS, which a reset
 WS_BASE         equ     2136            ; of the place reads, if counted
+                .endif
                 .endif
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_BASE

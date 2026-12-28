@@ -44,10 +44,20 @@ YMXR_init:
                 subq.w  #7,d0                           ; and 11 (SPEC.md
                 cmp.w   #4,d0                           ; 3.3.5)
                 .else
+                .if     YMXR_ARRAYS
+                subq.w  #7,d0
+                cmp.w   #5,d0                   ; version 12, with arrays
+                beq.s   .arrays
+                cmp.w   #2,d0
+                .else
                 subq.w  #YMXR_VERSION-2,d0
                 cmp.w   #2,d0
                 .endif
+                .endif
                 bhi     .bad
+                .if     YMXR_ARRAYS
+.arrays:
+                .endif
                 move.l  a6,-(sp)
                 .if     YMXR_MAP
                 move.l  a2,-(sp)                ; the page area (5.1)
@@ -174,6 +184,10 @@ YMXR_init:
                                                 ; the table can be before the
                                                 ; tune (BINARIES.md 7.7)
                 adda.l  d0,a3                   ; the source's DTX1 table
+                .if     YMXR_ARRAYS
+                cmp.l   #ARRAY_MAGIC,(a3)
+                beq.w   .array
+                .endif
                 lea     DT_PAYLOAD(a3),a5       ; its first row
                 move.l  a5,(a4)+
                 .if     YMXR_PCREL
@@ -240,6 +254,41 @@ YMXR_init:
 .cell:          move.l  d0,(a4)+
                 addq.w  #4,d4
                 dbra    d1,.source
+                .if     YMXR_ARRAYS
+                bra.w   .listed
+; An array of sources. A start needs its first fine column, its handlers, its
+; rows, and the tag. The tag is negative, as that of a source of several
+; columns, and its low word is not. Every row must be within reach of the
+; handlers. init returns -1 if one is not.
+.array:         movea.l a3,a5
+                adda.l  AR_FIRST(a3),a5
+                lea     -TW2_PTR1(a5),a5
+                move.l  a5,(a4)+
+                lea     ymxr_two0(pc),a5        ; the handlers of the player,
+                move.l  AR_ROOM(a3),d0          ; or their copies in the room
+                beq.s   .shared
+                lea     (a3,d0.l),a5
+.shared:        move.l  a5,WS_WIDE-WS_SOURCES-4(a4)
+                move.w  AR_ROWS(a3),WS_WIDE-WS_SOURCES(a4)
+                move.l  AR_HIGH(a3),d0
+                add.l   a3,d0
+                sub.l   a5,d0
+                cmp.l   #32767,d0
+                bgt     .bad6
+                move.l  AR_LOW(a3),d0
+                add.l   a3,d0
+                sub.l   a5,d0
+                sub.l   #ARRAY_ROOM,d0
+                cmp.l   #-32768,d0
+                blt     .bad6
+                move.w  #$8000,d0
+                move.b  AR_SHIFT(a3),d0
+                swap    d0
+                move.w  #SHAPE_ARRAY<<8,d0
+                move.b  AR_CLASS(a3),d0
+                bra.s   .tagged
+.listed:
+                .endif
                 ENDPIECE effects_1
                 .if     YMXR_LOOPS
 ; A short loop gets the tag of a square, -1: a source of one column with a
@@ -726,6 +775,47 @@ YMXR_init:
                 ENDS3   TW2
                 lea     TW2_SIZE(a5),a5
 .nolinktwo:     dbra    d2,.linktwo
+                .if     YMXR_ARRAYS
+; Copies the handlers for two columns into the room of each group of arrays,
+; and writes the addresses of the places of each copy. The arrays of a group
+; are one after the other.
+                movea.l WS_TUNE(a6),a1
+                moveq   #0,d4
+                move.b  TF_SOURCES(a1),d4
+                lea     WS_SOURCES+4(a6),a4
+                lea     ymxr_two0(pc),a2
+                movea.l a2,a0                   ; the last room
+                bra.s   .nextarray
+.eacharray:     move.l  (a4),d0                 ; its tag
+                bpl.s   .copied
+                tst.w   d0
+                bmi.s   .copied
+                movea.l WS_WIDE-WS_SOURCES-4(a4),a5
+                cmpa.l  a0,a5
+                beq.s   .copied
+                movea.l a5,a0
+                cmpa.l  a2,a5
+                beq.s   .copied
+                movea.l a2,a3
+                move.w  #4*TW2_SIZE/2-1,d0
+.copy:          move.w  (a3)+,(a5)+
+                dbra    d0,.copy
+                movea.l a0,a5
+                move.b  ymxr_k_two+1(pc),d3
+                moveq   #3,d2
+.linkcopy:      lsr.b   #1,d3
+                bcc.s   .nolinkcopy
+                lea     TW2_PTR1(a5),a3
+                move.l  a3,TW2_STEP1(a5)
+                move.l  a3,TW2_LOOP1W(a5)
+                lea     TW2_PTR2(a5),a3
+                move.l  a3,TW2_STEP2(a5)
+                move.l  a3,TW2_LOOP2W(a5)
+                lea     TW2_SIZE(a5),a5
+.nolinkcopy:    dbra    d2,.linkcopy
+.copied:        addq.l  #8,a4
+.nextarray:     dbra    d4,.eacharray
+                .endif
                 ENDPIECE two_1
                 PIECE   three_1
                 .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF

@@ -34,6 +34,22 @@
                 .endif
                 .endm
 
+; Before a start of another kind over a member of an array: stores the first
+; row of the running member in the record, where that start reads it. A start
+; within a class does not store it.
+                .macro  SETTLE  fx,vector
+                .if     YMXR_ARRAYS
+                cmp.b   #SHAPE_MOVED,\fx+FX_SHAPE(a0)
+                blt.s   .none\~
+                lea     \fx(a0),a3
+                move.l  a2,-(sp)
+                movea.l \vector.w,a2
+                bsr.w   ymxr_settle
+                movea.l (sp)+,a2
+.none\~:
+                .endif
+                .endm
+
 ; Masks the timer of one effect while the frame changes what its ticks
 ; read. The ticks of the other timers go on. The MFP still latches a
 ; timeout of the masked timer, so that tick comes once its mask bit is
@@ -214,6 +230,10 @@ q\{ct}:         bra.w   \{tick}_done
                 READ    \ct
                 bpl.s   .t\~
                 and.b   #$7F,d1
+                .if     YMXR_ARRAYS
+                cmp.b   \fx+FX_TARGET(a0),d1    ; the same target again, as at
+                beq.s   .t\~                    ; the repeat row
+                .endif
                 move.b  d1,\fx+FX_TARGET(a0)
                 .if     YMXR_BUFFERED=0
                 bclr    #6,\fx+FX_SHAPE(a0)     ; a running square has the old
@@ -256,7 +276,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; between the target register and the place would write a row of the old
 ; source to the new target. A tick between the place and the loop cell
 ; would compare the new place with the cell of the old source.
-\{tick}_aim:    lea     \tick(pc),a5
+\{tick}_aim:
+                SETTLE  \fx,\vector
+                lea     \tick(pc),a5
                 .if     YMXR_BUFFERED
 ; The buffered player makes the same writes at play. Its writer opens
 ; the window before it reads the place (buffer.S, PTFX).
@@ -359,6 +381,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; It masks the timer of the effect (MASK), whose mask register and bit
 ; it gets in d3. The high word of d4 has the address of the vector.
 \{tick}_widen:
+                SETTLE  \fx,\vector
                 .if     YMXR_BUFFERED
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 .else
@@ -374,13 +397,76 @@ q\{ct}:         bra.w   \{tick}_done
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 
+                .if     YMXR_ARRAYS
+; The start of a member of an array. a4 is the first fine column less
+; TW2_PTR1, and d0 has the shift of a member in its high word, and the shape
+; and the class in its low word.
+;
+; If the timer has a member of an array of the same class on the same
+; target, only two places and two loop cells change, each by the distance
+; between the old and the new column. The place in the source stays
+; (SPEC.md 1.8.4). A row that resets the place writes row 0 of both columns
+; to the places and to the cells. The four words are written at level 7, so
+; that a tick does not read one column of each source.
+\{tick}_array:  cmp.w   \fx+FX_SHAPE(a0),d0
+                bne.s   \{tick}_first
+                moveq   #0,d1
+                READ    \cm                     ; the member
+                move.w  d1,d4
+                add.w   d4,d4
+                neg.w   d4
+                move.w  TW2_PTR1-2(a4,d4.w),d4  ; its coarse column
+                swap    d0
+                lsl.w   d0,d1                   ; its fine column
+                movea.l \vector.w,a5            ; the running handler
+                suba.l  a5,a4
+                add.w   a4,d1                   ; the new loop cells
+                add.w   a4,d4
+                subi.w  #TW2_PTR2-TW2_PTR1,d4
+                btst    #5,d2
+                bne.s   \{tick}_row0
+                sub.w   TW2_CELLS(a5),d1        ; less the old ones
+                sub.w   TW2_CELLS+CELL_STRIDE(a5),d4
+                move.w  sr,d5
+                move.w  #$2700,sr
+                add.w   d1,TW2_PTR1(a5)
+                add.w   d4,TW2_PTR2(a5)
+                add.w   d1,TW2_CELLS(a5)
+                add.w   d4,TW2_CELLS+CELL_STRIDE(a5)
+                move.w  d5,sr
+                bra.w   \{tick}_rated
+\{tick}_row0:   move.w  sr,d5
+                move.w  #$2700,sr
+                move.w  d1,TW2_PTR1(a5)
+                move.w  d4,TW2_PTR2(a5)
+                move.w  d1,TW2_CELLS(a5)
+                move.w  d4,TW2_CELLS+CELL_STRIDE(a5)
+                move.w  d5,sr
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+; Any other start of a member, in a routine that all effects share (start.S).
+\{tick}_first:  move.w  d1,d5                   ; the number of its array
+                moveq   #0,d1
+                MREAD   \cm                     ; the member
+                move.l  #(\vector<<16)|((\fx-WS_FX)/FX_SIZE),d4
+                move.l  #(((\ier+12)&$FFFF)<<16)|(1<<\bit),d3
+                bsr.w   ymxr_arraystart
+                bclr    #5,d2
+                bra.w   \{tick}_rated
+                .endif
+
 ; The loop cell separates the two shapes: -1 is a square, with two rows
 ; in turn, and -2 is a source of one row, which repeats. If the tune
 ; uses only one of the two, init removes this test, and the branch above
 ; goes straight to that shape. The branch has a word displacement,
 ; because the start of a source of one row comes after that of the
 ; square, which a link can leave out.
-\{tick}_shaped: addq.l  #1,d0
+\{tick}_shaped:
+                .if     YMXR_ARRAYS
+                tst.w   d0                      ; the tag of an array
+                bpl.w   \{tick}_array
+                .endif
+                addq.l  #1,d0
 \{tick}_wide:   bne.w   \{tick}_one
                 ENDPIECE \{eff}_1
 ; A square: its two rows go into the immediates of its two handlers
@@ -389,7 +475,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; the place keeps the half in which the square is.
                 .if     YMXR_LOOPS<>1
                 EPIECE  square,_3,\fx
-\{tick}_square: lea     \sq(pc),a5
+\{tick}_square:
+                SETTLE  \fx,\vector
+                lea     \sq(pc),a5
                 .if     YMXR_BUFFERED
                 lea     \fx(a0),a3
                 move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|\vector,d4

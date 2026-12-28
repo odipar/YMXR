@@ -1296,6 +1296,11 @@ TW3_PTR3        equ     ymxr_three0_ptr3-ymxr_three0+2
 TW3_STEP3       equ     ymxr_three0_step3-ymxr_three0+2
 TW3_LOOP3W      equ     ymxr_three0_loop3-ymxr_three0+2+CELL_SIZE
 TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0
+                .if     YMXR_ARRAYS
+                .if     (4*TW2_SIZE)>ARRAY_ROOM
+                .error  "the handlers for two columns do not fit in a room"
+                .endif
+                .endif
 TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0
 
 ; The counted handler for two columns has the offsets above, and two more: the
