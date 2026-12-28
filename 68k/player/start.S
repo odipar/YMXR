@@ -593,6 +593,10 @@ ymxr_widereset:
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; the effect's record
+                .if     YMXR_PITCH
+                cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)       ; (pitch.S)
+                beq.w   ymxr_preset
+                .endif
                 cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
                 beq.w   .moves                  ; row 0 and moves no place
                 lea     ymxr_timers(pc),a5

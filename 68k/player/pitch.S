@@ -1,56 +1,59 @@
 ; pitch.S - a pitch table (YMXR_PITCH=1, a proposal in SPEC.md 8.4): a source
 ; of levels that moves the tone period of a voice in each tick.
 ;
-; A source for a pitch target has a level in each row, 0 to 15. The rows of the
-; tune select a map for the depth, and the position of the note. A map has the
-; distance of each level from the note, in steps of the table of periods, so
-; the period of a level is one read of that table. The numbers of the maps and
-; of the positions add up, and do not multiply.
+; A source for a pitch target has a level in each row. The rows of the tune
+; select a map for the depth, and the position of the note. A map has the
+; distance of each level from the note, in steps of the table of periods. So
+; the period of a level is one read of that table, at the sum of the two.
 ;
 ; A tick has a handler for each row of the source, a chain, in the workspace.
 ; A handler writes the period of its level, aims the vector at the handler of
-; the next row and ends the interrupt. So a tick reads no place, no marker and
-; no level. The handler of a row has three entries:
+; the next row and ends the interrupt. The period is an immediate of the
+; handler. So a tick reads no place, no marker and no level. The handler of a
+; row has these entries:
 ;
 ; - Both halves of the period. The order of the two writes is safe for the
 ;   step of this row: if the level rises, the period falls, and the fine half
-;   comes first. If the level falls, the coarse half comes first. No tick
-;   leaves the chip with a period that is below both the old and the new one.
+;   comes first. If the level falls, the coarse half comes first. So the chip
+;   never has a period that is below both the old and the new one.
 ; - The fine half alone, if the coarse half of this level is that of the level
 ;   before it.
-; - No write, if the level is the same as in the row before.
+; - No write, if the level is that of the row before.
 ;
-; Each pair of an effect and a source has two chains, each with a page of the
-; periods of its levels. A change of the note or of the depth writes the page
-; and the aims of the chain that does not run, and then moves the vector to the
-; same row of that chain. So a tick reads only finished periods, and a change
-; masks the interrupts for the move of the vector alone.
+; The writes of the frame are in the instructions of a chain as well, so init
+; writes that code too: the fill of a chain. For each level it reads the
+; period, and writes it into the handlers of the rows with that level. For each
+; two levels that follow each other in the source it compares the coarse
+; halves. If the result is another one than before, the fill changes the aims
+; of the rows where one of the two follows the other, and also the condition of
+; the branch that made the comparison.
+;
+; Each pair of an effect and a source has two chains. A change of the note or
+; of the depth fills the chain that does not run, and then moves the vector to
+; the same row of that chain. So a tick reads only finished periods, and a
+; change masks the interrupts for the move of the vector alone.
 ;
 ; The constants are in equates.S.
 
-; ymxr_pstart: starts a pitch source. It fills the page of the chain that does
-; not run, and aims the vector at row 0 of that chain. a4 is the record of the
-; pair. The other registers are as for ymxr_pfill.
+; ymxr_pstart: starts a pitch source, at row 0 of the chain that does not run.
+; a4 is the record of the pair. The other registers are as for ymxr_pfill.
 ymxr_pstart:    move.l  a4,FX_PAIR(a3)
                 move.b  #SHAPE_PITCH,FX_SHAPE(a3)
                 bsr.s   ymxr_pfill
                 movea.w PR_VECTOR(a6),a3
-                move.l  PS_CHAIN(a2),(a3)
-                lea     YM_SELECT.w,a2
+                move.l  a5,(a3)
                 rts
 
-; ymxr_pmove: another note or depth for the pitch source that runs. It fills
-; the page of the chain that does not run, and moves the vector to the same row
-; there. The row is entered at both halves, because the coarse half on the chip
-; is that of the old note.
+; ymxr_pmove: another note or depth for the pitch source that runs. The row
+; that comes next is entered at both halves, because the coarse half on the
+; chip is that of the old note.
 ymxr_pmove:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 bne.s   .none
                 bsr.s   ymxr_pfill
                 movea.w PR_VECTOR(a6),a3
                 addq.l  #2,a3
-                move.w  PS_LOW(a2),d0
-                move.w  PR_IDLE(a6),d1          ; the part that ran until now
-                sub.w   PR_SUB+PS_LOW(a6,d1.w),d0       ; from chain to chain
+                move.w  a5,d0
+                sub.w   d4,d0                   ; from chain to chain
                 moveq   #-PC_ROW,d1
                 move.w  sr,d3
                 move.w  #$2700,sr
@@ -58,17 +61,12 @@ ymxr_pmove:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 add.w   d0,d1
                 move.w  d1,(a3)
                 move.w  d3,sr
-                lea     YM_SELECT.w,a2
 .none:          rts
 
-; ymxr_pfill: fills the page of the chain that does not run, and makes it the
-; one that runs. d0 is the position in bytes, d1 the map, a3 the record of the
-; effect and a0 the workspace. Returns the record of the pair in a6 and the
-; part of the chain in a2. d0 to d5 and a3 to a6 are clobbered.
-;
-; The periods of a map fall as the level rises. The levels are read from the
-; highest to the lowest, so the coarse half grows from one level to the next,
-; and the borrow of the subtraction is the mark of a step.
+; ymxr_pfill: fills the chain that does not run, and makes it the one that
+; runs. d0 is the position in bytes, d1 the map, a3 the record of the effect
+; and a0 the workspace. Returns the record of the pair in a6, this chain in a5
+; and the other one in d4. d0, d1, d3 and a3 to a6 are clobbered.
 ymxr_pfill:     movea.l FX_PAIR(a3),a6
                 movea.l WS_PERIODS(a0),a4
                 adda.w  d0,a4
@@ -76,84 +74,18 @@ ymxr_pfill:     movea.l FX_PAIR(a3),a6
                 and.w   #$FF,d1
                 add.w   d1,d1
                 adda.w  (a3,d1.w),a3            ; the map
-                move.w  PR_IDLE(a6),d5
-                lea     PR_SUB(a6,d5.w),a2
-                movea.l PS_PAGE(a2),a5
-                eori.w  #PS_SIZE,PR_IDLE(a6)
-                moveq   #0,d4
-                moveq   #-1,d0
-                moveq   #-1,d1
-                move.w  PR_FILL(a6),d3
-                jmp     ymxr_plevels(pc,d3.w)
-; One level: its period, its two cells and the mark of a step. Each block is 16
-; bytes.
-PLEVEL_LEVEL    set     15
-                .macro  PLEVEL  cur,prev
-                adda.w  (a3)+,a4
-                move.w  (a4),\cur               ; the fine and the coarse half
-                move.w  \cur,PLEVEL_LEVEL*4+2(a5)
-                move.b  \cur,PLEVEL_LEVEL*4+2+PG_COARSE(a5)
-                sub.b   \cur,\prev
-                addx.w  d4,d4
-PLEVEL_LEVEL    set     PLEVEL_LEVEL-1
-                .endm
-ymxr_plevels:   .rept   8
-                PLEVEL  d1,d0
-                PLEVEL  d0,d1
-                .endr
-                .if     (*-ymxr_plevels)<>256
-                .error  "a level of the fill is not 16 bytes"
-                .endif
-                move.w  PS_MARKS(a2),d3
-                cmp.w   d3,d4
-                bne.s   ymxr_paims
-                rts
+                movem.l (a6),d4/a5              ; PR_NOW and PR_IDLE
+                move.l  a5,(a6)
+                move.l  d4,PR_IDLE(a6)
+                move.w  PR_CODE(a6),d3
+                jmp     (a5,d3.w)
 
-; The steps of the coarse half are between other levels than before. The rows
-; that cross an old step get the entry for the fine half alone, and then the
-; rows that cross a new one get the entry for both halves. A list has an index
-; of 15 less its level, which is what the count of the dbcs is at that bit.
-ymxr_paims:     move.w  d4,PS_MARKS(a2)
-                movea.l PS_CHAIN(a2),a4
-                move.w  a4,d5
-                move.w  d4,d0                   ; the steps that are gone
-                not.w   d0
-                and.w   d3,d0
-                beq.s   .set
-                moveq   #15,d1
-.oldbit:        lsr.w   #1,d0
-                dbcs    d1,.oldbit
-                bcc.s   .set
-                lea     PR_HEADS(a6),a3
-                adda.w  d1,a3
-                adda.w  d1,a3
-                adda.w  (a3),a3
-                move.w  (a3)+,d3
-                bmi.s   .oldnext
-.old:           movea.w (a3)+,a5                ; the aim
-                move.w  (a3)+,d2
-                add.w   d5,d2
-                move.w  d2,(a4,a5.w)
-                dbra    d3,.old
-.oldnext:       dbra    d1,.oldbit
-.set:           moveq   #15,d1
-.newbit:        lsr.w   #1,d4
-                dbcs    d1,.newbit
-                bcc.s   .done
-                lea     PR_HEADS(a6),a3
-                adda.w  d1,a3
-                adda.w  d1,a3
-                adda.w  (a3),a3
-                move.w  (a3)+,d3
-                bmi.s   .newnext
-.new:           movea.w (a3)+,a5
-                moveq   #-PC_ROW,d2             ; both halves: the first byte
-                and.w   (a3)+,d2                ; of the row
-                add.w   d5,d2
-                move.w  d2,(a4,a5.w)
-                dbra    d3,.new
-.newnext:       dbra    d1,.newbit
-.done:          rts
+; ymxr_preset: a row that resets the place of a pitch source, and starts none.
+; a3 is the record of the effect.
+ymxr_preset:    movea.l FX_PAIR(a3),a5
+                movea.w PR_VECTOR(a5),a3
+                move.l  (a5),(a3)
+                rts
 
 ; The words of each effect in its chains: the low word of its vector, the end
 ; of its interrupt and the register for that.
@@ -241,80 +173,87 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 movea.l a0,a3
                 adda.l  d1,a3                   ; its DTX1 table
                 move.w  DT_ROWS+2(a3),d7
-                lea     DT_PAYLOAD(a3),a3       ; its rows
-; The two chains begin at a multiple of 32, in one block of 64 KB, so that an
-; aim writes the low word of the vector alone.
-                move.l  a2,d1
-                add.l   #PC_ROW-1,d1
+                lea     DT_PAYLOAD(a3),a5       ; its rows
+; The levels without the marker, with the last two before them and the first
+; after them.
+                movea.l a2,a3
+                addq.l  #2,a3
+                move.w  d7,d2
+                subq.w  #1,d2
+                movea.l a3,a4
+.level:         moveq   #$7F,d1
+                and.b   (a5)+,d1
+                move.b  d1,(a4)+
+                dbra    d2,.level
+                move.b  (a3),(a4)
+                move.b  -1(a4),-1(a3)
+                move.b  -2(a4),-2(a3)
+; The chains begin at a multiple of 64. The two are in one block of 64 KB, so
+; that an aim writes the low word of the vector alone.
+                move.l  a4,d1
+                add.l   #PC_ROW,d1
                 and.b   #-PC_ROW,d1
                 move.w  d7,d2
-                lsl.w   #6,d2                   ; the bytes of both
+                mulu    #PC_MOST,d2             ; the most bytes of both
+                add.w   #PC_MOST0,d2
                 move.w  d1,d3
                 add.w   d2,d3
                 bcc.s   .inblock
-                beq.s   .inblock
                 clr.w   d1
                 add.l   #$10000,d1
 .inblock:       movea.l d1,a2                   ; the first chain
-                lea     (a2,d2.w),a5            ; its page
-                lea     PG_SIZE*2(a5),a4        ; the record
-; The entry of the source in WS_SOURCES.
+                bsr     ymxr_pchain             ; a5 is its end
+; The second chain is a copy, with its aims in itself.
+                move.l  a5,d1
+                sub.l   a2,d1
+                move.w  d1,d2
+                lsr.w   #1,d2
+                subq.w  #1,d2
+                add.w   #PC_ROW-1,d1
+                and.w   #-PC_ROW,d1             ; the bytes of a chain
+                movea.l a2,a4
+                lea     (a2,d1.w),a5
+.copy:          move.w  (a4)+,(a5)+
+                dbra    d2,.copy
+                lea     (a2,d1.w),a5
+                moveq   #0,d2
+.row:           move.b  (a3,d2.w),d3
+                moveq   #PC_AIM,d4
+                cmp.b   -1(a3,d2.w),d3
+                bcs.s   .one
+                beq.s   .same
+                add.w   d1,PC_RISE+PC_AIM-8(a5) ; the aim of the fine half
+                bra.s   .one
+.same:          moveq   #PC_SAME+2,d4
+.one:           add.w   d1,(a5,d4.w)
+                lea     PC_ROW(a5),a5
+                addq.w  #1,d2
+                cmp.w   d7,d2
+                bcs.s   .row
+; The record of the pair.
+                lea     (a2,d1.w),a5
+                lea     (a5,d1.w),a4
+                move.l  a4,d3                   ; for WS_SOURCES
+                move.l  a2,(a4)+                ; PR_NOW
+                move.l  a5,(a4)+                ; PR_IDLE
+                moveq   #0,d1
+                move.w  4(a1),d1
+                add.l   (sp),d1
+                move.l  d1,(a4)+                ; PR_LIST
+                move.w  d7,d1
+                lsl.w   #6,d1
+                move.w  d1,(a4)+                ; PR_CODE, after the rows
+                moveq   #0,d1
+                move.b  (a1),d1
+                mulu    #6,d1
+                lea     ymxr_pwords(pc),a3
+                move.w  (a3,d1.w),d1
+                subq.w  #2,d1
+                move.w  d1,(a4)+                ; PR_VECTOR
                 add.w   d0,d0
-                move.l  a4,WS_SOURCES-8(a6,d0.w)
+                move.l  d3,WS_SOURCES-8(a6,d0.w)
                 moveq   #TAG_PITCH,d1
                 move.l  d1,WS_SOURCES-4(a6,d0.w)
-; The selects of the two pages.
-                move.l  a4,-(sp)
-                moveq   #0,d0
-                move.b  2(a1),d0                ; the voice
-                add.w   d0,d0                   ; its fine register
-                ror.w   #8,d0
-                swap    d0
-                movea.l a5,a4
-                moveq   #2-1,d2
-.page:          moveq   #16-1,d1
-.fine:          move.l  d0,(a4)+
-                dbra    d1,.fine
-                add.l   #$01000000,d0
-                moveq   #16-1,d1
-.coarse:        move.l  d0,(a4)+
-                dbra    d1,.coarse
-                sub.l   #$01000000,d0
-                dbra    d2,.page
-                movea.l (sp)+,a4
-; The record and the two chains.
-                moveq   #0,d5
-                move.b  (a1),d5                 ; the effect
-                mulu    #6,d5
-                lea     ymxr_pwords(pc),a3
-                move.w  (a3,d5.w),d0
-                subq.w  #2,d0
-                clr.w   (a4)+                   ; PR_IDLE
-                move.w  d0,(a4)+                ; PR_VECTOR
-                moveq   #16,d0
-                sub.b   3(a1),d0                ; the levels that it has not
-                lsl.w   #4,d0
-                move.w  d0,(a4)+                ; PR_FILL
-                moveq   #0,d0
-                move.w  4(a1),d0
-                add.l   (sp),d0
-                move.l  d0,(a4)+                ; PR_LIST
-                moveq   #0,d0
-                move.b  1(a1),d0
-                lsl.w   #2,d0
-                move.l  TF_INDEX-4(a0,d0.w),d1
-                add.l   d1,d1
-                asr.l   #1,d1
-                lea     DT_PAYLOAD(a0,d1.l),a3  ; the rows
-                moveq   #2-1,d4
-.chain:         move.l  a2,(a4)+                ; PS_CHAIN
-                move.l  a5,(a4)+                ; PS_PAGE
-                clr.w   (a4)+                   ; PS_MARKS
-                move.w  a2,(a4)+                ; PS_LOW
-                bsr.s   ymxr_pchain
-                lea     PG_SIZE(a5),a5
-                dbra    d4,.chain
-                bsr     ymxr_plists
                 movea.l a4,a2                   ; the first free byte
                 addq.l  #PB_PAIR,a1
 .next:          dbra    d6,.pair
@@ -322,128 +261,258 @@ ymxr_pinit:     movem.l d0-d7/a0-a5,-(sp)
                 movem.l (sp)+,d0-d7/a0-a5
                 rts
 
-; ymxr_pchain: writes one chain, of the fine half alone in each row. a2 is its
-; first byte, and a5 its page. a3 has the levels, d7 is their number, and d5 the
-; offset of the effect in ymxr_pwords. Returns the end of the chain in a2.
-ymxr_pchain:    movem.l d0-d6/a3-a4,-(sp)
+; ymxr_pchain: writes one chain and its fill. a2 is its first byte, a3 has the
+; levels, with the last two before them and the first after them. d7 is their
+; number, and a1 the pair in the pitch block. Returns the end in a5.
+ymxr_pchain:    movem.l d0-d6/a0/a4/a6,-(sp)
+                moveq   #0,d5
+                move.b  (a1),d5                 ; the effect
+                mulu    #6,d5
                 lea     ymxr_pwords(pc),a4
                 adda.w  d5,a4
-                move.w  a2,d6                   ; the first row
-                moveq   #$7F,d3
-                and.b   -1(a3,d7.w),d3          ; the level before row 0
-                move.w  d7,d4
-.row:           moveq   #$7F,d0
-                and.b   (a3)+,d0                ; the level
-                move.w  d0,d1
-                add.w   d1,d1
-                add.w   d1,d1
-                add.w   a5,d1
-                sub.w   a2,d1                   ; its fine half, from the row
-                moveq   #PC_ROW,d5
-                add.w   a2,d5                   ; the next row
-                move.w  #$21FA,(a2)+            ; move.l d16(pc),(xxx).w
-                cmp.w   d3,d0
-                bcs.s   .falls
-                subq.w  #2,d1
-                move.w  d1,(a2)+                ; the fine half,
-                move.w  #YM_SELECT&$FFFF,(a2)+
-                move.w  #$21FA,(a2)+
-                add.w   #PG_COARSE-6,d1
-                move.w  d1,(a2)+                ; the coarse one
-                move.w  #YM_SELECT&$FFFF,(a2)+
-                move.w  #$21FA,(a2)+
-                sub.w   #PG_COARSE+6,d1
-                bra.s   .last
-.falls:         add.w   #PG_COARSE-2,d1
-                move.w  d1,(a2)+                ; the coarse half
-                move.w  #YM_SELECT&$FFFF,(a2)+
-                move.w  #$21FA,(a2)+
-                sub.w   #PG_COARSE+6,d1
-.last:          move.w  d1,(a2)+                ; and the fine one, the last
-                move.w  #YM_SELECT&$FFFF,(a2)+
+                moveq   #0,d6
+                move.b  2(a1),d6                ; the voice
+                add.w   d6,d6
+                lsl.w   #8,d6                   ; the select of its fine half
+; A row that has the level of the row before it reads the two halves from the
+; last row that has them as immediates. a0 is the coarse half there, and a6 the
+; fine one. For row 0 that can be one of the last rows.
+                move.w  d7,d0
+.back:          subq.w  #1,d0
+                move.b  (a3,d0.w),d1
+                sub.b   -1(a3,d0.w),d1
+                beq.s   .back
+                scs     d1                      ; it falls
+                lsl.w   #6,d0
+                lea     2(a2,d0.w),a0
+                lea     10(a2,d0.w),a6
+                tst.b   d1
+                bne.s   .halves
+                exg     a0,a6
+.halves:        movea.l a2,a5
+                moveq   #0,d4                   ; the row
+.row:           move.b  (a3,d4.w),d0            ; its level
+                move.b  -1(a3,d4.w),d3          ; and the one before it
 ; The aim: the entry of the next row without the coarse half.
-                move.w  d0,d3
-                subq.w  #1,d4
-                bne.s   .inside
-                move.w  d6,d5                   ; after the last row the first
-                suba.w  d7,a3
-.inside:        moveq   #$7F,d2
-                and.b   (a3),d2
-                cmp.w   d3,d2
-                bhi.s   .rises
-                beq.s   .equal
-                addq.w  #PC_RISE,d5
-                bra.s   .aim
-.equal:         add.w   #PC_NONE,d5
-                bra.s   .aim
-.rises:         add.w   #PC_FALL,d5
-.aim:           move.w  #$31FC,(a2)+            ; move.w #imm,(xxx).w
-                move.w  d5,(a2)+
-                move.w  (a4),(a2)+
-                move.w  #$11FC,(a2)+            ; move.b #imm,(xxx).w
-                move.l  2(a4),(a2)+
-                move.w  #$4E73,(a2)+            ; rte
-                moveq   #PC_ROW-1,d1            ; to the next multiple of 32
-                move.l  a2,d2
-                add.l   d1,d2
+                moveq   #PC_ROW,d1
+                add.w   a5,d1
+                addq.w  #1,d4
+                cmp.w   d7,d4
+                bcs.s   .in
+                move.w  a2,d1                   ; after the last row the first
+.in:            moveq   #PC_SAME,d2
+                cmp.b   (a3,d4.w),d0
+                beq.s   .entry
+                bhi.s   .lower
+                moveq   #PC_RISE,d2
+                bra.s   .entry
+.lower:         moveq   #PC_FALL,d2
+.entry:         add.w   d2,d1
+                cmp.b   d3,d0
+                beq.s   .same
+                bcs.s   .falls
+                lea     2(a5),a6
+                lea     10(a5),a0
+                bsr.s   .fine
+                bsr.s   .coarse
+                bsr.s   .last
+                addq.l  #2,a5                   ; PC_RISE
+                bsr.s   .fine
+                bsr.s   .last
+                bra.s   .pad
+.falls:         lea     2(a5),a0
+                lea     10(a5),a6
+                bsr.s   .coarse
+                bsr.s   .fine                   ; PC_FALL
+                bsr.s   .last
+                bra.s   .pad
+.same:          move.l  a0,d2
+                bsr.s   .read
+                move.l  a6,d2
+                bsr.s   .read
+                bsr.s   .last                   ; PC_SAME
+.pad:           move.l  a5,d2                   ; to the next multiple of 64
+                add.l   #PC_ROW-1,d2
                 and.b   #-PC_ROW,d2
-                movea.l d2,a2
-                tst.w   d4
-                bne     .row
-                movem.l (sp)+,d0-d6/a3-a4
+                movea.l d2,a5
+                cmp.w   d7,d4
+                bcs.s   .row
+                bra.s   .fill
+
+.coarse:        move.w  #$21FC,(a5)+            ; move.l #imm,(xxx).w
+                move.w  d6,(a5)
+                add.w   #$0100,(a5)+
+                bra.s   .value
+.fine:          move.w  #$21FC,(a5)+
+                move.w  d6,(a5)+
+.value:         clr.w   (a5)+
+                move.w  #YM_SELECT&$FFFF,(a5)+
+                rts
+.read:          move.w  #$21FA,(a5)+            ; move.l d16(pc),(xxx).w
+                sub.l   a5,d2
+                move.w  d2,(a5)+
+                move.w  #YM_SELECT&$FFFF,(a5)+
+                rts
+.last:          move.w  #$31FC,(a5)+            ; move.w #imm,(xxx).w
+                move.w  d1,(a5)+
+                move.w  (a4),(a5)+
+                move.w  #$11FC,(a5)+            ; move.b #imm,(xxx).w
+                move.l  2(a4),(a5)+
+                move.w  #$4E73,(a5)+            ; rte
                 rts
 
-; ymxr_plists: writes the heads and the lists of a pair. a4 is the place of the
-; heads, a3 has the levels, and d7 is their number. Returns the end in a4.
-ymxr_plists:    movem.l d0-d6/a0-a2,-(sp)
-                lea     32(a4),a2
-                moveq   #15,d6                  ; the level below the step
-.head:          move.l  a2,d0
-                sub.l   a4,d0
-                move.w  d0,(a4)+                ; the list, from its head
-                movea.l a2,a1
-                move.w  #-1,(a2)+               ; its rows less 1
-                movea.l a3,a0
-                moveq   #$7F,d2
-                and.b   -1(a3,d7.w),d2          ; the last level
-                moveq   #$7F,d3
-                and.b   -2(a3,d7.w),d3          ; and the one before it
-                move.w  d7,d4
-                subq.w  #1,d4
-                lsl.w   #5,d4
-                add.w   #PC_AIMF,d4
-                cmp.w   d3,d2
-                bcc.s   .aimed
-                subq.w  #PC_AIMF-PC_AIMR,d4     ; the aim of the last row
-.aimed:         moveq   #0,d5
-.scan:          moveq   #$7F,d0
-                and.b   (a0)+,d0
-                cmp.w   d6,d2
-                shi     d1
+; The fill, after the rows. a3 is there the map, a4 the period, and a5 the
+; chain. The period is in d0 and d1 in turn, so the other one has that of the
+; level above.
+.fill:          lea     -32(sp),sp
+                movea.l sp,a4                   ; the coarse half of each level
+                moveq   #0,d6
+                move.b  3(a1),d6
+                subq.w  #1,d6                   ; the level
+                moveq   #0,d3                   ; the register
+.level:         move.w  #$D8DB,(a5)+            ; adda.w (a3)+,a4
+                move.w  d3,d0
+                ror.w   #7,d0
+                or.w    #$3014,d0
+                move.w  d0,(a5)+                ; move.w (a4),d0
+                moveq   #0,d5                   ; the levels above it that are
+                                                ; next to it in the source
+                moveq   #0,d4                   ; the row
+                moveq   #0,d2                   ; its first byte
+.rows:          moveq   #0,d0
+                move.b  (a3,d4.w),d0
+                moveq   #0,d1
+                move.b  -1(a3,d4.w),d1
+                cmp.w   d0,d1
+                beq.s   .nextrow
                 cmp.w   d6,d0
-                shi     d3
-                cmp.b   d1,d3
-                beq.s   .apart
-                addq.w  #1,(a1)
-                move.w  d4,(a2)+                ; the aim at this row
-                moveq   #PC_RISE,d1
-                cmp.w   d2,d0
-                bcs.s   .entry
-                moveq   #PC_FALL,d1
-.entry:         add.w   d5,d1
-                move.w  d1,(a2)+
-.apart:         move.w  d5,d4
-                add.w   #PC_AIMF,d4
-                cmp.w   d2,d0
-                bcc.s   .own
-                subq.w  #PC_AIMF-PC_AIMR,d4
-.own:           move.w  d0,d2
-                add.w   #PC_ROW,d5
-                move.w  d5,d1
-                lsr.w   #5,d1
-                cmp.w   d7,d1
-                bcs.s   .scan
-                dbra    d6,.head
-                movea.l a2,a4
-                movem.l (sp)+,d0-d6/a0-a2
+                bne.s   .steps
+                move.w  d1,-(sp)
+                cmp.w   d0,d1
+                bcs.s   .rising
+                moveq   #PC_FALL+4,d1
+                bsr     .putfine
+                moveq   #4,d1
+                bra.s   .putcoarse
+.rising:        moveq   #4,d1
+                bsr     .putfine
+                moveq   #PC_RISE+4,d1
+                bsr     .putfine
+                moveq   #12,d1
+.putcoarse:     add.w   d2,d1
+                move.w  #$1B40,(a5)             ; move.b d0,d16(a5)
+                or.w    d3,(a5)+
+                move.w  d1,(a5)+
+                move.w  d6,d0
+                add.w   d0,d0
+                move.w  d1,(a4,d0.w)
+                move.w  d6,d0
+                move.w  (sp)+,d1
+.steps:         cmp.w   d1,d0
+                bcc.s   .ordered
+                exg     d0,d1
+.ordered:       cmp.w   d6,d1
+                bne.s   .nextrow
+                bset    d0,d5
+.nextrow:       add.w   #PC_ROW,d2
+                addq.w  #1,d4
+                cmp.w   d7,d4
+                bcs     .rows
+; The comparisons of the coarse half with that of each such level.
+                move.w  d6,d0
+.above:         addq.w  #1,d0
+                cmp.w   #16,d0
+                bcc.s   .below
+                btst    d0,d5
+                beq.s   .above
+                move.w  d3,d1
+                ror.w   #7,d1
+                move.w  d0,d2
+                sub.w   d6,d2
+                subq.w  #1,d2
+                bne.s   .far
+                or.w    #$B001,d1               ; cmp.b d1,d0: the level above
+                eor.w   d3,d1
+                move.w  d1,(a5)+
+                bra.s   .branch
+.far:           or.w    #$B02D,d1               ; cmp.b d16(a5),d0
+                move.w  d1,(a5)+
+                move.w  d0,d2
+                add.w   d2,d2
+                move.w  (a4,d2.w),(a5)+
+.branch:        move.l  a5,-(sp)
+                move.w  #$6600,(a5)+            ; bne.w
+                move.b  d6,(a5)+                ; the two levels, for the loop
+                move.b  d0,(a5)+                ; below
+                bra.s   .above
+.below:         eori.w  #1,d3
+                dbra    d6,.level
+                move.w  #$4E75,(a5)+            ; rts
+                bra.s   .toggle
+
+.putfine:       add.w   d2,d1
+                move.w  #$3B40,(a5)             ; move.w d0,d16(a5)
+                or.w    d3,(a5)+
+                move.w  d1,(a5)+
+                rts
+
+; For each comparison the code that changes the aims between the two entries of
+; a row, and the condition of its branch: eori.b #imm,d16(a5) for each.
+.toggle:        cmpa.l  a4,sp
+                beq.s   .built
+                movea.l (sp)+,a0                ; the branch
+                move.b  2(a0),d5                ; the lower level
+                move.b  3(a0),d6                ; and the higher one
+                move.w  a5,d0
+                sub.w   a0,d0
+                subq.w  #2,d0
+                move.w  d0,2(a0)
+                moveq   #0,d4                   ; the row
+                move.w  d7,d2
+                subq.w  #1,d2                   ; and the one before it
+.step:          lsl.w   #6,d2
+                move.b  (a3,d4.w),d0
+                move.b  -1(a3,d4.w),d1
+                moveq   #PC_FALL,d3
+                cmp.b   d0,d1
+                bhi.s   .down
+                exg     d0,d1
+                moveq   #PC_RISE,d3
+.down:          cmp.b   d0,d5
+                bne.s   .other
+                cmp.b   d1,d6
+                bne.s   .other
+                move.b  -1(a3,d4.w),d0          ; the row before
+                cmp.b   -2(a3,d4.w),d0
+                beq.s   .aimsame
+                bcs.s   .aimone
+                moveq   #PC_RISE+PC_AIM-8+1,d1
+                bsr.s   .change
+.aimone:        moveq   #PC_AIM+1,d1
+                bra.s   .aim
+.aimsame:       moveq   #PC_SAME+2+1,d1
+.aim:           bsr.s   .change
+.other:         move.w  d4,d2
+                addq.w  #1,d4
+                cmp.w   d7,d4
+                bcs.s   .step
+                moveq   #1,d3                   ; bne.w or beq.w
+                move.w  a0,d2
+                sub.w   a2,d2
+                moveq   #0,d1
+                bsr.s   .change
+                move.w  #$6000,(a5)+            ; bra.w
+                move.w  a0,d0
+                addq.w  #4,d0
+                sub.w   a5,d0
+                move.w  d0,(a5)+
+                bra.s   .toggle
+.change:        move.w  #$0A2D,(a5)+
+                move.w  d3,(a5)+
+                add.w   d2,d1
+                move.w  d1,(a5)+
+                rts
+
+.built:         lea     32(sp),sp
+                movem.l (sp)+,d0-d6/a0/a4/a6
                 rts

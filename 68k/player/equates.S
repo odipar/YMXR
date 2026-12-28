@@ -962,41 +962,25 @@ PB_PAIR         equ     8               ; the size of a pair: the effect, the
                                         ; levels, and a word with the offset
                                         ; of the list of its maps
 
-; A row of a chain, 32 bytes, at a multiple of 32.
-PC_ROW          equ     32
-PC_NONE         equ     18              ; the entry without a write
-PC_FALL         equ     12              ; the fine half alone, where the level
-                                        ; rises
-PC_RISE         equ     6               ; the same where it falls
-PC_AIMF         equ     20              ; the aim, where the level rises or
-PC_AIMR         equ     14              ; stays, and where it falls
+; A row of a chain, 64 bytes, at a multiple of 64. Its first byte is the entry
+; for both halves.
+PC_ROW          equ     64
+PC_FALL         equ     8               ; the entry for the fine half alone,
+                                        ; where the level falls
+PC_RISE         equ     32              ; and where it rises, a copy
+PC_SAME         equ     12              ; the entry without a write
+PC_AIM          equ     18              ; the aim, 8 bytes less far in the copy
+                                        ; and at PC_SAME+2 without a write
+PC_MOST         equ     2*(PC_ROW+46)   ; the most bytes of the two chains of a
+PC_MOST0        equ     2*(16*4+2+PC_ROW)       ; pair, for each row and more
 
-; A page: for each of 16 levels the select and the value of the fine half, and
-; after these the same for the coarse half.
-PG_COARSE       equ     64
-PG_SIZE         equ     128
-
-; The record of a pair, after its two pages.
-PR_IDLE         equ     0               ; the part of the chain that does not
-                                        ; run, 0 or PS_SIZE
-PR_VECTOR       equ     2               ; the vector of the timer
-PR_FILL         equ     4               ; the offset in the fill of its
-                                        ; highest level
-PR_LIST         equ     6               ; the list of its maps
-PR_SUB          equ     10              ; two parts, one for each chain
-PS_CHAIN        equ     0               ; the chain
-PS_PAGE         equ     4               ; its page
-PS_MARKS        equ     8               ; bit b: the coarse half differs
-                                        ; between levels b and b + 1
-PS_LOW          equ     10              ; the low word of the chain
-PS_SIZE         equ     12
-PR_HEADS        equ     PR_SUB+PS_SIZE+PS_SIZE  ; for level 15 - i the offset
-                                        ; of the list of the rows that cross
-                                        ; between it and the next level
-PR_LISTS        equ     PR_HEADS+32     ; the lists. Each has the number of
-                                        ; its rows less 1, and for each row
-                                        ; the offset of the aim, and that of
-                                        ; the entry for the fine half alone
+; The record of a pair, after its two chains.
+PR_NOW          equ     0               ; the chain that runs
+PR_IDLE         equ     4               ; and the other one
+PR_LIST         equ     8               ; the list of its maps
+PR_CODE         equ     12              ; the fill, from the chain
+PR_VECTOR       equ     14              ; the vector of the timer
+PR_SIZE         equ     16
                 .endif
 
 ; The chip.

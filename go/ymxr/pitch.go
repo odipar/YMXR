@@ -155,33 +155,73 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 	return out, nil
 }
 
-// The parts of the workspace of a pitch block, as in 68k/player/pitch.S.
+// The parts of the workspace of a pitch block, as in 68k/player/pitch.S: the
+// bytes of a row of a chain, of the record of a pair, and the most bytes of
+// two chains with their fill, for each row and more.
 const (
-	pitchRow    = 32
-	pitchPages  = 256
-	pitchRecord = 66
-	pitchLists  = 32
+	pitchRow    = 64
+	pitchRecord = 16
+	pitchMost   = 2 * (pitchRow + 46)
+	pitchMost0  = 2 * (16*4 + 2 + pitchRow)
 )
 
 // Room returns the bytes that the player needs in its workspace for the table
-// of periods and the chains. The chains begin at a multiple of 32, and those
-// of a pair do not cross a multiple of 65,536, for which there is room for the
-// longest pair once more.
+// of periods and the pairs. The two chains of a pair do not cross a multiple of
+// 65,536, for which there is room for the longest pair once more.
 func (p Pitch) Room(sources []*dtx.Table) int {
 	room := Align(2 * p.Entries)
 	longest := 0
 	for _, pair := range p.Pairs {
-		levels := sources[pair.Source-1].Column(0)
-		steps := 0
-		before := int(levels[len(levels)-1]) &^ Mark
-		for _, one := range levels {
-			level := int(one) &^ Mark
-			steps += max(level-before, before-level)
-			before = level
-		}
-		chains := 2 * pitchRow * len(levels)
-		room += pitchRow - 1 + chains + pitchPages + pitchRecord + pitchLists + 4*steps
-		longest = max(longest, chains)
+		levels := levelsOf(sources[pair.Source-1])
+		room += len(levels) + 3 + pitchRow + 2*pitchChain(levels) + pitchRecord
+		longest = max(longest, pitchMost*len(levels)+pitchMost0)
 	}
 	return Align(room + longest)
+}
+
+// levelsOf returns the levels of a source, without the marker.
+func levelsOf(source *dtx.Table) []int {
+	var out []int
+	for _, one := range source.Column(0) {
+		out = append(out, int(one)&^Mark)
+	}
+	return out
+}
+
+// pitchChain returns the bytes of one chain with its fill, a multiple of
+// pitchRow.
+func pitchChain(levels []int) int {
+	type step struct{ low, high int }
+	size := pitchRow*len(levels) + 2
+	seen, steps := map[int]bool{}, map[step]bool{}
+	before := func(row, back int) int {
+		return levels[(row-back+2*len(levels))%len(levels)]
+	}
+	for row, level := range levels {
+		if !seen[level] {
+			seen[level] = true
+			size += 4
+		}
+		last := before(row, 1)
+		if last == level {
+			continue
+		}
+		// the writes of the row, and the aims at it in the row before
+		size += 8 + 6
+		if level > last {
+			size += 4
+		}
+		if before(row, 2) < last {
+			size += 6
+		}
+		one := step{min(level, last), max(level, last)}
+		if !steps[one] {
+			steps[one] = true
+			size += 16
+			if one.high-one.low > 1 {
+				size += 2
+			}
+		}
+	}
+	return (size + pitchRow - 1) &^ (pitchRow - 1)
 }
