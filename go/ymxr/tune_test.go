@@ -241,20 +241,31 @@ func TestATuneWithEveryGroupHasThePitchColumnsAfterTheCuts(t *testing.T) {
 // the rows and the levels of the source, and 522 for a reset of the place. The
 // start in row 3 has 528 more, because it goes on at the place of a source with
 // another number of rows.
+//
+// With cuts and a deferred start on effects 0 and 1, a new period has 960 more,
+// a new fine half 290 and the deferred start in row 3 1,800. The start of effect
+// 1 in row 0 leaves the cut column unset, and has 800 more.
 func TestTheCyclesOfARowOfAPitchSource(t *testing.T) {
-	columns := built.Pitched()
-	with := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
-	for c := ymxr.C; c < len(columns.Column); c++ {
-		columns.Column[c] = make([]byte, len(with))
-	}
-	without := ymxr.RowCycles(columns.Column, columns.Effects, built.PitchSources().All())
-	got := make([]int, len(with))
-	for row := range got {
-		got[row] = with[row] - without[row]
-	}
-	want := []int{1976, 414, 2334, 1040, 1976, 522, 0, 986, 676, 1456, 986, 1920}
-	if !slices.Equal(got, want) {
-		t.Errorf("the rows have %v, not %v", got, want)
+	for _, one := range []struct {
+		columns ymxr.Columns
+		want    []int
+	}{
+		{built.Pitched(), []int{1976, 414, 2334, 1040, 1976, 522, 0, 986, 676, 1456, 986, 1920}},
+		{built.PitchedParts(),
+			[]int{2776, 704, 4254, 2840, 1976, 522, 0, 1946, 676, 2416, 1946, 3840}},
+	} {
+		columns, sources := one.columns, built.PitchSourcesOf(one.columns).All()
+		with := ymxr.RowCycles(columns.Column, columns.Effects, sources, columns.Pitch)
+		for c := ymxr.PitchColumnOf(columns.Effects); c < len(columns.Column); c++ {
+			columns.Column[c] = make([]byte, len(with))
+		}
+		got := ymxr.RowCycles(columns.Column, columns.Effects, sources, columns.Pitch)
+		for row := range got {
+			got[row] = with[row] - got[row]
+		}
+		if !slices.Equal(got, one.want) {
+			t.Errorf("the rows have %v, not %v", got, one.want)
+		}
 	}
 }
 

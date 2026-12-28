@@ -210,7 +210,7 @@ func busyOf(tune ymxr.File) []int {
 		sources = append(sources, ymxr.Source{Columns: ymxr.TableColumns(source),
 			Repeat: source.Repeat(), Counted: tune.Counted[n]})
 	}
-	cycles := ymxr.RowCycles(ymxr.TableColumns(tune.Table), tune.Effects, sources)
+	cycles := ymxr.RowCycles(ymxr.TableColumns(tune.Table), tune.Effects, sources, tune.Pitch)
 	busy := append([]int{0}, cycles[:len(cycles)-1]...)
 	if repeat := tune.Table.Repeat(); repeat < len(busy) {
 		busy[repeat] = max(busy[repeat], cycles[len(cycles)-1])

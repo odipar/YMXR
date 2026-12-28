@@ -692,7 +692,8 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	if chosen {
 		total += live * len(rings)
 	}
-	busy := busyOf(packers, columns.Column, repeat, columns.Effects, sources.All())
+	busy := busyOf(packers, columns.Column, repeat, columns.Effects, sources.All(),
+		columns.Pitch)
 	count := &watched{said: said, total: total}
 	first := []dtx.Packer{around(packers[0], count)}
 	every := make([]dtx.Packer, len(packers))

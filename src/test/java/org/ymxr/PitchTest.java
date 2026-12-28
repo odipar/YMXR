@@ -495,19 +495,28 @@ final class PitchTest {
      *  new period with the coarse half and 262 for a new fine half, each with
      *  more for the rows and the levels of the source, and 522 for a reset of
      *  the place. The start in row 3 has 528 more, because it goes on at the
-     *  place of a source with another number of rows. */
+     *  place of a source with another number of rows.
+     *
+     *  <p>With cuts and a deferred start on effects 0 and 1, a new period has
+     *  960 more, a new fine half 290 and the deferred start in row 3 1,800. The
+     *  start of effect 1 in row 0 leaves the cut column unset, and has 800
+     *  more. */
     @Test
     void theCyclesOfARowOfAPitchSource() {
-        Columns columns = BuiltTunes.pitched();
-        List<Sources.Source> sources = BuiltTunes.pitchSources().all();
-        int[] got = RowCycles.of(columns.column, columns.effects, sources);
-        for (int c = Columns.C; c < columns.count(); c++) {
-            columns.column[c] = new byte[got.length];
+        for (boolean parts : new boolean[] {false, true}) {
+            Columns columns = parts ? BuiltTunes.pitchedParts() : BuiltTunes.pitched();
+            List<Sources.Source> sources = BuiltTunes.pitchSources(columns).all();
+            int[] got = RowCycles.of(columns.column, columns.effects, sources, columns.pitch);
+            for (int c = Columns.pitch(columns.effects); c < columns.count(); c++) {
+                columns.column[c] = new byte[got.length];
+            }
+            int[] without = RowCycles.of(columns.column, columns.effects, sources, columns.pitch);
+            Arrays.setAll(got, row -> got[row] - without[row]);
+            assertArrayEquals(parts
+                    ? new int[] {2776, 704, 4254, 2840, 1976, 522, 0, 1946, 676, 2416, 1946, 3840}
+                    : new int[] {1976, 414, 2334, 1040, 1976, 522, 0, 986, 676, 1456, 986, 1920},
+                    got);
         }
-        int[] without = RowCycles.of(columns.column, columns.effects, sources);
-        Arrays.setAll(got, row -> got[row] - without[row]);
-        assertArrayEquals(new int[] {1976, 414, 2334, 1040, 1976, 522, 0, 986, 676, 1456, 986,
-            1920}, got);
     }
 
     private static TuneFile tune(Columns columns) {

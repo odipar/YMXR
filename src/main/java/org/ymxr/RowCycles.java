@@ -16,7 +16,8 @@ import org.dtx.Table;
  * one average: a sync, a deferred start, a cut, and a start in a tune with a
  * sync, of a counted source, of a source with several columns and of copy
  * from frame. Those of a pitch source are in {@link PitchCosts} and
- * {@link #PITCH_RESET}.
+ * {@link #PITCH_RESET}, and there are more for an effect whose pitch source
+ * has a cut or a deferred start ({@link #CUT_START}).
  */
 final class RowCycles {
 
@@ -60,22 +61,40 @@ final class RowCycles {
     private static final int PITCH_RESET = 522;
     private static final int[] PITCH_PLACE = {170, 528};
 
+    /** The cycles above these for an effect with a pair whose flag for a cut
+     *  or a deferred start is set (SPEC.md 3.7): for a start, for a change
+     *  with the coarse bit, and for one without it. CUT_WAITS is that for a
+     *  deferred start of a pitch source, and CUT_OTHER that for one of another
+     *  source while a pitch source runs. They are averages over sources of 8
+     *  to 64 rows. */
+    private static final int CUT_START = 800;
+    private static final int CUT_WHOLE = 960;
+    private static final int CUT_FINE = 290;
+    private static final int CUT_WAITS = 1800;
+    private static final int CUT_OTHER = 1300;
+
     private final byte[][] column;
     private final int effects;
     private final int[] kinds;
     private final List<PitchCosts> pitches;
+    private final boolean[] cuts = new boolean[4];
 
-    private RowCycles(byte[][] column, int effects, List<Sources.Source> sources) {
+    private RowCycles(byte[][] column, int effects, List<Sources.Source> sources,
+                      Pitch pitch) {
         this.column = column;
         this.effects = effects;
         kinds = sources.stream().mapToInt(source -> kind(source, effects)).toArray();
         pitches = sources.stream().map(PitchCosts::of).toList();
+        for (Pitch.Pair pair : pitch.pairs()) {
+            cuts[pair.effect()] |= pair.cuts();
+        }
     }
 
     /** The cycles for each row of these columns, with the sources of the
      *  tune. */
-    static int[] of(byte[][] column, int effects, List<Sources.Source> sources) {
-        return new RowCycles(column, effects, sources).rows();
+    static int[] of(byte[][] column, int effects, List<Sources.Source> sources,
+                    Pitch pitch) {
+        return new RowCycles(column, effects, sources, pitch).rows();
     }
 
     /** The cycles of the player beside the advance to each row (tools.md
@@ -84,11 +103,11 @@ final class RowCycles {
      *  the repeat row is in two calls: that of the row before it, and that of
      *  the last row. */
     static int[] busy(List<Packer> packers, byte[][] column, int repeat, int effects,
-                      List<Sources.Source> sources) {
+                      List<Sources.Source> sources, Pitch pitch) {
         if (Tune.variant(packers).dtx() != Dtx.DTX7) {
             return new int[0];
         }
-        int[] cycles = of(column, effects, sources);
+        int[] cycles = of(column, effects, sources, pitch);
         int[] busy = new int[cycles.length];
         System.arraycopy(cycles, 0, busy, 1, busy.length - 1);
         if (repeat < busy.length) {
@@ -106,7 +125,8 @@ final class RowCycles {
                     one.counted().get(n)));
         }
         Table table = one.table();
-        return busy(packers, columns(table), table.repeat(), one.effects(), sources);
+        return busy(packers, columns(table), table.repeat(), one.effects(), sources,
+                one.pitch());
     }
 
     /** Every column of a table. */
@@ -213,7 +233,9 @@ final class RowCycles {
 
     /** The cycles for the pitch source of effect {@code i} in a row. {@code
      *  running} has for each effect the number of the pitch source that runs,
-     *  or 0 without one. A row that starts a pitch source sets the note. */
+     *  or 0 without one. A row that starts a pitch source sets the note. A
+     *  start in a row that sets the cut column has the cycles of CUT_START
+     *  already ({@link #effect}). */
     private int pitch(int row, int i, int[] running) {
         int at = Columns.pitch(effects);
         if (at < 0) {
@@ -223,20 +245,27 @@ final class RowCycles {
         int source = column[Columns.EFFECT + 4 * i + 1][row];
         int control = column[Columns.EFFECT + 4 * i + 2][row];
         int number = source & 0x7F;
+        boolean waits = cuts[i] && (control & Columns.DEFERRED) != 0;
         if ((source & 0x80) != 0 && number > 0) {
             int was = running[i];
             running[i] = (note & Pitch.SET) != 0 && number <= pitches.size() ? number : 0;
             if (running[i] == 0) {
-                return 0;
+                return waits && was > 0 ? CUT_OTHER : 0;
             }
             PitchCosts next = pitches.get(number - 1);
             return next.start + (was == 0 || (control & Columns.PLACE_RESET) != 0 ? 0
-                    : PITCH_PLACE[next.rows == pitches.get(was - 1).rows ? 0 : 1]);
+                    : PITCH_PLACE[next.rows == pitches.get(was - 1).rows ? 0 : 1])
+                    + (cuts[i] && set(Columns.cut(effects, i), row) == 0 ? CUT_START : 0)
+                    + (waits ? CUT_WAITS : 0);
         }
         int now = running[i];
-        int cycles = now == 0 || (note & Pitch.SET) == 0 ? 0
-                : (note & Pitch.COARSE) != 0 ? pitches.get(now - 1).whole
-                : pitches.get(now - 1).fine;
+        int cycles = 0;
+        if (now > 0 && (note & Pitch.SET) != 0) {
+            boolean coarse = (note & Pitch.COARSE) != 0;
+            PitchCosts one = pitches.get(now - 1);
+            cycles = (coarse ? one.whole : one.fine)
+                    + (!cuts[i] ? 0 : coarse ? CUT_WHOLE : CUT_FINE);
+        }
         if ((source & 0x80) != 0) {
             running[i] = 0;
             return cycles;

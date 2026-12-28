@@ -569,7 +569,7 @@ final class Tune {
             every.add(watched.around(packer));
         }
         int[] busy = RowCycles.busy(packers, columns.column, repeat, columns.effects,
-                sources.all());
+                sources.all(), columns.pitch);
         List<Integer> kept = rings;
         byte[] table = new byte[0];
         int at = 0;

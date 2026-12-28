@@ -988,7 +988,9 @@ final class BuiltTunes {
         return Tune.write(columns, pitchSources(columns), 50, YmToYmxr.UNIT, RING, new Report());
     }
 
-    private static Sources pitchSources(Columns columns) {
+    /** The sources of {@link #pitched}, and source 4 of {@link #pitchedCut} if
+     *  the tune has cuts. */
+    static Sources pitchSources(Columns columns) {
         List<Sources.Source> sources = new java.util.ArrayList<>(pitchSources().all());
         if (Columns.cuts(columns.effects)) {
             sources.add(Sources.Source.of(Effects.SID, 0, new byte[] {15, 10, 5, (byte) 0x80},

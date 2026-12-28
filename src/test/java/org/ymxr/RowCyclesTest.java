@@ -58,10 +58,10 @@ class RowCyclesTest {
         int[][] want = {{44, 0, 30, 0}, {0, 44, 30, 0}, {0, 0, 44, 0}, {0, 0, 30, 44},
             {0, 0, 30, 0}};
         for (int repeat = 0; repeat < want.length; repeat++) {
-            assertArrayEquals(want[repeat], RowCycles.busy(DTX7, column, repeat, 0, List.of()),
-                    "a repeat to row " + repeat);
+            assertArrayEquals(want[repeat], RowCycles.busy(DTX7, column, repeat, 0, List.of(),
+                    Pitch.NONE), "a repeat to row " + repeat);
         }
         assertEquals(0, RowCycles.busy(Tune.packers(Tune.DTX3, false, 0), column, 0, 0,
-                List.of()).length, "DTX3");
+                List.of(), Pitch.NONE).length, "DTX3");
     }
 }

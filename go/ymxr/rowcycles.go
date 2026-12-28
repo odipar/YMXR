@@ -13,11 +13,17 @@ import (
 // The rig counted them for each kind of row (tools.md 17). Some kinds have
 // one average: a sync, a deferred start, a cut, and a start in a tune with a
 // sync, of a counted source, of a source with several columns and of copy
-// from frame. Those of a pitch source are in pitchCosts and pitchReset.
-func RowCycles(column [][]byte, effects int, sources []Source) []int {
+// from frame. Those of a pitch source are in pitchCosts and pitchReset, and
+// pitchCut has more for an effect whose pitch source has a cut or a deferred
+// start.
+func RowCycles(column [][]byte, effects int, sources []Source, pitch Pitch) []int {
 	kinds, pitches := make([]int, len(sources)), make([]pitchCosts, len(sources))
 	for n, source := range sources {
 		kinds[n], pitches[n] = startKind(source, effects), pitchCostsOf(source)
+	}
+	var cuts [4]bool
+	for _, pair := range pitch.Pairs {
+		cuts[pair.Effect] = cuts[pair.Effect] || pair.Cuts
 	}
 	cycles := make([]int, len(column[0]))
 	var running, pitched [4]int
@@ -30,7 +36,7 @@ func RowCycles(column [][]byte, effects int, sources []Source) []int {
 			var more int
 			more, running[i] = effectCycles(column, effects, row, i, kinds, running[i])
 			cycles[row] += more
-			more, pitched[i] = pitchCycles(column, effects, row, i, pitches, pitched[i])
+			more, pitched[i] = pitchCycles(column, effects, row, i, pitches, cuts[i], pitched[i])
 			cycles[row] += more
 		}
 	}
@@ -42,11 +48,11 @@ func RowCycles(column [][]byte, effects int, sources []Source) []int {
 // a row ends with the advance to the next one. The advance to the repeat row
 // is in two calls: that of the row before it, and that of the last row.
 func busyOf(packers []dtx.Packer, column [][]byte, repeat, effects int,
-	sources []Source) []int {
+	sources []Source, pitch Pitch) []int {
 	if packedAs(packers).DTX != dtx.DTX7 {
 		return nil
 	}
-	cycles := RowCycles(column, effects, sources)
+	cycles := RowCycles(column, effects, sources, pitch)
 	busy := make([]int, len(cycles))
 	copy(busy[1:], cycles)
 	if repeat < len(cycles) {
@@ -62,7 +68,8 @@ func busyOfFile(packers []dtx.Packer, one File) []int {
 		sources[n] = Source{Columns: TableColumns(source), Repeat: source.Repeat(),
 			Counted: one.Counted[n]}
 	}
-	return busyOf(packers, TableColumns(one.Table), one.Table.Repeat(), one.Effects, sources)
+	return busyOf(packers, TableColumns(one.Table), one.Table.Repeat(), one.Effects, sources,
+		one.Pitch)
 }
 
 // registerCycles returns the cycles for columns 0 to 13 of a row.
@@ -115,6 +122,13 @@ const pitchReset = 522
 
 var pitchPlace = [2]int{170, 528}
 
+// pitchCut has the cycles above these for an effect with a pair whose flag for
+// a cut or a deferred start is set (SPEC.md 3.7): for a start, for a change
+// with the coarse bit, and for one without it. waits is that for a deferred
+// start of a pitch source, and other that for one of another source while a
+// pitch source runs. They are averages over sources of 8 to 64 rows.
+var pitchCut = struct{ start, whole, fine, waits, other int }{800, 960, 290, 1800, 1300}
+
 // pitchCostsOf returns these cycles for a source. They depend on the number of
 // its values, and on the number of rows whose value is not that of the row
 // before. The first two are averages: the player needs more cycles if the
@@ -141,16 +155,22 @@ func pitchCostsOf(source Source) pitchCosts {
 
 // pitchCycles returns these cycles for effect i in a row, and the number of the
 // pitch source that runs after it, or 0 without one. running is that number
-// before the row. A row that starts a pitch source sets the note.
-func pitchCycles(column [][]byte, effects, row, i int, costs []pitchCosts, running int) (int, int) {
+// before the row. A row that starts a pitch source sets the note. With cuts, a
+// start in a row that sets the cut column has the cycles of pitchCut already
+// (effectCycles).
+func pitchCycles(column [][]byte, effects, row, i int, costs []pitchCosts, cuts bool,
+	running int) (int, int) {
 	at := PitchColumnOf(effects)
 	if at < 0 {
 		return 0, 0
 	}
 	note, source, control := column[at+4+i][row], column[Effect+4*i+1][row], column[Effect+4*i+2][row]
-	number := int(source & 0x7F)
+	number, waits := int(source&0x7F), cuts && control&Deferred != 0
 	if source&0x80 != 0 && number > 0 {
 		if note&NoteSet == 0 || number > len(costs) {
+			if waits && running > 0 {
+				return pitchCut.other, 0
+			}
 			return 0, 0
 		}
 		cycles := costs[number-1].start
@@ -161,15 +181,27 @@ func pitchCycles(column [][]byte, effects, row, i int, costs []pitchCosts, runni
 		default:
 			cycles += pitchPlace[1]
 		}
+		if cut := CutColumnOf(effects, i); cuts && (cut < 0 || column[cut][row]&0x80 == 0) {
+			cycles += pitchCut.start
+		}
+		if waits {
+			cycles += pitchCut.waits
+		}
 		return cycles, number
 	}
 	cycles := 0
-	switch {
-	case running == 0 || note&NoteSet == 0:
-	case note&NoteCoarse != 0:
-		cycles = costs[running-1].whole
-	default:
+	if running > 0 && note&NoteSet != 0 {
+		coarse := note&NoteCoarse != 0
 		cycles = costs[running-1].fine
+		if coarse {
+			cycles = costs[running-1].whole
+		}
+		switch {
+		case cuts && coarse:
+			cycles += pitchCut.whole
+		case cuts:
+			cycles += pitchCut.fine
+		}
 	}
 	if source&0x80 != 0 {
 		return cycles, 0

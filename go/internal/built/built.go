@@ -179,6 +179,17 @@ func PitchSources() *ymxr.Sources {
 		ymxr.SourceOf(ymxr.Buzzer, 0, []byte{0x08, 0x1A, 0x2C, 0x9E}, 0)})
 }
 
+// PitchSourcesOf returns the sources of Pitched, and source 4 of PitchedCut if
+// the tune has cuts.
+func PitchSourcesOf(columns ymxr.Columns) *ymxr.Sources {
+	sources := PitchSources()
+	if ymxr.HasCuts(columns.Effects) {
+		sources = ymxr.Passed(append(sources.All(),
+			ymxr.SourceOf(ymxr.SID, 0, []byte{15, 10, 5, 0x80}, 0)))
+	}
+	return sources
+}
+
 // PitchedCut returns Pitched with mapping and cut columns, and with effect 3 on
 // Timer C. It starts source 4 on setR10 through Fade. Row 2 changes the cut to
 // rows 1 and 2 of the source, and row 4 starts it with all rows again.
@@ -233,12 +244,8 @@ func PitchedParts() ymxr.Columns {
 // PitchFile returns the tune file for these columns, with the sources of
 // Pitched and source 4 of PitchedCut, and without padding.
 func PitchFile(columns ymxr.Columns) ([]byte, error) {
-	sources := PitchSources()
-	if ymxr.HasCuts(columns.Effects) {
-		sources = ymxr.Passed(append(sources.All(),
-			ymxr.SourceOf(ymxr.SID, 0, []byte{15, 10, 5, 0x80}, 0)))
-	}
-	out, err := ymxr.Pack(columns, sources, 50, 1, 256, ymxr.Plain(), report.Quiet(), "pitch")
+	out, err := ymxr.Pack(columns, PitchSourcesOf(columns), 50, 1, 256, ymxr.Plain(),
+		report.Quiet(), "pitch")
 	if err != nil {
 		return nil, err
 	}
