@@ -5419,9 +5419,15 @@ def deferred(code, symbols):
         mapped += bool(through)
     assert stops, "no frame of the cases leaves a start pending"
     tunes, places = pending_ticks(code, symbols)
-    copied = "; %d tunes with copy from frame play on the buffered player, with this tick at" \
-        " each of %d places in the play call, and every register has the value of the row" \
-        % buffered_switches() if MAP else ""
+    copied = ""
+    if MAP and not LEAN:        # the buffered cores are without the lean tick
+        copied = "; %d tunes with copy from frame play on the buffered player, with this tick" \
+            " at each of %d places in the play call, and every register has the value of the" \
+            " row" % buffered_switches()
+    if not LEAN:
+        copied += "; in %d cases a row uses the timer while the start waits on the buffered" \
+            " player or just after the switch, and with this tick at each of %d places the" \
+            " timer goes on as on the player without the ring" % buffered_rows()
     return ("deferred starts: %d tunes, every tick against the model, and the %d that map"
             " a value every frame against the reader's record; a stop at each of %d frames"
             " with a start pending writes the hooked word back; the tick of the switch at"
@@ -5734,6 +5740,155 @@ def buffered_switches():
         tunes += 1
     shutil.rmtree(work, ignore_errors=True)
     return tunes, places
+
+
+def waiting_rows():
+    """The tunes of buffered_rows, each as the sources, the cases, and the
+    options of effects_tune. A case is ten rows: its title, the operations of
+    Timer A by row, whether its tick is late, and the values of R12.
+
+    In a case, a source runs from row 0 on, and its last tick comes 48 MFP
+    cycles after the call of row 3 in the model, or 352 or 552 before it. A
+    deferred start in row 2 or 3 waits for that tick. The next row has
+    another operation for the timer, or no later row has one. In the last
+    tune copy from frame waits, and later rows set the register that it
+    copies."""
+    def start(source, by=200, count=200, reset=0, deferred=0, target=8):
+        return ("start", source, target, by, count, reset, reset, deferred)
+
+    running = [("square", [14, 1], 0), ("loop", [13, 8, 4], 0), ("fall", [13, 8, 4], None)]
+    waiting = [("square", [15, 0], 0), ("loop", [12, 11, 7, 6], 0), ("fall", [10, 9, 5], None)]
+    others = [("square", [9, 2], 0), ("loop", [10, 5, 3], 0)]
+    cases = []
+    # each running source, its count, and the source that waits
+    for (one, count, two), row, late in itertools.product(
+            ((1, 123, 4), (1, 123, 6), (2, 82, 5), (3, 82, 6)), (2, 3), (False, True)):
+        ops = {0: start(one, count=count - late, reset=1), row: start(two, deferred=1)}
+        title = "a %s, and a %s that waits from row %d%s" % (
+            running[one - 1][0], waiting[two - 4][0], row, ", with a late tick" if late else "")
+        cases.append((title, ops, late, None))
+        cases += [("%s, then %s" % (title, name), {**ops, row + 1: op}, late, None)
+                  for name, op in (
+                      ("a deferred start", start(8, 64, 99, reset=int(late), deferred=1)),
+                      ("a start of a square", start(7, 100, 150)),
+                      ("another count", ("retune", 200, 77, 0, 0)),
+                      ("both resets", ("retune", 200, 77, 1, 1)), ("a stop", ("stop",)))]
+    tunes = [(running + waiting + others, cases, {})]
+    if MAP:
+        tunes.append((running[1:2], [
+            ("a loop, and copy from frame that waits", {
+                0: start(1, count=82, reset=1), 3: start(0, deferred=1, target=12)}, False,
+             [3, -1, -1, -1, 9, 7, -1, 5, -1, 6])], dict(copies=True)))
+    return tunes
+
+
+def buffered_rows():
+    """Plays the tunes of waiting_rows on both players. For each case the
+    plain player plays row 3 twice. The tick that makes the deferred start
+    comes just before the call in one, and just after it in the other. In the
+    buffered player it comes at each instruction of that call in turn
+    (tick_places). After each later row come two ticks, unless the timer has
+    stopped.
+
+    In rows 6 to 9 the calls and the ticks must then write the values of one
+    of the two, and the timer must have the select and the count of one of
+    the two (4.2.1, 4.8). These can be different ones, because the tick can
+    also come between two steps of row 3. R12 must have the value of a row
+    that sets it after the two ticks (4.4).
+
+    Returns the number of cases, and that of the places over all of them."""
+    work = tempfile.mkdtemp(prefix="ymxr-rows")
+    timer, played, places = TIMER[0], 0, 0
+    vector = timer["vector"]
+
+    def ticked(m):
+        """Runs a tick, unless the timer is stopped. Returns its writes."""
+        if not m.byte(timer["ctrl"]) & 15:
+            return ()
+        m.interrupt(vector)
+        return tuple(masked(m.psg))
+
+    def later(m, values, watch=None):
+        """Plays rows 4 to 9 with their ticks. Returns the writes of rows 6 to
+        9, the control and the data register of the timer, and the first row
+        that sets R12 to a value that it does not have after the ticks."""
+        writes, chip, left = set(), {}, None
+        for row in range(4, 10):
+            if watch is not None:
+                watch.advance(title)
+            m.call("play", a0=BUFFERED_WS)
+            calls = [tuple(masked(m.psg)), ticked(m), ticked(m)]
+            for one in calls:
+                chip.update(one)
+            if left is None and values and values[row] not in (-1, chip.get(12)):
+                left = row
+            if row >= 6:
+                writes.update(calls)
+        return writes, (m.byte(timer["ctrl"]), m.byte(timer["data"])), left
+
+    for number, (sources, cases, options) in enumerate(waiting_rows()):
+        ops = {10 * n + row: op for n, case in enumerate(cases) for row, op in case[1].items()}
+        columns = {"r7": [56] + [-1] * (10 * len(cases) - 1)}
+        if cases[0][3]:
+            columns["r12"] = [value for case in cases for value in case[3]]
+        tune = effects_tune("waiting", 10 * len(cases), sources, {"A": ops}, columns, **options)
+        tune["tunes"][0]["rate"] = 150
+        # without -lazy and -restore, so that the timer stays with the player
+        filled, FILLS[:] = FILLS[:], []
+        try:
+            pair = buffered_pair(built("waiting-%d" % number, tune)[0], work,
+                                 *buffered_builds(), BUFFERED_AHEAD)
+        finally:
+            FILLS[:] = filled
+        assert not isinstance(pair, str), pair
+        plain, m = both = pair[1:]
+        for one in both:
+            one.hook_every()
+        watch, accesses = Advances(m, m.symbols), Accesses(m, BUFFERED_WS)
+        timers = Timers.of_machine(m, pair[0].effects)
+        for title, ops, late, values in cases:
+            length, ticks, held = len(sources[ops[0][1] - 1][1]), 0, 0
+            for row in range(10):
+                watch.advance(title)
+                if row == 3:
+                    kept, before, allowed = m.keep(), plain.keep(), []
+                    for early in (True, False):
+                        plain.back(before)
+                        if early:
+                            ticked(plain)
+                        plain.call("play", a0=BUFFERED_WS)
+                        if not early:
+                            ticked(plain)
+                        allowed.append(later(plain, values))
+                    plain.back(before)
+                    for n, address, _ in tick_places(m, vector, accesses):
+                        out = later(m, values, watch)
+                        assert all(part in both for part, *both in zip(out, *allowed)), \
+                            "%s: with the tick at instruction %d of the play call of row 3 of" \
+                            " the buffered player, rows 6 to 9 write %s, the timer has %s, and" \
+                            " the first row whose R12 is left out is %s, not %s or %s" % (
+                                title, n + 1, *out, *allowed)
+                        places += 1
+                    m.back(kept)
+                for one in both:
+                    one.call("play", a0=BUFFERED_WS)
+                timers.apply(m.mfp)
+                for _ in range(held):
+                    for one in both:
+                        ticked(one)
+                    timers.apply(m.mfp)
+                held = 0
+                for _ in timers.due(MFP_CLOCK / pair[0].rate):
+                    ticks += 1
+                    if late and row == 2 and ticks == length:
+                        held = 1
+                    else:
+                        for one in both:
+                            ticked(one)
+                        timers.apply(m.mfp)
+            played += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return played, places
 
 
 def pending_stops(title, at, rows, code, symbols):
@@ -16423,6 +16578,8 @@ def buffered_pair(path, work, plain, buffered, frames):
         "%s: init divides the ring into slots of %d bytes, and the rule %d" % (
             os.path.basename(path), other.word(ring + other.symbols["BS_NEXT"]), slot)
     other.slot = slot
+    # With deferred starts, play can run a handler (buffer.S, ymxr_pnmake).
+    other.rte_call |= bool(tune.effects & 0x10)
     # A write past the workspace (BINARIES.md 5.2) or past the ring is an error
     # in the call that makes it (Machine._returned).
     for m in (one, other):
