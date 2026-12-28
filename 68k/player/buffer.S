@@ -7756,6 +7756,9 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 lea     WS_FX+FX_BFX(a6),a1     ; each record's effect
                 moveq   #0,d0
 .fx:            move.b  d0,(a1)
+                .if     YMXR_DEFER
+                move.b  d0,ARMOFF(a1)           ; and in what a switch copies
+                .endif                          ; into it (equates.S)
                 lea     FX_SIZE(a1),a1
                 addq.b  #1,d0
                 cmp.b   #4,d0
@@ -8168,10 +8171,11 @@ ymxr_elsquare:  move.w  d1,d3
                 rts
 
 ; Starts a source of one row through a transformation (ymxr_lstart). It
-; adds the call of ymxr_pone and its values at a6, and the model has a
-; handler of the identity. a5 is the handler, a3 the record, d0 the
-; entry for the row and d1 the vector.
+; adds the call of ymxr_pone and its values at a6. The model has a
+; handler of the identity, and the target as its register (FX_BSEL). a5 is
+; the handler, a3 the record, d0 the entry for the row and d1 the vector.
 ymxr_elone:     sf      FX_BLOOK(a3)
+                move.b  FX_TARGET(a3),FX_BSEL(a3)
                 ECALL   ymxr_pone
                 move.l  a5,(a6)+
                 move.b  FX_TARGET(a3),(a6)+
