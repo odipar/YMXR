@@ -247,6 +247,11 @@ final class PitchTunesTest {
         }
     }
 
+    /** The random tune with this number, for {@code ParityTest}. */
+    static Tune randomTune(int seed) {
+        return randomTune(new Dice(seed));
+    }
+
     /** A tune in which the timers start sources on pitch targets and on
      *  volumes, and copy from frame on the tones, and change them. */
     private static Tune randomTune(Dice d) {
@@ -1529,7 +1534,7 @@ final class PitchTunesTest {
         int plays = 0;
         int parts = 0;
         for (int seed = 0; seed < 1500; seed++) {
-            Tune tune = divided(randomTune(new Dice(seed)),
+            Tune tune = divided(randomTune(seed),
                     Chip.prescaler(List.of(10, 64, 200).get(seed % 3)));
             Schema.Made made;
             try {
