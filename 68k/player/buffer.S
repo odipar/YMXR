@@ -10,7 +10,7 @@
 ; registers, and moves the read index to the next slot.
 ;
 ; The code runs with these registers. A routine that it calls keeps a0, a3 and
-; a4, and each one except ymxr_bregs keeps a5:
+; a4, and each one except ymxr_bregs and ymxr_pblock keeps a5:
 ;
 ; - a0 is the workspace, and a3 the slot;
 ; - a4 is ymxr_bbase, 32,768 bytes after the first byte of the core. The
@@ -18,6 +18,9 @@
 ;   that a displacement can reach 65,536 bytes of it;
 ; - a5 is the return address, for the jmp (a5) at the end of the code.
 ymxr_bbase      equ     ymxr_base+32768
+; Tables of init have the offsets of places from this odd address. The
+; offset of an even address is then never 0, and a 0 ends such a table.
+ymxr_bodd       equ     ymxr_bbase+1
 
 ; The ring is empty. If an advance is running, the play call returns and
 ; leaves the chip and the timers as they are. If not, it runs the
@@ -74,6 +77,7 @@ ymxr_bended:
 ymxr_bregs:     lea     BS_COUNT(a3),a1
                 lea     YM_SELECT.w,a2
                 move.w  (a1)+,d0                ; -6 times the words
+ymxr_bregsj     equ     *                       ; (copy_ring.S)
                 jmp     .end(pc,d0.w)
                 .rept   14
                 move.w  (a1)+,d1
@@ -1126,6 +1130,9 @@ ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 beq.w   ymxr_parmt
                 move.w  (a2)+,0(a1,d0.w)        ; the last row's place
                 bra.w   ymxr_parmt
+                .if     YMXR_MAP
+                .include "player/copy_ring.S"
+                .endif
                 .endif
 
 ; The routines of the model, from ymxr_mtakek to ymxr_mtimes. They come before
@@ -7808,6 +7815,11 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
 .afv:           move.b  (a1)+,(a2)+
                 dbra    d0,.afv
                 ENDPIECE copy_7
+                .if     YMXR_DEFER
+                PIECE   copydefer_8             ; the calls for a deferred
+                bsr.w   ymxr_cdinit             ; start with copy from frame
+                ENDPIECE copydefer_8            ; (copy_ring.S)
+                .endif
                 .endif
                 .if     YMXR_DEFER
                 lea     ymxr_timers+8+8+8(pc),a2        ; the last hook of
@@ -7822,9 +7834,9 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 dbra    d0,.inst
                 .endif
                 lea     ymxr_bsites(pc),a2
-                lea     ymxr_base(pc),a4
-.site:          move.w  (a2)+,d0                ; the immediate, from the
-                beq.s   .sited                  ; core's first byte, then the
+                lea     ymxr_bodd(pc),a4
+.site:          move.w  (a2)+,d0                ; the immediate, from
+                beq.s   .sited                  ; ymxr_bodd, then the
                 move.w  (a2)+,d1                ; header's field, -1 the ring
                 bmi.s   .first
                 lea     (a3,d1.w),a1
@@ -7836,7 +7848,7 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 tst.l   WS_ROWS(a6)             ; model's pass, or to the end
                 bne.s   .rows                   ; of the tune where the
                 move.w  #BHPL_END,d0            ; subtune has no row (play.S)
-.rows:          move.w  d0,ymxr_bhpl-ymxr_base(a4)
+.rows:          move.w  d0,ymxr_bhpl-ymxr_bodd(a4)
                 movea.l a6,a0                   ; the model's workspace
                 bsr.w   ymxr_minit
                 moveq   #0,d0
@@ -8334,6 +8346,9 @@ ymxr_afv:       dcb.b   14,0
 ; writes the immediate first. d5 and a5 are clobbered.
 ymxr_bcput:     move.l  d6,-(sp)
                 lea     ymxr_cown(pc),a5
+                .if     YMXR_DEFER
+ymxr_cdsite2    equ     *                       ; init: bsr.w ymxr_cdput
+                .endif
                 move.b  (a5,d5.w),d6            ; the owner, the effect plus 1
                 subq.b  #1,d6
                 btst    d6,ymxr_xon(pc)
@@ -8725,8 +8740,7 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 add.w   d2,d2
                 lea     4(a5),a1
                 move.l  a1,d0
-                lea     ymxr_cptr(pc),a1
-                move.l  d0,(a1,d2.w)            ; the register's immediate
+                bsr.w   ymxr_bcimm              ; the register's immediate
                 addq.l  #8,a5
                 dbra    d1,.col
                 .if     YMXR_PERF
@@ -8748,21 +8762,21 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 .endif
 
 ; The immediates that init writes. Each entry has the offset of the
-; immediate from the first byte of the core, and then the field of the
-; header that it addresses, or -1 for the first byte of the ring.
-ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
-                dc.w    ymxr_bsy2+2-ymxr_base,12
-                dc.w    ymxr_bsy3+2-ymxr_base,12
-                dc.w    ymxr_bsy4+2-ymxr_base,12
-                dc.w    ymxr_bsy5+2-ymxr_base,12
-                dc.w    ymxr_bri1+2-ymxr_base,8
-                dc.w    ymxr_bri3+2-ymxr_base,8
-                dc.w    ymxr_bri4+4-ymxr_base,8
-                dc.w    ymxr_bri5+2-ymxr_base,8
-                dc.w    ymxr_bwi1+2-ymxr_base,10
-                dc.w    ymxr_bwi2+4-ymxr_base,10
-                dc.w    ymxr_bwi3+2-ymxr_base,10
-                dc.w    ymxr_bwi4+2-ymxr_base,10
-                dc.w    ymxr_bfr1+2-ymxr_base,-1
-                dc.w    ymxr_bfr2+2-ymxr_base,-1
+; immediate from ymxr_bodd, and then the field of the header that it
+; addresses, or -1 for the first byte of the ring. A 0 ends the table.
+ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_bodd,12
+                dc.w    ymxr_bsy2+2-ymxr_bodd,12
+                dc.w    ymxr_bsy3+2-ymxr_bodd,12
+                dc.w    ymxr_bsy4+2-ymxr_bodd,12
+                dc.w    ymxr_bsy5+2-ymxr_bodd,12
+                dc.w    ymxr_bri1+2-ymxr_bodd,8
+                dc.w    ymxr_bri3+2-ymxr_bodd,8
+                dc.w    ymxr_bri4+4-ymxr_bodd,8
+                dc.w    ymxr_bri5+2-ymxr_bodd,8
+                dc.w    ymxr_bwi1+2-ymxr_bodd,10
+                dc.w    ymxr_bwi2+4-ymxr_bodd,10
+                dc.w    ymxr_bwi3+2-ymxr_bodd,10
+                dc.w    ymxr_bwi4+2-ymxr_bodd,10
+                dc.w    ymxr_bfr1+2-ymxr_bodd,-1
+                dc.w    ymxr_bfr2+2-ymxr_bodd,-1
                 dc.w    0

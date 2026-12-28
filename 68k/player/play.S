@@ -702,8 +702,12 @@ ymxr_crec       equ     *
 .next:          lea     -FX_SIZE(a4),a4
                 subq.l  #8,a5
                 dbra    d4,.fx
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
+                .if     YMXR_BUFFERED
+ymxr_cdsite0    equ     *                       ; init: bsr.w ymxr_cdmarks
+                .else
 ymxr_cfin       equ     *                       ; ymxr_cvtest: bra.w
+                .endif
                 .endif
                 move.w  d3,ymxr_cmask-ymxr_fv(a6)
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)  ; the effects to test
@@ -752,7 +756,11 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 move.b  d2,d1
                 YMW     d1
                 .if     YMXR_BUFFERED
-.played:        bsr.w   ymxr_bcxon              ; the handlers of copy from
+.played:
+                .if     YMXR_DEFER
+ymxr_cdsite1    equ     *                       ; init: bsr.w ymxr_cdcall
+                .endif
+                bsr.w   ymxr_bcxon              ; the handlers of copy from
                 .else                           ; frame, after the frame values
 .played:        bsr.w   ymxr_cxon
                 .endif

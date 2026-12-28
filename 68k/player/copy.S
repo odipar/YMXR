@@ -694,4 +694,32 @@ ymxr_cxon:      move.b  ymxr_xnew(pc),d0        ; the effects to test
                 move.l  (a3),(a2,d4.w)          ; the record's handler, kept
                 move.l  a5,(a3)
 .out:           rts
+                .if     YMXR_BUFFERED
+
+; The immediate at d0 goes to the register whose number is d2 / 4, for the aim
+; of the buffered player (buffer.S, ymxr_bcxon). If the immediate was that of
+; another register, a row that sets the other one has to leave it as it is
+; from then on. The pointer of that register becomes ymxr_cspare, and its
+; owner 0 if that is this effect. a3 is ymxr_cown, and d5 the effect plus 1.
+; On return a1 is ymxr_cptr. Every other register is kept.
+ymxr_bcimm:     lea     ymxr_cptr(pc),a1
+                cmp.l   (a1,d2.w),d0
+                bne.s   .new
+                rts                             ; the immediate it had
+.new:           movem.l d1/a1-a2,-(sp)
+                moveq   #-1,d1
+.each:          addq.w  #1,d1
+                cmp.w   #14,d1
+                beq.s   .put
+                cmp.l   (a1)+,d0
+                bne.s   .each
+                lea     ymxr_cspare(pc),a2
+                move.l  a2,-(a1)
+                cmp.b   (a3,d1.w),d5
+                bne.s   .put
+                clr.b   (a3,d1.w)
+.put:           movem.l (sp)+,d1/a1-a2
+                move.l  d0,(a1,d2.w)
+                rts
+                .endif
                 ENDPIECE copy_4

@@ -810,6 +810,19 @@ FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
 ;   and its vector (32)
 ; - the frame values in the first words of four handlers for a sync target (6
 ;   each)
+;
+; If a frame has registers that wait on a deferred start, it also has the call
+; of ymxr_pblock (copy_ring.S). That is 6 bytes, and 6 for each of these
+; registers, which do not get an immediate. The call fits in the parts above:
+;
+; - Without an aim, the registers with an immediate and those that wait are at
+;   most 14. That is 90 bytes, and the parts of the immediates and the aim are
+;   104.
+; - With an aim, the vector of the effect that it is for and that of each
+;   effect with a deferred start are not written back, and the parts of these
+;   vectors are also left. For one, two and three deferred starts, the call,
+;   the immediates and the aim are at most 110, 122 and 104 bytes, of 120, 128
+;   and 136.
                 .if     YMXR_MAP
 FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*6)
                 .else
