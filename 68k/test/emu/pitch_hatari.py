@@ -86,7 +86,7 @@ def events_of(lines, handlers):
         # the clock at that time.
         begin, now, at = VBLV.match(line), VBLA.match(line), VIDEO_CYC.search(line)
         if begin:
-            exception = int(begin.group(1)) + int(begin.group(2))
+            exception = int(begin.group(1))
         elif now:
             # clock is the time at video cycle 0 of this frame
             events.append((int(now.group(2)), "frame", 0, 0, False))
@@ -156,6 +156,14 @@ def compared(tune, letter, events, frames):
         times.append(cycle)
         after.append(state[1] << 8 | state[0])
     own = [n for n, one in enumerate(chip) if one[4] and (buzzer or one[2] != 13)]
+
+    def near(at, step):
+        """The writes to these registers from two ticks before this one to the
+        one after it, with their cycles from it."""
+        return "\n  ".join("%+8d  R%d = %02x by the %s" % (
+            cycle - at, register, value, "tick" if handler else "frame")
+            for cycle, _, register, value, handler in chip if -2 * step < cycle - at < 1.5 * step)
+
     where, ticks, written = 0, 0, 0
     for start, end, step in runs_of(events, effect):
         if start < frames[0]:
@@ -168,45 +176,52 @@ def compared(tune, letter, events, frames):
             allowed = {period(row, level)}
             if at < frames[frame] + CALL:
                 allowed.add(period((frame - 1) % tune["rows"], level))
-            said = "tick %d of Timer %s, at row %d, with level %d" % (n, letter, row, level)
-            begin = where
+            begin, wrong = where, None
             while where < len(own) and times[own[where]] < min(at + step, end):
-                assert times[own[where]] >= at, "%s: a write comes before it" % said
+                if times[own[where]] < at:
+                    wrong = "a write comes before it"
                 where += 1
             mine = own[begin:where]
             ticks += 1
+            written += bool(mine)
             if mine:
-                written += 1
-                got = after[mine[-1]]
-                assert got in allowed, "%s: the period is %d, and not %s" % (said, got, allowed)
+                if after[mine[-1]] not in allowed:
+                    wrong = "the period is %d, and not %s" % (after[mine[-1]], allowed)
             elif at < end - LATE:
-                have = bisect.bisect_right(times, at) - 1
-                assert level == last or after[have] in allowed, \
-                    "%s: it has no write, the period is %d, and not %s" % (
-                        said, after[have], allowed)
+                have = after[bisect.bisect_right(times, at) - 1]
+                if level != last and have not in allowed:
+                    wrong = "it has no write, the period is %d, and not %s" % (have, allowed)
             if buzzer and at < end - LATE:
                 shapes = [chip[k][3] for k in mine if chip[k][2] == 13]
-                assert shapes == [rows[(n - 1) % len(rows)][1]], "%s: shapes %s" % (said, shapes)
+                if shapes != [rows[(n - 1) % len(rows)][1]]:
+                    wrong = "it writes the shapes %s" % shapes
+            assert not wrong, "tick %d of Timer %s, at row %d, with level %d: %s\n  %s" % (
+                n, letter, row, level, wrong, near(at, step))
             last = level
-    assert where == len(own), "%d writes of Timer %s after its last tick" % (len(own) - where, letter)
+    assert where == len(own), "%d writes of Timer %s after its last tick" % (
+        len(own) - where, letter)
     return ticks, written
 
 
 def played(run):
     """Plays a tune in one form of the player and compares all its timers.
-    Returns the line about the run."""
+    Returns the line about the run, and whether it is right."""
     structure, flags = run
     tune = structure["tunes"][0]
+    name = "%-12s %-10s" % (tune["title"], " ".join(flags) or "linked")
     with tempfile.TemporaryDirectory(prefix="ymxr-pitch") as work:
         events = trace_of(structure, flags, work)
     # Timer A starts in row 0. Timers C and D can run before that, for the
     # clock of TOS and for the serial port.
     frames = [cycle for cycle, kind, *_ in events if kind == "frame"]
     frames = frames[bisect.bisect_right(frames, runs_of(events, 0)[0][0]) - 1:]
-    counted = [compared(tune, letter, events, frames) for letter in "ABCD"
-               if "timer" + letter in tune]
-    return "%-12s %-10s %4d frames, %5d ticks on Hatari's MFP, %5d with a write" % (
-        tune["title"], " ".join(flags) or "linked", len(frames), *map(sum, zip(*counted)))
+    try:
+        counted = [compared(tune, letter, events, frames) for letter in "ABCD"
+                   if "timer" + letter in tune]
+    except AssertionError as error:
+        return "%s %s" % (name, error), False
+    return "%s %4d frames, %5d ticks on Hatari's MFP, %5d with a write" % (
+        name, len(frames), *map(sum, zip(*counted))), True
 
 
 def main():
@@ -214,9 +229,14 @@ def main():
         raise SystemExit(__doc__)
     structures = [one for _, one in written_tunes() if one["tunes"][0]["title"] in PLAYED]
     assert len(structures) == len(PLAYED), "pitch_tunes.py has other titles than PLAYED"
+    wrong = 0
     with ThreadPoolExecutor(4) as pool:
-        for line in pool.map(played, [(one, flags) for one in structures for flags in FORMS]):
+        for line, right in pool.map(played, [(one, flags) for one in structures
+                                             for flags in FORMS]):
             print(line)
+            wrong += not right
+    if wrong:
+        raise SystemExit("%d of the runs above are wrong" % wrong)
 
 
 if __name__ == "__main__":

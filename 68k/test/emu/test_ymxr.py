@@ -8993,11 +8993,12 @@ def image_ring(bound):
 WRITE = re.compile(r"ym write data reg=0x([0-9a-f]+) val=0x([0-9a-f]+) .* pc=([0-9a-f]+)")
 MFPW = re.compile(r"mfp write \S+ ([0-9a-f]+)=0x([0-9a-f]+) video_cyc=(\d+) .* pc=([0-9a-f]+)")
 VBLA = re.compile(r"^VBL=(\d+) clock=(\d+)")
-# The video cycle at which the VBL comes, and for how many cycles it is
-# pending. video_cyc counts from the first cycle of the video frame, which is
-# a few dozen before the VBL. The exception, in the line above it, waits until
-# a handler of a higher level returns.
-VBLV = re.compile(r"^VBL \d+ video_cyc=(\d+) pending_cyc=(\d+)")
+# The video cycle at which the exception of the VBL begins. video_cyc counts
+# from the first cycle of the video frame, and the VBL comes at cycle 64. The
+# exception waits for the end of the instruction, and for a handler of a
+# higher level. video_cyc includes this wait, which the line also has as
+# pending_cyc. The line with the clock comes after it.
+VBLV = re.compile(r"^VBL \d+ video_cyc=(\d+)")
 VIDEO_CYC = re.compile(r"video_cyc=(\d+)")
 CYCLE = re.compile(r"video_cyc=(\d+)")
 # The last field of the line for a write to the chip: the cycles of its
@@ -12907,7 +12908,7 @@ def hatari(ym, code, symbols, perf=False):
     for line in open(trace, errors="replace"):
         v = VBLV.match(line)
         if v:
-            last = int(v.group(1)) + int(v.group(2))
+            last = int(v.group(1))
             wrapped = True
             continue
         v = VIDEO_CYC.search(line)
