@@ -329,24 +329,28 @@ the image, rounded up to a multiple of 4, plus these parts:
 | Part | Bytes |
 |---|---|
 | The two tables of periods | 2K for each |
-| Each pair | Two chains, and L + 91 bytes for a source of L rows |
-| One place more | The longest chain, plus 64 bytes for each of its rows |
+| Each source | Its levels, the list of its rows and its fill |
+| Each pair | Two chains, 42 bytes, and 30 to align the chains to 32 bytes. For target 34 the 30 is 62, and the 32 is 64 |
+| One place more | The longest chain, once and again for each 65,536 bytes of these parts |
 
-A *chain* has a handler of 64 bytes for each row, and code that writes
-the periods into these handlers. Init makes the chains. A handler writes
-the period, aims the vector at the handler of the next row and ends the
-interrupt. A frame that sets a position writes the periods into the
-chain that does not run, and then moves the vector to it. The rows of
-the two chains of a pair do not cross a multiple of 65,536, and the last
-part of the table is there for this.
+A *chain* has a handler for each row, of 32 bytes or for target 34 of
+64. A handler writes the period, aims the vector at the handler of the
+next row and ends the interrupt. The *fill* of a source is the code that
+writes the periods into a chain, and all pairs of the source share it.
+Init makes the chains and the fills.
 
-| Source | Rows | Levels | Bytes of one chain |
-|---|---|---|---|
-| Four steps | 8 | 4 | 704 |
-| A falling line | 16 | 16 | 1,600 |
-| A sine | 32 | 13 | 2,752 |
-| A sine | 64 | 15 | 4,864 |
-| Target 31 | 4 | 4 | 448 |
+A frame with a coarse bit of 1 fills the chain that does not run, and
+then moves the vector to it. A frame with a coarse bit of 0 writes the
+fine halves into the chain that runs. A chain does not cross a multiple
+of 65,536, and the last part of the table is there for this.
+
+| Source | Rows | Levels | Bytes for the source | Bytes for each pair |
+|---|---|---|---|---|
+| Four steps | 8 | 4 | 228 | 584 |
+| A falling line | 16 | 16 | 650 | 1,096 |
+| A sine | 32 | 13 | 820 | 2,120 |
+| A sine | 64 | 15 | 1,080 | 4,168 |
+| Target 34 | 4 | 4 | 240 | 616 |
 
 The core for such a tune is `YMXR_sndh-pitch.bin` (`-dYMXR_PITCH=1`),
 and bit 8 of its flags is set (2.3). `ymxr-sndh -pitch` selects it. It

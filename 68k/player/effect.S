@@ -388,19 +388,21 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_PITCH
 ; A start of a pitch source (pitch.S). After a start without a reset of the
 ; place, the part of the cycle stays the same, if a pitch source runs already.
-\{tick}_pstart: move.w  d2,-(sp)
+\{tick}_pstart: swap    d2                      ; the row's control bits
 \{tick}_ph:     move.b  $7FFF(a1),d2            ; the position
                 lsl.w   #8,d2
 \{tick}_pi:     move.b  $7FFF(a1),d2
+                add.w   d2,d2
                 moveq   #0,d1
 \{tick}_pn:     move.b  $7FFF(a1),d1            ; the map
+                movea.l ((\fx-WS_FX)/FX_SIZE)*4(a4),a4  ; the pair of the effect
                 lea     \fx(a0),a3
-                btst    #5,1(sp)                ; the reset of the place
+                btst    #5+16,d2                ; the reset of the place
                 bne.s   .paim\~
                 bsr.w   ymxr_pkeep
                 bra.s   .paimed\~
 .paim\~:        bsr.w   ymxr_pstart
-.paimed\~:      move.w  (sp)+,d2
+.paimed\~:      swap    d2
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 .endif

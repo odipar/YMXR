@@ -944,7 +944,6 @@ WS_STATE        equ     YMXR_FIXED      ; the state block, on a long
 
                 .if     YMXR_PITCH
 ; A pitch table (pitch.S).
-PITCH_TARGET    equ     28              ; the targets of voices A, B and C
 PITCH_ENVELOPE  equ     3               ; in place of the voice: the envelope
 PITCH_MARK      equ     3               ; bit of TF_SYNC: a pitch block
 PITCH_COLUMN    equ     30              ; the map, and at + 4 and + 8 the
@@ -966,27 +965,68 @@ PB_PAIR         equ     8               ; the size of a pair: the effect, the
                                         ; levels, and a word with the offset
                                         ; of the list of its maps
 
-; A row of a chain, 64 bytes, at a multiple of 64. Its first byte is the entry
-; for both halves.
-PC_ROW          equ     64
-PC_FALL         equ     8               ; the entry for the fine half alone,
-                                        ; where the level falls
-PC_RISE         equ     32              ; and where it rises, a copy
-PC_SAME         equ     12              ; the entry without a write
-PC_AIM          equ     18              ; the aim, 8 bytes less far in the copy
-                                        ; and at PC_SAME+2 without a write
-PC_SHAPE        equ     16              ; for the envelope, the entry with the
-                                        ; shape alone
-PC_AIMSHAPE     equ     26              ; and the aim there
+; A handler for a voice, 32 bytes at a multiple of 32. The fine half is at the
+; place of the coarse one, exclusive or 8.
+PV_ROW          equ     32
+PV_FALL         equ     8               ; a lower level: the entry for the fine
+                                        ; half alone. That of both is 0
+PV_FALLCOARSE   equ     4               ; the coarse half there
+PV_FALLAIM      equ     18              ; and the aim
+                .if     YMXR_AEOI
+PV_RISE         equ     6               ; a higher level: its entry
+                .else
+PV_RISE         equ     0
+                .endif
+PV_RISEAIM      equ     PV_RISE+2
+PV_LAST         equ     20              ; the write of the coarse half, or an
+PV_RISECOARSE   equ     24              ; rte over its first word
+PV_FLIP         equ     $21FC^$4E73     ; from one to the other
+PV_SAMEAIM      equ     2               ; the same level: the aim. Its entry is
+                                        ; 0
+; A handler for the envelope, 64 bytes at a multiple of 64.
+PE_ROW          equ     64
+PE_COARSE       equ     4               ; the coarse half. Its entry is 0
+PE_FINE         equ     8               ; the entry for the fine half and R13
+PE_SHAPE        equ     16              ; and that for R13 alone
+PE_AIM          equ     26              ; the aim
+; The last word of row k has the mask of the comparisons 16 k to 16 k + 15.
 
-; The record of a pair, after its two chains.
+; The record of a pair, after its two chains. A fill reads the first five with
+; one instruction, and a short fill the next three.
 PR_NOW          equ     0               ; the chain that runs
-PR_IDLE         equ     4               ; and the other one
+PR_FILL         equ     4               ; the fill
 PR_LIST         equ     8               ; the list of its maps
-PR_CODE         equ     12              ; the fill, from the chain
-PR_VECTOR       equ     14              ; the vector of the timer
-PR_TABLE        equ     16              ; the table of periods
-PR_SIZE         equ     20
+PR_TABLE        equ     12              ; the table of periods, and 32,768
+PR_OTHER        equ     16              ; the chain that does not run
+PR_MAPS         equ     20              ; the list of its maps
+PR_PERIODS      equ     24              ; the table of periods
+PR_SHORT        equ     28              ; the short fill
+PR_ROWS         equ     32              ; the list of the rows
+PR_VECTOR       equ     36              ; the vector of the timer, a word
+PR_CYCLE        equ     38              ; the bytes of a chain, a word
+PR_UNIT         equ     40              ; -4, or -8 for the envelope, a word
+
+; The frame of ymxr_pinit on the stack.
+PI_VOICES       equ     0               ; the table of periods of the voices
+PI_ENVELOPE     equ     4               ; and that of the envelope
+PI_BLOCK        equ     8               ; the pitch block
+PI_ROWS         equ     12              ; of the source: its rows in the tune,
+PI_LEVELS       equ     16              ; its levels,
+PI_PAIRS        equ     20              ; the addresses of its pairs,
+PI_LIST         equ     24              ; the list of its rows,
+PI_FILL         equ     28              ; its fill
+PI_SHORT        equ     32              ; and its short fill
+PI_SOURCE       equ     36              ; its number, a word
+PI_LEFT         equ     38              ; the pairs that are left, a word
+PI_SIZE         equ     40
+; And that of ymxr_pcode.
+PG_STEPS        equ     0               ; up to 16 comparisons, two levels each
+PG_WORD         equ     32              ; the place of their mask in a chain
+PG_ROW          equ     34              ; the bytes of a row
+PG_FILL         equ     36              ; the fill
+PG_SKIP         equ     40              ; a branch in it
+PG_ADD          equ     44              ; the instruction for the next bit
+PG_SIZE         equ     46
                 .endif
 
 ; The chip.

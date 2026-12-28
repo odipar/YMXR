@@ -2389,7 +2389,8 @@ more columns after column 29, before those of 1.10 to 1.13.
 | Column | Bits | What it is |
 |---|---|---|
 | 34 + i | 7 | Set bit |
-| 34 + i | 6 to 0 | The high bits of the position |
+| 34 + i | 6 | Coarse bit |
+| 34 + i | 5 to 0 | The high bits of the position |
 | 38 + i | 7 to 0 | The low bits of the position |
 | 30 + i | 7 to 0 | The number of a map, from 0 |
 
@@ -2397,13 +2398,19 @@ The position is an entry in a table of periods (8.11.5), from which the
 maps count. For a voice it is the entry of the note. If the set bit is
 0, the three columns are 0.
 
-**8.11.3 The sources.** A source for targets 28 to 31 has one column.
-The marker is bit 7 (3.2.1), and the source repeats from row 0.
+The coarse bit is 1 in a row that starts a source or resets the place,
+and in a row that changes the coarse half of the period of a level. In
+any other row it can be 0 or 1, and a frame with a 0 needs fewer cycles
+(8.11.7).
+
+**8.11.3 The sources.** A source for targets 31 to 34 has one column.
+The marker is bit 7 (3.2.1), and the source repeats from row 0. Targets
+28 to 30 stay reserved, because YMXS has them for a voice with a sync.
 
 | Target | Registers | The row |
 |---|---|---|
-| 28, 29, 30 | R0 R1, R2 R3, R4 R5 | Bits 3 to 0: the level, 0 to 15 |
-| 31 | R11 R12 R13 | Bits 6 to 4: the level, 0 to 7. Bits 3 to 0: R13 |
+| 31, 32, 33 | R0 R1, R2 R3, R4 R5 | Bits 3 to 0: the level, 0 to 15 |
+| 34 | R11 R12 R13 | Bits 6 to 4: the level, 0 to 7. Bits 3 to 0: R13 |
 
 A source with N levels uses each number from 0 to N - 1, and N is at
 least 2. The writer numbers the levels again for this. A sine of 32 rows
@@ -2413,8 +2420,8 @@ with levels from 1 to 15 uses 13 of these levels, so its N is 13.
 
 | Offset | Bytes | What it is |
 |---|---|---|
-| 0 | 8 | The table of periods for targets 28 to 30 |
-| 8 | 8 | The table of periods for target 31 |
+| 0 | 8 | The table of periods for targets 31 to 33 |
+| 8 | 8 | The table of periods for target 34 |
 | 16 | 2 | The number of pairs |
 | 18 | 2 | 0. In a bound tune, the size of the block (BINARIES.md 1.6) |
 | 20 | 8 for each pair | The pairs |
@@ -2429,14 +2436,16 @@ A table of periods has these fields:
 | 4 | 2 | K, the number of entries, up to 16,384. It is 0 if no source reads the table. |
 | 6 | 2 | S, the entries in an octave: 128 times a power of two |
 
-A pair is an effect and a source that starts on it. The pair has these
+A pair is an effect and a source that starts on it. The block has each
+pair once, and the pairs of a source follow each other. They have the
+same N, and either targets from 31 to 33 or target 34. A pair has these
 fields:
 
 | Offset | Bytes | What it is |
 |---|---|---|
 | 0 | 1 | The effect, 0 to 3 |
 | 1 | 1 | The number of the source |
-| 2 | 1 | The target less 28 |
+| 2 | 1 | The target less 31 |
 | 3 | 1 | N |
 | 4 | 2 | The offset of its list from the first byte of the block |
 | 6 | 2 | The number of maps in that list, 1 to 256 |
@@ -2470,14 +2479,14 @@ for each entry. The entry of level N - 1 - j is therefore the position
 plus half of the sum of words 0 to j. Every entry that a row can select
 is in the table.
 
-For target 31 with four rows, the period of a row is P / (64 r), where P
+For target 34 with four rows, the period of a row is P / (64 r), where P
 is the tone period of the note and r the number of cycles that the
 envelope plays between two ticks (2.1.3). A writer can set the position
 to the entry of P / 64. The distance of a row is then S × log2(r)
 entries. With an S of 128 every period in the test was within 1, or 1%,
 of these.
 
-For targets 28 to 30, words 1 to N - 1 are 0 or less, so a higher level
+For targets 31 to 33, words 1 to N - 1 are 0 or less, so a higher level
 has a shorter period. At depth 0 all words are 0.
 
 **8.11.7 A frame.** The pitch columns of an effect apply with its other
@@ -2491,11 +2500,20 @@ columns (4.3).
 3. A set position without a start: the period of each level changes, and
    the row that comes next stays the same.
 
-The timer and its count follow the rules of 1.9 in each case. The frame
-leaves the tone period of the voice as it is, and the next tick writes
-the first period of the new note.
+The timer and its count follow the rules of 1.9 in each case.
 
-**8.11.8 A tick.** A tick for targets 28 to 30 writes the period of the
+If the coarse bit is 1, the frame also writes a period: that of the row
+before the one that comes next, at the new note. It writes 255 to the
+fine half, then the coarse half and then the fine half. With this order
+each period between two writes is at least the smaller of the old and
+the new one. A row that resets the place and sets no position writes the
+last row at the note that it has. For target 34 the registers are R11
+and R12.
+
+If the coarse bit is 0, the registers keep their values. The next tick
+that writes a period then has the one of the new note.
+
+**8.11.8 A tick.** A tick for targets 31 to 33 writes the period of the
 level of its row to the two registers of the voice:
 
 | The level | The write |
@@ -2508,21 +2526,20 @@ The coarse half is left out if it is that of the level of the row before
 at this note and map. With this order the period between the two writes
 is at least the smaller of the old and the new one.
 
-A tick for target 31 writes R12, R11 and R13, in this order. It leaves
+A tick for target 34 writes R12, R11 and R13, in this order. It leaves
 R12 out in the same way, and R11 and R12 if the level is the same.
 
-The first tick after a frame of 8.11.7 writes both halves, because the
-chip still has the old note. If its level is the same as in the row
-before, coarse comes first. The period between the two writes can then
-be below both.
+After a frame with a coarse bit of 0, the rows with the level of the row
+before keep the period of the old note, until the first row with another
+level. That is less than one cycle of the source.
 
 **8.11.9 The rules for a writer.** A row that starts a source for
-targets 28 to 31 sets the position, and the effect and the source are a
+targets 31 to 34 sets the position, and the effect and the source are a
 pair of the block. A position is set only while such a source runs.
 While it runs, the rows leave the registers of its target unset, because
 the frame writes them after a tick can have come (4.2). The map of the
 row is in the list of the pair. A source of another kind that starts
 after a pitch source on the same effect has a place reset. A source for
-targets 28 to 31 has at most 64 rows, and the block at most 65,535
-bytes. A row for targets 28 to 30 selects only entries of at most 4,095,
+targets 31 to 34 has at most 64 rows, and the block at most 65,535
+bytes. A row for targets 31 to 33 selects only entries of at most 4,095,
 the largest tone period.

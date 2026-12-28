@@ -15,11 +15,11 @@ const Pitches = 0x2000
 // a map, and the position of the note, the high byte and the low one.
 const PitchColumns = 12
 
-// PitchTarget is the first pitch target, that of voice A. 29 and 30 are those
-// of voices B and C.
-const PitchTarget = 28
+// PitchTarget is the first pitch target, that of voice A. 32 and 33 are those
+// of voices B and C. YMXS has 28 to 30 for a voice with a sync.
+const PitchTarget = 31
 
-// PitchEnvelope is the target of a source for the envelope, less PitchTarget. A
+// PitchEnvelope is target 34, a source for the envelope, less PitchTarget. A
 // row has the shape in bits 3 to 0, and the level in bits 6 to 4.
 const PitchEnvelope = 3
 
@@ -61,9 +61,10 @@ type PitchTable struct {
 //	8       8      that of the envelope
 //	16      2      N, the number of pairs
 //	18      2      0, and in a bound tune the size of the block
-//	20      8N     the pairs: the effect, the source, the voice, the number of
-//	               levels; a word with the offset of its list from the first
-//	               byte of the block; and a word with the number of its maps
+//	20      8N     the pairs, those of a source next to each other: the effect,
+//	               the source, the voice, the number of levels; a word with
+//	               the offset of its list from the first byte of the block;
+//	               and a word with the number of its maps
 //	        ..     the lists: a word for each map, its offset from the first
 //	               byte of the list
 //	        ..     the maps: a word for each level
@@ -150,7 +151,7 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 		return Pitch{}, fmt.Errorf("the pitch block has %d pairs, and ends before the last",
 			pairs)
 	}
-	lists, maps := map[int]int{}, map[int]int{}
+	lists, maps, of := map[int]int{}, map[int]int{}, map[int]int{}
 	for i := 0; i < pairs; i++ {
 		one := block[PitchHead+PitchPairBytes*i:]
 		pair := PitchPair{Effect: int(one[0]), Source: int(one[1]), Voice: int(one[2]),
@@ -159,6 +160,20 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 			pair.Voice > PitchEnvelope || pair.Levels < 2 || pair.Levels > 16 {
 			return Pitch{}, fmt.Errorf("pair %d has effect %d, source %d, voice %d and %d levels",
 				i+1, pair.Effect, pair.Source, pair.Voice, pair.Levels)
+		}
+		// the pairs of a source share the code of its fill
+		if last, known := of[pair.Source]; known && (last != i-1 ||
+			out.Pairs[last].Levels != pair.Levels ||
+			(out.Pairs[last].Voice == PitchEnvelope) != (pair.Voice == PitchEnvelope)) {
+			return Pitch{}, fmt.Errorf("pair %d has source %d, and pair %d of that source has"+
+				" another place, number of levels or kind of target", i+1, pair.Source, last+1)
+		}
+		of[pair.Source] = i
+		for k, one := range out.Pairs {
+			if one.Source == pair.Source && one.Effect == pair.Effect {
+				return Pitch{}, fmt.Errorf("pairs %d and %d are both effect %d and source %d",
+					k+1, i+1, pair.Effect, pair.Source)
+			}
 		}
 		if out.Tables[pair.Voice/PitchEnvelope].Entries == 0 {
 			return Pitch{}, fmt.Errorf("pair %d has voice %d, and its table of periods is empty",
@@ -198,28 +213,37 @@ func ReadPitch(file []byte, at, end int) (Pitch, error) {
 }
 
 // The parts of the workspace of a pitch block, as in 68k/player/pitch.S: the
-// bytes of a row of a chain, and those of the record of a pair.
+// bytes of a handler for a voice and of one for the envelope, those of the
+// record of a pair, and the addresses of the pairs of a source.
 const (
-	pitchRow    = 64
-	pitchRecord = 20
+	pitchRow      = 32
+	pitchShapeRow = 64
+	pitchRecord   = 42
+	pitchSource   = 16
 )
 
 // Room returns the bytes that the player needs in its workspace for the tables
-// of periods and the pairs. The rows of the two chains of a pair do not cross a
-// multiple of 65,536, for which there is room for the longest pair once more.
+// of periods, the sources and the pairs. A chain does not cross a multiple of
+// 65,536, so there is room for the longest one once more for each of these.
 func (p Pitch) Room(sources []*dtx.Table) int {
 	room := Align(2 * (p.Tables[0].Entries + p.Tables[1].Entries))
-	longest := 0
+	longest, last := 0, 0
 	for _, pair := range p.Pairs {
 		envelope := pair.Voice == PitchEnvelope
 		levels := levelsOf(sources[pair.Source-1], envelope)
-		chain := pitchChain(levels, envelope)
-		// the address of the rows, the levels with three more, and a multiple
-		// of pitchRow
-		room += 4 + len(levels) + 3 + pitchRow + 2*chain + pitchRecord
-		longest = max(longest, chain+pitchRow*len(levels))
+		row := pitchRow
+		if envelope {
+			row = pitchShapeRow
+		}
+		if pair.Source != last {
+			last = pair.Source
+			room += pitchSource + pitchParts(levels, envelope)
+		}
+		chain := row * len(levels)
+		room += row - 2 + 2*chain + pitchRecord
+		longest = max(longest, chain)
 	}
-	return Align(room + longest)
+	return Align(room + longest*(room>>16+1))
 }
 
 // levelsOf returns the levels of a source, without the marker. A row for the
@@ -236,43 +260,53 @@ func levelsOf(source *dtx.Table, envelope bool) []int {
 	return out
 }
 
-// pitchChain returns the bytes of one chain with its fill, a multiple of
-// pitchRow.
-func pitchChain(levels []int, envelope bool) int {
-	type step struct{ low, high int }
-	size := pitchRow*len(levels) + 2
-	seen, steps := map[int]bool{}, map[step]bool{}
-	before := func(row, back int) int {
-		return levels[(row-back+2*len(levels))%len(levels)]
+// pitchParts returns the bytes of the parts that the pairs of a source share:
+// its levels with three more, the list of the rows, the fill and the short
+// fill.
+func pitchParts(levels []int, envelope bool) int {
+	units := len(levels)
+	if envelope {
+		units *= pitchShapeRow / pitchRow
 	}
+	size := (len(levels)+4)&^1 + 4 + 4*units
+	type step struct{ low, high int }
+	halves, steps := map[int]int{}, map[step]bool{}
 	for row, level := range levels {
-		if !seen[level] {
-			seen[level] = true
-			size += 4
-		}
-		last := before(row, 1)
-		if last == level && !envelope {
-			continue
-		}
-		// the writes of the row, and the aims at it in the row before
-		size += 8 + 6
-		if level > last && !envelope {
-			size += 4
-		}
-		if before(row, 2) < last && !envelope {
-			size += 6
+		last := levels[(row+len(levels)-1)%len(levels)]
+		if last != level || envelope {
+			halves[level]++
+			size += 8 // the two halves of the row, in the fill
 		}
 		if last == level {
 			continue
 		}
+		size += 4 // its change
 		one := step{min(level, last), max(level, last)}
-		if !steps[one] {
-			steps[one] = true
-			size += 16
-			if one.high-one.low > 1 {
-				size += 2
-			}
+		if steps[one] {
+			continue
+		}
+		steps[one] = true
+		size += 4 + 6 // the comparison, and the test of its bit
+		if envelope {
+			size += 2
+		}
+		if one.high-one.low > 1 {
+			size += 4
 		}
 	}
-	return (size + pitchRow - 1) &^ (pitchRow - 1)
+	for _, rows := range halves {
+		size += 4 + 2 // the period, in the fill and the short fill
+		if rows == 1 {
+			size += 4
+		} else {
+			size += 2 + 4*rows
+		}
+	}
+	for left := len(steps); left > 0; left -= 16 {
+		size += 22 // the mask of a group of comparisons
+		if left < 16 && left != 8 {
+			size += 2 // its shift
+		}
+	}
+	return size + 4 + 2 + 2 // the list for the caller, and the two returns
 }

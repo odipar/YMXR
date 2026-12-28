@@ -5,17 +5,19 @@ begins there (begin). A frame with reset sets the place to row 0, and starts no 
 no pitch table: the timer stops, or runs the source in other, a target with its rows and the prescaler and count. There
 are two kinds of tables:
 
-- For a voice, a row has a level, 0 to 15. Level v plays at 2^((v - 8) / 7 * depth / 96) times the frequency of the
-  note, and all periods of a cycle are moved together, so that their mean frequency is that of the note.
+- For a voice, a row has a level, 0 to 15. Level 8 is the note, and one level is depth / 512 of an octave.
 - For the envelope, a row has a speed and a shape. The speed r is the number of ramps that the envelope plays between
-  two ticks. The envelope period is that of the note divided by 64 r. The depth scales r of each row but the first by
-  depth / 96.
+  two ticks at depth 128, and at another depth it is r^(depth / 128). The envelope period is that of the note divided by
+  64 times the speed.
+
+This rule for the depth is one for the test. The player only has the maps, so a writer can use any other rule.
 
 The rows leave the tone period of such a voice unset, because the frame would write it after the first ticks of a note.
 
 The writer makes the maps and the positions, and ymxr-pitch packs them. The positions are chosen for the smallest mean
 error, with the tables of periods that the player makes (68k/player/pitch.S). There is one for the voices and one for
-the envelope.
+the envelope. The writer also marks each position with which the coarse half of a level changes. All effects share the
+source of a table.
 """
 import json
 import math
@@ -26,8 +28,12 @@ STEPS = 1024                    # the steps of an octave in the table of periods
 COARSE = 128                    # and in that of the envelope
 RATIO = 45303                   # (1 - 2^(-1/128)) * 2^23, rounded
 SELECT = [0, 4, 10, 16, 50, 64, 100, 200]
-TARGET = 28                     # the pitch target of voice A
+TARGET = 31                     # the pitch target of voice A
+MIDDLE, SPAN = 8, 512           # one level is depth / SPAN of an octave, from the level of the note
+FULL = 128                      # the depth at which the speeds are those of the table
 ENVELOPE = 3                    # in place of the voice: the envelope
+WHOLE = 0x40                    # in the high bits of a position: the coarse half of a level changes, or the row
+                                # starts a source or resets the place
 
 
 def period_table(first, entries, steps):
@@ -75,18 +81,31 @@ def base(wave, period):
 
 
 def keys(wave):
-    """What the period of each row depends on besides the note and the depth, from the longest period to the shortest
-    for a voice. Row 0 of a table for the envelope has the same speed at every depth."""
-    return [(r, k == 0) for k, (r, shape) in enumerate(wave)] if is_envelope(wave) else list(wave)
+    """What the period of each row depends on besides the note and the depth. For a voice the lowest has the longest
+    period."""
+    return [r for r, shape in wave] if is_envelope(wave) else list(wave)
+
+
+def octaves(level, depth):
+    """How far a level is above the note."""
+    return (level - MIDDLE) * depth / SPAN
+
+
+def speeds(wave, depth):
+    """The speed of each row for the envelope at this depth."""
+    return [r ** (depth / FULL) for r, shape in wave]
+
+
+def middle(wave, depth):
+    """The period of level MIDDLE over that of the note."""
+    return 1.0
 
 
 def shares(wave, depth):
     """The period of each row over that of the note, before it is rounded."""
     if is_envelope(wave):
-        return [1 / (64 * r * (1 if k == 0 else max(depth, 0.01) / 96)) for k, (r, shape) in enumerate(wave)]
-    r = [2 ** ((v - 8) / 7 * depth / 96) for v in wave]
-    mean = sum(r) / len(r)
-    return [mean / x for x in r]
+        return [1 / (64 * r) for r in speeds(wave, depth)]
+    return [middle(wave, depth) / 2 ** octaves(v, depth) for v in wave]
 
 
 class Tune:
@@ -112,13 +131,14 @@ class Tune:
         self.tables = [Periods(periods[0], steps), Periods(periods[1], coarse)]
         self.entries = sum(one.entries for one in self.tables)
         column[7][0] = 0x80 | 56
-        self.plays = []                 # for each voice and frame the periods of the rows
+        self.plays, self.whole = [], []  # for each voice and frame the periods of the rows, and whether a half changes
+        placed = []
         for k, (frames, e) in enumerate(zip(voices, effects)):
             envelope = is_envelope(frames[0].wave)
             voice = ENVELOPE if envelope else k
             column[8 + k][0] = 0x80 | (16 if envelope else volume)
-            last = pre = runs = None
-            plays = []
+            last = pre = runs = high = None
+            plays, whole = [], []
             for i, f in enumerate(frames):
                 if f.wave is None:
                     other = getattr(f, "other", None)
@@ -133,13 +153,14 @@ class Tune:
                         column[17 + 4 * e][i] = now[1]
                     last, pre, runs = None, None, other
                     plays.append(None)
+                    whole.append(False)
                     continue
                 runs = None
                 wave, now = tuple(f.wave), timer(f.wave, f.period)
-                pair, key = (wave, e), keys(wave)
+                key = keys(wave)
                 used = tuple(sorted(set(key)))
-                if pair not in number:
-                    number[pair] = len(self.sources) + 1
+                if wave not in number:
+                    number[wave] = len(self.sources) + 1
                     levels = [used.index(v) for v in key]
                     if envelope:
                         levels = [v << 4 | shape for v, (r, shape) in zip(levels, wave)]
@@ -147,20 +168,23 @@ class Tune:
                     if used not in lists:
                         lists[used] = len(self.lists)
                         self.lists.append([])
-                    self.pairs.append(dict(Effect=e, Source=number[pair], Voice=voice, Levels=len(used),
+                if (e, number[wave]) not in ((one["Effect"], one["Source"]) for one in self.pairs):
+                    self.pairs.append(dict(Effect=e, Source=number[wave], Voice=voice, Levels=len(used),
                                            List=lists[used]))
                 one, away = self.map_of(known, lists[used], used, wave, f.depth)
                 at = self.position(wave, away, f.period, f.depth)
-                state = (number[pair], one, at)
-                if f.begin or state != last:
-                    column[30 + e][i] = one
-                    column[34 + e][i] = 0x80 | at >> 8
-                    column[38 + e][i] = at & 255
+                state = (number[wave], one, at)
                 periods = [self.tables[envelope].values[at + away[v]] for v in key]
+                starts = f.begin or last is None or last[0] != number[wave]
+                before, high = high, [x >> 8 for x in periods]
+                changes = starts or getattr(f, "reset", False) or high != before
+                if starts or state != last:
+                    placed.append((e, i, one, WHOLE if changes else 0, at))
                 plays.append(periods)
-                if f.begin or last is None or last[0] != number[pair]:
+                whole.append(changes)
+                if starts:
                     column[14 + 4 * e][i] = 0x80 | TARGET + voice
-                    column[15 + 4 * e][i] = 0x80 | number[pair]
+                    column[15 + 4 * e][i] = 0x80 | number[wave]
                     column[16 + 4 * e][i] = 0x80 | (0x60 if f.begin else 0)
                 if getattr(f, "reset", False):  # the place alone
                     column[16 + 4 * e][i] |= 0xA0
@@ -171,7 +195,17 @@ class Tune:
                     column[17 + 4 * e][i] = now[1] & 255
                 last, pre = state, now
             self.plays.append(plays)
+            self.whole.append(whole)
+        # A note can be longer than every period of its rows. Its entry is then before the table, so all positions and
+        # maps count from an earlier entry.
+        origin = max(0, -min(at for e, i, one, whole, at in placed))
+        assert max(at for e, i, one, whole, at in placed) + origin < 16384, "a position of more than 14 bits"
+        for e, i, one, whole, at in placed:
+            column[30 + e][i], column[38 + e][i] = one, at + origin & 255
+            column[34 + e][i] = 0x80 | whole | at + origin >> 8
+        self.maps = [[one[0] - 2 * origin] + one[1:] for one in self.maps]
         self.column = column
+        self.pairs.sort(key=lambda one: one["Source"])  # the pairs of a source follow each other
 
     def map_of(self, known, which, used, wave, depth):
         """The number of the map of a depth in the list of these levels, and its distance for each of them."""
@@ -184,7 +218,7 @@ class Tune:
                     away[v] = max(-math.floor(min(near)), min(table.entries - 1 - math.ceil(max(near)), one))
             else:
                 for v in used:
-                    away[v] = round(table.steps * (v - 8) / 7 * depth / 96)
+                    away[v] = round(table.steps * octaves(v, depth))
             order = [away[v] for v in reversed(used)]
             steps = [2 * order[0]] + [2 * (b - a) for a, b in zip(order, order[1:])]
             if steps not in self.maps:
@@ -198,8 +232,8 @@ class Tune:
         want, key = [max(1.0, period * x) for x in shares(wave, depth)], keys(wave)
         table, best = self.tables[is_envelope(wave)], None
         near = table.near(base(wave, period))
-        if not is_envelope(wave):       # level 8 is the note before the periods are moved together
-            near -= table.steps * math.log2(sum(2 ** ((v - 8) / 7 * depth / 96) for v in wave) / len(wave))
+        if not is_envelope(wave):
+            near -= table.steps * math.log2(middle(wave, depth))
         low, high = -min(away[v] for v in key), table.entries - 1 - max(away[v] for v in key)
         for at in (math.floor(near), math.floor(near) + 1):
             at = max(low, min(high, at))
