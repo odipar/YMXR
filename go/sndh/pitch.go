@@ -27,9 +27,11 @@ const LoadPitch = 168
 // The sizes of the player's data (68k/player/pitch.S).
 const (
 	pitchOctave = 2048 // the octave from which init makes the table
-	pitchHead   = 80   // the header of a chain
+	pitchHead   = 52   // the header of a chain
 	pitchRow    = 64   // the handler of a row
 	pitchList   = 12   // the header of the pitch block
+	pitchIndex  = 512  // the index of the depths
+	pitchLevels = 32   // the distances of the levels for a depth
 )
 
 // Pitched is a chain: a source, on an effect and a voice.
@@ -37,10 +39,11 @@ type Pitched struct {
 	Source, Effect, Voice int
 }
 
-// PitchUse is what a tune uses of the pitch table: the chains, and the first
-// and the last entry of the table of periods.
+// PitchUse is what a tune uses of the pitch table: the chains, the depths, and
+// the first and the last entry of the table of periods.
 type PitchUse struct {
 	Chains      []Pitched
+	Depths      []int
 	First, Last int
 }
 
@@ -61,60 +64,63 @@ func PitchEntry(position, depth, level int) int {
 // PitchUseOf plays the rows of a tune and returns what they use.
 func PitchUseOf(tune ymxr.File) (PitchUse, error) {
 	use := PitchUse{First: 1 << 30, Last: -1 << 30}
-	type effect struct{ voice, source, depth int }
-	effects := [4]effect{{voice: -1}, {voice: -1}, {voice: -1}, {voice: -1}}
-	position := [3]int{-1, -1, -1}
-	known := map[Pitched]bool{}
+	target := [4]int{}
+	source := [4]int{}
+	chains := map[Pitched]bool{}
 	voices := map[[2]int]int{}
+	depths := map[int]bool{}
 	columns := ymxr.TableColumns(tune.Table)
-	at := func(row, column int) int { return int(columns[column][row]) }
-	// The second pass is for the values with which the loop begins.
-	for pass := 0; pass < 2; pass++ {
-		for row := 0; row < tune.Table.Rows(); row++ {
-			for v := range position {
-				if coarse := at(row, 2*v+1); coarse&ymxr.PitchPosition != 0 {
-					position[v] = coarse&15<<8 | at(row, 2*v)
-				}
+	rows := tune.Table.Rows()
+	// The second pass is for the effects with which the loop begins.
+	for at := 0; at < 2*rows; at++ {
+		row := at % rows
+		for i := range target {
+			if one := int(columns[ymxr.Effect+4*i][row]); one&0x80 != 0 {
+				target[i] = one & 0x7F
 			}
-			for i := range effects {
-				one := &effects[i]
-				if target := at(row, ymxr.Effect+4*i); target&0x80 != 0 {
-					one.voice = target&0x7F - ymxr.PitchTarget
-					if one.voice < 0 || one.voice > 2 {
-						one.voice = -1
-					}
+			starts := false
+			if one := int(columns[ymxr.Effect+4*i+1][row]); one&0x80 != 0 {
+				source[i] = one & 0x7F
+				starts = source[i] != 0
+			}
+			voice := target[i] - ymxr.PitchTarget
+			if voice < 0 || voice > 2 || source[i] == 0 {
+				continue
+			}
+			coarse := int(columns[2*voice+1][row])
+			if coarse&ymxr.PitchPosition == 0 {
+				if starts {
+					return use, fmt.Errorf("row %d starts source %d on a pitch target without"+
+						" a position (SPEC.md 9.2)", row, source[i])
 				}
-				if one.voice < 0 {
-					continue
+				continue
+			}
+			if source[i] > len(tune.Sources) {
+				return use, fmt.Errorf("row %d starts source %d, and the tune has %d", row,
+					source[i], len(tune.Sources))
+			}
+			chain := Pitched{source[i], i, voice}
+			if !chains[chain] {
+				pair := [2]int{source[i], i}
+				if before, found := voices[pair]; found {
+					return use, fmt.Errorf("row %d: source %d plays on voice %d with effect"+
+						" %d, and on voice %d before", row, source[i], voice, i, before)
 				}
-				one.depth = at(row, ymxr.DepthColumnOf(tune.Effects, i))
-				if source := at(row, ymxr.Effect+4*i+1); source&0x80 != 0 {
-					one.source = source & 0x7F
-				}
-				if one.source == 0 || position[one.voice] < 0 {
-					continue
-				}
-				if one.source > len(tune.Sources) {
-					return use, fmt.Errorf("row %d starts source %d, and the tune has %d", row,
-						one.source, len(tune.Sources))
-				}
-				chain := Pitched{one.source, i, one.voice}
-				if !known[chain] {
-					pair := [2]int{one.source, i}
-					if voice, found := voices[pair]; found {
-						return use, fmt.Errorf("row %d: source %d plays on voice %d with effect"+
-							" %d, and on voice %d before", row, one.source, one.voice, i, voice)
-					}
-					voices[pair] = one.voice
-					known[chain] = true
-					use.Chains = append(use.Chains, chain)
-				}
-				// Init makes a value for each of the 16 levels.
-				for _, level := range []int{0, 15} {
-					entry := PitchEntry(position[one.voice], one.depth, level)
-					use.First = min(use.First, entry)
-					use.Last = max(use.Last, entry)
-				}
+				voices[pair] = voice
+				chains[chain] = true
+				use.Chains = append(use.Chains, chain)
+			}
+			depth := int(columns[ymxr.DepthColumnOf(tune.Effects, i)][row])
+			if !depths[depth] {
+				depths[depth] = true
+				use.Depths = append(use.Depths, depth)
+			}
+			// The play call reads an entry for each level of the source.
+			position := coarse&15<<8 | int(columns[2*voice][row])
+			for _, level := range tune.Sources[source[i]-1].Column(0) {
+				entry := PitchEntry(position, depth, int(level&15))
+				use.First = min(use.First, entry)
+				use.Last = max(use.Last, entry)
 			}
 		}
 	}
@@ -124,38 +130,38 @@ func PitchUseOf(tune ymxr.File) (PitchUse, error) {
 	return use, nil
 }
 
-// chainBytes returns the size of a chain for these levels, without the
+// chainBytes returns the most bytes of a chain for these levels, with the
 // padding before its first row.
 func chainBytes(levels []byte) int {
 	n := len(levels)
-	size := pitchHead + 2*pitchRow*n
-	fill, coarse := 2, 2+4
+	fine, all := 4+4, 4+2
 	used := [16]bool{}
 	for i, one := range levels {
 		level, before := one&15, levels[(i+n-1)%n]&15
-		two := levels[(i+n-1)%n]&15 > levels[(i+2*n-2)%n]&15
 		used[level] = true
-		switch {
-		case level > before:
-			fill += 8
-		case level < before:
-			fill += 4
-		default:
+		if level == before {
 			continue
 		}
-		coarse += 6 + 22
-		if two {
-			coarse += 4
+		writes := 4
+		if level > before {
+			writes = 8
+		}
+		fine += writes
+		all += writes + 20
+		if before > levels[(i+2*n-2)%n]&15 {
+			all += 4
 		}
 	}
 	for _, one := range used {
 		if one {
-			fill += 10 + 8 + 2
+			fine += 12
+			all += 8
 		} else {
-			fill += 2 + 2
+			fine += 4
+			all += 4
 		}
 	}
-	return size + ymxr.Align(fill+coarse)
+	return pitchHead + 255 + 2*((pitchRow*n+255)&^255) + ymxr.Align(fine+all)
 }
 
 // pitchBlock returns the pitch block of a tune whose reader has a state block
@@ -166,10 +172,9 @@ func pitchBlock(tune ymxr.File, state int) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	entries := use.Last - use.First + 1
-	index := 16 * len(tune.Sources)
-	area, most := index, 0
+	area, most := pitchIndex+pitchLevels*len(use.Depths)+16*len(tune.Sources), 0
 	for _, chain := range use.Chains {
-		size := pitchRow + chainBytes(tune.Sources[chain.Source-1].Column(0))
+		size := chainBytes(tune.Sources[chain.Source-1].Column(0))
 		area += size
 		most = max(most, size)
 	}
@@ -177,14 +182,17 @@ func pitchBlock(tune ymxr.File, state int) ([]byte, int, error) {
 	// would cross the end of a block begins at the next one.
 	area += most * (area>>16 + 1)
 	area = max(area, pitchOctave) + 2*entries
-	block := make([]byte, pitchList+4*len(use.Chains))
+	block := make([]byte, pitchList, pitchList+4*len(use.Chains)+len(use.Depths))
 	ymxr.PutWord(block, 0, len(use.Chains))
 	ymxr.PutWord(block, 2, use.First&0xFFFF)
 	ymxr.PutWord(block, 4, entries)
+	ymxr.PutWord(block, 6, len(use.Depths))
 	ymxr.PutLong(block, 8, state)
-	for i, chain := range use.Chains {
-		at := pitchList + 4*i
-		block[at], block[at+1], block[at+2] = byte(chain.Source), byte(chain.Effect), byte(chain.Voice)
+	for _, chain := range use.Chains {
+		block = append(block, byte(chain.Source), byte(chain.Effect), byte(chain.Voice), 0)
+	}
+	for _, depth := range use.Depths {
+		block = append(block, byte(depth))
 	}
 	return block, ymxr.Align(area), nil
 }

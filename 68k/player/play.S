@@ -86,7 +86,18 @@ ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
 ; select register of the chip, and a0 the workspace.
 ymxr_frame:
                 .if     YMXR_PITCH
-                bsr.w   ymxr_pitch              ; the pitch tables (pitch.S)
+; Bit 4 of a coarse column marks a position (pitch.S). a6 is 0 in a row
+; without one.
+c1_1            equ     *
+                move.b  $7FFF(a1),d1
+c1_3            equ     *
+                or.b    $7FFF(a1),d1
+c1_5            equ     *
+                or.b    $7FFF(a1),d1
+                and.w   #$10,d1
+                movea.w d1,a6
+                bne.w   ymxr_pitch
+ymxr_pitched:
                 .endif
 ; The effects, each with its four columns (SPEC.md 4.2 step 3).
                 PIECE   effect0_1
@@ -114,22 +125,12 @@ ymxr_regs:
                 moveq   #0,d3
                 .endif
                 .if     YMXR_PITCH
-; The tone columns of a voice can be a position in this row (pitch.S).
-                btst    #0,WS_PITCH+PW_NEW(a0)
-                bne.s   ymxr_pitch_a
-                TONE    _0,_1,$0000,$0100
-ymxr_pitch_a:       btst    #1,WS_PITCH+PW_NEW(a0)
-                bne.s   ymxr_pitch_b
-                TONE    _2,_3,$0200,$0300
-ymxr_pitch_b:       btst    #2,WS_PITCH+PW_NEW(a0)
-                bne.s   ymxr_pitch_c
-                TONE    _4,_5,$0400,$0500
-ymxr_pitch_c:
-                .else
-                TONE    _0,_1,$0000,$0100
-                TONE    _2,_3,$0200,$0300
-                TONE    _4,_5,$0400,$0500
+                move.w  a6,d0
+                bne.w   ymxr_ptones             ; a row with a position
                 .endif
+                TONE    _0,_1,$0000,$0100
+                TONE    _2,_3,$0200,$0300
+                TONE    _4,_5,$0400,$0500
 ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
 ; the register steps of the sync continue here (sync.S).
 ;
@@ -1043,6 +1044,11 @@ ymxr_sites:
                 dc.w    v_0-ymxr_frame+2,0,v_1-ymxr_frame+2,1
                 dc.w    v_2-ymxr_frame+2,2,v_3-ymxr_frame+2,3
                 dc.w    v_4-ymxr_frame+2,4,v_5-ymxr_frame+2,5
+                dc.w    c1_1-ymxr_frame+2,1,c1_3-ymxr_frame+2,3
+                dc.w    c1_5-ymxr_frame+2,5
+                dc.w    w_0-ymxr_frame+2,0,w_1-ymxr_frame+2,1
+                dc.w    w_2-ymxr_frame+2,2,w_3-ymxr_frame+2,3
+                dc.w    w_4-ymxr_frame+2,4,w_5-ymxr_frame+2,5
                 dc.w    v_14-ymxr_frame+2,14,v_15-ymxr_frame+2,15
                 dc.w    v_16-ymxr_frame+2,16,v_30-ymxr_frame+2,30
                 dc.w    v_18-ymxr_frame+2,18,v_19-ymxr_frame+2,19

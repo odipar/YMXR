@@ -936,29 +936,24 @@ YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
 ;
 ; - PW_TABLE: where the entry of position 0 is in the table of periods, or
 ;   would be.
+; - PW_DEPTHS: the distances of the levels for each depth.
 ; - PW_INDEX: the index of the chains.
-; - PW_NEW: a bit for each voice whose tone columns are a position in this row.
-; - PW_POS: for each voice the last position, in bytes of the table.
+; - PW_POS: for each voice the position in this row, in bytes of the table.
 ; - PW_PX: a record for each effect.
 WS_PITCH        equ     WS_BASE+CL_SIZE
 PW_TABLE        equ     0
-PW_INDEX        equ     4
-PW_NEW          equ     8
-PW_POS          equ     10
-PW_PX           equ     16
-PX_VOICE        equ     0               ; the voice, or $FF with another target
-PX_DEPTH        equ     1
-PX_SELECT       equ     2               ; the coarse register of the voice
-PX_NEW          equ     4               ; $FF: this row starts a source. 1: the
-                                        ; source goes on
+PW_DEPTHS       equ     4
+PW_INDEX        equ     8
+PW_POS          equ     12
+PW_PX           equ     20
+PX_CHAIN        equ     0               ; the chain that runs, or 0
+PX_EFFECT       equ     4               ; 4 x the number of the effect
 PX_VECTOR       equ     6               ; the address of the vector
-PX_POS          equ     8               ; the position, a long
-PX_STEP         equ     12              ; the distance of two levels
-PX_LOW          equ     16              ; from level 0 to level 8, less half an
-                                        ; entry
-PX_CHAIN        equ     20              ; the chain that runs, or 0
-PX_EFFECT       equ     24              ; 4 x the number of the effect
-PX_SIZE         equ     28
+PX_SELECT       equ     8               ; the coarse register of the voice, and
+                                        ; a byte of 0
+PX_NEW          equ     10              ; $FF: this row starts a source. 1: the
+                                        ; source goes on
+PX_SIZE         equ     12
 PITCH_SIZE      equ     PW_PX+(4*PX_SIZE)
 YMXR_FIXED      equ     WS_PITCH+PITCH_SIZE
                 .else
