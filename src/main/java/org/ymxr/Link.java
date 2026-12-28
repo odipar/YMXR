@@ -229,8 +229,14 @@ final class Link {
             // the pitch block of a file can also have a pair that is not
             // started
             for (Pitch.Pair pair : tune.pitch().pairs()) {
-                needed.addAll(List.of("pitch", "pitch" + pair.effect(), "effects",
-                        "effect" + pair.effect()));
+                int i = pair.effect();
+                needed.addAll(List.of("pitch", "pitch" + i, "effects", "effect" + i));
+                if (Columns.pitchCuts(tune.effects())) {
+                    needed.addAll(List.of("pitchcut", "pitchcut" + i));
+                }
+                if (pair.cuts() && defers(tune, i)) {
+                    needed.addAll(List.of("pitchwait", "pitchwait" + i));
+                }
             }
             for (String lookup : lookups(tune, loops)) {
                 needed.add(lookup);
@@ -255,8 +261,7 @@ final class Link {
                 if (Columns.maps(tune.effects()) && sets(tune, tune.mapping(i), 0)) {
                     needed.add("map" + i);
                 }
-                if ((tune.effects() & Columns.DEFERS) != 0
-                        && sets(tune, Columns.EFFECT + 4 * i + 2, Columns.DEFERRED)) {
+                if (defers(tune, i)) {
                     needed.add("defer" + i);
                 }
                 if (rates(tune, i)) {
@@ -493,6 +498,12 @@ final class Link {
             }
         }
         return false;
+    }
+
+    /** Whether a row of the tune has a deferred start of effect {@code i}. */
+    private static boolean defers(TuneFile tune, int i) {
+        return (tune.effects() & Columns.DEFERS) != 0
+                && sets(tune, Columns.EFFECT + 4 * i + 2, Columns.DEFERRED);
     }
 
     /**

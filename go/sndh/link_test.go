@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/odipar/ymxr/go/binaries"
+	"github.com/odipar/ymxr/go/internal/built"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 )
@@ -153,6 +154,25 @@ func TestOnlyATuneWithPitchSourcesHasTheirBlocks(t *testing.T) {
 	if want := map[string][]string{"pitch.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"},
 		"pitch-cut.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"}}; !reflect.DeepEqual(pitches, want) {
 		t.Errorf("the blocks are %v, not %v", pitches, want)
+	}
+}
+
+// A tune of version 18 needs the code for a cut on each effect with a pitch
+// source, and that for a wait on an effect with a deferred start from or to one.
+func TestOnlyATuneWithACutOnAPitchTargetHasTheBlocksForIt(t *testing.T) {
+	want := []string{"pitch", "pitch0", "pitch1", "pitch2", "pitchcut", "pitchcut0", "pitchcut1",
+		"pitchcut2"}
+	for _, defers := range []bool{true, false} {
+		columns, waits := built.PitchedParts(), []string{"pitchwait", "pitchwait0"}
+		if !defers {
+			columns.Column[ymxr.Effect+2][3] &^= ymxr.Deferred
+			waits = nil
+		}
+		blocks := slices.DeleteFunc(sndh.BlocksOf([]ymxr.File{pitchTune(t, columns)}, 0, false),
+			func(block string) bool { return !strings.HasPrefix(block, "pitch") })
+		if all := append(slices.Clone(want), waits...); !slices.Equal(blocks, all) {
+			t.Errorf("the blocks are %v, not %v", blocks, all)
+		}
 	}
 }
 

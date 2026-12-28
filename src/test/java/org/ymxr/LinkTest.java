@@ -159,12 +159,20 @@ final class LinkTest {
                 all.remove("copysync");
                 all.remove("claimcopysync");
                 all.remove("pitch");
+                all.remove("pitchcut");
+            }
+            if (!map || !defer) {
+                all.remove("pitchwait");
             }
             for (int i = 0; i < 4; i++) {
                 if (!map) {
                     all.remove("map" + i);
                     all.remove("cut" + i);
                     all.remove("pitch" + i);
+                    all.remove("pitchcut" + i);
+                }
+                if (!map || !defer || buffered) {
+                    all.remove("pitchwait" + i);
                 }
                 if (!defer) {
                     all.remove("defer" + i);
@@ -464,6 +472,26 @@ final class LinkTest {
         }
         List<String> three = List.of("pitch", "pitch0", "pitch1", "pitch2");
         assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three), pitches);
+    }
+
+    /** A tune of version 18 needs the code for a cut on each effect with a
+     *  pitch source, and that for a wait on an effect with a deferred start
+     *  from or to one. */
+    @Test
+    void onlyATuneWithACutOnAPitchTargetHasTheBlocksForIt() {
+        List<String> cuts = List.of("pitch", "pitch0", "pitch1", "pitch2", "pitchcut",
+                "pitchcut0", "pitchcut1", "pitchcut2");
+        for (boolean defers : new boolean[] {true, false}) {
+            Columns columns = BuiltTunes.pitchedParts();
+            List<String> want = new ArrayList<>(cuts);
+            if (defers) {
+                want.addAll(List.of("pitchwait", "pitchwait0"));
+            } else {
+                columns.column[Columns.EFFECT + 2][3] &= (byte) ~Columns.DEFERRED;
+            }
+            assertEquals(want, Link.blocks(List.of(TuneFile.read(BuiltTunes.pitchFile(columns))))
+                    .stream().filter(block -> block.startsWith("pitch")).toList());
+        }
     }
 
     /** The pitch block of a file can have a pair on an effect that the tune

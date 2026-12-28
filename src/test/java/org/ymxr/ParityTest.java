@@ -758,7 +758,7 @@ final class ParityTest {
             both("ymxr-prg", sndh);
             String layout = new String(both("ymxr-layout", sndh), StandardCharsets.US_ASCII);
             assertTrue(layout.contains("\"version\":10,") && layout.contains("\"binds\":"
-                    + Bound.PITCH + ","), layout);
+                    + Bound.PITCH_CUT + ","), layout);
         }
         for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg")) {
             Ran ran = same(tool, structure);
