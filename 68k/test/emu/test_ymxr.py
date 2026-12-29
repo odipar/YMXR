@@ -17382,9 +17382,10 @@ def merged_block(name, m):
     """Checks a change of the register block by a host, in a tune that syncs a
     voice or copies from frame on a ring of rows (rows.S, ymxr_bmerge). In each
     frame it replaces and adds random words in the block of the slot. Play
-    must put each of them in the row of the slot, or keep it in the block.
-    Returns the number of words."""
-    draws, words = Draws(1), 0
+    must put each of them in the row of the slot, or keep it in the block. In
+    a tune that syncs a voice, the voices in the slot (sync.S, SVOICES) must be
+    those of the row, before and after the change. Returns the number of words."""
+    draws, words, tones = Draws(1), 0, bytes(6)
     places = m.mu.mem_read(CODE + m.symbols["ymxr_bplace"], 14)
     frame = CODE + m.symbols["ymxr_frow"]
 
@@ -17394,6 +17395,26 @@ def merged_block(name, m):
         block = bytes(m.mu.mem_read(slot + 8, 2 * count))
         return row_registers([row[at] for at in places]), \
             dict(zip(block[::2], block[1::2])), block
+
+    def voices(slot):
+        """The frame values, columns, sync lengths and sync bits in the slot,
+        and those columns in its row."""
+        row = slot + equate("BS_CODE", m.symbols)
+        data = bytes(m.mu.mem_read(row + m.symbols["SR_BASE"], m.symbols["SR_SKIP"]))
+        columns = m.mu.mem_read(row, m.symbols["ROW_MAX"])
+        return data[:6], data[6:12], data[12:15], data[21], bytes(columns[p] for p in places[:6])
+
+    def toned(before, columns):
+        """The frame values after the columns, and the voices they sync."""
+        after = list(before)
+        for v in range(3):
+            fine, coarse = columns[2 * v:2 * v + 2]
+            if fine or coarse & 0x40:
+                after[2 * v] = fine
+            if coarse & 0x80:
+                after[2 * v + 1] = coarse & 15
+        return bytes(after), sum(1 << v for v in range(3) if columns[2 * v + 1] & 0x20)
+    syncs = m.mu.mem_read(CODE + m.symbols["ymxr_bvoices"], 2) != b"\x4e\x75"
     for at in range(MERGED_FRAMES):
         if m.call("advance", a0=BUFFERED_WS) == 0:
             break
@@ -17403,6 +17424,11 @@ def merged_block(name, m):
         row, block, _ = held(slot)
         made = {r: v & REGISTER_MASK[r] | (0xC0 if r == 7 else 0) for r, v in block.items()}
         assert made == row, "%s frame %d: the block %r of the row %r" % (name, at, made, row)
+        if syncs:
+            values, columns, lengths, bits, own = voices(slot)
+            tones, wanted = toned(tones, own)
+            assert (values, columns, bits & 7) == (tones, own, wanted), \
+                "%s frame %d: the voices %r of the row %r" % (name, at, voices(slot), own)
         for r in range(14):
             if draws.randrange(3) == 0:
                 block[r] = draws.choice((0, draws.randrange(256))) & REGISTER_MASK[r] \
@@ -17418,6 +17444,11 @@ def merged_block(name, m):
         block = {r: v & REGISTER_MASK[r] | (0xC0 if r == 7 else 0) for r, v in block.items()}
         assert {**row, **block} == want, "%s frame %d: the row %r and the block %r, not %r" % (
             name, at, row, block, want)
+        if syncs:
+            values, columns, after, bits, own = voices(slot)
+            assert (values, bits & 7) == toned(tones, own) and columns == own \
+                and after == lengths, "%s frame %d: the voices %r after the change of %r" % (
+                    name, at, voices(slot), own)
         m.go_on("play")
     return words
 
@@ -19562,9 +19593,9 @@ def ticked_runs(names):
     # leaves this out if no source starts on a sync target.
 
     def gaps_of(one, other):
-        sel = (CODE + one.symbols["ymxr_ssel"], CODE + one.symbols["ymxr_srds"])
+        sel = (CODE + one.symbols["ymxr_ssel"], CODE + one.symbols["ymxr_ssites"])
         start = "ymxr_ssel" if has_rows(other.symbols) else "ymxr_pss"
-        pss = (CODE + other.symbols[start], CODE + other.symbols["ymxr_srds"]) \
+        pss = (CODE + other.symbols[start], CODE + other.symbols["ymxr_ssites"]) \
             if start in other.symbols else (0, 0)
         return (sync_gaps(one, lambda at: sel[0] <= at < sel[1]),
                 sync_gaps(other, lambda at: pss[0] <= at < pss[1]))

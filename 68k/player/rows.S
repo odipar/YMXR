@@ -109,6 +109,7 @@ ymxr_bgathered: movea.l (sp)+,a2                ; the slot
                 lea     BS_CODE(a2),a1
                 bsr.w   ymxr_events             ; the armed events
                 bsr.w   ymxr_bsteps             ; the register block
+ymxr_bkeep:     bsr.w   ymxr_bkept              ; or a branch to the next one
                 movem.w (sp)+,d0-d1             ; the next slot, in d1
 ymxr_bwi2:      move.w  d1,($12345678).l
                 subq.l  #1,WS_READS(a6)
@@ -415,12 +416,44 @@ BKIND           equ     14
 ; (SPEC.md 1.1.2), and otherwise the mask of the marks in the column.
 ymxr_bkind:     dc.b    6,$70,6,$70,6,$70,0,0,0,0,0,6,5,$60
 
-; Puts the words of the register block back in the row, in a tune that syncs a
-; voice or copies from frame, and then does the frame. The register steps of
-; such a tune read the row, so they find what a host has changed. If the tune
-; only syncs, R6 to R13 remain in the block. a0 is the workspace and a1 the
-; row. d0 to d5 and a2 to a5 are clobbered.
-ymxr_bmerge:    lea     ymxr_bplace(pc),a4
+; The advance of a tune that syncs a voice or copies from frame: copies the
+; register block of the slot at a2, for ymxr_bmerge. Init writes the call only
+; for such a tune. If it syncs a voice, init also writes a branch over the rts,
+; to the voices of the row (sync.S, SVOICES). a1 is the row, and a3 is past the
+; last word of the block. d0 to d5 and a3 to a5 are clobbered.
+ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
+                move.w  a3,d0
+                lea     BS_COUNT(a2),a3
+                move.w  (a3)+,(a4)+
+                sub.w   a3,d0                   ; the bytes of the words
+                addq.w  #2,d0
+                and.w   #$FFFC,d0               ; four bytes for each two
+                neg.w   d0
+                move.w  d0,(a4)+
+                .rept   7
+                move.l  (a3)+,(a4)+
+                .endr
+ymxr_bvoices:   rts                             ; or a branch
+                nop
+
+; The frame of a tune that syncs a voice or copies from frame. The register
+; steps of such a tune read the row and the voices of the slot (SVOICES). If a
+; host has changed the register block, its words first go back into the row,
+; and the voices are read again. If the tune only syncs, R6 to R13 remain in
+; the block. a0 is the workspace and a1 the row. d0 to d5 and a2 to a5 are
+; clobbered.
+ymxr_bmerge:    lea     SR_BASE+SR_COUNT(a1),a3
+                lea     BS_COUNT-BS_CODE(a1),a2
+                cmpm.w  (a2)+,(a3)+
+                bne.s   ymxr_bchanged
+                move.w  (a3)+,d0
+                jmp     .same(pc,d0.w)
+                .rept   7
+                cmpm.l  (a2)+,(a3)+
+                bne.s   ymxr_bchanged
+                .endr
+.same:          bra.w   ymxr_frow
+ymxr_bchanged:  lea     ymxr_bplace(pc),a4
                 lea     BS_COUNT-BS_CODE(a1),a2
                 move.w  (a2)+,d0                ; -6 times the words
                 beq.w   ymxr_frow
@@ -459,7 +492,7 @@ ymxr_bmost      equ     *
 .next:          addq.w  #6,d0
                 bne.s   .word
                 move.w  d3,BS_COUNT-BS_CODE(a1)
-                bra.w   ymxr_frow
+ymxr_bagain:    bra.w   ymxr_frow               ; or the voices again
 ; Writes the reads of the row into the advance. The slot of a live column is
 ; in the column map of the table (init.S, ymxr_col), and slot n is n strides
 ; after the pointer of the reader. The row in a slot of the ring has the live
@@ -512,6 +545,8 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 move.b  (a1)+,d0
                 move.w  d0,(a4)+
 .value:         dbra    d4,.constant
+                lea     ymxr_bkeep(pc),a3
+                move.l  #$60000002,(a3)         ; bra.w to the next one
                 lea     ymxr_frow(pc),a4
                 lea     ymxr_bmost+2(pc),a3
                 move.w  #14,(a3)
@@ -521,7 +556,9 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 movea.l WS_TUNE(a6),a1
                 tst.b   TF_SYNC(a1)             ; a sync
                 bpl.s   .aim
-.merged:        lea     ymxr_bmerge(pc),a4
+.merged:        lea     ymxr_bkeep(pc),a3
+                move.l  #$61000000+((ymxr_bkept-ymxr_bkeep-2)&$FFFF),(a3)
+                lea     ymxr_bmerge(pc),a4
 .aim:           lea     ymxr_bfrow+2(pc),a3
                 move.l  a4,d0
                 sub.l   a3,d0

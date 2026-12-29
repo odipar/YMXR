@@ -158,8 +158,10 @@ const (
 )
 
 // SlotRows is the size of every slot in a buffered core with deferred starts:
-// the header of 38 bytes, and the row, with at most 54 columns (rows.S).
-const SlotRows = 38 + 54 + 4*28
+// the header of 38 bytes, the row, with at most 54 columns, an event of 28
+// bytes for each effect, and 68 bytes for the syncs and for the check of the
+// register block (rows.S, sync.S).
+const SlotRows = 38 + 54 + 4*28 + 68
 
 // The longest code of an effect in a slot, for the buffered cores whose slots
 // have code: without the lookup, with it and ticks relative to the program

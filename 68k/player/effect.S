@@ -679,7 +679,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d3,d1
                 bra.w   \{tick}_start
 \{tick}_look:   lea     \fx(a0),a3              ; the record, the effect's
-                .if     YMXR_ROWS&YMXR_PERF&YMXR_CALLBACKS
+                .if     YMXR_ROWS&YMXR_PERF
                 lea     ymxr_ref(pc),a5         ; too far in this core for one
                 lea     \lk-ymxr_ref(a5),a5     ; displacement (init.S, HANDLER)
                 .else

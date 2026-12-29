@@ -176,9 +176,10 @@ final class Sndh {
     static final int SLOT_NEAR = 48;
 
     /** The size of every slot in a buffered core with deferred starts: the
-     *  header of 38 bytes, the row, with at most 54 columns, and an event
-     *  of 28 bytes for each effect (rows.S). */
-    static final int SLOT_ROWS = 38 + 54 + 4 * 28;
+     *  header of 38 bytes, the row, with at most 54 columns, an event of 28
+     *  bytes for each effect, and 68 bytes for the syncs and for the check of
+     *  the register block (rows.S, sync.S). */
+    static final int SLOT_ROWS = 38 + 54 + 4 * 28 + 68;
 
     /** The longest code of an effect in a slot, for the buffered cores whose
      *  slots have code, without the lookup. */

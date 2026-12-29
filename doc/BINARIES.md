@@ -544,11 +544,11 @@ not change these sizes.
 | Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
 |---|---:|---:|---:|
 | Base | 2,196 | 3,616 | 602 |
-| Defer | 2,372 | 2,836 | 204 |
+| Defer | 2,372 | 2,972 | 272 |
 | Map | 2,344 | 4,892 | 1,126 |
 | Map, absolute | 2,344 | 5,036 | 1,198 |
-| Defer and map | 2,520 | 2,984 | 204 |
-| Defer and map, absolute | 2,520 | 2,984 | 204 |
+| Defer and map | 2,520 | 3,120 | 272 |
+| Defer and map, absolute | 2,520 | 3,120 | 272 |
 | Monitor increment | 0 | 0 | 0 |
 
 The *descriptor* is bytes 12 to 35, or to 39 with lookup. In a buffered
@@ -779,7 +779,7 @@ two, init returns -1 (2.7 step 6). If the host does not supply a ring,
 the core uses two slots of S bytes in its workspace, which has 2 ×
 `FRAME_MAX` bytes for them, with L0 and a G of 0.
 
-A slot of a row is 204 bytes for every subtune. For a slot of code S is
+A slot of a row is 272 bytes for every subtune. For a slot of code S is
 calculated like this. Begin with the 40 bytes of the frame. For each
 effect that the tune uses, bits 0 to 3 of byte 8, add its longest
 path, from row i of the second table. i is bits 6 to 4 of byte 8, plus 8
@@ -819,7 +819,7 @@ change them.
 | 15 | 96 | 166 | 184 |
 
 `FRAME_MAX` is the largest S that a core can need, at offset 36 of the
-descriptor, or 40 with lookup (2.2). It is 204 for slots of a row. For
+descriptor, or 40 with lookup (2.2). It is 272 for slots of a row. For
 slots of code it is the S for four effects with row 15, a sync, claims,
 a G other than 0 and, with lookup, copy from frame.
 
@@ -833,6 +833,8 @@ a G other than 0 and, with lookup, copy from frame.
 | 38 | | Slot of code: frame code ending in `jmp (a5)` |
 | 38 | 54 | Slot of a row: the row, in the order of the packed table |
 | 92 | 112 | Slot of a row: an event of 28 bytes for each effect |
+| 204 | 40 | Slot of a row: the data of the syncs, if the tune syncs a voice |
+| 244 | 28 | Slot of a row: a copy of the n words, if the tune syncs a voice or copies from frame |
 
 Init writes bytes 0 to 7 and the word at 36. When play enters the code
 of a slot, `a0` is the workspace, `a3` the slot, `a4` the base of the
@@ -862,8 +864,12 @@ following:
    slot of code, encode MFP, vector, handler and page writes as code.
    For claim entries append a block write call then entry calls in
    order (5.3, SPEC.md 4.2). In a slot of a row, copy the row. In a tune
-   that syncs a voice or copies from frame, the block has all words, and
-   play writes them back into the row.
+   that syncs a voice, also store the frame values of the three voices
+   after this row, their sync lengths, and the voices to sync. In such a
+   tune, and in one that copies from frame, store a copy of the register
+   block. If the block differs from that copy, play writes its words back
+   into the row, and reads the voices from the row again. A change by a
+   host then applies to the frame of that slot.
 4. Advance write index.
 
 **Init and exit during advance.** An interrupt must not call init or

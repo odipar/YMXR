@@ -76,6 +76,51 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 move.b  d1,6+\v(a4)             ; ymxr_snew
                 .endm
 
+; SVOICES: the voices of a row in the player with a ring of rows, from the read
+; sites \p. \regs is the label of the register steps of play. a0 is the
+; workspace.
+;
+; - \{p}voices is the read itself (SVOICE). d0 to d2 and d4 are clobbered.
+; - The advance goes to \{p}adv, with the slot at a2 and the row at a1. It keeps
+;   the data at ymxr_sfv from row to row, and copies it into the slot. The
+;   current sync lengths there are those of the row before.
+; - Play goes to \{p}again if a host has changed the row at a1. It reads the
+;   voices again, over the data in the slot.
+; - \regs begins with the data of the slot: ymxr_sfv is at a3, ymxr_srow at a4,
+;   and d4 has the voices.
+                .macro  SVOICES p,regs,m
+\{p}voices:     SVOICE  \p,_0,_1,_l0,0,0,\m
+                SVOICE  \p,_2,_3,_l1,1,2,\m
+                SVOICE  \p,_4,_5,_l2,2,4,\m
+                rts
+\{p}adv:        lea     ymxr_sfv(pc),a3
+                lea     ymxr_srow(pc),a4
+                moveq   #0,d4
+                bsr.w   \{p}voices
+                lea     BS_CODE+SR_BASE(a2),a5
+                movem.l (a3),d0-d3/d5
+                movem.l d0-d3/d5,(a5)
+                move.w  d4,SR_BITS(a5)
+                move.w  a2,d0                   ; SR_SKIP is the low word of
+                addq.w  #BS_WORDS,d0            ; the address after R0 to R5
+                sub.w   d0,SR_SKIP(a5)
+                bsr.w   ymxr_sdisps
+                SLEN
+                rts
+\{p}again:      lea     SR_BASE(a1),a3
+                lea     SR_SROW(a3),a4
+                move.w  SR_BITS(a3),d4
+                clr.w   SR_SKIP(a3)             ; the block has R6 to R13
+                bsr.w   \{p}voices
+                move.w  d4,SR_BITS(a3)
+                bra.w   ymxr_frow
+                dc.w    \{p}adv-\regs,\{p}again-\regs   ; for init
+\regs:          movea.l WS_ROWAT(a0),a3
+                lea     SR_BASE(a3),a3
+                lea     SR_SROW(a3),a4
+                move.w  SR_BITS(a3),d4
+                .endm
+
 ; SBUSY: removes from d4 the voices whose period effect \i is writing now
 ; (4.4.1). That is so if its timer runs and its running handler writes a
 ; register of the period. The first register of the handler selects the voice
@@ -332,12 +377,45 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; (play.S). a2 is then the slot, and a6 the end of its code. The sync is
 ; appended to the code. The voices without a sync go to the register block at
 ; a3, with its count in d3, as in the normal register steps.
+                .if     YMXR_ROWS
+; ymxr_sdisps: the displacements into the pads of the current sync length and
+; of that of the row, for each voice. a4 is ymxr_srow and a5 the data of the
+; slot. d0, d1 and a3 are clobbered.
+ymxr_sdisps:    lea     ymxr_spads(pc),a3
+                moveq   #0,d0
+                move.b  10+0(a4),d0
+                add.b   d0,d0
+                move.w  (a3,d0.w),SR_DISP+(4*0)(a5)
+                move.b  6+0(a4),d0
+                add.b   d0,d0
+                move.w  (a3,d0.w),SR_DISP+(4*0)+2(a5)
+                move.b  10+1(a4),d0
+                add.b   d0,d0
+                move.w  (a3,d0.w),SR_DISP+(4*1)(a5)
+                move.b  6+1(a4),d0
+                add.b   d0,d0
+                move.w  (a3,d0.w),SR_DISP+(4*1)+2(a5)
+                move.b  10+2(a4),d0
+                add.b   d0,d0
+                move.w  (a3,d0.w),SR_DISP+(4*2)(a5)
+                move.b  6+2(a4),d0
+                add.b   d0,d0
+                move.w  (a3,d0.w),SR_DISP+(4*2)+2(a5)
+                rts
+; The displacements of ymxr_sdisp, near this code.
+ymxr_spads:     dc.w    TWS_D1,TWS_D1-(1*TPAD),TWS_D1-(2*TPAD),TWS_D1-(3*TPAD)
+                dc.w    TWS_D1-(4*TPAD),TWS_D1-(5*TPAD),TWS_D1-(6*TPAD),TWS_D1-(7*TPAD)
+                dc.w    TWS_D1-(8*TPAD),TWS_D1-(9*TPAD),TWS_D1-(10*TPAD),TWS_D1-(11*TPAD)
+                dc.w    TWS_D1-(12*TPAD),TWS_D1-(13*TPAD),TWS_D1-(14*TPAD),TWS_D1-(15*TPAD)
+                SVOICES s,ymxr_sregs,0
+                .else
 ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
                 moveq   #0,d4                   ; the voices the row syncs
                 SVOICE  s,_0,_1,_l0,0,0,0
                 SVOICE  s,_2,_3,_l1,1,2,0
                 SVOICE  s,_4,_5,_l2,2,4,0
+                .endif
                 ENDPIECE sync_3
 ; In a tune that starts a source on a sync target, the handlers for these
 ; targets get the values of this row. This is in the block of those handlers.
@@ -356,7 +434,14 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 STONE   2,4,$0400,$0500,4,5,0
                 .if     YMXR_ROWS
                 movea.l WS_ROWAT(a0),a1         ; R6 to R13, in the block
-                bra.w   ymxr_bwrite
+                move.w  SR_BASE+SR_SKIP(a1),d1
+                lea     BS_COUNT-BS_CODE(a1),a1
+                move.w  (a1)+,d0
+                adda.w  d1,a1
+                add.w   d1,d0                   ; -6 times the other words
+                add.w   d1,d0
+                add.w   d1,d0
+                bra.w   ymxr_bjump
                 .else
                 bra.w   ymxr_noise
                 .endif
@@ -440,12 +525,16 @@ ymxr_psync:     movea.l (sp)+,a1
 ; the count of the register block in its low word, and the frame values are in
 ; ymxr_afv (play.S, ymxr_cregs).
                 PIECE   copysync_1
+                .if     YMXR_ROWS
+                SVOICES t,ymxr_skregs,1
+                .else
 ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
                 moveq   #0,d4
                 SVOICE  t,_0,_1,_l0,0,0,1
                 SVOICE  t,_2,_3,_l1,1,2,1
                 SVOICE  t,_4,_5,_l2,2,4,1
+                .endif
                 ENDPIECE copysync_1
 ; The handlers for a sync target get the values of this row, as in ymxr_sregs,
 ; here with the frame values of their voices.
@@ -505,6 +594,10 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .if     YMXR_ROWS
                 lea     ymxr_regs(pc),a5
                 move.l  #$22680000|WS_ROWAT,(a5) ; movea.l WS_ROWAT(a0),a1
+                lea     ymxr_bvoices(pc),a5
+                move.w  #$4E75,(a5)             ; rts
+                lea     ymxr_bagain(pc),a5
+                move.l  #$60000000+((ymxr_frow-ymxr_bagain-2)&$FFFF),(a5) ; bra.w
                 .endif
                 .if     YMXR_MAP
                 ENDPIECE sync_4
@@ -545,8 +638,10 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 lea     ymxr_sv(pc),a3
                 clr.l   (a3)+
                 clr.l   (a3)
+                .if     YMXR_ROWS=0
                 lea     ymxr_ureads(pc),a3
                 bsr.w   .sites
+                .endif
                 ENDPIECE synced_11
                 PIECE   sync_10
                 lea     ymxr_sreads(pc),a3
@@ -578,8 +673,24 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 move.l  a3,d0
                 sub.l   a1,d0
                 move.w  d0,(a1)
+                .if     YMXR_ROWS
+                lea     ymxr_bvoices(pc),a1     ; the advance's branch to the
+                move.w  #$6000,(a1)+            ; voices of the row, and that
+                move.w  -4(a3),d0               ; of play after a change by a
+                bsr.s   .voices                 ; host
+                lea     ymxr_bagain+2(pc),a1
+                move.w  -2(a3),d0
+                bsr.s   .voices
+                .endif
 .done:          movem.l (sp)+,d0-d4/a1/a3/a5
                 rts
+                .if     YMXR_ROWS
+.voices:        ext.l   d0
+                add.l   a3,d0
+                sub.l   a1,d0
+                move.w  d0,(a1)
+                rts
+                .endif
 ; .sites: writes one list of read sites. a3 is the list, which has the offsets
 ; of the displacement words. d0 to d2, d4, a1 and a5 are clobbered.
 ;
@@ -1002,7 +1113,12 @@ ymxr_shead:     moveq   #0,d5
                 lea     ymxr_sv(pc),a2
                 move.b  d5,(a2,d6.w)
                 st      4(a2,d6.w)              ; ymxr_sfresh
+                .if     YMXR_ROWS
+                movea.l WS_ROWAT(a0),a2
+                lea     SR_BASE+SR_SLEN(a2),a2
+                .else
                 lea     ymxr_slen(pc),a2
+                .endif
                 moveq   #0,d4
                 move.b  (a2,d5.w),d4            ; the current sync length less 1
                 lea     ymxr_sdisp(pc),a2
@@ -1445,6 +1561,10 @@ ymxr_pssc:      movea.l (sp)+,a1
 .placed:        lea     ymxr_sv(pc),a3
                 moveq   #0,d5
                 move.b  (a3,d6.w),d5            ; the voice
+                .if     YMXR_ROWS
+                movea.l WS_ROWAT(a0),a4         ; the data in the slot
+                lea     SR_BASE+SR_SROW(a4),a4
+                .else
                 lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
                 lea     ymxr_srds(pc),a5
@@ -1452,6 +1572,7 @@ ymxr_pssc:      movea.l (sp)+,a1
                 add.w   d0,d0
                 adda.w  (a5,d0.w),a5
                 jsr     (a5)                    ; its read of the row
+                .endif
                 moveq   #PADS,d0
                 sub.b   6(a4,d5.w),d0           ; the row's sync length less 1
                 lsl.w   #3,d0                   ; 8 bytes a pad, PAD
@@ -1479,7 +1600,11 @@ ymxr_pssc:      movea.l (sp)+,a1
 .copy:          swap    d7
                 subq.w  #SSTART_COPY,d7
                 swap    d7
+                .if     YMXR_ROWS
+                lea     -SR_SROW(a4),a4
+                .else
                 lea     ymxr_sfv(pc),a4         ; the frame values after
+                .endif
                 move.w  d5,d0                   ; the row
                 add.w   d0,d0
                 move.b  (a4,d0.w),d1            ; the fine
@@ -1526,6 +1651,7 @@ ymxr_pssc:      movea.l (sp)+,a1
                 rts
                 .endif
 
+                .if     YMXR_ROWS=0
 ; ymxr_srds: for each voice the offset of a routine that reads its columns and
 ; its sync length from the row, into ymxr_sfv, ymxr_srow and ymxr_snew, at a3
 ; and a4. The sync at a start needs these before the register steps of the
@@ -1545,6 +1671,7 @@ ymxr_ureads:    dc.w    u_0-ymxr_frame+2,u_1-ymxr_frame+2,u_2-ymxr_frame+2
                 dc.w    u_l0m-ymxr_frame+2,u_l1m-ymxr_frame+2,u_l2m-ymxr_frame+2
                 .if     (u_l2m-ymxr_frame)>32767
                 .error  "a site of the read of the row is past a word from ymxr_frame"
+                .endif
                 .endif
 ; The code for the select of each effect, where init writes the call of its
 ; entry. The first word is the distance back from the branch for the reset of
@@ -1618,6 +1745,54 @@ SLOT            equ     8
 ymxr_scall:     dc.l    0
                 .else
 ymxr_slots:     ds.b    4*SLOT
+                .endif
+
+; SFIRST: fills the slot of effect \i for ymxr_sfirst, in the player with a
+; ring of rows. \vec is the vector of its timer. a1 is the slot, a3 ymxr_sdisp,
+; a4 ymxr_srow, a6 ymxr_at_synced and d7 the effects of the tune. The high
+; bytes of d0 are 0. d1, d5, d6 and a5 are clobbered.
+                .if     YMXR_ROWS
+                .macro  SFIRST  i,vec
+                btst    #\i,d7
+                beq.w   .no\~
+                movea.w 2*\i(a6),a5
+                adda.l  a6,a5
+                cmpa.l  \vec.w,a5
+                bne.w   .no\~
+                lea     TWS_FIRST(a5),a5
+                move.l  a5,(a1)+                ; SLOT_FIRST
+                move.b  32+\i(a3),d0            ; its voice
+                add.w   d0,d0
+                add.w   d0,d0
+                move.l  SR_DISP-SR_SROW(a4,d0.w),d6
+                tst.b   36+\i(a3)               ; a start since the frame before,
+                bne.s   .fresh\~                ; or one that is pending: the
+                tst.b   WS_FX+(\i*FX_SIZE)+FX_PENDING(a0) ; row's length
+                beq.s   .now\~
+.fresh\~:       sf      36+\i(a3)
+                move.w  d6,d1
+                swap    d6
+                move.w  d1,d6
+.now\~:         move.l  d6,(a1)+                ; SLOT_F and SLOT_R
+                .if     YMXR_MAP
+                tst.b   d7                      ; copy from frame
+                bpl.s   .nofv\~
+                lsr.w   #2,d0
+                moveq   #0,d5
+                move.b  40(a3,d0.w),d5          ; ymxr_sfvat
+                lea     ymxr_fv(pc),a5
+                adda.w  d5,a5
+                move.l  a5,(a1)+                ; SLOT_FV
+                add.w   d0,d0
+                move.w  -SR_SROW(a4,d0.w),(a1)+ ; SLOT_FINE and SLOT_COARSE
+                lsr.w   #1,d0
+                addq.w  #8,d0
+                bclr    d0,d4                   ; its frame values written here
+                bra.s   .no\~
+.nofv\~:        addq.l  #SLOT-SLOT_FV,a1
+                .endif
+.no\~:
+                .endm
                 .endif
 
 ; ymxr_sfirst: writes the values of this row to the running handlers for a sync
@@ -1826,6 +2001,20 @@ ymxr_pfirstc:   movea.l (sp)+,a2
                 jmp     (a2)
                 .endif
                 .else
+                .if     YMXR_ROWS
+; With the ring of rows, the displacements and the frame values come from the
+; slot (SVOICES). a4 is there. a6 is the table of the handlers.
+                movem.l d6-d7/a1/a6,-(sp)
+                lea     ymxr_at_synced(pc),a6
+                lea     ymxr_sdisp(pc),a3
+                lea     ymxr_slots(pc),a1
+                move.b  WS_EFFECTS(a0),d7
+                moveq   #0,d0
+                SFIRST  0,$134
+                SFIRST  1,$110
+                SFIRST  2,$120
+                SFIRST  3,$114
+                .else
                 movem.l d6-d7/a1/a6,-(sp)
                 lea     ymxr_timers(pc),a6
                 lea     ymxr_slots(pc),a1
@@ -1886,6 +2075,7 @@ ymxr_pfirstc:   movea.l (sp)+,a2
                 addq.w  #1,d2
                 cmp.w   #4,d2
                 bne.w   .each
+                .endif
 ; The writes. The level is 7 from the move that raises it to the move that
 ; restores it.
                 move.l  a1,d7
@@ -1965,7 +2155,12 @@ ymxr_pfirstc:   movea.l (sp)+,a2
                 bne.s   .cslot
                 move.w  d6,sr
                 .endif
-.done:          lea     ymxr_sfv(pc),a3
+.done:
+                .if     YMXR_ROWS
+                lea     -SR_SROW(a4),a3
+                .else
+                lea     ymxr_sfv(pc),a3
+                .endif
                 movem.l (sp)+,d6-d7/a1/a6
                 rts
                 .endif

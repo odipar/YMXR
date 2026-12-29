@@ -704,7 +704,25 @@ EV_FIRST        equ     18              ; its first row
 EV_ROWS         equ     22              ; R
 EV_VALUES       equ     26              ; the rows of a square, or the one row
 EV_SIZE         equ     28
-SLOT_ROWS       equ     BS_CODE+ROW_MAX+(4*EV_SIZE)
+; The voices of a slot of a row, after its events (sync.S, SVOICES). In a tune
+; that syncs a voice, the advance has the data of the sync here, in the order
+; of ymxr_sfv. In such a tune, and in one that copies from frame, it also has
+; the register block as the advance made it, and play finds a change by a host
+; with it.
+SR_BASE         equ     ROW_MAX+(4*EV_SIZE)     ; from the row
+SR_SFV          equ     0               ; as ymxr_sfv, ymxr_srow, ymxr_snew
+SR_SROW         equ     6               ; and ymxr_slen
+SR_SLEN         equ     16
+SR_BITS         equ     20              ; a word: d4 after SVOICE
+SR_SKIP         equ     22              ; a word: the bytes of R0 to R5 in the
+                                        ; register block
+SR_DISP         equ     24              ; for each voice the displacement of
+                                        ; the current length, and of the row's
+SR_COUNT        equ     36              ; a word: BS_COUNT
+SR_CMP          equ     38              ; a word: -4 for each two words
+SR_WORDS        equ     40              ; the words
+SR_SIZE         equ     SR_WORDS+28
+SLOT_ROWS       equ     BS_CODE+SR_BASE+SR_SIZE
 FRAME_MAX       equ     SLOT_ROWS
                 .else
 FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+42+36+4+(8*6)+2+FX_COPY+FX_NEAR

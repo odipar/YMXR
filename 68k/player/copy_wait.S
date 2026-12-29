@@ -176,7 +176,12 @@ ymxr_cvread:    lea     ymxr_cfin(pc),a3        ; move.w d3,ymxr_cmask-ymxr_fv(a
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)
                 movea.l (sp)+,a6
                 move.w  ymxr_cvsyncs(pc),d4
+                .if     YMXR_ROWS
+                movea.l WS_ROWAT(a0),a4
+                lea     SR_BASE+SR_SROW(a4),a4
+                .else
                 lea     ymxr_srow(pc),a4
+                .endif
                 bra.w   ymxr_cstone0
 ymxr_cvsyncs:   dc.w    0                       ; d4 during ymxr_cread
 ymxr_cvwaits:   dc.b    0                       ; a bit for each such effect

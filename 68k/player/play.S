@@ -120,12 +120,12 @@ ymxr_regs:
                 movea.l WS_ROWAT(a0),a1
 ymxr_bwrite:    lea     BS_COUNT-BS_CODE(a1),a1
                 move.w  (a1)+,d0                ; -6 times the words
-                jmp     .end(pc,d0.w)
+ymxr_bjump:     jmp     ymxr_bjend(pc,d0.w)
                 .rept   14
                 move.w  (a1)+,d1
                 movep.w d1,(a2)
                 .endr
-.end:           bra.w   ymxr_played
+ymxr_bjend:     bra.w   ymxr_played
 ; The steps, which the advance calls. a1 is the row and a2 the slot.
 ymxr_bsteps:
                 .endif
@@ -140,6 +140,9 @@ ymxr_bsteps:
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
+                .if     YMXR_ROWS
+                move.w  a3,BS_CODE+SR_BASE+SR_SKIP(a2)  ; for SVOICES
+                .endif
 ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
 ; the register steps of the sync continue here (sync.S).
 ;
@@ -585,12 +588,14 @@ ymxr_cregs:     move.l  a6,-(sp)
                 .endif
                 move.w  ymxr_cmask-ymxr_fv(a6),d3
                 bra.w   ymxr_csteps
-                .if     YMXR_CODED
+                .if     YMXR_CODED|YMXR_DEFER
 ; The number of columns less 1 for each FX_SHAPE, from 0 to SHAPE_PITCH, and
 ; -1 for a source of one row and a pitch source.
 ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1,-1
+                .if     YMXR_CODED
                 .if     (SHAPE_SYNCED<>10)|(SHAPE_PITCH<>11)
                 .error  "ymxr_ccols ends at SHAPE_PITCH"
+                .endif
                 .endif
                 .endif
                 .if     YMXR_CODED
@@ -640,7 +645,7 @@ ymxr_cpend      equ     *                       ; init: bra.w ymxr_cwait
                 .if     YMXR_DEFER
 ymxr_crec       equ     *
                 .endif
-                .if     YMXR_CODED
+                .if     YMXR_CODED|YMXR_DEFER
                 moveq   #0,d5                   ; the handler's columns less
                 move.b  FX_SHAPE(a3),d5         ; 1, below 0 for a square and
                 bmi.s   .next                   ; a source of one row, which
