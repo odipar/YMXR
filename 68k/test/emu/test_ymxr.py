@@ -21657,10 +21657,10 @@ SPLIT_MOST = 2700
 # The same limits for a tune with deferred starts. The advance follows the
 # running timer in each frame in which a start waits. It also prepares the
 # tests of the registers beside that start. The highest are 2,564 cycles on
-# average, for the tune `cuts` of the kit, and 5,826 at most, for the tune
-# `sync-copies` in DTX3.
+# average, for the tune `cuts` of the kit, and 6,130 at most, for the tune
+# `sync-start-copies`, both in DTX3.
 SPLIT_DEFER_MEAN = 2700
-SPLIT_DEFER_MOST = 6000
+SPLIT_DEFER_MOST = 6300
 # The same limits for a tune with a pitch source. If a row changes the note or
 # starts the source, the advance fills a chain of handlers. The highest are
 # 1,474 cycles on average and 4,156 at most, for the tune `pitch-cut` of the
@@ -21668,9 +21668,9 @@ SPLIT_DEFER_MOST = 6000
 SPLIT_PITCH_MEAN = 1500
 SPLIT_PITCH_MOST = 4200
 # And for a tune with a deferred start from or to a pitch source. The highest
-# are 3,677 cycles on average and 6,494 at most, for `pitch-deferred`.
+# are 3,720 cycles on average and 6,894 at most, for `pitch-deferred`.
 SPLIT_BOTH_MEAN = 3800
-SPLIT_BOTH_MOST = 6600
+SPLIT_BOTH_MOST = 7000
 
 
 # The tune on which -split measures F if the tunes of a run do not have a

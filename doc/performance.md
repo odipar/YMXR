@@ -2158,9 +2158,9 @@ cheaper, and the overhead is the same.
 | Split limit | F (cycles) | Mean above F | Peak above F |
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
-| `-split`, a deferred start | 380 | 2,700 | 6,000 |
+| `-split`, a deferred start | 380 | 2,700 | 6,300 |
 | `-split`, a pitch source | 380 | 1,500 | 4,200 |
-| `-split`, a deferred start from or to a pitch source | 380 | 3,800 | 6,600 |
+| `-split`, a deferred start from or to a pitch source | 380 | 3,800 | 7,000 |
 
 The second row is for a tune with deferred starts. The advance follows
 the running timer in each frame in which a start waits, and it prepares
