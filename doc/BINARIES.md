@@ -477,7 +477,7 @@ is not listed.
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 2,706 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 2,728 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -880,9 +880,9 @@ reserved until advance has returned.
 running, play interrupted it, and returns without a change to the chip
 or the timers. Otherwise it first prepares one frame.
 
-With a slot of a row, play writes the register block, and then does the
-frame procedure for the row, as a core without buffering does. With a
-slot of code, it executes the code, and writes the register block,
+With a slot of a row, play does the steps of the effects for the row, as
+a core without buffering does, and then writes the register block. With
+a slot of code, it executes the code, and writes the register block,
 unless that code already did. Copy from frame sets the frame values
 before the first register is written (SPEC.md 4.4). After that the read
 index goes to the next slot. At the end slot it stays, and play returns

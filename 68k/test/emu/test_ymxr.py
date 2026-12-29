@@ -17624,10 +17624,37 @@ def sfx_tune(path, work, plain, buffered, example, test_dtx):
     return effects, idle, played, after
 
 
+# The tune of emptied_blocks, from the kit. It defers starts and syncs a voice,
+# and a row of it sets the period of a voice without a sync.
+EMPTIED_TUNE, EMPTIED_FRAMES = "sync-volume.ymxr", 40
+
+
+def emptied_blocks(plain, buffered, work):
+    """Plays EMPTIED_TUNE with a host that empties the register block of each
+    slot before play. Play must stay in its code, and must not write a
+    register other than R0 to R5, which a sync writes."""
+    path = os.path.join(ROOT, "doc", "conformance", "tunes", EMPTIED_TUNE)
+    _, _, m = buffered_pair(path, work, plain, buffered, 1)
+    m.ticking = False
+    emptied = 0
+    for f in range(EMPTIED_FRAMES):
+        m.call("advance", a0=BUFFERED_WS)
+        count = BUFFERED_RING + m.word(BUFFERED_HEAD + 8) + m.symbols["BS_COUNT"]
+        emptied += m.word(count) != 0
+        m.mu.mem_write(count, bytes(2))
+        m.call("play", a0=BUFFERED_WS)
+        others = [w for w in m.psg if w[0] > 5]
+        assert not others, "%s frame %d writes %r with an empty block" % (
+            EMPTIED_TUNE, f, others)
+    assert emptied, "%s has no words in its blocks" % EMPTIED_TUNE
+    print("%-40s %d blocks emptied" % (EMPTIED_TUNE, emptied))
+
+
 def sfx_runs(names):
     """Checks 68k/examples/sfx.S on the buffered player, without ticks (-sfx).
     It runs sfx_tune for each tune, on a ring for BUFFERED_AHEAD frames.
-    The example's equates for a slot must be those of the core."""
+    The example's equates for a slot must be those of the core. With -map it
+    also runs emptied_blocks."""
     plain, buffered = buffered_builds()
     example = sfx_example()
     for equate in ("BS_BLOCK", "BS_COUNT", "BS_WORDS"):
@@ -17638,6 +17665,8 @@ def sfx_runs(names):
     import test_dtx
     with_movep(test_dtx)
     work = tempfile.mkdtemp(prefix="ymxr-sfx")
+    if MAP:
+        emptied_blocks(plain, buffered, work)
     # a tune that sets R7 only in row 60, after the first effect
     columns = {"r%d" % r: [-1] * 100 for r in range(14)}
     columns["r2"][0], columns["r3"][0], columns["r9"][0] = 0x40, 1, 12
@@ -21227,10 +21256,11 @@ SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
 # The same limits for the core with deferred starts. Its advance copies the
 # row, and play does the frame of that row as the plain core does, so F is
-# higher and the rest is lower. The highest are 1,108 cycles on average and
-# 1,640 at most, both for the tune `sync` of the kit in DTX3.
-SPLIT_DEFER_MEAN = 1200
-SPLIT_DEFER_MOST = 1800
+# higher. The highest are 1,376 cycles on average and 1,908 at most, both for
+# the tune `sync` of the kit in DTX3. Its advance also copies the registers
+# that are constant.
+SPLIT_DEFER_MEAN = 1500
+SPLIT_DEFER_MOST = 2100
 # The same limits for a tune with a pitch source. If a row changes the note or
 # starts the source, the advance fills a chain of handlers. The highest are
 # 1,474 cycles on average and 4,156 at most, for the tune `pitch-cut` of the

@@ -456,7 +456,7 @@ ymxr_bmerge:    lea     SR_BASE+SR_COUNT(a1),a3
 ymxr_bchanged:  lea     ymxr_bplace(pc),a4
                 lea     BS_COUNT-BS_CODE(a1),a2
                 move.w  (a2)+,d0                ; -6 times the words
-                beq.w   ymxr_frow
+                beq.w   ymxr_bagain             ; none: also none of R0 to R5
                 movea.l a2,a3                   ; the words that remain
                 moveq   #0,d3                   ; and their count
 .word:          move.w  (a2)+,d1
@@ -496,10 +496,12 @@ ymxr_bagain:    bra.w   ymxr_frow               ; or the voices again
 ; Writes the reads of the row into the advance. The slot of a live column is
 ; in the column map of the table (init.S, ymxr_col), and slot n is n strides
 ; after the pointer of the reader. The row in a slot of the ring has the live
-; columns, one after the other. After these it has the columns of the
-; registers that are constant, because a host can change every register. The
-; last reads of the block are used, and the branch before the block goes to
-; the first of these. a0 is the payload of the table, d3 the stride, and a6 the
+; columns, one after the other. In a tune that syncs a voice or copies from
+; frame, the columns of the registers that are constant come after these,
+; because a host can change every register (ymxr_bmerge). In any other tune
+; they have the place $FF, and ymxr_col makes their reads moves of the
+; constant. The last reads of the block are used, and the branch before the
+; block goes to the first of these. a0 is the payload of the table, d3 the stride, and a6 the
 ; workspace. d0 to d2, d4, a1 and a3 to a5 are clobbered.
 ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 add.b   DT_VARIANT-DT_PAYLOAD(a0),d0
@@ -514,15 +516,22 @@ ymxr_gathers:   moveq   #1,d0                   ; the map, as in ymxr_col
                 addq.w  #1,d2
 .next:          dbra    d1,.column
                 move.w  d2,d4                   ; the next place
+                move.w  d5,-(sp)
+                movea.l WS_TUNE(a6),a5
+                move.b  TF_SYNC(a5),d5          ; bit 7: a sync, or copy from
+                or.b    WS_EFFECTS(a6),d5       ; frame
                 lea     ymxr_bplace(pc),a4
                 moveq   #14-1,d1
 .place:         move.b  (a3)+,d0
                 cmp.b   #$FF,d0
                 bne.s   .placed
+                tst.b   d5
+                bpl.s   .placed
                 move.b  d4,d0
                 addq.w  #1,d4
 .placed:        move.b  d0,(a4)+
                 dbra    d1,.place
+                move.w  (sp)+,d5
                 lea     ymxr_bgathered(pc),a4
                 move.w  d4,d0
                 add.w   d0,d0
