@@ -136,10 +136,10 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; The buffered player does not read the timer. It reads the select in the
 ; record of the effect, which includes the effects of this frame. That select
 ; is in bits 2 to 0 for every timer, so the mask for Timer C is also $07
-; (effect.S, _stop). If a start is deferred, it reads the select of the
-; running timer instead (FX_ASEL). With the lookup, the list of cut changes in
-; the record is resolved first (buffer.S, ymxr_bres). The register is in
-; FX_BSEL, and a5 is ymxr_svoice.
+; (effect.S, _stop). With the lookup, the list of cut changes in the record is
+; resolved first (buffer.S, ymxr_bres). The register is in FX_BSEL, and a5 is
+; ymxr_svoice. The player with a ring of rows reads the timer, as the one
+; without the ring does.
                 .macro  SBUSY   i,fx,ctrl,mask,p,n,vec
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
@@ -1829,12 +1829,6 @@ ymxr_slots:     ds.b    4*SLOT
 ;   then also has the address of the fine frame value and the two frame
 ;   values, which are also stored in ymxr_afv. In other tunes a slot ends at
 ;   SLOT_FV.
-; - If a start is deferred in the model, bit 0 of the address in the slot is
-;   set. The vector, the word for the current length and that for the length of
-;   the row then come before the immediate, and the call is of ymxr_pfirstp or
-;   ymxr_pfirstcp. At play, the vector shows whether the start has happened. If
-;   it still points at this handler, the length of the row is used, and
-;   otherwise the current one (#473, decision 19).
 ;
 ; a1, a2 and a4 are kept.
 ymxr_sfirst:

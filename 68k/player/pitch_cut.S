@@ -411,8 +411,7 @@ ymxr_qbusy:     move.l  (sp)+,d5                ; where it returns
                 move.b  d0,FX_CRUN(a3)
                 bra     ymxr_qcut
 ; The reset of the place in a row that leaves the source as it is (pitch.S,
-; ymxr_preset). d3 is the effect. If a start waits in the model, a tick can
-; already have made it, and ymxr_qagain tests that.
+; ymxr_preset). d3 is the effect.
 ymxr_qzero:
                 ECALL   ymxr_qfirst
                 move.l  a5,(a6)+
@@ -538,10 +537,7 @@ ymxr_qkeep:
 ; ymxr_qchange: another note, detune or cut. With the same cut the timer goes
 ; on at the same row, after the row before it. With another one it goes on in
 ; the whole handler, and so it does if that has not played yet.
-;
-; In the buffered player a deferred start can come in another frame than in the
-; model, if the play call is late (doc/buffered.md). The running handler is then
-; in another chain. A row outside the cut becomes row F.
+; A row outside the cut becomes row F.
 ymxr_qchange:   bsr.w   ymxr_qrow
                 bcs.s   .whole
                 move.l  CH_FIRST(a5),d3

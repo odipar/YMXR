@@ -58,9 +58,7 @@ ymxr_rmove      equ     *
                 .if     YMXR_CODED
 ; The buffered player finds the running handler from the model (buffer.S,
 ; ymxr_brun), and appends the writes of the remap to the code of the frame at
-; a6. A start that is deferred in the model is also deferred at play, because
-; the record changes in the pass of the frame in which the switch happens
-; (buffer.S, ymxr_mperf).
+; a6.
                 movem.l d2/d6-d7/a1,-(sp)
                 move.w  d4,d6                   ; the effect
                 move.b  FX_RUN(a3),d7

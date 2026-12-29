@@ -408,9 +408,7 @@ ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
 ; The claim (ticks.S, KEEP) and the restore (ticks.S, RESTORE) of each effect.
 ; a0 and a6 are the workspace. Each is a piece of the block for the claims of
 ; that effect. A restore drops a deferred start that has not happened yet, as a
-; row with a stop does (SPEC.md 4.8). The buffered player reads the installer
-; before the interrupts are masked (ticks.S, UNHOOKP). d0 to d3 and a3 are
-; clobbered.
+; row with a stop does (SPEC.md 4.8). d0 to d3 and a3 are clobbered.
                 PIECE   claim0_1
 ymxr_claim0:    KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
                 rts
@@ -428,41 +426,33 @@ ymxr_claim3:    KEEP    3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
                 rts
                 ENDPIECE claim3_1
                 PIECE   claim0_2
-ymxr_restore0:  UNHOOKP 0
-                move.w  sr,-(sp)
+ymxr_restore0:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
-                UNHOOKW 0
                 move.w  (sp)+,sr
                 UNHOOKR 0
                 rts
                 ENDPIECE claim0_2
                 PIECE   claim1_2
-ymxr_restore1:  UNHOOKP 1
-                move.w  sr,-(sp)
+ymxr_restore1:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
-                UNHOOKW 1
                 move.w  (sp)+,sr
                 UNHOOKR 1
                 rts
                 ENDPIECE claim1_2
                 PIECE   claim2_2
-ymxr_restore2:  UNHOOKP 2
-                move.w  sr,-(sp)
+ymxr_restore2:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
-                UNHOOKW 2
                 move.w  (sp)+,sr
                 UNHOOKR 2
                 rts
                 ENDPIECE claim2_2
                 PIECE   claim3_2
-ymxr_restore3:  UNHOOKP 3
-                move.w  sr,-(sp)
+ymxr_restore3:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
-                UNHOOKW 3
                 move.w  (sp)+,sr
                 UNHOOKR 3
                 rts
@@ -562,10 +552,6 @@ ymxr_cbit:      sub.l   a6,d5
 ;   register block.
 ; - The frame values are in ymxr_afv, at a4, and each one is also appended to
 ;   the code of the frame (columns.S, KFV).
-; - While a start is deferred, it reads the record and the select of the
-;   running timer (FX_ASEL). In the frame of the switch, the model replaces
-;   the record by that of the deferred start, and sets WS_CDIRTY (deferred.S,
-;   ymxr_take).
 ymxr_cregs:     move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
 ; These registers only change when a row sets a column of an effect, which

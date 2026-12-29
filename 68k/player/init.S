@@ -23,8 +23,7 @@
                 .endm
 
 ; ENDS3: writes the ends of a handler with a place, of kind \p, for effect 3 -
-; d2 (ymxr_ends3, ymxr_tail3). In a buffered core with deferred starts, the
-; end of a pass is only in the general handler (ticks.S, PASSEND).
+; d2 (ymxr_ends3, ymxr_tail3).
                 .macro  ENDS3   p
                 .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
@@ -587,10 +586,6 @@ YMXR_init:
                 bcc.s   .noone
                 bsr     ymxr_tail3
                 dc.w    ONE_SR
-; In a buffered core with deferred starts, this handler ends in the pass tail
-; of the general one (PASSEND). It has two nops in place of the drop for the
-; highest effect, and for one that counts its passes, since the tail then
-; lowers the level after the add.
                 lea     ONE_SIZE(a5),a5
 .noone:         dbra    d2,.one
                 ENDPIECE one_1

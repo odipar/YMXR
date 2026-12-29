@@ -10,7 +10,7 @@
 ; registers, and moves the read index to the next slot.
 ;
 ; The code runs with these registers. A routine that it calls keeps a0, a3 and
-; a4, and each one except ymxr_bregs and ymxr_pblock keeps a5:
+; a4, and each one except ymxr_bregs keeps a5:
 ;
 ; - a0 is the workspace, and a3 the slot;
 ; - a4 is ymxr_bbase, 32,768 bytes after the first byte of the core. The
@@ -102,8 +102,7 @@ ymxr_bclaim:    movem.l a3/a6,-(sp)
 
 ; Ends a writer. It aims the vector at the handler a1, sets the level
 ; back, and returns to the code after the values. The word address of
-; the vector is the last of the values. With the deferred start this is
-; the routine ymxr_paim, which is reached from a4, ymxr_bbase.
+; the vector is the last of the values.
                 .macro  PAIM
                 move.l  a1,d0
                 movea.w (a2)+,a1
@@ -483,10 +482,9 @@ ymxr_pnh:       movea.l (sp),a1
                 bne.s   ymxr_pnact
                 rts
 
-; Returns Z if the event has happened. For a halt, with 0 in d5, the
-; select bits d1 of the control register at a2 must all be 0. For a
-; switch, with another value in d5, the word at the hook's address a2
-; must be d1, the one that the hook replaced. d2 is clobbered.
+; Returns Z if the halt has happened: the select bits d1 of the control
+; register at a2 are all 0. d5 is 0 in every call. With another value
+; there, the test is whether the word at a2 is d1. d2 is clobbered.
 ymxr_pntest:    tst.b   d5
                 bne.s   .switch
                 move.b  (a2),d2
@@ -495,13 +493,11 @@ ymxr_pntest:    tst.b   d5
 .switch:        cmp.w   (a2),d1
                 rts
 
-; Makes an event at play (#473, decisions 1 and 28). It runs at level 7
-; with the mask bit of the timer clear, so that a timeout of the timer
-; is latched and does not interrupt. Before each run that comes before an
-; arming, the level goes back to that of the call for a moment, and the
-; ticks of the other timers come there.
+; Makes a halt at play (#473, decision 1). It runs at level 7 with the
+; mask bit of the timer clear, so that a timeout of the timer is latched
+; and does not interrupt.
 ;
-; It runs the handler of the timer until the event has happened, at most
+; It runs the handler of the timer until the halt has happened, at most
 ; 32 times. For each run it pushes the return address and the status
 ; register, as an interrupt does, and jumps to the handler to which the
 ; vector points. If the timer already has a latched tick, that tick is
@@ -509,50 +505,15 @@ ymxr_pntest:    tst.b   d5
 ; the tick that is due, which is run now. If the timer has no latched
 ; tick, the run comes before its timeout, and d6 counts it.
 ;
-; What follows depends on the event:
+; After a halt that a run has made, the timer is stopped, with the value
+; of the test as its count, as after a halt in a tick (#473, decision 9).
+; If a tick of the timer has halted before a run, the timer stays as that
+; tick left it. Each call adds 1 to WS_NACT.
 ;
-; - A halt leaves the timer stopped, with the value of the test as its
-;   count, as a halt in a tick does (#473, decision 9).
-; - For a switch, the installer does not write the stop, the count and
-;   the select itself (ticks.S, INSTALL, _play), because the timer has
-;   to keep its time. If timeouts of earlier runs are still to come, the
-;   vector is aimed at the late routine of the effect (ymxr_late0 to
-;   ymxr_late3). It returns from the timeouts of the runs before the
-;   switch. At the timeout of the switch it makes the writes of the
-;   installer, and aims the vector at the armed handler. The ticks then
-;   come where the model has them. If the tick of the switch has already
-;   come, the writes of the installer are made here.
-; - For a switch at once, the installer makes its writes in the run,
-;   before those of the frame. Before each run that comes before its
-;   timeout, the timer is started again with the count that it reloads
-;   (.now), as if the timeout came at the call. If the start does not
-;   reset the timer, the timer goes on, and the next timeout is then a
-;   period after the call. Otherwise it would be a second tick (#479).
-; - ymxr_pnmake is the same with at most two runs. One run is for a tick
-;   that comes a little later than in the model. If the start still waits
-;   after two, the word that the hook replaced is written back, and the
-;   writes of the installer are made here.
-; - ymxr_pnpass is for the end of a pass, before an arming (ymxr_ptailn).
-;   The event has happened if the word at a2 is d1. The first run comes
-;   before the first test. The late routine then returns from the timeouts
-;   of the runs, and makes one write, that of the vector.
-; - ymxr_pnlast is for a halt before an arming.
-;
-; The last two are for ticks that come later than in the model, by less than
-; a play call. That is at most three ticks at 8,000 a second, so they make at
-; most five runs. A tick that the timer has lost does not come later, and so
-; many runs for each of these would make the play call long.
-;
-; If a tick of the timer makes the event before a run, the event is left
-; to that tick. Each call adds 1 to WS_NACT.
-;
-; The low byte of d5 is the kind: 0 for a halt, 1 for a switch, -1 for a
-; switch at once, -2 for ymxr_pnmake and 2 for ymxr_pnpass. Bit 8 is set
-; before an arming, for five runs, and the high word is then the status
-; register of the play call. d3 is the value of the test, which
-; ymxr_pnpass does not use. a1 is the entry of the effect in
-; ymxr_timers, and d4 its offset. a2 and d1 are those for the test
-; (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
+; d5 is 0, the kind of the test in ymxr_pntest, and d3 the value of the
+; test. a1 is the entry of the effect in ymxr_timers, and d4 its offset.
+; a2 and d1 are those for the test (ymxr_pntest). d0 to d3, a1 and a2 are
+; clobbered.
 ymxr_pnact:     addq.b  #1,WS_NACT(a0)
                 movem.l d6-d7/a3/a5-a6,-(sp)
                 moveq   #0,d6                   ; the runs whose timeout is to come
@@ -613,69 +574,17 @@ ymxr_pnback     equ     *
 ; The other registers of each effect, beside those in ymxr_timers, in 8
 ; bytes: the pending register, the byte that drops the latched tick of
 ; the timer, the bits of the control register that a stop keeps, the
-; data register, and with the deferred start the offset of the late
-; routine of the effect from ymxr_pntab (ymxr_pnact).
-                .macro  PNTAB   pend,drop,keep,data,late
+; data register, and a word of 0.
+                .macro  PNTAB   pend,drop,keep,data
                 dc.w    \pend
                 dc.b    \drop,\keep
                 dc.w    \data
                 dc.w    0
                 .endm
-ymxr_pntab:     PNTAB   $FA0B,$DF,$F0,$FA1F,ymxr_late0     ; Timer A
-                PNTAB   $FA0D,$EF,$F0,$FA25,ymxr_late1     ; Timer D
-                PNTAB   $FA0B,$FE,$F0,$FA21,ymxr_late2     ; Timer B
-                PNTAB   $FA0D,$DF,$0F,$FA23,ymxr_late3     ; Timer C
-
-; The late routine of each effect. ymxr_pnact aims the vector at it if
-; it has run the tick of a switch before the timeout of the timer.
-; ymxr_pnact first writes its values:
-;
-; - the number of timeouts left. The routine makes its writes at the
-;   last one, and returns at once from the others;
-; - the flags: bit 7 is set if the routine has to make the writes of the
-;   installer, and bit 0 if it has to stop the timer first, for a start
-;   that resets the timer;
-; - the count;
-; - the select, shifted;
-; - the handler at which it aims the vector.
-;
-; The routine runs at the level of the timers. A tick of the other timer
-; in a shared control register can therefore not come between its read
-; and its write.
-                .macro  LATE    name,ctrl,data,keep,ipr,bit,shared,vector
-\{name}_v:      dc.b    0,0,0,0
-                dc.l    0
-\name:          move.l  a0,-(sp)
-                lea     \{name}_v(pc),a0
-                subq.b  #1,(a0)
-                bne.s   \{name}_eoi             ; a run's timeout
-                tst.b   1(a0)
-                bpl.s   \{name}_vec
-                btst    #0,1(a0)
-                beq.s   \{name}_cnt
-                andi.b  #\keep,\ctrl.w          ; the timer stopped
-                move.b  #255-(1<<\bit),\ipr.w   ; and its latched tick dropped
-\{name}_cnt:    move.b  2(a0),\data.w           ; the count
-                .if     \shared
-                move.w  d0,-(sp)
-                move.b  \ctrl.w,d0              ; the other timer's bits kept
-                and.b   #\keep,d0
-                or.b    3(a0),d0
-                tst.b   \data.w
-                move.b  d0,\ctrl.w
-                move.w  (sp)+,d0
-                .else
-                tst.b   \data.w
-                move.b  3(a0),\ctrl.w           ; the select
-                .endif
-\{name}_vec:    move.l  4(a0),\vector.w         ; the armed handler
-\{name}_eoi:
-                .if     YMXR_AEOI=0
-                move.b  #255-(1<<\bit),(\ipr+4).w
-                .endif
-                movea.l (sp)+,a0
-                rte
-                .endm
+ymxr_pntab:     PNTAB   $FA0B,$DF,$F0,$FA1F     ; Timer A
+                PNTAB   $FA0D,$EF,$F0,$FA25     ; Timer D
+                PNTAB   $FA0B,$FE,$F0,$FA21     ; Timer B
+                PNTAB   $FA0D,$DF,$0F,$FA23     ; Timer C
 
 ; The routines of the model, from ymxr_mtakek to ymxr_mtimes. They come before
 ; the routines for the lookup at play. The calls of copy.S in those go across
@@ -700,12 +609,7 @@ ymxr_pntab:     PNTAB   $FA0B,$DF,$F0,$FA1F,ymxr_late0     ; Timer A
 ; resolves a start that the model has not read yet, with XN_START in
 ; FX_XN, at the rate with which it started (#473, decision 19;
 ; ymxr_bres).
-;
-; There is one shorter case: a row that resets both the timer and the
-; place, with a select that is not 0, for a source that loops on an
-; effect that defers a start. The model then follows the source as from
-; a start (ymxr_mlfrom), without a read of the timer. With G this is a
-; normal timer change. a3 is the record, and every register is kept.
+; a3 is the record, and every register is kept.
 ymxr_mtakek:
                 .if     YMXR_MAP
                 tst.b   d2
@@ -727,15 +631,8 @@ ymxr_mtakek:
 ; For a count without a control byte (emits.S, ECOUNT), before the row
 ; writes it.
 ;
-; For a source that loops there are two special cases. On an effect that
-; does not defer a start, FX_MARK becomes 0, as in ymxr_mat. On one that
-; does, with a running timer, the read of the timer is left to the pass
-; of frame r + 1 (ymxr_mtread). The record stays as it is. Its mark and
-; its count go into FX_FHALT, which is not used with such a mark, and
-; FX_ROWF gets ROW_UNREAD.
-;
-; If a start is pending, this is a row for ymxr_mprow. Every other count
-; is a normal timer change. d0 is clobbered.
+; For a source that loops, FX_MARK becomes 0, as in ymxr_mat. Every other
+; count is a normal timer change. d0 is clobbered.
 ymxr_mtcount:
                 btst    #3,FX_MARK(a3)
                 beq.s   .row
@@ -780,7 +677,6 @@ ymxr_mtstop:    cmp.b   #MARK_LSWITCH,d0        ; halted, or stopped before
                 or.b    #MARK_LATE,d0
                 move.b  d0,FX_MARK(a3)
                 move.b  FX_SELECT(a3),FX_ROWF(a3)
-ymxr_mtlate     equ     *                       ; ymxr_pstop enters here
                 move.l  WS_LEFT(a0),d0          ; r: minus the frames to the
                 swap    d0                      ; next event, the low 24 bits
                 ext.w   d0                      ; with the sign of bit 23
@@ -821,19 +717,16 @@ ymxr_mlate:     movem.l d0-d7/a1-a2/a4-a5,-(sp)
                 rts
 
 ; For a start of source d1 with a control byte d2 below $E0, on the
-; record a3, with FX_MARK not 0 (emits.S, ETAKES; ymxr_banchor). Such a
-; start keeps the period or the place of the timer. It is a timer change
-; with the flag ROW_START, and bits 7 to 5 of the control column if the
-; row sets that (ymxr_mtake).
+; record a3, with FX_MARK not 0 (emits.S, ETAKES). Such a start keeps the
+; period or the place of the timer. It is a timer change with the flag
+; ROW_START, and bits 7 to 5 of the control column if the row sets that
+; (ymxr_mtake).
 ;
 ; The model follows such a start in these cases:
 ;
 ; - the source plays once, so its loop cell is 0;
 ; - the source is a square or has one row, with tag -1 or -2, and the
-;   running source plays once or the timer is stopped;
-; - the effect defers a start (FX_DEFERS). It is then followed for every
-;   source, because the switch of a deferred start also comes at the end
-;   of a pass of a source that loops.
+;   running source plays once or the timer is stopped.
 ;
 ; In the other cases, FX_MARK becomes 0 after a source that loops, bit 3
 ; of FX_MARK. With the lookup, a list of recuts, or a start that the
@@ -912,16 +805,12 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 ; - FX_MARK 3 is a source that plays once, from a timer change.
 ;   FX_FSTART is a + 1, O is FX_FPH and FX_FPHF, and J and P come from
 ;   ymxr_mrow1.
-; - MARK_SWITCH and MARK_LSWITCH begin at the anchor: a is FX_AS, O is
-;   FX_AO and FX_AOF, P is FX_AR, and J is the number of ticks to row E
-;   (ymxr_mend).
 ; - MARK_LOOP is the same as FX_MARK 1, and MARK_LROW the same as
 ;   FX_MARK 3, for a source that loops, bit 3 of FX_MARK. J is then the
 ;   number of ticks to E, the row whose tick ends a pass. MARK_LOOP uses
 ;   T for the select and the count in the record (.rate). A source that
 ;   loops is only followed through a start of another source
-;   (ROW_START), or through every row on an effect that defers a start.
-;   Any other row makes FX_MARK 0.
+;   (ROW_START). Any other row makes FX_MARK 0.
 ;
 ; k is the number of ticks before the play call of frame r. With Y = (r
 ; - a) L - O, it is Y over T, rounded up, less 1, or 0 if Y is 0 or
@@ -932,9 +821,7 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 ; + k. phi goes into FX_FPH and FX_FPHF, and the row into FX_FHALT, and
 ; bit 0 of FX_ROWF is set. For a source that loops, a k of J or more is
 ; in a later pass. The row is then P + k less RR, modulo the number of
-; rows in the loop, E + 1 - RR, plus RR (ymxr_rem). With the deferred
-; start, the number of passes that have ended goes into FX_APASS
-; (ymxr_mpass).
+; rows in the loop, E + 1 - RR, plus RR (ymxr_rem).
 ;
 ; If the source has ended (MARK_DONE), or if k is J or more for a source
 ; that plays once, the timer is stopped at row P + J - 1, and FX_FPH
@@ -944,9 +831,7 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 ;
 ; FX_MARK becomes 0 if the source is not the one that the model follows,
 ; or if it plays once and has been followed for 65,536 frames or more.
-; With the deferred start, the row clears the anchor (FX_AOK), and an
-; arming after it derives a new one (ymxr_manch). d0 to d7, a1, a2, a4
-; and a5 are clobbered.
+; d0 to d7, a1, a2, a4 and a5 are clobbered.
 ymxr_mat:       move.b  d0,d7                   ; the flags
                 move.b  FX_MARK(a3),d0
                 beq.w   .back
@@ -1295,13 +1180,8 @@ ymxr_mstop:     moveq   #0,d0
 ; start the source is the parked one (init.S). The timer then stays
 ; stopped at its place, and a row that starts it leaves FX_MARK 0. A
 ; select that starts a stopped timer at a count that a row has never
-; written, so with c 0 (ymxr_minit), also leaves FX_MARK 0.
-;
-; With the deferred start, a start with bit 3 sets FX_APASS to 0, since
-; the writer of the start sets the pass count to 0 (ymxr_paim). If a row
-; has written the rate while a start was pending, so with FX_ARATE not
-; 0, the count of the timer is that of FX_KEY until a row writes one
-; (ymxr_mnewr). Every register is kept.
+; written, so with c 0 (ymxr_minit), also leaves FX_MARK 0. Every
+; register is kept.
 ymxr_mnew:
                 movem.l d0-d7/a1-a5,-(sp)
                 movea.l a2,a3
@@ -1927,10 +1807,8 @@ ymxr_pk0:       movea.l (sp)+,a2
 ; at irregular distances.
 ;
 ; If \row is 1, the row d2 is added to each place. The place of the last
-; row is R - 1 past the first place at row 0 for every row. \arm is 1 in
-; a writer of an armed start, which ends at ymxr_parmt and does not aim
-; the vector.
-                .macro  PLOOK   row,arm
+; row is R - 1 past the first place at row 0 for every row.
+                .macro  PLOOK   row
                 move.w  (a2)+,d3                ; the descriptor
                 movea.l (a2)+,a1                ; the instance
                 move.w  KD_PAGE(a4,d3.w),d0
@@ -1974,11 +1852,7 @@ ymxr_pk0:       movea.l (sp)+,a2
                 move.b  d0,WSAFE_SEL(a1)
                 subq.l  #WSAFE,a1
 .even\~:
-                .if     \arm
-                bra.w   ymxr_parmt
-                .else
                 PAIM
-                .endif
                 .endm
 ; ymxr_plk is for a start or a recut with a cut from 1 to 127 (cut.S) on
 ; a counted lookup kind. After the call come the values that ymxr_prow
@@ -1995,11 +1869,11 @@ ymxr_pl:        movea.l (sp)+,a2
                 ori.w   #$0700,sr
                 bsr.w   ymxr_prow
 ymxr_pl1:       move.l  d3,d2                   ; the row
-                PLOOK   1,0
+                PLOOK   1
 ymxr_pl0:       movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-                PLOOK   0,0
+                PLOOK   0
 
 ; Recuts the counted kind that already runs. Its registers, its page
 ; byte and the vector stay as they are (cut.S, ymxr_recut). The values
@@ -2152,15 +2026,13 @@ ymxr_mmove:     movem.l d0-d7/a1-a5,-(sp)
 ;
 ; - the frame of the next event;
 ; - the frame after a start that the model reads (emits.S, EMARK), which
-;   adds 2 to the high byte of WS_LEFT. With the lookup only a start in
-;   an arming does this;
-; - the frame after an arming, with the deferred start (deferred.S), and
-;   the frame after a timer change (ymxr_mtake). Both add 4.
+;   adds 2 to the high byte of WS_LEFT in a core without the lookup;
+; - the frame after a timer change (ymxr_mtake), which adds 4.
 ;
 ; The low 24 bits of WS_LEFT are minus the number of frames from the one
 ; that is prepared to the one of the next event. The high byte is $FF
 ; before a start. If no event is due, it is 1 after one start, and 3
-; after one arming or two starts.
+; after one timer change or two starts.
 ;
 ; a0 is the workspace. d0 to d5, a1, a2, a4 and a5 are clobbered. The
 ; advance sets these registers after the pass.
@@ -2344,7 +2216,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 ;   tick.
 ; - Every other source ends at R - 1, with R as ymxr_mone reads it. If
 ;   it plays once and WS_EARLY is set, it ends at its first row that has
-;   the marker, from row FX_AR of the anchor on (ymxr_mstop).
+;   the marker (ymxr_mstop).
 ; - With a running cut from 1 to 127 it ends at L. The loop row is then
 ;   that of ymxr_xpass (cut.S), or L + 1 if the source plays once.
 ;
@@ -2572,8 +2444,7 @@ ymxr_mhset:     tst.b   d0
 .clear:         bclr    d1,WS_NEARH(a0)
                 rts
 
-; Sets or clears bit e of WS_NEARS in the same way, for the switch in
-; FX_PF of the record at d1.l. d1 is clobbered.
+; Sets or clears bit e of WS_NEARS in the same way. d1 is clobbered.
 ymxr_msset:     tst.b   d0
                 bne.s   .set
                 tst.b   WS_NEARS(a0)
@@ -2630,19 +2501,11 @@ ymxr_bnset:     tst.b   WS_NEARM(a0)
 
 ; The end of a frame that has tests of events near its start
 ; (ymxr_bnset). The code of the frame, from BS_CODE of the slot a2 to
-; a6, moves up by 6 bytes for each test. The tests come at its head, the
-; switches first.
+; a6, moves up by 6 bytes for each test. The tests come at its head.
 ;
-; A test is a call of ymxr_pnswitch or ymxr_pnhalt, the value of the
-; test, and the offset of the effect in ymxr_timers:
-;
-; - For a switch the value is 0. If the frame writes the timer or the
-;   vector of the effect, or tests its halt (#473, decision 28;
-;   WS_NEARW), the call is that of ymxr_pnatonce. The value is then the
-;   count of the timer that ran before the switch, which ymxr_mperf
-;   leaves in FX_ACN.
-; - For a halt the value is the count in the record of the effect, or
-;   the count in FX_KEY if FX_ARATE is not 0.
+; A test is a call of ymxr_pnhalt, the value of the test, and the offset
+; of the effect in ymxr_timers. The value is the count in the record of
+; the effect.
 ;
 ; WS_NEARM and WS_NEARW are then cleared. The last instruction of the
 ; frame is written back, and is also made here.
@@ -2698,9 +2561,7 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ;   last row, in the column that the handler writes last.
 ; - The next event is the frames of MAGE past frame 0. The count is one
 ;   more, for the advance of frame 0.
-; - The tests and their counts are cleared (#473, decision 1), and with
-;   the deferred start also the pass counts (WS_NPASS) and WS_XPEND
-;   (ymxr_bcxon).
+; - The tests and their counts are cleared (#473, decision 1).
 ; - The timer of each record is stopped at place 0 before its first
 ;   start. FX_MARK is MARK_STOP, and FX_FROM is the parked first row,
 ;   which init writes into FX_FIRST. FX_FPH is 0, a count that a row has
@@ -2714,8 +2575,8 @@ ymxr_minit:     moveq   #0,d0
                 bls.s   .g
                 move.w  #32767,d0
 .g:             move.w  d0,WS_G(a0)
-                clr.l   WS_NEARM(a0)            ; the tests and the counts,
-                clr.l   WS_NACT(a0)             ; and two pass counts after
+                clr.l   WS_NEARM(a0)            ; the tests, and their count
+                clr.l   WS_NACT(a0)             ; and three spare bytes
                 lea     WS_FX+FX_MARK(a0),a1    ; each timer stopped
                 moveq   #3,d0
 .fx:            move.b  #MARK_STOP,(a1)
@@ -2821,9 +2682,9 @@ ymxr_btests:    dc.w    $FA19,$000F
                 dc.w    $FA1D,$00F0             ; Timer C's, bits 6 to 4
 
 ; Adds move.b ctrl.w,d0 before the stop at the end of the code of the
-; frame (ESTOP), for the control register ctrl of that stop. The stop,
-; and the ELOCK of ymxr_bxrecut if it follows, move up by 4 bytes. They
-; do not change d0, so the entry after them reads it (PTESTB).
+; frame (ESTOP), for the control register ctrl of that stop. The stop
+; moves up by 4 bytes. It does not change d0, so the entry after it reads
+; it (PTESTB).
 ymxr_btold:     move.l  a1,-(sp)
                 movea.l a6,a1
 .word:          move.w  -(a1),d5
@@ -2895,10 +2756,10 @@ ymxr_btlen:     move.l  a1,-(sp)
 
 ; Returns the class of a recut that joins the list in d0, after BXROOM.
 ; -1 is cnt, for which .listed of ymxr_brecut calls ymxr_blcnt: a shape
-; of 4 or 7 through the identity, without a pending deferred start. In
-; every other case it is 7, and ymxr_brecut dispatches the recut. After
-; BXROOM the shape is 4 or more, and shapes 4 and 7 through the identity
-; do not run in the lookup instance.
+; of 4 or 7 through the identity. In every other case it is 7, and
+; ymxr_brecut dispatches the recut. After BXROOM the shape is 4 or more,
+; and shapes 4 and 7 through the identity do not run in the lookup
+; instance.
                 .macro  JCLASS
                 moveq   #7,d0
                 tst.b   FX_RUN(a3)
@@ -2925,8 +2786,7 @@ ymxr_btlen:     move.l  a1,-(sp)
                 .endm
 
 ; XC_FAR is 1 if the last entry of FX_XC is more than 127 bytes past the
-; first byte of the record. That is so in a core with the deferred start
-; and the lookup. The indexed mode d8(An,Xn) has a displacement from
+; first byte of the record. The indexed mode d8(An,Xn) has a displacement from
 ; -128 to 127, and rmac assembles the low byte of a displacement outside
 ; that range without an error. The writes of an entry (ymxr_bxsel,
 ; ymxr_bxrun) therefore move a3 to FX_XC and back.
@@ -2950,15 +2810,15 @@ XC_FAR          equ     (FX_XC+XN_MOST-1)>127
 
 ; For a recut of a source that the model follows (#473, decision 18).
 ; ymxr_brecut calls this before it moves the running cut. The model must
-; follow the running source, with FX_MARK 1, 3, MARK_SWITCH or
-; MARK_RECUTS, and FX_FROM must be its row 0. The record then lists the
-; recut for a resolve at a later read (ymxr_bres), with its frame less
-; s, where s is the frame of the start, and the kept cut.
+; follow the running source, with FX_MARK 1, 3 or MARK_RECUTS, and FX_FROM
+; must be its row 0. The record then lists the recut for a resolve at a
+; later read (ymxr_bres), with its frame less s, where s is the frame of
+; the start, and the kept cut.
 ;
-; With FX_MARK 1, 3 or MARK_SWITCH this is the first entry. It is a
-; recut on a running timer, as the select in the record shows. The
-; record keeps the cut and P0, the row that the first tick reads, and
-; FX_MARK becomes MARK_RECUTS. P0 depends on FX_MARK:
+; With FX_MARK 1 or 3 this is the first entry. It is a recut on a running
+; timer, as the select in the record shows. The record keeps the cut and
+; P0, the row that the first tick reads, and FX_MARK becomes MARK_RECUTS.
+; P0 depends on FX_MARK:
 ;
 ; - 1, from a start: P0 is row F of the running cut on shapes 4 and up
 ;   (rule 1), and otherwise row 0. The record keeps that cut, or 0, in
@@ -2966,24 +2826,17 @@ XC_FAR          equ     (FX_XC+XN_MOST-1)>127
 ; - 3, from a resolve or a row: on shapes 4 to 10, P0 is L - J + 1,
 ;   where J is -FX_FSTOP and L that of the running cut, or R - 1 with
 ;   cut 0. On the other shapes FX_RLIM has it complemented (ymxr_mrow1).
-; - MARK_SWITCH, from a switch (ymxr_mperf): s + 1 is AS + 1, FPH is AO
-;   with its fraction, and P0 is AR, from the anchor (equates.S,
-;   FX_ANCHOR).
 ;
-; The last two keep P0 complemented in FX_FSTOP, with $FF in FX_XR. If
-; the first recut comes 65,536 frames or more after the start, the model
-; stops following the source: FX_MARK becomes 0, the anchor is cleared,
-; and the select stays as it is.
+; The second keeps P0 complemented in FX_FSTOP, with $FF in FX_XR. If the
+; first recut comes 65,536 frames or more after the start, the model
+; stops following the source: FX_MARK becomes 0, and the select stays as
+; it is.
 ;
 ; A later entry is a recut whose writer reads the timer at play (BTEST).
 ; ymxr_bxsel adds it if the list has room.
 ;
-; A source that loops has bit 3 of FX_MARK set. On an effect that defers
-; a start its recut is a timer change without a flag, with the place and
-; the anchor from the timer (ymxr_mat, ymxr_mnew). This is for the
-; recuts that ymxr_mrecut does not follow, after a switch or a kept
-; stop. On any other effect the model stops following the source. a3 is
-; the record, and d0, d1 and a4 are clobbered.
+; A source that loops has bit 3 of FX_MARK set. The model stops following
+; it. a3 is the record, and d0, d1 and a4 are clobbered.
 ymxr_bfol:      btst    #5,FX_MARK(a3)          ; MARK_LATE
                 beq.s   .read
                 bsr.w   ymxr_mlate
@@ -3218,7 +3071,7 @@ XD_STEPS        equ     4
 ;
 ; First k, the number of ticks before the play call of an entry. An
 ; entry that comes d frames after s is Y = d L - FPH cycles after tick
-; 0. FPH is 0 without the deferred start. k is Y over T, rounded up,
+; 0. FPH is 0 after a start. k is Y over T, rounded up,
 ; less 1, or 0 if Y is 0 or less.
 ;
 ; - The first entry, and an entry more than XD_STEPS frames after the
@@ -3832,9 +3685,7 @@ ymxr_etick:     move.w  #$4EAC,(a6)+            ; jsr d16(a4)
 ; - A square, with bit 5 at 0: the place is the half that the vector names,
 ;   and stays (SPEC.md 1.8.4). A tick between the two writes plays a row as
 ;   before the start or as after it, so they have no window (effect.S,
-;   _square). With deferred starts, the vector moves to the same half in bank
-;   0 if the square runs in bank 1. The pass count then becomes 0, in one
-;   window with the rows, since a tick of row 1 adds to it.
+;   _square).
 ; - A source of one row, or bit 5 at 1: the vector is aimed at the handler of
 ;   row 0. If a square runs, the vector already names one of the two handlers
 ;   while the rows are written. This needs a window, unless the row has
@@ -3900,8 +3751,7 @@ ymxr_esrows:    bsr.s   .row
 ; If FX_BLOOK is set and the shape has a place, it is the lookup
 ; instance of the kind that ymxr_kindof derives from the shape and
 ; FX_BSEL. If not, it is the handler of the effect for that shape
-; (ymxr_bshapes). With the deferred start the handler is in the bank
-; FX_BBANK. d3 and d5 are clobbered.
+; (ymxr_bshapes). d3 and d5 are clobbered.
 ymxr_brun:      add.w   d5,d5                   ; two bytes an effect
                 move.b  FX_SHAPE(a3),d3
                 bmi.s   .shape                  ; a square
@@ -4692,14 +4542,10 @@ ymxr_blcnt:
 ; - the handler, the running register (FX_BSEL), the place at row F, the
 ;   loop word and the loop cell (ymxr_bkloop), and the place of the last
 ;   row;
-; - the word address of the vector. With the deferred start it is 2
-;   more, because a move does not change the pass count of the effect
-;   (ymxr_paim).
+; - the word address of the vector.
 ;
 ; The record then has the shape of cnt, 4 for a counted source and
-; otherwise 7, and the handler of the identity. With the deferred start,
-; the instance is in the running bank if a start is pending
-; (ymxr_bkbank), and otherwise FX_BBANK becomes 0 (ymxr_bkzero).
+; otherwise 7, and the handler of the identity.
 ;
 ; a3 is the record, d4 the effect and a5 cnt in bank 0. d0, d1, d4, d5,
 ; a4 and a5 are clobbered.
@@ -4767,11 +4613,10 @@ ymxr_bkmv:      move.l  d3,-(sp)
 ; of the row in the map that has this first register (ymxr_bmap).
 ;
 ; If the model follows the source, the record lists the recut before the
-; running cut changes (ymxr_bfol). On an effect that defers a start, the
-; model follows a source that loops past the recut (ymxr_mrecut). A
-; recut after the first entry calls the entry of ymxr_pnc or ymxr_pxk
-; that tests the timer at play (BTEST). So does a recut of a source that
-; plays once and that the model does not follow.
+; running cut changes (ymxr_bfol). A recut after the first entry calls
+; the entry of ymxr_pnc or ymxr_pxk that tests the timer at play (BTEST).
+; So does a recut of a source that plays once and that the model does not
+; follow.
 ;
 ; a3 is the record, d4 the effect and a5 its cnt (effect.S, CNTOF). d0,
 ; d1, d4, d5, a4 and a5 are clobbered.
@@ -5098,51 +4943,34 @@ ymxr_bslot:     movea.l WS_TUNE(a6),a1
                 bcc.s   .done
                 move.w  d0,d3
 .done:          rts
-; The longest path of an effect, from the terms of FX_LONGEST. \df is
-; the deferred start of the subtune, \lk the lookup, \ct the cut and \sy
-; the sync of a voice, each 0 or 1. The path is the longer one of these
-; two, plus the drop of a pending start:
-;
-; - the stop, a recut with the cut, the start or with the lookup the
-;   remap, the count, the select or with a sync the sync at a start, and
-;   the windows of a pending start;
-; - an arming.
-                .macro  SBE     df,lk,ct,sy
+; The longest path of an effect, from the terms of FX_LONGEST: the stop, a
+; recut with the cut, the start or with the lookup the remap, the count,
+; and the select or with a sync the sync at a start. \lk is the lookup of
+; the subtune, \ct the cut and \sy the sync of a voice, each 0 or 1. Bit 0
+; of the index is for deferred starts. This player is not used for a
+; subtune with these (rows.S), so each two words are the same.
+                .macro  SBE     lk,ct,sy
                 .if     YMXR_MAP
-sbp\~           equ     12+(\ct*FX_RECUT)+FX_REMAP+6+6+(\sy*10)+(\df*((\lk*SB_PENDL)+(\ct*SB_PENDC)))
-sba\~           equ     \df*((\lk*SB_ARML)+((1-\lk)*FX_ARM))
+sbp\~           equ     12+(\ct*FX_RECUT)+FX_REMAP+6+6+(\sy*10)
                 .else
 sbp\~           equ     12+FX_START+6+6+(\sy*10)
-sba\~           equ     \df*FX_ARM
                 .endif
-                .if     sbp\~>sba\~
-                dc.w    sbp\~+(\df*FX_DROP)
-                .else
-                dc.w    sba\~+(\df*FX_DROP)
-                .endif
+                dc.w    sbp\~,sbp\~
                 .endm
-ymxr_sbe:       SBE     0,0,0,0
-                SBE     1,0,0,0
-                SBE     0,1,0,0
-                SBE     1,1,0,0
-                SBE     0,0,1,0
-                SBE     1,0,1,0
-                SBE     0,1,1,0
-                SBE     1,1,1,0
-                SBE     0,0,0,1
-                SBE     1,0,0,1
-                SBE     0,1,0,1
-                SBE     1,1,0,1
-                SBE     0,0,1,1
-                SBE     1,0,1,1
-                SBE     0,1,1,1
-                SBE     1,1,1,1
+ymxr_sbe:       SBE     0,0,0
+                SBE     1,0,0
+                SBE     0,1,0
+                SBE     1,1,0
+                SBE     0,0,1
+                SBE     1,0,1
+                SBE     0,1,1
+                SBE     1,1,1
 ; The last word, with every path, is FX_LONGEST. A slot of a subtune is
 ; therefore at most FRAME_MAX.
                 .if     YMXR_MAP
-SB_EVERY        equ     12+FX_RECUT+FX_REMAP+6+16+SB_PENDL+SB_PENDC+FX_DROP
+SB_EVERY        equ     12+FX_RECUT+FX_REMAP+6+16
                 .else
-SB_EVERY        equ     12+FX_START+6+16+FX_DROP
+SB_EVERY        equ     12+FX_START+6+16
                 .endif
                 .if     SB_EVERY<>FX_LONGEST
                 .error  "an effect's longest path in ymxr_sbe is other than FX_LONGEST"
@@ -5396,10 +5224,7 @@ ymxr_elrow:     movem.l d1/d3/d5,-(sp)
 ;   its high word;
 ; - d2 is the control byte of the row, and d5 the page byte.
 ;
-; d3 is clobbered, and by ymxr_elkind also d4. An arming (deferred.S,
-; ymxr_arm) only calls ymxr_elkind, with the mirror in a3. It uses
-; ymxr_pla and the place FX_APLACE, and leaves the cache of the record
-; as it is.
+; d3 is clobbered, and by ymxr_elkind also d4.
 ymxr_elk:       btst    #5,d2
                 bne.s   .zero
                 cmp.b   #1,FX_SHAPE(a3)
@@ -5565,16 +5390,16 @@ ymxr_lwmap      equ     *
                 move.b  KD_SHAPE(a2),FX_SHAPE(a3)
                 st      FX_LOK(a3)
                 tst.l   d7                      ; a source that plays once:
-                bne.s   .armed                  ; the head of its start for
+                bne.s   .marked                 ; the head of its start for
                 move.l  (sp),d2                 ; the model (emits.S, EMARK),
                 cmp.b   #$E0,d2                 ; d2 the row's control byte,
-                bcc.s   .head                   ; past an arming
+                bcc.s   .head
                 cmp.b   #MARK_ROW,FX_MARK(a3)   ; a timer change
-                beq.s   .armed
+                beq.s   .marked
                 clr.b   FX_MARK(a3)
-                bra.s   .armed
+                bra.s   .marked
 .head:          EHEAD   FX_FIRST(a3)
-.armed:         movem.l (sp)+,d2/d6-d7/a1
+.marked:        movem.l (sp)+,d2/d6-d7/a1
                 rts
 
 ; Starts a square through a transformation (ymxr_lstart), as
@@ -5741,13 +5566,6 @@ ymxr_bcput:     move.l  d6,-(sp)
 ; move.l #handler,vector.w, to the code of the frame at a6. Init writes
 ; the read of the effect at BCSOME_READ, and a bsr.w over the one in the
 ; row (play.S, ymxr_copysites).
-;
-; With the deferred start the row reads the record as the player without
-; the ring does (deferred.S, ymxr_pend). The bit of the effect in
-; WS_XPEND is cleared (ymxr_bcxon) if FX_PENDING is 0, so if the switch
-; of the model has come or a start is not armed. It is also cleared if
-; FX_PENDING is $FE, a switch that the model does not predict. A start
-; that the model has yet to switch leaves the bit set.
                 .macro  BCSOME  i,vector
                 st      WS_CDIRTY(a0)
                 btst    #\i,ymxr_xon(pc)
@@ -5805,9 +5623,8 @@ ymxr_bcfx:      dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
                 move.l  d5,(a6)+
                 .endif
                 .endm
-; Adds the offset of this effect in the table a5 of its kind to a5, and
-; for an armed start the offset of the bank. a5 is then the handler. d4
-; is clobbered.
+; Adds the offset of this effect in the table a5 of its kind to a5, which
+; is then the handler. d4 is clobbered.
                 .macro  BCINST
                 move.w  d6,d4
                 add.w   d4,d4
@@ -5823,8 +5640,7 @@ ymxr_bcfx:      dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
 ; first register in FX_BSEL.
 ;
 ; The registers and the return are those of ymxr_widestart (start.S),
-; and a2 is kept. An arming (deferred.S, ymxr_arm) writes the mirror,
-; and the handler in the bank FX_ABANK.
+; and a2 is kept.
 ymxr_bcopystart:
                 movem.l d6/a2,-(sp)             ; the effect, and the slot
                 move.w  d4,d6
@@ -5944,19 +5760,6 @@ ymxr_bc14       equ     *                       ; 14 times 0 to 13
 ;   SBUSY).
 ; - The value of each column comes from ymxr_afv.
 ; - The handler that ymxr_xback keeps comes from the model (ymxr_brun).
-;
-; If the record has a pending start, the vector is not aimed, as in
-; ymxr_cxon. The model clears FX_PENDING at the switch that it predicts.
-; $FE, a switch that it does not predict, stays until a row reads the
-; record (ymxr_mpf), because a tick may have switched the timer to
-; another source by then.
-;
-; The player without the ring reads the records again in each frame in
-; which a record has FX_PENDING set, from the arming to the first row of
-; the effect after the switch. That read starts the tests again, and an
-; effect is not aimed in that frame (play.S, ymxr_cregs). WS_XPEND has a
-; bit for each such effect (deferred.S, ymxr_arm and ymxr_pend; BCSOME),
-; and the frames with a bit set do the same here.
 ;
 ; The writes of the slots of the handler and of the vector are added to
 ; the code of the frame at a6: move.l #$RR00VV00,d16(a4) for the slot of

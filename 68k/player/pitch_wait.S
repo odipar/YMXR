@@ -19,14 +19,11 @@
 ;   deferred start can replace this one, so such a pair has a third chain, and
 ;   each fill in that time writes the third one.
 ;
-; Everything else is as for the other sources. In the buffered player the
-; advance fills the chain, and the code of the frame writes the installer and
-; the hook. The model of the timer performs the switch in the record (buffer.S,
-; ymxr_mperf).
+; Everything else is as for the other sources. With -buffered the play call
+; fills the chain, as in the player without the ring (rows.S).
 ;
-; Init writes calls of this file over some instructions of the frame code, of
-; deferred.S and of buffer.S, and for every other tune the instructions
-; themselves (ymxr_waim). This code is in the block pitchwait, and for an effect
+; Init writes calls of this file over some instructions of the frame code and of
+; deferred.S, and for every other tune the instructions themselves (ymxr_waim). This code is in the block pitchwait, and for an effect
 ; in pitchwait0 to pitchwait3 (doc/LINKER.md).
 
 ; PWAITFX: the calls that init aims here for effect \i.
@@ -37,8 +34,7 @@
 ;
 ; \at_wv: the test of an effect for the sync of a voice (pitch.S, PITCHVOICE). A
 ; tick can have performed a start that was pending, and the record then becomes
-; that of the new source. This is not in the buffered player, whose model
-; updates the record.
+; that of the new source.
                 .macro  PWAITFX at,block,i
                 PIECE   \{block}_1
 \{at}_wa:       swap    d2

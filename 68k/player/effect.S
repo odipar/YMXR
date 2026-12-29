@@ -219,8 +219,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; This passes a start that keeps the period or the place to the model
 ; (buffer.S, ymxr_mtakes). With the lookup, a start that leaves the select as
 ; it is also ends the list of recuts, with the select to which the list
-; resolves. With the deferred start, ymxr_banchor does this, after it has
-; tested the control byte for the anchor.
+; resolves.
                 .if     YMXR_CODED
                 ETAKES  \fx
                 .endif
@@ -907,9 +906,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_pendr
                 bra.w   \{tick}_stop
 ; A row that leaves the source column unset. A pending start stays
-; pending, and if a tick has made the switch, the record is updated. In
-; the buffered player the model reads the control byte of the row
-; (buffer.S, ymxr_mprow).
+; pending, and if a tick has made the switch, the record is updated.
 \{tick}_retune: tst.b   \fx+FX_PENDING(a0)
                 beq.w   \{tick}_rate
                 lea     \fx(a0),a3

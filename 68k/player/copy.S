@@ -371,10 +371,6 @@ ymxr_lcalls:    dc.w    ymxr_tick3_lcall-ymxr_frame+2,ymxr_tick2_lcall-ymxr_fram
 ; - The frame values are set to those of ymxr_fv0.
 ; - The calls of ymxr_widestart are aimed at that routine again: that of each
 ;   linked effect, and that of a deferred start.
-; - With the deferred start, in the buffered player, each handler of copy from
-;   frame gets the address of the pass count of its effect (ticks.S, PASSEND).
-;   If the effect counts its passes (init.S, ymxr_counts), it also gets the
-;   add. Otherwise it gets a bra.s past it.
 ;
 ; For a tune that copies from frame:
 ;
