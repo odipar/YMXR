@@ -186,14 +186,14 @@ func TestASetOf30And34ColumnsBindsIntoTwoImages(t *testing.T) {
 	}
 }
 
-// mappingCore returns a core with lookups, which also plays versions 10 to 12.
+// mappingCore returns a core with lookups, which also plays versions 10 to 13.
 func mappingCore(t *testing.T) []byte {
 	t.Helper()
 	core, err := binaries.Read(binaries.Named(false, false, true, false, true, false, false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := ymxr.GetWord(core, 18); v != sndh.BoundPitch {
+	if v := ymxr.GetWord(core, 18); v != sndh.BoundPitchCut {
 		t.Fatalf("the core with the lookup reads bound tunes to version %d", v)
 	}
 	return core

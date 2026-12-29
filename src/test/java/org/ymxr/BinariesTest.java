@@ -84,8 +84,8 @@ final class BinariesTest {
         assertArrayEquals(Sndh.CORE_MAGIC, Arrays.copyOfRange(core, 12, 16));
         assertEquals(1, Tune.getWord(core, 16));
         // A core without lookups plays version 9, and one with lookups also
-        // versions 10 to 12 (BINARIES.md 1.5).
-        assertEquals(map ? Bound.PITCH : Tune.UNMAPPED, Tune.getWord(core, 18),
+        // versions 10 to 13 (BINARIES.md 1.5).
+        assertEquals(map ? Bound.PITCH_CUT : Tune.UNMAPPED, Tune.getWord(core, 18),
                 "the bound tune version the core reads");
         assertEquals(PlayerTest.equates(defer, map).get("YMXR_VERSION"), Tune.getWord(core, 18),
                 "the version the player reads");

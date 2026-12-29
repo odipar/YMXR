@@ -758,7 +758,7 @@ final class ParityTest {
             both("ymxr-prg", sndh);
             String layout = new String(both("ymxr-layout", sndh), StandardCharsets.US_ASCII);
             assertTrue(layout.contains("\"version\":10,") && layout.contains("\"binds\":"
-                    + Bound.PITCH + ","), layout);
+                    + Bound.PITCH_CUT + ","), layout);
         }
         for (String tool : List.of("ymxs-to-sndh", "ymxs-to-prg")) {
             Ran ran = same(tool, structure);
@@ -1316,9 +1316,9 @@ final class ParityTest {
     }
 
     /**
-     * Version 17: tunes with pitch sources. Their records and checks, their
-     * bound tunes and host tunes with the layouts, and a multi file with a tune
-     * that does not have one. Then the lines of the check, the errors of a
+     * Versions 17 and 18: tunes with pitch sources. Their records and checks,
+     * their bound tunes and host tunes with the layouts, and a multi file with a
+     * tune that does not have one. Then the lines of the check, the errors of a
      * pitch block, and files that end inside it (SPEC.md 3.3.4, 3.7, 6.4, 7;
      * BINARIES.md 1, 6).
      */
@@ -1326,7 +1326,8 @@ final class ParityTest {
     void aTuneWithPitchSourcesReadsTheSameInBothTrees() throws Exception {
         List<byte[]> tunes = List.of(BuiltTunes.pitchFile(BuiltTunes.pitched()),
                 BuiltTunes.pitchFile(BuiltTunes.pitchedCut()));
-        for (byte[] tune : tunes) {
+        byte[] parts = BuiltTunes.pitchFile(BuiltTunes.pitchedParts());
+        for (byte[] tune : List.of(tunes.getFirst(), tunes.getLast(), parts)) {
             String record = new String(both("ymxr-trace", tune), StandardCharsets.US_ASCII);
             assertTrue(record.contains("\"pairs\":[{") && record.contains("\"note\":"), record);
             assertEquals("standard input: the source, mapping, cut and pitch numbers pass the"
@@ -1339,6 +1340,9 @@ final class ParityTest {
         }
         byte[] multi = pitchSet(tunes);
         assertEquals(Bound.PITCH, Tune.getWord(multi, 4), "a set with a pitch source");
+        both("ymxr-layout", multi);
+        multi = pitchSet(List.of(tunes.getFirst(), parts));
+        assertEquals(Bound.PITCH_CUT, Tune.getWord(multi, 4), "a set with a cut of one");
         both("ymxr-layout", multi);
         for (Map.Entry<List<String>, byte[]> one : PitchCheckTest.wrong().entrySet()) {
             assertEquals("standard input:\n  " + String.join("\n  ", one.getKey()) + "\n",
@@ -1356,6 +1360,8 @@ final class ParityTest {
         for (int bytes : new int[] {1, Pitch.HEAD - 1, Pitch.HEAD + 9, Pitch.HEAD + 33}) {
             wrong.add(Arrays.copyOf(file, block + bytes));
         }
+        wrong.add(with(parts, 5, Tune.PITCH));
+        wrong.add(with(parts, Tune.getLong(parts, Tune.PITCH_AT) + Pitch.HEAD + 6, 0x10));
         for (byte[] one : wrong) {
             Ran java = same("ymxr-trace", one);
             assertEquals(1, java.exit(), java.said());
@@ -1378,14 +1384,44 @@ final class ParityTest {
         return multiOf(set);
     }
 
+    /** Structures with a cut, a deferred start, a level part or a shape part
+     *  on a pitch target: the files of versions 17 and 18, the warnings, and
+     *  four errors. */
+    @Test
+    void aRandomTuneWithPitchSourcesConvertsTheSameInBothTrees() throws Exception {
+        for (int seed : new int[] {3, 8, 138, 161, 1541}) {
+            byte[] structure = structure(PitchTunesTest.randomTune(seed));
+            Ran made = same("ymxs-to-ymxr", structure);
+            assertEquals(0, made.exit(), made.said());
+            assertEquals(seed == 3 ? Tune.PITCH : Tune.PITCH_CUT,
+                    TuneFile.read(made.out()).version(), "tune " + seed);
+            assertEquals(seed > 138, made.said().contains(
+                    " can still wait, and Timer B plays on"), made.said());
+        }
+        for (Map.Entry<Integer, String> one : Map.of(
+                93, "row 22: copy from frame starts deferred and reads R2",
+                107, "row 5: Timer A changes the note while the start of row 4 can still wait",
+                530, "with detune 2, detune 2, through transformation 4, part 2, where it is"
+                        + " above it",
+                843, "row 1: Timer D changes the shape part while the start of row 20 can still"
+                        + " wait").entrySet()) {
+            Ran wrong = same("ymxs-to-ymxr", structure(PitchTunesTest.randomTune(one.getKey())));
+            assertEquals(1, wrong.exit(), wrong.said());
+            assertTrue(wrong.said().contains(one.getValue()), wrong.said());
+        }
+    }
+
     /** The SNDH files, the programs and the host players for tunes with pitch
      *  sources, one tune and a set, with each switch that selects another
      *  core. */
     @Test
     void thePlayersForPitchSourcesAreTheSameInBothTrees() throws Exception {
         List<byte[]> tunes = List.of(BuiltTunes.pitchFile(BuiltTunes.pitched()),
-                BuiltTunes.pitchFile(BuiltTunes.pitchedCut()));
-        for (byte[] in : List.of(tunes.getFirst(), tunes.getLast(), pitchSet(tunes))) {
+                BuiltTunes.pitchFile(BuiltTunes.pitchedCut()),
+                BuiltTunes.pitchFile(BuiltTunes.pitchedParts()));
+        List<byte[]> all = new ArrayList<>(tunes);
+        all.add(pitchSet(tunes));
+        for (byte[] in : all) {
             for (String[] flags : new String[][] {{}, {"-carried"}, {"-abs"}, {"-lean"},
                     {"-raster"}, {"-callbacks"}, {"-buffered"}, {"-host"},
                     {"-host", "-buffered"}}) {
@@ -3075,8 +3111,8 @@ final class ParityTest {
         byte[] file = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
         Tune.putWord(file, 4, 5);
         String reason = "ymxr-trace: no record: version 5 has a DTX2 table, and this reads 7, 8,"
-                + " 9, 10, 11, 12, 13, 14, 15, 16 or 17: write the tune again with ym-to-ymxr or"
-                + " ymxs-to-ymxr\n";
+                + " 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18: write the tune again with ym-to-ymxr"
+                + " or ymxs-to-ymxr\n";
         Ran silent = same("ymxr-trace", file, "-silent");
         assertEquals(1, silent.exit(), silent.said());
         assertEquals(reason, silent.said());

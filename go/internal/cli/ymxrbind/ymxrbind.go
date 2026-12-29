@@ -84,7 +84,8 @@ func bound_(said *report.Report, tune, bound []byte) {
 	// of the file (BINARIES.md 1.3). The version of the bound tune determines
 	// whether its header has the offset of the block, and not that of the tune
 	// file: a tune of version 12 to 16 without mappings and cuts becomes a
-	// bound tune of version 9, and one of version 17 one of version 12.
+	// bound tune of version 9, one of version 17 one of version 12, and one of
+	// version 18 one of version 13.
 	sources := len(file.Sources)
 	block := 0
 	if ymxr.GetWord(bound, 4) >= ymxr.Version {
@@ -120,7 +121,8 @@ func bound_(said *report.Report, tune, bound []byte) {
 		at := ymxr.GetLong(bound, sndh.BoundPitchAt)
 		said.Row("the pitch block", fmt.Sprintf("at %d, %s, and %s in the state block", at,
 			report.Count(ymxr.GetWord(bound, at+sndh.PitchSizeAt), "byte", "bytes"),
-			report.Count(file.Pitch.Room(file.Sources), "byte", "bytes")))
+			report.Count(file.Pitch.Room(file.Sources, ymxr.HasPitchCuts(file.Effects)), "byte",
+				"bytes")))
 	}
 	said.Row("the state block", report.Count(state, "byte", "bytes")+
 		", which the host finds the workspace for")

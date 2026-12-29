@@ -48,6 +48,7 @@ final class TickedTest {
             Map.entry("four-timers.ymxr", 67),
             Map.entry("mapped.ymxr", 2429),
             Map.entry("pitch-cut.ymxr", 4127),
+            Map.entry("pitch-deferred.ymxr", 4128),
             Map.entry("pitch.ymxr", 2248),
             Map.entry("retune.ymxr", 55),
             Map.entry("sync-copies.ymxr", 4950),
@@ -226,7 +227,7 @@ final class TickedTest {
             files = at.filter(one -> one.toString().endsWith(".ymxr")
                     && !one.endsWith("wrong-version.ymxr")).sorted().toList();
         }
-        assertEquals(31, files.size(), "the kit's tunes");
+        assertEquals(32, files.size(), "the kit's tunes");
         for (Path file : files) {
             String name = file.getFileName().toString();
             TuneFile tune = TuneFile.read(Files.readAllBytes(file));

@@ -59,11 +59,11 @@ func TestTheAdvanceToTheRepeatRowIsInTwoCalls(t *testing.T) {
 	dtx7 := PackersOf(Variant{DTX: dtx.DTX7}, false, 0)
 	for repeat, want := range [][]int{{44, 0, 30, 0}, {0, 44, 30, 0}, {0, 0, 44, 0}, {0, 0, 30, 44},
 		{0, 0, 30, 0}} {
-		if got := busyOf(dtx7, column, repeat, 0, nil); fmt.Sprint(got) != fmt.Sprint(want) {
+		if got := busyOf(dtx7, column, repeat, 0, nil, Pitch{}); fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("with a repeat to row %d: %v, not %v", repeat, got, want)
 		}
 	}
-	if got := busyOf(Plain(), column, 0, 0, nil); got != nil {
+	if got := busyOf(Plain(), column, 0, 0, nil, Pitch{}); got != nil {
 		t.Errorf("DTX3 has %v", got)
 	}
 }

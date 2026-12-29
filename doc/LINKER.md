@@ -46,12 +46,13 @@ which it does so. `LinkTest` compares the table with the cores.
 | Sync of a row | `sync`, `copysync` | 1,172 | 2,156 |
 | Targets of a sync | `synced`, `synced0` to `synced3` | 3,066 | 3,540 |
 | Claim list | `claims`, `claim0` to `claim3`, `claimsync`, `claimcopysync` | 1,430 | 1,508 |
-| Copy from frame | `copy` | 8 | 2,828 |
+| Copy from frame | `copy` | 8 | 2,868 |
 | Mappings | `lookup`, `map0` to `map3` |  | 3,702 |
-| Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,538 |
+| Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,524 |
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,558 |
-| Pitch sources | `pitch`, `pitch0` to `pitch3` | | 3,396 |
-| Whole core | | 18,940 | 41,926 |
+| Pitch sources | `pitch`, `pitch0` to `pitch3` | | 3,384 |
+| Cuts of pitch sources | `pitchcut`, `pitchcut0` to `pitchcut3` | | 1,510 |
+| Whole core | | 18,940 | 43,450 |
 
 Of the plain core, 4,352 bytes are the tick handlers for sources, and
 1,624 those for the targets of a sync. The handlers for rows 2 to 15 of
@@ -69,17 +70,21 @@ code: the linker only writes a bit for them.
 |---|---|---|
 | `effect0` to `effect3` | Corresponding bit 0 to 3 set | Effect frame code, general handler, timer claim at init, SNDH save and restore, release at stop |
 | `effects` | Any effect block included | Shared init and stop, source resolution and reach checks, general handler links, handler ends, records, shape tests, effect heads, `ymxr_rem` and timer table |
-| `target0` to `target3` | A row sets the target or the cut column of the effect, and leaves its source column unset | A bit in `ymxr_k_target` |
+| `target0` to `target3` | A row sets the target column of the effect, or its cut column if `cut0` to `cut3` is included, and leaves its source column unset | A bit in `ymxr_k_target` |
 | `control0` to `control3` | A row sets the mapping column of the effect, or its control column with a count of 0, and leaves its source column unset | A bit in `ymxr_k_control` |
 | `count0` to `count3` | A row has a count other than 0 for the effect, and leaves its source column unset | A bit in `ymxr_k_count` |
-| `map0` to `map3` | Lookup core, bit 5 set and a row sets this mapping column | Mapped starts and remaps |
+| `map0` to `map3` | Lookup core, bit 5 set and a row sets this mapping column, or `cut0` to `cut3` of the effect included | Mapped starts and remaps |
 | `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
 | `rate0` to `rate3` | A row sets a count and this control column with bits 6 and 3 clear, and the rows of the effect have more than one prescaler (SPEC.md 1.9) | Write both at interrupt level 7 |
 | `ratesync0` to `ratesync3` | `rate` and `synced` of the effect included | Test whether the timer runs |
-| `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11) | Read the cut column |
-| `cut` | Any effect cut block included | Shared cut, deferred start and remap paths under cuts |
-| `pitch0` to `pitch3` | Lookup core, version 12 and a row starts this effect on a pitch target (SPEC.md 1.14) | Start of a pitch source, and another note or detune, with the reads of the note columns |
+| `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11). In bound version 13 a condition is added, [below](#pitch-cuts). | Read the cut column |
+| `cut` | Any effect cut block included, with the [same condition](#pitch-cuts) in version 13 | Shared cut, deferred start and remap paths under cuts |
+| `pitch0` to `pitch3` | Lookup core, version 12 or 13 and a pair of this effect in the pitch block (SPEC.md 3.7.3) | Start of a pitch source, and another note or detune, with the reads of the note columns |
 | `pitch` | Any effect pitch block included | At init, the scales, the handlers and the code for each source. In a frame, the start, the new note and the place reset |
+| `pitchcut0` to `pitchcut3` | Version 13 and a pair of this effect with bit 15 set | Another cut of a pitch source in a row with a note, with the read of the cut column |
+| `pitchcut` | Version 13 | At init, chains with more handlers (BINARIES.md 1.6). In a frame, the start, the new note and the place reset under a cut |
+| `pitchwait0` to `pitchwait3` | `pitchcut0` to `pitchcut3` and `defer0` to `defer3` of the effect included for one tune | A row that defers a start from or to a pitch source |
+| `pitchwait` | Any effect block of these included | At init, the handlers for the switch. In a frame, the arming of such a start |
 | `lookup` | Version 10 or bit 5 set | Mapped starts, remaps, page routines and tables, initial page fill and lookup loops |
 | `several` | Counted or multi-column start | Multi-column start, its supporting routines, and the test at init for several coarse values (SPEC.md 5.1.3) |
 | `loop` | An effect has the handlers for [short loops](#short-loops) | The tags of short loops at init, the links of their handlers, the start and the remap |
@@ -226,6 +231,10 @@ tune. The blocks are:
 
 - `copy`: a part of init, the frame values, the starts without and with
   a mapping, and the register steps that leave a write to the ticks.
+- `copydefer`: if an effect with copy from frame also has a deferred
+  start, the test of the registers that a row sets while that start
+  waits (SPEC.md 4.4). In a tune that syncs a voice, `copysyncdefer` has
+  the same test for R0 to R5.
 - `several`, and `counted`, `envelope` or `countedthree`, for a target
   of one, two or three registers, with the handler of the effect. With a
   transformation there is also the counted lookup instance, and after a
@@ -238,6 +247,24 @@ writes their periods (BINARIES.md 1.6). For a tune with a pitch source
 init also writes the branches from the frame code to these blocks. A
 tune without one runs the same code as on a player without them.
 
+<a id="pitch-cuts"></a>
+
+**Cuts of pitch sources.** In bound version 13 the blocks `pitchcut` read
+the cut column for a pitch source, at a start and with a note. An effect
+then needs `cut0` to `cut3` only if one of these is also true:
+
+- It starts a source that is not a pitch source.
+- It defers a start.
+- It is in the claim list.
+- A row sets its cut column without a start, and without a note for a
+  pitch source that runs.
+
+Such an effect needs `cut` too, with one exception. It is left out if the
+effect only starts pitch sources, is not in the claim list, and does not
+have the last case before its first start. A buffered core always has
+`cut` for a tune of version 13, because its model reads the rows of a cut
+there.
+
 **Other blocks.** The bits in this table are those of byte 10 of the
 bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 
@@ -245,6 +272,8 @@ bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 |---|---|---|
 | `sync` | Bit 7 set, versions 13, 14, 15 or sync-enabled 16 | Init, register steps and frame values for R0 to R5, and voice lengths (SPEC.md 3.3, 4.4.1) |
 | `copysync` | Lookup core, sync and copy from frame | Combined R0 to R5 steps and init |
+| `copydefer` | Lookup core with deferred starts, copy from frame and a deferred start on the same effect | Test registers of a row beside a start that waits, and init |
+| `copysyncdefer` | The same, and sync | Test R0 to R5 after their frame values have changed with the sync lengths |
 | `claims` | Bit 5 set | Read the claim list at init, apply initial claims and end-of-call entries, write select masks and exclude explicit timers from the SNDH claims byte (SPEC.md 3.6) |
 | `claim0` to `claim3` | Claim list includes this effect | Claim and restore its timer, defer init to the list and restore at stop instead of releasing |
 | `claimsync` | Claims and sync | Write select masks in sync tests |
@@ -387,9 +416,9 @@ up to the write of a count. Init then writes its reads for the columns
 of the tune, and its branch to the next effect. A buffered core always
 has the head with every test, and does not have these three masks.
 
-The routines for cuts are in `cut_1`. While an effect plays under a cut,
-a remap goes through `cut_2` and the arming of a deferred start through
-`cut_3`.
+The routines for cuts are in `cut_1`, and `cut_4` reads the rows of a
+cut. While an effect plays under a cut, a remap goes through `cut_2` and
+the arming of a deferred start through `cut_3`.
 
 An installer is the code that makes the switch of a deferred start. In a
 buffered core, init writes the address of the last hook into each
@@ -433,13 +462,30 @@ of `loop` are:
 | `pitch0_4` | The branches in the frame code of effect 0 that init aims at these blocks |
 | `pitch0_5` | The register of a pitch source for the sync of a voice |
 | `pitch0_6` | The places in the frame code that call `pitch0_5` |
-| `pitch_1` to `pitch_3` | In init, the calls of `pitch_4`, and the numbers of the note columns |
-| `pitch_4` | The routines for a frame and for init |
+| `pitch_1` to `pitch_3` | In init, the calls of `pitch_8`, and the numbers of the note columns |
+| `pitch_4` | The routines for a frame |
 | `pitch_7` | A place reset, a remap and a recut of a pitch source. It comes directly after the frame code |
+| `pitch_8` to `pitch_10` | The routines for init. They come before all other code |
 
 A buffered core has `pitch0_7` in place of `pitch0_5` and `pitch0_6`: the
 test at the start of an advance (BINARIES.md 2.12), with `pitch_5` and
 `pitch_6` around those of the four effects.
+
+The pieces for cuts and deferred starts of pitch sources are between
+these:
+
+| Pieces | Contents |
+|---|---|
+| `pitchcut0_1` | The read of the cut in a row with a note |
+| `pitchwait0_1` | The reads in a row that defers a start |
+| `pitchcut0_2`, `pitchcut0_3`, `pitchwait0_2` to `pitchwait0_4` | The entries of effect 0 in the tables from which init writes these reads and the branches to them |
+| `pitchcut_3`, `pitchcut_7`, `pitchcut_8`, `pitchcut_10` to `pitchcut_12` | The cut, the fill of a chain, the start and the new note |
+| `pitchwait_1`, `pitchwait_8`, `pitchwait_10` to `pitchwait_12` | The parts of these for a deferred start |
+| `pitchwait_2` | The arming of a deferred start |
+| `pitchwait_13` | In a buffered core with the raster monitor, the head of an effect if play makes the start |
+| `pitchcut_1`, `pitchcut_2`, `pitchcut_5`, `pitchwait_3`, `pitchwait_6` | The calls in init |
+| `pitchcut_4`, `pitchcut_6`, `pitchwait_4`, `pitchwait_5`, `pitchwait_7` | The routines for init, and the entries for all effects in its tables |
+| `pitchcut_9`, `pitchwait_9` | In a buffered core, the model of the timer |
 
 In a core with deferred starts, `ymxr_rehook` is between `lookup_2` and
 `lookup_3`. Init calls the fill of the pages for every tune. It returns
@@ -572,7 +618,7 @@ A field is the distance between two labels. The pieces across which it
 refers therefore follow one another in the core, and have the same c: 1
 if the field becomes larger, and -1 if it becomes smaller. With an
 assembly for each piece the build would find them one by one, but a core
-has up to 423 pieces. It finds them from a few assemblies instead:
+has up to 482 pieces. It finds them from a few assemblies instead:
 
 1. It makes 16 sets of pieces. Each piece is in two of them. A random
    generator with a fixed seed draws these two.
@@ -675,9 +721,9 @@ tune without effects needs only the common code.
 | Core | Complete bytes |
 |---|---:|
 | plain | 18,940 |
-| the deferred start | 21,948 |
-| the lookup | 41,926 |
-| the lookup and the deferred start | 52,448 |
+| the deferred start | 21,944 |
+| the lookup | 43,450 |
+| the lookup and the deferred start | 55,760 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
@@ -687,24 +733,24 @@ tune without effects needs only the common code.
 |---|---|---|---|
 | `chambers.ymxr` | plain | none | 1,570 |
 | `circus.ymxr` | plain | none | 1,570 |
-| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 11,078 |
-| `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,660 |
-| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,514 |
-| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,340 |
+| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 11,118 |
+| `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,700 |
+| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,550 |
+| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,336 |
 | `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,844 |
-| `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,660 |
-| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, defer0, copy, sync, copysync, align | 18,180 |
+| `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,700 |
+| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,666 |
 | `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, rate0, ratesync0, sync | 11,202 |
-| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,584 |
+| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,620 |
 | `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 7,698 |
 | `cut.ymxr` | the lookup | counted, counted0, effect0, effects, map0, cut, cut0 | 8,158 |
-| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,640 |
-| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 5,588 |
+| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,636 |
+| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 5,584 |
 | `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,996 |
 | `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,980 |
 | `fine-zero.ymxr` | plain | none | 1,570 |
 | `four-timers.ymxr` | plain | square, square0, one, one2, effect0, effect1, effect2, effect3, effects | 5,762 |
-| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,584 |
+| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,580 |
 | `plays-once.ymxr` | plain | none | 1,570 |
 | `preempt.ymxr` | plain | square, square0, effect0, effect1, effects | 4,242 |
 | `retune.ymxr` | plain | one, one0, effect0, effects, rate0 | 3,336 |
@@ -714,8 +760,9 @@ tune without effects needs only the common code.
 | `turrican.ymxr` | plain | effect1, effects | 3,272 |
 | `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 7,606 |
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 6,254 |
-| `pitch-cut.ymxr` | the lookup | effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,696 |
-| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 9,278 |
+| `pitch-cut.ymxr` | the lookup | effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,684 |
+| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 9,266 |
+| `pitch-deferred.ymxr` | the lookup and the deferred start | effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 23,032 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several
@@ -727,10 +774,11 @@ much the gaps that remain are shorter.
 
 | Mapping tune | Instances kept | Kinds kept | Instances omitted | Init loops omitted | Bytes omitted | Gap reduction (bytes) |
 |---|---:|---:|---:|---:|---:|---:|
-| `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,298 | 240 |
-| `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 11,926 | 158 |
-| `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,174 | 32 |
-| `pitch-cut.ymxr` | 2 | 2 | 38 | 8 | 6,142 | -84 |
+| `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,270 | 254 |
+| `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 11,898 | 172 |
+| `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,146 | 46 |
+| `pitch-cut.ymxr` | 2 | 2 | 38 | 8 | 6,128 | -84 |
+| `pitch-deferred.ymxr` | 2 | 2 | 38 | 8 | 11,816 | -226 |
 
 ## The check
 
@@ -753,12 +801,12 @@ tunes are:
 
 | Input | Tunes | Options |
 |---|---|---|
-| Kit | 31 | Each combination below, full length |
+| Kit | 32 | Each combination below, full length |
 | `ym/test` | 11 | Plain core |
 | Deferred starts | 20 | `-defer -map`, each combination, every tick |
 | Mappings | 33 | `-map`, each combination, every tick |
 | Cuts | 18 | `-map`, each combination, every tick |
-| Pitch sources | 18 | `-map`, each combination, every tick |
+| Pitch sources | 27 | `-map`, each combination, every tick |
 | Copy from frame | 7 | `-map`, each combination, every tick |
 | Sample of `YM_CORPUS` | Varies | `-linked -corpus` |
 

@@ -15,6 +15,10 @@ import (
 // byte of the file, where the version marks it.
 const Pitches = 0x2000
 
+// PitchCuts means that a pitch source can have a cut and a deferred start,
+// which is in version 18. Pitches is then set too (SPEC.md 3.3.5).
+const PitchCuts = 0x4000
+
 // PitchColumns is the number of pitch columns: for each effect the number of
 // a detune, and the note in a high and a low byte (SPEC.md 1.14).
 const PitchColumns = 12
@@ -50,6 +54,14 @@ const (
 	PitchPairBytes = 8
 )
 
+// The flags of a pair in version 18, above the number of its detunes in the
+// word at 6 (SPEC.md 3.7).
+const (
+	pairCuts  = 0x8000
+	pairWaits = 0x4000
+	pairAgain = 0x2000
+)
+
 // ScaleEntries is the highest number of entries of a scale. The play call
 // reads an entry at a signed word of bytes.
 const ScaleEntries = 16384
@@ -72,6 +84,12 @@ var PitchPeriods = [2]int{268402687, math.MaxInt32}
 // HasPitch reports whether the table has the pitch columns.
 func HasPitch(effects int) bool {
 	return effects&Pitches != 0
+}
+
+// HasPitchCuts reports whether a pitch source can have a cut and a deferred
+// start.
+func HasPitchCuts(effects int) bool {
+	return effects&PitchCuts != 0
 }
 
 // IsPitch reports whether a target is a pitch target.
@@ -98,8 +116,14 @@ func (s Scale) Periods() []int {
 
 // PitchPair is a pitch source on an effect. The player has a tick handler for
 // each of its rows. List is the index of the list with its detunes.
+//
+// Cuts, Waits and Again are for version 18 alone. Cuts means that the effect
+// plays the source under a cut, that a deferred start of the source is in a row,
+// or that such a start of any source waits while this one runs. Waits is that
+// last case alone, and Again the case that the start is one of the same pair.
 type PitchPair struct {
 	Effect, Source, Target, Levels, List int
+	Cuts, Waits, Again                   bool
 }
 
 // Pitch is the pitch block of a tune (SPEC.md 3.7).
@@ -108,11 +132,12 @@ type PitchPair struct {
 //	0       8      the scale of pitchToneA to pitchToneC
 //	8       8      that of pitchBuzzer
 //	16      2      N, the number of pairs
-//	18      2      0, and in a bound tune the size of the block
-//	20      8N     the pairs, those of a source next to each other: the effect,
+//	18      6      0, and in a bound tune two sizes (BINARIES.md 1.1)
+//	24      8N     the pairs, those of a source next to each other: the effect,
 //	               the source, the target less 31, the number of levels; a word
 //	               with the offset of its list from the first byte of the
-//	               block; and a word with the number of detunes in that list
+//	               block; and a word with the number of detunes in that list,
+//	               and in version 18 three flags above it
 //	        ..     the lists: a word for each detune, its offset from the first
 //	               byte of the list
 //	        ..     the detunes: a word for each level
@@ -209,11 +234,20 @@ func (p Pitch) Bytes() []byte {
 	}
 	PutWord(out, 16, len(p.Pairs))
 	for i, one := range p.Pairs {
-		at := PitchHead + PitchPairBytes*i
+		at, count := PitchHead+PitchPairBytes*i, len(p.Lists[one.List])
 		copy(out[at:], []byte{byte(one.Effect), byte(one.Source),
 			byte(one.Target - PitchTarget), byte(one.Levels)})
 		PutWord(out, at+4, listAt[one.List])
-		PutWord(out, at+6, len(p.Lists[one.List]))
+		if one.Cuts {
+			count |= pairCuts
+		}
+		if one.Waits {
+			count |= pairWaits
+		}
+		if one.Again {
+			count |= pairAgain
+		}
+		PutWord(out, at+6, count)
 	}
 	for i, list := range p.Lists {
 		for k, one := range list {
@@ -238,8 +272,9 @@ func isOctave(entries int) bool {
 }
 
 // ReadPitch reads the block at at, which ends before end, in a file with this
-// number of sources (SPEC.md 3.3.4, 3.7).
-func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
+// number of sources (SPEC.md 3.3.4, 3.7). cuts is true if its pairs can have
+// flags.
+func ReadPitch(file []byte, at, end, sources int, cuts bool) (Pitch, error) {
 	if at < 0 || at+PitchHead > end || end > len(file) {
 		return Pitch{}, fmt.Errorf("the pitch block at %d is outside the file", at)
 	}
@@ -276,6 +311,11 @@ func ReadPitch(file []byte, at, end, sources int) (Pitch, error) {
 			return Pitch{}, err
 		}
 		from, count := GetWord(one, 4), GetWord(one, 6)
+		if cuts {
+			pair.Cuts, pair.Waits = count&pairCuts != 0, count&pairWaits != 0
+			pair.Again = count&pairAgain != 0
+			count &^= pairCuts | pairWaits | pairAgain
+		}
 		if from+2*count > len(block) || count < 1 || count > PitchDetunes {
 			return Pitch{}, fmt.Errorf("the list of pair %d is %d detunes at %d of the pitch"+
 				" block, and it is 1 to %d inside the block", i+1, count, from, PitchDetunes)
@@ -361,22 +401,47 @@ func (p Pitch) pairError(pair PitchPair, sources int) error {
 
 // The parts of the workspace of a pitch block, as in 68k/player/pitch.S: the
 // bytes of a handler for a tone and of one for the buzzer, those of the record
-// of a pair, and the addresses of the pairs of a source.
+// of a pair, and the addresses of the pairs of a source. pitchCutRecord is the
+// record of a pair in version 18.
 const (
-	pitchRow      = 32
-	pitchShapeRow = 64
-	pitchRecord   = 44
-	pitchSource   = 16
+	pitchRow       = 32
+	pitchShapeRow  = 64
+	pitchRecord    = 44
+	pitchCutRecord = 68
+	pitchSource    = 16
 )
 
+// The bytes before the rows of a chain in version 18: for a pair with Cuts, and
+// for one with Waits too. Without these flags they are those of a handler.
+const (
+	pitchCutHead  = 128
+	pitchWaitHead = 192
+)
+
+// head returns the bytes before the rows of a chain in version 18. row is the
+// size of a handler.
+func (p PitchPair) head(row int) int {
+	switch {
+	case !p.Cuts:
+		return row
+	case p.Waits:
+		return pitchWaitHead
+	}
+	return pitchCutHead
+}
+
 // Room returns the bytes that the player needs in its workspace for the
-// scales, the sources and the pairs. A chain that would cross a multiple of
-// 65,536 begins at it instead. For each of these there is room for the longest
-// chain once more, and that room is counted too: with n of them the bytes are
-// fewer than n times 65,536.
-func (p Pitch) Room(sources []*dtx.Table) int {
+// scales, the sources and the pairs. cuts is true for version 18, where a chain
+// has more bytes before its rows, and a pair with Again has a chain more. A chain
+// that would cross a multiple of 65,536 begins at it instead. For each of these
+// there is room for the longest chain once more, and that room is counted too:
+// with n of them the bytes are fewer than n times 65,536.
+func (p Pitch) Room(sources []*dtx.Table, cuts bool) int {
 	room := Align(2 * (p.Scales[0].Entries + p.Scales[1].Entries))
-	longest, last := 0, 0
+	longest, last, record := 0, 0, pitchRecord
+	if cuts {
+		record = pitchCutRecord
+	}
 	for _, pair := range p.Pairs {
 		buzzer := pair.Target == PitchBuzzer
 		levels := LevelsOf(sources[pair.Source-1], pair.Target)
@@ -389,7 +454,14 @@ func (p Pitch) Room(sources []*dtx.Table) int {
 			room += pitchSource + pitchParts(levels, pair.Levels, buzzer)
 		}
 		chain := row * len(levels)
-		room += row - 2 + 2*chain + pitchRecord
+		if cuts {
+			chain += pair.head(row)
+		}
+		chains := 2
+		if pair.Again {
+			chains = 3
+		}
+		room += row - 2 + chains*chain + record
 		longest = max(longest, chain)
 	}
 	return Align(room + longest*(room/(1<<16-longest)+1))

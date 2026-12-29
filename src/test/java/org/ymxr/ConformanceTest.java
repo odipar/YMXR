@@ -78,7 +78,7 @@ final class ConformanceTest {
 
     /** The version in {@code wrong-version}, one higher than the reader knows
      *  (SPEC.md 3.3.5). */
-    static final int WRONG_VERSION = Tune.PITCH + 1;
+    static final int WRONG_VERSION = Tune.PITCH_CUT + 1;
 
     /** The rows of SOURCES.md, one for each tune. */
     static final List<Fixture> FIXTURES = List.of(
@@ -115,6 +115,8 @@ final class ConformanceTest {
             Fixture.built("claims", "`ClaimsTest.tune`", () -> schema(ClaimsTest.tune())),
             Fixture.built("pitch", "`BuiltTunes.pitch`", BuiltTunes::pitch),
             Fixture.built("pitch-cut", "`BuiltTunes.pitchCut`", BuiltTunes::pitchCut),
+            Fixture.built("pitch-deferred", "`BuiltTunes.pitchDeferred`",
+                    BuiltTunes::pitchDeferred),
             Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion()));
 
     /** chambers with another version in its header, for which a reader must
@@ -590,12 +592,12 @@ final class ConformanceTest {
     void theDocumentsReadTheColumnsAndTheVersionOfEachTune() throws IOException {
         String task = Files.readString(KIT.resolve("TASK.md"));
         assertEquals(List.of(String.format(Locale.ROOT, "$%04X", Tune.OLDEST),
-                String.format(Locale.ROOT, "$%04X", Tune.PITCH)), Figures.row(task, "Input", "Version word"));
+                String.format(Locale.ROOT, "$%04X", Tune.PITCH_CUT)), Figures.row(task, "Input", "Version word"));
         for (var field : Map.of("R", List.of("4", "4"), "C", List.of("8", "2"),
                 "RR", List.of("10", "4"), "W", List.of("14", "1"), "Rows", List.of("16", "C × R")).entrySet()) {
             assertEquals(field.getValue(), Figures.row(task, "Field", field.getKey()).subList(0, 2));
         }
-        for (int version = Tune.OLDEST; version <= Tune.PITCH; version++) {
+        for (int version = Tune.OLDEST; version <= Tune.PITCH_CUT; version++) {
             Set<Integer> widths = new TreeSet<>();
             for (int mask : List.of(0, Columns.MAPS, Columns.CUTS, Columns.CUTS | Columns.MAPS)) {
                 if (version == Tune.CUT && (mask & Columns.CUTS) == 0) {

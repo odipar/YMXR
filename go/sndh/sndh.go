@@ -85,7 +85,7 @@ const coreDefer = 8
 
 // coreMap is bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
 // transformations, cuts, copy from frame and pitch targets. It reads bound
-// tunes of versions 7 to 12 (SPEC.md 1.10, 1.11, 1.14, 3.3).
+// tunes of versions 7 to 13 (SPEC.md 1.10, 1.11, 1.14, 3.3).
 const coreMap = 16
 
 // CoreLazy is bit 5 of the flags, which was only set in release 0.26.0, in a
@@ -614,9 +614,8 @@ func TunesEnd(core []byte, set Set, tags []byte) int {
 	return arrange(core, set, 0, inOrder(set), len(set.Tunes), 0).after(core, 0)
 }
 
-// Binds returns the version of these tune files as a set: 11 if a tune has
-// cuts, otherwise 10 if a tune has transformations, and otherwise 9. For a
-// tune of version 12 or higher, the effects used mark this (tools.md 11.1).
+// Binds returns the version of these tune files as a set, which is that of a
+// multi file with them (tools.md 11.1).
 func Binds(tuneFiles [][]byte) int {
 	return ymxr.BindsAt(tuneFiles)
 }

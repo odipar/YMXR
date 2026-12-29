@@ -449,9 +449,9 @@ func layoutTags(out *bytes.Buffer, file []byte, from int) int {
 }
 
 // layoutSources reports the sources of the bound tune at at, in the order of
-// the index. The index is at 24, or at 28 in version 10, at 32 in version 11
-// or at 36 in version 12. Bit 31 of an entry marks a counted source, and is
-// not part of the offset.
+// the index. The index is at 24, or at 28 in version 10, at 32 in version 11,
+// at 36 in version 12 or at 40 in version 13. Bit 31 of an entry marks a
+// counted source, and is not part of the offset.
 func layoutSources(out *bytes.Buffer, file []byte, at int) {
 	index := at + BoundIndex(ymxr.GetWord(file, at+4))
 	for i := 0; i < int(file[at+9]); i++ {
@@ -477,17 +477,17 @@ func boundFields(file []byte, at int) string {
 	if hasCutIndex(file, at) {
 		fields += fmt.Sprintf(",\"cuts\":%d", at+signedLong(file, at+BoundCutsAt))
 	}
-	if version == BoundPitch {
+	if version >= BoundPitch {
 		fields += fmt.Sprintf(",\"pitch\":%d", at+signedLong(file, at+BoundPitchAt))
 	}
 	return fields
 }
 
 // hasCutIndex reports whether the bound tune at at has a cut index: each one
-// of version 11, and one of version 12 with cuts (BINARIES.md 1.2).
+// of version 11, and one of version 12 or 13 with cuts (BINARIES.md 1.2).
 func hasCutIndex(file []byte, at int) bool {
 	version := ymxr.GetWord(file, at+4)
-	return version == ymxr.VersionCut || version == BoundPitch && ymxr.HasCuts(int(file[at+8]))
+	return version == ymxr.VersionCut || version >= BoundPitch && ymxr.HasCuts(int(file[at+8]))
 }
 
 // layoutClaims reports the claim list of the bound tune at at, if bit 5 of
@@ -515,11 +515,11 @@ func layoutCuts(out *bytes.Buffer, file []byte, at int) {
 		count, 2+8*count)
 }
 
-// layoutPitch reports the pitch block of the bound tune at at, in version 12:
-// where it is, its number of pairs, and its size, the word at 18 of the block
-// (BINARIES.md 1.2).
+// layoutPitch reports the pitch block of the bound tune at at, from version 12
+// on: where it is, its number of pairs, and its size, the word at 18 of the
+// block (BINARIES.md 1.2).
 func layoutPitch(out *bytes.Buffer, file []byte, at int) {
-	if ymxr.GetWord(file, at+4) != BoundPitch {
+	if ymxr.GetWord(file, at+4) < BoundPitch {
 		return
 	}
 	pitch := at + signedLong(file, at+BoundPitchAt)

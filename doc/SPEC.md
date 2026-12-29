@@ -119,8 +119,8 @@ the effect, 0 to 3.
 |---|---:|
 | Full version 15 | 41 |
 | Full version 16 with bar (1.13) | 42 |
-| Full version 17 | 53 |
-| Full version 17 with bar | 54 |
+| Full versions 17 and 18 | 53 |
+| Full versions 17 and 18 with bar | 54 |
 
 A table has at most 128 columns (R3.4).
 
@@ -365,7 +365,10 @@ remap on any timer of the tune, cannot be converted, and is an error
 (6.5).
 
 A pitch source has the identity. A row that sets the mapping while one
-runs, or that starts one, changes only the kept mapping (1.10.3).
+runs, or that starts one, changes only the kept mapping (1.10.3). In a
+YMXS tune a mapping can change the levels and the shapes of a pitch
+source (YMXS, SPEC.md 3.10.4). In this file that is in the detunes and
+in the rows of its source (6.2).
 
 **1.10.2** What a mapping column does depends on the source column of
 the same row. The same table is for the cut column (1.11.2). Each effect
@@ -403,8 +406,11 @@ If bit 6 of the effects byte is set, effect i has a cut column. It is
 selects the whole table, and `$00` is unset. Without the columns every
 effect has cut 0.
 
-A pitch source has cut 0 as its running cut. A row that sets the cut
-while one runs, or that starts one, changes only the kept cut (1.11.3).
+From version 18 on a pitch source uses its cut as every other source
+does. A row that changes the rows of its running cut also sets its note
+(1.14.3). In version 17 the running cut of a pitch source is cut 0. A row
+that sets the cut while one runs, or that starts one, then changes only
+the kept cut (1.11.3).
 
 **1.11.2** What a cut column does is in the table of 1.10.2. A recut
 does not change the source, the target, the mapping or the rate. If the
@@ -431,7 +437,7 @@ is R - 1, and RR is always in the cut (3.1.4).
 ### 1.12 Sync
 
 **1.12.1** A sync starts the square wave of a voice again at a known
-point. Versions 13 to 15 have syncs, and versions 16 and 17 if bit 15 of
+point. Versions 13 to 15 have syncs, and versions 16 to 18 if bit 15 of
 the word at 10 is set (3.3). Then bit 5 of a coarse column, 1, 3 or 5,
 is a sync of voice A, B or C. It is read in every row, also if the two
 period columns are unset (1.1.4). A writer sets it for the voices in
@@ -524,10 +530,10 @@ the file, or a reserved target (2.1), the whole column is 0.
 
 **1.14.1** A row of a pitch source has a level, whose period is entry
 note + detune[level] of a scale (YMXS, SPEC.md 3.10). The rows of the
-tune set the note and the detune. For these a file of version 17 has
-twelve *pitch columns*, three for each effect. B is the first of the
-twelve: 30, plus 4 for the mappings and 4 for the cuts, if the file has
-them (3.3.5).
+tune set the note and the detune. For these a file has twelve *pitch
+columns* from version 17 on, three for each effect. B is the first of
+the twelve: 30, plus 4 for the mappings and 4 for the cuts, if the file
+has them (3.3.5).
 
 | Column | Bits | Meaning |
 |---|---|---|
@@ -550,6 +556,9 @@ on another target and a wrap leave them as they are.
 | Leaves the source unset, while a pitch source runs | A note change. The source goes on at the new ones, from this frame on (4.3.3). |
 | Any other | Only the kept ones change |
 
+If the start of the first row of the table is deferred, the source that
+runs goes on at its note and detune until the switch (4.8).
+
 **1.14.3** With the *coarse bit* at 1 the frame writes a period, and the
 high byte of any period of the source can change. With the bit at 0 only
 the low bytes change, and the frame needs fewer cycles (4.3.3). In a row
@@ -557,10 +566,11 @@ that sets the note the bit is 1 in these cases, and 0 or 1 in all
 others:
 
 - The row starts a pitch source, or resets its place.
+- The row changes the rows of its running cut.
 - The high byte of the period changes, for a level that the source has
   in a row.
-- The note or the detune changes, and all rows of the source have the
-  same level.
+- The note or the detune changes, and all rows of its running cut have
+  the same level.
 
 These changes are from the note and the detune that the effect has
 before the row. For the repeat row that is after row RR - 1 in the first
@@ -655,10 +665,10 @@ E is the number of entries, so a key above E - 1 is reserved (8). For
 copy from frame (3.1.7), b is the frame value. It does not have a
 marker, and for `setR7` its bits 7 and 6 are 1 (1.4.2).
 
-**2.1.6** Targets 31 to 34 are the *pitch targets* of version 17. In
-other versions these numbers are reserved (8). The source has one column
-with a marker. A tick writes the period of the level, and for
-`pitchBuzzer` then the shape (5.1.4).
+**2.1.6** Targets 31 to 34 are the *pitch targets*, from version 17 on.
+Before it these numbers are reserved (8). The source has one column with
+a marker. A tick writes the period of the level, and for `pitchBuzzer`
+then the shape (5.1.4).
 
 | Target | Bits 6 to 4 | Bits 3 to 0 | Registers of the period |
 |---|---|---|---|
@@ -790,7 +800,8 @@ of the index and counted in S, and every such start is written as S.
 A source on a pitch target has other numbers for its levels in the file
 (6.2). It is therefore a separate source there from the same one on
 another target, and one that a timer starts on two pitch targets is
-there twice (3.7.3).
+there twice (3.7.3). A source for `pitchBuzzer` is there once for each
+list of shapes that the mappings make of its rows (6.2).
 
 **3.1.6** The end of a source is either marked in its last row (3.2.1),
 or found by counting the rows up to L, which is R - 1 for cut 0 (5.1). A
@@ -861,13 +872,13 @@ does not have (2.1.1). After the writes comes the test for the end
 | 16 | 4 | Version ≥ 10. Transformation index O for bit 5, else 0 (3.4) |
 | 20 | 4 | Version ≥ 11. Cut index Q for bit 6, else 0 (3.5) |
 | 24 | 4 | Version ≥ 16, claim list offset P (3.6) |
-| 28 | 4 | Version 17 only, pitch block offset (3.7) |
+| 28 | 4 | Version ≥ 17, pitch block offset (3.7) |
 | I | 4S | Source index 1 to S. Bit 31 marks counted sources (3.1.1). Copy uses entry S = 0 (3.1.7). |
 | I + 4S | 2 to 256 | If named, 1 to 255 UTF-8 bytes then 0 |
 | on a long | | Transformation index and transformations if bit 5 is set (3.4) |
 | on a long | | Cut index if bit 6 is set (3.5) |
 | on a long | | Claim list from version 16 on (3.6) |
-| on a long | | Pitch block in version 17 (3.7) |
+| on a long | | Pitch block from version 17 on (3.7) |
 | on a long | | Table, DTX3 to DTX7 (3.3.3) |
 | on a long each | | DTX1 tables 1 to S, ending at S - 1 for bit 7 (3.1.2, 3.1.7) |
 
@@ -884,6 +895,7 @@ does not have (2.1.1). After the writes comes the test for the end
 | 15 | `$000F` | 24 | Sync length above 1 |
 | 16 | `$0010` | 28 | Claim list (3.6), optional bar (1.13) |
 | 17 | `$0011` | 32 | Pitch targets (1.14, 3.7) |
+| 18 | `$0012` | 32 | Cuts and deferred starts of pitch sources (1.11.1, 4.8) |
 
 **Effects used.** A bit of this byte is 1 if its condition is true, and
 otherwise 0.
@@ -892,9 +904,9 @@ otherwise 0.
 |---|---|
 | i, 0 to 3 | A row starts effect i, or the claim list has it (3.6) |
 | 4 | A row defers a start (4.8) |
-| 5 | Version 10, or a mapping in versions 11 to 17 (1.10) |
-| 6 | Version 11, or a cut in versions 12 to 17 (1.11) |
-| 7 | Version 12, or copy from frame in versions 13 to 17 (3.1.7) |
+| 5 | Version 10, or a mapping in versions 11 to 18 (1.10) |
+| 6 | Version 11, or a cut in versions 12 to 18 (1.11) |
+| 7 | Version 12, or copy from frame in versions 13 to 18 (3.1.7) |
 
 **3.3.1** The blocks are in the order of the table, without those that
 the tune does not have. A block that is *on a long*, as each DTX1 table
@@ -926,7 +938,7 @@ up to 192 rows of padding (6.3). RR is the repeat row, or R for a tune
 that plays once. Both are divisible by the unit k (rule 6). In DTX7 k is
 1 or 2, and in the other variants 1, 2 or 4. W is 1. The number of
 columns C must be K: 30, plus 4 for mappings and 4 for cuts (bits 5 and
-6 of the effects byte), plus 12 for the pitch columns in version 17
+6 of the effects byte), plus 12 for the pitch columns from version 17 on
 (1.14), plus 3 for sync lengths (1.12.2), and plus 1 for the bar (1.13).
 
 A *constant column* has the same value in every row, and is in the
@@ -1047,8 +1059,8 @@ of the table of the tune, so the block ends before that table.
 |---|---|
 | Bytes 0 to 3 = `YMXM` (multi file, BINARIES.md 0) | `this is a multi file of several tunes, and a record is of one tune` |
 | F < 16 or bytes 0 to 3 differ from `YMXR` | `not a YMXR file` |
-| V = 3 to 6 (DTX2 table, 3.3.5) | `version V has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17: write the tune again with ym-to-ymxr or ymxs-to-ymxr` |
-| V outside 3 to 17 (3.3.5) | `version V is not 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17` |
+| V = 3 to 6 (DTX2 table, 3.3.5) | `version V has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18: write the tune again with ym-to-ymxr or ymxs-to-ymxr` |
+| V outside 3 to 18 (3.3.5) | `version V is not 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18` |
 | V = 10, effects bit 5 clear (3.3) | `version V with bit 5 of the effects used clear` |
 | V = 7 to 9, effects bit 5 set (3.3) | `version V with bit 5 of the effects used set` |
 | V = 11, effects bit 6 clear (3.3) | `version V with bit 6 of the effects used clear` |
@@ -1056,9 +1068,9 @@ of the table of the tune, so the block ends before that table.
 | V = 12, effects bit 7 clear (3.3) | `version V with bit 7 of the effects used clear` |
 | V = 7 to 11, effects bit 7 set (3.3) | `version V with bit 7 of the effects used set` |
 | V = 10, F < 20 | `not a YMXR file` |
-| V = 11 to 17, F < 24 | `not a YMXR file` |
+| V = 11 to 18, F < 24 | `not a YMXR file` |
 | V = 16, F < 28 | `not a YMXR file` |
-| V = 17, F < 32 | `not a YMXR file` |
+| V = 17 or 18, F < 32 | `not a YMXR file` |
 | O + 2 > F (word T, 3.4.2) | `the transformation index at O is outside the file` |
 | T outside 1 to 127 (3.4.1) | `the file has T transformations, and a version 10 file has 1 to 127` |
 | O + 2 + 4T > F (offsets, 3.4.2) | `the transformation index at O is outside the file` |
@@ -1078,10 +1090,11 @@ of the table of the tune, so the block ends before that table.
 | Bit 7 set and (S = 0 or entry S ≠ 0) (3.1.7) | `version V with source S other than copy from frame` |
 | Effects bit 7 set, entry N = 0 for N < S (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
-| A + 20 > B (pitch block, 3.7.1) | `the pitch block at A is outside the file` |
+| A + 24 > B (pitch block, 3.7.1) | `the pitch block at A is outside the file` |
 | Scale N has E > 16,384 entries, or E > 0 and a number of entries S in an octave that is not in 3.7.2 | `scale N of the pitch block has E entries, S in an octave: a scale has at most 16384, and an octave 128 times a power of two` |
 | Scale N has E > 0 entries and a period P of 0 or above M, the highest of 3.7.2 | `scale N of the pitch block has a period of P for entry 0: it has 1 to M, which is 65536 times the period` |
-| A + 20 + 8 × (word at A + 16) > B (3.7.1) | `the pitch block at A is outside the file` |
+| A + 24 + 8 × (word at A + 16) > B (3.7.1) | `the pitch block at A is outside the file` |
+| The word at A + 16 is 0 (3.7.1) | `the pitch block has 0 pairs, and it has 1 at least` |
 | Pair N has effect D > 3, or source G outside 1 to S, copy from frame excluded | `pair N of the pitch block is effect D and source G, and it is an effect of 0 to 3 and a source of 1 to S` |
 | Pair N has target T outside 31 to 34, or L levels outside 2 to 16, for target 34 outside 2 to 8 | `pair N of the pitch block is target T with L levels, and it is 31 to 33 with 2 to 16, or 34 with 2 to 8` |
 | Pair N has a target whose scale has 0 entries | `pair N of the pitch block is target T, whose scale has 0 entries` |
@@ -1116,6 +1129,7 @@ the tune. It is the first row of this table that applies:
 
 | Condition | Version |
 |---|---|
+| A pitch source plays under a cut with fewer rows than the source (1.11.1), or a start from or to one is deferred (4.8) | 18 |
 | A row starts a source on a pitch target (1.14, 2.1.6) | 17 |
 | Claim list entry, claim at init (3.6) or bar (1.13) | 16 |
 | Sync length above 1 (1.12.2) | 15 |
@@ -1133,7 +1147,7 @@ dump or the tune structure. Later files have a table in DTX3 to DTX7
 | Tune table | Reader versions | Result |
 |---|---|---|
 | DTX2 | 3 to 6 | Reject |
-| Current | 7 to 17 | Read |
+| Current | 7 to 18 | Read |
 
 A player needs these features for each version:
 
@@ -1145,6 +1159,7 @@ A player needs these features for each version:
 | 13 to 15 | Sync |
 | 16 | Sync and claim list |
 | 17 | Sync, claim list and pitch targets |
+| 18 | Sync, claim list, and pitch targets with cuts and deferred starts |
 
 **Versions 7 to 9.** Each of the versions 3 to 6 added a kind of source,
 up to counted sources with several columns. Versions 7 and 8 have all of
@@ -1192,13 +1207,21 @@ the long at 28, and with twelve pitch columns after the mappings and the
 cuts (1.14, 3.7). The source index begins at 32. The bits of the word at
 offset 10 are as in version 16.
 
+**Version 18.** In this version a pitch source can play under a cut from
+1 to 127, and a start from or to one can be deferred (1.11.1, 4.8). The
+columns and the offsets are those of version 17, and each pair of the
+pitch block has three flags (3.7.3). A writer uses it for a tune in which
+a pitch source has a cut with fewer rows than the source, or such a
+start. A player for version 17 would play the whole source and make the
+start at its frame.
+
 **Columns by feature.** The version in this table is that of a tune with
 the mappings and cuts shown, but without copy from frame, syncs, claims
 and pitch targets. A tune with those has a higher version. It has the
-same columns, and in version 17 the twelve pitch columns in addition,
-before the length columns. The length columns are added in version 15,
-and from version 16 on with bit 14 set. A bar is one more column at the
-end.
+same columns, and from version 17 on the twelve pitch columns in
+addition, before the length columns. The length columns are added in
+version 15, and from version 16 on with bit 14 set. A bar is one more
+column at the end.
 
 | Version | Mappings | Cuts | Columns before lengths | Length columns | Total with lengths |
 |---|---|---|---:|---|---:|
@@ -1207,7 +1230,7 @@ end.
 | 11 | Absent | 30 to 33 | 34 | 34 to 36 | 37 |
 | 11 | 30 to 33 | 34 to 37 | 38 | 38 to 40 | 41 |
 
-| Mappings and cuts in version 17 | Pitch columns | Columns before lengths | Length columns | Total with lengths |
+| Mappings and cuts from version 17 on | Pitch columns | Columns before lengths | Length columns | Total with lengths |
 |---|---|---:|---|---:|
 | Neither | 30 to 41 | 42 | 42 to 44 | 45 |
 | One of the two | 34 to 45 | 46 | 46 to 48 | 49 |
@@ -1224,10 +1247,10 @@ zero byte that ends the name is counted.
 
 **3.4.1** A file has transformations if bit 5 of the effects byte is
 set. They are those that a start, or a change on a timer of the tune,
-selects, numbered from 1, in the order of the list in the tune (YMXS,
-SPEC.md 1.9). Two with the same content stay two. Their names are not in
-the file. A mapping column has these numbers, or 0 for the identity.
-Entry k is the value for key k (2.1.5).
+selects for a register, numbered from 1, in the order of the list in the
+tune (YMXS, SPEC.md 1.9). Two with the same content stay two. Their names
+are not in the file. A mapping column has these numbers, or 0 for the
+identity. Entry k is the value for key k (2.1.5).
 
 **3.4.2** The long at 16 is O, the offset of the transformation index.
 The offsets in the index are relative to O. The offset P of a
@@ -1332,8 +1355,8 @@ come after it (3.3.1).
 timer and restores it to the host. A timer in the list, at init or in an
 entry, is *explicit*. All others are *implicit* (YMXS, SPEC.md 1.10):
 the player claims those that the tune uses at init, and releases them at
-the stop (4.1, 4.7). Versions 16 and 17 have a claim list. The long at
-24 is P, its offset.
+the stop (4.1, 4.7). Versions 16 to 18 have a claim list. The long at 24
+is P, its offset.
 
 It begins on a long, after the source index, the name, the
 transformations and the cut index, as far as the file has them, and
@@ -1386,8 +1409,8 @@ next (7.3). A tool can make implicit timers explicit (tools.md 4.8).
 
 ### 3.7 The pitch block
 
-**3.7.1** A file of version 17 has a *pitch block*, with the scales, the
-pitch sources on each effect, and the detunes. The long at 28 is its
+**3.7.1** From version 17 on a file has a *pitch block*, with the scales,
+the pitch sources on each effect, and the detunes. The long at 28 is its
 offset. The block begins on a long, after the claim list, and is before
 the table of the tune (3.3.1). It is 65,535 bytes at most. The offsets
 in it are unsigned words, in bytes.
@@ -1426,7 +1449,18 @@ same scale.
 | 2 | 1 | Target less 31, 0 to 3 |
 | 3 | 1 | N, the number of levels: 2 to 16, and 2 to 8 for target 34 |
 | 4 | 2 | Offset of its list, from the first byte of the block |
-| 6 | 2 | Number of detunes in that list, 1 to 256 |
+| 6 | 2 | Bits 8 to 0: number of detunes in that list, 1 to 256. Bits 15 to 13: the flags below, 0 in version 17. Bits 12 to 9: 0. |
+
+A player can need more memory for a source with a cut or a deferred start
+(BINARIES.md 1.6). In version 18 the flags mark the pairs for which it
+does. A flag is 1 if its condition is true for a row, in the first pass
+or in the loop, and otherwise 0:
+
+| Bit | Condition |
+|---|---|
+| 15 | The source plays under a cut with fewer rows than the source, or a start from or to it is deferred |
+| 14 | A start is deferred while the source can run (6.2, rule 7(d)) |
+| 13 | That start is another start of the same source |
 
 **3.7.4** The *list* of a pair has a word for each detune that rows can
 select for it (1.14.1). That is the offset of the detune from the first
@@ -1465,7 +1499,8 @@ to 1.5):
 
 - Byte 8 bits 5, 6, 7 enable mappings, cuts, copy from frame.
 - Byte 10 bits 7, 6, 5, 4 enable sync, lengths, claim list and bar.
-- In bound version 12, a long at 32 other than 0 enables pitch targets.
+- In bound versions 12 and 13, a long at 32 other than 0 enables pitch
+  targets. In version 13 pitch sources also have cuts and deferred starts.
 
 1. Check that the tune begins with `YMXB`, that the player supports its
    version and features (3.3.5), and that the variant of the image is 3
@@ -1495,7 +1530,7 @@ the enable bit and the mask bit of the implicit timers before init, and
 restores them after the stop (4.7). For explicit timers the player does
 this (3.6).
 
-A reader of tune files accepts versions 7 to 17. For any other it
+A reader of tune files accepts versions 7 to 18. For any other it
 reports the error (3.3.4), with an empty record (7.4).
 
 **4.1.1 The claim list.** The entries of a row are applied after its
@@ -1608,9 +1643,9 @@ the new R, or at F if that is outside the cut (1.8.4). From then on the
 ticks read the new source, or for copy from frame the frame values of
 the registers of the target (3.1.7).
 
-A start on a pitch target has the identity and cut 0 (1.10.1, 1.11.1).
-It installs the periods of the kept note and detune, and then writes one
-of them (4.3.3).
+A start on a pitch target has the identity, and in version 17 cut 0
+(1.10.1, 1.11.1). It installs the periods of the kept note and detune,
+and then writes one of them (4.3.3).
 
 **Step 7.** The sync has the length of this row, and the period that the
 next tick will write. The place does not change (1.12.2, 1.12.3, YMXS,
@@ -1639,7 +1674,8 @@ values do not change (1.10.3, 1.11.3).
 **4.3.2** A recut of an effect that runs replaces the cut, with its last
 row and its loop row (1.11.4). If the place is outside the new cut, it
 goes to F before the next tick. If the timer was stopped before this row,
-a recut leaves the timer and the place as they are.
+a recut leaves the timer and the place as they are. For a pitch source
+that runs, a recut is a part of the note change (4.3.3).
 
 **4.3.3** The note and the detune come first in a frame, before the
 steps above for any effect. For effects 0 to 3 in turn, if the row sets
@@ -1650,17 +1686,22 @@ rate and the count of the timer stay as they are, so the next tick plays
 the row at the place, at its new period. A tick during the change plays
 its level at the old note and detune or at the new ones.
 
+From version 18 on a note change with a coarse bit of 1 also applies the
+cut column of its row, in place of step 3 (4.3.2). A tick during the
+change then plays a row of the old cut at the old note and detune, or a
+row of the new cut at the new ones.
+
 In three cases the frame also writes a period, so that the note sounds
 from its frame on (YMXS, SPEC.md 3.10.5):
 
 | Case | Time |
 |---|---|
-| A note change with a coarse bit of 1 | At the change |
-| A start of a pitch source | In step 3 |
+| A note change with a coarse bit of 1, and the running cut has the rows it had | At the change |
+| A start of a pitch source at its frame | In step 3 |
 | A place reset of a pitch source whose timer counts | In step 6 |
 
-It is the period of the row before the place, which is the last row of
-the source for place 0. The shape of `pitchBuzzer` is left to the ticks.
+It is the period of the row before the place, which is row L of the
+running cut for place F. The shape of `pitchBuzzer` is left to the ticks.
 These are the writes, for the two registers of the period (2.1.6):
 
 | Write | Register | Value |
@@ -1676,6 +1717,11 @@ writes both periods.
 After a note change with a coarse bit of 0, the registers have the old
 period until the first tick whose row has another level than the row
 before it (5.1.4). That is less than one pass of the source.
+
+A note change to a cut with other rows leaves the period to the next
+tick, which writes all of it (5.1.4). A second note change before that
+tick does the same. A place reset before it writes the period in the
+frame, as in the table.
 
 ### 4.4 The register columns
 
@@ -1707,10 +1753,16 @@ register. That a tune does not do this is a rule for writers (rule 1).
 Under copy from frame only the frame value changes, and the next tick
 writes it, through the mapping (3.1.7, 5.1, YMXS, SPEC.md 3.8.3).
 
-The frame values change after 4.3, either all before the first write, or
-each with the write of its register. A tick in between can therefore
-read the old or the new value of a register that comes later (4.2.1). In
-4.4.1 the rule is stricter.
+The frame values change after 4.3, each before the first write or with
+the write of its register. A tick in between can therefore read the old
+or the new value of a register that comes later (4.2.1). In 4.4.1 the
+rule is stricter.
+
+A tick in these steps can also make a deferred start (4.8), and with it
+start or end copy from frame on a register that the row sets. The player
+therefore changes the frame value of the register first, and then tests
+whether copy from frame runs on it. If it does, the next tick writes the
+value. If it does not, the player writes it.
 
 Note: one 68000 `movep.w` writes both bytes.
 
@@ -1792,6 +1844,14 @@ stop. A row with S unset can change the rate, the mapping and the cut as
 usual, without changing the pending start (1.10.3, 1.11.3, YMXS, SPEC.md
 3.5.5). It also survives a wrap and the end of the tune (4.5, 4.6),
 until the host calls stop (4.7).
+
+**A start from or to a pitch source** (version 18). The pending start
+also has the note and the detune of its row, for a source on a pitch
+target. A pitch source that runs goes on at the note, the detune and the
+cut from before that row, up to the switch. Until then a row can change
+its rate, and reset its place or its timer. The rows leave the note and
+the cut of the effect unset (rule 7(d)). The first tick of a new pitch
+source writes the complete period of its row (5.1.4).
 
 Note: with cut 0, L + 1 is the length R of the old source. The table
 compares the row at which the new source begins, for an immediate and
@@ -1895,13 +1955,14 @@ that set it. The values of copy from frame change at most once in a
 frame.
 
 **5.1.4 Pitch targets 31 to 34.** A tick writes the period of the level
-of its row, at the kept note and detune (1.14.1, 3.7). For `pitchBuzzer`
-it then writes the shape. The place goes to the next row, and after the
-last row to row 0. Step 6 is the same as for every other target.
+of its row, at the note and the detune of the source (1.14.1, 3.7). For
+`pitchBuzzer` it then writes the shape. The place goes to the next row,
+and after row L of the running cut to row F, or a pending start is
+performed there. Step 6 is the same as for every other target.
 
 In a row with the level of the row before, the tick leaves out the
 period (YMXS, SPEC.md 3.10.6). With rules 7(h) and 7(i) the registers
-still have it. The row before row 0 is the last row of the source.
+still have it. The row before row F is row L.
 
 | Level | Writes for targets 31 to 33 | Writes for target 34 |
 |---|---|---|
@@ -1912,7 +1973,17 @@ still have it. The row before row 0 is the last row of the source.
 The coarse write, for target 34 that of R12, is also left out if bits 15
 to 8 of the two periods are the same. If all rows of a source for
 targets 31 to 33 have the same level, row 0 writes coarse and then fine
-in every pass.
+in every pass, unless the running cut has fewer rows than the source.
+
+Two ticks write the *complete* period of their row, for every level: the
+first one after a change to a cut with other rows (4.3.3), and the first
+one after the switch to a pitch source (4.8). The registers can then have
+another period than that of the row before.
+
+| Target | Writes of a complete period |
+|---|---|
+| 31 to 33 | Fine with 255, coarse, fine |
+| 34 | R12, R11, R13 |
 
 A higher level has the same or a shorter period (rule 7(b)). With this
 order the period between the two writes is therefore at least the
@@ -1950,7 +2021,7 @@ part of the rules (6.4):
 | Check (6.4) | Rules |
 |---|---|
 | Tune with recording | 1 and 6 |
-| Tune alone | 2(b) for sources, mappings and cuts, 3(c) for mapping and cut at stop, 2(i) for cut bounds, and 7(a) to 7(h) except for syncs |
+| Tune alone | 2(b) for sources, mappings and cuts, 3(c) for mapping and cut at stop, 2(i) for cut bounds, 7(a) to 7(h) except for syncs, and 7(j) |
 | Writer only | Remaining conditions of 2 to 5, 7(h) for syncs, and 7(i) |
 
 YMXS also has rules for writers, and they are about the tune structure
@@ -1994,8 +2065,8 @@ rows leave that register unset (YMXS rule 1).
   3(a), YMXS, SPEC.md 1.10, 4.3).
 - 2(b) A source is 0 to S (3.3), a mapping 0 to T (3.4) and a cut 0 to U
   (3.5). A target is 0 to 24, also 25 to 27 in a tune with syncs
-  (1.12.1), and also 31 to 34 in version 17 (2.1.6). The source has as
-  many columns as the target has registers, and one for a pitch target
+  (1.12.1), and also 31 to 34 from version 17 on (2.1.6). The source has
+  as many columns as the target has registers, and one for a pitch target
   (2.1.2).
 - 2(c) A start with an unset target column uses the kept target, also
   from before a wrap (4.5). A writer therefore follows the kept target
@@ -2219,15 +2290,19 @@ of the pitch block** (1.14, 2.1.6, 3.7).
   writes of a tick depends on this (5.1.4).
 - 7(c) A start on a pitch target sets the note. Its effect and its source
   are a pair with this target. A source with a pair is started on pitch
-  targets only. Such a start is immediate, and so is every other start
-  while a pitch source runs.
-- 7(d) Any other row sets the note only while a pitch source runs.
+  targets only. In version 17 such a start is immediate, and so is every
+  other start while a pitch source runs.
+- 7(d) Any other row sets the note only while a pitch source runs. While
+  a deferred start from or to a pitch source can wait (below), the rows
+  leave the note and the cut of the effect unset.
 - 7(e) The number of the detune is in the list of the pair, and the
   entry note + detune[level] of each level is 0 to K - 1 (3.7.2).
 - 7(f) The coarse bit is 1 in the rows of 1.14.3.
 - 7(g) A start resets the place if the source that the effect started
   last is on a pitch target and the new one is not, or the other way
-  round. A player can have the two places in different forms.
+  round. A player can have the two places in different forms. A deferred
+  start that waits for its switch need not do this, because its place
+  comes from the number of row L (4.8).
 - 7(h) While a pitch source runs, the rows leave the two registers of
   its period unset (rule 1). A tick leaves out a byte that stays the
   same, so the value of a row would remain (5.1.4). A row that restores
@@ -2239,39 +2314,84 @@ of the pitch block** (1.14, 2.1.6, 3.7).
   period while it runs. The value of a second effect would remain, for
   the reason of 7(h). A second effect can write R13, because every tick
   for `pitchBuzzer` writes it.
+- 7(j) A row that changes the rows of the running cut of a pitch source
+  sets its note (1.11.1). In version 18 the flags of a pair are those of
+  3.7.3.
+
+**How long can a deferred start wait (rule 7(d))?** The tick of the switch
+is not in the rows. A writer and a check use the longest time that is
+possible:
+
+1. A start waits for the ticks of all rows of the running cut, and one
+   tick more, at the rate of the source that runs. The tick more is at
+   least a sixteenth of a frame. For each 512 rows of the cut there is
+   another one, because a frame of the VBL is about a thousandth shorter
+   than one of 50 Hz.
+2. After a frame its time is subtracted. The wait is over before the
+   first row for which 0 or less is left.
+3. A row that changes the rate scales the time that is left to the new
+   period. If it does not reset the timer, the period that runs can still
+   have the old count (YMXS, SPEC.md 3.3.5), and the difference is added.
+   A `timerReset` adds one tick. A start at its frame without a rate goes
+   on at that of the source before it, the slowest one if there can be
+   several.
+4. After a row that changes the cut or resets the place, the start waits
+   for the whole cut again.
+5. A source that plays once can have ended before the start. The start is
+   then performed at its row, and the rows must be right in both cases.
+6. If another deferred start replaces one that waits, both the source
+   that ran and the one that was to come can run until the new switch.
+7. A wait goes on across a wrap (4.5). A row of the loop is compared with
+   the waits of every pass.
 
 **How does a writer number the levels of a pitch source (rule 7)?** In the
 file a higher level of a tone has the same or a higher entry in each detune
 of its source. The levels of the tune structure can be in another order.
+There a mapping can also have a level part, which replaces each level by
+another one (YMXS, SPEC.md 3.10.4). A detune under a level part is one
+detune of the file: the entry of a level is that of the level which
+replaces it.
 
 1. Use every detune that a row selects while the source runs on the effect,
-   in the first pass and in the loop.
+   in the first pass and in the loop, with the level part that applies.
 2. Sort the levels by their entries in these detunes, the lowest first. If
    two of the detunes have two levels in another order, the tune is an
    error (6.5). For target 34 the order of the tune structure stays.
 3. Write one level for all those with the same entry in each of these
    detunes. Leave out a level that is in no row of the source.
 4. If one level is left, add a second one with the same entry. Write a
-   source of one row as two equal rows.
+   source of one row as two equal rows, always with cut 0.
 5. The list of the source has the detunes in the order of their first use.
    From the repeat row on, another source can run in the loop than in the
    first pass. The number in a row must then be right in both lists.
 
-**When does a writer set the note and the detune (rule 7)?** In each start
-of a pitch source, and in each change after which one of the two differs
-from before, if a pitch source runs. The columns have the values that the
-timer keeps after the row (YMXS, SPEC.md 1.7). If they differ between the
-first pass and the loop, the tune is an error (6.5). The mapping and the
-cut of such a start are 0.
+A shape part replaces the shapes of a source for `pitchBuzzer`. Write the
+source once for each list of shapes that its rows then have. A change from
+one of these lists to another is a start of the other source at its frame,
+at the place and the rate of the one before it. It has the rate and the
+resets of the change, and leaves the target and the mapping unset.
 
-The coarse bit is also 1 if the source has fewer levels in the file than
-in the tune structure. A tick from one of these levels to another one can
-then leave out a period that YMXS requires (YMXS, SPEC.md 3.10.6).
+**When does a writer set the note and the detune (rule 7)?** In each start
+of a pitch source, and in each change after which the note, the detune,
+the level part or the rows of the running cut differ from before, if a
+pitch source runs. The columns have the values that the timer keeps after
+the row (YMXS, SPEC.md 1.7). If they differ between the first pass and the
+loop, the tune is an error (6.5). The mapping of such a start is 0. Its
+cut is as in 2(i).
+
+The coarse bit is also 1 in these two cases, because a tick can then leave
+out a period that YMXS requires (YMXS, SPEC.md 3.10.6):
+
+- All rows of the cut have the same level, after the level part.
+- Two levels of the source, different after the level part, are one level
+  in the file.
 
 **What if a row of the tune sets a register of the target?** Leave the
 register unset while the source runs (rule 7). If copy from frame (3.1.7)
 or the sync of a voice (1.12) later reads it, set it in that row, to the
-last value that the tune structure has for it.
+last value that the tune structure has for it. After a deferred start that
+waits, this is about the new source, from the next row on. A register of
+the source before it stays in the file.
 
 ### 6.3 The padding
 
@@ -2424,8 +2544,8 @@ checked only if the file has those columns. For the last condition the
 check follows, for each effect, the last source that was started with a
 valid number, 1 to S, and the kept cut. A cut in a row with a stop, or
 with a number that is not valid, does not change the kept cut. Copy from
-frame has R = 1. A pitch source is left out of that condition, because
-it has cut 0 (1.11.1).
+frame has R = 1. In version 17 a pitch source is left out of that
+condition, because it has cut 0 (1.11.1).
 
 - r is the row, i the effect and N the value of the column. S, T and U
   are the numbers of sources, transformations and cuts in the file.
@@ -2443,9 +2563,9 @@ it has cut 0 (1.11.1).
 | Otherwise cut N above U (rule 2(b)) | `r: effect i runs under cut N, and the file has U cuts` |
 | Otherwise start source s or recut the last started source s, with kept cut N in 1 to U after the row and L ≥ R (rule 2(i)) | `r: effect i runs source s of R rows under cut N, rows G to L` |
 
-**A tune with pitch targets.** In a file of version 17 the check also
-reports the conditions of rule 7 (6.2). It begins with the pitch block,
-pair by pair, and with a source at the first pair that has it:
+**A tune with pitch targets.** From version 17 on the check also reports
+the conditions of rule 7 (6.2). It begins with the pitch block, pair by
+pair from pair 1, and with a source at the first pair that has it:
 
 | condition | reported as |
 |---|---|
@@ -2456,6 +2576,8 @@ pair by pair, and with a source at the first pair that has it:
 | Row R has bit 7 set, before the last row | `source N row R is a marker` |
 | The last row R has bit 7 clear | `source N row R is not the marker` |
 | Row R has a level V above the last one of the pair, which has L levels | `source N row R has level V, and its pair has L levels` |
+| Pair P has bit 14 set and bit 15 clear (3.7.3) | `pair P has bit 14 set, and its bit 15 is 0` |
+| Pair P has bit 13 set and bit 14 clear | `pair P has bit 13 set, and its bit 14 is 0` |
 | For targets 31 to 33, detune D of pair P has a lower entry for level V than for level W = V - 1. Only the first such level of a detune is reported. | `detune D of pair P has a lower entry for level V than for level W, and the levels of a tone are in the order of their entries` |
 
 Then come the rows. For each effect of a row these conditions come after
@@ -2465,22 +2587,37 @@ those of the first table, in this order:
 |---|---|
 | Start of source N on target T, 31 to 34, without a pair for the effect and the source | `r: effect i starts source N on target T, and the pitch block does not have this pair` |
 | Start of source N on target T, and the pair has target U | `r: effect i starts source N on target T, and its pair is for target U` |
-| Deferred start of source N, on a pitch target or while a pitch source runs | `r: effect i defers the start of source N, and a start from or to a pitch source is immediate` |
-| Start of source N without a place reset, after a start of source M, where only one of the two is on a pitch target | `r: effect i starts source N at the place of source M, and only one of the two is a pitch source` |
+| Version 17, and a deferred start of source N, on a pitch target or while a pitch source runs | `r: effect i defers the start of source N, and a start from or to a pitch source is immediate` |
+| Start of source N at its frame without a place reset, after a start of source M, where only one of the two is on a pitch target | `r: effect i starts source N at the place of source M, and only one of the two is a pitch source` |
+| The same, if a deferred start makes it uncertain which source ran last | `r: effect i can start source N at the place of source M, and only one of the two is a pitch source` |
 | Start of pitch source N with the note unset | `r: effect i starts source N, and its note is unset` |
 | Note set while pitch source N runs, and the list of its pair has L detunes, D or fewer | `r: effect i selects detune D, and the list of source N has L detunes` |
 | Otherwise level V has an entry E outside 0 to K - 1. Only the first such level is reported. | `r: effect i selects entry E for level V, and the scale has K entries` |
 | Otherwise the coarse bit is 0, and 1.14.3 requires 1 | `r: effect i sets its note with a coarse bit of 0, and REASON` |
 | Note set on an effect that does not run a pitch source | `r: effect i sets its note, and it does not run a pitch source` |
+| Note set while the start of row M from or to a pitch source can wait (6.2) | `r: effect i sets its note while the start of row M can still wait, and that start is from or to a pitch source` |
+| Cut set in that time | `r: effect i sets its cut while the start of row M can still wait, and that start is from or to a pitch source` |
+| Otherwise a cut that changes the rows of the running cut of source N, and the note is unset | `r: effect i changes the cut of source N, and its note is unset` |
+| Start or recut of source N under a cut with fewer rows, and bit 15 of its pair is 0 | `r: effect i runs source N under a cut, and bit 15 of its pair is 0` |
+| Deferred start from or to source N, and bit 15 of its pair is 0 | `r: effect i defers a start from or to source N, and bit 15 of its pair is 0` |
+| Deferred start while source N can run, and bit 14 of its pair is 0 | `r: effect i defers a start while source N runs, and bit 14 of its pair is 0` |
+| Deferred start of source N while it can run, and bit 13 of its pair is 0 | `r: effect i defers another start of source N, which runs, and bit 13 of its pair is 0` |
 | Row that sets Rn, a register of the period of the pitch source that runs after the row | `r: Rn's column is set while effect i runs on it` |
 
 - REASON is the first of these that applies: `it starts source N`, `it
-  resets the place`, `the coarse half of level V changes`, for the first
-  row of the source with such a level, or `source N has one level`.
+  resets the place`, `it changes the cut`, `the coarse half of level V
+  changes`, for the first row of the source with such a level, `source N
+  has one level under cut K`, or `source N has one level`.
+- The seven conditions from the note in a wait on are for version 18. The
+  last four are about the flags of a pair, and each line of these comes
+  once for an effect and a source.
 - After a start with a wrong number or without the right pair, the lines
   about the note are left out until the next start or stop.
 - If the claim list restores the timer in this row, the last condition
   is left out, and the effect has ended in the next row.
+- In the row of a deferred start that waits, the registers of a period are
+  those of the source before it. From the next row on they are those of
+  the new one.
 - The number 1 is in the message as `1 row`, `1 detune` or `1 entry`.
 
 If the tune repeats, the check then goes through rows RR to R - 1 again
@@ -2494,7 +2631,8 @@ line in place of the tune file. All numbers are decimal, and row N is a
 row of the tune before the padding (6.3). A change counts only if its
 timer is one of the tune. The number of cuts is the number of different
 pairs (first, last), in starts on a part of a source and in all recuts,
-also those to the whole table (3.5.1).
+also those to the whole table (3.5.1). On a timer whose last source is on
+a pitch target, only a recut that changes its running cut counts.
 
 - NAME is the name of the source, and TARGET the target of the start. A
   remap can apply to several possible targets, and each is checked in
@@ -2510,8 +2648,8 @@ also those to the whole table (3.5.1).
 
 | condition | reported as |
 |---|---|
-| N > 127 started sources (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
-| N > 127 selected transformations and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
+| N > 127 sources in the file (2.2.2, 3.1.5) | `the tune runs N sources, and a source column numbers 127` |
+| N > 127 transformations selected for registers, and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
 | N > 127 distinct numbered cuts among partial starts and cut changes (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
 | Sync start under a partial cut, or a cut change where the effect can run on a sync target, also in the loop (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | Deferred sync start (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
@@ -2542,37 +2680,49 @@ also those to the whole table (3.5.1).
 A tune with a start on a pitch target, 31 to 34, can have the errors of
 the table below. A *pitch source* is the source of such a start. A row of
 the file has one value for the first pass and for the loop, so a row that
-needs another one in each pass is an error.
+needs another one in each pass is an error. After a deferred start the
+source before it can still run, for as long as the start can wait (6.2,
+rule 7(d)).
 
 - TARGET is the target that the message is about, and OTHER the second
-  one in it.
+  one in it. In the message about two sources OTHER is the name of the
+  second source.
 - A and B are the values of the timer in the first pass and in the loop.
-  In the message about two levels, L and M, they are the names of the
-  detunes D and E. These are numbers in the tune structure.
+  A part is 0 for the identity, or the number of a transformation.
+- In the message about two levels, L and M, A and B are the names of the
+  detunes D and E. After the name of a detune with a level part P comes
+  `, through transformation P, NAME`, with the name of P. These numbers
+  are those of the tune structure.
+- VALUE is `note`, `detune`, `level part`, `shape part` or `cut`.
 
 | condition | reported as |
 |---|---|
 | Start without a target, on a timer that keeps a pitch target in one pass and another target in the other | `row N: Timer X starts on the target the timer keeps, TARGET in the first pass and OTHER in the loop, and a start on a pitch target has one target` |
-| Start of a pitch source under a partial cut, or a change to one while a pitch source runs | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
-| Deferred start of a pitch source | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
-| Deferred start on a timer whose pitch source runs | `row N: Timer X defers a start while a source on TARGET runs, which this version leaves to a later one (SPEC.md section 8)` |
-| Pitch source that runs while Timer Y writes a register Rn of its period (rule 7(i)), with a source that repeats, with copy from frame, or with a start in row N | `row N: Timer X plays on TARGET while Timer Y runs on OTHER, and both write Rn, which this version leaves to a later one (SPEC.md section 8)` |
+| Pitch source that runs while Timer Y writes a register Rn of its period (rule 7(i)), with a source that repeats, with copy from frame, or with a start in row N. A deferred start counts only on a pitch target, from the end of its wait on. In its row the source before it counts otherwise. | `row N: Timer X plays on TARGET while Timer Y runs on OTHER, and both write Rn, which this version leaves to a later one (SPEC.md section 8)` |
 | Pitch source that plays once (3.7) | `the source NAME runs on TARGET and plays once, and a source there repeats from row 0` |
 | Pitch source that repeats from row R > 0 (3.7) | `the source NAME runs on TARGET and repeats from row R, and a source there repeats from row 0` |
 | Pitch source of N > 64 rows (3.7) | `the source NAME runs on TARGET and has N rows, and a source there is 64 rows at most` |
 | Source on `pitchBuzzer` with N > 8 levels in the file (3.7) | `the source NAME runs on TARGET with N levels, and a source there has 8 levels at most` |
-| Start without `placeReset`, where either this source or the last one of the timer is a pitch source, and the other one is not | `row N: Timer X starts on TARGET without placeReset after a source on OTHER, and a start between a pitch target and another one needs placeReset` |
-| Start of a pitch source without `placeReset`, where the last source of the timer has one row in one pass, and more in the other | `row N: Timer X starts on TARGET without placeReset, in one pass after the source NAME of one row and in the other after a longer one, and a source of one row has two in the file` |
+| Start without `placeReset`, where either this source or one that can have run last on the timer is a pitch source, and the other one is not. It is correct for a deferred start after a source that repeats (4.8). | `row N: Timer X starts on TARGET without placeReset after a source on OTHER, and a start between a pitch target and another one needs placeReset` |
+| Start of a pitch source of two rows or more without `placeReset`, where the last source of the timer has one row in one pass, and more in the other | `row N: Timer X starts on TARGET without placeReset, in one pass after the source NAME of one row and in the other after a longer one, and a source of one row has two in the file` |
+| Start without `placeReset` after the pitch source NAME of one row, where a longer source can also have run last in that pass, or where the start waits for its switch and can begin at another row than the first one of its cut (4.8) | `row N: Timer X starts on TARGET without placeReset after the source NAME of one row, and a source of one row has two in the file` |
 | Change of the note or the detune, where a pitch source runs in one pass alone (1.14) | `row N: Timer X changes the note or the detune of a source on TARGET that runs in one pass alone, and a row of the file does so in both or in neither` |
-| Start of a pitch source, or change of its note or detune, after which the kept note is A in the first pass and B in the loop (1.14) | `row N: Timer X plays at the note the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the note and the detune in this row` |
+| The same for the level part, if it maps a level of the source to another one than before | `row N: Timer X changes the level part of a source on TARGET that runs in one pass alone, and a row of the file does so in both or in neither` |
+| Row that sets the note and the detune of a pitch source (6.2), after which the kept note is A in the first pass and B in the loop (1.14) | `row N: Timer X plays at the note the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the note and the detune in this row` |
 | The same for the kept detune | `row N: Timer X plays at the detune the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the note and the detune in this row` |
+| The same for the kept level part, if one source runs in both passes and the two parts select other entries for one of its levels | `row N: Timer X plays through the level part the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the level part in this row` |
+| Start on `pitchBuzzer`, after which the timer keeps shape part A in the first pass and B in the loop, and the two make other shapes for a row of the source | `row N: Timer X plays through the shape part the timer keeps, A in the first pass and B in the loop, and a row has one for both: set the shape part in this row` |
+| Change of the shape part that makes other shapes for a source on `pitchBuzzer` in one pass, where the other pass does not run this source | `row N: Timer X changes the shape part of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
+| The same in both passes, where each runs another source | `row N: Timer X changes the shape part of the source NAME in the first pass and of OTHER in the loop, and a row of the file starts one source` |
+| Change that sets another VALUE for a source that can run, while the deferred start of row M can wait (6.2, rule 7(d)), and one of the sources before and after the switch is a pitch source. A part counts only if it changes a level or a shape of the source. | `row N: Timer X changes the VALUE while the start of row M can still wait, and a row changes the note, the detune, a part or the cut of a source on a pitch target before such a start or after its switch` |
 | Change of the mapping of an effect on another target, where the last source of the timer is a pitch source in the other pass | `row N: Timer X changes the mapping of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
-| The same for a change of the cut | `row N: Timer X changes the cut of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
-| Row that sets a register of TARGET, where the pitch source runs in one pass alone | `row N: the row sets Rn while Timer X plays on TARGET in one pass alone, and a row of the file does so in both or in neither` |
+| The same for a change of the cut, or a change to another cut for a pitch source that runs in one pass alone | `row N: Timer X changes the cut of an effect that is on a pitch target in one pass alone, and a row of the file does so in both or in neither` |
+| Row that sets a register of TARGET, where the pitch source runs in one pass alone. A deferred start that waits counts from the next row on. | `row N: the row sets Rn while Timer X plays on TARGET in one pass alone, and a row of the file does so in both or in neither` |
 | Row that syncs voice V, where a pitch source runs on its period in one pass alone | `row N: the row syncs voice V while Timer X plays on TARGET in one pass alone, and a row of the file does so in both or in neither` |
-| Copy from frame or a frame sync reads Rn, and the file has left out the last row that sets it (rule 7). The writer then sets Rn in row N. That is an error if the value differs between the passes, if only one pass reads it in this row, if another effect runs on Rn, or if the copy is deferred. | `row N: copy from frame or a sync reads Rn, whose value the file leaves out because a source on a pitch target ran on it: set Rn in this row` |
-| Source on `pitchToneA`, `pitchToneB` or `pitchToneC`, with two levels in another order in two of its detunes (3.7) | `the source NAME runs on TARGET with detune D, A, where level L is below level M, and with detune E, B, where it is above it, and the player has one order for the levels of a source` |
-| Pitch source with more than 256 different detunes (3.7) | `the source NAME runs on TARGET with more than 256 detunes, and the number of a detune is one byte` |
+| Deferred start of copy from frame on a register Rn of the pitch source before it, if the file has left out the last row that sets Rn (rule 7) | `row N: copy from frame starts deferred and reads Rn, whose value the file leaves out because a source on a pitch target runs on it until the switch` |
+| Otherwise copy from frame or a frame sync reads Rn, and the file has left out the last row that sets it. The writer then sets Rn in row N. That is an error if the value differs between the passes, if only one pass reads it in this row, if another effect runs on Rn, if a pitch source can run on Rn until a switch, or if the copy is deferred. | `row N: copy from frame or a sync reads Rn, whose value the file leaves out because a source on a pitch target ran on it: set Rn in this row` |
+| Source on `pitchToneA`, `pitchToneB` or `pitchToneC`, with two levels in another order in two of its detunes, each through its level part (3.7) | `the source NAME runs on TARGET with detune D, A, where level L is below level M, and with detune E, B, where it is above it, and the player has one order for the levels of a source` |
+| Pitch source with more than 256 different detunes in the file (3.7) | `the source NAME runs on TARGET with more than 256 detunes, and the number of a detune is one byte` |
 | Pitch block of N > 65,535 bytes (3.7) | `the pitch block of the tune is N bytes, and a pitch block is 65535 bytes at most` |
 | Detune that begins N > 32,767 bytes after the first byte of its list (3.7) | `the pitch block of the tune has a detune N bytes after the start of its list, and a list reaches 32767 bytes` |
 
@@ -2607,7 +2757,7 @@ number (3.3).
 | 10 | 32 to 63 (bits 7 and 6 clear) |
 | 11 | 64 to 127 (bit 7 clear) |
 | 12 | 128 to 255 |
-| 13 to 17 | 0 to 255 |
+| 13 to 18 | 0 to 255 |
 
 `sources` has the sources from number 1 on, without copy from frame
 (3.1.7), and is `[]` if there are none. A source is
@@ -2631,8 +2781,8 @@ other arrays have the order of the file.
 |---|---|---|
 | Bit 5 set | `transformations` | Each transformation is an array of all entries, 0 to 255, starting at key 0 (3.4). |
 | Bit 6 set | `cuts` | Each cut is `{"first":F,"last":L}` (3.5). |
-| Version 17 | `scales` | Each scale is `{"period":P,"entries":K,"octave":S}`, with the three fields of the file (3.7.2). |
-| Version 17 | `pairs` | Each pair is `{"effect":i,"source":s,"target":t,"detunes":[...]}` (3.7.3). A detune of its list is an array of the entries from the note for levels 0 to N - 1 (3.7.4). |
+| From version 17 on | `scales` | Each scale is `{"period":P,"entries":K,"octave":S}`, with the three fields of the file (3.7.2). |
+| From version 17 on | `pairs` | Each pair is `{"effect":i,"source":s,"target":t,"detunes":[...]}` (3.7.3). A detune of its list is an array of the entries from the note for levels 0 to N - 1 (3.7.4). The flags of a pair are not in the record. |
 
 ### 7.3 A frame's entry
 
@@ -2658,9 +2808,9 @@ version 16 on are those of the word at offset 10.
 
 | Field | When available | Contents |
 |---|---|---|
-| `s` | Versions 13 to 15, or 16 and 17 with bit 15 set | Array of voices with coarse bit 5 set (1.12.1), including syncs left to effects (4.4.1) |
+| `s` | Versions 13 to 15, or from 16 on with bit 15 set | Array of voices with coarse bit 5 set (1.12.1), including syncs left to effects (4.4.1) |
 | `even` | Version 14 | Array of voices with coarse bit 4 set (1.12.2) |
-| `lengths` | Version 15, or 16 and 17 with bits 15 and 14 set | Object keyed by voice for lengths above 1, with values 2 to 16 (1.12.2) |
+| `lengths` | Version 15, or from 16 on with bits 15 and 14 set | Object keyed by voice for lengths above 1, with values 2 to 16 (1.12.2) |
 | `claims` | From version 16 on | Array of effects claimed before the frame, at init for frame 0 or at the end of the preceding call (3.6) |
 | `restores` | From version 16 on | Array of effects restored at the end of this call (3.6) |
 
@@ -2671,7 +2821,8 @@ note. This does not depend on the effects byte (1.1.3, 4.2). The keys
 
 Each effect is one object with these keys, in this order. From version
 10 on it has `mapping`, and from version 11 on `cut`, also if the file
-does not have those columns. In version 17 it has the last three too.
+does not have those columns. From version 17 on it has the last three
+too.
 
     {"target":t,"source":s,"select":p,"count":c,"timer":b,"place":b,"deferred":b,"mapping":m,"cut":u,"note":n,"detune":d,"coarse":b}
 
@@ -2799,6 +2950,8 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 | Note (1.14) | Entry of a level that is not in the scale |
 | Note at a start on a pitch target (1.14) | Unset |
 | Detune (1.14) | Number that is not in the list of the source |
+| Note in a row that changes the rows of the running cut of a pitch source (1.11.1) | Unset, or with a coarse bit of 0 |
+| Note and cut while a deferred start from or to a pitch source waits (4.8) | Set |
 
 **8.7** Transforming any value before the last (1.10.1).
 
@@ -2812,8 +2965,8 @@ are now defined, 8.1 and 8.3 in 3.3.4, 8.4 in 1.8.4, 8.6 in 4.2.1 and
 
 - A repeat from another row than row 0, or a source that plays once.
 - More than 64 rows.
-- A cut from 1 to 127.
-- A deferred start, on a pitch target or while a pitch source runs.
+- In version 17 a cut from 1 to 127, and a deferred start on a pitch
+  target or while a pitch source runs.
 - A start without a place reset between a pitch target and another
-  target.
+  target, unless it waits for its switch (rule 7(g)).
 - A second effect on the registers of its period.

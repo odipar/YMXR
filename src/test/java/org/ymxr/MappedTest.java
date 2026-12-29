@@ -243,16 +243,18 @@ final class MappedTest {
     }
 
     @Test
-    void theVersionLinesNameTheElevenVersionsRead() {
-        byte[] eighteen = file();
-        Tune.putWord(eighteen, 4, Tune.PITCH + 1);
-        assertEquals("version 18 is not 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17", assertThrows(
-                IllegalArgumentException.class, () -> TuneFile.read(eighteen)).getMessage());
+    void theVersionLinesNameTheTwelveVersionsRead() {
+        byte[] nineteen = file();
+        Tune.putWord(nineteen, 4, Tune.PITCH_CUT + 1);
+        assertEquals("version 19 is not 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18",
+                assertThrows(IllegalArgumentException.class,
+                        () -> TuneFile.read(nineteen)).getMessage());
         byte[] six = file();
         Tune.putWord(six, 4, 6);
         assertEquals("version 6 has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14, 15,"
-                + " 16 or 17: write the tune again with ym-to-ymxr or ymxs-to-ymxr", assertThrows(
-                IllegalArgumentException.class, () -> TuneFile.read(six)).getMessage());
+                + " 16, 17 or 18: write the tune again with ym-to-ymxr or ymxs-to-ymxr",
+                assertThrows(IllegalArgumentException.class,
+                        () -> TuneFile.read(six)).getMessage());
     }
 
     /**

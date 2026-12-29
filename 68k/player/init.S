@@ -36,6 +36,20 @@
                 .endif
                 .endm
 
+; HANDLER: the address of the first handler of a kind, in the bank of d6, into
+; a5. In the largest cores these handlers are more than 32,767 bytes from init.
+; That is too far for a displacement, and rmac writes such a lea without an
+; error (Pieces.cut of the build reports it). In those cores a2 is at ymxr_ref,
+; which is near enough to both.
+                .macro  HANDLER first
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
+                lea     \first-ymxr_ref(a2),a5
+                .else
+                lea     \first(pc),a5
+                .endif
+                adda.w  d6,a5
+                .endm
+
 YMXR_init:
                 cmp.l   #YMXR_MAGIC,(a0)
                 bne     .bad
@@ -91,12 +105,14 @@ YMXR_init:
 ;   cut index at 28 and the source index at 32.
 ; - Version 12 has the same two, each 0 if the tune does not have it, the pitch
 ;   block at 32 and the source index at 36.
+; - Version 13 has the layout of version 12, with a long 0 at 36 and the source
+;   index at 40. A pitch source can then have a cut or a deferred start.
 ; - Earlier versions do not have a block. Their pointer is 0, and they use the
 ;   identity.
 ;
 ; Bit 5 of the effects byte is set if there are mapping columns, and bit 6 if
-; there are cut columns, always in version 11 and only there and in version 12
-; (SPEC.md 3.3.5).
+; there are cut columns, always in version 11 and only there and in the later
+; versions (SPEC.md 3.3.5).
                 moveq   #0,d1
                 subq.w  #3,d0                   ; the version less 10
                 bmi.s   .v9
@@ -164,7 +180,7 @@ YMXR_init:
                 moveq   #0,d4
                 .if     YMXR_MAP
                 move.w  TF_VERSION(a1),d4       ; the index at 28 in version
-                sub.w   #9,d4                   ; 10, at 32 in 11, 36 in 12
+                sub.w   #9,d4                   ; 10, 32 in 11 and so on
                 bgt.s   .later
                 moveq   #0,d4
 .later:         lsl.w   #2,d4
@@ -419,6 +435,13 @@ YMXR_init:
                 PIECE   copy_2
                 bsr     ymxr_copysites
                 ENDPIECE copy_2
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+; And the same for an effect that copies from frame and defers a start
+; (copy_wait.S).
+                PIECE   copydefer_3
+                bsr     ymxr_cwinit
+                ENDPIECE copydefer_3
+                .endif
                 .endif
 ; The same for the sync: its frame values, its reads, and for a tune that
 ; syncs a voice the branch to its register steps (sync.S).
@@ -505,6 +528,9 @@ YMXR_init:
                 move.l  d6,-(sp)
                 moveq   #0,d6
 .banks:
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
+                lea     ymxr_ref(pc),a2         ; for HANDLER
+                .endif
 ; The tick handlers. In each one, init writes the addresses of its cells into
 ; the instructions that step the place and that repeat the source. Until a
 ; start, the place is the parked one with a marker, and the register is R0
@@ -514,8 +540,7 @@ YMXR_init:
 ; one bit for each effect in the mask of that kind. In a linked player, these
 ; are the effects that start a source of that kind, one after the other
 ; (doc/LINKER.md).
-                lea     ymxr_tick0(pc),a5
-                adda.w  d6,a5
+                HANDLER ymxr_tick0
                 move.b  ymxr_k_effect+1(pc),d4
                 moveq   #3,d2
 .link:          lsr.b   #1,d4
@@ -551,8 +576,7 @@ YMXR_init:
 .nolink:        dbra    d2,.link
                 ENDPIECE effects_3
                 PIECE   counted_1
-                lea     ymxr_cnt0(pc),a5
-                adda.w  d6,a5
+                HANDLER ymxr_cnt0
                 move.b  ymxr_k_counted+1(pc),d4
                 moveq   #3,d2
 .linkc:         lsr.b   #1,d4
@@ -565,8 +589,7 @@ YMXR_init:
 
                 .if     YMXR_NEST|YMXR_CALLBACKS
                 PIECE   one_1
-                lea     ymxr_one0(pc),a5
-                adda.w  d6,a5
+                HANDLER ymxr_one0
                 move.b  ymxr_k_one+1(pc),d4
                 moveq   #3,d2
 .one:           lsr.b   #1,d4
@@ -662,8 +685,7 @@ YMXR_init:
 ; Each of the two handlers of a square aims the vector at the other one
 ; (ticks.S, SQUARE).
                 PIECE   square_1
-                lea     ymxr_sq0(pc),a5
-                adda.w  d6,a5
+                HANDLER ymxr_sq0
                 move.b  ymxr_k_square+1(pc),d4
                 moveq   #3,d2
 .sq:            lsr.b   #1,d4
@@ -724,18 +746,8 @@ YMXR_init:
 ; handler. A start writes the values, the loop cells and the loop word. A
 ; timer only reaches one of these handlers after a start has aimed its vector
 ; at it.
-;
-; In the largest cores some of these handlers are more than 32,767 bytes from
-; here. That is too far for a displacement, and rmac writes such a lea without
-; an error (Pieces.cut of the build reports it). ymxr_tick0 is near enough.
                 PIECE   two_1
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF&YMXR_BUFFERED
-                lea     ymxr_tick0(pc),a5
-                adda.w  #ymxr_two0-ymxr_tick0,a5
-                .else
-                lea     ymxr_two0(pc),a5
-                .endif
-                adda.w  d6,a5
+                HANDLER ymxr_two0
                 move.b  ymxr_k_two+1(pc),d4
                 moveq   #3,d2
 .linktwo:       lsr.b   #1,d4
@@ -751,13 +763,7 @@ YMXR_init:
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
                 PIECE   three_1
-                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
-                lea     ymxr_tick0(pc),a5
-                adda.w  #ymxr_three0-ymxr_tick0,a5
-                .else
-                lea     ymxr_three0(pc),a5
-                .endif
-                adda.w  d6,a5
+                HANDLER ymxr_three0
                 move.b  ymxr_k_three+1(pc),d4
                 moveq   #3,d2
 .linkthree:     lsr.b   #1,d4
@@ -776,13 +782,7 @@ YMXR_init:
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
                 PIECE   envelope_1
-                .if     YMXR_DEFER&YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
-                lea     ymxr_tick0(pc),a5
-                adda.w  #ymxr_env0-ymxr_tick0,a5
-                .else
-                lea     ymxr_env0(pc),a5
-                .endif
-                adda.w  d6,a5
+                HANDLER ymxr_env0
                 move.b  ymxr_k_envelope+1(pc),d4
                 moveq   #3,d2
 .linkenv:       lsr.b   #1,d4
@@ -800,13 +800,12 @@ YMXR_init:
 .nolinkenv:     dbra    d2,.linkenv
                 ENDPIECE envelope_1
                 PIECE   countedthree_1
-                .if     YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)
-                lea     ymxr_tick0(pc),a5
-                adda.w  #ymxr_cwide0-ymxr_tick0,a5
+                .if     YMXR_MAP&(YMXR_BUFFERED|YMXR_PERF)&(YMXR_DEFER=0)
+                lea     ymxr_tick0(pc),a5       ; as far from init as those of
+                adda.w  #ymxr_cwide0-ymxr_tick0,a5      ; HANDLER
                 .else
-                lea     ymxr_cwide0(pc),a5
+                HANDLER ymxr_cwide0
                 .endif
-                adda.w  d6,a5
                 move.b  ymxr_k_countedthree+1(pc),d4
                 moveq   #3,d2
 .linkcwide:       lsr.b   #1,d4
@@ -902,11 +901,8 @@ YMXR_init:
                 .endif
                 PIECE   effects_4
                 .if     YMXR_DEFER
-                tst.w   d6
-                bne.s   .banked
-                move.w  #BANK,d6
-                bra     .banks
-.banked:
+                eori.w  #BANK,d6                ; bank 1 after bank 0
+                bne     .banks
                 .endif
                 move.l  (sp)+,d6
 
@@ -1204,6 +1200,14 @@ YMXR_init:
                 PIECE   pitch_2
                 bsr.w   ymxr_pitchaim
                 ENDPIECE pitch_2
+                PIECE   pitchcut_5
+                bsr.w   ymxr_qaim
+                ENDPIECE pitchcut_5
+                .if     YMXR_DEFER
+                PIECE   pitchwait_6
+                bsr.w   ymxr_waim
+                ENDPIECE pitchwait_6
+                .endif
                 .endif
 
 ; The address of DTX advance, written into play. The routine in the image
@@ -1496,11 +1500,11 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 subq.w  #1,d4                           ; 1.13)
 .barred:
                 .if     YMXR_MAP
-; A tune of version 12 has the twelve pitch columns before those. The table of
+; A tune of version 12 or 13 has the twelve pitch columns before those. The table of
 ; sites has them after the cut columns of a table with every group.
                 PIECE   pitch_3
                 cmp.w   #VERSION_PITCH,TF_VERSION(a1)
-                bne.s   .notpitch
+                bcs.s   .notpitch
                 sub.w   #PITCH_COLUMNS,d4
                 sub.w   #PITCH_COLUMN,d0
                 cmp.w   #PITCH_COLUMNS,d0

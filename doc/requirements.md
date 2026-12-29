@@ -54,8 +54,8 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R2.3** The sources, their index and the constants of a tune, which
   are outside the DTX table (R5). From version 10 on also the
   transformations (SPEC.md 3.4), from version 11 on the cuts (SPEC.md
-  3.5), from version 16 on the claim list (SPEC.md 3.6), and in version
-  17 the pitch block (SPEC.md 3.7).
+  3.5), from version 16 on the claim list (SPEC.md 3.6), and from version
+  17 on the pitch block (SPEC.md 3.7).
 - **R2.4** A player writes to the two chips. A reader does not, and
   reports the writes in a record (SPEC.md 7).
 - **R2.5** The layout and the packing are those of DTX (R1.2).
@@ -119,9 +119,11 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   include ticks, and neither the extra cost of a start with a mapping,
   under a cut, of copy from frame, on a sync target, on a pitch target or
   of a source with two or three columns, nor that of a sync at a start, a
-  remap, a recut, a new note or detune of a pitch source, or the sync
-  lengths that the frame writes for the next ticks. Those are measured
-  separately, in [playback costs](performance.md). For the mean see R4.4.
+  remap, a recut, a new note or detune of a pitch source, the sync
+  lengths that the frame writes for the next ticks, or the tests of a
+  frame in which a deferred start waits beside copy from frame. Those are
+  measured separately, in [playback costs](performance.md). For the mean
+  see R4.4.
 
   | Call limit | Cycles | Scanlines | Cycles per line |
   |---|---|---|---|
@@ -130,7 +132,7 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R4.6** The player reads each row once. For later rows it remembers
   the kept value of each field of an effect: the target, the select and
   the count, from version 10 on the mapping, from version 11 on the cut,
-  and in version 17 the note and the detune (R3.6, SPEC.md 1.10.3,
+  and from version 17 on the note and the detune (R3.6, SPEC.md 1.10.3,
   1.11.3, 1.14.2).
 - **R4.7** The floppy drives and the serial port are for the host. The
   player leaves the ports of the YM2149, the floppy controller and the
@@ -151,9 +153,11 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   the end must fit the registers of the target (R3.3, YMXS, SPEC.md
   3.2.2, 3.6.5, 3.10.2).
 - **R5.4** A tune file has every source that the tune uses (SPEC.md
-  3.1), from version 10 on every transformation and from version 11 on
-  every cut that a row selects (SPEC.md 3.4, 3.5), and in version 17
-  every detune (SPEC.md 3.7).
+  3.1), from version 10 on every transformation that a row selects for a
+  register (SPEC.md 3.4), from version 11 on every cut that a row selects
+  (SPEC.md 3.5), and from version 17 on every detune (SPEC.md 3.7). The
+  transformations of the levels and the shapes of a pitch source are in
+  its detunes and its rows.
 - **R5.5** SPEC.md 3 has the numbers, sizes and indexes for these, and
   3.4 to 3.7 those for transformations, cuts, claims, scales and
   detunes.

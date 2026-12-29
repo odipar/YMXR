@@ -98,7 +98,7 @@ tunes (1).
 | offset | bytes | what it is |
 |---|---|---|
 | 0 | 4 | `YMXM` |
-| 4 | 2 | Highest bound version (1.1), minimum `$0009`, maximum `$000C` |
+| 4 | 2 | Highest bound version (1.1), minimum `$0009`, maximum `$000D` |
 | 6 | 2 | N tunes (1 to 99) |
 | 8 | 8N | Entries 1 to N, each two unsigned longs (file offset A, byte count B) |
 | 8 + 8N | M | Names 1 to N (0.3) |
@@ -111,20 +111,20 @@ file up to a long. B does not include them.
 
 <a id="multi-errors"></a>
 
-**0.4 Reading.** A writer uses versions 9 to 12 (0.2), but a reader
-accepts 7 to 17. Tune i is bytes A to A + B - 1, from entry i. The names
+**0.4 Reading.** A writer uses versions 9 to 13 (0.2), but a reader
+accepts 7 to 18. Tune i is bytes A to A + B - 1, from entry i. The names
 begin at `8 + 8N`, and each ends at the next zero byte or at the end of
 the file.
 
 Report the first error, in the order of the table. F is the size of the
 file. In place of `<versions>` write
-`7, 8, 9, 10, 11, 12, 13, 14, 15, 16 or 17`.
+`7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 or 18`.
 
 | condition | reported as |
 |---|---|
 | F < 8 or bytes 0 to 3 differ from `YMXM` | `not a YMXM file` |
 | Version V from 3 to 6 (SPEC.md 3.3.5) | `version V has DTX2 tables, and this reads <versions>: write the tunes again with ym-to-ymxr or ymxs-to-ymxr` |
-| Version V outside 3 to 17 | `version V is not <versions>` |
+| Version V outside 3 to 18 | `version V is not <versions>` |
 | `N` is outside 1 to 99 | `N tunes, and a multi file has 1 to 99` |
 | 8 + 8N > F | `the entries of N tunes end past the file's F bytes` |
 | Entry i has A + B > F | `tune i is at A for B bytes, and the file has F` |
@@ -148,10 +148,11 @@ of the table it has a DTX image, with the same unit and, in DTX3, the
 same copies flag (DTX, SPEC.md 2.4 to 2.8, abi.md 1). The rows that the
 image unpacks to are equal to those of the tune file, byte for byte. The
 effects byte stays the same, and so do versions 7 to 11. For a tune file
-of version 12 to 17, the first row that applies is the bound version:
+of version 12 to 18, the first row that applies is the bound version:
 
 | Tune file | Bound version |
 |---|---|
+| Version 18 | 13 |
 | Version 17 | 12 |
 | Bit 6 of the effects byte set | 11 |
 | Bit 5 set and bit 6 clear | 10 |
@@ -169,13 +170,13 @@ every bound version:
 
 | Bit | Set when |
 |---|---|
-| 7 | Sync enabled, tune file versions 13 to 15, or 16 and 17 with bit 15 of the word at 10 set (SPEC.md 1.12) |
-| 6 | Sync length columns present, version 15, or 16 and 17 with bit 14 of that word set |
+| 7 | Sync enabled, tune file versions 13 to 15, or 16 to 18 with bit 15 of the word at 10 set (SPEC.md 1.12) |
+| 6 | Sync length columns present, version 15, or 16 to 18 with bit 14 of that word set |
 | 5 | Nonempty claim list (SPEC.md 3.6) |
-| 4 | Bar present, versions 16 and 17 with bit 13 of the word at 10 set (SPEC.md 1.13) |
+| 4 | Bar present, versions 16 to 18 with bit 13 of the word at 10 set (SPEC.md 1.13) |
 
 **Claims.** After the source index comes the claim list. It is the one
-of the tune file in versions 16 and 17, or one that a tool made for the
+of the tune file in versions 16 to 18, or one that a tool made for the
 implicit timers, in any version (tools.md 4.8). A list without initial
 claims and without entries is left out.
 
@@ -201,43 +202,46 @@ list does not have the pages for these loops.
 is the long at offset 20 of that file, and U is the word at Q (SPEC.md
 3.5.2).
 
-**Pitch block.** Bound version 12 has the pitch block of the tune file
-(SPEC.md 3.7) with two changes. The word at offset 18 of the block is the
-size of the block in bytes. The long at offset 20 is the size of the state
-block for the table of this tune, rounded up to a multiple of 4. The
-memory of the pitch sources comes after that state block (1.6). The size
-in the format block of the image can be that of another tune, because the
-tunes of a set or of a host player can share one reader (3.5, 7).
+**Pitch block.** Bound versions 12 and 13 have the pitch block of the
+tune file (SPEC.md 3.7) with two changes. The word at offset 18 of the
+block is the size of the block in bytes. The long at offset 20 is the
+size of the state block for the table of this tune, rounded up to a
+multiple of 4. The memory of the pitch sources comes after that state
+block (1.6). The size in the format block of the image can be that of
+another tune, because the tunes of a set or of a host player can share
+one reader (3.5, 7).
 
 **1.2 Layout.** Numbers after field names identify bound versions.
 
 | Bound field | offset | bytes | what it is |
 |---|---|---|---|
 | Magic | 0 | 4 | `YMXB` |
-| Version | 4 | 2 | `$0007`, `$0008`, `$0009`, `$000A`, `$000B`, `$000C` (1.1) |
+| Version | 4 | 2 | `$0007`, `$0008`, `$0009`, `$000A`, `$000B`, `$000C`, `$000D` (1.1) |
 | Rate | 6 | 2 | Original rate in Hz |
 | Effects | 8 | 1 | Original effects byte |
 | Sources | 9 | 1 | `S`, the number of source tables (1.1) |
 | Flags | 10 | 2 | Copy bytes 10 and 11, then write the flags to bits 7 to 4 (1.1). Read only those four bits. |
-| State | 12 | 4 | Unsigned state size in bytes, from image format block +4. In version 12 also the memory of the pitch sources (1.6). |
+| State | 12 | 4 | Unsigned state size in bytes, from image format block +4. In versions 12 and 13 also the memory of the pitch sources (1.6). |
 | Image | 16 | 4 | Signed image offset after DTX1 tables (1.3) or SNDH subtunes (3.1) |
 | Table | 20 | 4 | Unsigned image-relative offset. Use format block +8 for one table, packager offset otherwise (1.4). |
 | Index 7 to 9 | 24 | 4`S` | Sources 1 to `S`, one long each. Bits 30 to 0 are the offset of the DTX1 table from the start of the tune, and bit 31 marks a counted source (SPEC.md 3.1.6). Init reads the offset as a signed number, because a table in a resident bank (7.7) can be before the tune. |
 | Map 10 | 24 | 4 | Signed transformation block offset after the image (1.3) or SNDH images (3.1) |
 | Map 11 | 24 | 4 | As in 10 for effects bit 5, else 0 |
-| Map 12 | 24 | 4 | As in 11 |
+| Map 12 and 13 | 24 | 4 | As in 11 |
 | Index 10 | 28 | 4`S` | As in 7 to 9 |
 | Cuts 11 | 28 | 4 | Signed cut index offset after the source index (1.3) |
-| Cuts 12 | 28 | 4 | As in 11 for effects bit 6, else 0 |
+| Cuts 12 and 13 | 28 | 4 | As in 11 for effects bit 6, else 0 |
 | Index 11 | 32 | 4`S` | As in 7 to 9 |
-| Pitch 12 | 32 | 4 | Signed pitch block offset after the source index (1.3) |
+| Pitch 12 and 13 | 32 | 4 | Signed pitch block offset after the source index (1.3) |
 | Index 12 | 36 | 4`S` | As in 7 to 9 |
+| Reserved 13 | 36 | 4 | 0 |
+| Index 13 | 40 | 4`S` | As in 7 to 9 |
 | Claims | | | Claim list if byte 10 bit 5 is set (1.1) |
 | Cut index | | | With effects bit 6 set (1.1) |
-| Pitch block | | | Version 12 only (1.1) |
+| Pitch block | | | Versions 12 and 13 only (1.1) |
 | Source tables | | | Unchanged DTX1 tables 1 to `S` |
 | Table image | | | Standalone only |
-| Transformations | | | Standalone block and list in version 10, or in version 11 or 12 with effects bit 5 set (1.1) |
+| Transformations | | | Standalone block and list in version 10, or in versions 11 to 13 with effects bit 5 set (1.1) |
 
 Each part after the source index begins on a long, and so does each DTX1
 table. The claims, the cuts and the pitch block stay with their subtune,
@@ -255,12 +259,13 @@ block: frames copy what it needs into pages.
 one table. Write the layout of 1.2 as follows. Bytes 6 to 11 are those
 of the tune file, with the changes of 1.1.
 
-1. Copy format fields +4 and +8 to 12 and 20. In version 12 round
-   field 12 up to a multiple of 4 and add X of 1.6.
-2. Start the index at I = 24 (7 to 9), 28 (10), 32 (11) or 36 (12).
-   Append any claims at I + 4S.
+1. Copy format fields +4 and +8 to 12 and 20. In versions 12 and 13
+   round field 12 up to a multiple of 4 and add X of 1.6.
+2. Start the index at I = 24 (7 to 9), 28 (10), 32 (11), 36 (12) or
+   40 (13). Append any claims at I + 4S.
 3. For effects bit 6 append the cut index and store its offset at 28.
-4. For version 12 append the pitch block and store its offset at 32.
+4. For versions 12 and 13 append the pitch block and store its offset
+   at 32.
 5. Append DTX1 tables in order. Update offsets preserving bit 31.
 6. Append the image and store its offset at 16.
 7. If mapped, append the transformation block with list, store its
@@ -301,7 +306,7 @@ write to the MFP or to a vector, so after a -1 the timers of the host
 are as they were.
 
 1. Require `YMXB` and version `$0007` through `$0009`, or through
-   `$000C` with lookup (2.1, SPEC.md 3.3.5).
+   `$000D` with lookup (2.1, SPEC.md 3.3.5).
 2. Read image offset at 16 and effects at 8. Apply step 2 checks
    below. For byte 10 bit 7 use sync for R0 to R5 (SPEC.md 4.4.1).
    Read lengths from columns if bit 6 set, otherwise coarse bit 4
@@ -313,8 +318,8 @@ are as they were.
 5. Read S at 9 and the index. Read R and RR per source, rows from
    byte 16. Reject unreachable displacement reads (5.5). Effects
    bit 7 assigns S + 1 to frame values, initially 0 (SPEC.md 3.1.7).
-   In version 12 make the scales and the chains of 1.6.
-6. With lookup in version 10 or mapped 11 or 12, require a tagged
+   In versions 12 and 13 make the scales and the chains of 1.6.
+6. With lookup in version 10 or mapped 11 to 13, require a tagged
    list with valid entries. If nonempty require even `a2` at or
    beyond the player's last byte with space for fallback (5.1, 5.6).
    Leave the area unchanged on failure. Otherwise fill pages.
@@ -330,7 +335,7 @@ are as they were.
 | Without deferred starts | Bit 4 set |
 | Without lookup, with `-carried` only | Bit 7 set (SPEC.md 3.1.7). A linked core does not have this check. |
 | With lookup | Bit 5 set in versions 7 to 9 |
-| With lookup | Bit 5 set in version 11 or 12 and offset 24 contains 0 |
+| With lookup | Bit 5 set in versions 11 to 13 and offset 24 contains 0 |
 | With lookup | Bit 6 set in versions 7 to 10, or clear in version 11 |
 
 The player does not read fields 6 and 12. They are for the host: field 6
@@ -338,18 +343,31 @@ is the rate of the clock (5.4), and field 12 is needed for the size of
 the workspace (5.2). Of field 10 the player reads only bits 7 to 4 of
 the first byte.
 
-**1.6 The workspace of the pitch sources.** In version 12 the host
-provides more memory than the state block of the image. Field 12 is the
-size of that block, rounded up to a multiple of 4, plus X. X is the sum
-of these parts, also rounded up to a multiple of 4. R is the number of
-rows of a source, and w is 32, or 64 for target 34.
+**1.6 The workspace of the pitch sources.** In versions 12 and 13 the
+host provides more memory than the state block of the image. Field 12 is
+the size of that block, rounded up to a multiple of 4, plus X. X is the
+sum of these parts, also rounded up to a multiple of 4. R is the number
+of rows of a source, and w is 32, or 64 for target 34.
 
 | Part | Bytes |
 |---|---|
 | The two scales (SPEC.md 3.7.2) | 2K for each, together rounded up to a multiple of 4 |
 | Each source of a pair | The sum of the next table |
-| Each pair | 2wR + w + 42 |
-| At the end | L, the largest wR, once and again for each full 65,536 - L bytes of the parts above |
+| Each pair in version 12 | 2wR + w + 42 |
+| Each pair in version 13 | n(h + wR) + w + 66 |
+| At the end | L, the bytes of the longest chain, once and again for each full 65,536 - L bytes of the parts above |
+
+A pair has n chains (below). A chain has wR bytes, and in version 13
+another h before them. These depend on the flags of the pair (SPEC.md
+3.7.3). The last column has the bytes for a pair with a source of 32 rows
+on targets 31 to 33, which are 2,122 in version 12.
+
+| Bits set | n | h | Bytes for the pair |
+|---|---:|---:|---:|
+| None | 2 | w | 2,210 |
+| 15 | 2 | 128 | 2,402 |
+| 15 and 14 | 2 | 192 | 2,530 |
+| 15, 14 and 13 | 3 | 192 | 3,746 |
 
 In the next table the row before row 0 is row R - 1. A row *writes its
 period* if it has another level than the row before. For target 34 each
@@ -366,7 +384,7 @@ row does, and in a source with one level row 0 does.
 | Each two levels in two rows that follow each other | 10, with 2 more for target 34, and 4 more if their numbers differ by 2 or more |
 | Each 16 of these, and those left over | 22, with 2 more if their number is not 8 or 16 |
 
-These are examples:
+These are examples, with the pair in version 12:
 
 | Source | Rows | Levels | Bytes for the source | Bytes for each pair |
 |---|---|---|---|---|
@@ -389,6 +407,24 @@ chains, each at a multiple of w. A frame changes the periods in them
 
 A handler writes only the low word of the vector, so a chain does not
 cross a multiple of 65,536. The last part of X is needed for this.
+
+With bit 15 of its flags set, the chains of a pair have more handlers
+before those of the rows:
+
+| Handler | Tick |
+|---|---|
+| Entry | Row F of the cut, after row L |
+| Whole | The first row after a change of the cut or after a switch, with its complete period (SPEC.md 5.1.4) |
+| End, only with bit 14 | Row L, where a deferred start makes its switch |
+
+In a row with another cut the frame fills the chain that does not run,
+as for a coarse bit of 1. In that chain row L aims the vector at the
+entry handler. The frame then moves the vector to the whole handler.
+
+A deferred start also fills a chain that does not run, and the switch
+moves the vector there. Another deferred start can replace this one, and
+then fills the next chain. So a pair needs a third chain if such a start
+can be one of the pair that runs (bit 13).
 
 ---
 
@@ -435,13 +471,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,008 | - |
-| `YMXR_sndh-map.bin` | 20 | 22,986 | - |
+| `YMXR_sndh-defer.bin` | 12 | 3,004 | - |
+| `YMXR_sndh-map.bin` | 20 | 24,510 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
-| `YMXR_sndh-map-cb.bin` | 84 | 1,420 | 1,046 |
+| `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 16,368 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 18,102 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -470,9 +506,9 @@ claim list (tools.md 4.8), and bit 5 is 0.
 
 **Core selection.** The core has the features that the caller selected.
 It also has deferral if any subtune has bit 4 of the effects byte, and
-lookup if any has bit 5, 6 or 7 or is of version 12. To choose how ticks
-read, measure from the first handler, the core start plus field 26 (0
-without lookup or ring), to the end of the bound tunes and sources. Up
+lookup if any has bit 5, 6 or 7 or is of version 12 or 13. To choose how
+ticks read, measure from the first handler, the core start plus field 26
+(0 without lookup or ring), to the end of the bound tunes and sources. Up
 to 32,767 bytes use PC-relative reads. If a set of two subtunes or more
 is longer, write a room (3.5). For one subtune, or if the room would be
 out of reach too, use absolute reads (5.5). If the caller selected one
@@ -488,7 +524,7 @@ of the two, use that one, and report an error if the reach is too short
 | Play | 8 | 4 | `bra.w` to play (2.9) |
 | Magic | 12 | 4 | `YMXS` |
 | Version | 16 | 2 | 1 |
-| Maximum version | 18 | 2 | 9 by default, 12 with lookup (2.1) |
+| Maximum version | 18 | 2 | 9 by default, 13 with lookup (2.1) |
 | `YMXR_FIXED` | 20 | 2 | Bytes before the state block (table below) |
 | Flags | 22 | 2 | See 2.3 |
 | State | 24 | 2 | State byte offset (2.4) |
@@ -530,7 +566,7 @@ init returns -1 (1.5).
 | Lean | 1 | `YMXR_AEOI=1` requires `YMXR_NEST=0`. Ticks retain entry level. Init clears MFP vector bit 3 for automatic end of interrupt. Stop restores it. | Leave the vector register to the player. If an MFP handler lowers the level, every timer can interrupt it, also the one that it handles (5.2). |
 | PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles for each column on a step or a loop. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
 | Defer | 3 | `YMXR_DEFER=1`. Frame arms the start. The tick reading the last row of the current cut performs it (SPEC.md 4.8). | Required for effects bit 4. |
-| Map | 4 | `YMXR_MAP=1`. Reads bound versions through 12. Lookup ticks write transformed entries. Supports starts under cuts, recuts, copy from frame and pitch targets (SPEC.md 1.10, 1.11, 3.1.7, 1.14). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward), and for pitch targets (tune version 17). |
+| Map | 4 | `YMXR_MAP=1`. Reads bound versions through 13. Lookup ticks write transformed entries. Supports starts under cuts, recuts, copy from frame and pitch targets (SPEC.md 1.10, 1.11, 3.1.7, 1.14). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward), and for pitch targets (tune versions 17 and 18). |
 | Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
 | Callbacks | 6 | `YMXR_CALLBACKS=1`. Init reads callbacks (2.7). Handler paths reserve four bytes after `rte` (2.11). | Callbacks preserve modified registers and end in `rte`. |
 | Ring | 7 | `YMXR_BUFFERED=1`. Init returns the address of advance in `a0` if the host passes the signatures (2.7). Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play, and init and exit outside advance (2.12). |
@@ -548,10 +584,10 @@ the core (3.1).
 
 **2.6 Workspace.** It begins at align(core address + field 32), with
 `YMXR_FIXED` bytes. Then comes the memory of field 12 of the bound tune:
-the state block of the image, and in version 12 the parts of 1.6. The
-file ends with align(field 20 + the largest field 12) + 2 zero bytes for
-it. The 2 extra bytes are needed because the file can be loaded at any
-even address, and the workspace must be on a long (3.1).
+the state block of the image, and in versions 12 and 13 the parts of 1.6.
+The file ends with align(field 20 + the largest field 12) + 2 zero bytes
+for it. The 2 extra bytes are needed because the file can be loaded at
+any even address, and the workspace must be on a long (3.1).
 
 **2.7 Init.** `d0.w` is the subtune s. Init preserves all registers,
 except `a0` in a buffered core (step 8). A host that has more to pass
@@ -656,7 +692,7 @@ For the first flag that is missing, the message begins with
 | Lean tick | 1 | `the lean tick asked for needs bit 1 set` |
 | PC-relative reads | 2 | `the row read through the program counter asked for needs bit 2 set` |
 | Any subtune with effects bit 4 | 3 | `a subtune that defers a start needs bit 3 set` |
-| Any subtune with effects bit 5, 6 or 7, or of version 12 | 4 | `a subtune that maps a value, cuts a source, copies from frame or uses a pitch target needs bit 4 set` |
+| Any subtune with effects bit 5, 6 or 7, or of version 12 or 13 | 4 | `a subtune that maps a value, cuts a source, copies from frame or uses a pitch target needs bit 4 set` |
 | Callbacks | 6 | `the callbacks asked for need bit 6 set` |
 | Buffered play | 7 | `the ring asked for needs bit 7 set` |
 
@@ -861,6 +897,7 @@ to a later tick of the timer.
 | Event limit | Value |
 |---|---:|
 | Maximum ticks | 31 |
+| Maximum ticks before an arming | 5 |
 | First excess tick | 32 |
 | G range (MFP cycles) | 0 to 32,767 |
 | G upper bound, exclusive (multiples of shortest T) | 31 |
@@ -872,6 +909,26 @@ to a later tick of the timer.
 | Interrupt entry and `rte` (68000 cycles) | 64 |
 
 With a shorter T, a core without buffering loses ticks too.
+
+For a deferred start this limit is wider, because an arming that misses
+the last tick of a pass waits for a whole pass. If the model has that
+tick at most G + L / 8 before or after the call, the code of the frame
+has the pass count of the effect after it, modulo 256. At the arming,
+play subtracts it from the real count:
+
+| Difference | What play does |
+|---|---|
+| 0 or more | Makes the start, since the tick has come |
+| -1 | Writes the hook, and the tick makes the start |
+| -2 to -5 | Runs the ticks up to the end of the pass before, at most five of them, then writes the hook |
+| Below -5 | Writes the hook, since the timer has lost ticks |
+
+The handlers of a pitch source do not count their passes. For these play
+calculates the difference from the vector and the counter of the timer.
+
+A row can defer a start after a source that plays once and has ended in
+the model. If the timer still counts, play first runs its last ticks, at
+most five of them.
 
 To replace the value of a register, change its byte in the block of the
 next slot before play
@@ -1295,7 +1352,7 @@ the keyboard processor.
 1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`). Use
    40 columns at low resolution, 80 otherwise. Clear (`ESC E`). Under
    Supexec save the palette and set the colours below. Print
-   `YMXR 0.47.2 at $`, eight-digit hex SNDH address and `, SPACE
+   `YMXR 0.48.0 at $`, eight-digit hex SNDH address and `, SPACE
    ends`. The number is the version of the release (tools.md 20.3).
    For bit 1 without 50 Hz colour (4.7 step 4), print a blank line,
    `This tune needs a 50 Hz colour display` and `Any key ends the
@@ -1770,7 +1827,10 @@ the bound tune. The host also does this:
   itself, also those of the host. If a handler of the host lowers the
   level, every timer can interrupt it, also the one that it handles.
 - Call play once in each frame, at the rate in field 6 of the bound
-  tune. Call stop before another init with the same workspace.
+  tune. With faster calls a deferred start from or to a pitch source can
+  still wait in a row that sets a note or a cut for the source after it
+  (SPEC.md 6.2, rule 7(d)). That note or cut can then be left out. Call
+  stop before another init with the same workspace.
 - Call play at interrupt level 5 or lower. A handler of an MFP timer
   begins at level 6, so it first lowers the level (`move.w #$2500,sr`).
   At level 6 or 7 every tick waits until play returns, and a timer with
@@ -2007,32 +2067,33 @@ These are the fields at 4, 6, 8, 9, 12, 16 and 20. I is Z plus the
 signed field 16. C stays relative to the image. Before the closing
 brace, add these where they apply (3.1), in this order:
 
-- Append `,"transformations":X` for all V = 10 files and for V = 11 or
-  12 files with E bit 5 set. X = Z + signed long at 24.
-- Append `,"cuts":Q` for V = 11 or 12 files with E bit 6 set. Q = Z +
-  signed long at 28.
-- For V = 12 append `,"pitch":D`. D = Z + signed long at 32.
+- Append `,"transformations":X` for all V = 10 files and for V = 11 to
+  13 files with E bit 5 set. X = Z + signed long at 24.
+- Append `,"cuts":Q` for V = 11 files and for V = 12 or 13 files with E
+  bit 6 set. Q = Z + signed long at 28.
+- For V = 12 or 13 append `,"pitch":D`. D = Z + signed long at 32.
 
 Then come these lines, in order.
 
 1. If bit 5 of byte 10 is set emit
    `{"part":"claims","at":P,"count":N,"bytes":B}`.
    P follows the source index. N = word at P, B = 4 + 6N.
-2. For V = 11 or 12 with E bit 6 set emit
+2. If the header has `cuts` emit
    `{"part":"cuts","at":Q,"count":U,"bytes":B}`.
    U = word at Q, B = 2 + 8U.
-3. For V = 12 emit `{"part":"pitch","at":D,"count":N,"bytes":B}`.
+3. For V = 12 or 13 emit
+   `{"part":"pitch","at":D,"count":N,"bytes":B}`.
    N = word at D + 16, the number of pairs, B = word at D + 18.
-4. Emit `{"part":"source","number":i,"at":A}` for i = 1 to S.
-   Index starts at 24, 28 for V = 10, 32 for V = 11 or 36 for V = 12.
-   A = Z + bits 30 to 0 of entry i.
+4. Emit `{"part":"source","number":i,"at":A}` for i = 1 to S. The index
+   starts at 24, 28 for V = 10, 32 for V = 11, 36 for V = 12 or 40 for
+   V = 13. A = Z + bits 30 to 0 of entry i.
 
 Only for a bound tune in a separate file (1.3, 1.4) these follow. F is
 the size of the file.
 
 5. For positive field 16 emit `{"part":"image","at":I,"bytes":B}`.
    B = X - I if step 6 applies, else F - I.
-6. For V = 10 to 12 with positive field 24 emit
+6. For V = 10 to 13 with positive field 24 emit
    `{"part":"transformations","at":X,"count":T,"bytes":B}`.
    T = word at X. B = F - X includes list and padding.
 

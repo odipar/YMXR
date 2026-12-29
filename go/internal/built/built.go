@@ -1,5 +1,5 @@
-// Package built has a tune of version 10 and one of version 17 as columns, for
-// the tests of the Go code. The Java tests use BuiltTunes for this.
+// Package built has tunes of versions 10, 17 and 18 as columns, for the tests
+// of the Go code. The Java tests use BuiltTunes for this.
 package built
 
 import (
@@ -179,6 +179,17 @@ func PitchSources() *ymxr.Sources {
 		ymxr.SourceOf(ymxr.Buzzer, 0, []byte{0x08, 0x1A, 0x2C, 0x9E}, 0)})
 }
 
+// PitchSourcesOf returns the sources of Pitched, and source 4 of PitchedCut if
+// the tune has cuts.
+func PitchSourcesOf(columns ymxr.Columns) *ymxr.Sources {
+	sources := PitchSources()
+	if ymxr.HasCuts(columns.Effects) {
+		sources = ymxr.Passed(append(sources.All(),
+			ymxr.SourceOf(ymxr.SID, 0, []byte{15, 10, 5, 0x80}, 0)))
+	}
+	return sources
+}
+
 // PitchedCut returns Pitched with mapping and cut columns, and with effect 3 on
 // Timer C. It starts source 4 on setR10 through Fade. Row 2 changes the cut to
 // rows 1 and 2 of the source, and row 4 starts it with all rows again.
@@ -207,15 +218,34 @@ func PitchedCut() ymxr.Columns {
 	return columns
 }
 
+// PitchedParts returns PitchedCut with cuts and a deferred start on the pitch
+// sources, which needs version 18 (SPEC.md 3.3.5).
+//
+//   - Effect 0 starts source 1 with rows 2 to 5, and row 2 changes these to
+//     rows 4 to 7. Row 3 has the start of source 2 without a cut, and it waits
+//     for the last of those rows.
+//   - Effect 1 plays rows 1 and 2 of source 3 from row 9 on. Row 4 starts this
+//     source with all rows again.
+//   - Effect 2 has source 1 without a cut, so that pair has no flag.
+func PitchedParts() ymxr.Columns {
+	columns := PitchedCut()
+	c, cut := columns.Column, ymxr.CutColumn
+	c[cut][0], c[cut][2], c[cut][3], c[cut][columns.Repeat] = 0x82, 0x83, 0x80, 0x82
+	c[ymxr.Effect+2][3], c[ymxr.Effect+3][3] = 0x80|ymxr.Deferred|5, 100
+	c[cut+1][columns.Repeat], c[cut+1][9] = 0x80, 0x81
+	columns.Effects |= ymxr.Defers | ymxr.PitchCuts
+	columns.Cuts = append(columns.Cuts, ymxr.Cut{First: 2, Last: 5}, ymxr.Cut{First: 4, Last: 7})
+	pairs := columns.Pitch.Pairs
+	pairs[0].Cuts, pairs[0].Waits = true, true
+	pairs[2].Cuts, pairs[3].Cuts = true, true
+	return columns
+}
+
 // PitchFile returns the tune file for these columns, with the sources of
 // Pitched and source 4 of PitchedCut, and without padding.
 func PitchFile(columns ymxr.Columns) ([]byte, error) {
-	sources := PitchSources()
-	if ymxr.HasCuts(columns.Effects) {
-		sources = ymxr.Passed(append(sources.All(),
-			ymxr.SourceOf(ymxr.SID, 0, []byte{15, 10, 5, 0x80}, 0)))
-	}
-	out, err := ymxr.Pack(columns, sources, 50, 1, 256, ymxr.Plain(), report.Quiet(), "pitch")
+	out, err := ymxr.Pack(columns, PitchSourcesOf(columns), 50, 1, 256, ymxr.Plain(),
+		report.Quiet(), "pitch")
 	if err != nil {
 		return nil, err
 	}

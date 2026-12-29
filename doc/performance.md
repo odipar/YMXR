@@ -56,9 +56,10 @@ tick on the ST](#the-cycles-of-a-tick-on-the-st), which include entry,
 return and waits for the bus. With buffering, add the advance.
 
 R4.5 counts some parts of the play call separately: mapped starts,
-remaps, starts under a cut, recuts, starts of copy from frame, starts of
-sources with two or three columns, and the [work for a
-sync](#a-sync-at-a-start). Count them once in the total.
+remaps, starts under a cut, recuts, starts of copy from frame, the
+[tests beside one that waits](#copy-from-frame), starts of sources with
+two or three columns, and the [work for a sync](#a-sync-at-a-start).
+Count them once in the total.
 
 **Can a digidrum lose ticks?** Yes, if its period is shorter than the
 longest time that its interrupt waits. At 8,000 ticks a second the
@@ -81,7 +82,7 @@ shorter (tools.md 4.9). Both make the tune file larger:
 | `-k2 -extra50` | 2,072 | 33,676 |
 
 If the call is still too long, use [buffering](buffered.md), which needs
-7 to 8 KB more memory, or 12 to 23 KB with deferred starts, mappings,
+7 to 8 KB more memory, or 12 to 24 KB with deferred starts, mappings,
 cuts, copies from frame or pitch sources
 ([measured](choice.md#buffered-play)). The main loop then prepares
 frames in advance and puts them in a ring, and the play call in the
@@ -139,7 +140,7 @@ call, and the yellow one an estimate of the time for the ticks. Add
 **Does a set of tunes play slower than one tune?** No. One reader is
 enough for all tables of a set that differ only in their period, because
 the [front](BINARIES.md#3-the-sndh-file) of the file writes the period
-at init. The kit's 29 DTX3 tunes at 50 Hz need 6 readers without a
+at init. The kit's 30 DTX3 tunes at 50 Hz need 6 readers without a
 front, and 1 with it, if each is packed separately. In DTX7 the period
 is 32 rows in every tune, so the same tunes need 1 reader without a
 front. A set can also be too long for PC-relative ticks to reach all of
@@ -1331,7 +1332,7 @@ it, each of these calls is within the budget.
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
 | sync-starts | 7,986 | 3,334 |
-| sync-copies | 8,940 | 5,714 |
+| sync-copies | 8,940 | 5,684 |
 | sync-start-copies | 11,302 | 5,900 |
 | sync-heads | 8,560 | 4,330 |
 | sync-targets | 8,474 | 4,262 |
@@ -1499,7 +1500,9 @@ of these operations in each row. The sources of three columns are for
 `setVoice` and have several coarse values, so their ticks first write 15
 (SPEC.md 5.1.3). Waits above 1,003 cycles are in bold. In the plain
 player a wait can be longer on the timer of the operation itself than on
-another timer. In the buffered player it is the same on all timers.
+another timer. In the buffered player it is the same on all timers. Only
+for a recut of a pitch source it is shorter on another timer, 196 cycles
+as in the plain player.
 
 | a tick waits for | plain, the same timer | plain, another timer | buffered |
 |---|---:|---:|---:|
@@ -1513,16 +1516,19 @@ another timer. In the buffered player it is the same on all timers.
 | a start of copy from frame, three columns | 840 | 320 | 428 |
 | a recut of one column | 342 | 348 | 216 |
 | a recut of three columns | 768 | 348 | 456 |
-| a deferred start of one column | 335 | 336 | 472 |
-| a deferred start of three columns | 333 | 448 | 716 |
-| a deferred mapped start of three columns | 335 | 472 | 996 |
-| the same, with the switch at a play call | - | - | **1,564** |
+| a deferred start of one column | 335 | 336 | 420 |
+| a deferred start of three columns | 333 | 448 | 664 |
+| a deferred mapped start of three columns | 335 | 472 | 944 |
+| the same, with the switch at a play call | - | - | **1,376** |
 | a recut of three columns beside a pending start | **3,735** | 520 | 760 |
-| a recut of three columns beside a pending mapped start | **4,383** | 520 | 992 |
+| a recut of three columns beside a pending mapped start | **4,383** | 520 | 940 |
 | a tick of a pitch source | - | 168 | 168 |
 | a start of a pitch source | 86 | 168 | 168 |
 | a new note of a pitch source | 94 | 168 | 168 |
 | a new note of a pitch source, the fine bytes alone | 94 | 168 | 168 |
+| a recut of a pitch source | 524 | 196 | 554 |
+| a deferred start of a pitch source | 144 | 304 | 324 |
+| a deferred start of the pitch source that runs | 141 | 304 | 324 |
 | a sync of length 1 | - | 184 | 184 |
 | a sync of length 16 | - | **1,144** | **1,144** |
 | a start on a sync target, length 1 | - | 420 | 520 |
@@ -1553,7 +1559,8 @@ of the call ([events near a frame
 boundary](buffered.md#events-near-a-frame-boundary)). With the G of a
 program, 102 MFP cycles, that is one pass in 240 at 50 Hz, if the passes
 end at random times in the frame. If a pass is exactly as long as a
-frame, it can be every pass.
+frame, it can be every pass. A row that arms a start also makes it
+itself if that tick has come earlier in the same play call.
 
 </details>
 
@@ -1662,9 +1669,9 @@ have the entries of an SNDH file, and their sizes are in
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
 | Plain | 15,766 | 15,464 |
-| Deferred | 21,066 | 20,944 |
-| Lookup | 38,766 | 38,534 |
-| Lookup and deferred | 51,548 | 53,352 |
+| Deferred | 21,062 | 20,940 |
+| Lookup | 40,290 | 40,314 |
+| Lookup and deferred | 54,860 | 56,664 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1788,12 +1795,12 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 16,800 | 15,640 |
+| PC-relative growth | 18,324 | 18,952 |
 | Cuts | 3,558 | 4,122 |
-| Copy from frame | 2,828 | 2,946 |
-| Sync and handlers | 5,696 | 5,754 |
+| Copy from frame | 2,868 | 2,986 |
+| Sync and handlers | 5,696 | 5,922 |
 | Claim list | 1,464 | 1,552 |
-| Pitch sources | 3,396 | 3,396 |
+| Pitch sources | 4,894 | 6,236 |
 
 | Cut code | Routines | Frame code per effect |
 |---|---|---|
@@ -1850,7 +1857,7 @@ copy from frame and without ticks.
 | Frame operation | Cycles |
 |---|---|
 | Extra register work | 74 to 442 |
-| Test handler and set vector | 36 to 1,640 |
+| Test handler and set vector | 36 to 1,892 |
 | Mark row and restore vector | 70 to 144 |
 
 Before the writes, the frame needs the copy mask. After a row that sets
@@ -1862,8 +1869,20 @@ tests whether a start is pending.
 
 | Frame mask | Ordinary | Deferred |
 |---|---|---|
-| Read records | 634 to 1,634 | 902 to 1,480 |
+| Read records | 634 to 1,634 | 844 to 1,434 |
 | Reuse mask | 62 | 142 |
+
+**What does a start that waits add?** The tick that makes a deferred
+start can come inside the play call. If the timer copies a register
+before or after that start, the frame therefore tests just before it
+writes the register whether the start has been made (SPEC.md 4.4). The
+table has the cycles of these tests in a play call that arms the start.
+The ticks cost the same as before.
+
+| A row that arms a start and sets | plain | buffered |
+|---|---:|---:|
+| one of these registers | 328 to 340 | 360 |
+| three of these registers | 652 to 792 | 568 |
 
 When does an effect get the faster handler? A read of the records marks
 all four effects for a test. Each later frame without such a read tests
@@ -1881,13 +1900,13 @@ the start of the effect up to the rate.
 | two | 1110 to 1150 | 1336 to 1354 |
 | three | 1366 | 1532 |
 
-| Mapped start | Deferred cycles |
-|---|---|
-| One column | 1,452 to 1,722 |
+| Mapped start | Ordinary | Deferred |
+|---|---|---|
+| One column | 1,328 | 1,452 to 1,722 |
 
 R4.5 does not count `ymxr_copystart`, the start through the identity,
-and `ymxr_copylook`, that through a transformation. These calls are in
-DTX3 at unit 2.
+`ymxr_copylook`, that through a transformation, and the tests beside a
+start that waits. These calls are in DTX3 at unit 2.
 
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
@@ -1896,10 +1915,11 @@ DTX3 at unit 2.
 | copy from frame replaced and replacing, at the frame and deferred, and recut | 8264 | 6222 |
 | copy from frame beside a mapped source, its timer remapped to mapping 0 | 4834 | 3662 |
 | copy from frame through transformations, remapped, deferred and beside a mapped source | 10936 | 6584 |
+| copy from frame on a register that another timer copied before | 6132 | 4370 |
 
 | Copy sample | Tunes | Deferred | Whole calls over budget | Effects at start |
 |---|---|---|---|---|
-| First rows | 5 | 2 | 4 | 3 or 4 |
+| First rows | 6 | 2 | 4 | 3 or 4 |
 
 ## The claim list
 
@@ -2012,6 +2032,40 @@ cost. The limit for the play call does not include these cycles
 once for each effect that plays it, and that of the scales. A source of 64
 rows and 16 levels needs 47 ms at 8 MHz.
 
+**What does a cut cost?** A tick under a cut writes the same registers as
+in the whole source, for the same number of cycles. The first tick after
+another cut costs 104 cycles, as one that writes three registers. On an
+effect on which a cut of the source or a deferred start comes at any time
+in the tune, a start and a new note cost more:
+
+| Source, under a cut | Start | Another note or detune | The same with a coarse bit of 0 | Another cut | Init |
+|---|---|---|---|---|---|
+| 8 rows, 8 levels | 2,296 to 2,930 | 2,050 to 2,356 | 780 to 782 | 2,890 to 3,198 | 43,368 to 43,740 |
+| 16 rows, 8 levels | 2,468 to 3,170 | 2,222 to 2,596 | 904 to 906 | 3,062 to 3,348 | 70,458 to 71,734 |
+| 32 rows, 16 levels | 3,076 to 3,870 | 3,096 to 3,338 | 1,256 | 3,670 to 3,970 | 195,584 |
+| 64 rows, 16 levels | 3,864 to 4,740 | 3,922 to 4,220 | 1,644 | 4,458 to 4,882 | 379,798 |
+| 64 rows, 16 levels, in steps of 5 | 4,044 to 5,732 | 4,168 to 5,146 | 1,644 | 4,638 to 5,008 | 385,264 |
+
+These cycles are for a player without deferred starts. With deferred
+starts in the player each of them is 92 to 172 cycles more, except init.
+The other effects of the tune cost what they do without a cut.
+
+**What does a deferred start cost?** The frame of its row fills the
+handlers, as for an immediate start. It also prepares the switch, and
+replaces a start that still waits. This table is for a player with
+deferred starts:
+
+| Source, with a deferred start | Immediate start | Deferred start after another pitch source | After a source of volumes | After the same source | Init | Init with a third chain |
+|---|---|---|---|---|---|---|
+| 8 rows, 8 levels | 2,474 to 3,430 | 4,782 to 5,728 | 5,420 to 5,558 | 5,524 to 5,682 | 44,630 to 44,878 | 51,118 to 51,550 |
+| 16 rows, 8 levels | 2,646 to 3,590 | 4,954 to 5,888 | 5,584 to 5,710 | 5,724 to 5,878 | 71,720 to 72,872 | 82,316 to 84,184 |
+| 32 rows, 16 levels | 3,554 to 4,302 | 5,828 to 6,550 | 6,372 | 6,540 to 6,598 | 196,846 | 215,826 |
+| 64 rows, 16 levels | 4,412 to 5,192 | 6,654 to 7,440 | 7,262 | 7,424 to 7,496 | 381,060 | 416,836 |
+| 64 rows, 16 levels, in steps of 5 | 4,724 to 5,768 | 7,032 to 8,148 | 7,706 to 7,978 | 7,670 to 8,104 | 386,526 | 422,610 |
+
+A source has a third chain of handlers if a deferred start of it can come
+while it runs (BINARIES.md 1.6).
+
 | Other cycles of a pitch source | Cycles |
 |---|---|
 | a reset of the place | 754 |
@@ -2020,9 +2074,15 @@ rows and 16 levels needs 47 ms at 8 MHz.
 | a row that sets no column, with 3 timers | 104 |
 | a row that sets no column, with 4 timers | 108 |
 | 1,000 entries of a scale, at init | 86,000 |
+| a deferred start of a source of volumes, after a pitch source | 3,168 |
+| the switch of a deferred start on Timer A or B | 104 |
+| the switch of a deferred start on Timer A or B, with `timerReset` | 134 |
+| the switch of a deferred start on Timer C or D | 144 |
+| the switch of a deferred start on Timer C or D, with `timerReset` | 174 |
 
 The twelve columns of the note and the detune are the largest part of the
-cost of a row that sets no column.
+cost of a row that sets no column. The cycles of a switch are those above
+the same tick without the switch.
 
 </details>
 
@@ -2035,11 +2095,11 @@ These tables compare the buffered core (BINARIES.md 2.12) with the plain
 one. For the total work, see [play and advance
 together](buffered.md#against-the-core-without-the-ring).
 
-The rig counted 3,000 frames of each tune, without ticks (`-split`,
-tools.md 17.1). After the advance and both play calls of a frame, it
-checked that the writes to the chip and the MFP were the same. The first
-table has the eleven tunes of `ym/test` in DTX7 at unit 1, the default,
-on `YMXR_sndh-buf.bin` and `YMXR_sndh.bin`.
+The rig counted 3,000 frames of each tune, without the cycles of the
+ticks (`-split`, tools.md 17.1). After the advance and both play calls
+of a frame, it checked that the writes to the chip and the MFP were the
+same. The first table has the eleven tunes of `ym/test` in DTX7 at unit
+1, the default, on `YMXR_sndh-buf.bin` and `YMXR_sndh.bin`.
 
 **Play and advance for the eleven dumps in DTX7 (cycles)**
 
@@ -2083,8 +2143,8 @@ calculates where the ticks will be.
 |---|---|---|
 | Eleven dumps | 180 to 474 | 158 to 1,176 |
 | Eleven dumps in DTX7 | 180 to 473 | 174 to 1,510 |
-| Kit | 33 to 2,040 | 480 to 3,262 |
-| Kit in DTX7 | 33 to 2,040 | 480 to 3,278 |
+| Kit | 395 to 2,248 | 506 to 4,514 |
+| Kit in DTX7 | 395 to 2,248 | 506 to 4,514 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -2098,14 +2158,17 @@ cheaper, and the overhead is the same.
 | Split limit | F (cycles) | Mean above F | Peak above F |
 |---|---|---|---|
 | `-split` | 380 | 1,000 | 2,700 |
-| `-split`, a start waits | 380 | 2,400 | 3,800 |
-| `-split`, a pitch source | 380 | 1,300 | 3,600 |
+| `-split`, a deferred start | 380 | 2,700 | 6,300 |
+| `-split`, a pitch source | 380 | 1,500 | 4,200 |
+| `-split`, a deferred start from or to a pitch source | 380 | 3,800 | 7,000 |
 
-The second row is for a tune in which a deferred start waits for more
-than a frame. The advance follows the running timer in each frame of the
-wait. In the next two tables these tunes are `deferred` and `cuts`. The
-third row is for a tune with a pitch source, because the advance fills a
-chain of handlers for a new note.
+The second row is for a tune with deferred starts. The advance follows
+the running timer in each frame in which a start waits, and it prepares
+the tests of the registers beside that start. In the next two tables
+these tunes are `deferred`, `mapped`, `cuts`, `sync` and `sync-copies`.
+The third row is for a tune with a pitch source, because the advance
+fills a chain of handlers for a new note. In the last row it also
+prepares the switch, for example in `pitch-deferred` of the kit.
 
 The next two tables have seven tunes of the kit, with deferred starts,
 mappings, cuts, copy from frame and syncs. They ran on
@@ -2119,26 +2182,26 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 
 | kit tune, in DTX7 | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| deferred | -defer -map -dtx7 | 3,000 | 865 | 3,314 | 269 | 968 | 1,393 | 6,592 |
-| mapped | -defer -map -dtx7 | 3,000 | 1,573 | 6,126 | 394 | 1,612 | 1,945 | 7,648 |
-| cut | -defer -map -dtx7 | 3,000 | 1,663 | 2,384 | 388 | 612 | 2,094 | 2,864 |
-| cuts | -defer -map -dtx7 | 3,000 | 2,926 | 5,212 | 644 | 1,020 | 4,966 | 8,298 |
-| copy-from-frame | -defer -map -dtx7 | 3,000 | 2,908 | 4,694 | 622 | 1,124 | 3,494 | 5,868 |
-| sync | -defer -map -dtx7 | 3,000 | 3,610 | 6,404 | 526 | 1,296 | 3,832 | 6,962 |
-| sync-copies | -defer -map -dtx7 | 3,000 | 5,754 | 8,992 | 1,104 | 2,052 | 5,787 | 10,458 |
+| deferred | -defer -map -dtx7 | 3,000 | 897 | 3,862 | 294 | 1,170 | 1,537 | 8,376 |
+| mapped | -defer -map -dtx7 | 3,000 | 1,573 | 6,126 | 394 | 1,612 | 1,968 | 7,748 |
+| cut | -defer -map -dtx7 | 3,000 | 1,663 | 2,384 | 388 | 612 | 2,120 | 2,890 |
+| cuts | -defer -map -dtx7 | 3,000 | 2,970 | 5,214 | 696 | 1,080 | 5,218 | 8,630 |
+| copy-from-frame | -defer -map -dtx7 | 3,000 | 2,908 | 4,694 | 622 | 1,124 | 3,533 | 5,920 |
+| sync | -defer -map -dtx7 | 3,000 | 3,590 | 6,474 | 541 | 1,356 | 4,245 | 10,464 |
+| sync-copies | -defer -map -dtx7 | 3,000 | 5,530 | 8,992 | 1,119 | 2,052 | 6,417 | 13,260 |
 
 **Play and advance for the seven conformance tunes in DTX3 at unit 2
 (cycles)**
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,167 | 3,878 | 269 | 968 | 1,696 | 6,936 |
-| mapped | -defer -map | 3,000 | 2,168 | 6,390 | 394 | 1,612 | 2,539 | 7,816 |
-| cut | -defer -map | 3,000 | 1,866 | 2,738 | 388 | 612 | 2,297 | 3,218 |
-| cuts | -defer -map | 3,000 | 3,228 | 5,266 | 644 | 1,020 | 5,268 | 8,528 |
-| copy-from-frame | -defer -map | 3,000 | 3,362 | 4,952 | 622 | 1,124 | 3,948 | 6,126 |
-| sync | -defer -map | 3,000 | 4,064 | 6,734 | 526 | 1,296 | 4,286 | 7,318 |
-| sync-copies | -defer -map | 3,000 | 6,316 | 9,044 | 1,104 | 2,052 | 6,349 | 10,592 |
+| deferred | -defer -map | 3,000 | 1,199 | 4,206 | 294 | 1,170 | 1,840 | 8,720 |
+| mapped | -defer -map | 3,000 | 2,168 | 6,390 | 394 | 1,612 | 2,563 | 8,020 |
+| cut | -defer -map | 3,000 | 1,866 | 2,738 | 388 | 612 | 2,323 | 3,244 |
+| cuts | -defer -map | 3,000 | 3,271 | 5,268 | 696 | 1,080 | 5,519 | 8,860 |
+| copy-from-frame | -defer -map | 3,000 | 3,362 | 4,952 | 622 | 1,124 | 3,987 | 6,178 |
+| sync | -defer -map | 3,000 | 4,044 | 6,804 | 541 | 1,356 | 4,699 | 10,820 |
+| sync-copies | -defer -map | 3,000 | 6,092 | 9,044 | 1,119 | 2,052 | 6,979 | 13,488 |
 
 In a tune with deferred starts, a carried core follows the rows and
 recuts of every effect whose source loops. A linked core only follows
@@ -2275,21 +2338,21 @@ The front is 250 bytes, before the core, and each bound tune has 4 bytes
 more before it (BINARIES.md 3.5). The play entry of the file branches
 past the front, so a play call costs the same as without one.
 
-**The kit's 29 DTX3 tunes at 50 Hz, each packed separately, `ymxr-sndh
+**The kit's 30 DTX3 tunes at 50 Hz, each packed separately, `ymxr-sndh
 -carried` (bytes)**
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 41,556 | 141,310 |
-| DTX3 at unit 2, with a front | 1 | 34,256 | 134,374 |
-| DTX7 at unit 2, without a front | 1 | 26,060 | 102,030 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 149,270 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 142,342 |
+| DTX7 at unit 2, without a front | 1 | 27,064 | 108,314 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
-6,936 bytes, 4.9%. In DTX7 the period is 32 rows for each number of
+6,928 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 105,054 bytes in DTX3 with a front, and 102,030
+tunes at unit 2 is then 111,322 bytes in DTX3 with a front, and 108,314
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

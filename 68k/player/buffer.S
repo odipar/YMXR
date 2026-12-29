@@ -10,7 +10,7 @@
 ; registers, and moves the read index to the next slot.
 ;
 ; The code runs with these registers. A routine that it calls keeps a0, a3 and
-; a4, and each one except ymxr_bregs keeps a5:
+; a4, and each one except ymxr_bregs and ymxr_pblock keeps a5:
 ;
 ; - a0 is the workspace, and a3 the slot;
 ; - a4 is ymxr_bbase, 32,768 bytes after the first byte of the core. The
@@ -18,6 +18,9 @@
 ;   that a displacement can reach 65,536 bytes of it;
 ; - a5 is the return address, for the jmp (a5) at the end of the code.
 ymxr_bbase      equ     ymxr_base+32768
+; Tables of init have the offsets of places from this odd address. The
+; offset of an even address is then never 0, and a 0 ends such a table.
+ymxr_bodd       equ     ymxr_bbase+1
 
 ; The ring is empty. If an advance is running, the play call returns and
 ; leaves the chip and the timers as they are. If not, it runs the
@@ -74,6 +77,7 @@ ymxr_bended:
 ymxr_bregs:     lea     BS_COUNT(a3),a1
                 lea     YM_SELECT.w,a2
                 move.w  (a1)+,d0                ; -6 times the words
+ymxr_bregsj     equ     *                       ; (copy_ring.S)
                 jmp     .end(pc,d0.w)
                 .rept   14
                 move.w  (a1)+,d1
@@ -508,10 +512,9 @@ ymxr_pone_effect3:
 ; ymxr_parm first makes the tests that the player without the ring makes
 ; before it writes: whether the last hook of the effect is still in
 ; place, and whether the vector points to a handler in the bank that
-; will be written. If one of these is true, or if G is not 0, the arming
-; runs at level 7 until the end of ymxr_ptail. If not, it runs at the
-; level of the call, and ymxr_ptail only masks interrupts to write the
-; hook.
+; will be written. If one of these is true, the arming runs at level 7
+; until the end of ymxr_ptail. If not, it runs at the level of the call,
+; and ymxr_ptail only masks interrupts to write the hook.
 ;
 ; The result of the test cannot change before the end. Only the play
 ; call writes a hook, so the hook stays out of place. The installer
@@ -522,14 +525,12 @@ ymxr_pone_effect3:
 ; installer, or the handler that is written.
 ;
 ; After the call of ymxr_parm comes the offset of the effect in
-; ymxr_timers, with bit 0 set for bank 1 and bit 1 if G is not 0
-; (deferred.S, ymxr_eparm). It stays at -2(a2). The level of the call is
-; kept on the stack for ymxr_ptail. d0, d1, a1 and a2 are clobbered.
+; ymxr_timers, with bit 0 set for bank 1 (deferred.S, ymxr_eparm). It
+; stays at -2(a2). The level of the call is kept on the stack for
+; ymxr_ptail. d0, d1, a1 and a2 are clobbered.
 ymxr_parm:      movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 move.w  (a2)+,d1
-                btst    #1,d1
-                bne.s   .mask                   ; G
                 moveq   #-8,d0
                 and.w   d0,d1                   ; the effect's offset
                 lea     ymxr_timers-ymxr_bbase(a4),a1
@@ -566,21 +567,32 @@ ymxr_parmh:     dc.l    0
 ; hook replaces, writes the hook at level 7, and sets the level from the
 ; call of ymxr_parm back. The values are:
 ;
-; - the word address of the vector;
+; - the offset of the effect in ymxr_timers, a byte;
+; - a byte that ymxr_ptailn reads;
 ; - the address of the installer;
 ; - a byte each for its count and its select, which is shifted to the
 ;   bits of the timer;
 ; - the offset of the select in the installer;
 ; - its skip word;
 ; - the address of the hook, or 0 if the start replaces a pending one.
-;   The hook then stays, and the values end here;
+;   With 0, the values end here;
 ; - the branch that the hook writes;
 ; - the offset in the workspace of FX_HOOKW of the record, which keeps
 ;   the branch for a stop (ticks.S, UNHOOK).
 ;
-; d0, d1, d3, d4, a1 and a2 are clobbered.
+; There are two cases in which no later tick would make the start. The
+; writes of the installer are then made here (ymxr_pstart):
+;
+; - The timer has stopped, because the running source plays once.
+; - The start replaces a pending one, and a tick has already made that
+;   one. The word that its hook replaced is then back in its place. If
+;   not, the hook stays, and the installer has the new start.
+;
+; d0, d1, d3 to d5, a1 and a2 are clobbered.
 ymxr_ptail:     movea.l (sp)+,a2
-                addq.l  #2,a2                   ; the vector
+                moveq   #0,d5
+                move.b  (a2),d5                 ; the effect's offset
+                addq.l  #2,a2
                 movea.l (a2)+,a1                ; the installer
                 move.l  ymxr_parmh-ymxr_bbase(a4),INST_VEC(a1)
                 move.b  (a2)+,INST_CNT(a1)
@@ -588,23 +600,41 @@ ymxr_ptail:     movea.l (sp)+,a2
                 move.w  (a2)+,d1
                 move.b  d0,0(a1,d1.w)           ; the select
                 move.w  (a2)+,INST_SKIP(a1)
+                move.l  a1,d4
                 move.l  (a2)+,d1                ; the hook's address
                 beq.s   .kept
                 move.l  d1,INST_BACKA(a1)
-                move.l  a1,d4
                 movea.l d1,a1
                 move.w  (a2)+,d3                ; the branch
                 move.w  (a1),d0                 ; the word the hook replaces
                 exg     d4,a1
                 move.w  d0,INST_BACKW(a1)
-                movea.l d4,a1
+                exg     d4,a1
                 move.w  (a2)+,d1
                 move.w  d3,0(a0,d1.w)           ; FX_HOOKW
+                move.l  a1,d0
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  d5,a1
+                move.b  6(a1),d1                ; the bits of its select
+                movea.w 2(a1),a1
                 ori.w   #$0700,sr
+                and.b   (a1),d1
+                beq.s   .start                  ; the timer has stopped
+                movea.l d0,a1
                 move.w  d3,(a1)                 ; the hook
                 move.w  (sp)+,sr
                 jmp     (a2)
-.kept:          move.w  (sp)+,sr
+.kept:          move.w  INST_BACKW(a1),d0       ; the hook in its place: the
+                movea.l INST_BACKA(a1),a1       ; old start still waits
+                cmp.w   (a1),d0
+                beq.s   .made
+                move.w  (sp)+,sr
+                jmp     (a2)
+.made:          ori.w   #$0700,sr
+.start:         movea.l d4,a1                   ; the start is made here
+                move.w  d5,d1
+                bsr.w   ymxr_pstart
+                move.w  (sp)+,sr
                 jmp     (a2)
 ; Drops a pending start (deferred.S, ymxr_pend). It writes the word back
 ; that the hook replaced. The address of the installer comes after the
@@ -617,13 +647,12 @@ ymxr_pdrop:     movea.l (sp)+,a2
                 jmp     (a2)
 
 ; The end of an arming if, in the model, the running source has the tick
-; for its last row within G of the play call (#473, decision 1;
-; ymxr_bnarm). That tick may then already have run.
+; for its last row near the play call (#473, decision 1; ymxr_bnarm).
+; That tick may then already have run.
 ;
-; The values are those of ymxr_ptail, always with a hook, and then two
-; bytes: the offset of the effect in ymxr_timers, and m_s. This is the
-; pass count of the effect after that tick has run (ticks.S, PASSEND),
-; modulo 256.
+; The values are those of ymxr_ptail, always with a hook. The second byte
+; is m_s, the pass count of the effect after that tick has run (ticks.S,
+; PASSEND), modulo 256.
 ;
 ; At level 7 this subtracts m_s from the count, modulo 256. If it is
 ; below 128, the tick has run. The writes of the installer are then made
@@ -632,11 +661,16 @@ ymxr_pdrop:     movea.l (sp)+,a2
 ; the window still has to run its handler, so the hook is in time for
 ; it.
 ;
-; This is only used if a tick of the running timer is longer than G, and
-; the tick is within G of the play call. The count is therefore only one
-; or two passes from m_s.
+; If the difference is from -2 to -5, a pass that ends before this call in
+; the model has yet to end. The ticks up to that end run here first
+; (ymxr_pnpass), and the hook then comes after it, as in the model. If it
+; is less, the timer has lost ticks, and the hook is written.
+;
+; The count is at most a few passes from m_s. If 128 passes or more had
+; ended since that tick, the hook would be written, and the next pass
+; would make the start.
 ymxr_ptailn:    movea.l (sp)+,a2
-                addq.l  #2,a2                   ; the vector
+                addq.l  #2,a2
                 movea.l (a2)+,a1                ; the installer
                 move.l  ymxr_parmh-ymxr_bbase(a4),INST_VEC(a1)
                 move.b  (a2)+,INST_CNT(a1)
@@ -651,18 +685,21 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.w  (a2)+,d3                ; the branch
                 move.w  (a1),d0                 ; the word the hook replaces
                 moveq   #0,d1
-                move.b  2(a2),d1                ; the effect's offset
+                move.b  -18(a2),d1              ; the effect's offset
                 move.l  a1,-(sp)
                 lea     ymxr_timers-ymxr_bbase(a4),a1
                 move.w  (a1,d1.w),d5            ; its vector
                 lsr.w   #2,d5
                 and.w   #9,d5
+                ori.w   #$0700,sr
                 lea     WS_NPASS(a0),a1
                 move.b  (a1,d5.w),d5            ; its pass count
                 movea.l (sp)+,a1
-                sub.b   3(a2),d5                ; less m_s
+                sub.b   -17(a2),d5              ; less m_s
                 bpl.s   .came
-                move.w  d3,(a1)                 ; the hook
+                addq.b  #1,d5
+                bne.s   .late                   ; the pass before it as well
+.hook:          move.w  d3,(a1)                 ; the hook
                 bra.s   .back
 .came:          addq.b  #1,WS_NARM(a0)          ; the tick came: the start
                 move.w  d0,-(sp)                ; at play, the hook left out
@@ -673,17 +710,52 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.w  d0,INST_BACKW(a1)
                 move.w  (a2)+,d1
                 move.w  d3,0(a0,d1.w)           ; FX_HOOKW
-                addq.l  #2,a2
                 move.w  (sp)+,sr
                 jmp     (a2)
+.late:          cmp.b   #-4,d5
+                blt.s   .hook                   ; ticks were lost
+                movem.l d0/d3-d4/a1-a2,-(sp)
+                moveq   #0,d4
+                move.b  -18(a2),d4              ; the effect's offset
+                move.b  -17(a2),d3
+                subq.b  #1,d3                   ; the count up to which it runs
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  d4,a1
+                move.w  (a1),d0
+                lsr.w   #2,d0
+                and.w   #9,d0
+                lea     WS_NPASS(a0),a2
+                adda.w  d0,a2
+                move.w  a2,d0                   ; the word with the count, as it
+                lsr.w   #1,d0                   ; is then
+                bcs.s   .low
+                move.b  d3,-(sp)
+                move.b  1(a2),1(sp)
+                bra.s   .word
+.low:           subq.l  #1,a2
+                move.b  (a2),-(sp)
+                move.b  d3,1(sp)
+.word:          move.w  (sp)+,d1
+                move.w  20(sp),d5               ; the level of the call
+                swap    d5
+                bsr.w   ymxr_pnpass
+                movem.l (sp)+,d0/d3-d4/a1-a2
+                bra.s   .hook
 
 ; Makes the writes of the installer of an effect at play, at level 7,
 ; instead of the tick that would make the start (#473, decision 1). If
 ; the start resets the timer (INST_SKIP is a nop), the timer is stopped
 ; and its latched tick is dropped. Then come the count, the vector and
 ; the select, as in the installer (ticks.S, INSTALL), and the pass count
-; of the effect becomes 0. a1 is the installer, and d1 the offset of the
-; effect in ymxr_timers and in ymxr_pntab. d0 is clobbered.
+; of the effect becomes 0.
+;
+; Without the reset, that tick can have halted the timer, at the end of a
+; source that plays once. In the model the timer goes on, and its next
+; period has the count that the halt has loaded. So the select then comes
+; before the count as well.
+;
+; a1 is the installer, and d1 the offset of the effect in ymxr_timers and
+; in ymxr_pntab. d0 is clobbered.
 ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 lea     ymxr_timers-ymxr_bbase(a4),a2
                 adda.w  d1,a2                   ; the timer
@@ -691,12 +763,21 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 adda.w  d1,a3                   ; its other registers
                 movea.w 2(a2),a5                ; the control register
                 cmp.w   #$4E71,INST_SKIP(a1)
-                bne.s   .run
+                bne.s   .goes
                 move.b  3(a3),d0
                 and.b   d0,(a5)                 ; the timer stopped
                 movea.w (a3),a5
                 move.b  2(a3),(a5)              ; its latched tick dropped
-.run:           movea.w 4(a3),a5
+                bra.s   .run
+.goes:          move.b  6(a2),d0
+                and.b   (a5),d0
+                bne.s   .run
+                bsr.s   .again                  ; halted: it goes on
+.run:
+                .if     YMXR_PERF&YMXR_MAP
+ymxr_pstart_run equ     *                       ; init: bra.w ymxr_whead
+                .endif
+                movea.w 4(a3),a5
                 move.b  INST_CNT(a1),(a5)       ; the count
                 movea.w (a2),a5
                 move.l  INST_VEC(a1),(a5)       ; the vector
@@ -705,40 +786,101 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 and.w   #9,d0                   ; WS_NPASS)
                 lea     WS_NPASS(a0),a5
                 clr.b   (a5,d0.w)
-                movea.w 2(a2),a5
+.select:        movea.w 2(a2),a5
+                move.b  INST_SEL(a1),d0
                 tst.b   7(a2)
                 bpl.s   .alone
                 move.b  (a5),d0                 ; the other timer's bits kept
                 and.b   3(a3),d0
                 or.b    INSTS_SEL(a1),d0
-                movea.w 4(a3),a3
-                tst.b   (a3)                    ; the count read (effect.S)
-                move.b  d0,(a5)
-                bra.s   .out
 .alone:         movea.w 4(a3),a3
-                tst.b   (a3)
-                move.b  INST_SEL(a1),(a5)       ; the select
-.out:           movem.l (sp)+,a2-a3/a5
+                tst.b   (a3)                    ; the count read (effect.S)
+                move.b  d0,(a5)                 ; the select
+                movem.l (sp)+,a2-a3/a5
                 rts
+.again:         movem.l a2-a3/a5,-(sp)
+                bra.s   .select
+                .if     YMXR_PERF&YMXR_MAP
+                PIECE   pitchwait_13
+; ymxr_whead: the new vector of a pitch source is the head of the effect. The
+; jump in that head gets the handler of the source here, as from the jump of a
+; chain (pitch_wait.S, PWAITFX). Every other handler has another instruction
+; after its mark. a1 is the installer, and d1 the offset of the effect in
+; ymxr_timers. d0 is clobbered. The first instruction of ymxr_pstart_run comes
+; at the end, because init writes the branch to this over it.
+ymxr_whead:     movea.l INST_VEC(a1),a5
+                cmp.w   #$4EF9,PHEAD_ROW-2(a5)  ; jmp (xxx).l
+                bne.s   .other
+                move.l  a3,-(sp)
+                lea     ymxr_at_wj-ymxr_bbase(a4),a3
+                move.w  d1,d0
+                lsr.w   #2,d0
+                adda.w  (a3,d0.w),a3
+                move.l  2(a3),PHEAD_ROW(a5)
+                movea.l (sp)+,a3
+.other:         movea.w 4(a3),a5
+                bra.w   ymxr_pstart_run+4
+                ENDPIECE pitchwait_13
+                .endif
+
+; Two writes of the vector for a square on which a start waits in the model
+; (ymxr_esquare, ymxr_eqrow0). A tick can already have made that start, and
+; the vector then has another handler. The values are the handler of row 0
+; and the word address of the vector. d0, d1, a1 and a2 are clobbered.
+;
+; ymxr_pqkeep aims the vector at another square, in bank 0. If the vector
+; has the handler of row 1 of a square, in one of the banks, that is the
+; handler of row 1, and otherwise that of row 0. It runs at level 7.
+;
+; ymxr_pqrow0 resets the place. If the vector has the handler of row 1, it
+; gets that of row 0. If it has any other, it stays.
+ymxr_pqkeep:    movea.l (sp)+,a2
+                move.l  (a2)+,d0
+                movea.w (a2)+,a1
+                move.l  (a1),d1
+                sub.l   d0,d1
+                sub.l   #SQ_OTHER,d1
+                beq.s   .row1
+                sub.l   #BANK,d1
+                bne.s   .aim
+.row1:          add.l   #SQ_OTHER,d0
+.aim:           move.l  d0,(a1)
+                jmp     (a2)
+ymxr_pqrow0:    movea.l (sp)+,a2
+                move.l  (a2)+,d0
+                movea.w (a2)+,a1
+                move.l  d0,d1
+                add.l   #SQ_OTHER,d1
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                cmp.l   (a1),d1
+                bne.s   .stays
+                move.l  d0,(a1)
+.stays:         move.w  (sp)+,sr
+                jmp     (a2)
 
 ; Tests whether an event near the start of the frame has happened (#473,
 ; decision 1). The tests are at the head of the code of the frame
-; (ymxr_bnmove). After each call comes a word, with a value for the test
-; in the high byte, and the offset of the effect in ymxr_timers in the
-; low byte.
+; (ymxr_bnmove), and ymxr_pnmake is in the code of a row (ymxr_emake).
+; After each call comes a word, with a value for the test in the high
+; byte, and the offset of the effect in ymxr_timers in the low byte.
 ;
 ; A switch has happened if the word that the hook replaced is back in its
 ; place, as the player without the ring tests it (deferred.S, ymxr_pend).
 ; The installer has both. ymxr_pnatonce is for a frame that writes the
 ; timer or the vector of the effect. Its value is the count that the
-; running timer reloads. ymxr_pnswitch is for the other frames, and its
-; value is 0. A halt is tested by comparing the select bits of the timer
-; with 0, and its value is the count.
+; running timer reloads. ymxr_pnmake is the same for a switch that can be
+; a whole pass away. ymxr_pnswitch is for the other frames, and its value
+; is 0. A halt is tested by comparing the select bits of the timer with 0,
+; and its value is the count. ymxr_pnlast is the same before an arming
+; (deferred.S, ymxr_arm).
 ;
 ; If the tick has not made the event yet, the call makes it at once
 ; (ymxr_pnact), and the play call does not wait for the tick (#473,
 ; decision 28). d0 to d5, a1 and a2 are clobbered.
-ymxr_pnatonce:  moveq   #-1,d5                  ; a switch at once
+ymxr_pnmake:    move.w  #-2&$FF,d5              ; a switch at once, in two runs
+                bra.s   ymxr_pnsw
+ymxr_pnatonce:  move.w  #-1&$FF,d5              ; a switch at once
                 bra.s   ymxr_pnsw
 ymxr_pnswitch:  moveq   #1,d5                   ; a switch
 ymxr_pnsw:      movea.l (sp),a1
@@ -756,12 +898,18 @@ ymxr_pnsw:      movea.l (sp),a1
                 bne.s   ymxr_pnact
                 rts
                 .endif
-ymxr_pnhalt:    movea.l (sp),a1
+                .if     YMXR_DEFER
+ymxr_pnlast:    move.w  sr,d5                   ; a halt before an arming
+                swap    d5
+                move.w  #$100,d5
+                bra.s   ymxr_pnh
+                .endif
+ymxr_pnhalt:    moveq   #0,d5                   ; a halt
+ymxr_pnh:       movea.l (sp),a1
                 move.b  (a1)+,d3                ; the count
                 moveq   #0,d4
                 move.b  (a1)+,d4                ; the effect's offset
                 move.l  a1,(sp)
-                moveq   #0,d5                   ; a halt
                 lea     ymxr_timers-ymxr_bbase(a4),a1
                 adda.w  d4,a1                   ; the timer
                 movea.w 2(a1),a2                ; the control register
@@ -773,8 +921,8 @@ ymxr_pnhalt:    movea.l (sp),a1
 
 ; Returns Z if the event has happened. For a halt, with 0 in d5, the
 ; select bits d1 of the control register at a2 must all be 0. For a
-; switch, with 1 or -1 in d5, the word at the hook's address a2 must be
-; d1, the one that the hook replaced. d2 is clobbered.
+; switch, with another value in d5, the word at the hook's address a2
+; must be d1, the one that the hook replaced. d2 is clobbered.
 ymxr_pntest:    tst.b   d5
                 bne.s   .switch
                 move.b  (a2),d2
@@ -785,7 +933,9 @@ ymxr_pntest:    tst.b   d5
 
 ; Makes an event at play (#473, decisions 1 and 28). It runs at level 7
 ; with the mask bit of the timer clear, so that a timeout of the timer
-; is latched and does not interrupt.
+; is latched and does not interrupt. Before each run that comes before an
+; arming, the level goes back to that of the call for a moment, and the
+; ticks of the other timers come there.
 ;
 ; It runs the handler of the timer until the event has happened, at most
 ; 32 times. For each run it pushes the return address and the status
@@ -814,48 +964,78 @@ ymxr_pntest:    tst.b   d5
 ;   (.now), as if the timeout came at the call. If the start does not
 ;   reset the timer, the timer goes on, and the next timeout is then a
 ;   period after the call. Otherwise it would be a second tick (#479).
+; - ymxr_pnmake is the same with at most two runs. One run is for a tick
+;   that comes a little later than in the model. If the start still waits
+;   after two, the word that the hook replaced is written back, and the
+;   writes of the installer are made here.
+; - ymxr_pnpass is for the end of a pass, before an arming (ymxr_ptailn).
+;   The event has happened if the word at a2 is d1. The first run comes
+;   before the first test. The late routine then returns from the timeouts
+;   of the runs, and makes one write, that of the vector.
+; - ymxr_pnlast is for a halt before an arming.
+;
+; The last two are for ticks that come later than in the model, by less than
+; a play call. That is at most three ticks at 8,000 a second, so they make at
+; most five runs. A tick that the timer has lost does not come later, and so
+; many runs for each of these would make the play call long.
 ;
 ; If a tick of the timer makes the event before a run, the event is left
 ; to that tick. Each call adds 1 to WS_NACT.
 ;
-; d5 is the kind: 0 for a halt, 1 for a switch and -1 for a switch at
-; once. d3 is the value of the test. a1 is the entry of the effect in
+; The low byte of d5 is the kind: 0 for a halt, 1 for a switch, -1 for a
+; switch at once, -2 for ymxr_pnmake and 2 for ymxr_pnpass. Bit 8 is set
+; before an arming, for five runs, and the high word is then the status
+; register of the play call. d3 is the value of the test, which
+; ymxr_pnpass does not use. a1 is the entry of the effect in
 ; ymxr_timers, and d4 its offset. a2 and d1 are those for the test
 ; (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
-ymxr_pnact:     move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                addq.b  #1,WS_NACT(a0)
+                .if     YMXR_DEFER
+ymxr_pnpass:    move.w  #$102,d5
+                .endif
+ymxr_pnact:     addq.b  #1,WS_NACT(a0)
                 movem.l d6-d7/a3/a5-a6,-(sp)
+                moveq   #0,d6                   ; the runs whose timeout is to come
                 move.b  d3,d7                   ; the test's value
+                moveq   #31,d3
                 lea     ymxr_pntab(pc),a3
                 adda.w  d4,a3                   ; the effect's registers
                 movea.w (a3),a5                 ; the pending register
-                move.b  8(a5),-(sp)             ; the mask register, kept
-                move.b  2(a3),d0
-ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
-                and.b   d0,8(a5)                ; the timer's bit clear
                 .if     YMXR_DEFER
-                tst.b   d5
-                beq.s   .runs
+                btst    #8,d5
+                beq.s   .long
+                move.l  #$40000,d3              ; five runs, before an arming
+.long:          tst.b   d5
+                beq.s   .mask
                 lea     ymxr_timers-ymxr_bbase(a4),a6
                 adda.w  4(a1),a6                ; the installer
                 swap    d7
                 move.w  INST_SKIP(a6),d7        ; its skip, kept
                 swap    d7
-                tst.b   d5
-                bmi.s   .runs                   ; at once
-                move.w  #INST_PLAYW,d0
+                move.w  #INST_PLAYW,d2
                 tst.b   7(a1)
-                bpl.s   .skip
-                move.w  #INSTS_PLAYW,d0         ; a shared control register
-.skip:          move.w  d0,INST_SKIP(a6)
-.runs:
+                bpl.s   .alone
+                move.w  #INSTS_PLAYW,d2         ; a shared control register
+.alone:         cmp.b   #-2,d5
+                bne.s   .mask
+                moveq   #1,d3                   ; two runs, then forced
+.mask:
                 .endif
-                moveq   #0,d6                   ; the runs whose timeout is to come
-                moveq   #31,d3
+                move.b  2(a3),d0
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                move.b  8(a5),-(sp)             ; the mask register, kept
+ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
+                and.b   d0,8(a5)                ; the timer's bit clear
+                .if     YMXR_DEFER
+                tst.b   d5
+                ble.s   .again                  ; a halt, or a switch at once
+                move.w  d2,INST_SKIP(a6)
+                cmp.b   #2,d5
+                beq.s   .first                  ; a run before the test
+                .endif
 .again:         bsr.s   ymxr_pntest
                 beq.s   .met
-                move.b  2(a3),d0
+.next:          move.b  2(a3),d0
                 not.b   d0
                 and.b   (a5),d0                 ; the timer's tick latched
                 beq.s   .ahead
@@ -879,7 +1059,36 @@ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
                 movea.w (a3),a5
                 rts
 .ticked:        dbra    d3,.again
+                .if     YMXR_DEFER
+                btst    #8,d5
+                beq.w   .out
+                swap    d3
+                dbra    d3,.more                ; a run before an arming
+                bra.w   .out
+.more:          swap    d3
+                clr.w   d3
+                bsr.s   .others
+                bra.s   .again
+.first:         bsr.s   .others
+                bra.s   .next
+; The ticks of the other timers. One of them can write the other byte of the
+; word at a2, so d1 is the difference with that word in the meantime.
+.others:        tst.b   d5
+                beq.s   .level                  ; a halt: a2 is not a word
+                move.w  (a2),d0
+                eor.w   d0,d1
+                bsr.s   .level
+                move.w  (a2),d0
+                eor.w   d0,d1
+                rts
+.level:         swap    d5
+                move.w  d5,sr
+                ori.w   #$0700,sr
+                swap    d5
+                rts
+                .else
                 bra.s   .out                    ; the bound
+                .endif
 .met:           btst    #8,d6
                 beq.s   .out                    ; the timer's tick made it
                 tst.b   d5
@@ -887,7 +1096,11 @@ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
                 movea.w 4(a3),a6
 ymxr_pnload     equ     *
                 move.b  d7,(a6)                 ; a halt: the count reloaded
+                .if     YMXR_DEFER
+                bra.w   .done
+                .else
                 bra.s   .done
+                .endif
 .switch:
                 .if     YMXR_DEFER
                 swap    d7
@@ -896,10 +1109,13 @@ ymxr_pnload     equ     *
                 tst.b   d5
                 bmi.s   .done                   ; at once: the writes made
                 tst.b   d6
-                beq.s   .came
+                beq.s   .all
                 lea     ymxr_pntab(pc),a5
                 adda.w  6(a3),a5                ; the late routine
                 move.b  d6,-8(a5)               ; the timeouts to its writes
+                moveq   #0,d0                   ; without writes
+                cmp.b   #2,d5
+                beq.s   .flags
                 moveq   #-128,d0                ; the installer's writes
                 cmp.w   #$4E71,INST_SKIP(a6)
                 bne.s   .flags
@@ -916,6 +1132,8 @@ ymxr_pnload     equ     *
                 move.l  a5,(a2)                 ; the vector at the routine
                 movea.w (a3),a5
                 bra.s   .done
+.all:           cmp.b   #2,d5
+                beq.s   .done
 .came:          movea.l a6,a1                   ; the tick came: the writes
                 move.w  d4,d1                   ; made here
                 bsr.w   ymxr_pstart
@@ -927,14 +1145,19 @@ ymxr_pnload     equ     *
                 beq.s   .done
                 swap    d7
                 move.w  d7,INST_SKIP(a6)        ; the skip back
+                cmp.b   #-2,d5
+                bne.s   .done
+                movea.l INST_BACKA(a6),a2       ; the word back in place of the
+                move.w  INST_BACKW(a6),(a2)     ; hook, and the start made here
+                bra.s   .came
                 .endif
 .done:          move.b  2(a3),d0
                 not.b   d0
                 and.b   (sp)+,d0
 ymxr_pnback     equ     *
                 or.b    d0,8(a5)                ; the timer's bit as it was
-                movem.l (sp)+,d6-d7/a3/a5-a6
                 move.w  (sp)+,sr
+                movem.l (sp)+,d6-d7/a3/a5-a6
                 rts
                 .if     YMXR_DEFER
 .now:           movea.w 2(a1),a5                ; at once: the timer as a
@@ -1126,6 +1349,9 @@ ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 beq.w   ymxr_parmt
                 move.w  (a2)+,0(a1,d0.w)        ; the last row's place
                 bra.w   ymxr_parmt
+                .if     YMXR_MAP
+                .include "player/copy_ring.S"
+                .endif
                 .endif
 
 ; The routines of the model, from ymxr_mtakek to ymxr_mtimes. They come before
@@ -1169,28 +1395,36 @@ ymxr_mtakek:
 .set:
                 .endif
                 move.l  d0,-(sp)
-                .if     YMXR_DEFER
-                cmp.b   #$E0,d2                 ; the timer and the place
-                bcs.s   .flags                  ; reset
-                btst    #3,FX_MARK(a3)          ; a source that loops, on an
-                beq.s   .flags                  ; effect that defers a start
-                tst.b   FX_DEFERS(a3)
-                beq.s   .flags
-                tst.w   WS_G(a0)                ; the pass count, which the
-                bne.s   .flags                  ; near rule reads, runs on
-                moveq   #7,d0                   ; a select of 0 stops it
-                and.b   d2,d0
-                beq.s   .flags
-                sf      FX_AOK(a3)
-                bsr.w   ymxr_mlfrom             ; followed as from a start
-                bra.s   .kept
-.flags:
-                .endif
                 moveq   #-32,d0                 ; bits 7 to 5
                 and.b   d2,d0
                 bsr.s   ymxr_mtake
-.kept:          move.l  (sp)+,d0
+                move.l  (sp)+,d0
                 rts
+                .if     YMXR_DEFER
+; For the first row of the effect with record a3 after the model has made
+; a deferred start on it (ymxr_mperf), before the row does anything else.
+; Ticks can come later than in the model, by the time from the play call
+; to the write that has started their source. The start can therefore
+; still wait at this row.
+;
+; This adds the call of ymxr_pnmake to the code of the frame, which tests
+; that and then makes the start. The values are the count of the timer
+; that ran before the switch, and the offset of the effect in
+; ymxr_timers. FX_DEFERS becomes $FF. If it was 2, there is no call.
+ymxr_emake:     cmp.b   #1,FX_DEFERS(a3)
+                st      FX_DEFERS(a3)
+                bne.s   .none
+                ECALL   ymxr_pnmake
+                move.l  d1,-(sp)
+                move.l  a3,d1
+                bsr.w   ymxr_meff
+                lsl.w   #3,d1
+                move.b  FX_ACN(a3),(a6)+
+                move.b  d1,(a6)+
+                move.l  (sp)+,d1
+.none:          rts
+                .endif
+
 ; For a count without a control byte (emits.S, ECOUNT), before the row
 ; writes it.
 ;
@@ -1205,7 +1439,10 @@ ymxr_mtakek:
 ; is a normal timer change. d0 is clobbered.
 ymxr_mtcount:
                 .if     YMXR_DEFER
-                tst.b   FX_PENDING(a3)
+                tst.b   FX_DEFERS(a3)
+                ble.s   .synced
+                bsr.s   ymxr_emake
+.synced:        tst.b   FX_PENDING(a3)
                 bne.w   ymxr_mprowc
                 sf      FX_AOK(a3)
                 .endif
@@ -3869,11 +4106,15 @@ ymxr_mperfr:    move.b  FX_COUNT(a2),-(sp)
 ;
 ; If the model has put the switch near the start of frame n, d2, the
 ; frame gets a test for it, and the halt comes from the near rule (#473,
-; decision 1). If a row has written the rate while the start was
+; decision 1). Without that test, the next row of the effect has one:
+; FX_DEFERS becomes 1, and FX_ACN the count of the timer that ran
+; (ymxr_emake). If a row has written the rate while the start was
 ; pending, the rate of the start is set first (ymxr_mperfr). d0, d1, d3,
 ; a1, a4 and a5 are clobbered.
 ymxr_mperf:     tst.b   FX_ARATE(a2)
                 bmi.s   ymxr_mperfr
+                move.b  #1,FX_DEFERS(a2)        ; for the next row (ymxr_emake),
+                move.b  FX_AC(a2),FX_ACN(a2)    ; with the running count
                 tst.b   WS_NEARS(a0)
                 beq.s   .copy
                 move.l  a2,d1
@@ -3884,11 +4125,13 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 bne.s   .copy
                 addq.w  #4,d1
                 bsr.w   ymxr_bnset
-                move.b  FX_AC(a2),FX_ACN(a2)    ; the running count (ymxr_bnmove)
                 .if     (FX_FIRST2<>(FX_FIRST+4))|(FX_FIRST3<>(FX_FIRST+8))|(FX_ROWS<>(FX_FIRST+12))
                 .error  "the four longs the switch copies by movem are apart"
                 .endif
 .copy:
+                .if     YMXR_MAP                ; a branch for a tune of
+ymxr_mperf_copy equ     *                       ; version 13 (pitch_row.S,
+                .endif                          ; ymxr_wperf)
                 move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
                 movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
                 movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST
@@ -4130,8 +4373,8 @@ ymxr_mend:      move.b  FX_SHAPE(a2),d0
 ; loop.
 ;
 ; Returns CS if RR is past E, as in a source that plays once, or if the
-; rows of the loop or a quotient is more than a word. d1 and d3 are
-; clobbered.
+; rows of the loop or a quotient is more than a word. Otherwise d1 returns
+; D modulo P. d3 is clobbered.
 ymxr_mloop:     tst.l   d3
                 ble.s   .slow                   ; RR past E: the source
                 cmp.l   #$FFFF,d3               ; plays once
@@ -4175,7 +4418,7 @@ ymxr_mloop:     tst.l   d3
                 add.l   d1,d0
                 bra.s   .mod
 .less:          add.l   d3,d0                   ; D modulo P
-.mod:           tst.l   d0
+.mod:           move.l  d0,d1
                 beq.s   .back
                 addq.w  #1,a1                   ; rounded up
                 sub.l   d0,d3
@@ -4549,24 +4792,28 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 
                 .if     YMXR_DEFER
 ; Predicts the switch of a start that is armed in frame a, the frame
-; that is prepared, if G is not 0 and the tick of the running source
-; that reads its last row E comes within G of the play call of frame a
-; (#473, decision 1; deferred.S, ymxr_arm). The tick then counts as
-; after the hook. The switch comes at frame a + 1, and the end of the
-; arming is ymxr_ptailn.
+; that is prepared, if the tick of the running source that reads its
+; last row E comes near the play call of frame a (#473, decision 1;
+; deferred.S, ymxr_arm). That is from G before the call to H after it,
+; where H is G plus an eighth of L. The hook is written some time after
+; the start of the call, so in play this tick can come before the hook.
+; It always counts as after the hook. The switch comes at frame a + 1,
+; and the end of the arming is ymxr_ptailn, which makes the start if the
+; tick has run.
 ;
 ; As in ymxr_mpf, tick j comes j T after tick 0, which is C cycles
 ; before that play call. C is r L - AO, rounded up, with r = a - AS.
 ; Tick m = E - AR + 1 reads E.
 ;
 ; The first two tests are quick. T less P' must be G or more, where P'
-; is the running prescaler. A tick must come from G before the play call
-; to G after it: C - G modulo T is 0, or T less it is at most 2 G. PD'
-; is then the time from G before the play call to the first tick from
-; there on that reads E. It is m T less C - G, or it is in a later pass
-; of the loop (ymxr_mloop).
+; is the running prescaler. A tick must come near the play call. The last
+; one before C - G is C - G modulo T before it, and that must be at most
+; H, or the next one must come at most H after the call. PD' is then the
+; time from G before the play call to the first tick from there on that
+; reads E. It is m T less C - G, or it is in a later pass of the loop
+; (ymxr_mloop).
 ;
-; If PD' is at most 2 G, the anchor moves to frame a. FX_PD is the time
+; If PD' is at most G + H, the anchor moves to frame a. FX_PD is the time
 ; from the play call to the tick, FX_PF is a + 1, and FX_PENDING is $FF.
 ; If the tick comes B cycles before the play call, the call makes the
 ; start (ymxr_ptailn), and FX_PD depends on that start:
@@ -4585,20 +4832,26 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; a tick comes in those W cycles, they come a whole count at the
 ; prescaler of the start later still.
 ;
-; The target of the call is written over ymxr_ptail, 22 bytes before a6.
-; The offset of the effect in ymxr_timers and m_s are added after the
-; values. m_s is the pass count of the effect once that tick has run
-; (ticks.S, PASSEND), modulo 256. It is FX_APASS, the count after tick
-; 0, plus 1 for the pass of tick m, plus n, the number of passes of the
-; loop after it. n is 0 if the tick is tick m. If not, it is D over P,
-; rounded up, where D is the time from tick m to G before the play call
-; and P is a pass of the loop.
+; The target of the call is written over ymxr_ptail, 22 bytes before a6,
+; and m_s 19 bytes before it. m_s is the pass count of the effect once
+; that tick has run (ticks.S, PASSEND), modulo 256. It is FX_APASS, the
+; count after tick 0, plus 1 for the pass of tick m, plus n, the number
+; of passes of the loop after it. n is 0 if the tick is tick m. If not,
+; it is D over P, rounded up, where D is the time from tick m to G before
+; the play call and P is a pass of the loop.
 ;
 ; In every other case the record stays as the arming has left it, and
-; the pass of the next advance calculates the switch (ymxr_mpf), as with
-; G 0. The arming branches to this routine, with the record in a3 and
-; the effect in d6, and the routine ends at ymxr_armdone, the end of the
-; arming. d0, d3 to d7, a1, a4 and a5 are clobbered, and d1 is kept.
+; the pass of the next advance calculates the switch (ymxr_mpf). If the
+; tick that read E a pass earlier, or tick 0, comes at most H before
+; C - G, the end of the arming is ymxr_ptailn all the same (.behind). The
+; start of a source comes some time after the start of its play call, and
+; its ticks come as much later than in the model. In play that tick can
+; then come after the hook, and would make the start a pass too early.
+; ymxr_ptailn runs it before it writes the hook.
+;
+; The arming branches to this routine, with the record in a3, and the
+; routine ends at ymxr_armdone, the end of the arming. d0, d3 to d5, d7,
+; a1, a4 and a5 are clobbered, and d1 is kept.
 ymxr_bnarm:     tst.b   FX_AOK(a3)
                 beq.s   .far                    ; the anchor unknown
                 moveq   #7,d5                   ; the running prescaler, not
@@ -4636,12 +4889,15 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 divu    d4,d0                   ; division where the
                 bvs.s   .two                    ; quotient is a word
 .rem:           clr.w   d0
-                swap    d0
-                beq.s   .exact                  ; a tick at C - G
-                sub.l   d4,d0
-                add.l   d7,d0
-                add.l   d7,d0
-                bpl.s   .exact                  ; the next at most 2 G on
+                swap    d0                      ; the time since the last tick
+                bsr.w   .within
+                bls.s   .exact
+                neg.l   d0
+                add.l   d4,d0                   ; the next one, from the play
+                sub.l   d7,d0                   ; call
+                bcs.s   .exact                  ; before the call
+                bsr.w   .within
+                bls.s   .exact
 .far:           bra.w   ymxr_armdone
 .two:           clr.w   d0                      ; otherwise the high word's
                 swap    d0                      ; remainder, then the low
@@ -4691,7 +4947,7 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.w  d4,d5
                 bsr.w   ymxr_mloop              ; n in a1
                 bcs.s   .out
-                exg     a4,d1
+                exg     a4,d1                   ; D modulo P in a4
                 exg     a5,d3
                 clr.w   d5
                 swap    d5
@@ -4702,14 +4958,17 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 bcs.s   .out
                 neg.l   d3
 .first:         suba.l  a1,a1                   ; n 0, the tick tick m
-.pd:            sub.l   d7,d0                   ; PD' less G, from the play
+                movea.l d3,a4                   ; and tick 0 before it
+.pd:
+                .if     YMXR_MAP                ; a call for a tune of version
+ymxr_bnarm_pd   equ     *                       ; 13, and a branch below
+                .endif                          ; (pitch_row.S, ymxr_wnear)
+                sub.l   d7,d0                   ; PD' less G, from the play
                 bcs.s   .before                 ; call
-                cmp.l   d7,d0
-                bhi.s   .out                    ; more than G after it
+                bsr.w   .count
+                bsr.w   .within
+                bhi.s   .behind
 .at:            move.l  d0,FX_PD(a3)
-                move.w  a1,d4                   ; m_s
-                add.b   FX_APASS(a3),d4
-                addq.b  #1,d4
                 add.l   d7,d3                   ; the anchor at frame a,
                 neg.l   d3                      ; tick 0 at -C
                 move.l  d3,FX_AO(a3)
@@ -4726,16 +4985,39 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.l  a3,d1
                 bsr.w   ymxr_msset              ; without a test
                 move.l  a4,d1
+.tail:
+                .if     YMXR_MAP
+ymxr_bnarm_tail equ     *
+                .endif
                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-22(a6)
-                lsl.b   #3,d6
-                move.b  d6,(a6)+                ; the effect's offset
-                move.b  d4,(a6)+                ; m_s
-                bra.w   ymxr_armdone
-.before:        btst    #6,FX_ACTL(a3)
+                move.b  d4,-19(a6)              ; m_s
+.done:          bra.w   ymxr_armdone
+.behind:        move.l  a4,d0                   ; the time since the end of
+                bsr.s   .within                 ; the last pass
+                bls.s   .tail
+                bra.s   .done
+; m_s in d4, for n in a1.
+.count:         move.w  a1,d4
+                add.b   FX_APASS(a3),d4
+                addq.b  #1,d4
+                rts
+; Compares d0, a time after the play call, with H. Every register is kept.
+.within:        move.l  d1,-(sp)
+                move.l  WS_L(a0),d1
+                lsr.l   #3,d1
+                add.l   d7,d1
+                cmp.l   d1,d0
+                movem.l (sp)+,d1                ; the flags stay
+                rts
+.before:
+                .if     YMXR_MAP
+ymxr_bnarm_before equ   *
+                .endif
+                btst    #6,FX_ACTL(a3)
                 beq.s   .on
                 clr.w   FX_PF(a3)               ; the timer reset at the call
                 moveq   #0,d0
-                bra.w   .at
+                bra.s   .begin
 .on:            neg.l   d0                      ; B, and FX_PF its fraction
                 moveq   #7,d4                   ; below: times the start's
                 and.b   FX_SELECT(a3),d4        ; prescaler
@@ -4760,6 +5042,7 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.w  d0,FX_PF(a3)            ; FX_PD and FX_PF are the
                 moveq   #0,d0                   ; negative of that
                 subx.l  d4,d0
+.begin:         bsr.s   .count
                 bra.w   .at
                 .endif
 
@@ -5486,7 +5769,7 @@ ymxr_bstl       equ     *
                 movea.l FX_FIRST(a3),a1
                 move.l  DT_ROWS-DT_PAYLOAD(a1),d4
                 bra.s   .p0
-.scut:          bsr.w   ymxr_xrows              ; F and L (cut.S)
+.scut:          bsr.w   ymxr_xrows              ; F and L (start.S)
                 move.l  d0,d5
                 move.l  d1,d4
                 sub.l   d0,d4
@@ -5494,7 +5777,7 @@ ymxr_bstl       equ     *
                 bra.s   .p0
 .ffol:          tst.b   d0
                 beq.s   .p0
-                bsr.w   ymxr_xrows              ; F (cut.S)
+                bsr.w   ymxr_xrows              ; F (start.S)
                 move.l  d0,d5
 .p0:            movea.l WS_TUNE(a0),a1          ; the cut index
                 adda.l  TF_CUTS(a1),a1
@@ -5988,7 +6271,11 @@ ymxr_esquare:   move.b  FX_SHAPE(a3),d3
                 bne.s   .aim
                 cmp.b   #1,d3
                 beq.s   .aim
+                .if     YMXR_DEFER
+                bsr.w   ymxr_esrows
+                .else
                 bsr.s   ymxr_esrows
+                .endif
                 ECALL   ymxr_ps
                 moveq   #2,d1
                 move.l  d4,d5
@@ -6009,11 +6296,16 @@ ymxr_esquare:   move.b  FX_SHAPE(a3),d3
                 .if     YMXR_DEFER
                 ELOCK
                 bsr.s   ymxr_esrows
+                cmp.b   #2,FX_DEFERS(a3)        ; a start waited on it
+                beq.s   .waited
                 tst.w   FX_BBANK(a3)
                 beq.s   .bank0
                 move.w  #$04B8,(a6)+            ; subi.l #BANK,vector.w
                 move.l  #BANK,(a6)+
-                move.w  d4,(a6)+
+                bra.s   .vector
+.waited:        ECALL   ymxr_pqkeep
+                move.l  a5,(a6)+
+.vector:        move.w  d4,(a6)+
 .bank0:         bsr.s   .count
                 EUNLOCK
                 rts
@@ -6051,6 +6343,22 @@ ymxr_esrows:    bsr.s   .row
                 pea     SQ_SEL(a5)
                 move.l  (sp)+,(a6)+
                 rts
+
+                .if     YMXR_DEFER
+; Adds the reset of the place of the running square of the record a3: the
+; vector gets the handler of row 0, which is a5 in bank 0. If a start waits
+; on the square in the model, a tick can already have made it, and
+; ymxr_pqrow0 tests that. d3 is the vector.
+ymxr_eqrow0:    adda.w  FX_BBANK(a3),a5
+                tst.b   FX_PENDING(a3)
+                bne.s   .waits
+                move.w  #$21FC,(a6)+            ; move.l #handler,vector.w
+                bra.s   .values
+.waits:         ECALL   ymxr_pqrow0
+.values:        move.l  a5,(a6)+
+                move.w  d3,(a6)+
+                rts
+                .endif
 
                 .if     YMXR_MAP
 ; Returns the running handler of effect d5 in a5, from the model in its
@@ -7794,6 +8102,11 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
 .afv:           move.b  (a1)+,(a2)+
                 dbra    d0,.afv
                 ENDPIECE copy_7
+                .if     YMXR_DEFER
+                PIECE   copydefer_8             ; the calls for a deferred
+                bsr.w   ymxr_cdinit             ; start with copy from frame
+                ENDPIECE copydefer_8            ; (copy_ring.S)
+                .endif
                 .endif
                 .if     YMXR_DEFER
                 lea     ymxr_timers+8+8+8(pc),a2        ; the last hook of
@@ -7808,9 +8121,9 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 dbra    d0,.inst
                 .endif
                 lea     ymxr_bsites(pc),a2
-                lea     ymxr_base(pc),a4
-.site:          move.w  (a2)+,d0                ; the immediate, from the
-                beq.s   .sited                  ; core's first byte, then the
+                lea     ymxr_bodd(pc),a4
+.site:          move.w  (a2)+,d0                ; the immediate, from
+                beq.s   .sited                  ; ymxr_bodd, then the
                 move.w  (a2)+,d1                ; header's field, -1 the ring
                 bmi.s   .first
                 lea     (a3,d1.w),a1
@@ -7822,7 +8135,7 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 tst.l   WS_ROWS(a6)             ; model's pass, or to the end
                 bne.s   .rows                   ; of the tune where the
                 move.w  #BHPL_END,d0            ; subtune has no row (play.S)
-.rows:          move.w  d0,ymxr_bhpl-ymxr_base(a4)
+.rows:          move.w  d0,ymxr_bhpl-ymxr_bodd(a4)
                 movea.l a6,a0                   ; the model's workspace
                 bsr.w   ymxr_minit
                 moveq   #0,d0
@@ -8320,6 +8633,9 @@ ymxr_afv:       dcb.b   14,0
 ; writes the immediate first. d5 and a5 are clobbered.
 ymxr_bcput:     move.l  d6,-(sp)
                 lea     ymxr_cown(pc),a5
+                .if     YMXR_DEFER
+ymxr_cdsite2    equ     *                       ; init: bsr.w ymxr_cdput
+                .endif
                 move.b  (a5,d5.w),d6            ; the owner, the effect plus 1
                 subq.b  #1,d6
                 btst    d6,ymxr_xon(pc)
@@ -8711,8 +9027,7 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 add.w   d2,d2
                 lea     4(a5),a1
                 move.l  a1,d0
-                lea     ymxr_cptr(pc),a1
-                move.l  d0,(a1,d2.w)            ; the register's immediate
+                bsr.w   ymxr_bcimm              ; the register's immediate
                 addq.l  #8,a5
                 dbra    d1,.col
                 .if     YMXR_PERF
@@ -8734,21 +9049,21 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 .endif
 
 ; The immediates that init writes. Each entry has the offset of the
-; immediate from the first byte of the core, and then the field of the
-; header that it addresses, or -1 for the first byte of the ring.
-ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
-                dc.w    ymxr_bsy2+2-ymxr_base,12
-                dc.w    ymxr_bsy3+2-ymxr_base,12
-                dc.w    ymxr_bsy4+2-ymxr_base,12
-                dc.w    ymxr_bsy5+2-ymxr_base,12
-                dc.w    ymxr_bri1+2-ymxr_base,8
-                dc.w    ymxr_bri3+2-ymxr_base,8
-                dc.w    ymxr_bri4+4-ymxr_base,8
-                dc.w    ymxr_bri5+2-ymxr_base,8
-                dc.w    ymxr_bwi1+2-ymxr_base,10
-                dc.w    ymxr_bwi2+4-ymxr_base,10
-                dc.w    ymxr_bwi3+2-ymxr_base,10
-                dc.w    ymxr_bwi4+2-ymxr_base,10
-                dc.w    ymxr_bfr1+2-ymxr_base,-1
-                dc.w    ymxr_bfr2+2-ymxr_base,-1
+; immediate from ymxr_bodd, and then the field of the header that it
+; addresses, or -1 for the first byte of the ring. A 0 ends the table.
+ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_bodd,12
+                dc.w    ymxr_bsy2+2-ymxr_bodd,12
+                dc.w    ymxr_bsy3+2-ymxr_bodd,12
+                dc.w    ymxr_bsy4+2-ymxr_bodd,12
+                dc.w    ymxr_bsy5+2-ymxr_bodd,12
+                dc.w    ymxr_bri1+2-ymxr_bodd,8
+                dc.w    ymxr_bri3+2-ymxr_bodd,8
+                dc.w    ymxr_bri4+4-ymxr_bodd,8
+                dc.w    ymxr_bri5+2-ymxr_bodd,8
+                dc.w    ymxr_bwi1+2-ymxr_bodd,10
+                dc.w    ymxr_bwi2+4-ymxr_bodd,10
+                dc.w    ymxr_bwi3+2-ymxr_bodd,10
+                dc.w    ymxr_bwi4+2-ymxr_bodd,10
+                dc.w    ymxr_bfr1+2-ymxr_bodd,-1
+                dc.w    ymxr_bfr2+2-ymxr_bodd,-1
                 dc.w    0

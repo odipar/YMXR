@@ -97,7 +97,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         }
         if (version >= Tune.CUT && file.length < Tune.CUTS_AT + 4
                 || version == Tune.CLAIM && file.length < Tune.CLAIMS_AT + 4
-                || version == Tune.PITCH && file.length < Tune.PITCH_AT + 4) {
+                || version >= Tune.PITCH && file.length < Tune.PITCH_AT + 4) {
             throw new IllegalArgumentException("not a YMXR file");
         }
         List<byte[]> transformations = maps ? transformations(file) : List.of();
@@ -135,9 +135,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             throw new IllegalArgumentException("the table is at " + tableAt + " to "
                     + end + ", and the file has " + file.length + " bytes");
         }
-        Pitch pitch = version == Tune.PITCH
+        Pitch pitch = version >= Tune.PITCH
                 ? Pitch.read(file, Tune.getLong(file, Tune.PITCH_AT) & 0xFFFFFFFFL, tableAt,
-                        tables) : Pitch.NONE;
+                        tables, version == Tune.PITCH_CUT) : Pitch.NONE;
         byte[] packed = Arrays.copyOfRange(file, (int) tableAt, end);
         int variant = packed.length > 3 ? packed[3] & 0xFF : 0;
         if (variant < Dtx.DTX3 || variant > Dtx.DTX7) {
@@ -204,9 +204,10 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         }
         // The columns of a tune also have these marks in the bits above the
         // effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
-        // length in bit 4 of the coarse columns, 15 sync length columns, and 17
-        // pitch columns. From version 16 on the word at 10 has the marks, and
-        // there is a claim list.
+        // length in bit 4 of the coarse columns, 15 sync length columns, 17
+        // pitch columns, and 18 also cuts and deferred starts on their sources.
+        // From version 16 on the word at 10 has the marks, and there is a claim
+        // list.
         int marks = Tune.getWord(file, Tune.NAME_AT);
         boolean claiming = version >= Tune.CLAIM;
         return new TuneFile(version, Tune.getWord(file, Tune.FRAME_RATE_AT),
@@ -216,7 +217,8 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                         | (version == Tune.EVEN ? Columns.EVENS : 0)
                         | ((claiming ? (marks & Tune.LENGTH_MARK) != 0 : version == Tune.LENGTH)
                         ? Columns.LENGTHS : 0) | (bar ? Columns.BAR : 0)
-                        | (version == Tune.PITCH ? Columns.PITCHES : 0), packed, table,
+                        | (version >= Tune.PITCH ? Columns.PITCHES : 0)
+                        | (version == Tune.PITCH_CUT ? Columns.PITCH_CUTS : 0), packed, table,
                 sources, counted, transformations, cutList, claims, pitch);
     }
 

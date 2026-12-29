@@ -63,7 +63,7 @@ func layoutHostTune(out *bytes.Buffer, file []byte) {
 	if hasCutIndex(file, head) {
 		fmt.Fprintf(out, ",\"cuts\":%d", head+signedLong(file, head+BoundCutsAt))
 	}
-	if bound == BoundPitch {
+	if bound >= BoundPitch {
 		fmt.Fprintf(out, ",\"pitch\":%d", head+signedLong(file, head+BoundPitchAt))
 	}
 	out.WriteString("}\n")

@@ -128,7 +128,8 @@ final class Trace {
      * Writes the first line and a line for each frame to {@code to}, up to
      * {@code calls} frames. A line with result -1 is the last one. From
      * version 10 on an effect has its mapping, from version 11 on its cut, and
-     * in version 17 its note, its detune and the coarse bit (SPEC.md 7.3).
+     * from version 17 on its note, its detune and the coarse bit (SPEC.md
+     * 7.3).
      *
      * <p>A record can be much larger than its tune, so it is written in
      * blocks while it is made.

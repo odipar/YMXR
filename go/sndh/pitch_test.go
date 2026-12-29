@@ -87,26 +87,102 @@ func TestTheWritesOfACallForAPitchSource(t *testing.T) {
 // comes first, and in row 1 it is higher, so it comes last. Effect 1 plays rows
 // 0 to 3 of source 3.
 func TestTheWritesOfTheTicksOfAPitchSource(t *testing.T) {
-	writes, _ := sndh.PitchWrites(pitchTune(t, built.Pitched()), sndh.LengthOf(50), 12)
 	for effect, want := range []string{
-		"5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1, 31488: R0 239, 37888: R0 228",
-		"3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10, 27936: R11 93 R13 12," +
-			" 39936: R11 178 R13 14",
+		"0: R0 255 R1 1 R0 239, 5888: R0 249, 12288: R1 2 R0 5, 25088: R0 249 R1 1," +
+			" 31488: R0 239, 37888: R0 228",
+		"0: R11 255 R12 1 R11 178, 3936: R12 2 R11 26 R13 8, 15936: R12 1 R11 178 R13 10," +
+			" 27936: R11 93 R13 12, 39936: R11 178 R13 14",
 	} {
-		var got []string
-		last := 0.0
-		for _, one := range writes {
-			if one.Effect != effect || one.Frame != 10+effect || one.Time == 0 {
-				continue
-			}
-			if one.Time != last {
-				got = append(got, fmt.Sprintf("%.0f:", one.Time))
-			}
-			last = one.Time
-			got[len(got)-1] += fmt.Sprintf(" R%d %d", one.Register, one.Value)
+		if got := writesOf(t, built.Pitched(), effect, 10+effect); got != want {
+			t.Errorf("effect %d writes\n%s, not\n%s", effect, got, want)
 		}
-		if said := strings.Join(got, ", "); said != want {
-			t.Errorf("effect %d writes\n%s, not\n%s", effect, said, want)
+	}
+}
+
+// writesOf returns the writes of an effect in a frame. Those of one tick or of
+// the call are after their time.
+func writesOf(t *testing.T, columns ymxr.Columns, effect, frame int) string {
+	t.Helper()
+	writes, ok := sndh.PitchWrites(pitchTune(t, columns), sndh.LengthOf(50), frame+1)
+	if !ok {
+		t.Fatal("the model does not read the tune")
+	}
+	var out []string
+	last := -1.0
+	for _, one := range writes {
+		if one.Effect != effect || one.Frame != frame {
+			continue
+		}
+		if one.Time != last {
+			out = append(out, fmt.Sprintf("%.0f:", one.Time))
+		}
+		last = one.Time
+		out[len(out)-1] += fmt.Sprintf(" R%d %d", one.Register, one.Value)
+	}
+	return strings.Join(out, ", ")
+}
+
+// The writes of a source of version 18 (SPEC.md 1.11, 4.3.2, 4.8). Effect 0
+// plays rows 2 to 5 of source 1 in frame 0, with levels 2, 3, 3 and 2. In frame
+// 2 these become rows 4 to 7. The first tick after a change to other rows and
+// the first one after a switch write the complete period. In frame 3 the source
+// goes on at its note up to the switch, which is in the tick of row 7.
+func TestTheWritesOfACutOfAPitchSource(t *testing.T) {
+	const control = ymxr.Effect + 2
+	from2 := "10496: R1 3 R0 3, 16896: R0 20, 23296: R0 226 R1 2, 29696: R0 243," +
+		" 36096: R1 3 R0 3, 42496: R0 20, 48896: R0 226 R1 2"
+	for _, one := range []struct {
+		name          string
+		change        func(c [][]byte)
+		effect, frame int
+		want          string
+	}{
+		{"a start", nil, 0, 0,
+			"0: R0 255 R1 3 R0 110, 12800: R0 91, 25600: R0 110, 38400: R0 91"},
+		{"other rows", nil, 0, 2, "4096: R0 255 R1 2 R0 243, " + from2},
+		{"the same rows", func(c [][]byte) { c[ymxr.CutColumn][2] = 0x82 }, 0, 2,
+			"0: R0 255 R1 2 R0 226, 4096: R0 243, 16896: R0 226, 29696: R0 243, 42496: R0 226"},
+		{"other rows and a reset of the place", func(c [][]byte) {
+			c[control][2] = 0x80 | ymxr.PlaceReset | 5
+		}, 0, 2, "0: R0 255 R1 3 R0 20, 4096: R0 226 R1 2, 10496: R0 243, 16896: R1 3 R0 3," +
+			" 23296: R0 20, 29696: R0 226 R1 2, 36096: R0 243, 42496: R1 3 R0 3, 48896: R0 20"},
+		{"rows of one level", func(c [][]byte) { c[ymxr.CutColumn][2] = 0x84 }, 0, 2,
+			"4096: R0 255 R1 2 R0 226"},
+		{"a switch", nil, 0, 3, "6144: R0 243, 12544: R1 3 R0 3, 18944: R0 20," +
+			" 25344: R0 255 R1 2 R0 19, 38144: R0 2"},
+		// the timer has a period of more than a frame from row 2 on
+		{"other rows, and a start before the next tick", func(c [][]byte) {
+			c[control][2], c[control+1][2] = 0x80|ymxr.TimerReset|0x10|7, 0
+			c[control][3], c[control+1][3] = 0x80|ymxr.PlaceReset|7, 0
+		}, 0, 3, "0: R0 255 R1 2 R0 2, 2048: R0 19"},
+		{"other rows of the buzzer and a reset of the place", nil, 1, 9,
+			"0: R11 255 R12 0 R11 226, 6240: R12 1 R11 25 R13 10, 18240: R12 0 R11 226 R13 12," +
+				" 30240: R12 1 R11 25 R13 10, 42240: R12 0 R11 226 R13 12"},
+	} {
+		columns := built.PitchedParts()
+		columns.Cuts = append(columns.Cuts, ymxr.Cut{First: 3, Last: 4})
+		if one.change != nil {
+			one.change(columns.Column)
+		}
+		if got := writesOf(t, columns, one.effect, one.frame); got != one.want {
+			t.Errorf("%s: effect %d writes\n%s, not\n%s", one.name, one.effect, got, one.want)
+		}
+	}
+}
+
+// A tune can have a deferred start on a pitch source and no cut columns. Effect
+// 0 then writes as in the tune with cut columns in which it plays every row.
+func TestADeferredStartOfAPitchSourceWithoutCutColumns(t *testing.T) {
+	with, without := built.PitchedParts(), built.Pitched()
+	clear(with.Column[ymxr.CutColumn])
+	without.Column[ymxr.Effect+2][3] = 0x80 | ymxr.Deferred | 5
+	without.Column[ymxr.Effect+3][3] = 100
+	without.Effects |= ymxr.Defers | ymxr.PitchCuts
+	without.Pitch = with.Pitch
+	for frame := range without.Column[0] {
+		got, want := writesOf(t, without, 0, frame), writesOf(t, with, 0, frame)
+		if got != want || got == "" {
+			t.Errorf("frame %d has the writes\n%s, not\n%s", frame, got, want)
 		}
 	}
 }
@@ -162,8 +238,9 @@ func TestThePeriodOfAPitchSourceIsRightAfterEachTick(t *testing.T) {
 	}
 }
 
-// A pitch source uses neither the mapping nor the cut of its effect. They are
-// kept for the next source on another target (SPEC.md 1.10.1, 1.11.1).
+// In version 17 a pitch source uses neither the mapping nor the cut of its
+// effect. They are kept for the next source on another target (SPEC.md 1.10.1,
+// 1.11.1).
 func TestAPitchSourceUsesNoCut(t *testing.T) {
 	for _, row := range []int{0, 1} {
 		columns := built.PitchedCut()
@@ -178,12 +255,17 @@ func TestAPitchSourceUsesNoCut(t *testing.T) {
 }
 
 // In a tone source with one level, only row 0 has writes, of the two halves. The
-// first tick is after 676 cycles, 4 for each count of the timer.
+// first tick is after 676 cycles, 4 for each count of the timer. If the source
+// plays a part of its rows, no tick has writes.
 func TestATickOfAToneSourceWithOneLevel(t *testing.T) {
-	tune := pitchLoad(t, 31, 169, []byte{1, 1, 0x81})
-	writes, _ := sndh.PitchWrites(tune, sndh.LengthOf(50), 1)
+	rows := []byte{1, 1, 0x81}
+	writes, _ := sndh.PitchWrites(pitchLoad(t, 31, 169, rows), sndh.LengthOf(50), 1)
 	want := []sndh.PitchWrite{{Register: 0, Value: 255}, {Register: 1, Value: 500 >> 8},
 		{Register: 0, Value: 500 & 0xFF}}
+	part := pitchLoadOn(t, 0, 31, 169, rows, &ymxr.Cut{First: 0, Last: 1})
+	if got, _ := sndh.PitchWrites(part, sndh.LengthOf(50), 1); !reflect.DeepEqual(got, want) {
+		t.Errorf("the writes of a part are\n%v, not\n%v", got, want)
+	}
 	for n := range 3 {
 		at := float64(676 * (3*n + 1))
 		want = append(want, sndh.PitchWrite{Time: at, Register: 1, Value: 500 >> 8},
@@ -272,7 +354,7 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 		}
 	}
 	// On Timer B, below Timer A, 945 ticks of 252 cycles.
-	tune := pitchLoadOn(t, 2, 31, 13, []byte{0, 0x81})
+	tune := pitchLoadOn(t, 2, 31, 13, []byte{0, 0x81}, nil)
 	if got, want := loadWarning(tune, pcrelFlag|monitorFlag), loadSaid(148, frames); got != want {
 		t.Errorf("on Timer B: %q, want %q", got, want)
 	}
@@ -283,30 +365,43 @@ func TestTheLoadOfAPitchSource(t *testing.T) {
 // and 495.
 func pitchLoad(t *testing.T, target, count int, rows []byte) ymxr.File {
 	t.Helper()
-	return pitchLoadOn(t, 0, target, count, rows)
+	return pitchLoadOn(t, 0, target, count, rows, nil)
 }
 
-// pitchLoadOn does the same on another effect. Timer A is then a timer of the
-// tune too, and does not run.
-func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte) ymxr.File {
+// pitchLoadOn does the same on another effect, and with a cut of the source if
+// it is not nil. Timer A is a timer of the tune on every effect. On another one
+// it does not run.
+func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte,
+	cut *ymxr.Cut) ymxr.File {
 	t.Helper()
-	c := make([][]byte, ymxr.C+ymxr.PitchColumns)
+	pitch := ymxr.C
+	columns := ymxr.Columns{Effects: 1 | 1<<effect | ymxr.Pitches}
+	if cut != nil {
+		pitch = ymxr.All
+		columns.Effects |= ymxr.Maps | ymxr.Cuts | ymxr.PitchCuts
+		columns.Transformations, columns.Cuts = [][]byte{built.Fade()}, []ymxr.Cut{*cut}
+	}
+	c := make([][]byte, pitch+ymxr.PitchColumns)
 	for i := range c {
 		c[i] = make([]byte, 4)
+	}
+	if cut != nil {
+		c[ymxr.CutColumn+effect][0] = 0x81
 	}
 	c[ymxr.Effect+4*effect][0] = byte(0x80 | target)
 	c[ymxr.Effect+4*effect+1][0] = 0x81
 	c[ymxr.Effect+4*effect+2][0] = 0x80 | ymxr.TimerReset | ymxr.PlaceReset | 1
 	c[ymxr.Effect+4*effect+3][0] = byte(count)
-	c[ymxr.C+4+effect][0] = ymxr.NoteSet | ymxr.NoteCoarse
+	c[pitch+4+effect][0] = ymxr.NoteSet | ymxr.NoteCoarse
+	columns.Column = c
 	scale := ymxr.Scale{Period: 1000 << 16, Entries: 300, Octave: 256}
-	out, err := ymxr.Pack(ymxr.Columns{Column: c, Effects: 1 | 1<<effect | ymxr.Pitches,
-		Pitch: ymxr.Pitch{Scales: [2]ymxr.Scale{scale, scale},
-			Pairs:   []ymxr.PitchPair{{Effect: effect, Source: 1, Target: target, Levels: 3}},
-			Lists:   [][]int{{0}},
-			Detunes: [][]int{{0, 256, 260}}}},
-		ymxr.Passed([]ymxr.Source{ymxr.SourceOf(ymxr.SID, 0, rows, 0)}), 50, 1, 256,
-		ymxr.Plain(), report.Quiet(), "load")
+	columns.Pitch = ymxr.Pitch{Scales: [2]ymxr.Scale{scale, scale},
+		Pairs: []ymxr.PitchPair{{Effect: effect, Source: 1, Target: target, Levels: 3,
+			Cuts: cut != nil}},
+		Lists:   [][]int{{0}},
+		Detunes: [][]int{{0, 256, 260}}}
+	out, err := ymxr.Pack(columns, ymxr.Passed([]ymxr.Source{ymxr.SourceOf(ymxr.SID, 0, rows,
+		0)}), 50, 1, 256, ymxr.Plain(), report.Quiet(), "load")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,14 +412,15 @@ func pitchLoadOn(t *testing.T, effect, target, count int, rows []byte) ymxr.File
 	return tune
 }
 
-// pitchCore returns the core with the lookup for bound tunes to version 12.
+// pitchCore returns the core with the lookup and deferred starts for bound
+// tunes to version 13.
 func pitchCore(t *testing.T) []byte {
 	t.Helper()
-	core, err := binaries.Read(binaries.Named(false, false, true, false, true, false, false))
+	core, err := binaries.Read(binaries.Named(false, false, true, true, true, false, false))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ymxr.PutWord(core, 18, ymxr.BoundPitch)
+	ymxr.PutWord(core, 18, ymxr.BoundPitchCut)
 	return core
 }
 
@@ -332,8 +428,8 @@ func pitchCore(t *testing.T) []byte {
 // effects, the table, the sources, the cuts and the pitch block.
 func sameTune(t *testing.T, bound, tune ymxr.File) {
 	t.Helper()
-	// a tune file of version 17 has a claim list, which is empty here
-	if bound.Version != ymxr.BoundPitch || bound.Effects != tune.Effects&^ymxr.ClaimList ||
+	// a tune file with a pitch block has a claim list, which is empty here
+	if bound.Version != sndh.BoundVersion(tune) || bound.Effects != tune.Effects&^ymxr.ClaimList ||
 		bound.FrameRate != tune.FrameRate {
 		t.Errorf("version %d, effects %#x at %d Hz", bound.Version, bound.Effects,
 			bound.FrameRate)
@@ -352,22 +448,33 @@ func sameTune(t *testing.T, bound, tune ymxr.File) {
 	}
 }
 
-// A bound tune of version 12 has its source index at 36, then the cut index
-// if it has cuts, and then the pitch block. Its state block also has the
-// workspace of the pitch sources (BINARIES.md 1.2, 1.6).
+// A bound tune of version 12 has its source index at 36. One of version 13 has
+// it at 40, after a long that is 0. Then come the cut index if it has cuts, and
+// the pitch block. Its state block also has the workspace of the pitch sources
+// (BINARIES.md 1.2, 1.6).
 func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
-	for _, columns := range []ymxr.Columns{built.Pitched(), built.PitchedCut()} {
-		tune := pitchTune(t, columns)
-		bound, err := sndh.Bound(pitchFile(t, columns))
+	for _, one := range []struct {
+		columns        ymxr.Columns
+		version, index int
+	}{{built.Pitched(), 12, 36}, {built.PitchedCut(), 12, 36}, {built.PitchedParts(), 13, 40}} {
+		tune := pitchTune(t, one.columns)
+		bound, err := sndh.Bound(pitchFile(t, one.columns))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if version := ymxr.GetWord(bound, 4); version != one.version ||
+			sndh.BoundVersion(tune) != one.version || sndh.BoundIndex(version) != one.index {
+			t.Fatalf("the bound tune is of version %d, not %d", version, one.version)
+		}
+		if one.version == 13 && ymxr.GetLong(bound, 36) != 0 {
+			t.Errorf("the long at 36 is %d, not 0", ymxr.GetLong(bound, 36))
 		}
 		read, err := sndh.ReadBound(bound, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sameTune(t, read, tune)
-		at := 36 + 4*len(tune.Sources)
+		at := one.index + 4*len(tune.Sources)
 		if cuts := ymxr.GetLong(bound, sndh.BoundCutsAt); len(tune.Cuts) > 0 {
 			if cuts != at {
 				t.Errorf("the cut index is at %d, not %d", cuts, at)
@@ -383,7 +490,7 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 		if got := ymxr.GetWord(bound, at+sndh.PitchSizeAt); got != size {
 			t.Errorf("the pitch block has a size of %d, not %d", got, size)
 		}
-		if first := ymxr.GetLong(bound, 36) &^ ymxr.Counted; first != ymxr.Align(at+size) {
+		if first := ymxr.GetLong(bound, one.index) &^ ymxr.Counted; first != ymxr.Align(at+size) {
 			t.Errorf("source 1 is at %d, not %d", first, ymxr.Align(at+size))
 		}
 		image := bound[ymxr.GetLong(bound, sndh.ImageAt):]
@@ -391,7 +498,7 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 		if got := ymxr.GetLong(bound, at+sndh.PitchStateAt); got != table {
 			t.Errorf("the state of the table is %d bytes, not %d", got, table)
 		}
-		state := table + tune.Pitch.Room(tune.Sources)
+		state := table + tune.Pitch.Room(tune.Sources, one.version == 13)
 		if got := ymxr.GetLong(bound, sndh.StateAt); got != state {
 			t.Errorf("the state block is %d bytes, not %d", got, state)
 		}
@@ -402,44 +509,53 @@ func TestABoundTuneWithAPitchBlockReadsBack(t *testing.T) {
 // number of pairs and its size. The near part of a host tune is at 28
 // (BINARIES.md 6.3, 6.7).
 func TestTheLayoutHasThePitchBlock(t *testing.T) {
-	file := pitchFile(t, built.PitchedCut())
-	bound, err := sndh.Bound(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	host, err := sndh.HostTune(file, ymxr.NoFill)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for at, made := range map[int][]byte{0: bound, 28: host} {
-		record, err := sndh.Layout(made)
+	for _, tune := range []struct {
+		columns                     ymxr.Columns
+		cuts, count, pitch, sources int
+	}{{built.PitchedCut(), 52, 1, 64, 164}, {built.PitchedParts(), 56, 3, 84, 184}} {
+		file := pitchFile(t, tune.columns)
+		bound, err := sndh.Bound(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{
-			fmt.Sprintf(",\"cuts\":%d,\"pitch\":%d}\n", at+52, at+64),
-			fmt.Sprintf("{\"part\":\"cuts\",\"at\":%d,\"count\":1,\"bytes\":10}\n"+
-				"{\"part\":\"pitch\",\"at\":%d,\"count\":4,\"bytes\":98}\n"+
-				"{\"part\":\"source\",\"number\":1,\"at\":%d}\n", at+52, at+64, at+164),
-		} {
-			if !strings.Contains(record, want) {
-				t.Errorf("the record is\n%s, without\n%s", record, want)
+		host, err := sndh.HostTune(file, ymxr.NoFill)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for at, made := range map[int][]byte{0: bound, 28: host} {
+			record, err := sndh.Layout(made)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cuts, pitch := at+tune.cuts, at+tune.pitch
+			for _, want := range []string{
+				fmt.Sprintf(",\"cuts\":%d,\"pitch\":%d}\n", cuts, pitch),
+				fmt.Sprintf("{\"part\":\"cuts\",\"at\":%d,\"count\":%d,\"bytes\":%d}\n"+
+					"{\"part\":\"pitch\",\"at\":%d,\"count\":4,\"bytes\":98}\n"+
+					"{\"part\":\"source\",\"number\":1,\"at\":%d}\n", cuts, tune.count,
+					2+8*tune.count, pitch, at+tune.sources),
+			} {
+				if !strings.Contains(record, want) {
+					t.Errorf("the record is\n%s, without\n%s", record, want)
+				}
 			}
 		}
 	}
 }
 
-// Version 12 is above the others, so a set with a pitch block binds at 12, and
-// so does a multi file (BINARIES.md 1.2, tools.md 11.1).
+// Version 12 is above the versions of a tune without a pitch block, and version
+// 13 above version 12. A set binds at the highest one of its tunes, and a multi
+// file has that version too (BINARIES.md 1.2, tools.md 11.1).
 func TestASetWithAPitchBlockBindsAt12(t *testing.T) {
 	nine, ten := files(t)
 	pitch, both := pitchFile(t, built.Pitched()), pitchFile(t, built.PitchedCut())
+	parts := pitchFile(t, built.PitchedParts())
 	for _, one := range []struct {
 		tunes [][]byte
 		want  int
 	}{
 		{[][]byte{pitch}, 12}, {[][]byte{both}, 12}, {[][]byte{ten, pitch, nine}, 12},
-		{[][]byte{ten, nine}, 10},
+		{[][]byte{ten, nine}, 10}, {[][]byte{parts}, 13}, {[][]byte{pitch, parts, ten}, 13},
 	} {
 		if got := sndh.Binds(one.tunes); got != one.want {
 			t.Errorf("%d tunes bind at %d, not %d", len(one.tunes), got, one.want)
@@ -458,13 +574,13 @@ func TestASetWithAPitchBlockBindsAt12(t *testing.T) {
 	}
 }
 
-// Three subtunes with pitch sources in an SNDH file. The first and the last
-// have the same sources, which are once in the file. The state block is that
-// of the subtune that needs the most.
+// Four subtunes with pitch sources in an SNDH file. They have the same sources,
+// which are once in the file. The state block is that of the subtune that needs
+// the most.
 func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 	last := built.Pitched()
 	last.Column[ymxr.C+8][1]++
-	columns := []ymxr.Columns{built.Pitched(), built.PitchedCut(), last}
+	columns := []ymxr.Columns{built.Pitched(), built.PitchedCut(), built.PitchedParts(), last}
 	var tunes [][]byte
 	for _, one := range columns {
 		tunes = append(tunes, pitchFile(t, one))
@@ -484,24 +600,28 @@ func TestAnSndhFileHasThePitchBlockOfEachSubtune(t *testing.T) {
 			t.Fatalf("subtune %d: %v", i+1, err)
 		}
 		sameTune(t, read, pitchTune(t, columns[i]))
+		index := at + []int{36, 36, 40, 36}[i]
 		for s := range read.Sources {
-			sources[at+ymxr.GetLong(file, at+36+4*s)&^ymxr.Counted] = true
+			sources[at+ymxr.GetLong(file, index+4*s)&^ymxr.Counted] = true
 		}
 	}
 	if len(sources) != 4 {
-		t.Errorf("the ten sources are %d tables in the file", len(sources))
+		t.Errorf("the fourteen sources are %d tables in the file", len(sources))
 	}
 	if said, err := sndh.Warnings(file, nil); err != nil || len(said) > 0 {
 		t.Errorf("the warnings are %q, %v", said, err)
 	}
 	if record, err := sndh.Layout(file); err != nil ||
-		strings.Count(record, "{\"part\":\"pitch\",") != 3 {
+		strings.Count(record, "{\"part\":\"pitch\",") != 4 {
 		t.Errorf("the record is\n%s, %v", record, err)
 	}
-	ymxr.PutWord(player, 18, ymxr.BoundPitch-1)
-	if _, err := sndh.With(player, tunes, sndh.Options{Title: "set"}); err == nil ||
-		err.Error() != "the core reads bound tunes to version 11, and this binds at 12" {
-		t.Errorf("a core for version 11: %v", err)
+	for binds, set := range map[int][][]byte{12: tunes[:2], 13: tunes} {
+		ymxr.PutWord(player, 18, binds-1)
+		if _, err := sndh.With(player, set, sndh.Options{Title: "set"}); err == nil ||
+			err.Error() != fmt.Sprintf("the core reads bound tunes to version %d, and this binds"+
+				" at %d", binds-1, binds) {
+			t.Errorf("a core for version %d: %v", binds-1, err)
+		}
 	}
 }
 
@@ -545,7 +665,7 @@ func TestTheMemoryOfAHostTuneHasThePitchSources(t *testing.T) {
 	}
 	near := host[sndh.HostHead:]
 	if at := ymxr.GetLong(host, sndh.HostMemoryAt); at != ymxr.Align(ymxr.GetLong(near,
-		sndh.StateAt)) || at < tune.Pitch.Room(tune.Sources) {
+		sndh.StateAt)) || at < tune.Pitch.Room(tune.Sources, false) {
 		t.Errorf("the memory is %d bytes", at)
 	}
 	made, err := sndh.BankOf([][]byte{file, file}, 1)

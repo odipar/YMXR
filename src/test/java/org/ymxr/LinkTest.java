@@ -145,9 +145,10 @@ final class LinkTest {
             // cuts in the frame code of each effect, the routines for cuts
             // and lookups, the code for pitch sources, and the register steps
             // for a tune with syncs and copy from frame. The piece for
-            // deferred starts is in a core that has them. A core with
-            // deferred starts or with the ring does not have the code for the
-            // short loops.
+            // deferred starts is in a core that has them. A core with both
+            // also has the code for a register that a deferred start stops
+            // copying. A core with deferred starts or with the ring does not
+            // have the code for the short loops.
             boolean buffered = binary.name().contains("-buf");
             assertEquals(!defer && !buffered, Link.loops(table), binary.name());
             if (defer || buffered) {
@@ -159,12 +160,22 @@ final class LinkTest {
                 all.remove("copysync");
                 all.remove("claimcopysync");
                 all.remove("pitch");
+                all.remove("pitchcut");
+            }
+            if (!map || !defer) {
+                all.remove("pitchwait");
+                all.remove("copydefer");
+                all.remove("copysyncdefer");
             }
             for (int i = 0; i < 4; i++) {
                 if (!map) {
                     all.remove("map" + i);
                     all.remove("cut" + i);
                     all.remove("pitch" + i);
+                    all.remove("pitchcut" + i);
+                }
+                if (!map || !defer) {
+                    all.remove("pitchwait" + i);
                 }
                 if (!defer) {
                     all.remove("defer" + i);
@@ -382,21 +393,22 @@ final class LinkTest {
      *  count. A row of effect 3 sets the count, and effects 1 and 2 only set
      *  a column in a row with a source. In mapped.ymxr each effect has a row
      *  with a mapping and without a source, and in cut.ymxr effect 0 has one
-     *  with a cut. */
+     *  with a cut. That one only counts in a player with the code for it. */
     @Test
     void theTestsOfTheHeadsOfTheKitsTunes() throws IOException {
         TuneFile timers = TuneFile.read(Files.readAllBytes(KIT.resolve("four-timers.ymxr")));
-        assertEquals(Set.copyOf(Link.TESTS), Link.tests(timers, 0));
-        assertEquals(Set.of(), Link.tests(timers, 1));
-        assertEquals(Set.of(), Link.tests(timers, 2));
-        assertEquals(Set.of("count"), Link.tests(timers, 3));
+        assertEquals(Set.copyOf(Link.TESTS), Link.tests(timers, 0, false));
+        assertEquals(Set.of(), Link.tests(timers, 1, false));
+        assertEquals(Set.of(), Link.tests(timers, 2, false));
+        assertEquals(Set.of("count"), Link.tests(timers, 3, false));
         TuneFile mapped = TuneFile.read(Files.readAllBytes(KIT.resolve("mapped.ymxr")));
         for (int i = 0; i < 4; i++) {
             assertEquals(i == 1 ? Set.of("control", "count") : Set.of("control"),
-                    Link.tests(mapped, i), "effect " + i);
+                    Link.tests(mapped, i, false), "effect " + i);
         }
         TuneFile cut = TuneFile.read(Files.readAllBytes(KIT.resolve("cut.ymxr")));
-        assertEquals(Set.of("target"), Link.tests(cut, 0));
+        assertEquals(Set.of("target"), Link.tests(cut, 0, true));
+        assertEquals(Set.of(), Link.tests(cut, 0, false));
     }
 
     /** The block for remaps is there for each effect with a mapping column
@@ -463,7 +475,85 @@ final class LinkTest {
             }
         }
         List<String> three = List.of("pitch", "pitch0", "pitch1", "pitch2");
-        assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three), pitches);
+        List<String> deferred = List.of("pitch", "pitch0", "pitch1", "pitch2", "pitchcut",
+                "pitchcut0", "pitchcut1", "pitchwait", "pitchwait0");
+        assertEquals(java.util.Map.of("pitch.ymxr", three, "pitch-cut.ymxr", three,
+                "pitch-deferred.ymxr", deferred), pitches);
+    }
+
+    /** A tune of version 18 needs the code for a cut on each effect with a
+     *  cut or a deferred start on a pitch source, and that for a wait on an
+     *  effect with a deferred start from or to one. Effect 2 has a pitch
+     *  source without them. */
+    @Test
+    void onlyATuneWithACutOnAPitchTargetHasTheBlocksForIt() {
+        List<String> cuts = List.of("pitch", "pitch0", "pitch1", "pitch2", "pitchcut",
+                "pitchcut0", "pitchcut1");
+        for (boolean defers : new boolean[] {true, false}) {
+            Columns columns = BuiltTunes.pitchedParts();
+            List<String> want = new ArrayList<>(cuts);
+            if (defers) {
+                want.addAll(List.of("pitchwait", "pitchwait0"));
+            } else {
+                columns.column[Columns.EFFECT + 2][3] &= (byte) ~Columns.DEFERRED;
+            }
+            assertEquals(want, Link.blocks(List.of(TuneFile.read(BuiltTunes.pitchFile(columns))))
+                    .stream().filter(block -> block.startsWith("pitch")).toList());
+        }
+    }
+
+    /** An effect that only starts pitch sources reads its cut column in their
+     *  code. It needs the block for that column with a deferred start (effect
+     *  0), with a cut in another row than a note, and with a timer that the
+     *  tune claims (effect 1). The shared code for a cut is for another
+     *  source, for a claimed timer and for a cut before the first start. */
+    @Test
+    void aCutOfPitchSourcesAloneLeavesOutTheOtherCode() {
+        int e1 = Columns.EFFECT + 4;
+        int e2 = Columns.EFFECT + 8;
+        int cut = Columns.CUT;
+        java.util.Map<String, List<String>> want = new java.util.LinkedHashMap<>();
+        want.put("a deferred start", List.of("map0", "cut0"));
+        want.put("notes and starts", List.of());
+        want.put("a cut in another row", List.of("map1", "cut1"));
+        want.put("a cut before the first start", List.of("map1", "cut", "cut1"));
+        want.put("a claim", List.of("map1", "cut", "cut1"));
+        want.put("another source", List.of("counted", "counted2", "map2", "cut", "cut2"));
+        for (String name : want.keySet()) {
+            Columns columns = BuiltTunes.pitchedParts();
+            byte[][] c = columns.column;
+            for (int at : new int[] {0, 1, 2, 3}) { // without effect 3
+                Arrays.fill(c[Columns.EFFECT + 12 + at], (byte) 0);
+            }
+            Arrays.fill(c[cut + 3], (byte) 0);
+            Arrays.fill(c[Columns.MAPPING + 3], (byte) 0);
+            if (!name.equals("a deferred start")) {
+                c[Columns.EFFECT + 2][3] &= (byte) ~Columns.DEFERRED;
+            }
+            Claims claims = Claims.NONE;
+            switch (name) {
+                case "a cut in another row" -> c[cut + 1][5] = (byte) 0x81;
+                case "a cut before the first start" -> {
+                    c[e1 + 1][0] = 0;
+                    c[cut + 1][1] = (byte) 0x81;
+                }
+                case "a claim" -> claims = new Claims(0, List.of(new Claims.Entry(0, 1, false),
+                        new Claims.Entry(1, 1, true), new Claims.Entry(3, 1, false)));
+                case "another source" -> {
+                    c[e2][8] = (byte) 0x88;
+                    c[cut + 2][8] = (byte) 0x81;
+                }
+                default -> { }
+            }
+            TuneFile tune = TuneFile.read(BuiltTunes.pitchFile(new Columns(c, columns.repeat,
+                    columns.effects & ~(1 << 3) | (claims.empty() ? 0 : Columns.CLAIMS),
+                    columns.transformations, columns.cuts, claims, columns.pitch)));
+            assertEquals(want.get(name), Link.blocks(List.of(tune)).stream()
+                    .filter(block -> block.matches("(map|cut|counted|several)[0-3]?")).toList(),
+                    name);
+            assertTrue(Link.blocks(List.of(tune), 0, true).contains("cut"),
+                    () -> name + ": with the ring");
+        }
     }
 
     /** The pitch block of a file can have a pair on an effect that the tune

@@ -19,7 +19,7 @@ import (
 //
 //	offset  bytes  what it is
 //	0       4      YMXB
-//	4       2      the version, $0007 to $000C
+//	4       2      the version, $0007 to $000D
 //	6       2      the frame rate, in Hz
 //	8       1      the effects used, as in the tune file
 //	9       1      S, the number of sources with a table, 0 to 127
@@ -30,10 +30,11 @@ import (
 //	24      4      from version 10: the offset of the transformation
 //	               block, signed
 //	28      4      from version 11: the offset of the cut index, signed
-//	32      4      version 12: the offset of the pitch block, signed
+//	32      4      from version 12: the offset of the pitch block, signed
+//	36      4      version 13: 0
 //	I       4S     the source index: the offset of the DTX1 table of each
-//	               source. I is 24, 28 in version 10, 32 in version 11 and 36
-//	               in version 12
+//	               source. I is 24, 28 in version 10, 32 in version 11, 36 in
+//	               version 12 and 40 in version 13
 //	        ..     the claim list, the cut index, the pitch block and the
 //	               DTX1 tables
 //	        ..     in a separate bound tune: the image
@@ -50,8 +51,9 @@ var BoundMagic = []byte{'Y', 'M', 'X', 'B'}
 
 // The offsets of the header fields. The source index is at BoundIndexAt in
 // versions 7 to 9. Version 10 has the offset of the transformation block
-// there, version 11 also that of the cut index after it, and version 12 that
-// of the pitch block after these, so their source index comes later.
+// there, version 11 also that of the cut index after it, and versions 12 and 13
+// that of the pitch block after these. Version 13 has a long more, which is 0.
+// The source index of each of them comes later.
 const (
 	StateAt                = 12
 	ImageAt                = 16
@@ -62,8 +64,12 @@ const (
 	BoundPitchAt           = 32
 )
 
-// BoundPitch is the version of a bound tune with a pitch block.
-const BoundPitch = ymxr.BoundPitch
+// BoundPitch is the version of a bound tune with a pitch block, and
+// BoundPitchCut that of one with a cut or a deferred start on a pitch source.
+const (
+	BoundPitch    = ymxr.BoundPitch
+	BoundPitchCut = ymxr.BoundPitchCut
+)
 
 // SyncAt is the offset of the byte with flags. SyncMark, bit 7, means that
 // the tune syncs a voice, and LengthMark, bit 6, that the table has sync
@@ -101,9 +107,13 @@ func claimBytes(bound []byte, at int) int {
 }
 
 // BoundIndex returns the offset of the source index: 24 in versions 7 to 9,
-// 28 in version 10, 32 in version 11 and 36 in version 12 (BINARIES.md 1.2).
+// 28 in version 10, 32 in version 11, 36 in version 12 and 40 in version 13
+// (BINARIES.md 1.2). From version 9 on it is 4 bytes more for each version, and
+// the player calculates it from the version.
 func BoundIndex(version int) int {
 	switch version {
+	case BoundPitchCut:
+		return BoundPitchAt + 8
 	case BoundPitch:
 		return BoundPitchAt + 4
 	case ymxr.VersionCut:
@@ -174,10 +184,10 @@ func (set Set) TuneBytes(i int) int {
 		return len(tune)
 	}
 	// with shared sources a subtune only has its header, the source index,
-	// the claim list, in version 11 the cut index, and in version 12 the pitch
-	// block (BINARIES.md 1.2, 3.1)
+	// the claim list, in version 11 the cut index, and from version 12 on the
+	// pitch block (BINARIES.md 1.2, 3.1)
 	switch ymxr.GetWord(tune, 4) {
-	case BoundPitch:
+	case BoundPitch, BoundPitchCut:
 		pitch := ymxr.GetLong(tune, BoundPitchAt)
 		return pitch + ymxr.GetWord(tune, pitch+PitchSizeAt)
 	case ymxr.VersionCut:
@@ -242,15 +252,18 @@ func readable(tuneFile []byte) (ymxr.File, error) {
 
 // BoundVersion returns the version for the bound tune, which determines its
 // header (BINARIES.md 1.2). For tune files up to version 11 it is the same.
-// After that it is 12 if the tune has a pitch block, 11 if it has cuts, 10 if
-// it only has transformations, and otherwise 9. The rest is in flags: copy
-// from frame in bit 7 of the effects used, and syncs, sync lengths, claims and
-// the bar column in byte 10. Copy from frame does not have an entry in the
-// source index here. It is the source after the last table (SPEC.md 3.1.7).
+// After that it is 13 for version 18, 12 if the tune has a pitch block, 11 if
+// it has cuts, 10 if it only has transformations, and otherwise 9. The rest is
+// in flags: copy from frame in bit 7 of the effects used, and syncs, sync
+// lengths, claims and the bar column in byte 10. Copy from frame does not have
+// an entry in the source index here. It is the source after the last table
+// (SPEC.md 3.1.7).
 func BoundVersion(tune ymxr.File) int {
 	switch {
 	case tune.Version < ymxr.VersionCopy:
 		return tune.Version
+	case ymxr.HasPitchCuts(tune.Effects):
+		return BoundPitchCut
 	case ymxr.HasPitch(tune.Effects):
 		return BoundPitch
 	case ymxr.HasCuts(tune.Effects):
@@ -595,12 +608,12 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	// image can have the reader and the size of another table.
 	pitchAt := here
 	var pitch []byte
-	if version == BoundPitch {
+	if version >= BoundPitch {
 		pitch = read.Pitch.Bytes()
 		ymxr.PutWord(pitch, PitchSizeAt, len(pitch))
 		ymxr.PutLong(pitch, PitchStateAt, ymxr.Align(state))
 		here = ymxr.Align(here + len(pitch))
-		state = ymxr.Align(state) + read.Pitch.Room(read.Sources)
+		state = ymxr.Align(state) + read.Pitch.Room(read.Sources, version == BoundPitchCut)
 	}
 	sourceAt := make([]int, count)
 	for i := 0; i < count; i++ {
@@ -639,7 +652,7 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		bound[SyncAt] |= ClaimMark
 		copy(bound[index+4*count:], claims)
 	}
-	if version == BoundPitch {
+	if version >= BoundPitch {
 		ymxr.PutLong(bound, BoundPitchAt, pitchAt)
 		copy(bound[pitchAt:], pitch)
 	}
@@ -693,7 +706,7 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	}
 	header := file[at:]
 	version := ymxr.GetWord(header, 4)
-	if version < ymxr.Oldest || version > BoundPitch {
+	if version < ymxr.Oldest || version > BoundPitchCut {
 		return ymxr.File{}, fmt.Errorf("no bound tune at %d", at)
 	}
 	count := int(header[ymxr.CountAt])
@@ -725,14 +738,18 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 			return ymxr.File{}, err
 		}
 	}
-	if version == BoundPitch {
+	if version >= BoundPitch {
 		from := at + signed(header, BoundPitchAt)
 		if from < 0 || from+ymxr.PitchHead > len(file) {
 			return ymxr.File{}, fmt.Errorf("the pitch block at %d is outside the file", from)
 		}
 		tune.Effects |= ymxr.Pitches
+		if version == BoundPitchCut {
+			tune.Effects |= ymxr.PitchCuts
+		}
 		if tune.Pitch, err = ymxr.ReadPitch(file, from,
-			from+ymxr.GetWord(file, from+PitchSizeAt), count); err != nil {
+			from+ymxr.GetWord(file, from+PitchSizeAt), count,
+			version == BoundPitchCut); err != nil {
 			return ymxr.File{}, err
 		}
 	}

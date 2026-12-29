@@ -36,7 +36,8 @@ independent exercise, distribute only the [listed files](README.md).
 | `claims` | `ClaimsTest.tune` | none | none | none | 580 | b4f078069460d870 | YMXS `claims.json`, six rows repeating to 2. Claim C at 1 and 5, restore at 3. Claim and restore D at repeat, claiming after row 1 and after each last row. Implicit A at init. |
 | `pitch` | `BuiltTunes.pitch` | none | none | none | 1168 | 79fecf0bb48354e4 | Pitch sources on A (`pitchToneA`), D (`pitchBuzzer`) and B (`pitchToneC`), one of them with two pairs. New notes with coarse bit 1 and 0, another detune, a start at the place of the last source, a place reset alone and with a note, a stop. |
 | `pitch-cut` | `BuiltTunes.pitchCut` | none | none | none | 1404 | d85a9899e79c192a | `pitch` with mapping and cut columns, so that the pitch columns begin at 38. C runs `setR10` through a mapping and a cut. |
-| `wrong-version` | `ConformanceTest.wrongVersion` | none | none | none | 976 | 27f1efa1eb1c00be | Copy of `chambers` with an unsupported version. Expect an empty record. |
+| `pitch-deferred` | `BuiltTunes.pitchDeferred` | none | none | none | 1488 | 8af0949bd392e136 | `pitch-cut` with cuts on the pitch sources of A and D, which later rows change, and a start on A that waits from one pitch source to the other. B has neither. |
+| `wrong-version` | `ConformanceTest.wrongVersion` | none | none | none | 976 | 9754bc2c5bb16872 | Copy of `chambers` with an unsupported version. Expect an empty record. |
 
 ### Mapped transformations
 

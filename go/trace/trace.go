@@ -132,8 +132,8 @@ func pitches(line *bufio.Writer, block ymxr.Pitch) {
 
 // Trace writes the first line and a line for each frame to to, up to calls
 // frames. A line with result -1 is the last one. From version 10 on an effect
-// has its mapping, from version 11 on its cut, and in version 17 its note, its
-// detune and the coarse bit (SPEC.md 7.3).
+// has its mapping, from version 11 on its cut, and from version 17 on its note,
+// its detune and the coarse bit (SPEC.md 7.3).
 //
 // A record can be much larger than its tune, so it is written in blocks while
 // it is made. The error is that of the first write that fails, after which

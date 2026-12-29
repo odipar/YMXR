@@ -136,6 +136,9 @@ final class Columns {
     /** The table has the twelve pitch columns, and the file a pitch block
      *  (SPEC.md 1.14, 3.7). */
     static final int PITCHES = 0x2000;
+    /** A pitch source can have a cut and a deferred start, which is in version
+     *  18. {@link #PITCHES} is then set too (SPEC.md 3.3.5). */
+    static final int PITCH_CUTS = 0x4000;
     /** The number of frames for one value of the bar column. Each group
      *  starts at a row that is a multiple of 4. */
     static final int BAR_ROWS = 4;
@@ -201,7 +204,7 @@ final class Columns {
     /**
      * The effects used: bits 3 to 0 for the effects, bit 4 for deferred
      * starts, bits 5 to 7 for mappings, cuts and copy from frame (SPEC.md
-     * 3.3), and above these {@link #SYNCS} to {@link #PITCHES}.
+     * 3.3), and above these {@link #SYNCS} to {@link #PITCH_CUTS}.
      */
     final int effects;
 
@@ -312,6 +315,11 @@ final class Columns {
     /** Whether the table has the pitch columns (SPEC.md 1.14, 3.3.5). */
     static boolean pitches(int effects) {
         return (effects & PITCHES) != 0;
+    }
+
+    /** Whether a pitch source can have a cut and a deferred start. */
+    static boolean pitchCuts(int effects) {
+        return (effects & PITCH_CUTS) != 0;
     }
 
     /** The number of columns of a table with these effects: 30, plus 4 for

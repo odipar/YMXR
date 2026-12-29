@@ -8,7 +8,8 @@
 // target, version 11 the cut columns and the cut index, version 12 copy from
 // frame, which is source S, after the tables (SPEC.md 3.1.7), version 13 the
 // syncs, version 15 sync lengths above 1, version 16 the claim list and the
-// bar, and version 17 the pitch columns and the pitch block (SPEC.md 3.3.5).
+// bar, version 17 the pitch columns and the pitch block, and version 18 a cut
+// on a pitch target (SPEC.md 3.3.5).
 //
 // A mapping has three values for each effect: the one the player keeps for
 // the next start, the one the running source uses, and the one of a pending
@@ -109,7 +110,11 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	rows = ymxs.Rows(tune)
 	// Sources are numbered in the order in which they first start. Copy from
 	// frame is source S, after the tables (SPEC.md 3.1.5, 3.1.7).
-	started := startedOf(rows)
+	var begins map[[2]int]int
+	if pitch != nil {
+		begins = pitch.begins
+	}
+	started := startedOf(rows, begins)
 	sources := make([]ymxs.Source, len(started))
 	for n, number := range started {
 		sources[n] = tune.Sources[number-1]
@@ -199,7 +204,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		return Made{}, err
 	}
 	if pitch != nil {
-		pitch.write(column)
+		pitch.write(column, started)
 	}
 	// The claim list has the claims and restores of explicit timers. Their
 	// effects count as used, also without a start (SPEC.md 3.3, 3.6).
@@ -235,6 +240,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		columns.Column = append(columns.Column,
 			column[ymxr.PitchColumn:ymxr.PitchColumn+ymxr.PitchColumns]...)
 		effects |= ymxr.Pitches
+		if pitch.parted() {
+			effects |= ymxr.PitchCuts
+		}
 		if columns.Pitch, err = pitch.block(started); err != nil {
 			return Made{}, err
 		}
@@ -399,14 +407,19 @@ func pointedEqual[T comparable](a, b *T) bool {
 }
 
 // startedOf returns the numbers of the sources, from 1, in the order in which
-// they first start: by row, and then by timer, A to D (SPEC.md 3.1.5).
-func startedOf(rows []ymxs.Row) []int {
+// they first start: by row, and then by timer, A to D (SPEC.md 3.1.5). begins
+// has the source that a change starts in the file, by row and effect
+// (pitches).
+func startedOf(rows []ymxs.Row, begins map[[2]int]int) []int {
 	var out []int
-	for _, row := range rows {
+	for f, row := range rows {
 		for _, one := range ymxs.Operations(row) {
-			if start, ok := one.Operation.(ymxs.Start); ok && start.Source != ymxs.Frame &&
-				!slices.Contains(out, start.Source) {
-				out = append(out, start.Source)
+			source := begins[[2]int{f, effectOf(one.Timer)}]
+			if start, ok := one.Operation.(ymxs.Start); ok {
+				source = start.Source
+			}
+			if source != ymxs.Frame && !slices.Contains(out, source) {
+				out = append(out, source)
 			}
 		}
 	}
@@ -1224,7 +1237,9 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, f,
 	}
 	var numbers []int
 	var left []ymxs.Target
-	for _, on := range k.runs[i] {
+	// A pitch target does not use the mapping (SPEC.md 1.10.1).
+	ons := slices.DeleteFunc(slices.Clone(k.runs[i]), ymxs.IsPitch)
+	for _, on := range ons {
 		if isSync(on) && k.rate.idle[i] == idle {
 			continue // after a stop, the next start writes its mapping
 		}
@@ -1278,7 +1293,7 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, f,
 	if len(numbers) > 1 || k.late[i] && len(left) > 0 {
 		return fmt.Errorf("row %d: Timer %s changes the parts of an effect on %s to other"+
 			" parts for their last values, and a mapping column is one number a row", at,
-			timer, names(k.runs[i]))
+			timer, names(ons))
 	}
 	m := numbers[0]
 	if k.running[i] == m {

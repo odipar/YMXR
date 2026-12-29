@@ -93,8 +93,10 @@ final class Link {
             }
         }
         all.add("copy");
+        all.add("copydefer");
         all.add("sync");
         all.add("copysync");
+        all.add("copysyncdefer");
         all.add("claims");
         for (int i = 0; i < 4; i++) {
             all.add("claim" + i);
@@ -104,6 +106,14 @@ final class Link {
         all.add("pitch");
         for (int i = 0; i < 4; i++) {
             all.add("pitch" + i);
+        }
+        all.add("pitchcut");
+        for (int i = 0; i < 4; i++) {
+            all.add("pitchcut" + i);
+        }
+        all.add("pitchwait");
+        for (int i = 0; i < 4; i++) {
+            all.add("pitchwait" + i);
         }
         all.add("align");
         return List.copyOf(all);
@@ -140,8 +150,10 @@ final class Link {
      *     lookup kinds that it uses
      * <li>{@code cut}, and {@code cut0} to {@code cut3}, for each effect that
      *     cuts a source, with the counted handlers that this needs
-     * <li>{@code copy} for copy from frame, and {@code sync} for syncs, with
-     *     {@code copysync} if it has both
+     * <li>{@code copy} for copy from frame, with {@code copydefer} if an
+     *     effect with it also has a deferred start, and {@code sync} for
+     *     syncs, with {@code copysync} if it has both, and
+     *     {@code copysyncdefer} if it has all three
      * <li>{@code claims} for a claim list, {@code claim0} to {@code claim3}
      *     for the effects in it, and {@code claimsync} and
      *     {@code claimcopysync} if it also has syncs, or syncs and copy from
@@ -149,6 +161,12 @@ final class Link {
      * <li>{@code pitch} for a pitch source, and {@code pitch0} to
      *     {@code pitch3} for the effects that start one. Its tick handlers are
      *     in the workspace
+     * <li>{@code pitchcut} in a tune with a cut or a deferred start on a pitch
+     *     source, and {@code pitchcut0} to {@code pitchcut3} for each effect
+     *     that has one
+     * <li>{@code pitchwait}, and {@code pitchwait0} to {@code pitchwait3} for
+     *     each effect with a deferred start and with a pitch source that has a
+     *     cut or such a start
      * </ul>
      *
      * <p>{@code align}, the padding before the second bank of handlers, is
@@ -175,16 +193,21 @@ final class Link {
     static Set<String> blocks(List<TuneFile> tunes, int loops, boolean buffered) {
         Set<String> needed = new LinkedHashSet<>();
         needed.add("align");
-        // with the ring, the effects that any tune of the set cuts
-        int cutting = 0;
+        // the effects that any tune of the set cuts
+        int cuts = 0;
         for (TuneFile tune : tunes) {
-            for (int i = 0; buffered && i < 4; i++) {
+            for (int i = 0; i < 4; i++) {
                 if ((tune.effects() & 1 << i) != 0 && cuts(tune, i)) {
-                    cutting |= 1 << i;
+                    cuts |= 1 << i;
                 }
             }
         }
+        // with the ring these start some more sources on the counted handler
+        int cutting = buffered ? cuts : 0;
         for (TuneFile tune : tunes) {
+            if (buffered && Columns.pitchCuts(tune.effects())) {
+                needed.add("cut"); // the model reads the rows of a cut
+            }
             if (tune.version() == Tune.VERSION || Columns.maps(tune.effects())) {
                 needed.add("lookup");
             }
@@ -215,8 +238,17 @@ final class Link {
             // the pitch block of a file can also have a pair that is not
             // started
             for (Pitch.Pair pair : tune.pitch().pairs()) {
-                needed.addAll(List.of("pitch", "pitch" + pair.effect(), "effects",
-                        "effect" + pair.effect()));
+                int i = pair.effect();
+                needed.addAll(List.of("pitch", "pitch" + i, "effects", "effect" + i));
+                if (Columns.pitchCuts(tune.effects())) {
+                    needed.add("pitchcut");
+                }
+                if (pair.cuts()) {
+                    needed.add("pitchcut" + i);
+                }
+                if (pair.cuts() && defers(tune, i)) {
+                    needed.addAll(List.of("pitchwait", "pitchwait" + i));
+                }
             }
             for (String lookup : lookups(tune, loops)) {
                 needed.add(lookup);
@@ -229,20 +261,20 @@ final class Link {
                 }
                 needed.add("effect" + i);
                 needed.add("effects");
-                for (String test : tests(tune, i)) {
+                for (String test : tests(tune, i, (cuts & 1 << i) != 0)) {
                     needed.add(test + i);
                 }
-                boolean cuts = cuts(tune, i);
-                if (cuts) {
-                    needed.add("cut");
+                if (cuts(tune, i)) {
                     needed.add("cut" + i);
                     needed.add("map" + i);
+                }
+                if ((cuts & 1 << i) != 0 && cutsOther(tune, i)) {
+                    needed.add("cut");
                 }
                 if (Columns.maps(tune.effects()) && sets(tune, tune.mapping(i), 0)) {
                     needed.add("map" + i);
                 }
-                if ((tune.effects() & Columns.DEFERS) != 0
-                        && sets(tune, Columns.EFFECT + 4 * i + 2, Columns.DEFERRED)) {
+                if (defers(tune, i)) {
                     needed.add("defer" + i);
                 }
                 if (rates(tune, i)) {
@@ -257,6 +289,12 @@ final class Link {
                     needed.add(kind);
                     needed.add(kind + i);
                     needed.add("several");
+                    if (defers(tune, i)) {
+                        needed.add("copydefer");
+                        if (Columns.syncs(tune.effects())) {
+                            needed.add("copysyncdefer");
+                        }
+                    }
                 }
                 Map<Integer, Set<Integer>> targets = targets(tune, i);
                 for (int s : started(tune, i)) {
@@ -393,18 +431,19 @@ final class Link {
      * the source finds every row that sets it. So the others only depend on
      * the rows that leave it unset:
      * <ul>
-     * <li>{@code target} if such a row sets the target or the cut
+     * <li>{@code target} if such a row sets the target, or the cut in a player
+     *     with the code for it, which {@code cut} is ({@link #cuts})
      * <li>{@code control} if such a row sets the mapping, or the control
      *     column without a count
      * <li>{@code count} if such a row has a count
      * </ul>
      */
-    static Set<String> tests(TuneFile tune, int i) {
+    static Set<String> tests(TuneFile tune, int i, boolean cut) {
         Table table = tune.table();
         int t = Columns.EFFECT + 4 * i;
         byte[] none = new byte[table.rows()];
         byte[] mappings = Columns.maps(tune.effects()) ? table.column(tune.mapping(i)) : none;
-        byte[] cuts = Columns.cuts(tune.effects()) ? table.column(tune.cut(i)) : none;
+        byte[] cuts = cut && Columns.cuts(tune.effects()) ? table.column(tune.cut(i)) : none;
         byte[] targets = table.column(t);
         byte[] sources = table.column(t + 1);
         byte[] controls = table.column(t + 2);
@@ -427,10 +466,58 @@ final class Link {
         return out;
     }
 
-    /** Whether effect {@code i} cuts a source: the tune has cut columns, and
-     *  a row sets that of this effect. */
+    /** Whether effect {@code i} needs the code for its cut column: the tune has
+     *  cut columns, and a row sets that of this effect. The code of a pitch
+     *  source also reads the column, at a start and with a note
+     *  (68k/player/pitch_cut.S). So an effect that only starts pitch sources
+     *  needs this code in three cases: it defers a start, the tune claims its
+     *  timer, or another row sets the column. */
     static boolean cuts(TuneFile tune, int i) {
-        return Columns.cuts(tune.effects()) && sets(tune, tune.cut(i), 0);
+        return Columns.cuts(tune.effects()) && sets(tune, tune.cut(i), 0)
+                && (!Columns.pitchCuts(tune.effects()) || startsOther(tune, i) || defers(tune, i)
+                || (tune.claims().effects() & 1 << i) != 0 || cutAlone(tune, i, false));
+    }
+
+    /** Whether effect {@code i}, in a player with the code for its cut column,
+     *  can go to the code that the effects share for a cut (68k/player/cut.S).
+     *  A pitch source does not use that. It can be another source, or a cut in
+     *  a row before the first start, while the timer runs for another
+     *  program. */
+    private static boolean cutsOther(TuneFile tune, int i) {
+        return Columns.cuts(tune.effects())
+                && (!Columns.pitchCuts(tune.effects()) || startsOther(tune, i)
+                || (tune.claims().effects() & 1 << i) != 0 || cutAlone(tune, i, true));
+    }
+
+    /** Whether effect {@code i} starts a source that is not a pitch source. */
+    private static boolean startsOther(TuneFile tune, int i) {
+        return !copies(tune, i).isEmpty() || targets(tune, i).values().stream()
+                .anyMatch(on -> !on.stream().allMatch(Pitch::is));
+    }
+
+    /** Whether a row sets the cut column of effect {@code i} without a start
+     *  and without a note for a pitch source that runs. With {@code early} that
+     *  is only for the rows before the first start of the effect. The tune has
+     *  pitch columns. */
+    private static boolean cutAlone(TuneFile tune, int i, boolean early) {
+        Table table = tune.table();
+        byte[] sources = table.column(Columns.EFFECT + 4 * i + 1);
+        byte[] cuts = table.column(tune.cut(i));
+        byte[] notes = table.column(Columns.pitch(tune.effects()) + 4 + i);
+        boolean started = false;
+        boolean runs = false;
+        for (int pass = 0; pass < 2; pass++) {
+            for (int r = pass == 0 ? 0 : table.repeat(); r < table.rows(); r++) {
+                if ((sources[r] & 0x80) != 0) {
+                    runs = (sources[r] & 0x7F) != 0;
+                    started |= runs;
+                } else if ((cuts[r] & 0x80) != 0 && !(runs && (notes[r] & 0x80) != 0)
+                        && !(early && (started || pass > 0))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Whether a row can change the prescaler and the count of effect
@@ -479,6 +566,12 @@ final class Link {
             }
         }
         return false;
+    }
+
+    /** Whether a row of the tune has a deferred start of effect {@code i}. */
+    private static boolean defers(TuneFile tune, int i) {
+        return (tune.effects() & Columns.DEFERS) != 0
+                && sets(tune, Columns.EFFECT + 4 * i + 2, Columns.DEFERRED);
     }
 
     /**
@@ -752,6 +845,9 @@ final class Link {
     private static void handlers(TuneFile tune, int i, int cutting, Under one,
             Set<String> out) {
         for (Runs r : one.runs) {
+            if (Pitch.is(r.target())) {
+                continue;
+            }
             String kind = null;
             if (tune.copies() && r.source() == tune.count()) {
                 kind = r.mapping() == 0 ? copyKind(r.target()) : copyLookup(r.target());

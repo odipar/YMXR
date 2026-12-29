@@ -418,10 +418,10 @@ final class Layout {
     }
 
     /** Whether the bound tune at {@code at} has a cut index: each one of
-     *  version 11, and one of version 12 with cuts (BINARIES.md 1.2). */
+     *  version 11, and one of version 12 or 13 with cuts (BINARIES.md 1.2). */
     static boolean hasCuts(byte[] file, int at) {
         int version = word(file, at + 4);
-        return version == Tune.CUT || version == Bound.PITCH && Columns.cuts(file[at + 8]);
+        return version == Tune.CUT || version >= Bound.PITCH && Columns.cuts(file[at + 8]);
     }
 
     /** Reports the cut index of the bound tune at {@code at}, if it has one:
@@ -436,11 +436,11 @@ final class Layout {
                 .append(count).append(",\"bytes\":").append(2 + 8 * count).append("}\n");
     }
 
-    /** Reports the pitch block of the bound tune at {@code at}, in version
-     *  12: where it is, its number of pairs, and its size, the word at 18 of
+    /** Reports the pitch block of the bound tune at {@code at}, from version
+     *  12 on: where it is, its number of pairs, and its size, the word at 18 of
      *  the block (BINARIES.md 1.2). */
     static void pitch(StringBuilder out, byte[] file, int at) {
-        if (word(file, at + 4) != Bound.PITCH) {
+        if (word(file, at + 4) < Bound.PITCH) {
             return;
         }
         int pitch = at + Tune.getLong(file, at + Bound.PITCH_AT);
@@ -451,8 +451,8 @@ final class Layout {
 
     /** Reports the sources of the bound tune at {@code at}, in the order of
      *  the index. The index is at 24, or at 28 in version 10, at 32 in version
-     *  11 or at 36 in version 12. Bit 31 of an entry marks a counted source,
-     *  and is not part of the offset. */
+     *  11, at 36 in version 12 or at 40 in version 13. Bit 31 of an entry marks
+     *  a counted source, and is not part of the offset. */
     private static void sources(StringBuilder out, byte[] file, int at) {
         int sources = file[at + 9] & 0xFF;
         int index = at + Bound.indexAt(word(file, at + 4));
@@ -482,7 +482,7 @@ final class Layout {
                         ? ",\"transformations\":" + ((long) at + Tune.getLong(file, at + 24)) : "")
                 + (hasCuts(file, at)
                         ? ",\"cuts\":" + ((long) at + Tune.getLong(file, at + Bound.CUTS_AT)) : "")
-                + (version == Bound.PITCH
+                + (version >= Bound.PITCH
                         ? ",\"pitch\":" + ((long) at + Tune.getLong(file, at + Bound.PITCH_AT)) : "");
     }
 

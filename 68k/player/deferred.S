@@ -41,6 +41,7 @@ ymxr_pend:      add.w   d4,d4
                 lsr.w   #1,d4
                 tst.w   d5
                 beq.s   .done                   ; left pending
+                move.b  #2,FX_DEFERS(a3)        ; for a square (buffer.S)
                 ECALL   ymxr_pdrop
                 lea     ymxr_timers(pc),a5
                 lsl.w   #3,d4
@@ -111,7 +112,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 .endif
                 moveq   #7,d5                   ; the model's select, 0 where
                 and.b   FX_SELECT(a3),d5        ; the timer is stopped
-                beq.w   .stopped
+                beq.w   .halted
                 move.b  d5,FX_ASEL(a3)          ; the anchor, and the running
                 bsr.w   ymxr_manch              ; rate, for the model
                 move.b  FX_COUNT(a3),FX_AC(a3)  ; (buffer.S, ymxr_mpf)
@@ -149,6 +150,12 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
 ; the ring below.
                 move.w  2(sp),d3
                 lsl.w   #3,d3
+                .if     YMXR_MAP
+; In a tune of version 13 init writes a call or a branch over this instruction
+; and over two more below, and labels two places where those routines go on
+; (pitch_wait.S, ymxr_waim). The labels are equates, as those above.
+ymxr_arm_rows   equ     *
+                .endif
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
                 move.l  WS_SOURCES-4(a0,d3.w),d0    ; its cell
                 move.w  d3,d1                   ; its entry, for widestart
@@ -192,6 +199,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 bls.s   .xdone
 .xfirst:        move.l  -6(a5,d4.w),d3
 .xdone:
+ymxr_arm_row    equ     *
                 .endif
                 move.l  d3,FX_APLACE(a3)
                 .if     YMXR_MAP
@@ -343,7 +351,11 @@ ymxr_arm_look2  equ     *
                 .endif
                 move.b  #1,FX_SHAPE+ARMOFF(a3)
 .single:        move.w  (a1),(a6)+              ; which the writer aims
-.put:           move.l  a4,FX_FIRST+ARMOFF(a3)
+.put:
+                .if     YMXR_MAP
+ymxr_arm_put    equ     *
+                .endif
+                move.l  a4,FX_FIRST+ARMOFF(a3)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
                 ECALL   ymxr_ptail
                 movea.l a1,a5
@@ -367,7 +379,10 @@ ymxr_arm_wide   equ     *
                 move.w  d6,d5
                 lsl.w   #3,d5
                 adda.w  d5,a5                   ; the effect's timer
-.tail:          move.w  (a5),(a6)+
+.tail:          move.w  d6,d0
+                lsl.w   #3,d0
+                move.b  d0,(a6)+                ; the effect's offset, and a
+                sf      (a6)+                   ; byte for ymxr_bnarm
                 lea     ymxr_timers(pc),a4
                 adda.w  4(a5),a4                ; the effect's installer
                 move.l  a4,(a6)+
@@ -415,6 +430,7 @@ ymxr_arm_wide   equ     *
                 adda.w  d0,a4
                 bra.s   .hsite
 .hshape:
+ymxr_arm_shape  equ     *
                 .endif
                 ext.w   d5
                 add.w   d5,d5
@@ -427,7 +443,11 @@ ymxr_arm_wide   equ     *
                 add.w   d5,d5
                 lea     ymxr_bhooks+4(pc),a4
                 adda.w  d5,a4
-.hsite:         move.w  (a4)+,d0
+.hsite:
+                .if     YMXR_MAP
+ymxr_arm_hsite  equ     *
+                .endif
+                move.w  (a4)+,d0
                 lea     0(a5,d0.w),a5
                 move.l  a5,(a6)+                ; the word's address
                 move.w  (a4),(a6)+              ; the branch
@@ -437,15 +457,22 @@ ymxr_arm_wide   equ     *
                 move.w  d0,(a6)+
                 move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
                 addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
-                clr.b   FX_MARK(a3)             ; which replaces the halt
-                tst.w   WS_G(a0)                ; or where G is not 0, the
-                beq.s   .done                   ; arming (#473, decision 1),
+                clr.b   FX_MARK(a3)             ; which replaces the halt, or
                 bra.w   ymxr_bnarm              ; which ends at ymxr_armdone
 .kept:          clr.l   (a6)+                   ; the hook stays
 ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1
                 moveq   #0,d0
                 rts
+; A source that plays once can have ended just before this call in the
+; model. In play its last tick can come later, and would run the handler of
+; the new start. ymxr_pnlast runs that tick first (buffer.S). These 6 bytes
+; are in the part of the slot for the drop of a start.
+.halted:        ECALL   ymxr_pnlast
+                move.b  FX_COUNT(a3),(a6)+
+                move.b  d6,d5
+                lsl.b   #3,d5
+                move.b  d5,(a6)+
 .stopped:       sf      FX_AOK(a3)              ; an arming derives it
                 movem.l (sp)+,d3/d6-d7/a1
                 move.w  d3,d1                   ; the source
@@ -470,9 +497,8 @@ ymxr_armdone    equ     *
 
 ; Adds the head of an arming to the code at a6 (buffer.S, ymxr_parm):
 ; the call, and the offset of the effect in ymxr_timers. Bit 0 of the
-; offset is set if the record a3 arms in bank 1, and bit 1 if G is not
-; 0. d6 is the effect. a6 is after the code, and every other register is
-; kept.
+; offset is set if the record a3 arms in bank 1. d6 is the effect. a6 is
+; after the code, and every other register is kept.
 ymxr_eparm:     ECALL   ymxr_parm
                 move.w  d0,-(sp)
                 move.w  d6,d0
@@ -480,10 +506,7 @@ ymxr_eparm:     ECALL   ymxr_parm
                 tst.w   FX_ABANK(a3)
                 beq.s   .b0
                 addq.w  #1,d0                   ; bank 1
-.b0:            tst.w   WS_G(a0)
-                beq.s   .g0
-                addq.w  #2,d0                   ; G
-.g0:            move.w  d0,(a6)+
+.b0:            move.w  d0,(a6)+
                 move.w  (sp)+,d0
                 rts
 
@@ -609,12 +632,16 @@ ymxr_pend:      move.w  d4,-(sp)
                 move.w  FX_HOOKW(a3),d4
                 cmp.w   (a5),d4
                 bne.s   .still
+; In a tune that defers a start from or to a pitch source, init writes a branch
+; over the next two instructions (pitch_wait.S, ymxr_wpend).
+ymxr_pend_take  equ     *
                 bsr.s   ymxr_take
                 bra.s   .done
 .still:         tst.w   d5
                 beq.s   .done                   ; left pending
                 move.w  d4,(a5)                 ; dropped
                 clr.b   FX_PENDING(a3)
+ymxr_pend_done  equ     *
 .done:          move.w  (sp)+,sr
                 move.w  (sp)+,d4
                 tst.b   FX_PENDING(a3)
@@ -747,6 +774,9 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
 ; to row 0 with bit 5, if the cut begins after it.
                 move.w  4(sp),d3
                 lsl.w   #3,d3
+; In a tune that defers a start from or to a pitch source, init writes a call
+; over the next instruction, and over two more below (pitch_wait.S).
+ymxr_arm_rows   equ     *
                 movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
                 move.l  WS_SOURCES-4(a0,d3.w),d0    ; its cell
                 move.w  d3,d1                   ; its entry, for widestart
@@ -804,7 +834,9 @@ ymxr_arm_look1  equ     *                       ; aimed as ymxr_arm_look2
                 cmpa.l  a2,a5
                 bcc.s   .bank
                 move.w  #BANK,d4
-.bank:          move.w  d4,FX_ABANK(a3)
+.bank:
+ymxr_arm_bank   equ     *
+                move.w  d4,FX_ABANK(a3)
                 .if     YMXR_MAP
                 tst.b   FX_CUT(a3)              ; under a cut 1 to 127, the
                 bne.w   .xarm                   ; counted kind
@@ -927,7 +959,9 @@ ymxr_arm_wide   equ     *
                 lea     -ARMOFF(a3),a3          ; the record, past its mirror
 ; The installer: the count, the handler, the select and the reset of the
 ; timer.
-.armed:         move.l  a5,FX_ARMED(a3)
+.armed:
+ymxr_arm_armed  equ     *
+                move.l  a5,FX_ARMED(a3)
                 lea     ymxr_timers(pc),a4
                 adda.w  4(a6),a4                ; the effect's installer
                 move.b  d7,INST_CNT(a4)
@@ -954,6 +988,7 @@ ymxr_arm_wide   equ     *
 .unhooked:
 ; The hook: the word where the running handler begins the path that ends
 ; its source, which depends on its shape, and the branch to its stub.
+ymxr_arm_run    equ     *
                 movea.w (a6),a5
                 movea.l (a5),a5                 ; the running handler
                 move.b  FX_SHAPE(a3),d5
@@ -1020,7 +1055,9 @@ ymxr_arm_wide   equ     *
 .h7:            lea     TWCT_LAST(a5),a2
                 move.w  #TWCT_HOOKW,d4
                 .endif
-.hook:          move.w  (a2),FX_HOOKW(a3)       ; the word as it is, written
+.hook:
+ymxr_arm_hook   equ     *
+                move.w  (a2),FX_HOOKW(a3)       ; the word as it is, written
                 move.w  (a2),INST_BACKW(a4)     ; back at the switch or the
                 move.l  a2,INST_BACKA(a4)       ; drop
                 move.l  a2,FX_HOOK(a3)

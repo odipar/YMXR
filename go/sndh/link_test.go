@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/odipar/ymxr/go/binaries"
+	"github.com/odipar/ymxr/go/internal/built"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 )
@@ -151,8 +152,88 @@ func TestOnlyATuneWithPitchSourcesHasTheirBlocks(t *testing.T) {
 		}
 	}
 	if want := map[string][]string{"pitch.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"},
-		"pitch-cut.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"}}; !reflect.DeepEqual(pitches, want) {
+		"pitch-cut.ymxr": {"pitch", "pitch0", "pitch1", "pitch2"},
+		"pitch-deferred.ymxr": {"pitch", "pitch0", "pitch1", "pitch2", "pitchcut", "pitchcut0",
+			"pitchcut1", "pitchwait", "pitchwait0"}}; !reflect.DeepEqual(pitches, want) {
 		t.Errorf("the blocks are %v, not %v", pitches, want)
+	}
+}
+
+// A tune of version 18 needs the code for a cut on each effect with a cut or a
+// deferred start on a pitch source, and that for a wait on an effect with a
+// deferred start from or to one. Effect 2 has a pitch source without them.
+func TestOnlyATuneWithACutOnAPitchTargetHasTheBlocksForIt(t *testing.T) {
+	want := []string{"pitch", "pitch0", "pitch1", "pitch2", "pitchcut", "pitchcut0", "pitchcut1"}
+	for _, defers := range []bool{true, false} {
+		columns, waits := built.PitchedParts(), []string{"pitchwait", "pitchwait0"}
+		if !defers {
+			columns.Column[ymxr.Effect+2][3] &^= ymxr.Deferred
+			waits = nil
+		}
+		blocks := slices.DeleteFunc(sndh.BlocksOf([]ymxr.File{pitchTune(t, columns)}, 0, false),
+			func(block string) bool { return !strings.HasPrefix(block, "pitch") })
+		if all := append(slices.Clone(want), waits...); !slices.Equal(blocks, all) {
+			t.Errorf("the blocks are %v, not %v", blocks, all)
+		}
+	}
+}
+
+// An effect that only starts pitch sources reads its cut column in their code.
+// It needs the block for that column with a deferred start (effect 0), with a
+// cut in another row than a note, and with a timer that the tune claims
+// (effect 1). The shared code for a cut is for another source, for a claimed
+// timer and for a cut before the first start.
+func TestACutOfPitchSourcesAloneLeavesOutTheOtherCode(t *testing.T) {
+	e1, e2, cut := ymxr.Effect+4, ymxr.Effect+8, ymxr.CutColumn
+	for name, one := range map[string]struct {
+		edit func(c [][]byte, columns *ymxr.Columns)
+		want []string
+	}{
+		"a deferred start": {func([][]byte, *ymxr.Columns) {}, []string{"map0", "cut0"}},
+		"notes and starts": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+		}, nil},
+		"a cut in another row": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			c[cut+1][5] = 0x81
+		}, []string{"map1", "cut1"}},
+		"a cut before the first start": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			c[e1+1][0], c[cut+1][1] = 0, 0x81
+		}, []string{"map1", "cut", "cut1"}},
+		"a claim": {func(c [][]byte, columns *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			columns.Effects |= ymxr.ClaimList
+			columns.Claims = ymxr.Claims{Entries: []ymxr.ClaimEntry{{Row: 0, Effect: 1},
+				{Row: 1, Effect: 1, Restore: true}, {Row: 3, Effect: 1}}}
+		}, []string{"map1", "cut", "cut1"}},
+		"another source": {func(c [][]byte, _ *ymxr.Columns) {
+			c[ymxr.Effect+2][3] &^= ymxr.Deferred
+			c[e2][8], c[cut+2][8] = 0x88, 0x81
+		}, []string{"counted", "counted2", "map2", "cut", "cut2"}},
+	} {
+		columns := built.PitchedParts()
+		for c := range columns.Column { // without effect 3
+			if c >= ymxr.Effect+12 && c < ymxr.Effect+16 || c == cut+3 || c == cut-1 {
+				clear(columns.Column[c])
+			}
+		}
+		columns.Effects &^= 1 << 3
+		one.edit(columns.Column, &columns)
+		tune := pitchTune(t, columns)
+		of := func(buffered bool) []string {
+			return slices.DeleteFunc(sndh.BlocksOf([]ymxr.File{tune}, 0, buffered),
+				func(block string) bool {
+					return !slices.Contains([]string{"map", "cut", "counted", "several"},
+						strings.TrimRight(block, "0123"))
+				})
+		}
+		if blocks := of(false); !slices.Equal(blocks, one.want) {
+			t.Errorf("%s: the blocks are %v, not %v", name, blocks, one.want)
+		}
+		if blocks := of(true); !slices.Contains(blocks, "cut") {
+			t.Errorf("%s: with the ring the blocks do not have cut: %v", name, blocks)
+		}
 	}
 }
 

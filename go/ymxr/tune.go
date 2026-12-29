@@ -67,12 +67,16 @@ const VersionLength = 0x000F
 // columns and the bar column (SPEC.md 3.3.5, 3.6).
 const VersionClaim = 0x0010
 
-// VersionPitch is the highest version, with twelve pitch columns and a pitch
-// block. The header has the offset of that block at 28, and the source index
-// begins at 32. The rest is as in version 16 (SPEC.md 1.14, 3.3.5, 3.7).
+// VersionPitch is the version with twelve pitch columns and a pitch block. The
+// header has the offset of that block at 28, and the source index begins at 32.
+// The rest is as in version 16 (SPEC.md 1.14, 3.3.5, 3.7).
 const VersionPitch = 0x0011
 
-// In versions 16 and 17, the marks in the word at 10: the tune has a sync, the
+// VersionPitchCut is the highest version, with a cut or a deferred start on a
+// pitch source. The rest is as in version 17 (SPEC.md 1.11.1, 3.3.5, 3.7).
+const VersionPitchCut = 0x0012
+
+// From version 16 on, the marks in the word at 10: the tune has a sync, the
 // table has sync length columns, the table has a bar column. The other bits
 // are the offset of the name (SPEC.md 3.3).
 const (
@@ -95,23 +99,25 @@ const VersionDeferred = 0x0008
 const Oldest = 0x0007
 
 // Reads has the versions that a reader reads, as text for an error.
-var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
+var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
 	VersionDeferred, Unmapped, Version, VersionCut, VersionCopy, VersionSync, VersionEven,
-	VersionLength, VersionClaim, VersionPitch)
+	VersionLength, VersionClaim, VersionPitch, VersionPitchCut)
 
 // ReadsVersion reports whether a reader reads this version.
 func ReadsVersion(version int) bool {
-	return version >= Oldest && version <= VersionPitch
+	return version >= Oldest && version <= VersionPitchCut
 }
 
 // VersionOf returns the version of a tune with these effects, the lowest one
-// that has what the tune uses (SPEC.md 3.3.5). It is 17 for a pitch target, 16
-// for a claim list or a bar column, 15 for a sync length above 1, 13 for a
-// sync, 12 for copy from frame, 11 for a cut, 10 for a transformation, and
-// otherwise 9. Only columns that were read from a file of version 14 have that
-// version again.
+// that has what the tune uses (SPEC.md 3.3.5). It is 18 for a cut or a deferred
+// start on a pitch source, 17 for a pitch target, 16 for a claim list or a bar
+// column, 15 for a sync length above 1, 13 for a sync, 12 for copy from frame,
+// 11 for a cut, 10 for a transformation, and otherwise 9. Only columns that
+// were read from a file of version 14 have that version again.
 func VersionOf(effects int) int {
 	switch {
+	case HasPitchCuts(effects):
+		return VersionPitchCut
 	case HasPitch(effects):
 		return VersionPitch
 	case HasClaims(effects), HasBar(effects):
@@ -140,7 +146,7 @@ func ColumnsOf(version, effects int) int {
 	switch version {
 	case VersionLength:
 		return ColumnCount(effects | Lengths)
-	case VersionPitch:
+	case VersionPitch, VersionPitchCut:
 		return ColumnCount(effects | Pitches)
 	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionClaim:
 		return ColumnCount(effects)
@@ -165,11 +171,11 @@ const Counted = 1 << 31
 
 // IndexAt returns the offset of the source index. It comes after the header,
 // which is a long larger for each optional block: 16 in versions 7 to 9, 20
-// in version 10, 24 in versions 11 to 15, 28 in version 16 and 32 in version
-// 17 (SPEC.md 3.3).
+// in version 10, 24 in versions 11 to 15, 28 in version 16 and 32 in versions
+// 17 and 18 (SPEC.md 3.3).
 func IndexAt(version int) int {
 	switch version {
-	case VersionPitch:
+	case VersionPitch, VersionPitchCut:
 		return PitchAt + 4
 	case VersionClaim:
 		return ClaimsAt + 4
@@ -214,12 +220,12 @@ const (
 	// (SPEC.md 3.3, 3.5.2).
 	CutsAt = 20
 
-	// ClaimsAt is the offset of the field for the claim list, in versions 16
-	// and 17 (SPEC.md 3.3, 3.6).
+	// ClaimsAt is the offset of the field for the claim list, from version 16
+	// on (SPEC.md 3.3, 3.6).
 	ClaimsAt = 24
 
-	// PitchAt is the offset of the field for the pitch block, in version 17
-	// (SPEC.md 3.3, 3.7).
+	// PitchAt is the offset of the field for the pitch block, from version 17
+	// on (SPEC.md 3.3, 3.7).
 	PitchAt = 28
 )
 
@@ -686,7 +692,8 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	if chosen {
 		total += live * len(rings)
 	}
-	busy := busyOf(packers, columns.Column, repeat, columns.Effects, sources.All())
+	busy := busyOf(packers, columns.Column, repeat, columns.Effects, sources.All(),
+		columns.Pitch)
 	count := &watched{said: said, total: total}
 	first := []dtx.Packer{around(packers[0], count)}
 	every := make([]dtx.Packer, len(packers))
@@ -788,7 +795,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	}
 	pitchAt := here
 	var pitch []byte
-	if version == VersionPitch {
+	if version >= VersionPitch {
 		pitch = columns.Pitch.Bytes()
 		here = Align(here + len(pitch))
 	}
@@ -822,7 +829,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		PutLong(file, ClaimsAt, claimsAt)
 		copy(file[claimsAt:], claims)
 	}
-	if version == VersionPitch {
+	if version >= VersionPitch {
 		PutLong(file, PitchAt, pitchAt)
 		copy(file[pitchAt:], pitch)
 	}
@@ -1520,12 +1527,16 @@ func (f File) CutColumn(i int) int {
 
 // Marked returns the effects byte of a tune file. From version 16 on, the
 // marks for sync length columns and the bar column are added in the bits above
-// it, and in version 17 also Pitches (SPEC.md 3.3).
+// it, from version 17 on also Pitches, and in version 18 PitchCuts (SPEC.md
+// 3.3).
 func Marked(file []byte) int {
 	effects := int(file[EffectsAt])
 	version := GetWord(file, 4)
-	if version == VersionPitch {
+	if version >= VersionPitch {
 		effects |= Pitches
+	}
+	if version == VersionPitchCut {
+		effects |= PitchCuts
 	}
 	if version >= VersionClaim {
 		marks := GetWord(file, NameAt)
@@ -1578,7 +1589,7 @@ func Read(file []byte) (File, error) {
 	}
 	if version >= VersionCut && len(file) < CutsAt+4 ||
 		version == VersionClaim && len(file) < ClaimsAt+4 ||
-		version == VersionPitch && len(file) < PitchAt+4 {
+		version >= VersionPitch && len(file) < PitchAt+4 {
 		return File{}, errors.New("not a YMXR file")
 	}
 	var transformations [][]byte
@@ -1644,8 +1655,9 @@ func Read(file []byte) (File, error) {
 			" bytes", tableAt, end, len(file))
 	}
 	var pitch Pitch
-	if version == VersionPitch {
-		read, err := ReadPitch(file, GetLong(file, PitchAt), tableAt, tables)
+	if version >= VersionPitch {
+		read, err := ReadPitch(file, GetLong(file, PitchAt), tableAt, tables,
+			version == VersionPitchCut)
 		if err != nil {
 			return File{}, err
 		}
@@ -1734,11 +1746,14 @@ func Read(file []byte) (File, error) {
 	}
 	// The columns of a tune also have these marks in the bits above the
 	// effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
-	// length in bit 4 of the coarse columns, 15 sync length columns, and 17
-	// pitch columns. From version 16 on the word at 10 has the marks, and there
-	// is a claim list.
-	if version == VersionPitch {
+	// length in bit 4 of the coarse columns, 15 sync length columns, 17 pitch
+	// columns, and 18 also cuts and deferred starts on their sources. From
+	// version 16 on the word at 10 has the marks, and there is a claim list.
+	if version >= VersionPitch {
 		effects |= Pitches
+	}
+	if version == VersionPitchCut {
+		effects |= PitchCuts
 	}
 	if version >= VersionClaim {
 		effects |= ClaimList | marked
