@@ -43,7 +43,9 @@ on at the current place of the source is an example, and play reads that
 place itself.
 
 A tune with deferred starts has another player, whose slot is a row of
-the tune without code ([deferred starts](#deferred-starts)).
+the tune without code ([deferred starts](#deferred-starts)). A file has
+one player, so if one of its tunes has deferred starts, all of them use
+this player.
 
 **Why does one slot stay free?** Equal indexes mean that the ring is
 empty. If advance filled the last free slot too, the write index would
