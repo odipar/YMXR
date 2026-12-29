@@ -126,7 +126,8 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
        test_ymxr.py -split [tunes]     the cycles of the advance and the
                                        play call of the buffered player,
                                        against those of the plain play call
-                                       on the same tunes
+                                       on the same tunes. Without a name 12
+                                       tunes of the kit, 100 frames each
        test_ymxr.py -blocks [tunes]    the buffered player that ymxr-sndh
                                        links for each tune, against the
                                        whole core: init, play, the ticks, a
@@ -2656,6 +2657,9 @@ class Machine:
         # the value of the coarse register (68k/player/ticks.S, sync.S).
         self.regs = [0] * 16
         self.counts_read = set()
+        # Whether the ticks run. Without them a timer still runs after its
+        # halt, so a new select does not have a read before it (_prescaled).
+        self.ticking = True
         self.stray = []
         self.palette = []
         # Where the images of bound tunes are. For a table with copies, init
@@ -2784,7 +2788,7 @@ class Machine:
         of its data register (SPEC.md 1.9.4)."""
         for data, control, shift in ((0x1F, 0x19, 0), (0x21, 0x1B, 0), (0x23, 0x1D, 4),
                                      (0x25, 0x1D, 0)):
-            if address == MFP + control:
+            if address == MFP + control and self.ticking:
                 old, new = self.byte(address) >> shift & 7, byte >> shift & 7
                 assert not old or not new or old == new or data in self.counts_read, \
                     "select %d after %d without a read of %06X" % (new, old, MFP + data & 0xFFFFFF)
@@ -21235,6 +21239,16 @@ SPLIT_PITCH_MEAN = 1500
 SPLIT_PITCH_MOST = 4200
 
 
+# The tunes of -split without a name, each for SPLIT_FRAMES frames: from the
+# kit, for each core and for a pitch source, those with the highest extra
+# cost on average and at most, and one tune for each other kind of row. In a
+# run of 131 tunes for 3,000 frames the highest costs of the kit were in the
+# same tunes and within 25 cycles.
+SPLIT_TUNES = ("voices", "claims", "four-timers", "counted", "copy-from-frame", "pitch",
+               "pitch-cut", "deferred", "cuts", "sync", "sync-copies", "pitch-deferred")
+SPLIT_FRAMES = 100
+
+
 # The tune on which -split measures F if the tunes of a run do not have a
 # frame without code and without a register write. It is made once in a run
 # (split_reference).
@@ -21308,6 +21322,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
     defers, rows = bool(tune.effects & 0x10), has_rows(buffered[1])
     # the machines whose ticks run, each with its timers
     ticking = []
+    one.ticking = other.ticking = defers
     for m in (one, other) if defers else ():
         ticking.append((m, Timers.of_machine(m, tune.effects, claims_of(
             m, BUFFERED_WS, m.symbols, tune.claim_list is not None))))
@@ -21342,8 +21357,10 @@ def split_tune(path, work, plain, buffered, test_dtx):
 def split_runs(names):
     """Compares the cycles of the buffered player's advance and play call with
     those of the plain play call (-split), which is check 3 of #473. It
-    runs on the emulated 68000. The tunes are those of buffered_names, for
-    at most buffered_frames frames, with an advance before each play call.
+    runs on the emulated 68000. The tunes are SPLIT_TUNES for SPLIT_FRAMES
+    frames, or those in the arguments for at most buffered_frames frames,
+    with an advance before each play call. With -corpus they are those of
+    buffered_names.
     Ticks only run in a tune with deferred starts, between the calls, and
     their cycles are not counted (split_tune). With -hostc, L in the header
     is 0, with -hostcl the frame of the timer, and with -hostcl200 L0. The
@@ -21723,6 +21740,10 @@ def main():
             advance_runs, ticked_runs if NEAR is None else near_runs, timed_runs,
             masked_runs, split_runs, blocks_runs, sfx_runs)):
         if flag in sys.argv:
+            if run is split_runs and not args and wide is None:
+                MOST_FRAMES = MOST_FRAMES or SPLIT_FRAMES
+                kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+                args = [os.path.join(kit, one + ".ymxr") for one in SPLIT_TUNES]
             print(run(buffered_names(args, wide, swept=run is timed_runs)))
             return
     print("the player: %d bytes%s%s%s%s, the tune at $%X" % (
