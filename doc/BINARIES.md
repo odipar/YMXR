@@ -472,12 +472,12 @@ is not listed.
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
 | `YMXR_sndh-defer.bin` | 12 | 3,004 | - |
-| `YMXR_sndh-map.bin` | 20 | 24,482 | - |
+| `YMXR_sndh-map.bin` | 20 | 24,510 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 16,526 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 17,950 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -897,6 +897,7 @@ to a later tick of the timer.
 | Event limit | Value |
 |---|---:|
 | Maximum ticks | 31 |
+| Maximum ticks before an arming | 5 |
 | First excess tick | 32 |
 | G range (MFP cycles) | 0 to 32,767 |
 | G upper bound, exclusive (multiples of shortest T) | 31 |
@@ -908,6 +909,26 @@ to a later tick of the timer.
 | Interrupt entry and `rte` (68000 cycles) | 64 |
 
 With a shorter T, a core without buffering loses ticks too.
+
+For a deferred start this limit is wider, because an arming that misses
+the last tick of a pass waits for a whole pass. If the model has that
+tick at most G + L / 8 before or after the call, the code of the frame
+has the pass count of the effect after it, modulo 256. At the arming,
+play subtracts it from the real count:
+
+| Difference | What play does |
+|---|---|
+| 0 or more | Makes the start, since the tick has come |
+| -1 | Writes the hook, and the tick makes the start |
+| -2 to -5 | Runs the ticks up to the end of the pass before, at most five of them, then writes the hook |
+| Below -5 | Writes the hook, since the timer has lost ticks |
+
+The handlers of a pitch source do not count their passes. For these play
+calculates the difference from the vector and the counter of the timer.
+
+A row can defer a start after a source that plays once and has ended in
+the model. If the timer still counts, play first runs its last ticks, at
+most five of them.
 
 To replace the value of a register, change its byte in the block of the
 next slot before play

@@ -40,9 +40,9 @@ final class BufferedDocTest {
     private static final int WITHOUT_AVG = 1, WITHOUT_MAX = 2, PLAY_AVG = 3, PLAY_MAX = 4,
             ADVANCE_AVG = 5, ADVANCE_MAX = 6;
 
-    /** The tunes of the kit in which a deferred start waits for more than a
-     *  frame. */
-    private static final Set<String> WAITING = Set.of("deferred", "cuts");
+    /** The tunes with deferred starts in the tables of the kit. */
+    private static final Set<String> DEFERRING =
+            Set.of("deferred", "mapped", "cuts", "sync", "sync-copies");
 
     /** The formats with tables in the section A buffered core. */
     private static final List<String> FORMATS = List.of("DTX3", "DTX7");
@@ -283,28 +283,28 @@ final class BufferedDocTest {
     }
 
     /** The limits for the split must be those of the rig, and the average
-     *  overhead in each row must be within them. A tune in which a deferred
-     *  start waits for more than a frame has separate limits, and so has one
-     *  with a pitch source. The rig compares the maximum, because the two
-     *  maximum values in a row can come from different frames. */
+     *  overhead in each row must be within them. A tune with deferred
+     *  starts has separate limits, and so has one with a pitch source. The
+     *  rig compares the maximum, because the two maximum values in a row can
+     *  come from different frames. */
     @Test
     void theLimitsOfSplitAreTheRigs() throws IOException {
         String text = Files.readString(PERFORMANCE);
         int mean = ofTheRig("SPLIT_MEAN");
-        int waiting = ofTheRig("SPLIT_WAIT_MEAN");
+        int deferring = ofTheRig("SPLIT_DEFER_MEAN");
         var limits = Figures.row(text, "Split limit", "`-split`");
         int f = Integer.parseInt(limits.getFirst());
         assertEquals(List.of(cycles(mean), cycles(ofTheRig("SPLIT_MOST"))),
                 limits.subList(1, limits.size()));
-        assertEquals(List.of(cycles(f), cycles(waiting), cycles(ofTheRig("SPLIT_WAIT_MOST"))),
-                Figures.row(text, "Split limit", "`-split`, a start waits"));
+        assertEquals(List.of(cycles(f), cycles(deferring), cycles(ofTheRig("SPLIT_DEFER_MOST"))),
+                Figures.row(text, "Split limit", "`-split`, a deferred start"));
         assertEquals(List.of(cycles(f), cycles(ofTheRig("SPLIT_PITCH_MEAN")),
                         cycles(ofTheRig("SPLIT_PITCH_MOST"))),
                 Figures.row(text, "Split limit", "`-split`, a pitch source"));
         for (String format : FORMATS) {
             for (Map<String, int[]> table : tables(format)) {
                 for (Map.Entry<String, int[]> row : table.entrySet()) {
-                    int limit = WAITING.contains(row.getKey()) ? waiting : mean;
+                    int limit = DEFERRING.contains(row.getKey()) ? deferring : mean;
                     // the averages in the table are rounded
                     assertTrue(overhead(row.getValue()) <= f + limit + 2,
                             row.getKey() + " in " + format + ": the overhead is within the limit");

@@ -133,15 +133,20 @@ include the original timings, sizes and test results for each release.
 
 A pitch source can now play a part of its rows, begin at the end of the
 source before it, and play through a mapping. In 0.47.2 it could only
-start at once and play all its rows. The YMXS tools of this release are
-those of [YMXS 0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5)
+start at once and play all its rows. Three faults of deferred starts and
+copy from frame are repaired. The YMXS tools of this release are those of
+[YMXS 0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5)
 (#685).
 
-**Tunes of 0.47.2 remain as they are,** and so do their SNDH files and
-programs. A tune without these three has the same file, and its ticks and
-play calls cost the same. Its linked player has the same size, or is up
-to 16 bytes smaller. A complete player with the lookup (`-carried`) is
-1,496 bytes larger, and 2,834 with deferred starts in it.
+**Write the SNDH files and programs of some tunes again:** those of tunes
+with a deferred start or copy from frame. The player is in them, and it
+has the repairs. Every other SNDH file and program of 0.47.2 remains as it
+is, and so does every tune file.
+
+A tune without these parts has the same file, and its ticks and play calls
+cost the same. Its linked player has the same size, or is up to 20 bytes
+smaller. A complete player with the lookup (`-carried`) is 1,524 bytes
+larger, and 3,312 with deferred starts in it.
 
 **Cuts.** A start on a pitch target can have a `first` and a `last` row,
 and a change can set another cut while the source plays. A long source can
@@ -168,6 +173,25 @@ replaces the levels of a source, and the `shape` part its shapes on
 `pitchBuzzer`. A tune can so make a vibrato deeper or weaker without
 another source. The converter writes the result as detunes and sources, so
 these need no code in the player.
+
+**Repairs.** No tick is longer.
+
+- **A register that kept its old value.** A timer copies a register from
+  the frame, and its next start is deferred. If a row set that register
+  while the start waited, and the tick of the switch came inside the play
+  call, the register could keep its old value until a later row set it.
+  For a sync buzzer at 200 Hz that is 636 of about 40,100 cycles between
+  two ticks, and 40 with `-buffered`. The play call of such a row is now
+  328 to 792 cycles longer, and 360 to 568 with `-buffered`.
+- **The value of another register.** If a timer copied R8 and later R9, and
+  a second timer then copied R8, the first one wrote the value of R8 to R9.
+- **With `-buffered`, a start that did not come.** The advance predicts
+  whether a tick comes before or after a row. If a tick near the play call
+  came in the other order, a deferred start or the start of a later row
+  could be left out. After a square wave the program could then stop.
+
+With `-buffered`, a tick now waits less long beside a deferred start: 420
+cycles for a source of one column, and 472 in 0.47.2.
 
 **File versions.** A tune with a cut on a pitch source, or with a deferred
 start from or to one, is version 18, and its bound tune version 13. Older

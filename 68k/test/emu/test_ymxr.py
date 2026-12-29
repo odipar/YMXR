@@ -8437,12 +8437,15 @@ def copy_regions(symbols):
     - "copy marks": the stubs that mark a row (68k/player/copy.S,
       ymxr_csome)
     - "copy aim": ymxr_cxon, which the steps call to test a vector and to
-      set it to a handler for copy from frame"""
+      set it to a handler for copy from frame
+    - "copy waits": the tests of the registers beside a deferred start that
+      waits (68k/player/copy_wait.S). R4.5 has them separately."""
     return between(symbols, sorted((n for n in symbols if n.startswith("ymxr_")), key=symbols.get), {
         "copy bit": ("ymxr_cbit", "ymxr_cregs"), "copy test": ("ymxr_cregs", "ymxr_cread"),
         "copy records": ("ymxr_cread", "ymxr_csteps"),
         "copy registers": ("ymxr_csteps", "ymxr_copysites"),
-        "copy marks": ("ymxr_csome", "ymxr_csomeend"), "copy aim": ("ymxr_cxon", "ymxr_e_copy_4")})
+        "copy marks": ("ymxr_csome", "ymxr_csomeend"), "copy aim": ("ymxr_cxon", "ymxr_e_copy_4"),
+        "copy waits": ("ymxr_p_copydefer_1", "ymxr_e_copysyncdefer_2")})
 
 
 def highest(effects):
@@ -8558,6 +8561,13 @@ COPY_ROUTINES = ("ymxr_copystart",)
 # (performance.md, A sync at a start). R4.5 has them separately.
 SYNC_ROUTINES = ("ymxr_syncwide", "ymxr_ssel0", "ymxr_ssel1", "ymxr_ssel2", "ymxr_ssel3",
                  "ymxr_sfirst")
+
+
+def apart_of(routine, cycles):
+    """The cycles so far that R4.5 has separately: those in the routines, and
+    those of the region "copy waits" (copy_regions)."""
+    return sum(routine[into] for into in ("cycles", "cut", "copy", "sync")) + (
+        cycles.spent.get("copy waits", 0) if cycles else 0)
 
 
 def routine_calls(code, symbols):
@@ -9341,7 +9351,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         spent_before["routine"] = routine["cycles"]
         spent_before["cut routine"] = routine["cut"]
         spent_before["copy routine"] = routine["copy"]
-        apart_before = sum(routine[into] for into in ("cycles", "cut", "copy", "sync"))
+        apart_before = apart_of(routine, cycles)
         copies.clear()
         before = cycles.cycles if cycles else 0
         image_before = cycles.image if cycles else 0
@@ -9352,8 +9362,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             cycles._settle(None)
             cost.append(cycles.cycles - before)
             advance.append(cycles.image - image_before)
-            counted_apart.append(cost[-1] + apart_before - sum(
-                routine[into] for into in ("cycles", "cut", "copy", "sync")))
+            counted_apart.append(cost[-1] + apart_before - apart_of(routine, cycles))
             if parts and d0 == 0:
                 # the call after the last row of a tune that plays once does
                 # not use a decoder, so it is left out here
@@ -11244,8 +11253,7 @@ def copy_read(code, symbols, cycles_of):
                 starts.setdefault((defers, kind), set()).add(n)
                 begun[f] = begun.get(f, 0) + 1
         cost = result[2]
-        apart = [c - spent["routine"] - spent["cut routine"] - spent["copy routine"]
-                 for c, (_, spent, _) in zip(cost, result[5][8])]
+        apart = result[5][12]
         f = cost.index(max(cost))
         played.append((title, defers, max(cost), max(apart), f, begun.get(f, 0)))
     if wrong:
@@ -11296,9 +11304,8 @@ def copy_read(code, symbols, cycles_of):
             stale.append("performance.md reads a start of copy from frame on %s as %s, and the"
                          " rig counts %s" % (columns, m and m.groups(), counted))
     compare_row(stale, section, "Mapped start", "One column",
-                span(starts.get((True, "mapped 1"), {0})))
-    others = sorted(key for key in starts
-                    if key[1] not in ("1", "2", "3") and key != (True, "mapped 1"))
+                *(span(starts.get((defers, "mapped 1"), {0})) for defers in (False, True)))
+    others = sorted(key for key in starts if key[1] not in ("1", "2", "3", "mapped 1"))
     if others:
         stale.append("the table of a start of copy from frame has no row of %s" % others)
 
@@ -21628,11 +21635,12 @@ def near_runs(names):
 # cheaper, and the extra cost is the same.
 SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
-# The same limits for a tune in which a deferred start waits for more than a
-# frame. The advance follows the running timer in each of these frames. The
-# highest is 3,762 cycles, for the tune `deferred` of the kit in DTX7.
-SPLIT_WAIT_MEAN = 2400
-SPLIT_WAIT_MOST = 3800
+# The same limits for a tune with deferred starts. The advance follows the
+# running timer in each frame in which a start waits. It also prepares the
+# tests of the registers beside that start. The highest are MEAN_OF cycles on
+# average and MOST_OF at most.
+SPLIT_DEFER_MEAN = 2700
+SPLIT_DEFER_MOST = 6000
 # The same limits for a tune with a pitch source. If a row changes the note or
 # starts the source, the advance fills a chain of handlers. The highest are
 # 1,474 cycles on average and 4,156 at most, for the tune `pitch-cut` of the
@@ -21687,17 +21695,21 @@ def split_tune(path, work, plain, buffered, test_dtx):
     plain call for each frame without code and without a register write in
     both cores, and the cycles of the play call for each frame whose code
     begins with a test of an event near its start (#473, decision 28). The
-    last three are whether a deferred start waits for more than a frame,
-    whether the tune has a pitch source, and whether a deferred start is
-    from or to one. If buffered_pair leaves the tune out, the result is the
-    reason.
+    last three are whether the tune has a deferred start, whether it has a
+    pitch source, and whether a deferred start is from or to one. If
+    buffered_pair leaves the tune out, the result is the reason.
 
     A frame of the plain core is without code if its call leaves the
     registers of the chip and the MFP, the vectors and the core. This must
     be tested, because without ticks a timer still runs in the plain core
     after its halt. The code of its frame then writes the handler, for
     example for a recut, while the slot of the buffered core does not have
-    code."""
+    code.
+
+    In a tune with deferred starts the ticks run between the calls, on both
+    cores. Their cycles are not in the lists. The ticks make the switches,
+    and at a row that defers a start the buffered player compares their
+    number with that of the model."""
     pair = buffered_pair(path, work, plain, buffered, 1)
     if isinstance(pair, str):
         return pair
@@ -21729,17 +21741,16 @@ def split_tune(path, work, plain, buffered, test_dtx):
     tests = [b"\x4e\xac" + struct.pack(">H", (buffered[1][label] - base) & 0xFFFF)
              for label in ("ymxr_pnhalt", "ymxr_pnswitch") if label in buffered[1]]
     plays, advances, rings, fixed, tested = [], [], [], [], []
-    # the effects whose deferred start waits after an advance
-    records = [BUFFERED_WS + equate("WS_FX", buffered[1]) + i * equate("FX_SIZE", buffered[1])
-               + equate("FX_PENDING", buffered[1]) for i in range(4)
-               if "ymxr_bank1" in buffered[1]]
-    before, waits = set(), False
+    defers = bool(tune.effects & 0x10)
+    # the machines whose ticks run, each with its timers
+    ticking = []
+    for m in (one, other) if defers else ():
+        ticking.append((m, Timers.of_machine(m, tune.effects, claims_of(
+            m, BUFFERED_WS, m.symbols, tune.claim_list is not None))))
+        ticking[-1][1].apply(m.mfp)
     for _ in range(buffered_frames()):
         watch.largest = 0
         _, a = spent(counters[1], other, "advance")
-        waiting = {at for at in records if other.byte(at)}
-        waits = waits or bool(waiting & before)
-        before = waiting
         slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)
         test = bytes(other.mu.mem_read(slot + buffered[1]["BS_CODE"], 4)) in tests
         patched.clear()
@@ -21754,17 +21765,24 @@ def split_tune(path, work, plain, buffered, test_dtx):
             fixed.append(a + b - p)
         if test:
             tested.append(b)
-    return plays, advances, rings, fixed, tested, waits, bool(tune.pitches), pitch_deferred(tune)
+        for m, timers in ticking:
+            timers.apply(m.mfp)
+            for i in timers.due(MFP_CLOCK / tune.rate):
+                if can_tick(m, i):
+                    m.interrupt(TIMER[i]["vector"])
+                    timers.apply(m.mfp)
+    return plays, advances, rings, fixed, tested, defers, bool(tune.pitches), pitch_deferred(tune)
 
 
 def split_runs(names):
     """Compares the cycles of the buffered player's advance and play call with
     those of the plain play call (-split), which is check 3 of #473. It
-    runs on the emulated 68000 without ticks. The tunes are those of
-    buffered_names, for at most buffered_frames frames, with an advance
-    before each play call. With -hostc, L in the header is 0, with -hostcl
-    the frame of the timer, and with -hostcl200 L0. Without ticks, the times
-    of the play calls do not change the cycles.
+    runs on the emulated 68000. The tunes are those of buffered_names, for
+    at most buffered_frames frames, with an advance before each play call.
+    Ticks only run in a tune with deferred starts, between the calls, and
+    their cycles are not counted (split_tune). With -hostc, L in the header
+    is 0, with -hostcl the frame of the timer, and with -hostcl200 L0. The
+    times of the play calls do not change the cycles.
 
     The line for a tune has the cycles of the plain call, the advance, and
     the play call, each as the mean and the maximum, and the extra cost of
@@ -21777,12 +21795,11 @@ def split_runs(names):
     - With -near, the maximum and the mean of the play call in the frames
       whose code begins with a test, each of which does its event at play.
     - Each tune whose extra cost is more than F + SPLIT_MEAN cycles on
-      average, or F + SPLIT_MOST at most. If a deferred start of the tune
-      waits for more than a frame, the limits are F + SPLIT_WAIT_MEAN and
-      F + SPLIT_WAIT_MOST, with a pitch source F + SPLIT_PITCH_MEAN and
-      F + SPLIT_PITCH_MOST, and with a deferred start from or to a pitch
-      source F + SPLIT_BOTH_MEAN and F + SPLIT_BOTH_MOST. The highest one
-      applies. The run then fails.
+      average, or F + SPLIT_MOST at most. With a deferred start the limits
+      are F + SPLIT_DEFER_MEAN and F + SPLIT_DEFER_MOST, with a pitch
+      source F + SPLIT_PITCH_MEAN and F + SPLIT_PITCH_MOST, and with a
+      deferred start from or to a pitch source F + SPLIT_BOTH_MEAN and
+      F + SPLIT_BOTH_MOST. The highest one applies. The run then fails.
     - The tunes with the highest extra cost, on average and at most.
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
@@ -21838,14 +21855,14 @@ def split_runs(names):
             print("%-34s left out: %s" % (name[:34], run))
             left += 1
             continue
-        plays, advances, rings, frames, tests, waits, pitched, pitch_starts = run
+        plays, advances, rings, frames, tests, defers, pitched, pitch_starts = run
         fixed += frames
         tested += tests
         if not plays:
             continue
         n = len(plays)
         both = [a + b for a, b in zip(advances, rings)]
-        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both), waits,
+        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both), defers,
                       pitched, pitch_starts))
         print("%-34s %6.0f %6d %6.0f %6d %6.0f %6d %5.1f%% %5.1f%%" % (
             name[:34], sum(plays) / n, max(plays), sum(advances) / n, max(advances),
@@ -21883,14 +21900,14 @@ def split_runs(names):
               " average" % (NEAR[0], len(tested), max(tested or [0]),
                             sum(tested) / max(1, len(tested))))
     past = []
-    waits, pitched, pitch_starts = ({t[0] for t in tunes if t[k]} for k in (5, 6, 7))
+    defers, pitched, pitch_starts = ({t[0] for t in tunes if t[k]} for k in (5, 6, 7))
     for how, limits, extra in (
-            ("on average", (SPLIT_MEAN, SPLIT_WAIT_MEAN, SPLIT_PITCH_MEAN, SPLIT_BOTH_MEAN),
+            ("on average", (SPLIT_MEAN, SPLIT_DEFER_MEAN, SPLIT_PITCH_MEAN, SPLIT_BOTH_MEAN),
              {t[0]: t[3] - t[1] - f for t in tunes}),
-            ("at most", (SPLIT_MOST, SPLIT_WAIT_MOST, SPLIT_PITCH_MOST, SPLIT_BOTH_MOST),
+            ("at most", (SPLIT_MOST, SPLIT_DEFER_MOST, SPLIT_PITCH_MOST, SPLIT_BOTH_MOST),
              {t[0]: t[4] - t[2] - f for t in tunes})):
         for name, over in extra.items():
-            above = max(one for one, among in zip(limits, (extra, waits, pitched, pitch_starts))
+            above = max(one for one, among in zip(limits, (extra, defers, pitched, pitch_starts))
                         if name in among)
             if over > above:
                 past.append(name)
@@ -21901,11 +21918,11 @@ def split_runs(names):
             print("the highest %s is %s, %.0f cycles above F" % (
                 how, highest, extra[highest]))
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
-               " and F + %d at most, or F + %d and F + %d for the %d with a deferred start"
-               " that waits, or F + %d and F + %d for the %d with a pitch source, or F + %d and"
+               " and F + %d at most, or F + %d and F + %d for the %d with a deferred start,"
+               " or F + %d and F + %d for the %d with a pitch source, or F + %d and"
                " F + %d for the %d with a deferred start from or to one" % (
                    len(tunes), left, f, len(tunes) - len(set(past)), SPLIT_MEAN, SPLIT_MOST,
-                   SPLIT_WAIT_MEAN, SPLIT_WAIT_MOST, len(waits), SPLIT_PITCH_MEAN,
+                   SPLIT_DEFER_MEAN, SPLIT_DEFER_MOST, len(defers), SPLIT_PITCH_MEAN,
                    SPLIT_PITCH_MOST, len(pitched), SPLIT_BOTH_MEAN, SPLIT_BOTH_MOST,
                    len(pitch_starts)))
     print("\n".join(lines + wrong))

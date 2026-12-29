@@ -119,9 +119,11 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   include ticks, and neither the extra cost of a start with a mapping,
   under a cut, of copy from frame, on a sync target, on a pitch target or
   of a source with two or three columns, nor that of a sync at a start, a
-  remap, a recut, a new note or detune of a pitch source, or the sync
-  lengths that the frame writes for the next ticks. Those are measured
-  separately, in [playback costs](performance.md). For the mean see R4.4.
+  remap, a recut, a new note or detune of a pitch source, the sync
+  lengths that the frame writes for the next ticks, or the tests of a
+  frame in which a deferred start waits beside copy from frame. Those are
+  measured separately, in [playback costs](performance.md). For the mean
+  see R4.4.
 
   | Call limit | Cycles | Scanlines | Cycles per line |
   |---|---|---|---|
