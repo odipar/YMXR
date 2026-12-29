@@ -7,7 +7,7 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is 7 to 8 KB larger, or 12 to 24 KB
+grows. An SNDH file of one tune is 7 to 8 KB larger, or 13 to 24 KB
 with deferred starts, mappings, cuts, copies from frame or pitch sources
 ([measured](choice.md#buffered-play)). If the call is only slightly too
 long, try `-k2` first ([which flags](../README.md#choice)). [Compare the
@@ -112,12 +112,16 @@ follows the order of the model:
   plays once and has ended in the model.
 - **The next row for that timer, if the model has the switch before
   it.** If the start still waits, play makes it.
+- **A row that resets the place, if the model has the switch after it.**
+  Play resets the source that runs, and then tests whether the tick has
+  come. If it has, the new source also goes to the first row of its cut,
+  as on the normal player.
 
-One case stays different. A deferred start without a reset of the place
-waits, a row resets the place, and in the play call of that row the tick
-of the switch comes before the reset. The new source then goes on from
-the place of the old one, and a pitch source begins at its first row, as
-on the normal player.
+A row can also change the mapping or the cut while a start waits. If the
+model has the switch after that row, the change is for the old source,
+even if the tick comes before the row. The new source has the mapping
+and the cut of its start. On the normal player the change is for the
+source that runs when the row comes.
 
 ### Following a source
 

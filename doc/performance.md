@@ -82,7 +82,7 @@ shorter (tools.md 4.9). Both make the tune file larger:
 | `-k2 -extra50` | 2,072 | 33,676 |
 
 If the call is still too long, use [buffering](buffered.md), which needs
-7 to 8 KB more memory, or 12 to 24 KB with deferred starts, mappings,
+7 to 8 KB more memory, or 13 to 24 KB with deferred starts, mappings,
 cuts, copies from frame or pitch sources
 ([measured](choice.md#buffered-play)). The main loop then prepares
 frames in advance and puts them in a ring, and the play call in the

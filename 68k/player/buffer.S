@@ -859,6 +859,93 @@ ymxr_pqrow0:    movea.l (sp)+,a2
 .stays:         move.w  (sp)+,sr
                 jmp     (a2)
 
+; Resets the place of a start that waits in the model, if a tick has made
+; that start (ymxr_eother). The vector then has its handler, which is also
+; in the installer. If not, the source that runs is the one that the row
+; has reset, and the start stays as it is. The test comes at the end of the
+; code of the frame, after that reset. A tick after the reset does not end
+; the pass, unless the source has one row.
+;
+; The values are the offset of the effect in ymxr_timers, with bit 0 set for
+; a square and bit 1 for a source of more than 65,535 rows, the kind of the
+; handler, and a word. The kind is its number in ymxr_kinds, or without the
+; lookup the number of its columns less 1. The word is the low word of the
+; first place at row F, as the handler has it. For a square it is the
+; distance from the handler of row 0 to that in the installer. With bit 1 it
+; is the offset in the workspace of the address of row 0. The other columns
+; move by as many rows as the first. a5 is where the code of the frame ends.
+; d0 to d5, a1 and a2 are clobbered.
+ymxr_pother:    movea.l (sp)+,a1
+                move.l  a5,-(sp)
+                move.l  a1,-(sp)
+                lea     .end(pc),a5
+                jmp     4(a1)                   ; the rest of the frame
+.end:           movea.l (sp)+,a2
+                movea.l (sp)+,a5
+                moveq   #0,d3
+                move.b  (a2)+,d3                ; the offset and the bits
+                moveq   #-8,d0
+                and.w   d3,d0
+                moveq   #0,d1
+                move.b  (a2)+,d1                ; the kind
+                move.w  (a2),d2
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                movea.w 0(a1,d0.w),a2           ; the vector
+                adda.w  4(a1,d0.w),a1           ; the installer
+                movea.l INST_VEC(a1),a1
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                lsr.w   #1,d3
+                bcs.s   .square
+                cmpa.l  (a2),a1
+                bne.s   .out                    ; the start still waits
+                WBASE   a1
+                .if     YMXR_MAP
+                lsl.w   #KD_SHIFT,d1
+                add.w   #ymxr_kinds-ymxr_bbase,d1
+                move.w  KD_PTR(a4,d1.w),d0
+                move.w  KD_COLS(a4,d1.w),d4
+                .else
+                moveq   #TICK_PTR,d0
+                move.w  d1,d4
+                .endif
+                moveq   #0,d5                   ; the rows past row F
+                .if     YMXR_PCREL
+                move.w  0(a1,d0.w),d5
+                sub.w   d2,d5
+                .else
+                lsr.w   #1,d3
+                bcs.s   .long
+                move.w  2(a1,d0.w),d5
+                sub.w   d2,d5
+                bra.s   .col
+.long:          move.l  0(a1,d0.w),d5
+                sub.l   0(a0,d2.w),d5
+                .endif
+.col:
+                .if     YMXR_MAP
+                move.w  KD_PTR(a4,d1.w),d0
+                addq.w  #4,d1                   ; the next column's offsets
+                .endif
+                .if     YMXR_PCREL
+                sub.w   d5,0(a1,d0.w)
+                .else
+                sub.l   d5,0(a1,d0.w)
+                .endif
+                .if     YMXR_MAP=0
+                add.w   #BW_COL,d0
+                .endif
+                dbra    d4,.col
+.out:           move.w  (sp)+,sr
+                jmp     (a5)
+.square:        suba.w  d2,a1                   ; the handler of row 0
+                move.l  (a2),d0
+                sub.l   a1,d0
+                cmp.l   #SQ_OTHER,d0
+                bne.s   .out                    ; not at row 1
+                move.l  a1,(a2)
+                bra.s   .out
+
 ; Tests whether an event near the start of the frame has happened (#473,
 ; decision 1). The tests are at the head of the code of the frame
 ; (ymxr_bnmove), and ymxr_pnmake is in the code of a row (ymxr_emake).
@@ -2260,10 +2347,17 @@ ymxr_mtread:    move.l  a4,-(sp)
 ; switch (ymxr_mprate). A recut in the same row comes first
 ; (ymxr_mleft). A switch that the model does not predict, $FE, stays
 ; that way. d0 is clobbered.
+;
+; If the row resets the place, a tick can already have made the start. The
+; reset is then for that source as well (ymxr_eother).
 ymxr_mprow:     moveq   #-32,d0                 ; bits 7 to 5
                 and.b   d2,d0
-                bmi.s   ymxr_mpflag
+                bmi.s   .set
                 rts
+.set:           btst    #5,d0
+                beq.s   ymxr_mpflag
+                bsr.w   ymxr_eother
+                bra.s   ymxr_mpflag
 ymxr_mprowc:    moveq   #ROW_COUNT,d0
 ymxr_mpflag:    tst.b   FX_ARATE(a3)
                 bmi.s   .kept                   ; a row before has kept it
@@ -6358,6 +6452,109 @@ ymxr_eqrow0:    adda.w  FX_BBANK(a3),a5
 .values:        move.l  a5,(a6)+
                 move.w  d3,(a6)+
                 rts
+                .endif
+
+                .if     YMXR_DEFER
+; For a row that resets the place while a start waits on the record a3, and
+; that leaves the source as it is (ymxr_mprow). It adds the call of
+; ymxr_pother with its values, for the source that waits. A source of one row
+; has no other place. A pitch source has another call (pitch_row.S,
+; ymxr_wreset). These 8 bytes are in the part of the slot for the drop of a
+; start, which such a row does not have. Every register is kept.
+ymxr_eother:    movem.l d0-d5/a1-a5,-(sp)
+                move.l  a3,d1
+                bsr.w   ymxr_meff
+                move.w  d1,d4                   ; the effect
+                lea     ARMOFF(a3),a3           ; the mirror
+                move.b  FX_SHAPE(a3),d5
+                bmi.w   .square
+                cmp.b   #1,d5
+                beq.w   .done
+                .if     YMXR_MAP
+                cmp.b   #SHAPE_PITCH,d5
+                beq.w   .done
+                move.l  FX_FIRST(a3),d3
+                moveq   #127,d0
+                and.b   FX_ACUT-ARMOFF(a3),d0
+                beq.s   .whole
+                bsr.w   ymxr_xrows              ; F of its cut
+                add.l   d0,d3
+.whole:         bsr.w   ymxr_kindof
+                tst.b   FX_BLOOK(a3)
+                bne.s   .look
+                move.w  d1,d0                   ; the identity's kind
+.look:
+                .if     YMXR_PCREL
+                move.w  d0,d1
+                lsl.w   #KD_SHIFT,d1
+                lea     ymxr_kinds(pc),a2
+                adda.w  d1,a2                   ; the descriptor
+                move.w  d4,d1
+                add.w   d1,d1
+                move.w  KD_AT(a2,d1.w),d1
+                lea     ymxr_kinds(pc),a5
+                lea     ymxr_tick0-ymxr_kinds(a5),a5
+                adda.w  d1,a5
+                adda.w  FX_ABANK-ARMOFF(a3),a5  ; the armed handler
+                sub.l   a5,d3
+                sub.w   KD_PTR(a2),d3
+                .endif
+                .else
+                moveq   #0,d0
+                move.b  d5,d0
+                move.l  FX_FIRST(a3),d3
+                .if     YMXR_PCREL
+                add.w   d0,d0
+                lea     ymxr_bshapes(pc),a5
+                adda.w  2(a5,d0.w),a5
+                lsr.w   #1,d0
+                move.w  d4,d1
+                add.w   d1,d1
+                adda.w  (a5,d1.w),a5
+                adda.w  FX_ABANK-ARMOFF(a3),a5  ; the armed handler
+                sub.l   a5,d3
+                sub.w   #TICK_PTR,d3
+                .endif
+                tst.w   d0
+                beq.s   .kind                   ; the general handler
+                subq.w  #1,d0
+                cmp.w   #3,d0
+                bcs.s   .kind
+                subq.w  #3,d0                   ; counted: the same columns
+.kind:
+                .endif
+                lsl.w   #3,d4                   ; the offset in ymxr_timers
+                .if     YMXR_PCREL=0
+; The word is not enough for more than 65,535 rows. Such a source has one
+; column and no cut. The advance finds its first row in WS_SOURCES.
+                tst.w   FX_ROWS(a3)
+                beq.s   .call
+                .if     YMXR_MAP
+                moveq   #127,d1
+                and.b   FX_ACUT-ARMOFF(a3),d1
+                bne.s   .call
+                .endif
+                lea     WS_SOURCES(a0),a1
+.source:        cmp.l   (a1),d3
+                beq.s   .found
+                addq.l  #8,a1
+                bra.s   .source
+.found:         suba.l  a0,a1
+                move.w  a1,d3
+                addq.w  #2,d4
+                .endif
+.call:          ECALL   ymxr_pother
+                move.b  d4,(a6)+
+                move.b  d0,(a6)+
+                move.w  d3,(a6)+
+.done:          movem.l (sp)+,d0-d5/a1-a5
+                rts
+.square:        moveq   #1,d3                   ; the row of the armed handler
+                and.w   FX_APLACE+2-ARMOFF(a3),d3
+                mulu    #SQ_OTHER,d3
+                lsl.w   #3,d4
+                addq.w  #1,d4
+                bra.s   .call
                 .endif
 
                 .if     YMXR_MAP
