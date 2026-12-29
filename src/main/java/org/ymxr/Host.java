@@ -260,7 +260,9 @@ final class Host {
             state = Math.max(state, Tune.getLong(tune, Bound.STATE_AT));
         }
         boolean pcrel = options.ticks() != Sndh.Ticks.ABSOLUTE;
-        byte[] core = Sndh.chosen(options, pcrel, defers, maps, tunes, loops);
+        // The workspace keeps the room for every tune, because a host can load
+        // one with more sources than these.
+        byte[] core = Sndh.chosen(options, pcrel, defers, maps, tunes, loops, false);
         if (pcrel && roomEnd(core, set, near) > Sndh.PCREL_REACH) {
             if (options.ticks() == Sndh.Ticks.PCREL) {
                 throw new IllegalArgumentException("the room of the tunes ends "
@@ -269,7 +271,7 @@ final class Host {
                         + Sndh.PCREL_REACH);
             }
             pcrel = false;
-            core = Sndh.chosen(options, false, defers, maps, tunes, loops);
+            core = Sndh.chosen(options, false, defers, maps, tunes, loops, false);
         }
         Sndh.checkArea(core, set);
         boolean banked = bank != null && bank.uses(set.tunes());

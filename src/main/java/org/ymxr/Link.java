@@ -987,9 +987,23 @@ final class Link {
      * field, and writes the masks and the zeros for the blocks. With the block
      * {@code loop} it also leaves out {@link #SQUARE_STARTS}.
      *
+     * <p>The workspace keeps the room of the complete core.
+     *
      * @throws IllegalArgumentException if a value does not fit its field
      */
     static byte[] link(byte[] core, Pieces table, Set<String> blocks) {
+        return link(core, table, blocks, List.of());
+    }
+
+    /**
+     * The same, with a workspace that only has room for {@code tunes}: for as
+     * many sources as the tune with the most has, and in a buffered core for
+     * two slots of the largest size that a tune needs. Without tunes the
+     * workspace keeps the room of the complete core.
+     *
+     * @throws IllegalArgumentException if a value does not fit its field
+     */
+    static byte[] link(byte[] core, Pieces table, Set<String> blocks, List<TuneFile> tunes) {
         // the bytes that are removed from each piece: all of them for a piece
         // that is left out, and a part of a gap that gets smaller
         Map<String, Integer> lost = new java.util.HashMap<>();
@@ -1086,6 +1100,16 @@ final class Link {
                 }
             }
         }
+        if (!tunes.isEmpty()) {
+            int sources = tunes.stream().mapToInt(TuneFile::count).max().orElseThrow();
+            reduce(moved, table.sources(), Pieces.MOST_SOURCES - sources);
+        }
+        if (!tunes.isEmpty() && !table.slots().isEmpty()) {
+            int flags = Tune.getWord(core, Sndh.CORE_FLAGS_AT);
+            int slot = tunes.stream().mapToInt(tune -> Sndh.slot(flags, tune)).max()
+                    .orElseThrow();
+            reduce(moved, table.slots(), Tune.getWord(core, Sndh.frameAt(flags)) - slot);
+        }
         for (Map.Entry<Integer, Integer> reference : references.entrySet()) {
             Tune.putWord(moved, reference.getKey(), reference.getValue());
         }
@@ -1104,6 +1128,15 @@ final class Link {
         }
         linked.write(moved, from, core.length - from);
         return linked.toByteArray();
+    }
+
+    /** Corrects the words that depend on the size of the workspace, for
+     *  {@code less} sources less, or for slots that are so many bytes
+     *  smaller. */
+    private static void reduce(byte[] core, List<Pieces.Room> words, int less) {
+        for (Pieces.Room word : words) {
+            Tune.putWord(core, word.at(), Tune.getWord(core, word.at()) - word.by() * less);
+        }
     }
 
     /** Whether the core with this table has the code for the short loops. A

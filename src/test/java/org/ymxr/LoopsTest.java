@@ -263,7 +263,8 @@ final class LoopsTest {
         byte[] sndh = Sndh.of(List.of(file), linked);
         int at = Tune.getWord(sndh, 2) + 2;
         byte[] core = Link.link(Binaries.core(), Pieces.carried(Binaries.CORE),
-                Link.blocks(List.of(TuneFile.read(file)), 3, false));
+                Link.blocks(List.of(TuneFile.read(file)), 3, false),
+                List.of(TuneFile.read(file)));
         assertEquals(core.length, Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT));
         // the longs at 28 and 32 are filled in
         assertArrayEquals(Arrays.copyOf(core, 28), Arrays.copyOfRange(sndh, at, at + 28));

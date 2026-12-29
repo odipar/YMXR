@@ -71,8 +71,8 @@ final class PlayerTest {
      * The constants of the player for these two switches. For YMXR_PCREL,
      * which is 1 by default, and for the raster monitor, only the branch that
      * is in use is read. For other conditions both are (68k/YMXR.S). The
-     * value of a constant is a number, or a sum of numbers and of constants
-     * that come before it.
+     * value of a constant is a number, or a sum of products of numbers and of
+     * constants that come before it.
      */
     static Map<String, Integer> equates(boolean defer, boolean map) throws IOException {
         return equates(defer, map, false);
@@ -88,7 +88,7 @@ final class PlayerTest {
         // is an expression
         Pattern equate = Pattern.compile("^(\\w+)\\s+equ\\s+(\\$[0-9A-Fa-f]+|\\d+)\\s*(;|$)");
         Pattern sum = Pattern.compile("^(\\w+)\\s+equ\\s+"
-                + "((?:[A-Z_][A-Z0-9_]*|\\d+)(?:\\+(?:[A-Z_][A-Z0-9_]*|\\d+))*)\\s*(;|$)");
+                + "((?:[A-Z_][A-Z0-9_]*|\\d+)(?:[+*](?:[A-Z_][A-Z0-9_]*|\\d+))*)\\s*(;|$)");
         Pattern on = Pattern.compile("^\\.if\\s+(\\w+)(?:=(\\d+))?\\s*(?:;.*)?$");
         // the conditions around the current line: whether the assembler reads
         // the first branch, or empty for a condition that is not one of these
@@ -134,10 +134,14 @@ final class PlayerTest {
                 int total = 0;
                 boolean known = true;
                 for (String term : s.group(2).split("\\+")) {
-                    Integer one = Character.isDigit(term.charAt(0)) ? Integer.valueOf(term)
-                            : out.get(term);
-                    known &= one != null;
-                    total += one == null ? 0 : one;
+                    int product = 1;
+                    for (String factor : term.split("\\*")) {
+                        Integer one = Character.isDigit(factor.charAt(0))
+                                ? Integer.valueOf(factor) : out.get(factor);
+                        known &= one != null;
+                        product *= one == null ? 0 : one;
+                    }
+                    total += product;
                 }
                 if (known) {
                     out.put(s.group(1), total);

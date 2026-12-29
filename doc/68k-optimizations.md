@@ -16,7 +16,7 @@ of the current player, with ticks.
 | [Mapped tick, `LKEY`](../68k/player/lookup_ticks.S) | 24 extra cycles to store the key before the PC-relative read, excluding setup and remaps |
 | [Counted tick, `TICKC`](../68k/player/ticks.S) | Omitting the end comparison saves at most 20 cycles per ordinary tick, before copying and setup. An end marker needs bit 7 free. |
 | Prepacked writes (estimate) | `2 + 2w` bytes per frame for a count and `w` select/value words, before indexing or compression |
-| `WS_SOURCES` (starts and loops) and `WS_WIDE` | 2,032 bytes reserved |
+| `WS_SOURCES` (starts and loops) and `WS_WIDE` | 2,032 bytes reserved, and in a linked player 16 for each source |
 | [Buffered program](buffered.md#events-near-a-frame-boundary) | G in MFP cycles, 506 for voice sync and 102 for other effects |
 
 ## Measurements

@@ -1620,7 +1620,11 @@ ymxr_mrows:     moveq   #0,d1
                 move.l  FX_FSTOP(a2),d3
                 bmi.s   .scan
 .done:          rts
-.scan:          move.l  a1,-(sp)                ; row 0
+.scan:                                          ; falls through
+
+; Returns in d3.l the row of the first marker in the column at a1. The
+; column must have one. d1 and a1 are clobbered.
+ymxr_mmark:     move.l  a1,-(sp)                ; row 0
                 move.l  a1,d1
                 btst    #0,d1
                 beq.s   .even
@@ -2568,7 +2572,7 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ;   never written, so a first start with a control byte below $E0 is a
 ;   timer change (ymxr_mtakes).
 ;
-; d0 to d2 and a1 to a3 are clobbered.
+; d0 to d3 and a1 to a3 are clobbered.
 ymxr_minit:     moveq   #0,d0
                 move.w  22(a3),d0               ; G
                 cmp.w   #32767,d0
@@ -2632,9 +2636,18 @@ ymxr_minit:     moveq   #0,d0
                 bmi.s   .rows                   ; the marker is in the one
                 suba.l  d2,a2                   ; before
 .rows:          move.l  DT_ROWS-DT_PAYLOAD(a3),d1
-                bra.s   .row
-.test:          tst.b   (a2)+                   ; rows 0 to R - 2
-                bmi.s   .early
+                tst.b   -1(a2,d1.l)             ; the marker of the last row
+                bpl.s   .row                    ; ends the scan
+                move.l  a1,-(sp)
+                movea.l a2,a1
+                bsr.w   ymxr_mmark
+                movea.l (sp)+,a1
+                addq.l  #1,d3
+                cmp.l   DT_ROWS-DT_PAYLOAD(a3),d3
+                beq.s   .source
+                bra.s   .early                  ; a marker in rows 0 to R - 2
+.test:          tst.b   (a2)+                   ; a damaged source, without
+                bmi.s   .early                  ; the marker of its last row
 .row:           subq.l  #1,d1
                 bgt.s   .test
 .source:        dbra    d0,.each

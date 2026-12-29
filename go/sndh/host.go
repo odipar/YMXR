@@ -179,7 +179,9 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	}
 	pcrel := options.Ticks != Absolute
 	loops := ChosenLoops(options, defers, tunes)
-	core, err := chosen(options, pcrel, defers, maps, tunes, loops)
+	// The workspace keeps the room for every tune, because a host can load one
+	// with more sources than these.
+	core, err := chosen(options, pcrel, defers, maps, tunes, loops, false)
 	if err != nil {
 		return none, err
 	}
@@ -190,7 +192,7 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 				" reaches %d", end, pcrelReach)
 		}
 		pcrel = false
-		core, err = chosen(options, false, defers, maps, tunes, loops)
+		core, err = chosen(options, false, defers, maps, tunes, loops, false)
 		if err != nil {
 			return none, err
 		}

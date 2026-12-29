@@ -13,6 +13,8 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
@@ -265,6 +267,61 @@ final class LinkTest {
                         new Binaries.Binary(binary.name(), binary.source(), defines)),
                         Link.link(core, table, loops == 0 ? without : Set.copyOf(Link.BLOCKS)),
                         binary.name() + ", YMXR_LOOPS=" + loops);
+            }
+        }
+    }
+
+    /** A link of every block for some tunes must be the core assembled with a
+     *  workspace for those tunes: with room for the largest number of sources,
+     *  and with two slots of the largest size. Without tunes the workspace
+     *  keeps its room. This is tested on the cores with a ring of code, with a
+     *  ring of rows and without a ring. */
+    @Test
+    void aLinkForTunesHasTheirWorkspace() throws IOException {
+        Path kit = Path.of("doc/conformance/tunes");
+        Matcher said = Pattern.compile("([0-9,]+) - 16 × S bytes smaller")
+                .matcher(Files.readString(Path.of("doc/LINKER.md")));
+        assertTrue(said.find(), "LINKER.md has the size of the room for sources");
+        int room = Integer.parseInt(said.group(1).replace(",", ""));
+        for (Binaries.Binary binary : cut()) {
+            if (!Set.of("YMXR_sndh.bin", "YMXR_sndh-buf.bin", "YMXR_sndh-map-buf.bin",
+                    "YMXR_sndh-abs-map-buf.bin", "YMXR_sndh-defer-map-buf.bin",
+                    "YMXR_sndh-abs-defer-map.bin").contains(binary.name())) {
+                continue;
+            }
+            byte[] core = Binaries.carried(binary.name());
+            Pieces table = Pieces.carried(binary);
+            Set<String> blocks = new LinkedHashSet<>(Link.BLOCKS);
+            blocks.removeAll(looped());
+            int flags = Tune.getWord(core, Sndh.CORE_FLAGS_AT);
+            for (List<String> names : List.of(List.of("chambers"),
+                    List.of("turrican", "claims"), List.of("sync-copies", "voices"))) {
+                List<TuneFile> tunes = new ArrayList<>();
+                for (String name : names) {
+                    tunes.add(TuneFile.read(Files.readAllBytes(kit.resolve(name + ".ymxr"))));
+                }
+                List<String> defines = new ArrayList<>(binary.defines());
+                if (Link.loops(table)) {
+                    defines.add("-dYMXR_LOOPS=0");
+                }
+                byte[] whole = Binaries.assemble(RMAC, Path.of("68k"),
+                        new Binaries.Binary(binary.name(), binary.source(), defines));
+                int sources = tunes.stream().mapToInt(TuneFile::count).max().orElseThrow();
+                defines.add("-dYMXR_SOURCES=" + sources);
+                int less = room - 16 * sources;
+                if (!table.slots().isEmpty()) {
+                    int slot = tunes.stream().mapToInt(tune -> Sndh.slot(flags, tune)).max()
+                            .orElseThrow();
+                    defines.add("-dYMXR_SLOT=" + slot);
+                    less += 2 * (Tune.getWord(core, Sndh.frameAt(flags)) - slot);
+                }
+                byte[] linked = Link.link(core, table, blocks, tunes);
+                assertArrayEquals(Binaries.assemble(RMAC, Path.of("68k"),
+                        new Binaries.Binary(binary.name(), binary.source(), defines)),
+                        linked, binary.name() + ", " + names);
+                assertEquals(Tune.getWord(core, Sndh.CORE_FIXED_AT) - less,
+                        Tune.getWord(linked, Sndh.CORE_FIXED_AT), binary.name() + ", " + names);
+                assertArrayEquals(whole, Link.link(core, table, blocks), binary.name());
             }
         }
     }
@@ -774,7 +831,7 @@ final class LinkTest {
         int at = Tune.getWord(sndh, 2) + 2;
         List<TuneFile> tunes = List.of(TuneFile.read(file));
         byte[] linked = Link.link(Binaries.core(), Pieces.carried(Binaries.CORE),
-                Link.blocks(tunes, Loops.effects(tunes), false));
+                Link.blocks(tunes, Loops.effects(tunes), false), tunes);
         assertTrue(linked.length < Binaries.core().length);
         assertArrayEquals(Arrays.copyOf(linked, 28), Arrays.copyOfRange(sndh, at, at + 28));
         assertArrayEquals(Arrays.copyOfRange(linked, 36, linked.length),
@@ -796,7 +853,8 @@ final class LinkTest {
         boolean defers = (tune.effects() & Columns.DEFERS) != 0;
         Binaries.Binary binary = Binaries.binary(false, false, true, defers, true);
         byte[] core = Binaries.carried(binary.name());
-        byte[] linked = Link.link(core, Pieces.carried(binary), Link.blocks(List.of(tune)));
+        byte[] linked = Link.link(core, Pieces.carried(binary), Link.blocks(List.of(tune)),
+                List.of(tune));
         assertTrue(linked.length < core.length);
         assertEquals(Sndh.CORE_MAP | Sndh.CORE_PCREL | (defers ? Sndh.CORE_DEFER : 0),
                 Tune.getWord(sndh, at + 22));
@@ -816,8 +874,8 @@ final class LinkTest {
         int at = Tune.getWord(sndh, 2) + 2;
         Binaries.Binary binary = Binaries.binary(false, false, true, true, false);
         byte[] core = Binaries.carried(binary.name());
-        byte[] linked = Link.link(core, Pieces.carried(binary),
-                Link.blocks(List.of(TuneFile.read(file))));
+        List<TuneFile> tunes = List.of(TuneFile.read(file));
+        byte[] linked = Link.link(core, Pieces.carried(binary), Link.blocks(tunes), tunes);
         assertTrue(linked.length < core.length);
         assertEquals(Sndh.CORE_DEFER | Sndh.CORE_PCREL, Tune.getWord(sndh, at + 22));
         assertArrayEquals(Arrays.copyOfRange(linked, 36, linked.length),
@@ -831,7 +889,8 @@ final class LinkTest {
         Tune.putWord(core, 4, 0x7FFF);
         Pieces table = new Pieces(List.of(new Pieces.Piece("square_1", 0, 2)), List.of(),
                 List.of(), List.of(), List.of(),
-                List.of(new Pieces.Field(4, 2, java.util.Map.of("square_1", -1))));
+                List.of(new Pieces.Field(4, 2, java.util.Map.of("square_1", -1))), List.of(),
+                List.of());
         IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
                 () -> Link.link(core, table, Set.of()));
         String said = String.valueOf(wrong.getMessage());

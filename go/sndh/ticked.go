@@ -330,7 +330,7 @@ func loopsIn(file []byte, at, flags int, tunes []ymxr.File) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	linked, err := Link(carried, table, BlocksOf(tunes, loops, false))
+	linked, err := Link(carried, table, BlocksOf(tunes, loops, false), tunes)
 	if err != nil || !hasCore(file, at, linked) {
 		return 0, err
 	}

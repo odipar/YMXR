@@ -191,3 +191,12 @@ HEADS           equ     0
                 .else
 HEADS           equ     1
                 .endif
+; The room in the workspace for sources, for each 16 bytes in two tables. A
+; source column has seven bits, so by default there is room for all 127 (rmac
+; -dYMXR_SOURCES=n changes it). With copy from frame that is one source more
+; than the tables of the tune. The linker reduces it to the largest number of
+; sources in a tune (doc/LINKER.md).
+                .if     ^^defined YMXR_SOURCES
+                .else
+YMXR_SOURCES    equ     127
+                .endif

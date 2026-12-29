@@ -34,9 +34,13 @@ import java.util.regex.Pattern;
  * @param aligns the pieces of padding whose size the linker calculates,
  *     before a lookup handler or before the second bank
  * @param fields the fields, in the order of the core
+ * @param sources the words that depend on the room for sources in the
+ *     workspace, in the order of the number that is subtracted
+ * @param slots the words that depend on the size of the two slots in the
+ *     workspace of a buffered core, in the same order
  */
 record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin> twins,
-              List<Align> aligns, List<Field> fields) {
+              List<Align> aligns, List<Field> fields, List<Room> sources, List<Room> slots) {
 
     /** The suffix of the file with this table, which is next to the core. */
     static final String SUFFIX = ".pieces";
@@ -107,6 +111,18 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     record Field(int at, int width, Map<String, Integer> moves) {
     }
 
+    /**
+     * A word that depends on the size of the workspace: its offset, and the
+     * number that is subtracted from it for each source less, or for each
+     * byte that a slot is smaller.
+     */
+    record Room(int at, int by) {
+    }
+
+    /** The sources for which the complete core has room: a source column has
+     *  seven bits. */
+    static final int MOST_SOURCES = 127;
+
     /** Whether the build makes a table for this core, which it does for every
      *  core. */
     static boolean cuts(Binaries.Binary binary) {
@@ -136,8 +152,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         }
     }
 
-    /** The table as text, with a line for each piece, mask, zero, twin, align
-     *  and field. */
+    /** The table as text, with a line for each piece, mask, zero, twin, align,
+     *  field, and word that depends on the size of the workspace. */
     String text() {
         StringBuilder out = new StringBuilder();
         for (Piece piece : pieces) {
@@ -196,7 +212,21 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
             }
             out.append('\n');
         }
+        rooms(out, "sources", sources);
+        rooms(out, "slots", slots);
         return out.toString();
+    }
+
+    /** Adds a line for each number that is subtracted: the number, and the
+     *  offsets of its words. */
+    private static void rooms(StringBuilder out, String kind, List<Room> rooms) {
+        for (int i = 0; i < rooms.size(); i++) {
+            if (i == 0 || rooms.get(i - 1).by() != rooms.get(i).by()) {
+                out.append(i == 0 ? "" : "\n").append(kind).append(' ').append(rooms.get(i).by());
+            }
+            out.append(' ').append(rooms.get(i).at());
+        }
+        out.append(rooms.isEmpty() ? "" : "\n");
     }
 
     private static final Pattern MOVE = Pattern.compile(
@@ -214,6 +244,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         List<Twin> twins = new ArrayList<>();
         List<Align> aligns = new ArrayList<>();
         List<Field> fields = new ArrayList<>();
+        List<Room> sources = new ArrayList<>();
+        List<Room> slots = new ArrayList<>();
         Map<String, Integer> index = new HashMap<>();
         for (String line : text.split("\n")) {
             String[] word = line.split(" ");
@@ -248,24 +280,33 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                     }
                 }
                 fields.add(new Field(Integer.parseInt(word[1]), Integer.parseInt(word[2]), moves));
+            } else if ((word[0].equals("sources") || word[0].equals("slots"))
+                    && word.length >= 3) {
+                for (int i = 2; i < word.length; i++) {
+                    (word[0].equals("sources") ? sources : slots).add(
+                            new Room(Integer.parseInt(word[i]), Integer.parseInt(word[1])));
+                }
             } else if (!line.isEmpty()) {
                 throw new IllegalArgumentException("a line of a table reads " + line);
             }
         }
         return new Pieces(List.copyOf(pieces), List.copyOf(masks), List.copyOf(zeros),
-                List.copyOf(twins), List.copyOf(aligns), List.copyOf(fields));
+                List.copyOf(twins), List.copyOf(aligns), List.copyOf(fields),
+                List.copyOf(sources), List.copyOf(slots));
     }
 
     /**
      * Makes the table of a core. It assembles the core again with padding
      * after each piece, and sees from the bytes that change which fields
-     * refer across that piece (doc/LINKER.md, The library).
+     * refer across that piece (doc/LINKER.md, The library). It does the same
+     * with less room in the workspace. {@code tree} is the directory of the
+     * sources.
      *
      * @throws IllegalStateException if rmac fails, or if the padding changes
      *     the core in a way that a field cannot explain
      */
-    static Pieces cut(Path rmac, Path sources, Binaries.Binary binary) throws IOException {
-        Assembly base = assemble(rmac, sources, binary, List.of(), true);
+    static Pieces cut(Path rmac, Path tree, Binaries.Binary binary) throws IOException {
+        Assembly base = assemble(rmac, tree, binary, List.of(), true);
         byte[] core = base.code();
         List<Piece> pieces = new ArrayList<>();
         for (Map.Entry<String, Integer> label : base.labels().entrySet()) {
@@ -345,7 +386,7 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
             names.add(firsts.getOrDefault(piece.name(), piece.name()));
         }
         List<Field> fields = new FieldSearch(binary.name(), core, names, (set, pad) ->
-                padded(rmac, sources, binary, pieces.stream()
+                padded(rmac, tree, binary, pieces.stream()
                         .filter(piece -> set.contains(
                                 firsts.getOrDefault(piece.name(), piece.name())))
                         .toList(), pad, core.length)).fields(!aligns.isEmpty());
@@ -358,8 +399,55 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 }
             }
         }
+        List<Room> sources = rooms(rmac, tree, binary, core, "YMXR_SOURCES", MOST_SOURCES,
+                1, 0);
+        int flags = Tune.getWord(core, Sndh.CORE_FLAGS_AT);
+        List<Room> slots = List.of();
+        if ((flags & Sndh.CORE_BUFFERED) != 0 && (flags & Sndh.CORE_DEFER) == 0) {
+            int most = Tune.getWord(core, Sndh.frameAt(flags));
+            slots = rooms(rmac, tree, binary, core, "YMXR_SLOT", most, 2, Sndh.SLOT_END);
+        }
         return new Pieces(List.copyOf(pieces), List.copyOf(masks), List.copyOf(zeros),
-                List.copyOf(twinned), List.copyOf(aligns), List.copyOf(fields));
+                List.copyOf(twinned), List.copyOf(aligns), List.copyOf(fields), sources, slots);
+    }
+
+    /**
+     * The words of a core that depend on the define {@code name}, with the
+     * value {@code most} in the complete core. It assembles the core with the
+     * value {@code step} lower, and with {@code least} to check that each
+     * word changes in proportion.
+     *
+     * @throws IllegalStateException if the core with another value has another
+     *     length, or a word that does not change in proportion
+     */
+    private static List<Room> rooms(Path rmac, Path sources, Binaries.Binary binary, byte[] core,
+                                    String name, int most, int step, int least)
+            throws IOException {
+        byte[] lower = assemble(rmac, sources, binary,
+                List.of("-d" + name + "=" + (most - step)), false).code();
+        byte[] lowest = assemble(rmac, sources, binary,
+                List.of("-d" + name + "=" + least), false).code();
+        if (lower.length != core.length || lowest.length != core.length) {
+            throw new IllegalStateException(binary.name() + ": " + name
+                    + " changes the length of the core");
+        }
+        List<Room> rooms = new ArrayList<>();
+        for (int at = 0; at + 1 < core.length; at += 2) {
+            int by = value(core, at, 2) - value(lower, at, 2);
+            if (by % step != 0 || (short) (value(core, at, 2) - by / step * (most - least))
+                    != value(lowest, at, 2)) {
+                throw new IllegalStateException(binary.name() + ": the word at " + at
+                        + " does not change in proportion to " + name);
+            }
+            if (by != 0) {
+                rooms.add(new Room(at, by / step));
+            }
+        }
+        if ((core.length & 1) != 0 && core[core.length - 1] != lowest[core.length - 1]) {
+            throw new IllegalStateException(binary.name() + ": the last byte depends on " + name);
+        }
+        rooms.sort(Comparator.comparingInt(Room::by));
+        return List.copyOf(rooms);
     }
 
     /**

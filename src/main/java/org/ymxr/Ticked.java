@@ -346,7 +346,7 @@ final class Ticked {
         Pieces table = Pieces.carried(binary);
         int loops = Link.loops(table) ? Loops.effects(tunes) : 0;
         return loops != 0 && has(sndh, at, Link.link(Binaries.carried(binary.name()), table,
-                Link.blocks(tunes, loops, false))) ? loops : 0;
+                Link.blocks(tunes, loops, false), tunes)) ? loops : 0;
     }
 
     /** The complete core with these flags. */

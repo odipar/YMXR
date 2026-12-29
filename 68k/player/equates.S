@@ -97,16 +97,15 @@ WS_SOURCES      equ     24              ; for each source its first row and its
                                         ; has its two rows there instead of
                                         ; the address of the first (init.S),
                                         ; unless the tune has short loops.
-                                        ; A source column has seven bits, so
-                                        ; there is always room for 127
-                                        ; sources. A start reads this with the
+                                        ; A start reads this with the
                                         ; displacement of one byte, so it has
-                                        ; to come first
-WS_WIDE         equ     1040            ; for each source of several columns its
-                                        ; loop cell and the distance between
-                                        ; two columns, eight bytes each, which
-                                        ; init also writes
-WS_FX           equ     2056            ; four effects, FX_SIZE each. The
+                                        ; to come first. There is room for
+                                        ; YMXR_SOURCES sources
+; For each source of several columns its loop cell and the distance between two
+; columns, eight bytes each, which init also writes.
+WS_WIDE         equ     8*YMXR_SOURCES+WS_SOURCES
+WS_FX           equ     8*YMXR_SOURCES+WS_WIDE
+                                        ; four effects, FX_SIZE each. The
                                         ; records are reached by adding
                                         ; FX_SIZE more than once, because rmac
                                         ; reads an expression from left to
@@ -207,8 +206,8 @@ FX_LFB          equ     97              ; the page of the first fallback
 FX_CUT          equ     98              ; the current cut, for later starts
 FX_CRUN         equ     99              ; the cut of the running source
 FX_SIZE         equ     100
-WS_TRANS        equ     2456            ; the block of the transformations
-WS_BASE         equ     2460
+WS_TRANS        equ     WS_FX+400       ; the block of the transformations
+WS_BASE         equ     WS_FX+404
                 .else
 FX_RUN          equ     20
 FX_MAP          equ     21
@@ -262,12 +261,12 @@ FX_FPH          equ     108
 FX_FPHF         equ     112
 FX_ROWF         equ     114
 FX_SIZE         equ     116
-WS_TRANS        equ     2520
-WS_BASE         equ     2524
+WS_TRANS        equ     WS_FX+464
+WS_BASE         equ     WS_FX+468
                 .else
 FX_SIZE         equ     56
-WS_TRANS        equ     2280
-WS_BASE         equ     2284
+WS_TRANS        equ     WS_FX+224
+WS_BASE         equ     WS_FX+228
                 .endif
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_TRANS
@@ -290,7 +289,7 @@ WS_BASE         equ     2284
                 .else
                 .if     YMXR_DEFER
 FX_SIZE         equ     64
-WS_BASE         equ     2312
+WS_BASE         equ     WS_FX+256
                 .else
                 .if     YMXR_CODED
 FX_MODEL        equ     20              ; after FX_ROWS: the model of the
@@ -300,10 +299,10 @@ FX_FPHF         equ     56
 FX_ROWF         equ     58
 FX_BSEL         equ     59              ; the target of the running handler
 FX_SIZE         equ     60
-WS_BASE         equ     2296
+WS_BASE         equ     WS_FX+240
                 .else
 FX_SIZE         equ     20              ; up to and with FX_ROWS, which a reset
-WS_BASE         equ     2136            ; of the place reads, if counted
+WS_BASE         equ     WS_FX+80        ; of the place reads, if counted
                 .endif
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_BASE
@@ -688,7 +687,9 @@ SB_CLAIMS       equ     4+(8*6)
 ;   first test of the frame that is prepared, bit e for effect e (#473,
 ;   decision 28; ymxr_bnset).
 ; - BF_NACT: how often a test had to act. The call of play adds to it.
-; - BF_RING: the ring of two slots, for the header in the workspace.
+; - BF_RING: the ring of two slots, for the header in the workspace. A slot
+;   there has YMXR_SLOT bytes, by default FRAME_MAX. The linker reduces this to
+;   the largest slot of the tunes (doc/LINKER.md).
 ;
 ; Bytes 31, 46, 47 and 53 to 55 are not used.
 WS_BUF          equ     WS_BASE+CL_SIZE
@@ -708,7 +709,11 @@ BF_NEARS        equ     50
 BF_NEARW        equ     51
 BF_NACT         equ     52
 BF_RING         equ     56
-BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
+                .if     ^^defined YMXR_SLOT
+                .else
+YMXR_SLOT       equ     FRAME_MAX
+                .endif
+BF_SIZE         equ     BF_RING+(2*YMXR_SLOT)
 WS_LF           equ     WS_BUF+BF_LF
 WS_L            equ     WS_BUF+BF_L
 WS_NEXT         equ     WS_BUF+BF_NEXT

@@ -164,21 +164,36 @@ type Align struct {
 	Base, Anchor, Add, Word int
 }
 
+// Room is a word that depends on the size of the workspace: its offset, and
+// the number that is subtracted from it for each source less, or for each byte
+// that a slot is smaller.
+type Room struct {
+	At, By int
+}
+
+// mostSources is the number of sources for which the complete core has room: a
+// source column has seven bits.
+const mostSources = 127
+
 // Pieces has everything that the linker needs of a core, each list in the
-// order of the core.
+// order of the core. Sources has the words that depend on the room for sources
+// in the workspace, and Slots those that depend on the size of the two slots
+// in the workspace of a buffered core.
 type Pieces struct {
-	Pieces []Piece
-	Masks  []Mask
-	Zeros  []Zero
-	Twins  []Twin
-	Aligns []Align
-	Fields []Field
+	Pieces  []Piece
+	Masks   []Mask
+	Zeros   []Zero
+	Twins   []Twin
+	Aligns  []Align
+	Fields  []Field
+	Sources []Room
+	Slots   []Room
 }
 
 var move = regexp.MustCompile(`^([a-z][a-z0-9]*_[0-9]+)(?:\.\.([a-z][a-z0-9]*_[0-9]+))?([+-][0-9]+)$`)
 
 // ReadPieces reads such a table from text, with a line for each piece, mask,
-// zero, twin, align and field.
+// zero, twin, align, field, and word that depends on the size of the workspace.
 func ReadPieces(text string) (Pieces, error) {
 	var table Pieces
 	index := map[string]int{}
@@ -248,6 +263,19 @@ func ReadPieces(text string) (Pieces, error) {
 				}
 			}
 			table.Fields = append(table.Fields, Field{at, width, moves})
+		case (word[0] == "sources" || word[0] == "slots") && len(word) >= 3:
+			rooms := &table.Sources
+			if word[0] == "slots" {
+				rooms = &table.Slots
+			}
+			by, err1 := strconv.Atoi(word[1])
+			for _, one := range word[2:] {
+				at, err2 := strconv.Atoi(one)
+				if err1 != nil || err2 != nil {
+					return Pieces{}, fmt.Errorf("a line of a table reads %s", line)
+				}
+				*rooms = append(*rooms, Room{at, by})
+			}
 		case line != "":
 			return Pieces{}, fmt.Errorf("a line of a table reads %s", line)
 		}
@@ -305,7 +333,26 @@ func (t Pieces) Text() string {
 		}
 		out.WriteString("\n")
 	}
+	roomText(&out, "sources", t.Sources)
+	roomText(&out, "slots", t.Slots)
 	return out.String()
+}
+
+// roomText adds a line for each number that is subtracted: the number, and the
+// offsets of its words.
+func roomText(out *strings.Builder, kind string, rooms []Room) {
+	for i, r := range rooms {
+		if i == 0 || rooms[i-1].By != r.By {
+			if i > 0 {
+				out.WriteString("\n")
+			}
+			fmt.Fprintf(out, "%s %d", kind, r.By)
+		}
+		fmt.Fprintf(out, " %d", r.At)
+	}
+	if len(rooms) > 0 {
+		out.WriteString("\n")
+	}
 }
 
 // Cuts reports whether the build makes a table for the core with this name,
@@ -1342,12 +1389,24 @@ func HasLoops(table Pieces) bool {
 	return false
 }
 
+// reduce corrects the words that depend on the size of the workspace, for less
+// sources less, or for slots that are so many bytes smaller.
+func reduce(core []byte, words []Room, less int) {
+	for _, w := range words {
+		ymxr.PutWord(core, w.At, int(ymxr.GetWord(core, w.At))-w.By*less)
+	}
+}
+
 // Link returns the core with only these blocks (doc/LINKER.md, The link). It
 // leaves out the pieces of the others, sets the size of each gap, corrects
 // each field, and writes the masks and the zeros for the blocks. With the
 // block loop it also leaves out SquareStarts. A value that does not fit its
 // field is an error.
-func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
+//
+// The workspace only has room for tunes: for as many sources as the tune with
+// the most has, and in a buffered core for two slots of the largest size that
+// a tune needs. Without tunes it keeps the room of the complete core.
+func Link(core []byte, table Pieces, blocks []string, tunes []ymxr.File) ([]byte, error) {
 	kept := map[string]bool{}
 	for _, block := range blocks {
 		kept[block] = true
@@ -1442,6 +1501,18 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 			if !kept[fmt.Sprintf("%s%d", z.Prefix, i)] {
 				ymxr.PutWord(moved, z.At+2*i, 0)
 			}
+		}
+	}
+	if len(tunes) > 0 {
+		flags := int(ymxr.GetWord(core, CoreFlagsAt))
+		sources, slot := 0, 0
+		for _, tune := range tunes {
+			sources = max(sources, tune.Count())
+			slot = max(slot, slotIn(flags, tune))
+		}
+		reduce(moved, table.Sources, mostSources-sources)
+		if len(table.Slots) > 0 {
+			reduce(moved, table.Slots, int(ymxr.GetWord(core, FrameAt(flags)))-slot)
 		}
 	}
 	for _, at := range words {
