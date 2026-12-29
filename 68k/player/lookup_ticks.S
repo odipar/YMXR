@@ -175,7 +175,7 @@
 ; LENDS: writes the ends of a handler of kind \p for effect d2 (init.S,
 ; ymxr_ends, ymxr_tail).
                 .macro  LENDS   p
-                .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
+                .if     YMXR_CALLBACKS&((YMXR_CODED&YMXR_DEFER)=0)
                 bsr     ymxr_ends
                 dc.w    \{p}_X2,0
                 .endif
@@ -325,7 +325,7 @@ KD_SIZE         equ     32
 \{p}_PAGE       equ     \{name}_key-\name+2
 \{p}_SIZE       equ     \{name}_end-\name
 \{p}_SR         equ     \{name}_sr-\name     ; the end after a row
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+                .if     (YMXR_CODED&YMXR_DEFER)=0
 \{p}_X2         equ     \{name}_x2-\name     ; that of a pass (PASSEND)
                 .endif
                 .if     YMXR_DEFER
@@ -396,7 +396,7 @@ LOOK_KINDS      equ     10
 ; deferred starts, the path of the loop ends in a bra.w to the end of a pass
 ; (ticks.S, PASSEND), instead of the end of the mark, an end of interrupt and
 ; an rte.
-LOOK_CODE       equ     WSAFE+96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)-(6*YMXR_PERF)))
+LOOK_CODE       equ     WSAFE+96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_CODED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)-(6*YMXR_PERF)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

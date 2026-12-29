@@ -157,7 +157,7 @@ ymxr_qfill:     add.w   d1,d1
                 btst    #6,PR_FLAGS(a6)
                 beq.s   .linked
                 move.w  #CH_NONE,CH_AIM2(a5)
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.w  #PITCH_AIM,d1           ; a hook can be left here, if
                 move.w  d1,CH_ENTRY+PX_AIM(a5)  ; its start came in another
                 move.w  d1,CH_END+PX_AIM(a5)    ; frame than in the model
@@ -280,7 +280,7 @@ ymxr_qfine:     movea.l CH_PAIR(a5),a6
                 move.b  (a5,d0.w),(a5,d3.w)
                 rts
 
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 ; ymxr_qbegin: starts a pitch source. The registers are those of ymxr_pbegin
 ; (pitch.S). The kept cut becomes the one that runs.
 ymxr_qbegin:    sf      FX_RUN(a3)              ; no mapping
@@ -642,7 +642,7 @@ ymxr_qinside:   cmp.w   CH_FIRST(a5),d1
 ; In the buffered player a tick can have made a start that waited before this
 ; row. The running one is then the source of that start.
 ymxr_qkeep:
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 movea.l CH_FROM(a5),a6
                 bsr.w   ymxr_qruns
                 bcs.s   .runs
@@ -680,7 +680,7 @@ ymxr_qchange:   bsr.w   ymxr_qrow
                 bcs.s   .whole
                 move.l  CH_FIRST(a5),d3
                 cmp.l   CH_FIRST(a6),d3         ; and CH_LAST
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 bne.s   .whole
                 bsr.s   ymxr_qinside
                 bra.s   ymxr_qindex

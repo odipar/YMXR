@@ -34,7 +34,7 @@
                 dc.w    \{at}_cs-ymxr_frame+2,\i*4+15
                 dc.w    \{at}_cl-ymxr_frame+2,PITCH_COLUMN+8+\i
                 dc.w    \{at}_cd-ymxr_frame+2,PITCH_COLUMN+\i
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 dc.w    \{at}_cw-ymxr_frame+2,PITCH_COLUMN+4+\i
                 .endif
                 ENDPIECE \{block}_3
@@ -92,7 +92,7 @@
                 .macro  PWAITAIMS at,block,i,tick
                 PIECE   \{block}_3
                 dc.w    \{tick}_dcall-ymxr_frame+2,ymxr_arm-ymxr_frame,\{at}_wa-ymxr_frame,1<<\i
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
                 dc.w    \{at}_xg-ymxr_frame+2,ymxr_qmove-ymxr_frame,ymxr_wmove-ymxr_frame,1<<\i
                 .endif
                 ENDPIECE \{block}_3
@@ -103,7 +103,7 @@
                 .macro  PWAITOVER at,first,second,branch,to
                 dc.w    \at-ymxr_frame,\first,\second,\branch,\to-ymxr_frame
                 .endm
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 ; And the one of effect \i, in the test for the sync of a voice.
                 .macro  PWAITVOICE at,block,i
                 PIECE   \{block}_4
@@ -133,7 +133,7 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
                 subq.w  #1,d1
                 bne.s   .pair
 .found:         lea     ymxr_frame(pc),a4
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The test for a move of a vector that is still to come.
                 lea     ymxr_bafter(pc),a1
                 lea     ymxr_pfree-2-ymxr_frame(a4),a2
@@ -161,11 +161,15 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
                 .endif
 ; The changes of a row come first: a branch to ymxr_pitches, or the instruction
 ; that the assembler wrote.
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_brow(pc),a1        ; movea.l d16(a0),a1
                 move.l  #$22680000|(WS_STATE+IM_POINTER),d0
                 .else
+                .if     YMXR_ROWS
+                lea     ymxr_frow+4(pc),a1
+                .else
                 lea     ymxr_row+4(pc),a1
+                .endif
                 move.l  #$45F80000|(YM_SELECT&$FFFF),d0 ; lea YM_SELECT.w,a2
                 .endif
                 lea     ymxr_pitches-2-ymxr_frame(a4),a2
@@ -222,7 +226,7 @@ ymxr_pitchaim:  movem.l d0-d4/a0-a5,-(sp)
 ; .branch: writes the instruction in d0 at a1, or a branch to the code 2 bytes
 ; after a2 if the tune has a pitch source. .call: the same with a call, for
 ; effect d2, at the place that the next word at a3 has. d1 is clobbered.
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 .call:          move.w  (a3)+,d1
                 lea     (a4,d1.w),a1
                 move.l  #$61000000,d1           ; bsr.w
@@ -252,7 +256,7 @@ ymxr_pitchinit: movem.l d0-d7/a0-a5,-(sp)
                 movea.l WS_TUNE(a6),a1
                 cmp.w   #VERSION_PITCH,TF_VERSION(a1)
                 bcs     .unpitched
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 clr.l   ymxr_pbusy-ymxr_frame(a4)
                 .endif
                 lea     ymxr_psites(pc),a3
@@ -958,7 +962,7 @@ ymxr_qaim:      movem.l d0-d3/a0-a5,-(sp)
 .plain:         addq.l  #PB_PAIR,a5
 .next:          dbra    d0,.pair
 .aim:           lea     ymxr_frame(pc),a4
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.b  d3,ymxr_pindex+3-ymxr_frame(a4) ; for ymxr_pbegin
                 .endif
                 lea     ymxr_qaims(pc),a3
@@ -1107,7 +1111,7 @@ ymxr_waim:      movem.l d0-d1/a0-a5,-(sp)
                 movea.l WS_TUNE(a6),a2
                 lea     ymxr_frame(pc),a4
                 lea     ymxr_wovers(pc),a3
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_wovers_end(pc),a5
                 .else
                 lea     ymxr_wovers_map(pc),a5
@@ -1189,7 +1193,7 @@ ymxr_paims      equ     *
                 PITCHAIMS ymxr_p2,pitch2,2,ymxr_tick2
                 PITCHAIMS ymxr_p3,pitch3,3,ymxr_tick3
 ymxr_paims_end  equ     *
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 ; The call of each effect for the sync of a voice (PITCHVOICES).
 ymxr_pvoices    equ     *
                 PITCHVOICES ymxr_p0,pitch0,0,PITCH_TIMER0,_0
@@ -1205,7 +1209,7 @@ ymxr_qaims      equ     *
                 PCUTAIMS ymxr_p2,pitchcut2,2
                 PCUTAIMS ymxr_p3,pitchcut3,3
                 PIECE   pitchcut_6
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 dc.w    ymxr_prow0-ymxr_frame+2,ymxr_patzero-ymxr_frame,ymxr_qzero-ymxr_frame,15
                 .else
                 dc.w    ymxr_prow0-ymxr_frame+2,ymxr_pzero-ymxr_frame,ymxr_qzero-ymxr_frame,15
@@ -1222,7 +1226,7 @@ ymxr_qaims_end  equ     *
 ; The branches that init writes over an instruction (PWAITOVER, ymxr_waim).
 ymxr_wovers     equ     *
                 PIECE   pitchwait_5
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; movea.l d8(a0,d3.w),a4, move.l d3,d16(a3), and ext.w d5 with add.w d5,d5, in
 ; ymxr_arm, and the first four bytes of move.b d16(a2),d16(a2) in ymxr_mperf.
 ; Then sub.l d7,d0 with bcs.s, and the first four bytes of move.w #,d16(a6), in

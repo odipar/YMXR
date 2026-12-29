@@ -170,7 +170,7 @@
                 LCHECK  ymxr_lh3b,ymxr_ref3,ymxr_bank1,ymxr_bank1end
                 LTWIN   ymxr_lh3
                 .endif
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The offsets of the handlers of several columns for the buffered player
 ; (start.S, BWCOL), after the handlers here. ymxr_pl0 reads the description of
 ; a lookup kind with a word displacement from ymxr_bbase, which is 32,768

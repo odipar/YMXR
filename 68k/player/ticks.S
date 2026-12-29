@@ -139,7 +139,7 @@
 ; the start (deferred.S, ymxr_pend). a3 is clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; In the buffered player the records are ahead of the calls of play, so the
 ; stop reads the installer instead (deferred.S, ymxr_bunhook). d0 and d1 are
 ; clobbered.
@@ -175,7 +175,7 @@
 ; now be that of a start in a later row, so it stays as it is.
                 .macro  UNHOOKP i
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 moveq   #\i,d1
                 bsr.w   ymxr_bunhook
                 move.l  a3,d2
@@ -184,13 +184,13 @@
                 .endif
                 .endm
                 .macro  UNHOOKW i
-                .if     YMXR_DEFER&YMXR_BUFFERED
+                .if     YMXR_DEFER&YMXR_CODED
                 movea.l d2,a3
                 move.w  d3,(a3)
                 .endif
                 .endm
                 .macro  UNHOOKR i
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER&(YMXR_CODED=0)
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
                 movem.l d4-d5/a5,-(sp)
@@ -263,7 +263,7 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
 ;
 ; In any other core it is the end of interrupt and the rte, at \at.
                 .macro  PASSEND inst,colour,eoi,eoir,at
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 .if     ^^defined ymxr_bank1
                 bra.w   \{inst}_pass1
                 .else
@@ -327,7 +327,7 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
                 .else                           ; place's address
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 bra.w   \{name}_pass            ; as every kind's (PASSEND)
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
@@ -784,7 +784,7 @@ WSAFE_SEL       equ     2-WSAFE
                 .macro  SQUARE  name,eoi,eoir,colour,inst
                 SQROW   \name,0,\eoi,\eoir,\colour
                 SQROW   \{name}_other,1,\eoi,\eoir,\colour
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 ds.b    6                       ; room for the add
                 .endif
                 .if     YMXR_DEFER
@@ -868,7 +868,7 @@ WSAFE_SEL       equ     2-WSAFE
                                                 ; +4: the source's one row
 \{name}_end:
                 DROP    \{name}_sr
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 PASSEND \inst,\colour,\eoi,\eoir,\{name}_x1
                 .else
                 UNMARK  \colour
@@ -931,7 +931,7 @@ WSAFE_SEL       equ     2-WSAFE
 \{p}_HOOK       equ     \{name}_hook-\name
                 .endif
 \{p}_SR         equ     \{name}_sr-\name     ; the end after a row
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+                .if     (YMXR_CODED&YMXR_DEFER)=0
 \{p}_X2         equ     \{name}_x2-\name     ; those of a pass and of a
 \{p}_X3         equ     \{name}_x3-\name     ; halt (PASSEND)
                 .endif
@@ -946,7 +946,7 @@ WSAFE_SEL       equ     2-WSAFE
 ; read and the write of a shared control register.
                 .macro  INSTALL name,ctrl,data,keep,ier,bit,shift,shared,vector,eoi,eoir,colour
 \name:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; A start sets the pass count of the effect to 0 (PASSEND). Init writes the
 ; address.
 \{name}_zero:   clr.b   ($12345678).l           ; +2 the pass count's address
@@ -980,7 +980,7 @@ WSAFE_SEL       equ     2-WSAFE
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; A call of play can perform the start itself, before the tick of the timer
 ; comes (buffer.S, ymxr_pnact). _skip then branches to here. Only the vector
 ; is aimed at the new handler. The stop, the count and the select are left to

@@ -143,7 +143,7 @@ ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
 ; those of the effects and that of a deferred start. The buffered player has
 ; its versions of this routine, ymxr_csome, ymxr_copystart and ymxr_cxon in
 ; buffer.S.
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 ymxr_copywide:  cmp.l   #-7,d0
                 beq.s   ymxr_copystart
                 bra.w   ymxr_widestart
@@ -317,7 +317,7 @@ ymxr_copylook:  move.w  d3,d0
                 move.w  #FV_STRIDE,d1           ; the stride, the high word
                 swap    d1
                 movem.l a1-a2,-(sp)
-                .if     YMXR_BUFFERED           ; the registers, then the
+                .if     YMXR_CODED           ; the registers, then the
                 lea     ymxr_wcopy-(14*8)(pc),a2        ; map past the reach
                 lea     ymxr_lwmap+2-ymxr_wcopy+(14*8)(a2),a1   ; of pc
                 .else
@@ -330,7 +330,7 @@ ymxr_copylook:  move.w  d3,d0
                 movem.l (sp)+,a1-a2
                 bsr.w   ymxr_lkind
                 movem.l a1-a2,-(sp)
-                .if     YMXR_BUFFERED           ; and ymxr_wide again
+                .if     YMXR_CODED           ; and ymxr_wide again
                 lea     ymxr_wide-(14*8)(pc),a2
                 lea     ymxr_lwmap+2-ymxr_wide+(14*8)(a2),a1
                 .else
@@ -398,7 +398,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 moveq   #4-1,d0                 ; the owners, the aimed and
 .cl:            clr.l   (a1)+                   ; those to test
                 dbra    d0,.cl
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 lea     ymxr_cx0_pass+2(pc),a1  ; in each handler, the
                 moveq   #0,d1                   ; address of its effect's
 .np:            move.w  d1,d0                   ; pass count
@@ -414,7 +414,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 cmp.w   #4,d1
                 bne.s   .np
                 .endif
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_regs(pc),a1
                 move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3
                 .endif
@@ -427,7 +427,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_widestart(pc),a3
                 btst    #7,WS_EFFECTS(a6)       ; copy from frame (3.1.7)
                 beq.s   .aim
-                .if     YMXR_BUFFERED           ; the buffered player's
+                .if     YMXR_CODED           ; the buffered player's
                 lea     ymxr_bcopywide-ymxr_widestart(a3),a3    ; (buffer.S),
                 .else                           ; past the reach of pc
                 lea     ymxr_copywide(pc),a3
@@ -511,7 +511,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 \{name}_w3:     move.l  #$08000000,YM_SELECT.w  ; +2: the register, +4: the value
 \{name}_w2:     move.l  #$08000000,YM_SELECT.w
 \{name}_w1:     move.l  #$08000000,YM_SELECT.w
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
 ; Each tick ends a pass, as in the counted handler, and adds 1 to the pass
 ; count of the effect (ticks.S, PASSEND). This is before the interrupt level
 ; is lowered. Init writes the address of the count. It also writes the first
@@ -534,7 +534,7 @@ ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,PERF_FX3
 CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
 CX_SR           equ     ymxr_cx0_sr-ymxr_cx0          ; the end
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
 ; The two words that init can write at the start of that add: the first word
 ; of addq.b #1,(xxx).l, for an effect that counts its passes, and a bra.s past
 ; the add for another.
@@ -694,7 +694,7 @@ ymxr_cxon:      move.b  ymxr_xnew(pc),d0        ; the effects to test
                 move.l  (a3),(a2,d4.w)          ; the record's handler, kept
                 move.l  a5,(a3)
 .out:           rts
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 
 ; The immediate at d0 goes to the register whose number is d2 / 4, for the aim
 ; of the buffered player (buffer.S, ymxr_bcxon). If the immediate was that of

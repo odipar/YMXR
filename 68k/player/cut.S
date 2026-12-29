@@ -45,7 +45,7 @@ ymxr_xhead:     movea.l FX_FIRST(a3),a4
                 bls.s   .one
                 movea.l FX_FIRST3(a3),a4
 .one:           rts
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 .cols:          dc.b    0,0,1,2,0,1,2,0,1,2,1   ; by FX_SHAPE, 0 to 10, 10
                                                 ; the buffered player's
                                                 ; target of a sync
@@ -252,7 +252,7 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
 
 ; The next four routines are for the player without the ring. The
 ; buffered player has routines of buffer.S instead.
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 
 ; Starts a source with a cut from 1 to 127, for the frame code of an
 ; effect (_xcut). a3 is the record, which already has the running cut

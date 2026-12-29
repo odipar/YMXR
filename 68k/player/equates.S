@@ -140,7 +140,7 @@ FX_FIRST3       equ     12              ; third column of a handler with
                                         ; several writes
 FX_ROWS         equ     16              ; R of the running source, if it
                                         ; has several columns or is counted
-                .if     (YMXR_BUFFERED=0)|(YMXR_DEFER=0)
+                .if     (YMXR_CODED=0)|(YMXR_DEFER=0)
 FX_PENDING      equ     20              ; a byte: a start is deferred, and the
                                         ; running handler has a hook
                 .endif
@@ -148,7 +148,7 @@ FX_HOOKW        equ     22              ; the word that the hook replaced
 FX_ARMED        equ     24              ; the handler for the deferred start, of
                                         ; the two of a square that of its row
 FX_HOOK         equ     28              ; the address of that word
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered core has that address in the installer instead.
 FX_ACN          equ     28              ; a byte: the count of a deferred start,
                                         ; after a row has changed the rate, or
@@ -217,7 +217,7 @@ FX_LCUR         equ     96              ; the page byte that a start writes
 FX_LFB          equ     97              ; the page of the first fallback
 FX_CUT          equ     98              ; the current cut, for later starts
 FX_CRUN         equ     99              ; the cut of the running source
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The additions of the buffered player:
 ;
 ; - FX_BLOOK, FX_BSEL, FX_BFX and FX_BSAFE: the model of the running handler
@@ -280,7 +280,7 @@ FX_LCUR         equ     52
 FX_LFB          equ     53
 FX_CUT          equ     54
 FX_CRUN         equ     55
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player's model of the running handler. Advance reads it instead
 ; of the vector and the first register in the handler (buffer.S, ymxr_brun;
 ; lookup_kinds.S, ymxr_kindof).
@@ -331,7 +331,7 @@ WS_BASE         equ     2284
                 .if     (FX_SIZE&3)<>0
                 .error  "an effect's record is off a long's multiple"
                 .endif
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     FX_BSAFE>=FX_SIZE
                 .error  "the model of the running handler is past an effect's record"
                 .endif
@@ -341,7 +341,7 @@ WS_BASE         equ     2284
                 .endif
                 .else
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 FX_BSEL         equ     34              ; the target of the running handler, in
                                         ; the byte of the mirror for FX_COUNT,
                                         ; which a deferred start does not use
@@ -361,7 +361,7 @@ FX_SIZE         equ     64
 WS_BASE         equ     2312
                 .endif
                 .else
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 FX_MODEL        equ     20              ; after FX_ROWS: the model of the
 FX_FSTART       equ     48              ; ticks of the timer
 FX_FPH          equ     52
@@ -380,7 +380,7 @@ WS_BASE         equ     2136            ; of the place reads, if counted
                 .endif
                 .endif
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player's model of the ticks of a timer (#473; buffer.S,
 ; ymxr_mfol), 28 bytes of the record. In this text, a timer change is a row
 ; that changes the timer of a source without a start that resets both its
@@ -847,7 +847,12 @@ FX_COPY         equ     0
 ; code (#473, decision 1; buffer.S, ymxr_bnmove): a halt and a switch for each
 ; effect, with a call and a word each (6).
 FX_NEAR         equ     8*6
+                .if     YMXR_ROWS
+ROW_MAX         equ     54                      ; the most columns
+FRAME_MAX       equ     BS_CODE+ROW_MAX
+                .else
 FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+42+36+4+(8*6)+2+FX_COPY+FX_NEAR
+                .endif
 
 ; The size of a slot for one subtune (buffer.S, ymxr_bslot). It has the parts
 ; of FRAME_MAX that the frames of this subtune can need:
@@ -964,6 +969,10 @@ WS_NACT         equ     WS_BUF+BF_NACT
 WS_NARM         equ     WS_BUF+BF_NARM
 WS_XPEND        equ     WS_BUF+BF_XPEND
 WS_NPASS        equ     WS_BUF+BF_NPASS
+; The ring of rows (rows.S): the rows that advance has to read until the end
+; of the tune or of its loop, and the row that play plays.
+WS_READS        equ     WS_BUF+BF_LEFT
+WS_ROWAT        equ     WS_BUF+BF_NEXT
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
@@ -1005,7 +1014,7 @@ VERSION_PITCH   equ     $000C           ; a bound tune with a pitch block, and
 SHAPE_PITCH     equ     11              ; FX_SHAPE of a pitch source
 FX_PAIR         equ     FX_FIRST3       ; its pair. Only a source of three
                                         ; columns uses this long otherwise
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 FX_PITCHSEL     equ     FX_BSEL         ; the register that it writes, for the
                 .else                   ; sync of a voice (sync.S, SBUSY)
 FX_PITCHSEL     equ     FX_FIRST2

@@ -56,7 +56,7 @@
                 move.w  d0,d1
                 lea     \i*FX_SIZE+WS_FX(a0),a3
                 bra.w   ymxr_warm
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 \{at}_wv:       tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a0)
                 beq.s   \{at}_wt
                 movem.l d4-d5/a3,-(sp)
@@ -82,7 +82,7 @@
                 PWAITFX ymxr_p3,pitchwait3,3
 
                 PIECE   pitchwait_2
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; ymxr_warm: arms a deferred start as ymxr_arm does (deferred.S), with the note
 ; and the detune in the high words of d2 and d3. a3 is the record and d4 the
 ; effect.
@@ -169,7 +169,7 @@ ymxr_wrows:     movea.l WS_SOURCES-8(a0,d3.w),a4
                 movea.l PR_DATA(a4),a4
 .done:          rts
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; ymxr_wplace: the row where the new source begins, d3. d0 is its tag. For a
 ; pitch source this fills the chain, adds the head of the arming to the code and
 ; goes on at the installer. The detune is on the stack of ymxr_arm.
@@ -298,7 +298,7 @@ ymxr_wswap:     move.l  (a6),-(sp)
                 move.l  (sp)+,PR_OTHER(a6)
                 rts
 ymxr_wthird:
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
                 tst.l   PR_THIRD(a6)
                 beq.s   .two
                 .endif
@@ -320,7 +320,7 @@ ymxr_wturn:     tst.b   PR_SWAP(a6)
                 bra.s   ymxr_wthird
 .done:          rts
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; ymxr_wsite: d5 is the shape of the running source, a byte, and becomes twice
 ; the shape, a word. For a pitch source this goes on at the hook, with the
 ; running chain in a5, and in a4 the place of the hook in it and the branch.
@@ -517,7 +517,7 @@ ymxr_wtake:     move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
 ymxr_wturned:   rts
                 .endif
 
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 ; ymxr_wmove: ymxr_qmove for an effect that defers a start (pitch_cut.S,
 ; PCUTROW), after the update of the record as above. If the start still waits,
 ; play came too early (ymxr_wthird), and the note is that of the source to come.

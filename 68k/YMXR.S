@@ -89,7 +89,7 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 .include "player/pieces.S"
                 .endif
                 .include "player/columns.S"
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .include "player/emits.S"
                 .endif
                 .include "player/effect.S"
@@ -112,18 +112,21 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/pitch_init.S"
                 .endif
 ; For the same reason a deferred start that waits on copy from frame is here.
-                .if     YMXR_MAP&YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_MAP&YMXR_DEFER&(YMXR_CODED=0)
                 .include "player/copy_wait.S"
                 .endif
-                .if     YMXR_MAP&(YMXR_BUFFERED=0)
+                .if     YMXR_MAP&(YMXR_CODED=0)
                 .include "player/pitch.S"
                 .include "player/pitch_cut.S"
                 .if     YMXR_DEFER
                 .include "player/pitch_wait.S"
                 .endif
                 .endif
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .include "player/buffer.S"
+                .endif
+                .if     YMXR_ROWS
+                .include "player/rows.S"
                 .endif
 
                 .include "player/init.S"
@@ -186,14 +189,14 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .include "player/pitch.S"
                 .include "player/pitch_cut.S"
                 .if     YMXR_DEFER
                 .include "player/pitch_wait.S"
                 .endif
                 .endif
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
                 INSTALLERS
                 .endif
                 SYNCED

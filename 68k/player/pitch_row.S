@@ -21,7 +21,7 @@ ymxr_pwreset:   move.w  d3,d4
 ymxr_pwother:   bra.w   ymxr_widereset
 ymxr_pxreset:   cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 beq.w   ymxr_preset
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ymxr_pxother:   bra.w   ymxr_bxreset
                 .else
 ymxr_pxother:   bra.w   ymxr_xreset
@@ -33,7 +33,7 @@ ymxr_prother:   bne.w   ymxr_remap
                 move.b  d1,FX_MAP(a3)
                 rts
 ymxr_precut:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ymxr_pcother:   bne.w   ymxr_brecut
                 .else
 ymxr_pcother:   bne.w   ymxr_recut
@@ -41,7 +41,7 @@ ymxr_pcother:   bne.w   ymxr_recut
                 rts
                 ENDPIECE pitch_7
 
-                .if     YMXR_DEFER&YMXR_BUFFERED
+                .if     YMXR_DEFER&YMXR_CODED
 ; ymxr_wperf: the switch of the model to the armed start of the record a2
 ; (buffer.S, ymxr_mperf), for a pitch source also in its chains. In a tune of
 ; version 13 init writes a branch to this over the first instruction there

@@ -8,7 +8,7 @@
 ymxr_take:      COPYARM a3
                 rts
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The deferred start of the buffered player (#473, stage 4). The advance
 ; arms, drops and replaces a start in the same way as the frame of the
 ; player without the ring, which is in the second half of this file. It

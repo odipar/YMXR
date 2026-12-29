@@ -98,7 +98,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .macro  SBUSY   i,fx,ctrl,mask,p,n,vec
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     YMXR_MAP
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 bne.s   .r\~
@@ -122,7 +122,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 and.b   #\mask,d0
                 beq.s   .no\~
                 moveq   #0,d0
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.b  \fx+FX_BSEL(a0),d0
                 .else
                 movea.l \vec.w,a5
@@ -175,20 +175,20 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .macro  SSYNC   stride,p
                 tst.b   d4
                 beq.w   .done\~
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_svoice(pc),a5
                 .endif
                 SBUSY   0,WS_FX,$FFFFFA19,$07,\p,_0,$134
                 SBUSY   1,WS_FX+FX_SIZE,$FFFFFA1D,$07,\p,_1,$110
                 SBUSY   2,WS_FX+FX_SIZE+FX_SIZE,$FFFFFA1B,$07,\p,_2,$120
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$07,\p,_3,$114
                 .else
                 SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$70,\p,_3,$114
                 .endif
                 tst.b   d4
                 beq.w   .done\~
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 ECALL   ymxr_psync
                 SYNC1   0,\stride
                 SYNC1   1,\stride
@@ -213,7 +213,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .macro  SYNC1   v,stride
                 btst    #\v,d4
                 beq.s   .no\~
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 moveq   #PADS,d1
                 sub.b   10+\v(a4),d1            ; the pads to leave out
                 lsl.w   #3,d1                   ; 8 bytes a pad, PAD
@@ -254,7 +254,7 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 .macro  SFV
                 move.w  d4,d0
                 and.w   #$0700,d0
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 beq.w   .no\~
                 lea     ymxr_afv(pc),a5
                 btst    #8,d4
@@ -353,7 +353,7 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 PIECE   sync_8
                 SLEN
                 SSYNC   1,ymxr_sbusy
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     BS_WORDS(a2),a3
                 moveq   #0,d3
                 .endif
@@ -396,7 +396,7 @@ ymxr_ssync:     move.l  d2,(a2)                 ; the fine register's 2
                 move.l  d0,(a2)                 ; the coarse register and value
                 rts
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; ymxr_psync: the sync of a frame at play (SSYNC). The code of the frame calls
 ; it, with the values of each voice after the call, as SYNC1 appends them, and
 ; -1 after the last one. For each voice it makes d3 and d2 from the registers
@@ -456,23 +456,23 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 PIECE   copysync_5
                 SLEN
                 SSYNC   1,ymxr_tbusy
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
                 SAMEBUSY _0
                 SAMEBUSY _1
                 SAMEBUSY _2
                 SAMEBUSY _3
                 .endif
                 SFV
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     BS_WORDS(a2),a3         ; the register block
                 .endif
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER&(YMXR_CODED=0)
 ymxr_cstone0    equ     *                       ; ymxr_cvoice: bra.w
                 .endif
                 STONE   0,0,$0000,$0100,0,1,1
                 STONE   1,2,$0200,$0300,2,3,1
                 STONE   2,4,$0400,$0500,4,5,1
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     YMXR_DEFER
 ymxr_cdsite3    equ     *                       ; init: bsr.w ymxr_cdfar
                 .endif
@@ -489,7 +489,7 @@ ymxr_treads:    dc.w    t_0-ymxr_frame+2,t_1-ymxr_frame+2,t_2-ymxr_frame+2
 ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
                 dc.w    t_l0m-ymxr_frame+2,t_l1m-ymxr_frame+2,t_l2m-ymxr_frame+2
                 ENDPIECE copysync_5
-                .if     YMXR_BUFFERED&YMXR_DEFER
+                .if     YMXR_CODED&YMXR_DEFER
 ; ymxr_cdtone (copy_ring.S) is too far from the steps for a bsr.w. a5 is
 ; clobbered.
                 PIECE   copysyncdefer_5
@@ -500,7 +500,7 @@ ymxr_cdfar:     lea     ymxr_bbase(pc),a5
                 PIECE   sync_4
                 .endif
 
-                .if     YMXR_BUFFERED|YMXR_MAP
+                .if     YMXR_CODED|YMXR_MAP
 ; ymxr_syncfix: the work of init before it writes the read sites of the frame.
 ; An earlier tune that syncs a voice has a branch in the register steps. In the
 ; buffered player it replaced the lea of the register block (play.S), which is
@@ -510,7 +510,7 @@ ymxr_cdfar:     lea     ymxr_bbase(pc),a5
 ; ymxr_col reads it as a move into d1, and the read was one. a6 is the
 ; workspace. Every register is kept.
 ymxr_syncfix:   move.l  a5,-(sp)
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_regs(pc),a5
                 move.l  #$47EA0000|BS_WORDS,(a5) ; lea BS_WORDS(a2),a3
                 .endif
@@ -686,7 +686,7 @@ ymxr_syncwide:  move.w  d4,d5
                 bcc.s   .sync                   ; 5.1)
                 .if     YMXR_MAP
                 tst.b   WS_EFFECTS(a0)          ; copy from frame
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 bmi.w   ymxr_bcopywide          ; buffer.S
                 .else
                 bmi.w   ymxr_copywide
@@ -694,7 +694,7 @@ ymxr_syncwide:  move.w  d4,d5
                 .endif
                 bra.w   ymxr_widestart
 .sync:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player saves the effect and the slot, as ymxr_widestart does.
 ; It stores the voice and the start mark of the effect. It also stores the
 ; address in the code of the frame at which the call of this start will come.
@@ -728,7 +728,7 @@ ymxr_syncwide:  move.w  d4,d5
                 .if     YMXR_MAP
 ; Copy from frame is a source of one row, at row 0. Its columns are the frame
 ; values of the registers of the target (copy.S, ymxr_copystart).
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player appends the call of ymxr_pwsc and its values, for the
 ; writes of ymxr_shead and ymxr_scopy. The values are the handler, the
 ; displacement for the current sync length of the voice, the fine register 2v,
@@ -837,7 +837,7 @@ ymxr_syncwide:  move.w  d4,d5
 ;
 ; d4 and d5 are clobbered.
 ymxr_syncenv:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_at_synced(pc),a2
                 move.w  d6,d4
                 add.w   d4,d4
@@ -1033,7 +1033,7 @@ ymxr_shead:     moveq   #0,d5
                 rts
                 .endif
 
-                .if     YMXR_MAP&(YMXR_BUFFERED=0)
+                .if     YMXR_MAP&(YMXR_CODED=0)
 ; ymxr_scopy: the start of copy from frame on a sync target. Its registers on
 ; entry are those of ymxr_copy_twoat, which does the same for the counted
 ; handler of two columns (copy.S). This makes the handler the one of copy from
@@ -1092,7 +1092,7 @@ ymxr_scopy:     move.w  d6,d4
 ; from the place for row 0. All are done together at level 7. Otherwise it
 ; goes to ymxr_widereset.
 ymxr_syncreset:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.w  d3,d4
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
@@ -1124,7 +1124,7 @@ ymxr_syncreset:
 ; handler for a sync target (buffer.S).
                 .if     YMXR_MAP
 ymxr_syncxreset:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 cmp.b   #MARK_RECUTS,FX_MARK(a3)
                 bne.s   .crun
                 bsr.w   ymxr_bres               ; the running cut resolved
@@ -1138,7 +1138,7 @@ ymxr_syncxreset:
                 bsr.w   ymxr_xreset
                 .endif
                 .endif
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
 ymxr_ssecond:   move.w  (sp)+,d3
                 lea     ymxr_timers(pc),a5
                 move.w  d3,d0
@@ -1255,7 +1255,7 @@ ymxr_ssel3:     moveq   #3,d3
                 .error  "the entries of ymxr_ssel are apart from 4 bytes an effect"
                 .endif
 ymxr_ssel:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.b  d2,d1
                 and.b   #7,d1                   ; the select
                 move.w  d3,d0
@@ -1625,7 +1625,7 @@ SLOT            equ     14
 SLOT            equ     8
                 .endif
                 .even
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; In the buffered player, instead of the slots: the address in the code of the
 ; frame of the call for a start on a sync target. ymxr_syncwide writes it and
 ; ymxr_syncenv reads it.
@@ -1677,7 +1677,7 @@ ymxr_slots:     ds.b    4*SLOT
 ;
 ; a1, a2 and a4 are kept.
 ymxr_sfirst:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.l  d6,-(sp)
                 .if     YMXR_MAP
                 tst.b   WS_EFFECTS(a0)          ; copy from frame
@@ -2097,7 +2097,7 @@ ymxr_syncaim:   movem.l d1-d2/d4/a1-a5,-(sp)
                 .if     YMXR_MAP
                 tst.b   WS_EFFECTS(a6)          ; copy from frame
                 bpl.s   .tune
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_bcopywide(pc),a3
                 .else
                 lea     ymxr_copywide(pc),a3
@@ -2143,7 +2143,7 @@ ymxr_syncaim:   movem.l d1-d2/d4/a1-a5,-(sp)
 ; ymxr_xreset, which in the buffered player is ymxr_bxreset.
                 lea     ymxr_widereset(pc),a3
                 .if     YMXR_MAP
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_bxreset(pc),a5
                 .else
                 lea     ymxr_xreset(pc),a5

@@ -286,7 +286,7 @@ ymxr_runrow:    moveq   #0,d3
                 .endm
 
                 PIECE   several_1
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     YMXR_MAP=0
 ; ymxr_widereset, in the buffered player without the lookup: the reset of the
 ; place in a handler of several columns. It appends the same writes as below
