@@ -16898,23 +16898,32 @@ class CodeAccesses:
     For the whole core, `where` has for each byte its offset in the linked
     core, or None if the link has left it out. `made` then has the offsets
     of the linked core, and does not have the accesses of instructions that
-    were left out."""
+    were left out.
 
-    def __init__(self, m, size, where=None):
+    `heads` has the first byte of a loop and the byte after it. The accesses
+    from the first one until the second is run are not recorded, and neither
+    are those of the bytes of the linked core in `apart`."""
+
+    def __init__(self, m, size, where=None, heads=(None, None), apart=()):
         self.made = set()
         self.pc = None
         where = where or range(size)
+        inside = False
 
         def ran(mu, address, length, data):
             # in a hook for an access, the program counter of Unicorn is not
             # that of the instruction
-            self.pc = where[address - CODE] if address - CODE < size else size
+            nonlocal inside
+            at = address - CODE
+            inside = at == heads[0] or inside and at != heads[1]
+            self.pc = None if inside else where[at] if at < size else size
 
         def access(kind):
             def one(mu, access, address, length, value, data):
                 if self.pc is not None:
                     self.made.update((kind, self.pc, at)
-                                     for at in where[address - CODE:address - CODE + length])
+                                     for at in where[address - CODE:address - CODE + length]
+                                     if at not in apart)
             return one
         m.mu.hook_add(UC_HOOK_CODE, ran)
         for kind, hook in (("read", UC_HOOK_MEM_READ), ("write", UC_HOOK_MEM_WRITE)):
@@ -16943,7 +16952,10 @@ def blocks_runs(names):
     The run fails if this happens (CodeAccesses): if an instruction uses a
     piece on the whole core that the link leaves out, and in the linked core
     a byte that it does not use on the whole one. If a mask sends the linked
-    core on another path, the instructions on that path are not checked."""
+    core on another path, the instructions on that path are not checked. The
+    loop of init that copies a shorter head over that of an effect is such a
+    path (init.S, effects_12). The next init reads the instructions of these
+    heads, which are not those of the whole core."""
     work = tempfile.mkdtemp(prefix="ymxr-blocks")
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
     others = {}
@@ -16986,7 +16998,16 @@ def blocks_runs(names):
             "%s: the core of -carried is not the core linked, %s" % (name, made.name))
         symbols, moved = made.symbols, moved_labels(made.symbols, 0, made)
         one, two = Machine(body, symbols, b""), Machine(made.body, moved, b"")
-        reads = (CodeAccesses(one, len(made.core), where), CodeAccesses(two, len(made.linked)))
+        heads = next(((at, to) for piece, at, to in made.table[0] if piece == "effects_12"),
+                     (None, None))
+        over, apart = symbols.get("ymxr_overs"), set()
+        for at in struct.unpack_from(">4H", made.core, over) if heads[0] else ():
+            head = symbols["ymxr_frame"] + at
+            apart.update(where[head:head + equate("HEAD_SIZE", symbols)])
+        apart.discard(None)
+        reads = (CodeAccesses(one, len(made.core), where, heads, apart),
+                 CodeAccesses(two, len(made.linked), None,
+                              [at and where[at] for at in heads], apart))
         timers = Timers.of_machine(one, 0)
         one.timers = two.timers = timers
         clocks = MFP_CLOCK / struct.unpack(">H", file[6:8])[0]
@@ -17923,8 +17944,8 @@ def model_of(m, symbols, tune):
 
 
 class NoModel:
-    """Takes the place of TickModel on a core with the ring of rows, which has
-    no model of the ticks. The run then only compares the two players."""
+    """Replaces TickModel on a core with the ring of rows, whose player reads the
+    timers in play. The run then only compares the two players."""
 
     def __init__(self, m, symbols, tune):
         self.heads, self.wrong, self.failures, self.defers = (), (), (), False
@@ -21937,12 +21958,11 @@ def split_tune(path, work, plain, buffered, test_dtx):
     be tested, because without ticks a timer still runs in the plain core
     after its halt. The code of its frame then writes the handler, for
     example for a recut, while the slot of the buffered core does not have
-    code.
+    code. A slot of the ring of rows never has code. There the register
+    block must be empty.
 
     In a tune with deferred starts the ticks run between the calls, on both
-    cores. Their cycles are not in the lists. The ticks make the switches,
-    and at a row that defers a start the buffered player compares their
-    number with that of the model."""
+    cores. Their cycles are not in the lists. The ticks make the switches."""
     pair = buffered_pair(path, work, plain, buffered, 1)
     if isinstance(pair, str):
         return pair
@@ -21974,7 +21994,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
     tests = [b"\x4e\xac" + struct.pack(">H", (buffered[1][label] - base) & 0xFFFF)
              for label in ("ymxr_pnhalt", "ymxr_pnswitch") if label in buffered[1]]
     plays, advances, rings, fixed, tested = [], [], [], [], []
-    defers = bool(tune.effects & 0x10)
+    defers, rows = bool(tune.effects & 0x10), has_rows(buffered[1])
     # the machines whose ticks run, each with its timers
     ticking = []
     for m in (one, other) if defers else ():
@@ -21986,6 +22006,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
         _, a = spent(counters[1], other, "advance")
         slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)
         test = bytes(other.mu.mem_read(slot + buffered[1]["BS_CODE"], 4)) in tests
+        idle = other.word(slot + 6) == 0        # the words of the register block
         patched.clear()
         d0, p = spent(counters[0], one, "play")
         _, b = spent(counters[1], other, "play")
@@ -21994,7 +22015,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
         plays.append(p)
         advances.append(a)
         rings.append(b)
-        if watch.largest == empty and not (one.psg or one.mfp or patched):
+        if (idle if rows else watch.largest == empty) and not (one.psg or one.mfp or patched):
             fixed.append(a + b - p)
         if test:
             tested.append(b)
