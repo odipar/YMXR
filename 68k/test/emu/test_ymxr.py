@@ -2533,6 +2533,20 @@ def with_heads(code, symbols, bound):
 MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
 
 
+def mask_writes(symbols):
+    """The places in the code of the writes that mask a timer for a time and
+    of those that set its bit again: the labels of MASK and UNMASK, and the
+    two of the end of an arming beside a pitch source (pitch_wait.S,
+    ymxr_ptailp)."""
+    masks = {at for name, at in symbols.items() if MASK_LABEL.match(name)
+             and not name.startswith("ymxr_un")}
+    unmasks = {at for name, at in symbols.items() if MASK_LABEL.match(name)} - masks
+    if "ymxr_ptmask" in symbols:
+        masks.add(symbols["ymxr_ptmask"])
+        unmasks.add(symbols["ymxr_ptback"])
+    return masks, unmasks
+
+
 def pitch_code(symbols):
     """The code for pitch sources in a core that a play call or a tick runs
     (pitch.S, pitch_cut.S, pitch_wait.S and pitch_row.S), as pairs of the
@@ -2754,14 +2768,14 @@ class Machine:
         self.levels = None
         mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
         leaves_hosts(mu)
-        # The effects whose timers the frame code has masked, by the writes at
-        # the labels of MASK and UNMASK (68k/player/effect.S). masking is True
-        # from the instruction at such a label to its write, which is not in
-        # mfp and timed. on_mask is called for these writes.
+        # The effects whose timers the frame code has masked, by the writes of
+        # mask_writes. masking is True from the instruction of such a write to
+        # the write, which is not in mfp and timed. on_mask is called for
+        # these writes.
         self.masked_timers, self.masking, self.on_mask = set(), False, None
-        marks = {name: CODE + at for name, at in symbols.items() if MASK_LABEL.match(name)}
-        self.unmasks = {at for name, at in marks.items() if name.startswith("ymxr_un")}
-        for at in marks.values():
+        masks, unmasks = ({CODE + at for at in ats} for ats in mask_writes(symbols))
+        self.unmasks = unmasks
+        for at in masks | unmasks:
             mu.hook_add(UC_HOOK_CODE, self._masking, begin=at, end=at)
 
     def _masking(self, mu, address, size, data):
@@ -17147,7 +17161,7 @@ def ring_runs(names):
             spans[buffered] = (player, ticks_at(symbols),
                                min(symbols[k] for k in RING_PAST if k in symbols
                                    and symbols[k] > symbols["ymxr_handlers"]),
-                               [at for k, at in symbols.items() if MASK_LABEL.match(k)])
+                               set().union(*mask_writes(symbols)))
         played = {}
         # The program without the ring is made from an SNDH file. One that is
         # made from a tune with one timer has lean ticks (tools.md 13.1), and
@@ -17557,6 +17571,17 @@ def frames_ahead(tune, most):
 INSIDE_EVERY, INSIDE_AFTER = 4, (20, 200, 2000)
 
 
+def without_ticks(m):
+    """Makes ymxr_ptailp of the buffered machine m, if it has it, a jump to
+    ymxr_ptail, which has the same values and writes the hook. ymxr_ptailp
+    calculates from the place and the data register of a timer whether a tick
+    has run, and without ticks these keep their values."""
+    if "ymxr_ptailp" in m.symbols:
+        m.mu.mem_write(CODE + m.symbols["ymxr_ptailp"],
+                       struct.pack(">HI", 0x4EF9, CODE + m.symbols["ymxr_ptail"]))
+        m.mu.ctl_flush_tb()
+
+
 def advance_tune(name, path, work, plain, buffered, pair, most, models, interrupted):
     """Runs the checks of advance_runs for one tune, with the result of
     buffered_pair in pair, for at most `most` frames. Returns the largest
@@ -17570,6 +17595,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
     model = TickModel(other, buffered[1], tune)
     models.append(model)
     mu = other.mu
+    without_ticks(other)
 
     # the code of the frame in the buffered core, after the advance that a
     # play call with an empty ring runs (buffer.S, ymxr_bframe)
@@ -17711,6 +17737,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
             "%s: the first long of the frame of the end of the tune" % name
     largest = max(largest, watch.largest)
     tune, one, other = buffered_pair(path, work, plain, buffered, 0)
+    without_ticks(other)
     watch = Advances(other, buffered[1])
     model = TickModel(other, buffered[1], tune)
     models.append(model)
@@ -19362,6 +19389,7 @@ def ticked_runs(names):
                 left += 1
                 break
             tune, one, other = pair
+            other.pending_bits()        # each tick runs when it is due
             plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
             played += every == 1
             costing = PASS_COST and HOST_C is None and every == 1 \
@@ -20170,6 +20198,7 @@ def timed_runs(names):
             print("%-40s left out: %s" % (name[:40], pair))
             return (0, 1, 0, 0, 0), []
         tune, one, other = pair
+        other.pending_bits()        # each tick runs when it is due
         plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
         watch = Advances(other, buffered[1])
         timed = []
@@ -21017,9 +21046,8 @@ def near_runs(names):
             def end(mu, address, size, data):
                 ends.append((len(other.psg), len(other.mfp) + 1))
             for label in ("ymxr_pnmask", "ymxr_pndrop", "ymxr_pnload", "ymxr_pnback",
-                          "ymxr_pnstop", "ymxr_pnfall", "ymxr_pncount", "ymxr_pnstart",
-                          "ymxr_ptmask", "ymxr_ptback"):
-                # the last six are only there with the deferred start
+                          "ymxr_pnstop", "ymxr_pnfall", "ymxr_pncount", "ymxr_pnstart"):
+                # the last four are only there with the deferred start
                 if label in s:
                     other.mu.hook_add(UC_HOOK_CODE, mine, begin=CODE + s[label],
                                       end=CODE + s[label])
