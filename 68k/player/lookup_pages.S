@@ -27,7 +27,7 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 lsl.w   #8,d3
                 movea.l FX_LBYTE(a3),a4         ; the page read's displacement
                 adda.w  d3,a4                   ; word, the page past it
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 ECALL   ymxr_pfill
                 move.l  a4,(a6)+
                 move.w  d5,(a6)+
@@ -110,7 +110,7 @@ ymxr_page:      movem.l d1/a4,-(sp)
                 add.w   d0,d2                   ; in units of 128 bytes
                 lsl.l   #7,d2
                 adda.l  d2,a4
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 ECALL   ymxr_pfill
                 move.l  a4,(a6)+
                 move.b  d1,(a6)+                ; the transformation

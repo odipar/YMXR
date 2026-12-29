@@ -206,13 +206,12 @@ func TestTheTunesOfIssue356AreWarnedOfWhereTheyOverflowTheStack(t *testing.T) {
 
 // The tunes of changes.json, in which the handler, the mapping or the sync
 // length changes while a source runs, on a plain core and on a complete
-// buffered one. A buffered core has longer ticks in tunes 4 and 5.
+// buffered one. Tune 5 has longer ticks on the buffered one.
 func TestTheTicksOfARowHaveItsHandlerItsMappingAndItsSyncLength(t *testing.T) {
 	tunes := tickedTunes(t, "../load/changes.json")
 	plain := map[int]string{1: loadSaid(105, "frames 2 and 3"),
 		6: loadSaid(98, "frames 0, 1, 2 and 3")}
-	buffered := map[int]string{1: plain[1], 6: plain[6],
-		4: loadSaid(110, "frames 0, 1, 2, 3, 4 and 2 more"), 5: loadSaid(103, "frame 0")}
+	buffered := map[int]string{1: plain[1], 6: plain[6], 5: loadSaid(103, "frame 0")}
 	for i, tune := range tunes {
 		if got := loadWarning(tune, pcrelFlag); got != plain[i+1] {
 			t.Errorf("tune %d: %q, want %q", i+1, got, plain[i+1])

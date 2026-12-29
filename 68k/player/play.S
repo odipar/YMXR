@@ -1,7 +1,7 @@
 ; play.S - YMXR_play with the code of a frame inside it, and the tables from
 ; which init patches the reads of the row.
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The model of the ticks has work to do in this frame, because the count in
 ; WS_LEFT is 0 or more (buffer.S, ymxr_mfol). It returns to ymxr_bmodeled.
 ymxr_bmodel:    bra.w   ymxr_mfol
@@ -65,6 +65,7 @@ ymxr_brow:      movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
 ; 5.1). a0 is the workspace. It returns 0 in d0, or -1 after the last row of a
 ; tune that plays once. d0-d5 and a0-a5 are clobbered; d6, d7 and a6 are kept.
 ; The play call of the SNDH core goes to ymxr_row directly (YMXR_sndh.S).
+                .if     YMXR_ROWS=0
 YMXR_play:      tst.l   WS_ROWS(a0)
                 beq.s   .over
                 move.l  a6,-(sp)
@@ -81,6 +82,13 @@ YMXR_play:      tst.l   WS_ROWS(a0)
 ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
                 lea     YM_SELECT.w,a2          ; advance of the call before
                                                 ; this one left the image
+                .else
+; The frame of the player with a ring of rows (rows.S). The reader's advance
+; is in the advance of that player, and the jumps to it at ymxr_call and
+; ymxr_next go to an rts.
+ymxr_frow:      movea.l WS_ROWAT(a0),a1
+                lea     YM_SELECT.w,a2
+                .endif
                 .endif
 
 ; ---------------------------------------------------------------- frame
@@ -105,7 +113,23 @@ ymxr_frame:
 ; are between this label and ymxr_played, where the rig counts the cycles of
 ; the register columns.
 ymxr_regs:
-                .if     YMXR_BUFFERED
+                .if     YMXR_ROWS
+; Play writes the register block, whose words the advance has made. In a tune
+; that syncs a voice or copies from frame, init writes a branch over the first
+; instruction, to the steps of that tune (sync.S, copy.S).
+                movea.l WS_ROWAT(a0),a1
+ymxr_bwrite:    lea     BS_COUNT-BS_CODE(a1),a1
+                move.w  (a1)+,d0                ; -6 times the words
+ymxr_bjump:     jmp     ymxr_bjend(pc,d0.w)
+                .rept   14
+                move.w  (a1)+,d1
+                movep.w d1,(a2)
+                .endr
+ymxr_bjend:     bra.w   ymxr_played
+; The steps, which the advance calls. a1 is the row and a2 the slot.
+ymxr_bsteps:
+                .endif
+                .if     YMXR_CODED|YMXR_ROWS
 ; The register block of the slot at a2: a3 is the next word, and d3 is -6
 ; times the number of words. In a tune that syncs a voice, init writes a
 ; branch over the lea, to the register steps of the sync (sync.S,
@@ -116,6 +140,9 @@ ymxr_regs:
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
+                .if     YMXR_ROWS
+                move.w  a3,BS_CODE+SR_BASE+SR_SKIP(a2)  ; for SVOICES
+                .endif
 ; Steps 2 and 3: the noise period and the envelope period. After R0 to R5,
 ; the register steps of the sync continue here (sync.S).
 ;
@@ -139,7 +166,7 @@ ymxr_noise:     WRITE   _6,$0600
                 beq.s   ymxr_envcoarse
 ymxr_envfine:   move.w  #$0B00,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 ymxr_envcoarse: RESERVED _12,5,$0C00
 ; Step 4: the volumes.
 ymxr_volumes:   WRITE   _8,$0800
@@ -150,14 +177,19 @@ ymxr_volumes:   WRITE   _8,$0800
                 bpl.s   ymxr_shape
 ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                 or.b    d1,d0
-                YMW     d0
+                YMB     d0
 ; Step 6: the shape, which was read into d2 above. If the row leaves this
 ; column 0, the set bit is 0 and the register keeps its value.
 ymxr_shape:     tst.b   d2
-                bpl.s   ymxr_played
+                bpl.s   ymxr_stepped
                 move.w  #$0D00,d1
                 move.b  d2,d1
-                YMW     d1
+                YMB     d1
+ymxr_stepped    equ     *
+                .if     YMXR_ROWS
+                move.w  d3,BS_COUNT(a2)
+                rts
+                .endif
 
 ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
 ; 4.2), and then the next row is read. The next row is read after all writes
@@ -172,7 +204,7 @@ ymxr_shape:     tst.b   d2
 ; compared with the key of the entry, which is R minus its row. If there is no
 ; entry left, it is a branch past the comparison.
 ymxr_played:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The entries of the claim list for this row (ymxr_clrun). The code of the
 ; frame performs them at play, after its other writes. Then the code of the
 ; frame ends.
@@ -249,7 +281,7 @@ ymxr_next:      jmp     ($12345678).l           ; DTX advance
 ; (ymxr_clkey), and sets every select mask for the new claims. d0 to d3 and a1
 ; to a3 are clobbered.
                 PIECE   claims_4
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; In the buffered player this runs in advance, after the register steps. It
 ; appends a call of ymxr_bregs (buffer.S) to the code of the frame, which
 ; writes the register block first. Then it appends a call of ymxr_bclaim for
@@ -291,46 +323,10 @@ ymxr_clentry:   moveq   #0,d1
                 mulu    #FX_SIZE,d0
                 lea     WS_FX(a0),a3
                 adda.w  d0,a3                   ; the record of the effect
-                .if     YMXR_DEFER
-                move.b  FX_PENDING(a3),d0
-                beq.s   .none
-                cmp.b   #$80,d0                 ; a start of this row. If the
-                bne.s   .drop                   ; arming did not find an
-                tst.b   FX_AOK(a3)              ; anchor, the timer is not
-                bne.s   .drop                   ; followed after the drop
-                move.b  #$FE,FX_PENDING(a3)     ; (buffer.S, ymxr_mpf)
-.drop:          movem.l d4-d5/a5,-(sp)
-                move.w  d1,d4                   ; the effect
-                moveq   #1,d5                   ; dropped (effect.S, _drop)
-                bsr.w   ymxr_pstop
-                movem.l (sp)+,d4-d5/a5
-                bra.s   .select
-.none:
-                .endif
                 move.b  FX_MARK(a3),d0          ; as ETSTOP (emits.S)
                 beq.s   .select
                 cmp.b   #MARK_STOP,d0
                 beq.s   .select
-                .if     YMXR_DEFER
-                .if     YMXR_MAP                ; if this row starts it and
-                cmp.b   #MARK_RECUTS,d0         ; resets the timer and the
-                bne.s   .stop                   ; place, it is still at its
-                moveq   #-1,d0                  ; first row. The model then
-                move.w  WS_LEFT+2(a0),d0        ; stops it as a source that
-                add.l   WS_NEXT(a0),d0          ; repeats (emits.S, ETAKES
-                addq.l  #1,d0                   ; and EMARK)
-                cmp.l   FX_FSTART(a3),d0
-                beq.s   .first
-                moveq   #MARK_RECUTS,d0
-                bra.s   .stop
-.first:
-                .else
-                tst.b   d0                      ; if this row starts it and
-                bpl.s   .stop                   ; resets the timer and the
-                .endif                          ; place, as with the lookup
-                moveq   #MARK_LOOP,d0
-.stop:
-                .endif
                 bsr.w   ymxr_mtstop
 .select:        clr.b   FX_SELECT(a3)
 ymxr_clback:    addq.l  #CL_ENTRY,a1
@@ -412,9 +408,7 @@ ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
 ; The claim (ticks.S, KEEP) and the restore (ticks.S, RESTORE) of each effect.
 ; a0 and a6 are the workspace. Each is a piece of the block for the claims of
 ; that effect. A restore drops a deferred start that has not happened yet, as a
-; row with a stop does (SPEC.md 4.8). The buffered player reads the installer
-; before the interrupts are masked (ticks.S, UNHOOKP). d0 to d3 and a3 are
-; clobbered.
+; row with a stop does (SPEC.md 4.8). d0 to d3 and a3 are clobbered.
                 PIECE   claim0_1
 ymxr_claim0:    KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
                 rts
@@ -432,41 +426,33 @@ ymxr_claim3:    KEEP    3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
                 rts
                 ENDPIECE claim3_1
                 PIECE   claim0_2
-ymxr_restore0:  UNHOOKP 0
-                move.w  sr,-(sp)
+ymxr_restore0:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
-                UNHOOKW 0
                 move.w  (sp)+,sr
                 UNHOOKR 0
                 rts
                 ENDPIECE claim0_2
                 PIECE   claim1_2
-ymxr_restore1:  UNHOOKP 1
-                move.w  sr,-(sp)
+ymxr_restore1:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
-                UNHOOKW 1
                 move.w  (sp)+,sr
                 UNHOOKR 1
                 rts
                 ENDPIECE claim1_2
                 PIECE   claim2_2
-ymxr_restore2:  UNHOOKP 2
-                move.w  sr,-(sp)
+ymxr_restore2:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
-                UNHOOKW 2
                 move.w  (sp)+,sr
                 UNHOOKR 2
                 rts
                 ENDPIECE claim2_2
                 PIECE   claim3_2
-ymxr_restore3:  UNHOOKP 3
-                move.w  sr,-(sp)
+ymxr_restore3:  move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
-                UNHOOKW 3
                 move.w  (sp)+,sr
                 UNHOOKR 3
                 rts
@@ -491,7 +477,7 @@ ymxr_restore3:  UNHOOKP 3
 ;   block claimcopysync, for such a tune that also copies from frame
                 PIECE   claims_5
 ymxr_clmasks:   st      WS_CDIRTY(a0)
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.b  WS_BUF+BF_CLAIMS(a0),d0
                 .else
                 move.b  WS_CLAIM+CL_CLAIMS(a0),d0
@@ -506,7 +492,7 @@ ymxr_clmasks:   st      WS_CDIRTY(a0)
                 SELBUSY 0,$07,ymxr_sbusy_0
                 SELBUSY 1,$07,ymxr_sbusy_1
                 SELBUSY 2,$07,ymxr_sbusy_2
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 SELBUSY 3,$07,ymxr_sbusy_3      ; the select as the row sets it
                 .else
                 SELBUSY 3,$70,ymxr_sbusy_3
@@ -517,7 +503,7 @@ ymxr_clmasks:   st      WS_CDIRTY(a0)
                 SELBUSY 0,$07,ymxr_tbusy_0
                 SELBUSY 1,$07,ymxr_tbusy_1
                 SELBUSY 2,$07,ymxr_tbusy_2
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 SELBUSY 3,$07,ymxr_tbusy_3
                 .else
                 SELBUSY 3,$70,ymxr_tbusy_3
@@ -566,10 +552,6 @@ ymxr_cbit:      sub.l   a6,d5
 ;   register block.
 ; - The frame values are in ymxr_afv, at a4, and each one is also appended to
 ;   the code of the frame (columns.S, KFV).
-; - While a start is deferred, it reads the record and the select of the
-;   running timer (FX_ASEL). In the frame of the switch, the model replaces
-;   the record by that of the deferred start, and sets WS_CDIRTY (deferred.S,
-;   ymxr_take).
 ymxr_cregs:     move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
 ; These registers only change when a row sets a column of an effect, which
@@ -580,7 +562,7 @@ ymxr_cregs:     move.l  a6,-(sp)
 ; from the last time.
                 tst.b   WS_CDIRTY(a0)
                 bne.s   ymxr_cread
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 tst.b   WS_FX+FX_PENDING(a0)
                 bne.s   ymxr_cread
                 tst.b   WS_FX+FX_SIZE+FX_PENDING(a0)
@@ -592,30 +574,22 @@ ymxr_cregs:     move.l  a6,-(sp)
                 .endif
                 move.w  ymxr_cmask-ymxr_fv(a6),d3
                 bra.w   ymxr_csteps
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED|YMXR_DEFER
 ; The number of columns less 1 for each FX_SHAPE, from 0 to SHAPE_PITCH, and
 ; -1 for a source of one row and a pitch source.
 ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1,-1
+                .if     YMXR_CODED
                 .if     (SHAPE_SYNCED<>10)|(SHAPE_PITCH<>11)
                 .error  "ymxr_ccols ends at SHAPE_PITCH"
                 .endif
                 .endif
-                .if     YMXR_BUFFERED
+                .endif
+                .if     YMXR_CODED
 ; A record with a list of cut changes, which the model has to resolve first
 ; (buffer.S), and one with a deferred start, for which the select is that of
 ; the running timer.
 ymxr_cres:      bsr.w   ymxr_bres
                 bra.s   .sel
-                .if     YMXR_DEFER
-.pend:          cmp.b   #MARK_RECUTS,d5
-                bne.s   .asel
-                bsr.w   ymxr_bres
-.asel:          tst.b   FX_ASEL(a4)
-                beq.s   .next
-                tst.b   6(a5)
-                bne.s   .rec
-                bra.s   .next
-                .endif
 ymxr_cread      equ     *
                 .else
 ymxr_cread:
@@ -627,16 +601,9 @@ ymxr_cread:
                 moveq   #3,d4
 .fx:            btst    d4,WS_EFFECTS(a0)
                 beq.s   .next
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 movea.l a4,a3
-                .if     YMXR_DEFER
-                move.w  FX_PENDING(a4),d5       ; and FX_MARK, the low byte
-                cmp.w   #$100,d5
-                bcc.s   .pend
-                cmp.b   #MARK_RECUTS,d5
-                .else
                 cmp.b   #MARK_RECUTS,FX_MARK(a4)
-                .endif
                 beq.s   ymxr_cres
 .sel:           tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
                 beq.s   .next
@@ -649,7 +616,7 @@ ymxr_cread:
                 beq.s   .next
                 movea.l a4,a3
                 .endif
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
 ymxr_cpend      equ     *                       ; init: bra.w ymxr_cwait
@@ -661,10 +628,10 @@ ymxr_cpend      equ     *                       ; init: bra.w ymxr_cwait
                 lea     ARMOFF(a4),a3           ; the start a tick performed
                 .endif
 .rec:
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
 ymxr_crec       equ     *
                 .endif
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED|YMXR_DEFER
                 moveq   #0,d5                   ; the handler's columns less
                 move.b  FX_SHAPE(a3),d5         ; 1, below 0 for a square and
                 bmi.s   .next                   ; a source of one row, which
@@ -703,16 +670,12 @@ ymxr_crec       equ     *
                 subq.l  #8,a5
                 dbra    d4,.fx
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
-ymxr_cdsite0    equ     *                       ; init: bsr.w ymxr_cdmarks
-                .else
 ymxr_cfin       equ     *                       ; ymxr_cvtest: bra.w
-                .endif
                 .endif
                 move.w  d3,ymxr_cmask-ymxr_fv(a6)
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)  ; the effects to test
 ymxr_csteps:
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 movea.l (sp)+,a6
                 swap    d3
                 clr.w   d3                      ; the block's count
@@ -755,11 +718,8 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
 .ch13:          move.w  #$0D00,d1
                 move.b  d2,d1
                 YMW     d1
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 .played:
-                .if     YMXR_DEFER
-ymxr_cdsite1    equ     *                       ; init: bsr.w ymxr_cdcall
-                .endif
                 bsr.w   ymxr_bcxon              ; the handlers of copy from
                 .else                           ; frame, after the frame values
 .played:        bsr.w   ymxr_cxon
@@ -790,7 +750,7 @@ ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
 ; Each effect that the link kept, beginning with effect 3, as in ymxr_overs.
 ; In the buffered player the stub is in buffer.S, ymxr_bcsome.
                 lea     ymxr_overs(pc),a3
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 lea     ymxr_bcsome(pc),a5
                 .else
                 lea     ymxr_csome(pc),a5
@@ -801,7 +761,7 @@ ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 beq.s   .snext
                 lea     (a4,d4.w),a1
                 lea     SOME_AT(a1),a1          ; the read
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.l  (a1),BCSOME_READ(a5)
                 .else
                 move.l  (a1),CSOME_READ(a5)     ; the stub's read, its last
@@ -812,7 +772,7 @@ ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 move.l  a5,d0
                 sub.l   a1,d0
                 move.w  d0,(a1)
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 .snext:         lea     BCSOME_SIZE(a5),a5
                 .else
 .snext:         lea     CSOME_SIZE(a5),a5
@@ -872,8 +832,8 @@ ymxr_envinit:   lea     c_13(pc),a5
                 bne.s   .aim
                 move.l  #$74006000+ymxr_volumes-c_13-4,(a5) ; moveq, bra.s
                 moveq   #ymxr_volumes-ENV_NOISE-2,d1
-                moveq   #ymxr_played-ymxr_mixer,d2
-                move.w  #$6000+ymxr_played-ymxr_shape-2,d4  ; bra.s
+                moveq   #ymxr_stepped-ymxr_mixer,d2
+                move.w  #$6000+ymxr_stepped-ymxr_shape-2,d4  ; bra.s
 .aim:           move.b  d1,ENV_NOISE+1-c_13(a5)
                 move.b  d2,ymxr_mixer-1-c_13(a5)
                 move.w  d4,ymxr_shape-c_13(a5)
@@ -1032,6 +992,12 @@ ymxr_sites:
                 .if     YMXR_DEFER
                 dc.w    d_17-ymxr_frame+2,SITE_DEFER+17,d_21-ymxr_frame+2,SITE_DEFER+21
                 dc.w    d_25-ymxr_frame+2,SITE_DEFER+25,d_29-ymxr_frame+2,SITE_DEFER+29
+                .if     YMXR_ROWS
+                dc.w    e_15-ymxr_frame+2,SITE_DEFER+15,e_16-ymxr_frame+2,SITE_DEFER+16
+                dc.w    e_19-ymxr_frame+2,SITE_DEFER+19,e_20-ymxr_frame+2,SITE_DEFER+20
+                dc.w    e_23-ymxr_frame+2,SITE_DEFER+23,e_24-ymxr_frame+2,SITE_DEFER+24
+                dc.w    e_27-ymxr_frame+2,SITE_DEFER+27,e_28-ymxr_frame+2,SITE_DEFER+28
+                .endif
                 .if     YMXR_MAP
                 dc.w    d_30-ymxr_frame+2,SITE_DEFER+30,d_31-ymxr_frame+2,SITE_DEFER+31
                 dc.w    d_32-ymxr_frame+2,SITE_DEFER+32,d_33-ymxr_frame+2,SITE_DEFER+33

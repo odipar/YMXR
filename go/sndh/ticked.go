@@ -284,7 +284,8 @@ func Warnings(file, prg []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if flags&CoreBuffered == 0 {
+	// with deferred starts the ring has rows, and play reads the timers
+	if flags&CoreBuffered == 0 || flags&coreDefer != 0 {
 		return LoadWarnings(tunes, lengths, flags, loops, nil), nil
 	}
 	core, err := coreOf(file, at, flags, tunes)
@@ -1021,7 +1022,7 @@ type record struct {
 	// changes the rate of the running timer in that time. The count of the
 	// deferred start is then in acn. After the switch it stays -1 until a row
 	// writes the count. In that time count is the one that the row wrote, and
-	// key has the rate of the timer (equates.S, FX_ARATE).
+	// key has the rate of the timer.
 	arate int
 	// place is the row of the first tick after a timer change.
 	place int64

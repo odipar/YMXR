@@ -72,7 +72,7 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 beq.s   .lfall                  ; 0 for the fallback
 .lpage:         add.b   d4,d5                   ; the page byte
                 move.b  d5,FX_LCUR(a3)
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player appends the start to the code of the frame (buffer.S,
 ; ymxr_elk), and that routine returns to the caller.
                 bra.w   ymxr_elk
@@ -184,7 +184,7 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
 ; equate, so that the local labels before and after it stay valid.
 ymxr_lkind      equ     *
 .kind:          move.w  d5,d3
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     KD_SIZE<>32
                 .error  "a kind's descriptor is not 32 bytes"
                 .endif
@@ -200,7 +200,7 @@ ymxr_lkind      equ     *
                 move.w  d4,d3
                 add.w   d3,d3
                 move.w  (a2,d3.w),d4            ; KD_AT, the effect's instance
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 movea.w d3,a5                   ; LOOK_KINDS / 2, 5, page
                 lsl.w   #2,d3                   ; bytes of this effect, one a
                 add.w   a5,d3                   ; kind
@@ -262,14 +262,10 @@ ymxr_lkind      equ     *
 .rec:
                 .endif
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)  ; R
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player appends the start to the code of the frame (buffer.S,
 ; ymxr_elkind), and that routine returns to the caller.
                 bra.w   ymxr_elkind
-                .if     YMXR_DEFER
-.started:       lea     YM_SELECT.w,a2          ; an arming's page alone
-                rts
-                .endif
                 .else
 ; For one column, the loop cell becomes a displacement from the read of the
 ; place with YMXR_PCREL. That read is at TICK_PTR in every lookup kind. For
@@ -502,7 +498,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d0,d4                   ; row 0's level
                 move.b  1(a4),d0
                 bsr     ymxr_entry              ; row 1's
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 bsr.w   ymxr_elsquare           ; appended (buffer.S), and
                 move.b  FX_TARGET(a3),FX_BSEL(a3)   ; the model's register
                 .else
@@ -563,7 +559,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 add.w   d4,d4                   ; the effect's source of one
                 lea     ymxr_at_one(pc),a5      ; row, out of the kind's table
                 adda.w  (a5,d4.w),a5
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 bsr.w   ymxr_elone              ; appended (buffer.S)
                 .else
                 movea.w d1,a2

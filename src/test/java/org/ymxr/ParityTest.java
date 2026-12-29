@@ -1784,8 +1784,9 @@ final class ParityTest {
      *      does not follow, and gets a warning. The ten tunes after it do
      *      not.
      *  <li>g7 has a square that continues with the timer of another square,
-     *      and gets a warning. The tunes before it, and those with a deferred
-     *      start after a row, do not.
+     *      and gets a warning. The tunes before it do not, and neither does
+     *      g7 in a set with a deferred start, whose core reads the timers at
+     *      play.
      *  <li>The tunes with a deferred start, with copy from frame beside it,
      *      and with a resolve after the end do not get a warning.
      *  <li>A file with a core without the ring does not get one either.
@@ -1814,14 +1815,16 @@ final class ParityTest {
         }
         assertFalse(same("ymxs-to-sndh", probes, "-silent").said().contains("warning"),
                 "the core without the ring");
-        byte[] rows = concat(Files.readAllBytes(Path.of("ym/ticked/gaps.json")),
-                Files.readAllBytes(Path.of("ym/ticked/deferred-rows.json")));
-        List<String> gap = same("ymxs-to-sndh", rows, "-buffered", "-silent").said().lines()
+        byte[] gaps = Files.readAllBytes(Path.of("ym/ticked/gaps.json"));
+        List<String> gap = same("ymxs-to-sndh", gaps, "-buffered", "-silent").said().lines()
                 .filter(one -> one.contains("model of the ticks")).toList();
         assertEquals(1, gap.size(), gap.toString());
         assertTrue(gap.get(0).endsWith("tune 7: the buffered core's model of the ticks"
                 + " answers reads of a select otherwise than the timer: Timer A in frames"
                 + " 11, 27, 43, 59, 75 and 182 more"), gap.get(0));
+        byte[] rows = concat(gaps, Files.readAllBytes(Path.of("ym/ticked/deferred-rows.json")));
+        assertFalse(same("ymxs-to-sndh", rows, "-buffered", "-silent").said()
+                .contains("model of the ticks"), "g7 in a set with a deferred start");
         byte[] deferred = concat(concat(
                 Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json")),
                 Files.readAllBytes(Path.of("ym/ticked/pending-rows.json"))),
@@ -1926,7 +1929,9 @@ final class ParityTest {
     void theLoadOfTicksThatChangeIsTheSameInBothTrees() throws Exception {
         byte[] changes = Files.readAllBytes(Path.of("ym/load/changes.json"));
         assertEquals(2, loads(same("ymxs-to-sndh", changes, "-silent")).size());
-        assertEquals(4, loads(same("ymxs-to-sndh", changes, "-silent", "-buffered")).size());
+        // one tune defers a start, so the set is on the core for that, whose
+        // ticks cost the same as without the ring
+        assertEquals(2, loads(same("ymxs-to-sndh", changes, "-silent", "-buffered")).size());
         both("ymxs-to-prg", changes, "-silent", "-perf");
         byte[] fast = Files.readString(Path.of("ym/load/loads.json"))
                 .replace("\"rate\": 50,", "\"rate\": 1206,").getBytes(StandardCharsets.UTF_8);

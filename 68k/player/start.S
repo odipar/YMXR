@@ -286,7 +286,7 @@ ymxr_runrow:    moveq   #0,d3
                 .endm
 
                 PIECE   several_1
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     YMXR_MAP=0
 ; ymxr_widereset, in the buffered player without the lookup: the reset of the
 ; place in a handler of several columns. It appends the same writes as below
@@ -308,9 +308,6 @@ ymxr_widereset:
                 adda.w  2(a5,d5.w),a5
                 add.w   d3,d3
                 adda.w  (a5,d3.w),a5            ; the running handler
-                .if     YMXR_DEFER
-                adda.w  FX_BBANK(a3),a5         ; in the bank of the model
-                .endif
                 ELOCK
                 EHANDLER a5
                 cmp.b   #2,FX_SHAPE(a3)
@@ -357,12 +354,6 @@ ymxr_widestart:                                         ; WS_FX
                 add.w   d4,d4
                 lea     WS_FX(a0),a3
                 adda.w  ymxr_wfx(pc,d4.w),a3    ; the effect's record
-                .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)           ; an arming writes the mirror
-                beq.s   .rec                    ; (deferred.S, ymxr_arm)
-                lea     ARMOFF(a3),a3
-.rec:
-                .endif
                 lea     WS_WIDE(a0),a2
                 move.l  -8(a2,d1.w),d5          ; the source's loop cell
                 addq.l  #1,d0
@@ -380,12 +371,6 @@ ymxr_wstart_handler equ *
 .handler:       move.w  d6,d0                   ; this effect's handler, out
                 add.w   d0,d0                   ; of the kind's table
                 adda.w  (a5,d0.w),a5
-                .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)           ; an arming's, in the bank
-                beq.s   .bank                   ; FX_ABANK
-                adda.w  FX_ABANK-ARMOFF(a3),a5
-.bank:
-                .endif
                 move.l  d5,d0                   ; the loop cell
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 bsr.w   ymxr_eat                ; the row, d3 at play
@@ -957,6 +942,11 @@ ymxr_wenv       equ     *
                 PIECE   effects_8
 ymxr_rem:       cmp.l   d4,d3
                 bcs.s   .in
+                .if     YMXR_DEFER
+                sub.l   d4,d3                   ; less than twice R: no
+                cmp.l   d4,d3                   ; division
+                bcs.s   .in
+                .endif
                 cmp.l   #$FFFF,d4
                 bhi.s   .long
                 move.l  d3,d5

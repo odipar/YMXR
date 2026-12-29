@@ -182,15 +182,13 @@ final class LoadTest {
 
     /** The tunes of changes.json, in which the handler, the mapping or the
      *  sync length changes while a source runs, on a plain core and on a
-     *  complete buffered one. A buffered core has longer ticks in tunes 4
-     *  and 5. */
+     *  complete buffered one. Tune 5 has longer ticks on the buffered one. */
     @Test
     void theTicksOfARowHaveItsHandlerItsMappingAndItsSyncLength() throws IOException {
         List<TuneFile> tunes = TickedTest.tunes("../load/changes.json");
         Map<Integer, String> plain = Map.of(1, said(105, "frames 2 and 3"),
                 6, said(98, "frames 0, 1, 2 and 3"));
         Map<Integer, String> buffered = new HashMap<>(plain);
-        buffered.put(4, said(110, "frames 0, 1, 2, 3, 4 and 2 more"));
         buffered.put(5, said(103, "frame 0"));
         for (int i = 1; i <= tunes.size(); i++) {
             TuneFile tune = tunes.get(i - 1);
@@ -290,10 +288,6 @@ final class LoadTest {
         assertRow(section, "the raster monitor, a pitch source below the highest effect",
                 monitor + Load.HIGHEST);
         assertRow(section, "a column read through an absolute address", Load.ABSOLUTE);
-        assertPass(section, "a source of several rows", Load.PASS);
-        assertPass(section, "a source of one row", Load.PASS_ONE);
-        assertPass(section, "row 1 of a square", Load.PASS_SQUARE);
-        assertPass(section, "copy from frame, faster handler", Load.PASS_AIMED);
         Matcher share = Pattern.compile("\\| (one|two) columns?, (one|two) timers? \\|"
                 + " ([\\d,]+) \\| (\\d+)% \\| (grows each frame|level) \\|").matcher(section);
         int rows = 0;
@@ -326,12 +320,6 @@ final class LoadTest {
     /** A row for the highest effect, the other effects and the lean core. */
     private static void assertTick(String section, String name, int saved, int[] cycles) {
         assertRow(section, name, cycles[0] - saved, cycles[0], cycles[1]);
-    }
-
-    /** A row for the last tick of a pass: the highest effect and the others,
-     *  each without and with a count of its passes. */
-    private static void assertPass(String section, String name, int[][] more) {
-        assertRow(section, name, more[0][0], more[0][1], more[1][0], more[1][1]);
     }
 
     private static void assertRow(String section, String name, int... cycles) {

@@ -153,26 +153,11 @@
 ; For a count, d1, that a row writes without a control byte, on the
 ; record \fx. If the timer runs and already reloads this count, its
 ; ticks do not change, and the model goes on as it was. That is so if
-; the select is not 0, the count is that of the record, and FX_ARATE is
-; 0, so that the rate in the record is that of the running timer. Every
-; other count is a timer change, or with a pending start a row for
-; ymxr_mprow, and clears the anchor of rule 4 (buffer.S, ymxr_mtcount).
+; the select is not 0 and the count is that of the record. Every other
+; count is a timer change (buffer.S, ymxr_mtcount).
 ; The rig does not count the read of the select at .alike. a3 and d0 are
 ; clobbered.
                 .macro  ECOUNT  fx
-                .if     YMXR_DEFER
-                cmp.b   \fx+FX_COUNT(a0),d1
-                bne.s   .new\~
-.alike\~:       tst.b   \fx+FX_SELECT(a0)
-                beq.s   .new\~
-                tst.b   \fx+FX_ARATE(a0)
-                beq.s   .on\~
-.new\~:         tst.w   \fx+FX_PENDING(a0)      ; and FX_MARK, its low byte
-                bne.s   .row\~
-                sf      \fx+FX_AOK(a0)
-                bra.s   .on\~
-.row\~:
-                .else
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .on\~
                 cmp.b   \fx+FX_COUNT(a0),d1
@@ -180,7 +165,6 @@
 .alike\~:       tst.b   \fx+FX_SELECT(a0)
                 bne.s   .on\~
 .row\~:
-                .endif
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtcount
 .on\~:
@@ -262,8 +246,7 @@
 ; MARK_LOOP). This sets FX_MARK, and FX_FSTART to s + 1, where s is the
 ; frame. WS_LEFT is minus 1 to 16,384 frames here, so its low word is
 ; enough. For a source that plays once, EMARK writes its mark after this
-; one. A start of copy from frame on an effect that defers no start sets
-; FX_MARK to 0 (ymxr_bcopystart).
+; one. A start of copy from frame sets FX_MARK to 0 (ymxr_bcopystart).
 ;
 ; a3 and d0 are clobbered.
                 .macro  ETAKES  fx
@@ -289,9 +272,7 @@
 ; If the row resets the timer and the place, so with bits 7, 6 and 5 of
 ; control byte d2 set, the next advance reads the start. For that, d2
 ; goes into FX_MARK of the record a3, and 2 is added to the high byte of
-; WS_LEFT. With the lookup the start writes the head instead (EHEAD),
-; except when a start is armed. a3 is then the mirror, and FX_AMARK and
-; WS_LEFT are written as without the lookup.
+; WS_LEFT. With the lookup the start writes the head instead (EHEAD).
 ;
 ; With any other control byte FX_MARK becomes 0, and the model stops
 ; following the effect. Only MARK_ROW stays, from a start that the model
@@ -304,15 +285,7 @@
                 clr.b   FX_MARK(a3)
                 bra.s   .m\~
                 .if     YMXR_MAP
-                .if     YMXR_DEFER
-.a\~:           move.b  d2,FX_MARK(a3)
-                addq.b  #2,WS_LEFT(a0)
-                bra.s   .m\~
-.f\~:           tst.b   WS_ARMING(a0)
-                bne.s   .a\~
-                .else
 .f\~:
-                .endif
                 EHEAD   \from
                 .else
 .f\~:           move.b  d2,FX_MARK(a3)

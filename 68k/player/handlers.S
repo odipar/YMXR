@@ -178,7 +178,7 @@ ymxr_look:
 ; (lookup_ref.S). Each is LOOK_STRIDE further than the one before, modulo 256.
 ; In the buffered core, that of effect 0 is at the page read of the first
 ; handler, so that no padding is needed before that handler in either bank.
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 FB_AT0          equ     (ymxr_look+WSAFE+KEY_LT-ymxr_ref)&255
                 .else
 FB_AT0          equ     0
@@ -632,9 +632,7 @@ ymxr_w_lg3_1 equ     ymxr_refat+6
                 ENDPIECE lg3_2
 
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED=0         ; before ymxr_handlers
                 INSTALLERS                      ; otherwise (YMXR.S)
-                .endif
                 PIECE   align_1
                 ds.b    (ymxr_tick0-*)&255
                 ENDPIECE align_1
@@ -1225,22 +1223,7 @@ TICK_SIZE       equ     ymxr_e_effect0_2-ymxr_tick0
 TICK_SR         equ     ymxr_tick0_sr-ymxr_tick0
 TICK_TAIL       equ     ymxr_tick0_tail-ymxr_tick0
 TICK_X2         equ     ymxr_tick0_x2-ymxr_tick0
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
 TICK_X3         equ     ymxr_tick0_x3-ymxr_tick0
-                .endif
-                .if     YMXR_BUFFERED&YMXR_DEFER
-TICK_PASSA      equ     ymxr_tick0_padd-ymxr_tick0+2  ; the pass count's address
-                .if     YMXR_NEST
-TICK_PSR        equ     ymxr_tick0_psr-ymxr_tick0     ; the level the tail drops
-TICK_PADD       equ     ymxr_tick0_padd-ymxr_tick0    ; the add's first word
-; The two words that init can write at the start of the add (init.S,
-; ymxr_counts). If the effect counts its passes, it is the first word of
-; addq.b #1,(xxx).l. Otherwise it is a bra.s past the add and the write of the
-; interrupt level, to the end of interrupt.
-TICK_PADDW      equ     $5239
-TICK_PSKIP      equ     $6000|(ymxr_tick0_tail-ymxr_tick0_padd-2)
-                .endif
-                .endif
 
 ; The same offsets for the counted handler: the register that it selects, the
 ; place, the address of the place, the place of the last row and the address
@@ -1257,10 +1240,8 @@ TICKC_LAST      equ     ymxr_cnt0_mark-ymxr_cnt0
 TICKC_ONCEW     equ     $6000|(ymxr_cnt0_halt-ymxr_cnt0_mark-2)
 TICKC_SIZE      equ     ymxr_e_counted0_1-ymxr_cnt0
 TICKC_SR        equ     ymxr_cnt0_sr-ymxr_cnt0
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
 TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0
 TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
-                .endif
 
 ; The same offsets for the two handlers of a square: in each, the register that
 ; it selects, its row and the write of the vector, and the distance from the
@@ -1420,17 +1401,10 @@ SQ_LAST         equ     ymxr_sq0_other_aim-ymxr_sq0
 SQ_HOOK         equ     ymxr_sq0_hook-ymxr_sq0
 ONE_LAST        equ     ymxr_one0_end-ymxr_one0
 ONE_HOOK        equ     ymxr_one0_hook-ymxr_one0
-                .if     YMXR_BUFFERED
-INST_NPASS      equ     ymxr_inst0_zero-ymxr_inst0+2  ; the pass count's address
-                .endif
 INST_BACKW      equ     ymxr_inst0_back-ymxr_inst0+2
 INST_BACKA      equ     ymxr_inst0_back-ymxr_inst0+4
 INST_SKIP       equ     ymxr_inst0_skip-ymxr_inst0
 INST_SKIPW      equ     $6000|(ymxr_inst0_run-ymxr_inst0_skip-2)
-                .if     YMXR_BUFFERED
-INST_PLAYW      equ     $6000|(ymxr_inst0_play-ymxr_inst0_skip-2)   ; the skip to the run
-INSTS_PLAYW     equ     $6000|(ymxr_inst1_play-ymxr_inst1_skip-2)   ; at play, each layout
-                .endif
 INST_CNT        equ     ymxr_inst0_cnt-ymxr_inst0+3
 INST_VEC        equ     ymxr_inst0_vec-ymxr_inst0+2
 INST_SEL        equ     ymxr_inst0_sel-ymxr_inst0+3   ; a control register for one timer

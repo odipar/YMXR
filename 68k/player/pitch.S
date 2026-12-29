@@ -184,7 +184,7 @@
 \{at}_cd:   move.b  $7FFF(a1),d1            ; the detune
                 add.w   d2,d2
                 bpl.s   \{at}_cf
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 \{at}_ct:   tst.b   \i*FX_SIZE+WS_FX+FX_SELECT(a0)
                 .else
                 move.b  \i*8+ymxr_timers+6(pc),d0
@@ -234,7 +234,7 @@
                 PITCHFX ymxr_p2,pitch2,2,ymxr_tick2,PITCH_TIMER2,PERF_FX2
                 PITCHFX ymxr_p3,pitch3,3,ymxr_tick3,PITCH_TIMER3,PERF_FX3
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; ymxr_pfree: the head of the advance for a tune with a pitch source, before
 ; the test of the ring. Init writes a branch to this into YMXR_advance. a3 is
 ; the slot. While the ring is empty, no move of a vector is to come, so an
@@ -275,7 +275,7 @@ ymxr_pitches    equ     *
                 PITCHROW ymxr_p3,pitch3,3,$FFFFFA1D
 
                 PIECE   pitch_4
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
                 lea     YM_SELECT.w,a2
                 .endif
                 bra.w   ymxr_frame
@@ -293,14 +293,11 @@ ymxr_pbegin:    sf      FX_RUN(a3)              ; no mapping and no cut
                 add.b   FX_TARGET(a3),d0        ; the fine register of the
                 add.b   d0,d0                   ; voice, and 6 for the buzzer:
                 move.b  d0,FX_PITCHSEL(a3)      ; no voice has that either
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The model of the timer follows a pitch source as one of a single column that
 ; repeats (buffer.S, ymxr_mend).
                 sf      FX_BLOOK(a3)
                 sf      FX_BSAFE(a3)
-                .if     YMXR_DEFER
-                clr.w   FX_BBANK(a3)
-                .endif
                 lsr.w   #1,d3
                 movea.l WS_TUNE(a0),a5
 ymxr_pindex     equ     *                       ; its entry in the index, whose
@@ -313,7 +310,7 @@ ymxr_pindex     equ     *                       ; its entry in the index, whose
                 .endif
                 btst    #5+16,d2                ; the reset of the place
                 beq.s   ymxr_pkeep
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The advance: the parts of the routines below that append to the code of the
 ; frame at a6. After a call there come the address of the running handler
 ; (PLACE), the list of the rows, the chain, and the words that the routine
@@ -562,7 +559,7 @@ ymxr_pmasked:
 ; (pitch_row.S). A pitch source writes the period of the row before row 0,
 ; unless its timer is stopped. a3 is the record of the effect, and d3 the
 ; number of the effect.
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ymxr_preset:    tst.b   FX_SELECT(a3)
                 beq     ymxr_pnone
                 movea.l FX_PAIR(a3),a5
@@ -584,7 +581,7 @@ ymxr_preset:    lea     ymxr_timers(pc),a5
 ymxr_prow0:     bra.w   ymxr_pzero
                 .endif
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The bit of each timer in its mask register, and that register, for MASKOF
 ; (tables.S).
 ymxr_masks:     dc.w    $10,$FA15,$20,$FA15     ; $110 and $114, Timers D and C
@@ -600,7 +597,7 @@ ymxr_at_phead:  dc.w    ymxr_p0_head-ymxr_at_phead,ymxr_p1_head-ymxr_at_phead
                 dc.w    ymxr_p2_head-ymxr_at_phead,ymxr_p3_head-ymxr_at_phead
                 .endif
                 ENDPIECE pitch_4
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The longest code of a row for an effect with a pitch source: a stop, a move
 ; to another chain, the reset of the place, a count and a select. A start is
 ; shorter than the second and the third of these. The least room for an effect

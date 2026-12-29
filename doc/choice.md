@@ -51,9 +51,9 @@ kit](conformance/README.md), each in one SNDH file.
 | Features of the tune | Bytes more |
 |---|---:|
 | none of these | 7,048 to 7,508 |
-| deferred starts | 12,500 |
+| deferred starts | 2,736 |
 | mappings, cuts or copies from frame | 13,028 to 15,652 |
-| both | 20,572 to 24,440 |
+| both | 2,756 to 3,176 |
 | pitch sources | 12,820 to 15,644 |
 
 ## Tunes with the same samples

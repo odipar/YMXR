@@ -62,7 +62,7 @@
                 .else                           ; place's address
 \{name}_loop:   move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
+                PASSEND \colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   bra.w   \halt                   ; a source that plays once
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -135,7 +135,7 @@
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
+                PASSEND \colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   bra.w   \halt
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -175,7 +175,7 @@
 ; LENDS: writes the ends of a handler of kind \p for effect d2 (init.S,
 ; ymxr_ends, ymxr_tail).
                 .macro  LENDS   p
-                .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
+                .if     YMXR_CALLBACKS
                 bsr     ymxr_ends
                 dc.w    \{p}_X2,0
                 .endif
@@ -325,9 +325,7 @@ KD_SIZE         equ     32
 \{p}_PAGE       equ     \{name}_key-\name+2
 \{p}_SIZE       equ     \{name}_end-\name
 \{p}_SR         equ     \{name}_sr-\name     ; the end after a row
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
 \{p}_X2         equ     \{name}_x2-\name     ; that of a pass (PASSEND)
-                .endif
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
                 .if     (\{p}_HOOK-\{p}_LAST-2)>127
@@ -392,11 +390,8 @@ LOOK_KINDS      equ     10
 ;
 ; With a distance of 128, two effects would have their reads at the same
 ; address modulo 256. If the code of such a handler is 128 bytes, it therefore
-; has two bytes after its last instruction (TICKWL). In a buffered core with
-; deferred starts, the path of the loop ends in a bra.w to the end of a pass
-; (ticks.S, PASSEND), instead of the end of the mark, an end of interrupt and
-; an rte.
-LOOK_CODE       equ     WSAFE+96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)-(6*YMXR_PERF)))
+; has two bytes after its last instruction (TICKWL).
+LOOK_CODE       equ     WSAFE+96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

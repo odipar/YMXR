@@ -157,49 +157,48 @@ const (
 	SlotNear   = 48
 )
 
-// The longest code of an effect in a slot, for the buffered cores: without
-// the lookup, with it and ticks relative to the program counter, and with it
-// and ticks with an absolute address. Each comes without the deferred start
-// and with it.
+// SlotRows is the size of every slot in a buffered core with deferred starts:
+// the header of 38 bytes, the row, with at most 54 columns, an event of 28
+// bytes for each effect, and 68 bytes for the syncs and for the check of the
+// register block (rows.S, sync.S).
+const SlotRows = 38 + 54 + 4*28 + 68
+
+// The longest code of an effect in a slot, for the buffered cores whose slots
+// have code: without the lookup, with it and ticks relative to the program
+// counter, and with it and ticks with an absolute address.
 var (
-	longest            = [16]int{86, 86, 86, 86, 86, 86, 86, 86, 96, 96, 96, 96, 96, 96, 96, 96}
-	longestDefer       = [16]int{86, 98, 86, 98, 86, 98, 86, 98, 96, 104, 96, 104, 96, 104, 96, 104}
-	longestMap         = [16]int{98, 98, 98, 98, 156, 156, 156, 156, 108, 108, 108, 108, 166, 166, 166, 166}
-	longestDeferMap    = [16]int{98, 106, 98, 188, 156, 206, 156, 230, 108, 116, 108, 188, 166, 216, 166, 240}
-	longestAbsMap      = [16]int{104, 104, 104, 104, 174, 174, 174, 174, 114, 114, 114, 114, 184, 184, 184, 184}
-	longestAbsDeferMap = [16]int{104, 112, 104, 206, 174, 230, 174, 254, 114, 122, 114, 206, 184, 240, 184, 264}
+	longest       = [16]int{86, 86, 86, 86, 86, 86, 86, 86, 96, 96, 96, 96, 96, 96, 96, 96}
+	longestMap    = [16]int{98, 98, 98, 98, 156, 156, 156, 156, 108, 108, 108, 108, 166, 166, 166, 166}
+	longestAbsMap = [16]int{104, 104, 104, 104, 174, 174, 174, 174, 114, 114, 114, 114, 184, 184, 184, 184}
 )
 
 // Longest returns the longest code of an effect in a slot, for a buffered
-// core with these flags. It is the table ymxr_sbe of the core, with 16 words.
-// The index has bit 0 for the deferred start, bit 1 for the lookup and bit 2
-// for cuts, which are bits 4 to 6 of the effects used, and bit 3 for a sync,
-// which is bit 7 of byte 10. The raster monitor and callbacks do not change
-// the lengths.
+// core with these flags and without deferred starts. It is the table ymxr_sbe
+// of the core, with 16 words. The index has bits 0 to 2 for the deferred
+// start, the lookup and cuts, which are bits 4 to 6 of the effects used, and
+// bit 3 for a sync, which is bit 7 of byte 10. The raster monitor and
+// callbacks do not change the lengths.
 func Longest(flags int) [16]int {
-	deferred, pcrel := flags&coreDefer != 0, flags&corePcrel != 0
 	switch {
-	case flags&coreMap == 0 && deferred:
-		return longestDefer
 	case flags&coreMap == 0:
 		return longest
-	case pcrel && deferred:
-		return longestDeferMap
-	case pcrel:
+	case flags&corePcrel != 0:
 		return longestMap
-	case deferred:
-		return longestAbsDeferMap
 	}
 	return longestAbsMap
 }
 
 // Slot returns S, the size of a slot of a subtune, for a buffered core with
 // these flags (#473, decision 29; BINARIES.md 2.12). effects is byte 8 of the
-// bound tune, and sync is byte 10. It is the sum of the parts above that the
-// subtune needs, with the longest code for each of its effects, and at least
-// the size of the last frame. Init of the core calculates the same (buffer.S,
+// bound tune, and sync is byte 10. On a core with deferred starts it is
+// SlotRows. On another one it is the sum of the parts above that the subtune
+// needs, with the longest code for each of its effects, and at least the size
+// of the last frame. Init of the core calculates the same (rows.S, buffer.S,
 // ymxr_bslot).
 func Slot(flags, effects, sync, g int) int {
+	if flags&coreDefer != 0 {
+		return SlotRows
+	}
 	i := effects >> 4 & 7
 	if sync&0x80 != 0 {
 		i += 8
@@ -1103,5 +1102,5 @@ func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
 	if err != nil {
 		return nil, err
 	}
-	return Link(core, table, BlocksOf(tunes, loops, options.Buffered))
+	return Link(core, table, BlocksOf(tunes, loops, options.Buffered && !defers))
 }

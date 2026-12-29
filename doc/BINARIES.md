@@ -471,13 +471,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,004 | - |
+| `YMXR_sndh-defer.bin` | 12 | 3,052 | - |
 | `YMXR_sndh-map.bin` | 20 | 24,510 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 18,388 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 2,706 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -544,11 +544,11 @@ not change these sizes.
 | Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
 |---|---:|---:|---:|
 | Base | 2,196 | 3,616 | 602 |
-| Defer | 2,372 | 3,944 | 634 |
+| Defer | 2,372 | 2,972 | 272 |
 | Map | 2,344 | 4,892 | 1,126 |
 | Map, absolute | 2,344 | 5,036 | 1,198 |
-| Defer and map | 2,520 | 5,788 | 1,422 |
-| Defer and map, absolute | 2,520 | 5,980 | 1,518 |
+| Defer and map | 2,520 | 3,120 | 272 |
+| Defer and map, absolute | 2,520 | 3,120 | 272 |
 | Monitor increment | 0 | 0 | 0 |
 
 The *descriptor* is bytes 12 to 35, or to 39 with lookup. In a buffered
@@ -724,18 +724,24 @@ end with `rte`. A tick costs 12 cycles more for the jump, plus the time
 of the routine.
 
 Note: a handler that lowered the interrupt level enters the routine at
-level 5, where any timer can interrupt it. In a buffered core this is
-also the case at the end of a pass, for an effect that counts its passes
-(performance.md, *Deferred starts in the buffered player*). In a carried
-core these are all effects of a tune with deferred starts.
+level 5, where any timer can interrupt it.
 
 **2.12 Buffered cores.** A core with bit 7 of the flags (2.3) prepares
-frames before they are played. The routine *advance* does this. It reads
-the next row, does the work of the frame procedure (SPEC.md 4), and
-calculates what the ticks will have done by then. The result goes in a
-*slot*: values for the registers, and 68000 code for all other writes.
-In each frame play executes one slot. Init makes the initial claims
-(5.3), and begins with an empty ring.
+frames before they are played. The routine *advance* does this, and the
+result goes in a *slot*. In each frame play uses one slot. Init makes
+the initial claims (5.3), and begins with an empty ring. There are two
+kinds of slot:
+
+- **Without bit 3, Defer**, the slot is a *slot of code*. Advance reads
+  the next row, does the work of the frame procedure (SPEC.md 4), and
+  calculates what the ticks will have done by then. The slot has values
+  for the registers, and 68000 code for all other writes.
+- **With bit 3**, it is a *slot of a row*. Advance reads the next row
+  and copies it into the slot, together with the values for the
+  registers. For each effect that defers a start in this row, it also
+  writes an *event*: the address of the routine for this start, and the
+  values that depend only on the row. Play does the rest of the frame
+  procedure, and reads the timers itself.
 
 Advance does not write to the chip, the MFP, the vectors or the
 handlers. It writes only to the workspace, and to memory that a tick
@@ -760,7 +766,8 @@ even addresses, and are reserved from init to exit.
 Before init the host writes the address, B, both parts of L, and G. An L
 of 0 means L0 = 2,457,600 MFP cycles / rate of the tune. With a G of 0
 there are no tests for events near the start of a frame (see below).
-Init clears bytes 8 to 15.
+Init clears bytes 8 to 15. A core with slots of a row does not read L
+and G.
 
 For each subtune, init calculates the size S of the largest slot from
 bytes 8 and 10 of the bound tune (1.1) and from G. Slot i begins at i ×
@@ -769,8 +776,9 @@ two, init returns -1 (2.7 step 6). If the host does not supply a ring,
 the core uses two slots of S bytes in its workspace, which has 2 ×
 `FRAME_MAX` bytes for them, with L0 and a G of 0.
 
-S is calculated like this. Begin with the 40 bytes of the frame. For
-each effect that the tune uses, bits 0 to 3 of byte 8, add its longest
+A slot of a row is 272 bytes for every subtune. For a slot of code S is
+calculated like this. Begin with the 40 bytes of the frame. For each
+effect that the tune uses, bits 0 to 3 of byte 8, add its longest
 path, from row i of the second table. i is bits 6 to 4 of byte 8, plus 8
 if bit 7 of byte 10 is set. Then apply the other rows of the first table
 in order.
@@ -788,29 +796,29 @@ The lengths depend on how ticks read only with lookup, where absolute
 reads have a separate column. Callbacks and the raster monitor do not
 change them.
 
-| i | without the lookup | the deferred start | the lookup | the lookup, absolute | both | both, absolute |
-|---|---|---|---|---|---|---|
-| 0 | 86 | 86 | 98 | 104 | 98 | 104 |
-| 1 | 86 | 98 | 98 | 104 | 106 | 112 |
-| 2 | 86 | 86 | 98 | 104 | 98 | 104 |
-| 3 | 86 | 98 | 98 | 104 | 188 | 206 |
-| 4 | 86 | 86 | 156 | 174 | 156 | 174 |
-| 5 | 86 | 98 | 156 | 174 | 206 | 230 |
-| 6 | 86 | 86 | 156 | 174 | 156 | 174 |
-| 7 | 86 | 98 | 156 | 174 | 230 | 254 |
-| 8 | 96 | 96 | 108 | 114 | 108 | 114 |
-| 9 | 96 | 104 | 108 | 114 | 116 | 122 |
-| 10 | 96 | 96 | 108 | 114 | 108 | 114 |
-| 11 | 96 | 104 | 108 | 114 | 188 | 206 |
-| 12 | 96 | 96 | 166 | 184 | 166 | 184 |
-| 13 | 96 | 104 | 166 | 184 | 216 | 240 |
-| 14 | 96 | 96 | 166 | 184 | 166 | 184 |
-| 15 | 96 | 104 | 166 | 184 | 240 | 264 |
+| i | without the lookup | the lookup | the lookup, absolute |
+|---|---|---|---|
+| 0 | 86 | 98 | 104 |
+| 1 | 86 | 98 | 104 |
+| 2 | 86 | 98 | 104 |
+| 3 | 86 | 98 | 104 |
+| 4 | 86 | 156 | 174 |
+| 5 | 86 | 156 | 174 |
+| 6 | 86 | 156 | 174 |
+| 7 | 86 | 156 | 174 |
+| 8 | 96 | 108 | 114 |
+| 9 | 96 | 108 | 114 |
+| 10 | 96 | 108 | 114 |
+| 11 | 96 | 108 | 114 |
+| 12 | 96 | 166 | 184 |
+| 13 | 96 | 166 | 184 |
+| 14 | 96 | 166 | 184 |
+| 15 | 96 | 166 | 184 |
 
 `FRAME_MAX` is the largest S that a core can need, at offset 36 of the
-descriptor, or 40 with lookup (2.2). It is the S for four effects with
-row 15, a sync, claims, a G other than 0 and, with lookup, copy from
-frame.
+descriptor, or 40 with lookup (2.2). It is 272 for slots of a row. For
+slots of code it is the S for four effects with row 15, a sync, claims,
+a G other than 0 and, with lookup, copy from frame.
 
 | offset | bytes | field of the slot |
 |---|---|---|
@@ -819,7 +827,11 @@ frame.
 | 6 | 2 | -6 × n for n register words, at most 14 |
 | 8 | 28 | n words (high byte register, low byte value), space for 14 |
 | 36 | 2 | Next slot index, 0 in last slot |
-| 38 | | Frame code ending in `jmp (a5)` |
+| 38 | | Slot of code: frame code ending in `jmp (a5)` |
+| 38 | 54 | Slot of a row: the row, in the order of the packed table |
+| 92 | 112 | Slot of a row: an event of 28 bytes for each effect |
+| 204 | 40 | Slot of a row: the data of the syncs, if the tune syncs a voice |
+| 244 | 28 | Slot of a row: a copy of the n words, if the tune syncs a voice or copies from frame |
 
 Init writes bytes 0 to 7 and the word at 36. When play enters the code
 of a slot, `a0` is the workspace, `a3` the slot, `a4` the base of the
@@ -839,16 +851,22 @@ on that path is longer than 16 cycles, so a tick waits for 16 cycles at
 most. The busy byte is -1 while it runs. For each frame it does the
 following:
 
-1. Stop if full. Stop also if the row sets the note with a coarse bit
-   of 1, while a frame in the ring moves the same effect to another
-   chain (1.6).
+1. Stop if full. With slots of code, stop also if the row sets the note
+   with a coarse bit of 1, while a frame in the ring moves the same
+   effect to another chain (1.6).
 2. After the last nonrepeating row append one end slot (block
    address 0, code returning -1 from play). Advance write index
    and stop.
-3. Prepare the next row. Store chip writes in the register block
-   and encode MFP, vector, handler and page writes as slot code.
-   For claim entries append a block write call then entry calls
-   in order (5.3, SPEC.md 4.2).
+3. Prepare the next row. Store chip writes in the register block. In a
+   slot of code, encode MFP, vector, handler and page writes as code.
+   For claim entries append a block write call then entry calls in
+   order (5.3, SPEC.md 4.2). In a slot of a row, copy the row. In a tune
+   that syncs a voice, also store the frame values of the three voices
+   after this row, their sync lengths, and the voices to sync. In such a
+   tune, and in one that copies from frame, store a copy of the register
+   block. If the block differs from that copy, play writes its words back
+   into the row, and reads the voices from the row again. A change by a
+   host then applies to the frame of that slot.
 4. Advance write index.
 
 **Init and exit during advance.** An interrupt must not call init or
@@ -862,42 +880,42 @@ reserved until advance has returned.
 running, play interrupted it, and returns without a change to the chip
 or the timers. Otherwise it first prepares one frame.
 
-Then play executes the code of the slot, and writes the register block,
+With a slot of a row, play writes the register block, and then does the
+frame procedure for the row, as a core without buffering does. With a
+slot of code, it executes the code, and writes the register block,
 unless that code already did. Copy from frame sets the frame values
 before the first register is written (SPEC.md 4.4). After that the read
 index goes to the next slot. At the end slot it stays, and play returns
 -1 (2.9). Exit empties the ring and restores the claimed timers (5.3).
 
-**Live timer reads.** Some values are only known when the frame plays,
-and the code of the slot then reads them: the place at a start, the half
-of a square, the select of the other timer in a shared register, and at
-a recut whether the timer is counting. Only values that this frame needs
-are read.
+**Live timer reads.** The rest of this section, up to the note at its
+end, is about slots of code. Some values are only known when the frame
+plays, and the code of the slot then reads them: the place at a start,
+the half of a square, the select of the other timer in a shared
+register, and at a recut whether the timer is counting. Only values that
+this frame needs are read.
 
 **Predicted ticks.** What later frames need is calculated ahead: the
 select of each timer, and the handler that runs. For a source that plays
-once, a source under a cut, and a source with a pending start, advance
-also calculates when the next tick comes. It counts L for each frame,
-from the start or the last change of the timer.
+once and a source under a cut, advance also calculates when the next tick
+comes. It counts L for each frame, from the start or the last change of
+the timer.
 
-A play call can come up to G MFP cycles early or late. If an event, such
-as the end of a source, is that close to the predicted start of a frame,
+A play call can come up to G MFP cycles early or late. If the end of a
+source that plays once is that close to the predicted start of a frame,
 it is not certain which comes first. The slot of that frame then has a
-test. If the event has not happened yet, play does its work, up to G
-cycles early. For a switch that is early, play points the vector of the
-timer to a routine in the core, and the next tick makes the writes of
-the installer there.
+test. If the source has not ended yet, play ends it, up to G cycles
+early.
 
-To do this, play runs the ticks up to the event, floor(G / T) + 1 of
+To do this, play runs the ticks up to the end, floor(G / T) + 1 of
 them if the calls are exactly L apart. T is the prescaler times the
 count, in MFP cycles. There is a limit to their number. One tick above
-it, the writes to the timer are left out. Above that, the event is left
-to a later tick of the timer.
+it, the writes to the timer are left out. Above that, the end is left to
+a later tick of the timer.
 
 | Event limit | Value |
 |---|---:|
 | Maximum ticks | 31 |
-| Maximum ticks before an arming | 5 |
 | First excess tick | 32 |
 | G range (MFP cycles) | 0 to 32,767 |
 | G upper bound, exclusive (multiples of shortest T) | 31 |
@@ -909,26 +927,6 @@ to a later tick of the timer.
 | Interrupt entry and `rte` (68000 cycles) | 64 |
 
 With a shorter T, a core without buffering loses ticks too.
-
-For a deferred start this limit is wider, because an arming that misses
-the last tick of a pass waits for a whole pass. If the model has that
-tick at most G + L / 8 before or after the call, the code of the frame
-has the pass count of the effect after it, modulo 256. At the arming,
-play subtracts it from the real count:
-
-| Difference | What play does |
-|---|---|
-| 0 or more | Makes the start, since the tick has come |
-| -1 | Writes the hook, and the tick makes the start |
-| -2 to -5 | Runs the ticks up to the end of the pass before, at most five of them, then writes the hook |
-| Below -5 | Writes the hook, since the timer has lost ticks |
-
-The handlers of a pitch source do not count their passes. For these play
-calculates the difference from the vector and the counter of the timer.
-
-A row can defer a start after a source that plays once and has ended in
-the model. If the timer still counts, play first runs its last ticks, at
-most five of them.
 
 To replace the value of a register, change its byte in the block of the
 next slot before play

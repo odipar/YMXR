@@ -88,16 +88,6 @@ final class Load extends Ticked.Plain {
     static final int AIMED_MONITOR = 12;
     static final int PITCH_MONITOR = 28;
 
-    /** The cycles that are added on a buffered core with deferred starts, for
-     *  an effect that does not count its passes and for one that does. They
-     *  are for the end of a pass, a source of one row, row 1 of a square, and
-     *  copy from frame on its faster handler. The first of two pairs is for
-     *  the highest effect, and the second for the others. */
-    static final int[][] PASS = {{24, 40}, {24, 48}};
-    static final int[][] PASS_ONE = {{32, 48}, {24, 40}};
-    static final int[][] PASS_SQUARE = {{0, 20}, {0, 20}};
-    static final int[][] PASS_AIMED = {{12, 20}, {12, 20}};
-
     private final TuneFile tune;
     private final int loops;
     private final String[] kinds;
@@ -131,12 +121,10 @@ final class Load extends Ticked.Plain {
      *  copy from frame, and those that run it, a bit for each. */
     private int untested;
     private int aimed;
-    /** Whether a buffered core starts a source of one column that plays once
-     *  on the counted handler. */
+    /** Whether the core is a buffered one that starts a source of one column
+     *  that plays once on the counted handler. A core with deferred starts
+     *  starts it as the plain core does. */
     private final boolean once;
-    /** For each effect 1 if it counts its passes and 0 if not, or null on a
-     *  core without the count. */
-    private final int @Nullable [] passes;
     private long cycles;
 
     private Load(TuneFile tune, Ticked.Song song, long length, int flags, int loops,
@@ -155,14 +143,8 @@ final class Load extends Ticked.Plain {
         highest = lean != 0 ? -1 : highest(tune.effects());
         monitor = (flags & Sndh.CORE_MONITOR) != 0 ? MONITOR : 0;
         absolute = (flags & Sndh.CORE_PCREL) != 0 ? 0 : ABSOLUTE;
-        once = core != null && core.mapped() && song.cutAt >= 0
+        once = core != null && !core.defers() && core.mapped() && song.cutAt >= 0
                 && !Ticked.Following.early(song);
-        if (core == null || !core.defers()) {
-            passes = null;
-        } else {
-            int counts = (tune.effects() & Columns.DEFERS) != 0 ? core.defer() : 0;
-            passes = new int[] {counts & 1, counts >> 1 & 1, counts >> 2 & 1, counts >> 3 & 1};
-        }
     }
 
     /** The highest effect of a tune with these effects, or -1 without any. */
@@ -344,21 +326,19 @@ final class Load extends Ticked.Plain {
         if (copied) {
             return (aimed >> i & 1) != 0
                     ? AIMED[columns - 1][lean] + (monitor != 0 ? AIMED_MONITOR : 0) - saved
-                            + pass(PASS_AIMED, i)
                     : COPIED[columns - 1][lean] + absolute * columns
-                            + (mapping[i] != 0 ? MAPPED : 0) + pass(PASS, i);
+                            + (mapping[i] != 0 ? MAPPED : 0);
         }
         String kind = kinds[effect.source];
         if (kind.equals("one") && !counted[i]) {
-            return ONE[lean] - saved + pass(PASS_ONE, i);
+            return ONE[lean] - saved;
         }
         if (kind.equals("square") && !counted[i]
                 || (loops & 1 << i) != 0 && Loops.in(tune, effect.source)) {
-            return SQUARE[lean] - saved + pass(PASS_SQUARE, i);
+            return SQUARE[lean] - saved;
         }
         return (counted[i] ? COUNTED : MARKED)[columns - 1][lean] + absolute * columns
-                + (mapping[i] != 0 ? MAPPED : 0) + (raises(effect) ? RAISED : 0) - saved
-                + pass(PASS, i);
+                + (mapping[i] != 0 ? MAPPED : 0) + (raises(effect) ? RAISED : 0) - saved;
     }
 
     /** Whether each tick of an effect first writes 15 to the coarse register
@@ -382,12 +362,6 @@ final class Load extends Ticked.Plain {
             }
         }
         return false;
-    }
-
-    /** The cycles that a tick of effect {@code i} needs more if it ends a
-     *  pass, on a buffered core with deferred starts. */
-    private int pass(int[][] more, int i) {
-        return passes == null || !last(i) ? 0 : more[i == highest ? 0 : 1][passes[i]];
     }
 
     /** The rate at which a program plays a tune from the VBL on a PAL

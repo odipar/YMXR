@@ -248,9 +248,14 @@ class ChoiceTest {
         IntSummaryStatistics few = at(added, "none of these");
         String small = Math.round(few.getMin() / 1000.0) + " to "
                 + Math.round(few.getMax() / 1000.0) + " KB ";
-        String large = Math.round(at(added, "deferred starts").getMin() / 1000.0) + " to "
-                + Math.round(at(added, "both").getMax() / 1000.0) + " KB with deferred starts,"
-                + " mappings, cuts, copies from frame or pitch sources";
+        String large = Math.round(Math.min(at(added, "mappings, cuts or copies from frame").getMin(),
+                at(added, "pitch sources").getMin()) / 1000.0) + " to "
+                + Math.round(Math.max(at(added, "mappings, cuts or copies from frame").getMax(),
+                at(added, "pitch sources").getMax()) / 1000.0) + " KB with mappings, cuts,"
+                + " copies from frame or pitch sources. A tune with deferred starts needs ";
+        long least = Math.round(at(added, "deferred starts").getMin() / 1000.0);
+        assertEquals(least, Math.round(at(added, "both").getMax() / 1000.0));
+        large += least + " KB more";
         has(Path.of("doc/buffered.md"), small + "larger, or " + large);
         has(PERFORMANCE, small + "more memory, or " + large);
         added.forEach((features, bytes) -> assertEquals(List.of(grouped(bytes.getMin())

@@ -1057,29 +1057,28 @@ final class RigCallsTest {
                         + " does not play the kit without ticks:\n" + said));
     }
 
-    /** A tune in which the play call does a switch before its tick, in a
-     *  frame whose row writes the same timer. It runs with the two values of
-     *  G that the tools use for a tune with effects. Each later tick of the
-     *  timer must be at the same time on both players, and each run must
-     *  reach its last frame. The function near_switches of the rig makes the
-     *  tune, and buffered.md has the rule. */
+    /** The tunes with a switch just before or just after a play call, from the
+     *  functions near_starts, near_switches and late_calls of the rig, on the
+     *  complete core and on a linked one. The rows of that call write the
+     *  timer of the switch. In the second run of each tune the odd calls come
+     *  late, so the switches after them come before them. */
     @TestFactory
-    Stream<DynamicTest> theRigPerformsTheSwitchesOfAPlayCall() {
-        return played(List.of(List.of("-near102"), List.of("-near506")), "", near -> {
+    Stream<DynamicTest> theRigPlaysASwitchBesideAPlayCall() {
+        return played(List.of(List.of(), List.of("-linked")), "the complete core", linked -> {
             List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
-            argv.addAll(near);
+            argv.addAll(linked);
             argv.addAll(List.of("-frames120", "-j1",
-                    "deferred-switches-just-past-a-call-whose-row-writes-the-timer"));
+                    "deferred-starts-that-change-the-prescaler-of-a-running-timer-near-a-frame",
+                    "deferred-switches-just-past-a-call-whose-row-writes-the-timer",
+                    "a-count-after-a-deferred-start-that-resets-the-timer-at-a-late-call",
+                    "a-count-past-a-tick-that-comes-before-a-late-call",
+                    "a-start-past-a-tick-that-comes-before-a-late-call"));
             return argv;
         }, (argv, said) -> {
             theDtxRigIsThere();
-            assertTrue(said.startsWith("0\n")
-                            && said.contains(": 1 tunes, 0 left out")
-                            && Pattern.compile("[1-9][0-9]* switches with the writes at play")
-                                    .matcher(said).find()
-                            && said.contains(" 0 runs ended there"),
+            assertTrue(said.startsWith("0\n") && said.contains("\n5 tunes, 0 left out"),
                     () -> RIG + " " + String.join(" ", argv)
-                            + " does not perform the switches:\n" + said);
+                            + " does not play the switches:\n" + said);
         });
     }
 
@@ -1134,34 +1133,6 @@ final class RigCallsTest {
             assertTrue(said.startsWith("0\n") && said.contains("\n7 tunes, 0 left out"),
                     () -> RIG + " " + String.join(" ", argv)
                             + " does not play the recuts:\n" + said);
-        });
-    }
-
-    /** Three tunes in which the play call comes at the tick of a switch, from
-     *  the function late_calls of the rig. In the first, the rows after the
-     *  switch read the timer that the tick started. In the second, the call
-     *  comes after a tick that the model has after the row, and the run ends
-     *  there (buffered.md). In the third, the row starts that timer again.
-     *  The first and the third must reach their last frame. */
-    @TestFactory
-    Stream<DynamicTest> theRigFollowsTheTimersOfALateCall() {
-        return played(List.of(
-                List.of("a-count-after-a-deferred-start-that-resets-the-timer-at-a-late-call"),
-                List.of("a-count-past-a-tick-that-comes-before-a-late-call"),
-                List.of("a-start-past-a-tick-that-comes-before-a-late-call")), "", tune -> {
-            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer",
-                    "-neara102", "-frames120", "-j1"));
-            argv.addAll(tune);
-            return argv;
-        }, (argv, said) -> {
-            theDtxRigIsThere();
-            int ended = argv.getLast().contains("a-count-past") ? 1 : 0;
-            assertTrue(said.startsWith("0\n")
-                            && said.contains(": 1 tunes, 0 left out")
-                            && Pattern.compile("[1-9][0-9]* of them latched").matcher(said).find()
-                            && said.contains(" " + ended + " runs ended there"),
-                    () -> RIG + " " + String.join(" ", argv)
-                            + " does not follow the timers:\n" + said);
         });
     }
 
@@ -1234,22 +1205,17 @@ final class RigCallsTest {
     }
 
     /** The tunes in ym/ticked/fractions.json, which change the prescaler
-     *  before and after a deferred start. The prediction of the next tick
-     *  must be that of the timer, also when the play call makes the start
-     *  (-near102). */
-    @TestFactory
-    Stream<DynamicTest> theRigKeepsTheFractionOfADeferredStart() {
-        return played(List.of(List.of(), List.of("-near102")), "without -near", near -> {
-            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
-            argv.addAll(near);
-            argv.addAll(List.of("-frames120", "-j1", "fraction", "near"));
-            return argv;
-        }, (argv, said) -> {
-            theDtxRigIsThere();
-            assertTrue(said.startsWith("0\n") && said.contains("2 tunes, 0 left out"),
-                    () -> RIG + " " + String.join(" ", argv)
-                            + " does not keep the fraction:\n" + said);
-        });
+     *  before and after a deferred start. */
+    @Test
+    void theRigKeepsTheFractionOfADeferredStart() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "fraction", "near");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n2 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not keep the fraction:\n" + said);
     }
 
     /** The tune of the rig with two deferred starts after a loop of 2^31 MFP
@@ -1334,8 +1300,7 @@ final class RigCallsTest {
     /** The tunes that set another prescaler on a running timer, two for each
      *  timer (ym/ticked/prescalers.json). Both players must read the data
      *  register before that write (SPEC.md 1.9.4). In the last four a
-     *  deferred start makes it, in the play call or in the routine for a
-     *  late one. */
+     *  deferred start makes it. */
     @TestFactory
     Stream<DynamicTest> theRigReadsTheCountBeforeANewPrescaler() throws Exception {
         List<byte[]> files = TickedTest.files("prescalers.json");
@@ -1345,7 +1310,7 @@ final class RigCallsTest {
             Files.write(file, files.get(k));
             names.add(file.toString());
         }
-        return played(List.of(List.of(), List.of("-defer", "-near", "-frames600")),
+        return played(List.of(List.of(), List.of("-defer", "-frames600")),
                 "in the frame", late -> {
                     List<String> argv = new ArrayList<>(List.of("-ticked", "-j1"));
                     argv.addAll(late);
@@ -1527,7 +1492,7 @@ final class RigCallsTest {
      *  init, a stop or a restore could use the installer of an effect without
      *  deferred starts, and would then read or write the code that follows it
      *  (doc/tools.md 17.1). In five of the six tunes one installer is left
-     *  out and another is kept, and two stop while a deferred start is
+     *  out and another is kept, and these stop while a deferred start is
      *  waiting. */
     @TestFactory
     Stream<DynamicTest> theRigStopsAndSwitchesOnLinkedBufferedPlayers() {
@@ -1545,8 +1510,9 @@ final class RigCallsTest {
             assertTrue(said.startsWith("0\n")
                             && said.contains("\n6 tunes, 0 left out, 5 with an installer kept"
                                     + " and one left out")
-                            && Pattern.compile(" [2-9] stops with a hook in place, [1-9][0-9]*"
-                                    + " restores$", Pattern.MULTILINE).matcher(said).find(),
+                            && Pattern.compile(" [1-9][0-9]* stops with a hook in place,"
+                                    + " [1-9][0-9]* restores$", Pattern.MULTILINE)
+                                    .matcher(said).find(),
                     () -> RIG + " " + String.join(" ", argv)
                             + " does not stop or switch as on the whole core:\n" + said);
         });

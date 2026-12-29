@@ -139,15 +139,6 @@
 ; the start (deferred.S, ymxr_pend). a3 is clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
-; In the buffered player the records are ahead of the calls of play, so the
-; stop reads the installer instead (deferred.S, ymxr_bunhook). d0 and d1 are
-; clobbered.
-                moveq   #\i,d1
-                bsr.w   ymxr_bunhook
-                move.w  d0,(a3)
-                clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
-                .else
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
                 movea.l \i*FX_SIZE+WS_FX+FX_HOOK(a6),a3
@@ -155,42 +146,17 @@
                 clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
 .no\~:
                 .endif
-                .endif
                 .endm
 
-; UNHOOKP, UNHOOKW and UNHOOKR: drop a deferred start at a restore, after which
-; the effect can start again (play.S, ymxr_restore0). UNHOOKP is before the part
-; at level 7, UNHOOKW in it, and UNHOOKR after it. a0 and a6 are the workspace.
-; d0 to d3 and a3 are clobbered.
-;
-; In the player without the ring, UNHOOKR is the drop of a row with a stop
+; UNHOOKR: drops a deferred start at a restore, after which the effect can
+; start again (play.S, ymxr_restore0). It is the drop of a row with a stop
 ; (deferred.S, ymxr_pend). If a tick has made the start already, the record
 ; becomes that of the new source. A later start without a reset of the place
 ; needs this record to read the place. By then the host has the timer again, so
-; another tick of the effect cannot come in between.
-;
-; In the buffered player, UNHOOKP reads the installer into d2 and d3
-; (deferred.S, ymxr_bunhook), and UNHOOKW writes the word. The advance has
-; dropped the start in the record already (play.S, ymxr_clrun). FX_PENDING can
-; now be that of a start in a later row, so it stays as it is.
-                .macro  UNHOOKP i
-                .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
-                moveq   #\i,d1
-                bsr.w   ymxr_bunhook
-                move.l  a3,d2
-                move.w  d0,d3
-                .endif
-                .endif
-                .endm
-                .macro  UNHOOKW i
-                .if     YMXR_DEFER&YMXR_BUFFERED
-                movea.l d2,a3
-                move.w  d3,(a3)
-                .endif
-                .endm
+; another tick of the effect cannot come in between. a0 and a6 are the
+; workspace. d0 to d3 and a3 are clobbered.
                 .macro  UNHOOKR i
-                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+                .if     YMXR_DEFER
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
                 movem.l d4-d5/a5,-(sp)
@@ -252,30 +218,13 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
                 .endif
 
 ; PASSEND: the end of a path that ends a pass, because the source repeats or
-; halts.
-;
-; In a buffered core with deferred starts, it is a branch to code in the
-; general handler of the effect, \inst, in the same bank (TICK). That adds 1 to
-; the pass count of the effect before the end of interrupt, so ymxr_ptailn can
-; read whether the tick that ends the running pass has already happened
-; (buffer.S). The second bank comes after ymxr_bank1, so that label marks the
-; bank for which this is assembled.
-;
-; In any other core it is the end of interrupt and the rte, at \at.
-                .macro  PASSEND inst,colour,eoi,eoir,at
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                .if     ^^defined ymxr_bank1
-                bra.w   \{inst}_pass1
-                .else
-                bra.w   \{inst}_pass0
-                .endif
-                .else
+; halts: the end of interrupt and the rte, at \at.
+                .macro  PASSEND colour,eoi,eoir,at
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \at
-                .endif
                 .endm
 
 ; TICK: the general tick handler (SPEC.md 5). It writes the row at the place
@@ -327,43 +276,6 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
                 .else                           ; place's address
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                bra.w   \{name}_pass            ; as every kind's (PASSEND)
-\{name}_halt:   andi.b  #\keep,\ctrl.w
-                move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
-                                                ; is dropped, as below
-; The end of a pass, for this effect in this bank. The halt above and every
-; other handler of the effect branch to it (PASSEND). It adds 1 to the pass
-; count, a byte in WS_NPASS whose address init writes. Then it lowers the
-; interrupt level, or has two nops there, which init selects, and ends the
-; interrupt.
-;
-; The writes to the chip and to the count all come before the level is
-; lowered. Until the end of interrupt, the in-service bit masks this timer and
-; every lower one. A tick of a higher timer can therefore only interrupt after
-; the add. Without the lower level it comes after the rte. In both cases a
-; start that is deferred in a frame which interrupts there reads a count that
-; includes this tick. A tick of another effect does not change this count.
-;
-; The count of an effect is only read when a start of that effect is deferred
-; (ymxr_ptailn). For an effect that counts its passes, init writes the first
-; word of the add and the instruction for the level (init.S, ymxr_counts). For
-; any other effect it writes a bra.s past both, to the end of interrupt
-; (TICK_PSKIP).
-                .if     ^^defined ymxr_bank1
-\{inst}_pass1:
-                .else
-\{inst}_pass0:
-                .endif
-\{name}_pass:
-\{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
-                DROP    \{name}_psr
-\{name}_tail:   UNMARK  \colour
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x2
-                .else
 \{name}_tail:   UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -382,7 +294,6 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x3
-                .endif
                 .if     YMXR_DEFER
 ; For a deferred start, the first word of the path for the last row is
 ; replaced by a bra.s to here. The source then ends at its last row, and the
@@ -440,10 +351,10 @@ TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
                 .else                           ; place's address
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
+                PASSEND \colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x3
+                PASSEND \colour,\eoi,\eoir,\{name}_x3
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -731,10 +642,10 @@ WSAFE_SEL       equ     2-WSAFE
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-\{name}_lend:   PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
+\{name}_lend:   PASSEND \colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x3
+                PASSEND \colour,\eoi,\eoir,\{name}_x3
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -757,11 +668,6 @@ WSAFE_SEL       equ     2-WSAFE
 ;
 ; With SQ_NUMBERS, the handler also has the number of its row, in the low byte
 ; of the word with the row (SQ_ROW). The chip ignores this byte.
-;
-; In a buffered core with deferred starts, the handler of row 1 ends a pass.
-; If the effect counts its passes (PASSEND), init writes the add to the pass
-; count after the write of the vector, and otherwise the end follows directly.
-; The second handler has room for that (init.S, .sqrow).
                 .macro  SQROW   name,row,eoi,eoir,colour
 \name:
                 MARK    \colour
@@ -784,9 +690,6 @@ WSAFE_SEL       equ     2-WSAFE
                 .macro  SQUARE  name,eoi,eoir,colour,inst
                 SQROW   \name,0,\eoi,\eoir,\colour
                 SQROW   \{name}_other,1,\eoi,\eoir,\colour
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                ds.b    6                       ; room for the add
-                .endif
                 .if     YMXR_DEFER
 ; For a deferred start, the first word of the write of the vector in the
 ; handler of row 1 is replaced by a bra.s to here. That row is the last one, so
@@ -856,11 +759,6 @@ WSAFE_SEL       equ     2-WSAFE
 ; source is always row 0, so bit 5 of the control column does not change
 ; anything. As in the handlers above, a start writes the register into the
 ; select. The shape of the source, and not the register, selects the handler.
-;
-; In a buffered core with deferred starts, every tick ends a pass. For an
-; effect that counts its passes, init writes two nops here instead of lowering
-; the level. The level is then lowered in the general handler, after the add
-; to the pass count (PASSEND).
                 .macro  ONEROW  name,eoi,eoir,colour,inst
 \name:
                 MARK    \colour
@@ -868,15 +766,11 @@ WSAFE_SEL       equ     2-WSAFE
                                                 ; +4: the source's one row
 \{name}_end:
                 DROP    \{name}_sr
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x1
-                .else
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
-                .endif
                 .if     YMXR_DEFER
 ; For a deferred start, the first word after the write of the row is replaced
 ; by a bra.s to here. The only row is also the last one (SPEC.md 4.8), and
@@ -931,10 +825,8 @@ WSAFE_SEL       equ     2-WSAFE
 \{p}_HOOK       equ     \{name}_hook-\name
                 .endif
 \{p}_SR         equ     \{name}_sr-\name     ; the end after a row
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
 \{p}_X2         equ     \{name}_x2-\name     ; those of a pass and of a
 \{p}_X3         equ     \{name}_x3-\name     ; halt (PASSEND)
-                .endif
                 .endm
 
 ; INSTALL: the installer of an effect, which performs a deferred start. The
@@ -946,9 +838,7 @@ WSAFE_SEL       equ     2-WSAFE
 ; read and the write of a shared control register.
                 .macro  INSTALL name,ctrl,data,keep,ier,bit,shift,shared,vector,eoi,eoir,colour
 \name:
-                .if     YMXR_BUFFERED
-; A start sets the pass count of the effect to 0 (PASSEND). Init writes the
-; address.
+                .if     YMXR_CODED
 \{name}_zero:   clr.b   ($12345678).l           ; +2 the pass count's address
                 .endif
 \{name}_back:   move.w  #$4E71,($12345678).l    ; +2 the word, +4 its address
@@ -980,7 +870,7 @@ WSAFE_SEL       equ     2-WSAFE
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; A call of play can perform the start itself, before the tick of the timer
 ; comes (buffer.S, ymxr_pnact). _skip then branches to here. Only the vector
 ; is aimed at the new handler. The stop, the count and the select are left to

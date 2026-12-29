@@ -140,23 +140,12 @@ FX_FIRST3       equ     12              ; third column of a handler with
                                         ; several writes
 FX_ROWS         equ     16              ; R of the running source, if it
                                         ; has several columns or is counted
-                .if     (YMXR_BUFFERED=0)|(YMXR_DEFER=0)
 FX_PENDING      equ     20              ; a byte: a start is deferred, and the
                                         ; running handler has a hook
-                .endif
 FX_HOOKW        equ     22              ; the word that the hook replaced
 FX_ARMED        equ     24              ; the handler for the deferred start, of
                                         ; the two of a square that of its row
 FX_HOOK         equ     28              ; the address of that word
-                .if     YMXR_BUFFERED
-; The buffered core has that address in the installer instead.
-FX_ACN          equ     28              ; a byte: the count of a deferred start,
-                                        ; after a row has changed the rate, or
-                                        ; the count before a switch (below)
-FX_ARATE        equ     29              ; a byte: whose rate is in the record
-                                        ; (below)
-FX_AOF          equ     30              ; a word: the fraction of FX_AO (below)
-                .endif
 ARMOFF          equ     32              ; the mirror, for a deferred start: its
                                         ; target, its shape, its first rows
                                         ; and R, at the offsets above plus
@@ -217,50 +206,9 @@ FX_LCUR         equ     96              ; the page byte that a start writes
 FX_LFB          equ     97              ; the page of the first fallback
 FX_CUT          equ     98              ; the current cut, for later starts
 FX_CRUN         equ     99              ; the cut of the running source
-                .if     YMXR_BUFFERED
-; The additions of the buffered player:
-;
-; - FX_BLOOK, FX_BSEL, FX_BFX and FX_BSAFE: the model of the running handler
-;   (below).
-; - FX_MODEL: the model of the ticks of the timer.
-; - The same four as the first item for the handler of a deferred start,
-;   ARMOFF bytes further, with the number of the effect there too. The
-;   deferred start writes these as a start writes the record, and the switch
-;   copies them as one long (deferred.S, ymxr_take).
-; - FX_AMARK: a byte that EMARK writes for a deferred start.
-; - FX_BBANK: the bank of the running handler, 0 or BANK.
-; - FX_ANCHOR: the anchor of rule 4.
-FX_BLOOK        equ     100
-FX_BSEL         equ     101
-FX_BFX          equ     102
-FX_BSAFE        equ     103
-FX_MODEL        equ     104
-FX_AMARK        equ     FX_MODEL+1+ARMOFF
-FX_DEFERS       equ     136             ; not 0 if the effect defers starts
-FX_BBANK        equ     138
-FX_ANCHOR       equ     140
-FX_FSTART       equ     164
-FX_XD           equ     168
-FX_XE           equ     170
-FX_XDD          equ     172
-FX_XC           equ     175
-FX_XN           equ     182
-FX_XR           equ     183
-FX_FPH          equ     184
-FX_FPHF         equ     188
-FX_ROWF         equ     190
-FX_APASS        equ     191
-FX_SIZE         equ     192
-WS_TRANS        equ     2824
-WS_BASE         equ     2828
-                .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BSAFE+ARMOFF)>=FX_DEFERS)
-                .error  "the armed start's model overlaps the record"
-                .endif
-                .else
 FX_SIZE         equ     100
 WS_TRANS        equ     2456            ; the block of the transformations
 WS_BASE         equ     2460
-                .endif
                 .else
 FX_RUN          equ     20
 FX_MAP          equ     21
@@ -280,7 +228,7 @@ FX_LCUR         equ     52
 FX_LFB          equ     53
 FX_CUT          equ     54
 FX_CRUN         equ     55
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player's model of the running handler. Advance reads it instead
 ; of the vector and the first register in the handler (buffer.S, ymxr_brun;
 ; lookup_kinds.S, ymxr_kindof).
@@ -331,7 +279,7 @@ WS_BASE         equ     2284
                 .if     (FX_SIZE&3)<>0
                 .error  "an effect's record is off a long's multiple"
                 .endif
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 .if     FX_BSAFE>=FX_SIZE
                 .error  "the model of the running handler is past an effect's record"
                 .endif
@@ -341,27 +289,10 @@ WS_BASE         equ     2284
                 .endif
                 .else
                 .if     YMXR_DEFER
-                .if     YMXR_BUFFERED
-FX_BSEL         equ     34              ; the target of the running handler, in
-                                        ; the byte of the mirror for FX_COUNT,
-                                        ; which a deferred start does not use
-FX_BBANK        equ     58              ; the bank of the running handler, 0
-FX_MODEL        equ     60              ; or BANK, and the model. The byte
-FX_ANCHOR       equ     88              ; that EMARK writes for a deferred
-FX_AMARK        equ     FX_MODEL+1+ARMOFF ; start is inside the anchor
-FX_FSTART       equ     114
-FX_FPH          equ     118
-FX_FPHF         equ     122
-FX_ROWF         equ     124
-FX_APASS        equ     125
-FX_SIZE         equ     126
-WS_BASE         equ     2560
-                .else
 FX_SIZE         equ     64
 WS_BASE         equ     2312
-                .endif
                 .else
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 FX_MODEL        equ     20              ; after FX_ROWS: the model of the
 FX_FSTART       equ     48              ; ticks of the timer
 FX_FPH          equ     52
@@ -380,7 +311,7 @@ WS_BASE         equ     2136            ; of the place reads, if counted
                 .endif
                 .endif
 
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 ; The buffered player's model of the ticks of a timer (#473; buffer.S,
 ; ymxr_mfol), 28 bytes of the record. In this text, a timer change is a row
 ; that changes the timer of a source without a start that resets both its
@@ -397,15 +328,11 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;   3            a source that plays once, after its cut changes are
 ;                resolved (buffer.S, ymxr_bfol and ymxr_bres), or from a
 ;                timer change
-;   MARK_SWITCH  a source that plays once, from the switch of a deferred
-;                start (ymxr_mperf)
 ;   MARK_STOP    a stopped timer
 ;   MARK_ROW     a timer change in this frame
 ;   MARK_LOOP    a source that repeats, from a start that resets the
 ;                period and the place
 ;   MARK_LROW    a source that repeats, from a timer change
-;   MARK_LSWITCH a source that repeats, from the switch of a deferred
-;                start. The model uses the anchor below (ymxr_mperf)
 ;   MARK_DONE    added to a mark after the source has stopped its timer
 ;   MARK_LATE    added to a mark after a row has stopped the timer
 ;
@@ -416,8 +343,8 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;   FX_FSTOP  if WS_EARLY is set, the row that stops the timer. With the
 ;             lookup it is negative after a start with a cut, and -J after
 ;             the cut changes are resolved. While the list follows such a
-;             resolve or a switch, it is the complement of P0, the row of
-;             the first tick
+;             resolve, it is the complement of P0, the row of the first
+;             tick
 ;   FX_FHALT  the frame in which the source stops the timer
 ;   FX_FROM   the first row of the source, as the start wrote it in
 ;             FX_FIRST, if it ends later than the frame after the start, or
@@ -449,8 +376,7 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;             FX_FSTOP has the complement of that row
 ;   FX_FPH    the cycles from the call of play in frame s to tick 0, which
 ;             is one period before the first tick, and FX_FPHF their
-;             fraction. Both are 0 after a start. With deferred starts, the
-;             first entry writes FX_FPH
+;             fraction. Both are 0 after a start
 ;
 ; A timer change makes FX_MARK MARK_ROW until the pass of the next frame.
 ; FX_ROWF then has the flags of the row, and FX_FPH, FX_FPHF and FX_FHALT have
@@ -460,13 +386,6 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ; FX_FHALT (ymxr_mnew). Init also writes MARK_STOP, for a timer that is stopped
 ; until its first start: place 0, FX_FPH 0, which means a count that no row has
 ; written, and the parked row in FX_FROM (buffer.S, ymxr_minit).
-;
-; One kind of timer change is not calculated at once: a row that only writes
-; the count, and not the count that the timer already has, for a source that
-; repeats on an effect with deferred starts. It adds ROW_UNREAD to FX_ROWF.
-; FX_FHALT then has the old mark in its first byte and the old count in its
-; second. The pass of the next frame calculates from these where the timer was
-; (buffer.S, ymxr_mtcount and ymxr_mtread).
 ;
 ; MARK_RECUTS with XN_START in FX_XN is a start that the model has not read
 ; yet (#473, decision 19; emits.S, EHEAD). FX_FSTART is s + 1, and the first
@@ -493,30 +412,14 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ; it. A later row then changes this to MARK_STOP (buffer.S, ymxr_mtstop and
 ; ymxr_mlate).
 ;
-; On an effect with deferred starts, a row that resets the timer and the place
-; of a source that repeats makes the mark MARK_LOOP, like a start
-; (ymxr_mtakek).
+; Bit 3 is only set in the marks for a source that repeats. The model stops
+; following such a source, with mark 0, after a row that writes the timer
+; without a start, after a cut change, and after a start of another source that
+; repeats with a control byte below $E0 (ymxr_mtakes, ymxr_bfol).
 ;
-; Bit 3 is only set in the three marks for a source that repeats. On an effect
-; with deferred starts (FX_DEFERS), every row for such a source is a timer
-; change. On another effect the model stops following, with mark 0, after a
-; row that writes the timer without a start, after a cut change, and after a
-; start of another source that repeats with a control byte below $E0
-; (ymxr_mtakes, ymxr_bfol). Init sets FX_DEFERS if the tune defers starts,
-; which is bit 4 of the effects byte, and the bit of the effect in
-; ymxr_k_defer is 1 (init.S, ymxr_counts).
-;
-; FX_DEFERS is 0 on an effect without deferred starts. On the others it is:
-;
-; - $FF, unless one of the next two cases applies.
-; - 1 from the pass in which the model makes a deferred start (buffer.S,
-;   ymxr_mperf) to the next row of the effect. That row tests at play whether
-;   the tick has made the start (ymxr_emake).
-; - 2 in a row that has dropped a deferred start (deferred.S, ymxr_pend). If
-;   the row starts a square without a reset of the place, the vector is set
-;   at play from the running handler (ymxr_esquare).
+; Marks 4 and 10 are not used. MARK_LSWITCH is the highest mark of a timer that
+; the model follows, for the comparisons in buffer.S.
 MARK_RECUTS     equ     2
-MARK_SWITCH     equ     4
 MARK_STOP       equ     6
 MARK_ROW        equ     7
 MARK_LOOP       equ     8
@@ -524,23 +427,15 @@ MARK_LROW       equ     9
 MARK_LSWITCH    equ     10
 MARK_DONE       equ     $10
 MARK_LATE       equ     $20
-DROP_LOST       equ     3
 ROW_START       equ     8
 ROW_COUNT       equ     $10
-ROW_UNREAD      equ     4
 ROW_STOP        equ     2
 XC_SELECT       equ     $FF
 XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40
-                .if     YMXR_DEFER
-FX_PENDING      equ     FX_MODEL        ; one word with FX_MARK, which the
-FX_MARK         equ     FX_MODEL+1      ; pass reads at once (ymxr_mscan)
-FX_Q            equ     20
-                .else
 FX_MARK         equ     FX_MODEL
 FX_Q            equ     FX_MODEL+1
-                .endif
 FX_T            equ     FX_MODEL+2
 FX_FSTOP        equ     FX_MODEL+4
 FX_FHALT        equ     FX_MODEL+8
@@ -548,104 +443,6 @@ FX_FROM         equ     FX_MODEL+12
 FX_KEY          equ     FX_MODEL+16
 FX_RLIM         equ     FX_MODEL+20
 FX_RQ           equ     FX_MODEL+24
-                .if     YMXR_DEFER
-; A deferred start continues the phase of the running source, so the model has
-; to predict the tick in which it happens (rule 4 of stage 4, #473; buffer.S,
-; ymxr_mpf).
-;
-; The anchor is a moment from which the phase of the running source is known.
-; FX_AS is a frame. FX_AO is the time from the call of play in that frame to
-; tick 0, in MFP cycles, and FX_AOF is its fraction in 1/65,536 of a cycle.
-; Tick 0 is one period before the tick that reads row FX_AR. FX_AOK is set
-; while the record has these four.
-;
-; - A switch sets the anchor, and so does a cut change alone for a source that
-;   repeats (ymxr_mperf, ymxr_mrecut).
-; - A start and a timer change clear FX_AOK. A deferred start after a timer
-;   change calculates the anchor from what the model follows (ymxr_manch).
-;
-; The deferred start saves the count and the select of the running timer in
-; FX_AC and FX_ASEL, and the control byte of the start in FX_ACTL. The next
-; advance computes when the last row of the running source is read. FX_PD is
-; the time of that tick, from the call of play in frame FX_AS. FX_PF is the
-; first frame whose call of play comes after it, which is the frame of the
-; switch.
-;
-; FX_PENDING is $80 until that advance. After that it is $FF, or $FE if the
-; model cannot predict the switch, and the start is still deferred. The pass
-; of frame FX_PF replaces the record by that of the deferred start, and clears
-; FX_PENDING (buffer.S, ymxr_mperf).
-;
-; FX_APASS is the pass count of the effect (WS_NPASS) after tick 0, modulo
-; 256. It is 0 at a start that resets the timer and the place, and at the
-; switch, since these set the count to 0. When the anchor moves over ticks
-; that end a pass, those passes are added (ymxr_mpfs).
-;
-; While a start is deferred, a row that writes the count or the select changes
-; the running timer, and the start keeps its values (SPEC.md 4.8). Such a row
-; makes FX_PENDING $83, and the next pass predicts the switch at the new rate
-; (buffer.S, ymxr_mprow and ymxr_mprate). FX_ARATE marks what FX_SELECT and
-; FX_COUNT belong to:
-;
-; - 0: the running timer.
-; - 1: the deferred start, from the row that defers it.
-; - -1: a row has changed the rate while the start is deferred. FX_ACN is then
-;   the count of the start, whose select is in FX_ACTL. After the switch it
-;   stays -1 until a later timer change writes the count. FX_COUNT is then the
-;   count of the row, and FX_KEY has the select and the count of the timer
-;   (buffer.S, ymxr_mperfr). A start that resets the timer does not change it.
-;   The timer then runs at FX_COUNT, and FX_KEY gets that count before it is
-;   read again (ymxr_mrate and ymxr_mone).
-;
-; A row that drops the deferred start sets FX_ARATE to 1 less FX_PENDING,
-; which is DROP_LOST if the model did not predict the switch. It sets FX_MARK
-; to MARK_SWITCH. The rate of the timer is in FX_ASEL and FX_AC, until a row
-; that reads the timer copies it to FX_KEY (buffer.S, ymxr_mdrop).
-;
-; From a switch to the next row of the effect, FX_ACN has the count at which
-; the timer ran before the switch. The code that tests at play whether the
-; switch has happened has this count as a value (ymxr_bnmove, ymxr_emake).
-                .if     YMXR_MAP
-FX_AS           equ     FX_ANCHOR
-FX_AO           equ     FX_ANCHOR+4
-FX_AR           equ     FX_ANCHOR+8
-FX_PF           equ     FX_ANCHOR+12
-FX_PD           equ     FX_ANCHOR+16
-FX_AC           equ     FX_ANCHOR+20
-FX_ASEL         equ     FX_ANCHOR+21
-FX_AOK          equ     FX_ANCHOR+22
-FX_ACTL         equ     FX_ANCHOR+23
-                .if     (FX_ANCHOR+24)<>FX_FSTART
-                .error  "the anchor of rule 4 is apart from FX_FSTART"
-                .endif
-                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
-                .error  "the list of the recuts is apart from FX_FSTART"
-                .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_FPHF)
-                .error  "FX_FPH is apart from the list of the recuts or the record's end"
-                .endif
-                .if     ((FX_DEFERS+1)<>FX_AMARK)|((FX_AMARK+1)<>FX_BBANK)
-                .error  "the arming's mark is apart from its byte"
-                .endif
-                .else
-FX_AS           equ     FX_ANCHOR
-FX_AC           equ     FX_ANCHOR+4
-FX_ASEL         equ     FX_ANCHOR+6
-FX_AOK          equ     FX_ANCHOR+7
-FX_AO           equ     FX_ANCHOR+8
-FX_AR           equ     FX_ANCHOR+12
-FX_PF           equ     FX_ANCHOR+16
-FX_PD           equ     FX_ANCHOR+20
-FX_ACTL         equ     FX_ANCHOR+24
-FX_DEFERS       equ     FX_ANCHOR+25    ; not 0 if the effect defers starts
-                .if     (FX_ANCHOR+26)<>FX_FSTART
-                .error  "the anchor of rule 4 is apart from FX_FSTART"
-                .endif
-                .if     FX_AMARK<>(FX_ANCHOR+5)
-                .error  "the arming's mark is apart from its byte"
-                .endif
-                .endif
-                .else
                 .if     YMXR_MAP
                 .if     (FX_MODEL+28)<>FX_FSTART
                 .error  "the model of the timer's ticks is apart from FX_FSTART"
@@ -659,7 +456,6 @@ FX_DEFERS       equ     FX_ANCHOR+25    ; not 0 if the effect defers starts
                 .else
                 .if     (FX_MODEL+28)<>FX_FSTART
                 .error  "the model of the timer's ticks is apart from FX_FSTART"
-                .endif
                 .endif
                 .endif
                 .if     FX_MODEL<(FX_ROWS+4)
@@ -749,23 +545,6 @@ BS_CODE         equ     BS_NEXT+2
 ;   place: the fill (10), the write of the page byte (8), the move (18), and
 ;   the reset of three columns (44).
 FX_START        equ     62
-; With deferred starts, a row can defer a start instead of the stop, the
-; start, the count and the select (deferred.S, ymxr_arm). That is ymxr_parm
-; and its word (6), the start of a counted source of three columns at the
-; place, with the call, the place and the values of ymxr_pw (54), and at most
-; 30 bytes for ymxr_ptail: the call and its values with the test for a last
-; row near the call of play. A drop before a start is the call of ymxr_pdrop
-; and the installer (8). A row has at most one of these: that drop, the test of
-; ymxr_emake (6), and the call of ymxr_pother or ymxr_qother (8). A row that
-; defers a start on a halted timer can have ymxr_pnlast (6) and ymxr_emake. It is
-; a start in the same frame, which fits with both.
-                .if     YMXR_DEFER
-FX_ARM          equ     6+54+30
-FX_DROP         equ     8
-                .else
-FX_ARM          equ     0
-FX_DROP         equ     0
-                .endif
                 .if     YMXR_MAP
 FX_FILL         equ     4+4+2
 FX_ROW          equ     4+4+4
@@ -790,30 +569,9 @@ FX_RECUT        equ     4+FX_ROW+8+4+2+2+(3*(2+(2*CELL_SIZE)))+2+2+2+2
                 .if     ((FX_LOOK+8)>FX_REMAP)|((FX_LOOK+8+FX_FILL+8+FX_RESET)>(FX_RECUT+FX_REMAP))
                 .error  "a path under a cut is past the bytes of a recut and a remap"
                 .endif
-; With deferred starts as well, a remap and a cut change while a start is
-; deferred each add a part around the move, with the call of ymxr_prehook and
-; its values (lookup_remap.S; buffer.S, ymxr_bxrecut). The cut change also
-; adds the places in the handler of the deferred start (ymxr_pxp). A deferred
-; start with a mapping comes instead of the start: the fill, ymxr_parm, the
-; call of ymxr_pla, the place, the values of ymxr_pl and those of ymxr_ptail,
-; 24 bytes longer than FX_LOOK.
-                .if     YMXR_DEFER
-FX_REHOOK       equ     6+2+4+4+4+2+2
-FX_XPL          equ     4+2+4+(3*CELL_SIZE)+2
-FX_PEND         equ     (2*FX_REHOOK)+FX_XPL
+FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16
                 .else
-FX_REHOOK       equ     0
-FX_PEND         equ     0
-                .endif
-FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16+FX_DROP+FX_PEND
-                .if     YMXR_DEFER&((FX_REMAP+FX_REHOOK+FX_LOOK+24)>(FX_LONGEST-FX_DROP))
-                .error  "an arming through a mapping is past the bytes of an effect's longest path"
-                .endif
-                .else
-FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
-                .endif
-                .if     YMXR_DEFER&(FX_ARM>(FX_LONGEST-FX_DROP))
-                .error  "an arming is past the bytes of an effect's longest path"
+FX_LONGEST      equ     12+FX_START+6+16
                 .endif
 ; With the lookup, copy from frame also adds writes (buffer.S, play.S):
 ;
@@ -825,29 +583,60 @@ FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
 ;   and its vector (32)
 ; - the frame values in the first words of four handlers for a sync target (6
 ;   each)
-;
-; If a frame has registers that wait on a deferred start, it also has the call
-; of ymxr_pblock (copy_ring.S). That is 6 bytes, and 6 for each of these
-; registers, which do not get an immediate. The call fits in the parts above:
-;
-; - Without an aim, the registers with an immediate and those that wait are at
-;   most 14. That is 90 bytes, and the parts of the immediates and the aim are
-;   104.
-; - With an aim, the vector of the effect that it is for and that of each
-;   effect with a deferred start are not written back, and the parts of these
-;   vectors are also left. For one, two and three deferred starts, the call,
-;   the immediates and the aim are at most 110, 122 and 104 bytes, of 120, 128
-;   and 136.
                 .if     YMXR_MAP
 FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*6)
                 .else
 FX_COPY         equ     0
                 .endif
 ; The tests for the events near the start of the frame, at the head of its
-; code (#473, decision 1; buffer.S, ymxr_bnmove): a halt and a switch for each
-; effect, with a call and a word each (6).
+; code (#473, decision 1; buffer.S, ymxr_bnmove): room for two for each effect,
+; with a call and a word each (6).
 FX_NEAR         equ     8*6
+                .if     YMXR_ROWS
+ROW_MAX         equ     54                      ; the most columns
+; The armed event of an effect, in a slot after the row. The advance writes it
+; for a row that defers a start (rows.S, ymxr_events), and play reads it
+; from the first field to the last (ymxr_sarm).
+EV_RUN          equ     0               ; a word: the routine, from ymxr_sgo
+EV_ACUT         equ     2               ; a byte: FX_ACUT, for no cut
+EV_SELECT       equ     3               ; a byte: the select
+EV_SELAT        equ     4               ; a word: the place of the select in
+                                        ; the installer
+EV_SELP         equ     6               ; a byte: the select at the bits of the
+                                        ; timer in its control register
+EV_SOURCE       equ     7               ; a byte: the source
+EV_SKIP         equ     8               ; a word: that of the reset of the
+                                        ; timer in the installer
+EV_HANDLER      equ     10              ; the handler in bank 0
+EV_CELL         equ     14              ; the loop cell of the source, -1 for a
+                                        ; square and -2 for one row
+EV_FIRST        equ     18              ; its first row
+EV_ROWS         equ     22              ; R
+EV_VALUES       equ     26              ; the rows of a square, or the one row
+EV_SIZE         equ     28
+; The voices of a slot of a row, after its events (sync.S, SVOICES). In a tune
+; that syncs a voice, the advance has the data of the sync here, in the order
+; of ymxr_sfv. In such a tune, and in one that copies from frame, it also has
+; the register block as the advance made it, and play finds a change by a host
+; with it.
+SR_BASE         equ     ROW_MAX+(4*EV_SIZE)     ; from the row
+SR_SFV          equ     0               ; as ymxr_sfv, ymxr_srow, ymxr_snew
+SR_SROW         equ     6               ; and ymxr_slen
+SR_SLEN         equ     16
+SR_BITS         equ     20              ; a word: d4 after SVOICE
+SR_SKIP         equ     22              ; a word: the bytes of R0 to R5 in the
+                                        ; register block
+SR_DISP         equ     24              ; for each voice the displacement of
+                                        ; the current length, and of the row's
+SR_COUNT        equ     36              ; a word: BS_COUNT
+SR_CMP          equ     38              ; a word: -4 for each two words
+SR_WORDS        equ     40              ; the words
+SR_SIZE         equ     SR_WORDS+28
+SLOT_ROWS       equ     BS_CODE+SR_BASE+SR_SIZE
+FRAME_MAX       equ     SLOT_ROWS
+                .else
 FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+42+36+4+(8*6)+2+FX_COPY+FX_NEAR
+                .endif
 
 ; The size of a slot for one subtune (buffer.S, ymxr_bslot). It has the parts
 ; of FRAME_MAX that the frames of this subtune can need:
@@ -865,19 +654,6 @@ SB_FRAME        equ     BS_CODE+2
 SB_END          equ     BS_CODE+4
 SB_SYNC         equ     42+36
 SB_CLAIMS       equ     4+(8*6)
-; With deferred starts and the lookup: the part around a remap while a start
-; is deferred, the same around a cut change with the places in the other
-; handler, and a deferred start with a mapping after a remap. These are parts
-; of FX_LONGEST.
-                .if     YMXR_DEFER&YMXR_MAP
-SB_PENDL        equ     FX_REHOOK
-SB_PENDC        equ     FX_REHOOK+FX_XPL
-SB_ARML         equ     FX_REMAP+FX_REHOOK+FX_LOOK+24
-                .else
-SB_PENDL        equ     0
-SB_PENDC        equ     0
-SB_ARML         equ     0
-                .endif
 
 ; The block for the ring (BINARIES.md 2.12), after the claims block:
 ;
@@ -894,9 +670,6 @@ SB_ARML         equ     0
 ;   65,536, and otherwise 0.
 ; - BF_EARLY: set if a source that plays once has a marker before its last
 ;   row.
-; - BF_XPEND: bit e is set while the player without the ring still has a
-;   deferred start for effect e. That is from the row that defers it to the
-;   first row of the effect after the switch (buffer.S, ymxr_bcxon).
 ; - BF_L: the length of a frame in MFP cycles.
 ; - BF_NEXT: the frame of the next event.
 ; - BF_LEFT: minus the number of frames to that frame, in the low 24 bits of a
@@ -907,24 +680,17 @@ SB_ARML         equ     0
 ; buffer.S, ymxr_mnear):
 ;
 ; - BF_G: G in MFP cycles, the word at 22 of the header.
-; - BF_NPASS: two of the pass counts. The other two are at BF_NPASS + 8.
-; - BF_NEARM: the tests of the frame that is prepared: bit e for a halt of
-;   effect e, and bit 4 + e for its switch.
-; - BF_NEARH and BF_NEARS: the halts and the switches that the model found
-;   near the start of their frame, bit e for effect e.
+; - BF_NEARM: the tests of the frame that is prepared, bit e for a halt of
+;   effect e.
+; - BF_NEARH: the halts that the model found near the start of their frame, bit
+;   e for effect e. BF_NEARS is the same for bits that stay 0.
 ; - BF_NEARW: the effects whose code writes the timer or the vector after the
 ;   first test of the frame that is prepared, bit e for effect e (#473,
 ;   decision 28; ymxr_bnset).
-; - BF_NACT and BF_NARM: how often a test had to act, and how often a deferred
-;   start happened at play. The call of play adds to these.
+; - BF_NACT: how often a test had to act. The call of play adds to it.
 ; - BF_RING: the ring of two slots, for the header in the workspace.
 ;
-; A pass count is a byte for each effect. The end of each pass adds 1 to it,
-; and each start sets it to 0 (ticks.S, PASSEND). Its place is WS_NPASS plus
-; (vector >> 2) & 9, which moves bits 5 and 2 of the vector to bits 3 and 0: 9
-; for effect 0 at $134, 0 for effect 1 at $110, 8 for effect 2 at $120, and 1
-; for effect 3 at $114. Code that has the address of the vector therefore
-; finds the count without a table.
+; Bytes 31, 46, 47 and 53 to 55 are not used.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -932,23 +698,17 @@ BF_ENDED        equ     25
 BF_LF           equ     26
 BF_LW           equ     28
 BF_EARLY        equ     30
-BF_XPEND        equ     31
 BF_L            equ     32
 BF_NEXT         equ     36
 BF_LEFT         equ     40
 BF_G            equ     44
-BF_NPASS        equ     46              ; and 47, 54 and 55
 BF_NEARM        equ     48
 BF_NEARH        equ     49
 BF_NEARS        equ     50
 BF_NEARW        equ     51
 BF_NACT         equ     52
-BF_NARM         equ     53
 BF_RING         equ     56
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
-                .if     ((BF_NPASS+2)<>BF_NEARM)|((BF_NARM+1)<>(BF_NPASS+8))|((BF_NPASS+10)<>BF_RING)
-                .error  "the pass counts are apart from the bytes they are at"
-                .endif
 WS_LF           equ     WS_BUF+BF_LF
 WS_L            equ     WS_BUF+BF_L
 WS_NEXT         equ     WS_BUF+BF_NEXT
@@ -961,9 +721,10 @@ WS_NEARH        equ     WS_BUF+BF_NEARH
 WS_NEARS        equ     WS_BUF+BF_NEARS
 WS_NEARW        equ     WS_BUF+BF_NEARW
 WS_NACT         equ     WS_BUF+BF_NACT
-WS_NARM         equ     WS_BUF+BF_NARM
-WS_XPEND        equ     WS_BUF+BF_XPEND
-WS_NPASS        equ     WS_BUF+BF_NPASS
+; The ring of rows (rows.S): the rows that advance has to read until the end
+; of the tune or of its loop, and the row that play plays.
+WS_READS        equ     WS_BUF+BF_LEFT
+WS_ROWAT        equ     WS_BUF+BF_NEXT
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
@@ -1005,7 +766,7 @@ VERSION_PITCH   equ     $000C           ; a bound tune with a pitch block, and
 SHAPE_PITCH     equ     11              ; FX_SHAPE of a pitch source
 FX_PAIR         equ     FX_FIRST3       ; its pair. Only a source of three
                                         ; columns uses this long otherwise
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 FX_PITCHSEL     equ     FX_BSEL         ; the register that it writes, for the
                 .else                   ; sync of a voice (sync.S, SBUSY)
 FX_PITCHSEL     equ     FX_FIRST2

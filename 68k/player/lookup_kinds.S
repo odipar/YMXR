@@ -28,7 +28,7 @@ ymxr_kindof:    moveq   #0,d0
                 beq.s   .three
                 cmp.b   #8,d0
                 beq.s   .three
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 .two:           cmp.b   #8,FX_BSEL(a3)
                 bcs.s   .kind
                 cmp.b   #11,FX_BSEL(a3)

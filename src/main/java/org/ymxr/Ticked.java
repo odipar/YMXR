@@ -311,7 +311,8 @@ final class Ticked {
                 tunes.add(tune);
                 lengths.add(lengths(tune.frameRate(), prg));
             }
-            if ((flags & Sndh.CORE_BUFFERED) != 0) {
+            // with deferred starts the ring has rows, and play reads the timers
+            if ((flags & Sndh.CORE_BUFFERED) != 0 && (flags & Sndh.CORE_DEFER) == 0) {
                 core = core(sndh, at, flags, tunes);
             }
             loops = loops(sndh, at, flags, tunes);
@@ -1225,7 +1226,7 @@ final class Ticked {
          *  that time. The count of the deferred start is then in {@code acn}.
          *  After the switch it stays -1 until a row writes the count. In that
          *  time {@code count} is the one that the row wrote, and {@code key}
-         *  has the rate of the timer (equates.S, FX_ARATE). */
+         *  has the rate of the timer. */
         int arate;
         /** The row of the first tick after a timer change. */
         long place;

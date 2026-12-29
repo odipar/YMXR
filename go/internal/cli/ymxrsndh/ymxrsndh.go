@@ -287,7 +287,7 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 		if err != nil {
 			return
 		}
-		blocks := sndh.BlocksOf(read, loops, options.Buffered)
+		blocks := sndh.BlocksOf(read, loops, options.Buffered && !deferred)
 		linked, err := sndh.Link(whole, table, blocks)
 		if err != nil {
 			return
@@ -411,7 +411,8 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 		bytes := set.TuneBytes(i)
 		bound += bytes
 		g := ""
-		if buffered {
+		// a core with deferred starts reads the timers at play, without G
+		if buffered && !deferred {
 			g = fmt.Sprintf(", G %d MFP cycles", sndh.G(file, at, i))
 		}
 		said.Row(called(names, i), fmt.Sprintf("%s bound to %d, its table in image %d%s",

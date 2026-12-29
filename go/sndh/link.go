@@ -392,8 +392,9 @@ func Kind(source *dtx.Table, counted bool) string {
 //   - for each effect with handlers for its short loops, the handlers of a
 //     square, and the blocks of LoopRows up to its last row
 //
-// buffered is true for a core with the ring. A tune with cuts can then need a
-// counted handler because of a cut in another tune (CountedOf).
+// buffered is true for a core with a ring whose slots have code, one without
+// deferred starts. A tune with cuts can then need a counted handler because of
+// a cut in another tune (CountedOf).
 func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 	needed := map[string]bool{"align": true}
 	// the effects that any tune of the set cuts

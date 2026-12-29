@@ -186,9 +186,9 @@ final class Link {
      *     a square, and the blocks of {@link #ROWS} up to its last row
      * </ul>
      *
-     * <p>{@code buffered} is true for a core with the ring. A tune with cuts
-     * can then need a counted handler because of a cut in another tune
-     * ({@link #counted}).
+     * <p>{@code buffered} is true for a core with a ring whose slots have
+     * code, one without deferred starts. A tune with cuts can then need a
+     * counted handler because of a cut in another tune ({@link #counted}).
      */
     static Set<String> blocks(List<TuneFile> tunes, int loops, boolean buffered) {
         Set<String> needed = new LinkedHashSet<>();

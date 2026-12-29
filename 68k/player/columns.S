@@ -53,7 +53,18 @@ q\{col}:
 ; buffered player adds the word to the register block at a3 instead, and
 ; subtracts 6 from the count of the block in d3.
                 .macro  YMW     word
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
+                move.w  \word,(a3)+
+                subq.w  #6,d3
+                .else
+                movep.w \word,(a2)
+                .endif
+                .endm
+
+; The same in the steps of ymxr_regs. In the player with a ring of rows, the
+; advance runs these steps, so the word goes to the register block (rows.S).
+                .macro  YMB     word
+                .if     YMXR_CODED|YMXR_ROWS
                 move.w  \word,(a3)+
                 subq.w  #6,d3
                 .else
@@ -68,7 +79,7 @@ q\{col}:
                 bpl.s   .no\~
                 move.w  #\select,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .no\~:
                 .endm
 
@@ -82,7 +93,7 @@ q\{col}:
                 beq.s   .no\~
 .go\~:          move.w  #\select,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .no\~:
                 .endm
 
@@ -107,14 +118,14 @@ c\{coarse}      equ     *
                 moveq   #0,d0
                 .endif
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .nf\~:
 q\{coarse}      equ     *
                 move.b  $7FFF(a1),d1
                 bpl.s   .nc\~
                 move.w  #\csel,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .nc\~:
                 .endm
 
@@ -143,7 +154,7 @@ k\{col}:
 ; If the register has an owner, the buffered player appends this write to the
 ; code of the frame (buffer.S, ymxr_bcput). d4, d5 and a5 are then clobbered.
                 .macro  CPUT    rn,dn
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 move.b  ymxr_cown+\rn(pc),d5    ; its owner
                 beq.s   .co\~
                 move.b  \dn,d4
@@ -159,7 +170,7 @@ k\{col}:
 ; player stores it in ymxr_afv, at a4, and also appends it to the code of the
 ; frame (emits.S, EFV).
                 .macro  KFV     rn,dn
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 EFV     \rn,\dn,a4
                 .else
                 move.b  \dn,\rn*FV_STRIDE(a3)
@@ -169,7 +180,7 @@ k\{col}:
 ; is 0. In the buffered player the bits are in the high word of d3, since the
 ; low word is the count of the register block.
                 .macro  KBIT    rn
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 btst    #\rn+16,d3
                 .else
                 btst    #\rn,d3

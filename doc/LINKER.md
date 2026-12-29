@@ -421,9 +421,11 @@ cut. While an effect plays under a cut, a remap goes through `cut_2` and
 the arming of a deferred start through `cut_3`.
 
 An installer is the code that makes the switch of a deferred start. In a
-buffered core, init writes the address of the last hook into each
-installer, and a stop and a restore read it. All three test
-`ymxr_k_defer` first.
+core with callbacks, init tests `ymxr_k_defer` before it writes the end
+of one.
+
+In a buffered core with deferred starts, `defer0_9` is the part of
+advance that writes the event of effect 0 (BINARIES.md 2.12).
 
 | Piece | Contents |
 |---|---|
@@ -467,9 +469,10 @@ of `loop` are:
 | `pitch_7` | A place reset, a remap and a recut of a pitch source. It comes directly after the frame code |
 | `pitch_8` to `pitch_10` | The routines for init. They come before all other code |
 
-A buffered core has `pitch0_7` in place of `pitch0_5` and `pitch0_6`: the
-test at the start of an advance (BINARIES.md 2.12), with `pitch_5` and
-`pitch_6` around those of the four effects.
+A buffered core without deferred starts has `pitch0_7` in place of
+`pitch0_5` and `pitch0_6`: the test at the start of an advance
+(BINARIES.md 2.12), with `pitch_5` and `pitch_6` around those of the
+four effects.
 
 The pieces for cuts and deferred starts of pitch sources are between
 these:
@@ -482,10 +485,8 @@ these:
 | `pitchcut_3`, `pitchcut_7`, `pitchcut_8`, `pitchcut_10` to `pitchcut_12` | The cut, the fill of a chain, the start and the new note |
 | `pitchwait_1`, `pitchwait_8`, `pitchwait_10` to `pitchwait_12` | The parts of these for a deferred start |
 | `pitchwait_2` | The arming of a deferred start |
-| `pitchwait_13` | In a buffered core with the raster monitor, the head of an effect if play makes the start |
 | `pitchcut_1`, `pitchcut_2`, `pitchcut_5`, `pitchwait_3`, `pitchwait_6` | The calls in init |
 | `pitchcut_4`, `pitchcut_6`, `pitchwait_4`, `pitchwait_5`, `pitchwait_7` | The routines for init, and the entries for all effects in its tables |
-| `pitchcut_9`, `pitchwait_9` | In a buffered core, the model of the timer |
 
 In a core with deferred starts, `ymxr_rehook` is between `lookup_2` and
 `lookup_3`. Init calls the fill of the pages for every tune. It returns
@@ -618,7 +619,7 @@ A field is the distance between two labels. The pieces across which it
 refers therefore follow one another in the core, and have the same c: 1
 if the field becomes larger, and -1 if it becomes smaller. With an
 assembly for each piece the build would find them one by one, but a core
-has up to 482 pieces. It finds them from a few assemblies instead:
+has up to 486 pieces. It finds them from a few assemblies instead:
 
 1. It makes 16 sets of pieces. Each piece is in two of them. A random
    generator with a fixed seed draws these two.
@@ -721,9 +722,9 @@ tune without effects needs only the common code.
 | Core | Complete bytes |
 |---|---:|
 | plain | 18,940 |
-| the deferred start | 21,944 |
+| the deferred start | 21,992 |
 | the lookup | 43,450 |
-| the lookup and the deferred start | 55,766 |
+| the lookup and the deferred start | 55,800 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
@@ -736,21 +737,21 @@ tune without effects needs only the common code.
 | `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 11,118 |
 | `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,700 |
 | `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,550 |
-| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,336 |
+| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,360 |
 | `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,844 |
 | `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,700 |
-| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,666 |
+| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,668 |
 | `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, rate0, ratesync0, sync | 11,202 |
-| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,620 |
+| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,624 |
 | `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 7,698 |
 | `cut.ymxr` | the lookup | counted, counted0, effect0, effects, map0, cut, cut0 | 8,158 |
-| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,636 |
-| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 5,584 |
+| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,658 |
+| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 5,608 |
 | `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,996 |
 | `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,980 |
 | `fine-zero.ymxr` | plain | none | 1,570 |
 | `four-timers.ymxr` | plain | square, square0, one, one2, effect0, effect1, effect2, effect3, effects | 5,762 |
-| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,580 |
+| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,606 |
 | `plays-once.ymxr` | plain | none | 1,570 |
 | `preempt.ymxr` | plain | square, square0, effect0, effect1, effects | 4,242 |
 | `retune.ymxr` | plain | one, one0, effect0, effects, rate0 | 3,336 |
@@ -762,7 +763,7 @@ tune without effects needs only the common code.
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 6,254 |
 | `pitch-cut.ymxr` | the lookup | effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,684 |
 | `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 9,266 |
-| `pitch-deferred.ymxr` | the lookup and the deferred start | effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 23,038 |
+| `pitch-deferred.ymxr` | the lookup and the deferred start | effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 23,064 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several

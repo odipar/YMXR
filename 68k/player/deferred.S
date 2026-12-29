@@ -8,602 +8,6 @@
 ymxr_take:      COPYARM a3
                 rts
 
-                .if     YMXR_BUFFERED
-; The deferred start of the buffered player (#473, stage 4). The advance
-; arms, drops and replaces a start in the same way as the frame of the
-; player without the ring, which is in the second half of this file. It
-; reads the model instead of the timer. The timer runs if the select of
-; the model (FX_SELECT) is not 0. The running handler is that of the
-; model, in bank FX_BBANK (buffer.S, ymxr_erow). The pass of the model
-; in the frame after the switch (FX_PF) changes the record into that of
-; the armed start (ymxr_take; buffer.S, ymxr_mperf).
-;
-; An arming adds two calls to the code of the frame (buffer.S,
-; ymxr_parm). ymxr_parm, with a writer of an armed start, writes the
-; handler in the bank that is not FX_BBANK, at the place FX_APLACE.
-; ymxr_ptail writes the installer and the hook, with the same values as
-; the player without the ring.
-
-; For a row that uses an effect with a pending start (SPEC.md 4.8). If
-; d5 is 1 the start is dropped: a call of ymxr_pdrop and the installer
-; of the effect are added to the code, and with the lookup the bit of
-; the effect in WS_XPEND is cleared. The model then follows the running
-; timer again, with MARK_SWITCH in FX_MARK. The first row that reads the
-; timer sets up the record for that, from FX_ARATE, which is 1 less
-; FX_PENDING (buffer.S, ymxr_mdrop). A start that resets the timer and
-; the place replaces the record before that.
-;
-; d4 is the effect, and is kept. Returns Z if no start is pending after
-; it, and a3 is the record. d5 and a5 are clobbered.
-ymxr_pend:      add.w   d4,d4
-                lea     WS_FX(a0),a3
-                adda.w  ymxr_afx(pc,d4.w),a3    ; its record
-                lsr.w   #1,d4
-                tst.w   d5
-                beq.s   .done                   ; left pending
-                move.b  #2,FX_DEFERS(a3)        ; for a square (buffer.S)
-                ECALL   ymxr_pdrop
-                lea     ymxr_timers(pc),a5
-                lsl.w   #3,d4
-                adda.w  4(a5,d4.w),a5           ; the effect's installer
-                lsr.w   #3,d4
-                move.l  a5,(a6)+
-                sub.b   FX_PENDING(a3),d5       ; FX_ARATE: DROP_LOST where
-                move.b  d5,FX_ARATE(a3)         ; FX_PENDING is $FE
-                move.w  #MARK_SWITCH,FX_PENDING(a3)     ; 0, and FX_MARK
-                .if     YMXR_MAP
-                bclr    d4,WS_XPEND(a0)         ; dropped (ymxr_bcxon)
-                .endif
-.done:          tst.b   FX_PENDING(a3)
-                rts
-; The same for a stop, with 1 in d5. The model keeps the stop as
-; ymxr_mtstop does. d0 is clobbered.
-ymxr_pstop:     bsr.s   ymxr_pend
-                move.b  #MARK_SWITCH+MARK_LATE,FX_MARK(a3)
-                bra.w   ymxr_mtlate
-; The offset of the record of each effect from WS_FX, close enough for
-; the index in ymxr_arm.
-ymxr_afx:       dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3
-; Adds the address of the handler of the effect to the code, and leaves
-; it in a5. The table at a5 has the handler in bank 0, and FX_ABANK is
-; the offset of the bank (ymxr_arm).
-                .macro  AHANDLER
-                move.w  d6,d5
-                add.w   d5,d5
-                adda.w  (a5,d5.w),a5
-                adda.w  FX_ABANK(a3),a5
-                move.l  a5,(a6)+
-                .endm
-
-; Arms a deferred start on a running timer (SPEC.md 4.8), as ymxr_arm of
-; the player without the ring does below. The writes go into the code of
-; the frame. d1 is the count column, d2 the control byte, d3 the source
-; and d4 the effect.
-;
-; Returns Z if the start is pending. Returns NZ if the timer is stopped
-; in the model. d1 is then the source, for a start in this frame, and
-; FX_AOK is cleared, because the timer can have stopped after a switch
-; whose anchor is still in the record. d0, d1, d4, d5 and a3 to a5 are
-; clobbered. a2 is kept, and a6 is after the added code.
-;
-; With the lookup, the arming captures the mapping and the cut of the
-; row. For a square and a source of one row, the entries of a
-; transformation are written into the handler. A source that steps a
-; place runs the lookup instance of its kind (lookup_start.S,
-; ymxr_lstart). With a cut from 1 to 127 it runs the counted kind for
-; its columns (buffer.S, ymxr_bkarm). If one of these has to fill a
-; page, that is done before the window, at play, with interrupts enabled
-; as they are.
-ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
-                move.w  d4,d6                   ; the effect
-                add.w   d4,d4
-                lea     WS_FX(a0),a3
-                adda.w  ymxr_afx(pc,d4.w),a3    ; its record
-                tst.b   FX_PENDING(a3)
-                bne.s   .live                   ; replaced: the hook stays
-                lea     ymxr_park(pc),a4        ; no source connected before
-                cmpa.l  FX_FIRST(a3),a4         ; the first start
-                beq.w   .stopped
-                .if     YMXR_MAP
-                cmp.b   #MARK_RECUTS,FX_MARK(a3)    ; the recuts the record
-                bne.s   .sel                    ; lists resolved (buffer.S,
-                bsr.w   ymxr_bres               ; ymxr_bres)
-.sel:
-                .endif
-                moveq   #7,d5                   ; the model's select, 0 where
-                and.b   FX_SELECT(a3),d5        ; the timer is stopped
-                beq.w   .halted
-                move.b  d5,FX_ASEL(a3)          ; the anchor, and the running
-                bsr.w   ymxr_manch              ; rate, for the model
-                move.b  FX_COUNT(a3),FX_AC(a3)  ; (buffer.S, ymxr_mpf)
-                tst.b   FX_ARATE(a3)            ; the record's count another
-                beq.s   .rate                   ; than the running timer's,
-                move.b  FX_KEY+2(a3),FX_AC(a3)  ; which FX_KEY has
-.rate:
-                move.w  #BANK,d4                ; the bank the running
-                sub.w   FX_BBANK(a3),d4         ; handler is not in
-                move.w  d4,FX_ABANK(a3)
-.live:          move.b  d2,FX_ACTL(a3)
-                move.b  #1,FX_ARATE(a3)         ; the record's rate the start's
-                .if     YMXR_MAP
-                bset    d6,WS_XPEND(a0)         ; armed (buffer.S, ymxr_bcxon)
-                move.b  FX_MAP(a3),FX_AMAP(a3)
-                sf      FX_LOK(a3)              ; the cache, until a remap
-                move.b  FX_CUT(a3),FX_ACUT(a3)  ; the kept cut, and bit 7
-                btst    #5,d2                   ; where the start is at its
-                beq.s   .acut                   ; first row (1.11.3)
-                bset    #7,FX_ACUT(a3)
-.acut:
-                .endif
-                tst.b   d1                      ; the count, as the player
-                bne.s   .cnt                    ; without the ring reads it
-                btst    #4,d2
-                bne.s   .cnt
-                move.b  FX_COUNT(a3),d1
-.cnt:           move.b  d1,FX_COUNT(a3)
-                move.b  d1,d7                   ; the count
-                move.b  d2,d5
-                and.b   #7,d5
-                move.b  d5,FX_SELECT(a3)
-                move.b  FX_TARGET(a3),FX_TARGET+ARMOFF(a3)
-; The source and the row at which it starts, as in the player without
-; the ring below.
-                move.w  2(sp),d3
-                lsl.w   #3,d3
-                .if     YMXR_MAP
-; In a tune of version 13 init writes a call or a branch over this instruction
-; and over two more below, and labels two places where those routines go on
-; (pitch_wait.S, ymxr_waim). The labels are equates, as those above.
-ymxr_arm_rows   equ     *
-                .endif
-                movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
-                move.l  WS_SOURCES-4(a0,d3.w),d0    ; its cell
-                move.w  d3,d1                   ; its entry, for widestart
-                moveq   #0,d3
-                btst    #5,d2
-                bne.s   .placed
-                .if     YMXR_MAP
-                moveq   #0,d4
-                move.b  FX_CRUN(a3),d4
-                beq.s   .whole
-                movea.l WS_TUNE(a0),a5          ; L of the running cut, out
-                adda.l  TF_CUTS(a5),a5          ; of the cut index (cut.S,
-                lsl.w   #3,d4                   ; ymxr_xrows)
-                move.l  -2(a5,d4.w),d3
-                addq.l  #1,d3
-                bra.s   .last
-.whole:
-                .endif
-                move.b  FX_SHAPE(a3),d5         ; R of a running source of
-                cmp.b   #2,d5                   ; several columns, or of a
-                bcs.s   .header                 ; counted one, in the record;
-                cmp.b   #SHAPE_SYNCED,d5        ; of any other, in the header
-                bhi.s   .header                 ; before its first row
-                move.l  FX_ROWS(a3),d3
-                bra.s   .last
-.header:        movea.l FX_FIRST(a3),a5
-                move.l  DT_ROWS-DT_PAYLOAD(a5),d3
-.last:          move.l  DT_ROWS-DT_PAYLOAD(a4),d4
-                bsr.w   ymxr_rem
-.placed:
-                .if     YMXR_MAP
-                moveq   #0,d4
-                move.b  FX_CUT(a3),d4
-                beq.s   .xdone
-                movea.l WS_TUNE(a0),a5          ; F and L of the start's cut,
-                adda.l  TF_CUTS(a5),a5          ; row 0 with bit 5 at F
-                lsl.w   #3,d4
-                cmp.l   -6(a5,d4.w),d3
-                bcs.s   .xfirst
-                cmp.l   -2(a5,d4.w),d3
-                bls.s   .xdone
-.xfirst:        move.l  -6(a5,d4.w),d3
-.xdone:
-ymxr_arm_row    equ     *
-                .endif
-                move.l  d3,FX_APLACE(a3)
-                .if     YMXR_MAP
-                tst.w   d4                      ; under a cut 1 to 127, the
-                bne.w   .xarm                   ; counted kind
-                tst.b   FX_AMAP(a3)             ; a source that steps a place,
-                beq.s   .ident                  ; through a transformation
-                move.l  d0,d5
-                addq.l  #2,d5
-                cmp.l   #1,d5
-                bls.s   .ident
-                move.l  a2,-(sp)
-                move.w  6(sp),d3
-                move.w  d6,d4
-                move.b  #1,WS_ARMING(a0)        ; the page alone
-; Init aims these calls at ymxr_copylook in a tune that copies from
-; frame. The labels are equates, so that the local labels around them
-; stay in scope.
-ymxr_arm_look1  equ     *
-                bsr.w   ymxr_lstart
-                bsr.w   ymxr_eparm
-                bsr.w   .vector
-                move.w  (a5),d1                 ; the vector, for the start
-                move.w  6(sp),d3
-                move.w  d6,d4
-                st      WS_ARMING(a0)
-ymxr_arm_look2  equ     *
-                bsr.w   ymxr_lstart
-                sf      WS_ARMING(a0)
-                movea.l (sp)+,a2
-                lea     -ARMOFF(a3),a3          ; the record, past its mirror
-                bra.w   .armed
-.ident:
-                .endif
-; The head of the arming, and then the writer of an armed start with its
-; values: the handler in bank FX_ABANK, at the place FX_APLACE. Until
-; the end of the arming (.single), a1 is the entry of the effect in
-; ymxr_timers.
-                bsr.w   ymxr_eparm
-                lea     ymxr_timers(pc),a1
-                move.w  d6,d5
-                lsl.w   #3,d5
-                adda.w  d5,a1                   ; its vector's word address
-                tst.l   d0
-                bmi.s   .shaped
-; The general handler: the target, the place and the loop cell.
-                ECALL   ymxr_pga
-                lea     ymxr_at_tick(pc),a5
-                AHANDLER
-                moveq   #0,d5
-                move.b  FX_TARGET(a3),d5
-                move.w  d5,(a6)+
-                add.l   a4,d3                   ; the row the place is at
-                .if     YMXR_PCREL
-                lea     TICK_PTR(a5),a5
-                sub.l   a5,d3
-                move.w  d3,(a6)+
-                .else
-                move.l  d3,(a6)+
-                .endif
-                tst.l   d0                      ; 0: the source plays once
-                bne.s   .loop
-                move.w  #TICK_ONCEW,(a6)+
-                bra.s   .cell
-.loop:          move.w  #LOOPW,(a6)+
-                .if     YMXR_PCREL
-                sub.l   a5,d0
-                .endif
-.cell:
-                .if     YMXR_PCREL
-                move.w  d0,(a6)+
-                .else
-                move.l  d0,(a6)+
-                .endif
-                clr.b   FX_SHAPE+ARMOFF(a3)
-                .if     YMXR_MAP
-                move.w  d5,FX_BLOOK+ARMOFF(a3)  ; the model: the identity's
-                .endif                          ; handler and the target
-                bra.w   .single
-.shaped:        addq.l  #1,d0
-                bne.w   .notsq
-; A square: the code writes the register and the two rows into its two
-; handlers (buffer.S, ymxr_esrows), or with the lookup their entries in the
-; armed mapping. The handler of the row where the place is goes into
-; ymxr_parmh, as a writer stores it.
-                move.w  d6,d5
-                add.w   d5,d5
-                lea     ymxr_at_square(pc),a5
-                adda.w  (a5,d5.w),a5
-                adda.w  FX_ABANK(a3),a5         ; the handler of row 0
-                move.b  1(a4),d0                ; row 1
-                .if     YMXR_MAP
-                moveq   #0,d4
-                move.b  FX_AMAP(a3),d4
-                beq.s   .levels
-                move.l  a2,-(sp)
-                move.b  d0,d1
-                move.w  d4,d0
-                bsr.w   ymxr_tab
-                move.b  d1,d0
-                bsr.w   ymxr_entry
-                move.b  d0,d1                   ; row 1's entry
-                move.b  (a4),d0
-                bsr.w   ymxr_entry              ; row 0's
-                movea.l (sp)+,a2
-                bra.s   .rows
-.levels:
-                .endif
-                move.b  d0,d1
-                move.b  (a4),d0                 ; row 0
-.rows:          bsr.w   ymxr_esrows
-                btst    #0,d3                   ; the row the place is at
-                beq.s   .half
-                lea     SQ_OTHER(a5),a5
-.half:          move.w  #$297C,(a6)+            ; move.l #handler,ymxr_parmh(a4)
-                move.l  a5,(a6)+
-                move.w  #ymxr_parmh-ymxr_bbase,(a6)+
-                st      FX_SHAPE+ARMOFF(a3)
-                .if     YMXR_MAP
-                sf      FX_BLOOK+ARMOFF(a3)     ; the model, the identity's
-                move.b  FX_TARGET(a3),FX_BSEL+ARMOFF(a3)    ; handler
-                .endif
-                bra.s   .put
-.notsq:         addq.l  #1,d0
-                bne.s   .wide
-; A source of one row. With the lookup it is the entry of that row in
-; the armed mapping.
-                ECALL   ymxr_ponea
-                lea     ymxr_at_one(pc),a5
-                AHANDLER
-                move.b  FX_TARGET(a3),(a6)+
-                .if     YMXR_MAP
-                move.b  (a4),d0
-                moveq   #0,d4
-                move.b  FX_AMAP(a3),d4
-                beq.s   .oneid
-                move.l  a2,-(sp)
-                move.w  d0,-(sp)
-                move.w  d4,d0
-                bsr.w   ymxr_tab
-                move.w  (sp)+,d0
-                bsr.w   ymxr_entry
-                movea.l (sp)+,a2
-.oneid:         move.b  d0,(a6)+
-                sf      FX_BLOOK+ARMOFF(a3)     ; the model, the identity's
-                move.b  FX_TARGET(a3),FX_BSEL+ARMOFF(a3)    ; handler
-                .else
-                move.b  (a4),(a6)+
-                .endif
-                move.b  #1,FX_SHAPE+ARMOFF(a3)
-.single:        move.w  (a1),(a6)+              ; which the writer aims
-.put:
-                .if     YMXR_MAP
-ymxr_arm_put    equ     *
-                .endif
-                move.l  a4,FX_FIRST+ARMOFF(a3)
-                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
-                ECALL   ymxr_ptail
-                movea.l a1,a5
-                bra.s   .tail
-; A source with several columns, or a counted one: ymxr_widestart writes
-; the mirror, for the bank and the row above.
-.wide:          subq.l  #1,d0                   ; the tag as a start passes it
-                move.w  d6,d4
-                st      WS_ARMING(a0)
-; Init aims this call at ymxr_syncwide in a tune that syncs a voice. The
-; label is an equate, so that the local labels around it stay in scope.
-ymxr_arm_wide   equ     *
-                bsr.w   ymxr_widestart
-                sf      WS_ARMING(a0)
-                lea     -ARMOFF(a3),a3          ; the record, past its mirror
-; The end of the arming: the count, the select and the skip word for the
-; installer. The first arming also adds the hook, and the pass of the
-; next advance reads that (buffer.S, ymxr_mpf).
-.armed:         ECALL   ymxr_ptail
-                lea     ymxr_timers(pc),a5
-                move.w  d6,d5
-                lsl.w   #3,d5
-                adda.w  d5,a5                   ; the effect's timer
-.tail:          move.w  d6,d0
-                lsl.w   #3,d0
-                move.b  d0,(a6)+                ; the effect's offset, and a
-                sf      (a6)+                   ; byte for ymxr_bnarm
-                lea     ymxr_timers(pc),a4
-                adda.w  4(a5),a4                ; the effect's installer
-                move.l  a4,(a6)+
-                move.b  d7,(a6)+                ; the count
-                move.b  FX_SELECT(a3),d5
-                move.b  7(a5),d0                ; the shift, bit 7 set where
-                lsl.b   d0,d5                   ; the timer shares its register:
-                move.b  d5,(a6)+                ; at the timer's bits, the
-                move.w  #INST_SEL,d5            ; count of lsl.b d0's bits 0
-                tst.b   d0                      ; to 5
-                bpl.s   .alone
-                move.w  #INSTS_SEL,d5
-.alone:         move.w  d5,(a6)+
-                move.w  #INST_SKIPW,d5
-                btst    #6,d2
-                beq.s   .reset
-                move.w  #$4E71,d5               ; a nop: the stop runs
-.reset:         move.w  d5,(a6)+
-                tst.b   FX_PENDING(a3)
-                bne.w   .kept
-; The values for the hook of the first arming:
-;
-; - the address of the word that the hook replaces, which is where the
-;   running handler begins the path that ends its source;
-; - the branch to the stub of that handler;
-; - the offset in the workspace of FX_HOOKW of the record, where the
-;   window keeps the branch for a stop (ticks.S, UNHOOK).
-;
-; The running handler is that of the model (ymxr_bshapes), in bank
-; FX_BBANK. If the model has a lookup instance (FX_BLOOK), it is that
-; instance, with the word for its kind (lookup_kinds.S, ymxr_hooks).
-                move.b  FX_SHAPE(a3),d5
-                .if     YMXR_MAP
-                bmi.s   .hshape                 ; a square and one row run
-                cmp.b   #1,d5                   ; the identity's handler
-                beq.s   .hshape
-                tst.b   FX_BLOOK(a3)
-                beq.s   .hshape
-                move.w  d6,d5
-                bsr.w   ymxr_brun               ; a5 the instance
-                bsr.w   ymxr_kindof             ; d0 its kind
-                lea     ymxr_hooks(pc),a4
-                add.w   d0,d0
-                add.w   d0,d0
-                adda.w  d0,a4
-                bra.s   .hsite
-.hshape:
-ymxr_arm_shape  equ     *
-                .endif
-                ext.w   d5
-                add.w   d5,d5
-                lea     ymxr_bshapes(pc),a5
-                adda.w  2(a5,d5.w),a5
-                move.w  d6,d0
-                add.w   d0,d0
-                adda.w  (a5,d0.w),a5
-                adda.w  FX_BBANK(a3),a5         ; the running handler
-                add.w   d5,d5
-                lea     ymxr_bhooks+4(pc),a4
-                adda.w  d5,a4
-.hsite:
-                .if     YMXR_MAP
-ymxr_arm_hsite  equ     *
-                .endif
-                move.w  (a4)+,d0
-                lea     0(a5,d0.w),a5
-                move.l  a5,(a6)+                ; the word's address
-                move.w  (a4),(a6)+              ; the branch
-                move.w  a3,d0
-                sub.w   a0,d0
-                add.w   #FX_HOOKW,d0
-                move.w  d0,(a6)+
-                move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
-                addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
-                clr.b   FX_MARK(a3)             ; which replaces the halt, or
-                bra.w   ymxr_bnarm              ; which ends at ymxr_armdone
-.kept:          clr.l   (a6)+                   ; the hook stays
-ymxr_armdone    equ     *
-.done:          movem.l (sp)+,d3/d6-d7/a1
-                moveq   #0,d0
-                rts
-; A source that plays once can have ended just before this call in the
-; model. In play its last tick can come later, and would run the handler of
-; the new start. ymxr_pnlast runs that tick first (buffer.S). These 6 bytes
-; are in the part of the slot for the drop of a start.
-.halted:        ECALL   ymxr_pnlast
-                move.b  FX_COUNT(a3),(a6)+
-                move.b  d6,d5
-                lsl.b   #3,d5
-                move.b  d5,(a6)+
-.stopped:       sf      FX_AOK(a3)              ; an arming derives it
-                movem.l (sp)+,d3/d6-d7/a1
-                move.w  d3,d1                   ; the source
-                moveq   #1,d0
-                rts
-                .if     YMXR_MAP
-; With a cut from 1 to 127: the counted kind for the columns of the
-; source (buffer.S, ymxr_bkarm), which also adds the head of the arming.
-.xarm:          move.w  2(sp),d1                ; the source
-                move.w  d6,d4
-                st      WS_ARMING(a0)
-                bsr.w   ymxr_bkarm
-                sf      WS_ARMING(a0)
-                bra.w   .armed
-; Returns the entry of the effect in ymxr_timers, in a5.
-.vector:        lea     ymxr_timers(pc),a5
-                move.w  d6,d5
-                lsl.w   #3,d5
-                adda.w  d5,a5
-                rts
-                .endif
-
-; Adds the head of an arming to the code at a6 (buffer.S, ymxr_parm):
-; the call, and the offset of the effect in ymxr_timers. Bit 0 of the
-; offset is set if the record a3 arms in bank 1. d6 is the effect. a6 is
-; after the code, and every other register is kept.
-ymxr_eparm:     ECALL   ymxr_parm
-                move.w  d0,-(sp)
-                move.w  d6,d0
-                lsl.w   #3,d0
-                tst.w   FX_ABANK(a3)
-                beq.s   .b0
-                addq.w  #1,d0                   ; bank 1
-.b0:            move.w  d0,(a6)+
-                move.w  (sp)+,d0
-                rts
-
-; Finds the word that a stop has to write back at a hook (ticks.S,
-; UNHOOK). d1 is the effect, and a6 the workspace.
-;
-; If the word at the site of the last hook of the installer is the
-; branch that the window wrote (buffer.S, ymxr_ptail), the start is
-; still pending. a3 is then the site, and d0 the word that the hook
-; replaced. If not, or if the link left out the installer of the effect
-; (ymxr_k_defer), a3 is ymxr_bunw, a word that the player does not read.
-;
-; The caller writes d0 at a3, in the window of a restore (play.S,
-; ymxr_restore0). The test does not have to be in that window. Only the
-; play call writes a branch at a site, and a tick between the test and
-; the write would write the same word back (ticks.S, INSTALL). d1 is
-; clobbered.
-ymxr_bunhook:   move.l  a2,-(sp)
-                btst    d1,ymxr_k_defer+1(pc)
-                beq.s   .none
-                lea     ymxr_timers(pc),a3
-                lsl.w   #3,d1
-                adda.w  4(a3,d1.w),a3           ; the installer
-                lsr.w   #3,d1
-                mulu    #FX_SIZE,d1
-                lea     WS_FX+FX_HOOKW(a6),a2
-                move.w  (a2,d1.w),d1            ; the branch the window wrote
-                movea.l INST_BACKA(a3),a2       ; the site of its last hook
-                move.w  INST_BACKW(a3),d0
-                cmp.w   (a2),d1
-                beq.s   .site
-.none:          lea     ymxr_bunw(pc),a2
-.site:          movea.l a2,a3
-                movea.l (sp)+,a2
-                rts
-ymxr_bunw:      dc.w    0
-
-; The hook of each shape, from shape -1 (ymxr_bshapes): the offset of
-; the word in the handler, and the branch.
-ymxr_bhooks:    dc.w    SQ_LAST,SQ_HOOKW        ; -1
-                dc.w    TICK_LAST,TICK_HOOKW
-                dc.w    ONE_LAST,ONE_HOOKW
-                dc.w    TW2_LAST,TW2_HOOKW
-                dc.w    TW3_LAST,TW3_HOOKW
-                dc.w    TICKC_LAST,TICKC_HOOKW
-                dc.w    TWC_LAST,TWC_HOOKW
-                dc.w    TWCT_LAST,TWCT_HOOKW    ; 6
-                dc.w    TICKC_LAST,TICKC_HOOKW  ; 7 to 9, under a cut
-                dc.w    TWC_LAST,TWC_HOOKW
-                dc.w    TWCT_LAST,TWCT_HOOKW
-                dc.w    TWC_LAST,TWC_HOOKW      ; 10, laid out as TWC
-                .if     YMXR_MAP
-
-; If a start is pending on the record a3, adds level 7 to the code at
-; a6. This is for a move of the running source, after which the hook is
-; moved too (ymxr_brehook). The player without the ring does both with
-; the timer masked (lookup_remap.S, cut.S).
-ymxr_belock:    tst.b   FX_PENDING(a3)
-                beq.s   .none
-                ELOCK
-.none:          rts
-
-; Moves the hook of a pending start when a remap or a recut moves the
-; running source to the handler a4, of kind d0 (lookup_kinds.S,
-; ymxr_hooks), as ymxr_rehook does. It adds the call of ymxr_prehook
-; (buffer.S) with its values to the code at a6, and then the end of the
-; window that ymxr_belock began. a3 is the record and d6 the effect. d0
-; is clobbered.
-ymxr_brehook:   tst.b   FX_PENDING(a3)
-                beq.s   .none
-                movem.l d1/a2,-(sp)
-                bsr.s   ymxr_brehw
-                movem.l (sp)+,d1/a2
-.none:          rts
-; Adds the call and its values. FX_PENDING must be set, and d1 and a2
-; are also clobbered (buffer.S, ymxr_bxrecut).
-ymxr_brehw:     ECALL   ymxr_prehook
-                move.w  d6,d1
-                lsl.w   #3,d1                   ; eight bytes a timer
-                lea     ymxr_timers(pc),a2
-                adda.w  4(a2,d1.w),a2           ; the effect's installer
-                move.l  a2,(a6)+
-                lea     ymxr_hooks(pc),a2
-                add.w   d0,d0
-                add.w   d0,d0
-                move.w  (a2,d0.w),d1            ; the site in the handler
-                pea     0(a4,d1.w)
-                move.l  (sp)+,(a6)+
-                move.w  2(a2,d0.w),(a6)+        ; the branch
-                move.l  a3,d0
-                sub.l   a0,d0
-                add.w   #FX_HOOKW,d0
-                move.w  d0,(a6)+
-                EUNLOCK
-                rts
-                .endif
-                .else
 
 ; For a row that uses an effect with a pending start (SPEC.md 4.8). It
 ; runs at level 7, so that the tick that would make the start comes
@@ -614,19 +18,23 @@ ymxr_brehw:     ECALL   ymxr_prehook
 ;
 ; d4 is the effect. Returns Z if no start is pending after it, and a3 is
 ; the record. a5 is clobbered. ymxr_pend0 is the same with 0 in d5.
-; ymxr_pendm first masks the timer (effect.S, MASK). It gets the mask
-; register and the bit in d3 as ymxr_widestart does (start.S), and
-; returns the bit to set again.
-ymxr_pendm:     swap    d3
-                movea.w d3,a5
-                swap    d3
-                MASK    d3,(a5),d5
+; ymxr_pendr and ymxr_pendr0 have the record in a3 already, and do not read
+; d4. ymxr_pendm is ymxr_pendr0, but first masks the timer (effect.S, MASK).
+; It gets the mask register and the bit in d3 as ymxr_widestart does
+; (start.S), and returns the bit to set again.
 ymxr_pend0:     moveq   #0,d5
 ymxr_pend:      move.w  d4,-(sp)
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; its record
-                move.w  sr,-(sp)
+                bra.s   ymxr_pendrec
+ymxr_pendm:     swap    d3
+                movea.w d3,a5
+                swap    d3
+                MASK    d3,(a5),d5
+ymxr_pendr0:    moveq   #0,d5
+ymxr_pendr:     move.w  d4,-(sp)
+ymxr_pendrec:   move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 movea.l FX_HOOK(a3),a5
                 move.w  FX_HOOKW(a3),d4
@@ -667,8 +75,8 @@ ymxr_sqreset:   movea.l (a5),a4
 ; installer is changed with the timer masked (effect.S, MASK). The bit
 ; to set again is then in the high word of d7.
 ;
-; d1 is the count column, d2 the control byte, d3 the source and d4 the
-; effect. Returns Z if the start is pending. Returns NZ if the timer is
+; d1 is the count column, d2 the control byte, d3 the source, d4 the
+; effect and a3 its record. Returns Z if the start is pending. Returns NZ if the timer is
 ; stopped. d1 is then the source, for a start in this frame. d0, d1, d4,
 ; d5 and a3 to a5 are clobbered, and a2 becomes the address of the YM
 ; again.
@@ -678,16 +86,15 @@ ymxr_sqreset:   movea.l (a5),a4
 ; into the handler as immediates. A source that steps a place uses the
 ; lookup instance in the bank that does not run. Its page is prepared
 ; while interrupts are still enabled (ymxr_lstart).
+                .if     YMXR_ROWS=0
+ymxr_armev:
+                .endif
 ymxr_arm:       movem.l d3/d6-d7/a6,-(sp)       ; the source at 4(sp) below
                 move.w  sr,-(sp)
                 move.w  d4,d6                   ; the effect
                 lea     ymxr_timers(pc),a6
                 lsl.w   #3,d4
                 adda.w  d4,a6                   ; its timer
-                move.w  d6,d4
-                mulu    #FX_SIZE,d4
-                lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; its record
                 tst.b   FX_PENDING(a3)
                 beq.s   .first
                 .if     YMXR_MAP
@@ -996,9 +403,13 @@ ymxr_arm_run    equ     *
                 bmi.s   .h1                     ; a square and one row by
                 cmp.b   #1,d5                   ; their handler; a handler
                 beq.s   .h2                     ; that steps a place by its
-                WBASE   a5                      ; kind, the lookup instance's
+                moveq   #0,d0                   ; kind, the lookup instance's
+                moveq   #10,d1
+                tst.b   d5                      ; the general handler, as
+                beq.s   .kind                   ; ymxr_kindof returns it
+                WBASE   a5
                 bsr.w   ymxr_kindof
-                tst.b   FX_RUN(a3)              ; where the source runs
+.kind:          tst.b   FX_RUN(a3)              ; where the source runs
                 bne.s   .hk                     ; through a transformation
                 move.w  d1,d0
 .hk:            add.w   d0,d0
@@ -1092,5 +503,4 @@ ymxr_arm_hook   equ     *
                 sf      WS_ARMING(a0)
                 bra.w   .armed
                 ENDPIECE cut_3
-                .endif
                 .endif

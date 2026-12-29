@@ -142,6 +142,12 @@ CELL_STRIDE     equ     6+CELL_SIZE
                 .else
 YMXR_BUFFERED   equ     0
                 .endif
+; The two forms of the ring. A tune that does not defer a start has a ring of
+; code: advance prepares the writes of a frame, and models the ticks for that
+; (buffer.S). With deferred starts the ring has rows: advance reads a row into
+; a slot, and play does the frame of the player without the ring (rows.S).
+YMXR_CODED      equ     YMXR_BUFFERED&(YMXR_DEFER=0)
+YMXR_ROWS       equ     YMXR_BUFFERED&YMXR_DEFER
 ; Short loops, off by default. A source of one column with a marker that
 ; repeats from row 0, with 3 to 16 rows, then has a handler for each row, as a
 ; square has (ticks.S, ROWS). A tick of such a source costs what a tick of a
@@ -157,14 +163,14 @@ YMXR_BUFFERED   equ     0
                 .else
 YMXR_LOOPS      equ     0
                 .endif
-                .if     (YMXR_LOOPS<>0)&(YMXR_DEFER|YMXR_BUFFERED)
-                .error  "YMXR_LOOPS requires YMXR_DEFER=0 and YMXR_BUFFERED=0"
+                .if     (YMXR_LOOPS<>0)&(YMXR_DEFER|YMXR_CODED)
+                .error  "YMXR_LOOPS requires YMXR_DEFER=0 and YMXR_CODED=0"
                 .endif
 ; Whether init stores the two rows of a square in the table of the sources, in
 ; the form in which a start writes them (init.S). In a player with the lookup,
 ; with deferred starts or with the ring, that table has the address of the rows
 ; instead, because other code reads it.
-                .if     YMXR_MAP|YMXR_DEFER|YMXR_BUFFERED
+                .if     YMXR_MAP|YMXR_DEFER|YMXR_CODED
 SQ_ROWS         equ     0
                 .else
 SQ_ROWS         equ     1
@@ -173,14 +179,14 @@ SQ_ROWS         equ     1
 ; A start of another source without a place reset then reads the row of a
 ; running square from it. The player with deferred starts and the one with the
 ; ring read the marker of the row instead.
-                .if     YMXR_DEFER|YMXR_BUFFERED
+                .if     YMXR_DEFER|YMXR_CODED
 SQ_NUMBERS      equ     0
                 .else
 SQ_NUMBERS      equ     1
                 .endif
 ; Whether init can write a shorter head for an effect (tables.S,
 ; ymxr_k_target). The buffered player always has the complete one.
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
 HEADS           equ     0
                 .else
 HEADS           equ     1

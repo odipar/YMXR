@@ -55,7 +55,7 @@ ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 dc.w    \{first}2-ymxr_at_\kind,\{first}3-ymxr_at_\kind
                 .endm
                 AT      tick,ymxr_tick
-                .if     YMXR_DEFER|YMXR_MAP|YMXR_BUFFERED
+                .if     YMXR_DEFER|YMXR_MAP|YMXR_CODED
                 AT      square,ymxr_sq
                 AT      one,ymxr_one
                 .endif
@@ -123,7 +123,7 @@ ymxr_jumps:     dc.l    -1,-1,-1,-1
 ; $110 (MASKOF). From ymxr_emasks on, there is also one for each effect, eight
 ; bytes apart as in ymxr_timers. The buffered player uses only the first table,
 ; for a pitch source, and has it in pitch.S.
-                .if     (YMXR_MAP|YMXR_DEFER)&(YMXR_BUFFERED=0)
+                .if     (YMXR_MAP|YMXR_DEFER)&(YMXR_CODED=0)
 ymxr_masks:     dc.w    $10,$FA15,$20,$FA15     ; $110 and $114, Timers D and C
                 dc.w    0,0,0,0
                 dc.w    $01,$FA13               ; $120, Timer B
@@ -163,13 +163,13 @@ ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
 ; with a cut (buffer.S, ymxr_bshapes). A link can need that without the start
 ; for several columns, so in that player the table is in the block of its kind
 ; (doc/LINKER.md).
-                .if     YMXR_BUFFERED
+                .if     YMXR_CODED
                 PIECE   counted_3
                 AT      counted,ymxr_cnt
                 ENDPIECE counted_3
                 .endif
                 PIECE   several_3
-                .if     YMXR_BUFFERED=0
+                .if     YMXR_CODED=0
                 AT      counted,ymxr_cnt
                 .endif
                 AT      two,ymxr_two
