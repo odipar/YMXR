@@ -360,7 +360,12 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 STONE   0,0,$0000,$0100,0,1,0
                 STONE   1,2,$0200,$0300,2,3,0
                 STONE   2,4,$0400,$0500,4,5,0
+                .if     YMXR_ROWS
+                movea.l WS_ROWAT(a0),a1         ; R6 to R13, in the block
+                bra.w   ymxr_bwrite
+                .else
                 bra.w   ymxr_noise
+                .endif
 
 ; ymxr_ssync: the sync of one voice (1.12.3), at level 7. a2 is the select
 ; register, and d2 is clobbered. The writes are
@@ -500,7 +505,7 @@ ymxr_cdfar:     lea     ymxr_bbase(pc),a5
                 PIECE   sync_4
                 .endif
 
-                .if     YMXR_CODED|YMXR_MAP
+                .if     YMXR_BUFFERED|YMXR_MAP
 ; ymxr_syncfix: the work of init before it writes the read sites of the frame.
 ; An earlier tune that syncs a voice has a branch in the register steps. In the
 ; buffered player it replaced the lea of the register block (play.S), which is
@@ -513,6 +518,10 @@ ymxr_syncfix:   move.l  a5,-(sp)
                 .if     YMXR_CODED
                 lea     ymxr_regs(pc),a5
                 move.l  #$47EA0000|BS_WORDS,(a5) ; lea BS_WORDS(a2),a3
+                .endif
+                .if     YMXR_ROWS
+                lea     ymxr_regs(pc),a5
+                move.l  #$22680000|WS_ROWAT,(a5) ; movea.l WS_ROWAT(a0),a1
                 .endif
                 .if     YMXR_MAP
                 ENDPIECE sync_4

@@ -113,7 +113,23 @@ ymxr_frame:
 ; are between this label and ymxr_played, where the rig counts the cycles of
 ; the register columns.
 ymxr_regs:
-                .if     YMXR_CODED
+                .if     YMXR_ROWS
+; Play writes the register block, whose words the advance has made. In a tune
+; that syncs a voice or copies from frame, init writes a branch over the first
+; instruction, to the steps of that tune (sync.S, copy.S).
+                movea.l WS_ROWAT(a0),a1
+ymxr_bwrite:    lea     BS_COUNT-BS_CODE(a1),a1
+                move.w  (a1)+,d0                ; -6 times the words
+                jmp     .end(pc,d0.w)
+                .rept   14
+                move.w  (a1)+,d1
+                movep.w d1,(a2)
+                .endr
+.end:           bra.w   ymxr_played
+; The steps, which the advance calls. a1 is the row and a2 the slot.
+ymxr_bsteps:
+                .endif
+                .if     YMXR_CODED|YMXR_ROWS
 ; The register block of the slot at a2: a3 is the next word, and d3 is -6
 ; times the number of words. In a tune that syncs a voice, init writes a
 ; branch over the lea, to the register steps of the sync (sync.S,
@@ -147,7 +163,7 @@ ymxr_noise:     WRITE   _6,$0600
                 beq.s   ymxr_envcoarse
 ymxr_envfine:   move.w  #$0B00,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 ymxr_envcoarse: RESERVED _12,5,$0C00
 ; Step 4: the volumes.
 ymxr_volumes:   WRITE   _8,$0800
@@ -158,14 +174,19 @@ ymxr_volumes:   WRITE   _8,$0800
                 bpl.s   ymxr_shape
 ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                 or.b    d1,d0
-                YMW     d0
+                YMB     d0
 ; Step 6: the shape, which was read into d2 above. If the row leaves this
 ; column 0, the set bit is 0 and the register keeps its value.
 ymxr_shape:     tst.b   d2
-                bpl.s   ymxr_played
+                bpl.s   ymxr_stepped
                 move.w  #$0D00,d1
                 move.b  d2,d1
-                YMW     d1
+                YMB     d1
+ymxr_stepped    equ     *
+                .if     YMXR_ROWS
+                move.w  d3,BS_COUNT(a2)
+                rts
+                .endif
 
 ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
 ; 4.2), and then the next row is read. The next row is read after all writes
@@ -880,8 +901,8 @@ ymxr_envinit:   lea     c_13(pc),a5
                 bne.s   .aim
                 move.l  #$74006000+ymxr_volumes-c_13-4,(a5) ; moveq, bra.s
                 moveq   #ymxr_volumes-ENV_NOISE-2,d1
-                moveq   #ymxr_played-ymxr_mixer,d2
-                move.w  #$6000+ymxr_played-ymxr_shape-2,d4  ; bra.s
+                moveq   #ymxr_stepped-ymxr_mixer,d2
+                move.w  #$6000+ymxr_stepped-ymxr_shape-2,d4  ; bra.s
 .aim:           move.b  d1,ENV_NOISE+1-c_13(a5)
                 move.b  d2,ymxr_mixer-1-c_13(a5)
                 move.w  d4,ymxr_shape-c_13(a5)

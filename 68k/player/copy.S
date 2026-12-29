@@ -418,6 +418,10 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_regs(pc),a1
                 move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3
                 .endif
+                .if     YMXR_ROWS
+                lea     ymxr_regs(pc),a1
+                move.l  #$22680000|WS_ROWAT,(a1) ; movea.l WS_ROWAT(a0),a1
+                .endif
                 lea     ymxr_fv(pc),a3
                 lea     ymxr_fv0(pc),a4
                 moveq   #14-1,d0

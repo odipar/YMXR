@@ -284,7 +284,8 @@ func Warnings(file, prg []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if flags&CoreBuffered == 0 {
+	// with deferred starts the ring has rows, and play reads the timers
+	if flags&CoreBuffered == 0 || flags&coreDefer != 0 {
 		return LoadWarnings(tunes, lengths, flags, loops, nil), nil
 	}
 	core, err := coreOf(file, at, flags, tunes)

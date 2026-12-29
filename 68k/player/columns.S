@@ -61,6 +61,17 @@ q\{col}:
                 .endif
                 .endm
 
+; The same in the steps of ymxr_regs. In the player with a ring of rows, the
+; advance runs these steps, so the word goes to the register block (rows.S).
+                .macro  YMB     word
+                .if     YMXR_CODED|YMXR_ROWS
+                move.w  \word,(a3)+
+                subq.w  #6,d3
+                .else
+                movep.w \word,(a2)
+                .endif
+                .endm
+
 ; A column with a set bit: writes the value to its register if that bit is 1.
 ; The register number goes above the value, so that one movep writes both.
                 .macro  WRITE   col,select
@@ -68,7 +79,7 @@ q\{col}:
                 bpl.s   .no\~
                 move.w  #\select,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .no\~:
                 .endm
 
@@ -82,7 +93,7 @@ q\{col}:
                 beq.s   .no\~
 .go\~:          move.w  #\select,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .no\~:
                 .endm
 
@@ -107,14 +118,14 @@ c\{coarse}      equ     *
                 moveq   #0,d0
                 .endif
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .nf\~:
 q\{coarse}      equ     *
                 move.b  $7FFF(a1),d1
                 bpl.s   .nc\~
                 move.w  #\csel,d0
                 move.b  d1,d0
-                YMW     d0
+                YMB     d0
 .nc\~:
                 .endm
 

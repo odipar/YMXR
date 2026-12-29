@@ -88,7 +88,7 @@ YMXR_init:
                 bmi     .bad6
                 ENDPIECE copy_5
                 .endif
-                .if     YMXR_CODED|YMXR_MAP
+                .if     YMXR_BUFFERED|YMXR_MAP
 ; For a sync, instructions of the register steps are put back here, before the
 ; read sites are written. This is in the block sync, which a link keeps for a
 ; song that syncs a voice (sync.S, doc/LINKER.md).
@@ -1551,7 +1551,17 @@ ymxr_colsync    equ     *
                 mulu.w  d3,d4                   ; its slot times the stride
                 move.w  d4,d0
                 bra.s   .put
-.value:         moveq   #0,d4                   ; the constant columns before
+.value:
+                .if     YMXR_ROWS
+                cmp.w   #14,d0                  ; the column of a register has
+                bcc.s   .fixed                  ; a place in the slot, also
+                lea     ymxr_bplace(pc),a1      ; if it is constant (rows.S)
+                move.b  (a1,d0.w),d4
+                move.w  d4,d0
+                bra.s   .put
+.fixed:
+                .endif
+                moveq   #0,d4                   ; the constant columns before
                 subq.w  #1,d0                   ; it
                 bmi.s   .at
 .before:        cmp.b   #$FF,(a1,d0.w)

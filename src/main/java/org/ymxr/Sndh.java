@@ -175,14 +175,14 @@ final class Sndh {
      *  is not 0: {@code FX_NEAR}. */
     static final int SLOT_NEAR = 48;
 
-    /** The longest code of an effect in a slot, for the buffered cores
-     *  without the lookup and without the deferred start. */
+    /** The size of every slot in a buffered core with deferred starts: the
+     *  header of 38 bytes, and the row, with at most 54 columns (rows.S). */
+    static final int SLOT_ROWS = 38 + 54;
+
+    /** The longest code of an effect in a slot, for the buffered cores whose
+     *  slots have code, without the lookup. */
     private static final int[] LONGEST = {86, 86, 86, 86, 86, 86, 86, 86,
         96, 96, 96, 96, 96, 96, 96, 96};
-
-    /** The same with the deferred start. */
-    private static final int[] LONGEST_DEFER = {86, 98, 86, 98, 86, 98, 86, 98,
-        96, 104, 96, 104, 96, 104, 96, 104};
 
     /** The same with the lookup, and ticks relative to the program counter. */
     private static final int[] LONGEST_MAP = {98, 98, 98, 98, 156, 156, 156, 156,
@@ -192,43 +192,34 @@ final class Sndh {
     private static final int[] LONGEST_ABS_MAP = {104, 104, 104, 104, 174, 174, 174, 174,
         114, 114, 114, 114, 184, 184, 184, 184};
 
-    /** The same with the lookup and the deferred start, and ticks relative to
-     *  the program counter. */
-    private static final int[] LONGEST_DEFER_MAP = {98, 106, 98, 188, 156, 206, 156, 230,
-        108, 116, 108, 188, 166, 216, 166, 240};
-
-    /** The same with the lookup and the deferred start, and ticks with an
-     *  absolute address. */
-    private static final int[] LONGEST_ABS_DEFER_MAP = {104, 112, 104, 206, 174, 230, 174,
-        254, 114, 122, 114, 206, 184, 240, 184, 264};
-
     /**
      * The longest code of an effect in a slot, for a buffered core with these
-     * flags. It is the table {@code ymxr_sbe} of the core, with 16 words. The
-     * index has bit 0 for the deferred start, bit 1 for the lookup and bit 2
-     * for cuts, which are bits 4 to 6 of the effects used, and bit 3 for a
-     * sync, which is bit 7 of byte 10. The raster monitor and callbacks do
-     * not change the lengths.
+     * flags and without deferred starts. It is the table {@code ymxr_sbe} of
+     * the core, with 16 words. The index has bits 0 to 2 for the deferred
+     * start, the lookup and cuts, which are bits 4 to 6 of the effects used,
+     * and bit 3 for a sync, which is bit 7 of byte 10. The raster monitor and
+     * callbacks do not change the lengths.
      */
     static int[] longest(int flags) {
-        boolean defer = (flags & CORE_DEFER) != 0;
         if ((flags & CORE_MAP) == 0) {
-            return (defer ? LONGEST_DEFER : LONGEST).clone();
+            return LONGEST.clone();
         }
-        boolean pcrel = (flags & CORE_PCREL) != 0;
-        return (defer ? pcrel ? LONGEST_DEFER_MAP : LONGEST_ABS_DEFER_MAP
-                : pcrel ? LONGEST_MAP : LONGEST_ABS_MAP).clone();
+        return ((flags & CORE_PCREL) != 0 ? LONGEST_MAP : LONGEST_ABS_MAP).clone();
     }
 
     /**
      * S, the size of a slot of a subtune, for a buffered core with these
      * flags (#473, decision 29; BINARIES.md 2.12). {@code effects} is byte 8
-     * of the bound tune, and {@code sync} is byte 10. It is the sum of the
+     * of the bound tune, and {@code sync} is byte 10. On a core with deferred
+     * starts it is {@link #SLOT_ROWS}. On another one it is the sum of the
      * parts above that the subtune needs, with the longest code for each of
      * its effects, and at least the size of the last frame. Init of the core
-     * calculates the same (buffer.S, ymxr_bslot).
+     * calculates the same (rows.S, buffer.S, ymxr_bslot).
      */
     static int slot(int flags, int effects, int sync, int g) {
+        if ((flags & CORE_DEFER) != 0) {
+            return SLOT_ROWS;
+        }
         int i = (effects >> 4 & 7) + ((sync & 0x80) != 0 ? 8 : 0);
         int bytes = SLOT_FRAME + Integer.bitCount(effects & 0x0F) * longest(flags)[i];
         if ((sync & 0x80) != 0) {
@@ -693,7 +684,7 @@ final class Sndh {
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
             core = Link.link(core, Pieces.carried(binary),
-                    Link.blocks(tunes, loops, options.buffered()));
+                    Link.blocks(tunes, loops, options.buffered() && !defers));
         }
         return core;
     }
@@ -1476,7 +1467,8 @@ final class Sndh {
         int loops = loops(options, defer, read);
         if (options.link() && Link.links(defer, map)) {
             Pieces table = Pieces.carried(binary);
-            Set<String> blocks = Link.blocks(read, loops, options.buffered());
+            Set<String> blocks = Link.blocks(read, loops,
+                    options.buffered() && !defer);
             core = Link.link(Binaries.carried(binary.name()), table, blocks).length;
             List<String> out = Link.leftOut(table, blocks);
             report.say("the core: " + binary.name() + " linked for the set, "

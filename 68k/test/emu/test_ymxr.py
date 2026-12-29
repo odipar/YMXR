@@ -16641,8 +16641,11 @@ def slot_bytes(tune, buffered, near):
     the effects byte, and in its second half for a tune with syncs. SB_SYNC
     is added for a tune with syncs, SB_CLAIMS for one with a claim list,
     FX_COPY if a row starts copy from frame, and FX_NEAR if G is not 0. The
-    result is at least SB_END."""
+    result is at least SB_END. On the core with deferred starts every slot has
+    the same size, SLOT_ROWS (rows.S)."""
     code, symbols = buffered
+    if "SLOT_ROWS" in symbols:
+        return equate("SLOT_ROWS", symbols)
     at = symbols["ymxr_sbe"] + 2 * ((tune.effects >> 4 & 7) + (8 if tune.syncs else 0))
     size = equate("SB_FRAME", symbols) + bin(tune.effects & 15).count("1") \
         * struct.unpack(">H", code[at:at + 2])[0]
