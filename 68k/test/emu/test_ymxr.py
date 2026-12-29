@@ -588,6 +588,8 @@ STUB_FRAMES = 2000
 # with this many cycles, on both players. The second number is for a tune with
 # syncs: a start with a sync of length 16 is at level 7 for about 1,320 cycles.
 MASKED_MOST = (1200, 1400)
+# How late the play calls of late_tune come, in MFP cycles: 1 ms.
+MASKED_LATE = 2458
 
 # How many frames -stub plays from each clock. It compares the rows, not the
 # whole tune.
@@ -20370,6 +20372,15 @@ class Levels:
         return ", ".join("%s %d" % one for one in sorted(by.items(), key=lambda q: -q[1])[:most])
 
 
+def late_tune():
+    """A tune for play calls that come late (-masked): a loop of four rows at
+    1,998 ticks a second, and a deferred start of another one in every third
+    row."""
+    return effects_tune("late calls", 60, [("one", [3, 1, 0, 2], 0), ("two", [9, 5, 7, 4], 0)], {
+        "A": {row: ("start", 1 + row // 3 % 2, 8, 10, 123, int(row == 0), 1, int(row > 0))
+              for row in range(0, 60, 3)}})
+
+
 def masked_runs(names):
     """Compares how long the plain and the buffered player keep the interrupt
     mask at 6 or more (-masked). Both have their ticks at the CPU cycles at
@@ -20378,6 +20389,11 @@ def masked_runs(names):
     plain player these are the windows in the code of the frame and the
     handlers, and in the buffered player also the advance. A frame is the
     advance, the play call, and the ticks up to the next frame.
+
+    With -defer, late_tune also runs. A play call of it comes MASKED_LATE
+    late in every second frame. A timer that starts in a late call has its
+    ticks later than in the model, and the call after it runs these at an
+    arming (buffer.S, ymxr_pnpass).
 
     A tune fails if the longest stretch of a player in a frame is more than
     MASKED_MOST cycles. The line has the number of such frames, and the
@@ -20389,8 +20405,10 @@ def masked_runs(names):
     work = tempfile.mkdtemp(prefix="ymxr-masked")
     most = buffered_frames()
 
+    lates = [built("late-calls", late_tune())[0]] if DEFER_ON in DEFINES else []
+
     def tune_run(path, work):
-        name = os.path.basename(path)
+        name, late = os.path.basename(path), MASKED_LATE if path in lates else 0
         pair = buffered_pair(path, work, *builds, BUFFERED_AHEAD)
         if isinstance(pair, str):
             print("%-40s left out: %s" % (name[:40], pair))
@@ -20416,7 +20434,7 @@ def masked_runs(names):
             for t in timed:
                 t.play()
             for t in timed:
-                t.after(clocks)
+                t.after(clocks + (late if frame % 2 else -late))
             pair = [one.frame() for one in levels]
             longer = max(one[0] for one in pair)
             over += longer > limit
@@ -20437,7 +20455,7 @@ def masked_runs(names):
         return (1, 0, longest, over, most), [name] if over else []
 
     played, left, longest, over, frames, failed = 0, 0, [0, 0], 0, 0, []
-    for (p, l, k, o, f), failing in in_parts(tune_run, names, work):
+    for (p, l, k, o, f), failing in in_parts(tune_run, names + lates, work):
         played, left = played + p, left + l
         longest = [max(longest[0], k[0]), max(longest[1], k[1])]
         over, frames = over + o, frames + f
@@ -20999,8 +21017,9 @@ def near_runs(names):
             def end(mu, address, size, data):
                 ends.append((len(other.psg), len(other.mfp) + 1))
             for label in ("ymxr_pnmask", "ymxr_pndrop", "ymxr_pnload", "ymxr_pnback",
-                          "ymxr_pnstop", "ymxr_pnfall", "ymxr_pncount", "ymxr_pnstart"):
-                # the last four are only there with the deferred start
+                          "ymxr_pnstop", "ymxr_pnfall", "ymxr_pncount", "ymxr_pnstart",
+                          "ymxr_ptmask", "ymxr_ptback"):
+                # the last six are only there with the deferred start
                 if label in s:
                     other.mu.hook_add(UC_HOOK_CODE, mine, begin=CODE + s[label],
                                       end=CODE + s[label])

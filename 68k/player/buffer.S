@@ -736,6 +736,8 @@ ymxr_ptailn:    movea.l (sp)+,a2
                 move.b  (a2),-(sp)
                 move.b  d3,1(sp)
 .word:          move.w  (sp)+,d1
+                move.w  20(sp),d5               ; the level of the call
+                swap    d5
                 bsr.w   ymxr_pnpass
                 movem.l (sp)+,d0/d3-d4/a1-a2
                 bra.s   .hook
@@ -876,9 +878,9 @@ ymxr_pqrow0:    movea.l (sp)+,a2
 ; If the tick has not made the event yet, the call makes it at once
 ; (ymxr_pnact), and the play call does not wait for the tick (#473,
 ; decision 28). d0 to d5, a1 and a2 are clobbered.
-ymxr_pnmake:    moveq   #-2,d5                  ; a switch at once, in two runs
+ymxr_pnmake:    move.w  #-2&$FF,d5              ; a switch at once, in two runs
                 bra.s   ymxr_pnsw
-ymxr_pnatonce:  moveq   #-1,d5                  ; a switch at once
+ymxr_pnatonce:  move.w  #-1&$FF,d5              ; a switch at once
                 bra.s   ymxr_pnsw
 ymxr_pnswitch:  moveq   #1,d5                   ; a switch
 ymxr_pnsw:      movea.l (sp),a1
@@ -897,7 +899,9 @@ ymxr_pnsw:      movea.l (sp),a1
                 rts
                 .endif
                 .if     YMXR_DEFER
-ymxr_pnlast:    move.w  #$100,d5                ; a halt before an arming
+ymxr_pnlast:    move.w  sr,d5                   ; a halt before an arming
+                swap    d5
+                move.w  #$100,d5
                 bra.s   ymxr_pnh
                 .endif
 ymxr_pnhalt:    moveq   #0,d5                   ; a halt
@@ -929,7 +933,9 @@ ymxr_pntest:    tst.b   d5
 
 ; Makes an event at play (#473, decisions 1 and 28). It runs at level 7
 ; with the mask bit of the timer clear, so that a timeout of the timer
-; is latched and does not interrupt.
+; is latched and does not interrupt. Before each run that comes before an
+; arming, the level goes back to that of the call for a moment, and the
+; ticks of the other timers come there.
 ;
 ; It runs the handler of the timer until the event has happened, at most
 ; 32 times. For each run it pushes the return address and the status
@@ -978,7 +984,8 @@ ymxr_pntest:    tst.b   d5
 ;
 ; The low byte of d5 is the kind: 0 for a halt, 1 for a switch, -1 for a
 ; switch at once, -2 for ymxr_pnmake and 2 for ymxr_pnpass. Bit 8 is set
-; before an arming, for five runs. d3 is the value of the test, which
+; before an arming, for five runs, and the high word is then the status
+; register of the play call. d3 is the value of the test, which
 ; ymxr_pnpass does not use. a1 is the entry of the effect in
 ; ymxr_timers, and d4 its offset. a2 and d1 are those for the test
 ; (ymxr_pntest). d0 to d3, a1 and a2 are clobbered.
@@ -996,7 +1003,7 @@ ymxr_pnact:     addq.b  #1,WS_NACT(a0)
                 .if     YMXR_DEFER
                 btst    #8,d5
                 beq.s   .long
-                moveq   #4,d3                   ; five runs, before an arming
+                move.l  #$40000,d3              ; five runs, before an arming
 .long:          tst.b   d5
                 beq.s   .mask
                 lea     ymxr_timers-ymxr_bbase(a4),a6
@@ -1024,7 +1031,7 @@ ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
                 ble.s   .again                  ; a halt, or a switch at once
                 move.w  d2,INST_SKIP(a6)
                 cmp.b   #2,d5
-                beq.s   .next                   ; a run before the test
+                beq.s   .first                  ; a run before the test
                 .endif
 .again:         bsr.s   ymxr_pntest
                 beq.s   .met
@@ -1052,7 +1059,36 @@ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
                 movea.w (a3),a5
                 rts
 .ticked:        dbra    d3,.again
+                .if     YMXR_DEFER
+                btst    #8,d5
+                beq.w   .out
+                swap    d3
+                dbra    d3,.more                ; a run before an arming
+                bra.w   .out
+.more:          swap    d3
+                clr.w   d3
+                bsr.s   .others
+                bra.s   .again
+.first:         bsr.s   .others
+                bra.s   .next
+; The ticks of the other timers. One of them can write the other byte of the
+; word at a2, so d1 is the difference with that word in the meantime.
+.others:        tst.b   d5
+                beq.s   .level                  ; a halt: a2 is not a word
+                move.w  (a2),d0
+                eor.w   d0,d1
+                bsr.s   .level
+                move.w  (a2),d0
+                eor.w   d0,d1
+                rts
+.level:         swap    d5
+                move.w  d5,sr
+                ori.w   #$0700,sr
+                swap    d5
+                rts
+                .else
                 bra.s   .out                    ; the bound
+                .endif
 .met:           btst    #8,d6
                 beq.s   .out                    ; the timer's tick made it
                 tst.b   d5

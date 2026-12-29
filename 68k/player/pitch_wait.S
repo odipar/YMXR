@@ -367,50 +367,65 @@ ymxr_wvalue:    cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
 ; the time in the model, that is near one of these:
 ;
 ; - a pass: the tick has run, and the call makes the start;
-; - 0: the tick has yet to come;
+; - 0: the tick has yet to come, and the call writes the hook;
 ; - minus a pass: the tick of row L before it has yet to come as well. The ticks
-;   up to that one run here first (buffer.S, ymxr_pnpass).
+;   up to that one run here first (buffer.S, ymxr_pnpass), and then comes the
+;   hook.
 ;
 ; This is right if the arming comes less than half a pass early or late. A pass
 ; is at most 64 rows of 256 counts, so twice a pass needs a long.
 ;
-; The byte of the effect in WS_NPASS then becomes the pass count, and ymxr_ptailn
-; makes the writes (buffer.S). More values come after those of ymxr_ptailn, with
-; a branch over them: the chain that runs, the count of the timer, and the time
-; from the play call to the next tick, in counts of the timer. The place is read
-; at level 7, and the level stays up to the end of ymxr_ptailn.
-ymxr_ptailp:    movea.l (sp),a1
+; The values are those of ymxr_ptailn (buffer.S), a branch over the rest, the
+; chain that runs, the count of the timer, and the time from the play call to
+; the next tick, in counts of the timer. The pass count is not used. From the
+; read of the place up to the hook the MFP masks the ticks of this timer, and
+; those of the other timers go on.
+ymxr_ptailp:    movea.l (sp)+,a1
                 movem.l d2/d6-d7/a3/a5-a6,-(sp)
+                movea.l 2(a1),a2                ; the installer
+                move.l  ymxr_parmh-ymxr_bbase(a4),INST_VEC(a2)
+                move.b  6(a1),INST_CNT(a2)
+                move.w  8(a1),d1
+                move.b  7(a1),0(a2,d1.w)        ; the select
+                move.w  10(a1),INST_SKIP(a2)
+                movea.l 12(a1),a3               ; the hook's address
+                move.l  a3,INST_BACKA(a2)
+                move.w  (a3),INST_BACKW(a2)     ; the word the hook replaces
+                move.w  18(a1),d1
+                move.w  16(a1),0(a0,d1.w)       ; FX_HOOKW
                 movea.l 22(a1),a6
-                movea.l CH_PAIR(a6),a5
-                PLACE   a5,a3
-                move.w  PR_SHIFT(a5),d4
+                movea.l CH_PAIR(a6),a3
+                move.w  PR_SHIFT(a3),d4
                 subq.w  #3,d4
+                PLACE   a3,a3
                 move.w  CH_LAST(a6),d6
                 sub.w   CH_FIRST(a6),d6
                 lsr.w   d4,d6
                 addq.w  #1,d6                   ; the rows of the cut
                 mulu    26(a1),d6               ; a pass, in counts
-                move.w  28(a1),d7
-                ext.l   d7
+                moveq   #0,d0
+                move.b  (a1),d0                 ; the effect's offset
+                lea     ymxr_pntab-ymxr_bbase(a4),a5
+                adda.w  d0,a5
+                move.b  2(a5),d2                ; every bit but the timer's
+                movea.w (a5),a2                 ; its pending register
+                movea.w 4(a5),a5                ; its data register
                 ori.w   #$0700,sr
+                move.b  8(a2),d7
+ymxr_ptmask     equ     *                       ; (the rig: a write of A)
+                and.b   d2,8(a2)                ; the timer masked,
+                move.w  24(sp),sr               ; at the level of the call
+                not.b   d2                      ; the bit of the timer
+                and.b   d2,d7                   ; and that bit as it was
                 bsr     ymxr_qrowof
                 move.w  CH_LAST(a6),d3
                 sub.w   d1,d3
                 asr.w   d4,d3                   ; the rows from it to row L
                 muls    26(a1),d3
-                moveq   #0,d0
-                move.b  (a1),d0                 ; the effect's offset
-                lea     ymxr_pntab-ymxr_bbase(a4),a5
-                adda.w  d0,a5
-                move.b  2(a5),d2
-                not.b   d2                      ; the bit of the timer
-                movea.w (a5),a3                 ; its pending register
-                movea.w 4(a5),a5                ; its data register
 .read:          moveq   #0,d1
-                move.b  (a3),d5
+                move.b  (a2),d5
                 move.b  (a5),d1
-                move.b  (a3),d0
+                move.b  (a2),d0
                 eor.b   d5,d0
                 and.b   d2,d0
                 bne.s   .read                   ; a tick in the meantime
@@ -421,21 +436,20 @@ ymxr_ptailp:    movea.l (sp),a1
                 moveq   #0,d0
                 move.w  26(a1),d0
                 sub.l   d0,d3                   ; a latched tick comes first
-.none:          moveq   #0,d0
-                move.b  (a1),d0
-                move.b  1(a1),d1
-                sub.l   d7,d3                   ; twice the time that it comes
+.none:          move.w  28(a1),d0
+                ext.l   d0
+                sub.l   d0,d3                   ; twice the time that it comes
                 add.l   d3,d3                   ; later than in the model
                 cmp.l   d6,d3
-                bge.s   .count
-                subq.b  #1,d1
+                bge.s   .came
                 neg.l   d6
                 cmp.l   d6,d3
-                bge.s   .count
+                bge.s   .hook
 ; The tick of row L a pass earlier has yet to come as well. The ticks up to it
 ; run here, until the timer is aimed as that one aims it.
-                movem.l d0-d1/a1,-(sp)
-                move.w  d0,d4
+                movem.l a1-a2,-(sp)
+                moveq   #0,d4
+                move.b  (a1),d4
                 lea     ymxr_timers-ymxr_bbase(a4),a1
                 adda.w  d4,a1
                 move.w  CH_END+PX_AIM+2(a6),d1
@@ -443,19 +457,27 @@ ymxr_ptailp:    movea.l (sp),a1
                 cmp.w   CH_FIRST(a6),d0
                 bne.s   .rows
                 move.w  CH_ENTRY+PX_AIM+2(a6),d1        ; a cut of one row
-.rows:          movea.l CH_PAIR(a6),a2
-                PLACE   a2,a2
-                addq.l  #2,a2
+.rows:          lea     2(a3),a2
+                move.w  32(sp),d5               ; the level of the call
+                swap    d5
                 jsr     ymxr_pnpass-ymxr_bbase(a4)
-                movem.l (sp)+,d0-d1/a1
-.count:         lea     ymxr_timers-ymxr_bbase(a4),a5
-                move.w  (a5,d0.w),d5            ; its vector
-                lsr.w   #2,d5
-                and.w   #9,d5
-                lea     WS_NPASS(a0),a5
-                move.b  d1,(a5,d5.w)
+                movem.l (sp)+,a1-a2
+.hook:          movea.l 12(a1),a3
+                move.w  16(a1),(a3)             ; the hook
+                bra.s   .back
+.came:          addq.b  #1,WS_NARM(a0)          ; the start at play
+                moveq   #0,d1
+                move.b  (a1),d1
+                move.l  a1,-(sp)
+                movea.l 2(a1),a1
+                ori.w   #$0700,sr
+                jsr     ymxr_pstart-ymxr_bbase(a4)
+                movea.l (sp)+,a1
+ymxr_ptback     equ     *                       ; (the rig: a write of A)
+.back:          or.b    d7,8(a2)                ; the timer's bit as it was
                 movem.l (sp)+,d2/d6-d7/a3/a5-a6
-                jmp     ymxr_ptailn-ymxr_bbase(a4)
+                move.w  (sp)+,sr
+                jmp     20(a1)
                 .else
 ; ymxr_whook: the running handler, in a5. For a pitch source this goes on at the
 ; hook, with its place in a2 and the branch in d4.
