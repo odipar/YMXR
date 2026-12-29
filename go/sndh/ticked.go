@@ -1022,7 +1022,7 @@ type record struct {
 	// changes the rate of the running timer in that time. The count of the
 	// deferred start is then in acn. After the switch it stays -1 until a row
 	// writes the count. In that time count is the one that the row wrote, and
-	// key has the rate of the timer (equates.S, FX_ARATE).
+	// key has the rate of the timer.
 	arate int
 	// place is the row of the first tick after a timer change.
 	place int64

@@ -7,11 +7,13 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is 7 to 8 KB larger, or 13 to 24 KB
-with deferred starts, mappings, cuts, copies from frame or pitch sources
-([measured](choice.md#buffered-play)). If the call is only slightly too
-long, try `-k2` first ([which flags](../README.md#choice)). [Compare the
-costs](#against-the-core-without-the-ring).
+grows. An SNDH file of one tune is 7 to 8 KB larger, or 13 to 16 KB
+with mappings, cuts, copies from frame or pitch sources. A tune with
+deferred starts needs 3 KB more, but its play call becomes less short
+([sizes](choice.md#buffered-play),
+[cycles](#against-the-core-without-the-ring)). If the call is only
+slightly too long, try `-k2` first ([which
+flags](../README.md#choice)).
 
 ## The switch
 
@@ -40,6 +42,9 @@ next slot. Some values are only known at that moment. A start that goes
 on at the current place of the source is an example, and play reads that
 place itself.
 
+A tune with deferred starts has another player, whose slot is a row of
+the tune without code ([deferred starts](#deferred-starts)).
+
 **Why does one slot stay free?** Equal indexes mean that the ring is
 empty. If advance filled the last free slot too, the write index would
 be equal to the read index, and a full ring would look empty. In the
@@ -59,69 +64,37 @@ at work:
 
 ## The ticks between the two calls
 
-Advance needs the state of the timers at the time of play: which source
-runs, and whether it has ended. It therefore models the prescaler and
-the handler of each timer, and predicts the ticks. For this it needs L,
-the time from one frame to the next in MFP cycles. With L at 0 it uses
-2,457,600 divided by the frame rate of the tune.
+This section is about tunes without deferred starts. Advance needs the
+state of the timers at the time of play: which source runs, and whether
+it has ended. It therefore models the prescaler and the handler of each
+timer, and predicts the ticks. For this it needs L, the time from one
+frame to the next in MFP cycles. With L at 0 it uses 2,457,600 divided
+by the frame rate of the tune.
 
 ### Events near a frame boundary
 
-A tick at the end of a source can come so close to a play call that it
-is uncertain which of them is first. G is how close that is, in MFP
-cycles. Set it to the largest variation in the start of play over the
-length of the ring. Programs use these values, which were measured for
-the VBL and for Timer C:
+The tick that stops the timer of a source that plays once can come so
+close to a play call that it is uncertain which of them is first. G is
+how close that is, in MFP cycles. Set it to the largest variation in the
+start of play over the length of the ring. Programs use these values,
+which were measured for the VBL and for Timer C:
 
 | G (MFP cycles) | Without effects | Voice sync | Other effects |
 |---|---|---|---|
 | Program | 0 | 506 | 102 |
 
-For an event within G of the start of a frame, play tests whether the
-tick has happened. If it has not, play acts as if it had, at most G
-cycles too early. What play does depends on the frame:
-
-- **The frame does not write the timer or its vector.** Play sets a
-  temporary vector, and the timer is written at the actual tick. The
-  timing does not change.
-- **The frame also writes the timer or its vector.** Play does what the
-  tick would have done, and the timer starts again from its count. Its
-  ticks can then be up to G cycles early, until a start or a change
-  resets the timer. A change of the prescaler without a reset multiplies
-  this time by the new prescaler over the old.
-- **The frame sets the cut that ends, and the tick comes after the play
-  call.** The tick reads the new cut, so play leaves it to the timer.
+If that tick is within G of the start of a frame, play tests whether the
+timer has stopped. If it has not, play runs the ticks up to that one
+itself, at most G cycles too early. If the frame changes the cut that
+ends, and the tick comes after the play call, the tick reads the new cut.
+Play then leaves it to the timer.
 
 The model assumes that all writes of play are at the start of the frame.
 Play starts a source some time after its call, so the ticks of the
 source come as much later than in the model. If play is late, or ticks
 have shifted, a tick and a write can also be in the other order than
 predicted. The prediction can then be wrong by one tick, until a reset
-of both the timer and the place. A deferred switch can be that reset.
-
-For a deferred start, play compares the timer with the model, and then
-follows the order of the model:
-
-- **The row that defers the start.** Play tests the last tick of the
-  running source if the model has it near the call, at most G plus an
-  eighth of a frame before or after it. If the tick has come, and the
-  model has it after the row, play makes the start. If it has yet to
-  come, and the model has it before the row, play first runs the ticks
-  up to it, at most five. These ticks come early, and the later ticks of
-  the timer at their usual times. Play also does this for a source that
-  plays once and has ended in the model.
-- **The next row for that timer, if the model has the switch before
-  it.** If the start still waits, play makes it.
-- **A row that resets the place, if the model has the switch after it.**
-  Play resets the source that runs, and then tests whether the tick has
-  come. If it has, the new source also goes to the first row of its cut,
-  as on the normal player.
-
-A row can also change the mapping or the cut while a start waits. If the
-model has the switch after that row, the change is for the old source,
-even if the tick comes before the row. The new source has the mapping
-and the cut of its start. On the normal player the change is for the
-source that runs when the row comes.
+of both the timer and the place.
 
 ### Following a source
 
@@ -140,32 +113,16 @@ three columns, even if that start does not reset the timer or the place.
   that keep them (SPEC.md 4.3, 1.8.4). After a source that plays once it
   also follows a square wave and a source of one row.
 
-### Deferred starts
-
-A deferred start happens at the last tick of the running cut (SPEC.md
-4.8). A change of the count or the prescaler moves that moment, but not
-the rate that the start has saved. A start or a stop in a later frame
-cancels it, and so does a restore.
-
-On an effect with deferred starts the model therefore follows every
-repeat and every change of the cut. In a linked core those effects are
-marked (LINKER.md). A complete core does this for all effects of a tune
-that has a deferred start.
-
 The model rounds the time of a tick to 1/65,536 of an MFP cycle. A row
 that sets another prescaler on a running timer multiplies the error by
-the new prescaler over the old, and a deferred start leaves it as it is.
-In a tune that repeats, the error grows with each pass if a deferred
-start sets a low prescaler, a later row sets a higher one, and no row
-resets the timer. After some passes the prediction can be wrong.
+the new prescaler over the old.
 
-On the other effects the model stops at a change of the timer that is
-not part of a start, of a changed cut or of a switch at the end of a
-loop, and that keeps the timer or the place. A later start that depends
-on that history is not predicted. If such a start is on a target from 25
-to 27, and the timer has stopped where the prediction is that it runs,
-the voice does not sync. The tools print a warning for such a frame
-(tools.md 12.5).
+The model stops at a change of the timer that is not part of a start or
+of a changed cut, and that keeps the timer or the place. A later start
+that depends on that history is not predicted. If such a start is on a
+target from 25 to 27, and the timer has stopped where the prediction is
+that it runs, the voice does not sync. The tools print a warning for such
+a frame (tools.md 12.5).
 
 ### Pitch sources
 
@@ -182,28 +139,45 @@ in every row has one frame in the ring. For another note that only
 changes fine halves, play writes them into the chain that runs, and
 advance goes on.
 
-A recut and a deferred start of a pitch source also fill a chain. For a
-deferred start play prepares the switch, and the tick makes it. If the
-pass before the switch ends within G of that play call, play tests
-whether the last tick of the pass has come. A pitch source does not count
-its passes, so play calculates this from the row that comes next and from
-the data register of the timer. This is right if the call is less than
-half a pass earlier or later than predicted. If a pass is shorter than
-twice G, the start can come one pass early or late. For the G of a
-program, 102 MFP cycles, that is a pass of less than 83 µs.
+A recut of a pitch source also fills a chain. In a tune with deferred
+starts, play fills the chains itself.
 
 ### Checking predictions
 
 Two checks compare the predictions with the ticks. The rig does so with
 the actual ticks (`-ticked`), and the tools with a model, from which
 they print a warning (tools.md 12.5). A warning does not change the
-file. Both found the same frames in the conformance kit, the tunes with
-deferred starts and those of `ym/ticked`.
+file. Both found the same frames in the conformance kit and the tunes of
+`ym/ticked`.
 
 Neither check counts three cases: a stop, a write of only the count, and
 a change of the cut of a running source whose start the model has not
 read yet. In the last case the writes are those of the normal player,
 whether play or advance reads the state of the timer.
+
+## Deferred starts
+
+A deferred start happens at the last tick of the running cut (SPEC.md
+4.8). Only play can test whether that tick has come. The player for a
+tune with deferred starts therefore divides the work in another way, and
+uses neither L nor G:
+
+- **Advance** reads the row into the slot, makes the words of the
+  register block, and reads the next row of the table. For each effect
+  whose start the row defers, it writes an *armed event*: the routine for
+  the start, the handler, the source, and the bytes for the MFP. In a tune
+  that syncs a voice it also calculates the frame values and the sync
+  lengths.
+- **Play** does the frame of the normal player with that row. It arms a
+  start from its event. If an earlier start still waits, the new one
+  replaces it.
+- **The tick** makes the start, at the same cycles as on the normal
+  player.
+
+A play call that comes early or late has the same result as on the normal
+player, because this player does not predict a tick. Play does more work
+than with a slot of code, and [the costs](performance.md#a-buffered-core)
+are between those of the other two players.
 
 ## The ring
 
@@ -225,8 +199,9 @@ even addresses, and must stay in place from init to exit.
 Init uses at most 32,766 bytes and links the slots in a circle. S is the
 size of a slot. It is the size of the largest frame of the subtune,
 which depends on its effects, syncs, claims, copy from frame and G, and
-is never more than `FRAME_MAX` (BINARIES.md 2.12). An index moves with
-one write of a word, so an interrupt never reads half of one.
+is never more than `FRAME_MAX` (BINARIES.md 2.12). For a tune with
+deferred starts S is 272. An index moves with one write of a word, so an
+interrupt never reads half of one.
 
 A ring of k slots has room for k - 1 frames, since one slot stays free.
 If the host does not have a ring, the player uses two slots in its
@@ -244,7 +219,17 @@ with L at its default and G at 0.
 | 36 | 2 | Next slot index |
 | 38 | | Frame code ending `jmp (a5)` |
 
-The code of the frame has these parts:
+In a tune with deferred starts, these fields come after the first 38
+bytes:
+
+| offset | bytes | field of the slot |
+|---|---|---|
+| 38 | 54 | The row of the table |
+| 92 | 112 | An armed event of 28 bytes for each effect |
+| 204 | 68 | The voices of the syncs, and a copy of the register block |
+
+If a host has changed the block, play writes its words back into the row
+and calculates the voices again. The code of a frame has these parts:
 
 | Slot operation | 68000 code |
 |---|---|
@@ -429,8 +414,10 @@ can be in different frames, so do not add them.
 ![Figure 2. With buffering a frame costs more in all, and most of it is outside the interrupt](buffered/2-frame-on-average.svg)
 
 **And on the tunes of the kit?** Buffering lowered both the mean and the
-peak of play on all seven. Play and the advance together have [a
-limit](performance.md#a-buffered-core).
+peak of play on all seven. The peak fell most without deferred starts,
+by 78% and 80%. On the five tunes with them it fell by 15% to 33%,
+because play then does the frame of the row and reads the timers. Play
+and the advance together have [a limit](performance.md#a-buffered-core).
 
 ![Figure 3. Buffering lowers the mean play call of all seven tunes of the kit](buffered/3-kit-play-call.svg)
 
@@ -439,7 +426,8 @@ limit](performance.md#a-buffered-core).
 The command guide has the [options of the
 emulator](tools.md#buffered-playback): `-advance`, `-ticked`, `-near`,
 `-split` and [`-sfx`](tools.md#sound-effects). Tunes with deferred
-starts need the two cores that support them. [Traces from
+starts need the two cores that support them, and `-ticked` plays them a
+second time with every second call 1 ms late. [Traces from
 Hatari](tools.md#ring-traces) compare `-ring` with `ymxr-prg -vbl`, with
 4 frames ahead and with two slots.
 
@@ -456,12 +444,10 @@ each call. It covers starts, stops, changes of the rate, the mapping and
 the cut, and values of copy from frame.
 
 **Events near a frame.** These use the G of the header, 2,048 MFP cycles
-by default. An event that is early is compared with a normal tick at
-most G earlier. After a switch, the later ticks must be at the same
-times as each other, at most G before the prediction.
+by default. A source that play stops early is compared with one whose
+ticks come at most G earlier. `-near` leaves out tunes with deferred
+starts.
 
 - `-nearj` delays every second call by G / 2.
 - `-neara` makes the tick of the event pending in every second call that
   acts on one.
-- `-neart` makes the tick of the effect pending in every second test of
-  the pass count, at the end of arming.

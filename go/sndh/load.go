@@ -95,18 +95,6 @@ const (
 	LoadPitchMonitor = 28
 )
 
-// The cycles that are added on a buffered core with deferred starts, for an
-// effect that does not count its passes and for one that does. They are for
-// the end of a pass, a source of one row, row 1 of a square, and copy from
-// frame on its faster handler. The first of two pairs is for the highest
-// effect, and the second for the others.
-var (
-	LoadPass       = [2][2]int{{24, 40}, {24, 48}}
-	LoadPassOne    = [2][2]int{{32, 48}, {24, 40}}
-	LoadPassSquare = [2][2]int{{0, 20}, {0, 20}}
-	LoadPassAimed  = [2][2]int{{12, 20}, {12, 20}}
-)
-
 // load is a subtune on the model of the plain player, with the cycles of the
 // ticks in a frame.
 type load struct {
@@ -138,12 +126,10 @@ type load struct {
 	// faster handler of copy from frame, and aimed those that run it, a bit
 	// for each.
 	untested, aimed int
-	// once is set if a buffered core starts a source of one column that plays
-	// once on the counted handler.
-	once bool
-	// passes has 1 for each effect that counts its passes and 0 for each
-	// other one. It is nil on a core without the count.
-	passes []int
+	// once is set if the core is a buffered one that starts a source of one
+	// column that plays once on the counted handler. A core with deferred
+	// starts starts it as the plain core does.
+	once   bool
 	cycles int64
 }
 
@@ -169,15 +155,7 @@ func newLoad(tune ymxr.File, s *song, length int64, flags, loops int, core *Tick
 	if l.lean == 0 {
 		l.highest = highestOf(tune.Effects)
 	}
-	l.once = core != nil && core.Mapped && s.cutAt >= 0 && !earlyOf(s)
-	if core != nil && core.Defers {
-		l.passes = make([]int, 4)
-		for i := range l.passes {
-			if tune.Effects&ymxr.Defers != 0 {
-				l.passes[i] = core.Defer >> i & 1
-			}
-		}
-	}
+	l.once = core != nil && !core.Defers && core.Mapped && s.cutAt >= 0 && !earlyOf(s)
 	l.due = func(i int) {
 		if l.fx[i].connected {
 			l.cycles += int64(l.monitor + l.cost(i))
@@ -391,22 +369,21 @@ func (l *load) cost(i int) int {
 	if copied {
 		columns := CopyColumns(fx.using)
 		if l.aimed>>i&1 == 0 {
-			return LoadCopied[columns-1][l.lean] + l.absolute*columns + mapped +
-				l.pass(LoadPass, i)
+			return LoadCopied[columns-1][l.lean] + l.absolute*columns + mapped
 		}
 		monitor := 0
 		if l.monitor != 0 {
 			monitor = LoadAimedMonitor
 		}
-		return LoadAimed[columns-1][l.lean] + monitor - saved + l.pass(LoadPassAimed, i)
+		return LoadAimed[columns-1][l.lean] + monitor - saved
 	}
 	kind := l.kinds[fx.source]
 	if kind == "one" && !l.counted[i] {
-		return LoadOne[l.lean] - saved + l.pass(LoadPassOne, i)
+		return LoadOne[l.lean] - saved
 	}
 	if kind == "square" && !l.counted[i] ||
 		l.loops&(1<<i) != 0 && ShortLoop(l.tune, fx.source) {
-		return LoadSquare[l.lean] - saved + l.pass(LoadPassSquare, i)
+		return LoadSquare[l.lean] - saved
 	}
 	columns, row := l.tune.Sources[fx.source-1].Columns(), LoadMarked
 	if l.counted[i] {
@@ -416,8 +393,7 @@ func (l *load) cost(i int) int {
 	if l.raises(fx) {
 		raised = LoadRaised
 	}
-	return row[columns-1][l.lean] + l.absolute*columns + mapped + raised - saved +
-		l.pass(LoadPass, i)
+	return row[columns-1][l.lean] + l.absolute*columns + mapped + raised - saved
 }
 
 // raises reports whether each tick of an effect first writes 15 to the coarse
@@ -443,18 +419,6 @@ func varies(source *dtx.Table, counted bool) bool {
 		}
 	}
 	return false
-}
-
-// pass returns the cycles that a tick of effect i needs more if it ends a
-// pass, on a buffered core with deferred starts.
-func (l *load) pass(more [2][2]int, i int) int {
-	if l.passes == nil || !l.last(i) {
-		return 0
-	}
-	if i == l.highest {
-		return more[0][l.passes[i]]
-	}
-	return more[1][l.passes[i]]
 }
 
 // LoadVBLRate is the rate at which a program plays a tune from the VBL on a

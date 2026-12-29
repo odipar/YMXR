@@ -1565,13 +1565,15 @@ final class Sndh {
         for (byte[] image : set.images()) {
             images += image.length;
         }
+        // a core with deferred starts reads the timers at play, without G
+        boolean predicts = buffered && !defer;
         for (int i = 0; i < tunes.size(); i++) {
             int bytes = set.tuneBytes(i);
             bound += bytes;
             report.row(called(names, i),
                     Report.count(tunes.get(i).length, "byte", "bytes") + " bound to " + bytes
                     + ", its table in image " + (set.image()[i] + 1)
-                    + (buffered ? ", G " + g(sndh, at, i) + " MFP cycles" : ""));
+                    + (predicts ? ", G " + g(sndh, at, i) + " MFP cycles" : ""));
         }
         if (set.sources().bytes() > 0) {
             report.row("the shared sources", Report.count(set.sources().bytes(), "byte", "bytes"));

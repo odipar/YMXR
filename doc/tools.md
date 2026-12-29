@@ -1313,10 +1313,11 @@ subtunes that are copied, as in their rows below, with `, ` between them.
 **Subtunes.** Each subtune has a row with its name and `B bytes bound to
 B2, its table in image I`. A blank name is `the tune` in a file with one
 subtune, and otherwise `subtune N`, with N from 1. B is the size of the
-tune file, and B2 that of the bound tune. Images are numbered from 1. For
-a buffered core `, G X MFP cycles` follows, where X is the G of the
-subtune (BINARIES.md 4.11). If subtunes share the tables of sources, a
-row `the shared sources` with `B bytes` comes after them.
+tune file, and B2 that of the bound tune. Images are numbered from 1.
+For a buffered core without deferred starts `, G X MFP cycles` follows,
+where X is the G of the subtune (BINARIES.md 4.11). If subtunes share
+the tables of sources, a row `the shared sources` with `B bytes` comes
+after them.
 
 **Images.** An image is a DTX reader. The heading is `the images: N
 images of B bytes, DTX's reader once a set of tunes that share one`, and
@@ -1335,13 +1336,15 @@ period multiple, because one reader reads tables that differ in both.
 I, the tunes T, the workspace and the rest W`, all in bytes. The summary
 is `ymxr-sndh: B bytes, N subtunes`.
 
-**12.5 Warnings about buffered timers.** A buffered core prepares a
-frame before it plays. It must therefore predict what each timer will be
-doing by then, and now and then a prediction can be wrong ([buffered
-play](buffered.md)). The tool looks for such frames. For each subtune,
-with its final claims, it compares the timers of the plain player
-(SPEC.md 4, 5.1) with the predictions of the core that goes into the
-file. This is a model, and not an emulation of the 68000.
+**12.5 Warnings about buffered timers.** A buffered core without
+deferred starts prepares a frame before it plays. It must therefore
+predict what each timer will be doing by then, and now and then a
+prediction can be wrong ([buffered play](buffered.md)). The tool looks
+for such frames. A core with deferred starts reads the timers at play,
+so its tunes are left out. For each subtune, with its final claims, it
+compares the timers of the plain player (SPEC.md 4, 5.1) with the
+predictions of the core that goes into the file. This is a model, and
+not an emulation of the 68000.
 
 - The first call of play is at 0, and the next ones follow at a distance
   of L MFP cycles. If a tick comes at the same time as a call, the call
@@ -1944,7 +1947,6 @@ pages, must be the same.
 | `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. With `-defer` a tune whose play calls come late also runs. Check that a tick cannot come between a new count and a new select of a running timer (SPEC.md 1.9.4). |
 | `-waits` | With `-map -defer`, measure how long a tick waits beside each feature, on the plain and the buffered player, and compare with [performance.md](performance.md#the-longest-wait-of-a-tick). Beside a pitch source, compare the player with lean ticks too. |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
-| `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
 | `-split` | Advance, buffered and plain play on `-advance` inputs or named files, up to 3,000 frames each. Ticks only run in a tune with deferred starts, and their cycles are not counted. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. With `-framesN` it does not compare the tables. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries, and as a Hatari program. Check rates, switches and row limit. Then check the time between rows in a Hatari program at 124, 50, 88 and 60 Hz, with two subtunes on Timer D. |
@@ -2252,6 +2254,10 @@ call and each tick must be those of the plain player. The rig also
 changes the value of a register in the next slot, and checks that play
 writes that value to the chip.
 
+In a tune with deferred starts play reads the timers, and only the
+writes are compared. Every second call then comes 1 ms late in the second
+of the two runs.
+
 After each change of a timer that the core follows, the rig compares the
 prediction with the timer: the next tick, the period, the main counter,
 the later ticks, and when the timer halts. If play reads a select for
@@ -2268,12 +2274,9 @@ warning (12.5). Both leave out the recut that 12.5 describes.
 | `-lengthL` | Space calls L apart. |
 | `-near` | Test events at frame start with G set to 2,048 MFP cycles unless overridden. |
 
-For `-nearj`, `-neara` and `-neart` see [near
-events](buffered.md#tests). With `-neara` the tick is pending at
-level 6. The number of events that the player found to be early must
-be that of the rig. If a switch is pending, the bits of the timer in
-`$FFFFFA1D` must stay the same until the routine for late events
-writes the select at the tick, which can be up to G after the call.
+For `-nearj` and `-neara` see [near events](buffered.md#tests). With
+`-neara` the tick is pending at level 6. The number of sources that play
+ended must be that of the rig. `-near` runs without `-defer`.
 
 ### Claim checks
 

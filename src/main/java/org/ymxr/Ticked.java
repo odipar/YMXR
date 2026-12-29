@@ -1226,7 +1226,7 @@ final class Ticked {
          *  that time. The count of the deferred start is then in {@code acn}.
          *  After the switch it stays -1 until a row writes the count. In that
          *  time {@code count} is the one that the row wrote, and {@code key}
-         *  has the rate of the timer (equates.S, FX_ARATE). */
+         *  has the rate of the timer. */
         int arate;
         /** The row of the first tick after a timer change. */
         long place;

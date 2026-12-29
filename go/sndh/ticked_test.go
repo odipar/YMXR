@@ -372,9 +372,8 @@ func TestAStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 // change of the rate, which the model follows for copy from frame. In c4b,
 // copy from frame gets a new target while a deferred start waits on another
 // timer. In the player without the ring, the check for copy from frame does
-// not restart or change any effect in a frame in which a start waits
-// (WS_XPEND). The code of the frame then reads the select in the same places
-// as in the rig.
+// not restart or change any effect in a frame in which a start waits. The
+// code of the frame then reads the select in the same places as in the rig.
 func TestCopiesBesideADeferredStartHaveTheReadsOfTheRig(t *testing.T) {
 	tunes := tickedTunes(t, "copies.json")
 	if len(tunes) != len(copyReads) {

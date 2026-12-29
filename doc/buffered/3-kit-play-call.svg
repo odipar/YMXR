@@ -1,9 +1,9 @@
 <svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="344" viewBox="0 0 820 344">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
 <title id="title">Buffering lowers the mean play call of all seven tunes of the kit</title>
-<desc id="description">Horizontal bars of the play call on average, without the ring and on the buffered core, for seven tunes of the conformance kit under -defer -map, in DTX3 at unit 2.</desc>
+<desc id="description">Horizontal bars of the play call on average, without the ring and on the buffered core, for seven tunes of the conformance kit, in DTX3 at unit 2.</desc>
 <text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Buffering lowers the mean play call of all seven tunes of the kit</text>
-<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">Mean cost in 68000 cycles, DTX3 at unit 2. Compare YMXR_sndh-defer-map.bin with YMXR_sndh-defer-map-buf.bin.</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">Mean cost in 68000 cycles, DTX3 at unit 2. Without deferred starts (cut, copy-from-frame) play is shortest.</text>
 <rect x="12" y="50" width="12" height="9" rx="2" fill="#7d8a97"/>
 <text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the ring</text>
 <rect x="140.2" y="50" width="12" height="9" rx="2" fill="#162e48"/>
@@ -20,38 +20,38 @@
 <text x="760.0" y="318.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">8,000</text>
 <text x="496.0" y="332.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="middle" font-weight="normal">68000 cycles</text>
 <text x="224.0" y="99.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">deferred</text>
-<path d="M232.0,86.0h75.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-75.1z" fill="#7d8a97"><title>deferred: without the ring, on average 1,199 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="315.1" y="94.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,199</text>
-<path d="M232.0,97.0h15.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-15.4z" fill="#162e48"><title>deferred: the buffered play call, on average 294 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="255.4" y="105.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">294</text>
+<path d="M232.0,86.0h73.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-73.9z" fill="#7d8a97"><title>deferred: without the ring, on average 1,180 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="313.9" y="94.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,180</text>
+<path d="M232.0,97.0h44.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-44.0z" fill="#162e48"><title>deferred: the buffered play call, on average 727 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="284.0" y="105.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">727</text>
 <text x="224.0" y="131.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">mapped</text>
 <path d="M232.0,118.0h139.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-139.1z" fill="#7d8a97"><title>mapped: without the ring, on average 2,168 cycles</title></path>
 <text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="379.1" y="126.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">2,168</text>
-<path d="M232.0,129.0h22.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-22.0z" fill="#162e48"><title>mapped: the buffered play call, on average 394 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="262.0" y="137.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">394</text>
+<path d="M232.0,129.0h90.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-90.8z" fill="#162e48"><title>mapped: the buffered play call, on average 1,437 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="330.8" y="137.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,437</text>
 <text x="224.0" y="163.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">cut</text>
-<path d="M232.0,150.0h119.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-119.2z" fill="#7d8a97"><title>cut: without the ring, on average 1,866 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="359.2" y="158.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,866</text>
-<path d="M232.0,161.0h21.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-21.6z" fill="#162e48"><title>cut: the buffered play call, on average 388 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="261.6" y="169.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">388</text>
+<path d="M232.0,150.0h117.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-117.7z" fill="#7d8a97"><title>cut: without the ring, on average 1,844 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="357.7" y="158.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,844</text>
+<path d="M232.0,161.0h21.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-21.3z" fill="#162e48"><title>cut: the buffered play call, on average 383 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="261.3" y="169.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">383</text>
 <text x="224.0" y="195.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">cuts</text>
-<path d="M232.0,182.0h211.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-211.9z" fill="#7d8a97"><title>cuts: without the ring, on average 3,271 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="451.9" y="190.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,271</text>
-<path d="M232.0,193.0h41.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-41.9z" fill="#162e48"><title>cuts: the buffered play call, on average 696 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="281.9" y="201.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">696</text>
+<path d="M232.0,182.0h208.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-208.9z" fill="#7d8a97"><title>cuts: without the ring, on average 3,226 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="448.9" y="190.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,226</text>
+<path d="M232.0,193.0h183.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-183.2z" fill="#162e48"><title>cuts: the buffered play call, on average 2,837 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="423.2" y="201.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">2,837</text>
 <text x="224.0" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">copy-from-frame</text>
-<path d="M232.0,214.0h217.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-217.9z" fill="#7d8a97"><title>copy-from-frame: without the ring, on average 3,362 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="457.9" y="222.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,362</text>
-<path d="M232.0,225.0h37.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-37.1z" fill="#162e48"><title>copy-from-frame: the buffered play call, on average 622 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="277.1" y="233.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">622</text>
+<path d="M232.0,214.0h212.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-212.6z" fill="#7d8a97"><title>copy-from-frame: without the ring, on average 3,282 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="452.6" y="222.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,282</text>
+<path d="M232.0,225.0h34.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-34.5z" fill="#162e48"><title>copy-from-frame: the buffered play call, on average 584 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="274.5" y="233.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">584</text>
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">sync</text>
-<path d="M232.0,246.0h262.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-262.9z" fill="#7d8a97"><title>sync: without the ring, on average 4,044 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="502.9" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">4,044</text>
-<path d="M232.0,257.0h31.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-31.7z" fill="#162e48"><title>sync: the buffered play call, on average 541 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="271.7" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">541</text>
+<path d="M232.0,246.0h262.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-262.4z" fill="#7d8a97"><title>sync: without the ring, on average 4,036 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="502.4" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">4,036</text>
+<path d="M232.0,257.0h203.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-203.9z" fill="#162e48"><title>sync: the buffered play call, on average 3,150 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="443.9" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">3,150</text>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="end" font-weight="normal">sync-copies</text>
-<path d="M232.0,278.0h398.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-398.1z" fill="#7d8a97"><title>sync-copies: without the ring, on average 6,092 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="638.1" y="286.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">6,092</text>
-<path d="M232.0,289.0h69.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-69.9z" fill="#162e48"><title>sync-copies: the buffered play call, on average 1,119 cycles</title></path>
-<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="309.9" y="297.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">1,119</text>
+<path d="M232.0,278.0h396.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-396.2z" fill="#7d8a97"><title>sync-copies: without the ring, on average 6,064 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="636.2" y="286.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">6,064</text>
+<path d="M232.0,289.0h301.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-301.8z" fill="#162e48"><title>sync-copies: the buffered play call, on average 4,633 cycles</title></path>
+<text paint-order="stroke" stroke="#fcfcfb" stroke-width="3" x="541.8" y="297.5" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#495665" text-anchor="start" font-weight="normal">4,633</text>
 </svg>

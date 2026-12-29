@@ -471,13 +471,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,004 | - |
+| `YMXR_sndh-defer.bin` | 12 | 3,052 | - |
 | `YMXR_sndh-map.bin` | 20 | 24,510 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
 | `YMXR_sndh-buf.bin` | 132 | 3,622 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 1,318 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 2,706 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -724,10 +724,7 @@ end with `rte`. A tick costs 12 cycles more for the jump, plus the time
 of the routine.
 
 Note: a handler that lowered the interrupt level enters the routine at
-level 5, where any timer can interrupt it. In a buffered core this is
-also the case at the end of a pass, for an effect that counts its passes
-(performance.md, *Deferred starts in the buffered player*). In a carried
-core these are all effects of a tune with deferred starts.
+level 5, where any timer can interrupt it.
 
 **2.12 Buffered cores.** A core with bit 7 of the flags (2.3) prepares
 frames before they are played. The routine *advance* does this, and the
@@ -893,30 +890,28 @@ index goes to the next slot. At the end slot it stays, and play returns
 
 **Live timer reads.** The rest of this section, up to the note at its
 end, is about slots of code. Some values are only known when the frame
-plays, and the code of the slot then reads them: the place at a start, the half
-of a square, the select of the other timer in a shared register, and at
-a recut whether the timer is counting. Only values that this frame needs
-are read.
+plays, and the code of the slot then reads them: the place at a start,
+the half of a square, the select of the other timer in a shared
+register, and at a recut whether the timer is counting. Only values that
+this frame needs are read.
 
 **Predicted ticks.** What later frames need is calculated ahead: the
 select of each timer, and the handler that runs. For a source that plays
-once, a source under a cut, and a source with a pending start, advance
-also calculates when the next tick comes. It counts L for each frame,
-from the start or the last change of the timer.
+once and a source under a cut, advance also calculates when the next tick
+comes. It counts L for each frame, from the start or the last change of
+the timer.
 
-A play call can come up to G MFP cycles early or late. If an event, such
-as the end of a source, is that close to the predicted start of a frame,
+A play call can come up to G MFP cycles early or late. If the end of a
+source that plays once is that close to the predicted start of a frame,
 it is not certain which comes first. The slot of that frame then has a
-test. If the event has not happened yet, play does its work, up to G
-cycles early. For a switch that is early, play points the vector of the
-timer to a routine in the core, and the next tick makes the writes of
-the installer there.
+test. If the source has not ended yet, play ends it, up to G cycles
+early.
 
-To do this, play runs the ticks up to the event, floor(G / T) + 1 of
+To do this, play runs the ticks up to the end, floor(G / T) + 1 of
 them if the calls are exactly L apart. T is the prescaler times the
 count, in MFP cycles. There is a limit to their number. One tick above
-it, the writes to the timer are left out. Above that, the event is left
-to a later tick of the timer.
+it, the writes to the timer are left out. Above that, the end is left to
+a later tick of the timer.
 
 | Event limit | Value |
 |---|---:|
