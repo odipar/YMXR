@@ -90,11 +90,12 @@ class SlotTest {
      * The figures for S of each buffered core must be those in the core: the
      * constants {@code SB_FRAME}, {@code SB_END}, {@code SB_SYNC},
      * {@code SB_CLAIMS}, {@code FX_COPY} and {@code FX_NEAR}, and the 16
-     * words at {@code ymxr_sbe}. The test reads them from a listing of each
-     * of the thirty-two cores. The sources are those in 68k, or in the
-     * directory in the environment variable {@code YMXR_SLOTS_68K}. The test
-     * is skipped if they do not have {@code ymxr_sbe}, as in a release before
-     * decision 29.
+     * words at {@code ymxr_sbe}. A core with deferred starts has one size,
+     * {@code SLOT_ROWS}. The test reads them from a listing of each of the
+     * thirty-two cores. The sources are those in 68k, or in the directory in
+     * the environment variable {@code YMXR_SLOTS_68K}. The test is skipped if
+     * a core without deferred starts does not have {@code ymxr_sbe}, as in a
+     * release before decision 29.
      */
     @Test
     void theFiguresOfEachBufferedCoreAreTheCores() throws IOException {
@@ -107,9 +108,14 @@ class SlotTest {
             }
             Map<String, Long> symbols = new HashMap<>();
             byte[] code = assembled(root, binary, symbols);
+            int flags = Tune.getWord(code, Sndh.CORE_FLAGS_AT);
+            if ((flags & Sndh.CORE_DEFER) != 0) {
+                assertEquals(Sndh.SLOT_ROWS, equate(symbols, "SLOT_ROWS", binary), binary.name());
+                cores++;
+                continue;
+            }
             Assumptions.assumeTrue(symbols.containsKey("ymxr_sbe"), root
                     + ": the core has no ymxr_sbe, a core before #473, decision 29");
-            int flags = Tune.getWord(code, Sndh.CORE_FLAGS_AT);
             int sbe = equate(symbols, "ymxr_sbe", binary);
             int[] words = new int[16];
             for (int i = 0; i < words.length; i++) {
