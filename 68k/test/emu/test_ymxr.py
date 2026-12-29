@@ -2535,16 +2535,11 @@ MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
 
 def mask_writes(symbols):
     """The places in the code of the writes that mask a timer for a time and
-    of those that set its bit again: the labels of MASK and UNMASK, and the
-    two of the end of an arming beside a pitch source (pitch_wait.S,
-    ymxr_ptailp)."""
-    masks = {at for name, at in symbols.items() if MASK_LABEL.match(name)
-             and not name.startswith("ymxr_un")}
-    unmasks = {at for name, at in symbols.items() if MASK_LABEL.match(name)} - masks
-    if "ymxr_ptmask" in symbols:
-        masks.add(symbols["ymxr_ptmask"])
-        unmasks.add(symbols["ymxr_ptback"])
-    return masks, unmasks
+    of those that set its bit again: the labels of MASK and UNMASK, and in
+    the buffered player those of ymxr_pnpass (buffer.S) and ymxr_ptailp
+    (pitch_wait.S)."""
+    return {at for name, at in symbols.items() if MASK_LABEL.match(name)
+            or name in ("ymxr_pnmask", "ymxr_pnback", "ymxr_ptmask", "ymxr_ptback")}
 
 
 def pitch_code(symbols):
@@ -2773,10 +2768,10 @@ class Machine:
         # the write, which is not in mfp and timed. on_mask is called for
         # these writes.
         self.masked_timers, self.masking, self.on_mask = set(), False, None
-        masks, unmasks = ({CODE + at for at in ats} for ats in mask_writes(symbols))
-        self.unmasks = unmasks
-        for at in masks | unmasks:
-            mu.hook_add(UC_HOOK_CODE, self._masking, begin=at, end=at)
+        self.unmasks = {CODE + at for name, at in symbols.items()
+                        if name.startswith("ymxr_un") and MASK_LABEL.match(name)}
+        for at in mask_writes(symbols):
+            mu.hook_add(UC_HOOK_CODE, self._masking, begin=CODE + at, end=CODE + at)
 
     def _masking(self, mu, address, size, data):
         self.masking = True
@@ -17161,7 +17156,7 @@ def ring_runs(names):
             spans[buffered] = (player, ticks_at(symbols),
                                min(symbols[k] for k in RING_PAST if k in symbols
                                    and symbols[k] > symbols["ymxr_handlers"]),
-                               set().union(*mask_writes(symbols)))
+                               mask_writes(symbols))
         played = {}
         # The program without the ring is made from an SNDH file. One that is
         # made from a tune with one timer has lean ticks (tools.md 13.1), and
@@ -21044,9 +21039,9 @@ def near_runs(names):
                 apart.append(len(other.mfp))
 
             def end(mu, address, size, data):
-                ends.append((len(other.psg), len(other.mfp) + 1))
-            for label in ("ymxr_pnmask", "ymxr_pndrop", "ymxr_pnload", "ymxr_pnback",
-                          "ymxr_pnstop", "ymxr_pnfall", "ymxr_pncount", "ymxr_pnstart"):
+                ends.append((len(other.psg), len(other.mfp)))
+            for label in ("ymxr_pndrop", "ymxr_pnload", "ymxr_pnstop", "ymxr_pnfall",
+                          "ymxr_pncount", "ymxr_pnstart"):
                 # the last four are only there with the deferred start
                 if label in s:
                     other.mu.hook_add(UC_HOOK_CODE, mine, begin=CODE + s[label],
