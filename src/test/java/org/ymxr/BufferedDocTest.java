@@ -426,15 +426,19 @@ final class BufferedDocTest {
     /** The limit of G in BINARIES.md 2.12 must be that of the player: the
      *  number of passes of the loop in ymxr_pnact, without the last one,
      *  which does not test. The G of the tools must be within it, also with
-     *  the shortest periods of the MFP. */
+     *  the shortest periods of the MFP. The second count there is that of the
+     *  ticks before an arming. */
     @Test
     void theLimitOfGIsThePlayers() throws IOException {
         String text = Files.readString(BINARIES);
         String player = Files.readString(Path.of("68k/player/buffer.S"));
         String act = player.substring(player.indexOf("\nymxr_pnact:"));
-        Matcher runs = Pattern.compile("moveq\\s+#(\\d+),d3\\s+\\.again:").matcher(act);
+        Matcher runs = Pattern.compile("moveq\\s+#(\\d+),d3").matcher(act);
         assertTrue(runs.find(), "ymxr_pnact has no count of its runs");
         int most = Integer.parseInt(runs.group(1));
+        assertTrue(runs.find(), "ymxr_pnact has no count of its runs before an arming");
+        assertEquals(Integer.parseInt(runs.group(1)) + 1,
+                Figures.value(text, "Event limit", "Maximum ticks before an arming", 0));
         Map<String, Integer> equates = PlayerTest.equates();
         int period = Sndh.G_SYNCS / most + 1;
         long cycles = (long) (period - 1) * Objects.requireNonNull(equates.get("CPU_CLOCK"))

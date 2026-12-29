@@ -512,10 +512,9 @@ ymxr_pone_effect3:
 ; ymxr_parm first makes the tests that the player without the ring makes
 ; before it writes: whether the last hook of the effect is still in
 ; place, and whether the vector points to a handler in the bank that
-; will be written. If one of these is true, or if G is not 0, the arming
-; runs at level 7 until the end of ymxr_ptail. If not, it runs at the
-; level of the call, and ymxr_ptail only masks interrupts to write the
-; hook.
+; will be written. If one of these is true, the arming runs at level 7
+; until the end of ymxr_ptail. If not, it runs at the level of the call,
+; and ymxr_ptail only masks interrupts to write the hook.
 ;
 ; The result of the test cannot change before the end. Only the play
 ; call writes a hook, so the hook stays out of place. The installer
@@ -526,14 +525,12 @@ ymxr_pone_effect3:
 ; installer, or the handler that is written.
 ;
 ; After the call of ymxr_parm comes the offset of the effect in
-; ymxr_timers, with bit 0 set for bank 1 and bit 1 if G is not 0
-; (deferred.S, ymxr_eparm). It stays at -2(a2). The level of the call is
-; kept on the stack for ymxr_ptail. d0, d1, a1 and a2 are clobbered.
+; ymxr_timers, with bit 0 set for bank 1 (deferred.S, ymxr_eparm). It
+; stays at -2(a2). The level of the call is kept on the stack for
+; ymxr_ptail. d0, d1, a1 and a2 are clobbered.
 ymxr_parm:      movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 move.w  (a2)+,d1
-                btst    #1,d1
-                bne.s   .mask                   ; G
                 moveq   #-8,d0
                 and.w   d0,d1                   ; the effect's offset
                 lea     ymxr_timers-ymxr_bbase(a4),a1
@@ -773,7 +770,7 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
 .goes:          move.b  6(a2),d0
                 and.b   (a5),d0
                 bne.s   .run
-                bsr.s   .select                 ; halted: it goes on
+                bsr.s   .again                  ; halted: it goes on
 .run:
                 .if     YMXR_PERF&YMXR_MAP
 ymxr_pstart_run equ     *                       ; init: bra.w ymxr_whead
@@ -787,11 +784,7 @@ ymxr_pstart_run equ     *                       ; init: bra.w ymxr_whead
                 and.w   #9,d0                   ; WS_NPASS)
                 lea     WS_NPASS(a0),a5
                 clr.b   (a5,d0.w)
-                bsr.s   .select
-                movem.l (sp)+,a2-a3/a5
-                rts
-.select:        move.l  a3,-(sp)
-                movea.w 2(a2),a5
+.select:        movea.w 2(a2),a5
                 move.b  INST_SEL(a1),d0
                 tst.b   7(a2)
                 bpl.s   .alone
@@ -801,8 +794,10 @@ ymxr_pstart_run equ     *                       ; init: bra.w ymxr_whead
 .alone:         movea.w 4(a3),a3
                 tst.b   (a3)                    ; the count read (effect.S)
                 move.b  d0,(a5)                 ; the select
-                movea.l (sp)+,a3
+                movem.l (sp)+,a2-a3/a5
                 rts
+.again:         movem.l a2-a3/a5,-(sp)
+                bra.s   .select
                 .if     YMXR_PERF&YMXR_MAP
                 PIECE   pitchwait_13
 ; ymxr_whead: the new vector of a pitch source is the head of the effect. The
@@ -990,49 +985,46 @@ ymxr_pntest:    tst.b   d5
                 .if     YMXR_DEFER
 ymxr_pnpass:    move.w  #$102,d5
                 .endif
-ymxr_pnact:     move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                addq.b  #1,WS_NACT(a0)
+ymxr_pnact:     addq.b  #1,WS_NACT(a0)
                 movem.l d6-d7/a3/a5-a6,-(sp)
+                moveq   #0,d6                   ; the runs whose timeout is to come
                 move.b  d3,d7                   ; the test's value
+                moveq   #31,d3
                 lea     ymxr_pntab(pc),a3
                 adda.w  d4,a3                   ; the effect's registers
                 movea.w (a3),a5                 ; the pending register
-                move.b  8(a5),-(sp)             ; the mask register, kept
-                move.b  2(a3),d0
-ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
-                and.b   d0,8(a5)                ; the timer's bit clear
                 .if     YMXR_DEFER
-                tst.b   d5
-                beq.s   .runs
+                btst    #8,d5
+                beq.s   .long
+                moveq   #4,d3                   ; five runs, before an arming
+.long:          tst.b   d5
+                beq.s   .mask
                 lea     ymxr_timers-ymxr_bbase(a4),a6
                 adda.w  4(a1),a6                ; the installer
                 swap    d7
                 move.w  INST_SKIP(a6),d7        ; its skip, kept
                 swap    d7
-                tst.b   d5
-                bmi.s   .runs                   ; at once
-                move.w  #INST_PLAYW,d0
+                move.w  #INST_PLAYW,d2
                 tst.b   7(a1)
-                bpl.s   .skip
-                move.w  #INSTS_PLAYW,d0         ; a shared control register
-.skip:          move.w  d0,INST_SKIP(a6)
-.runs:
+                bpl.s   .alone
+                move.w  #INSTS_PLAYW,d2         ; a shared control register
+.alone:         cmp.b   #-2,d5
+                bne.s   .mask
+                moveq   #1,d3                   ; two runs, then forced
+.mask:
                 .endif
-                moveq   #0,d6                   ; the runs whose timeout is to come
-                moveq   #31,d3
+                move.b  2(a3),d0
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                move.b  8(a5),-(sp)             ; the mask register, kept
+ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
+                and.b   d0,8(a5)                ; the timer's bit clear
                 .if     YMXR_DEFER
                 tst.b   d5
-                bmi.s   .once
-                btst    #8,d5
-                beq.s   .again
-                moveq   #4,d3                   ; five runs, before an arming
-                tst.b   d5
-                beq.s   .again
-                bra.s   .next                   ; a run before the test
-.once:          cmp.b   #-2,d5
-                bne.s   .again
-                moveq   #1,d3                   ; two runs, then forced
+                ble.s   .again                  ; a halt, or a switch at once
+                move.w  d2,INST_SKIP(a6)
+                cmp.b   #2,d5
+                beq.s   .next                   ; a run before the test
                 .endif
 .again:         bsr.s   ymxr_pntest
                 beq.s   .met
@@ -1128,8 +1120,8 @@ ymxr_pnload     equ     *
                 and.b   (sp)+,d0
 ymxr_pnback     equ     *
                 or.b    d0,8(a5)                ; the timer's bit as it was
-                movem.l (sp)+,d6-d7/a3/a5-a6
                 move.w  (sp)+,sr
+                movem.l (sp)+,d6-d7/a3/a5-a6
                 rts
                 .if     YMXR_DEFER
 .now:           movea.w 2(a1),a5                ; at once: the timer as a

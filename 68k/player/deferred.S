@@ -497,9 +497,8 @@ ymxr_armdone    equ     *
 
 ; Adds the head of an arming to the code at a6 (buffer.S, ymxr_parm):
 ; the call, and the offset of the effect in ymxr_timers. Bit 0 of the
-; offset is set if the record a3 arms in bank 1, and bit 1 if G is not
-; 0. d6 is the effect. a6 is after the code, and every other register is
-; kept.
+; offset is set if the record a3 arms in bank 1. d6 is the effect. a6 is
+; after the code, and every other register is kept.
 ymxr_eparm:     ECALL   ymxr_parm
                 move.w  d0,-(sp)
                 move.w  d6,d0
@@ -507,10 +506,7 @@ ymxr_eparm:     ECALL   ymxr_parm
                 tst.w   FX_ABANK(a3)
                 beq.s   .b0
                 addq.w  #1,d0                   ; bank 1
-.b0:            tst.w   WS_G(a0)
-                beq.s   .g0
-                addq.w  #2,d0                   ; G
-.g0:            move.w  d0,(a6)+
+.b0:            move.w  d0,(a6)+
                 move.w  (sp)+,d0
                 rts
 
