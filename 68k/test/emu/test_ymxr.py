@@ -5762,9 +5762,10 @@ def waiting_rows():
     cycles after the call of row 3. If the ticks are late, that is 152 to 552
     before the call in the model. A deferred start in row 2 or 3 waits for
     that tick. The next row has another operation for the timer, or no later
-    row has one. With the lookup there are two more tunes. In one, copy from
-    frame waits, and later rows set the register that it copies. In the other
-    a pitch source runs, or waits, or both."""
+    row has one. In a second tune, starts with several columns, a mapping or a
+    cut wait, and the next row resets the place. With the lookup there are two
+    more tunes. In one, copy from frame waits, and later rows set the register
+    that it copies. In the other a pitch source runs, or waits, or both."""
     def cases(pairs, operations):
         """Every second combination of a running source and one that waits,
         the row of the start, a late tick or not, and what the next row does.
@@ -5795,14 +5796,36 @@ def waiting_rows():
                 ("", None), ("a deferred start", start(8, 64, 99, late, late, 1)),
                 ("a start of a square", start(7, 100, 150)),
                 ("another count", ("retune", 200, 77, 0, 0)),
-                ("both resets", ("retune", 200, 77, 1, 1)), ("a stop", ("stop",))]):
+                ("both resets", ("retune", 200, 77, 1, 1)), ("a stop", ("stop",)),
+                ("a reset of the place", ("retune", 200, 77, 0, 1))]):
         at = 10 * len(titles)
         ops[at] = start(one, count=count - late, timer=1, place=1)
-        ops[at + row] = start(two, place=int("resets" in title), deferred=1)
+        ops[at + row] = start(two, deferred=1)
         if op:
             ops[at + row + 1] = op
         titles.append((title, 200 * ticks * late))
     tunes = [(effects_tune("waiting", 10 * len(titles), sources, {"A": ops}), titles)]
+    # a reset of the place while a start of another kind waits
+    ops, titles = {}, []
+    waits = [("two columns", start(2, target=14, deferred=1)),
+             ("three columns", start(3, target=17, deferred=1))]
+    if MAP:
+        waits += [("a mapping", start(4, deferred=1) + ([1],)),
+                  ("a cut from row 1", start(4, deferred=1) + (0, (1, 3))),
+                  ("three columns with a mapping and a cut",
+                   start(3, target=17, deferred=1) + ([0, 0, 1], (1, 2)))]
+    for title, waiting in waits:
+        at = 10 * len(titles)
+        ops.update({at: start(1, count=82, timer=1, place=1), at + 2: waiting,
+                    at + 3: ("retune", 200, 77, 0, 1)})
+        titles.append(("a loop, and %s that waits, then a reset of the place" % title, 0))
+    tunes.append((effects_tune(
+        "waiting places", 10 * len(titles),
+        [("loop", [13, 8, 4], 0), ("tone", [[10, 1], [20, 2], [30, 3], [40, 4]], 1),
+         ("voice", [[10, 1, 5], [20, 2, 6], [30, 3, 7], [40, 4, 9]], 0)]
+        + ([("late loop", [15, 12, 9, 6], 2)] if MAP else []), {"A": ops},
+        transformations=[("half", [n // 2 for n in range(16)])] if MAP else None, cuts=MAP),
+        titles))
     if not MAP:
         return tunes
     tunes.append((effects_tune(
