@@ -774,7 +774,11 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 and.b   (a5),d0
                 bne.s   .run
                 bsr.s   .select                 ; halted: it goes on
-.run:           movea.w 4(a3),a5
+.run:
+                .if     YMXR_PERF&YMXR_MAP
+ymxr_pstart_run equ     *                       ; init: bra.w ymxr_whead
+                .endif
+                movea.w 4(a3),a5
                 move.b  INST_CNT(a1),(a5)       ; the count
                 movea.w (a2),a5
                 move.l  INST_VEC(a1),(a5)       ; the vector
@@ -799,6 +803,28 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 move.b  d0,(a5)                 ; the select
                 movea.l (sp)+,a3
                 rts
+                .if     YMXR_PERF&YMXR_MAP
+                PIECE   pitchwait_13
+; ymxr_whead: the new vector of a pitch source is the head of the effect. The
+; jump in that head gets the handler of the source here, as from the jump of a
+; chain (pitch_wait.S, PWAITFX). Every other handler has another instruction
+; after its mark. a1 is the installer, and d1 the offset of the effect in
+; ymxr_timers. d0 is clobbered. The first instruction of ymxr_pstart_run comes
+; at the end, because init writes the branch to this over it.
+ymxr_whead:     movea.l INST_VEC(a1),a5
+                cmp.w   #$4EF9,PHEAD_ROW-2(a5)  ; jmp (xxx).l
+                bne.s   .other
+                move.l  a3,-(sp)
+                lea     ymxr_at_wj-ymxr_bbase(a4),a3
+                move.w  d1,d0
+                lsr.w   #2,d0
+                adda.w  (a3,d0.w),a3
+                move.l  2(a3),PHEAD_ROW(a5)
+                movea.l (sp)+,a3
+.other:         movea.w 4(a3),a5
+                bra.w   ymxr_pstart_run+4
+                ENDPIECE pitchwait_13
+                .endif
 
 ; Two writes of the vector for a square on which a start waits in the model
 ; (ymxr_esquare, ymxr_eqrow0). A tick can already have made that start, and

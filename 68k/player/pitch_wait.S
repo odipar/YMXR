@@ -427,21 +427,7 @@ ymxr_ptailp:    movea.l (sp),a1
                 sub.l   d7,d3                   ; twice the time that it comes
                 add.l   d3,d3                   ; later than in the model
                 cmp.l   d6,d3
-                .if     YMXR_PERF
-                blt.s   .yet
-; The call makes the start, and the head of the effect gets the handler of a new
-; pitch source, as from the jump of a chain.
-                lea     ymxr_at_wj(pc),a5
-                move.w  d0,d3
-                lsr.w   #2,d3
-                adda.w  (a5,d3.w),a5
-                movea.l 6(a5),a3
-                move.l  2(a5),(a3)
-                bra.s   .count
-.yet:
-                .else
                 bge.s   .count
-                .endif
                 subq.b  #1,d1
                 neg.l   d6
                 cmp.l   d6,d3
