@@ -69,6 +69,7 @@ ymxr_bended:
                 moveq   #-1,d0
                 rts
 
+                PIECE   claims_9
 ; Writes the register block of a frame with claims. The code of the
 ; frame calls this before its first claim (play.S, ymxr_clrun), because
 ; the registers come before the claims (SPEC.md 4.2, steps 4 and 5). It
@@ -98,6 +99,7 @@ ymxr_bclaim:    movem.l a3/a6,-(sp)
                 jsr     (a3,d1.w)
                 movem.l (sp)+,a3/a6
                 rts
+                ENDPIECE claims_9
 
 
 ; Ends a writer. It aims the vector at the handler a1, sets the level
@@ -159,7 +161,8 @@ ymxr_bclaim:    movem.l a3/a6,-(sp)
 ; The two entries for the general handler of an effect (effect.S).
 ; \{tick}_pt reads the row at play. \{tick}_pz comes PT_ZERO bytes
 ; later, and starts the source at row 0.
-                .macro  PTFX    tick,vector
+                .macro  PTFX    eff,tick,vector
+                PIECE   \{eff}_12
 \{tick}_pt:     movea.l (sp)+,a2
                 move.w  sr,d1
                 ori.w   #$0700,sr
@@ -169,16 +172,18 @@ ymxr_bclaim:    movem.l a3/a6,-(sp)
                 move.w  sr,d1
                 ori.w   #$0700,sr
                 PTICK   0,\tick,\vector
+                ENDPIECE \{eff}_12
                 .endm
-                PTFX    ymxr_tick0,$134
-                PTFX    ymxr_tick1,$110
-                PTFX    ymxr_tick2,$120
-                PTFX    ymxr_tick3,$114
+                PTFX    effect0,ymxr_tick0,$134
+                PTFX    effect1,ymxr_tick1,$110
+                PTFX    effect2,ymxr_tick2,$120
+                PTFX    effect3,ymxr_tick3,$114
 PT_ZERO         equ     ymxr_tick0_pz-ymxr_tick0_pt
                 .if     ((ymxr_tick1_pz-ymxr_tick1_pt)<>PT_ZERO)|((ymxr_tick2_pz-ymxr_tick2_pt)<>PT_ZERO)|((ymxr_tick3_pz-ymxr_tick3_pt)<>PT_ZERO)
                 .error  "an effect's general handler's entries are apart by another length"
                 .endif
 
+                PIECE   square_2
 ; Starts a square at the row of the running source, which is not a square.
 ; Its two handlers already have their rows (ymxr_esquare). The values are
 ; the three longs that ymxr_prow reads, the address of the handler for row
@@ -199,6 +204,7 @@ ymxr_ps:        movea.l (sp)+,a2
                 beq.s   .row0
                 lea     SQ_OTHER(a1),a1         ; its handler of row 1
 .row0:          PAIM
+                ENDPIECE square_2
 
 ; Writes one column of a handler with several columns. \k is the number
 ; of the column, from 0. The values are its register in the low byte of
@@ -227,6 +233,7 @@ ymxr_ps:        movea.l (sp)+,a2
                 .endif
                 .endm
 
+                PIECE   wide_1
 ; Writes a handler of several columns, or a counted one. The values are
 ; the address of the handler, the offset of its cells, -BW_BLOCK times
 ; the number of columns, the values of each column from the last to the
@@ -263,6 +270,7 @@ ymxr_pwend:     move.w  (a2)+,-2(a1,d1.w)       ; the loop word
                 move.w  (a2)+,0(a1,d0.w)        ; the last row's place
 .aim:           PAIM
 BW_BLOCK        equ     ymxr_pwend-ymxr_pwc0
+                ENDPIECE wide_1
 BW_SAFE         equ     ymxr_pwc2-ymxr_pw1-10
 
                 .if     YMXR_MAP
@@ -434,6 +442,7 @@ ymxr_pnc1:      movea.l (a2)+,a1
                 jmp     (a2)
                 .endif
 
+                PIECE   one_2
 ; Writes a handler of one row. The values are the address of the
 ; handler, a byte each for its register and its row, and the word
 ; address of the vector.
@@ -466,6 +475,8 @@ ymxr_pone_effect2:
                 PONE    ymxr_one2,$120
 ymxr_pone_effect3:
                 PONE    ymxr_one3,$114
+                ENDPIECE one_2
+                PIECE   effects_14
 
 ymxr_pnhalt:    moveq   #0,d5                   ; a halt
 ymxr_pnh:       movea.l (sp),a1
@@ -621,11 +632,15 @@ ymxr_mtakek:
 .back:          rts
 .set:
                 .endif
+                btst    #3,FX_MARK(a3)          ; a source that loops, as in
+                bne.s   .loops                  ; ymxr_mtcount
                 move.l  d0,-(sp)
                 moveq   #-32,d0                 ; bits 7 to 5
                 and.b   d2,d0
-                bsr.s   ymxr_mtake
+                bsr.w   ymxr_mtake
                 move.l  (sp)+,d0
+                rts
+.loops:         clr.b   FX_MARK(a3)
                 rts
 
 ; For a count without a control byte (emits.S, ECOUNT), before the row
@@ -639,6 +654,8 @@ ymxr_mtcount:
                 clr.b   FX_MARK(a3)
                 rts
 .row:           moveq   #ROW_COUNT,d0
+                ENDPIECE effects_14
+                PIECE   change_1
 ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
                 beq.s   .or
                 btst    #5,FX_MARK(a3)          ; MARK_LATE
@@ -652,6 +669,8 @@ ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
 .or:            or.b    d0,FX_ROWF(a3)
 .out:           rts
 
+                ENDPIECE change_1
+                PIECE   effects_15
 ; For a stop, which is a timer change with the flag ROW_STOP (effect.S,
 ; ETSTOP). a3 is the record, and FX_MARK is not 0.
 ;
@@ -685,8 +704,10 @@ ymxr_mtstop:    cmp.b   #MARK_LSWITCH,d0        ; halted, or stopped before
                 move.l  d0,FX_FHALT(a3)
 .back:          rts
 .row:           moveq   #ROW_STOP,d0
-                bra.s   ymxr_mtake
+                bra.w   ymxr_mtake
 
+                ENDPIECE effects_15
+                PIECE   change_2
 ; Resolves a stop that ymxr_mtstop has noted, for a later row of the
 ; record a3. It calculates where the timer was at frame r, with the
 ; select from before the stop in FX_ROWF (ymxr_mat), and then makes the
@@ -716,6 +737,8 @@ ymxr_mlate:     movem.l d0-d7/a1-a2/a4-a5,-(sp)
                 movem.l (sp)+,d0-d7/a1-a2/a4-a5
                 rts
 
+                ENDPIECE change_2
+                PIECE   effects_23
 ; For a start of source d1 with a control byte d2 below $E0, on the
 ; record a3, with FX_MARK not 0 (emits.S, ETAKES). Such a start keeps the
 ; period or the place of the timer. It is a timer change with the flag
@@ -740,7 +763,9 @@ ymxr_mlate:     movem.l d0-d7/a1-a2/a4-a5,-(sp)
 ; clobbered.
 ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
                 beq.s   .read
-                bsr.s   ymxr_mlate
+                btst    #3,FX_MARK(a3)          ; a source that loops: its
+                bne.s   .end                    ; stop is not followed
+                bsr.w   ymxr_mlate
 .read:          move.w  d1,d0
                 lsl.w   #3,d0
                 tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell, or a tag
@@ -775,6 +800,8 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 .end:           clr.b   FX_MARK(a3)
                 rts
 
+                ENDPIECE effects_23
+                PIECE   change_6
 ; For a reader of the record a3 whose FX_MARK, \mark, is MARK_LOOP: sets
 ; the first row that the model follows. FX_FROM becomes FX_FIRST, since
 ; the start writes that after its mark, and FX_FSTOP becomes negative,
@@ -1416,6 +1443,8 @@ ymxr_mmul:      move.l  d3,d0
 .far:           ori.b   #1,ccr
                 rts
 
+                ENDPIECE change_6
+                PIECE   effects_16
 ; Follows a start in frame n - 1 of a source that plays once, in a row
 ; that resets the timer and the place. a2 is the record (ymxr_mfol).
 ; With the lookup this is called at the first read, and n is then s + 1
@@ -1994,6 +2023,7 @@ ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
                 move.w  d0,sr
                 jmp     (a2)
                 .endm
+                ENDPIECE effects_16
                 PIECE   rate1_3
 ymxr_prdd:      PRD     $F0,$FFFFFA25
                 ENDPIECE rate1_3
@@ -2004,6 +2034,7 @@ ymxr_prdc:      PRD     $0F,$FFFFFA23
 ; ---------------------------------------------------------------- the model
 
 
+                PIECE   change_3
 ; Moves the frame a of the record a2, whose source loops, to frame n - 1.
 ; n is in d2. The model reads the timer at the play call of that frame
 ; (ymxr_mat), and follows it from there with MARK_LROW (ymxr_mnew), as
@@ -2024,6 +2055,8 @@ ymxr_mmove:     movem.l d0-d7/a1-a5,-(sp)
                 beq.w   ymxr_mnew
                 rts
 
+                ENDPIECE change_3
+                PIECE   effects_17
 ; The model of the ticks of the timers (#473). ymxr_mfol is a pass at
 ; the head of the advance, which runs if its count in WS_LEFT has
 ; reached 0 or more (play.S). That is so in the following frames:
@@ -2199,6 +2232,8 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 bsr.w   ymxr_mhnow
                 bra.w   .next
                 .endif
+                ENDPIECE effects_17
+                PIECE   change_4
 .loops:         subq.b  #MARK_LOOP,d0           ; a source that loops, whose
                 cmp.b   #MARK_LSWITCH-MARK_LOOP,d0 ; timer runs: MARK_LOOP
                 bhi.w   .next                   ; to MARK_LSWITCH
@@ -2210,9 +2245,13 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 add.l   d0,d1                   ; more than 0: nor for this
                 bgt.w   .next                   ; one
                 bsr.w   ymxr_mmove
+                ENDPIECE change_4
+                PIECE   effects_22
                 bra.w   .next
+                ENDPIECE effects_22
 
 
+                PIECE   change_5
 ; Returns the row whose tick ends the running source of the record a2 in
 ; d0, and RR in d1. If the source plays once, RR is R.
 ;
@@ -2284,6 +2323,8 @@ ymxr_mend:      move.b  FX_SHAPE(a2),d0
                 .endif
 
 
+                ENDPIECE change_5
+                PIECE   effects_18
 ; The near rule (#473, decision 1), for an event D cycles after a play
 ; call. On entry D is in d0.l, and q, which is D over L rounded down, in
 ; d3.l. The result is:
@@ -2670,6 +2711,7 @@ ymxr_minit:     moveq   #0,d0
                 move.l  d0,WS_LEFT(a0)
                 rts
 
+                ENDPIECE effects_18
 ; The list of recuts and its resolve (#473, decisions 18 and 19), with
 ; the routines that the resolve shares with the model. They come here,
 ; before ymxr_lwmap, because copy.S reaches that through the program
@@ -3537,6 +3579,7 @@ ymxr_brest:     bsr.w   ymxr_bres
 .out:           rts
                 .endif
 
+                PIECE   effects_19
 ; The routines of the advance that add the writes of a start to the code
 ; of the frame at a6 (emits.S).
 ;
@@ -3686,6 +3729,8 @@ ymxr_etick:     move.w  #$4EAC,(a6)+            ; jsr d16(a4)
                 .endif
                 rts
 
+                ENDPIECE effects_19
+                PIECE   square_3
 ; Starts a square at a6 in the code of the frame. The low bytes of d0 and
 ; d1 are row 0 and row 1, or their entries in a transformation. a5 is the
 ; handler of row 0 in bank 0, and a3 the record. d2 is the control byte of
@@ -3754,6 +3799,7 @@ ymxr_esrows:    bsr.s   .row
                 pea     SQ_SEL(a5)
                 move.l  (sp)+,(a6)+
                 rts
+                ENDPIECE square_3
 
 
 
@@ -5076,12 +5122,16 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 move.w  #BHPL_END,d0            ; subtune has no row (play.S)
 .rows:          move.w  d0,ymxr_bhpl-ymxr_bodd(a4)
                 movea.l a6,a0                   ; the model's workspace
+                move.l  #$80000000,WS_LEFT(a0)  ; no pass without an effect
+                PIECE   effects_20
                 bsr.w   ymxr_minit
+                ENDPIECE effects_20
                 moveq   #0,d0
                 rts
 .small:         moveq   #-1,d0
                 rts
 
+                PIECE   effects_21
 ; Returns the row for the place of a start in d3 (SPEC.md 1.8.4). A
 ; writer calls this inside the window of the start. The values at a2,
 ; after the call of the writer, are the running handler, R, and the place
@@ -5114,6 +5164,7 @@ ymxr_prow:      movea.l (a2)+,a1
 .mod:           cmp.l   d4,d3
                 bcc.w   ymxr_rem
 .in:            rts
+                ENDPIECE effects_21
                 .if     YMXR_MAP
 ; ymxr_prow before a window, with one read of the place (ymxr_pn). d0
 ; returns the word or the long that was read there, and a1 its address.

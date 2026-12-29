@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/bits"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -105,7 +106,7 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("pitchwait%d", i))
 	}
-	return append(all, "align")
+	return append(all, "change", "wide", "align")
 }()
 
 // Piece is a range of bytes in a core that a link can leave out. Its name is
@@ -431,6 +432,9 @@ func Kind(source *dtx.Table, counted bool) string {
 //     start and with a pitch source that has a cut or such a start
 //
 // align, the padding before the second bank of handlers, is always needed.
+// Two blocks are only for a core with a ring whose slots have code:
+//   - change if a row changes a timer that can run (ChangesOf)
+//   - wide, the writers for several columns, with several or synced
 //
 // The effects in loops have a handler for each row of a short loop (LoopsOf).
 // If there are any, the player also needs:
@@ -453,6 +457,7 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			}
 		}
 	}
+	maps := slices.ContainsFunc(tunes, needsMap)
 	// with the ring these start some more sources on the counted handler
 	cutting := 0
 	if buffered {
@@ -519,6 +524,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			}
 			needed[fmt.Sprintf("effect%d", i)] = true
 			needed["effects"] = true
+			if buffered && ChangesOf(tune, i, maps) {
+				needed["change"] = true
+			}
 			for _, test := range TestsOf(tune, i, cuts>>i&1 != 0) {
 				needed[fmt.Sprintf("%s%d", test, i)] = true
 			}
@@ -607,6 +615,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 		if needed[fmt.Sprintf("rate%d", i)] && needed[fmt.Sprintf("synced%d", i)] {
 			needed[fmt.Sprintf("ratesync%d", i)] = true
 		}
+	}
+	if buffered && (needed["several"] || needed["synced"]) {
+		needed["wide"] = true
 	}
 	var ordered []string
 	for _, block := range Blocks {
@@ -830,6 +841,43 @@ func RatesOf(tune ymxr.File, i int) bool {
 		}
 	}
 	return both && bits.OnesCount(selects) > 1
+}
+
+// ChangesOf reports whether a row can change a timer of effect i that the model
+// of the buffered player follows, so that the model has to read where the timer
+// is (68k/player/buffer.S, ymxr_mtake). That is a start that does not reset
+// both the timer and the place, and a row without a start that sets the control
+// column or a count. In a core with the lookup, which maps is, a stop is one as
+// well, and so is a claim list, whose restores are stops.
+//
+// An effect whose sources all repeat needs less in a core without the lookup.
+// The model does not follow such a source through a row that writes the timer.
+// Only the rows up to the first start that resets both then count, because the
+// model has the timer as stopped until then.
+func ChangesOf(tune ymxr.File, i int, maps bool) bool {
+	if maps && tune.Claims.Effects()&(1<<i) != 0 {
+		return true
+	}
+	t := ymxr.Effect + 4*i
+	sources, controls := tune.Table.Column(t+1), tune.Table.Column(t+2)
+	counts := tune.Table.Column(t + 3)
+	repeats := !maps
+	for _, s := range Started(tune, i) {
+		repeats = repeats && tune.Sources[s-1].Repeat() < tune.Sources[s-1].Rows()
+	}
+	for r, source := range sources {
+		if source > 0x80 {
+			if controls[r] < 0x80|ymxr.TimerReset|ymxr.PlaceReset {
+				return true
+			}
+			if repeats {
+				return false
+			}
+		} else if controls[r]&0x80 != 0 || counts[r] != 0 || source == 0x80 && maps {
+			return true // the model only notes a stop without these
+		}
+	}
+	return false
 }
 
 // endsAlone reports whether source s has one column with a marker and plays
