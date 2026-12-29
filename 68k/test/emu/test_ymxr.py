@@ -21656,8 +21656,9 @@ SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
 # The same limits for a tune with deferred starts. The advance follows the
 # running timer in each frame in which a start waits. It also prepares the
-# tests of the registers beside that start. The highest are MEAN_OF cycles on
-# average and MOST_OF at most.
+# tests of the registers beside that start. The highest are 2,564 cycles on
+# average, for the tune `cuts` of the kit, and 5,826 at most, for the tune
+# `sync-copies` in DTX3.
 SPLIT_DEFER_MEAN = 2700
 SPLIT_DEFER_MOST = 6000
 # The same limits for a tune with a pitch source. If a row changes the note or
