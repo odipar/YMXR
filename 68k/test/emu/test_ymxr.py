@@ -16805,7 +16805,15 @@ class Advances:
             m.mu.hook_add(UC_HOOK_MEM_READ, read, begin=begin, end=end)
         for at in (t["vector"] for t in TIMER):
             m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, vector, begin=at, end=at + 3)
-        past = CODE + symbols["ymxr_clpast"] + 4
+        def gathered(mu, address, size, data):
+            # the ring of rows: a2 is the end of the row, and the slot is on
+            # the stack (rows.S)
+            slot = m.long(mu.reg_read(UC_M68K_REG_A7))
+            self.largest = max(self.largest, mu.reg_read(UC_M68K_REG_A2) - slot)
+        if has_rows(symbols):
+            past, filled = CODE + symbols["ymxr_bgathered"], gathered
+        else:
+            past = CODE + symbols["ymxr_clpast"] + 4
         m.mu.hook_add(UC_HOOK_CODE, filled, begin=past, end=past)
         at = CODE + symbols["ymxr_bempty"]
         m.mu.hook_add(UC_HOOK_CODE, empty, begin=at, end=at)
@@ -16830,13 +16838,16 @@ class Advances:
                 name, self.reads[:4], self.vectors[:4], self.m.psg[:4], self.m.mfp[:4])
         return wrote
 
-    def patch(self, name):
+    def patch(self, name, last=False):
         """Inverts the low bit of the first value in the register block of the
         slot that play reads next. Returns the number of words in the
         block, that word and the new one. The result is None for the frame
         at the end of the tune and for an empty block. The first long of
         the slot is the address of the block. The block begins with the
-        word 56, and then -6 times the number, as in 0.36.0."""
+        word 56, and then -6 times the number, as in 0.36.0.
+
+        With last it is the last value of the block, and the number is 1. The
+        result is then None if this is a register of a tone period."""
         mu = self.m.mu
         read = struct.unpack(">H", mu.mem_read(BUFFERED_HEAD + 8, 2))[0]
         block = long_at(bytes(mu.mem_read(BUFFERED_RING + read, 4)), 0)
@@ -16848,9 +16859,12 @@ class Advances:
         count = -words // 6
         if count == 0:
             return None
-        register, value = mu.mem_read(block + 4, 2)
-        mu.mem_write(block + 5, bytes([value ^ 1]))
-        return count, (register, value), (register, value ^ 1)
+        at = block + 4 + 2 * (count - 1) * last
+        register, value = mu.mem_read(at, 2)
+        if last and register < 6:
+            return None
+        mu.mem_write(at + 1, bytes([value ^ 1]))
+        return 1 if last else count, (register, value), (register, value ^ 1)
 
 
 def buffered_builds(defines=None):
@@ -17324,6 +17338,69 @@ def ring_runs(names):
     return "the buffered core writes the frame writes of the core without the ring"
 
 
+# The frames of a tune in which merged_block changes the register block, and the
+# mask of the value of each register.
+MERGED_FRAMES = 40
+REGISTER_MASK = (255, 15, 255, 15, 255, 15, 31, 255, 31, 31, 31, 255, 255, 15)
+
+
+def row_registers(row):
+    """The registers that columns 0 to 13 of a row set, with their values
+    (SPEC.md 1.1 to 1.6)."""
+    got = {r: row[r] & REGISTER_MASK[r] for r in (1, 3, 5, 6, 7, 8, 9, 10, 13) if row[r] & 0x80}
+    for r, at, bit in ((0, 1, 6), (2, 3, 6), (4, 5, 6), (11, 13, 6), (12, 13, 5)):
+        if row[r] or row[at] >> bit & 1:
+            got[r] = row[r]
+    got.pop(7, None)
+    if row[7] & 0x80:
+        got[7] = row[7] & 63 | 0xC0
+    return got
+
+
+def merged_block(name, m):
+    """Checks a change of the register block by a host, in a tune that syncs a
+    voice or copies from frame on a ring of rows (rows.S, ymxr_bmerge). In each
+    frame it replaces and adds random words in the block of the slot. Play
+    must put each of them in the row of the slot, or keep it in the block.
+    Returns the number of words."""
+    draws, words = Draws(1), 0
+    places = m.mu.mem_read(CODE + m.symbols["ymxr_bplace"], 14)
+    frame = CODE + m.symbols["ymxr_frow"]
+
+    def held(slot):
+        row = m.mu.mem_read(slot + equate("BS_CODE", m.symbols), m.symbols["ROW_MAX"])
+        count = -struct.unpack(">h", m.mu.mem_read(slot + 6, 2))[0] // 6
+        block = bytes(m.mu.mem_read(slot + 8, 2 * count))
+        return row_registers([row[at] for at in places]), \
+            dict(zip(block[::2], block[1::2])), block
+    for at in range(MERGED_FRAMES):
+        if m.call("advance", a0=BUFFERED_WS) == 0:
+            break
+        slot = BUFFERED_RING + struct.unpack(">H", m.mu.mem_read(BUFFERED_HEAD + 8, 2))[0]
+        if m.long(slot) == 0:
+            break
+        row, block, _ = held(slot)
+        made = {r: v & REGISTER_MASK[r] | (0xC0 if r == 7 else 0) for r, v in block.items()}
+        assert made == row, "%s frame %d: the block %r of the row %r" % (name, at, made, row)
+        for r in range(14):
+            if draws.randrange(3) == 0:
+                block[r] = draws.choice((0, draws.randrange(256))) & REGISTER_MASK[r] \
+                    | (0xC0 if r == 7 else 0)
+                words += 1
+        m.mu.mem_write(slot + 6, struct.pack(">h", -6 * len(block))
+                       + b"".join(bytes(one) for one in block.items()))
+        want = {r: v & REGISTER_MASK[r] | (0xC0 if r == 7 else 0) for r, v in block.items()}
+        assert m.call("play", a0=BUFFERED_WS, stops=(frame,)) is None, \
+            "%s frame %d: play does not do the frame" % (name, at)
+        row, block, kept = held(slot)
+        assert 2 * len(block) == len(kept), "%s frame %d: a register twice" % (name, at)
+        block = {r: v & REGISTER_MASK[r] | (0xC0 if r == 7 else 0) for r, v in block.items()}
+        assert {**row, **block} == want, "%s frame %d: the row %r and the block %r, not %r" % (
+            name, at, row, block, want)
+        m.go_on("play")
+    return words
+
+
 def advance_runs(names):
     """Checks the advance and the play call of the buffered player, without
     ticks (-advance). This is check 1 of #473 and the interface of the host
@@ -17364,6 +17441,11 @@ def advance_runs(names):
         if isinstance(pair, str):
             return pair
         its, inside = [], []
+        if has_rows(pair[2].symbols) and (pair[0].syncs or pair[0].effects & 0x80):
+            changed = merged_block(os.path.basename(path), pair[2])
+            print("%-40s %d words of a host in the register block" % (
+                os.path.basename(path)[:40], changed))
+            pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
         return advance_tune(os.path.basename(path), path, work, plain, buffered, pair, most,
                             its, inside), its, sum(inside)
     for path, run in zip(names, in_parts(tune_run, names, work)):
@@ -17601,13 +17683,14 @@ def copy_differs(tune, one, plain, other, buffered):
         " frame %r against %r" % (first, then)
 
 
-def frames_ahead(tune, most):
+def frames_ahead(tune, most, symbols):
     """How many of the first `most` frames a ring for `most` frames can have at
-    once. The advance waits if the row needs another chain of a pitch source
+    once. With a ring of rows that is all of them. In the other cores the
+    advance waits if the row needs another chain of a pitch source
     and a frame in the ring still has a move of that effect to come
     (BINARIES.md 2.12). Such a row has a note with a coarse bit of 1."""
     moves = set()
-    for row in range(most if tune.pitches else 0):
+    for row in range(most if tune.pitches and not has_rows(symbols) else 0):
         now = {i for i in range(4) if tune.rows[row][tune.pitch_at + 4 + i] & 0xC0 == 0xC0}
         if now & moves:
             return row
@@ -17642,7 +17725,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
     tune, one, other = pair
     plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
     watch = Advances(other, buffered[1])
-    model = TickModel(other, buffered[1], tune)
+    model = model_of(other, buffered[1], tune)
     models.append(model)
     mu = other.mu
     without_ticks(other)
@@ -17732,7 +17815,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
     filled = 0
     while watch.advance(name):
         filled += 1
-    room = frames_ahead(tune, BUFFERED_AHEAD)
+    room = frames_ahead(tune, BUFFERED_AHEAD, buffered[1])
     assert filled == room and watch.advance(name) == 0, \
         "%s: a ring of %d frames filled with %d, not %d" % (name, BUFFERED_AHEAD, filled, room)
     at, ended = 0, False
@@ -17789,7 +17872,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
     tune, one, other = buffered_pair(path, work, plain, buffered, 0)
     without_ticks(other)
     watch = Advances(other, buffered[1])
-    model = TickModel(other, buffered[1], tune)
+    model = model_of(other, buffered[1], tune)
     models.append(model)
     for at in range(most):
         if frame(at):
@@ -17825,6 +17908,41 @@ def sync_gaps(m, start):
             lead = timed[k][0] - timed[k - 1][0]
         found.append((r, lead, gaps))
     return found
+
+
+def has_rows(symbols):
+    """Whether the core with these symbols has the ring of rows, that is a
+    buffered core with deferred starts (rows.S)."""
+    return "SLOT_ROWS" in symbols
+
+
+def model_of(m, symbols, tune):
+    """The model of the ticks for a run on the buffered machine m: TickModel,
+    or NoModel for a ring of rows, whose play call reads the timers."""
+    return (NoModel if has_rows(symbols) else TickModel)(m, symbols, tune)
+
+
+class NoModel:
+    """Takes the place of TickModel on a core with the ring of rows, which has
+    no model of the ticks. The run then only compares the two players."""
+
+    def __init__(self, m, symbols, tune):
+        self.heads, self.wrong, self.failures, self.defers = (), (), (), False
+
+    def __reduce__(self):
+        return NoModel, (None, None, None)
+
+    def rows(self, f, said):
+        pass
+
+    def before(self, f, timers):
+        return None
+
+    def follow(self, period=None):
+        return None
+
+    def check(self, f, fired):
+        return None
 
 
 class TickModel:
@@ -18903,6 +19021,9 @@ class TickModel:
     @staticmethod
     def summary(models, ticked=True):
         """The counts of the models of all runs, for the last line."""
+        models = [one for one in models if not isinstance(one, NoModel)]
+        if not models:
+            return "play reads the timers itself"
         n = [sum(getattr(one, k) for one in models)
              for k in ("followed", "refollowed", "counted", "halted", "selects", "resolved")]
         b = [sum(getattr(one, k) for one in models)
@@ -19421,8 +19542,9 @@ def ticked_runs(names):
 
     def gaps_of(one, other):
         sel = (CODE + one.symbols["ymxr_ssel"], CODE + one.symbols["ymxr_srds"])
-        pss = (CODE + other.symbols["ymxr_pss"], CODE + other.symbols["ymxr_srds"]) \
-            if "ymxr_pss" in other.symbols else (0, 0)
+        start = "ymxr_ssel" if has_rows(other.symbols) else "ymxr_pss"
+        pss = (CODE + other.symbols[start], CODE + other.symbols["ymxr_srds"]) \
+            if start in other.symbols else (0, 0)
         return (sync_gaps(one, lambda at: sel[0] <= at < sel[1]),
                 sync_gaps(other, lambda at: pss[0] <= at < pss[1]))
 
@@ -19443,7 +19565,7 @@ def ticked_runs(names):
             plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
             played += every == 1
             costing = PASS_COST and HOST_C is None and every == 1 \
-                and "ymxr_k_defer" in buffered[1]
+                and "ymxr_k_defer" in buffered[1] and not has_rows(buffered[1])
             if tune.syncs or costing:
                 for m in (one, other):
                     CyclesOn(test_dtx).attach(m)
@@ -19455,7 +19577,7 @@ def ticked_runs(names):
                 top = highest(tune.effects)
             watch = Advances(other, buffered[1])
             if HOST_C is None:
-                model = TickModel(other, buffered[1], tune)
+                model = model_of(other, buffered[1], tune)
             else:
                 model = HostModel(other, buffered[1], tune,
                                   HostC(tune.rate, (5, 192, 200) if HOST_C[1] else None))
@@ -19465,6 +19587,10 @@ def ticked_runs(names):
             one.timers = other.timers = model.timers = timers
             timers.apply(one.mfp)
             clocks = host_length(tune.rate) / 65536.0
+            # In a ring of rows, the ticks can keep a tone period of a tune
+            # with syncs, and every register of a tune with copy from frame.
+            last = has_rows(buffered[1]) and tune.syncs
+            kept = has_rows(buffered[1]) and tune.effects & 0x80
             while watch.advance(name):
                 pass
             wrote, frame = None, 0
@@ -19472,7 +19598,7 @@ def ticked_runs(names):
                 if frame % every == 0:
                     for _ in range(every):
                         watch.advance(name)
-                flipped = watch.patch(name) if frame % 8 == 7 else None
+                flipped = watch.patch(name, last) if frame % 8 == 7 and not kept else None
                 wrote = model.before(frame, timers)
                 if wrote:
                     break
