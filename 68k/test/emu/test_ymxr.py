@@ -535,8 +535,8 @@ class Counts:
     """The counts of a model in another process, which TickModel.summary adds
     up (in_parts)."""
     NAMES = ("followed", "refollowed", "counted", "halted", "selects", "resolved", "gaps",
-             "later", "reads", "wrong", "deferred", "performed", "read_later", "ended_unread",
-             "rowed", "zero", "rowed_timed", "same")
+             "later", "reads", "wrong", "read_later", "ended_unread", "rowed", "zero",
+             "rowed_timed", "same")
 
     def __init__(self, counts):
         self.__dict__.update(counts)
