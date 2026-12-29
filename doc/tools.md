@@ -2337,6 +2337,10 @@ slot must be those of the core. The rig reports the cycles that the
 example adds before play: without an effect, during one, and when the
 registers go back.
 
+With `-map` the rig also plays a tune with deferred starts and syncs, and
+empties the register block before each play call. Play must then only
+write R0 to R5, for the syncs.
+
 ### Host player
 
 `loaded_tunes.py` tests a host player, which loads tunes one after

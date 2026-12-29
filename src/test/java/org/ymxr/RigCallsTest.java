@@ -1603,6 +1603,18 @@ final class RigCallsTest {
                 () -> RIG + " -split in DTX7:\n" + said);
     }
 
+    /** A host that empties the register block of a frame, in a tune with
+     *  deferred starts and syncs (doc/tools.md, Sound effects). */
+    @Test
+    void theRigEmptiesTheRegisterBlock() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        String said = rigWith(List.of("-sfx", "-map", "-frames20",
+                "doc/conformance/tunes/deferred.ymxr"));
+        assertTrue(said.startsWith("0\n") && said.contains(" blocks emptied"),
+                () -> RIG + " -sfx -map:\n" + said);
+    }
+
     /** The cycles of a linked player, which does not have the routines that
      *  its tune does not use (doc/LINKER.md). */
     @Test
