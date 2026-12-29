@@ -243,25 +243,29 @@ final class BinariesTest {
                 Binaries.binary(true, true, false, true, true).name());
     }
 
-    /** A program has lean ticks without -lean if a tune uses a timer and no
-     *  tune uses two or more (tools.md 13.1). The linked core with them is
-     *  smaller than the nested one, except for a tune without effects. */
+    /** A program has lean ticks without -lean if a tune has a source on a
+     *  pitch target, or if a tune uses a timer and no tune uses two or more
+     *  (tools.md 13.1). The linked core with them is smaller than the nested
+     *  one, except for a tune without effects. */
     @Test
-    void aProgramHasLeanTicksIfNoTuneUsesTwoTimers() throws IOException {
-        for (String name : List.of("plays-once", "envelope", "turrican", "cut")) {
+    void aProgramHasLeanTicksForOneTimerOrAPitchSource() throws IOException {
+        for (String name : List.of("plays-once", "envelope", "turrican", "cut", "pitch")) {
             List<byte[]> file = List.of(tune(name));
             int[] bytes = new int[2];
             for (int lean = 0; lean < 2; lean++) {
                 bytes[lean] = Sndh.of(file, new Sndh.Options("One", null, null, false, lean == 1,
                         Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true)).length;
             }
-            assertEquals(bytes[1] < bytes[0], Sndh.oneTimer(file),
+            assertEquals(bytes[1] < bytes[0], !Sndh.leanBy(file).isEmpty(),
                     name + ": " + Arrays.toString(bytes));
         }
-        assertTrue(Sndh.oneTimer(List.of(tune("plays-once"), tune("envelope"), tune("turrican"))),
-                "Timer A in one tune and Timer D in another");
-        assertFalse(Sndh.oneTimer(List.of(tune("envelope"), tune("synergy"))));
-        assertFalse(Sndh.oneTimer(List.of(new byte[4])), "an error, which Sndh.of reports");
+        String timer = "a tune uses one timer at most";
+        String pitch = "a tune has a source on a pitch target";
+        assertEquals(timer, Sndh.leanBy(List.of(tune("plays-once"), tune("envelope"),
+                tune("turrican"))), "Timer A in one tune and Timer D in another");
+        assertEquals("", Sndh.leanBy(List.of(tune("envelope"), tune("synergy"))));
+        assertEquals(pitch, Sndh.leanBy(List.of(tune("synergy"), tune("pitch-deferred"))));
+        assertEquals("", Sndh.leanBy(List.of(new byte[4])), "an error, which Sndh.of reports");
     }
 
     /**

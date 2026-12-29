@@ -1282,7 +1282,8 @@ in this order. One of the three about how a row is read is always there.
 |---|---|
 | `-raster` | `-raster, the raster monitor in` |
 | `-lean` | `-lean, ticks that neither drop the interrupt level nor write an end of interrupt` |
-| Lean ticks without the flag, in a program (13.1) | `ticks that neither drop the interrupt level nor write an end of interrupt: a tune uses one timer at most` |
+| Lean ticks without the flag, in a program for a pitch source (13.1) | `ticks that neither drop the interrupt level nor write an end of interrupt: a tune has a source on a pitch target` |
+| The same, in a program for one timer | `ticks that neither drop the interrupt level nor write an end of interrupt: a tune uses one timer at most` |
 | PC-relative | `ticks that read a row through the program counter` |
 | Explicit absolute | `-abs, ticks that read a row through an absolute address` |
 | Automatic absolute (12.1) | `ticks that read a row through an absolute address: the tunes end past the 32767 bytes a displacement reaches` |
@@ -1524,19 +1525,29 @@ at a key. Two flags for the clock are an error,
 `X and Y name two clocks`, with exit code 2. X and Y are the first two
 of `-vbl`, `-tc` and `-pal`, in that order.
 
-**Which ticks?** The program has lean ticks, as with `-lean` (12.1), if
-one of the tunes uses a timer for its effects and none uses two or more.
-Bits 0 to 3 of the effects byte are the timers of a tune (SPEC.md 3.3).
-A lean tick is [16 cycles shorter](performance.md#a-tick).
+**Which ticks?** The program has lean ticks, as with `-lean` (12.1), in
+two cases. A lean tick is [16 cycles shorter](performance.md#a-tick), or
+20 on the ST.
 
-- For tunes with several timers the ticks are lean only with `-lean`.
-  A lean tick cannot be interrupted, so a tick of another timer waits
-  until it has finished.
+- One of the tunes has a source on a pitch target (SPEC.md 3.7). Such a
+  source has a tick for each row of its wave, so it has the most ticks.
+  They are lean with several timers too. Beside a pitch source a tick of
+  another timer waits no longer for them than for the normal ones, and
+  the rig compares the two (`-waits`).
+- One of the tunes uses a timer for its effects, and none uses two or
+  more. Bits 0 to 3 of the effects byte are the timers of a tune
+  (SPEC.md 3.3).
+
+In every other program they are normal:
+
+- For other tunes with several timers the ticks are lean only with
+  `-lean`. A lean tick cannot be interrupted, so a tick of another timer
+  waits until it has finished.
 - For tunes without effects a lean core is 4 bytes larger, so the
   program has the other one.
 - A buffered core does not have lean ticks (12.2).
 - An SNDH file keeps its core. To make a program without lean ticks for
-  a tune with one timer, make that file first:
+  such a tune, make that file first:
   `ymxr-sndh tune.ymxr | ymxr-prg > TUNE.PRG`.
 
 The stub works with both kinds of ticks (BINARIES.md 4.14).
@@ -1931,7 +1942,7 @@ pages, must be the same.
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. A play call with 1,000 ticks does not end, and is an error. |
 | `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. With `-defer` a tune whose play calls come late also runs. Check that a tick cannot come between a new count and a new select of a running timer (SPEC.md 1.9.4). |
-| `-waits` | With `-map -defer`, measure how long a tick waits beside each feature, on the plain and the buffered player, and compare with [performance.md](performance.md#the-longest-wait-of-a-tick). |
+| `-waits` | With `-map -defer`, measure how long a tick waits beside each feature, on the plain and the buffered player, and compare with [performance.md](performance.md#the-longest-wait-of-a-tick). Beside a pitch source, compare the player with lean ticks too. |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |

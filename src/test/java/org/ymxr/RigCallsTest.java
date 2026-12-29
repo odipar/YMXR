@@ -794,8 +794,9 @@ final class RigCallsTest {
                         && said.contains("init of two with long sources at 10")
                         && said.contains("12 branches for a deferred start in five cores")
                         && Pattern.compile("\\b[1-9][0-9]{4,} calls with a tick before one of"
-                                + " their instructions, and [1-9][0-9]{3} calls that come too"
-                                + " early").matcher(said).find(),
+                                + " their instructions, [1-9][0-9]{3} calls that come too early,"
+                                + " and [1-9][0-9]{3} ticks where a start waits under a cut of one"
+                                + " to three rows").matcher(said).find(),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not play the pitch sources:\n" + said));
     }

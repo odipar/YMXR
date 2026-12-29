@@ -752,7 +752,7 @@ func Warn(t *tool.Tool, file, prg []byte) {
 
 // SndhWithPacker is SndhOf with this packer for the columns without copies.
 // If the file is for a program, the tunes can select the lean ticks
-// (sndh.OneTimer).
+// (sndh.LeanBy).
 func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.Report,
 	plain dtx.Packer, program bool) []byte {
 	options := sndh.Options{Asked: AskedOf(t, args), Link: true, Fill: FillOf(t, args)}
@@ -819,7 +819,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	// default
 	packing.Variant.Pairs = packing.Variant.DTX == dtx.DTX7
 	tunes := TuneFiles(t, multi, packing, said)
-	options.Lean = options.Lean || program && !options.Buffered && sndh.OneTimer(tunes)
+	options.Lean = options.Lean || program && !options.Buffered && sndh.LeanBy(tunes) != ""
 	options.Program = program
 	if len(tunes) > 1 {
 		options.Names = names

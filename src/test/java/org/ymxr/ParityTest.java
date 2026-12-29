@@ -2785,27 +2785,32 @@ final class ParityTest {
     }
 
     /**
-     * The ticks of a program (tools.md 13.1). They are lean if a tune uses a
-     * timer and no tune uses two or more, and the program is then that of the
-     * SNDH file with -lean. With -buffered they are nested. An SNDH file and a
-     * host player only have lean ticks with -lean, for these tunes too.
+     * The ticks of a program (tools.md 13.1). They are lean if a tune has a
+     * source on a pitch target, or if a tune uses a timer and no tune uses two
+     * or more. The program is then that of the SNDH file with -lean. With
+     * -buffered they are nested. An SNDH file and a host player only have lean
+     * ticks with -lean, for these tunes too.
      */
     @Test
-    void aProgramForOneTimerHasLeanTicksInBothTrees() throws Exception {
+    void aProgramHasLeanTicksForOneTimerOrAPitchSourceInBothTrees() throws Exception {
         String kit = "doc/conformance/tunes/";
         String lean = "ticks that neither drop the interrupt level nor write an end of"
-                + " interrupt: a tune uses one timer at most";
-        Map<String, Boolean> sets = Map.of("plays-once", false, "turrican", true, "cut", true,
-                "synergy", false, "plays-once envelope", true, "envelope synergy", false);
-        for (Map.Entry<String, Boolean> set : sets.entrySet()) {
+                + " interrupt: ";
+        String timer = "a tune uses one timer at most";
+        String pitch = "a tune has a source on a pitch target";
+        Map<String, String> sets = Map.of("plays-once", "", "turrican", timer, "cut", timer,
+                "synergy", "", "plays-once envelope", timer, "envelope synergy", "",
+                "pitch", pitch, "synergy pitch-cut", pitch);
+        for (Map.Entry<String, String> set : sets.entrySet()) {
+            boolean leans = !set.getValue().isEmpty();
             List<String> tunes = new ArrayList<>(Arrays.stream(set.getKey().split(" "))
                     .map(name -> kit + name + ".ymxr").toList());
             Ran program = same("ymxr-prg", new byte[0], tunes.toArray(String[]::new));
-            assertEquals(set.getValue(), program.said().contains(lean), program.said());
-            assertEquals(set.getValue(), lean(program.out()), set.getKey());
+            assertEquals(leans, program.said().contains(lean + set.getValue()), program.said());
+            assertEquals(leans, lean(program.out()), set.getKey());
             byte[] sndh = both("ymxr-sndh", new byte[0], tunes.toArray(String[]::new));
             assertFalse(lean(sndh), set.getKey());
-            if (set.getValue()) {
+            if (leans) {
                 tunes.add("-lean");
                 sndh = both("ymxr-sndh", new byte[0], tunes.toArray(String[]::new));
                 assertTrue(lean(sndh), set.getKey());

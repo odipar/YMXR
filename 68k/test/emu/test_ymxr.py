@@ -20797,7 +20797,11 @@ def waits_runs():
 
     The most frequent cost of a tick is compared with the table of
     performance.md that has those costs from Hatari. This checks the rule
-    of st_cycles."""
+    of st_cycles.
+
+    For the operations of a pitch source, a tick of another timer must not
+    wait longer on the player with lean ticks than on the plain one, because
+    a program for a tune with such a source has them (tools.md 13.1)."""
     if not (MAP and DEFER):
         raise SystemExit("-waits needs -map and -defer")
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
@@ -20807,12 +20811,15 @@ def waits_runs():
     global NEAR
     NEAR = (WAIT_G, False, False, False)
     builds = buffered_builds()
+    lean = build([*DEFINES, "-dYMXR_NEST=0", "-dYMXR_AEOI=1"])
     work = tempfile.mkdtemp(prefix="ymxr-waits")
 
     def measured(item, work):
         label, rate = item
         path, _ = built("waits", wait_tune(*WAITS[label], rate))
         tune, *machines = buffered_pair(path, work, *builds, BUFFERED_AHEAD)
+        if has(label, "pitch"):
+            machines.append(buffered_pair(path, work, lean, builds[1], BUFFERED_AHEAD)[1])
         watch, timed = Advances(machines[1], machines[1].symbols), []
         for m in machines:
             timers = Timers.of_machine(m, tune.effects)
@@ -20847,8 +20854,10 @@ def waits_runs():
     text, stale = read_doc(), []
     longest = max(result[label, False][0][1] for label in WAITS)
     for label, (_, kind, _) in WAITS.items():
-        plain, buffered = result[label, False][0]
-        own, late = result.get((label, True), (("-", 0),))[0]
+        plain, buffered, *short = result[label, False][0]
+        own, late, *_ = result.get((label, True), (("-", 0),))[0]
+        if short and short[0] > plain:
+            stale.append("%s: %d cycles with lean ticks, and %d without" % (label, *short, plain))
         if kind == "once":
             own = "-"
         if has(label, "near"):

@@ -39,29 +39,33 @@ func stubFlags(prg []byte) int {
 	return ymxr.GetWord(prg, sndh.Header+sndh.StubFlagsAt)
 }
 
-// A program has lean ticks without -lean if a tune uses a timer and no tune
-// uses two or more (tools.md 13.1).
-func TestAProgramHasLeanTicksIfNoTuneUsesTwoTimers(t *testing.T) {
+// A program has lean ticks without -lean if a tune has a source on a pitch
+// target, or if a tune uses a timer and no tune uses two or more (tools.md
+// 13.1).
+func TestAProgramHasLeanTicksForOneTimerOrAPitchSource(t *testing.T) {
+	timer, pitch := "a tune uses one timer at most", "a tune has a source on a pitch target"
 	for _, one := range []struct {
-		names string
-		lean  bool
+		names, lean string
 	}{
-		{"plays-once", false},
-		{"envelope", true},
-		{"turrican", true},
-		{"synergy", false},
-		{"plays-once envelope turrican", true},
-		{"envelope synergy", false},
+		{"plays-once", ""},
+		{"envelope", timer},
+		{"turrican", timer},
+		{"synergy", ""},
+		{"plays-once envelope turrican", timer},
+		{"envelope synergy", ""},
+		{"pitch", pitch},
+		{"pitch-cut", pitch},
+		{"synergy pitch-deferred", pitch},
 	} {
 		var tunes [][]byte
 		for _, name := range strings.Fields(one.names) {
 			tunes = append(tunes, tuneOf(t, name, 50))
 		}
-		if got := sndh.OneTimer(tunes); got != one.lean {
-			t.Errorf("%s: lean ticks %t, not %t", one.names, got, one.lean)
+		if got := sndh.LeanBy(tunes); got != one.lean {
+			t.Errorf("%s: lean ticks by %q, not %q", one.names, got, one.lean)
 		}
 	}
-	if sndh.OneTimer([][]byte{make([]byte, 4)}) {
+	if sndh.LeanBy([][]byte{make([]byte, 4)}) != "" {
 		t.Error("lean ticks for a file that is not a tune file")
 	}
 }

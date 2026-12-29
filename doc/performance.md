@@ -730,6 +730,11 @@ together. With the automatic end of interrupt the in-service bit is
 cleared, and then only the level keeps timers of lower priority waiting.
 Init claims the vector register of the MFP, and stop restores it.
 
+**Which programs have it?** Those with one timer, and those with a pitch
+source ([tools.md 13.1](tools.md#13-ymxr-prg)). A pitch source has the
+most ticks: a wave of 32 rows at 440 Hz has 282 in a frame of 50 Hz.
+With 20 cycles less for each on the ST, a frame costs 5,640 cycles less.
+
 **Do the cores write the same values?** Yes, but a tick can come before
 a row on one core and after it on another. Four cores of 0.45.0 (the
 default, `-lean`, `-abs` and `-raster`) played Synergy Credits in
@@ -1671,7 +1676,7 @@ have the entries of an SNDH file, and their sizes are in
 | Plain | 15,766 | 15,464 |
 | Deferred | 21,062 | 20,940 |
 | Lookup | 40,290 | 40,314 |
-| Lookup and deferred | 54,860 | 56,664 |
+| Lookup and deferred | 54,866 | 56,670 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1795,12 +1800,12 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 18,324 | 18,952 |
+| PC-relative growth | 18,324 | 18,958 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,868 | 2,986 |
 | Sync and handlers | 5,696 | 5,922 |
 | Claim list | 1,464 | 1,552 |
-| Pitch sources | 4,894 | 6,236 |
+| Pitch sources | 4,894 | 6,242 |
 
 | Cut code | Routines | Frame code per effect |
 |---|---|---|
@@ -2343,12 +2348,12 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 149,270 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 142,342 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 149,278 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 142,346 |
 | DTX7 at unit 2, without a front | 1 | 27,064 | 108,314 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
-6,928 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
+6,932 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
