@@ -880,9 +880,9 @@ reserved until advance has returned.
 running, play interrupted it, and returns without a change to the chip
 or the timers. Otherwise it first prepares one frame.
 
-With a slot of a row, play writes the register block, and then does the
-frame procedure for the row, as a core without buffering does. With a
-slot of code, it executes the code, and writes the register block,
+With a slot of a row, play does the steps of the effects for the row, as
+a core without buffering does, and then writes the register block. With
+a slot of code, it executes the code, and writes the register block,
 unless that code already did. Copy from frame sets the frame values
 before the first register is written (SPEC.md 4.4). After that the read
 index goes to the next slot. At the end slot it stays, and play returns

@@ -256,7 +256,9 @@ ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 .error  "ymxr_bnmove is past a bra.w from ymxr_clpast"
                 .endif
                 .else
+                .if     YMXR_ROWS=0
                 lea     WS_STATE(a0),a6         ; the state block, for DTX
+                .endif
 ymxr_call:      jmp     ($12345678).l           ; advance (DTX, abi.md 2)
 ymxr_counted:
                 PIECE   claims_1

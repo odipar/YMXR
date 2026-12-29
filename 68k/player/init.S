@@ -1494,10 +1494,13 @@ ymxr_colsync    equ     *
                 bra.s   .put
 .value:
                 .if     YMXR_ROWS
-                cmp.w   #14,d0                  ; the column of a register has
-                bcc.s   .fixed                  ; a place in the slot, also
-                lea     ymxr_bplace(pc),a1      ; if it is constant (rows.S)
+                cmp.w   #14,d0                  ; the column of a register can
+                bcc.s   .fixed                  ; have a place in the slot, also
+                move.l  a1,-(sp)                ; if it is constant (rows.S,
+                lea     ymxr_bplace(pc),a1      ; ymxr_gathers)
                 move.b  (a1,d0.w),d4
+                movea.l (sp)+,a1
+                bmi.s   .fixed                  ; $FF: it does not
                 move.w  d4,d0
                 bra.s   .put
 .fixed:
