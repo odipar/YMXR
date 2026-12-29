@@ -18214,10 +18214,13 @@ class TickModel:
         if self.lazy:
             def suspend(mu, address, size, data):
                 self.suspended = True
-            for label in ("ymxr_bsts", "ymxr_bstl"):
+            # ymxr_bstl is in the code for the list of recuts, like ymxr_bfol.
+            # The linker leaves that code out for tunes without cuts.
+            listed = ("ymxr_bstl",) if "ymxr_bfol" in symbols else ()
+            for label in ("ymxr_bsts",) + listed:
                 m.mu.hook_add(UC_HOOK_CODE, suspend, begin=CODE + symbols[label],
                               end=CODE + symbols[label])
-            for label in ("ymxr_bstq", "ymxr_bste", "ymxr_bstl"):
+            for label in ("ymxr_bstq", "ymxr_bste") + listed:
                 m.mu.hook_add(UC_HOOK_CODE, self._start_read, user_data=label[-1],
                               begin=CODE + symbols[label], end=CODE + symbols[label])
 
