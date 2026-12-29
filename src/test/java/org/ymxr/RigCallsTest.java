@@ -1382,7 +1382,10 @@ final class RigCallsTest {
                     return argv;
                 }, (argv, said) -> {
                     theDtxRigIsThere();
-                    assertTrue(said.startsWith("0\n") && said.contains("4 tunes, 0 left out"),
+                    // -masked with -defer adds a tune whose play calls come late
+                    int tunes = argv.contains("-masked") && argv.contains("-defer") ? 5 : 4;
+                    assertTrue(said.startsWith("0\n")
+                                    && said.contains("\n" + tunes + " tunes, 0 left out"),
                             () -> RIG + " " + String.join(" ", argv)
                                     + " does not play the tunes:\n" + said);
                 });
@@ -1405,7 +1408,8 @@ final class RigCallsTest {
             argv.add(file.toString());
         }
         String said = rigWith(argv);
-        assertTrue(said.startsWith("0\n") && said.contains("\n4 tunes, 0 left out"),
+        // four files, and the tune whose play calls come late
+        assertTrue(said.startsWith("0\n") && said.contains("\n5 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv) + " measures more:\n" + said);
     }
 
