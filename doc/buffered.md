@@ -107,8 +107,9 @@ follows the order of the model:
   eighth of a frame before or after it. If the tick has come, and the
   model has it after the row, play makes the start. If it has yet to
   come, and the model has it before the row, play first runs the ticks
-  up to it, at most five. Play also does this for a source that plays
-  once and has ended in the model.
+  up to it, at most five. These ticks come early, and the later ticks of
+  the timer at their usual times. Play also does this for a source that
+  plays once and has ended in the model.
 - **The next row for that timer, if the model has the switch before
   it.** If the start still waits, play makes it.
 
