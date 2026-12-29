@@ -82,13 +82,14 @@ shorter (tools.md 4.9). Both make the tune file larger:
 | `-k2 -extra50` | 2,072 | 33,676 |
 
 If the call is still too long, use [buffering](buffered.md), which needs
-6 to 7 KB more memory, or 11 to 15 KB with mappings, cuts, copies from
+4 to 7 KB more memory, or 7 to 10 KB with mappings, cuts, copies from
 frame or pitch sources. A tune with deferred starts needs 3 KB more
-([measured](choice.md#buffered-play)). The main loop then prepares
-frames in advance and puts them in a ring, and the play call in the
-interrupt only writes the next one to the chip. The main loop must keep
-frames in the ring. If it is empty, play can have to prepare a frame as
-well. These tables are for the default units, 1 in DTX7 and 2 in DTX3.
+([measured](choice.md#buffered-play)). A tune without effects needs 1 KB
+more. The main loop then prepares frames in advance and puts them in a
+ring, and the play call in the interrupt only writes the next one to the
+chip. The main loop must keep frames in the ring. If it is empty, play
+can have to prepare a frame as well. These tables are for the default
+units, 1 in DTX7 and 2 in DTX3.
 
 | Synergy Credits in DTX7, first 3,000 frames without ticks | Direct | Buffered |
 |---|---:|---:|

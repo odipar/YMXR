@@ -115,6 +115,9 @@ final class Link {
         for (int i = 0; i < 4; i++) {
             all.add("pitchwait" + i);
         }
+        all.add("change");
+        all.add("wide");
+        all.add("recut");
         all.add("align");
         return List.copyOf(all);
     }
@@ -189,6 +192,11 @@ final class Link {
      * <p>{@code buffered} is true for a core with a ring whose slots have
      * code, one without deferred starts. A tune with cuts can then need a
      * counted handler because of a cut in another tune ({@link #counted}).
+     * Three blocks are only for such a core: {@code change} if a row changes a
+     * timer that can run ({@link #changes}), {@code wide}, the writers for
+     * several columns, with {@code several} or {@code synced}, and
+     * {@code recut}, the writers and the lists for cuts, if a tune has the cut
+     * columns.
      */
     static Set<String> blocks(List<TuneFile> tunes, int loops, boolean buffered) {
         Set<String> needed = new LinkedHashSet<>();
@@ -202,9 +210,13 @@ final class Link {
                 }
             }
         }
+        boolean maps = tunes.stream().anyMatch(Sndh::maps);
         // with the ring these start some more sources on the counted handler
         int cutting = buffered ? cuts : 0;
         for (TuneFile tune : tunes) {
+            if (buffered && Columns.cuts(tune.effects())) {
+                needed.add("recut");
+            }
             if (buffered && Columns.pitchCuts(tune.effects())) {
                 needed.add("cut"); // the model reads the rows of a cut
             }
@@ -261,6 +273,9 @@ final class Link {
                 }
                 needed.add("effect" + i);
                 needed.add("effects");
+                if (buffered && changes(tune, i, maps)) {
+                    needed.add("change");
+                }
                 for (String test : tests(tune, i, (cuts & 1 << i) != 0)) {
                     needed.add(test + i);
                 }
@@ -339,6 +354,9 @@ final class Link {
             if (needed.contains("rate" + i) && needed.contains("synced" + i)) {
                 needed.add("ratesync" + i);
             }
+        }
+        if (buffered && (needed.contains("several") || needed.contains("synced"))) {
+            needed.add("wide");
         }
         Set<String> ordered = new LinkedHashSet<>();
         for (String block : BLOCKS) {
@@ -539,6 +557,46 @@ final class Link {
             }
         }
         return both && Integer.bitCount(selects) > 1;
+    }
+
+    /** Whether a row can change a timer of effect {@code i} that the model of
+     *  the buffered player follows, so that the model has to read where the
+     *  timer is (68k/player/buffer.S, {@code ymxr_mtake}). That is a start
+     *  that does not reset both the timer and the place, and a row without a
+     *  start that sets the control column or a count. In a core with the
+     *  lookup, which {@code maps} is, a stop is one as well, and so is a claim
+     *  list, whose restores are stops.
+     *
+     *  <p>An effect whose sources all repeat needs less in a core without the
+     *  lookup. The model does not follow such a source through a row that
+     *  writes the timer. Only the rows up to the first start that resets both
+     *  then count, because the model has the timer as stopped until then. */
+    static boolean changes(TuneFile tune, int i, boolean maps) {
+        if (maps && (tune.claims().effects() & 1 << i) != 0) {
+            return true;
+        }
+        int t = Columns.EFFECT + 4 * i;
+        byte[] sources = tune.table().column(t + 1);
+        byte[] controls = tune.table().column(t + 2);
+        byte[] counts = tune.table().column(t + 3);
+        boolean repeats = !maps && started(tune, i).stream()
+                .map(s -> tune.sources().get(s - 1))
+                .allMatch(source -> source.repeat() < source.rows());
+        for (int r = 0; r < sources.length; r++) {
+            int source = sources[r] & 0xFF;
+            int control = controls[r] & 0xFF;
+            if (source > 0x80) {
+                if (control < (0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET)) {
+                    return true;
+                }
+                if (repeats) {
+                    return false;
+                }
+            } else if ((control & 0x80) != 0 || counts[r] != 0 || source == 0x80 && maps) {
+                return true; // the model only notes a stop without these
+            }
+        }
+        return false;
     }
 
     /** Whether source {@code s} has one column with a marker and plays once.

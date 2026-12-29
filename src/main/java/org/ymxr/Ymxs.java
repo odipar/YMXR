@@ -125,7 +125,8 @@ final class Ymxs {
             boolean buffered = flags.stream().anyMatch(flag -> flag.equals("-buffered")
                     || flag.startsWith(Prg.FILL[0]));
             return Share.LOOKUPS + (buffered ? Share.BUFFERED : 0)
-                    + (flags.contains("-carried") ? Share.CARRIED : 0);
+                    + (flags.contains("-carried")
+                            ? Share.CARRIED + (buffered ? Share.BOTH : 0) : 0);
         }
 
         /** The multiple in {@code -periodQ}, which is 1, 2 or 4. Another

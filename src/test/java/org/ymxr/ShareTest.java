@@ -267,7 +267,9 @@ final class ShareTest {
                 String.format(Locale.ROOT, "| The same with `-buffered` or `-fill` | %,d more |",
                         Share.BUFFERED),
                 String.format(Locale.ROOT,
-                        "| The same with `-carried` | %,d more |", Share.CARRIED))) {
+                        "| The same with `-carried` | %,d more |", Share.CARRIED),
+                String.format(Locale.ROOT, "| The same with `-carried` and one of"
+                        + " `-buffered` and `-fill` | %,d more than both |", Share.BOTH))) {
             assertEquals(2, doc.split(Pattern.quote(row), -1).length, row);
         }
         assertTrue(doc.replaceAll("\\s+", " ").contains("The sum is above the real cost, by"
@@ -372,7 +374,8 @@ final class ShareTest {
         for (String player : List.of("", "-lean", "-raster", "-buffered", "-carried",
                 "-buffered -carried")) {
             int lookups = Share.LOOKUPS + (player.contains("-buffered") ? Share.BUFFERED : 0)
-                    + (player.contains("-carried") ? Share.CARRIED : 0);
+                    + (player.contains("-carried") ? Share.CARRIED : 0)
+                    + (player.equals("-buffered -carried") ? Share.BOTH : 0);
             int above = player.equals("-buffered -carried") ? ABOVE_BOTH : ABOVE;
             for (List<Timer> timers : List.of(ONE, THREE)) {
                 Tune tune = drums(least(lookups, length -> new Tune[] {drums(length, timers)}),

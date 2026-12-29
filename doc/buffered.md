@@ -7,13 +7,13 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is 6 to 7 KB larger, or 11 to 15 KB
-with mappings, cuts, copies from frame or pitch sources. A tune with
-deferred starts needs 3 KB more, but its play call becomes less short
+grows. An SNDH file of one tune is 4 to 7 KB larger, or 7 to 10 KB with
+mappings, cuts, copies from frame or pitch sources. A tune with deferred
+starts needs 3 KB more, but its play call becomes less short
 ([sizes](choice.md#buffered-play),
-[cycles](#against-the-core-without-the-ring)). If the call is only
-slightly too long, try `-k2` first ([which
-flags](../README.md#choice)).
+[cycles](#against-the-core-without-the-ring)). A tune without effects
+needs 1 KB more. If the call is only slightly too long, try `-k2` first
+([which flags](../README.md#choice)).
 
 ## The switch
 

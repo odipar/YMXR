@@ -35,9 +35,11 @@ const (
 	// ShareLookups is for the lookups in the player that is linked for a tune.
 	ShareLookups = 6 << 10
 	// ShareBuffered is for the same in a buffered player, in addition.
-	ShareBuffered = 8 << 10
+	ShareBuffered = 2 << 10
 	// ShareCarried is for the same in a complete core (-carried), in addition.
 	ShareCarried = 18 << 10
+	// ShareBoth is for the same in a complete buffered core, in addition to both.
+	ShareBoth = 6 << 10
 
 	// A page of the workspace, for each timer and transformation (BINARIES.md
 	// 5.6).
