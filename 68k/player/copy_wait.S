@@ -23,11 +23,11 @@
                 .endm
 
                 PIECE   copydefer_1
-; Init calls this for a tune that copies from frame. It writes a branch to
-; ymxr_cwait over the read of FX_HOOK in ymxr_cread, and the place of each
-; register column in the row to ymxr_cwplace. A column with the same value in
-; every row has that value there, with bit 15 set. a4 is ymxr_frame. Every
-; register is kept.
+; Init calls this for every tune, so that each finds the same code, even after
+; another one. It writes a branch to ymxr_cwait over the read of FX_HOOK in
+; ymxr_cread, and the place of each register column in the row to ymxr_cwplace.
+; A column with the same value in every row has that value there, with bit 15
+; set. a4 is ymxr_frame. Every register is kept.
 ymxr_cwinit:    movem.l d0-d2/a1/a3/a5,-(sp)
                 CAIM    ymxr_cpend,ymxr_cwait
                 lea     ymxr_kreads(pc),a3

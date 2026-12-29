@@ -439,10 +439,7 @@ YMXR_init:
 ; And the same for an effect that copies from frame and defers a start
 ; (copy_wait.S).
                 PIECE   copydefer_3
-                btst    #7,WS_EFFECTS(a6)
-                beq.s   .nowait
                 bsr     ymxr_cwinit
-.nowait:
                 ENDPIECE copydefer_3
                 .endif
                 .endif
