@@ -213,11 +213,11 @@ func TunesOfFiles(t *tool.Tool, files []string) Tunes {
 // Linked returns the SNDH file for these subtunes, and prints its report. The
 // title is that of -t, or else the name of the first subtune. If there are
 // several subtunes, the file has the name of each. If the file is for a
-// program, the tunes can select the lean ticks (sndh.OneTimer).
+// program, the tunes can select the lean ticks (sndh.LeanBy).
 func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report,
 	program bool) []byte {
 	asked := options.Lean
-	options.Lean = asked || program && !options.Buffered && sndh.OneTimer(read.Tunes)
+	options.Lean = asked || program && !options.Buffered && sndh.LeanBy(read.Tunes) != ""
 	options.Program = program
 	if options.Title == "" {
 		options.Title = "(untitled)"
@@ -312,7 +312,7 @@ func made(said *report.Report, options sndh.Options, asked bool, names []string,
 		if asked {
 			ticks = "-lean, " + ticks
 		} else {
-			ticks += ": a tune uses one timer at most"
+			ticks += ": " + sndh.LeanBy(tunes)
 		}
 		switches = append(switches, ticks)
 	}

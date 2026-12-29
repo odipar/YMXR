@@ -668,20 +668,28 @@ func checkCore(core []byte, monitor, lean, pcrel, defers, maps bool, binds int) 
 	return nil
 }
 
-// OneTimer reports whether a program plays these tunes with lean ticks
-// without -lean: one of them uses a timer, and none uses two or more
-// (tools.md 13.1). A lean tick cannot be interrupted, so with several timers
-// the ticks of the others would wait for it. For tunes without effects the
-// lean core is a little larger. An error in a tune file is for Of, which
-// reads all of it.
-func OneTimer(tuneFiles [][]byte) bool {
+// LeanBy returns why a program plays these tunes with lean ticks without
+// -lean, or "" if it does not (tools.md 13.1). One of them has a source on a
+// pitch target, or one of them uses a timer and none uses two or more. A lean
+// tick is 16 cycles shorter, and a pitch source has a tick for each row of its
+// wave. For tunes without effects the lean core is a little larger. An error in
+// a tune file is for Of, which reads all of it.
+func LeanBy(tuneFiles [][]byte) string {
 	most := 0
 	for _, tune := range tuneFiles {
-		if len(tune) > ymxr.EffectsAt {
-			most = max(most, bits.OnesCount8(tune[ymxr.EffectsAt]&0x0F))
+		if len(tune) <= ymxr.EffectsAt {
+			continue
 		}
+		if version := ymxr.GetWord(tune, 4); version == ymxr.VersionPitch ||
+			version == ymxr.VersionPitchCut {
+			return "a tune has a source on a pitch target"
+		}
+		most = max(most, bits.OnesCount8(tune[ymxr.EffectsAt]&0x0F))
 	}
-	return most == 1
+	if most == 1 {
+		return "a tune uses one timer at most"
+	}
+	return ""
 }
 
 // Claims returns the timers of a tune with these effects, a bit for each of A

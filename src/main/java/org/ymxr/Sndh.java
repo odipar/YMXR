@@ -828,20 +828,26 @@ final class Sndh {
         }
     }
 
-    /** Whether a program plays these tunes with lean ticks without
-     *  {@code -lean}: one of them uses a timer, and none uses two or more
-     *  (tools.md 13.1). A lean tick cannot be interrupted, so with several
-     *  timers the ticks of the others would wait for it. For tunes without
-     *  effects the lean core is a little larger. An error in a tune file is
-     *  for {@link #of}, which reads all of it. */
-    static boolean oneTimer(List<byte[]> tuneFiles) {
+    /** Why a program plays these tunes with lean ticks without {@code -lean},
+     *  or "" if it does not (tools.md 13.1). One of them has a source on a
+     *  pitch target, or one of them uses a timer and none uses two or more. A
+     *  lean tick is 16 cycles shorter, and a pitch source has a tick for each
+     *  row of its wave. For tunes without effects the lean core is a little
+     *  larger. An error in a tune file is for {@link #of}, which reads all of
+     *  it. */
+    static String leanBy(List<byte[]> tuneFiles) {
         int most = 0;
         for (byte[] tune : tuneFiles) {
-            if (tune.length > Tune.EFFECTS_AT) {
-                most = Math.max(most, Integer.bitCount(tune[Tune.EFFECTS_AT] & 0x0F));
+            if (tune.length <= Tune.EFFECTS_AT) {
+                continue;
             }
+            int version = Tune.getWord(tune, 4);
+            if (version == Tune.PITCH || version == Tune.PITCH_CUT) {
+                return "a tune has a source on a pitch target";
+            }
+            most = Math.max(most, Integer.bitCount(tune[Tune.EFFECTS_AT] & 0x0F));
         }
-        return most == 1;
+        return most == 1 ? "a tune uses one timer at most" : "";
     }
 
     /** The timers of a tune with these effects, a bit for each of A to D. */
@@ -1407,7 +1413,7 @@ final class Sndh {
     /** The SNDH file for these subtunes and flags, with a report. The title
      *  is that of {@code -t}, or else the name of the first subtune. The
      *  subtunes only get names if there are several. If the file is for a
-     *  {@code program}, the tunes can select the lean ticks (oneTimer). */
+     *  {@code program}, the tunes can select the lean ticks (leanBy). */
     static byte[] linked(Tool tool, Call call, Tunes read, Report report, boolean program) {
         List<byte[]> tunes = read.tunes();
         List<String> names = read.names();
@@ -1415,7 +1421,7 @@ final class Sndh {
         if (title == null) {
             title = names.get(0).isBlank() ? "(untitled)" : names.get(0);
         }
-        boolean lean = call.lean() || program && !call.buffered() && oneTimer(tunes);
+        boolean lean = call.lean() || program && !call.buffered() && !leanBy(tunes).isEmpty();
         Options options = new Options(title, call.composer(),
                 tunes.size() > 1 ? names : null, call.monitor(), lean, call.ticks(),
                 call.asked(), call.link(), call.writer(), call.fill(), call.callbacks(),
@@ -1488,7 +1494,7 @@ final class Sndh {
         if (lean) {
             switches.add((asked ? "-lean, " : "") + "ticks that neither drop the interrupt"
                     + " level nor write an end of interrupt"
-                    + (asked ? "" : ": a tune uses one timer at most"));
+                    + (asked ? "" : ": " + leanBy(tunes)));
         }
         if (pcrel) {
             switches.add("ticks that read a row through the program counter");

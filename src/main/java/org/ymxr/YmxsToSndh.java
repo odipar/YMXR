@@ -49,7 +49,7 @@ public final class YmxsToSndh {
 
     /** The SNDH file for these tunes, according to the flags. If it is for a
      *  {@code program}, the tunes can select the lean ticks
-     *  ({@link Sndh#oneTimer}). */
+     *  ({@link Sndh#leanBy}). */
     static byte[] sndh(Tool tool, Multi multi, List<String> flags, Report report,
                        boolean program) {
         @Nullable String title = null;
@@ -118,7 +118,7 @@ public final class YmxsToSndh {
         }
         List<byte[]> tunes = Ymxs.tuneFiles(program ? "ymxs-to-prg" : "ymxs-to-sndh", tool, multi,
                 Ymxs.Packing.of(tool, flags).alone(), report);
-        lean |= program && !buffered && Sndh.oneTimer(tunes);
+        lean |= program && !buffered && !Sndh.leanBy(tunes).isEmpty();
         try {
             return Sndh.of(tunes, new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,
