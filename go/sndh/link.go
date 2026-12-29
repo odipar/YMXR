@@ -106,7 +106,7 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("pitchwait%d", i))
 	}
-	return append(all, "change", "wide", "align")
+	return append(all, "change", "wide", "recut", "align")
 }()
 
 // Piece is a range of bytes in a core that a link can leave out. Its name is
@@ -432,9 +432,10 @@ func Kind(source *dtx.Table, counted bool) string {
 //     start and with a pitch source that has a cut or such a start
 //
 // align, the padding before the second bank of handlers, is always needed.
-// Two blocks are only for a core with a ring whose slots have code:
+// Three blocks are only for a core with a ring whose slots have code:
 //   - change if a row changes a timer that can run (ChangesOf)
 //   - wide, the writers for several columns, with several or synced
+//   - recut, the writers and the lists for cuts, if a tune has the cut columns
 //
 // The effects in loops have a handler for each row of a short loop (LoopsOf).
 // If there are any, the player also needs:
@@ -464,6 +465,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 		cutting = cuts
 	}
 	for _, tune := range tunes {
+		if buffered && ymxr.HasCuts(tune.Effects) {
+			needed["recut"] = true
+		}
 		if buffered && ymxr.HasPitchCuts(tune.Effects) {
 			needed["cut"] = true // the model reads the rows of a cut
 		}

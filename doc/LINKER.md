@@ -283,6 +283,32 @@ bound tune, for each subtune (BINARIES.md 1.1, 1.5).
 | `claimcopysync` | Lookup core, claims, sync and copy from frame | Write select masks in sync tests under copy from frame |
 | `align` | Every song on a deferred lookup core | Gap before the second bank |
 
+<a id="buffered-blocks"></a>
+
+**Blocks for the ring.** These are only for a buffered core without
+deferred starts (BINARIES.md 2.12). The advance of such a core follows
+the timers in a model, to find the frame in which a source ends.
+
+| Block | Include when | Contents |
+|---|---|---|
+| `change` | A row [changes a timer](#timer-changes) that can run | The model reads the row and the time of a running timer |
+| `wide` | `several` or `synced` included | The writers of the places for several columns |
+| `recut` | Bit 6 set | The writers for a start and a recut under a cut, and the list of the recuts that the model has not read |
+
+<a id="timer-changes"></a>
+
+**Which rows change a timer?** For `change` the linker goes through the
+rows of each effect. Each of these is a change:
+
+- a start whose control byte has bit 6 or bit 5 clear;
+- a control byte or a count other than 0 in a row without a start;
+- with the lookup, a stop, or a restore of the claim list.
+
+In a core without the lookup, the model stops at the first change of a
+source that repeats. If all sources of an effect repeat, the linker
+therefore only goes through the rows up to its first start with bits 7
+to 5 set.
+
 | kind | a handler | its start in the frame code | a source of the kind |
 |---|---|---|---|
 | `square` | 56 | 130 | one column, two rows, repeating to row 0 |
@@ -426,6 +452,9 @@ the arming of a deferred start through `cut_3`.
 An installer is the code that makes the switch of a deferred start. In a
 core with callbacks, init tests `ymxr_k_defer` before it writes the end
 of one.
+
+The model of the timers in a buffered core is in `effects_14` to
+`effects_24`, between the pieces of `change` and `recut`.
 
 In a buffered core with deferred starts, `defer0_9` is the part of
 advance that writes the event of effect 0 (BINARIES.md 2.12).

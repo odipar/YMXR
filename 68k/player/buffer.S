@@ -274,6 +274,7 @@ BW_BLOCK        equ     ymxr_pwend-ymxr_pwc0
 BW_SAFE         equ     ymxr_pwc2-ymxr_pw1-10
 
                 .if     YMXR_MAP
+                PIECE   recut_1
 ; A start or a recut with a cut from 1 to 127 (cut.S), on a counted kind
 ; of the identity. After the call come the values that ymxr_prow reads,
 ; F and L as longs (ymxr_pcut), and the values of ymxr_pw, with each
@@ -440,6 +441,7 @@ ymxr_pnc1:      movea.l (a2)+,a1
                 move.w  (a2)+,TICKC_LASTP(a1)
                 move.w  (sp)+,sr
                 jmp     (a2)
+                ENDPIECE recut_1
                 .endif
 
                 PIECE   one_2
@@ -1775,6 +1777,7 @@ ymxr_mtimes:    moveq   #0,d2
                 add.l   d3,d1
                 rts
 
+                ENDPIECE effects_16
                 .if     YMXR_MAP
 ; Writes an instance of the general lookup kind (lookup_start.S,
 ; ymxr_lstart). The values are the address of the instance, its page
@@ -1809,6 +1812,7 @@ ymxr_mtimes:    moveq   #0,d2
                 .endif
                 PAIM
                 .endm
+                PIECE   lookup_12
 ymxr_pk:        movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -1818,6 +1822,7 @@ ymxr_pk0:       movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 PLK     0
+                ENDPIECE lookup_12
 
 ; Writes a lookup instance (lookup_start.S, ymxr_lstart). The values
 ; are:
@@ -1891,12 +1896,15 @@ ymxr_pk0:       movea.l (sp)+,a2
 ; a counted lookup kind. After the call come the values that ymxr_prow
 ; reads, F and L as longs (ymxr_pcut), and the values of ymxr_pl, with
 ; each place at row F.
+                PIECE   recut_2
 ymxr_plk:       movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 bsr.w   ymxr_prow
                 bsr.w   ymxr_pcut
-                bra.s   ymxr_pl1
+                bra.w   ymxr_pl1
+                ENDPIECE recut_2
+                PIECE   lookup_13
 ymxr_pl:        movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -1907,7 +1915,9 @@ ymxr_pl0:       movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 PLOOK   0
+                ENDPIECE lookup_13
 
+                PIECE   recut_3
 ; Recuts the counted kind that already runs. Its registers, its page
 ; byte and the vector stay as they are (cut.S, ymxr_recut). The values
 ; after the call are the offset of the descriptor of the kind from
@@ -1970,8 +1980,10 @@ ymxr_pxk1:      move.w  (a2)+,d3                ; the descriptor
                 dbra    d4,.col
                 move.w  (sp)+,sr
                 jmp     (a2)
+                ENDPIECE recut_3
 
                 .endif
+                PIECE   effects_24
 
 ; Writes the control register that Timers C and D share, at level 7. The
 ; mask of PCD keeps the bits of the other timer, and the select is or'ed
@@ -2023,7 +2035,7 @@ ymxr_pcdb:      PCA     $FFFFFA21,$FFFFFA1B
                 move.w  d0,sr
                 jmp     (a2)
                 .endm
-                ENDPIECE effects_16
+                ENDPIECE effects_24
                 PIECE   rate1_3
 ymxr_prdd:      PRD     $F0,$FFFFFA25
                 ENDPIECE rate1_3
@@ -2717,6 +2729,7 @@ ymxr_minit:     moveq   #0,d0
 ; before ymxr_lwmap, because copy.S reaches that through the program
 ; counter, as with the model above.
                 .if     YMXR_MAP
+                PIECE   recut_4
 ; Adds the values for the test of an entry that tests the timer (PTEST)
 ; at a6, for the effect d4 (BTEST): the control register of the timer, a
 ; byte for the length of the values, and the bits of the timer, $F0 for
@@ -3081,13 +3094,13 @@ ymxr_bxhead     equ     *                       ; (the rig: a start not read)
 ; and d0 is clobbered.
 ymxr_bxrun:     move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
-                bne.s   ymxr_bres               ; another source's start
+                bne.w   ymxr_bres               ; another source's start
                 tst.b   d1
-                beq.s   ymxr_bres               ; a stop
+                beq.w   ymxr_bres               ; a stop
                 moveq   #XN_LIST-1,d0
                 and.b   FX_XN(a3),d0            ; the entries
                 cmp.b   #XN_MOST,d0
-                bcc.s   ymxr_bres               ; full
+                bcc.w   ymxr_bres               ; full
                 move.l  d1,-(sp)
                 XDAY
                 cmp.l   #65535,d1
@@ -3118,6 +3131,7 @@ ymxr_bxrun:     move.l  FX_FIRST(a3),d0
 ; costs fewer cycles.
 XD_STEPS        equ     4
 
+                ENDPIECE recut_4
 ; Resolves the recuts that the record a3 lists (#473, decision 18), at a
 ; read that sets later frames (ymxr_bxsel, ymxr_bxrun; effect.S, sync.S,
 ; play.S). It follows the source over each entry in turn, from P0 and s
@@ -3200,6 +3214,7 @@ ymxr_bres:      movem.l d0-d7/a1-a2/a4-a5,-(sp)
                 add.l   WS_NEXT(a0),d0
                 tst.b   FX_XN(a3)
                 bmi.w   .start                  ; a start not read yet
+                PIECE   recut_5
                 move.l  d0,-(sp)                ; n
                 cmp.b   #XN_LIST,FX_XN(a3)
                 bcs.s   .tkey                   ; T known
@@ -3488,6 +3503,7 @@ ymxr_bstl       equ     *
                 move.b  #3,FX_MARK(a3)
                 cmp.l   d2,d3
                 bgt.w   .event
+                ENDPIECE recut_5
 .hnow:          move.l  d3,d0                   ; its test where it is near
                 sub.l   d2,d0                   ; frame n (#473, decision 1)
                 move.l  a3,d1
@@ -3495,11 +3511,12 @@ ymxr_bstl       equ     *
                 clr.b   FX_SELECT(a3)           ; the halt in frame n or
                 bset    #4,FX_MARK(a3)          ; before it, MARK_DONE
                 bra.w   .out
+                PIECE   recut_6
 .near:          move.l  a1,-(sp)                ; q by the near rule
                 bsr.w   ymxr_mqn
                 movea.l (sp)+,a1
                 tst.l   d0
-                beq.s   .gn
+                beq.w   .gn
 ; The code of a frame has its recut after the tests of near events. A
 ; halt within G after the play call of the last entry is therefore in the
 ; next frame, and it is not near.
@@ -3507,7 +3524,7 @@ ymxr_bstl       equ     *
                 move.w  FX_XE(a3),d1            ; the last entry's frame, less
                 subq.l  #1,d1                   ; s + 1
                 cmp.l   d1,d3
-                bne.s   .gn
+                bne.w   .gn
                 move.l  d3,-(sp)
                 move.l  d5,d3                   ; q without G is one more if
                 moveq   #0,d0                   ; the tick is after the play
@@ -3524,6 +3541,7 @@ ymxr_bstl       equ     *
 ; 1 (ymxr_bstq). If there is no halt to come, ymxr_mone has written the
 ; select and FX_MARK (ymxr_bste). A read in frame s leaves the start to
 ; a later read.
+                ENDPIECE recut_6
 .start:
 ymxr_bsts       equ     *
                 move.l  d0,d2                   ; n
@@ -3541,7 +3559,7 @@ ymxr_bstq       equ     *
                 move.l  (sp)+,d2                ; n
                 cmp.l   d2,d3
                 bgt.s   .event
-                bra.s   .hnow
+                bra.w   .hnow
 .ended:         move.l  FX_FSTART(a3),d0        ; the halt in frame s + 1, or
                 sub.l   (sp)+,d0                ; the following ended
                 move.l  a3,d1
@@ -3835,6 +3853,7 @@ ymxr_brun:      add.w   d5,d5                   ; two bytes an effect
                 .endif
 
                 .if     YMXR_MAP
+                PIECE   recut_7
 ; ---------------------------------------------------------------- cut
 ;
 ; A start, a recut and a reset of the place with a cut from 1 to 127
@@ -4952,6 +4971,7 @@ ymxr_bxreset:   cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
 .unlock:        EUNLOCK
                 movem.l (sp)+,d6-d7/a1-a2/a4
                 rts
+                ENDPIECE recut_7
                 .endif
 
 ; Returns the size in bytes of a slot for the subtune in d3, from the
@@ -5201,6 +5221,7 @@ ymxr_prowo:     movea.l (a2)+,a1
                 addq.l  #2,a1
                 .endif
                 bra.s   .mod
+                PIECE   lookup_14
 ; Moves a running source between the handler of the identity and a
 ; lookup instance (lookup_remap.S, ymxr_remap). It runs at play, because
 ; it reads the registers, the loop cells and the places, which a tick
@@ -5527,6 +5548,7 @@ ymxr_emove:     ECALL   ymxr_pmv
                 move.b  #5,FX_SHAPE(a3)
 .moved:         rts
 
+                ENDPIECE lookup_14
 ; Resets the place of a handler with several columns, with the lookup
 ; (effect.S, _wrow). It adds the writes to the code of the frame at a6,
 ; as the player without the ring makes them (start.S).
@@ -5599,6 +5621,7 @@ ymxr_widereset: move.w  d3,d4
 ymxr_afv:       dcb.b   14,0
                 .even
 
+                PIECE   copy_8
 ; CPUT for the buffered player (columns.S). It adds the frame value d4
 ; of register d5 to the code of the frame at a6, as move.b
 ; #value,d16(a4), into the immediate that ymxr_cptr lists. This is only
@@ -5955,6 +5978,7 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 move.w  (a3,d4.w),(a6)+         ; the timer's vector
 .out:           movem.l (sp)+,d3/a2
                 rts
+                ENDPIECE copy_8
                 .endif
 
 ; The immediates that init writes. Each entry has the offset of the

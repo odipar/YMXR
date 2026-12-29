@@ -2,6 +2,7 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,8 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -156,7 +159,12 @@ final class LinkTest {
             if (defer || buffered) {
                 all.removeAll(looped());
             }
+            // the model of the timers and the writers of a slot
+            if (defer || !buffered) {
+                all.removeAll(List.of("change", "wide", "recut"));
+            }
             if (!map) {
+                all.remove("recut");
                 all.remove("cut");
                 all.remove("lookup");
                 all.remove("copysync");
@@ -417,6 +425,28 @@ final class LinkTest {
         assertEquals(List.of("two", "two1", "two3", "three", "three0", "three2", "several",
                 "effect0", "effect1", "effect2", "effect3", "effects", "count0", "align"),
                 List.copyOf(blocks("voices.ymxr")));
+    }
+
+    /** The blocks for the ring of a buffered core. A tune without effects needs
+     *  none of them. In turrican.ymxr every start resets the timer and the
+     *  place. The sources of preempt.ymxr repeat, so its counts end the model
+     *  of a source. In sync-starts.ymxr a source that plays once is changed. */
+    @Test
+    void theBlocksForTheRing() throws IOException {
+        Map<String, Set<String>> kit = Map.of(
+                "chambers.ymxr", Set.of(), "turrican.ymxr", Set.of(),
+                "preempt.ymxr", Set.of(), "voices.ymxr", Set.of("wide"),
+                "claims.ymxr", Set.of(), "sync-starts.ymxr", Set.of("change", "wide"),
+                "cut.ymxr", Set.of("change", "recut"));
+        for (Map.Entry<String, Set<String>> one : kit.entrySet()) {
+            List<TuneFile> tunes = List.of(TuneFile.read(
+                    Files.readAllBytes(KIT.resolve(one.getKey()))));
+            Set<String> blocks = new HashSet<>(Link.blocks(tunes, 0, true));
+            blocks.retainAll(Set.of("change", "wide", "recut"));
+            assertEquals(one.getValue(), blocks, one.getKey());
+            blocks = new HashSet<>(Link.blocks(tunes, 0, false));
+            assertFalse(blocks.removeAll(Set.of("change", "wide", "recut")), one.getKey());
+        }
     }
 
     /** The blocks for the short loops: those for the start on each effect that

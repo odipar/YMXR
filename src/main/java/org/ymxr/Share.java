@@ -60,10 +60,13 @@ final class Share {
     static final int LOOKUPS = 6 << 10;
 
     /** The same in a buffered player, in addition. */
-    static final int BUFFERED = 8 << 10;
+    static final int BUFFERED = 2 << 10;
 
     /** The same in a complete core ({@code -carried}), in addition. */
     static final int CARRIED = 18 << 10;
+
+    /** The same in a complete buffered core, in addition to both. */
+    static final int BOTH = 6 << 10;
 
     /** The first mapping of a timer: the ring and the decoder of its column,
      *  and the page for the identity. */

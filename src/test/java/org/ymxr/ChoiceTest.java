@@ -237,17 +237,20 @@ class ChoiceTest {
             String features = Sndh.maps(tune) ? defers ? "both"
                     : (tune.effects() & Columns.PITCHES) != 0 ? "pitch sources"
                     : "mappings, cuts or copies from frame"
-                    : defers ? "deferred starts" : "none of these";
+                    : defers ? "deferred starts"
+                    : (tune.effects() & 15) == 0 ? "no effects" : "effects without these";
             added.computeIfAbsent(features, any -> new IntSummaryStatistics())
                     .accept(Sndh.of(List.of(file), options(true)).length
                             - Sndh.of(List.of(file), options(false)).length);
         }
         String doc = Files.readString(DOC);
-        assertEquals(5, added.size());
+        assertEquals(6, added.size());
         // buffered.md and performance.md have these figures in thousands
-        IntSummaryStatistics few = at(added, "none of these");
+        IntSummaryStatistics few = at(added, "effects without these");
         String small = Math.round(few.getMin() / 1000.0) + " to "
                 + Math.round(few.getMax() / 1000.0) + " KB ";
+        String none = "A tune without effects needs "
+                + Math.round(at(added, "no effects").getMax() / 1000.0) + " KB more";
         String large = Math.round(Math.min(at(added, "mappings, cuts or copies from frame").getMin(),
                 at(added, "pitch sources").getMin()) / 1000.0) + " to "
                 + Math.round(Math.max(at(added, "mappings, cuts or copies from frame").getMax(),
@@ -256,6 +259,8 @@ class ChoiceTest {
         long least = Math.round(at(added, "deferred starts").getMin() / 1000.0);
         assertEquals(least, Math.round(at(added, "both").getMax() / 1000.0));
         large += least + " KB more";
+        has(Path.of("doc/buffered.md"), none);
+        has(PERFORMANCE, none);
         has(Path.of("doc/buffered.md"), small + "larger, or " + large);
         has(PERFORMANCE, small + "more memory, or " + large);
         added.forEach((features, bytes) -> assertEquals(List.of(grouped(bytes.getMin())

@@ -117,6 +117,7 @@ final class Link {
         }
         all.add("change");
         all.add("wide");
+        all.add("recut");
         all.add("align");
         return List.copyOf(all);
     }
@@ -191,9 +192,11 @@ final class Link {
      * <p>{@code buffered} is true for a core with a ring whose slots have
      * code, one without deferred starts. A tune with cuts can then need a
      * counted handler because of a cut in another tune ({@link #counted}).
-     * Two blocks are only for such a core: {@code change} if a row changes a
-     * timer that can run ({@link #changes}), and {@code wide}, the writers for
-     * several columns, with {@code several} or {@code synced}.
+     * Three blocks are only for such a core: {@code change} if a row changes a
+     * timer that can run ({@link #changes}), {@code wide}, the writers for
+     * several columns, with {@code several} or {@code synced}, and
+     * {@code recut}, the writers and the lists for cuts, if a tune has the cut
+     * columns.
      */
     static Set<String> blocks(List<TuneFile> tunes, int loops, boolean buffered) {
         Set<String> needed = new LinkedHashSet<>();
@@ -211,6 +214,9 @@ final class Link {
         // with the ring these start some more sources on the counted handler
         int cutting = buffered ? cuts : 0;
         for (TuneFile tune : tunes) {
+            if (buffered && Columns.cuts(tune.effects())) {
+                needed.add("recut");
+            }
             if (buffered && Columns.pitchCuts(tune.effects())) {
                 needed.add("cut"); // the model reads the rows of a cut
             }

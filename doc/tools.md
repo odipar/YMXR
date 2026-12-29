@@ -885,8 +885,9 @@ workspace. `ymxr-multi` combines tune files as they are.
 | A timer with its first mapping, in the workspace | 1,024 |
 | A transformation that a timer adds, in the workspace | 256 |
 | The lookups in the player, if these samples bring the first transformation of the call | 6,144 |
-| The same with `-buffered` or `-fill` | 8,192 more |
+| The same with `-buffered` or `-fill` | 2,048 more |
 | The same with `-carried` | 18,432 more |
+| The same with `-carried` and one of `-buffered` and `-fill` | 6,144 more than both |
 
 For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
 writes a tune file alone, and counts the player that `ymxs-to-sndh` links

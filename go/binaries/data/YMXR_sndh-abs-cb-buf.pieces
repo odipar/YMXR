@@ -23,7 +23,8 @@ piece effects_15 2442 2494
 piece change_2 2494 2586
 piece effects_23 2586 2686
 piece change_6 2686 4006
-piece effects_16 4006 4720
+piece effects_16 4006 4620
+piece effects_24 4620 4720
 piece rate1_3 4720 4752
 piece rate3_3 4752 4784
 piece change_3 4784 4842
@@ -441,7 +442,7 @@ field 9938 2 rate0_1..rate0_2+1
 field 9946 2 ratesync0_1..rate0_2+1
 field 10008 2 rate0_2+1
 field 10012 2 rate0_2+1
-field 10068 2 claims_9..change_6+1
+field 10068 2 claims_9..effects_16+1
 field 10088 2 effect0_11..effect3_2+1
 field 10106 2 effect0_11..countedthree3_1+1
 field 10112 2 effect0_11..synced3_1+1
@@ -473,10 +474,10 @@ field 10588 2 effects_14..one1_3-1
 field 10606 2 effect1_5..rate1_2+1
 field 10618 2 rate1_1..rate1_2+1
 field 10626 2 ratesync1_1..rate1_2+1
-field 10652 2 claims_9..effects_16+1
+field 10652 2 claims_9..effects_24+1
 field 10664 2 rate1_2+1
 field 10668 2 rate1_2+1
-field 10724 2 claims_9..change_6+1
+field 10724 2 claims_9..effects_16+1
 field 10744 2 effect1_11..square0_1+1
 field 10762 2 effect1_11..countedthree3_1+1
 field 10768 2 effect1_11..effect0_2+1
@@ -510,7 +511,7 @@ field 11274 2 rate2_1..rate2_2+1
 field 11282 2 ratesync2_1..rate2_2+1
 field 11344 2 rate2_2+1
 field 11348 2 rate2_2+1
-field 11404 2 claims_9..change_6+1
+field 11404 2 claims_9..effects_16+1
 field 11424 2 effect2_11..square1_1+1
 field 11442 2 effect2_11..countedthree3_1+1
 field 11448 2 effect2_11..effect1_2+1
@@ -545,7 +546,7 @@ field 11962 2 ratesync3_1..rate3_2+1
 field 11990 2 claims_9..rate1_3+1
 field 12002 2 rate3_2+1
 field 12006 2 rate3_2+1
-field 12064 2 claims_9..change_6+1
+field 12064 2 claims_9..effects_16+1
 field 12084 2 effect3_11..square2_1+1
 field 12102 2 effect3_11..countedthree3_1+1
 field 12108 2 effect3_11..effect2_2+1

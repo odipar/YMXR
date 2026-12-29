@@ -351,13 +351,18 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 // is linked for it, which is the default.
 func lookupsOf(args []string) int {
 	out := schema.ShareLookups
-	if slices.ContainsFunc(args, func(flag string) bool {
+	buffered := slices.ContainsFunc(args, func(flag string) bool {
 		return flag == "-buffered" || strings.HasPrefix(flag, Fill[0])
-	}) {
+	})
+	carried := slices.Contains(args, "-carried")
+	if buffered {
 		out += schema.ShareBuffered
 	}
-	if slices.Contains(args, "-carried") {
+	if carried {
 		out += schema.ShareCarried
+	}
+	if buffered && carried {
+		out += schema.ShareBoth
 	}
 	return out
 }
