@@ -266,10 +266,6 @@ ymxr_lkind      equ     *
 ; The buffered player appends the start to the code of the frame (buffer.S,
 ; ymxr_elkind), and that routine returns to the caller.
                 bra.w   ymxr_elkind
-                .if     YMXR_DEFER
-.started:       lea     YM_SELECT.w,a2          ; an arming's page alone
-                rts
-                .endif
                 .else
 ; For one column, the loop cell becomes a displacement from the read of the
 ; place with YMXR_PCREL. That read is at TICK_PTR in every lookup kind. For
@@ -484,7 +480,6 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 ENDPIECE lookup_1
                 .endif
 .square:
-                .if     YMXR_LOOPS<>1
                 .if     YMXR_LOOPS
                 PIECE   lookup_8
                 .endif
@@ -530,7 +525,6 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 rts
                 .if     YMXR_LOOPS
                 ENDPIECE lookup_8
-                .endif
                 .endif
                 .if     YMXR_LOOPS
 ; A short loop or a square, in the routine for these (loops.S). A link with

@@ -398,22 +398,6 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 moveq   #4-1,d0                 ; the owners, the aimed and
 .cl:            clr.l   (a1)+                   ; those to test
                 dbra    d0,.cl
-                .if     YMXR_CODED&YMXR_DEFER
-                lea     ymxr_cx0_pass+2(pc),a1  ; in each handler, the
-                moveq   #0,d1                   ; address of its effect's
-.np:            move.w  d1,d0                   ; pass count
-                bsr.w   ymxr_npass
-                move.l  a3,(a1)
-                move.w  #CX_PADDW,-2(a1)        ; and the add where the
-                move.w  d1,d0                   ; effect counts its passes,
-                bsr.w   ymxr_counts             ; or a bra.s past it
-                bne.s   .npcount
-                move.w  #CX_PSKIP,-2(a1)
-.npcount:       lea     CX_SIZE(a1),a1
-                addq.w  #1,d1
-                cmp.w   #4,d1
-                bne.s   .np
-                .endif
                 .if     YMXR_CODED
                 lea     ymxr_regs(pc),a1
                 move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3
@@ -515,15 +499,6 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 \{name}_w3:     move.l  #$08000000,YM_SELECT.w  ; +2: the register, +4: the value
 \{name}_w2:     move.l  #$08000000,YM_SELECT.w
 \{name}_w1:     move.l  #$08000000,YM_SELECT.w
-                .if     YMXR_CODED&YMXR_DEFER
-; Each tick ends a pass, as in the counted handler, and adds 1 to the pass
-; count of the effect (ticks.S, PASSEND). This is before the interrupt level
-; is lowered. Init writes the address of the count. It also writes the first
-; word: that of the add if the effect counts its passes (CX_PADDW; init.S,
-; ymxr_counts), and otherwise a bra.s past it (CX_PSKIP).
-\{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
-\{name}_peoi:
-                .endif
                 DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -538,13 +513,6 @@ ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,PERF_FX3
 CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
 CX_SR           equ     ymxr_cx0_sr-ymxr_cx0          ; the end
-                .if     YMXR_CODED&YMXR_DEFER
-; The two words that init can write at the start of that add: the first word
-; of addq.b #1,(xxx).l, for an effect that counts its passes, and a bra.s past
-; the add for another.
-CX_PADDW        equ     $5239
-CX_PSKIP        equ     $6000|(ymxr_cx0_peoi-ymxr_cx0_pass-2)
-                .endif
                 .if     YMXR_PERF
 CX_E3           equ     ymxr_cx0_e3-ymxr_cx0
 CX_ESTEP        equ     ymxr_cx0_e2-ymxr_cx0_e3

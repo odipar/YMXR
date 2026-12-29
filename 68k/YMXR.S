@@ -112,7 +112,7 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/pitch_init.S"
                 .endif
 ; For the same reason a deferred start that waits on copy from frame is here.
-                .if     YMXR_MAP&YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_MAP&YMXR_DEFER
                 .include "player/copy_wait.S"
                 .endif
                 .if     YMXR_MAP&(YMXR_CODED=0)
@@ -192,12 +192,6 @@ ymxr_base:      bra.w   YMXR_init
                 .if     YMXR_CODED
                 .include "player/pitch.S"
                 .include "player/pitch_cut.S"
-                .if     YMXR_DEFER
-                .include "player/pitch_wait.S"
-                .endif
-                .endif
-                .if     YMXR_CODED&YMXR_DEFER
-                INSTALLERS
                 .endif
                 SYNCED
                 HANDLERS

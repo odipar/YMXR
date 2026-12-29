@@ -140,10 +140,8 @@ FX_FIRST3       equ     12              ; third column of a handler with
                                         ; several writes
 FX_ROWS         equ     16              ; R of the running source, if it
                                         ; has several columns or is counted
-                .if     (YMXR_CODED=0)|(YMXR_DEFER=0)
 FX_PENDING      equ     20              ; a byte: a start is deferred, and the
                                         ; running handler has a hook
-                .endif
 FX_HOOKW        equ     22              ; the word that the hook replaced
 FX_ARMED        equ     24              ; the handler for the deferred start, of
                                         ; the two of a square that of its row
@@ -217,50 +215,9 @@ FX_LCUR         equ     96              ; the page byte that a start writes
 FX_LFB          equ     97              ; the page of the first fallback
 FX_CUT          equ     98              ; the current cut, for later starts
 FX_CRUN         equ     99              ; the cut of the running source
-                .if     YMXR_CODED
-; The additions of the buffered player:
-;
-; - FX_BLOOK, FX_BSEL, FX_BFX and FX_BSAFE: the model of the running handler
-;   (below).
-; - FX_MODEL: the model of the ticks of the timer.
-; - The same four as the first item for the handler of a deferred start,
-;   ARMOFF bytes further, with the number of the effect there too. The
-;   deferred start writes these as a start writes the record, and the switch
-;   copies them as one long (deferred.S, ymxr_take).
-; - FX_AMARK: a byte that EMARK writes for a deferred start.
-; - FX_BBANK: the bank of the running handler, 0 or BANK.
-; - FX_ANCHOR: the anchor of rule 4.
-FX_BLOOK        equ     100
-FX_BSEL         equ     101
-FX_BFX          equ     102
-FX_BSAFE        equ     103
-FX_MODEL        equ     104
-FX_AMARK        equ     FX_MODEL+1+ARMOFF
-FX_DEFERS       equ     136             ; not 0 if the effect defers starts
-FX_BBANK        equ     138
-FX_ANCHOR       equ     140
-FX_FSTART       equ     164
-FX_XD           equ     168
-FX_XE           equ     170
-FX_XDD          equ     172
-FX_XC           equ     175
-FX_XN           equ     182
-FX_XR           equ     183
-FX_FPH          equ     184
-FX_FPHF         equ     188
-FX_ROWF         equ     190
-FX_APASS        equ     191
-FX_SIZE         equ     192
-WS_TRANS        equ     2824
-WS_BASE         equ     2828
-                .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BSAFE+ARMOFF)>=FX_DEFERS)
-                .error  "the armed start's model overlaps the record"
-                .endif
-                .else
 FX_SIZE         equ     100
 WS_TRANS        equ     2456            ; the block of the transformations
 WS_BASE         equ     2460
-                .endif
                 .else
 FX_RUN          equ     20
 FX_MAP          equ     21
@@ -341,25 +298,8 @@ WS_BASE         equ     2284
                 .endif
                 .else
                 .if     YMXR_DEFER
-                .if     YMXR_CODED
-FX_BSEL         equ     34              ; the target of the running handler, in
-                                        ; the byte of the mirror for FX_COUNT,
-                                        ; which a deferred start does not use
-FX_BBANK        equ     58              ; the bank of the running handler, 0
-FX_MODEL        equ     60              ; or BANK, and the model. The byte
-FX_ANCHOR       equ     88              ; that EMARK writes for a deferred
-FX_AMARK        equ     FX_MODEL+1+ARMOFF ; start is inside the anchor
-FX_FSTART       equ     114
-FX_FPH          equ     118
-FX_FPHF         equ     122
-FX_ROWF         equ     124
-FX_APASS        equ     125
-FX_SIZE         equ     126
-WS_BASE         equ     2560
-                .else
 FX_SIZE         equ     64
 WS_BASE         equ     2312
-                .endif
                 .else
                 .if     YMXR_CODED
 FX_MODEL        equ     20              ; after FX_ROWS: the model of the
@@ -533,14 +473,8 @@ XC_SELECT       equ     $FF
 XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40
-                .if     YMXR_DEFER
-FX_PENDING      equ     FX_MODEL        ; one word with FX_MARK, which the
-FX_MARK         equ     FX_MODEL+1      ; pass reads at once (ymxr_mscan)
-FX_Q            equ     20
-                .else
 FX_MARK         equ     FX_MODEL
 FX_Q            equ     FX_MODEL+1
-                .endif
 FX_T            equ     FX_MODEL+2
 FX_FSTOP        equ     FX_MODEL+4
 FX_FHALT        equ     FX_MODEL+8
@@ -548,104 +482,6 @@ FX_FROM         equ     FX_MODEL+12
 FX_KEY          equ     FX_MODEL+16
 FX_RLIM         equ     FX_MODEL+20
 FX_RQ           equ     FX_MODEL+24
-                .if     YMXR_DEFER
-; A deferred start continues the phase of the running source, so the model has
-; to predict the tick in which it happens (rule 4 of stage 4, #473; buffer.S,
-; ymxr_mpf).
-;
-; The anchor is a moment from which the phase of the running source is known.
-; FX_AS is a frame. FX_AO is the time from the call of play in that frame to
-; tick 0, in MFP cycles, and FX_AOF is its fraction in 1/65,536 of a cycle.
-; Tick 0 is one period before the tick that reads row FX_AR. FX_AOK is set
-; while the record has these four.
-;
-; - A switch sets the anchor, and so does a cut change alone for a source that
-;   repeats (ymxr_mperf, ymxr_mrecut).
-; - A start and a timer change clear FX_AOK. A deferred start after a timer
-;   change calculates the anchor from what the model follows (ymxr_manch).
-;
-; The deferred start saves the count and the select of the running timer in
-; FX_AC and FX_ASEL, and the control byte of the start in FX_ACTL. The next
-; advance computes when the last row of the running source is read. FX_PD is
-; the time of that tick, from the call of play in frame FX_AS. FX_PF is the
-; first frame whose call of play comes after it, which is the frame of the
-; switch.
-;
-; FX_PENDING is $80 until that advance. After that it is $FF, or $FE if the
-; model cannot predict the switch, and the start is still deferred. The pass
-; of frame FX_PF replaces the record by that of the deferred start, and clears
-; FX_PENDING (buffer.S, ymxr_mperf).
-;
-; FX_APASS is the pass count of the effect (WS_NPASS) after tick 0, modulo
-; 256. It is 0 at a start that resets the timer and the place, and at the
-; switch, since these set the count to 0. When the anchor moves over ticks
-; that end a pass, those passes are added (ymxr_mpfs).
-;
-; While a start is deferred, a row that writes the count or the select changes
-; the running timer, and the start keeps its values (SPEC.md 4.8). Such a row
-; makes FX_PENDING $83, and the next pass predicts the switch at the new rate
-; (buffer.S, ymxr_mprow and ymxr_mprate). FX_ARATE marks what FX_SELECT and
-; FX_COUNT belong to:
-;
-; - 0: the running timer.
-; - 1: the deferred start, from the row that defers it.
-; - -1: a row has changed the rate while the start is deferred. FX_ACN is then
-;   the count of the start, whose select is in FX_ACTL. After the switch it
-;   stays -1 until a later timer change writes the count. FX_COUNT is then the
-;   count of the row, and FX_KEY has the select and the count of the timer
-;   (buffer.S, ymxr_mperfr). A start that resets the timer does not change it.
-;   The timer then runs at FX_COUNT, and FX_KEY gets that count before it is
-;   read again (ymxr_mrate and ymxr_mone).
-;
-; A row that drops the deferred start sets FX_ARATE to 1 less FX_PENDING,
-; which is DROP_LOST if the model did not predict the switch. It sets FX_MARK
-; to MARK_SWITCH. The rate of the timer is in FX_ASEL and FX_AC, until a row
-; that reads the timer copies it to FX_KEY (buffer.S, ymxr_mdrop).
-;
-; From a switch to the next row of the effect, FX_ACN has the count at which
-; the timer ran before the switch. The code that tests at play whether the
-; switch has happened has this count as a value (ymxr_bnmove, ymxr_emake).
-                .if     YMXR_MAP
-FX_AS           equ     FX_ANCHOR
-FX_AO           equ     FX_ANCHOR+4
-FX_AR           equ     FX_ANCHOR+8
-FX_PF           equ     FX_ANCHOR+12
-FX_PD           equ     FX_ANCHOR+16
-FX_AC           equ     FX_ANCHOR+20
-FX_ASEL         equ     FX_ANCHOR+21
-FX_AOK          equ     FX_ANCHOR+22
-FX_ACTL         equ     FX_ANCHOR+23
-                .if     (FX_ANCHOR+24)<>FX_FSTART
-                .error  "the anchor of rule 4 is apart from FX_FSTART"
-                .endif
-                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
-                .error  "the list of the recuts is apart from FX_FSTART"
-                .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_FPHF)
-                .error  "FX_FPH is apart from the list of the recuts or the record's end"
-                .endif
-                .if     ((FX_DEFERS+1)<>FX_AMARK)|((FX_AMARK+1)<>FX_BBANK)
-                .error  "the arming's mark is apart from its byte"
-                .endif
-                .else
-FX_AS           equ     FX_ANCHOR
-FX_AC           equ     FX_ANCHOR+4
-FX_ASEL         equ     FX_ANCHOR+6
-FX_AOK          equ     FX_ANCHOR+7
-FX_AO           equ     FX_ANCHOR+8
-FX_AR           equ     FX_ANCHOR+12
-FX_PF           equ     FX_ANCHOR+16
-FX_PD           equ     FX_ANCHOR+20
-FX_ACTL         equ     FX_ANCHOR+24
-FX_DEFERS       equ     FX_ANCHOR+25    ; not 0 if the effect defers starts
-                .if     (FX_ANCHOR+26)<>FX_FSTART
-                .error  "the anchor of rule 4 is apart from FX_FSTART"
-                .endif
-                .if     FX_AMARK<>(FX_ANCHOR+5)
-                .error  "the arming's mark is apart from its byte"
-                .endif
-                .endif
-                .else
                 .if     YMXR_MAP
                 .if     (FX_MODEL+28)<>FX_FSTART
                 .error  "the model of the timer's ticks is apart from FX_FSTART"
@@ -659,7 +495,6 @@ FX_DEFERS       equ     FX_ANCHOR+25    ; not 0 if the effect defers starts
                 .else
                 .if     (FX_MODEL+28)<>FX_FSTART
                 .error  "the model of the timer's ticks is apart from FX_FSTART"
-                .endif
                 .endif
                 .endif
                 .if     FX_MODEL<(FX_ROWS+4)

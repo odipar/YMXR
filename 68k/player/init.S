@@ -26,7 +26,7 @@
 ; d2 (ymxr_ends3, ymxr_tail3). In a buffered core with deferred starts, the
 ; end of a pass is only in the general handler (ticks.S, PASSEND).
                 .macro  ENDS3   p
-                .if     YMXR_CALLBACKS&((YMXR_CODED&YMXR_DEFER)=0)
+                .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
                 dc.w    \{p}_X2,\{p}_X3,0
                 .endif
@@ -42,7 +42,7 @@
 ; error (Pieces.cut of the build reports it). In those cores a2 is at ymxr_ref,
 ; which is near enough to both.
                 .macro  HANDLER first
-                .if     YMXR_DEFER&YMXR_MAP&(YMXR_CODED|YMXR_PERF)
+                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
                 lea     \first-ymxr_ref(a2),a5
                 .else
                 lea     \first(pc),a5
@@ -439,7 +439,7 @@ YMXR_init:
                 PIECE   copy_2
                 bsr     ymxr_copysites
                 ENDPIECE copy_2
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
 ; And the same for an effect that copies from frame and defers a start
 ; (copy_wait.S).
                 PIECE   copydefer_3
@@ -532,7 +532,7 @@ YMXR_init:
                 move.l  d6,-(sp)
                 moveq   #0,d6
 .banks:
-                .if     YMXR_DEFER&YMXR_MAP&(YMXR_CODED|YMXR_PERF)
+                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
                 lea     ymxr_ref(pc),a2         ; for HANDLER
                 .endif
 ; The tick handlers. In each one, init writes the addresses of its cells into
@@ -550,27 +550,9 @@ YMXR_init:
 .link:          lsr.b   #1,d4
                 bcc.s   .nolink
                 bsr     ymxr_link
-                .if     YMXR_NEST&YMXR_CODED&YMXR_DEFER
-                moveq   #3,d0                   ; in the pass tail of effect
-                sub.w   d2,d0                   ; 3 - d2 the add and the drop
-                bsr.w   ymxr_counts             ; where it counts its passes,
-                bne.s   .tcount                 ; or a bra.s past the two
-                move.w  #TICK_PSKIP,TICK_PADD(a5)
-                bra.s   .tdone
-.tcount:        move.w  #TICK_PADDW,TICK_PADD(a5)
-                LEVEL   TICK_PSR(a5)
-                cmp.w   d3,d0                   ; the highest effect has two
-                bne.s   .tdone                  ; nops in place of the drop
-                move.l  #NODROPW,TICK_PSR(a5)
-.tdone:
-                .endif
                 .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
-                .if     YMXR_CODED&YMXR_DEFER
-                dc.w    TICK_X2,0               ; the halt has the same end
-                .else
                 dc.w    TICK_X2,TICK_X3,0
-                .endif
                 .endif
                 .if     YMXR_NEST|YMXR_CALLBACKS
                 bsr     ymxr_tail3
@@ -598,25 +580,12 @@ YMXR_init:
                 moveq   #3,d2
 .one:           lsr.b   #1,d4
                 bcc.s   .noone
-                .if     (YMXR_CODED&YMXR_DEFER)=0
                 bsr     ymxr_tail3
                 dc.w    ONE_SR
-                .endif
 ; In a buffered core with deferred starts, this handler ends in the pass tail
 ; of the general one (PASSEND). It has two nops in place of the drop for the
 ; highest effect, and for one that counts its passes, since the tail then
 ; lowers the level after the add.
-                .if     YMXR_NEST&YMXR_CODED&YMXR_DEFER
-                move.l  #NODROPW,ONE_SR(a5)
-                moveq   #3,d0
-                sub.w   d2,d0
-                cmp.w   d3,d0
-                beq.s   .odone
-                bsr.w   ymxr_counts
-                bne.s   .odone
-                LEVEL   ONE_SR(a5)
-.odone:
-                .endif
                 lea     ONE_SIZE(a5),a5
 .noone:         dbra    d2,.one
                 ENDPIECE one_1
@@ -727,20 +696,6 @@ YMXR_init:
                 add.w   (a3,d0.w),d1            ; the address of the vector
                 move.w  d1,(a0)+
                 lsr.w   #3,d0
-                .if     YMXR_CODED&YMXR_DEFER
-; The handler of row 1, the second one, ends a pass. If the effect counts its
-; passes, it adds 1 to the count before the end: addq.b #1,(count).l.
-                cmpa.l  a5,a4
-                bcc.s   .sqend
-                bsr.w   ymxr_counts
-                beq.s   .sqend
-                move.w  d0,d1
-                bsr.w   ymxr_npass
-                move.w  #$5239,(a0)+
-                move.l  a3,(a0)+
-                move.w  d1,d0
-.sqend:
-                .endif
                 bra.w   ymxr_tailto
 .sqdone:
                 ENDPIECE square_1
@@ -928,22 +883,6 @@ YMXR_init:
                 dbra    d0,.clear
                 .if     YMXR_DEFER
                 sf      WS_ARMING(a6)
-                .endif
-                .if     YMXR_CODED&YMXR_DEFER
-; Each installer gets the address of the pass count of its effect, which the
-; start sets to 0 (ticks.S, INSTALL). The player has an installer for each
-; effect with deferred starts.
-                moveq   #3,d2
-.npass:         btst    d2,ymxr_k_defer+1(pc)
-                beq.s   .nonpass
-                move.w  d2,d0
-                lsl.w   #3,d0
-                lea     ymxr_timers(pc),a5
-                adda.w  4(a5,d0.w),a5           ; the effect's installer
-                move.w  d2,d0
-                bsr.w   ymxr_npass
-                move.l  a3,INST_NPASS(a5)
-.nonpass:       dbra    d2,.npass
                 .endif
                 ENDPIECE effects_4
 
@@ -1516,7 +1455,6 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 beq.s   .barred                         ; the last (SPEC.md
                 subq.w  #1,d4                           ; 1.13)
 .barred:
-                .if     YMXR_MAP
 ; A tune of version 12 or 13 has the twelve pitch columns before those. The table of
 ; sites has them after the cut columns of a table with every group.
                 PIECE   pitch_3
@@ -1531,7 +1469,6 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
 .another:       add.w   #PITCH_COLUMN,d0
 .notpitch:
                 ENDPIECE pitch_3
-                .endif
                 cmp.w   d4,d0                   ; a column at or past those,
                 bcs.s   .in                     ; a mapping column of a
                 move.w  #$8000,d0               ; version 9 tune: the
@@ -1660,36 +1597,7 @@ ymxr_kept:      and.w   #$FF,d0
 ; operands, the parked place, and the loop word that goes to the halt. A tick
 ; before the first start therefore stops the timer.
                 PIECE   effects_6
-                .if     YMXR_CODED&YMXR_DEFER
-; ymxr_counts: tests whether effect d0 counts its passes (ticks.S, PASSEND). a6
-; is the workspace. Z is clear if the tune defers starts, which is bit 4 of the
-; effects byte, and the bit of the effect in ymxr_k_defer is 1. In the complete
-; core that is so for every effect, and in a linked core for each effect whose
-; rows defer a start (doc/LINKER.md). Otherwise Z is set. The count is only
-; read when a start of that effect is deferred (ymxr_ptailn).
-ymxr_counts:    btst    #4,WS_EFFECTS(a6)
-                beq.s   .none
-                btst    d0,ymxr_k_defer+1(pc)
-.none:          rts
-; ymxr_npass: returns the address of the pass count of effect d0 in a3. It is
-; found from bits of the vector (equates.S, WS_NPASS). a6 is the workspace,
-; and d0 is clobbered.
-ymxr_npass:     lsl.w   #3,d0
-                lea     ymxr_timers(pc),a3
-                move.w  (a3,d0.w),d0            ; the vector
-                lsr.w   #2,d0
-                and.w   #9,d0
-                lea     WS_NPASS(a6),a3
-                adda.w  d0,a3
-                rts
-                .endif
 ymxr_link:
-                .if     YMXR_CODED&YMXR_DEFER
-                moveq   #3,d0                   ; the pass count of effect
-                sub.w   d2,d0                   ; 3 - d2, in the tail every
-                bsr.s   ymxr_npass              ; handler of the effect in
-                move.l  a3,TICK_PASSA(a5)       ; the bank ends a pass in
-                .endif                          ; (ticks.S, PASSEND)
                 lea     TICK_PTR(a5),a3
                 move.l  a3,TICK_STEP(a5)
                 move.l  a3,TICK_LOOPW(a5)

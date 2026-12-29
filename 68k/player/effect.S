@@ -109,9 +109,6 @@ ymxr_unmask\~   equ     *
                 .if     YMXR_DEFER
                 .macro  COPYARM rec
                 move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
-                .if     YMXR_CODED&(YMXR_MAP=0)
-                move.b  FX_TARGET+ARMOFF(\rec),FX_BSEL(\rec)
-                .endif
                 move.l  FX_FIRST+ARMOFF(\rec),FX_FIRST(\rec)
                 move.l  FX_FIRST2+ARMOFF(\rec),FX_FIRST2(\rec)
                 move.l  FX_FIRST3+ARMOFF(\rec),FX_FIRST3(\rec)
@@ -120,13 +117,6 @@ ymxr_unmask\~   equ     *
                 move.b  FX_AMAP(\rec),FX_RUN(\rec)
                 move.b  FX_ACUT(\rec),FX_CRUN(\rec) ; its captured cut runs
                 bclr    #7,FX_CRUN(\rec)        ; (1.11.3)
-                .endif
-                .if     YMXR_CODED           ; the model of the handler:
-                move.w  FX_ABANK(\rec),FX_BBANK(\rec)   ; its bank, and with
-                .if     YMXR_MAP                ; the lookup its instance and
-                move.l  FX_BLOOK+ARMOFF(\rec),FX_BLOOK(\rec)    ; its first
-                st      WS_CDIRTY(a0)           ; register, and the registers
-                .endif                          ; of copy from frame read again
                 .endif
                 clr.b   FX_PENDING(\rec)
                 .endm
@@ -176,9 +166,6 @@ q\{ct}:         bra.w   \{tick}_done
                 ECOUNT  \fx                     ; a timer change: first it
                                                 ; resolves a start that the
                                                 ; model has not read yet
-                .if     YMXR_DEFER
-                ENEAR   \fx                     ; a write of the timer
-                .endif
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w              ; the count, the timer running on
@@ -197,13 +184,6 @@ q\{ct}:         bra.w   \{tick}_done
 ; Bits 6 to 0 of an unset control column can have any value (SPEC.md 1.1.1).
 ; The code below tests them without bit 7, so an unset column counts as 0.
                 READ2   \cc
-                .if     YMXR_CODED&YMXR_DEFER
-                tst.b   \fx+FX_DEFERS(a0)       ; the first row after a switch
-                ble.s   .made\~                 ; of the model (buffer.S)
-                lea     \fx(a0),a3
-                bsr.w   ymxr_emake
-.made\~:        tst.b   d2
-                .endif
                 bmi.s   \{tick}_rs
                 moveq   #0,d2
                 bra.s   \{tick}_kept
@@ -213,9 +193,6 @@ q\{ct}:         bra.w   \{tick}_done
                                                 ; old rate reads the new
 \{tick}_rstop:
                 .if     YMXR_CODED
-                .if     YMXR_DEFER
-                sf      \fx+FX_AOK(a0)          ; an arming derives it
-                .endif
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
                 .else
                 andi.b  #\keep,\ctrl.w          ; source, and the tick latched
@@ -244,11 +221,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; it is also ends the list of recuts, with the select to which the list
 ; resolves. With the deferred start, ymxr_banchor does this, after it has
 ; tested the control byte for the anchor.
-                .if     YMXR_CODED&YMXR_DEFER
-                lea     \fx(a0),a3              ; the anchor of a start at
-                bsr.w   ymxr_banchor            ; the frame (buffer.S)
-                .endif
-                .if     YMXR_CODED&(YMXR_DEFER=0)
+                .if     YMXR_CODED
                 ETAKES  \fx
                 .endif
 \{tick}_nowb:
@@ -356,9 +329,6 @@ q\{ct}:         bra.w   \{tick}_done
 ; The start has set the place, so the place reset of the row is already
 ; done, and its bit is cleared. A tick before the select can step the
 ; place, and the reset below would undo that.
-                .if     YMXR_CODED&YMXR_DEFER
-                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
-                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 
@@ -380,9 +350,6 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_wstart  equ     *                       ; aimed at ymxr_copywide in a
                 bsr.w   ymxr_widestart          ; tune that copies from frame
                 beq.w   \{tick}_one
-                .if     YMXR_CODED&YMXR_DEFER
-                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
-                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 
@@ -399,7 +366,6 @@ q\{ct}:         bra.w   \{tick}_done
 ; (ticks.S, SQUARE). The place is the row that a tick plays next, which is
 ; that of the handler that the vector names. A start that does not reset
 ; the place keeps the half in which the square is.
-                .if     YMXR_LOOPS<>1
                 EPIECE  square,_3,\fx
 \{tick}_square: lea     \sq(pc),a5
                 .if     YMXR_CODED
@@ -506,13 +472,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_TARGET(a0),d0    ; its register
                 move.w  d0,\fx+FX_BLOOK(a0)
                 .endif
-                .if     YMXR_CODED&YMXR_DEFER
-                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
-                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 EENDPIECE square,_3,\fx
-                .endif
                 .if     YMXR_LOOPS
 ; A short loop or a square, in a routine that all effects share (loops.S). A
 ; link with the short loops has this piece instead of the one above. A source
@@ -562,9 +524,6 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_TARGET(a0),d0    ; its register
                 move.w  d0,\fx+FX_BLOOK(a0)
                 .endif
-                .if     YMXR_CODED&YMXR_DEFER
-                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
-                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 EENDPIECE one,_3,\fx
@@ -658,9 +617,6 @@ q\{ct}:         bra.w   \{tick}_done
                 move.l  #(\vector<<16)|((\fx-WS_FX)/FX_SIZE),d4
                 bsr.w   ymxr_kone
                 .endif
-                .if     YMXR_CODED&YMXR_DEFER
-                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
-                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 .if     YMXR_DEFER
@@ -721,12 +677,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d3,d1
                 bra.w   \{tick}_start
 \{tick}_look:   lea     \fx(a0),a3              ; the record, the effect's
-                .if     YMXR_CODED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
-                lea     \tick(pc),a5            ; instance of the general
-                adda.w  #\lk-\tick,a5           ; (past the reach of a
-                .else                           ; displacement with the
                 lea     \lk(pc),a5              ; monitor in)
-                .endif
                 move.b  ymxr_htab+(LOOK_KINDS*((\fx-WS_FX)/FX_SIZE))(pc),d5 ; lookup kind, the page byte
                 move.w  #\vector,d1             ; of its page 0 and the vector
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
@@ -738,9 +689,6 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_CODED
                 movea.l (sp)+,a2
                 .endif
-                .if     YMXR_CODED&YMXR_DEFER
-                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
-                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 ; The remap (SPEC.md 1.10.2). Init aims _unset here for a tune with
@@ -819,15 +767,6 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_rslow:  move.l  a2,-(sp)
 \{tick}_rcall:  bsr.w   ymxr_remap              ; ymxr_premap in a tune with a
                                                 ; pitch source (pitch.S)
-                .if     YMXR_DEFER
-; If a start is pending, the model reads the control byte of the row, as
-; at _retune. Such a row always comes here, because an arming clears
-; FX_LOK (deferred.S), and FX_LOK stays clear until the switch.
-                lea     \fx(a0),a3
-                tst.b   FX_PENDING(a3)
-                beq.s   \{tick}_rback
-                bsr.w   ymxr_mprow
-                .endif
 \{tick}_rback:  movea.l (sp)+,a2
                 bra.w   \{tick}_rate
                 .else
@@ -953,27 +892,16 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.w   \{tick}_stop
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 moveq   #1,d5
-                .if     YMXR_CODED
-                bsr.w   ymxr_pstop
-                ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
-                bra.w   \{tick}_stopped
-                .else
                 bsr.w   ymxr_pend
                 bra.w   \{tick}_stop
-                .endif
 ; A row that leaves the source column unset. A pending start stays
 ; pending, and if a tick has made the switch, the record is updated. In
 ; the buffered player the model reads the control byte of the row
 ; (buffer.S, ymxr_mprow).
 \{tick}_retune: tst.b   \fx+FX_PENDING(a0)
                 beq.w   \{tick}_rate
-                .if     YMXR_CODED
-                lea     \fx(a0),a3
-                bsr.w   ymxr_mprow
-                .else
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 bsr.w   ymxr_pend0
-                .endif
                 bra.w   \{tick}_rate
                 EENDPIECE defer,_1,\fx
                 .endif
@@ -1002,9 +930,6 @@ q\{ct}:         bra.w   \{tick}_done
                 ETAKEK  \fx                     ; a timer change
                 .endif
 \{tick}_rated:
-                .if     YMXR_CODED&YMXR_DEFER
-                ENEAR   \fx                     ; a write of the timer or the
-                .endif                          ; vector
                 READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
@@ -1039,9 +964,6 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.w   \{tick}_done
 .set\~:
-                .if     YMXR_CODED&YMXR_DEFER
-                sf      \fx+FX_AOK(a0)          ; a select alone
-                .endif
                 ENDPIECE \{eff}_5
 ; The count and the select of a running timer. Both are written at level
 ; 7, so a tick of the timer comes before the two writes or after them. A
@@ -1228,7 +1150,7 @@ q\{ct}:         bra.w   \{tick}_done
                 btst    #5,d2                 ; resets the place of the
                 beq.s   \{tick}_done                ; handler that runs
 \{tick}_row0:
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
 ; A tick can make a pending start after the row has tested for one
 ; (_retune). The reset is then for the new source. So with a start
 ; pending, the row tests the record again here, and the timer is masked
@@ -1246,23 +1168,17 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_place
 \{tick}_reset:  bpl.s   \{tick}_rend    ; a source of one row is at
                                                 ; row 0 and moves no place
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 lea     \vector.w,a5
                 bsr.w   ymxr_sqreset            ; in the bank of the square
                 .else                           ; (deferred.S)
                 lea     \sq(pc),a5              ; the handler of row 0
-                .if     YMXR_CODED&YMXR_DEFER
-                lea     \fx(a0),a3
-                move.w  #\vector,d3
-                bsr.w   ymxr_eqrow0             ; (buffer.S)
-                .else
                 .if     YMXR_CODED
                 move.w  #$21FC,(a6)+            ; move.l #handler,vector.w
                 move.l  a5,(a6)+
                 move.w  #\vector,(a6)+
                 .else
                 move.l  a5,\vector.w
-                .endif
                 .endif
                 .endif
                 bra.s   \{tick}_rend
@@ -1294,9 +1210,6 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 .if     YMXR_CODED
                 lea     \tick(pc),a5            ; in the bank of the model
-                .if     YMXR_DEFER
-                adda.w  \fx+FX_BBANK(a0),a5
-                .endif
                 .else
                 .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a5
@@ -1328,7 +1241,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 .endif
 \{tick}_rend:
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 move.w  (sp)+,d3
                 UNMASK  d3,(\ier+12).w
                 .endif

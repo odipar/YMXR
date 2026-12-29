@@ -298,9 +298,6 @@ ymxr_pbegin:    sf      FX_RUN(a3)              ; no mapping and no cut
 ; repeats (buffer.S, ymxr_mend).
                 sf      FX_BLOOK(a3)
                 sf      FX_BSAFE(a3)
-                .if     YMXR_DEFER
-                clr.w   FX_BBANK(a3)
-                .endif
                 lsr.w   #1,d3
                 movea.l WS_TUNE(a0),a5
 ymxr_pindex     equ     *                       ; its entry in the index, whose

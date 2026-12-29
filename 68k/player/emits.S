@@ -160,19 +160,6 @@
 ; The rig does not count the read of the select at .alike. a3 and d0 are
 ; clobbered.
                 .macro  ECOUNT  fx
-                .if     YMXR_DEFER
-                cmp.b   \fx+FX_COUNT(a0),d1
-                bne.s   .new\~
-.alike\~:       tst.b   \fx+FX_SELECT(a0)
-                beq.s   .new\~
-                tst.b   \fx+FX_ARATE(a0)
-                beq.s   .on\~
-.new\~:         tst.w   \fx+FX_PENDING(a0)      ; and FX_MARK, its low byte
-                bne.s   .row\~
-                sf      \fx+FX_AOK(a0)
-                bra.s   .on\~
-.row\~:
-                .else
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .on\~
                 cmp.b   \fx+FX_COUNT(a0),d1
@@ -180,7 +167,6 @@
 .alike\~:       tst.b   \fx+FX_SELECT(a0)
                 bne.s   .on\~
 .row\~:
-                .endif
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtcount
 .on\~:
@@ -304,15 +290,7 @@
                 clr.b   FX_MARK(a3)
                 bra.s   .m\~
                 .if     YMXR_MAP
-                .if     YMXR_DEFER
-.a\~:           move.b  d2,FX_MARK(a3)
-                addq.b  #2,WS_LEFT(a0)
-                bra.s   .m\~
-.f\~:           tst.b   WS_ARMING(a0)
-                bne.s   .a\~
-                .else
 .f\~:
-                .endif
                 EHEAD   \from
                 .else
 .f\~:           move.b  d2,FX_MARK(a3)

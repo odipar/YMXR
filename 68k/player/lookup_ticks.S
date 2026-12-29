@@ -175,7 +175,7 @@
 ; LENDS: writes the ends of a handler of kind \p for effect d2 (init.S,
 ; ymxr_ends, ymxr_tail).
                 .macro  LENDS   p
-                .if     YMXR_CALLBACKS&((YMXR_CODED&YMXR_DEFER)=0)
+                .if     YMXR_CALLBACKS
                 bsr     ymxr_ends
                 dc.w    \{p}_X2,0
                 .endif
@@ -325,9 +325,7 @@ KD_SIZE         equ     32
 \{p}_PAGE       equ     \{name}_key-\name+2
 \{p}_SIZE       equ     \{name}_end-\name
 \{p}_SR         equ     \{name}_sr-\name     ; the end after a row
-                .if     (YMXR_CODED&YMXR_DEFER)=0
 \{p}_X2         equ     \{name}_x2-\name     ; that of a pass (PASSEND)
-                .endif
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
                 .if     (\{p}_HOOK-\{p}_LAST-2)>127

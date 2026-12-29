@@ -35,7 +35,7 @@ ymxr_sels:      dc.b    $07,$07,$07,$70
 ; then running is remapped. If the source moves to another handler, the hook
 ; moves too (ymxr_rehook).
 ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 tst.b   FX_PENDING(a3)          ; a start pending: below
                 bne.w   .slow
                 .endif
@@ -68,12 +68,6 @@ ymxr_rmove      equ     *
                 move.w  d4,d5
                 bsr.w   ymxr_brun               ; a5 the running handler
                 moveq   #0,d4                   ; and its bank
-                .if     YMXR_DEFER
-                tst.w   FX_BBANK(a3)
-                beq.s   .bbank
-                moveq   #1,d4
-.bbank:
-                .endif
                 .else
                 movem.l d2/d6-d7/a1/a6,-(sp)
                 .if     YMXR_DEFER
@@ -168,7 +162,7 @@ ymxr_remap_vec  equ     *                       ; (pitch_wait.S)
                 .endif
                 moveq   #2,d5
 .kind:
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 tst.b   FX_PENDING(a3)
                 bne     .pfill
                 .endif
@@ -232,20 +226,13 @@ ymxr_remap_vec  equ     *                       ; (pitch_wait.S)
                 .endif                          ; move writes the loop word
                 .if     YMXR_CODED
                 st      FX_BLOOK(a3)            ; the model: the instance, and
-                .if     YMXR_DEFER              ; the move appended, in one
-                bsr.w   ymxr_belock             ; window with the hook's
-                .endif
                 bsr.w   ymxr_emove
                 .else
                 bsr     ymxr_move
                 .endif
                 .if     YMXR_DEFER
                 move.w  (sp)+,d0
-                .if     YMXR_CODED
-                bsr.w   ymxr_brehook
-                .else
                 bsr     ymxr_rehook
-                .endif
                 .endif
                 bra     .done
 .toid:          sf      FX_LOK(a3)              ; the identity's handler
@@ -264,23 +251,16 @@ ymxr_remap_vec  equ     *                       ; (pitch_wait.S)
                 .endif                          ; move writes the loop word
                 .if     YMXR_CODED
                 sf      FX_BLOOK(a3)            ; the model: the identity's
-                .if     YMXR_DEFER              ; handler, and the move
-                bsr.w   ymxr_belock             ; appended, in one window
-                .endif                          ; with the hook's
                 bsr.w   ymxr_emove
                 .else
                 bsr     ymxr_move
                 .endif
                 .if     YMXR_DEFER
                 move.w  (sp)+,d0
-                .if     YMXR_CODED
-                bsr.w   ymxr_brehook
-                .else
                 bsr     ymxr_rehook
                 .endif
-                .endif
                 bra     .done
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
 ; Fills the page without the mask, and then masks the timer and reads the
 ; vector again. If a tick has performed the deferred start in the meantime,
 ; the record is updated, and the remap is done for the new source.
@@ -311,7 +291,6 @@ ymxr_remap_vec  equ     *                       ; (pitch_wait.S)
                 ENDPIECE lookup_9
                 .endif
 .square:
-                .if     YMXR_LOOPS<>1
                 .if     YMXR_LOOPS
                 PIECE   lookup_10
                 .endif
@@ -360,7 +339,6 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 ENDPIECE lookup_10
                 .endif
                 .endif
-                .endif
                 .if     YMXR_LOOPS
 ; A short loop or a square: writes its rows again, with the new mapping. A link
 ; with the short loops has this piece instead of the one above. The register is
@@ -399,7 +377,7 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 .endif
 .done:
 ymxr_remap_done equ     *
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 move.w  (sp)+,d0                ; the bit to set again
                 beq.s   .unmasked
                 move.w  a6,d1

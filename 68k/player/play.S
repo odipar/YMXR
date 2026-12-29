@@ -320,46 +320,10 @@ ymxr_clentry:   moveq   #0,d1
                 mulu    #FX_SIZE,d0
                 lea     WS_FX(a0),a3
                 adda.w  d0,a3                   ; the record of the effect
-                .if     YMXR_DEFER
-                move.b  FX_PENDING(a3),d0
-                beq.s   .none
-                cmp.b   #$80,d0                 ; a start of this row. If the
-                bne.s   .drop                   ; arming did not find an
-                tst.b   FX_AOK(a3)              ; anchor, the timer is not
-                bne.s   .drop                   ; followed after the drop
-                move.b  #$FE,FX_PENDING(a3)     ; (buffer.S, ymxr_mpf)
-.drop:          movem.l d4-d5/a5,-(sp)
-                move.w  d1,d4                   ; the effect
-                moveq   #1,d5                   ; dropped (effect.S, _drop)
-                bsr.w   ymxr_pstop
-                movem.l (sp)+,d4-d5/a5
-                bra.s   .select
-.none:
-                .endif
                 move.b  FX_MARK(a3),d0          ; as ETSTOP (emits.S)
                 beq.s   .select
                 cmp.b   #MARK_STOP,d0
                 beq.s   .select
-                .if     YMXR_DEFER
-                .if     YMXR_MAP                ; if this row starts it and
-                cmp.b   #MARK_RECUTS,d0         ; resets the timer and the
-                bne.s   .stop                   ; place, it is still at its
-                moveq   #-1,d0                  ; first row. The model then
-                move.w  WS_LEFT+2(a0),d0        ; stops it as a source that
-                add.l   WS_NEXT(a0),d0          ; repeats (emits.S, ETAKES
-                addq.l  #1,d0                   ; and EMARK)
-                cmp.l   FX_FSTART(a3),d0
-                beq.s   .first
-                moveq   #MARK_RECUTS,d0
-                bra.s   .stop
-.first:
-                .else
-                tst.b   d0                      ; if this row starts it and
-                bpl.s   .stop                   ; resets the timer and the
-                .endif                          ; place, as with the lookup
-                moveq   #MARK_LOOP,d0
-.stop:
-                .endif
                 bsr.w   ymxr_mtstop
 .select:        clr.b   FX_SELECT(a3)
 ymxr_clback:    addq.l  #CL_ENTRY,a1
@@ -609,7 +573,7 @@ ymxr_cregs:     move.l  a6,-(sp)
 ; from the last time.
                 tst.b   WS_CDIRTY(a0)
                 bne.s   ymxr_cread
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 tst.b   WS_FX+FX_PENDING(a0)
                 bne.s   ymxr_cread
                 tst.b   WS_FX+FX_SIZE+FX_PENDING(a0)
@@ -635,16 +599,6 @@ ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1,-1
 ; the running timer.
 ymxr_cres:      bsr.w   ymxr_bres
                 bra.s   .sel
-                .if     YMXR_DEFER
-.pend:          cmp.b   #MARK_RECUTS,d5
-                bne.s   .asel
-                bsr.w   ymxr_bres
-.asel:          tst.b   FX_ASEL(a4)
-                beq.s   .next
-                tst.b   6(a5)
-                bne.s   .rec
-                bra.s   .next
-                .endif
 ymxr_cread      equ     *
                 .else
 ymxr_cread:
@@ -658,14 +612,7 @@ ymxr_cread:
                 beq.s   .next
                 .if     YMXR_CODED
                 movea.l a4,a3
-                .if     YMXR_DEFER
-                move.w  FX_PENDING(a4),d5       ; and FX_MARK, the low byte
-                cmp.w   #$100,d5
-                bcc.s   .pend
-                cmp.b   #MARK_RECUTS,d5
-                .else
                 cmp.b   #MARK_RECUTS,FX_MARK(a4)
-                .endif
                 beq.s   ymxr_cres
 .sel:           tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
                 beq.s   .next
@@ -678,7 +625,7 @@ ymxr_cread:
                 beq.s   .next
                 movea.l a4,a3
                 .endif
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
 ymxr_cpend      equ     *                       ; init: bra.w ymxr_cwait
@@ -690,7 +637,7 @@ ymxr_cpend      equ     *                       ; init: bra.w ymxr_cwait
                 lea     ARMOFF(a4),a3           ; the start a tick performed
                 .endif
 .rec:
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
 ymxr_crec       equ     *
                 .endif
                 .if     YMXR_CODED
@@ -732,11 +679,7 @@ ymxr_crec       equ     *
                 subq.l  #8,a5
                 dbra    d4,.fx
                 .if     YMXR_DEFER
-                .if     YMXR_CODED
-ymxr_cdsite0    equ     *                       ; init: bsr.w ymxr_cdmarks
-                .else
 ymxr_cfin       equ     *                       ; ymxr_cvtest: bra.w
-                .endif
                 .endif
                 move.w  d3,ymxr_cmask-ymxr_fv(a6)
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)  ; the effects to test
@@ -786,9 +729,6 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 YMW     d1
                 .if     YMXR_CODED
 .played:
-                .if     YMXR_DEFER
-ymxr_cdsite1    equ     *                       ; init: bsr.w ymxr_cdcall
-                .endif
                 bsr.w   ymxr_bcxon              ; the handlers of copy from
                 .else                           ; frame, after the frame values
 .played:        bsr.w   ymxr_cxon

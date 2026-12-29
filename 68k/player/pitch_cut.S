@@ -157,11 +157,6 @@ ymxr_qfill:     add.w   d1,d1
                 btst    #6,PR_FLAGS(a6)
                 beq.s   .linked
                 move.w  #CH_NONE,CH_AIM2(a5)
-                .if     YMXR_CODED
-                move.w  #PITCH_AIM,d1           ; a hook can be left here, if
-                move.w  d1,CH_ENTRY+PX_AIM(a5)  ; its start came in another
-                move.w  d1,CH_END+PX_AIM(a5)    ; frame than in the model
-                .endif
                 move.w  PR_LAST(a6),d1
                 cmp.w   PR_FIRST(a6),d1
                 beq.s   .linked
@@ -344,9 +339,6 @@ ymxr_qbegin:    sf      FX_RUN(a3)              ; no mapping
                 move.b  d0,FX_PITCHSEL(a3)
                 sf      FX_BLOOK(a3)
                 sf      FX_BSAFE(a3)
-                .if     YMXR_DEFER
-                clr.w   FX_BBANK(a3)
-                .endif
                 lsr.w   #1,d3
                 movea.l WS_TUNE(a0),a5
                 move.l  TF_PITCH+4(a5,d3.w),d0  ; its entry in the index
@@ -363,17 +355,7 @@ ymxr_qbegin:    sf      FX_RUN(a3)              ; no mapping
                 movea.l FX_PAIR(a3),a5
                 move.l  a6,FX_PAIR(a3)
                 move.l  (a5),-(sp)              ; the chain that runs
-                .if     YMXR_DEFER
-                movea.l (a5),a5
-                cmp.b   #2,FX_DEFERS(a3)        ; a start waited (deferred.S)
-                bne.s   .waited
-                bsr.w   ymxr_qwaits
-.waited:        move.w  a5,-(sp)
                 bsr     ymxr_qfill
-                move.w  (sp)+,CH_WAITS(a5)
-                .else
-                bsr     ymxr_qfill
-                .endif
                 move.l  (sp)+,CH_FROM(a5)
                 move.w  #ymxr_qkept-ymxr_bbase,d0
                 bra.s   ymxr_qemit
@@ -398,12 +380,6 @@ ymxr_qmove:     cmp.b   #SHAPE_PITCH,FX_SHAPE(a3)
                 move.l  (a4),(a6)+              ; PR_NOW
 .none:          rts
 .coarse:
-                .if     YMXR_DEFER
-                tst.b   FX_DEFERS(a3)
-                beq.s   .follows
-                bsr.w   ymxr_qfollow
-.follows:
-                .endif
                 bsr.s   ymxr_qbusy
                 bsr     ymxr_qfill
                 move.w  #ymxr_qmoved-ymxr_bbase,d0
@@ -438,37 +414,9 @@ ymxr_qbusy:     move.l  (sp)+,d5                ; where it returns
 ; ymxr_preset). d3 is the effect. If a start waits in the model, a tick can
 ; already have made it, and ymxr_qagain tests that.
 ymxr_qzero:
-                .if     YMXR_DEFER
-                mulu    #FX_SIZE,d3
-                lea     WS_FX(a0),a3
-                adda.w  d3,a3
-                tst.b   FX_PENDING(a3)
-                beq.s   .first
-                ECALL   ymxr_qagain
-                move.l  a5,(a6)+
-                bsr.s   ymxr_qwaits
-                move.l  a5,(a6)+                ; that of the start
-                rts
-.first:
-                .endif
                 ECALL   ymxr_qfirst
                 move.l  a5,(a6)+
                 rts
-                .if     YMXR_DEFER
-; The chain of the start that waits, or that waited, on the record a3, in a5. It
-; is 0 for a source that is not a pitch source. Only a5 is clobbered.
-ymxr_qwaits:    cmp.b   #SHAPE_PITCH,FX_SHAPE+ARMOFF(a3)
-                bne.s   .none
-                movea.l FX_PAIR+ARMOFF(a3),a5
-                tst.b   PR_SWAP(a5)
-                beq.s   .now
-                movea.l PR_OTHER(a5),a5         ; the pair that runs
-                rts
-.now:           movea.l (a5),a5
-                rts
-.none:          suba.l  a5,a5
-                rts
-                .endif
 
 ; The play call: the routines that the code of a frame calls (pitch.S). The
 ; first is a short fill, as ymxr_pfine is.
@@ -489,78 +437,6 @@ ymxr_qmoved:    bsr.w   ymxr_qplay
 ymxr_qkept:     bsr.w   ymxr_qplay
                 lea     ymxr_qkeep(pc),a6
                 bra.w   ymxr_qswap
-                .if     YMXR_DEFER
-; ymxr_qagain: row F of the chain that runs in the model, if the timer runs in
-; it. If not, a tick has made the start that waits, and it is row F of the chain
-; of that start, which comes after the first one. If that is 0, the timer goes on
-; at its row.
-ymxr_qagain:    bsr.w   ymxr_qplay
-                addq.l  #4,a1
-                lea     .row(pc),a6
-                bra.w   ymxr_qswap
-.row:           movea.l a5,a6
-                bsr.s   ymxr_qruns
-                bcs.s   .runs
-                move.l  -4(a1),d1
-                beq.s   .none
-                movea.l d1,a5
-                movea.l CH_PAIR(a5),a4
-                movea.l PR_ROWS(a4),a4
-.runs:          move.w  CH_FIRST(a5),d1
-                bra.w   ymxr_qindex
-.none:          moveq   #0,d1
-                rts
-; ymxr_qother: row F of the chain of a start that waits while a source that is
-; not a pitch source runs, if a tick has made that start (pitch_row.S,
-; ymxr_wreset). The test comes at the end of the code of the frame, after the
-; reset of the source that runs. A tick after that reset does not make the
-; start. a5 is where the code of the frame ends.
-ymxr_qother:    movea.l (sp)+,a1
-                move.l  a5,-(sp)
-                move.l  a1,-(sp)                ; for ymxr_qplay
-                lea     .end(pc),a5
-                jmp     4(a1)
-.end:           bsr.w   ymxr_qplay
-                lea     .back(pc),a1
-                lea     .row(pc),a6
-                bra.w   ymxr_qswap
-.back:          movea.l (sp)+,a5
-                jmp     (a5)
-.row:           movea.l a5,a6
-                bsr.s   ymxr_qruns
-                bcc.s   .none
-                move.w  CH_FIRST(a5),d1
-                bra.w   ymxr_qindex
-.none:          moveq   #0,d1
-                rts
-; ymxr_qruns: C is set if the timer runs in the chain at a6. Returns the low word
-; of its handler in d0. d1 and d3 are clobbered.
-ymxr_qruns:     move.w  2(a3),d0
-                .if     YMXR_PERF
-; The vector of a pitch source has the head of the effect.
-                moveq   #-PHEAD_ROW,d1
-                add.l   a3,d1
-                move.l  a6,-(sp)
-                movea.w PHEAD_VECTOR(a3),a6
-                sub.l   (a6),d1
-                movea.l (sp)+,a6
-                bne.s   .other
-                .endif
-                move.w  d0,d1
-                sub.w   a6,d1
-                sub.w   #CH_END,d1
-                move.l  a6,-(sp)
-                movea.l CH_PAIR(a6),a6
-                move.w  PR_CYCLE(a6),d3
-                movea.l (sp)+,a6
-                sub.w   #CH_END,d3
-                cmp.w   d3,d1
-                rts
-                .if     YMXR_PERF
-.other:         tst.w   d1                      ; C clear
-                rts
-                .endif
-                .endif
 ; ymxr_qplay: goes on after its call with the chain in a5, the list of its rows
 ; in a4, PLACE in a3 and YM_SELECT in a2. That code returns to ymxr_pplayed.
 ymxr_qplay:     movea.l (sp)+,a2
@@ -642,17 +518,7 @@ ymxr_qinside:   cmp.w   CH_FIRST(a5),d1
 ; In the buffered player a tick can have made a start that waited before this
 ; row. The running one is then the source of that start.
 ymxr_qkeep:
-                .if     YMXR_CODED&YMXR_DEFER
-                movea.l CH_FROM(a5),a6
-                bsr.w   ymxr_qruns
-                bcs.s   .runs
-                move.l  (a3),d1
-                move.w  CH_WAITS(a5),d1
-                movea.l d1,a6
-.runs:          bsr.s   ymxr_qrowin
-                .else
                 bsr.s   ymxr_qrow
-                .endif
                 movea.l CH_PAIR(a6),a6
                 move.w  PR_SHIFT(a6),d3
                 movea.l CH_PAIR(a5),a6
@@ -680,13 +546,7 @@ ymxr_qchange:   bsr.w   ymxr_qrow
                 bcs.s   .whole
                 move.l  CH_FIRST(a5),d3
                 cmp.l   CH_FIRST(a6),d3         ; and CH_LAST
-                .if     YMXR_CODED&YMXR_DEFER
-                bne.s   .whole
-                bsr.s   ymxr_qinside
-                bra.s   ymxr_qindex
-                .else
                 beq.s   ymxr_qindex
-                .endif
 .whole:         bsr.s   ymxr_qinside
                 bsr.s   ymxr_qwhole
                 move.w  sr,d1

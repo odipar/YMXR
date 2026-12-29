@@ -109,12 +109,6 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 .r\~:
                 .endif
                 move.b  \fx+FX_SELECT(a0),d0
-                .if     YMXR_DEFER
-                tst.b   \fx+FX_PENDING(a0)
-                beq.s   .sel\~
-                move.b  \fx+FX_ASEL(a0),d0
-.sel\~:
-                .endif
                 .else
                 move.b  \ctrl.w,d0
                 .endif
@@ -471,16 +465,13 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 .if     YMXR_CODED
                 lea     BS_WORDS(a2),a3         ; the register block
                 .endif
-                .if     YMXR_DEFER&(YMXR_CODED=0)
+                .if     YMXR_DEFER
 ymxr_cstone0    equ     *                       ; ymxr_cvoice: bra.w
                 .endif
                 STONE   0,0,$0000,$0100,0,1,1
                 STONE   1,2,$0200,$0300,2,3,1
                 STONE   2,4,$0400,$0500,4,5,1
                 .if     YMXR_CODED
-                .if     YMXR_DEFER
-ymxr_cdsite3    equ     *                       ; init: bsr.w ymxr_cdfar
-                .endif
                 lea     ymxr_afv(pc),a4         ; the frame values (play.S)
                 .else
                 lea     ymxr_fv(pc),a3
@@ -494,14 +485,6 @@ ymxr_treads:    dc.w    t_0-ymxr_frame+2,t_1-ymxr_frame+2,t_2-ymxr_frame+2
 ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
                 dc.w    t_l0m-ymxr_frame+2,t_l1m-ymxr_frame+2,t_l2m-ymxr_frame+2
                 ENDPIECE copysync_5
-                .if     YMXR_CODED&YMXR_DEFER
-; ymxr_cdtone (copy_ring.S) is too far from the steps for a bsr.w. a5 is
-; clobbered.
-                PIECE   copysyncdefer_5
-ymxr_cdfar:     lea     ymxr_bbase(pc),a5
-                jmp     ymxr_cdtone-ymxr_bbase(a5)
-                ENDPIECE copysyncdefer_5
-                .endif
                 PIECE   sync_4
                 .endif
 
@@ -776,12 +759,6 @@ ymxr_syncwide:  move.w  d4,d5
                 lea     FV_STRIDE(a4),a2        ; and the coarse's
                 move.l  a4,FX_FIRST(a3)
                 move.l  a2,FX_FIRST2(a3)
-                .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)
-                bne.s   .left
-                tst.b   FX_DEFERS(a3)           ; the model follows the start
-                bne.s   .left                   ; on an effect that defers one
-                .endif                          ; alone (ymxr_bcopystart)
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
                 bne.s   .left
                 clr.b   FX_MARK(a3)
@@ -1720,10 +1697,6 @@ ymxr_sfirst:
                 tst.b   36(a5,d2.w)             ; a start since the frame before:
                 sf      36(a5,d2.w)             ; the row's length, in d1
                 bne.s   .first
-                .if     YMXR_DEFER
-                tst.b   FX_PENDING(a3)
-                bne.s   .pend
-                .endif
 .now:           move.b  10(a4,d0.w),d1          ; the current length less 1
                 add.w   d1,d1
 .first:         move.w  (a5,d1.w),(a6)+         ; the first word
@@ -1765,33 +1738,6 @@ ymxr_sfirst:
 .done:          lea     ymxr_sfv(pc),a3
                 move.l  (sp)+,d6
                 rts
-                .if     YMXR_DEFER
-; If a start is deferred in the model, the slot is marked, the vector and the
-; word for the current length are put before that of the row (ymxr_ppend), and
-; the call is aimed at the routine that reads them.
-.pend:          bset    #0,-1(a6)
-                move.l  a5,-(sp)
-                movea.l d6,a5
-                move.w  #(ymxr_pfirstp-ymxr_bbase)&$FFFF,-4(a5)
-                .if     YMXR_MAP
-                tst.b   WS_EFFECTS(a0)          ; copy from frame
-                bpl.s   .vec
-                move.w  #(ymxr_pfirstcp-ymxr_bbase)&$FFFF,-4(a5)
-.vec:
-                .endif
-                lea     ymxr_timers(pc),a5
-                lsl.w   #3,d2
-                move.w  (a5,d2.w),(a6)+         ; the vector
-                lsr.w   #3,d2
-                movea.l (sp)+,a5
-                move.w  d1,-(sp)                ; the row's
-                moveq   #0,d1
-                move.b  10(a4,d0.w),d1          ; the current length less 1
-                add.w   d1,d1
-                move.w  (a5,d1.w),(a6)+         ; its first word
-                move.w  (sp)+,d1
-                bra.w   .first
-                .endif
 
 ; ymxr_pfirst: the writes of ymxr_sfirst, at play. The code of the frame calls
 ; it, with the number of bytes in the slots after the call, then each slot,
@@ -1828,47 +1774,6 @@ ymxr_pfirst:    movea.l (sp)+,a2
 .done:          movem.l (sp)+,d6-d7/a3/a6
                 addq.l  #4,a2                   ; the 0 after the last
                 jmp     (a2)
-                .if     YMXR_DEFER
-; ymxr_pfirstp: the same if a start is deferred in the model. If bit 0 of the
-; address in a slot is set, that slot has the vector and two first words
-; (ymxr_ppend).
-ymxr_pfirstp:   movea.l (sp)+,a2
-                addq.l  #2,a2                   ; past the slots' bytes
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-.slot:          move.l  (a2)+,d0
-                beq.s   .end
-                movea.l d0,a1
-                lsr.b   #1,d0
-                bcs.s   .pend
-                move.w  (a2)+,(a1)
-.imm:           move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
-                bra.s   .slot
-.pend:          bsr.s   ymxr_ppend
-                bra.s   .imm
-.end:           move.w  (sp)+,sr
-                jmp     (a2)
-
-; ymxr_ppend: a slot with a deferred start. a1 is the address with bit 0 set,
-; and a2 is at the vector. If the vector points at this handler, the start has
-; not happened yet, and the first word for the length of the row is written.
-; Otherwise it is that for the current length. On return a2 is after both
-; words. d0 is clobbered.
-ymxr_ppend:     subq.l  #1,a1                   ; the first word's address
-                move.l  a1,-(sp)
-                movea.w (a2)+,a1                ; the vector
-                move.l  (a1),d0                 ; the handler it names
-                movea.l (sp)+,a1
-                sub.l   a1,d0
-                add.l   #TWS_FIRST,d0
-                beq.s   .row                    ; this handler's
-                move.w  (a2),(a1)               ; performed: the current
-                addq.l  #4,a2                   ; length's
-                rts
-.row:           move.w  2(a2),(a1)              ; pending: the row's
-                addq.l  #4,a2
-                rts
-                .endif
                 .if     YMXR_MAP
 ; ymxr_pfirstc: the same in a tune that copies from frame. After its two
 ; words, each slot has the address of the fine frame value, and the fine and
@@ -1919,33 +1824,6 @@ ymxr_pfirstc:   movea.l (sp)+,a2
 .done:          movem.l (sp)+,d6-d7/a3/a5-a6
                 addq.l  #4,a2                   ; the 0 after the last
                 jmp     (a2)
-                .if     YMXR_DEFER
-; ymxr_pfirstcp: the same if a start is deferred in the model (ymxr_pfirstp).
-; a3 is kept.
-ymxr_pfirstcp:  movea.l (sp)+,a2
-                addq.l  #2,a2                   ; past the slots' bytes
-                move.l  a3,-(sp)
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-.slot:          move.l  (a2)+,d0
-                beq.s   .end
-                movea.l d0,a1
-                lsr.b   #1,d0
-                bcs.s   .pend
-                move.w  (a2)+,(a1)
-.imm:           move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
-                movea.l (a2)+,a3                ; the fine frame value
-                move.b  (a2),TWS_W4-TWS_FIRST(a1)
-                move.b  (a2)+,(a3)
-                move.b  (a2),TWS_W5-TWS_FIRST(a1)
-                move.b  (a2)+,FV_STRIDE(a3)
-                bra.s   .slot
-.pend:          bsr.w   ymxr_ppend
-                bra.s   .imm
-.end:           move.w  (sp)+,sr
-                movea.l (sp)+,a3
-                jmp     (a2)
-                .endif
                 .endif
                 .else
                 movem.l d6-d7/a1/a6,-(sp)
