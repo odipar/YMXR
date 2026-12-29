@@ -21056,8 +21056,8 @@ def near_runs(names):
                     at = c.find(call) if call else -1
                     while at >= 0:
                         if at % 2 == 0:
-                            found[c[at + 24] >> 3] = c[at + 25] if call == tailn \
-                                else [int.from_bytes(c[at + 28:at + 32], "big")]
+                            found[c[at + 4] >> 3] = c[at + 5] if call == tailn \
+                                else [int.from_bytes(c[at + 26:at + 30], "big")]
                         at = c.find(call, at + 1)
                 return found
 
