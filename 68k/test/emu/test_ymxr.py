@@ -7883,12 +7883,41 @@ def pitches(step):
                 early += pitch_early(at, *pitched_on(at, code, symbols))
             except AssertionError as e:
                 raise AssertionError("%s, %s: %s" % (title, at, e))
+    waited = pitch_two_rows(code, symbols)
     return ("pitch sources: %d tunes, %d frames and %d ticks against the model and the reader's"
             " record, four tunes at %d more addresses, init of two with long sources at %d, %d"
             " branches for a deferred start in five cores, %d calls with a tick before one of"
-            " their instructions, and %d calls that come too early" % (
+            " their instructions, %d calls that come too early, and %d ticks where a start waits"
+            " under a cut of one to three rows" % (
                 len(tunes), frames, ticks, len(addresses) + bounds, rooms, pitch_branches(),
-                inside, early))
+                inside, early, waited))
+
+
+def pitch_two_rows(code, symbols):
+    """Plays a pitch source under cuts of one, two and three rows, while a
+    deferred start of the same source waits and then runs. Under a cut of two
+    rows, the row before the last one is also the first one, so the handler for
+    the first row has to go on at the one with the hook (68k/player/pitch_cut.S).
+    Returns the number of ticks."""
+    ticks = 0
+    for target in (pitch_tunes.PITCH_TONE, pitch_tunes.PITCH_BUZZER):
+        for span in (1, 2, 3):
+            levels = [row * 3 % 7 for row in range(8)]
+            values = [[v, 8 + v] for v in levels] if target == pitch_tunes.PITCH_BUZZER else levels
+            timer = pitch_tunes.started(1, target, 300, count=200)
+            timer["source"].update({3: 1, 6: 1})
+            timer["target"].update({3: target, 6: target})
+            timer["note"].update({3: 420, 6: 333})
+            timer.update(deferred={3: 1, 6: 1}, first={0: 4, 3: 3, 6: 4},
+                         last={0: 3 + span, 3: 2 + span, 6: 3 + span})
+            tune = pitch_tunes.written("A cut of %d rows" % span, 9, [values],
+                                       [[40 * level for level in range(8)]], {"A": timer})
+            at, _ = built("cut-%d-%d" % (target, span), tune)
+            try:
+                ticks += check(at, *played_on(at, code, symbols), kit=True)[1]
+            except AssertionError as e:
+                raise AssertionError("target %d, a cut of %d rows, %s: %s" % (target, span, at, e))
+    return ticks
 
 
 def tone_periods(fine, had, writes):

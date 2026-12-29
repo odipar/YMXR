@@ -178,8 +178,9 @@ ymxr_qfill:     add.w   d1,d1
                 move.w  d0,(a5,d3.w)
                 move.w  (a4,d1.w),d3
                 move.w  (a5,d3.w),CH_END+PX_AIM+2(a5)
-                subq.w  #4,d1
-                cmp.w   PR_FIRST(a6),d1         ; row F can be that row
+                move.w  PR_FIRST(a6),d1
+                move.w  (a4,d1.w),d1
+                cmp.w   CH_AIM2(a5),d1          ; row F can be that row
                 bne.s   .linked
                 move.w  d0,CH_ENTRY+PX_AIM+2(a5)
 .linked:
