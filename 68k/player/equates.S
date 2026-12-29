@@ -513,8 +513,8 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ;   ymxr_mperf) to the next row of the effect. That row tests at play whether
 ;   the tick has made the start (ymxr_emake).
 ; - 2 in a row that has dropped a deferred start (deferred.S, ymxr_pend). If
-;   the row starts a square that keeps its place, the vector is set at play
-;   from the running handler (ymxr_esquare).
+;   the row starts a square without a reset of the place, the vector is set
+;   at play from the running handler (ymxr_esquare).
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 MARK_STOP       equ     6

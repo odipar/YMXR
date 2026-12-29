@@ -1111,8 +1111,8 @@ ymxr_pnload     equ     *
                 move.w  d7,INST_SKIP(a6)        ; the skip back
                 cmp.b   #-2,d5
                 bne.s   .done
-                movea.l INST_BACKA(a6),a2       ; the hook taken out, and the
-                move.w  INST_BACKW(a6),(a2)     ; start made here
+                movea.l INST_BACKA(a6),a2       ; the word back in place of the
+                move.w  INST_BACKW(a6),(a2)     ; hook, and the start made here
                 bra.s   .came
                 .endif
 .done:          move.b  2(a3),d0
