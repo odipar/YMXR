@@ -2010,10 +2010,10 @@ deferred starts:
 
 | Source, with a deferred start | Immediate start | Deferred start after another pitch source | After a source of volumes | After the same source | Init | Init with a third chain |
 |---|---|---|---|---|---|---|
-| 8 rows, 8 levels | 2,474 to 3,430 | 4,782 to 5,728 | 5,420 to 5,558 | 5,524 to 5,682 | 44,630 to 44,878 | 51,118 to 51,550 |
-| 16 rows, 8 levels | 2,646 to 3,590 | 4,954 to 5,888 | 5,584 to 5,710 | 5,724 to 5,878 | 71,720 to 72,872 | 82,316 to 84,184 |
-| 32 rows, 16 levels | 3,554 to 4,302 | 5,828 to 6,550 | 6,372 | 6,540 to 6,598 | 196,846 | 215,826 |
-| 64 rows, 16 levels | 4,412 to 5,192 | 6,654 to 7,440 | 7,262 | 7,424 to 7,496 | 381,060 | 416,836 |
+| 8 rows, 8 levels | 2,496 to 3,392 | 4,580 to 5,466 | 5,054 to 5,192 | 5,262 to 5,420 | 44,630 to 44,878 | 51,118 to 51,550 |
+| 16 rows, 8 levels | 2,668 to 3,552 | 4,752 to 5,626 | 5,218 to 5,344 | 5,462 to 5,616 | 71,720 to 72,872 | 82,316 to 84,184 |
+| 32 rows, 16 levels | 3,576 to 4,264 | 5,626 to 6,288 | 6,006 | 6,278 to 6,336 | 196,846 | 215,826 |
+| 64 rows, 16 levels | 4,434 to 5,154 | 6,452 to 7,178 | 6,896 | 7,162 to 7,234 | 381,060 | 416,836 |
 | 64 rows, 16 levels, in steps of 5 | 4,724 to 5,768 | 7,032 to 8,148 | 7,706 to 7,978 | 7,670 to 8,104 | 386,526 | 422,610 |
 
 A source has a third chain of handlers if a deferred start of it can come
@@ -2027,7 +2027,7 @@ while it runs (BINARIES.md 1.6).
 | a row that sets no column, with 3 timers | 104 |
 | a row that sets no column, with 4 timers | 108 |
 | 1,000 entries of a scale, at init | 86,000 |
-| a deferred start of a source of volumes, after a pitch source | 3,168 |
+| a deferred start of a source of volumes, after a pitch source | 2,884 |
 | the switch of a deferred start on Timer A or B | 104 |
 | the switch of a deferred start on Timer A or B, with `timerReset` | 134 |
 | the switch of a deferred start on Timer C or D | 144 |
