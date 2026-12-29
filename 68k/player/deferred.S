@@ -18,19 +18,23 @@ ymxr_take:      COPYARM a3
 ;
 ; d4 is the effect. Returns Z if no start is pending after it, and a3 is
 ; the record. a5 is clobbered. ymxr_pend0 is the same with 0 in d5.
-; ymxr_pendm first masks the timer (effect.S, MASK). It gets the mask
-; register and the bit in d3 as ymxr_widestart does (start.S), and
-; returns the bit to set again.
-ymxr_pendm:     swap    d3
-                movea.w d3,a5
-                swap    d3
-                MASK    d3,(a5),d5
+; ymxr_pendr and ymxr_pendr0 have the record in a3 already, and do not read
+; d4. ymxr_pendm is ymxr_pendr0, but first masks the timer (effect.S, MASK).
+; It gets the mask register and the bit in d3 as ymxr_widestart does
+; (start.S), and returns the bit to set again.
 ymxr_pend0:     moveq   #0,d5
 ymxr_pend:      move.w  d4,-(sp)
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; its record
-                move.w  sr,-(sp)
+                bra.s   ymxr_pendrec
+ymxr_pendm:     swap    d3
+                movea.w d3,a5
+                swap    d3
+                MASK    d3,(a5),d5
+ymxr_pendr0:    moveq   #0,d5
+ymxr_pendr:     move.w  d4,-(sp)
+ymxr_pendrec:   move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 movea.l FX_HOOK(a3),a5
                 move.w  FX_HOOKW(a3),d4
@@ -71,8 +75,8 @@ ymxr_sqreset:   movea.l (a5),a4
 ; installer is changed with the timer masked (effect.S, MASK). The bit
 ; to set again is then in the high word of d7.
 ;
-; d1 is the count column, d2 the control byte, d3 the source and d4 the
-; effect. Returns Z if the start is pending. Returns NZ if the timer is
+; d1 is the count column, d2 the control byte, d3 the source, d4 the
+; effect and a3 its record. Returns Z if the start is pending. Returns NZ if the timer is
 ; stopped. d1 is then the source, for a start in this frame. d0, d1, d4,
 ; d5 and a3 to a5 are clobbered, and a2 becomes the address of the YM
 ; again.
@@ -82,16 +86,15 @@ ymxr_sqreset:   movea.l (a5),a4
 ; into the handler as immediates. A source that steps a place uses the
 ; lookup instance in the bank that does not run. Its page is prepared
 ; while interrupts are still enabled (ymxr_lstart).
+                .if     YMXR_ROWS=0
+ymxr_armev:
+                .endif
 ymxr_arm:       movem.l d3/d6-d7/a6,-(sp)       ; the source at 4(sp) below
                 move.w  sr,-(sp)
                 move.w  d4,d6                   ; the effect
                 lea     ymxr_timers(pc),a6
                 lsl.w   #3,d4
                 adda.w  d4,a6                   ; its timer
-                move.w  d6,d4
-                mulu    #FX_SIZE,d4
-                lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; its record
                 tst.b   FX_PENDING(a3)
                 beq.s   .first
                 .if     YMXR_MAP
@@ -400,9 +403,13 @@ ymxr_arm_run    equ     *
                 bmi.s   .h1                     ; a square and one row by
                 cmp.b   #1,d5                   ; their handler; a handler
                 beq.s   .h2                     ; that steps a place by its
-                WBASE   a5                      ; kind, the lookup instance's
+                moveq   #0,d0                   ; kind, the lookup instance's
+                moveq   #10,d1
+                tst.b   d5                      ; the general handler, as
+                beq.s   .kind                   ; ymxr_kindof returns it
+                WBASE   a5
                 bsr.w   ymxr_kindof
-                tst.b   FX_RUN(a3)              ; where the source runs
+.kind:          tst.b   FX_RUN(a3)              ; where the source runs
                 bne.s   .hk                     ; through a transformation
                 move.w  d1,d0
 .hk:            add.w   d0,d0

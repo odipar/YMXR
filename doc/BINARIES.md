@@ -544,11 +544,11 @@ not change these sizes.
 | Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
 |---|---:|---:|---:|
 | Base | 2,196 | 3,616 | 602 |
-| Defer | 2,372 | 2,612 | 92 |
+| Defer | 2,372 | 2,836 | 204 |
 | Map | 2,344 | 4,892 | 1,126 |
 | Map, absolute | 2,344 | 5,036 | 1,198 |
-| Defer and map | 2,520 | 2,760 | 92 |
-| Defer and map, absolute | 2,520 | 2,760 | 92 |
+| Defer and map | 2,520 | 2,984 | 204 |
+| Defer and map, absolute | 2,520 | 2,984 | 204 |
 | Monitor increment | 0 | 0 | 0 |
 
 The *descriptor* is bytes 12 to 35, or to 39 with lookup. In a buffered
@@ -741,8 +741,10 @@ kinds of slot:
   for the registers, and 68000 code for all other writes.
 - **With bit 3**, it is a *slot of a row*. Advance reads the next row
   and copies it into the slot, together with the values for the
-  registers. Play does the rest of the frame procedure, and reads the
-  timers itself.
+  registers. For each effect that defers a start in this row, it also
+  writes an *event*: the address of the routine for this start, and the
+  values that depend only on the row. Play does the rest of the frame
+  procedure, and reads the timers itself.
 
 Advance does not write to the chip, the MFP, the vectors or the
 handlers. It writes only to the workspace, and to memory that a tick
@@ -777,7 +779,7 @@ two, init returns -1 (2.7 step 6). If the host does not supply a ring,
 the core uses two slots of S bytes in its workspace, which has 2 ×
 `FRAME_MAX` bytes for them, with L0 and a G of 0.
 
-A slot of a row is 92 bytes for every subtune. For a slot of code S is
+A slot of a row is 204 bytes for every subtune. For a slot of code S is
 calculated like this. Begin with the 40 bytes of the frame. For each
 effect that the tune uses, bits 0 to 3 of byte 8, add its longest
 path, from row i of the second table. i is bits 6 to 4 of byte 8, plus 8
@@ -817,7 +819,7 @@ change them.
 | 15 | 96 | 166 | 184 |
 
 `FRAME_MAX` is the largest S that a core can need, at offset 36 of the
-descriptor, or 40 with lookup (2.2). It is 92 for slots of a row. For
+descriptor, or 40 with lookup (2.2). It is 204 for slots of a row. For
 slots of code it is the S for four effects with row 15, a sync, claims,
 a G other than 0 and, with lookup, copy from frame.
 
@@ -830,6 +832,7 @@ a G other than 0 and, with lookup, copy from frame.
 | 36 | 2 | Next slot index, 0 in last slot |
 | 38 | | Slot of code: frame code ending in `jmp (a5)` |
 | 38 | 54 | Slot of a row: the row, in the order of the packed table |
+| 92 | 112 | Slot of a row: an event of 28 bytes for each effect |
 
 Init writes bytes 0 to 7 and the word at 36. When play enters the code
 of a slot, `a0` is the workspace, `a3` the slot, `a4` the base of the

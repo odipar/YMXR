@@ -1001,7 +1001,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  sr,d3
                 move.w  #$2700,sr
                 moveq   #0,d5
-                bsr.w   ymxr_pend
+                bsr.w   ymxr_pendr
                 bne.s   .waits
                 move.w  d3,sr                   ; the tick has performed it
 .waits:         move.b  FX_CRUN(a3),d0

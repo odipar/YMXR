@@ -480,6 +480,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 ENDPIECE lookup_1
                 .endif
 .square:
+                .if     YMXR_LOOPS<>1
                 .if     YMXR_LOOPS
                 PIECE   lookup_8
                 .endif
@@ -525,6 +526,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 rts
                 .if     YMXR_LOOPS
                 ENDPIECE lookup_8
+                .endif
                 .endif
                 .if     YMXR_LOOPS
 ; A short loop or a square, in the routine for these (loops.S). A link with

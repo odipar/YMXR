@@ -65,7 +65,11 @@ ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
 ; effects for which it keeps these handlers. The complete core has the
 ; handlers, and plays without them.
                 PIECE   loop_2
+                .if     YMXR_LOOPS=1
+ymxr_k_four:    dc.w    $000F
+                .else
 ymxr_k_four:    dc.w    $0000
+                .endif
                 .if     YMXR_MAP=0
                 AT      square,ymxr_sq
                 .endif

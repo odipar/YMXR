@@ -291,6 +291,7 @@ ymxr_remap_vec  equ     *                       ; (pitch_wait.S)
                 ENDPIECE lookup_9
                 .endif
 .square:
+                .if     YMXR_LOOPS<>1
                 .if     YMXR_LOOPS
                 PIECE   lookup_10
                 .endif
@@ -334,6 +335,7 @@ ymxr_rlevel     equ     *                       ; between the two writes: the
                 bra.s   .done
                 .else
                 bra.w   .done                   ; past the piece loop_6
+                .endif
                 .endif
                 .if     YMXR_LOOPS
                 ENDPIECE lookup_10

@@ -1001,6 +1001,12 @@ ymxr_sites:
                 .if     YMXR_DEFER
                 dc.w    d_17-ymxr_frame+2,SITE_DEFER+17,d_21-ymxr_frame+2,SITE_DEFER+21
                 dc.w    d_25-ymxr_frame+2,SITE_DEFER+25,d_29-ymxr_frame+2,SITE_DEFER+29
+                .if     YMXR_ROWS
+                dc.w    e_15-ymxr_frame+2,SITE_DEFER+15,e_16-ymxr_frame+2,SITE_DEFER+16
+                dc.w    e_19-ymxr_frame+2,SITE_DEFER+19,e_20-ymxr_frame+2,SITE_DEFER+20
+                dc.w    e_23-ymxr_frame+2,SITE_DEFER+23,e_24-ymxr_frame+2,SITE_DEFER+24
+                dc.w    e_27-ymxr_frame+2,SITE_DEFER+27,e_28-ymxr_frame+2,SITE_DEFER+28
+                .endif
                 .if     YMXR_MAP
                 dc.w    d_30-ymxr_frame+2,SITE_DEFER+30,d_31-ymxr_frame+2,SITE_DEFER+31
                 dc.w    d_32-ymxr_frame+2,SITE_DEFER+32,d_33-ymxr_frame+2,SITE_DEFER+33

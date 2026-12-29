@@ -366,6 +366,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; (ticks.S, SQUARE). The place is the row that a tick plays next, which is
 ; that of the handler that the vector names. A start that does not reset
 ; the place keeps the half in which the square is.
+                .if     YMXR_LOOPS<>1
                 EPIECE  square,_3,\fx
 \{tick}_square: lea     \sq(pc),a5
                 .if     YMXR_CODED
@@ -475,6 +476,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 EENDPIECE square,_3,\fx
+                .endif
                 .if     YMXR_LOOPS
 ; A short loop or a square, in a routine that all effects share (loops.S). A
 ; link with the short loops has this piece instead of the one above. A source
@@ -677,7 +679,12 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d3,d1
                 bra.w   \{tick}_start
 \{tick}_look:   lea     \fx(a0),a3              ; the record, the effect's
+                .if     YMXR_ROWS&YMXR_PERF&YMXR_CALLBACKS
+                lea     ymxr_ref(pc),a5         ; too far in this core for one
+                lea     \lk-ymxr_ref(a5),a5     ; displacement (init.S, HANDLER)
+                .else
                 lea     \lk(pc),a5              ; monitor in)
+                .endif
                 move.b  ymxr_htab+(LOOK_KINDS*((\fx-WS_FX)/FX_SIZE))(pc),d5 ; lookup kind, the page byte
                 move.w  #\vector,d1             ; of its page 0 and the vector
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
@@ -868,8 +875,13 @@ q\{ct}:         bra.w   \{tick}_done
 .amap\~:                                        ; row (1.10.3)
                 .endif
                 DREAD   \cn                     ; the count column
+                lea     \fx(a0),a3
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
-\{tick}_dcall:  bsr.w   ymxr_arm                ; the pitch code in a tune that
+                .if     YMXR_ROWS
+                lea     (\fx-WS_FX)/FX_SIZE*EV_SIZE+ROW_MAX(a1),a4 ; its event
+                lea     (\fx-WS_FX)/FX_SIZE*8+ymxr_timers(pc),a2
+                .endif
+\{tick}_dcall:  bsr.w   ymxr_armev              ; the pitch code in a tune that
                                                 ; defers a start on a pitch
                                                 ; source (pitch_wait.S)
                 beq.w   \{tick}_done
@@ -879,20 +891,20 @@ q\{ct}:         bra.w   \{tick}_done
 ; switch, the record is updated first. A normal start drops the pending
 ; one, and a deferred start replaces it.
 \{tick}_pending:
-                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                lea     \fx(a0),a3
                 moveq   #1,d5                   ; dropped
                 tst.b   d2
                 bpl.s   .pend\~
                 btst    #3,d2
                 beq.s   .pend\~
                 moveq   #0,d5                   ; replaced: the record settled
-.pend\~:        bsr.w   ymxr_pend
+.pend\~:        bsr.w   ymxr_pendr
                 bra.s   \{tick}_go
 \{tick}_drop:   tst.b   \fx+FX_PENDING(a0)      ; a stop drops a pending start
                 beq.w   \{tick}_stop
-                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                lea     \fx(a0),a3
                 moveq   #1,d5
-                bsr.w   ymxr_pend
+                bsr.w   ymxr_pendr
                 bra.w   \{tick}_stop
 ; A row that leaves the source column unset. A pending start stays
 ; pending, and if a tick has made the switch, the record is updated. In
@@ -900,8 +912,8 @@ q\{ct}:         bra.w   \{tick}_done
 ; (buffer.S, ymxr_mprow).
 \{tick}_retune: tst.b   \fx+FX_PENDING(a0)
                 beq.w   \{tick}_rate
-                moveq   #(\fx-WS_FX)/FX_SIZE,d4
-                bsr.w   ymxr_pend0
+                lea     \fx(a0),a3
+                bsr.w   ymxr_pendr0
                 bra.w   \{tick}_rate
                 EENDPIECE defer,_1,\fx
                 .endif
@@ -1159,7 +1171,7 @@ q\{ct}:         bra.w   \{tick}_done
                 tst.b   \fx+FX_PENDING(a0)
                 beq.s   .now\~
                 move.l  #(((\ier+12)&$FFFF)<<16)|(1<<\bit),d3
-                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                lea     \fx(a0),a3
                 bsr.w   ymxr_pendm
                 move.w  d3,(sp)
 .now\~:

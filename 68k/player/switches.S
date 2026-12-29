@@ -133,7 +133,7 @@ LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
 ; The buffered player (BINARIES.md 2.12), off by default (rmac
-; -dYMXR_CODED=1 turns it on). Its advance does the work of a frame before
+; -dYMXR_BUFFERED=1 turns it on). Its advance does the work of a frame before
 ; the call of play, and stores the frame in a slot of a ring. A slot has the
 ; register block, and 68000 code for the other writes. The call of play then
 ; runs one slot. This player can have the lookup (YMXR_MAP=1) and deferred

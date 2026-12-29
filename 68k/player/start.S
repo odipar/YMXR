@@ -942,6 +942,11 @@ ymxr_wenv       equ     *
                 PIECE   effects_8
 ymxr_rem:       cmp.l   d4,d3
                 bcs.s   .in
+                .if     YMXR_DEFER
+                sub.l   d4,d3                   ; less than twice R: no
+                cmp.l   d4,d3                   ; division
+                bcs.s   .in
+                .endif
                 cmp.l   #$FFFF,d4
                 bhi.s   .long
                 move.l  d3,d5

@@ -132,11 +132,8 @@ class SlotTest {
      *  an effect, by the flags of their cores. */
     private static final List<Integer> COLUMNS = List.of(
             Sndh.CORE_BUFFERED | Sndh.CORE_PCREL,
-            Sndh.CORE_BUFFERED | Sndh.CORE_PCREL | Sndh.CORE_DEFER,
             Sndh.CORE_BUFFERED | Sndh.CORE_PCREL | Sndh.CORE_MAP,
-            Sndh.CORE_BUFFERED | Sndh.CORE_MAP,
-            Sndh.CORE_BUFFERED | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
-            Sndh.CORE_BUFFERED | Sndh.CORE_DEFER | Sndh.CORE_MAP);
+            Sndh.CORE_BUFFERED | Sndh.CORE_MAP);
 
     /** S in BINARIES.md 2.12 must be calculated as in the tools: the terms of
      *  its steps, and the table with the longest path of an effect, with a

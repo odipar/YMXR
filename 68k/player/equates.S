@@ -684,7 +684,28 @@ FX_COPY         equ     0
 FX_NEAR         equ     8*6
                 .if     YMXR_ROWS
 ROW_MAX         equ     54                      ; the most columns
-FRAME_MAX       equ     BS_CODE+ROW_MAX
+; The armed event of an effect, in a slot after the row. The advance writes it
+; for a row that defers a start (rows.S, ymxr_events), and play reads it
+; from the first field to the last (ymxr_sarm).
+EV_RUN          equ     0               ; a word: the routine, from ymxr_sgo
+EV_ACUT         equ     2               ; a byte: FX_ACUT, for no cut
+EV_SELECT       equ     3               ; a byte: the select
+EV_SELAT        equ     4               ; a word: the place of the select in
+                                        ; the installer
+EV_SELP         equ     6               ; a byte: the select at the bits of the
+                                        ; timer in its control register
+EV_SOURCE       equ     7               ; a byte: the source
+EV_SKIP         equ     8               ; a word: that of the reset of the
+                                        ; timer in the installer
+EV_HANDLER      equ     10              ; the handler in bank 0
+EV_CELL         equ     14              ; the loop cell of the source, -1 for a
+                                        ; square and -2 for one row
+EV_FIRST        equ     18              ; its first row
+EV_ROWS         equ     22              ; R
+EV_VALUES       equ     26              ; the rows of a square, or the one row
+EV_SIZE         equ     28
+SLOT_ROWS       equ     BS_CODE+ROW_MAX+(4*EV_SIZE)
+FRAME_MAX       equ     SLOT_ROWS
                 .else
 FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+42+36+4+(8*6)+2+FX_COPY+FX_NEAR
                 .endif

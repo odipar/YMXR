@@ -111,7 +111,11 @@ ymxr_base:      bra.w   YMXR_init
                 .if     YMXR_MAP
                 .include "player/pitch_init.S"
                 .endif
-; For the same reason a deferred start that waits on copy from frame is here.
+; For the same reason the ring of rows is here, and a deferred start that waits
+; on copy from frame.
+                .if     YMXR_ROWS
+                .include "player/rows.S"
+                .endif
                 .if     YMXR_MAP&YMXR_DEFER
                 .include "player/copy_wait.S"
                 .endif
@@ -124,9 +128,6 @@ ymxr_base:      bra.w   YMXR_init
                 .endif
                 .if     YMXR_CODED
                 .include "player/buffer.S"
-                .endif
-                .if     YMXR_ROWS
-                .include "player/rows.S"
                 .endif
 
                 .include "player/init.S"

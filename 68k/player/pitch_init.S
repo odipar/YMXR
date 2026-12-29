@@ -91,7 +91,7 @@
 ; branch of PCUTROW. The buffered player has the first one alone.
                 .macro  PWAITAIMS at,block,i,tick
                 PIECE   \{block}_3
-                dc.w    \{tick}_dcall-ymxr_frame+2,ymxr_arm-ymxr_frame,\{at}_wa-ymxr_frame,1<<\i
+                dc.w    \{tick}_dcall-ymxr_frame+2,ymxr_armev-ymxr_frame,\{at}_wa-ymxr_frame,1<<\i
                 dc.w    \{at}_xg-ymxr_frame+2,ymxr_qmove-ymxr_frame,ymxr_wmove-ymxr_frame,1<<\i
                 ENDPIECE \{block}_3
                 .endm

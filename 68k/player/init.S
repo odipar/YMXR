@@ -42,7 +42,7 @@
 ; error (Pieces.cut of the build reports it). In those cores a2 is at ymxr_ref,
 ; which is near enough to both.
                 .macro  HANDLER first
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_PERF|YMXR_CALLBACKS|YMXR_BUFFERED)
                 lea     \first-ymxr_ref(a2),a5
                 .else
                 lea     \first(pc),a5
@@ -532,8 +532,13 @@ YMXR_init:
                 move.l  d6,-(sp)
                 moveq   #0,d6
 .banks:
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                .if     YMXR_DEFER&YMXR_MAP&(YMXR_PERF|YMXR_CALLBACKS|YMXR_BUFFERED)
                 lea     ymxr_ref(pc),a2         ; for HANDLER
+                .if     YMXR_ROWS
+                lea     ymxr_bank1-ymxr_ref(a2),a5  ; as far from its compare
+                lea     ymxr_sbank+2(pc),a3         ; in rows.S
+                move.l  a5,(a3)
+                .endif
                 .endif
 ; The tick handlers. In each one, init writes the addresses of its cells into
 ; the instructions that step the place and that repeat the source. Until a
@@ -792,7 +797,11 @@ YMXR_init:
                 PIECE   synced_1
                 tst.w   d6
                 bne.s   .linkedsyn
+                .if     YMXR_ROWS&YMXR_MAP
+                lea     ymxr_syn0-ymxr_ref(a2),a5       ; as in HANDLER
+                .else
                 lea     ymxr_syn0(pc),a5
+                .endif
                 move.b  ymxr_k_synced+1(pc),d4
                 moveq   #3,d2
 .linksyn:       lsr.b   #1,d4
