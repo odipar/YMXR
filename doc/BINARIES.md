@@ -539,7 +539,9 @@ In an assembled core the offsets of the subtunes, the workspace and the
 pages are 0, and the tool that writes the file fills them in. The next
 table has the sizes of the workspace in bytes. A row is for both ways to
 read, unless the next row is for absolute reads. The raster monitor does
-not change these sizes.
+not change these sizes. In a linked core field 20 is lower, because its
+workspace only has room for the subtunes ([the
+workspace](LINKER.md#the-workspace)).
 
 | Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
 |---|---:|---:|---:|
@@ -583,7 +585,7 @@ N unsigned longs, the offsets of bound tunes 1 to N from the start of
 the core (3.1).
 
 **2.6 Workspace.** It begins at align(core address + field 32), with
-`YMXR_FIXED` bytes. Then comes the memory of field 12 of the bound tune:
+the bytes of field 20. Then comes the memory of field 12 of the bound tune:
 the state block of the image, and in versions 12 and 13 the parts of 1.6.
 The file ends with align(field 20 + the largest field 12) + 2 zero bytes
 for it. The 2 extra bytes are needed because the file can be loaded at
@@ -773,8 +775,9 @@ For each subtune, init calculates the size S of the largest slot from
 bytes 8 and 10 of the bound tune (1.1) and from G. Slot i begins at i ×
 S, and the ring has floor(min(B, 32,766) / S) slots. With fewer than
 two, init returns -1 (2.7 step 6). If the host does not supply a ring,
-the core uses two slots of S bytes in its workspace, which has 2 ×
-`FRAME_MAX` bytes for them, with L0 and a G of 0.
+the core uses two slots of S bytes in its workspace, with L0 and a G of
+0. A whole core has 2 × `FRAME_MAX` bytes for them, and a linked one two
+slots of the largest S of its subtunes.
 
 A slot of a row is 272 bytes for every subtune. For a slot of code S is
 calculated like this. Begin with the 40 bytes of the frame. For each
@@ -1839,7 +1842,8 @@ the bound tune. The host also does this:
   (4.8). With lean ticks the timer can do that as soon as the level is
   5.
 
-These blocks are at the end of the `YMXR_FIXED` bytes, in this order.
+These blocks are at the end of the bytes of field 20, in this order. In a
+linked core the ring slots can be smaller (2.12).
 Init clears the claims block before it reads the claim list.
 
 | Workspace block | Bytes | Condition |

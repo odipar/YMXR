@@ -13,6 +13,9 @@ two banks of handlers, the same parts are left out of both. If no
 subtune has an effect, the code that sets effects up and stops them is
 left out too.
 
+The linker also makes [the workspace](#the-workspace) smaller, to the
+size that the subtunes need.
+
 If the tunes have short loops, the linker can also select a handler for
 each row of them, for [cheaper ticks](#short-loops). The whole core has
 that code, but only a linked player uses it.
@@ -576,6 +579,8 @@ zero 15638 synced
 twin square0_2 square0_1
 align lt0_1 28 21078 0 20942
 field 52 2 claims_8..effect3_6+1
+sources 8 1122 1134 1142
+slots 2 20 6840 7998
 ```
 
 The offsets differ from release to release.
@@ -590,6 +595,8 @@ The offsets differ from release to release.
 | `twin` | Second-bank piece, first-bank piece | Copy the first-bank piece into the second bank. |
 | `align` | Gap, B, A, N, optional W | Adjust the gap length to preserve page alignment. |
 | `field` | Offset, width in bytes, pieces with coefficients | Adjust a signed byte or word for omitted pieces. |
+| `sources` | Coefficient, offsets of words | Adjust each word for a workspace with room for fewer sources. |
+| `slots` | Coefficient, offsets of words | Adjust each word for a workspace with smaller slots. Only for a buffered core without deferred starts. |
 
 **Alignment.** In both cores, `(end of gap + B) mod 256` must equal `(A +
 N) mod 256`.
@@ -608,6 +615,16 @@ piece of L bytes is left out, `-c × L` is added to the field. Several
 pieces that follow one another in the list, with the same coefficient,
 are written as the first and the last name with `..` between them, and
 then c.
+
+**The words of the workspace.** A `sources` record has the words that
+become c smaller for each source for which the workspace has less room,
+and a `slots` record those that become c smaller for each byte that a
+slot is smaller. Most of these words are displacements from the first
+byte of the workspace. For them c is 8 or 16, and 2 for the slots. The
+build finds them by assembling the core with `YMXR_SOURCES` 1 lower, and
+with `YMXR_SLOT` 2 lower. It then assembles the core with 0 sources and
+with the smallest slot, 42 bytes. If the length of the core changes, or
+if a word does not change in proportion, the build stops.
 
 **How does the build find the fields?** It assembles the core, and reads
 the labels of the pieces from an object file of rmac. With
@@ -696,6 +713,30 @@ core without short loops.
 for each piece in its record. If the result does not fit the field, that
 is an error. Then the masks are written, and the `zero` records are
 applied.
+
+<a id="the-workspace"></a>
+
+**The workspace.** The whole core has room in its workspace for 127
+sources, 16 bytes each, because a source column has seven bits. A
+buffered core also has two slots of `FRAME_MAX` bytes there (BINARIES.md
+2.12). An SNDH file plays only the subtunes in it, so the linker
+reduces both:
+
+- With S sources in the subtune that has the most, the workspace is
+  2,032 - 16 × S bytes smaller. Copy from frame counts as a source.
+- The two slots get the size of the largest slot that a subtune needs
+  with a G of 0. In a core with deferred starts every slot is 272 bytes,
+  and the slots keep that size.
+
+The linker subtracts c times the difference from each word in the
+`sources` and `slots` records. One of these words is the size of the
+workspace at offset 20 of the core. A field with `FRAME_MAX` in the
+descriptor keeps its value. The number of cycles stays the same, because
+only displacements and constants change.
+
+A host player (BINARIES.md 7) keeps the workspace of the whole core,
+because a host can load a tune with more sources than the tunes for
+which the player was linked.
 
 **What are the `zero` records for?** A reference to a label in a piece
 that was left out is, after the link, one to the next byte that was

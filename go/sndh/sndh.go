@@ -219,6 +219,19 @@ func Slot(flags, effects, sync, g int) int {
 	return max(size, SlotEnd)
 }
 
+// slotIn returns S of this tune in the two slots of the workspace, for which G
+// is 0.
+func slotIn(flags int, tune ymxr.File) int {
+	sync := 0
+	if ymxr.HasSyncs(tune.Effects) {
+		sync |= 0x80
+	}
+	if !tune.Claims.Empty() {
+		sync |= 0x20
+	}
+	return Slot(flags, tune.Effects&0xFF, sync, 0)
+}
+
 // SlotOf returns S of a subtune, counted from 0, of the file whose core
 // begins at core, with the value of G that a program uses for it.
 func SlotOf(bytes []byte, core, subtune int) int {
@@ -429,7 +442,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		pcrel = ymxr.GetWord(core, CoreFlagsAt)&corePcrel != 0
 	}
 	if core == nil {
-		core, err = chosen(options, pcrel, defers, maps, read, loops)
+		core, err = chosen(options, pcrel, defers, maps, read, loops, true)
 		if err != nil {
 			return nil, err
 		}
@@ -450,7 +463,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 			parts, fronts = near, len(front)
 		} else if named == nil && options.Ticks == Chosen {
 			pcrel = false
-			core, err = chosen(options, false, defers, maps, read, loops)
+			core, err = chosen(options, false, defers, maps, read, loops, true)
 			if err != nil {
 				return nil, err
 			}
@@ -1089,9 +1102,10 @@ func ChosenLoops(options Options, defers bool, tunes []ymxr.File) int {
 
 // chosen returns the core that the options select, and with Link the same
 // core with only the blocks that the set needs (doc/LINKER.md). loops is the
-// result of ChosenLoops.
+// result of ChosenLoops. With only the core plays no other tunes than these,
+// and its workspace is reduced to what they need.
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
-	loops int) ([]byte, error) {
+	loops int, only bool) ([]byte, error) {
 	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks,
 		options.Buffered)
 	core, err := binaries.Read(name)
@@ -1102,5 +1116,9 @@ func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File,
 	if err != nil {
 		return nil, err
 	}
-	return Link(core, table, BlocksOf(tunes, loops, options.Buffered && !defers))
+	blocks := BlocksOf(tunes, loops, options.Buffered && !defers)
+	if !only {
+		tunes = nil
+	}
+	return Link(core, table, blocks, tunes)
 }

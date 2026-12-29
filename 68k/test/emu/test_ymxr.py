@@ -7802,7 +7802,7 @@ def pitch_early(at, code, symbols):
             calls += 1
         ticks(66)
         for i in range(4):
-            record = workspace + equate("WS_FX") + i * equate("FX_SIZE")
+            record = workspace + equate("WS_FX", symbols) + i * equate("FX_SIZE", symbols)
             assert not (ready(i) and m.byte(record + equate("FX_PENDING"))
                         and m.word(m.long(record + equate("FX_HOOK")))
                         != m.word(record + equate("FX_HOOKW"))), \
@@ -14662,17 +14662,30 @@ def link(core, table, blocks_out, tests):
 # An SNDH file that ymxr-sndh has linked (linked_file): its bytes from the
 # first one of the core, the flags and the name of the core, the blocks left
 # out, the assembled core and its symbols, its table (pieces_of), the bytes of
-# the linked core, and how many bytes each piece loses.
+# the linked core, how many bytes each piece loses, and the switches for the
+# size of the workspace (room_for).
 LinkedFile = collections.namedtuple(
-    "LinkedFile", "body flags name blocks_out core symbols table linked lost")
+    "LinkedFile", "body flags name blocks_out core symbols table linked lost room")
+
+
+def room_for(tunes, flags):
+    """The switches that assemble a core with these flags with a workspace for
+    only these bound tunes (doc/LINKER.md): the largest number of sources, and
+    for a ring of code the largest slot with G 0."""
+    out = ["-dYMXR_SOURCES=%d" % max(tune.tables + (tune.copy is not None) for tune in tunes)]
+    if flags & 0x88 == 0x80:
+        out.append("-dYMXR_SLOT=%d" % max(slot_bytes(tune, build(flagged(flags)), 0)
+                                          for tune in tunes))
+    return out
 
 
 def linked_file(ym, defines):
     """Makes an SNDH file with ymxr-sndh for one tune, or for a list of tune
     files that ymxr-multi joins in their order. Returns a LinkedFile. The
-    assembled core is linked here with the same blocks left out as the tool
-    reports, and the bytes must be the same, except for the longs that the
-    tool patches (doc/LINKER.md, The check)."""
+    core is assembled with the workspace of these tunes (room_for), and linked
+    here with the same blocks left out as the tool reports. The bytes must be
+    the same, except for the longs that the tool patches (doc/LINKER.md, The
+    check)."""
     work = tempfile.mkdtemp()
     if isinstance(ym, list):
         r = spawned([os.path.join(ROOT, "bin", "ymxr-multi"), "-silent"] + ym,
@@ -14699,13 +14712,16 @@ def linked_file(ym, defines):
     flags = struct.unpack(">H", body[22:24])[0]
     assert core_name(flags) == name, "the file's flags read %s, and the report %s" % (
         core_name(flags), name)
-    core_code, core_symbols = build(flagged(flags), "YMXR_sndh.S")
+    tunes = [Tune(bind(convert(one, work)[0], work), work)
+             for one in (ym if isinstance(ym, list) else [ym])]
+    room = room_for(tunes, flags)
+    core_code, core_symbols = build(flagged(flags) + room, "YMXR_sndh.S")
     table = pieces_of(name)
     # The report has only the blocks with code. What the heads test is read
     # from the rows of each tune here.
     tests = set()
-    for one in ym if isinstance(ym, list) else [ym]:
-        tests |= head_tests(Tune(bind(convert(one, work)[0], work), work), blocks_out)
+    for tune in tunes:
+        tests |= head_tests(tune, blocks_out)
     ours, lost = link(core_code, table, blocks_out, tests)
     assert len(ours) == int(said.group(2)), "the rig links %d bytes, and the tool %s" % (
         len(ours), said.group(2))
@@ -14714,7 +14730,7 @@ def linked_file(ym, defines):
     patched = 40 if "map" in name else 36
     assert body[:28] == ours[:28] and body[patched:len(ours)] == ours[patched:], \
         "the core ymxr-sndh linked is not the rig's link of %s, its patched longs aside" % name
-    return LinkedFile(body, flags, name, blocks_out, core_code, core_symbols, table, ours, lost)
+    return LinkedFile(body, flags, name, blocks_out, core_code, core_symbols, table, ours, lost, room)
 
 
 def moved_labels(symbols, first, made):
@@ -14752,7 +14768,7 @@ def linked_player(ym, defines):
     prints for it, and the name of the core with the blocks left out."""
     made = linked_file(ym, defines)
     name, table, lost, ours = made.name, made.table, made.lost, made.linked
-    code, symbols = build(flagged(made.flags))
+    code, symbols = build(flagged(made.flags) + made.room)
     first = made.symbols["YMXR_init"] - symbols["YMXR_init"]
     assert made.core[first:] == code, "the player in %s is not the player assembled" % name
     moved = moved_labels(symbols, first, made)
@@ -16971,7 +16987,8 @@ def blocks_runs(names):
         body = from_front(whole[struct.unpack(">h", whole[2:4])[0] + 2:])
         assert struct.unpack(">H", body[22:24])[0] == made.flags, (
             "%s: the core of -carried is not the core linked, %s" % (name, made.name))
-        symbols, moved = made.symbols, moved_labels(made.symbols, 0, made)
+        symbols = build(flagged(made.flags), "YMXR_sndh.S")[1]
+        moved = moved_labels(made.symbols, 0, made)
         one, two = Machine(body, symbols, b""), Machine(made.body, moved, b"")
         heads = next(((at, to) for piece, at, to in made.table[0] if piece == "effects_12"),
                      (None, None))

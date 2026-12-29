@@ -163,6 +163,23 @@ final class HostTest {
         }
     }
 
+    /** A linked host player keeps the workspace of the complete core, because
+     *  a host can load a tune with more sources. An SNDH file with the same
+     *  tune has a smaller one. */
+    @Test
+    void aLinkedPlayerKeepsTheRoomForEveryTune() throws IOException {
+        List<byte[]> tunes = List.of(tune("voices"));
+        for (boolean buffered : new boolean[] {false, true}) {
+            Sndh.Options linked = options(Sndh.Ticks.CHOSEN, true, buffered);
+            Host.Player made = Host.player(tunes, linked);
+            int whole = Tune.getWord(Binaries.carried(made.binary().name()), Sndh.CORE_FIXED_AT);
+            assertEquals(whole, Tune.getWord(made.file(), FRONT + Sndh.CORE_FIXED_AT));
+            byte[] sndh = Sndh.of(tunes, linked);
+            assertTrue(Tune.getWord(sndh, Tune.getWord(sndh, 2) + 2 + Sndh.CORE_FIXED_AT)
+                    < whole);
+        }
+    }
+
     /** The message of the error for a player for {@code tunes}. */
     private static String wrong(List<byte[]> tunes, Sndh.Options options) {
         return String.valueOf(assertThrows(IllegalArgumentException.class,

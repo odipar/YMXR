@@ -239,6 +239,13 @@ final class Sndh {
         return Math.max(bytes, SLOT_END);
     }
 
+    /** S of this tune in the two slots of the workspace, for which G is 0. */
+    static int slot(int flags, TuneFile tune) {
+        int sync = (Columns.syncs(tune.effects()) ? Bound.SYNC_MARK : 0)
+                | (tune.claims().empty() ? 0 : Bound.CLAIM_MARK);
+        return slot(flags, tune.effects() & 0xFF, sync, 0);
+    }
+
     /** S of a subtune, counted from 0, of the file whose core begins at
      *  {@code core}, with the value of G that a program uses for it. */
     static int slot(byte[] bytes, int core, int subtune) {
@@ -482,7 +489,7 @@ final class Sndh {
             pcrel = (Tune.getWord(core, CORE_FLAGS_AT) & CORE_PCREL) != 0;
         }
         if (core == null) {
-            core = chosen(options, pcrel, defers, maps, read, loops);
+            core = chosen(options, pcrel, defers, maps, read, loops, true);
         }
         // A front writes the period of the subtune into the reader. Tunes
         // with different periods can then share one reader for each variant
@@ -496,7 +503,7 @@ final class Sndh {
                 parts = near;
             } else if (named == null && options.ticks() == Ticks.CHOSEN) {
                 pcrel = false;
-                core = chosen(options, false, defers, maps, read, loops);
+                core = chosen(options, false, defers, maps, read, loops, true);
                 parts = place(core, set, one);
             }
         }
@@ -678,15 +685,18 @@ final class Sndh {
 
     /** The core that the options select, linked with only the blocks that the
      *  set needs, unless the caller selects the complete one (doc/LINKER.md).
-     *  {@code loops} is the result of {@link #loops}. */
+     *  {@code loops} is the result of {@link #loops}. With {@code only} the
+     *  core plays no other tunes than these, and its workspace is reduced to
+     *  what they need. */
     static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
-                                 List<TuneFile> tunes, int loops) {
+                                 List<TuneFile> tunes, int loops, boolean only) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
                 defers, maps, options.callbacks(), options.buffered());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
             core = Link.link(core, Pieces.carried(binary),
-                    Link.blocks(tunes, loops, options.buffered() && !defers));
+                    Link.blocks(tunes, loops, options.buffered() && !defers),
+                    only ? tunes : List.of());
         }
         return core;
     }

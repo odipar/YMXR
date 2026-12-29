@@ -7,7 +7,7 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is 7 to 8 KB larger, or 13 to 16 KB
+grows. An SNDH file of one tune is 6 to 7 KB larger, or 11 to 15 KB
 with mappings, cuts, copies from frame or pitch sources. A tune with
 deferred starts needs 3 KB more, but its play call becomes less short
 ([sizes](choice.md#buffered-play),
@@ -207,8 +207,9 @@ interrupt never reads half of one.
 
 A ring of k slots has room for k - 1 frames, since one slot stays free.
 If the host does not have a ring, the player uses two slots in its
-workspace, within 2 × `FRAME_MAX` bytes. They have room for one frame,
-with L at its default and G at 0.
+workspace. They have room for one frame, with L at its default and G at
+0. The whole core has 2 × `FRAME_MAX` bytes for them, and a linked
+player only [what its tunes need](LINKER.md#the-workspace).
 
 ## A slot
 
