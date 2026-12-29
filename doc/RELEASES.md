@@ -127,7 +127,7 @@ for every other one. For structure 15 see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
-### 0.48.0, 2026-12-28
+### 0.48.0, 2026-12-29
 
 [v0.48.0](https://github.com/odipar/YMXR/releases/tag/v0.48.0)
 
