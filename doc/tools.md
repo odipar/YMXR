@@ -1896,6 +1896,10 @@ separately from an error in playback.
   tunes for them: a first start with `placeReset` at 0 (SPEC.md 4.1 step
   4), and twenty tunes with deferred starts (SPEC.md 4.8, sizes in
   performance.md).
+- **The tick of a deferred start.** The rig also makes rows that set a
+  register or use a timer while a deferred start waits. It plays them on
+  both players, with the tick of the switch at every instruction of the
+  play call where its place in the call can change a write.
 
 The rig also reads the figures in performance.md and plan.md. Cycles
 must be within 5% of them. Sizes, and the numbers of frames, ticks and
@@ -1926,12 +1930,12 @@ pages, must be the same.
 | `-advance` | [Buffered 68000 playback](#buffered-playback) without ticks |
 | `-ticked` | Add ticks and compare predictions with actual timers. |
 | `-timed[N]` | As `-ticked`, with each tick at the CPU cycle at which it comes. A write in another order must be one that SPEC.md 4.2.1 allows ([tick order](buffered.md#tests)). Print N of them for each tune. A play call with 1,000 ticks does not end, and is an error. |
-| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. Check that a tick cannot come between a new count and a new select of a running timer (SPEC.md 1.9.4). |
+| `-masked` | Compare the longest time at interrupt level 6 or 7 in each frame of buffered and plain play with a limit. With `-defer` a tune whose play calls come late also runs. Check that a tick cannot come between a new count and a new select of a running timer (SPEC.md 1.9.4). |
 | `-waits` | With `-map -defer`, measure how long a tick waits beside each feature, on the plain and the buffered player, and compare with [performance.md](performance.md#the-longest-wait-of-a-tick). |
 | `-jN` | Run N checks and tunes at the same time, each in a process, with the output of a run in one process. `-generated`, `-near`, `-ring`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch` always run in one process. |
 | `-passcost` | With `-ticked`, compare the extra cycles of each buffered tick with performance.md. |
 | `-kdefer` | With `-advance`, `-ticked` and `-split`, select deferred starts for each effect as the linker does (LINKER.md). |
-| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. With `-framesN` it does not compare the tables. |
+| `-split` | Advance, buffered and plain play on `-advance` inputs or named files, up to 3,000 frames each. Ticks only run in a tune with deferred starts, and their cycles are not counted. Report means, peaks and combined overhead. Enforce [limits](performance.md#a-buffered-core) per published build (`plain` without switches; a converted tune adds the flags in `YMXR_FLAGS`, and a tune file adds `-dtxV` if its table is not DTX3). With `-near` include peak and mean play on frames starting with a test. With `-framesN` it does not compare the tables. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries, and as a Hatari program. Check rates, switches and row limit. Then check the time between rows in a Hatari program at 124, 50, 88 and 60 Hz, with two subtunes on Timer D. |
 | `-clock` | [Timer C profile](#program-clocks) |
 | `-blocks` | [Linked buffered player versus whole core](#linked-players) at init, stop, switch and restore |

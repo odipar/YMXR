@@ -443,7 +443,7 @@ final class RigCallsTest {
 
     /** Plays tunes on the player that ymxr-sndh links for each, with each set
      *  of switches: those of the conformance kit, the 20 tunes for deferred
-     *  starts, the 33 for mappings, the 21 for cuts, the 7 for copy from
+     *  starts, the 33 for mappings, the 21 for cuts, the 8 for copy from
      *  frame and the 4 with a sync beside a timer that runs. The core of the
      *  tool must be the same as the one that the rig links from the assembled
      *  core, and every tick must agree with the model (doc/LINKER.md, The
@@ -460,7 +460,7 @@ final class RigCallsTest {
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
                         && said.contains("cuts: 21 tunes")
-                        && said.contains("copy from frame: 7 tunes")
+                        && said.contains("copy from frame: 8 tunes")
                         && said.contains("syncs beside a timer that runs: 4 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"
@@ -1382,7 +1382,10 @@ final class RigCallsTest {
                     return argv;
                 }, (argv, said) -> {
                     theDtxRigIsThere();
-                    assertTrue(said.startsWith("0\n") && said.contains("4 tunes, 0 left out"),
+                    // -masked with -defer adds a tune whose play calls come late
+                    int tunes = argv.contains("-masked") && argv.contains("-defer") ? 5 : 4;
+                    assertTrue(said.startsWith("0\n")
+                                    && said.contains("\n" + tunes + " tunes, 0 left out"),
                             () -> RIG + " " + String.join(" ", argv)
                                     + " does not play the tunes:\n" + said);
                 });
@@ -1405,7 +1408,8 @@ final class RigCallsTest {
             argv.add(file.toString());
         }
         String said = rigWith(argv);
-        assertTrue(said.startsWith("0\n") && said.contains("\n4 tunes, 0 left out"),
+        // four files, and the tune whose play calls come late
+        assertTrue(said.startsWith("0\n") && said.contains("\n5 tunes, 0 left out"),
                 () -> RIG + " " + String.join(" ", argv) + " measures more:\n" + said);
     }
 

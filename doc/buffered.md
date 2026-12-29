@@ -7,7 +7,7 @@ shares the VBL or the Timer C interrupt with the music, and needs that
 interrupt to be short.
 
 Buffering lowers the longest time in the interrupt, but the total work
-grows. An SNDH file of one tune is 7 to 8 KB larger, or 12 to 23 KB
+grows. An SNDH file of one tune is 7 to 8 KB larger, or 12 to 24 KB
 with deferred starts, mappings, cuts, copies from frame or pitch sources
 ([measured](choice.md#buffered-play)). If the call is only slightly too
 long, try `-k2` first ([which flags](../README.md#choice)). [Compare the
@@ -93,10 +93,31 @@ cycles too early. What play does depends on the frame:
   call.** The tick reads the new cut, so play leaves it to the timer.
 
 The model assumes that all writes of play are at the start of the frame.
-If play is late, or ticks have shifted, a tick and a write can be in the
-other order than predicted. The prediction can then be wrong by one
-tick, until a reset of both the timer and the place. A deferred switch
-can be that reset.
+Play starts a source some time after its call, so the ticks of the
+source come as much later than in the model. If play is late, or ticks
+have shifted, a tick and a write can also be in the other order than
+predicted. The prediction can then be wrong by one tick, until a reset
+of both the timer and the place. A deferred switch can be that reset.
+
+For a deferred start, play compares the timer with the model, and then
+follows the order of the model:
+
+- **The row that defers the start.** Play tests the last tick of the
+  running source if the model has it near the call, at most G plus an
+  eighth of a frame before or after it. If the tick has come, and the
+  model has it after the row, play makes the start. If it has yet to
+  come, and the model has it before the row, play first runs the ticks
+  up to it, at most five. These ticks come early, and the later ticks of
+  the timer at their usual times. Play also does this for a source that
+  plays once and has ended in the model.
+- **The next row for that timer, if the model has the switch before
+  it.** If the start still waits, play makes it.
+
+One case stays different. A deferred start without a reset of the place
+waits, a row resets the place, and in the play call of that row the tick
+of the switch comes before the reset. The new source then goes on from
+the place of the old one, and a pitch source begins at its first row, as
+on the normal player.
 
 ### Following a source
 
@@ -361,6 +382,13 @@ new value with both (SPEC.md 4.4). It would be possible to write each
 register in the code of the slot, but then a host could not change the
 block.
 
+A tick can make a deferred start during the play call, and with it start
+or end copy from frame on a register of the frame. If the model has that
+start near the call, play tests before the write of each such register
+whether it has been made. Advance selects the voices that the frame
+syncs. If a tick makes the start just before the sync, that selection
+stays as it is.
+
 ## Appendix - playback measurements
 
 The sections below have the measurements for each setting, and the tests.
@@ -379,8 +407,9 @@ flag.
 ## Against the core without the ring
 
 The [complete tables](performance.md#a-buffered-core) cover 3,000 frames
-of each tune, without ticks (`-split`, tools.md 17.1). They are for DTX7
-and for DTX3. The three figures below are for DTX3 at unit 2.
+of each tune, without the cycles of the ticks (`-split`, tools.md 17.1).
+They are for DTX7 and for DTX3. The three figures below are for DTX3 at
+unit 2.
 
 **How far did the peak of play fall?** By 64% to 85% on the eleven tunes
 of `ym/test` in DTX7 at unit 1, and by 78% to 88% in DTX3 at unit 2. The

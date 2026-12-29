@@ -1753,10 +1753,16 @@ register. That a tune does not do this is a rule for writers (rule 1).
 Under copy from frame only the frame value changes, and the next tick
 writes it, through the mapping (3.1.7, 5.1, YMXS, SPEC.md 3.8.3).
 
-The frame values change after 4.3, either all before the first write, or
-each with the write of its register. A tick in between can therefore
-read the old or the new value of a register that comes later (4.2.1). In
-4.4.1 the rule is stricter.
+The frame values change after 4.3, each before the first write or with
+the write of its register. A tick in between can therefore read the old
+or the new value of a register that comes later (4.2.1). In 4.4.1 the
+rule is stricter.
+
+A tick in these steps can also make a deferred start (4.8), and with it
+start or end copy from frame on a register that the row sets. The player
+therefore changes the frame value of the register first, and then tests
+whether copy from frame runs on it. If it does, the next tick writes the
+value. If it does not, the player writes it.
 
 Note: one 68000 `movep.w` writes both bytes.
 

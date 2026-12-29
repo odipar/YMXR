@@ -466,10 +466,16 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 .if     YMXR_BUFFERED
                 lea     BS_WORDS(a2),a3         ; the register block
                 .endif
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+ymxr_cstone0    equ     *                       ; ymxr_cvoice: bra.w
+                .endif
                 STONE   0,0,$0000,$0100,0,1,1
                 STONE   1,2,$0200,$0300,2,3,1
                 STONE   2,4,$0400,$0500,4,5,1
                 .if     YMXR_BUFFERED
+                .if     YMXR_DEFER
+ymxr_cdsite3    equ     *                       ; init: bsr.w ymxr_cdfar
+                .endif
                 lea     ymxr_afv(pc),a4         ; the frame values (play.S)
                 .else
                 lea     ymxr_fv(pc),a3
@@ -483,6 +489,14 @@ ymxr_treads:    dc.w    t_0-ymxr_frame+2,t_1-ymxr_frame+2,t_2-ymxr_frame+2
 ymxr_tlreads:   dc.w    t_l0-ymxr_frame+2,t_l1-ymxr_frame+2,t_l2-ymxr_frame+2
                 dc.w    t_l0m-ymxr_frame+2,t_l1m-ymxr_frame+2,t_l2m-ymxr_frame+2
                 ENDPIECE copysync_5
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; ymxr_cdtone (copy_ring.S) is too far from the steps for a bsr.w. a5 is
+; clobbered.
+                PIECE   copysyncdefer_5
+ymxr_cdfar:     lea     ymxr_bbase(pc),a5
+                jmp     ymxr_cdtone-ymxr_bbase(a5)
+                ENDPIECE copysyncdefer_5
+                .endif
                 PIECE   sync_4
                 .endif
 

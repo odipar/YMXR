@@ -40,9 +40,9 @@ final class BufferedDocTest {
     private static final int WITHOUT_AVG = 1, WITHOUT_MAX = 2, PLAY_AVG = 3, PLAY_MAX = 4,
             ADVANCE_AVG = 5, ADVANCE_MAX = 6;
 
-    /** The tunes of the kit in which a deferred start waits for more than a
-     *  frame. */
-    private static final Set<String> WAITING = Set.of("deferred", "cuts");
+    /** The tunes with deferred starts in the tables of the kit. */
+    private static final Set<String> DEFERRING =
+            Set.of("deferred", "mapped", "cuts", "sync", "sync-copies");
 
     /** The formats with tables in the section A buffered core. */
     private static final List<String> FORMATS = List.of("DTX3", "DTX7");
@@ -283,28 +283,28 @@ final class BufferedDocTest {
     }
 
     /** The limits for the split must be those of the rig, and the average
-     *  overhead in each row must be within them. A tune in which a deferred
-     *  start waits for more than a frame has separate limits, and so has one
-     *  with a pitch source. The rig compares the maximum, because the two
-     *  maximum values in a row can come from different frames. */
+     *  overhead in each row must be within them. A tune with deferred
+     *  starts has separate limits, and so has one with a pitch source. The
+     *  rig compares the maximum, because the two maximum values in a row can
+     *  come from different frames. */
     @Test
     void theLimitsOfSplitAreTheRigs() throws IOException {
         String text = Files.readString(PERFORMANCE);
         int mean = ofTheRig("SPLIT_MEAN");
-        int waiting = ofTheRig("SPLIT_WAIT_MEAN");
+        int deferring = ofTheRig("SPLIT_DEFER_MEAN");
         var limits = Figures.row(text, "Split limit", "`-split`");
         int f = Integer.parseInt(limits.getFirst());
         assertEquals(List.of(cycles(mean), cycles(ofTheRig("SPLIT_MOST"))),
                 limits.subList(1, limits.size()));
-        assertEquals(List.of(cycles(f), cycles(waiting), cycles(ofTheRig("SPLIT_WAIT_MOST"))),
-                Figures.row(text, "Split limit", "`-split`, a start waits"));
+        assertEquals(List.of(cycles(f), cycles(deferring), cycles(ofTheRig("SPLIT_DEFER_MOST"))),
+                Figures.row(text, "Split limit", "`-split`, a deferred start"));
         assertEquals(List.of(cycles(f), cycles(ofTheRig("SPLIT_PITCH_MEAN")),
                         cycles(ofTheRig("SPLIT_PITCH_MOST"))),
                 Figures.row(text, "Split limit", "`-split`, a pitch source"));
         for (String format : FORMATS) {
             for (Map<String, int[]> table : tables(format)) {
                 for (Map.Entry<String, int[]> row : table.entrySet()) {
-                    int limit = WAITING.contains(row.getKey()) ? waiting : mean;
+                    int limit = DEFERRING.contains(row.getKey()) ? deferring : mean;
                     // the averages in the table are rounded
                     assertTrue(overhead(row.getValue()) <= f + limit + 2,
                             row.getKey() + " in " + format + ": the overhead is within the limit");
@@ -426,15 +426,20 @@ final class BufferedDocTest {
     /** The limit of G in BINARIES.md 2.12 must be that of the player: the
      *  number of passes of the loop in ymxr_pnact, without the last one,
      *  which does not test. The G of the tools must be within it, also with
-     *  the shortest periods of the MFP. */
+     *  the shortest periods of the MFP. The high word of the second count is
+     *  that of the ticks before an arming. */
     @Test
     void theLimitOfGIsThePlayers() throws IOException {
         String text = Files.readString(BINARIES);
         String player = Files.readString(Path.of("68k/player/buffer.S"));
         String act = player.substring(player.indexOf("\nymxr_pnact:"));
-        Matcher runs = Pattern.compile("moveq\\s+#(\\d+),d3\\s+\\.again:").matcher(act);
+        Matcher runs = Pattern.compile("moveq\\s+#(\\d+),d3").matcher(act);
         assertTrue(runs.find(), "ymxr_pnact has no count of its runs");
         int most = Integer.parseInt(runs.group(1));
+        Matcher before = Pattern.compile("move\\.l\\s+#\\$(\\d+)0000,d3").matcher(act);
+        assertTrue(before.find(), "ymxr_pnact has no count of its runs before an arming");
+        assertEquals(Integer.parseInt(before.group(1)) + 1,
+                Figures.value(text, "Event limit", "Maximum ticks before an arming", 0));
         Map<String, Integer> equates = PlayerTest.equates();
         int period = Sndh.G_SYNCS / most + 1;
         long cycles = (long) (period - 1) * Objects.requireNonNull(equates.get("CPU_CLOCK"))

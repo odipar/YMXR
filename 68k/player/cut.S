@@ -25,20 +25,6 @@ KD_SHIFT        equ     5
                 .error  "a kind's descriptor is not 1 << KD_SHIFT bytes"
                 .endif
 
-; Returns the rows F and L of a cut in d0 and d1. ymxr_xcut does this
-; for the running cut of the record a3, and ymxr_xrows for cut d0. The
-; rows come from the cut index, which the bound tune has at the offset
-; in its field at 28 (BINARIES.md 1.2): a word U, and then for each cut
-; a long for the first row and a long for the last. a1 is clobbered.
-ymxr_xcut:      moveq   #0,d0
-                move.b  FX_CRUN(a3),d0
-ymxr_xrows:     movea.l WS_TUNE(a0),a1
-                adda.l  TF_CUTS(a1),a1
-                lsl.w   #3,d0
-                move.l  -2(a1,d0.w),d1          ; L, at 8n - 2 for cut n
-                move.l  -6(a1,d0.w),d0          ; F
-                rts
-
 ; Returns the first row of the running source in a4, from the record a3.
 ; It is the lowest of the addresses of row 0 of its columns, FX_FIRST to
 ; FX_FIRST3, as many as the shape has. It need not be FX_FIRST, because

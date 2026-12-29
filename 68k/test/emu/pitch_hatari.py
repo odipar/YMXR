@@ -23,7 +23,9 @@ call of its row, and its note must begin with it.
 - A tick without a write must have the level of the tick before it, or the
   same period.
 - Each tick for pitchBuzzer writes the shape of its row.
-- Every write of a handler must belong to a tick.
+- Every write of a handler must belong to a tick. With -buffered, a play call
+  that arms a start can run the next tick itself, before its time
+  (doc/buffered.md).
 """
 import bisect
 import json
@@ -176,7 +178,7 @@ def runs_of(events, effect):
     return runs
 
 
-def compared(tune, letter, events, frames):
+def compared(tune, letter, events, frames, buffered):
     """Compares the ticks of a timer with its sources. Returns the number of
     its ticks, and of those with a write."""
     timer, effect = tune["timer" + letter], "ADBC".index(letter)
@@ -212,7 +214,7 @@ def compared(tune, letter, events, frames):
             cycle - at, register, value, "tick" if handler else "frame")
             for cycle, _, register, value, handler in chip if -2 * step < cycle - at < 1.5 * step)
 
-    where, ticks, writing = 0, 0, 0
+    where, ticks, writing, early = 0, 0, 0, 0
     runs = [run for run in runs_of(events, effect) if run[0] >= frames[0]]
     # a program can play one frame more, and its last start can still wait
     starts = starts_of(tune, timer, FRAMES + 1)
@@ -228,6 +230,10 @@ def compared(tune, letter, events, frames):
                 "run %d of Timer %s has %.2f ticks for %d rows, and ends %d cycles after the" \
                 " frame of the next start" % (k, letter, (end - start) / step, len(rows),
                                               end - called)
+        def by_play(time):
+            """Whether a write is in the play call that arms the next start."""
+            return buffered and waits and k + 1 < len(runs) and called <= time < called + CALL
+
         last = None
         for n in range(1, int((end - start) / step) + 1):
             at, level = start + n * step, rows[(n - 1) % len(rows)][0]
@@ -238,8 +244,13 @@ def compared(tune, letter, events, frames):
                 allowed.add(period(row_at(tune, frame - 1), level))
             begin, wrong = where, None
             while where < len(own) and times[own[where]] < min(at + step, end):
-                if times[own[where]] < at:
-                    wrong = "a write comes before it"
+                time = times[own[where]]
+                if time > at + LATE and by_play(time):
+                    break               # play runs the next tick here
+                if time < at:
+                    early += 1
+                    if not by_play(time):
+                        wrong = "a write comes before it"
                 where += 1
             mine = own[begin:where]
             ticks += 1
@@ -260,7 +271,7 @@ def compared(tune, letter, events, frames):
             last = level
     assert where == len(own), "%d writes of Timer %s after its last tick" % (
         len(own) - where, letter)
-    return ticks, writing
+    return ticks, writing, early
 
 
 def played(run):
@@ -276,11 +287,12 @@ def played(run):
     frames = [cycle for cycle, kind, *_ in events if kind == "frame"]
     frames = frames[bisect.bisect_right(frames, runs_of(events, 0)[0][0]) - 1:]
     try:
-        counted = [compared(tune, letter, events, frames) for letter in "ABCD"
+        counted = [compared(tune, letter, events, frames, "-buffered" in flags) for letter in "ABCD"
                    if "timer" + letter in tune]
     except AssertionError as error:
         return "%s %s" % (name, error), False
-    return "%s %4d frames, %5d ticks on Hatari's MFP, %5d with a write" % (
+    return "%s %4d frames, %5d ticks on Hatari's MFP, %5d with a write," \
+        " %d writes early in a play call" % (
         name, len(frames), *map(sum, zip(*counted))), True
 
 

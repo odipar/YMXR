@@ -41,6 +41,7 @@ ymxr_pend:      add.w   d4,d4
                 lsr.w   #1,d4
                 tst.w   d5
                 beq.s   .done                   ; left pending
+                move.b  #2,FX_DEFERS(a3)        ; for a square (buffer.S)
                 ECALL   ymxr_pdrop
                 lea     ymxr_timers(pc),a5
                 lsl.w   #3,d4
@@ -111,7 +112,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 .endif
                 moveq   #7,d5                   ; the model's select, 0 where
                 and.b   FX_SELECT(a3),d5        ; the timer is stopped
-                beq.w   .stopped
+                beq.w   .halted
                 move.b  d5,FX_ASEL(a3)          ; the anchor, and the running
                 bsr.w   ymxr_manch              ; rate, for the model
                 move.b  FX_COUNT(a3),FX_AC(a3)  ; (buffer.S, ymxr_mpf)
@@ -378,7 +379,10 @@ ymxr_arm_wide   equ     *
                 move.w  d6,d5
                 lsl.w   #3,d5
                 adda.w  d5,a5                   ; the effect's timer
-.tail:          move.w  (a5),(a6)+
+.tail:          move.w  d6,d0
+                lsl.w   #3,d0
+                move.b  d0,(a6)+                ; the effect's offset, and a
+                sf      (a6)+                   ; byte for ymxr_bnarm
                 lea     ymxr_timers(pc),a4
                 adda.w  4(a5),a4                ; the effect's installer
                 move.l  a4,(a6)+
@@ -453,15 +457,22 @@ ymxr_arm_hsite  equ     *
                 move.w  d0,(a6)+
                 move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
                 addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
-                clr.b   FX_MARK(a3)             ; which replaces the halt
-                tst.w   WS_G(a0)                ; or where G is not 0, the
-                beq.s   .done                   ; arming (#473, decision 1),
+                clr.b   FX_MARK(a3)             ; which replaces the halt, or
                 bra.w   ymxr_bnarm              ; which ends at ymxr_armdone
 .kept:          clr.l   (a6)+                   ; the hook stays
 ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1
                 moveq   #0,d0
                 rts
+; A source that plays once can have ended just before this call in the
+; model. In play its last tick can come later, and would run the handler of
+; the new start. ymxr_pnlast runs that tick first (buffer.S). These 6 bytes
+; are in the part of the slot for the drop of a start.
+.halted:        ECALL   ymxr_pnlast
+                move.b  FX_COUNT(a3),(a6)+
+                move.b  d6,d5
+                lsl.b   #3,d5
+                move.b  d5,(a6)+
 .stopped:       sf      FX_AOK(a3)              ; an arming derives it
                 movem.l (sp)+,d3/d6-d7/a1
                 move.w  d3,d1                   ; the source
@@ -486,9 +497,8 @@ ymxr_armdone    equ     *
 
 ; Adds the head of an arming to the code at a6 (buffer.S, ymxr_parm):
 ; the call, and the offset of the effect in ymxr_timers. Bit 0 of the
-; offset is set if the record a3 arms in bank 1, and bit 1 if G is not
-; 0. d6 is the effect. a6 is after the code, and every other register is
-; kept.
+; offset is set if the record a3 arms in bank 1. d6 is the effect. a6 is
+; after the code, and every other register is kept.
 ymxr_eparm:     ECALL   ymxr_parm
                 move.w  d0,-(sp)
                 move.w  d6,d0
@@ -496,10 +506,7 @@ ymxr_eparm:     ECALL   ymxr_parm
                 tst.w   FX_ABANK(a3)
                 beq.s   .b0
                 addq.w  #1,d0                   ; bank 1
-.b0:            tst.w   WS_G(a0)
-                beq.s   .g0
-                addq.w  #2,d0                   ; G
-.g0:            move.w  d0,(a6)+
+.b0:            move.w  d0,(a6)+
                 move.w  (sp)+,d0
                 rts
 

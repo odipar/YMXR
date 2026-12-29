@@ -197,6 +197,13 @@ q\{ct}:         bra.w   \{tick}_done
 ; Bits 6 to 0 of an unset control column can have any value (SPEC.md 1.1.1).
 ; The code below tests them without bit 7, so an unset column counts as 0.
                 READ2   \cc
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                tst.b   \fx+FX_DEFERS(a0)       ; the first row after a switch
+                ble.s   .made\~                 ; of the model (buffer.S)
+                lea     \fx(a0),a3
+                bsr.w   ymxr_emake
+.made\~:        tst.b   d2
+                .endif
                 bmi.s   \{tick}_rs
                 moveq   #0,d2
                 bra.s   \{tick}_kept
@@ -1244,15 +1251,18 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_sqreset            ; in the bank of the square
                 .else                           ; (deferred.S)
                 lea     \sq(pc),a5              ; the handler of row 0
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                lea     \fx(a0),a3
+                move.w  #\vector,d3
+                bsr.w   ymxr_eqrow0             ; (buffer.S)
+                .else
                 .if     YMXR_BUFFERED
-                .if     YMXR_DEFER
-                adda.w  \fx+FX_BBANK(a0),a5     ; in the bank of the model
-                .endif
                 move.w  #$21FC,(a6)+            ; move.l #handler,vector.w
                 move.l  a5,(a6)+
                 move.w  #\vector,(a6)+
                 .else
                 move.l  a5,\vector.w
+                .endif
                 .endif
                 .endif
                 bra.s   \{tick}_rend

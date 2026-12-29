@@ -151,7 +151,8 @@ FX_HOOK         equ     28              ; the address of that word
                 .if     YMXR_BUFFERED
 ; The buffered core has that address in the installer instead.
 FX_ACN          equ     28              ; a byte: the count of a deferred start,
-                                        ; after a row has changed the rate
+                                        ; after a row has changed the rate, or
+                                        ; the count before a switch (below)
 FX_ARATE        equ     29              ; a byte: whose rate is in the record
                                         ; (below)
 FX_AOF          equ     30              ; a word: the fraction of FX_AO (below)
@@ -235,7 +236,7 @@ FX_BFX          equ     102
 FX_BSAFE        equ     103
 FX_MODEL        equ     104
 FX_AMARK        equ     FX_MODEL+1+ARMOFF
-FX_DEFERS       equ     136             ; set if the effect defers starts
+FX_DEFERS       equ     136             ; not 0 if the effect defers starts
 FX_BBANK        equ     138
 FX_ANCHOR       equ     140
 FX_FSTART       equ     164
@@ -504,6 +505,16 @@ WS_BASE         equ     2136            ; of the place reads, if counted
 ; (ymxr_mtakes, ymxr_bfol). Init sets FX_DEFERS if the tune defers starts,
 ; which is bit 4 of the effects byte, and the bit of the effect in
 ; ymxr_k_defer is 1 (init.S, ymxr_counts).
+;
+; FX_DEFERS is 0 on an effect without deferred starts. On the others it is:
+;
+; - $FF, unless one of the next two cases applies.
+; - 1 from the pass in which the model makes a deferred start (buffer.S,
+;   ymxr_mperf) to the next row of the effect. That row tests at play whether
+;   the tick has made the start (ymxr_emake).
+; - 2 in a row that has dropped a deferred start (deferred.S, ymxr_pend). If
+;   the row starts a square without a reset of the place, the vector is set
+;   at play from the running handler (ymxr_esquare).
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 MARK_STOP       equ     6
@@ -591,8 +602,9 @@ FX_RQ           equ     FX_MODEL+24
 ; to MARK_SWITCH. The rate of the timer is in FX_ASEL and FX_AC, until a row
 ; that reads the timer copies it to FX_KEY (buffer.S, ymxr_mdrop).
 ;
-; If the frame of a switch tests whether it has happened, FX_ACN has the count
-; at which the timer ran, for that test (ymxr_bnmove).
+; From a switch to the next row of the effect, FX_ACN has the count at which
+; the timer ran before the switch. The code that tests at play whether the
+; switch has happened has this count as a value (ymxr_bnmove, ymxr_emake).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4
@@ -625,7 +637,7 @@ FX_AR           equ     FX_ANCHOR+12
 FX_PF           equ     FX_ANCHOR+16
 FX_PD           equ     FX_ANCHOR+20
 FX_ACTL         equ     FX_ANCHOR+24
-FX_DEFERS       equ     FX_ANCHOR+25    ; set where the effect defers a start
+FX_DEFERS       equ     FX_ANCHOR+25    ; not 0 if the effect defers starts
                 .if     (FX_ANCHOR+26)<>FX_FSTART
                 .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif
@@ -743,7 +755,10 @@ FX_START        equ     62
 ; place, with the call, the place and the values of ymxr_pw (54), and at most
 ; 30 bytes for ymxr_ptail: the call and its values with the test for a last
 ; row near the call of play. A drop before a start is the call of ymxr_pdrop
-; and the installer (8).
+; and the installer (8). A row has at most one of these: that drop, the test of
+; ymxr_emake (6) and the call of ymxr_qother (8). A row that defers a start on a
+; halted timer can have ymxr_pnlast (6) and ymxr_emake. It is a start in the same
+; frame, which fits with both.
                 .if     YMXR_DEFER
 FX_ARM          equ     6+54+30
 FX_DROP         equ     8
@@ -810,6 +825,19 @@ FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
 ;   and its vector (32)
 ; - the frame values in the first words of four handlers for a sync target (6
 ;   each)
+;
+; If a frame has registers that wait on a deferred start, it also has the call
+; of ymxr_pblock (copy_ring.S). That is 6 bytes, and 6 for each of these
+; registers, which do not get an immediate. The call fits in the parts above:
+;
+; - Without an aim, the registers with an immediate and those that wait are at
+;   most 14. That is 90 bytes, and the parts of the immediates and the aim are
+;   104.
+; - With an aim, the vector of the effect that it is for and that of each
+;   effect with a deferred start are not written back, and the parts of these
+;   vectors are also left. For one, two and three deferred starts, the call,
+;   the immediates and the aim are at most 110, 122 and 104 bytes, of 120, 128
+;   and 136.
                 .if     YMXR_MAP
 FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*6)
                 .else
@@ -1120,6 +1148,9 @@ CH_WORD2        equ     -10             ; before that
 CH_FINE         equ     -8              ; the place of the fine half in its
 CH_FINE2        equ     -6              ; first handler and in its last one
 CH_NONE         equ     -4              ; a word for a place that it lacks
+CH_WAITS        equ     -2              ; the low word of the chain of a
+                                        ; deferred start that waited when this
+                                        ; one started, a word
 ; Before the head it has two or three more handlers of 48 bytes, if bit 15 or
 ; bit 14 of the flags is set.
 CH_ENTRY        equ     -80             ; row F after row L

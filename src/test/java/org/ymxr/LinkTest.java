@@ -145,9 +145,10 @@ final class LinkTest {
             // cuts in the frame code of each effect, the routines for cuts
             // and lookups, the code for pitch sources, and the register steps
             // for a tune with syncs and copy from frame. The piece for
-            // deferred starts is in a core that has them. A core with
-            // deferred starts or with the ring does not have the code for the
-            // short loops.
+            // deferred starts is in a core that has them. A core with both
+            // also has the code for a register that a deferred start stops
+            // copying. A core with deferred starts or with the ring does not
+            // have the code for the short loops.
             boolean buffered = binary.name().contains("-buf");
             assertEquals(!defer && !buffered, Link.loops(table), binary.name());
             if (defer || buffered) {
@@ -163,6 +164,8 @@ final class LinkTest {
             }
             if (!map || !defer) {
                 all.remove("pitchwait");
+                all.remove("copydefer");
+                all.remove("copysyncdefer");
             }
             for (int i = 0; i < 4; i++) {
                 if (!map) {

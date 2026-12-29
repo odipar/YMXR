@@ -10,9 +10,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -347,9 +349,7 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                         .filter(piece -> set.contains(
                                 firsts.getOrDefault(piece.name(), piece.name())))
                         .toList(), pad, core.length)).fields(!aligns.isEmpty());
-        for (Field field : fields) {
-            reaches(binary.name(), core, field);
-        }
+        reaches(binary.name(), core, fields);
         List<Twin> twinned = new ArrayList<>();
         for (Map.Entry<String, List<Piece>> twin : twins.entrySet()) {
             for (Piece copy : twin.getValue()) {
@@ -363,23 +363,31 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     }
 
     /**
-     * Checks the displacement of an instruction that is relative to the
+     * Checks the displacements of the instructions that are relative to the
      * program counter and not a branch, such as a {@code lea}. For a forward
      * displacement of 32,768 to 65,535 bytes rmac does not report an error.
      * The value in the core is then negative, though every piece between the
-     * two ends comes after the instruction.
+     * two ends comes after the instruction. In a table the word before a field
+     * can be a field as well, so it is not the first word of an instruction.
      *
      * @param name the name of the core
-     * @throws IllegalStateException if the displacement of this field is so
-     *     long
+     * @param fields every field of the core
+     * @throws IllegalStateException if a displacement is so long
      */
-    static void reaches(String name, byte[] core, Field field) {
-        if (field.width() == 2 && field.at() >= 2
-                && (Tune.getWord(core, field.at() - 2) & 0x3F) == 0x3A
-                && value(core, field.at(), 2) < 0
-                && field.moves().values().stream().allMatch(by -> by > 0)) {
-            throw new IllegalStateException(name + ": the displacement at " + field.at() + " is "
-                    + Tune.getWord(core, field.at()) + " bytes, and the most is 32767");
+    static void reaches(String name, byte[] core, List<Field> fields) {
+        Set<Integer> words = new HashSet<>();
+        for (Field field : fields) {
+            words.add(field.at() + field.width() - 2);
+        }
+        for (Field field : fields) {
+            if (field.width() == 2 && field.at() >= 2 && !words.contains(field.at() - 2)
+                    && (Tune.getWord(core, field.at() - 2) & 0x3F) == 0x3A
+                    && value(core, field.at(), 2) < 0
+                    && field.moves().values().stream().allMatch(by -> by > 0)) {
+                throw new IllegalStateException(name + ": the displacement at " + field.at()
+                        + " is " + Tune.getWord(core, field.at())
+                        + " bytes, and the most is 32767");
+            }
         }
     }
 

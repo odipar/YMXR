@@ -89,7 +89,7 @@ var Blocks = func() []string {
 			all = append(all, fmt.Sprintf("%s%d", kind, i))
 		}
 	}
-	all = append(all, "copy", "sync", "copysync", "claims")
+	all = append(all, "copy", "copydefer", "sync", "copysync", "copysyncdefer", "claims")
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("claim%d", i))
 	}
@@ -370,8 +370,9 @@ func Kind(source *dtx.Table, counted bool) string {
 //     that it uses
 //   - cut, and cut0 to cut3, for each effect that cuts a source, with the
 //     counted handlers that this needs
-//   - copy for copy from frame, and sync for syncs, with copysync if it has
-//     both
+//   - copy for copy from frame, with copydefer if an effect with it also has
+//     a deferred start, and sync for syncs, with copysync if it has both, and
+//     copysyncdefer if it has all three
 //   - claims for a claim list, claim0 to claim3 for the effects in it, and
 //     claimsync and claimcopysync if it also has syncs, or syncs and copy from
 //     frame
@@ -498,6 +499,12 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				needed[kind] = true
 				needed[fmt.Sprintf("%s%d", kind, i)] = true
 				needed["several"] = true
+				if defers(tune, i) {
+					needed["copydefer"] = true
+					if ymxr.HasSyncs(tune.Effects) {
+						needed["copysyncdefer"] = true
+					}
+				}
 			}
 			targets := TargetsOf(tune, i)
 			for _, s := range Started(tune, i) {

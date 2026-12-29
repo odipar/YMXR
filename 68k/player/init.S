@@ -435,6 +435,13 @@ YMXR_init:
                 PIECE   copy_2
                 bsr     ymxr_copysites
                 ENDPIECE copy_2
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
+; And the same for an effect that copies from frame and defers a start
+; (copy_wait.S).
+                PIECE   copydefer_3
+                bsr     ymxr_cwinit
+                ENDPIECE copydefer_3
+                .endif
                 .endif
 ; The same for the sync: its frame values, its reads, and for a tune that
 ; syncs a voice the branch to its register steps (sync.S).

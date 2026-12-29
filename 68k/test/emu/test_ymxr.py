@@ -588,6 +588,8 @@ STUB_FRAMES = 2000
 # with this many cycles, on both players. The second number is for a tune with
 # syncs: a start with a sync of length 16 is at level 7 for about 1,320 cycles.
 MASKED_MOST = (1200, 1400)
+# How late the play calls of late_tune come, in MFP cycles: 1 ms.
+MASKED_LATE = 2458
 
 # How many frames -stub plays from each clock. It compares the rows, not the
 # whole tune.
@@ -2531,6 +2533,15 @@ def with_heads(code, symbols, bound):
 MASK_LABEL = re.compile(r"ymxr_(un)?mask[A-Z]?\d+$")
 
 
+def mask_writes(symbols):
+    """The places in the code of the writes that mask a timer for a time and
+    of those that set its bit again: the labels of MASK and UNMASK, and in
+    the buffered player those of ymxr_pnpass (buffer.S) and ymxr_ptailp
+    (pitch_wait.S)."""
+    return {at for name, at in symbols.items() if MASK_LABEL.match(name)
+            or name in ("ymxr_pnmask", "ymxr_pnback", "ymxr_ptmask", "ymxr_ptback")}
+
+
 def pitch_code(symbols):
     """The code for pitch sources in a core that a play call or a tick runs
     (pitch.S, pitch_cut.S, pitch_wait.S and pitch_row.S), as pairs of the
@@ -2752,15 +2763,15 @@ class Machine:
         self.levels = None
         mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
         leaves_hosts(mu)
-        # The effects whose timers the frame code has masked, by the writes at
-        # the labels of MASK and UNMASK (68k/player/effect.S). masking is True
-        # from the instruction at such a label to its write, which is not in
-        # mfp and timed. on_mask is called for these writes.
+        # The effects whose timers the frame code has masked, by the writes of
+        # mask_writes. masking is True from the instruction of such a write to
+        # the write, which is not in mfp and timed. on_mask is called for
+        # these writes.
         self.masked_timers, self.masking, self.on_mask = set(), False, None
-        marks = {name: CODE + at for name, at in symbols.items() if MASK_LABEL.match(name)}
-        self.unmasks = {at for name, at in marks.items() if name.startswith("ymxr_un")}
-        for at in marks.values():
-            mu.hook_add(UC_HOOK_CODE, self._masking, begin=at, end=at)
+        self.unmasks = {CODE + at for name, at in symbols.items()
+                        if name.startswith("ymxr_un") and MASK_LABEL.match(name)}
+        for at in mask_writes(symbols):
+            mu.hook_add(UC_HOOK_CODE, self._masking, begin=CODE + at, end=CODE + at)
 
     def _masking(self, mu, address, size, data):
         self.masking = True
@@ -4651,7 +4662,12 @@ def copy_cases():
     - copy from frame beside a source with a mapping, on a timer that is
       remapped to mapping 0
     - copy from frame with mappings, with remaps and a deferred start,
-      beside a source with a mapping"""
+      beside a source with a mapping
+    - copy from frame that moves to another register, before a second timer
+      starts it on the first one, without a mapping and through one. The
+      starts are six rows apart, because a later frame than that of the start
+      aims the vector at the handler for copies (68k/player/copy.S,
+      ymxr_cxon)"""
     if _COPY_TUNES:
         return _COPY_TUNES
 
@@ -4724,7 +4740,15 @@ def copy_cases():
           "r9": {0: 30, 3: 7, 7: 16, 12: 1}},
          [("down", [15 - v for v in range(16)]), ("bytes down", [255 - v for v in range(256)]),
           ("volume down", [31 - v for v in range(32)]), ("half", [v // 2 for v in range(16)]),
-          ("volume half", [v // 2 for v in range(32)])])]
+          ("volume half", [v // 2 for v in range(32)])]),
+        ("copy from frame on a register that another timer copied before", 24, 0, [],
+         {"A": {0: start(0, 8, 64, 192), 6: start(0, 9, 64, 192)},
+          "D": {12: start(0, 8, 64, 192)},
+          "B": {0: start(0, 11, 64, 192), 6: start(0, 12, 64, 192)},
+          "C": {12: start(0, 11, 64, 192, mapping=[1])}},
+         {"r7": {0: 56}, "r8": {0: 3, 18: 5, 22: 12}, "r9": {0: 9, 3: 10},
+          "r11": {0: 100, 18: 50, 22: 7}, "r12": {0: 20, 3: 21}},
+         [("bytes down", [255 - v for v in range(256)])])]
     for title, rows, repeat, sources, timers, sets, through in cases:
         tune = effects_tune(title, rows, sources, timers, registers=registers(rows, sets),
                             repeat=repeat, transformations=through, copies=True)
@@ -5405,33 +5429,165 @@ def deferred(code, symbols):
         played += 1
         mapped += bool(through)
     assert stops, "no frame of the cases leaves a start pending"
-    rows, places = pending_ticks(code, symbols)
+    tunes, places = pending_ticks(code, symbols)
+    copied = ""
+    if MAP and not LEAN:        # the buffered cores are without the lean tick
+        copied = "; %d tunes with copy from frame play on the buffered player, with this tick" \
+            " at each of %d places in the play call, and every register has the value of the" \
+            " row" % buffered_switches()
+    if not LEAN:
+        copied += "; in %d cases a row uses the timer while the start waits on the buffered" \
+            " player or just after the switch, and with this tick at each of %d places the" \
+            " timer goes on as on the player without the ring" % buffered_rows()
     return ("deferred starts: %d tunes, every tick against the model, and the %d that map"
             " a value every frame against the reader's record; a stop at each of %d frames"
             " with a start pending writes the hooked word back; the tick of the switch at"
-            " each of %d places in %d rows with a start pending plays as before the call or"
-            " after it" % (played, mapped, stops, places, rows))
+            " each of %d places in the calls of %d tunes plays as before the call or after"
+            " it, with the same registers on the chip%s" % (
+                played, mapped, stops, places, tunes, copied))
+
+
+def copied_switches():
+    """The tunes with copy from frame before or after the switch of a deferred
+    start, for pending_ticks and buffered_switches. Each is the title, the
+    sources, the start in row 0, the ticks up to the last row of its source,
+    the deferred start in row 2, that in row 3, and the options of
+    effects_tune. The starts are those of Timer A, and row 3 sets the
+    registers that it copies.
+
+    One tune for each target from setR0 to setNoiseC (2.1) copies that target
+    before the switch. The rows set some registers to 0, which has a flag in
+    the column. The others start copy from frame, change from one register to
+    another, copy through a mapping, or sync a voice in row 3 (4.4.1)."""
+    loop = ("loop of four", [15, 12, 9, 6], 0)
+    maps = [("V10", [k * 10 // 15 for k in range(16)])]
+
+    def start(source, target, deferred=0, mapping=0):
+        return ("start", source, target, 200, 246, 1 - deferred, 1 - deferred, deferred,
+                mapping)
+
+    def late(source, target=8):
+        return start(source, target, deferred=1)
+
+    def copied(by_register, **more):
+        """The options of a tune. by_register has the values of a register in
+        rows 0 and 3."""
+        columns = {"r7": [56] + [-1] * 5}
+        for register, (first, then) in by_register.items():
+            columns["r%d" % register] = [first, -1, -1, then, -1, -1]
+        return dict(registers=columns, copies=True, **more)
+
+    cases = []
+    for target in range(24):
+        written = [register for register, _ in TARGETS[target]]
+        after = next(r for r in (8, 9) if r not in written)
+        most = {r: 63 if r == 7 else FITS[r] for r in written}
+        values = {r: (one // 3 + 1, 0 if (r + target) % 3 == 0 else one * 2 // 3)
+                  for r, one in most.items()}
+        cases.append(("copies of target %d" % target, [loop], start(0, target), 0)
+                     + ((late(1, after), None) if target % 2 else (None, late(1, after)))
+                     + (copied(values),))
+    return cases + [
+        ("copies after a loop", [loop], start(1, 8), 3, late(0, 12), None,
+         copied({12: (3, 9)})),
+        ("copies of one register and then of another one", [], start(0, 12), 0, late(0, 11),
+         None, copied({11: (100, 20), 12: (3, 9)})),
+        ("copies through a mapping", [loop], start(0, 13, mapping=[1]), 0, late(1), None,
+         copied({13: (8, 12)}, transformations=maps)),
+        ("copies beside a sync", [loop], start(0, 17), 0, late(1, 9), None,
+         copied({0: (100, 20), 1: (1, 2), 8: (7, 12), 2: (200, 0), 3: (1, 3)},
+                syncs={"b": {3: 5}})),
+        ("a sync of the voice that was copied", [loop], start(0, 14), 0, None, late(1),
+         copied({0: (100, 20), 1: (1, 2)}, syncs={"a": {3: 5}})),
+    ]
+
+
+class Accesses:
+    """The instructions that a machine runs, with the memory that they use. run
+    has (address, reads, writes) for each one since the last call of begin.
+    reads and writes are sets of addresses, and those on the stack are left
+    out. reads also has the bytes of the instruction. workspace is that of
+    the calls (tick_places)."""
+
+    def __init__(self, m, workspace):
+        self.run, self.workspace = [], workspace
+        m.mu.hook_add(UC_HOOK_CODE, self._fetched)
+        m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, self._used)
+
+    def begin(self):
+        self.run = []
+
+    def _fetched(self, mu, address, size, data):
+        self.run.append((address, set(range(address, address + size)), set()))
+
+    def _used(self, mu, access, address, size, value, data):
+        if self.run and not STACK <= address < STACK + 0x10000:
+            self.run[-1][2 if access == UC_MEM_WRITE else 1].update(
+                range(address, address + size))
+
+
+def tick_places(m, vector, accesses):
+    """Plays the next call of a machine many times, each time with a tick at
+    another instruction. Yields the number and the address of that
+    instruction and the writes of the tick, with the machine at the end of
+    the call.
+
+    An instruction and the tick can change places if neither of the two
+    writes an address that the other one uses. The tick therefore only comes
+    where they cannot, and where the interrupt mask is below 6."""
+    row = m.keep()
+    accesses.begin()
+    m.call("play", a0=accesses.workspace)
+    run = [one for one in accesses.run if one[0] != DONE]
+    # the reads and the writes of the tick at the place before this one
+    used = None
+    for n, (address, _, _) in enumerate(run):
+        if used is not None and not run[n - 1][2] & (used[0] | used[1]) \
+                and not run[n - 1][1] & used[1]:
+            continue
+        m.back(row)
+        passes = itertools.count(1)
+        nth = sum(1 for one in run[:n + 1] if one[0] == address)
+        m.call("play", a0=accesses.workspace, at=address, until=lambda mu: next(passes) == nth)
+        if m.status() & 0x0700 >= 0x0600 or 0 in m.masked_timers:
+            used = None
+            continue
+        here = len(m.psg)
+        accesses.begin()
+        m.fire(vector)
+        used = [set().union(*(one[part] for one in accesses.run)) for part in (1, 2)]
+        used[0].update(range(vector, vector + 4))
+        writes = tuple(m.psg[here:])
+        m.resume()
+        yield n, address, writes
 
 
 def pending_ticks(code, symbols):
     """Plays rows for an effect with a start pending, each many times. Every
     time the tick that makes this start (SPEC.md 4.8) comes at another
-    instruction of the call, from the first to the last one with an
-    interrupt mask below 6. This tick and the later ones must then write the
-    same as if it had come before the call or after it (4.2.1).
+    instruction of the call. This tick and the later ones must then write the
+    same as if it had come before the call or after it (4.2.1). After the
+    ticks of each frame, every register of the chip must also have the same
+    value as then. So a frame that leaves a register to a tick, and a tick
+    that leaves it to the frame, may not both do so in one call (4.4). Under
+    copy from frame this tick can write the old or the new value of each
+    register. tick_places selects the instructions.
 
-    The rows reset the place, replace the mapping or the cut, or defer
-    another start. The source before the switch and the one after it are
-    each a loop, a square, a source of one row or one of two columns, so the
-    switch goes from each kind of handler to another kind. The deferred
-    start does not set the place. So the new source can begin at another row
-    than its first one, to which a reset goes.
+    The rows of the first tunes reset the place, replace the mapping or the
+    cut, or defer another start. The source before the switch and the one
+    after it are each a loop, a square, a source of one row or one of two
+    columns, so the switch goes from each kind of handler to another kind.
+    The deferred start does not set the place. So the new source can begin at
+    another row than its first one, to which a reset goes.
+
+    In the tunes of copied_switches copy from frame runs before or after the
+    switch, and row 3 sets the registers that it copies.
 
     An immediate start is not in the list. A tick can then also come after
     the pending start is discarded and before the source is connected
     (4.2.1).
 
-    Returns the number of rows, and that of the places over all of them."""
+    Returns the number of tunes, and that of the places over all of them."""
     loop, three = ("loop of four", [15, 12, 9, 6], 0), ("three rows", [10, 5, 1], 0)
     fall, square = ("fall", [14, 13, 11, 10], None), ("square", [15, 0], 0)
     held, others = ("one row", [11], 0), ("three others", [7, 3, 2], 0)
@@ -5469,25 +5625,39 @@ def pending_ticks(code, symbols):
         ("a recut between two cuts", [loop, three], start(1, pr=1, cut=(1, 3)), 2,
          late(2, cut=(1, 2)), ("recut", 0, 1), dict(cuts=True)),
     ]
+    cases += copied_switches()
     vector, workspace, places = TIMER[0]["vector"], WORK + 0x100, 0
 
-    def ticks(m, count):
+    def ticks(m, count, chip):
         out = []
         for _ in range(count):
             m.interrupt(vector)
+            chip.update(masked(m.psg))
             out.append(tuple(m.psg))
         return out
 
-    def later(m):
-        """The ticks after the call, and after the call of the next row."""
-        out = ticks(m, 7)
+    def play(m, chip):
         m.call("play", a0=workspace)
-        return out + ticks(m, 7)
+        chip.update(masked(m.psg))
+
+    def fits(out, early, late):
+        """Whether out is early or late, or has a first tick that copies some
+        old and some new values, and after it the rest of one of the two."""
+        return out in (early, late) or bound[8] & 0x80 and out[1:] in (early[1:], late[1:]) \
+            and len(out[0]) == len(early[0]) == len(late[0]) \
+            and all(one in pair for one, *pair in zip(out[0], early[0], late[0]))
+
+    def later(m, chip):
+        """The ticks after the call, and after the call of the next row, and
+        the registers of the chip after each."""
+        out = ticks(m, 7, chip) + [sorted(chip.items())]
+        play(m, chip)
+        return out + ticks(m, 7, chip) + [sorted(chip.items())]
 
     for title, sources, first, before, second, op, *more in cases:
+        ops = {row: one for row, one in ((0, first), (2, second), (3, op)) if one}
         at, _ = built("pending-" + title.replace(" ", "-"),
-                      effects_tune(title, 6, sources, {"A": {0: first, 2: second, 3: op}},
-                                   **(more[0] if more else {})))
+                      effects_tune(title, 6, sources, {"A": ops}, **(more[0] if more else {})))
         bound = bind(open(at, "rb").read(), None)
         core = played_on(at, code, symbols)
         if not LINKED and needs(bound[8])[1] and "ymxr_look" not in symbols:
@@ -5495,41 +5665,344 @@ def pending_ticks(code, symbols):
         m = Machine(*core, bound, every=True)
         assert m.call("init", a0=FILE, a1=workspace) == 0, "%s: init rejected the tune" % title
         for count in (0, before, 0):
-            m.call("play", a0=workspace)
-            ticks(m, count)
-        assert m.byte(workspace + equate("WS_FX", core[1]) + equate("FX_PENDING", core[1])), \
-            "%s: no start is pending" % title
+            play(m, {})
+            ticks(m, count, {})
+        pending = m.byte(workspace + equate("WS_FX", core[1]) + equate("FX_PENDING", core[1]))
+        assert bool(pending) == bool(second), "%s: %s start is pending" % (
+            title, "a" if pending else "no")
         row = m.keep()
         allowed = []
         for early in (1, 0):
             m.back(row)
-            out = ticks(m, early)
-            m.call("play", a0=workspace)
-            allowed.append(out + ticks(m, 1 - early) + later(m))
+            chip = {}
+            out = ticks(m, early, chip)
+            play(m, chip)
+            allowed.append(out + ticks(m, 1 - early, chip) + later(m, chip))
         m.back(row)
-        run = []
-        hook = m.mu.hook_add(UC_HOOK_CODE, lambda mu, address, size, data: run.append(address))
-        m.call("play", a0=workspace)
-        m.mu.hook_del(hook)
-        for n, address in enumerate(run):
-            m.back(row)
-            passes = itertools.count(1)
-            nth = run[:n + 1].count(address)
-            m.call("play", a0=workspace, at=address, until=lambda mu: next(passes) == nth)
-            if m.status() & 0x0700 >= 0x0600 or 0 in m.masked_timers:
-                continue
-            m.psg = []
-            m.fire(vector)
-            out = [tuple(m.psg)]
-            m.resume()
-            out += later(m)
+        for n, address, writes in tick_places(m, vector, Accesses(m, workspace)):
+            out = [writes]
+            chip = dict(masked(m.psg))
+            out += later(m, chip)
             label = max((at, name) for name, at in core[1].items() if at <= address - CODE)
-            assert out in allowed, \
+            assert fits(out, *allowed), \
                 "%s: with the switch at instruction %d of the call, %d bytes past %s, the" \
-                " ticks write %s, not %s or %s" % (title, n + 1, address - CODE - label[0],
-                                                   label[1], out, *allowed)
+                " ticks and the registers are %s, not %s or %s" % (
+                    title, n + 1, address - CODE - label[0], label[1], out, *allowed)
             places += 1
     return len(cases), places
+
+
+def buffered_switches():
+    """Plays the tunes of copied_switches on the buffered player. The tick that
+    makes the deferred start comes at each instruction of the play call of
+    row 3 in turn (tick_places). After one more tick of the timer, each
+    register that the row sets must have its new value on the chip, either as
+    the row has it or through the mapping of the copy (4.4). A register that
+    the new source writes is not compared.
+
+    The rate is 150, so the period of the timer is three frames and 48 MFP
+    cycles, and in the model this tick comes just after the call. The tune
+    whose first source has four rows is left out, because its switch comes
+    in another row.
+
+    Returns the number of tunes, and that of the places over all of them."""
+    work = tempfile.mkdtemp(prefix="ymxr-switches")
+    vector, tunes, places = TIMER[0]["vector"], 0, 0
+    for title, sources, first, before, second, op, options in copied_switches():
+        if before:
+            continue
+        ops = {row: one for row, one in ((0, first), (2, second), (3, op)) if one}
+        tune = effects_tune(title, 6, sources, {"A": ops}, **options)
+        tune["tunes"][0]["rate"] = 150
+        pair = buffered_pair(built("buffered-" + title.replace(" ", "-"), tune)[0], work,
+                             *buffered_builds(), BUFFERED_AHEAD)
+        assert not isinstance(pair, str), "%s: %s" % (title, pair)
+        m = pair[2]
+        m.hook_every()
+        watch = Advances(m, m.symbols)
+        timers = Timers.of_machine(m, pair[0].effects)
+        for row in range(3):
+            watch.advance(title)
+            m.call("play", a0=BUFFERED_WS)
+            timers.apply(m.mfp)
+            for i in timers.due(MFP_CLOCK / pair[0].rate):
+                m.interrupt(TIMER[i]["vector"])
+                timers.apply(m.mfp)
+        watch.advance(title)
+        switch = second or op
+        after = {register for register, _ in TARGETS[switch[2]]}
+        for n, address, writes in tick_places(m, vector, Accesses(m, BUFFERED_WS)):
+            chip = dict(masked(m.psg))
+            m.interrupt(vector)
+            chip.update(masked(m.psg))
+            for name, column in options["registers"].items():
+                register, value = int(name[1:]), column[3]
+                if value < 0 or register in after and switch[1]:
+                    continue
+                table = options.get("transformations")
+                wanted = {value | (0xC0 if register == 7 else 0)}
+                if table and register == first[2]:
+                    wanted.add(table[0][1][value])
+                assert chip.get(register) in wanted, \
+                    "%s: with the switch at instruction %d of the play call of the buffered" \
+                    " player, R%d is %s after the row that sets it to %d" % (
+                        title, n + 1, register, chip.get(register, "as before"), value)
+            places += 1
+        tunes += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return tunes, places
+
+
+def waiting_rows():
+    """The tunes of buffered_rows, each with its cases. A case is ten rows of
+    Timer A: its title, and by how many MFP cycles the ticks come later than
+    in the model.
+
+    In a case, a source runs from row 0 on, and its last tick comes 48 MFP
+    cycles after the call of row 3. If the ticks are late, that is 152 to 552
+    before the call in the model. A deferred start in row 2 or 3 waits for
+    that tick. The next row has another operation for the timer, or no later
+    row has one. With the lookup there are two more tunes. In one, copy from
+    frame waits, and later rows set the register that it copies. In the other
+    a pitch source runs, or waits, or both."""
+    def cases(pairs, operations):
+        """Every second combination of a running source and one that waits,
+        the row of the start, a late tick or not, and what the next row does.
+        So of two that differ in one part, one is a case."""
+        for (p, ((one, *first), (two, *second))), row, late in itertools.product(
+                enumerate(pairs), (2, 3), (0, 1)):
+            for o, (name, op) in enumerate(operations(first, second, late)):
+                if (p + row + late + o) % 2:
+                    yield first, second, row, late, op, \
+                        "%s, and %s that waits from row %d%s%s" % (
+                            one, two, row, ", with a late tick" if late else "",
+                            ", then " + name if name else "")
+
+    def start(source, by=200, count=200, timer=0, place=0, deferred=0, target=8):
+        return ("start", source, target, by, count, timer, place, deferred)
+
+    # the name, the number of the source, its count, and the ticks to its last row
+    square, loop, ends = (("a square", 1, 123, 2), ("a loop", 2, 82, 3),
+                          ("a source that ends", 3, 82, 3))
+    sources = [("square", [14, 1], 0), ("loop", [13, 8, 4], 0), ("fall", [13, 8, 4], None),
+               ("square", [15, 0], 0), ("loop", [12, 11, 7, 6], 0), ("fall", [10, 9, 5], None),
+               ("square", [9, 2], 0), ("loop", [10, 5, 3], 0)]
+    ops, titles = {}, []
+    for (one, count, ticks), (two,), row, late, op, title in cases(
+            ((square, ("a square", 4)), (square, ("a source that ends", 6)),
+             (loop, ("a loop", 5)), (ends, ("a source that ends", 6))),
+            lambda _, __, late: [
+                ("", None), ("a deferred start", start(8, 64, 99, late, late, 1)),
+                ("a start of a square", start(7, 100, 150)),
+                ("another count", ("retune", 200, 77, 0, 0)),
+                ("both resets", ("retune", 200, 77, 1, 1)), ("a stop", ("stop",))]):
+        at = 10 * len(titles)
+        ops[at] = start(one, count=count - late, timer=1, place=1)
+        ops[at + row] = start(two, place=int("resets" in title), deferred=1)
+        if op:
+            ops[at + row + 1] = op
+        titles.append((title, 200 * ticks * late))
+    tunes = [(effects_tune("waiting", 10 * len(titles), sources, {"A": ops}), titles)]
+    if not MAP:
+        return tunes
+    tunes.append((effects_tune(
+        "waiting copy", 10, sources[1:2],
+        {"A": {0: start(1, count=82, timer=1, place=1), 3: start(0, deferred=1, target=12)}},
+        {"r7": [56] + [-1] * 9, "r12": [3, -1, -1, -1, 9, 7, -1, 5, -1, 6]}, copies=True),
+        [("a loop, and copy from frame that waits", 0)]))
+
+    def begin(source, note=None, first=0, last=None, detune=1, **more):
+        """The columns of a start: of a pitch source with a note, and of a
+        source of volumes without one."""
+        length = len(waves[source - 1]) - 1
+        return dict({"source": source, "target": 8 if note is None else pitch_tunes.PITCH_TONE,
+                     "prescaler": 200, "count": 200, "first": first,
+                     "last": length if last is None else last},
+                    **({} if note is None else {"note": note, "detune": detune}), **more)
+
+    waves = [[0, 2, 1], [3, 1, 0, 2], [13, 8, 4], [12, 11, 7, 6]]
+    columns, titles = collections.defaultdict(dict), []
+    wave, one, loop = (("a pitch source", dict(source=1, note=512), 82, 3),
+                       ("a cut of one row", dict(source=2, note=512, first=2, last=2), 246, 1),
+                       ("a loop", dict(source=3), 82, 3))
+    second = ("a pitch source", dict(source=2, note=640, detune=2))
+    other = ("a loop", dict(source=4))
+
+    def tones(had, waits):
+        """Whether both are pitch sources. A start between the two kinds of
+        target has to reset the place."""
+        return "note" in had[0] and "note" in waits[0]
+
+    resets = {"prescaler": 200, "placeReset": 1}
+    for (had, count, ticks), (waits,), row, late, op, title in cases(
+            ((wave, second), (loop, second), (wave, other), (one, second)),
+            lambda had, waits, late: [
+                ("", None),
+                ("a deferred start", begin(1, 700, timerReset=late, placeReset=1, deferred=1,
+                                           prescaler=64, count=99)),
+                ("a reset of the place", resets),
+                ("a start", begin(1, 700, prescaler=100, count=150,
+                                  placeReset=int(not tones(had, waits)))),
+                ("both resets", dict(resets, count=77, timerReset=1))]):
+        at = 10 * len(titles)
+        rows = {0: dict(begin(**had), timerReset=1, placeReset=1), row: dict(
+            begin(**waits), deferred=1, placeReset=int(late or not tones([had], [waits])))}
+        rows[0]["count"] = count - late
+        if op:
+            rows[row + 1] = op
+        for n, one_row in rows.items():
+            for name, value in one_row.items():
+                if value or name in ("first", "last"):      # a flag is 1 or unset
+                    columns[name][at + n] = value
+        titles.append((title, 200 * ticks * late))
+    tunes.append((pitch_tunes.written(
+        "waiting pitch", 10 * len(titles), waves,
+        [[n * step for n in range(16)] for step in (3, 16)],
+        {"A": columns}), titles))
+    return tunes
+
+
+class InTime:
+    """A machine of buffered_rows whose Timer A runs in time (Timers). A tick
+    in a call comes DUE MFP cycles after its start, at the instruction that
+    tick_places selects. It only comes if the timer has reached its end there:
+    the call may have stopped the timer or started it again before."""
+
+    DUE = 60
+
+    def __init__(self, m, effects, clocks):
+        self.m, self.clocks, self.done = m, clocks, 0
+        self.timers = Timers.of_machine(m, effects)
+
+    def __getattr__(self, name):
+        return getattr(self.m, name)
+
+    def applied(self):
+        """Moves the timer on to the last write of the call."""
+        self.timers.apply(self.m.mfp[self.done:])
+        self.done = len(self.m.mfp)
+
+    def counted(self):
+        """Writes the counter of the timer to its data register, which the
+        player reads."""
+        self.m.mu.mem_write(TIMER[0]["data"], bytes([self.timers.counter(0) & 255]))
+
+    def call(self, name, **registers):
+        self.done, self.timers.now = 0, 0.0
+        self.counted()
+        return self.m.call(name, **registers)
+
+    def fire(self, vector):
+        """The tick in a call, for tick_places."""
+        self.timers.now = self.DUE
+        self.applied()
+        if self.timers.live(0) and self.timers.phase[0] <= self.DUE:
+            self.timers.fire_now(0, self.DUE)
+            self.counted()
+            self.m.fire(vector)
+            self.applied()
+
+    def early(self):
+        """The same tick just before the call. Returns its writes."""
+        self.timers.fire_now(0, self.DUE)
+        self.counted()
+        self.m.interrupt(TIMER[0]["vector"])
+        self.timers.apply(self.m.mfp)
+        return masked(self.m.psg)
+
+    def between(self):
+        """The ticks from a call to the next one. Returns the writes of the
+        call and of these ticks, in order."""
+        self.applied()
+        writes = masked(self.m.psg)
+        for _ in self.timers.due(self.clocks):
+            self.counted()
+            self.m.interrupt(TIMER[0]["vector"])
+            self.timers.apply(self.m.mfp)
+            writes += masked(self.m.psg)
+        return writes
+
+    def later(self, first=(), before=lambda: None):
+        """The writes of row 3, after `first`, and those of each row up to 9,
+        with the ticks after its call. Then the select and the count of the
+        timer. before runs before each call."""
+        rows = [tuple([*first, *self.between()])]
+        for _ in range(4, 10):
+            before()
+            self.call("play", a0=BUFFERED_WS)
+            rows.append(tuple(self.between()))
+        return (*rows, (self.timers.mode[0], self.timers.count[0], self.timers.pending[0]))
+
+    def keep(self):
+        return self.m.keep(), self.timers.keep()
+
+    def back(self, kept):
+        self.m.back(kept[0])
+        self.timers.back(kept[1])
+
+
+def buffered_rows():
+    """Plays the tunes of waiting_rows on both players. For each case the
+    plain player plays row 3 twice. The tick that makes the deferred start
+    comes just before the call in one, and just after it in the other. In the
+    buffered player it comes at each instruction of that call in turn
+    (tick_places). From row 3 on, the call and the ticks of each row must then
+    write the same as in one of the two, in the same order, and the timer must
+    end with the same select and count (4.2.1, 4.8). If they do not, the tick
+    comes at each instruction of the call of the plain player as well, because
+    it can also come between two steps of row 3.
+
+    Returns the number of cases, and that of the places over all of them."""
+    work = tempfile.mkdtemp(prefix="ymxr-rows")
+    vector, played, places = TIMER[0]["vector"], 0, 0
+    for number, (tune, cases) in enumerate(waiting_rows()):
+        tune["tunes"][0]["rate"] = 150
+        # without -lazy and -restore, so that the timer stays with the player
+        filled, FILLS[:] = FILLS[:], []
+        try:
+            pair = buffered_pair(built("waiting-%d" % number, tune)[0], work,
+                                 *buffered_builds(), BUFFERED_AHEAD)
+        finally:
+            FILLS[:] = filled
+        assert not isinstance(pair, str), pair
+        for one in pair[1:]:
+            one.hook_every()
+        plain, m = both = [InTime(one, pair[0].effects, MFP_CLOCK / 150) for one in pair[1:]]
+        watch = Advances(m.m, m.symbols)
+        plain_used, used = Accesses(plain.m, BUFFERED_WS), Accesses(m.m, BUFFERED_WS)
+        for title, late in cases:
+            for row in range(10):
+                watch.advance(title)
+                if row == 3:
+                    kept, before, divided = m.keep(), plain.keep(), None
+                    first = plain.early()
+                    plain.call("play", a0=BUFFERED_WS)
+                    allowed = [plain.later(first)]
+                    plain.back(before)
+                    plain.call("play", a0=BUFFERED_WS)
+                    allowed.append(plain.later())
+                    plain.back(before)
+                    for n, _, _ in tick_places(m, vector, used):
+                        out = m.later(before=lambda: watch.advance(title))
+                        if out not in allowed and divided is None:
+                            divided = {plain.later() for _ in tick_places(
+                                plain, vector, plain_used)}
+                            plain.back(before)
+                        assert out in allowed or out in divided, \
+                            "%s: with the tick at instruction %d of the play call of row 3 of" \
+                            " the buffered player, rows 3 to 9 write %s, not %s or %s" % (
+                                title, n + 1, out, *allowed)
+                        places += 1
+                    m.back(kept)
+                for one in both:
+                    one.call("play", a0=BUFFERED_WS)
+                    if row == 0:
+                        one.applied()
+                        one.timers.phase[0] += late
+                    one.between()
+            played += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return played, places
 
 
 def pending_stops(title, at, rows, code, symbols):
@@ -7975,12 +8448,15 @@ def copy_regions(symbols):
     - "copy marks": the stubs that mark a row (68k/player/copy.S,
       ymxr_csome)
     - "copy aim": ymxr_cxon, which the steps call to test a vector and to
-      set it to a handler for copy from frame"""
+      set it to a handler for copy from frame
+    - "copy waits": the tests of the registers beside a deferred start that
+      waits (68k/player/copy_wait.S). R4.5 has them separately."""
     return between(symbols, sorted((n for n in symbols if n.startswith("ymxr_")), key=symbols.get), {
         "copy bit": ("ymxr_cbit", "ymxr_cregs"), "copy test": ("ymxr_cregs", "ymxr_cread"),
         "copy records": ("ymxr_cread", "ymxr_csteps"),
         "copy registers": ("ymxr_csteps", "ymxr_copysites"),
-        "copy marks": ("ymxr_csome", "ymxr_csomeend"), "copy aim": ("ymxr_cxon", "ymxr_e_copy_4")})
+        "copy marks": ("ymxr_csome", "ymxr_csomeend"), "copy aim": ("ymxr_cxon", "ymxr_e_copy_4"),
+        "copy waits": ("ymxr_p_copydefer_1", "ymxr_e_copysyncdefer_2")})
 
 
 def highest(effects):
@@ -8096,6 +8572,13 @@ COPY_ROUTINES = ("ymxr_copystart",)
 # (performance.md, A sync at a start). R4.5 has them separately.
 SYNC_ROUTINES = ("ymxr_syncwide", "ymxr_ssel0", "ymxr_ssel1", "ymxr_ssel2", "ymxr_ssel3",
                  "ymxr_sfirst")
+
+
+def apart_of(routine, cycles):
+    """The cycles so far that R4.5 has separately: those in the routines, and
+    those of the region "copy waits" (copy_regions)."""
+    return sum(routine[into] for into in ("cycles", "cut", "copy", "sync")) + (
+        cycles.spent.get("copy waits", 0) if cycles else 0)
 
 
 def routine_calls(code, symbols):
@@ -8879,7 +9362,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         spent_before["routine"] = routine["cycles"]
         spent_before["cut routine"] = routine["cut"]
         spent_before["copy routine"] = routine["copy"]
-        apart_before = sum(routine[into] for into in ("cycles", "cut", "copy", "sync"))
+        apart_before = apart_of(routine, cycles)
         copies.clear()
         before = cycles.cycles if cycles else 0
         image_before = cycles.image if cycles else 0
@@ -8890,8 +9373,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             cycles._settle(None)
             cost.append(cycles.cycles - before)
             advance.append(cycles.image - image_before)
-            counted_apart.append(cost[-1] + apart_before - sum(
-                routine[into] for into in ("cycles", "cut", "copy", "sync")))
+            counted_apart.append(cost[-1] + apart_before - apart_of(routine, cycles))
             if parts and d0 == 0:
                 # the call after the last row of a tune that plays once does
                 # not use a decoder, so it is left out here
@@ -10782,8 +11264,7 @@ def copy_read(code, symbols, cycles_of):
                 starts.setdefault((defers, kind), set()).add(n)
                 begun[f] = begun.get(f, 0) + 1
         cost = result[2]
-        apart = [c - spent["routine"] - spent["cut routine"] - spent["copy routine"]
-                 for c, (_, spent, _) in zip(cost, result[5][8])]
+        apart = result[5][12]
         f = cost.index(max(cost))
         played.append((title, defers, max(cost), max(apart), f, begun.get(f, 0)))
     if wrong:
@@ -10834,9 +11315,8 @@ def copy_read(code, symbols, cycles_of):
             stale.append("performance.md reads a start of copy from frame on %s as %s, and the"
                          " rig counts %s" % (columns, m and m.groups(), counted))
     compare_row(stale, section, "Mapped start", "One column",
-                span(starts.get((True, "mapped 1"), {0})))
-    others = sorted(key for key in starts
-                    if key[1] not in ("1", "2", "3") and key != (True, "mapped 1"))
+                *(span(starts.get((defers, "mapped 1"), {0})) for defers in (False, True)))
+    others = sorted(key for key in starts if key[1] not in ("1", "2", "3", "mapped 1"))
     if others:
         stale.append("the table of a start of copy from frame has no row of %s" % others)
 
@@ -16219,6 +16699,8 @@ def buffered_pair(path, work, plain, buffered, frames):
         "%s: init divides the ring into slots of %d bytes, and the rule %d" % (
             os.path.basename(path), other.word(ring + other.symbols["BS_NEXT"]), slot)
     other.slot = slot
+    # With deferred starts, play can run a handler (buffer.S, ymxr_pnmake).
+    other.rte_call |= bool(tune.effects & 0x10)
     # A write past the workspace (BINARIES.md 5.2) or past the ring is an error
     # in the call that makes it (Machine._returned).
     for m in (one, other):
@@ -16674,7 +17156,7 @@ def ring_runs(names):
             spans[buffered] = (player, ticks_at(symbols),
                                min(symbols[k] for k in RING_PAST if k in symbols
                                    and symbols[k] > symbols["ymxr_handlers"]),
-                               [at for k, at in symbols.items() if MASK_LABEL.match(k)])
+                               mask_writes(symbols))
         played = {}
         # The program without the ring is made from an SNDH file. One that is
         # made from a tune with one timer has lean ticks (tools.md 13.1), and
@@ -17084,6 +17566,17 @@ def frames_ahead(tune, most):
 INSIDE_EVERY, INSIDE_AFTER = 4, (20, 200, 2000)
 
 
+def without_ticks(m):
+    """Makes ymxr_ptailp of the buffered machine m, if it has it, a jump to
+    ymxr_ptail, which has the same values and writes the hook. ymxr_ptailp
+    calculates from the place and the data register of a timer whether a tick
+    has run, and without ticks these keep their values."""
+    if "ymxr_ptailp" in m.symbols:
+        m.mu.mem_write(CODE + m.symbols["ymxr_ptailp"],
+                       struct.pack(">HI", 0x4EF9, CODE + m.symbols["ymxr_ptail"]))
+        m.mu.ctl_flush_tb()
+
+
 def advance_tune(name, path, work, plain, buffered, pair, most, models, interrupted):
     """Runs the checks of advance_runs for one tune, with the result of
     buffered_pair in pair, for at most `most` frames. Returns the largest
@@ -17097,6 +17590,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
     model = TickModel(other, buffered[1], tune)
     models.append(model)
     mu = other.mu
+    without_ticks(other)
 
     # the code of the frame in the buffered core, after the advance that a
     # play call with an empty ring runs (buffer.S, ymxr_bframe)
@@ -17238,6 +17732,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models, interrup
             "%s: the first long of the frame of the end of the tune" % name
     largest = max(largest, watch.largest)
     tune, one, other = buffered_pair(path, work, plain, buffered, 0)
+    without_ticks(other)
     watch = Advances(other, buffered[1])
     model = TickModel(other, buffered[1], tune)
     models.append(model)
@@ -18889,6 +19384,7 @@ def ticked_runs(names):
                 left += 1
                 break
             tune, one, other = pair
+            other.pending_bits()        # each tick runs when it is due
             plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
             played += every == 1
             costing = PASS_COST and HOST_C is None and every == 1 \
@@ -19697,6 +20193,7 @@ def timed_runs(names):
             print("%-40s left out: %s" % (name[:40], pair))
             return (0, 1, 0, 0, 0), []
         tune, one, other = pair
+        other.pending_bits()        # each tick runs when it is due
         plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
         watch = Advances(other, buffered[1])
         timed = []
@@ -19899,6 +20396,15 @@ class Levels:
         return ", ".join("%s %d" % one for one in sorted(by.items(), key=lambda q: -q[1])[:most])
 
 
+def late_tune():
+    """A tune for play calls that come late (-masked): a loop of four rows at
+    1,998 ticks a second, and a deferred start of another one in every third
+    row."""
+    return effects_tune("late calls", 60, [("one", [3, 1, 0, 2], 0), ("two", [9, 5, 7, 4], 0)], {
+        "A": {row: ("start", 1 + row // 3 % 2, 8, 10, 123, int(row == 0), 1, int(row > 0))
+              for row in range(0, 60, 3)}})
+
+
 def masked_runs(names):
     """Compares how long the plain and the buffered player keep the interrupt
     mask at 6 or more (-masked). Both have their ticks at the CPU cycles at
@@ -19907,6 +20413,11 @@ def masked_runs(names):
     plain player these are the windows in the code of the frame and the
     handlers, and in the buffered player also the advance. A frame is the
     advance, the play call, and the ticks up to the next frame.
+
+    With -defer, late_tune also runs. A play call of it comes MASKED_LATE
+    late in every second frame. A timer that starts in a late call has its
+    ticks later than in the model, and the call after it runs these at an
+    arming (buffer.S, ymxr_pnpass).
 
     A tune fails if the longest stretch of a player in a frame is more than
     MASKED_MOST cycles. The line has the number of such frames, and the
@@ -19918,8 +20429,10 @@ def masked_runs(names):
     work = tempfile.mkdtemp(prefix="ymxr-masked")
     most = buffered_frames()
 
+    lates = [built("late-calls", late_tune())[0]] if DEFER_ON in DEFINES else []
+
     def tune_run(path, work):
-        name = os.path.basename(path)
+        name, late = os.path.basename(path), MASKED_LATE if path in lates else 0
         pair = buffered_pair(path, work, *builds, BUFFERED_AHEAD)
         if isinstance(pair, str):
             print("%-40s left out: %s" % (name[:40], pair))
@@ -19945,7 +20458,7 @@ def masked_runs(names):
             for t in timed:
                 t.play()
             for t in timed:
-                t.after(clocks)
+                t.after(clocks + (late if frame % 2 else -late))
             pair = [one.frame() for one in levels]
             longer = max(one[0] for one in pair)
             over += longer > limit
@@ -19966,7 +20479,7 @@ def masked_runs(names):
         return (1, 0, longest, over, most), [name] if over else []
 
     played, left, longest, over, frames, failed = 0, 0, [0, 0], 0, 0, []
-    for (p, l, k, o, f), failing in in_parts(tune_run, names, work):
+    for (p, l, k, o, f), failing in in_parts(tune_run, names + lates, work):
         played, left = played + p, left + l
         longest = [max(longest[0], k[0]), max(longest[1], k[1])]
         over, frames = over + o, frames + f
@@ -20526,9 +21039,9 @@ def near_runs(names):
                 apart.append(len(other.mfp))
 
             def end(mu, address, size, data):
-                ends.append((len(other.psg), len(other.mfp) + 1))
-            for label in ("ymxr_pnmask", "ymxr_pndrop", "ymxr_pnload", "ymxr_pnback",
-                          "ymxr_pnstop", "ymxr_pnfall", "ymxr_pncount", "ymxr_pnstart"):
+                ends.append((len(other.psg), len(other.mfp)))
+            for label in ("ymxr_pndrop", "ymxr_pnload", "ymxr_pnstop", "ymxr_pnfall",
+                          "ymxr_pncount", "ymxr_pnstart"):
                 # the last four are only there with the deferred start
                 if label in s:
                     other.mu.hook_add(UC_HOOK_CODE, mine, begin=CODE + s[label],
@@ -20592,8 +21105,8 @@ def near_runs(names):
                     at = c.find(call) if call else -1
                     while at >= 0:
                         if at % 2 == 0:
-                            found[c[at + 24] >> 3] = c[at + 25] if call == tailn \
-                                else [int.from_bytes(c[at + 28:at + 32], "big")]
+                            found[c[at + 4] >> 3] = c[at + 5] if call == tailn \
+                                else [int.from_bytes(c[at + 26:at + 30], "big")]
                         at = c.find(call, at + 1)
                 return found
 
@@ -21164,11 +21677,13 @@ def near_runs(names):
 # cheaper, and the extra cost is the same.
 SPLIT_MEAN = 1000
 SPLIT_MOST = 2700
-# The same limits for a tune in which a deferred start waits for more than a
-# frame. The advance follows the running timer in each of these frames. The
-# highest is 3,762 cycles, for the tune `deferred` of the kit in DTX7.
-SPLIT_WAIT_MEAN = 2400
-SPLIT_WAIT_MOST = 3800
+# The same limits for a tune with deferred starts. The advance follows the
+# running timer in each frame in which a start waits. It also prepares the
+# tests of the registers beside that start. The highest are 2,564 cycles on
+# average, for the tune `cuts` of the kit, and 6,130 at most, for the tune
+# `sync-start-copies`, both in DTX3.
+SPLIT_DEFER_MEAN = 2700
+SPLIT_DEFER_MOST = 6300
 # The same limits for a tune with a pitch source. If a row changes the note or
 # starts the source, the advance fills a chain of handlers. The highest are
 # 1,474 cycles on average and 4,156 at most, for the tune `pitch-cut` of the
@@ -21176,9 +21691,9 @@ SPLIT_WAIT_MOST = 3800
 SPLIT_PITCH_MEAN = 1500
 SPLIT_PITCH_MOST = 4200
 # And for a tune with a deferred start from or to a pitch source. The highest
-# are 3,677 cycles on average and 6,494 at most, for `pitch-deferred`.
+# are 3,720 cycles on average and 6,894 at most, for `pitch-deferred`.
 SPLIT_BOTH_MEAN = 3800
-SPLIT_BOTH_MOST = 6600
+SPLIT_BOTH_MOST = 7000
 
 
 # The tune on which -split measures F if the tunes of a run do not have a
@@ -21223,17 +21738,21 @@ def split_tune(path, work, plain, buffered, test_dtx):
     plain call for each frame without code and without a register write in
     both cores, and the cycles of the play call for each frame whose code
     begins with a test of an event near its start (#473, decision 28). The
-    last three are whether a deferred start waits for more than a frame,
-    whether the tune has a pitch source, and whether a deferred start is
-    from or to one. If buffered_pair leaves the tune out, the result is the
-    reason.
+    last three are whether the tune has a deferred start, whether it has a
+    pitch source, and whether a deferred start is from or to one. If
+    buffered_pair leaves the tune out, the result is the reason.
 
     A frame of the plain core is without code if its call leaves the
     registers of the chip and the MFP, the vectors and the core. This must
     be tested, because without ticks a timer still runs in the plain core
     after its halt. The code of its frame then writes the handler, for
     example for a recut, while the slot of the buffered core does not have
-    code."""
+    code.
+
+    In a tune with deferred starts the ticks run between the calls, on both
+    cores. Their cycles are not in the lists. The ticks make the switches,
+    and at a row that defers a start the buffered player compares their
+    number with that of the model."""
     pair = buffered_pair(path, work, plain, buffered, 1)
     if isinstance(pair, str):
         return pair
@@ -21265,17 +21784,16 @@ def split_tune(path, work, plain, buffered, test_dtx):
     tests = [b"\x4e\xac" + struct.pack(">H", (buffered[1][label] - base) & 0xFFFF)
              for label in ("ymxr_pnhalt", "ymxr_pnswitch") if label in buffered[1]]
     plays, advances, rings, fixed, tested = [], [], [], [], []
-    # the effects whose deferred start waits after an advance
-    records = [BUFFERED_WS + equate("WS_FX", buffered[1]) + i * equate("FX_SIZE", buffered[1])
-               + equate("FX_PENDING", buffered[1]) for i in range(4)
-               if "ymxr_bank1" in buffered[1]]
-    before, waits = set(), False
+    defers = bool(tune.effects & 0x10)
+    # the machines whose ticks run, each with its timers
+    ticking = []
+    for m in (one, other) if defers else ():
+        ticking.append((m, Timers.of_machine(m, tune.effects, claims_of(
+            m, BUFFERED_WS, m.symbols, tune.claim_list is not None))))
+        ticking[-1][1].apply(m.mfp)
     for _ in range(buffered_frames()):
         watch.largest = 0
         _, a = spent(counters[1], other, "advance")
-        waiting = {at for at in records if other.byte(at)}
-        waits = waits or bool(waiting & before)
-        before = waiting
         slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)
         test = bytes(other.mu.mem_read(slot + buffered[1]["BS_CODE"], 4)) in tests
         patched.clear()
@@ -21290,17 +21808,24 @@ def split_tune(path, work, plain, buffered, test_dtx):
             fixed.append(a + b - p)
         if test:
             tested.append(b)
-    return plays, advances, rings, fixed, tested, waits, bool(tune.pitches), pitch_deferred(tune)
+        for m, timers in ticking:
+            timers.apply(m.mfp)
+            for i in timers.due(MFP_CLOCK / tune.rate):
+                if can_tick(m, i):
+                    m.interrupt(TIMER[i]["vector"])
+                    timers.apply(m.mfp)
+    return plays, advances, rings, fixed, tested, defers, bool(tune.pitches), pitch_deferred(tune)
 
 
 def split_runs(names):
     """Compares the cycles of the buffered player's advance and play call with
     those of the plain play call (-split), which is check 3 of #473. It
-    runs on the emulated 68000 without ticks. The tunes are those of
-    buffered_names, for at most buffered_frames frames, with an advance
-    before each play call. With -hostc, L in the header is 0, with -hostcl
-    the frame of the timer, and with -hostcl200 L0. Without ticks, the times
-    of the play calls do not change the cycles.
+    runs on the emulated 68000. The tunes are those of buffered_names, for
+    at most buffered_frames frames, with an advance before each play call.
+    Ticks only run in a tune with deferred starts, between the calls, and
+    their cycles are not counted (split_tune). With -hostc, L in the header
+    is 0, with -hostcl the frame of the timer, and with -hostcl200 L0. The
+    times of the play calls do not change the cycles.
 
     The line for a tune has the cycles of the plain call, the advance, and
     the play call, each as the mean and the maximum, and the extra cost of
@@ -21313,12 +21838,11 @@ def split_runs(names):
     - With -near, the maximum and the mean of the play call in the frames
       whose code begins with a test, each of which does its event at play.
     - Each tune whose extra cost is more than F + SPLIT_MEAN cycles on
-      average, or F + SPLIT_MOST at most. If a deferred start of the tune
-      waits for more than a frame, the limits are F + SPLIT_WAIT_MEAN and
-      F + SPLIT_WAIT_MOST, with a pitch source F + SPLIT_PITCH_MEAN and
-      F + SPLIT_PITCH_MOST, and with a deferred start from or to a pitch
-      source F + SPLIT_BOTH_MEAN and F + SPLIT_BOTH_MOST. The highest one
-      applies. The run then fails.
+      average, or F + SPLIT_MOST at most. With a deferred start the limits
+      are F + SPLIT_DEFER_MEAN and F + SPLIT_DEFER_MOST, with a pitch
+      source F + SPLIT_PITCH_MEAN and F + SPLIT_PITCH_MOST, and with a
+      deferred start from or to a pitch source F + SPLIT_BOTH_MEAN and
+      F + SPLIT_BOTH_MOST. The highest one applies. The run then fails.
     - The tunes with the highest extra cost, on average and at most.
     - A line for each tune in the form of the tables for a buffered core in
       performance.md: the frames, and then the plain call, the play call
@@ -21374,14 +21898,14 @@ def split_runs(names):
             print("%-34s left out: %s" % (name[:34], run))
             left += 1
             continue
-        plays, advances, rings, frames, tests, waits, pitched, pitch_starts = run
+        plays, advances, rings, frames, tests, defers, pitched, pitch_starts = run
         fixed += frames
         tested += tests
         if not plays:
             continue
         n = len(plays)
         both = [a + b for a, b in zip(advances, rings)]
-        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both), waits,
+        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both), defers,
                       pitched, pitch_starts))
         print("%-34s %6.0f %6d %6.0f %6d %6.0f %6d %5.1f%% %5.1f%%" % (
             name[:34], sum(plays) / n, max(plays), sum(advances) / n, max(advances),
@@ -21419,14 +21943,14 @@ def split_runs(names):
               " average" % (NEAR[0], len(tested), max(tested or [0]),
                             sum(tested) / max(1, len(tested))))
     past = []
-    waits, pitched, pitch_starts = ({t[0] for t in tunes if t[k]} for k in (5, 6, 7))
+    defers, pitched, pitch_starts = ({t[0] for t in tunes if t[k]} for k in (5, 6, 7))
     for how, limits, extra in (
-            ("on average", (SPLIT_MEAN, SPLIT_WAIT_MEAN, SPLIT_PITCH_MEAN, SPLIT_BOTH_MEAN),
+            ("on average", (SPLIT_MEAN, SPLIT_DEFER_MEAN, SPLIT_PITCH_MEAN, SPLIT_BOTH_MEAN),
              {t[0]: t[3] - t[1] - f for t in tunes}),
-            ("at most", (SPLIT_MOST, SPLIT_WAIT_MOST, SPLIT_PITCH_MOST, SPLIT_BOTH_MOST),
+            ("at most", (SPLIT_MOST, SPLIT_DEFER_MOST, SPLIT_PITCH_MOST, SPLIT_BOTH_MOST),
              {t[0]: t[4] - t[2] - f for t in tunes})):
         for name, over in extra.items():
-            above = max(one for one, among in zip(limits, (extra, waits, pitched, pitch_starts))
+            above = max(one for one, among in zip(limits, (extra, defers, pitched, pitch_starts))
                         if name in among)
             if over > above:
                 past.append(name)
@@ -21437,11 +21961,11 @@ def split_runs(names):
             print("the highest %s is %s, %.0f cycles above F" % (
                 how, highest, extra[highest]))
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + %d cycles on average"
-               " and F + %d at most, or F + %d and F + %d for the %d with a deferred start"
-               " that waits, or F + %d and F + %d for the %d with a pitch source, or F + %d and"
+               " and F + %d at most, or F + %d and F + %d for the %d with a deferred start,"
+               " or F + %d and F + %d for the %d with a pitch source, or F + %d and"
                " F + %d for the %d with a deferred start from or to one" % (
                    len(tunes), left, f, len(tunes) - len(set(past)), SPLIT_MEAN, SPLIT_MOST,
-                   SPLIT_WAIT_MEAN, SPLIT_WAIT_MOST, len(waits), SPLIT_PITCH_MEAN,
+                   SPLIT_DEFER_MEAN, SPLIT_DEFER_MOST, len(defers), SPLIT_PITCH_MEAN,
                    SPLIT_PITCH_MOST, len(pitched), SPLIT_BOTH_MEAN, SPLIT_BOTH_MOST,
                    len(pitch_starts)))
     print("\n".join(lines + wrong))
