@@ -320,6 +320,7 @@ final class PlayerTest {
         assertEquals(Prg.STUB_TICKS_AT, field(said, "Ticks"));
         assertEquals(Prg.STUB_RING_AT, field(said, "Ring"));
         assertEquals(Prg.STUB_LENGTH_AT, field(said, "Frame length"));
+        assertEquals(Prg.STUB_ZEROS_AT, field(said, "Zeros"));
         var bits = Figures.rows(binaries, "Stub flag");
         assertEquals(8, bits.size());
         assertEquals(Prg.FLAG_VBL, 1 << field(bits, "VBL"));

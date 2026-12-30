@@ -1587,7 +1587,7 @@ slot in the ring, that of the subtune with the largest one (BINARIES.md
 | `-fillNf` | N frames ahead, N + 1 slots of S bytes |
 
 In the program, bit 3 of the flags is then set, and the size of the ring
-is at offset 30. The BSS has the bytes of the ring and 2 more. With
+is at offset 30. The BSS then also has the bytes of the ring and 2 more. With
 `-perf` it also has floor(ring bytes / 32) + 1 bytes for the values of
 the bar. The data have the G of each subtune (BINARIES.md 4.11). The MFP
 cycles of a frame of the timer are at 34 (BINARIES.md 4.10), and if the

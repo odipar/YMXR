@@ -5,7 +5,7 @@
 ; The tool fills in this descriptor:
 ;
 ;   +4   'YMXT'
-;   +8   the version of the descriptor, 7
+;   +8   the version of the descriptor, 8
 ;   +10  the number of subtunes, a word
 ;   +12  flags, a word:
 ;          bit 0  0
@@ -32,6 +32,8 @@
 ;   +30  with bit 3, the size of the ring in bytes, a long
 ;   +34  with bit 3, the length of a frame of the frame timer in MFP cycles,
 ;        a long
+;   +38  the zero bytes at the end of the SNDH file that the program file
+;        leaves out, a long. The BSS has them (main)
 ;   With bit 7, each start of a subtune writes bit 4 of the flags, and the
 ;   fields at +14, +24, +26, +28 and +34.
 ;
@@ -147,6 +149,7 @@ Crawcin         equ     7
 Pterm0          equ     0
 Supexec         equ     38
 P_DBASE         equ     16                      ; the basepage's data address
+P_DLEN          equ     20                      ; and its bytes
 P_BBASE         equ     24                      ; the basepage's BSS address
 P_BLEN          equ     28                      ; and its bytes
 ; A PAL VBL in MFP cycles: the 160,256 CPU cycles of a frame, times 2,457,600
@@ -228,7 +231,7 @@ SAYING_LESS     equ     3
 
 stub:           bra.w   main
                 dc.b    'YMXT'
-                dc.w    7
+                dc.w    8
 subtunes:       dc.w    1
 flags:          dc.w    0
 rate:           dc.w    50
@@ -241,13 +244,39 @@ ticked:         dc.w    200                     ; the timer's rate, a row a
 ring:           dc.l    0                       ; the ring's bytes, flag bit 3
 length:         dc.l    0                       ; the frame timer's frame,
                                                 ; flag bit 3
+zeros:          dc.l    0                       ; the zero bytes at the end of
+                                                ; the SNDH file that the
+                                                ; program file leaves out
 
 main:           lea     sndh(pc),a1             ; the entries of the core
                 adda.l  core(pc),a1
                 lea     entries(pc),a0
                 move.l  a1,(a0)
-                movea.l 4(sp),a0                ; the basepage's data: with
-                move.l  P_DBASE(a0),d0          ; bit 7 a clock a subtune,
+; The file leaves out the zero bytes at the end of the SNDH file, and has them
+; as BSS. The data move up by that number, from the last byte to the first, and
+; the longs below them become 0: the number is a multiple of 4, and the text is
+; even. The memory is then that of a file with all bytes: the SNDH file, the
+; data, and the ring.
+                movea.l 4(sp),a0                ; the basepage
+                movea.l P_DBASE(a0),a1
+                movea.l a1,a2
+                adda.l  P_DLEN(a0),a2           ; the end of the data
+                movea.l a2,a3
+                adda.l  zeros(pc),a3
+                moveq   #3,d1                   ; bytes until a multiple of 4
+                and.l   P_DLEN(a0),d1           ; is left, then longs
+                bra.s   .rest
+.byte:          move.b  -(a2),-(a3)
+.rest:          dbra    d1,.byte
+                bra.s   .moved
+.move:          move.l  -(a2),-(a3)
+.moved:         cmpa.l  a1,a2
+                bne.s   .move
+                move.l  a3,d0                   ; the data: with bit 7 a clock
+                bra.s   .cleared                ; a subtune,
+.clear:         clr.l   -(a3)
+.cleared:       cmpa.l  a1,a3
+                bne.s   .clear
                 lea     clocks(pc),a1
                 move.l  d0,(a1)
                 moveq   #0,d1
@@ -276,6 +305,7 @@ main:           lea     sndh(pc),a1             ; the entries of the core
                 lea     pages_at(pc),a1
                 move.l  d0,(a1)
 .plain:         move.l  P_BBASE(a0),d0          ; the ring, on an even address
+                add.l   zeros(pc),d0
                 addq.l  #1,d0
                 and.b   #$FE,d0
                 lea     ring_head(pc),a0

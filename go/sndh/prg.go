@@ -11,8 +11,9 @@ import (
 )
 
 // A TOS program made from an SNDH file (doc/BINARIES.md 4). It has the PRG
-// header, the stub with its descriptor filled in, the SNDH file, and an empty
-// relocation table, which is one long of 0.
+// header, the stub with its descriptor filled in, the SNDH file without the
+// zero bytes at its end, the data, and an empty relocation table, which is one
+// long of 0. The BSS has these zero bytes.
 //
 // This is the descriptor of the stub, with offsets from the first byte of the
 // stub. The fields from 10 on are written here:
@@ -20,7 +21,7 @@ import (
 //	offset  bytes  what it is
 //	0       4      bra.w to the program
 //	4       4      YMXT
-//	8       2      the version of the descriptor, 7
+//	8       2      the version of the descriptor, 8
 //	10      2      the number of subtunes, from the '##' tag
 //	12      2      flags, below
 //	14      2      the rate in rows a second
@@ -33,6 +34,7 @@ import (
 //	30      4      with flag bit 3: the size of the ring
 //	34      4      with flag bit 3: the length of a frame of the frame
 //	               timer, in MFP cycles
+//	38      4      the zero bytes of the SNDH file that the BSS has
 //
 // After the SNDH file come the data of the program, in this order: with flag
 // bit 7 the clock of each subtune (BINARIES.md 4.15), with flag bit 3 a word
@@ -43,7 +45,7 @@ var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
 const (
 	stubMagicAt     = 4
-	stubVersion     = 7
+	stubVersion     = 8
 	stubVersionAt   = 8
 	stubSubtunesAt  = 10
 	StubFlagsAt     = 12
@@ -55,7 +57,8 @@ const (
 	stubTicksAt     = 28
 	StubRingAt      = 30
 	StubLengthAt    = 34
-	stubLength      = 38
+	StubZerosAt     = 38
+	stubLength      = 42
 )
 
 // Timer is a setting of the frame timer for a rate (BINARIES.md 4.10): the
@@ -287,9 +290,26 @@ const PrgDataAt = 6
 // it.
 const VBLFrame = "49,100.24 MFP cycles"
 
-// PrgBssAt is the offset of the size of the BSS in the PRG header. The BSS is
-// for the ring, with two bytes more so that it can begin at an even address.
+// PrgBssAt is the offset of the size of the BSS in the PRG header. The BSS has
+// the zero bytes at the end of the SNDH file (StubZerosAt), and then the ring,
+// with two bytes more so that it can begin at an even address.
 const PrgBssAt = 10
+
+// zerosOf returns the number of zero bytes at the end of an SNDH file that a
+// program leaves out. Most of them are the workspace of the core (BINARIES.md
+// 2.6). The stub clears them as longs, so their number is a multiple of 4, and
+// 0 for a file of an odd length.
+func zerosOf(sndh []byte) int {
+	if len(sndh)%2 != 0 {
+		return 0
+	}
+	return (len(sndh) - len(bytes.TrimRight(sndh, "\x00"))) &^ 3
+}
+
+// SndhAt returns the offset of the SNDH file in a program with this file.
+func SndhAt(prg, file []byte) int {
+	return Header + ymxr.GetLong(prg, 2) + ymxr.GetLong(prg, Header+StubZerosAt) - len(file)
+}
 
 // Filled returns the program with a ring for its buffered core, which it
 // fills while it waits for a key (BINARIES.md 4.11). ring is the size in
@@ -301,7 +321,7 @@ const PrgBssAt = 10
 // if ring is 0, and is otherwise an error, and so is a ring of less than two
 // slots or one that is too large.
 func Filled(prg, file []byte, ring int) ([]byte, error) {
-	core := Header + ymxr.GetLong(prg, 2) - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
+	core := SndhAt(prg, file) + ymxr.GetLong(prg, Header+stubCoreAt)
 	flags := ymxr.GetWord(prg, core+CoreFlagsAt)
 	if flags&CoreBuffered == 0 {
 		if ring == 0 {
@@ -344,7 +364,7 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 	if ymxr.GetWord(out, Header+StubFlagsAt)&FlagBands != 0 {
 		table = bytes>>BarShift + 1
 	}
-	ymxr.PutLong(out, PrgBssAt, bytes+2+table)
+	ymxr.PutLong(out, PrgBssAt, ymxr.GetLong(prg, Header+StubZerosAt)+bytes+2+table)
 	rate := ymxr.GetWord(out, Header+stubRateAt)
 	ymxr.PutLong(out, Header+StubLengthAt, FrameLength(TimerFor(rate), rate))
 	return out, nil
@@ -494,10 +514,13 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 			flagsWord |= FlagTimerD
 		}
 	}
-	prg := make([]byte, Header+len(stub)+len(sndh)+ClockBytes*len(clocks)+4)
+	zeros := zerosOf(sndh)
+	text := len(stub) + len(sndh) - zeros
+	prg := make([]byte, Header+text+ClockBytes*len(clocks)+4)
 	ymxr.PutWord(prg, 0, PrgMagic)
-	ymxr.PutLong(prg, 2, len(stub)+len(sndh))
+	ymxr.PutLong(prg, 2, text)
 	ymxr.PutLong(prg, PrgDataAt, ClockBytes*len(clocks))
+	ymxr.PutLong(prg, PrgBssAt, zeros)
 	copy(prg[Header:], stub)
 	ymxr.PutWord(prg, Header+stubSubtunesAt, tags.Subtunes)
 	ymxr.PutWord(prg, Header+StubFlagsAt, flagsWord)
@@ -507,9 +530,10 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 	ymxr.PutWord(prg, Header+stubPrescalerAt, timer.Prescaler)
 	ymxr.PutWord(prg, Header+stubCountAt, timer.Count&0xFF)
 	ymxr.PutWord(prg, Header+stubTicksAt, timer.Ticks)
-	copy(prg[Header+len(stub):], sndh)
+	ymxr.PutLong(prg, Header+StubZerosAt, zeros)
+	copy(prg[Header+len(stub):], sndh[:len(sndh)-zeros])
 	for i, clock := range clocks {
-		putClock(prg, Header+len(stub)+len(sndh)+ClockBytes*i, clock)
+		putClock(prg, Header+text+ClockBytes*i, clock)
 	}
 	return prg, nil
 }

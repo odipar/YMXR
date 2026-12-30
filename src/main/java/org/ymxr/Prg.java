@@ -17,7 +17,8 @@ import org.ymxs.tool.Tool;
 /**
  * A TOS program made from an SNDH file of {@link Sndh} (doc/BINARIES.md 4).
  * It has the PRG header, the stub with its descriptor filled in, the SNDH
- * file, and an empty relocation table, which is one long of 0.
+ * file without the zero bytes at its end, the data, and an empty relocation
+ * table, which is one long of 0. The BSS has these zero bytes.
  *
  * <p>This is the descriptor of the stub, with offsets from the first byte of
  * the stub. The fields from 10 on are written here:
@@ -26,7 +27,7 @@ import org.ymxs.tool.Tool;
  *   offset  bytes  what it is
  *   0       4      bra.w to the program
  *   4       4      YMXT
- *   8       2      the version of the descriptor, 7
+ *   8       2      the version of the descriptor, 8
  *   10      2      the number of subtunes, from the '##' tag
  *   12      2      flags, below
  *   14      2      the rate in rows a second
@@ -39,6 +40,7 @@ import org.ymxs.tool.Tool;
  *   30      4      with flag bit 3: the size of the ring
  *   34      4      with flag bit 3: the length of a frame of the frame
  *                 timer, in MFP cycles
+ *   38      4      the zero bytes of the SNDH file that the BSS has
  * </pre>
  *
  * <p>After the SNDH file come the data of the program, in this order: with
@@ -50,7 +52,7 @@ final class Prg {
 
     static final byte[] STUB_MAGIC = {'Y', 'M', 'X', 'T'};
     static final int STUB_MAGIC_AT = 4;
-    static final int STUB_VERSION = 7;
+    static final int STUB_VERSION = 8;
     static final int STUB_VERSION_AT = 8;
     static final int STUB_SUBTUNES_AT = 10;
     static final int STUB_FLAGS_AT = 12;
@@ -62,7 +64,8 @@ final class Prg {
     static final int STUB_TICKS_AT = 28;
     static final int STUB_RING_AT = 30;
     static final int STUB_LENGTH_AT = 34;
-    static final int STUB_DESCRIPTOR = 38;
+    static final int STUB_ZEROS_AT = 38;
+    static final int STUB_DESCRIPTOR = 42;
 
     /** Flag bit 1: play only from the VBL. The tunes have 50 Hz. On a display
      *  other than colour at 50 Hz, the program prints which display it needs,
@@ -292,10 +295,29 @@ final class Prg {
     static final int HEADER = 28;
     static final int PRG_MAGIC = 0x601A;
 
-    /** The offset of the size of the BSS in the PRG header. The BSS is for
-     *  the ring, with two bytes more so that it can begin at an even address.
-     */
+    /** The offset of the size of the BSS in the PRG header. The BSS has the
+     *  zero bytes at the end of the SNDH file ({@link #STUB_ZEROS_AT}), and
+     *  then the ring, with two bytes more so that it can begin at an even
+     *  address. */
     static final int PRG_BSS_AT = 10;
+
+    /** The number of zero bytes at the end of an SNDH file that a program
+     *  leaves out. Most of them are the workspace of the core (BINARIES.md
+     *  2.6). The stub clears them as longs, so their number is a multiple of
+     *  4, and 0 for a file of an odd length. */
+    static int zeros(byte[] sndh) {
+        int end = sndh.length;
+        while (end > 0 && sndh[end - 1] == 0) {
+            end--;
+        }
+        return sndh.length % 2 == 0 ? sndh.length - end & ~3 : 0;
+    }
+
+    /** The offset of the SNDH file in a program with this file. */
+    static int sndhAt(byte[] prg, byte[] sndh) {
+        return HEADER + Tune.getLong(prg, 2) + Tune.getLong(prg, HEADER + STUB_ZEROS_AT)
+                - sndh.length;
+    }
 
     /** The offset of the tags in an SNDH file, after the three entries. */
     private static final int TAGS_AT = 12;
@@ -444,11 +466,13 @@ final class Prg {
             rate = clocks.get(0).rate();
             flags = FLAG_CLOCKS | (clocks.get(0).timerD() ? FLAG_TIMER_D : 0);
         }
-        byte[] prg = new byte[HEADER + stub.length + sndh.length
-                + CLOCK_BYTES * clocks.size() + 4];
+        int zeros = zeros(sndh);
+        int text = stub.length + sndh.length - zeros;
+        byte[] prg = new byte[HEADER + text + CLOCK_BYTES * clocks.size() + 4];
         Tune.putWord(prg, 0, PRG_MAGIC);
-        Tune.putLong(prg, 2, stub.length + sndh.length);
+        Tune.putLong(prg, 2, text);
         Tune.putLong(prg, PRG_DATA_AT, CLOCK_BYTES * clocks.size());
+        Tune.putLong(prg, PRG_BSS_AT, zeros);
         System.arraycopy(stub, 0, prg, HEADER, stub.length);
         Tune.putWord(prg, HEADER + STUB_SUBTUNES_AT, tags.subtunes());
         Tune.putWord(prg, HEADER + STUB_FLAGS_AT, flags);
@@ -459,9 +483,10 @@ final class Prg {
         Tune.putWord(prg, HEADER + STUB_PRESCALER_AT, timer.prescaler());
         Tune.putWord(prg, HEADER + STUB_COUNT_AT, timer.count() & 0xFF);
         Tune.putWord(prg, HEADER + STUB_TICKS_AT, timer.ticks());
-        System.arraycopy(sndh, 0, prg, HEADER + stub.length, sndh.length);
+        Tune.putLong(prg, HEADER + STUB_ZEROS_AT, zeros);
+        System.arraycopy(sndh, 0, prg, HEADER + stub.length, sndh.length - zeros);
         for (int i = 0; i < clocks.size(); i++) {
-            putClock(prg, HEADER + stub.length + sndh.length + CLOCK_BYTES * i, clocks.get(i));
+            putClock(prg, HEADER + text + CLOCK_BYTES * i, clocks.get(i));
         }
         return prg;
     }
@@ -541,8 +566,7 @@ final class Prg {
      * is too large.
      */
     static byte[] filled(byte[] prg, byte[] sndh, int ring) {
-        int file = HEADER + Tune.getLong(prg, 2) - sndh.length;
-        int core = file + Tune.getLong(prg, HEADER + STUB_CORE_AT);
+        int core = sndhAt(prg, sndh) + Tune.getLong(prg, HEADER + STUB_CORE_AT);
         int flags = Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT);
         if ((flags & Sndh.CORE_BUFFERED) == 0) {
             if (ring == 0) {
@@ -582,7 +606,8 @@ final class Prg {
         Tune.putLong(out, PRG_DATA_AT, Tune.getLong(prg, PRG_DATA_AT) + 2 * subtunes);
         int bars = (Tune.getWord(out, HEADER + STUB_FLAGS_AT) & FLAG_BANDS) != 0
                 ? (int) (bytes >> BAR_SHIFT) + 1 : 0;
-        Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2 + bars);
+        Tune.putLong(out, PRG_BSS_AT,
+                Tune.getLong(prg, HEADER + STUB_ZEROS_AT) + (int) bytes + 2 + bars);
         int rate = Tune.getWord(out, HEADER + STUB_RATE_AT);
         Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer(rate), rate));
         return out;
@@ -602,7 +627,7 @@ final class Prg {
                 + Report.count(tags.subtunes(), "subtune", "subtunes")
                 + (clocks != null ? ", callbacks at " : " at ") + tags.rate()
                 + " Hz, FLAG " + tags.flag());
-        int stub = Tune.getLong(prg, 2) - sndh.length;
+        int stub = sndhAt(prg, sndh) - HEADER;
         report.say("the stub: " + Report.count(stub, "byte", "bytes")
                 + ", patched");
         report.row("the subtunes", String.valueOf(tags.subtunes()));
@@ -617,8 +642,7 @@ final class Prg {
             report.row("it plays from", from(prg, tags, flags, asked));
         }
         if ((flags & FLAG_FILL) != 0) {
-            int data = HEADER + Tune.getLong(prg, 2);
-            int core = data - sndh.length + Tune.getLong(prg, HEADER + STUB_CORE_AT);
+            int core = sndhAt(prg, sndh) + Tune.getLong(prg, HEADER + STUB_CORE_AT);
             int slot = Sndh.largestSlot(prg, core, tags.subtunes());
             int ring = Tune.getLong(prg, HEADER + STUB_RING_AT);
             report.row("the key loop", "fills a ring of "
