@@ -1622,10 +1622,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 15,786 | 15,484 |
-| Deferred | 21,130 | 21,008 |
-| Lookup | 40,310 | 40,334 |
-| Lookup and deferred | 54,920 | 56,724 |
+| Plain | 16,454 | 16,152 |
+| Deferred | 21,822 | 21,700 |
+| Lookup | 41,098 | 41,122 |
+| Lookup and deferred | 55,732 | 57,536 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1749,7 +1749,7 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 18,344 | 19,012 |
+| PC-relative growth | 19,132 | 19,824 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,872 | 2,968 |
 | Sync and handlers | 5,700 | 5,926 |
