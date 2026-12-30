@@ -20,8 +20,8 @@ The figures are in 68000 cycles, without ticks and waits for the bus.
 |---|---|---:|---:|---:|---:|---:|
 | none | DTX7 | 1 | 888 | 281 | 3,754 | 2,902 |
 | `-k2` | DTX7 | 2 | 855 | 249 | 3,184 | 3,472 |
-| `-pairs` | DTX7 | 1 | 921 | 314 | 4,154 | 2,502 |
-| `-k2 -pairs` | DTX7 | 2 | 881 | 274 | 3,384 | 3,272 |
+| `-pairs` | DTX7 | 1 | 915 | 308 | 3,888 | 2,768 |
+| `-k2 -pairs` | DTX7 | 2 | 878 | 272 | 3,384 | 3,272 |
 | `-m64` | DTX7 | 1 | 967 | 360 | 3,952 | 2,704 |
 | `-dtx6` | DTX6 | 2 | 1,094 | 487 | 3,676 | 2,980 |
 | `-dtx5` | DTX5 | 2 | 1,241 | 634 | 5,226 | 1,430 |
@@ -40,7 +40,7 @@ eleven tunes in DTX7 is longer than 3,346 cycles.
 smaller state block (tools.md 4.9). The writer then chooses shorter
 rings, and a call can need more cycles. On Turrican - world 4-3 the SNDH
 file is 1,504 bytes smaller, 9,832 against 11,336, and the mean call is
-1,061 cycles in place of 866. For the shorter call, pack and link in two
+1,060 cycles in place of 866. For the shorter call, pack and link in two
 steps:
 
     ymxs-to-ymxr < tune.ymxs > tune.ymxr

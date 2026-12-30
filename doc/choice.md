@@ -34,8 +34,8 @@ bytes smaller, and two are 40 and 512 bytes larger.
 
 **And with `-dtx5 -k1`?** An SNDH file of one tune is smaller for nine
 of the twelve tunes. *Hydrophobic Sealant* is then 20,552 bytes. The
-mean play call of the dumps is 50% longer than without flags, and with
-`-m64` 5% longer ([the formats](performance.md)).
+mean play call of the dumps is 51% longer than without flags, and with
+`-m64` 6% longer ([the formats](performance.md)).
 
 **Where are DTX4 and DTX6?** They are not among the answers. In DTX4 a
 short tune is only slightly smaller than in DTX5. In DTX6 the longest

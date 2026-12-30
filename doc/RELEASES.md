@@ -150,6 +150,8 @@ smaller result of table, state block and reader ([tools.md](tools.md)
 | Hydrophobic Sealant | 23,624 | 23,184 |
 
 - With `-buffered` a file has the same number of bytes less.
+- The longest play call of the eleven dumps in DTX7 is 3,888 cycles in
+  place of 4,154 at unit 1, and 3,384 as before at unit 2.
 - A file with several tunes, a host player and a host tune keep their
   size.
 - Packing one tune needs up to 1.5 times as long: 1.8 seconds in place
