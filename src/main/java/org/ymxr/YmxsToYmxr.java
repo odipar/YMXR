@@ -29,6 +29,7 @@ public final class YmxsToYmxr {
         Ymxs.only(tool, flags, Ymxs.PACKING);
         Report report = new Report(tool.reports());
         Multi multi = Ymxs.read(tool, files);
+        Ymxs.Packing.checkPairs(tool, flags, multi.tunes().size());
         List<byte[]> tunes = Ymxs.tuneFiles("ymxs-to-ymxr", tool, multi,
                 Ymxs.Packing.of(tool, flags), report);
         byte[] file;

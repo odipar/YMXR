@@ -52,7 +52,7 @@
 #
 # For several tunes, ymxr-multi chooses the rings for the set (tools.md 4.7).
 # It then gets -mN, -copies[S], -dtxV, -capT, -dD and -extraN instead of the
-# converter. -pairs is ignored.
+# converter. -pairs is an error.
 #
 # The tags:
 #
@@ -166,7 +166,6 @@ while [ "$left" -gt 0 ]; do
             clock=$arg
             ;;
         -carried) carried=-carried ;;
-        -link) ;;
         -silent) silent=-silent ;;
         -k*) unit=$arg ;;
         -m*) ring=$arg ;;
@@ -238,6 +237,18 @@ if [ -n "$unit$ring$repeat$copies$period$variant$cap$depth$extra$pairs" ]; then
         esac
         set -- "$@" "$arg"
     done
+fi
+# A set has one state block, so -pairs is not for it. The converter writes its
+# tables in DTX3, so only here -period is checked against the variant.
+if [ $# -gt 1 ]; then
+    if [ -n "$pairs" ]; then
+        echo "ym/play.sh: -pairs is for one tune, and the call has $#" >&2
+        exit 2
+    fi
+    if [ -n "$period" ] && [ "${variant:--dtx7}" = -dtx7 ]; then
+        echo "ym/play.sh: -period is a flag for DTX3 to DTX6, and the table is DTX7" >&2
+        exit 2
+    fi
 fi
 # The SNDH file and the program are kept, and their directory is printed on
 # standard error, because they are often needed after a run, for

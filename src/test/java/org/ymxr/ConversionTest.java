@@ -699,23 +699,18 @@ final class ConversionTest {
     void theVariantFlagsPackTheTableAsDtx3ToDtx7() throws IOException {
         // The variant of the table (tools.md 4.9). The default is -dtx7. With
         // -dtx4 to -dtx7 the tool packs every column that changes as a MAAT
-        // stream, and ignores -copies. -capT sets the cap T in the payload of
-        // DTX4 and DTX5. DTX6 always has a ring of 256 bytes and a cap of 0,
-        // and ignores -m and -cap. DTX7 has a ring that DTX chooses. Each
+        // stream. -capT sets the cap T in the payload of DTX4 and DTX5. DTX6
+        // always has a ring of 256 bytes and a cap of 0. DTX7 has a ring that
+        // DTX chooses. Each
         // table must have the same rows after unpacking (SPEC.md 3.3.3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         byte[] plain = YmToYmxr.convert(dump, List.of("-dtx3"), new Report()).written().file();
         byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
                 .written().file();
         byte[] dtx4 = YmToYmxr.convert(dump, List.of("-dtx4"), new Report()).written().file();
-        byte[] copies = YmToYmxr.convert(dump, List.of("-dtx4", "-copies"), new Report())
-                .written().file();
         byte[] capped = YmToYmxr.convert(dump, List.of("-dtx4", "-cap40"), new Report())
                 .written().file();
-        byte[] ignored = YmToYmxr.convert(dump, List.of("-dtx3", "-cap40"), new Report())
-                .written().file();
         assertArrayEquals(plain, dtx3, "the last flag named applies");
-        assertArrayEquals(plain, ignored, "-cap is ignored under -dtx3");
         TuneFile three = TuneFile.read(plain);
         TuneFile four = TuneFile.read(dtx4);
         assertEquals(Dtx.DTX3, three.packed()[3]);
@@ -723,7 +718,6 @@ final class ConversionTest {
         assertEquals(0, Tune.payload(four.packed()).cap(), "-dtx4 alone sets no cap");
         assertEquals(40, Tune.payload(TuneFile.read(capped).packed()).cap(),
                 "-dtx4 -cap40 sets a cap of 40");
-        assertArrayEquals(dtx4, copies, "-copies is ignored under -dtx4");
         byte[] dtx5 = YmToYmxr.convert(dump, List.of("-dtx5"), new Report()).written().file();
         TuneFile five = TuneFile.read(dtx5);
         assertEquals(Dtx.DTX5, five.packed()[3]);
@@ -734,8 +728,6 @@ final class ConversionTest {
         assertEquals(40, Tune.payload(TuneFile.read(YmToYmxr.convert(dump,
                 List.of("-dtx5", "-cap40"), new Report()).written().file()).packed()).cap(),
                 "-dtx5 -cap40 sets a cap of 40");
-        assertArrayEquals(dtx5, YmToYmxr.convert(dump, List.of("-dtx5", "-copies"),
-                new Report()).written().file(), "-copies is ignored under -dtx5");
         byte[] dtx6 = YmToYmxr.convert(dump, List.of("-dtx6"), new Report()).written().file();
         TuneFile six = TuneFile.read(dtx6);
         assertEquals(Dtx.DTX6, six.packed()[3]);
@@ -744,10 +736,6 @@ final class ConversionTest {
         assertEquals(0, jumps.cap(), "DTX6 has no cap");
         assertTrue(jumps.depth() >= 1 && jumps.depth() <= org.dtx.Dtx4.DEPTH,
                 () -> "D is " + jumps.depth() + ", not 1 to " + org.dtx.Dtx4.DEPTH);
-        for (String flag : List.of("-copies", "-cap40", "-m64", "-m960")) {
-            assertArrayEquals(dtx6, YmToYmxr.convert(dump, List.of("-dtx6", flag),
-                    new Report()).written().file(), flag + " is ignored under -dtx6");
-        }
         // the other tables are padded to unit 2, so this one is packed at it
         TuneFile seven = TuneFile.read(YmToYmxr.convert(dump, List.of("-dtx7", "-k2"),
                 new Report()).written().file());
@@ -822,35 +810,39 @@ final class ConversionTest {
     }
 
     @Test
-    void theReportListsTheFlagsThatDtx7Ignores() throws IOException {
-        // DTX7 packs at unit 1 by default, and the report has a line for each
-        // flag that it ignores (tools.md 4.9).
+    void aFlagThatTheTableDoesNotHaveIsAnError() throws IOException {
+        // Each of these flags is for some of the tables, and an error for the
+        // others (tools.md 4.9). The value of a flag is checked first.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
-        ByteArrayOutputStream plain = new ByteArrayOutputStream();
-        byte[] file = YmToYmxr.convert(dump, List.of("-dtx7"), report(plain)).written().file();
+        for (String[] one : new String[][] {
+                {"-copies", "DTX3", "4 5 6 7"}, {"-copies5", "DTX3", "4 5 6 7"},
+                {"-cap9", "DTX4 and DTX5", "3 6 7"}, {"-d2", "DTX5 to DTX7", "3 4"},
+                {"-period2", "DTX3 to DTX6", "7"}, {"-pairs", "DTX7", "3 4 5 6"},
+                {"-extra5", "DTX7", "3 4 5 6"}, {"-m64", "DTX3 to DTX5 and DTX7", "6"}}) {
+            for (String table : one[2].split(" ")) {
+                assertEquals(one[0].replaceAll("[0-9]+$", "") + " is a flag for " + one[1]
+                        + ", and the table is DTX" + table,
+                        assertThrows(IllegalArgumentException.class, () -> YmToYmxr.convert(dump,
+                                List.of(one[0], "-dtx" + table), new Report())).getMessage());
+            }
+        }
+        assertEquals("the cap is 0 to 65535, not 70000",
+                assertThrows(IllegalArgumentException.class, () -> YmToYmxr.convert(dump,
+                        List.of("-cap70000"), new Report())).getMessage());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] file = YmToYmxr.convert(dump, List.of("-dtx7"), report(out)).written().file();
         assertEquals(1, Tune.payload(TuneFile.read(file).packed()).unit());
-        String said = plain.toString(StandardCharsets.UTF_8);
+        String said = out.toString(StandardCharsets.UTF_8);
         assertTrue(said.contains("-k, the unit           1, the default"), said);
         assertTrue(said.contains(" live columns, as DTX7"), said);
         assertFalse(said.contains("-period"), said);
-        ByteArrayOutputStream ignored = new ByteArrayOutputStream();
-        assertArrayEquals(file, YmToYmxr.convert(dump, List.of("-dtx7", "-copies", "-cap9",
-                "-period2"), report(ignored)).written().file(), "the same file without them");
-        String all = ignored.toString(StandardCharsets.UTF_8);
-        for (String line : List.of(
-                "-period                ignored: a DTX7 table does not have a period multiple",
-                "-cap                   ignored: the cap is DTX4's and DTX5's, and the table is"
-                        + " DTX7",
-                "-copies                ignored: DTX7 packs a live column with MAAT")) {
-            assertTrue(all.contains(line), () -> "no line \"" + line + "\" in:\n" + all);
-        }
     }
 
     @Test
     void theDepthLimitsTheNestedCalls() throws IOException {
         // -dD is for DTX5 to DTX7. The table is the one that DTX packs with
-        // that depth, and its rows are the same. The report has the limit, or
-        // the reason why the flag is ignored (tools.md 4.9).
+        // that depth, and its rows are the same. The report has the limit
+        // (tools.md 4.9).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         for (String flags : List.of("-dtx5", "-dtx6", "-dtx7", "-dtx7 -pairs")) {
             Tune.Written plain = limited(dump, flags, ", at most 6 calls open at once");
@@ -882,12 +874,6 @@ final class ConversionTest {
                             flags + " -d" + depth + ": column " + c);
                 }
             }
-        }
-        for (String variant : List.of("3", "4")) {
-            assertArrayEquals(limited(dump, "-dtx" + variant, "").file(),
-                    limited(dump, "-dtx" + variant + " -d1", "  -d                     ignored:"
-                            + " nested calls are those of DTX5 to DTX7, and the table is DTX"
-                            + variant).file());
         }
     }
 
@@ -927,12 +913,10 @@ final class ConversionTest {
         // thousandths more bytes than with -extra0. The report has a line if
         // the flag is passed.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
-        String ignored = "ignored: a shorter longest play call is DTX7's, and the table is DTX";
         for (String[] one : new String[][] {{"-dtx7", ""},
                 {"-extra1", "at most 1 thousandth more bytes, for a shorter longest play call"},
                 {"-dtx7 -extra25",
-                    "at most 25 thousandths more bytes, for a shorter longest play call"},
-                {"-dtx6 -extra25", ignored + "6"}, {"-dtx3 -extra0", ignored + "3"}}) {
+                    "at most 25 thousandths more bytes, for a shorter longest play call"}}) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             YmToYmxr.convert(dump, List.of(one[0].split(" ")), report(out));
             String said = out.toString(StandardCharsets.UTF_8);
@@ -969,10 +953,8 @@ final class ConversionTest {
         // (tools.md 4.5, 4.9).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
         String yes = "yes: two rings in a page of 256 bytes, if they are 128 bytes or less";
-        String ignored = "ignored: two rings in a page are DTX7's, and the table is DTX";
         for (String[] one : new String[][] {{"-dtx7 -m128", "", ""},
-                {"-dtx7 -m128 -pairs", yes, "two"}, {"-dtx7 -m160 -pairs", yes, ""},
-                {"-dtx6 -pairs", ignored + "6", ""}, {"-dtx3 -pairs", ignored + "3", ""}}) {
+                {"-dtx7 -m128 -pairs", yes, "two"}, {"-dtx7 -m160 -pairs", yes, ""}}) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             YmToYmxr.convert(dump, List.of(one[0].split(" ")), report(out));
             String said = out.toString(StandardCharsets.UTF_8);

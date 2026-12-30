@@ -138,6 +138,7 @@ public final class YmToYmxr {
                 throw new IllegalArgumentException("not a flag of the tool: " + flag);
             }
         }
+        Ymxs.Packing.checkFlags(variant, flags);
         Repeat option = Repeat.of(flags);
         OptionalInt repeat = option.given() ? option.row() : OptionalInt.of(Read.row(song));
         Read.Reading reading;
@@ -221,9 +222,6 @@ public final class YmToYmxr {
         if (variant.periods()) {
             report.row("-period, the multiple", multiple + (asked ? ", asked for"
                     : ", the default"));
-        } else if (asked) {
-            report.row("-period", "ignored: a DTX" + variant.dtx()
-                    + " table does not have a period multiple");
         }
         report.row("-m, the ring", ring == Tune.CHOOSE
                 ? variant.dtx() == Dtx.DTX6 ? "256 bytes, the ring of DTX6"
@@ -238,19 +236,19 @@ public final class YmToYmxr {
                 : ", under a cap of " + cap + " tokens a refill")
                 + (variant.nested() ? ", at most " + Report.count(variant.depth(),
                 "call", "calls") + " open at once" : ""));
+        if (variant.pairs()) {
+            report.row(Ymxs.Packing.PAIRS, "yes: two rings in a page of 256 bytes, if they are"
+                    + " 128 bytes or less");
+        }
+        if (flags.stream().anyMatch(f -> f.startsWith(Ymxs.Packing.EXTRA))) {
+            report.row(Ymxs.Packing.EXTRA, "at most " + Report.count(variant.extra(),
+                    "thousandth", "thousandths")
+                    + " more bytes, for a shorter longest play call");
+        }
         if (variant.maat()) {
-            capIgnored(report, flags, variant);
-            depthIgnored(report, flags, variant);
-            pairsRead(report, flags, variant);
-            extraRead(report, flags, variant);
-            report.row("-copies", (copies ? "ignored" : "no") + ": DTX" + variant.dtx()
-                    + " packs a live column with MAAT");
+            report.row("-copies", "no: DTX" + variant.dtx() + " packs a live column with MAAT");
             return;
         }
-        capIgnored(report, flags, variant);
-        depthIgnored(report, flags, variant);
-        pairsRead(report, flags, variant);
-        extraRead(report, flags, variant);
         report.row("-copies", !copies ? "no, the default: a live column packs without copies"
                 : (seconds == 0 ? "yes, the opening passes alone"
                 : "yes, " + plain(seconds)
@@ -262,45 +260,6 @@ public final class YmToYmxr {
      *  decimal point, as in the Go tree. */
     private static String plain(double seconds) {
         return new BigDecimal(Double.toString(seconds)).stripTrailingZeros().toPlainString();
-    }
-
-    /** Reports a {@code -capT} that the variant ignores. */
-    private static void capIgnored(Report report, List<String> flags, Tune.Variant variant) {
-        if (!variant.capped() && flags.stream().anyMatch(f -> f.startsWith("-cap"))) {
-            report.row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX"
-                    + variant.dtx());
-        }
-    }
-
-    /** Reports a {@code -dD} that the variant ignores. */
-    private static void depthIgnored(Report report, List<String> flags, Tune.Variant variant) {
-        if (!variant.nested() && flags.stream().anyMatch(Ymxs.Packing::isDepth)) {
-            report.row(Ymxs.Packing.DEPTH, "ignored: nested calls are those of DTX5 to DTX7,"
-                    + " and the table is DTX" + variant.dtx());
-        }
-    }
-
-    /** Reports {@code -pairs}, which every variant except DTX7 ignores. */
-    private static void pairsRead(Report report, List<String> flags, Tune.Variant variant) {
-        if (variant.pairs()) {
-            report.row(Ymxs.Packing.PAIRS, "yes: two rings in a page of 256 bytes, if they are"
-                    + " 128 bytes or less");
-        } else if (flags.contains(Ymxs.Packing.PAIRS)) {
-            report.row(Ymxs.Packing.PAIRS, "ignored: two rings in a page are DTX7's, and the"
-                    + " table is DTX" + variant.dtx());
-        }
-    }
-
-    /** Reports {@code -extraN}, which every variant except DTX7 ignores. */
-    private static void extraRead(Report report, List<String> flags, Tune.Variant variant) {
-        if (flags.stream().noneMatch(f -> f.startsWith(Ymxs.Packing.EXTRA))) {
-            return;
-        }
-        report.row(Ymxs.Packing.EXTRA, variant.dtx() == Dtx.DTX7
-                ? "at most " + Report.count(variant.extra(), "thousandth", "thousandths")
-                + " more bytes, for a shorter longest play call"
-                : "ignored: a shorter longest play call is DTX7's, and the table is DTX"
-                + variant.dtx());
     }
 
     /** Reports the sources and the effects of the dump. */

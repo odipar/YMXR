@@ -87,6 +87,9 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 			return Converted{}, fmt.Errorf("not a number: %s", flag)
 		}
 	}
+	if err := variant.CheckFlags(args); err != nil {
+		return Converted{}, err
+	}
 	option, err := RepeatOf(args)
 	if err != nil {
 		return Converted{}, err
@@ -265,12 +268,8 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 			asked = ", asked for"
 		}
 	}
-	switch {
-	case variant.Periods():
+	if variant.Periods() {
 		said.Row("-period, the multiple", fmt.Sprintf("%d%s", multiple, asked))
-	case asked == ", asked for":
-		said.Row("-period", fmt.Sprintf("ignored: a DTX%d table does not have a period"+
-			" multiple", variant.DTX))
 	}
 	switch {
 	case ring != ymxr.Choose:
@@ -297,23 +296,20 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 	}
 	said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
 		fmt.Sprintf("DTX%d%s", variant.DTX, packs))
+	if variant.Pairs {
+		said.Row(ymxr.PairsFlag, "yes: two rings in a page of 256 bytes, if they are 128"+
+			" bytes or less")
+	}
+	if slices.ContainsFunc(args, func(flag string) bool {
+		return strings.HasPrefix(flag, ymxr.ExtraFlag)
+	}) {
+		said.Row(ymxr.ExtraFlag, "at most "+report.Count(variant.Extra, "thousandth",
+			"thousandths")+" more bytes, for a shorter longest play call")
+	}
 	if variant.MAAT() {
-		capIgnored(said, args, variant)
-		depthIgnored(said, args, variant)
-		pairsRead(said, args, variant)
-		extraRead(said, args, variant)
-		ignored := "no"
-		if copies {
-			ignored = "ignored"
-		}
-		said.Row("-copies", fmt.Sprintf("%s: DTX%d packs a live column with MAAT", ignored,
-			variant.DTX))
+		said.Row("-copies", fmt.Sprintf("no: DTX%d packs a live column with MAAT", variant.DTX))
 		return
 	}
-	capIgnored(said, args, variant)
-	depthIgnored(said, args, variant)
-	pairsRead(said, args, variant)
-	extraRead(said, args, variant)
 	switch {
 	case !copies:
 		said.Row("-copies", "no, the default: a live column packs without copies")
@@ -324,56 +320,6 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 		said.Row("-copies", fmt.Sprintf("yes, %s seconds of search, which packs another"+
 			" parse a run, where copies pack a live column smaller", said2(seconds)))
 	}
-}
-
-// capIgnored reports a -capT that the variant ignores.
-func capIgnored(said *report.Report, args []string, variant ymxr.Variant) {
-	if variant.Capped() {
-		return
-	}
-	for _, flag := range args {
-		if strings.HasPrefix(flag, "-cap") {
-			said.Row("-cap", fmt.Sprintf("ignored: the cap is DTX4's and DTX5's, and"+
-				" the table is DTX%d", variant.DTX))
-			return
-		}
-	}
-}
-
-// depthIgnored reports a -dD that the variant ignores.
-func depthIgnored(said *report.Report, args []string, variant ymxr.Variant) {
-	if !variant.Nested() && slices.ContainsFunc(args, ymxr.IsDepth) {
-		said.Row(ymxr.DepthFlag, fmt.Sprintf("ignored: nested calls are those of DTX5 to"+
-			" DTX7, and the table is DTX%d", variant.DTX))
-	}
-}
-
-// pairsRead reports -pairs, which every variant except DTX7 ignores.
-func pairsRead(said *report.Report, args []string, variant ymxr.Variant) {
-	switch {
-	case variant.Pairs:
-		said.Row(ymxr.PairsFlag, "yes: two rings in a page of 256 bytes, if they are 128"+
-			" bytes or less")
-	case slices.Contains(args, ymxr.PairsFlag):
-		said.Row(ymxr.PairsFlag, fmt.Sprintf("ignored: two rings in a page are DTX7's, and"+
-			" the table is DTX%d", variant.DTX))
-	}
-}
-
-// extraRead reports -extraN, which every variant except DTX7 ignores.
-func extraRead(said *report.Report, args []string, variant ymxr.Variant) {
-	if !slices.ContainsFunc(args, func(flag string) bool {
-		return strings.HasPrefix(flag, ymxr.ExtraFlag)
-	}) {
-		return
-	}
-	if variant.DTX == dtx.DTX7 {
-		said.Row(ymxr.ExtraFlag, "at most "+report.Count(variant.Extra, "thousandth",
-			"thousandths")+" more bytes, for a shorter longest play call")
-		return
-	}
-	said.Row(ymxr.ExtraFlag, fmt.Sprintf("ignored: a shorter longest play call is DTX7's,"+
-		" and the table is DTX%d", variant.DTX))
 }
 
 // said2 returns a number of seconds in the form in which Java writes it.

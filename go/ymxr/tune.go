@@ -428,8 +428,8 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 
 // VariantOf returns the variant that the flags select: the last of -dtx3 to
 // -dtx7, or DTX7 without any. The cap is the T of -capT, or 0, and the depth
-// the D of -dD, or 0. The cap is ignored for DTX3, DTX6 and DTX7, the depth
-// for DTX3 and DTX4, and -pairs and -extra for DTX3 to DTX6.
+// the D of -dD, or 0. A flag that the variant does not have is not an error
+// here (CheckFlags).
 func VariantOf(args []string) (Variant, error) {
 	variant, cap, depth, pairs, extra := dtx.DTX7, 0, 0, false, Extra
 	for _, flag := range args {
@@ -488,6 +488,34 @@ func VariantOf(args []string) (Variant, error) {
 		named.Depth = 0
 	}
 	return named, nil
+}
+
+// CheckFlags returns an error for the first flag that this variant does not
+// have (tools.md 4.9). The value of a flag is checked before this.
+func (v Variant) CheckFlags(args []string) error {
+	for _, flag := range args {
+		name, fits, tables := "", true, ""
+		switch {
+		case strings.HasPrefix(flag, "-copies"):
+			name, fits, tables = "-copies", !v.MAAT(), "DTX3"
+		case strings.HasPrefix(flag, "-cap"):
+			name, fits, tables = "-cap", v.Capped(), "DTX4 and DTX5"
+		case strings.HasPrefix(flag, PeriodFlag):
+			name, fits, tables = PeriodFlag, v.Periods(), "DTX3 to DTX6"
+		case strings.HasPrefix(flag, ExtraFlag):
+			name, fits, tables = ExtraFlag, v.DTX == dtx.DTX7, "DTX7"
+		case flag == PairsFlag:
+			name, fits, tables = PairsFlag, v.DTX == dtx.DTX7, "DTX7"
+		case IsDepth(flag):
+			name, fits, tables = DepthFlag, v.Nested(), "DTX5 to DTX7"
+		case strings.HasPrefix(flag, "-m"):
+			name, fits, tables = "-m", v.DTX != dtx.DTX6, "DTX3 to DTX5 and DTX7"
+		}
+		if !fits {
+			return fmt.Errorf("%s is a flag for %s, and the table is DTX%d", name, tables, v.DTX)
+		}
+	}
+	return nil
 }
 
 // Maat selects DTX4 to DTX7 in a list of packers. It does not pack a column

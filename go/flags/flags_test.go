@@ -44,7 +44,7 @@ func TestASwitchWithExtraCharactersIsAnError(t *testing.T) {
 		flags[flag] = true
 	}
 	for _, flag := range []string{"-dtx3", "-dtx7", "-pairs", "-perf", "-share", "-separate",
-		"-lean", "-pcrel", "-abs", "-buffered", "-vbl", "-pal", "-link", "-lazy", "-host"} {
+		"-lean", "-pcrel", "-abs", "-buffered", "-vbl", "-pal", "-lazy", "-host"} {
 		flags[flag] = true
 		flags[flag+"x"] = false
 	}

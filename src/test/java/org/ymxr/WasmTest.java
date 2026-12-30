@@ -218,7 +218,7 @@ final class WasmTest {
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
         byte[] tune = both("ym-to-ymxr", dump, "-dtx4");
         assertEquals(org.dtx.Dtx.DTX4, TuneFile.read(tune).packed()[3], "the table is DTX4");
-        both("ym-to-ymxr", dump, "-dtx4", "-cap40", "-copies");
+        both("ym-to-ymxr", dump, "-dtx4", "-cap40");
         both("ymxs-to-ymxr", structure, "-dtx4", "-silent");
         both("ymxs-to-prg", structure, "-dtx4", "-silent");
         both("ymxr-sndh", tune, "-silent");
@@ -233,14 +233,14 @@ final class WasmTest {
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
         byte[] tune = both("ym-to-ymxr", dump, "-dtx5");
         assertEquals(org.dtx.Dtx.DTX5, TuneFile.read(tune).packed()[3], "the table is DTX5");
-        both("ym-to-ymxr", dump, "-dtx5", "-cap40", "-copies");
+        both("ym-to-ymxr", dump, "-dtx5", "-cap40");
         both("ymxs-to-ymxr", structure, "-dtx5", "-silent");
         both("ymxs-to-prg", structure, "-dtx5", "-silent");
         both("ymxr-sndh", tune, "-silent");
     }
 
     /** A dump in DTX6 through the tools that write a tune, with the report
-     *  and a cap that is ignored, and through the tool that a page uses for a
+     *  and a depth, and through the tool that a page uses for a
      *  program, which packs it in one run (tools.md 4.9, 20.6). */
     @Test
     void aDtx6TableIsTheSameAsTheExecutables() throws Exception {
@@ -248,14 +248,14 @@ final class WasmTest {
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
         byte[] tune = both("ym-to-ymxr", dump, "-dtx6");
         assertEquals(org.dtx.Dtx.DTX6, TuneFile.read(tune).packed()[3], "the table is DTX6");
-        both("ym-to-ymxr", dump, "-dtx6", "-cap40", "-copies");
+        both("ym-to-ymxr", dump, "-dtx6", "-d3");
         both("ymxs-to-ymxr", structure, "-dtx6", "-silent");
         both("ymxs-to-prg", structure, "-dtx6", "-silent");
         both("ymxr-sndh", tune, "-silent");
     }
 
     /** A dump in DTX7 through the tools that write a tune, with the report,
-     *  and at unit 2 with the flags that are ignored. The three tools that a
+     *  and at unit 2. The three tools that a
      *  page uses for an export pack it in rounds of jobs (tools.md 4.9, 20.6).
      *  A tool that packs the table again after the workers adds a warning to
      *  its report, with -silent too, so the reports then differ. DTX7 needs
@@ -268,9 +268,9 @@ final class WasmTest {
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
         byte[] tune = both("ym-to-ymxr", dump, "-dtx7");
         assertEquals(org.dtx.Dtx.DTX7, TuneFile.read(tune).packed()[3], "the table is DTX7");
-        both("ym-to-ymxr", dump, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
+        both("ym-to-ymxr", dump, "-dtx7", "-k2");
         both("ymxs-to-ymxr", structure, "-dtx7", "-silent");
-        both("ymxs-to-sndh", structure, "-dtx7", "-k2", "-cap40", "-copies", "-period2");
+        both("ymxs-to-sndh", structure, "-dtx7", "-k2");
         both("ymxs-to-prg", structure, "-dtx7", "-m96", "-silent");
         both("ymxr-sndh", tune, "-silent");
         byte[] nested = both("ymxs-to-ymxr", ConversionTest.nested()

@@ -117,6 +117,7 @@ public final class YmxsToSndh {
         for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
             names.add(Ymxs.title(tune));
         }
+        Ymxs.Packing.checkPairs(tool, flags, names.size());
         List<byte[]> tunes = Ymxs.tuneFiles(program ? "ymxs-to-prg" : "ymxs-to-sndh", tool, multi,
                 Ymxs.Packing.of(tool, flags).alone(), report);
         lean |= program && !buffered && !Sndh.leanBy(tunes).isEmpty();

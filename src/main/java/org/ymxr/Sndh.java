@@ -1169,10 +1169,9 @@ final class Sndh {
         return said == null || said.isBlank() ? null : said.strip();
     }
 
-    /** The flags for the choice of the core, in the four tools that write SNDH
-     *  files or programs. {@code -link} is the default, and is only accepted
-     *  for scripts that still use it. */
-    static final String[] LINKS = {"-carried", "-link"};
+    /** The flag for a complete core, in the four tools that write SNDH files
+     *  or programs. By default the core is linked. */
+    static final String[] LINKS = {"-carried"};
 
     /** The flags for the claims of the implicit timers (doc/claims.md 4.3),
      *  in the tools that write SNDH files and programs: {@code -lazy}, and

@@ -13,35 +13,35 @@ flags:
   -mN         use one ring for all tables: the multiple of the period
               that is closest to N bytes. By default the tool chooses
               the rings
-  -copies[S]  also try copies from the literal stream for each column
-              that changes, and use the smaller result. With S it
-              searches up to S seconds longer for each of these
+  -copies[S]  for -dtx3: also try copies from the literal stream for each
+              column that changes, and use the smaller result. With S
+              it searches up to S seconds longer for each of these
               columns, or twice S if it packs the loop separately
   -dtx3       pack the columns that change with ST4 (DTX3)
-  -dtx4       pack the columns that change with MAAT (DTX4). -copies is
-              ignored
+  -dtx4       pack the columns that change with MAAT (DTX4)
   -dtx5       pack the columns that change with MAAT, with nested calls
-              (DTX5). -copies is ignored
+              (DTX5)
   -dtx6       pack the columns that change with MAAT in its jump form,
               with a ring of 256 bytes (DTX6). The play call needs fewer
-              cycles than with -dtx5. -copies and -m are ignored
+              cycles than with -dtx5. -m is an error
   -dtx7       pack the columns that change with MAAT as one table (DTX7).
               This is the default. The play call needs the fewest cycles.
               A table has the unit of its tune, and one of unit 4 is
               packed at unit 2. -mN is a multiple of 32 bytes from 64 to
-              256. -copies is ignored
+              256
   -extraN     for -dtx7: the longest play call is shorter, in a table
               with at most N thousandths more bytes, 0 to 1000. The
-              default is 10, which is 1%. -dtx3 to -dtx6 ignore it
+              default is 10, which is 1%
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
-              tokens. There is no limit by default. -dtx3, -dtx6 and
-              -dtx7 ignore it
+              tokens. There is no limit by default
   -dD         for -dtx5 to -dtx7: at most D nested calls are open at
               once, 1 to 255. The default is 6. With a smaller D the
-              table is often larger, and the state block can be smaller.
-              -dtx3 and -dtx4 ignore it
+              table is often larger, and the state block can be smaller
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
+
+A flag for other tables than that of the call is an error, such as
+-copies without -dtx3.
 
 doc/tools.md 11 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md

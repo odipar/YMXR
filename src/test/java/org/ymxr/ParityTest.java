@@ -176,9 +176,9 @@ final class ParityTest {
     }
 
     /** DTX4: every dump, in one step with ym-to-ymxr and in two steps, which
-     *  must be the same file. One dump with its report, one with a cap, one
-     *  with -copies, which is ignored, and one with -cap for DTX3, which is
-     *  ignored too. Also the errors in the flags (tools.md 3.2, 4.9). */
+     *  must be the same file. One dump with its report and a cap. Also the
+     *  errors in the flags, with those for other tables (tools.md 3.2,
+     *  4.9). */
     @Test
     void aDtx4TableIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {
@@ -189,17 +189,16 @@ final class ParityTest {
                     dump + ": the one call and the two stages write one DTX4 file");
         }
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
-        both("ym-to-ymxr", dump, "-dtx4", "-cap20", "-copies");
-        both("ym-to-ymxr", dump, "-cap20");
-        for (String wrong : List.of("-dtx8", "-dtx4x", "-capx", "-cap70000")) {
+        both("ym-to-ymxr", dump, "-dtx4", "-cap20");
+        for (String wrong : List.of("-dtx8", "-dtx4x", "-capx", "-cap70000", "-copies", "-d2",
+                "-pairs", "-extra5")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx4", wrong).exit(), wrong);
         }
     }
 
     /** DTX5: every dump, in one step with ym-to-ymxr and in two steps, which
-     *  must be the same file. One dump with its report, one with a cap, one
-     *  with -copies, which is ignored, and its SNDH file. Also the errors in
-     *  the flags (tools.md 3.2, 4.9). */
+     *  must be the same file. One dump with its report and a cap, and its
+     *  SNDH file. Also the errors in the flags (tools.md 3.2, 4.9). */
     @Test
     void aDtx5TableIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {
@@ -210,17 +209,17 @@ final class ParityTest {
                     dump + ": the one call and the two stages write one DTX5 file");
         }
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
-        byte[] tune = both("ym-to-ymxr", dump, "-dtx5", "-cap20", "-copies");
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx5", "-cap20");
         assertEquals(org.dtx.Dtx.DTX5, TuneFile.read(tune).packed()[3], "the table is DTX5");
         both("ymxr-sndh", tune, "-silent");
-        for (String wrong : List.of("-dtx8", "-dtx5x")) {
+        for (String wrong : List.of("-dtx8", "-dtx5x", "-copies", "-pairs", "-extra5")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx5", wrong).exit(), wrong);
         }
     }
 
     /** DTX6: every dump, in one step with ym-to-ymxr and in two steps, which
-     *  must be the same file. One dump with its report, and with a ring, a
-     *  cap and -copies, which are ignored, and its SNDH file. Then a tune of
+     *  must be the same file. One dump with its report, and its SNDH file.
+     *  Then a tune of
      *  34 columns, whose period is 128 with a multiple of 2, and which cannot
      *  have a multiple of 4. Also the errors in the flags (tools.md 3.2, 4.9,
      *  4.10). */
@@ -236,24 +235,21 @@ final class ParityTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         byte[] tune = both("ym-to-ymxr", dump, "-dtx6");
         assertEquals(org.dtx.Dtx.DTX6, TuneFile.read(tune).packed()[3], "the table is DTX6");
-        assertArrayEquals(tune, both("ym-to-ymxr", dump, "-dtx6", "-m960", "-cap20", "-copies"),
-                "-m, -cap and -copies are ignored under -dtx6");
         both("ymxr-sndh", tune, "-silent");
         byte[] mapped = json(ConformanceTest.mapped());
         assertEquals(34, TuneFile.read(both("ymxs-to-ymxr", mapped, "-dtx6", "-period2"))
                 .table().columns(), "a tune of 34 columns");
         assertEquals(1, same("ymxs-to-ymxr", mapped, "-dtx6", "-period4").exit(),
                 "a period of 136 rows or more does not divide 256");
-        for (String wrong : List.of("-dtx8", "-dtx6x")) {
+        for (String wrong : List.of("-dtx8", "-dtx6x", "-m960", "-cap20", "-copies", "-pairs")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx6", wrong).exit(), wrong);
         }
     }
 
     /** DTX7: every dump with its report at unit 2, also in two steps, which
      *  must be the same file, and every dump but the two that need the most
-     *  time at unit 1, the default. One dump at unit 1 in two steps, with the
-     *  flags that are ignored, with a ring that is rounded, and through the
-     *  tools that read or play it. Then a tune of 34 columns. Also the errors
+     *  time at unit 1, the default. One dump at unit 1 in two steps, with a
+     *  ring that is rounded, and through the tools that read or play it. Then a tune of 34 columns. Also the errors
      *  in the flags, of which one is a unit of 4 (tools.md 3.2, 4.9). */
     @Test
     void aDtx7TableIsTheSameInBothTrees() throws Exception {
@@ -272,8 +268,6 @@ final class ParityTest {
         byte[] tune = both("ym-to-ymxr", dump, "-dtx7", "-silent");
         assertEquals(org.dtx.Dtx.DTX7, TuneFile.read(tune).packed()[3], "the table is DTX7");
         assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx7"), "the two stages");
-        assertArrayEquals(tune, both("ym-to-ymxr", dump, "-dtx7", "-period2", "-cap20",
-                "-copies"), "-period, -cap and -copies are ignored under -dtx7");
         assertEquals(96, Tune.payload(TuneFile.read(both("ym-to-ymxr", dump, "-dtx7", "-m100"))
                 .packed()).ring(), "the multiple of 32 that is closest to 100");
         both("ymxr-check", dump, "-dtx7");
@@ -292,8 +286,10 @@ final class ParityTest {
                 "a tune of 34 columns");
         both("ymxs-to-sndh", mapped, "-dtx7");
         both("ymxs-to-prg", mapped, "-dtx7", "-perf");
-        for (String wrong : List.of("-dtx8", "-dtx7x", "-k4")) {
+        for (String wrong : List.of("-dtx8", "-dtx7x", "-k4", "-period2", "-cap20",
+                "-copies")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx7", wrong).exit(), wrong);
+            assertEquals(2, same("ymxs-to-ymxr", structure, "-dtx7", wrong).exit(), wrong);
         }
     }
 
@@ -307,9 +303,8 @@ final class ParityTest {
     /** A DTX7 tune that has the player for itself, whose reader has two rings
      *  in a page up to a ring of 128 bytes (SPEC.md 3.3.3). The tools that
      *  pack a tune do this with -pairs, and those that write an SNDH file or
-     *  a program of one tune by default, with the same table. A set and the
-     *  other variants ignore the flag, and a wrong one is an error (tools.md
-     *  4.9). */
+     *  a program of one tune by default, with the same table. For a set and
+     *  for the other variants the flag is an error (tools.md 4.9). */
     @Test
     void aDtx7TuneWithItsPlayerIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {
@@ -341,10 +336,8 @@ final class ParityTest {
         }
         both("ymxs-to-prg", structure, "-dtx7", "-perf");
         both("ymxr-check", dump, "-dtx7", "-pairs");
-        assertArrayEquals(both("ym-to-ymxr", dump, "-dtx3", "-silent"),
-                both("ym-to-ymxr", dump, "-dtx3", "-pairs"),
-                "-pairs is ignored under -dtx3");
-        both("ymxs-to-sndh", structure, "-dtx6", "-pairs");
+        assertEquals(2, same("ym-to-ymxr", dump, "-dtx3", "-pairs").exit(), "DTX3");
+        assertEquals(2, same("ymxs-to-sndh", structure, "-dtx6", "-pairs").exit(), "DTX6");
         // one live column, for which one ring in a page needs fewer bytes
         byte[] one = ConversionTest.oneLive().getBytes(StandardCharsets.UTF_8);
         for (String ring : List.of("-m64", "-m128", "-k2")) {
@@ -355,8 +348,8 @@ final class ParityTest {
         }
         byte[] set = concat(structure, structure);
         for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh")) {
-            assertArrayEquals(both(tool, set, "-dtx7"), both(tool, set, "-dtx7", "-pairs"),
-                    tool + ": -pairs is ignored for a set");
+            both(tool, set, "-dtx7");
+            assertEquals(2, same(tool, set, "-dtx7", "-pairs").exit(), tool + ": a set");
         }
         for (String tool : List.of("ym-to-ymxr", "ymxr-check")) {
             assertEquals(2, same(tool, dump, "-dtx7", "-pairsx").exit(), tool);
@@ -508,7 +501,7 @@ final class ParityTest {
                         + ": the one call and the two stages write one file");
             }
         }
-        byte[] tune = both("ym-to-ymxr", dump, "-period2", "-silent");
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx6", "-period2", "-silent");
         assertEquals(2, same("ymxr-sndh", tune, "-period2").exit(),
                 "a tune file is packed already");
         for (String wrong : List.of("-period", "-periodx", "-period3", "-period8")) {
@@ -1487,8 +1480,7 @@ final class ParityTest {
             byte[] linked = both(tool, input, "-silent");
             byte[] carried = both(tool, input, "-silent", "-carried");
             assertTrue(linked.length < carried.length, tool + " links by default");
-            assertArrayEquals(linked, both(tool, input, "-silent", "-link"),
-                    tool + " accepts the former flag");
+            assertEquals(2, same(tool, input, "-silent", "-link").exit(), tool);
         }
         byte[] linked = both("ymxs-to-sndh", mapped, "-silent");
         byte[] direct = both("ymxr-sndh", Files.readAllBytes(kit.resolve("mapped.ymxr")),
@@ -1666,7 +1658,7 @@ final class ParityTest {
     void theFlagsReadTheSameInBothTrees() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         for (String[] flags : new String[][] {{"-k1"}, {"-m480"}, {"-r"}, {"-r100"},
-                {"-copies"}, {"-k1", "-m1129", "-copies"}}) {
+                {"-dtx3", "-copies"}, {"-dtx3", "-k1", "-m1129", "-copies"}}) {
             List<String> argv = new ArrayList<>(List.of("-silent"));
             argv.addAll(List.of(flags));
             both("ym-to-ymxr", dump, argv.toArray(new String[0]));
@@ -1861,6 +1853,12 @@ final class ParityTest {
         same("ymxr-sndh", wide, "-buffered", "-silent");
     }
 
+    /** These flags, and then the ones of core. */
+    private static String[] called(List<String> core, String... flags) {
+        return java.util.stream.Stream.concat(java.util.Arrays.stream(flags), core.stream())
+                .toArray(String[]::new);
+    }
+
     /** The warning about the ticks for an SNDH file (tools.md 13.1). ymxr-prg
      *  must print the same lines as for the tune files, with each clock, and
      *  with the linked and the complete core. This is tested with w1 and the
@@ -1871,13 +1869,13 @@ final class ParityTest {
         byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
                 Files.readAllBytes(Path.of("ym/ticked/probes.json")));
         byte[] tunes = both("ymxs-to-ymxr", probes, "-silent");
-        for (String core : List.of("-link", "-carried")) {
-            byte[] sndh = both("ymxr-sndh", tunes, "-buffered", core, "-silent");
+        for (List<String> core : List.of(List.<String>of(), List.of("-carried"))) {
+            byte[] sndh = both("ymxr-sndh", tunes, called(core, "-buffered", "-silent"));
             for (String clock : List.of("-vbl", "-tc", "-pal")) {
                 List<String> around = ticks(same("ymxr-prg", sndh, clock, "-silent"));
                 assertEquals(1, around.size(), core + " " + clock);
-                assertEquals(ticks(same("ymxr-prg", tunes, "-buffered", core, clock,
-                        "-silent")), around, core + " " + clock);
+                assertEquals(ticks(same("ymxr-prg", tunes, called(core, "-buffered", clock,
+                        "-silent"))), around, core + " " + clock);
             }
         }
         byte[] lengths = Files.readAllBytes(Path.of("ym/ticked/lengths.json"));
@@ -2483,9 +2481,9 @@ final class ParityTest {
         }
         multiOf(tunes);
         multiOf(tunes, "-m480");
-        multiOf(tunes, "-copies");
+        multiOf(tunes, "-dtx3", "-copies");
         multiOf(tunes, "-dtx6");
-        multiOf(tunes, "-dtx6", "-m512");
+        multiOf(tunes, "-dtx5", "-m512");
         multiOf(tunes, "-dtx7");
         multiOf(tunes, "-dtx7", "-m100");
         byte[] turrican = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -2500,7 +2498,7 @@ final class ParityTest {
                 .getBytes(StandardCharsets.UTF_8);
         both("ymxs-to-ymxr", structure);
         both("ymxs-to-ymxr", structure, "-dtx7");
-        both("ymxs-to-sndh", structure, "-copies");
+        both("ymxs-to-sndh", structure, "-dtx3", "-copies");
     }
 
     /** All sixteen tools (tools.md 2), for a test that runs each of them. */
@@ -3962,6 +3960,8 @@ final class ParityTest {
         }
         assertEquals(2, ran(Path.of("bin"), "ymxr-set", new byte[0], "-pairs",
                 two.get(0).toString()).exit(), "a set has one ring in a page");
+        assertEquals(2, ran(Path.of("bin"), "ymxr-set", new byte[0], "-period2",
+                two.get(0).toString()).exit(), "DTX7 does not have a period multiple");
     }
 
     /** The two play scripts (tools.md 16.1, 16.2), with {@code true} in place
@@ -3977,7 +3977,7 @@ final class ParityTest {
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
         Path file = Files.write(scratch.resolve("played.ymxs"), structure);
         for (String flags : List.of("", "-dtx5 -k1 -cap40 -period2 -d1", "-dtx7 -d1 -extra100",
-                "-dtx7 -k2 -m96", "-dtx6 -pairs")) {
+                "-dtx7 -k2 -m96", "-dtx6")) {
             byte[] tune = both("ym-to-ymxr", dump, silent(flags
                     + (flags.isEmpty() || flags.startsWith("-dtx7") ? " -pairs" : "")));
             byte[] sndh = both("ymxr-sndh", tune, "-t" + stems.get(0), "-silent");
@@ -3999,7 +3999,11 @@ final class ParityTest {
         byte[] set = both("ymxr-sndh", multiOf(tunes, "-n" + stems.get(0), "-n" + stems.get(1),
                 "-dtx7", "-d1", "-extra0", "-silent"), "-t" + stems.get(0), "-silent");
         assertArrayEquals(both("ymxr-prg", set, "-silent"),
-                played("play.sh", "-dtx7 -d1 -extra0 -pairs", two.get(0), two.get(1)), "a set");
+                played("play.sh", "-dtx7 -d1 -extra0", two.get(0), two.get(1)), "a set");
+        for (String wrong : List.of("-pairs", "-period2")) {
+            assertEquals(2, ran(Path.of("ym"), "play.sh", new byte[0], wrong,
+                    two.get(0).toString(), two.get(1).toString()).exit(), wrong + " for a set");
+        }
         aSetWithoutAnSndhFileHasAProgram();
     }
 

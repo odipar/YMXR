@@ -29,6 +29,7 @@ func Run(plain dtx.Packer) {
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
 	packing := flags.PackingOf(t, args)
+	flags.CheckPairs(t, args, len(multi.Tunes))
 	packing.Plain = plain
 	tunes := flags.TuneFiles(t, multi, packing, said)
 	file := tunes[0]

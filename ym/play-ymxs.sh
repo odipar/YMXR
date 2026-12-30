@@ -111,7 +111,7 @@ while [ "$left" -gt 0 ]; do
         -r*) rows=$arg ;;
         -silent) silent=$arg ;;
         -k*|-m*|-period*|-copies*|-d*|-extra*|-t*|-c*) set -- "$@" "$arg" ;;
-        -pairs|-perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;
+        -pairs|-perf|-lean|-pcrel|-abs|-carried) set -- "$@" "$arg" ;;
         -*) echo "ym/play-ymxs.sh does not read $arg" >&2; exit 2 ;;
         *) set -- "$@" "$arg" ;;
     esac

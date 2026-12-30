@@ -2,6 +2,7 @@ package convert
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -75,25 +76,42 @@ func reportedOf(t *testing.T, name string, flags ...string) (Converted, string) 
 	return made, out.String()
 }
 
-// DTX7 packs at unit 1 by default, and the report has a line for each flag that
-// it ignores (tools.md 4.9).
-func TestTheReportListsTheFlagsThatDtx7Ignores(t *testing.T) {
-	plain, said := reported(t, "-dtx7")
+// Each of these flags is for some of the tables, and an error for the others
+// (tools.md 4.9). DTX7 packs at unit 1 by default.
+func TestAFlagThatTheTableDoesNotHaveIsAnError(t *testing.T) {
+	for _, one := range []struct{ flag, name, tables, others string }{
+		{"-copies5", "-copies", "DTX3", "4567"},
+		{"-cap9", "-cap", "DTX4 and DTX5", "367"},
+		{"-d2", ymxr.DepthFlag, "DTX5 to DTX7", "34"},
+		{"-period2", ymxr.PeriodFlag, "DTX3 to DTX6", "7"},
+		{"-pairs", ymxr.PairsFlag, "DTX7", "3456"},
+		{"-extra5", ymxr.ExtraFlag, "DTX7", "3456"},
+		{"-m64", "-m", "DTX3 to DTX5 and DTX7", "6"},
+	} {
+		for table := 3; table <= 7; table++ {
+			args := []string{one.flag, fmt.Sprintf("-dtx%d", table)}
+			variant, err := ymxr.VariantOf(args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			if strings.Contains(one.others, fmt.Sprint(table)) {
+				want = fmt.Sprintf("%s is a flag for %s, and the table is DTX%d", one.name,
+					one.tables, table)
+			}
+			got := ""
+			if err := variant.CheckFlags(args); err != nil {
+				got = err.Error()
+			}
+			if got != want {
+				t.Errorf("%v: %q, not %q", args, got, want)
+			}
+		}
+	}
+	_, said := reported(t, "-dtx7")
 	if !strings.Contains(said, "-k, the unit") || !strings.Contains(said, "1, the default") ||
 		strings.Contains(said, "-period") || !strings.Contains(said, "as DTX7") {
 		t.Fatalf("the report of -dtx7:\n%s", said)
-	}
-	all, said := reported(t, "-dtx7", "-copies", "-cap9", "-period2")
-	for _, line := range []string{
-		"-period                ignored: a DTX7 table does not have a period multiple",
-		"-cap                   ignored: the cap is DTX4's and DTX5's, and the table is DTX7",
-		"-copies                ignored: DTX7 packs a live column with MAAT"} {
-		if !strings.Contains(said, line) {
-			t.Errorf("the report has no line %q:\n%s", line, said)
-		}
-	}
-	if !bytes.Equal(plain.Written.File, all.Written.File) {
-		t.Error("a flag that DTX7 ignores changes the file")
 	}
 }
 
@@ -112,8 +130,6 @@ func TestTheReportHasTwoRingsAPage(t *testing.T) {
 			" or less", true},
 		{"-dtx7 -m160 -pairs", "yes: two rings in a page of 256 bytes, if they are 128 bytes" +
 			" or less", false},
-		{"-dtx6 -pairs", "ignored: two rings in a page are DTX7's, and the table is DTX6", false},
-		{"-dtx3 -pairs", "ignored: two rings in a page are DTX7's, and the table is DTX3", false},
 	} {
 		_, said := reported(t, strings.Fields(one.flags)...)
 		if one.row == "" && strings.Contains(said, "-pairs") ||
@@ -125,8 +141,7 @@ func TestTheReportHasTwoRingsAPage(t *testing.T) {
 }
 
 // -dD is for DTX5 to DTX7. The table is the one that DTX packs with that depth,
-// and its rows are the same. The report has the limit, or the reason why the
-// flag is ignored (tools.md 4.9).
+// and its rows are the same. The report has the limit (tools.md 4.9).
 func TestTheDepthLimitsTheNestedCalls(t *testing.T) {
 	var busy []int
 	packed := func(flags string) ([]byte, *dtx.Table, ymxr.Payload, string) {
@@ -187,16 +202,6 @@ func TestTheDepthLimitsTheNestedCalls(t *testing.T) {
 			if !bytes.Equal(table, want) {
 				t.Errorf("%s %s is not the table of DTX with this depth", flags, one.flag)
 			}
-		}
-	}
-	for flags, variant := range map[string]string{"-dtx3": "3", "-dtx4": "4"} {
-		plain, _, _, without := packed(flags)
-		table, _, _, said := packed(flags + " -d1")
-		line := "-d                     ignored: nested calls are those of DTX5 to DTX7, and the" +
-			" table is DTX" + variant + "\n"
-		if !strings.Contains(said, line) || strings.Contains(without, "nested") ||
-			!bytes.Equal(table, plain) {
-			t.Errorf("%s -d1 is not ignored:\n%s", flags, said)
 		}
 	}
 }
@@ -273,13 +278,10 @@ func TestAColumnWithLongRefillsHasAnotherSlotThanTheLongRows(t *testing.T) {
 // -extraN is for DTX7 (tools.md 4.9). A table has at most N thousandths more
 // bytes than with -extra0. The report has a line if the flag is passed.
 func TestTheExtraBytesAreForDtx7(t *testing.T) {
-	const ignored = "ignored: a shorter longest play call is DTX7's, and the table is DTX"
 	for _, one := range []struct{ flags, row string }{
 		{"-dtx7", ""},
 		{"-extra1", "at most 1 thousandth more bytes, for a shorter longest play call"},
 		{"-dtx7 -extra25", "at most 25 thousandths more bytes, for a shorter longest play call"},
-		{"-dtx6 -extra25", ignored + "6"},
-		{"-dtx3 -extra0", ignored + "3"},
 	} {
 		_, said := reported(t, strings.Fields(one.flags)...)
 		if one.row == "" && strings.Contains(said, ymxr.ExtraFlag) ||

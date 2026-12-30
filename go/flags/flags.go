@@ -119,9 +119,8 @@ func FillOfRing(t *tool.Tool, args []string) int {
 // Rows is the flag for the number of rows after which a program stops.
 var Rows = []string{"-r"}
 
-// Links has the flags for the choice between a linked and a complete core.
-// -link is the default, and is kept for older calls.
-var Links = []string{"-carried", "-link"}
+// Links has the flag for a complete core. By default the core is linked.
+var Links = []string{"-carried"}
 
 // Fills has the flags that add claims for the implicit timers (doc/claims.md
 // 4.3): -lazy, and -restoreG with G frames, which can be left out. These are
@@ -340,10 +339,18 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 			}
 		}
 	}
-	if !variant.Periods() {
-		out.Multiple = 1
+	if err := variant.CheckFlags(args); err != nil {
+		t.Usage(err.Error())
 	}
 	return out
+}
+
+// CheckPairs ends the tool if -pairs is passed for this number of tunes and it
+// is not one: several tunes share a state block (ymxr.Variant).
+func CheckPairs(t *tool.Tool, args []string, tunes int) {
+	if tunes != 1 && slices.Contains(args, ymxr.PairsFlag) {
+		t.Usage(fmt.Sprintf("%s is for one tune, and the call has %d", ymxr.PairsFlag, tunes))
+	}
 }
 
 // lookupsOf returns the number of bytes by which the player of these flags is
@@ -369,8 +376,8 @@ func lookupsOf(args []string) int {
 
 // Packers returns the packers for a live column. By default there is one,
 // which does not use copies. With -copies there is another that does, and the
-// smaller result is used. For DTX4 to DTX7 the packer is that of the variant,
-// and -copies is ignored. If Plain is a Maat, it gets the variant of the call.
+// smaller result is used. For DTX4 to DTX7 the packer is that of the variant.
+// If Plain is a Maat, it gets the variant of the call.
 func (p Packing) Packers() []dtx.Packer {
 	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)
 	if p.Plain != nil {
@@ -819,6 +826,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 		names = append(names, Title(tune))
 	}
 	packing := PackingOf(t, args)
+	CheckPairs(t, args, len(multi.Tunes))
 	packing.Plain = plain
 	// a file of one tune has the player for that tune alone, so -pairs is the
 	// default

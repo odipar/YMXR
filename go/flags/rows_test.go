@@ -62,7 +62,7 @@ func TestRowTablesHasTheTablesThatTheToolPacks(t *testing.T) {
 	silence := ymxs.Tune{Metadata: ymxs.Metadata{Title: "silence", Writer: "rows_test"}, Rate: 50,
 		Table: ymxs.Repeating(make([]ymxs.Row, 64), 0)}
 	multi := ymxs.Multi{Tunes: []ymxs.Tune{silence, ym.Of(song, "ym-to-ymxs"), atTwoVolumes()}}
-	for _, flags := range []string{"", "-k2", "-m96", "-d2", "-period4", ymxr.PairsFlag, Bar,
+	for _, flags := range []string{"", "-k2", "-m96", "-d2", ymxr.PairsFlag, Bar,
 		Share, Separate} {
 		for from := range multi.Tunes {
 			some := ymxs.Multi{Tunes: multi.Tunes[from:]}
@@ -135,7 +135,7 @@ func TestPairsIsForOneTune(t *testing.T) {
 		{"a multi file", tuneFile, "-dtx7 -pairs", 2, []bool{false, false}},
 		{"an SNDH file", file(false), "-dtx7", 1, []bool{true}},
 		{"an SNDH file", file(false), "-dtx7 -m160", 1, []bool{true}},
-		{"an SNDH file", file(false), "-dtx7 -pairs", 2, []bool{false, false}},
+		{"an SNDH file", file(false), "-dtx7", 2, []bool{false, false}},
 		{"a program", file(true), "-dtx7", 1, []bool{true}},
 		{"a program", file(true), "-dtx7", 2, []bool{false, false}},
 	} {
