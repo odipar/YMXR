@@ -145,23 +145,25 @@ wrote R13 as the last register of the frame, up to some hundred
 microseconds after the change of the timer. The ramp before it ran on
 past its end, which could be heard as a crackle
 ([#702](https://github.com/odipar/YMXR/issues/702)). R13 now comes at
-the change of the timer ([SPEC.md](SPEC.md) 4.3). In 800 frames of one
-tune at 50 Hz, without `-buffered`, 156 of the 187 first ramps were too
-short by a step or more. Now it is 1 of 263.
+the change of the timer ([SPEC.md](SPEC.md) 4.3). A voice that leaves
+the envelope in that row leaves it before R13, and one that joins it
+joins directly after R13. In 800 frames of one tune at 50 Hz, without
+`-buffered`, 156 of the 187 first ramps were too short by a step or
+more. Now it is 1 of 270.
 
 - The code is only in the files of tunes that need it. The table has the
   bytes of SNDH files:
 
 | Tune | 0.48.3 | 0.49.0 | 0.48.3, `-buffered` | 0.49.0, `-buffered` |
 |---|---:|---:|---:|---:|
-| Hydrophobic Sealant | 22,720 | 23,764 | 27,576 | 28,792 |
-| Retrigger retune, built | 8,924 | 9,928 | 13,016 | 14,192 |
+| Hydrophobic Sealant | 22,720 | 23,864 | 27,576 | 28,932 |
+| Retrigger retune, built | 8,924 | 10,028 | 13,016 | 14,332 |
 | Synergy Credits | 17,474 | 17,474 | 21,850 | 21,822 |
 | DBA 5 | 19,134 | 19,134 | 23,174 | 23,146 |
 
 - A timer tick costs the same cycles. A play call of the measured tune,
-  which restarts such an effect in about 900 of its 3,264 rows, is 4,937
-  cycles on average in place of 4,680, and 12,072 at most in place of
+  which restarts such an effect in about 900 of its 3,264 rows, is 4,946
+  cycles on average in place of 4,680, and 12,104 at most in place of
   10,952, in an SNDH file without `-buffered`.
 - A tune with such an effect needs a new SNDH file or program for this
   correction. A `.ymxr` file of an earlier release can stay in use.
