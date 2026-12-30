@@ -18,7 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.dtx.Table;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
 import org.ymxs.YMXS.Cut;
@@ -660,6 +663,54 @@ final class LinkTest {
             assertTrue(blocks.containsAll(List.of("pitch", "pitch2", "effect2", "effects")),
                     () -> "without the effects " + unused + " the blocks are " + blocks);
         }
+    }
+
+    /** An effect has the block {@code buzzer} if its last start was on one of
+     *  the three targets whose ticks write R13, and a row stops it, or sets
+     *  R13 and starts a source or sets the control column (SPEC.md 4.3). */
+    @Test
+    void aRowThatChangesTheTimerOfAnEffectOnR13HasTheBlockForIt() throws IOException {
+        TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve("four-timers.ymxr")));
+        Set<String> with = Set.of("buzzer", "buzzer2");
+        for (int target : new int[] {13, 21, 34}) {
+            assertEquals(with, ramps(tune, target, 0x81, 0xC1, true), "target " + target);
+        }
+        assertEquals(with, ramps(tune, 13, 0x81, 0x81, true), "no reset");
+        assertEquals(with, ramps(tune, 13, 0, 0x81, true), "a control column alone");
+        assertEquals(with, ramps(tune, 13, 0x80, 0, false), "a stop without R13");
+        assertEquals(Set.of(), ramps(tune, 13, 0x81, 0xC1, false), "a start without R13");
+        assertEquals(Set.of(), ramps(tune, 13, 0, 0, true), "R13 alone");
+        assertEquals(Set.of(), ramps(tune, 8, 0x81, 0xC1, true), "setR8");
+    }
+
+    /** Byte 11 of a bound tune has a bit for each effect with that block
+     *  (BINARIES.md 1.1). */
+    @Test
+    void theBinderMarksTheEffectsWithTheBlockBuzzer() throws IOException {
+        for (Map.Entry<String, Integer> one : Map.of("four-timers.ymxr", 1 << 2,
+                "turrican.ymxr", 0).entrySet()) {
+            byte[] bound = Bound.of(Files.readAllBytes(KIT.resolve(one.getKey())));
+            assertEquals(one.getValue(), bound[Bound.RAMPS_AT] & 0xFF, one.getKey());
+        }
+    }
+
+    /** The blocks {@code buzzer} of a tune with three rows. Row 0 starts
+     *  effect 2 on the target, and row 1 has the source and the control
+     *  column, and R13 if {@code shaped}. */
+    private static Set<String> ramps(TuneFile tune, int target, int source, int control,
+            boolean shaped) {
+        byte[][] column = new byte[tune.table().columns()][3];
+        int effect = Columns.EFFECT + 4 * 2;
+        column[effect][0] = (byte) (0x80 | target);
+        column[effect + 1][0] = (byte) 0x81;
+        column[effect + 1][1] = (byte) source;
+        column[effect + 2][1] = (byte) control;
+        column[13][1] = (byte) (shaped ? 0x80 | 13 : 0);
+        TuneFile changed = new TuneFile(tune.version(), tune.frameRate(), tune.effects(),
+                tune.packed(), Table.of(3, 0, 1, column), tune.sources(), tune.counted(),
+                tune.transformations(), tune.cuts(), tune.claims(), tune.pitch());
+        return Link.blocks(List.of(changed)).stream()
+                .filter(block -> block.startsWith("buzzer")).collect(Collectors.toSet());
     }
 
     /** All tunes of a set run the code of {@code rate0}. If one of them

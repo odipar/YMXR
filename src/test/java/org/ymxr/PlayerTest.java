@@ -439,7 +439,7 @@ final class PlayerTest {
         assertEquals(16, Tune.indexAt(Tune.UNMAPPED));
         assertEquals(16, Tune.TRANSFORMATIONS_AT);
         assertEquals(20, Tune.indexAt(Tune.VERSION));
-        // the bound tune has the header up to offset 12, and then the size of
+        // the bound tune has the header up to offset 10, its flags, the size of
         // the state block, the offset of the image and the offset of the
         // table of this tune, before the index
         assertEquals(24, Bound.INDEX_AT);
@@ -454,8 +454,10 @@ final class PlayerTest {
         assertEquals(Tune.getWord(file, 4), Tune.getWord(bound, 4),
                 "a bound tune has its tune file's version");
         // the header in the file, from the frame rate to the count
-        assertArrayEquals(Arrays.copyOfRange(file, Tune.FRAME_RATE_AT, Tune.TABLE_AT),
-                Arrays.copyOfRange(bound, Tune.FRAME_RATE_AT, Tune.TABLE_AT));
+        assertArrayEquals(Arrays.copyOfRange(file, Tune.FRAME_RATE_AT, Bound.SYNC_AT),
+                Arrays.copyOfRange(bound, Tune.FRAME_RATE_AT, Bound.SYNC_AT));
+        // of the flags, only that of effect 2, whose ticks write R13
+        assertEquals(1 << 2, Tune.getWord(bound, Bound.SYNC_AT));
         int count = tune.sources().size();
         int imageAt = Tune.getLong(bound, Bound.IMAGE_AT);
         // the size of the state block must be that in the format block of the
