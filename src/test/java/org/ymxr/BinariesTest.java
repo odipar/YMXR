@@ -733,13 +733,13 @@ final class BinariesTest {
         assertCombined(Binaries.core(false, false, true), sndh, files, tags);
     }
 
-    /** The CONV tag has the converter in the options, with only the letters
+    /** The CONV tag has the converter in the options, with only the characters
      *  $20 to $7E, or {@link Sndh#CONVERTER} if it is null or blank. */
     @Test
     void theConvTagIsTheConverterNamed() throws IOException {
         List<byte[]> files = List.of(tune("plays-once"));
         for (String[] pair : new String[][] {{"RhYMe 0.8.76", "RhYMe 0.8.76"},
-                {"Na\u00efve", "Nave"}, {"  ", Sndh.CONVERTER}, {"", Sndh.CONVERTER}}) {
+                {"Na\u00efve", "Naive"}, {"  ", Sndh.CONVERTER}, {"", Sndh.CONVERTER}}) {
             Sndh.Options options = new Sndh.Options("Once", null, null, false, false,
                     Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, pair[0]);
             assertEquals(pair[1], tags(Sndh.of(files, options)).text().get("CONV"), pair[0]);

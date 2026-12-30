@@ -1009,7 +1009,7 @@ final class ConversionTest {
         // 4.9).
         org.ymxs.tool.Tool tool = org.ymxs.tool.Tool.of("ymxs-to-ymxr", new ArrayList<>());
         for (String[] one : new String[][] {{"-dtx7", "false", "true"},
-                {"-dtx7 -pairs", "true", "true"}, {"-dtx6 -pairs", "false", "false"}}) {
+                {"-dtx7 -pairs", "true", "true"}, {"-dtx6", "false", "false"}}) {
             Ymxs.Packing packing = Ymxs.Packing.of(tool, List.of(one[0].split(" ")));
             assertEquals(one[1], "" + packing.shared(1).variant().pairs(), one[0]);
             assertEquals(one[2], "" + packing.alone().shared(1).variant().pairs(), one[0]);
@@ -1315,10 +1315,10 @@ final class ConversionTest {
         // The flag is for the packer. The tool must read the number itself
         // and report an error if it is wrong, instead of using a default.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Big - Samantha Fox Strip Poker 6.ym"));
-        byte[] searched = YmToYmxr.convert(dump, List.of("-copies0"), new Report())
+        byte[] searched = YmToYmxr.convert(dump, List.of("-dtx3", "-copies0"), new Report())
                 .written().file();
-        assertArrayEquals(YmToYmxr.convert(dump, List.of("-copies"), new Report()).written()
-                .file(), searched, "-copies0 is -copies, the opening passes alone");
+        assertArrayEquals(YmToYmxr.convert(dump, List.of("-dtx3", "-copies"), new Report())
+                .written().file(), searched, "-copies0 is -copies, the opening passes alone");
         assertThrows(NumberFormatException.class,
                 () -> YmToYmxr.convert(dump, List.of("-copiesnow"), new Report()),
                 "a search of what is not a number is rejected");

@@ -14,10 +14,10 @@ Sealant*][song]. `ChoiceTest` compares them with the tools.
 
 | Flags | Twelve SNDH files | One SNDH file | Host player, one tune | Host player, all tunes | Files for the host player |
 |---|---:|---:|---:|---:|---:|
-| none | 136,786 | 53,438 | 27,560 | 56,576 | 47,516 |
-| `-k2` | 136,558 | 56,166 | 27,640 | 59,304 | 50,244 |
-| `-m64` | 134,294 | 57,510 | 28,868 | 60,648 | 51,716 |
-| `-dtx5 -k1` | 131,902 | 55,386 | 24,360 | 59,672 | 53,780 |
+| none | 136,786 | 53,438 | 27,574 | 56,590 | 47,530 |
+| `-k2` | 136,558 | 56,166 | 27,654 | 59,318 | 50,258 |
+| `-m64` | 134,294 | 57,510 | 28,882 | 60,662 | 51,730 |
+| `-dtx5 -k1` | 131,902 | 55,386 | 24,374 | 59,686 | 53,794 |
 
 - Each of the twelve SNDH files has one tune, and the table has their
   sum. The one SNDH file has all twelve tunes. The workspace is in the
@@ -51,11 +51,11 @@ kit](conformance/README.md), each in one SNDH file.
 | Features of the tune | Bytes more |
 |---|---:|
 | no effects | 1,156 |
-| effects without these | 3,796 to 7,600 |
+| effects without these | 3,768 to 7,572 |
 | deferred starts | 2,756 |
-| mappings, cuts or copies from frame | 8,392 to 9,192 |
+| mappings, cuts or copies from frame | 8,364 to 9,164 |
 | both | 2,780 to 3,200 |
-| pitch sources | 7,276 to 10,708 |
+| pitch sources | 7,248 to 10,680 |
 
 ## Tunes with the same samples
 
@@ -65,8 +65,8 @@ Three tunes start the same sample of 6,000 bytes. They are the tune
 | Output | Memory, all tunes | Memory, one tune | Files |
 |---|---:|---:|---:|
 | One SNDH file | 19,462 | - | 19,462 |
-| Host player and host tunes | 39,812 | 26,692 | 32,500 |
-| The same with a bank | 27,986 | 26,882 | 20,674 |
+| Host player and host tunes | 39,826 | 26,706 | 32,514 |
+| The same with a bank | 28,000 | 26,896 | 20,688 |
 
 One SNDH file has the sample once. With a [resident
 bank](BINARIES.md#7-the-host-player-and-the-host-tune) it is on the disk

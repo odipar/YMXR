@@ -249,8 +249,9 @@ final class ParityTest {
     /** DTX7: every dump with its report at unit 2, also in two steps, which
      *  must be the same file, and every dump but the two that need the most
      *  time at unit 1, the default. One dump at unit 1 in two steps, with a
-     *  ring that is rounded, and through the tools that read or play it. Then a tune of 34 columns. Also the errors
-     *  in the flags, of which one is a unit of 4 (tools.md 3.2, 4.9). */
+     *  ring that is rounded, and through the tools that read or play it. Then
+     *  a tune of 34 columns. Also the errors in the flags, of which one is a
+     *  unit of 4 (tools.md 3.2, 4.9). */
     @Test
     void aDtx7TableIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {

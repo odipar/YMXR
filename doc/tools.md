@@ -306,8 +306,8 @@ if the loop begins after row 0 and is longer than the ring. Without `-m`
 it does so for two rings, and in a set for one ring of each tune. S is a
 decimal number, such as `2`, `0.5` or `1e-2`. The result can differ from
 run to run. Without the flag there are no such copies, and packing is
-faster. Only a DTX3 table can have them, so the other variants ignore
-the flag (4.9).
+faster. Only a DTX3 table can have them, so the flag is an error for the
+other variants (4.9).
 
 **4.4 Padding.** The number of rows and the repeat row must be multiples
 of the unit K (SPEC.md 6, rule 6). If they are not, the tool adds rows
@@ -2806,12 +2806,13 @@ Node (20.6).
 SHA256 hashes, contents and commit (`COMMIT` or `HEAD`) to
 `DIR/MANIFEST.txt`.
 
-**20.3 To make a release,** first set the version in `pom.xml` and in
-the banner of `68k/YMXR_prg.S`. `BinariesTest` checks that the two are
-the same. If a screen of the program changed, make the picture of 13.1
-again. Then tag the commit with `v<version>`, with the message `YMXR
-<version>`, and with `go/v<version>` for the Go module (19.1). Publish
-all seven archives and `MANIFEST.txt`.
+**20.3 To make a release,** first set the version in `pom.xml`, in the
+banner of `68k/YMXR_prg.S` and at `release` in `68k/YMXR_host.S`, where
+it is a number (BINARIES.md 7.1). `BinariesTest` checks that the three
+are the same. If a screen of the program changed, make the picture of
+13.1 again. Then tag the commit with `v<version>`, with the message
+`YMXR <version>`, and with `go/v<version>` for the Go module (19.1).
+Publish all seven archives and `MANIFEST.txt`.
 
 **20.4** The text of the release is the newest entry of
 [RELEASES.md](RELEASES.md).

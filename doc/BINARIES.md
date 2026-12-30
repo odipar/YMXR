@@ -476,7 +476,7 @@ is not listed.
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
-| `YMXR_sndh-buf.bin` | 132 | 3,682 | - |
+| `YMXR_sndh-buf.bin` | 132 | 3,654 | - |
 | `YMXR_sndh-defer-map-buf.bin` | - | 2,728 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
@@ -1046,8 +1046,9 @@ bytes. If the pages and the subtunes need more, use absolute reads.
 **3.2 Tags.** They are written in the order of the table. A text has
 only the bytes $20 to $7E, and a zero byte ends it. Letters with an
 accent are written without it, and other characters are left out
-(tools.md 12.1). The test for a blank or empty text is made after that. There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has
-the timers that any subtune claims. A reader must also accept files from
+(tools.md 12.1). The test for a blank or empty text is made after that.
+There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has the
+timers that any subtune claims. A reader must also accept files from
 before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 `!#SN` (6.4).
 
