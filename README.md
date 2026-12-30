@@ -75,8 +75,8 @@ individual timer ticks.
 
 | End | Commands | Measured |
 |---|---|---|
-| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` | *Hydrophobic Sealant*: 21,142 bytes |
-| A, a set | `ymxs-to-prg a.ymxs b.ymxs > SET.PRG` | Twelve tunes: 53,018 bytes |
+| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` | *Hydrophobic Sealant*: 21,140 bytes |
+| A, a set | `ymxs-to-prg a.ymxs b.ymxs > SET.PRG` | Twelve tunes: 53,016 bytes |
 | B | `ymxs-to-sndh a.ymxs b.ymxs > MUSIC.SND` | Twelve tunes: 54,582 bytes |
 | C | The command of B. Call init with the number of the tune | The twelve tunes in memory: 54,582 bytes |
 | D | For each tune `ymxs-to-ymxr a.ymxs > a.ymxr` and `ymxr-bind -host < a.ymxr > A.YMT`. Once, with all tunes, `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` | One of the twelve tunes in memory: 28,718 bytes |

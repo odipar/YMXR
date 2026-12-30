@@ -22,6 +22,23 @@ For the previous figures see the [monitor and timing tables][old-time],
 [old-core]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/LINKER.md
 [old-size]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/sizes.md
 
+## Version 1.0
+
+Five projects have the number 1.0.0 together. YMXR reads a tune of YMXS,
+and uses DTX and MAAT for its tables:
+
+| Project | Release | What it contains |
+|---|---|---|
+| [MAAT](https://github.com/odipar/MAAT) | [`go/v1.0.0`](https://github.com/odipar/MAAT/releases/tag/go/v1.0.0) | The packer, and its decoders for the 68000 |
+| [DTX](https://github.com/odipar/DTX) | [`v1.0.0`](https://github.com/odipar/DTX/releases/tag/v1.0.0) | The tables, and their readers for the 68000 |
+| [YMXS](https://github.com/odipar/YMXS) | [`v1.0.0`](https://github.com/odipar/YMXS/releases/tag/v1.0.0) | The tune as text, and the rules of its playback |
+| [YMXR](https://github.com/odipar/YMXR) | [`v1.0.0`](https://github.com/odipar/YMXR/releases/tag/v1.0.0) | The encoder, and the 68000 player |
+| [YMX](https://github.com/odipar/YMX) | [`v1.0.0`](https://github.com/odipar/YMX/releases/tag/v1.0.0) | The overview of the projects |
+
+The tune file is complete in 1.0.0. Every later release 1.x reads the
+tune versions 7 to 18. A new feature needs a new version, and a tune
+without it keeps the older number.
+
 ## File compatibility
 
 The release tag identifies the tools. A [`YMXR` tune][version] has
@@ -126,6 +143,25 @@ for every other one. For structure 15 see [claims](claims.md) 3.5.
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
+
+### 1.0.0, 2026-12-30
+
+[v1.0.0](https://github.com/odipar/YMXR/releases/tag/v1.0.0)
+
+The tools and the player have the code of 0.49.0. The number is that of
+the [five projects](#version-10). The libraries are [DTX
+1.0.0](https://github.com/odipar/DTX/releases/tag/v1.0.0), [MAAT
+1.0.0](https://github.com/odipar/MAAT/releases/tag/go/v1.0.0) and [YMXS
+1.0.0](https://github.com/odipar/YMXS/releases/tag/v1.0.0).
+
+- A `.ymxr` file, an SNDH file or a program of 0.49.0 can stay in use.
+- A host player and its host tunes have the number of the release in
+  them ([BINARIES.md](BINARIES.md) 7.3). Make the tunes of a game again
+  together with the player.
+- The program on the ST shows `YMXR 1.0.0` in its first line.
+
+The player was tested on an emulated 68000 and in the Hatari emulator,
+and not yet on an Atari ST.
 
 ### 0.49.0, 2026-12-30
 
