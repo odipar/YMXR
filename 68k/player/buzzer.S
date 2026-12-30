@@ -13,7 +13,8 @@
 ;   three are written after the last tick (ymxr_eend).
 ;
 ; In both cases R8 to R10 come first, where the row sets a volume without the
-; envelope (ymxr_ewords3).
+; envelope (ymxr_ewords3). A volume with the envelope comes directly after R13
+; (ymxr_ejoin, ymxr_pejoin).
 ;
 ; A row can end such an effect on one timer and start one on another. A stop
 ; therefore waits for the start, or for the end of the four effects
@@ -124,7 +125,15 @@ ymxr_estart:
 ; the read of R13 there (play.S, ymxr_noise). The player with a ring of rows
 ; has the three in its register block, and the branch replaces the jump to the
 ; writes of the block.
+;
+; A voice of the row that has joined the envelope is written before that, where
+; no ring has the row (ymxr_ejoin).
 ymxr_eleave:    lea     ymxr_ebits(pc),a4
+                .if     YMXR_CODED=0
+                bclr    #6,(a4)
+                bne.w   ymxr_ejoin
+ymxr_ejoined:
+                .endif
                 bset    #7,(a4)
                 bne.w   ymxr_eaimed
                 ENDPIECE buzzer_1
@@ -177,6 +186,7 @@ ymxr_ebra:      dc.w    $6000,ymxr_eskip-c_13-2
 ymxr_esaved:    dc.l    0
                 .if     YMXR_CODED=0
 ymxr_ewords:    dc.w    0,0,0
+ymxr_ejoins:    dc.b    0,0,0,0                 ; R8 to R10, as set by EVOL
                 .endif
 ; For each effect: the bits of its control register that belong to another
 ; timer, the mask that drops its latched tick, and the pending register.
@@ -241,21 +251,32 @@ e_13            equ     *
 ; three in the last places of the register block, and play writes them
 ; (ymxr_pewords). The other registers are eleven, so the block does not reach
 ; these. The high byte of the word of R11+k has the volume R8+k, with bit 7 set,
-; or 0. Bit 6 is set if the row sets R11 or R12.
+; or 0. Bit 6 is set if the row sets R11 or R12, and in the word of R13 if one
+; of the volumes has the envelope.
+;
+; A volume with the envelope comes after R13, because the voice would play the
+; end of the old ramp until then. The player without a ring keeps it in
+; ymxr_ejoins and sets bit 6 of ymxr_ebits (ymxr_ejoin).
 ; EVOL: goes to .no\~ if the row does not write register \rn here.
                 .macro  EVOL    rn,col
 e\{col}          equ     *
                 move.b  $7FFF(a1),d1
                 bpl.s   .no\~
-                btst    #4,d1
-                bne.s   .no\~
                 btst    #\rn-8,ymxr_evmask(pc)
                 bne.s   .no\~
+                btst    #4,d1
+                beq.s   .off\~
                 .if     YMXR_CODED
-                move.b  d1,d0
+                bset    #8,d4
+.off\~:         move.b  d1,d0
                 lsl.w   #8,d0
                 .else
-                move.w  #\rn*256,d0
+                lea     ymxr_ejoins(pc),a4
+                move.b  d1,\rn-8(a4)
+                lea     ymxr_ebits(pc),a4
+                bset    #6,(a4)
+                bra.s   .no\~
+.off\~:         move.w  #\rn*256,d0
                 move.b  d1,d0
                 movep.w d0,(a2)
                 .endif
@@ -280,7 +301,11 @@ e\{col}          equ     *
 .store\~:       move.w  d0,(a4)+
                 .endif
                 .endm
-ymxr_ewords3:   move.b  d1,d4
+ymxr_ewords3:
+                .if     YMXR_CODED
+                moveq   #0,d4
+                .endif
+                move.b  d1,d4
                 ENDPIECE buzzer_2
                 .if     YMXR_MAP
                 PIECE   buzzercopy_2
@@ -298,6 +323,10 @@ ymxr_ewords3:   move.b  d1,d4
                 EPERIOD 12,_12,5
                 moveq   #0,d0
                 EVOL    10,_10
+                btst    #8,d4
+                beq.s   .fixed
+                or.w    #$4000,d0
+.fixed:
                 .else
                 EVOL    8,_8
                 EVOL    9,_9
@@ -312,6 +341,22 @@ ymxr_ewords3:   move.b  d1,d4
                 move.b  d4,d0
                 move.w  d0,(a4)
                 rts
+
+                .if     YMXR_CODED=0
+; ymxr_ejoin: writes the volumes with the envelope, after R13 (EVOL). a2 is the
+; select register of the chip and a4 ymxr_ebits. d0 and a5 are clobbered.
+ymxr_ejoin:     lea     ymxr_ejoins(pc),a5
+                move.w  #$0800,d0
+.each:          move.b  (a5),d0
+                beq.s   .next
+                clr.b   (a5)
+                movep.w d0,(a2)
+.next:          addq.l  #1,a5
+                add.w   #$0100,d0
+                cmp.w   #$0B00,d0
+                bcs.s   .each
+                bra.w   ymxr_ejoined
+                .endif
 
 ; ymxr_ebegin0 to ymxr_ebegin3: the source column of an effect, d1, is set. This
 ; masks it, in place of the and.w in effect.S (_sget), and returns its Z. For a
@@ -521,15 +566,37 @@ ymxr_peswap:    movea.l (sp)+,a1
                 move.l  a1,-(sp)
 ymxr_peshape:   bsr.s   ymxr_pewords
                 movep.w d2,(a2)
-                lea     ymxr_bbase(pc),a4
+                btst    #6,BS_WORDS+26(a3)
+                beq.s   .out
+                bsr.s   ymxr_pejoin
+.out:           lea     ymxr_bbase(pc),a4
                 rts
 
-; ymxr_pewords: writes the volumes, R11 and R12 from the three words of the slot
-; at a3 (ymxr_ewords3). Returns the word for R13 in d2, and the select register
-; in a2. d0 and d1 are clobbered.
+; ymxr_pejoin: writes the volumes with the envelope, after R13 (ymxr_ewords3).
+; d0 and d1 are clobbered.
+                .macro  EPJOIN  rn,at
+                move.b  BS_WORDS+22+\at(a3),d1
+                and.b   #$9F,d1
+                cmp.b   #$90,d1
+                bcs.s   .no\~
+                move.w  #\rn*256,d0
+                move.b  d1,d0
+                movep.w d0,(a2)
+.no\~:
+                .endm
+ymxr_pejoin:    EPJOIN  8,0
+                EPJOIN  9,2
+                EPJOIN  10,4
+                rts
+
+; ymxr_pewords: writes the volumes without the envelope, R11 and R12 from the
+; three words of the slot at a3 (ymxr_ewords3). Returns the word for R13 in d2,
+; and the select register in a2. d0 and d1 are clobbered.
                 .macro  EPVOL   rn,at
                 move.b  BS_WORDS+22+\at(a3),d1
                 bpl.s   .no\~
+                btst    #4,d1
+                bne.s   .no\~
                 and.b   #$BF,d1
                 move.w  #\rn*256,d0
                 move.b  d1,d0
@@ -558,7 +625,7 @@ ymxr_pewords:   lea     YM_SELECT.w,a2
 ; byte of the control register and the select after the call. a3 is the slot.
 ; d0 to d2, a1 and a2 are clobbered.
 ymxr_pestart:   movea.l (sp)+,a1
-                bsr.s   ymxr_pewords
+                bsr.w   ymxr_pewords
                 move.w  (a1)+,d1
                 move.w  d1,d0
                 lsr.w   #8,d0
@@ -575,7 +642,10 @@ ymxr_pestart:   movea.l (sp)+,a1
                 move.b  d0,(a4)                 ; the timer starts its period,
                 movep.w d2,(a2)                 ; and the envelope its ramp
                 move.w  (sp)+,sr
-                lea     ymxr_bbase(pc),a4
+                btst    #6,BS_WORDS+26(a3)
+                beq.s   .out
+                bsr.w   ymxr_pejoin
+.out:           lea     ymxr_bbase(pc),a4
                 jmp     (a1)
                 .endif
 
