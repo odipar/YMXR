@@ -913,8 +913,8 @@ func TestADtx7TableOfATuneHasOneRefillAndASlotForEachColumn(t *testing.T) {
 	}
 }
 
-// With Pairs, the table is the one that DTX packs with that option, and the
-// state block is that of the image for it. Up to a ring of 128 bytes that image
+// With Pairs, the table is the one that DTX packs with that option and with the
+// bytes of the shorter reader, and the state block is that of the image for it. Up to a ring of 128 bytes that image
 // has two rings in a page, and the state block is smaller (tools.md 4.2). The
 // rows of the table are the same.
 func TestPairsPacksForAReaderOfOneTune(t *testing.T) {
@@ -937,6 +937,9 @@ func TestPairsPacksForAReaderOfOneTune(t *testing.T) {
 		options.Ring, options.Refill, options.Pairs = ring, ymxr.Refill, true
 		if ring == ymxr.Choose {
 			options.Ring = 0
+		}
+		if options.Shorter, err = pack.Shorter(1, ymxr.Refill); err != nil {
+			t.Fatal(err)
 		}
 		want, err := dtx.WriteDtx7(one.Table, options)
 		if err != nil {
@@ -968,6 +971,60 @@ func TestPairsPacksForAReaderOfOneTune(t *testing.T) {
 		if ring != ymxr.Choose && payload.Ring != ring || (state < shared) != (payload.Ring <= 128) {
 			t.Fatalf("-m%d: a ring of %d has a state block of %d bytes, and %d with one ring"+
 				" in a page", ring, payload.Ring, state, shared)
+		}
+	}
+}
+
+// The image for one tune has the shorter reader if its table is without the
+// added match, and the full one otherwise. The choice of the packer does not
+// make the image and the state block larger.
+func TestOneTuneHasTheShorterReader(t *testing.T) {
+	table := dtx7TuneFor(t, 1, 96, true).Table
+	short, err := pack.Shorter(1, ymxr.Refill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := pack.PairedImage(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := pack.Added([][]byte{table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, _, err := ymxr.Alone([][]byte{table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if by := len(full) - len(one); added && by != 0 || !added && (by < short || by > short+8) {
+		t.Fatalf("an added match is %v, and the image is %d bytes shorter", added, by)
+	}
+	options := dtx.DefaultDtx7()
+	options.Refill, options.Pairs = ymxr.Refill, true
+	read, err := dtx.Read(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := func(shorter int) int {
+		options.Shorter = shorter
+		other, err := dtx.WriteDtx7(read, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		image, _, err := ymxr.Alone([][]byte{other})
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, err := ymxr.State(other, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(image) + state
+	}
+	for _, options.Ring = range []int{0, 64, 96, 128, 256} {
+		// 8 bytes: the difference is 8 more with two rings in a page
+		if with, without := size(short), size(0); with > without+8 {
+			t.Fatalf("a ring of %d: %d bytes, and %d without the choice", options.Ring, with, without)
 		}
 	}
 }
