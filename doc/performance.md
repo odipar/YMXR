@@ -1861,7 +1861,10 @@ the start of the effect up to the rate.
 
 R4.5 does not count `ymxr_copystart`, the start through the identity,
 `ymxr_copylook`, that through a transformation, and the tests beside a
-start that waits. These calls are in DTX3 at unit 2.
+start that waits. It also counts separately the code of `buzzer.S` that a
+row runs at the source column and at the select of an effect on R13:
+`ymxr_ebegin0` to `ymxr_ebegin3` and `ymxr_estart0` to `ymxr_estart3`.
+These calls are in DTX3 at unit 2.
 
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|

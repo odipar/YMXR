@@ -83,7 +83,7 @@ code: the linker only writes a bit for them.
 | `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
 | `rate0` to `rate3` | A row sets a count and this control column with bits 6 and 3 clear, and the rows of the effect have more than one prescaler (SPEC.md 1.9) | Write both at interrupt level 7 |
 | `ratesync0` to `ratesync3` | `rate` and one of `synced` and `buzzer` of the effect included | Test whether the timer runs |
-| `buzzer0` to `buzzer3` | The effect starts a source or copy from frame on `setR13`, `setBuzzer` or `pitchBuzzer` | The calls at its stop and at the write of its select |
+| `buzzer0` to `buzzer3` | The effect runs on `setR13`, `setBuzzer` or `pitchBuzzer`, and a row [stops it or changes its timer](#effects-on-r13) | The calls at its stop and at the write of its select |
 | `buzzer` | Any effect block of these included | The [start and the stop](#effects-on-r13) of such an effect, their init, and the stops after the four effects |
 | `buzzercopy` | `buzzer` and `copy` included | The same in the register steps of copy from frame |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11). In bound version 13 a condition is added, [below](#pitch-cuts). | Read the cut column |
@@ -199,11 +199,17 @@ its select. That code writes R11, R12, the select and R13, and the
 register steps of the row leave the three registers out. A row that
 stops the effect makes the stop after the four effects (SPEC.md 4.3 step
 3). Both calls come after the test of one bit, which is set if the last
-start of effect 0 was on a target with R13. Init writes a call for this
-bit over the instruction that masks the source column. If a row starts a
-source on a target without R13, that code also ends the effect on R13
-(SPEC.md 4.3). In a player without `buzzer0`, effect 0 does not have
-these calls.
+start of effect 0 was on a target with R13.
+
+An effect has the block if its last start was on a target with R13, and
+a row stops it without a control column, or sets R13 together with its
+source or control column. Byte 11 of a bound tune has a bit for each
+such effect (BINARIES.md 1.1). For these, init writes a call over the
+instruction that masks the source column, which sets the bit above. If a
+row starts a source on a target without R13, that code also ends the
+effect on R13. For the other effects, init aims the branch after a timer
+reset past the block. A stop that waits puts a branch over the first
+instruction of the register steps, in that row only.
 
 **Cuts.** A start with a cut 1 to 127, and a recut, need `cut`, the
 remap block of the effect, and the counted handler for that number of
