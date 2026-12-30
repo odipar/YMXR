@@ -19,10 +19,10 @@
                 PIECE   \{kind}3\n
                 .endif
                 .endm
-; A call of the entry of the effect with its record at fx, four bytes apart:
-; EBUZZ bsr.w,entry,fx.
-                .macro  EBUZZ   op,to,fx
-                \op    \{to}0+((\fx-WS_FX)/FX_SIZE*4)
+; A call of the entry of the effect with its record at fx. The entries are size
+; bytes apart: EBUZZ bsr.w,entry,fx,size.
+                .macro  EBUZZ   op,to,fx,size
+                \op    \{to}0+((\fx-WS_FX)/FX_SIZE*\size)
                 .endm
                 .macro  EENDPIECE kind,n,fx
                 .if     (\fx-WS_FX)=0
@@ -938,7 +938,7 @@ q\{ct}:         bra.w   \{tick}_done
                 EPIECE  buzzer,_1,\fx
                 btst    #(\fx-WS_FX)/FX_SIZE,ymxr_eon(pc)
                 beq.s   .other\~
-                EBUZZ   bsr.w,ymxr_estop,\fx
+                EBUZZ   bsr.w,ymxr_estop,\fx,4
                 bne.w   .waits\~
 .other\~:
                 EENDPIECE buzzer,_1,\fx
@@ -1126,7 +1126,7 @@ q\{ct}:         bra.w   \{tick}_done
                 EPIECE  buzzer,_2,\fx
                 btst    #(\fx-WS_FX)/FX_SIZE,ymxr_eon(pc)
                 beq.s   \{tick}_eother
-                EBUZZ   bsr.w,ymxr_estart,\fx
+                EBUZZ   bsr.w,ymxr_estart,\fx,ESTART_SIZE
                 bne.w   \{tick}_eset
 \{tick}_eother equ     *
                 EENDPIECE buzzer,_2,\fx

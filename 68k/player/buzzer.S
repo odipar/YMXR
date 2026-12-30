@@ -42,14 +42,24 @@
 ; Otherwise it writes R11 and R12 if the row sets them, the select, and R13. It
 ; stores the select, and returns NZ. d0, d1, d3 to d5 and a3 to a5 are
 ; clobbered.
-ymxr_estart0:   moveq   #0,d3                   ; the effect
+; ERECORD: d3 is effect \e, a3 its record and a5 its timer.
+                .macro  ERECORD e
+                moveq   #\e,d3
+                lea     WS_FX+(\e*FX_SIZE)(a0),a3
+                lea     ymxr_timers+(\e*8)(pc),a5
+                .endm
+ESTART_SIZE     equ     12                      ; from one entry to the next (EBUZZ)
+ymxr_estart0:   ERECORD 0
                 bra.s   ymxr_estart
-ymxr_estart1:   moveq   #1,d3
+ymxr_estart1:   ERECORD 1
                 bra.s   ymxr_estart
-ymxr_estart2:   moveq   #2,d3
+ymxr_estart2:   ERECORD 2
                 bra.s   ymxr_estart
-ymxr_estart3:   moveq   #3,d3
-ymxr_estart:    bsr.w   ymxr_erecord
+ymxr_estart3:   ERECORD 3
+ymxr_estart:
+                .if     (ymxr_estart1-ymxr_estart0)<>ESTART_SIZE
+                .error  "ESTART_SIZE is the distance of the entries"
+                .endif
                 .if     YMXR_CODED
                 btst    #6,d2                   ; a reset has stopped the timer
                 bne.s   .stopped                ; (effect.S, _rstop)
@@ -70,7 +80,11 @@ ymxr_estart:    bsr.w   ymxr_erecord
                 bsr.w   ymxr_eshape
                 bpl.w   ymxr_eplain
                 move.b  d5,FX_SELECT(a3)
+                moveq   #$1F,d0
+                and.b   ymxr_ebits(pc),d0
+                beq.s   .alone
                 bsr.w   ymxr_estops             ; a stop of another effect
+.alone:
                 bsr.w   ymxr_ewords3
                 move.w  d5,d1
                 cmp.b   #3,d3
@@ -298,57 +312,60 @@ e_12            equ     *
 ;   register steps.
 ;
 ; d0 and a5 are clobbered.
-ymxr_ebegin0:   moveq   #0,d0
-                swap    d0
-                move.b  WS_FX+FX_TARGET(a0),d0
-                bra.s   ymxr_ebegin
-ymxr_ebegin1:   moveq   #1,d0
-                swap    d0
-                move.b  WS_FX+FX_SIZE+FX_TARGET(a0),d0
-                bra.s   ymxr_ebegin
-ymxr_ebegin2:   moveq   #2,d0
-                swap    d0
-                move.b  WS_FX+FX_SIZE+FX_SIZE+FX_TARGET(a0),d0
-                bra.s   ymxr_ebegin
-ymxr_ebegin3:   moveq   #3,d0
-                swap    d0
-                move.b  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE+FX_TARGET(a0),d0
-ymxr_ebegin:    and.w   #$7F,d1
-                beq.s   .out                    ; a stop
+                .macro  EBEGIN  e
+                and.w   #$7F,d1
+                beq.s   .held\~                 ; a stop
+                move.b  WS_FX+(\e*FX_SIZE)+FX_TARGET(a0),d0
                 cmp.b   #13,d0
-                bcs.s   .other
-                beq.s   .shape
+                bcc.s   .high\~
+                btst    #\e,ymxr_eon(pc)
+                bne.s   .other\~
+                tst.b   d1                      ; NZ
+.held\~:        rts
+.high\~:        swap    d0
+                move.w  #\e,d0
+                swap    d0
+                bra.w   ymxr_ehigh
+.other\~:       moveq   #\e,d0
+                bra.w   ymxr_eends
+                .endm
+ymxr_ebegin0:   EBEGIN  0
+ymxr_ebegin1:   EBEGIN  1
+ymxr_ebegin2:   EBEGIN  2
+ymxr_ebegin3:   EBEGIN  3
+ymxr_ehigh:     cmp.b   #13,d0
+                beq.s   ymxr_eon13
                 cmp.b   #21,d0                  ; setBuzzer
-                beq.s   .shape
+                beq.s   ymxr_eon13
                 .if     YMXR_MAP
                 cmp.b   #34,d0                  ; pitchBuzzer
-                beq.s   .shape
+                beq.s   ymxr_eon13
                 .endif
-.other:         swap    d0
+                swap    d0
                 btst    d0,ymxr_eon(pc)
-                bne.s   .ends
-.start:         tst.b   d1                      ; NZ
-.out:           rts
-.shape:         swap    d0
+                bne.s   ymxr_eends
+ymxr_ebegun:    tst.b   d1                      ; NZ
+                rts
+ymxr_eon13:     swap    d0
                 lea     ymxr_eon(pc),a5
                 bset    d0,(a5)
-                bra.s   .start
-.ends:          lea     ymxr_eon(pc),a5
+                bra.s   ymxr_ebegun
+ymxr_eends:     lea     ymxr_eon(pc),a5
                 bclr    d0,(a5)
                 lea     ymxr_ebits(pc),a5
                 tst.b   (a5)
-                bmi.s   .start
+                bmi.s   ymxr_ebegun
                 .if     YMXR_DEFER
                 btst    #3,d2
                 beq.s   .now
                 tst.b   d2
-                bmi.s   .start
+                bmi.s   ymxr_ebegun
 .now:
                 .endif
                 btst    #6,d2
                 bne.s   .reset
                 bset    #4,(a5)
-                bra.s   .start
+                bra.s   ymxr_ebegun
 .reset:         movem.l d1/d3-d4/a3-a4,-(sp)
                 .if     YMXR_CODED
 ; The reset of the timer has just written its stop, of 12 bytes. The call that
@@ -374,7 +391,7 @@ ymxr_ebegin:    and.w   #$7F,d1
                 bsr.w   ymxr_eend
                 .endif
                 movem.l (sp)+,d1/d3-d4/a3-a4
-                bra.s   .start
+                bra.s   ymxr_ebegun
 
 ; ymxr_estop0 to ymxr_estop3: the stop of an effect (effect.S, _stop). Returns
 ; NZ if the stop waits for ymxr_estops. Returns Z if the stop is made at once.
