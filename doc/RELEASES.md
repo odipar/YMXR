@@ -127,6 +127,76 @@ for every other one. For structure 15 see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### 0.49.0, 2026-12-30
+
+[v0.49.0](https://github.com/odipar/YMXR/releases/tag/v0.49.0)
+
+A tune whose timers restart the envelope plays without the crackles of
+earlier releases. Several errors in the use of the tools now end with a
+message. Make each tune of a game again together with its player: a host
+player no longer plays a tune of another release. The libraries are [DTX
+0.19.9](https://github.com/odipar/DTX/releases/tag/v0.19.9) and [YMXS
+0.19.7](https://github.com/odipar/YMXS/releases/tag/v0.19.7).
+
+**The envelope in a row that starts or stops its timer.** The ticks of
+an effect on `setR13`, `setBuzzer` or `pitchBuzzer` restart the
+envelope. A row that set R13 and also started or stopped such an effect
+wrote R13 as the last register of the frame, up to some hundred
+microseconds after the change of the timer. The ramp before it ran on
+past its end, which could be heard as a crackle
+([#702](https://github.com/odipar/YMXR/issues/702)). R13 now comes at
+the change of the timer ([SPEC.md](SPEC.md) 4.3). A voice that leaves
+the envelope in that row leaves it before R13, and one that joins it
+joins directly after R13. In 800 frames of one tune at 50 Hz, without
+`-buffered`, 156 of the 187 first ramps were too short by a step or
+more. Now it is 1 of 270.
+
+- The code is only in the files of tunes that need it. The table has the
+  bytes of SNDH files:
+
+| Tune | 0.48.3 | 0.49.0 | 0.48.3, `-buffered` | 0.49.0, `-buffered` |
+|---|---:|---:|---:|---:|
+| Hydrophobic Sealant | 22,720 | 23,864 | 27,576 | 28,932 |
+| Retrigger retune, built | 8,924 | 10,028 | 13,016 | 14,332 |
+| Synergy Credits | 17,474 | 17,474 | 21,850 | 21,822 |
+| DBA 5 | 19,134 | 19,134 | 23,174 | 23,146 |
+
+- A timer tick costs the same cycles. A play call of the measured tune,
+  which restarts such an effect in about 900 of its 3,264 rows, is 4,946
+  cycles on average in place of 4,680, and 12,104 at most in place of
+  10,952, in an SNDH file without `-buffered`.
+- A tune with such an effect needs a new SNDH file or program for this
+  correction. A `.ymxr` file of an earlier release can stay in use.
+
+**A host player checks the release of a tune.** A host player and a host
+tune of two releases could need another workspace, and the player then
+wrote past it. Both files now have the number of the release that wrote
+them, and init returns -1 if they differ ([BINARIES.md](BINARIES.md)
+7.3). A host tune of 0.48.3 or earlier has the number 0, and init
+returns -1 for it too. The front of the host player is 14 bytes larger.
+
+**The tools.**
+
+- `-copies`, `-cap`, `-d`, `-period`, `-pairs`, `-extra` and `-m` are
+  each for some of the DTX variants. With another variant a tool now
+  exits with code 2 and a message. Earlier the tools that read YMXS
+  packed the tune without one. `-pairs` for several tunes is an error
+  too.
+- `-link` is removed. It had no effect, since linking is the default.
+- Letters with an accent stay in the tags as plain letters. The title
+  "Über alles" is `Uber alles` in place of `ber alles`, with a warning.
+- `-version` prints the release.
+- A tool that reads a YMXS file by mistake prints which tool to use.
+- `ymxr-check` exits with code 2 for a directory without tunes. It was
+  0.
+
+**Smaller.** A file with `-buffered` that had the routine `ymxr_msset`
+is 28 bytes smaller. The routine had no caller.
+
+**For developers.** The Go packages of the tools are in `go/internal`,
+and other programs can import `go/binaries` and `go/help`. Five
+documents of the development are in `doc/history`.
+
 ### 0.48.3, 2026-12-30
 
 [v0.48.3](https://github.com/odipar/YMXR/releases/tag/v0.48.3)

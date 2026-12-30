@@ -278,7 +278,7 @@ packed table. The packed columns are streams of ST4 (DTX3) or MAAT (DTX4
 to DTX7), each with a specification. The libraries of DTX in Java and Go
 write such a table.
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.19.8/doc/SPEC.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.19.9/doc/SPEC.md
 
 These are the first rows of the two tone columns of voice A, as register
 values, so without the set bits (SPEC.md 1.1):
