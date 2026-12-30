@@ -672,7 +672,7 @@ A field is the distance between two labels. The pieces across which it
 refers therefore follow one another in the core, and have the same c: 1
 if the field becomes larger, and -1 if it becomes smaller. With an
 assembly for each piece the build would find them one by one, but a core
-has up to 486 pieces. It finds them from a few assemblies instead:
+has up to 494 pieces. It finds them from a few assemblies instead:
 
 1. It makes 16 sets of pieces. Each piece is in two of them. A random
    generator with a fixed seed draws these two.

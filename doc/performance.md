@@ -2293,8 +2293,8 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 149,310 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 142,382 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 149,330 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 142,402 |
 | DTX7 at unit 2, without a front | 1 | 27,064 | 108,314 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
