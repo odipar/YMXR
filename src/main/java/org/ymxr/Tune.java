@@ -879,7 +879,8 @@ final class Tune {
             return switch (variant.dtx()) {
                 case Dtx.DTX7 -> Dtx7.write(table, Dtx7.Options.DEFAULT
                         .at(unit, ring, REFILL).withDepth(variant.depth())
-                        .withPairs(variant.pairs()).withExtra(variant.extra(), busy));
+                        .withPairs(variant.pairs()).withExtra(variant.extra(), busy)
+                        .withShorter(variant.pairs() ? Packager.shorter(unit, REFILL) : 0));
                 case Dtx.DTX6 -> Dtx4.write6(table, unit, variant.depth(), multiple);
                 case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(),
                         variant.depth(), multiple);
@@ -968,10 +969,12 @@ final class Tune {
      *  less, DTX has a reader with one ring in a page of 256 bytes and one
      *  with two. This is the image with the smaller state block. It has two
      *  rings in a page, except for a table with one live column and for some
-     *  tables with a D of 12 or more (DTX, abi.md 3). */
+     *  tables with a D of 12 or more (DTX, abi.md 3). If the table is without
+     *  the added match, the reader is the shorter one, which does not have
+     *  that token. */
     static Packager.Packaged alone(List<byte[]> tables) {
-        Packager.Packaged one = Packager.packaged(tables);
-        Packager.Packaged two = Packager.pairedPackaged(tables);
+        Packager.Packaged one = Packager.packaged(tables, new Packager.Reader(false, false));
+        Packager.Packaged two = Packager.packaged(tables, new Packager.Reader(true, false));
         return stateIn(two.image()) < stateIn(one.image()) ? two : one;
     }
 
