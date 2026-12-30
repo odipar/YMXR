@@ -14,10 +14,10 @@ permissions:
   contents: read
 
 env:
-  MAAT: 0.5.9
-  DTX: 0.19.9
-  YMXS: 0.19.7
-  YMXR: 0.49.0
+  MAAT: 1.0.0
+  DTX: 1.0.0
+  YMXS: 1.0.0
+  YMXR: 1.0.0
 
 jobs:
   try:
