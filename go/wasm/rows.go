@@ -12,11 +12,11 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ymxs"
 
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstosndh"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoymxr"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 // A DTX7 table is packed in rounds of jobs (maat.RowPacking). The runner

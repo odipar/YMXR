@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Cut;
 
 /** Tests the check of a tune file with a pitch block ({@link PitchCheck}, SPEC.md
- *  6.2, rule 7). The cases are those of {@code go/check/pitch_test.go}. */
+ *  6.2, rule 7). The cases are those of {@code go/internal/check/pitch_test.go}. */
 final class PitchCheckTest {
 
     private static final int COARSE = Pitch.SET | Pitch.COARSE;

@@ -2709,6 +2709,11 @@ command](../README.md#building-and-testing) saves them. Each is one
 file, with the 68000 binaries and the 115 images of DTX inside
 it.
 
+The module is for these tools. Other Go programs can only import
+`go/binaries`, with the 68000 binaries, and `go/help`, with the help
+texts. All other packages are in `go/internal` and can change in every
+release.
+
 **19.4 Parity.** `ParityTest` checks that the Java and the Go tools do
 the same. It compares the exit code, the output byte for byte, and
 standard error without the progress lines. Without `go` on the path, or

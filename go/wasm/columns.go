@@ -15,11 +15,11 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ymxs"
 
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 // The runner and this program exchange records. Each has its length before

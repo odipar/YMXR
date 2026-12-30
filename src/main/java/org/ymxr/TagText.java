@@ -12,7 +12,7 @@ final class TagText {
 
     /** Pairs: the characters that a tag has for a letter with an accent or for
      *  a sign that word processors write, and all characters that become
-     *  these. {@code go/sndh/tagtext.go} has the same pairs. */
+     *  these. {@code go/internal/sndh/tagtext.go} has the same pairs. */
     private static final String[] PLAIN = {
         "A", "ÀÁÂÃÄÅĀĂĄ", "a", "àáâãäåāăą", "AE", "Æ", "ae", "æ", "C", "ÇĆĈĊČ", "c", "çćĉċč",
         "D", "ÐĎĐ", "d", "ðďđ", "E", "ÈÉÊËĒĔĖĘĚ", "e", "èéêëēĕėęě", "G", "ĜĞĠĢ", "g", "ĝğġģ",

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/sndh"
 )
 
 // plays returns the row "it plays from" of the report (tools.md 13.3) for a

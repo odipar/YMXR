@@ -8,10 +8,10 @@ import (
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxs/go/tool"
 
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 func Main() {

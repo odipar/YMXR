@@ -10,12 +10,12 @@ import (
 
 	"github.com/odipar/ymxs/go/tool"
 
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/internal/cli/ymxrsndh"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/sndh"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/sndh"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 // Main reads the files in the call, or standard input. A tune file (YMXR) or
