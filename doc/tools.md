@@ -78,13 +78,12 @@ reports and notes have the singular: `1 row`, but `0 rows` and `2 rows`.
 
 ## 2. Commands
 
-Every command has `-silent` and `-help`, and the eleven commands of YMXR
-also `-version`. Where the column with the flags has the name of a
-command, all flags of that command apply. Input is standard input,
-unless the table has something else (3.9). The three commands of section
-7 read named files, or several JSON structures one after another.
-`ymxr-sndh` and `ymxr-prg` read named tune or multi files, or one file
-on standard input.
+Every command has `-silent`, `-help` and `-version`. Where the column
+with the flags has the name of a command, all flags of that command
+apply. Input is standard input, unless the table has something else
+(3.9). The three commands of section 7 read named files, or several JSON
+structures one after another. `ymxr-sndh` and `ymxr-prg` read named tune
+or multi files, or one file on standard input.
 
 | Command | Input | Output | Flags |
 |---|---|---|---|
@@ -227,7 +226,7 @@ print the texts of YMXS.
 `-version` and `--version` print the name of the tool and the release in
 `go/help/version.txt`, such as `ymxr-prg 0.49.0`, in the same way as the
 help. With both flags the tool prints the help. The five commands of
-YMXS do not have this flag.
+YMXS print the release of YMXS.
 
 **3.9 Named files** are read in the order of the arguments. Without a
 name, a tool reads standard input, if the command allows that. If file F

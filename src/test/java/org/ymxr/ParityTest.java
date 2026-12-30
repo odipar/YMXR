@@ -2660,10 +2660,7 @@ final class ParityTest {
      *  tool that it refers to, except for the ones after {@code except}. */
     private static TreeSet<String> flagsOf(Map<String, List<String>> table, String tool) {
         var row = java.util.Objects.requireNonNull(table.get("`" + tool + "`"), tool);
-        TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
-        if (!SHARED.contains(tool)) {
-            flags.add("-version");
-        }
+        TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help", "-version"));
         Matcher named = Pattern.compile("`([^`]+)`(?: except ((?:`[^`]+`(?:, | and )?)+))?").matcher(row.getLast());
         while (named.find()) {
             String one = named.group(1);
@@ -2703,15 +2700,13 @@ final class ParityTest {
                 assertEquals(0, ran.exit(), tool + " " + flags + ": " + ran.said());
                 assertArrayEquals(text, ran.out(), tool + " " + flags + " writes its help");
             }
-            if (!SHARED.contains(tool)) {
-                for (List<String> flags : List.of(List.of("-version"), List.of("-zz", "--version"))) {
-                    Ran ran = same(tool, new byte[0], flags.toArray(new String[0]));
-                    assertEquals(0, ran.exit(), tool + " " + flags + ": " + ran.said());
-                    assertEquals(tool + " " + release + "\n",
-                            new String(ran.out(), StandardCharsets.UTF_8));
-                }
-                assertArrayEquals(text, same(tool, new byte[0], "-version", "-help").out());
+            String of = SHARED.contains(tool) ? org.ymxs.tool.Help.version() : release;
+            for (List<String> flags : List.of(List.of("-version"), List.of("-zz", "--version"))) {
+                Ran ran = same(tool, new byte[0], flags.toArray(new String[0]));
+                assertEquals(0, ran.exit(), tool + " " + flags + ": " + ran.said());
+                assertEquals(tool + " " + of + "\n", new String(ran.out(), StandardCharsets.UTF_8));
             }
+            assertArrayEquals(text, same(tool, new byte[0], "-version", "-help").out());
             TreeSet<String> listed = new TreeSet<>();
             Matcher flag = line.matcher(new String(text, StandardCharsets.UTF_8));
             while (flag.find()) {
