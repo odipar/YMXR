@@ -96,6 +96,7 @@ public final class YmxsToSndh {
         composer = Sndh.tagText(composer);
         writer = Sndh.tagText(writer);
         org.ymxs.YMXS.Tune first = multi.tunes().get(0);
+        org.ymxs.YMXS.Metadata metadata = first.metadata();
         if (title == null) {
             title = Ymxs.title(first);
         }
@@ -103,14 +104,14 @@ public final class YmxsToSndh {
             // COMM is for the person who made the music: the author of the
             // first tune, or its composer if it does not have an author that
             // a tag can have
-            String made = Sndh.clean(first.author()).isBlank() ? first.composer()
-                    : first.author();
+            String made = Sndh.clean(metadata.author()).isBlank() ? metadata.composer()
+                    : metadata.author();
             if (!made.isBlank()) {
                 composer = made.strip();
             }
         }
-        if (writer == null && !first.writer().isBlank()) {
-            writer = first.writer().strip();
+        if (writer == null && !metadata.writer().isBlank()) {
+            writer = metadata.writer().strip();
         }
         List<String> names = new ArrayList<>();
         for (org.ymxs.YMXS.Tune tune : multi.tunes()) {

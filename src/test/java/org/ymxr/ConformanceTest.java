@@ -146,7 +146,7 @@ final class ConformanceTest {
         Report report = new Report();
         Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, report));
         return Tune.write(made.columns(), made.sources(), made.rate(), YmToYmxr.UNIT,
-                Tune.CHOOSE, Tune.packers(), report, tune.title());
+                Tune.CHOOSE, Tune.packers(), report, tune.metadata().title());
     }
 
     /**

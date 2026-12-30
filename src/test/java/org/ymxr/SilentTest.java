@@ -45,7 +45,8 @@ final class SilentTest {
      *  of the tune sets. */
     private static Set<Integer> unset(List<Source> sources, List<Transformation> transformations,
                                       Row... rows) {
-        byte[][] column = Schema.of(new org.ymxs.YMXS.Tune("", "", "SilentTest", 50, sources,
+        byte[][] column = Schema.of(new org.ymxs.YMXS.Tune(
+                new org.ymxs.YMXS.Metadata("", "", "SilentTest"), 50, sources,
                 transformations, Tunes.repeating(List.of(rows), 0))).columns().column;
         Set<Integer> out = new TreeSet<>();
         for (int c = 0; c < 14; c++) {

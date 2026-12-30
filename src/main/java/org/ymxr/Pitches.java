@@ -1783,10 +1783,9 @@ final class Pitches {
                     whole ? Optional.empty() : change.cut(),
                     change.placeReset() || now.resets)));
         }
-        return new org.ymxs.YMXS.Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                list, tune.transformations(), new Table<>(out, tune.table().repeat()),
-                tune.author(), tune.comments(), tune.toneScale(), tune.buzzerScale(),
-                tune.detunes());
+        return new org.ymxs.YMXS.Tune(tune.metadata(), tune.rate(), list,
+                tune.transformations(), new Table<>(out, tune.table().repeat()),
+                tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 
     /** A source as the file has it. A row for the buzzer has the level in

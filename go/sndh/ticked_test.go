@@ -169,7 +169,7 @@ func filesOf(t *testing.T, structures string) [][]byte {
 				t.Fatal(err)
 			}
 			for _, one := range late {
-				if strings.HasPrefix(tune.Title, one.named+" ") {
+				if strings.HasPrefix(tune.Metadata.Title, one.named+" ") {
 					at := ymxr.Effect + 4*one.effect
 					made.Columns.Column[at+2][one.row] = one.control
 					made.Columns.Column[at+3][one.row] = one.count
@@ -177,7 +177,7 @@ func filesOf(t *testing.T, structures string) [][]byte {
 			}
 			written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate, 2, 1,
 				ymxr.Choose, ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX3}, false, 0), said,
-				tune.Title)
+				tune.Metadata.Title)
 			if err != nil {
 				t.Fatal(err)
 			}

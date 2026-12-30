@@ -181,7 +181,7 @@ func TestATitleIsWithoutTheCharactersBelowASpace(t *testing.T) {
 		"\x01 Second":   "Second",
 		"\x00":          "(untitled)",
 	} {
-		if got := Title(ymxs.Tune{Title: title}); got != want {
+		if got := Title(ymxs.Tune{Metadata: ymxs.Metadata{Title: title}}); got != want {
 			t.Errorf("the title %q is %q, not %q", title, got, want)
 		}
 	}

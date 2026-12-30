@@ -103,8 +103,8 @@ final class Padding {
         }
         Table<Row> padded = new Table<>(List.copyOf(rows),
                 at >= 0 ? OptionalInt.of(at) : OptionalInt.empty());
-        return new Padded(new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), tune.transformations(), padded, tune.author(), tune.comments(),
+        return new Padded(new Tune(tune.metadata(), tune.rate(), tune.sources(),
+                tune.transformations(), padded,
                 tune.toneScale(), tune.buzzerScale(), tune.detunes()), of);
     }
 

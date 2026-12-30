@@ -168,7 +168,7 @@ func (d *dice) one(faces int) bool {
 // randomTune returns a tune in which the timers start sources on pitch targets
 // and on volumes, and copy from frame on the tones, and change them.
 func randomTune(d *dice) ymxs.Tune {
-	tune := ymxs.Tune{Title: "random", Writer: "PitchTest", Rate: 50,
+	tune := ymxs.Tune{Metadata: ymxs.Metadata{Title: "random", Writer: "PitchTest"}, Rate: 50,
 		Transformations: []ymxs.Transformation{half, third}}
 	tune.ToneScale = &ymxs.Scale{Period: (1000+d.below(3000))<<16 + d.below(65536),
 		Octave: 128 << d.below(8)}
@@ -1583,7 +1583,7 @@ func TestAFileOfEachFormatHasThePitches(t *testing.T) {
 			}
 			written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
 				variant.Unit(), 1, ymxr.Choose, ymxr.PackersOf(variant, false, 0),
-				report.Quiet(), tune.Title)
+				report.Quiet(), tune.Metadata.Title)
 			if err != nil {
 				t.Fatal(err)
 			}

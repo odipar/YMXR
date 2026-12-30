@@ -19,6 +19,7 @@ import org.ymxs.Chip;
 import org.ymxs.Tunes;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -60,7 +61,7 @@ final class KeptTest {
 
     private static Tune tune(List<Source> sources, List<Transformation> transformations,
                              List<Row> rows, int repeat) {
-        return new Tune("kept", "", "KeptTest", 50, sources, transformations,
+        return new Tune(new Metadata("kept", "", "KeptTest"), 50, sources, transformations,
                 repeat < rows.size() ? Tunes.repeating(rows, repeat) : Tunes.once(rows));
     }
 

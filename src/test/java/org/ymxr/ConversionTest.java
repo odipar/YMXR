@@ -154,7 +154,7 @@ final class ConversionTest {
         YMXS.Tune tune = tune(song, OptionalInt.of(2));
         List<YMXS.Row> rows = new ArrayList<>(tune.table().rows());
         change.accept(rows);
-        YMXS.Tune edited = new YMXS.Tune(tune.title(), tune.composer(), tune.writer(),
+        YMXS.Tune edited = new YMXS.Tune(tune.metadata(),
                 tune.rate(), tune.sources(), tune.transformations(),
                 new YMXS.Table<>(rows, tune.table().repeat()));
         Report report = new Report();

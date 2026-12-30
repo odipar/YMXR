@@ -53,8 +53,8 @@ func listing(sources []ymxs.Source, transformations []ymxs.Transformation,
 	if repeat < len(rows) {
 		table = ymxs.Repeating(rows, repeat)
 	}
-	return ymxs.Tune{Title: "kept", Writer: "KeptTest", Rate: 50, Sources: sources,
-		Transformations: transformations, Table: table}
+	return ymxs.Tune{Metadata: ymxs.Metadata{Title: "kept", Writer: "KeptTest"}, Rate: 50,
+		Sources: sources, Transformations: transformations, Table: table}
 }
 
 // keptOf returns a tune with these rows, the sources twelve and ten, and the
@@ -128,7 +128,7 @@ func converted(t *testing.T, tune ymxs.Tune) []byte {
 		t.Fatal(err)
 	}
 	out, err := ymxr.Pack(one.Columns, one.Sources, one.Rate, flags.Unit, ymxr.Choose,
-		ymxr.Plain(), report.Quiet(), tune.Title)
+		ymxr.Plain(), report.Quiet(), tune.Metadata.Title)
 	if err != nil {
 		t.Fatal(err)
 	}

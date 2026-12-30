@@ -136,8 +136,9 @@ class ChoiceTest {
         byte[] program = Prg.filled(Prg.of(null, sndh, 0, Ymxs.asked(tool(flags), flags), false,
                 false), sndh, Prg.fill(tool(flags), flags));
         return Details.under(program, sndh, tunes.stream().map(tune -> new Details.Credits(
-                tune.author(), tune.composer(), tune.writer())).toList(),
-                tunes.stream().map(Tune::comments).toList()).length;
+                tune.metadata().author(), tune.metadata().composer(),
+                tune.metadata().writer())).toList(),
+                tunes.stream().map(tune -> tune.metadata().comments()).toList()).length;
     }
 
     private static <T> T at(Map<String, T> values, String name) {
