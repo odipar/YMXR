@@ -155,7 +155,8 @@ final class Link {
      *     runs, and {@code ratesync0} to {@code ratesync3} if a tune of the
      *     set also syncs a voice or writes R13 with that effect
      * <li>{@code buzzer}, and {@code buzzer0} to {@code buzzer3}, for each
-     *     effect whose ticks write R13, and {@code buzzercopy} if a tune of
+     *     effect whose ticks write R13, if a row stops it or changes its
+     *     timer beside R13 ({@code ramps}), and {@code buzzercopy} if a tune of
      *     the set also copies from frame
      * <li>for each source that an effect starts, the handler of its kind on
      *     that effect, and the loop of init for that kind
@@ -330,9 +331,7 @@ final class Link {
                     }
                 }
                 Map<Integer, Set<Integer>> targets = targets(tune, i);
-                if (copies(tune, i).stream().anyMatch(Columns::shapes)
-                        || targets.values().stream().flatMap(Set::stream)
-                                .anyMatch(Columns::shapes)) {
+                if (ramps(tune, i)) {
                     needed.add("buzzer");
                     needed.add("buzzer" + i);
                 }
@@ -563,6 +562,41 @@ final class Link {
                     started |= runs;
                 } else if ((cuts[r] & 0x80) != 0 && !(runs && (notes[r] & 0x80) != 0)
                         && !(early && (started || pass > 0))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether a row needs the block {@code buzzer} on the timer of effect
+     *  {@code i}, whose ticks write R13 before or after the row (SPEC.md
+     *  4.3). One kind of row stops the effect without a control column, and
+     *  its stop waits. The other sets R13, with a start or a control column,
+     *  and the player writes R11 to R13 at that change (68k/player/buzzer.S).
+     *  The effect is on R13 if its last start was on such a target, also in
+     *  the pass before. */
+    static boolean ramps(TuneFile tune, int i) {
+        Table table = tune.table();
+        byte[] targets = table.column(Columns.EFFECT + 4 * i);
+        byte[] sources = table.column(Columns.EFFECT + 4 * i + 1);
+        byte[] controls = table.column(Columns.EFFECT + 4 * i + 2);
+        byte[] shapes = table.column(13);
+        int kept = 0;
+        boolean on = false;
+        for (int pass = 0; pass < 2; pass++) {
+            for (int r = pass == 0 ? 0 : table.repeat(); r < table.rows(); r++) {
+                if ((targets[r] & 0x80) != 0) {
+                    kept = targets[r] & 0x7F;
+                }
+                boolean before = on;
+                if ((sources[r] & 0x80) != 0 && (sources[r] & 0x7F) != 0) {
+                    on = Columns.shapes(kept);
+                }
+                boolean stops = (sources[r] & 0xFF) == 0x80 && (controls[r] & 0x80) == 0;
+                boolean changes = (shapes[r] & 0x80) != 0
+                        && ((sources[r] | controls[r]) & 0x80) != 0;
+                if ((before || on) && (stops || changes)) {
                     return true;
                 }
             }

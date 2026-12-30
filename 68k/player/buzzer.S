@@ -222,12 +222,19 @@ ymxr_ekeep:     dc.b    $F0,$DF
                 dc.w    $FA0B
                 dc.b    $0F,$DF
                 dc.w    $FA0D
-; The place of ymxr_ebegin in the code of each effect, from ymxr_frame. The
-; table after it is minus the size of the call before the stop of the effect.
-; The linker writes 0 there for an effect without its block buzzer<e>
-; (doc/LINKER.md).
-ymxr_esites:    dc.w    ymxr_tick0_sget-ymxr_frame,ymxr_tick1_sget-ymxr_frame
-                dc.w    ymxr_tick2_sget-ymxr_frame,ymxr_tick3_sget-ymxr_frame
+; For each effect: the place of the displacement of its branch after a reset
+; (_ebra) and that of its and.w (_sget), from ymxr_frame, and that displacement
+; to the block and past it. ymxr_z_buzzer is minus the size of the call before
+; the stop of the effect. The linker writes 0 there for an effect without its
+; block buzzer<e> (doc/LINKER.md).
+                .macro  ESITES  t
+                dc.w    \{t}_ebra+2-ymxr_frame,\{t}_sget-ymxr_frame
+                dc.w    \{t}_esel-\{t}_ebra-2,\{t}_eother-\{t}_ebra-2
+                .endm
+ymxr_esites:    ESITES  ymxr_tick0
+                ESITES  ymxr_tick1
+                ESITES  ymxr_tick2
+                ESITES  ymxr_tick3
 ymxr_z_buzzer:  dc.w    ymxr_p_buzzer0_1-ymxr_e_buzzer0_1,ymxr_p_buzzer1_1-ymxr_e_buzzer1_1
                 dc.w    ymxr_p_buzzer2_1-ymxr_e_buzzer2_1,ymxr_p_buzzer3_1-ymxr_e_buzzer3_1
 ymxr_ebits:     dc.b    0
@@ -313,27 +320,20 @@ e_12            equ     *
 ;
 ; d0 and a5 are clobbered.
                 .macro  EBEGIN  e
-                and.w   #$7F,d1
-                beq.s   .held\~                 ; a stop
-                move.b  WS_FX+(\e*FX_SIZE)+FX_TARGET(a0),d0
-                cmp.b   #13,d0
-                bcc.s   .high\~
-                btst    #\e,ymxr_eon(pc)
-                bne.s   .other\~
-                tst.b   d1                      ; NZ
-.held\~:        rts
-.high\~:        swap    d0
-                move.w  #\e,d0
+                moveq   #\e,d0
                 swap    d0
-                bra.w   ymxr_ehigh
-.other\~:       moveq   #\e,d0
-                bra.w   ymxr_eends
+                move.b  WS_FX+(\e*FX_SIZE)+FX_TARGET(a0),d0
                 .endm
 ymxr_ebegin0:   EBEGIN  0
+                bra.s   ymxr_ebegin
 ymxr_ebegin1:   EBEGIN  1
+                bra.s   ymxr_ebegin
 ymxr_ebegin2:   EBEGIN  2
+                bra.s   ymxr_ebegin
 ymxr_ebegin3:   EBEGIN  3
-ymxr_ehigh:     cmp.b   #13,d0
+ymxr_ebegin:    and.w   #$7F,d1
+                beq.s   ymxr_ebout              ; a stop
+                cmp.b   #13,d0
                 beq.s   ymxr_eon13
                 cmp.b   #21,d0                  ; setBuzzer
                 beq.s   ymxr_eon13
@@ -345,7 +345,7 @@ ymxr_ehigh:     cmp.b   #13,d0
                 btst    d0,ymxr_eon(pc)
                 bne.s   ymxr_eends
 ymxr_ebegun:    tst.b   d1                      ; NZ
-                rts
+ymxr_ebout:     rts
 ymxr_eon13:     swap    d0
                 lea     ymxr_eon(pc),a5
                 bset    d0,(a5)
@@ -362,9 +362,16 @@ ymxr_eends:     lea     ymxr_eon(pc),a5
                 bmi.s   ymxr_ebegun
 .now:
                 .endif
+                move.w  d1,-(sp)
+                bsr.w   ymxr_eshape
+                movem.w (sp)+,d1                ; keeps the flags
+                bpl.s   ymxr_ebegun
                 btst    #6,d2
                 bne.s   .reset
-                bset    #4,(a5)
+                movem.l d3/a4,-(sp)
+                moveq   #4,d3
+                bsr.w   ymxr_ewaits
+                movem.l (sp)+,d3/a4
                 bra.s   ymxr_ebegun
 .reset:         movem.l d1/d3-d4/a3-a4,-(sp)
                 .if     YMXR_CODED
@@ -372,7 +379,6 @@ ymxr_eends:     lea     ymxr_eon(pc),a5
 ; makes both comes in its place, so the slot stays as long as it was.
                 move.w  d0,d3
                 bsr.w   ymxr_eshape
-                bpl.s   .left
                 bsr.w   ymxr_erecord
                 lea     -12(a6),a6
                 bsr.w   ymxr_estops
@@ -386,7 +392,6 @@ ymxr_eends:     lea     ymxr_eon(pc),a5
                 move.w  2(a4),(a6)+             ; the pending register
                 move.w  (a4),(a6)+              ; and the byte for each
                 bsr.w   ymxr_eleave
-.left:
                 .else
                 bsr.w   ymxr_eend
                 .endif
@@ -410,15 +415,42 @@ ymxr_estop:     tst.b   d2
                 lea     ymxr_ebits(pc),a4
                 tst.b   (a4)
                 bmi.s   .now
-                bset    d3,(a4)
+                move.l  a5,-(sp)
+                bsr.s   ymxr_ewaits
+                movea.l (sp)+,a5
                 moveq   #1,d0                   ; NZ
                 rts
 .now:           cmp.b   d0,d0                   ; Z
                 rts
 
+; ymxr_ewaits: sets bit d3 in ymxr_ebits. ymxr_ewait then runs after the four
+; effects: a branch to it replaces the first instruction of the register steps
+; (play.S, ymxr_regs) in this row only. a4 and a5 are clobbered.
+ymxr_ewaits:    lea     ymxr_ebits(pc),a4
+                bset    d3,(a4)
+                bset    #5,(a4)                 ; the branch is there
+                bne.s   .there
+                lea     ymxr_regs(pc),a4
+                lea     ymxr_eregs(pc),a5
+                move.l  (a4),(a5)
+                move.l  ymxr_ewbra(pc),(a4)
+.there:         rts
+ymxr_ewbra:     dc.w    $6000,ymxr_ewait-ymxr_regs-2
+ymxr_eregs:     dc.l    0
+; The stops and the writes that wait. If a later effect has made them, only
+; the instruction is written back.
+ymxr_ewait:     lea     ymxr_regs(pc),a5
+                move.l  ymxr_eregs(pc),(a5)
+                lea     ymxr_ebits(pc),a5
+                bclr    #5,(a5)
+                moveq   #$1F,d0
+                and.b   (a5),d0
+                beq.w   ymxr_regs
+                bsr.s   ymxr_eend
+                bra.w   ymxr_regs
+
 ; ymxr_eend: an effect on R13 ends. Makes the stops that wait, and writes R11 to
-; R13 if the row sets R13. After the four effects, play.S calls it if a stop
-; waits. d0, d1, d4, a4 and a5 are clobbered.
+; R13 if the row sets R13. d0, d1, d4, a4 and a5 are clobbered.
 ymxr_eend:      bsr.s   ymxr_estops
                 bsr.w   ymxr_eshape
                 bpl.s   ymxr_eout
@@ -539,18 +571,34 @@ ymxr_einit:     lea     ymxr_ebits(pc),a3
                 move.w  #e_13+2-ymxr_frame,d4
                 moveq   #13,d0
                 bsr.w   ymxr_col
+                movem.l d1-d2,-(sp)
+                movea.l WS_TUNE(a6),a1
+                move.b  TF_RAMPS(a1),d1
                 lea     ymxr_ebegin0(pc),a1
                 lea     ymxr_esites(pc),a3
-                moveq   #4-1,d4
-.site:          move.w  (a3)+,d0
-                tst.w   ymxr_z_buzzer-ymxr_esites-2(a3)
+                moveq   #0,d2
+.site:          move.w  d2,d0
+                add.w   d0,d0
+                lea     ymxr_z_buzzer(pc),a5
+                move.w  (a5,d0.w),d0            ; 0 without the block
+                movem.w (a3)+,d4/a5             ; the branch and the mask
                 beq.s   .none
-                lea     (a4,d0.w),a5
+                adda.l  a4,a5
+                btst    d2,d1
+                beq.s   .plain
                 move.w  #$6100,(a5)+            ; bsr.w
                 move.l  a1,d0
                 sub.l   a5,d0
                 move.w  d0,(a5)
-.none:          lea     ymxr_ebegin1-ymxr_ebegin0(a1),a1
-                dbra    d4,.site
+                move.w  (a3),(a4,d4.w)          ; _ebra to _esel
+                bra.s   .none
+.plain:         move.l  #$C27C007F,(a5)         ; and.w #$7F,d1
+                move.w  2(a3),(a4,d4.w)         ; _ebra to _eother
+.none:          addq.l  #4,a3
+                lea     ymxr_ebegin1-ymxr_ebegin0(a1),a1
+                addq.w  #1,d2
+                cmp.w   #4,d2
+                bne.s   .site
+                movem.l (sp)+,d1-d2
                 rts
                 ENDPIECE buzzer_3

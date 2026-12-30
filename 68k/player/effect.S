@@ -988,7 +988,8 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.w   \{tick}_esel
+\{tick}_ebra    equ     *                       ; init aims it at _eother if the
+                bra.w   \{tick}_esel            ; row leaves the envelope (buzzer.S)
 .live\~:        tst.b   d1
                 .if     YMXR_CODED
                 beq.w   \{tick}_done

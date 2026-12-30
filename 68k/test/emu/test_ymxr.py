@@ -8663,12 +8663,18 @@ COPY_ROUTINES = ("ymxr_copystart",)
 # (performance.md, A sync at a start). R4.5 has them separately.
 SYNC_ROUTINES = ("ymxr_syncwide", "ymxr_ssel0", "ymxr_ssel1", "ymxr_ssel2", "ymxr_ssel3",
                  "ymxr_sfirst")
+# The routines for the start of an effect on R13: the bit of the effect at its
+# source column, and the restart of the envelope at its select
+# (performance.md). Each is counted from its call to its return. R4.5 has
+# them separately.
+SHAPE_ROUTINES = tuple("ymxr_%s%d" % (name, i) for name in ("ebegin", "estart")
+                       for i in range(4))
 
 
 def apart_of(routine, cycles):
     """The cycles so far that R4.5 has separately: those in the routines, and
     those of the region "copy waits" (copy_regions)."""
-    return sum(routine[into] for into in ("cycles", "cut", "copy", "sync")) + (
+    return sum(routine[into] for into in ("cycles", "cut", "copy", "sync", "shape")) + (
         cycles.spent.get("copy waits", 0) if cycles else 0)
 
 
@@ -8677,7 +8683,7 @@ def routine_calls(code, symbols):
     to which that routine returns, and the end of each effect's remap
     (REMAPS).
     """
-    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES + SYNC_ROUTINES
+    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES + SYNC_ROUTINES + SHAPE_ROUTINES
               if name in symbols}
     if "ymxr_widestart" in symbols:
         # ymxr_copystart and ymxr_syncwide return to the same address as
@@ -8689,7 +8695,10 @@ def routine_calls(code, symbols):
         symbols[REMAPS[1] % i] for i in range(4) if REMAPS[1] % i in symbols] + [
         # init writes the call of ymxr_ssel over the two instructions here
         symbols["ymxr_tick%d_sel" % i] + 4 for i in range(4)
-        if "ymxr_ssel" in symbols and "ymxr_tick%d_sel" % i in symbols]
+        if "ymxr_ssel" in symbols and "ymxr_tick%d_sel" % i in symbols] + [
+        # init writes the call of ymxr_ebegin over the instruction here
+        symbols["ymxr_tick%d_sget" % i] + 4 for i in range(4)
+        if "ymxr_ebegin0" in symbols and "ymxr_tick%d_sget" % i in symbols]
 
 
 def shape_of(model, i):
@@ -9168,7 +9177,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # Count each call of a routine in ROUTINES from its entry after the bsr to
     # the instruction after its rts (routine_calls). The calls of CUT_ROUTINES
     # are counted separately in "cut", and those of COPY_ROUTINES in "copy".
-    routine = {"cycles": 0, "cut": 0, "copy": 0, "sync": 0, "at": None, "into": "cycles"}
+    routine = {"cycles": 0, "cut": 0, "copy": 0, "sync": 0, "shape": 0, "at": None, "into": "cycles"}
     looking = ()
     # the cycles of each call as R4.5 counts it
     counted_apart = []
@@ -9190,7 +9199,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 routine["at"] = None
         for names, into in ((ROUTINES + tuple(REMAPS[0] % i for i in range(4)), "cycles"),
                             (CUT_ROUTINES, "cut"), (COPY_ROUTINES, "copy"),
-                            (SYNC_ROUTINES, "sync")):
+                            (SYNC_ROUTINES, "sync"), (SHAPE_ROUTINES, "shape")):
             for name in names:
                 if name in symbols:
                     m.mu.hook_add(UC_HOOK_CODE, entering(into), begin=CODE + symbols[name],

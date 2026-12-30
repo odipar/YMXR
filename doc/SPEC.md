@@ -1675,16 +1675,17 @@ start is pending (4.8). A row that sets only the target does not change
 this (5.2.1).
 
 **The end of an effect on R13.** The effect ends at a stop, or at an
-immediate start on a target without R13. The player writes the three
-registers after the last tick:
+immediate start on a target without R13. If the row sets R13, the player
+writes the three registers after the last tick:
 
 - For a start with bit 6 of K set, directly after step 1 has stopped the
   timer.
 - For a start without it, after the steps of the four effects, because
   the running source can have a tick until step 3.
 - For a stop with K unset, after the steps of the four effects. The
-  timer also stops there. If the row leaves R13 unset, only the stop is
-  made. A stop waits because a later effect of the row can start on R13.
+  timer also stops there, in every row. A stop waits because a later
+  effect of the row can start on R13, or the row can set a volume
+  without the envelope.
 
 If step 8 applies to a later effect of the row, or if that effect ends
 with bit 6 of K set, a stop that waits comes directly before the writes

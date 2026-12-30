@@ -419,8 +419,9 @@ func Kind(source *dtx.Table, counted bool) string {
 //     another count in one row while its timer runs, and ratesync0 to
 //     ratesync3 if a tune of the set also syncs a voice or writes R13 with
 //     that effect
-//   - buzzer, and buzzer0 to buzzer3, for each effect whose ticks write R13,
-//     and buzzercopy if a tune of the set also copies from frame
+//   - buzzer, and buzzer0 to buzzer3, for each effect whose ticks write R13, if a
+//     row stops it or changes its timer beside R13 (RampsOf), and buzzercopy
+//     if a tune of the set also copies from frame
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - general0 to general3 for each effect that starts a source on the general
@@ -583,13 +584,7 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 			}
 			targets := TargetsOf(tune, i)
-			shapes := slices.ContainsFunc(CopiesOf(tune, i), ymxr.Shapes)
-			for _, on := range targets {
-				for target := range on {
-					shapes = shapes || ymxr.Shapes(target)
-				}
-			}
-			if shapes {
+			if RampsOf(tune, i) {
 				needed["buzzer"] = true
 				needed[fmt.Sprintf("buzzer%d", i)] = true
 			}
@@ -858,6 +853,38 @@ func cutAlone(tune ymxr.File, i int, early bool) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// RampsOf reports whether a row needs the block buzzer on the timer of effect
+// i, whose ticks write R13 before or after the row (SPEC.md 4.3). One kind of
+// row stops the effect without a control column, and its stop waits. The other
+// sets R13, with a start or a control column, and the player writes R11 to R13
+// at that change (68k/player/buzzer.S). The effect is on R13 if its last start
+// was on such a target, also in the pass before.
+func RampsOf(tune ymxr.File, i int) bool {
+	targets := tune.Table.Column(ymxr.Effect + 4*i)
+	sources := tune.Table.Column(ymxr.Effect + 4*i + 1)
+	controls := tune.Table.Column(ymxr.Effect + 4*i + 2)
+	shapes := tune.Table.Column(13)
+	kept, on, from := 0, false, 0
+	for pass := 0; pass < 2; pass++ {
+		for r := from; r < tune.Table.Rows(); r++ {
+			if targets[r]&0x80 != 0 {
+				kept = int(targets[r] & 0x7F)
+			}
+			before := on
+			if sources[r]&0x80 != 0 && sources[r]&0x7F != 0 {
+				on = ymxr.Shapes(kept)
+			}
+			stops := sources[r] == 0x80 && controls[r]&0x80 == 0
+			changes := shapes[r]&0x80 != 0 && (sources[r]|controls[r])&0x80 != 0
+			if (before || on) && (stops || changes) {
+				return true
+			}
+		}
+		from = tune.Table.Repeat()
 	}
 	return false
 }
