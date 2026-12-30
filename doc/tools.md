@@ -225,7 +225,7 @@ is to this document in that release. The five commands of YMXS (22)
 print the texts of YMXS.
 
 `-version` and `--version` print the name of the tool and the release in
-`go/help/version.txt`, such as `ymxr-prg 0.48.3`, in the same way as the
+`go/help/version.txt`, such as `ymxr-prg 0.49.0`, in the same way as the
 help. With both flags the tool prints the help. The five commands of
 YMXS do not have this flag.
 
@@ -2694,9 +2694,9 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.8 | `github.com/odipar/dtx/go v0.19.8` |
-| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.8` |
-| YMXS | 0.19.6 | `github.com/odipar/ymxs/go v0.19.6` |
+| DTX | 0.19.9 | `github.com/odipar/dtx/go v0.19.9` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.9` |
+| YMXS | 0.19.7 | `github.com/odipar/ymxs/go v0.19.7` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with

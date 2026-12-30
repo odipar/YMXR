@@ -90,7 +90,7 @@ reader:         dc.l    0               ; the reader's offset
 fixed:          dc.l    0               ; the player's bytes of the workspace
 table:          dc.w    1               ; the core's subtune table: one tune,
 tune:           dc.l    0               ; written at init
-release:        dc.w    (0*4096)+(48*64)+3      ; 0.48.3
+release:        dc.w    (0*4096)+(49*64)+0      ; 0.49.0
 
 init:
                 cmp.l   #MAGIC_YMXR,d1
