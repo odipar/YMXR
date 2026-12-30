@@ -15,12 +15,24 @@ out=$(cd "$2" && pwd)
 mkdir -p "$out/zips" "$out/bin" "$out/files"
 exe=
 case $system in win-*) exe=.exe ;; esac
-sha() { shasum -a 256 "$1" | sed 's/^\\//' | cut -c1-64; }
+
+# The shell of Git on Windows has sha256sum, and no shasum and unzip.
+sha() {
+  if command -v sha256sum > /dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi \
+    | cut -c1-64
+}
+unpack() { # unpack ZIP FOLDER
+  case $system in
+    win-*) cp "$1" "$2/archive.zip"
+      (cd "$2" && /c/Windows/System32/tar.exe -xf archive.zip && rm archive.zip) ;;
+    *) unzip -q -o "$1" -d "$2" ;;
+  esac
+}
 count=0
 
 # archive REPOSITORY NAME RELEASE TAG PROGRAM...
 archive() {
-  local repository=$1 name=$2 release=$3 tag=$4 from="$out/zips/$2" zip program got
+  local repository=$1 name=$2 release=$3 tag=$4 from="$out/zips/$2" zip hash program got
   shift 4
   zip=$name-tools-$system-v$release.zip
   mkdir -p "$from" "$out/bin/$name"
@@ -29,9 +41,10 @@ archive() {
   else
     gh release download "$tag" -R "odipar/$repository" -D "$from" -p "$zip" -p MANIFEST.txt
   fi
-  grep -F "$zip" "$from/MANIFEST.txt" | grep -qF "$(sha "$from/$zip")" \
+  hash=$(sha "$from/$zip")
+  [ ${#hash} = 64 ] && grep -F "$zip" "$from/MANIFEST.txt" | grep -qF "$hash" \
     || { echo "$zip is not the file of MANIFEST.txt"; exit 1; }
-  unzip -q -o "$from/$zip" -d "$out/bin/$name"
+  unpack "$from/$zip" "$out/bin/$name"
   got=$(cd "$out/bin/$name" && ls | grep -v LICENSE | tr '\n' ' ')
   [ "$got" = "$(for program in "$@"; do echo "$program$exe"; done | sort | tr '\n' ' ')" ] \
     || { echo "$zip has other programs: $got"; exit 1; }
