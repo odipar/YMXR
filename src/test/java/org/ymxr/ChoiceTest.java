@@ -179,9 +179,9 @@ class ChoiceTest {
                 + " Two are " + -change[0] + " and " + -change[1] + " bytes smaller, and two are "
                 + change[9] + " and " + change[10] + " bytes larger.");
         int[] dtx5Files = at(sizes, "`-dtx5 -k1`").files();
-        assertEquals(10, IntStream.rangeClosed(0, last).filter(i -> dtx5Files[i] < none[i])
+        assertEquals(9, IntStream.rangeClosed(0, last).filter(i -> dtx5Files[i] < none[i])
                 .count());
-        has(DOC, "An SNDH file of one tune is smaller for ten of the twelve tunes. *Hydrophobic"
+        has(DOC, "An SNDH file of one tune is smaller for nine of the twelve tunes. *Hydrophobic"
                 + " Sealant* is then " + grouped(dtx5Files[last]) + " bytes.");
         has(DOC, "The mean play call of the dumps is " + more(call("`-dtx5 -k1`"), call("`-pairs`"))
                 + "% longer than without flags, and with `-m64` "

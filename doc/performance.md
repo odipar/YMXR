@@ -39,7 +39,7 @@ eleven tunes in DTX7 is longer than 3,346 cycles.
 `ymxs-to-sndh` and `ymxs-to-prg` pack one tune with this flag, for a
 smaller state block (tools.md 4.9). The writer then chooses shorter
 rings, and a call can need more cycles. On Turrican - world 4-3 the SNDH
-file is 1,504 bytes smaller, 12,366 against 13,870, and the mean call is
+file is 1,504 bytes smaller, 9,832 against 11,336, and the mean call is
 1,061 cycles in place of 866. For the shorter call, pack and link in two
 steps:
 

@@ -75,7 +75,7 @@ individual timer ticks.
 
 | End | Commands | Measured |
 |---|---|---|
-| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` | *Hydrophobic Sealant*: 28,174 bytes |
+| A, one tune | `ymxs-to-prg tune.ymxs > TUNE.PRG` | *Hydrophobic Sealant*: 27,734 bytes |
 | A, a set | `ymxs-to-prg a.ymxs b.ymxs > SET.PRG` | Twelve tunes: 59,454 bytes |
 | B | `ymxs-to-sndh a.ymxs b.ymxs > MUSIC.SND` | Twelve tunes: 53,742 bytes |
 | C | The command of B. Call init with the number of the tune | The twelve tunes in memory: 53,742 bytes |
@@ -83,7 +83,7 @@ individual timer ticks.
 | E | Those of D, with `ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI` after the tunes are packed, and `-useGAME.YMI` after each `-host` | Three tunes with the same sample of 6,000 bytes: 20,818 bytes on disk, and 32,644 as in D |
 | F | `-k2` on each `ymxs-to-` command | The longest call is 8% to 32% shorter. One file of the twelve tunes is 5% larger |
 | G | `-buffered` on `ymxs-to-prg`, `ymxs-to-sndh` or `ymxr-sndh -host`. A game or demo then calls [the advance](doc/buffered.md) in its main loop | The longest call is 64% to 85% shorter. An SNDH file is 4 to 7 KB larger |
-| I | `-m64` on `ymxs-to-prg` or `ymxs-to-sndh` with one tune | *Hydrophobic Sealant* as an SNDH file: 20,868 bytes, and 23,624 without the flag |
+| I | `-m64` on `ymxs-to-prg` or `ymxs-to-sndh` with one tune | *Hydrophobic Sealant* as an SNDH file: 20,420 bytes, and 23,184 without the flag |
 | J | `-dtx5 -k1` on `ymxs-to-ymxr`, for all tunes of the game | One of the twelve tunes in memory: 24,664 bytes. The mean call is 56% longer |
 
 All tunes of one host player have the same format and unit. Samples are

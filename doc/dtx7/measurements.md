@@ -283,7 +283,9 @@ with `-pairs` alone, and 13.8% more cycles.
 the same tools and automatic rings, more than DTX7 with `-pairs`. These
 sums are without the reader code: 1,536 bytes in DTX5 at unit 1, and
 2,376 here, or 2,436 with two rings in a page. With it, DTX5 needs
-411,966 bytes and DTX7 416,996, or 411,484 with `-pairs -m96`.
+411,966 bytes and DTX7 416,996, or 411,484 with `-pairs -m96`. Since DTX
+0.19.8 the reader of one tune can be smaller, 1,856 or 1,908 bytes
+([command guide](../tools.md), 4.9).
 
 In the headings below, 1 is one ring in a page, 2 is `-pairs`, and 96 is
 `-pairs -m96`.
