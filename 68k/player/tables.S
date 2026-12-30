@@ -32,6 +32,9 @@ ymxr_k_target:  dc.w    $000F
 ymxr_k_control: dc.w    $000F
 ymxr_k_count:   dc.w    $000F
                 .endif
+; The effects whose code has the call of ymxr_restart (restart.S). Init writes the
+; reads of that routine if the player has it.
+ymxr_k_restart: dc.w    $000F
 ; The handlers for a sync target, in the block of that kind.
                 PIECE   synced_6
 ymxr_k_synced:  dc.w    $000F

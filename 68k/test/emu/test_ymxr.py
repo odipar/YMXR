@@ -1274,7 +1274,7 @@ NEAR = None
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
 CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "deferred", "cutting",
-          "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
+          "copying", "mapped", "restarting", "syncing", "fallbacks", "rejected", "deferred_sizes",
           "mapped_sizes", "absolute_sizes", "halves", "loops",
           "voices", "tones", "pitches", "widekept", "envelope", "wholebyte", "outofreach", "heads",
           "sizes", "claims", "program", "tunes")
@@ -1746,6 +1746,9 @@ class Model:
         # ymxr_fv).
         self.fv = [0] * 14
         self.row_writes = []
+        # Whether the tune copies from frame to the envelope. Then no row sets
+        # the envelope before its timer (4.3.4).
+        self.copies_envelope = self.finds_envelope()
         self.fv_at = None
         self.fv_stride = None
         # the value of each register after the writes of the model, 0 before
@@ -1793,6 +1796,20 @@ class Model:
         if self.tune.length_at is not None:
             return r[self.tune.length_at + v] & 15
         return r[2 * v + 1] >> 4 & 1
+
+    def finds_envelope(self):
+        """Whether a row of the tune starts copy from frame on a target whose
+        first register is R11, R12 or R13. The target can be from the pass
+        before."""
+        for i in range(4) if self.tune.copy else ():
+            target = 0
+            for row in self.tune.rows + self.tune.rows[self.tune.RR:]:
+                if row[EFFECT + 4 * i] & 0x80:
+                    target = row[EFFECT + 4 * i] & 0x7F
+                if row[EFFECT + 4 * i + 1] == 0x80 | self.tune.copy \
+                        and TARGETS[target][0][0] in (11, 12, 13):
+                    return True
+        return False
 
     def copying(self, i):
         """Whether the source of effect i is copy from frame."""
@@ -2104,10 +2121,24 @@ class Model:
                 if not r[t + 1] & 0x80 and fx["running"] and self.pitched(i):
                     fx["moved"] = False
                     self.write_period(i)
+            if r[t + 2] & 0x40:
+                self.restart_envelope(i)
         elif r[t + 3]:
             fx["count"] = r[t + 3]
         if self.starting(i, fx["idle"]):
             self.start_at(i)
+
+    def restart_envelope(self, i):
+        """The start of the envelope in the step of effect i, between the
+        count and the select of a row that resets its timer: the envelope
+        period of the row and R13, if the row sets R13 and the ticks of the
+        effect write it (SPEC.md 4.3.4). It is left out in a tune with copy
+        from frame on a target whose first register is one of these three."""
+        if self.playing[13] & 0x80 and self.tune.effects & 1 << i \
+                and self.fx[i]["target"] in (13, 21, 34) \
+                and not self.copies_envelope:
+            self.starts.append((i, "envelope", [
+                one for one in row_writes(self.playing) if one[0] in (11, 12, 13)]))
 
     def starting(self, i, idle):
         """Whether the step of effect i writes a select that starts its timer
@@ -2174,6 +2205,10 @@ class Model:
         # If copy from frame runs on a register after the steps, the ticks
         # write it and the row does not (SPEC.md 3.1.7, 4.4).
         self.row_writes = writes
+        if any(v == "envelope" for _, v, _ in self.starts):
+            # R13 was written before the select of a timer (SPEC.md 4.3.4)
+            writes = [one for one in writes if one[0] != 13]
+            self.fv[13] = self.playing[13] & FITS[13]
         for register, value in writes:
             self.fv[register] = value & FITS[register]
         self.point_fv = list(self.fv)
@@ -3968,7 +4003,9 @@ def inside(code, symbols, bound, tune, workspace):
             if within:
                 # A point inside step i, after its window. The sync at a start
                 # in this step comes after the tick, and reads the place that
-                # the tick leaves.
+                # the tick leaves. The start of the envelope comes after the
+                # tick too, before the select.
+                envelope = [one for one in model.starts if one[:2] == (i, "envelope")]
                 model.starts = [one for one in model.starts if one[0] != i]
             pre = model.started_writes()
             write, ended = model.tick(i)    # the place moves as in a tick
@@ -3983,6 +4020,8 @@ def inside(code, symbols, bound, tune, workspace):
                 # again, with the place at the last row (SPEC.md 1.9.4, 5.1
                 # step 5).
                 model.fx[i]["running"] = True
+            if within:
+                model.starts += envelope
             if within and model.starting(i, model.fx[i]["idle"] or ended == "stop"):
                 model.start_at(i)
             before = len(m.psg)
@@ -5031,6 +5070,70 @@ def long_loops():
     return _LONG
 
 
+_RESTART_TUNES = []
+
+
+def restart_cases():
+    """The tunes that restarting plays, each as (title, path, needs the
+    lookup, the frames of the first pass that start the envelope before a
+    timer) (SPEC.md 4.3.4). Rows reset a timer whose ticks write R13, and set
+    R13 beside it:
+
+    - on each timer, with an effect on every other one, and with R11 and R12
+      set, 0 as a value, or unset
+    - in a row without a start
+    - on setBuzzer, whose ticks also write R11 and R12
+    - beside rows that do not start the envelope there: without R13, without
+      the timer reset, and with a timer reset of another effect only
+    - beside copy from frame on R8, on R11 and on R13"""
+    if _RESTART_TUNES:
+        return _RESTART_TUNES
+
+    def start(source, target, by, count, tr=1, pr=1):
+        return ("start", source, target, by, count, tr, pr, 0)
+
+    def registers(rows, sets):
+        return {name: [by_row.get(r, -1) for r in range(rows)]
+                for name, by_row in sets.items()}
+    ramp, bass = ("ramp", [13], 0), ("bass", [15, 11, 6, 11], 0)
+    buzzer = ("buzzer", [[200, 0, 10], [100, 1, 14]], 0)
+    shapes = {0: 13, 2: 13, 3: 9, 4: 13, 6: 14, 8: 13, 10: 13}
+    fine = {0: 25, 2: 0, 4: 31, 6: 255, 10: 0}
+    coarse = {0: 0, 4: 2, 8: 0, 10: 1}
+    others = {"A": 8, "B": 9, "C": 10, "D": 6}
+    # row 3 sets R13 alone, row 5 resets the timer alone, row 7 has a start
+    # without a reset, and row 8 a reset without a start
+    timed = {0: start(1, 13, 16, 180), 2: start(1, 13, 16, 150), 4: start(1, 13, 10, 200),
+             5: start(1, 13, 10, 210), 6: start(1, 13, 16, 120), 7: start(1, 13, 16, 125, 0),
+             8: ("retune", 16, 170, 1, 0), 10: start(1, 13, 16, 130)}
+    early = [0, 2, 4, 6, 8, 10]
+    cases = []
+    for timer in "ABCD":
+        beside = {one: {0: start(2, target, 50, 100), 3: start(2, target, 50, 90),
+                        4: start(2, target, 50, 80), 8: start(2, target, 50, 70)}
+                  for one, target in others.items() if one != timer}
+        cases.append(("on Timer " + timer, 12, [ramp, bass], dict(beside, **{timer: timed}),
+                      {"r7": {0: 56}, "r11": fine, "r12": coarse, "r13": shapes}, False, early))
+    cases.append(("on setBuzzer", 12, [buzzer, bass],
+                  {"D": {0: start(1, 21, 50, 100), 4: start(1, 21, 50, 80),
+                         6: start(1, 21, 50, 70, 0), 8: start(1, 21, 50, 60)},
+                   "A": {0: start(2, 8, 50, 90), 6: start(2, 8, 50, 80)}},
+                  {"r7": {0: 56}, "r13": {0: 10, 4: 14, 6: 10, 7: 14}}, False, [0, 4]))
+    for name, copied, expected in (("R8", 8, early), ("R11", 11, []), ("R13", 13, [])):
+        copy_at = {0: start(0, copied, 50, 100), 6: start(0, copied, 50, 90)}
+        cases.append(("beside copy from frame on " + name, 12,
+                      [bass] if copied == 13 else [ramp, bass],
+                      dict({"A": copy_at}, **({"D": {0: start(1, 9, 50, 90)}} if copied == 13
+                                              else {"B": timed, "D": {0: start(2, 9, 50, 90)}})),
+                      {"r7": {0: 56}, "r8": {0: 12, 3: 7, 6: 15} if copied == 8 else {},
+                       "r11": fine, "r12": coarse, "r13": shapes}, True, expected))
+    for n, (title, rows, sources, timers, sets, copies, expected) in enumerate(cases):
+        tune = effects_tune("Restart " + title, rows, sources, timers, registers(rows, sets),
+                            copies=copies, transformations=[] if copies else None)
+        _RESTART_TUNES.append((title, built("restart-%d" % (n + 1), tune)[0], copies, expected))
+    return _RESTART_TUNES
+
+
 def sweep_cases():
     """The tunes of -timed in which a tick moves through the play call, as
     (title, path) in a list. Those that need the lookup are only there with
@@ -5276,6 +5379,34 @@ def sync_cases():
                 f.write(edited(file, edits))
         _SYNC_TUNES.append((title, at, copies))
     return _SYNC_TUNES
+
+
+def restarting(code, symbols):
+    """Plays the tunes of restart_cases, in which a row starts the envelope
+    before the timer that cuts it (SPEC.md 4.3.4). It compares every frame
+    and every tick with the model, and the frames that do this in the model
+    with the list of the case."""
+    played = starts = 0
+    for title, at, lookup, expected in restart_cases():
+        if lookup and not MAP:
+            continue
+        work = tempfile.mkdtemp()
+        with open(at, "rb") as f:
+            model = Model(Tune(bind(f.read(), work), work))
+        early = []
+        for f in range(model.tune.R):
+            model.frame()
+            if any(v == "envelope" for _, v, _ in model.starts):
+                early.append(f)
+        assert early == expected, "%s: frames %s start the envelope before a timer, not %s" % (
+            title, early, expected)
+        try:
+            check(at, *played_on(at, code, symbols), kit=True)
+        except AssertionError as e:
+            raise AssertionError("%s: %s" % (title, e))
+        played, starts = played + 1, starts + len(early)
+    return ("the envelope before its timer: %d tunes, %d starts in their first pass"
+            % (played, starts))
 
 
 def syncing(code, symbols):
@@ -9476,7 +9607,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         if cycles and cycles.regions:
             steps.append((cycles.spent["effects"] - spent_before["effects"],
                           cycles.spent["registers"] - spent_before["registers"],
-                          any(model.fx[i]["set"] for i in range(4)), model.playing))
+                          any(model.fx[i]["set"] for i in range(4)), model.playing,
+                          any(v == "envelope" for _, v, _ in model.starts)))
         if cycles and "copy records" in cycles.regions:
             def spent_in(*names):
                 return sum(cycles.spent.get(name, 0) - spent_before.get(name, 0)
@@ -14813,7 +14945,8 @@ def played_on(at, code, symbols):
 
 # The checks before the tunes that get their player from played_on. With
 # -linked these play their tunes on linked players.
-LINKABLE = ("deferred", "mapped", "cutting", "copying", "syncing", "loops", "tones", "pitches")
+LINKABLE = ("deferred", "mapped", "cutting", "copying", "restarting", "syncing", "loops",
+            "tones", "pitches")
 
 # The tunes of -generated. Tune N comes from a random generator with seed N.
 # So tune I of a run from seed S is tune S + I, and -generated1 -seedN plays
@@ -16527,7 +16660,7 @@ def buffered_names(args, wide, swept=False):
     With -corpus a selection from the corpus comes last.
 
     With -map these come before that: the tunes of mapped_tunes, the copies
-    for UNDEFERRED, the tune of fallback_tune, and those of copy_cases,
+    for UNDEFERRED, the tune of fallback_tune, and those of restart_cases, copy_cases,
     restored_copies, near_starts, near_switches, late_calls, pending_rows,
     dropped_starts, restored_starts, fractions, near_recuts, reset_recuts,
     later_starts, once_and_cuts, unset_controls, kept_counts and cut_cases,
@@ -16538,6 +16671,7 @@ def buffered_names(args, wide, swept=False):
     if args and all(map(os.path.exists, args)):
         return args
     made = [at for _, at, lookup in sync_cases() + tone_cases() if MAP or not lookup]
+    made += [at for _, at, lookup, _ in restart_cases() if MAP or not lookup]
     if MAP:
         work = tempfile.mkdtemp(prefix="ymxr-undeferred")
         kit = os.path.join(ROOT, "doc", "conformance", "tunes")
@@ -21861,6 +21995,7 @@ def main():
                           ("cutting", lambda: cutting(code, symbols)),
                           ("copying", lambda: copying(code, symbols)),
                           ("mapped", lambda: mapped(code, symbols)),
+                          ("restarting", lambda: restarting(code, symbols)),
                           ("syncing", lambda: syncing(code, symbols)),
                           ("fallbacks", lambda: fallbacks(code, symbols)),
                           ("rejected", rejected),
@@ -22068,11 +22203,12 @@ def main():
                     # count of the rig in every frame
                     walker = walker or FrameWalk(cycles_of, code, symbols)
                     tune_walk = FrameWalk(cycles_of, where[6], played)
-                    for f, (_, counted, _, row) in enumerate(where[4]):
-                        if tune_walk.registers(row) != counted:
+                    for f, (_, counted, _, row, early) in enumerate(where[4]):
+                        if tune_walk.registers(row, early) != counted:
                             stale.append("%s frame %d: the walk of the register steps reads %d,"
                                          " and the rig counts %d" % (os.path.basename(ym), f,
-                                                                     tune_walk.registers(row), counted))
+                                                                     tune_walk.registers(row, early),
+                                                                     counted))
                             break
                 if costs and where[4]:
                     savings[os.path.basename(ym)[:-3].replace("  ", " ")] = (
@@ -22294,6 +22430,10 @@ def dense(module, code, symbols):
             "then": counted(module, select, False) + counted(module, test, True)}
 
 
+# the cycles of a bra
+BRA = 10
+
+
 class FrameWalk:
     """Counts the cycles of the register steps of a frame, 4 to 8, for a row.
     It walks through the instructions of the player with the table of DTX,
@@ -22356,8 +22496,11 @@ class FrameWalk:
         went += [True] if coarse else [False, not shape & 0x20]
         return self.walk(self.at["c_13"], self.at["c_8"], lambda n: went[n])
 
-    def registers(self, r):
-        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played."""
+    def registers(self, r, early=False):
+        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played. early
+        tells whether the step of an effect has written R13 (SPEC.md 4.3.4).
+        The test of the shape is then a branch to ymxr_shaped, which is not
+        between those two."""
         at = self.at
         # In a tune that never sets the envelope, init has written a moveq over
         # the read of the shape, and branches past the steps (ymxr_envinit).
@@ -22365,6 +22508,8 @@ class FrameWalk:
         total = self.tones(r) + self.walk(at["c_6"], at["c_8" if never else "c_13"],
                                           lambda n: not r[6] & 0x80)
         total += (0 if never else self.envelope(r)) + self.volumes(r)
+        if early:
+            return total + BRA + self.walk(at["c_7"], at["ymxr_shape"], lambda n: not r[7] & 0x80)
         return total + self.walk(at["c_7"], at["ymxr_played"],
                                  lambda n: not r[7] & 0x80 if n == 0 else not r[13] & 0x80)
 
@@ -22552,7 +22697,7 @@ def saving(steps, effects, costs):
     effects. Otherwise the dense one tests the bit, and only runs the steps
     for rows that set an effect column."""
     saved = 0
-    for effect_cycles, register_cycles, touched, _ in steps:
+    for effect_cycles, register_cycles, touched, _, _ in steps:
         now = effect_cycles + register_cycles
         if not effects:
             then = costs["block"] + effect_cycles

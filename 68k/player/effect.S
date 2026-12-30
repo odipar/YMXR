@@ -968,6 +968,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
+; The timer starts at _sel. If its ticks write R13, init aims this branch at
+; ymxr_restart<e> (restart.S), where a row starts the envelope before the timer.
+\{tick}_env      equ     *
                 bra.w   \{tick}_sel
 .live\~:        tst.b   d1
                 .if     YMXR_CODED

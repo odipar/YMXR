@@ -1227,8 +1227,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 110 | 102 | 15,786 | 1,288 |
-| Absolute | 118 | 110 | 15,484 | 1,384 |
+| PC-relative | 110 | 102 | 16,024 | 1,288 |
+| Absolute | 118 | 110 | 15,722 | 1,384 |
 
 ## A tick of a target of a sync
 
@@ -1622,10 +1622,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 15,786 | 15,484 |
-| Deferred | 21,130 | 21,008 |
-| Lookup | 40,310 | 40,334 |
-| Lookup and deferred | 54,920 | 56,724 |
+| Plain | 16,024 | 15,722 |
+| Deferred | 21,368 | 21,246 |
+| Lookup | 40,584 | 40,608 |
+| Lookup and deferred | 55,194 | 56,998 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1749,9 +1749,9 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 18,344 | 19,012 |
+| PC-relative growth | 18,618 | 19,286 |
 | Cuts | 3,558 | 4,122 |
-| Copy from frame | 2,872 | 2,968 |
+| Copy from frame | 2,892 | 2,988 |
 | Sync and handlers | 5,700 | 5,926 |
 | Claim list | 1,464 | 1,552 |
 | Pitch sources | 4,894 | 6,242 |
@@ -2294,12 +2294,12 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 149,330 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 142,402 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 149,606 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 142,674 |
 | DTX7 at unit 2, without a front | 1 | 27,064 | 108,314 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
-6,928 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
+6,932 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these

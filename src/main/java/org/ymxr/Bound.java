@@ -71,6 +71,10 @@ final class Bound {
     /** Bit 4 of that byte: the last column of the table is the bar column
      *  (SPEC.md 3.3.5). */
     static final int BAR_MARK = 0x10;
+    /** The offset of the byte with a bit for each effect that starts the
+     *  envelope before its timer (BINARIES.md 1.1, SPEC.md 4.3.4). In a tune
+     *  file this is the low byte of the offset of the name. */
+    static final int RESTARTS_AT = 11;
     static final int IMAGE_AT = 16;
     static final int TABLE_AT = 20;
     static final int INDEX_AT = 24;
@@ -671,10 +675,15 @@ final class Bound {
         System.arraycopy(tuneFile, 0, bound, 0, Tune.TABLE_AT);
         System.arraycopy(MAGIC, 0, bound, 0, 4);
         Tune.putWord(bound, 4, version);
-        // In a tune file up to version 15, bits 7 to 4 of byte 10 are part of
-        // the offset of the name. Here they are flags, so they are cleared
-        // first (BINARIES.md 1.1).
-        bound[SYNC_AT] &= 0x0F;
+        // In a tune file bytes 10 and 11 have the offset of the name. Here
+        // they are flags, so they are cleared first (BINARIES.md 1.1).
+        bound[SYNC_AT] = 0;
+        bound[RESTARTS_AT] = 0;
+        for (int i = 0; i < 4; i++) {
+            if (Link.restarts(tune, i)) {
+                bound[RESTARTS_AT] |= (byte) (1 << i);
+            }
+        }
         if (Columns.bar(tune.effects())) {
             bound[SYNC_AT] |= (byte) BAR_MARK;
         }

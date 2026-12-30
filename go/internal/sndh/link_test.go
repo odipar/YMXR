@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/dtx/go/dtx"
+
 	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/internal/built"
 	"github.com/odipar/ymxr/go/internal/sndh"
@@ -250,6 +252,71 @@ func TestAPairOnAnUnusedEffectHasTheBlocksOfTheEffect(t *testing.T) {
 				t.Errorf("without the effects %03b the blocks do not have %s: %v", unused,
 					block, blocks)
 			}
+		}
+	}
+}
+
+// An effect has the block for the start of the envelope before its timer only
+// if a row resets the timer and sets R13, while the last target set is one of
+// the three whose ticks write R13 (SPEC.md 4.3.4). That target can be from the
+// pass before.
+func TestARowThatStartsTheEnvelopeAndItsTimerHasTheBlockForIt(t *testing.T) {
+	const reset, plain = 0x80 | ymxr.TimerReset, 0x80
+	tune := kitTune(t, "four-timers.ymxr")
+	for name, one := range map[string]struct {
+		target, targetRow, control int
+		shaped, want               bool
+	}{
+		"setR13":                {13, 0, reset, true, true},
+		"setBuzzer":             {21, 0, reset, true, true},
+		"pitchBuzzer":           {34, 0, reset, true, true},
+		"setR13 in a later row": {13, 2, reset, true, true},
+		"setR8":                 {8, 0, reset, true, false},
+		"no reset":              {13, 0, plain, true, false},
+		"no shape":              {13, 0, reset, false, false},
+	} {
+		column := make([][]byte, tune.Table.Columns())
+		for c := range column {
+			column[c] = make([]byte, 3)
+		}
+		effect := ymxr.Effect + 4*2
+		column[effect][one.targetRow] = byte(0x80 | one.target)
+		column[effect+2][1] = byte(one.control)
+		if one.shaped {
+			column[13][1] = 0x80 | 13
+		}
+		table, err := dtx.NewTable(3, 0, 1, column)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := tune
+		changed.Table = table
+		blocks := sndh.BlocksOf([]ymxr.File{changed}, 0, false)
+		if slices.Contains(blocks, "restart") != one.want ||
+			slices.Contains(blocks, "restart2") != one.want ||
+			slices.Contains(blocks, "restart0") {
+			t.Errorf("%s: the blocks are %v", name, blocks)
+		}
+	}
+}
+
+// Byte 11 of a bound tune has a bit for each effect that starts the envelope
+// before its timer (BINARIES.md 1.1). It is 0 for a tune with copy from frame
+// on a register of the envelope.
+func TestTheBinderMarksTheEffectsThatStartTheEnvelope(t *testing.T) {
+	for name, want := range map[string]byte{
+		"four-timers.ymxr": 1 << 2, "turrican.ymxr": 0, "copy-from-frame.ymxr": 0,
+	} {
+		file, err := os.ReadFile("../../../doc/conformance/tunes/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bound, err := sndh.Bound(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bound[sndh.RestartsAt] != want {
+			t.Errorf("%s: byte 11 is %d, not %d", name, bound[sndh.RestartsAt], want)
 		}
 	}
 }

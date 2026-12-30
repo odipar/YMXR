@@ -92,430 +92,437 @@ piece pitchwait1_1 8828 8898
 piece pitchwait2_1 8898 8968
 piece pitchwait3_1 8968 9038
 piece pitchwait_2 9038 9560
-piece sync_1 9612 9616
-piece effects_1 9742 9906
-piece several_4 9906 9910
-piece effects_13 9910 9914
-piece copy_1 9914 9918
-piece pitch_1 10026 10030
-piece effects_12 10030 10142
-piece copy_2 10142 10146
-piece copydefer_3 10146 10150
-piece sync_2 10150 10154
-piece synced_3 10154 10158
-piece effects_3 10158 10254
-piece counted_1 10254 10288
-piece one_1 10288 10318
-piece square_1 10318 10412
-piece two_1 10412 10466
-piece three_1 10466 10532
-piece envelope_1 10532 10594
-piece countedthree_1 10594 10668
-piece synced_1 10668 10768
-piece lk_1 10780 10854
-piece lc_1 10854 10936
-piece lt_1 10936 11022
-piece ln_1 11022 11108
-piece lb_1 11108 11206
-piece lv_1 11206 11304
-piece le_1 11304 11398
-piece lf_1 11398 11492
-piece lg_1 11492 11598
-piece lh_1 11598 11704
-piece effects_4 11704 11758
-piece copy_6 11758 11788
-piece effects_5 11802 12294
-piece pitch_2 12294 12298
-piece pitchcut_5 12298 12302
-piece pitchwait_6 12302 12306
-piece claims_2 12384 12504
-piece claim0_4 12520 12530
-piece effect0_8 12530 12570
-piece claim1_4 12570 12580
-piece effect1_8 12580 12620
-piece claim2_4 12620 12630
-piece effect2_8 12630 12670
-piece claim3_4 12670 12680
-piece effect3_8 12680 12720
-piece claims_7 12722 12778
-piece several_5 12798 12858
-piece effects_2 12858 12934
-piece pitch_3 12966 12998
-piece effects_6 13272 13360
-piece counted_2 13360 13414
-piece claim0_3 13430 13448
-piece effect0_9 13448 13498
-piece claim1_3 13498 13516
-piece effect1_9 13516 13566
-piece claim2_3 13566 13584
-piece effect2_9 13584 13634
-piece claim3_3 13634 13652
-piece effect3_9 13652 13702
-piece effect0_1 13770 13896
-piece general0_1 13896 14056
-piece effect0_20 14056 14090
-piece square0_3 14090 14246
-piece one0_3 14246 14288
-piece cut0_1 14288 14448
-piece map0_1 14448 14694
-piece defer0_1 14694 14852
-piece effect0_5 14852 14922
-piece rate0_1 14922 14934
-piece ratesync0_1 14934 14942
-piece rate0_2 14942 14986
-piece effect0_11 14986 15124
-piece effect1_1 15124 15250
-piece general1_1 15250 15410
-piece effect1_20 15410 15444
-piece square1_3 15444 15600
-piece one1_3 15600 15642
-piece cut1_1 15642 15802
-piece map1_1 15802 16048
-piece defer1_1 16048 16206
-piece effect1_5 16206 16276
-piece rate1_1 16276 16288
-piece ratesync1_1 16288 16298
-piece rate1_2 16298 16350
-piece effect1_11 16350 16510
-piece effect2_1 16510 16636
-piece general2_1 16636 16796
-piece effect2_20 16796 16830
-piece square2_3 16830 16986
-piece one2_3 16986 17028
-piece cut2_1 17028 17188
-piece map2_1 17188 17434
-piece defer2_1 17434 17592
-piece effect2_5 17592 17662
-piece rate2_1 17662 17674
-piece ratesync2_1 17674 17682
-piece rate2_2 17682 17726
-piece effect2_11 17726 17864
-piece effect3_1 17864 17990
-piece general3_1 17990 18150
-piece effect3_20 18150 18184
-piece square3_3 18184 18340
-piece one3_3 18340 18382
-piece cut3_1 18382 18542
-piece map3_1 18542 18788
-piece defer3_1 18788 18946
-piece effect3_5 18946 19016
-piece rate3_1 19016 19028
-piece ratesync3_1 19028 19038
-piece rate3_2 19038 19092
-piece effect3_11 19092 19254
-piece claims_1 19660 19676
-piece claims_4 19704 19790
-piece claims_3 19790 19850
-piece claim0_1 19850 19934
-piece claim1_1 19934 20018
-piece claim2_1 20018 20102
-piece claim3_1 20102 20186
-piece claim0_2 20186 20328
-piece claim1_2 20328 20470
-piece claim2_2 20470 20612
-piece claim3_2 20612 20754
-piece claims_5 20754 20822
-piece claimsync_1 20822 20886
-piece claimcopysync_1 20886 20950
-piece claims_6 20950 20952
-piece copy_3 20952 21886
-piece effects_7 22004 22152
-piece pitch_7 22424 22502
-piece several_1 22502 23802
-piece effects_8 23802 23872
-piece cut_4 23872 23898
-piece cut_3 24966 24988
-piece synced_6 25010 25012
-piece effects_9 25062 25158
-piece several_2 25158 25246
-piece synced_5 25246 25270
-piece several_3 25270 25310
-piece synced_2 25310 25318
-piece sync_3 25320 25772
-piece synced_7 25772 25776
-piece sync_8 25776 26540
-piece copysync_1 26540 26856
-piece synced_9 26856 26860
-piece copysync_5 26860 27582
-piece sync_4 27582 27612
-piece copysync_2 27612 27620
-piece sync_5 27620 27640
-piece synced_11 27640 27648
-piece sync_10 27648 27656
-piece copysync_3 27656 27664
-piece sync_6 27664 27684
-piece copysync_4 27684 27700
-piece sync_7 27700 27872
-piece synced_4 27872 29698
-piece lookup_1 29698 31500
-piece cut_2 31500 31514
-piece lookup_2 31514 31692
-piece lookup_3 31776 32160
-piece lookup_4 32266 32834
-piece lookup_5 32864 32906
-piece lookup_6 32992 33060
-piece lookup_7 33644 33772
-piece cut_1 33852 37272
-piece copy_4 37272 39278
-piece synced0_1 39278 39688
-piece synced1_1 39688 40098
-piece synced2_1 40098 40508
-piece synced3_1 40508 40918
-piece effect0_2 40918 40990
-piece effect1_2 40990 41062
-piece effect2_2 41062 41134
-piece effect3_2 41134 41206
-piece square0_1 41206 41266
-piece square1_1 41266 41326
-piece square2_1 41326 41386
-piece square3_1 41386 41446
-piece one0_1 41446 41470
-piece one1_1 41470 41494
-piece one2_1 41494 41518
-piece one3_1 41518 41542
-piece counted0_1 41542 41622
-piece counted1_1 41622 41702
-piece counted2_1 41702 41782
-piece counted3_1 41782 41862
-piece two0_1 41862 41968
-piece two1_1 41968 42074
-piece two2_1 42074 42180
-piece two3_1 42180 42286
-piece three0_1 42286 42418
-piece three1_1 42418 42550
-piece three2_1 42550 42682
-piece three3_1 42682 42814
-piece envelope0_1 42814 42928
-piece envelope1_1 42928 43042
-piece envelope2_1 43042 43156
-piece envelope3_1 43156 43270
-piece countedthree0_1 43270 43410
-piece countedthree1_1 43410 43550
-piece countedthree2_1 43550 43690
-piece countedthree3_1 43690 43830
-piece lt0_1 43830 43976
-piece lt0_2 43976 44074
-piece lt1_1 44074 44100
-piece lt1_2 44100 44198
-piece lt2_1 44198 44224
-piece lt2_2 44224 44322
-piece lt3_1 44322 44348
-piece lt3_2 44348 44446
-piece le0_1 44446 44488
-piece le0_2 44488 44594
-piece le1_1 44594 44612
-piece le1_2 44612 44718
-piece le2_1 44718 44736
-piece le2_2 44736 44842
-piece le3_1 44842 44860
-piece le3_2 44860 44966
-piece lf0_1 44966 45012
-piece lf0_2 45012 45118
-piece lf1_1 45118 45136
-piece lf1_2 45136 45242
-piece lf2_1 45242 45260
-piece lf2_2 45260 45366
-piece lf3_1 45366 45384
-piece lf3_2 45384 45490
-piece lk0_1 45490 45532
-piece lk0_2 45532 45596
-piece lk1_1 45596 45656
-piece lk1_2 45656 45720
-piece lk2_1 45720 45780
-piece lk2_2 45780 45844
-piece lk3_1 45844 45904
-piece lk3_2 45904 45968
-piece lb0_1 45968 46012
-piece lb0_2 46012 46136
-piece lb1_1 46136 46136
-piece lb1_2 46136 46260
-piece lb2_1 46260 46260
-piece lb2_2 46260 46384
-piece lb3_1 46384 46384
-piece lb3_2 46384 46508
-piece ln0_1 46508 46548
-piece ln0_2 46548 46646
-piece ln1_1 46646 46672
-piece ln1_2 46672 46770
-piece ln2_1 46770 46796
-piece ln2_2 46796 46894
-piece ln3_1 46894 46920
-piece ln3_2 46920 47018
-piece lc0_1 47018 47068
-piece lc0_2 47068 47140
-piece lc1_1 47140 47192
-piece lc1_2 47192 47264
-piece lc2_1 47264 47316
-piece lc2_2 47316 47388
-piece lc3_1 47388 47440
-piece lc3_2 47440 47512
-piece lv0_1 47512 47560
-piece lv0_2 47560 47684
-piece lv1_1 47684 47684
-piece lv1_2 47684 47808
-piece lv2_1 47808 47808
-piece lv2_2 47808 47932
-piece lv3_1 47932 47932
-piece lv3_2 47932 48056
-piece lh0_1 48056 48072
-piece lh0_2 48072 48204
-piece lg0_1 48204 48316
-piece lg0_2 48316 48448
-piece lh1_1 48448 48452
-piece lh1_2 48452 48584
-piece lg1_1 48584 48696
-piece lg1_2 48696 48828
-piece lh2_1 48828 48832
-piece lh2_2 48832 48964
-piece lg2_1 48964 49076
-piece lg2_2 49076 49208
-piece lh3_1 49208 49212
-piece lh3_2 49212 49344
-piece lg3_1 49344 49456
-piece lg3_2 49456 49588
-piece defer0_2 49588 49642
-piece defer1_2 49642 49710
-piece defer2_2 49710 49764
-piece defer3_2 49764 49832
-piece align_1 49832 49878
-piece effect0_3 49878 49950
-piece effect1_3 49950 50022
-piece effect2_3 50022 50094
-piece effect3_3 50094 50166
-piece square0_2 50166 50226
-piece square1_2 50226 50286
-piece square2_2 50286 50346
-piece square3_2 50346 50406
-piece one0_2 50406 50430
-piece one1_2 50430 50454
-piece one2_2 50454 50478
-piece one3_2 50478 50502
-piece counted0_2 50502 50582
-piece counted1_2 50582 50662
-piece counted2_2 50662 50742
-piece counted3_2 50742 50822
-piece two0_2 50822 50928
-piece two1_2 50928 51034
-piece two2_2 51034 51140
-piece two3_2 51140 51246
-piece three0_2 51246 51378
-piece three1_2 51378 51510
-piece three2_2 51510 51642
-piece three3_2 51642 51774
-piece envelope0_2 51774 51888
-piece envelope1_2 51888 52002
-piece envelope2_2 52002 52116
-piece envelope3_2 52116 52230
-piece countedthree0_2 52230 52370
-piece countedthree1_2 52370 52510
-piece countedthree2_2 52510 52650
-piece countedthree3_2 52650 52790
-piece lt0_3 52790 52936
-piece lt0_4 52936 53034
-piece lt1_3 53034 53060
-piece lt1_4 53060 53158
-piece lt2_3 53158 53184
-piece lt2_4 53184 53282
-piece lt3_3 53282 53308
-piece lt3_4 53308 53406
-piece le0_3 53406 53448
-piece le0_4 53448 53554
-piece le1_3 53554 53572
-piece le1_4 53572 53678
-piece le2_3 53678 53696
-piece le2_4 53696 53802
-piece le3_3 53802 53820
-piece le3_4 53820 53926
-piece lf0_3 53926 53972
-piece lf0_4 53972 54078
-piece lf1_3 54078 54096
-piece lf1_4 54096 54202
-piece lf2_3 54202 54220
-piece lf2_4 54220 54326
-piece lf3_3 54326 54344
-piece lf3_4 54344 54450
-piece lk0_3 54450 54492
-piece lk0_4 54492 54556
-piece lk1_3 54556 54616
-piece lk1_4 54616 54680
-piece lk2_3 54680 54740
-piece lk2_4 54740 54804
-piece lk3_3 54804 54864
-piece lk3_4 54864 54928
-piece lb0_3 54928 54972
-piece lb0_4 54972 55096
-piece lb1_3 55096 55096
-piece lb1_4 55096 55220
-piece lb2_3 55220 55220
-piece lb2_4 55220 55344
-piece lb3_3 55344 55344
-piece lb3_4 55344 55468
-piece ln0_3 55468 55508
-piece ln0_4 55508 55606
-piece ln1_3 55606 55632
-piece ln1_4 55632 55730
-piece ln2_3 55730 55756
-piece ln2_4 55756 55854
-piece ln3_3 55854 55880
-piece ln3_4 55880 55978
-piece lc0_3 55978 56028
-piece lc0_4 56028 56100
-piece lc1_3 56100 56152
-piece lc1_4 56152 56224
-piece lc2_3 56224 56276
-piece lc2_4 56276 56348
-piece lc3_3 56348 56400
-piece lc3_4 56400 56472
-piece lv0_3 56472 56520
-piece lv0_4 56520 56644
-piece lv1_3 56644 56644
-piece lv1_4 56644 56768
-piece lv2_3 56768 56768
-piece lv2_4 56768 56892
-piece lv3_3 56892 56892
-piece lv3_4 56892 57016
-piece lh0_3 57016 57032
-piece lh0_4 57032 57164
-piece lg0_3 57164 57276
-piece lg0_4 57276 57408
-piece lh1_3 57408 57412
-piece lh1_4 57412 57544
-piece lg1_3 57544 57656
-piece lg1_4 57656 57788
-piece lh2_3 57788 57792
-piece lh2_4 57792 57924
-piece lg2_3 57924 58036
-piece lg2_4 58036 58168
-piece lh3_3 58168 58172
-piece lh3_4 58172 58304
-piece lg3_3 58304 58416
-piece lg3_4 58416 58548
-mask 24988 effect
-mask 24990 square
-mask 24992 one
-mask 24994 counted
-mask 24996 two
-mask 24998 three
-mask 25000 envelope
-mask 25002 countedthree
-mask 25004 target
-mask 25006 control
-mask 25008 count
-mask 25010 synced
-mask 25012 map
-mask 25014 cut
-mask 25016 defer
-mask 25042 lk
-mask 25044 lc
-mask 25046 lt
-mask 25048 ln
-mask 25050 lb
-mask 25052 lv
-mask 25054 le
-mask 25056 lf
-mask 25058 lg
-mask 25060 lh
-zero 25310 synced
+piece restart0_1 9560 9572
+piece restart1_1 9572 9584
+piece restart2_1 9584 9596
+piece restart3_1 9596 9608
+piece restart_2 9608 9714
+piece sync_1 9766 9770
+piece effects_1 9896 10060
+piece several_4 10060 10064
+piece effects_13 10064 10068
+piece copy_1 10068 10072
+piece restart_4 10180 10216
+piece pitch_1 10216 10220
+piece effects_12 10220 10332
+piece copy_2 10332 10336
+piece copydefer_3 10336 10340
+piece sync_2 10340 10344
+piece synced_3 10344 10348
+piece effects_3 10348 10444
+piece counted_1 10444 10478
+piece one_1 10478 10508
+piece square_1 10508 10602
+piece two_1 10602 10656
+piece three_1 10656 10722
+piece envelope_1 10722 10784
+piece countedthree_1 10784 10858
+piece synced_1 10858 10958
+piece lk_1 10970 11044
+piece lc_1 11044 11126
+piece lt_1 11126 11212
+piece ln_1 11212 11298
+piece lb_1 11298 11396
+piece lv_1 11396 11494
+piece le_1 11494 11588
+piece lf_1 11588 11682
+piece lg_1 11682 11788
+piece lh_1 11788 11894
+piece effects_4 11894 11948
+piece copy_6 11948 11978
+piece effects_5 11992 12484
+piece pitch_2 12484 12488
+piece pitchcut_5 12488 12492
+piece pitchwait_6 12492 12496
+piece claims_2 12574 12694
+piece claim0_4 12710 12720
+piece effect0_8 12720 12760
+piece claim1_4 12760 12770
+piece effect1_8 12770 12810
+piece claim2_4 12810 12820
+piece effect2_8 12820 12860
+piece claim3_4 12860 12870
+piece effect3_8 12870 12910
+piece claims_7 12912 12968
+piece several_5 12988 13048
+piece effects_2 13048 13124
+piece pitch_3 13156 13188
+piece effects_6 13474 13562
+piece counted_2 13562 13616
+piece claim0_3 13632 13650
+piece effect0_9 13650 13700
+piece claim1_3 13700 13718
+piece effect1_9 13718 13768
+piece claim2_3 13768 13786
+piece effect2_9 13786 13836
+piece claim3_3 13836 13854
+piece effect3_9 13854 13904
+piece effect0_1 13972 14098
+piece general0_1 14098 14258
+piece effect0_20 14258 14292
+piece square0_3 14292 14448
+piece one0_3 14448 14490
+piece cut0_1 14490 14650
+piece map0_1 14650 14896
+piece defer0_1 14896 15054
+piece effect0_5 15054 15124
+piece rate0_1 15124 15136
+piece ratesync0_1 15136 15144
+piece rate0_2 15144 15188
+piece effect0_11 15188 15326
+piece effect1_1 15326 15452
+piece general1_1 15452 15612
+piece effect1_20 15612 15646
+piece square1_3 15646 15802
+piece one1_3 15802 15844
+piece cut1_1 15844 16004
+piece map1_1 16004 16250
+piece defer1_1 16250 16408
+piece effect1_5 16408 16478
+piece rate1_1 16478 16490
+piece ratesync1_1 16490 16500
+piece rate1_2 16500 16552
+piece effect1_11 16552 16712
+piece effect2_1 16712 16838
+piece general2_1 16838 16998
+piece effect2_20 16998 17032
+piece square2_3 17032 17188
+piece one2_3 17188 17230
+piece cut2_1 17230 17390
+piece map2_1 17390 17636
+piece defer2_1 17636 17794
+piece effect2_5 17794 17864
+piece rate2_1 17864 17876
+piece ratesync2_1 17876 17884
+piece rate2_2 17884 17928
+piece effect2_11 17928 18066
+piece effect3_1 18066 18192
+piece general3_1 18192 18352
+piece effect3_20 18352 18386
+piece square3_3 18386 18542
+piece one3_3 18542 18584
+piece cut3_1 18584 18744
+piece map3_1 18744 18990
+piece defer3_1 18990 19148
+piece effect3_5 19148 19218
+piece rate3_1 19218 19230
+piece ratesync3_1 19230 19240
+piece rate3_2 19240 19294
+piece effect3_11 19294 19456
+piece claims_1 19862 19878
+piece claims_4 19906 19992
+piece claims_3 19992 20052
+piece claim0_1 20052 20136
+piece claim1_1 20136 20220
+piece claim2_1 20220 20304
+piece claim3_1 20304 20388
+piece claim0_2 20388 20530
+piece claim1_2 20530 20672
+piece claim2_2 20672 20814
+piece claim3_2 20814 20956
+piece claims_5 20956 21024
+piece claimsync_1 21024 21088
+piece claimcopysync_1 21088 21152
+piece claims_6 21152 21154
+piece copy_3 21154 22108
+piece effects_7 22226 22374
+piece pitch_7 22650 22728
+piece several_1 22728 24028
+piece effects_8 24028 24098
+piece cut_4 24098 24124
+piece cut_3 25192 25214
+piece synced_6 25238 25240
+piece effects_9 25290 25386
+piece several_2 25386 25474
+piece synced_5 25474 25498
+piece several_3 25498 25538
+piece synced_2 25538 25546
+piece sync_3 25548 26000
+piece synced_7 26000 26004
+piece sync_8 26004 26768
+piece copysync_1 26768 27084
+piece synced_9 27084 27088
+piece copysync_5 27088 27810
+piece sync_4 27810 27840
+piece copysync_2 27840 27848
+piece sync_5 27848 27868
+piece synced_11 27868 27876
+piece sync_10 27876 27884
+piece copysync_3 27884 27892
+piece sync_6 27892 27912
+piece copysync_4 27912 27928
+piece sync_7 27928 28100
+piece synced_4 28100 29926
+piece lookup_1 29926 31728
+piece cut_2 31728 31742
+piece lookup_2 31742 31920
+piece lookup_3 32004 32388
+piece lookup_4 32494 33062
+piece lookup_5 33092 33134
+piece lookup_6 33220 33288
+piece lookup_7 33872 34000
+piece cut_1 34080 37500
+piece copy_4 37500 39506
+piece synced0_1 39506 39916
+piece synced1_1 39916 40326
+piece synced2_1 40326 40736
+piece synced3_1 40736 41146
+piece effect0_2 41146 41218
+piece effect1_2 41218 41290
+piece effect2_2 41290 41362
+piece effect3_2 41362 41434
+piece square0_1 41434 41494
+piece square1_1 41494 41554
+piece square2_1 41554 41614
+piece square3_1 41614 41674
+piece one0_1 41674 41698
+piece one1_1 41698 41722
+piece one2_1 41722 41746
+piece one3_1 41746 41770
+piece counted0_1 41770 41850
+piece counted1_1 41850 41930
+piece counted2_1 41930 42010
+piece counted3_1 42010 42090
+piece two0_1 42090 42196
+piece two1_1 42196 42302
+piece two2_1 42302 42408
+piece two3_1 42408 42514
+piece three0_1 42514 42646
+piece three1_1 42646 42778
+piece three2_1 42778 42910
+piece three3_1 42910 43042
+piece envelope0_1 43042 43156
+piece envelope1_1 43156 43270
+piece envelope2_1 43270 43384
+piece envelope3_1 43384 43498
+piece countedthree0_1 43498 43638
+piece countedthree1_1 43638 43778
+piece countedthree2_1 43778 43918
+piece countedthree3_1 43918 44058
+piece lt0_1 44058 44204
+piece lt0_2 44204 44302
+piece lt1_1 44302 44328
+piece lt1_2 44328 44426
+piece lt2_1 44426 44452
+piece lt2_2 44452 44550
+piece lt3_1 44550 44576
+piece lt3_2 44576 44674
+piece le0_1 44674 44716
+piece le0_2 44716 44822
+piece le1_1 44822 44840
+piece le1_2 44840 44946
+piece le2_1 44946 44964
+piece le2_2 44964 45070
+piece le3_1 45070 45088
+piece le3_2 45088 45194
+piece lf0_1 45194 45240
+piece lf0_2 45240 45346
+piece lf1_1 45346 45364
+piece lf1_2 45364 45470
+piece lf2_1 45470 45488
+piece lf2_2 45488 45594
+piece lf3_1 45594 45612
+piece lf3_2 45612 45718
+piece lk0_1 45718 45760
+piece lk0_2 45760 45824
+piece lk1_1 45824 45884
+piece lk1_2 45884 45948
+piece lk2_1 45948 46008
+piece lk2_2 46008 46072
+piece lk3_1 46072 46132
+piece lk3_2 46132 46196
+piece lb0_1 46196 46240
+piece lb0_2 46240 46364
+piece lb1_1 46364 46364
+piece lb1_2 46364 46488
+piece lb2_1 46488 46488
+piece lb2_2 46488 46612
+piece lb3_1 46612 46612
+piece lb3_2 46612 46736
+piece ln0_1 46736 46776
+piece ln0_2 46776 46874
+piece ln1_1 46874 46900
+piece ln1_2 46900 46998
+piece ln2_1 46998 47024
+piece ln2_2 47024 47122
+piece ln3_1 47122 47148
+piece ln3_2 47148 47246
+piece lc0_1 47246 47296
+piece lc0_2 47296 47368
+piece lc1_1 47368 47420
+piece lc1_2 47420 47492
+piece lc2_1 47492 47544
+piece lc2_2 47544 47616
+piece lc3_1 47616 47668
+piece lc3_2 47668 47740
+piece lv0_1 47740 47788
+piece lv0_2 47788 47912
+piece lv1_1 47912 47912
+piece lv1_2 47912 48036
+piece lv2_1 48036 48036
+piece lv2_2 48036 48160
+piece lv3_1 48160 48160
+piece lv3_2 48160 48284
+piece lh0_1 48284 48300
+piece lh0_2 48300 48432
+piece lg0_1 48432 48544
+piece lg0_2 48544 48676
+piece lh1_1 48676 48680
+piece lh1_2 48680 48812
+piece lg1_1 48812 48924
+piece lg1_2 48924 49056
+piece lh2_1 49056 49060
+piece lh2_2 49060 49192
+piece lg2_1 49192 49304
+piece lg2_2 49304 49436
+piece lh3_1 49436 49440
+piece lh3_2 49440 49572
+piece lg3_1 49572 49684
+piece lg3_2 49684 49816
+piece defer0_2 49816 49870
+piece defer1_2 49870 49938
+piece defer2_2 49938 49992
+piece defer3_2 49992 50060
+piece align_1 50060 50106
+piece effect0_3 50106 50178
+piece effect1_3 50178 50250
+piece effect2_3 50250 50322
+piece effect3_3 50322 50394
+piece square0_2 50394 50454
+piece square1_2 50454 50514
+piece square2_2 50514 50574
+piece square3_2 50574 50634
+piece one0_2 50634 50658
+piece one1_2 50658 50682
+piece one2_2 50682 50706
+piece one3_2 50706 50730
+piece counted0_2 50730 50810
+piece counted1_2 50810 50890
+piece counted2_2 50890 50970
+piece counted3_2 50970 51050
+piece two0_2 51050 51156
+piece two1_2 51156 51262
+piece two2_2 51262 51368
+piece two3_2 51368 51474
+piece three0_2 51474 51606
+piece three1_2 51606 51738
+piece three2_2 51738 51870
+piece three3_2 51870 52002
+piece envelope0_2 52002 52116
+piece envelope1_2 52116 52230
+piece envelope2_2 52230 52344
+piece envelope3_2 52344 52458
+piece countedthree0_2 52458 52598
+piece countedthree1_2 52598 52738
+piece countedthree2_2 52738 52878
+piece countedthree3_2 52878 53018
+piece lt0_3 53018 53164
+piece lt0_4 53164 53262
+piece lt1_3 53262 53288
+piece lt1_4 53288 53386
+piece lt2_3 53386 53412
+piece lt2_4 53412 53510
+piece lt3_3 53510 53536
+piece lt3_4 53536 53634
+piece le0_3 53634 53676
+piece le0_4 53676 53782
+piece le1_3 53782 53800
+piece le1_4 53800 53906
+piece le2_3 53906 53924
+piece le2_4 53924 54030
+piece le3_3 54030 54048
+piece le3_4 54048 54154
+piece lf0_3 54154 54200
+piece lf0_4 54200 54306
+piece lf1_3 54306 54324
+piece lf1_4 54324 54430
+piece lf2_3 54430 54448
+piece lf2_4 54448 54554
+piece lf3_3 54554 54572
+piece lf3_4 54572 54678
+piece lk0_3 54678 54720
+piece lk0_4 54720 54784
+piece lk1_3 54784 54844
+piece lk1_4 54844 54908
+piece lk2_3 54908 54968
+piece lk2_4 54968 55032
+piece lk3_3 55032 55092
+piece lk3_4 55092 55156
+piece lb0_3 55156 55200
+piece lb0_4 55200 55324
+piece lb1_3 55324 55324
+piece lb1_4 55324 55448
+piece lb2_3 55448 55448
+piece lb2_4 55448 55572
+piece lb3_3 55572 55572
+piece lb3_4 55572 55696
+piece ln0_3 55696 55736
+piece ln0_4 55736 55834
+piece ln1_3 55834 55860
+piece ln1_4 55860 55958
+piece ln2_3 55958 55984
+piece ln2_4 55984 56082
+piece ln3_3 56082 56108
+piece ln3_4 56108 56206
+piece lc0_3 56206 56256
+piece lc0_4 56256 56328
+piece lc1_3 56328 56380
+piece lc1_4 56380 56452
+piece lc2_3 56452 56504
+piece lc2_4 56504 56576
+piece lc3_3 56576 56628
+piece lc3_4 56628 56700
+piece lv0_3 56700 56748
+piece lv0_4 56748 56872
+piece lv1_3 56872 56872
+piece lv1_4 56872 56996
+piece lv2_3 56996 56996
+piece lv2_4 56996 57120
+piece lv3_3 57120 57120
+piece lv3_4 57120 57244
+piece lh0_3 57244 57260
+piece lh0_4 57260 57392
+piece lg0_3 57392 57504
+piece lg0_4 57504 57636
+piece lh1_3 57636 57640
+piece lh1_4 57640 57772
+piece lg1_3 57772 57884
+piece lg1_4 57884 58016
+piece lh2_3 58016 58020
+piece lh2_4 58020 58152
+piece lg2_3 58152 58264
+piece lg2_4 58264 58396
+piece lh3_3 58396 58400
+piece lh3_4 58400 58532
+piece lg3_3 58532 58644
+piece lg3_4 58644 58776
+mask 25214 effect
+mask 25216 square
+mask 25218 one
+mask 25220 counted
+mask 25222 two
+mask 25224 three
+mask 25226 envelope
+mask 25228 countedthree
+mask 25230 target
+mask 25232 control
+mask 25234 count
+mask 25236 restart
+mask 25238 synced
+mask 25240 map
+mask 25242 cut
+mask 25244 defer
+mask 25270 lk
+mask 25272 lc
+mask 25274 lt
+mask 25276 ln
+mask 25278 lb
+mask 25280 lv
+mask 25282 le
+mask 25284 lf
+mask 25286 lg
+mask 25288 lh
+zero 25538 synced
 twin effect0_3 effect0_2
 twin effect1_3 effect1_2
 twin effect2_3 effect2_2
@@ -628,87 +635,87 @@ twin lh3_3 lh3_1
 twin lh3_4 lh3_2
 twin lg3_3 lg3_1
 twin lg3_4 lg3_2
-align lt0_1 36 33772 0 33636
-align lt1_1 36 33772 124 33638
-align lt2_1 36 33772 248 33640
-align lt3_1 36 33772 116 33642
-align le0_1 36 33772 0 33636
-align le1_1 36 33772 124 33638
-align le2_1 36 33772 248 33640
-align le3_1 36 33772 116 33642
-align lf0_1 24 33772 0 33636
-align lf1_1 24 33772 124 33638
-align lf2_1 24 33772 248 33640
-align lf3_1 24 33772 116 33642
-align lk0_1 16 33772 0 33636
-align lk1_1 16 33772 124 33638
-align lk2_1 16 33772 248 33640
-align lk3_1 16 33772 116 33642
-align lb0_1 48 33772 0 33636
-align lb1_1 48 33772 124 33638
-align lb2_1 48 33772 248 33640
-align lb3_1 48 33772 116 33642
-align ln0_1 24 33772 0 33636
-align ln1_1 24 33772 124 33638
-align ln2_1 24 33772 248 33640
-align ln3_1 24 33772 116 33642
-align lc0_1 16 33772 0 33636
-align lc1_1 16 33772 124 33638
-align lc2_1 16 33772 248 33640
-align lc3_1 16 33772 116 33642
-align lv0_1 36 33772 0 33636
-align lv1_1 36 33772 124 33638
-align lv2_1 36 33772 248 33640
-align lv3_1 36 33772 116 33642
-align lh0_1 36 33772 0 33636
-align lg0_1 48 33772 0 33636
-align lh1_1 36 33772 124 33638
-align lg1_1 48 33772 124 33638
-align lh2_1 36 33772 248 33640
-align lg2_1 48 33772 248 33640
-align lh3_1 36 33772 116 33642
-align lg3_1 48 33772 116 33642
-align align_1 0 40918 0
-align lt0_3 36 33772 0 33636
-align lt1_3 36 33772 124 33638
-align lt2_3 36 33772 248 33640
-align lt3_3 36 33772 116 33642
-align le0_3 36 33772 0 33636
-align le1_3 36 33772 124 33638
-align le2_3 36 33772 248 33640
-align le3_3 36 33772 116 33642
-align lf0_3 24 33772 0 33636
-align lf1_3 24 33772 124 33638
-align lf2_3 24 33772 248 33640
-align lf3_3 24 33772 116 33642
-align lk0_3 16 33772 0 33636
-align lk1_3 16 33772 124 33638
-align lk2_3 16 33772 248 33640
-align lk3_3 16 33772 116 33642
-align lb0_3 48 33772 0 33636
-align lb1_3 48 33772 124 33638
-align lb2_3 48 33772 248 33640
-align lb3_3 48 33772 116 33642
-align ln0_3 24 33772 0 33636
-align ln1_3 24 33772 124 33638
-align ln2_3 24 33772 248 33640
-align ln3_3 24 33772 116 33642
-align lc0_3 16 33772 0 33636
-align lc1_3 16 33772 124 33638
-align lc2_3 16 33772 248 33640
-align lc3_3 16 33772 116 33642
-align lv0_3 36 33772 0 33636
-align lv1_3 36 33772 124 33638
-align lv2_3 36 33772 248 33640
-align lv3_3 36 33772 116 33642
-align lh0_3 36 33772 0 33636
-align lg0_3 48 33772 0 33636
-align lh1_3 36 33772 124 33638
-align lg1_3 48 33772 124 33638
-align lh2_3 36 33772 248 33640
-align lg2_3 48 33772 248 33640
-align lh3_3 36 33772 116 33642
-align lg3_3 48 33772 116 33642
+align lt0_1 36 34000 0 33864
+align lt1_1 36 34000 124 33866
+align lt2_1 36 34000 248 33868
+align lt3_1 36 34000 116 33870
+align le0_1 36 34000 0 33864
+align le1_1 36 34000 124 33866
+align le2_1 36 34000 248 33868
+align le3_1 36 34000 116 33870
+align lf0_1 24 34000 0 33864
+align lf1_1 24 34000 124 33866
+align lf2_1 24 34000 248 33868
+align lf3_1 24 34000 116 33870
+align lk0_1 16 34000 0 33864
+align lk1_1 16 34000 124 33866
+align lk2_1 16 34000 248 33868
+align lk3_1 16 34000 116 33870
+align lb0_1 48 34000 0 33864
+align lb1_1 48 34000 124 33866
+align lb2_1 48 34000 248 33868
+align lb3_1 48 34000 116 33870
+align ln0_1 24 34000 0 33864
+align ln1_1 24 34000 124 33866
+align ln2_1 24 34000 248 33868
+align ln3_1 24 34000 116 33870
+align lc0_1 16 34000 0 33864
+align lc1_1 16 34000 124 33866
+align lc2_1 16 34000 248 33868
+align lc3_1 16 34000 116 33870
+align lv0_1 36 34000 0 33864
+align lv1_1 36 34000 124 33866
+align lv2_1 36 34000 248 33868
+align lv3_1 36 34000 116 33870
+align lh0_1 36 34000 0 33864
+align lg0_1 48 34000 0 33864
+align lh1_1 36 34000 124 33866
+align lg1_1 48 34000 124 33866
+align lh2_1 36 34000 248 33868
+align lg2_1 48 34000 248 33868
+align lh3_1 36 34000 116 33870
+align lg3_1 48 34000 116 33870
+align align_1 0 41146 0
+align lt0_3 36 34000 0 33864
+align lt1_3 36 34000 124 33866
+align lt2_3 36 34000 248 33868
+align lt3_3 36 34000 116 33870
+align le0_3 36 34000 0 33864
+align le1_3 36 34000 124 33866
+align le2_3 36 34000 248 33868
+align le3_3 36 34000 116 33870
+align lf0_3 24 34000 0 33864
+align lf1_3 24 34000 124 33866
+align lf2_3 24 34000 248 33868
+align lf3_3 24 34000 116 33870
+align lk0_3 16 34000 0 33864
+align lk1_3 16 34000 124 33866
+align lk2_3 16 34000 248 33868
+align lk3_3 16 34000 116 33870
+align lb0_3 48 34000 0 33864
+align lb1_3 48 34000 124 33866
+align lb2_3 48 34000 248 33868
+align lb3_3 48 34000 116 33870
+align ln0_3 24 34000 0 33864
+align ln1_3 24 34000 124 33866
+align ln2_3 24 34000 248 33868
+align ln3_3 24 34000 116 33870
+align lc0_3 16 34000 0 33864
+align lc1_3 16 34000 124 33866
+align lc2_3 16 34000 248 33868
+align lc3_3 16 34000 116 33870
+align lv0_3 36 34000 0 33864
+align lv1_3 36 34000 124 33866
+align lv2_3 36 34000 248 33868
+align lv3_3 36 34000 116 33870
+align lh0_3 36 34000 0 33864
+align lg0_3 48 34000 0 33864
+align lh1_3 36 34000 124 33866
+align lg1_3 48 34000 124 33866
+align lh2_3 36 34000 248 33868
+align lg2_3 48 34000 248 33868
+align lh3_3 36 34000 116 33870
+align lg3_3 48 34000 116 33870
 field 26 2 effect1_10..copy_4+1
 field 58 2 effect1_10..effect3_6+1
 field 116 2 effect1_10..pitchwait_7+1
@@ -719,7 +726,7 @@ field 206 2 effect1_10..pitchwait_7+1
 field 276 2 effect1_10..effect3_6+1
 field 460 2 effect1_10-1
 field 466 2 effect1_10-1
-field 498 2 claims_8..pitchwait_2+1
+field 498 2 claims_8..restart_2+1
 field 506 2 effect1_10-1
 field 516 2 claims_8..effect3_6+1
 field 520 2 effect1_10-1
@@ -732,7 +739,7 @@ field 700 2 effect1_10..effect3_6-1
 field 710 2 effect1_10..effect3_6-1
 field 714 2 effect0_7..counted_2+1
 field 730 2 effect1_10..effect3_6-1
-field 1052 2 pitch_8..pitchwait_2+1
+field 1052 2 pitch_8..restart_2+1
 field 1056 2 pitch_8..pitchwait_7+1
 field 1060 2 pitch_8..counted_2+1
 field 1064 2 pitch_8..pitchwait_7+1
@@ -1118,1302 +1125,1327 @@ field 9506 2 pitchwait_2..effects_7+1
 field 9530 2 pitchwait_2..synced_4+1
 field 9544 2 pitchwait_2..cut_4+1
 field 9558 2 pitchwait_2..effects_7+1
-field 9568 2 sync_1..claims_7+1
-field 9582 2 sync_1..claims_7+1
-field 9614 2 sync_1..copysync_5+1
-field 9652 2 effects_1..claims_7+1
-field 9666 2 effects_1..claims_7+1
-field 9674 2 effects_1..claims_7+1
-field 9684 2 effects_1..claims_7+1
-field 9740 2 effects_1..effects_13+1
-field 9784 2 effects_1..several_5+1
-field 9788 2 effects_1..claims_7+1
-field 9908 2 several_4..claims_7+1
-field 9912 2 effects_1..several_4-1
-field 9916 2 copy_1..cut_1+1
-field 9948 2 copydefer_1..copy_1-1
-field 9954 2 pitch_1..copy_3+1
-field 9958 2 pitch_1..effect3_9+1
-field 9970 2 pitch_1..pitch_3+1
-field 9978 2 pitch_1..effects_2+1
-field 9988 2 pitch_1..effects_7+1
-field 10000 2 pitch_1..pitch_3+1
-field 10012 2 pitch_1..pitch_3+1
-field 10016 2 pitch_1..effects_2+1
-field 10024 2 pitch_1..copy_3+1
-field 10028 2 pitch_8..copy_1-1
-field 10032 2 effects_12..copy_3+1
-field 10040 2 effects_12..cut_3+1
-field 10046 2 effects_12..cut_3+1
-field 10052 2 effects_12..copy_3+1
-field 10056 2 effects_12..cut_3+1
-field 10062 2 effects_12..copy_3+1
-field 10066 2 effects_12..cut_3+1
-field 10072 2 effects_12..copy_3+1
-field 10134 2 effects_12..effects_2+1
-field 10144 2 copy_2..claims_6+1
-field 10148 2 copydefer_1..copy_2-1
-field 10152 2 sync_2..copysync_2+1
-field 10156 2 synced_3..sync_7+1
-field 10208 2 effects_3..lookup_7+1
-field 10212 2 cut_1..align_1+1
-field 10216 2 copydefer_1..synced_3-1
-field 10222 2 cut_1..synced3_1+1
-field 10228 2 effects_3..cut_3+1
-field 10238 2 effects_3..pitch_3+1
-field 10242 2 effects_3..pitch_3+1
-field 10256 2 cut_1..one3_1+1
-field 10262 2 counted_1..cut_3+1
-field 10272 2 counted_1..effects_6+1
-field 10276 2 counted_1..pitch_3+1
-field 10290 2 cut_1..square3_1+1
-field 10296 2 one_1..cut_3+1
-field 10306 2 one_1..pitch_3+1
-field 10320 2 cut_1..effect3_2+1
-field 10326 2 square_1..cut_3+1
-field 10398 2 square_1..synced_6+1
-field 10410 2 square_1..pitch_3+1
-field 10414 2 cut_1..counted3_1+1
-field 10420 2 two_1..cut_3+1
-field 10454 2 two_1..pitch_3+1
-field 10468 2 cut_1..two3_1+1
-field 10474 2 three_1..cut_3+1
-field 10520 2 three_1..pitch_3+1
-field 10534 2 cut_1..three3_1+1
-field 10540 2 envelope_1..cut_3+1
-field 10582 2 envelope_1..pitch_3+1
-field 10596 2 cut_1..envelope3_1+1
-field 10602 2 countedthree_1..cut_3+1
-field 10656 2 countedthree_1..pitch_3+1
-field 10674 2 cut_1..copy_4+1
-field 10678 2 synced_1..cut_3+1
-field 10756 2 synced_1..pitch_3+1
-field 10770 2 lk_1..lookup_7+1
-field 10782 2 lk_1..lookup_6+1
-field 10796 2 lk_1..synced_6+1
-field 10804 2 lk_1..lookup_5+1
-field 10820 2 lk_1..pitch_3+1
-field 10838 2 lk_1..lookup_5+1
-field 10856 2 lc_1..lookup_6+1
-field 10870 2 lc_1..synced_6+1
-field 10878 2 lc_1..lookup_5+1
-field 10902 2 lc_1..pitch_3+1
-field 10920 2 lc_1..lookup_5+1
-field 10938 2 lt_1..lookup_6+1
-field 10952 2 lt_1..synced_6+1
-field 10960 2 lt_1..lookup_5+1
-field 10988 2 lt_1..pitch_3+1
-field 11006 2 lt_1..lookup_5+1
-field 11024 2 ln_1..lookup_6+1
-field 11038 2 ln_1..synced_6+1
-field 11046 2 ln_1..lookup_5+1
-field 11074 2 ln_1..pitch_3+1
-field 11092 2 ln_1..lookup_5+1
-field 11110 2 lb_1..lookup_6+1
-field 11124 2 lb_1..synced_6+1
-field 11132 2 lb_1..lookup_5+1
-field 11172 2 lb_1..pitch_3+1
-field 11190 2 lb_1..lookup_5+1
-field 11208 2 lv_1..lookup_6+1
-field 11222 2 lv_1..synced_6+1
-field 11230 2 lv_1..lookup_5+1
-field 11270 2 lv_1..pitch_3+1
-field 11288 2 lv_1..lookup_5+1
-field 11306 2 le_1..lookup_6+1
-field 11320 2 le_1..synced_6+1
-field 11328 2 le_1..lookup_5+1
-field 11364 2 le_1..pitch_3+1
-field 11382 2 le_1..lookup_5+1
-field 11400 2 lf_1..lookup_6+1
-field 11414 2 lf_1..synced_6+1
-field 11422 2 lf_1..lookup_5+1
-field 11458 2 lf_1..pitch_3+1
-field 11476 2 lf_1..lookup_5+1
-field 11494 2 lg_1..lookup_6+1
-field 11508 2 lg_1..synced_6+1
-field 11516 2 lg_1..lookup_5+1
-field 11564 2 lg_1..pitch_3+1
-field 11582 2 lg_1..lookup_5+1
-field 11600 2 lh_1..lookup_6+1
-field 11614 2 lh_1..synced_6+1
-field 11622 2 lh_1..lookup_5+1
-field 11670 2 lh_1..pitch_3+1
-field 11688 2 lh_1..lookup_5+1
-field 11706 2 effect0_2..align_1+1
-field 11710 2 effects_3..lh_1-1
-field 11720 2 effects_4..synced_2+1
-field 11760 2 copy_6..cut_1+1
-field 11766 2 copy_6..cut_3+1
-field 11772 2 copy_6..pitch_3+1
-field 11794 2 effects_5..lookup_3+1
-field 11800 2 effects_5..claims_7+1
-field 11864 2 effects_5..effect3_9+1
-field 11868 2 effects_5..copy_3+1
-field 11872 2 effects_5..copy_3+1
-field 11876 2 effects_5..effect3_11+1
-field 11884 2 effects_5..cut_3+1
-field 11932 2 effects_5..synced_6+1
-field 12006 2 effects_5..synced_6+1
-field 12100 2 effects_5..cut_3+1
-field 12124 2 effects_5..synced_6+1
-field 12224 2 effects_5..synced_6+1
-field 12268 2 effects_5..synced_6+1
-field 12296 2 pitch_8..effects_5-1
-field 12300 2 pitchcut_4..pitch_2-1
-field 12304 2 pitchwait_4..pitchcut_5-1
-field 12326 2 defer0_9..pitchwait_6-1
-field 12332 2 defer0_9..pitchwait_6-1
-field 12336 2 claims_2..effect3_11+1
-field 12344 2 claims_1+1
-field 12370 2 claims_2..effect3_11+1
-field 12502 2 claims_2..claims_4+1
-field 12508 2 copydefer_1..claims_2-1
-field 12512 2 claim0_4..claims_7+1
-field 12528 2 claim0_4+1
-field 12546 2 effect0_8..synced3_1+1
-field 12578 2 claim1_4+1
-field 12596 2 effect1_8..effect0_2+1
-field 12628 2 claim2_4+1
-field 12646 2 effect2_8..effect1_2+1
-field 12678 2 claim3_4+1
-field 12696 2 effect3_8..effect2_2+1
-field 12736 2 claims_7..claims_1+1
-field 12776 2 claims_7..claim3_2+1
-field 12890 2 effects_2..copy_4+1
-field 12904 2 effects_2..synced3_1+1
-field 12908 2 effect0_2..lg3_2+2 defer0_2..align_1+1
-field 12992 2 pitch_3+1
-field 13050 2 copydefer_1..pitch_3-1
-field 13228 2 effects_6..cut_3+1
-field 13240 2 effects_6..synced_6+1
-field 13252 2 effects_6..synced_6+1
-field 13264 2 effects_6..synced_6+1
-field 13296 2 effects_6..synced_2+1
-field 13344 2 effects_6..synced_6+1
-field 13392 2 counted_2..synced_2+1
-field 13420 2 defer0_9..counted_2-1
-field 13438 2 claim0_3+1
-field 13442 2 claim0_3..claim3_1+1
-field 13446 2 claim0_3+1
-field 13506 2 claim1_3+1
-field 13510 2 claim1_3..claim0_2+1
-field 13514 2 claim1_3+1
-field 13574 2 claim2_3+1
-field 13578 2 claim2_3..claim1_2+1
-field 13582 2 claim2_3+1
-field 13642 2 claim3_3+1
-field 13646 2 claim3_3..claim2_2+1
-field 13650 2 claim3_3+1
-field 13772 2 effect0_1..rate0_2+1
-field 13794 2 effect0_1..rate0_2+1
-field 13806 2 effect0_1..rate0_2+1
-field 13868 2 effect0_1..defer0_1+1
-field 13876 2 effect0_1..defer0_1+1
-field 13880 2 effect0_1..cut0_1+1
-field 13894 2 effect0_1..general0_1+1
-field 13898 2 general0_1..synced3_1+1
-field 13994 2 general0_1..several_1+1
-field 14054 2 general0_1..defer0_1+1
-field 14070 2 effect0_20..pitch_7+1
-field 14074 2 effect0_20..square0_3+1
-field 14082 2 effect0_20..defer0_1+1
-field 14088 2 effect0_20..square0_3+1
-field 14092 2 square0_3..effect3_2+1
-field 14124 2 square0_3..defer0_1+1
-field 14244 2 square0_3..defer0_1+1
-field 14248 2 one0_3..square3_1+1
-field 14286 2 one0_3..defer0_1+1
-field 14294 2 cut0_1+1
-field 14326 2 cut0_1+1
-field 14334 2 cut0_1..one3_1+1
-field 14340 2 cut0_1..lookup_7+1
-field 14344 2 cut0_1+1
-field 14372 2 cut0_1..one3_1+1
-field 14384 2 cut0_1..lookup_7+1
-field 14392 2 cut0_1..defer0_1+1
-field 14396 2 cut0_1..map0_1+1
-field 14418 2 cut0_1..map0_1+1
-field 14480 2 effect0_1..cut0_1-1
-field 14488 2 map0_1..lk0_1+1
-field 14492 2 map0_1..lookup_7+1
-field 14502 2 map0_1..synced_4+1
-field 14510 2 map0_1..defer0_1+1
-field 14518 2 map0_1..defer0_1+1
-field 14590 2 map0_1..defer0_1+1
-field 14604 2 map0_1..synced_4+1
-field 14608 2 map0_1..defer0_1+1
-field 14612 2 map0_1..synced_4+1
-field 14616 2 map0_1..defer0_1+1
-field 14654 2 map0_1..lookup_2+1
-field 14676 2 effect0_1..cut0_1-1
-field 14688 2 effect0_1..cut0_1-1
-field 14692 2 effect0_1..cut0_1-1
-field 14700 2 effect0_1..map0_1-1
-field 14708 2 effect0_1..map0_1-1
-field 14712 2 effect0_1..map0_1-1
-field 14726 2 effect0_1..map0_1-1
-field 14734 2 effect0_1..map0_1-1
-field 14768 2 defer0_1..synced_6+1
-field 14772 2 copydefer_1..map0_1-1
-field 14776 2 defer0_1..rate0_2+1
-field 14784 2 effect0_1..map0_1-1
-field 14806 2 defer0_1..cut_4+1
-field 14816 2 defer0_1+1
-field 14826 2 defer0_1..cut_4+1
-field 14830 2 defer0_1+1
-field 14838 2 defer0_1+1
-field 14846 2 defer0_1..cut_4+1
-field 14850 2 defer0_1+1
-field 14902 2 effect0_5..rate0_2+1
-field 14908 2 effect0_5..rate0_2+1
-field 14920 2 effect0_5..rate0_2+1
-field 14932 2 rate0_1..rate0_2+1
-field 14940 2 ratesync0_1..rate0_2+1
-field 14980 2 rate0_2+1
-field 14984 2 rate0_2+1
-field 15058 2 effect0_11..cut_4+1
-field 15076 2 effect0_11..cut_4+1
-field 15084 2 effect0_11..pitch_7+1
-field 15096 2 effect0_11..lookup_7+1
-field 15126 2 effect1_1..rate1_2+1
-field 15148 2 effect1_1..rate1_2+1
-field 15160 2 effect1_1..rate1_2+1
-field 15222 2 effect1_1..defer1_1+1
-field 15230 2 effect1_1..defer1_1+1
-field 15234 2 effect1_1..cut1_1+1
-field 15248 2 effect1_1..general1_1+1
-field 15252 2 general1_1..effect0_2+1
-field 15348 2 general1_1..several_1+1
-field 15408 2 general1_1..defer1_1+1
-field 15424 2 effect1_20..pitch_7+1
-field 15428 2 effect1_20..square1_3+1
-field 15436 2 effect1_20..defer1_1+1
-field 15442 2 effect1_20..square1_3+1
-field 15446 2 square1_3..square0_1+1
-field 15478 2 square1_3..defer1_1+1
-field 15598 2 square1_3..defer1_1+1
-field 15602 2 one1_3..one0_1+1
-field 15640 2 one1_3..defer1_1+1
-field 15648 2 cut1_1+1
-field 15680 2 cut1_1+1
-field 15688 2 cut1_1..counted0_1+1
-field 15694 2 cut1_1..lookup_7+1
-field 15698 2 cut1_1+1
-field 15726 2 cut1_1..counted0_1+1
-field 15738 2 cut1_1..lookup_7+1
-field 15746 2 cut1_1..defer1_1+1
-field 15750 2 cut1_1..map1_1+1
-field 15772 2 cut1_1..map1_1+1
-field 15834 2 effect1_1..cut1_1-1
-field 15842 2 map1_1..lk1_1+1
-field 15846 2 map1_1..lookup_7+1
-field 15856 2 map1_1..synced_4+1
-field 15864 2 map1_1..defer1_1+1
-field 15872 2 map1_1..defer1_1+1
-field 15944 2 map1_1..defer1_1+1
-field 15958 2 map1_1..synced_4+1
-field 15962 2 map1_1..defer1_1+1
-field 15966 2 map1_1..synced_4+1
-field 15970 2 map1_1..defer1_1+1
-field 16008 2 map1_1..lookup_2+1
-field 16030 2 effect1_1..cut1_1-1
-field 16042 2 effect1_1..cut1_1-1
-field 16046 2 effect1_1..cut1_1-1
-field 16054 2 effect1_1..map1_1-1
-field 16062 2 effect1_1..map1_1-1
-field 16066 2 effect1_1..map1_1-1
-field 16080 2 effect1_1..map1_1-1
-field 16088 2 effect1_1..map1_1-1
-field 16122 2 defer1_1..synced_6+1
-field 16126 2 copydefer_1..map1_1-1
-field 16130 2 defer1_1..rate1_2+1
-field 16138 2 effect1_1..map1_1-1
-field 16160 2 defer1_1..cut_4+1
-field 16170 2 defer1_1+1
-field 16180 2 defer1_1..cut_4+1
-field 16184 2 defer1_1+1
-field 16192 2 defer1_1+1
-field 16200 2 defer1_1..cut_4+1
-field 16204 2 defer1_1+1
-field 16256 2 effect1_5..rate1_2+1
-field 16262 2 effect1_5..rate1_2+1
-field 16274 2 effect1_5..rate1_2+1
-field 16286 2 rate1_1..rate1_2+1
-field 16296 2 ratesync1_1..rate1_2+1
-field 16344 2 rate1_2+1
-field 16348 2 rate1_2+1
-field 16444 2 effect1_11..cut_4+1
-field 16462 2 effect1_11..cut_4+1
-field 16470 2 effect1_11..pitch_7+1
-field 16482 2 effect1_11..lookup_7+1
-field 16512 2 effect2_1..rate2_2+1
-field 16534 2 effect2_1..rate2_2+1
-field 16546 2 effect2_1..rate2_2+1
-field 16608 2 effect2_1..defer2_1+1
-field 16616 2 effect2_1..defer2_1+1
-field 16620 2 effect2_1..cut2_1+1
-field 16634 2 effect2_1..general2_1+1
-field 16638 2 general2_1..effect1_2+1
-field 16734 2 general2_1..several_1+1
-field 16794 2 general2_1..defer2_1+1
-field 16810 2 effect2_20..pitch_7+1
-field 16814 2 effect2_20..square2_3+1
-field 16822 2 effect2_20..defer2_1+1
-field 16828 2 effect2_20..square2_3+1
-field 16832 2 square2_3..square1_1+1
-field 16864 2 square2_3..defer2_1+1
-field 16984 2 square2_3..defer2_1+1
-field 16988 2 one2_3..one1_1+1
-field 17026 2 one2_3..defer2_1+1
-field 17034 2 cut2_1+1
-field 17066 2 cut2_1+1
-field 17074 2 cut2_1..counted1_1+1
-field 17080 2 cut2_1..lookup_7+1
-field 17084 2 cut2_1+1
-field 17112 2 cut2_1..counted1_1+1
-field 17124 2 cut2_1..lookup_7+1
-field 17132 2 cut2_1..defer2_1+1
-field 17136 2 cut2_1..map2_1+1
-field 17158 2 cut2_1..map2_1+1
-field 17220 2 effect2_1..cut2_1-1
-field 17228 2 map2_1..lk2_1+1
-field 17232 2 map2_1..lookup_7+1
-field 17242 2 map2_1..synced_4+1
-field 17250 2 map2_1..defer2_1+1
-field 17258 2 map2_1..defer2_1+1
-field 17330 2 map2_1..defer2_1+1
-field 17344 2 map2_1..synced_4+1
-field 17348 2 map2_1..defer2_1+1
-field 17352 2 map2_1..synced_4+1
-field 17356 2 map2_1..defer2_1+1
-field 17394 2 map2_1..lookup_2+1
-field 17416 2 effect2_1..cut2_1-1
-field 17428 2 effect2_1..cut2_1-1
-field 17432 2 effect2_1..cut2_1-1
-field 17440 2 effect2_1..map2_1-1
-field 17448 2 effect2_1..map2_1-1
-field 17452 2 effect2_1..map2_1-1
-field 17466 2 effect2_1..map2_1-1
-field 17474 2 effect2_1..map2_1-1
-field 17508 2 defer2_1..synced_6+1
-field 17512 2 copydefer_1..map2_1-1
-field 17516 2 defer2_1..rate2_2+1
-field 17524 2 effect2_1..map2_1-1
-field 17546 2 defer2_1..cut_4+1
-field 17556 2 defer2_1+1
-field 17566 2 defer2_1..cut_4+1
-field 17570 2 defer2_1+1
-field 17578 2 defer2_1+1
-field 17586 2 defer2_1..cut_4+1
-field 17590 2 defer2_1+1
-field 17642 2 effect2_5..rate2_2+1
-field 17648 2 effect2_5..rate2_2+1
-field 17660 2 effect2_5..rate2_2+1
-field 17672 2 rate2_1..rate2_2+1
-field 17680 2 ratesync2_1..rate2_2+1
-field 17720 2 rate2_2+1
-field 17724 2 rate2_2+1
-field 17798 2 effect2_11..cut_4+1
-field 17816 2 effect2_11..cut_4+1
-field 17824 2 effect2_11..pitch_7+1
-field 17836 2 effect2_11..lookup_7+1
-field 17866 2 effect3_1..rate3_2+1
-field 17888 2 effect3_1..rate3_2+1
-field 17900 2 effect3_1..rate3_2+1
-field 17962 2 effect3_1..defer3_1+1
-field 17970 2 effect3_1..defer3_1+1
-field 17974 2 effect3_1..cut3_1+1
-field 17988 2 effect3_1..general3_1+1
-field 17992 2 general3_1..effect2_2+1
-field 18088 2 general3_1..several_1+1
-field 18148 2 general3_1..defer3_1+1
-field 18164 2 effect3_20..pitch_7+1
-field 18168 2 effect3_20..square3_3+1
-field 18176 2 effect3_20..defer3_1+1
-field 18182 2 effect3_20..square3_3+1
-field 18186 2 square3_3..square2_1+1
-field 18218 2 square3_3..defer3_1+1
-field 18338 2 square3_3..defer3_1+1
-field 18342 2 one3_3..one2_1+1
-field 18380 2 one3_3..defer3_1+1
-field 18388 2 cut3_1+1
-field 18420 2 cut3_1+1
-field 18428 2 cut3_1..counted2_1+1
-field 18434 2 cut3_1..lookup_7+1
-field 18438 2 cut3_1+1
-field 18466 2 cut3_1..counted2_1+1
-field 18478 2 cut3_1..lookup_7+1
-field 18486 2 cut3_1..defer3_1+1
-field 18490 2 cut3_1..map3_1+1
-field 18512 2 cut3_1..map3_1+1
-field 18574 2 effect3_1..cut3_1-1
-field 18582 2 map3_1..lk3_1+1
-field 18586 2 map3_1..lookup_7+1
-field 18596 2 map3_1..synced_4+1
-field 18604 2 map3_1..defer3_1+1
-field 18612 2 map3_1..defer3_1+1
-field 18684 2 map3_1..defer3_1+1
-field 18698 2 map3_1..synced_4+1
-field 18702 2 map3_1..defer3_1+1
-field 18706 2 map3_1..synced_4+1
-field 18710 2 map3_1..defer3_1+1
-field 18748 2 map3_1..lookup_2+1
-field 18770 2 effect3_1..cut3_1-1
-field 18782 2 effect3_1..cut3_1-1
-field 18786 2 effect3_1..cut3_1-1
-field 18794 2 effect3_1..map3_1-1
-field 18802 2 effect3_1..map3_1-1
-field 18806 2 effect3_1..map3_1-1
-field 18820 2 effect3_1..map3_1-1
-field 18828 2 effect3_1..map3_1-1
-field 18862 2 defer3_1..synced_6+1
-field 18866 2 copydefer_1..map3_1-1
-field 18870 2 defer3_1..rate3_2+1
-field 18878 2 effect3_1..map3_1-1
-field 18900 2 defer3_1..cut_4+1
-field 18910 2 defer3_1+1
-field 18920 2 defer3_1..cut_4+1
-field 18924 2 defer3_1+1
-field 18932 2 defer3_1+1
-field 18940 2 defer3_1..cut_4+1
-field 18944 2 defer3_1+1
-field 18996 2 effect3_5..rate3_2+1
-field 19002 2 effect3_5..rate3_2+1
-field 19014 2 effect3_5..rate3_2+1
-field 19026 2 rate3_1..rate3_2+1
-field 19036 2 ratesync3_1..rate3_2+1
-field 19086 2 rate3_2+1
-field 19090 2 rate3_2+1
-field 19188 2 effect3_11..cut_4+1
-field 19206 2 effect3_11..cut_4+1
-field 19214 2 effect3_11..pitch_7+1
-field 19226 2 effect3_11..lookup_7+1
-field 19662 2 claims_1+1
-field 19670 2 claims_1+1
-field 19674 2 claims_1+1
-field 19764 2 claims_4+1
-field 19768 2 claims_4..claim3_2+1
-field 19774 2 claims_4..claims_3+1
-field 19776 2 claims_4..claim0_1+1
-field 19778 2 claims_4..claim1_1+1
-field 19780 2 claims_4..claim2_1+1
-field 19782 2 claims_4..claim3_1+1
-field 19784 2 claims_4..claim0_2+1
-field 19786 2 claims_4..claim1_2+1
-field 19788 2 claims_4..claim2_2+1
-field 19806 2 claims_1..claims_4-1
-field 19834 2 claims_4-1
-field 19860 2 claim0_1..synced3_1+1
-field 19944 2 claim1_1..effect0_2+1
-field 20028 2 claim2_1..effect1_2+1
-field 20112 2 claim3_1..effect2_2+1
-field 20320 2 claim0_2..cut_4+1
-field 20462 2 claim1_2..cut_4+1
-field 20604 2 claim2_2..cut_4+1
-field 20746 2 claim3_2..cut_4+1
-field 20764 2 claims_5..synced_6+1
-field 20834 2 claimsync_1..synced_7+1
-field 20850 2 claimsync_1..synced_7+1
-field 20866 2 claimsync_1..synced_7+1
-field 20882 2 claimsync_1..synced_7+1
-field 20898 2 claimcopysync_1..synced_9+1
-field 20914 2 claimcopysync_1..synced_9+1
-field 20930 2 claimcopysync_1..synced_9+1
-field 20946 2 claimcopysync_1..synced_9+1
-field 20974 2 copy_3..cut_1+1
-field 21038 2 copy_3..synced_6+1
-field 21186 2 copy_3..cut_1+1
-field 21224 2 copy_3..cut_1+1
-field 21272 2 copy_3..cut_1+1
-field 21310 2 copy_3..cut_1+1
-field 21358 2 copy_3..cut_1+1
-field 21396 2 copy_3..cut_1+1
-field 21436 2 copy_3..cut_1+1
-field 21480 2 copy_3..cut_1+1
-field 21520 2 copy_3..cut_1+1
+field 9566 2 restart0_1..restart3_1+1
+field 9570 2 restart0_1..rate0_2+1
+field 9578 2 restart1_1..restart3_1+1
+field 9582 2 restart1_1..rate1_2+1
+field 9590 2 restart2_1..restart3_1+1
+field 9594 2 restart2_1..rate2_2+1
+field 9602 2 restart3_1+1
+field 9606 2 restart3_1..rate3_2+1
+field 9682 2 restart_2..claims_6+1
+field 9690 2 effect0_1..defer3_1+1
+field 9692 2 restart3_1..defer3_1-1
+field 9694 2 effect3_5..rate3_2+1
+field 9696 2 effect0_1..defer2_1+1
+field 9698 2 restart2_1..defer2_1-1
+field 9700 2 effect2_5..rate2_2+1
+field 9702 2 effect0_1..defer1_1+1
+field 9704 2 restart1_1..defer1_1-1
+field 9706 2 effect1_5..rate1_2+1
+field 9708 2 effect0_1..defer0_1+1
+field 9710 2 restart0_1..defer0_1-1
+field 9712 2 effect0_5..rate0_2+1
+field 9722 2 sync_1..claims_7+1
+field 9736 2 sync_1..claims_7+1
+field 9768 2 sync_1..copysync_5+1
+field 9806 2 effects_1..claims_7+1
+field 9820 2 effects_1..claims_7+1
+field 9828 2 effects_1..claims_7+1
+field 9838 2 effects_1..claims_7+1
+field 9894 2 effects_1..effects_13+1
+field 9938 2 effects_1..several_5+1
+field 9942 2 effects_1..claims_7+1
+field 10062 2 several_4..claims_7+1
+field 10066 2 effects_1..several_4-1
+field 10070 2 copy_1..cut_1+1
+field 10102 2 copydefer_1..copy_1-1
+field 10108 2 restart_4..copy_3+1
+field 10112 2 restart_4..effect3_9+1
+field 10124 2 restart_4..pitch_3+1
+field 10132 2 restart_4..effects_2+1
+field 10142 2 restart_4..effects_7+1
+field 10154 2 restart_4..pitch_3+1
+field 10166 2 restart_4..pitch_3+1
+field 10170 2 restart_4..effects_2+1
+field 10178 2 restart_4..copy_3+1
+field 10186 2 restart_2..copy_1-1
+field 10196 2 restart_4..cut_3+1
+field 10218 2 pitch_8..restart_4-1
+field 10222 2 effects_12..copy_3+1
+field 10230 2 effects_12..cut_3+1
+field 10236 2 effects_12..cut_3+1
+field 10242 2 effects_12..copy_3+1
+field 10246 2 effects_12..cut_3+1
+field 10252 2 effects_12..copy_3+1
+field 10256 2 effects_12..cut_3+1
+field 10262 2 effects_12..copy_3+1
+field 10324 2 effects_12..effects_2+1
+field 10334 2 copy_2..claims_6+1
+field 10338 2 copydefer_1..copy_2-1
+field 10342 2 sync_2..copysync_2+1
+field 10346 2 synced_3..sync_7+1
+field 10398 2 effects_3..lookup_7+1
+field 10402 2 cut_1..align_1+1
+field 10406 2 copydefer_1..synced_3-1
+field 10412 2 cut_1..synced3_1+1
+field 10418 2 effects_3..cut_3+1
+field 10428 2 effects_3..pitch_3+1
+field 10432 2 effects_3..pitch_3+1
+field 10446 2 cut_1..one3_1+1
+field 10452 2 counted_1..cut_3+1
+field 10462 2 counted_1..effects_6+1
+field 10466 2 counted_1..pitch_3+1
+field 10480 2 cut_1..square3_1+1
+field 10486 2 one_1..cut_3+1
+field 10496 2 one_1..pitch_3+1
+field 10510 2 cut_1..effect3_2+1
+field 10516 2 square_1..cut_3+1
+field 10588 2 square_1..synced_6+1
+field 10600 2 square_1..pitch_3+1
+field 10604 2 cut_1..counted3_1+1
+field 10610 2 two_1..cut_3+1
+field 10644 2 two_1..pitch_3+1
+field 10658 2 cut_1..two3_1+1
+field 10664 2 three_1..cut_3+1
+field 10710 2 three_1..pitch_3+1
+field 10724 2 cut_1..three3_1+1
+field 10730 2 envelope_1..cut_3+1
+field 10772 2 envelope_1..pitch_3+1
+field 10786 2 cut_1..envelope3_1+1
+field 10792 2 countedthree_1..cut_3+1
+field 10846 2 countedthree_1..pitch_3+1
+field 10864 2 cut_1..copy_4+1
+field 10868 2 synced_1..cut_3+1
+field 10946 2 synced_1..pitch_3+1
+field 10960 2 lk_1..lookup_7+1
+field 10972 2 lk_1..lookup_6+1
+field 10986 2 lk_1..synced_6+1
+field 10994 2 lk_1..lookup_5+1
+field 11010 2 lk_1..pitch_3+1
+field 11028 2 lk_1..lookup_5+1
+field 11046 2 lc_1..lookup_6+1
+field 11060 2 lc_1..synced_6+1
+field 11068 2 lc_1..lookup_5+1
+field 11092 2 lc_1..pitch_3+1
+field 11110 2 lc_1..lookup_5+1
+field 11128 2 lt_1..lookup_6+1
+field 11142 2 lt_1..synced_6+1
+field 11150 2 lt_1..lookup_5+1
+field 11178 2 lt_1..pitch_3+1
+field 11196 2 lt_1..lookup_5+1
+field 11214 2 ln_1..lookup_6+1
+field 11228 2 ln_1..synced_6+1
+field 11236 2 ln_1..lookup_5+1
+field 11264 2 ln_1..pitch_3+1
+field 11282 2 ln_1..lookup_5+1
+field 11300 2 lb_1..lookup_6+1
+field 11314 2 lb_1..synced_6+1
+field 11322 2 lb_1..lookup_5+1
+field 11362 2 lb_1..pitch_3+1
+field 11380 2 lb_1..lookup_5+1
+field 11398 2 lv_1..lookup_6+1
+field 11412 2 lv_1..synced_6+1
+field 11420 2 lv_1..lookup_5+1
+field 11460 2 lv_1..pitch_3+1
+field 11478 2 lv_1..lookup_5+1
+field 11496 2 le_1..lookup_6+1
+field 11510 2 le_1..synced_6+1
+field 11518 2 le_1..lookup_5+1
+field 11554 2 le_1..pitch_3+1
+field 11572 2 le_1..lookup_5+1
+field 11590 2 lf_1..lookup_6+1
+field 11604 2 lf_1..synced_6+1
+field 11612 2 lf_1..lookup_5+1
+field 11648 2 lf_1..pitch_3+1
+field 11666 2 lf_1..lookup_5+1
+field 11684 2 lg_1..lookup_6+1
+field 11698 2 lg_1..synced_6+1
+field 11706 2 lg_1..lookup_5+1
+field 11754 2 lg_1..pitch_3+1
+field 11772 2 lg_1..lookup_5+1
+field 11790 2 lh_1..lookup_6+1
+field 11804 2 lh_1..synced_6+1
+field 11812 2 lh_1..lookup_5+1
+field 11860 2 lh_1..pitch_3+1
+field 11878 2 lh_1..lookup_5+1
+field 11896 2 effect0_2..align_1+1
+field 11900 2 effects_3..lh_1-1
+field 11910 2 effects_4..synced_2+1
+field 11950 2 copy_6..cut_1+1
+field 11956 2 copy_6..cut_3+1
+field 11962 2 copy_6..pitch_3+1
+field 11984 2 effects_5..lookup_3+1
+field 11990 2 effects_5..claims_7+1
+field 12054 2 effects_5..effect3_9+1
+field 12058 2 effects_5..copy_3+1
+field 12062 2 effects_5..copy_3+1
+field 12066 2 effects_5..effect3_11+1
+field 12074 2 effects_5..cut_3+1
+field 12122 2 effects_5..synced_6+1
+field 12196 2 effects_5..synced_6+1
+field 12290 2 effects_5..cut_3+1
+field 12314 2 effects_5..synced_6+1
+field 12414 2 effects_5..synced_6+1
+field 12458 2 effects_5..synced_6+1
+field 12486 2 pitch_8..effects_5-1
+field 12490 2 pitchcut_4..pitch_2-1
+field 12494 2 pitchwait_4..pitchcut_5-1
+field 12516 2 defer0_9..pitchwait_6-1
+field 12522 2 defer0_9..pitchwait_6-1
+field 12526 2 claims_2..effect3_11+1
+field 12534 2 claims_1+1
+field 12560 2 claims_2..effect3_11+1
+field 12692 2 claims_2..claims_4+1
+field 12698 2 copydefer_1..claims_2-1
+field 12702 2 claim0_4..claims_7+1
+field 12718 2 claim0_4+1
+field 12736 2 effect0_8..synced3_1+1
+field 12768 2 claim1_4+1
+field 12786 2 effect1_8..effect0_2+1
+field 12818 2 claim2_4+1
+field 12836 2 effect2_8..effect1_2+1
+field 12868 2 claim3_4+1
+field 12886 2 effect3_8..effect2_2+1
+field 12926 2 claims_7..claims_1+1
+field 12966 2 claims_7..claim3_2+1
+field 13080 2 effects_2..copy_4+1
+field 13094 2 effects_2..synced3_1+1
+field 13098 2 effect0_2..lg3_2+2 defer0_2..align_1+1
+field 13182 2 pitch_3+1
+field 13240 2 copydefer_1..pitch_3-1
+field 13418 2 effects_6..cut_3+1
+field 13430 2 effects_6..synced_6+1
+field 13442 2 effects_6..synced_6+1
+field 13454 2 effects_6..synced_6+1
+field 13466 2 effects_6..cut_3+1
+field 13498 2 effects_6..synced_2+1
+field 13546 2 effects_6..synced_6+1
+field 13594 2 counted_2..synced_2+1
+field 13622 2 defer0_9..counted_2-1
+field 13640 2 claim0_3+1
+field 13644 2 claim0_3..claim3_1+1
+field 13648 2 claim0_3+1
+field 13708 2 claim1_3+1
+field 13712 2 claim1_3..claim0_2+1
+field 13716 2 claim1_3+1
+field 13776 2 claim2_3+1
+field 13780 2 claim2_3..claim1_2+1
+field 13784 2 claim2_3+1
+field 13844 2 claim3_3+1
+field 13848 2 claim3_3..claim2_2+1
+field 13852 2 claim3_3+1
+field 13974 2 effect0_1..rate0_2+1
+field 13996 2 effect0_1..rate0_2+1
+field 14008 2 effect0_1..rate0_2+1
+field 14070 2 effect0_1..defer0_1+1
+field 14078 2 effect0_1..defer0_1+1
+field 14082 2 effect0_1..cut0_1+1
+field 14096 2 effect0_1..general0_1+1
+field 14100 2 general0_1..synced3_1+1
+field 14196 2 general0_1..several_1+1
+field 14256 2 general0_1..defer0_1+1
+field 14272 2 effect0_20..pitch_7+1
+field 14276 2 effect0_20..square0_3+1
+field 14284 2 effect0_20..defer0_1+1
+field 14290 2 effect0_20..square0_3+1
+field 14294 2 square0_3..effect3_2+1
+field 14326 2 square0_3..defer0_1+1
+field 14446 2 square0_3..defer0_1+1
+field 14450 2 one0_3..square3_1+1
+field 14488 2 one0_3..defer0_1+1
+field 14496 2 cut0_1+1
+field 14528 2 cut0_1+1
+field 14536 2 cut0_1..one3_1+1
+field 14542 2 cut0_1..lookup_7+1
+field 14546 2 cut0_1+1
+field 14574 2 cut0_1..one3_1+1
+field 14586 2 cut0_1..lookup_7+1
+field 14594 2 cut0_1..defer0_1+1
+field 14598 2 cut0_1..map0_1+1
+field 14620 2 cut0_1..map0_1+1
+field 14682 2 effect0_1..cut0_1-1
+field 14690 2 map0_1..lk0_1+1
+field 14694 2 map0_1..lookup_7+1
+field 14704 2 map0_1..synced_4+1
+field 14712 2 map0_1..defer0_1+1
+field 14720 2 map0_1..defer0_1+1
+field 14792 2 map0_1..defer0_1+1
+field 14806 2 map0_1..synced_4+1
+field 14810 2 map0_1..defer0_1+1
+field 14814 2 map0_1..synced_4+1
+field 14818 2 map0_1..defer0_1+1
+field 14856 2 map0_1..lookup_2+1
+field 14878 2 effect0_1..cut0_1-1
+field 14890 2 effect0_1..cut0_1-1
+field 14894 2 effect0_1..cut0_1-1
+field 14902 2 effect0_1..map0_1-1
+field 14910 2 effect0_1..map0_1-1
+field 14914 2 effect0_1..map0_1-1
+field 14928 2 effect0_1..map0_1-1
+field 14936 2 effect0_1..map0_1-1
+field 14970 2 defer0_1..synced_6+1
+field 14974 2 copydefer_1..map0_1-1
+field 14978 2 defer0_1..rate0_2+1
+field 14986 2 effect0_1..map0_1-1
+field 15008 2 defer0_1..cut_4+1
+field 15018 2 defer0_1+1
+field 15028 2 defer0_1..cut_4+1
+field 15032 2 defer0_1+1
+field 15040 2 defer0_1+1
+field 15048 2 defer0_1..cut_4+1
+field 15052 2 defer0_1+1
+field 15104 2 effect0_5..rate0_2+1
+field 15110 2 effect0_5..rate0_2+1
+field 15122 2 effect0_5..rate0_2+1
+field 15134 2 rate0_1..rate0_2+1
+field 15142 2 ratesync0_1..rate0_2+1
+field 15182 2 rate0_2+1
+field 15186 2 rate0_2+1
+field 15260 2 effect0_11..cut_4+1
+field 15278 2 effect0_11..cut_4+1
+field 15286 2 effect0_11..pitch_7+1
+field 15298 2 effect0_11..lookup_7+1
+field 15328 2 effect1_1..rate1_2+1
+field 15350 2 effect1_1..rate1_2+1
+field 15362 2 effect1_1..rate1_2+1
+field 15424 2 effect1_1..defer1_1+1
+field 15432 2 effect1_1..defer1_1+1
+field 15436 2 effect1_1..cut1_1+1
+field 15450 2 effect1_1..general1_1+1
+field 15454 2 general1_1..effect0_2+1
+field 15550 2 general1_1..several_1+1
+field 15610 2 general1_1..defer1_1+1
+field 15626 2 effect1_20..pitch_7+1
+field 15630 2 effect1_20..square1_3+1
+field 15638 2 effect1_20..defer1_1+1
+field 15644 2 effect1_20..square1_3+1
+field 15648 2 square1_3..square0_1+1
+field 15680 2 square1_3..defer1_1+1
+field 15800 2 square1_3..defer1_1+1
+field 15804 2 one1_3..one0_1+1
+field 15842 2 one1_3..defer1_1+1
+field 15850 2 cut1_1+1
+field 15882 2 cut1_1+1
+field 15890 2 cut1_1..counted0_1+1
+field 15896 2 cut1_1..lookup_7+1
+field 15900 2 cut1_1+1
+field 15928 2 cut1_1..counted0_1+1
+field 15940 2 cut1_1..lookup_7+1
+field 15948 2 cut1_1..defer1_1+1
+field 15952 2 cut1_1..map1_1+1
+field 15974 2 cut1_1..map1_1+1
+field 16036 2 effect1_1..cut1_1-1
+field 16044 2 map1_1..lk1_1+1
+field 16048 2 map1_1..lookup_7+1
+field 16058 2 map1_1..synced_4+1
+field 16066 2 map1_1..defer1_1+1
+field 16074 2 map1_1..defer1_1+1
+field 16146 2 map1_1..defer1_1+1
+field 16160 2 map1_1..synced_4+1
+field 16164 2 map1_1..defer1_1+1
+field 16168 2 map1_1..synced_4+1
+field 16172 2 map1_1..defer1_1+1
+field 16210 2 map1_1..lookup_2+1
+field 16232 2 effect1_1..cut1_1-1
+field 16244 2 effect1_1..cut1_1-1
+field 16248 2 effect1_1..cut1_1-1
+field 16256 2 effect1_1..map1_1-1
+field 16264 2 effect1_1..map1_1-1
+field 16268 2 effect1_1..map1_1-1
+field 16282 2 effect1_1..map1_1-1
+field 16290 2 effect1_1..map1_1-1
+field 16324 2 defer1_1..synced_6+1
+field 16328 2 copydefer_1..map1_1-1
+field 16332 2 defer1_1..rate1_2+1
+field 16340 2 effect1_1..map1_1-1
+field 16362 2 defer1_1..cut_4+1
+field 16372 2 defer1_1+1
+field 16382 2 defer1_1..cut_4+1
+field 16386 2 defer1_1+1
+field 16394 2 defer1_1+1
+field 16402 2 defer1_1..cut_4+1
+field 16406 2 defer1_1+1
+field 16458 2 effect1_5..rate1_2+1
+field 16464 2 effect1_5..rate1_2+1
+field 16476 2 effect1_5..rate1_2+1
+field 16488 2 rate1_1..rate1_2+1
+field 16498 2 ratesync1_1..rate1_2+1
+field 16546 2 rate1_2+1
+field 16550 2 rate1_2+1
+field 16646 2 effect1_11..cut_4+1
+field 16664 2 effect1_11..cut_4+1
+field 16672 2 effect1_11..pitch_7+1
+field 16684 2 effect1_11..lookup_7+1
+field 16714 2 effect2_1..rate2_2+1
+field 16736 2 effect2_1..rate2_2+1
+field 16748 2 effect2_1..rate2_2+1
+field 16810 2 effect2_1..defer2_1+1
+field 16818 2 effect2_1..defer2_1+1
+field 16822 2 effect2_1..cut2_1+1
+field 16836 2 effect2_1..general2_1+1
+field 16840 2 general2_1..effect1_2+1
+field 16936 2 general2_1..several_1+1
+field 16996 2 general2_1..defer2_1+1
+field 17012 2 effect2_20..pitch_7+1
+field 17016 2 effect2_20..square2_3+1
+field 17024 2 effect2_20..defer2_1+1
+field 17030 2 effect2_20..square2_3+1
+field 17034 2 square2_3..square1_1+1
+field 17066 2 square2_3..defer2_1+1
+field 17186 2 square2_3..defer2_1+1
+field 17190 2 one2_3..one1_1+1
+field 17228 2 one2_3..defer2_1+1
+field 17236 2 cut2_1+1
+field 17268 2 cut2_1+1
+field 17276 2 cut2_1..counted1_1+1
+field 17282 2 cut2_1..lookup_7+1
+field 17286 2 cut2_1+1
+field 17314 2 cut2_1..counted1_1+1
+field 17326 2 cut2_1..lookup_7+1
+field 17334 2 cut2_1..defer2_1+1
+field 17338 2 cut2_1..map2_1+1
+field 17360 2 cut2_1..map2_1+1
+field 17422 2 effect2_1..cut2_1-1
+field 17430 2 map2_1..lk2_1+1
+field 17434 2 map2_1..lookup_7+1
+field 17444 2 map2_1..synced_4+1
+field 17452 2 map2_1..defer2_1+1
+field 17460 2 map2_1..defer2_1+1
+field 17532 2 map2_1..defer2_1+1
+field 17546 2 map2_1..synced_4+1
+field 17550 2 map2_1..defer2_1+1
+field 17554 2 map2_1..synced_4+1
+field 17558 2 map2_1..defer2_1+1
+field 17596 2 map2_1..lookup_2+1
+field 17618 2 effect2_1..cut2_1-1
+field 17630 2 effect2_1..cut2_1-1
+field 17634 2 effect2_1..cut2_1-1
+field 17642 2 effect2_1..map2_1-1
+field 17650 2 effect2_1..map2_1-1
+field 17654 2 effect2_1..map2_1-1
+field 17668 2 effect2_1..map2_1-1
+field 17676 2 effect2_1..map2_1-1
+field 17710 2 defer2_1..synced_6+1
+field 17714 2 copydefer_1..map2_1-1
+field 17718 2 defer2_1..rate2_2+1
+field 17726 2 effect2_1..map2_1-1
+field 17748 2 defer2_1..cut_4+1
+field 17758 2 defer2_1+1
+field 17768 2 defer2_1..cut_4+1
+field 17772 2 defer2_1+1
+field 17780 2 defer2_1+1
+field 17788 2 defer2_1..cut_4+1
+field 17792 2 defer2_1+1
+field 17844 2 effect2_5..rate2_2+1
+field 17850 2 effect2_5..rate2_2+1
+field 17862 2 effect2_5..rate2_2+1
+field 17874 2 rate2_1..rate2_2+1
+field 17882 2 ratesync2_1..rate2_2+1
+field 17922 2 rate2_2+1
+field 17926 2 rate2_2+1
+field 18000 2 effect2_11..cut_4+1
+field 18018 2 effect2_11..cut_4+1
+field 18026 2 effect2_11..pitch_7+1
+field 18038 2 effect2_11..lookup_7+1
+field 18068 2 effect3_1..rate3_2+1
+field 18090 2 effect3_1..rate3_2+1
+field 18102 2 effect3_1..rate3_2+1
+field 18164 2 effect3_1..defer3_1+1
+field 18172 2 effect3_1..defer3_1+1
+field 18176 2 effect3_1..cut3_1+1
+field 18190 2 effect3_1..general3_1+1
+field 18194 2 general3_1..effect2_2+1
+field 18290 2 general3_1..several_1+1
+field 18350 2 general3_1..defer3_1+1
+field 18366 2 effect3_20..pitch_7+1
+field 18370 2 effect3_20..square3_3+1
+field 18378 2 effect3_20..defer3_1+1
+field 18384 2 effect3_20..square3_3+1
+field 18388 2 square3_3..square2_1+1
+field 18420 2 square3_3..defer3_1+1
+field 18540 2 square3_3..defer3_1+1
+field 18544 2 one3_3..one2_1+1
+field 18582 2 one3_3..defer3_1+1
+field 18590 2 cut3_1+1
+field 18622 2 cut3_1+1
+field 18630 2 cut3_1..counted2_1+1
+field 18636 2 cut3_1..lookup_7+1
+field 18640 2 cut3_1+1
+field 18668 2 cut3_1..counted2_1+1
+field 18680 2 cut3_1..lookup_7+1
+field 18688 2 cut3_1..defer3_1+1
+field 18692 2 cut3_1..map3_1+1
+field 18714 2 cut3_1..map3_1+1
+field 18776 2 effect3_1..cut3_1-1
+field 18784 2 map3_1..lk3_1+1
+field 18788 2 map3_1..lookup_7+1
+field 18798 2 map3_1..synced_4+1
+field 18806 2 map3_1..defer3_1+1
+field 18814 2 map3_1..defer3_1+1
+field 18886 2 map3_1..defer3_1+1
+field 18900 2 map3_1..synced_4+1
+field 18904 2 map3_1..defer3_1+1
+field 18908 2 map3_1..synced_4+1
+field 18912 2 map3_1..defer3_1+1
+field 18950 2 map3_1..lookup_2+1
+field 18972 2 effect3_1..cut3_1-1
+field 18984 2 effect3_1..cut3_1-1
+field 18988 2 effect3_1..cut3_1-1
+field 18996 2 effect3_1..map3_1-1
+field 19004 2 effect3_1..map3_1-1
+field 19008 2 effect3_1..map3_1-1
+field 19022 2 effect3_1..map3_1-1
+field 19030 2 effect3_1..map3_1-1
+field 19064 2 defer3_1..synced_6+1
+field 19068 2 copydefer_1..map3_1-1
+field 19072 2 defer3_1..rate3_2+1
+field 19080 2 effect3_1..map3_1-1
+field 19102 2 defer3_1..cut_4+1
+field 19112 2 defer3_1+1
+field 19122 2 defer3_1..cut_4+1
+field 19126 2 defer3_1+1
+field 19134 2 defer3_1+1
+field 19142 2 defer3_1..cut_4+1
+field 19146 2 defer3_1+1
+field 19198 2 effect3_5..rate3_2+1
+field 19204 2 effect3_5..rate3_2+1
+field 19216 2 effect3_5..rate3_2+1
+field 19228 2 rate3_1..rate3_2+1
+field 19238 2 ratesync3_1..rate3_2+1
+field 19288 2 rate3_2+1
+field 19292 2 rate3_2+1
+field 19390 2 effect3_11..cut_4+1
+field 19408 2 effect3_11..cut_4+1
+field 19416 2 effect3_11..pitch_7+1
+field 19428 2 effect3_11..lookup_7+1
+field 19864 2 claims_1+1
+field 19872 2 claims_1+1
+field 19876 2 claims_1+1
+field 19966 2 claims_4+1
+field 19970 2 claims_4..claim3_2+1
+field 19976 2 claims_4..claims_3+1
+field 19978 2 claims_4..claim0_1+1
+field 19980 2 claims_4..claim1_1+1
+field 19982 2 claims_4..claim2_1+1
+field 19984 2 claims_4..claim3_1+1
+field 19986 2 claims_4..claim0_2+1
+field 19988 2 claims_4..claim1_2+1
+field 19990 2 claims_4..claim2_2+1
+field 20008 2 claims_1..claims_4-1
+field 20036 2 claims_4-1
+field 20062 2 claim0_1..synced3_1+1
+field 20146 2 claim1_1..effect0_2+1
+field 20230 2 claim2_1..effect1_2+1
+field 20314 2 claim3_1..effect2_2+1
+field 20522 2 claim0_2..cut_4+1
+field 20664 2 claim1_2..cut_4+1
+field 20806 2 claim2_2..cut_4+1
+field 20948 2 claim3_2..cut_4+1
+field 20966 2 claims_5..synced_6+1
+field 21036 2 claimsync_1..synced_7+1
+field 21052 2 claimsync_1..synced_7+1
+field 21068 2 claimsync_1..synced_7+1
+field 21084 2 claimsync_1..synced_7+1
+field 21100 2 claimcopysync_1..synced_9+1
+field 21116 2 claimcopysync_1..synced_9+1
+field 21132 2 claimcopysync_1..synced_9+1
+field 21148 2 claimcopysync_1..synced_9+1
+field 21176 2 copy_3..cut_1+1
+field 21240 2 copy_3..synced_6+1
+field 21388 2 copy_3..cut_1+1
+field 21426 2 copy_3..cut_1+1
+field 21474 2 copy_3..cut_1+1
+field 21512 2 copy_3..cut_1+1
 field 21560 2 copy_3..cut_1+1
-field 21600 2 copy_3..cut_1+1
-field 21640 2 copy_3..cut_1+1
-field 21678 2 copy_3..cut_1+1
-field 21716 2 copy_3..cut_1+1
-field 21734 2 copy_3..cut_1+1
-field 21738 2 claims_1..claims_6-1
-field 21758 2 pitch_3..claims_6-1
-field 21768 2 copy_3+1
-field 21772 2 copy_3..cut_1+1
-field 21780 2 copy_3..cut_3+1
-field 21832 2 claims_1..claims_6-1
-field 21858 2 effect0_1..claims_6+1
-field 21860 2 effect0_1..claims_6+1
-field 21862 2 effect0_1..claims_6+1
-field 21864 2 effect0_1..claims_6+1
-field 21866 2 effect0_1..claims_6+1
-field 21868 2 effect0_1..claims_6+1
-field 21870 2 effect0_1..claims_6+1
-field 21872 2 effect0_1..claims_6+1
-field 21874 2 effect0_1..claims_6+1
-field 21876 2 effect0_1..claims_6+1
-field 21878 2 effect0_1..claims_6+1
-field 21880 2 effect0_1..claims_6+1
-field 21882 2 effect0_1..claims_6+1
-field 21884 2 effect0_1..claims_6+1
-field 21888 2 claims_1..copy_3-1
-field 21944 2 effect0_1..effect3_11+1
-field 21946 2 effect0_1..effect3_11+1
-field 21948 2 effect0_1..effect3_11+1
-field 21950 2 effect0_1..effect3_11+1
-field 21952 2 effect0_1..effect3_11+1
-field 21954 2 effect0_1..effect3_11+1
-field 21956 2 effect0_1..effect3_11+1
-field 21958 2 effect0_1..effect3_11+1
-field 21960 2 effect0_1..effect3_11+1
-field 21962 2 effect0_1..effect3_11+1
-field 21964 2 effect0_1..effect3_11+1
-field 21966 2 effect0_1..effect3_11+1
-field 21968 2 effect0_1..effect3_11+1
-field 21970 2 effect0_1..effect3_11+1
-field 21978 2 effect0_1..defer0_1+1
-field 21980 2 effect0_1..effect0_11+1
-field 21982 2 effect0_1..effect0_11+1
-field 21984 2 effect0_1..effect0_11+1
-field 21986 2 effect0_1..defer1_1+1
-field 21988 2 effect0_1..effect1_11+1
-field 21990 2 effect0_1..effect1_11+1
-field 21992 2 effect0_1..effect1_11+1
-field 21994 2 effect0_1..defer2_1+1
-field 21996 2 effect0_1..effect2_11+1
-field 21998 2 effect0_1..effect2_11+1
-field 22000 2 effect0_1..effect2_11+1
-field 22002 2 effect0_1..defer3_1+1
-field 22004 2 effect0_1..effect2_11+1
-field 22006 2 effect0_1..effect1_11+1
-field 22008 2 effect0_1..effect0_11+1
-field 22012 2 effect3_1..general3_1+1
-field 22014 2 effect2_1..general2_1+1
-field 22016 2 effect1_1..general1_1+1
-field 22018 2 effect0_1..general0_1+1
-field 22020 2 effect0_1..rate3_2+1
-field 22022 2 effect3_20..square3_3+1
-field 22024 2 effect3_1..one3_3+1
-field 22026 2 effect3_1..cut3_1+1
-field 22028 2 effect3_1..map3_1+1
-field 22030 2 effect3_1..defer3_1+1
-field 22032 2 effect0_1..rate2_2+1
-field 22034 2 effect2_20..square2_3+1
-field 22036 2 effect2_1..one2_3+1
-field 22038 2 effect2_1..cut2_1+1
-field 22040 2 effect2_1..map2_1+1
-field 22042 2 effect2_1..defer2_1+1
-field 22044 2 effect0_1..rate1_2+1
-field 22046 2 effect1_20..square1_3+1
-field 22048 2 effect1_1..one1_3+1
-field 22050 2 effect1_1..cut1_1+1
-field 22052 2 effect1_1..map1_1+1
-field 22054 2 effect1_1..defer1_1+1
-field 22056 2 effect0_1..rate0_2+1
-field 22058 2 effect0_20..square0_3+1
-field 22060 2 effect0_1..one0_3+1
-field 22062 2 effect0_1..cut0_1+1
-field 22064 2 effect0_1..map0_1+1
-field 22066 2 effect0_1..defer0_1+1
-field 22152 2 effect0_1..effect3_11+1
-field 22156 2 effect0_1..effect3_11+1
-field 22160 2 effect0_1..effect3_11+1
-field 22164 2 effect0_1..effect3_11+1
-field 22184 2 effect0_1..effect0_11+1
-field 22188 2 effect0_1..effect0_11+1
-field 22192 2 effect0_1..effect0_11+1
-field 22196 2 effect0_1..effect0_11+1
-field 22200 2 effect0_1..effect1_11+1
-field 22204 2 effect0_1..effect1_11+1
-field 22208 2 effect0_1..effect1_11+1
+field 21598 2 copy_3..cut_1+1
+field 21638 2 copy_3..cut_1+1
+field 21682 2 copy_3..cut_1+1
+field 21722 2 copy_3..cut_1+1
+field 21762 2 copy_3..cut_1+1
+field 21802 2 copy_3..cut_1+1
+field 21842 2 copy_3..cut_1+1
+field 21880 2 copy_3..cut_1+1
+field 21918 2 copy_3..cut_1+1
+field 21936 2 copy_3..cut_1+1
+field 21940 2 claims_1..claims_6-1
+field 21980 2 pitch_3..claims_6-1
+field 21990 2 copy_3+1
+field 21994 2 copy_3..cut_1+1
+field 22002 2 copy_3..cut_3+1
+field 22054 2 claims_1..claims_6-1
+field 22080 2 effect0_1..claims_6+1
+field 22082 2 effect0_1..claims_6+1
+field 22084 2 effect0_1..claims_6+1
+field 22086 2 effect0_1..claims_6+1
+field 22088 2 effect0_1..claims_6+1
+field 22090 2 effect0_1..claims_6+1
+field 22092 2 effect0_1..claims_6+1
+field 22094 2 effect0_1..claims_6+1
+field 22096 2 effect0_1..claims_6+1
+field 22098 2 effect0_1..claims_6+1
+field 22100 2 effect0_1..claims_6+1
+field 22102 2 effect0_1..claims_6+1
+field 22104 2 effect0_1..claims_6+1
+field 22106 2 effect0_1..claims_6+1
+field 22110 2 claims_1..copy_3-1
+field 22166 2 effect0_1..effect3_11+1
+field 22168 2 effect0_1..effect3_11+1
+field 22170 2 effect0_1..effect3_11+1
+field 22172 2 effect0_1..effect3_11+1
+field 22174 2 effect0_1..effect3_11+1
+field 22176 2 effect0_1..effect3_11+1
+field 22178 2 effect0_1..effect3_11+1
+field 22180 2 effect0_1..effect3_11+1
+field 22182 2 effect0_1..effect3_11+1
+field 22184 2 effect0_1..effect3_11+1
+field 22186 2 effect0_1..effect3_11+1
+field 22188 2 effect0_1..effect3_11+1
+field 22190 2 effect0_1..effect3_11+1
+field 22192 2 effect0_1..effect3_11+1
+field 22200 2 effect0_1..defer0_1+1
+field 22202 2 effect0_1..effect0_11+1
+field 22204 2 effect0_1..effect0_11+1
+field 22206 2 effect0_1..effect0_11+1
+field 22208 2 effect0_1..defer1_1+1
+field 22210 2 effect0_1..effect1_11+1
 field 22212 2 effect0_1..effect1_11+1
-field 22216 2 effect0_1..effect2_11+1
+field 22214 2 effect0_1..effect1_11+1
+field 22216 2 effect0_1..defer2_1+1
+field 22218 2 effect0_1..effect2_11+1
 field 22220 2 effect0_1..effect2_11+1
-field 22224 2 effect0_1..effect2_11+1
-field 22228 2 effect0_1..effect2_11+1
-field 22236 2 effect0_1..effect0_11+1
-field 22240 2 effect0_1..effect1_11+1
-field 22244 2 effect0_1..effect2_11+1
-field 22248 2 effect0_1..cut0_1+1
-field 22252 2 effect0_1..cut1_1+1
-field 22256 2 effect0_1..cut2_1+1
-field 22260 2 effect0_1..cut3_1+1
-field 22264 2 effect0_1..cut0_1+1
-field 22268 2 effect0_1..cut1_1+1
-field 22272 2 effect0_1..cut2_1+1
-field 22276 2 effect0_1..cut3_1+1
-field 22280 2 effect0_1..one0_3+1
-field 22284 2 effect0_1..one1_3+1
-field 22288 2 effect0_1..one2_3+1
-field 22292 2 effect0_1..one3_3+1
-field 22300 2 effect0_1..effect0_11+1
-field 22304 2 effect0_1..effect1_11+1
-field 22308 2 effect0_1..effect2_11+1
-field 22312 2 effect0_1..one0_3+1
-field 22316 2 effect0_1..one1_3+1
-field 22320 2 effect0_1..one2_3+1
-field 22324 2 effect0_1..one3_3+1
-field 22328 2 effect0_1..one0_3+1
-field 22332 2 effect0_1..one1_3+1
-field 22336 2 effect0_1..one2_3+1
-field 22340 2 effect0_1..one3_3+1
-field 22344 2 effect0_1..map0_1+1
-field 22348 2 effect0_1..map1_1+1
-field 22352 2 effect0_1..map2_1+1
-field 22356 2 effect0_1..map3_1+1
-field 22360 2 defer0_9..effect3_9-1
-field 22364 2 defer0_9..effect3_9-1
-field 22368 2 defer1_9..effect3_9-1
-field 22372 2 defer1_9..effect3_9-1
-field 22376 2 defer2_9..effect3_9-1
-field 22380 2 defer2_9..effect3_9-1
-field 22384 2 defer3_9..effect3_9-1
-field 22388 2 defer3_9..effect3_9-1
-field 22392 2 effect0_1..map0_1+1
-field 22396 2 effect0_1..map1_1+1
-field 22400 2 effect0_1..map2_1+1
-field 22404 2 effect0_1..map3_1+1
-field 22408 2 effect0_1..one0_3+1
-field 22412 2 effect0_1..one1_3+1
-field 22416 2 effect0_1..one2_3+1
-field 22420 2 effect0_1..one3_3+1
-field 22444 2 pitch_4..effects_7-1
-field 22454 2 pitch_4..effects_7-1
-field 22458 2 pitch_7+1
-field 22468 2 pitch_4..effects_7-1
-field 22472 2 pitch_7..lookup_7+1
-field 22482 2 pitch_7..synced_4+1
-field 22498 2 pitch_7..lookup_7+1
-field 22528 2 several_1..synced_6+1
-field 22550 2 several_1..lookup_5+1
-field 22566 2 several_1..lookup_6+1
-field 22694 2 several_1..synced_5+1
-field 22706 2 several_1..synced_5+1
-field 22864 2 several_1+1
-field 22906 2 several_1..effects_9+1
-field 23286 2 several_1..synced_5+1
-field 23296 2 several_1..synced_5+1
-field 23306 2 several_1..synced_5+1
-field 23420 2 several_1..effects_9+1
-field 23592 2 several_1..effects_9+1
-field 24058 2 cut_3..synced_6+1
-field 24102 2 cut_3..align_1+1
-field 24110 2 effect0_2..align_1+1
-field 24128 2 cut_3..synced_4+1
-field 24178 2 cut_3..synced_2+1
-field 24352 2 effects_8..cut_4-1
-field 24400 2 cut_3..align_1+1
-field 24408 2 effect0_2..align_1+1
-field 24452 2 cut_3..synced_4+1
-field 24476 2 cut_3..synced_6+1
-field 24546 2 cut_3..synced_6+1
-field 24592 2 cut_3..lookup_2+1
-field 24598 2 cut_3..lookup_2+1
-field 24610 2 cut_3..lookup_2+1
-field 24636 2 cut_3..synced_6+1
-field 24664 2 cut_3..lookup_2+1
-field 24670 2 cut_3..lookup_2+1
-field 24704 2 several_1..cut_4-1
-field 24720 2 cut_3..synced_6+1
-field 24836 2 cut_3..lookup_5+1
-field 24852 2 cut_3..lookup_6+1
-field 24978 2 cut_3..lookup_7+1
-field 25018 2 effects_9..synced3_1+1
-field 25020 2 effects_9..effect0_2+1
-field 25022 2 effects_9..effect1_2+1
-field 25024 2 effects_9..effect2_2+1
-field 25026 2 effects_9..effect3_2+1
-field 25028 2 effects_9..square0_1+1
-field 25030 2 effects_9..square1_1+1
-field 25032 2 effects_9..square2_1+1
-field 25034 2 effects_9..square3_1+1
-field 25036 2 effects_9..one0_1+1
-field 25038 2 effects_9..one1_1+1
-field 25040 2 effects_9..one2_1+1
-field 25066 2 effects_9..lg3_2+1
-field 25074 2 effects_9..defer0_2+1
-field 25082 2 effects_9..defer1_2+1
-field 25090 2 effects_9..defer2_2+1
-field 25270 2 several_3..one3_1+1
-field 25272 2 several_3..counted0_1+1
-field 25274 2 several_3..counted1_1+1
-field 25276 2 several_3..counted2_1+1
-field 25278 2 several_3..counted3_1+1
-field 25280 2 several_3..two0_1+1
-field 25282 2 several_3..two1_1+1
-field 25284 2 several_3..two2_1+1
-field 25286 2 several_3..two3_1+1
-field 25288 2 several_3..three0_1+1
-field 25290 2 several_3..three1_1+1
-field 25292 2 several_3..three2_1+1
-field 25294 2 several_3..three3_1+1
-field 25296 2 several_3..envelope0_1+1
-field 25298 2 several_3..envelope1_1+1
-field 25300 2 several_3..envelope2_1+1
-field 25302 2 several_3..envelope3_1+1
-field 25304 2 several_3..countedthree0_1+1
-field 25306 2 several_3..countedthree1_1+1
-field 25308 2 several_3..countedthree2_1+1
-field 25310 2 synced_2..copy_4+1
-field 25312 2 synced_2..synced0_1+1
-field 25314 2 synced_2..synced1_1+1
-field 25316 2 synced_2..synced2_1+1
-field 25750 2 effect0_1..synced_2-1
-field 25774 2 synced_7..sync_7+1
-field 25836 2 sync_3..synced_7-1
-field 25894 2 sync_3..synced_7-1
-field 25952 2 sync_3..synced_7-1
-field 26010 2 sync_3..synced_7-1
-field 26392 2 claims_1..synced_7-1
-field 26754 2 sync_3..sync_8-1
-field 26758 2 sync_3..sync_8-1
-field 26792 2 sync_3..sync_8-1
-field 26834 2 effect0_1..sync_8-1
-field 26858 2 synced_9..sync_7+1
-field 26920 2 sync_3..synced_9-1
-field 26978 2 sync_3..synced_9-1
-field 27036 2 sync_3..synced_9-1
-field 27094 2 sync_3..synced_9-1
-field 27170 2 sync_8..synced_9-1
-field 27230 2 sync_8..synced_9-1
-field 27290 2 sync_8..synced_9-1
-field 27306 2 copysync_5..cut_1+1
-field 27552 2 copysync_5..cut_1+1
-field 27556 2 copy_3..synced_9-1
-field 27558 2 effect0_1..sync_8+1
-field 27560 2 effect0_1..sync_8+1
-field 27562 2 effect0_1..sync_8+1
-field 27564 2 effect0_1..sync_8+1
-field 27566 2 effect0_1..sync_8+1
-field 27568 2 effect0_1..sync_8+1
-field 27570 2 effect0_1..sync_8+1
-field 27572 2 effect0_1..sync_8+1
-field 27574 2 effect0_1..sync_8+1
-field 27576 2 effect0_1..sync_8+1
-field 27578 2 effect0_1..sync_8+1
-field 27580 2 effect0_1..sync_8+1
-field 27586 2 claims_1..copysync_5-1
-field 27596 2 copydefer_1..copysync_5-1
-field 27604 2 copydefer_1..copysync_5-1
-field 27610 2 copydefer_1..effect3_9+1
-field 27614 2 copy_3..sync_4-1
-field 27630 2 sync_3..copysync_2-1
-field 27642 2 synced_11..sync_7+1
-field 27650 2 sync_10..copysync_4+1
-field 27654 2 sync_10..copysync_4+1
-field 27658 2 copysync_5..sync_10-1
-field 27662 2 copysync_3..copysync_4+1
-field 27674 2 sync_6..copysync_4+1
-field 27678 2 claims_1..copysync_3-1
-field 27682 2 sync_3..copysync_3-1
-field 27690 2 copysync_4+1
-field 27694 2 copy_3..sync_6-1
-field 27698 2 copysync_1..sync_6-1
-field 27712 2 copydefer_1..copysync_4-1
-field 27726 2 copydefer_1..copysync_4-1
-field 27760 2 pitch_3..copysync_4-1
-field 27812 2 effects_6..copysync_4-1
-field 27848 2 effect0_1..synced_2+1
-field 27850 2 effect0_1..synced_2+1
-field 27852 2 effect0_1..synced_2+1
-field 27854 2 effect0_1..synced_2+1
-field 27856 2 effect0_1..synced_2+1
-field 27858 2 effect0_1..synced_2+1
-field 27860 2 effect0_1..synced_2+1
-field 27862 2 effect0_1..synced_2+1
-field 27864 2 effect0_1..synced_2+1
-field 27866 2 effect0_1..synced_2+1
-field 27868 2 effect0_1..synced_2+1
-field 27870 2 effect0_1..synced_2+1
-field 27908 2 synced_4..cut_1+1
-field 27912 2 several_1..sync_7-1
-field 27938 2 synced_2..sync_7-1
-field 27950 2 several_1..sync_7-1
-field 27960 2 synced_4..cut_1+1
-field 27984 2 synced_4..cut_1+1
-field 27990 2 synced_2..sync_7-1
-field 28000 2 synced_2..sync_7-1
-field 28016 2 several_1..sync_7-1
-field 28052 2 several_1..sync_7-1
-field 28306 2 effects_9..sync_7-1
-field 28338 2 several_1..sync_7-1
-field 28352 2 synced_4..lookup_7+1
-field 28358 2 effects_9..sync_7-1
-field 28372 2 synced_2..sync_7-1
-field 28422 2 effects_9..sync_7-1
-field 28436 2 synced_2..sync_7-1
-field 28534 2 synced_2..sync_7-1
-field 28682 2 sync_8..sync_7-1
-field 28824 2 synced_2..sync_7-1
-field 28918 2 synced_4..cut_1+1
-field 29018 2 synced_4..cut_1+1
-field 29118 2 synced_4..cut_1+1
-field 29218 2 synced_4..cut_1+1
-field 29432 2 several_1..sync_7-1
-field 29442 2 synced_4..cut_1+1
-field 29460 2 effect0_1..sync_7-1
-field 29464 2 effects_7..sync_7-1
-field 29472 2 synced_6..sync_7-1
-field 29500 2 cut_3..sync_7-1
-field 29510 2 several_1..sync_7-1
-field 29528 2 several_1..sync_7-1
-field 29538 2 several_1..sync_7-1
-field 29542 2 synced_4..lookup_7+1
-field 29564 2 effects_7..sync_7-1
-field 29570 2 synced_6..sync_7-1
-field 29614 2 effects_7..sync_7-1
-field 29624 2 synced_6..sync_7-1
-field 29802 2 lookup_1..lookup_3+1
-field 29810 2 effects_8..synced_4-1
-field 29924 2 lookup_1..lookup_2+1
-field 30034 2 lookup_1..lookup_6+1
-field 30070 2 effect0_2..align_1+1
-field 30084 2 lookup_1..lookup_7+1
-field 30096 2 lookup_1..synced3_1+1
-field 30236 2 several_2..synced_4-1
-field 30260 2 effects_9..synced_4-1
-field 30304 2 lookup_1..lookup_3+1
-field 30312 2 effects_8..synced_4-1
-field 30650 2 lookup_1..lookup_2+1
-field 30690 2 effects_9..synced_4-1
-field 30704 2 lookup_1..lookup_2+1
-field 30710 2 lookup_1..lookup_2+1
-field 30720 2 lookup_1..lookup_2+1
-field 30758 2 lookup_1..lookup_3+1
-field 30802 2 lookup_1..lookup_2+1
-field 30808 2 lookup_1..lookup_2+1
-field 30814 2 effects_9..synced_4-1
-field 30924 2 effects_9..synced_4-1
-field 30940 2 effects_9..synced_4-1
-field 30972 2 cut_3..synced_4-1
-field 31028 2 lookup_1..align_1+1
-field 31064 2 lookup_1..lookup_5+1
-field 31084 2 lookup_1..lookup_6+1
-field 31100 2 lookup_1+1
-field 31128 2 lookup_1..lookup_2+1
-field 31174 2 lookup_1..lookup_7+1
-field 31210 2 lookup_1..lookup_5+1
-field 31232 2 lookup_1..lookup_6+1
-field 31240 2 lookup_1..cut_2+1
-field 31246 2 lookup_1..lookup_2+1
-field 31264 2 lookup_1..lookup_6+1
-field 31270 2 lookup_1..lookup_5+1
-field 31282 2 lookup_1..lookup_6+1
-field 31290 2 lookup_1..cut_2+1
-field 31296 2 lookup_1..lookup_2+1
-field 31306 2 effects_9..synced_4-1
-field 31318 2 lookup_1..lookup_2+1
-field 31358 2 cut_3..synced_4-1
-field 31406 2 lookup_1..lookup_2+1
-field 31412 2 lookup_1..lookup_2+1
-field 31420 2 lookup_1..lookup_2+1
-field 31460 2 lookup_1..lookup_2+1
-field 31466 2 lookup_1..lookup_2+1
-field 31482 2 effects_9..synced_4-1
-field 31508 2 cut_2..lookup_7+1
-field 31512 2 lookup_1-1
-field 31704 2 lookup_3..lookup_6+1
-field 31742 2 effects_9..lookup_2-1
-field 31940 2 lookup_3..lookup_6+1
-field 31948 2 lookup_3..lookup_7+1
-field 32226 2 lookup_4..lookup_6+1
-field 32264 2 lookup_4+1
-field 32274 2 lookup_4+1
-field 32322 2 lookup_4+1
-field 32330 2 lookup_4+1
-field 32338 2 lookup_4+1
-field 32348 2 lookup_4+1
-field 32352 2 lookup_4..synced3_1+1
-field 32356 2 effect0_2..lg3_2+2 defer0_2..align_1+1
-field 32362 2 lookup_4+1
-field 32376 2 lookup_4+1
-field 32380 2 lookup_4+1
-field 32422 2 lookup_4..copy_4+1
-field 32448 2 lookup_4+1
-field 32464 2 lookup_4+1
-field 32626 2 lookup_4..lookup_7+1
-field 32630 2 lookup_4..lookup_6+1
-field 32716 2 lookup_4..lookup_6+1
-field 32724 2 lookup_4..lookup_7+1
-field 32786 2 lookup_3-1
-field 32792 2 lookup_3-1
-field 32840 2 lookup_5..lookup_6+1
-field 33002 2 lookup_6..synced3_1+1
-field 33012 2 effect0_2..align_1+1
-field 33026 2 lookup_6..synced3_1+1
-field 33036 2 lookup_6+1
-field 33044 2 lookup_6..lookup_7+1
-field 33060 2 effect0_2..lk0_1+1
-field 33062 2 effect0_2..lk1_1+1
-field 33064 2 effect0_2..lk2_1+1
-field 33066 2 effect0_2..lk3_1+1
-field 33092 2 effect0_2..lc0_1+1
-field 33094 2 effect0_2..lc1_1+1
-field 33096 2 effect0_2..lc2_1+1
-field 33098 2 effect0_2..lc3_1+1
-field 33124 2 effect0_2..lt0_1+1
-field 33126 2 effect0_2..lt1_1+1
-field 33128 2 effect0_2..lt2_1+1
-field 33130 2 effect0_2..lt3_1+1
-field 33156 2 effect0_2..ln0_1+1
-field 33158 2 effect0_2..ln1_1+1
-field 33160 2 effect0_2..ln2_1+1
-field 33162 2 effect0_2..ln3_1+1
-field 33188 2 effect0_2..lb0_1+1
-field 33190 2 effect0_2..lb1_1+1
-field 33192 2 effect0_2..lb2_1+1
-field 33194 2 effect0_2..lb3_1+1
-field 33220 2 effect0_2..lv0_1+1
-field 33222 2 effect0_2..lv1_1+1
-field 33224 2 effect0_2..lv2_1+1
-field 33226 2 effect0_2..lv3_1+1
-field 33252 2 effect0_2..le0_1+1
-field 33254 2 effect0_2..le1_1+1
-field 33256 2 effect0_2..le2_1+1
-field 33258 2 effect0_2..le3_1+1
-field 33284 2 effect0_2..lf0_1+1
-field 33286 2 effect0_2..lf1_1+1
-field 33288 2 effect0_2..lf2_1+1
-field 33290 2 effect0_2..lf3_1+1
-field 33316 2 effect0_2..lg0_1+1
-field 33318 2 effect0_2..lg1_1+1
-field 33320 2 effect0_2..lg2_1+1
-field 33322 2 effect0_2..lg3_1+1
-field 33348 2 effect0_2..lh0_1+1
-field 33350 2 effect0_2..lh1_1+1
-field 33352 2 effect0_2..lh2_1+1
-field 33354 2 effect0_2..lh3_1+1
-field 33382 2 effect0_2+1
-field 33384 2 effect0_2..effect1_2+1
-field 33386 2 effect0_2..effect2_2+1
-field 33412 2 effect0_2..one3_1+1
-field 33414 2 effect0_2..counted0_1+1
-field 33416 2 effect0_2..counted1_1+1
-field 33418 2 effect0_2..counted2_1+1
-field 33444 2 effect0_2..counted3_1+1
-field 33446 2 effect0_2..two0_1+1
-field 33448 2 effect0_2..two1_1+1
-field 33450 2 effect0_2..two2_1+1
-field 33476 2 effect0_2..two3_1+1
-field 33478 2 effect0_2..three0_1+1
-field 33480 2 effect0_2..three1_1+1
-field 33482 2 effect0_2..three2_1+1
-field 33508 2 effect0_2..three3_1+1
-field 33510 2 effect0_2..envelope0_1+1
-field 33512 2 effect0_2..envelope1_1+1
-field 33514 2 effect0_2..envelope2_1+1
-field 33540 2 effect0_2..envelope3_1+1
-field 33542 2 effect0_2..countedthree0_1+1
-field 33544 2 effect0_2..countedthree1_1+1
-field 33546 2 effect0_2..countedthree2_1+1
-field 34082 2 lookup_3..lookup_7-1
-field 34250 2 effects_9..lookup_7-1
-field 34296 2 lookup_4..lookup_7-1
-field 34304 2 effects_8..lookup_7-1
-field 34478 2 lookup_7-1
-field 34500 2 cut_1..synced3_1+1
-field 34518 2 several_2..lookup_7-1
-field 34728 2 effects_9..lookup_7-1
-field 34888 2 lookup_7-1
-field 34902 2 cut_1..synced3_1+1
-field 34922 2 effect0_2..align_1+1
-field 35044 2 effects_9..lookup_7-1
-field 35084 2 lookup_4..lookup_7-1
-field 35092 2 effects_8..lookup_7-1
-field 35152 2 several_2..lookup_7-1
-field 35310 2 sync_3..lookup_7-1
-field 35442 2 effects_9..lookup_7-1
-field 35694 2 lookup_7-1
-field 35698 2 lookup_7-1
-field 35726 2 cut_1..synced3_1+1
-field 35732 2 effects_9..lookup_7-1
-field 35796 2 effects_9..lookup_7-1
-field 35822 2 lookup_4..lookup_7-1
-field 35992 2 effects_9..lookup_7-1
-field 36026 2 effects_9..lookup_7-1
-field 36050 2 effects_9..lookup_7-1
-field 36060 2 lookup_6..lookup_7-1
-field 36146 2 lookup_7-1
-field 36222 2 effects_9..lookup_7-1
-field 36252 2 cut_3..lookup_7-1
-field 36280 2 effects_9..lookup_7-1
-field 36322 2 cut_1..align_1+1
-field 36394 2 lookup_6..lookup_7-1
-field 36434 2 lookup_6..lookup_7-1
-field 36456 2 lookup_7-1
-field 36472 2 cut_1..synced3_1+1
-field 36484 2 effect0_2..align_1+1
-field 36580 2 cut_4..lookup_7-1
-field 36602 2 effects_9..lookup_7-1
-field 36638 2 lookup_4..lookup_7-1
-field 36674 2 lookup_7-1
-field 36742 2 lookup_3..lookup_7-1
-field 36854 2 effects_8..lookup_7-1
-field 36866 2 cut_4..lookup_7-1
-field 36924 2 effects_9..lookup_7-1
-field 36968 2 lookup_6..lookup_7-1
-field 36986 2 lookup_7-1
-field 37062 2 several_1..lookup_7-1
-field 37118 2 effects_9..lookup_7-1
-field 37164 2 cut_4..lookup_7-1
-field 37174 2 effects_9..lookup_7-1
+field 22222 2 effect0_1..effect2_11+1
+field 22224 2 effect0_1..defer3_1+1
+field 22226 2 effect0_1..effect2_11+1
+field 22228 2 effect0_1..effect1_11+1
+field 22230 2 effect0_1..effect0_11+1
+field 22234 2 effect3_1..general3_1+1
+field 22236 2 effect2_1..general2_1+1
+field 22238 2 effect1_1..general1_1+1
+field 22240 2 effect0_1..general0_1+1
+field 22242 2 effect0_1..rate3_2+1
+field 22244 2 effect3_20..square3_3+1
+field 22246 2 effect3_1..one3_3+1
+field 22248 2 effect3_1..cut3_1+1
+field 22250 2 effect3_1..map3_1+1
+field 22252 2 effect3_1..defer3_1+1
+field 22254 2 effect0_1..rate2_2+1
+field 22256 2 effect2_20..square2_3+1
+field 22258 2 effect2_1..one2_3+1
+field 22260 2 effect2_1..cut2_1+1
+field 22262 2 effect2_1..map2_1+1
+field 22264 2 effect2_1..defer2_1+1
+field 22266 2 effect0_1..rate1_2+1
+field 22268 2 effect1_20..square1_3+1
+field 22270 2 effect1_1..one1_3+1
+field 22272 2 effect1_1..cut1_1+1
+field 22274 2 effect1_1..map1_1+1
+field 22276 2 effect1_1..defer1_1+1
+field 22278 2 effect0_1..rate0_2+1
+field 22280 2 effect0_20..square0_3+1
+field 22282 2 effect0_1..one0_3+1
+field 22284 2 effect0_1..cut0_1+1
+field 22286 2 effect0_1..map0_1+1
+field 22288 2 effect0_1..defer0_1+1
+field 22374 2 restart_2..effect3_9-1
+field 22378 2 effect0_1..effect3_11+1
+field 22382 2 effect0_1..effect3_11+1
+field 22386 2 effect0_1..effect3_11+1
+field 22390 2 effect0_1..effect3_11+1
+field 22410 2 effect0_1..effect0_11+1
+field 22414 2 effect0_1..effect0_11+1
+field 22418 2 effect0_1..effect0_11+1
+field 22422 2 effect0_1..effect0_11+1
+field 22426 2 effect0_1..effect1_11+1
+field 22430 2 effect0_1..effect1_11+1
+field 22434 2 effect0_1..effect1_11+1
+field 22438 2 effect0_1..effect1_11+1
+field 22442 2 effect0_1..effect2_11+1
+field 22446 2 effect0_1..effect2_11+1
+field 22450 2 effect0_1..effect2_11+1
+field 22454 2 effect0_1..effect2_11+1
+field 22462 2 effect0_1..effect0_11+1
+field 22466 2 effect0_1..effect1_11+1
+field 22470 2 effect0_1..effect2_11+1
+field 22474 2 effect0_1..cut0_1+1
+field 22478 2 effect0_1..cut1_1+1
+field 22482 2 effect0_1..cut2_1+1
+field 22486 2 effect0_1..cut3_1+1
+field 22490 2 effect0_1..cut0_1+1
+field 22494 2 effect0_1..cut1_1+1
+field 22498 2 effect0_1..cut2_1+1
+field 22502 2 effect0_1..cut3_1+1
+field 22506 2 effect0_1..one0_3+1
+field 22510 2 effect0_1..one1_3+1
+field 22514 2 effect0_1..one2_3+1
+field 22518 2 effect0_1..one3_3+1
+field 22526 2 effect0_1..effect0_11+1
+field 22530 2 effect0_1..effect1_11+1
+field 22534 2 effect0_1..effect2_11+1
+field 22538 2 effect0_1..one0_3+1
+field 22542 2 effect0_1..one1_3+1
+field 22546 2 effect0_1..one2_3+1
+field 22550 2 effect0_1..one3_3+1
+field 22554 2 effect0_1..one0_3+1
+field 22558 2 effect0_1..one1_3+1
+field 22562 2 effect0_1..one2_3+1
+field 22566 2 effect0_1..one3_3+1
+field 22570 2 effect0_1..map0_1+1
+field 22574 2 effect0_1..map1_1+1
+field 22578 2 effect0_1..map2_1+1
+field 22582 2 effect0_1..map3_1+1
+field 22586 2 defer0_9..effect3_9-1
+field 22590 2 defer0_9..effect3_9-1
+field 22594 2 defer1_9..effect3_9-1
+field 22598 2 defer1_9..effect3_9-1
+field 22602 2 defer2_9..effect3_9-1
+field 22606 2 defer2_9..effect3_9-1
+field 22610 2 defer3_9..effect3_9-1
+field 22614 2 defer3_9..effect3_9-1
+field 22618 2 effect0_1..map0_1+1
+field 22622 2 effect0_1..map1_1+1
+field 22626 2 effect0_1..map2_1+1
+field 22630 2 effect0_1..map3_1+1
+field 22634 2 effect0_1..one0_3+1
+field 22638 2 effect0_1..one1_3+1
+field 22642 2 effect0_1..one2_3+1
+field 22646 2 effect0_1..one3_3+1
+field 22670 2 pitch_4..effects_7-1
+field 22680 2 pitch_4..effects_7-1
+field 22684 2 pitch_7+1
+field 22694 2 pitch_4..effects_7-1
+field 22698 2 pitch_7..lookup_7+1
+field 22708 2 pitch_7..synced_4+1
+field 22724 2 pitch_7..lookup_7+1
+field 22754 2 several_1..synced_6+1
+field 22776 2 several_1..lookup_5+1
+field 22792 2 several_1..lookup_6+1
+field 22920 2 several_1..synced_5+1
+field 22932 2 several_1..synced_5+1
+field 23090 2 several_1+1
+field 23132 2 several_1..effects_9+1
+field 23512 2 several_1..synced_5+1
+field 23522 2 several_1..synced_5+1
+field 23532 2 several_1..synced_5+1
+field 23646 2 several_1..effects_9+1
+field 23818 2 several_1..effects_9+1
+field 24284 2 cut_3..synced_6+1
+field 24328 2 cut_3..align_1+1
+field 24336 2 effect0_2..align_1+1
+field 24354 2 cut_3..synced_4+1
+field 24404 2 cut_3..synced_2+1
+field 24578 2 effects_8..cut_4-1
+field 24626 2 cut_3..align_1+1
+field 24634 2 effect0_2..align_1+1
+field 24678 2 cut_3..synced_4+1
+field 24702 2 cut_3..synced_6+1
+field 24772 2 cut_3..synced_6+1
+field 24818 2 cut_3..lookup_2+1
+field 24824 2 cut_3..lookup_2+1
+field 24836 2 cut_3..lookup_2+1
+field 24862 2 cut_3..synced_6+1
+field 24890 2 cut_3..lookup_2+1
+field 24896 2 cut_3..lookup_2+1
+field 24930 2 several_1..cut_4-1
+field 24946 2 cut_3..synced_6+1
+field 25062 2 cut_3..lookup_5+1
+field 25078 2 cut_3..lookup_6+1
+field 25204 2 cut_3..lookup_7+1
+field 25246 2 effects_9..synced3_1+1
+field 25248 2 effects_9..effect0_2+1
+field 25250 2 effects_9..effect1_2+1
+field 25252 2 effects_9..effect2_2+1
+field 25254 2 effects_9..effect3_2+1
+field 25256 2 effects_9..square0_1+1
+field 25258 2 effects_9..square1_1+1
+field 25260 2 effects_9..square2_1+1
+field 25262 2 effects_9..square3_1+1
+field 25264 2 effects_9..one0_1+1
+field 25266 2 effects_9..one1_1+1
+field 25268 2 effects_9..one2_1+1
+field 25294 2 effects_9..lg3_2+1
+field 25302 2 effects_9..defer0_2+1
+field 25310 2 effects_9..defer1_2+1
+field 25318 2 effects_9..defer2_2+1
+field 25498 2 several_3..one3_1+1
+field 25500 2 several_3..counted0_1+1
+field 25502 2 several_3..counted1_1+1
+field 25504 2 several_3..counted2_1+1
+field 25506 2 several_3..counted3_1+1
+field 25508 2 several_3..two0_1+1
+field 25510 2 several_3..two1_1+1
+field 25512 2 several_3..two2_1+1
+field 25514 2 several_3..two3_1+1
+field 25516 2 several_3..three0_1+1
+field 25518 2 several_3..three1_1+1
+field 25520 2 several_3..three2_1+1
+field 25522 2 several_3..three3_1+1
+field 25524 2 several_3..envelope0_1+1
+field 25526 2 several_3..envelope1_1+1
+field 25528 2 several_3..envelope2_1+1
+field 25530 2 several_3..envelope3_1+1
+field 25532 2 several_3..countedthree0_1+1
+field 25534 2 several_3..countedthree1_1+1
+field 25536 2 several_3..countedthree2_1+1
+field 25538 2 synced_2..copy_4+1
+field 25540 2 synced_2..synced0_1+1
+field 25542 2 synced_2..synced1_1+1
+field 25544 2 synced_2..synced2_1+1
+field 25978 2 effect0_1..synced_2-1
+field 26002 2 synced_7..sync_7+1
+field 26064 2 sync_3..synced_7-1
+field 26122 2 sync_3..synced_7-1
+field 26180 2 sync_3..synced_7-1
+field 26238 2 sync_3..synced_7-1
+field 26620 2 claims_1..synced_7-1
+field 26982 2 sync_3..sync_8-1
+field 26986 2 sync_3..sync_8-1
+field 27020 2 sync_3..sync_8-1
+field 27062 2 effect0_1..sync_8-1
+field 27086 2 synced_9..sync_7+1
+field 27148 2 sync_3..synced_9-1
+field 27206 2 sync_3..synced_9-1
+field 27264 2 sync_3..synced_9-1
+field 27322 2 sync_3..synced_9-1
+field 27398 2 sync_8..synced_9-1
+field 27458 2 sync_8..synced_9-1
+field 27518 2 sync_8..synced_9-1
+field 27534 2 copysync_5..cut_1+1
+field 27780 2 copysync_5..cut_1+1
+field 27784 2 copy_3..synced_9-1
+field 27786 2 effect0_1..sync_8+1
+field 27788 2 effect0_1..sync_8+1
+field 27790 2 effect0_1..sync_8+1
+field 27792 2 effect0_1..sync_8+1
+field 27794 2 effect0_1..sync_8+1
+field 27796 2 effect0_1..sync_8+1
+field 27798 2 effect0_1..sync_8+1
+field 27800 2 effect0_1..sync_8+1
+field 27802 2 effect0_1..sync_8+1
+field 27804 2 effect0_1..sync_8+1
+field 27806 2 effect0_1..sync_8+1
+field 27808 2 effect0_1..sync_8+1
+field 27814 2 claims_1..copysync_5-1
+field 27824 2 copydefer_1..copysync_5-1
+field 27832 2 copydefer_1..copysync_5-1
+field 27838 2 copydefer_1..effect3_9+1
+field 27842 2 copy_3..sync_4-1
+field 27858 2 sync_3..copysync_2-1
+field 27870 2 synced_11..sync_7+1
+field 27878 2 sync_10..copysync_4+1
+field 27882 2 sync_10..copysync_4+1
+field 27886 2 copysync_5..sync_10-1
+field 27890 2 copysync_3..copysync_4+1
+field 27902 2 sync_6..copysync_4+1
+field 27906 2 claims_1..copysync_3-1
+field 27910 2 sync_3..copysync_3-1
+field 27918 2 copysync_4+1
+field 27922 2 copy_3..sync_6-1
+field 27926 2 copysync_1..sync_6-1
+field 27940 2 copydefer_1..copysync_4-1
+field 27954 2 copydefer_1..copysync_4-1
+field 27988 2 pitch_3..copysync_4-1
+field 28040 2 effects_6..copysync_4-1
+field 28076 2 effect0_1..synced_2+1
+field 28078 2 effect0_1..synced_2+1
+field 28080 2 effect0_1..synced_2+1
+field 28082 2 effect0_1..synced_2+1
+field 28084 2 effect0_1..synced_2+1
+field 28086 2 effect0_1..synced_2+1
+field 28088 2 effect0_1..synced_2+1
+field 28090 2 effect0_1..synced_2+1
+field 28092 2 effect0_1..synced_2+1
+field 28094 2 effect0_1..synced_2+1
+field 28096 2 effect0_1..synced_2+1
+field 28098 2 effect0_1..synced_2+1
+field 28136 2 synced_4..cut_1+1
+field 28140 2 several_1..sync_7-1
+field 28166 2 synced_2..sync_7-1
+field 28178 2 several_1..sync_7-1
+field 28188 2 synced_4..cut_1+1
+field 28212 2 synced_4..cut_1+1
+field 28218 2 synced_2..sync_7-1
+field 28228 2 synced_2..sync_7-1
+field 28244 2 several_1..sync_7-1
+field 28280 2 several_1..sync_7-1
+field 28534 2 effects_9..sync_7-1
+field 28566 2 several_1..sync_7-1
+field 28580 2 synced_4..lookup_7+1
+field 28586 2 effects_9..sync_7-1
+field 28600 2 synced_2..sync_7-1
+field 28650 2 effects_9..sync_7-1
+field 28664 2 synced_2..sync_7-1
+field 28762 2 synced_2..sync_7-1
+field 28910 2 sync_8..sync_7-1
+field 29052 2 synced_2..sync_7-1
+field 29146 2 synced_4..cut_1+1
+field 29246 2 synced_4..cut_1+1
+field 29346 2 synced_4..cut_1+1
+field 29446 2 synced_4..cut_1+1
+field 29660 2 several_1..sync_7-1
+field 29670 2 synced_4..cut_1+1
+field 29688 2 effect0_1..sync_7-1
+field 29692 2 effects_7..sync_7-1
+field 29700 2 synced_6..sync_7-1
+field 29728 2 cut_3..sync_7-1
+field 29738 2 several_1..sync_7-1
+field 29756 2 several_1..sync_7-1
+field 29766 2 several_1..sync_7-1
+field 29770 2 synced_4..lookup_7+1
+field 29792 2 effects_7..sync_7-1
+field 29798 2 synced_6..sync_7-1
+field 29842 2 effects_7..sync_7-1
+field 29852 2 synced_6..sync_7-1
+field 30030 2 lookup_1..lookup_3+1
+field 30038 2 effects_8..synced_4-1
+field 30152 2 lookup_1..lookup_2+1
+field 30262 2 lookup_1..lookup_6+1
+field 30298 2 effect0_2..align_1+1
+field 30312 2 lookup_1..lookup_7+1
+field 30324 2 lookup_1..synced3_1+1
+field 30464 2 several_2..synced_4-1
+field 30488 2 effects_9..synced_4-1
+field 30532 2 lookup_1..lookup_3+1
+field 30540 2 effects_8..synced_4-1
+field 30878 2 lookup_1..lookup_2+1
+field 30918 2 effects_9..synced_4-1
+field 30932 2 lookup_1..lookup_2+1
+field 30938 2 lookup_1..lookup_2+1
+field 30948 2 lookup_1..lookup_2+1
+field 30986 2 lookup_1..lookup_3+1
+field 31030 2 lookup_1..lookup_2+1
+field 31036 2 lookup_1..lookup_2+1
+field 31042 2 effects_9..synced_4-1
+field 31152 2 effects_9..synced_4-1
+field 31168 2 effects_9..synced_4-1
+field 31200 2 cut_3..synced_4-1
+field 31256 2 lookup_1..align_1+1
+field 31292 2 lookup_1..lookup_5+1
+field 31312 2 lookup_1..lookup_6+1
+field 31328 2 lookup_1+1
+field 31356 2 lookup_1..lookup_2+1
+field 31402 2 lookup_1..lookup_7+1
+field 31438 2 lookup_1..lookup_5+1
+field 31460 2 lookup_1..lookup_6+1
+field 31468 2 lookup_1..cut_2+1
+field 31474 2 lookup_1..lookup_2+1
+field 31492 2 lookup_1..lookup_6+1
+field 31498 2 lookup_1..lookup_5+1
+field 31510 2 lookup_1..lookup_6+1
+field 31518 2 lookup_1..cut_2+1
+field 31524 2 lookup_1..lookup_2+1
+field 31534 2 effects_9..synced_4-1
+field 31546 2 lookup_1..lookup_2+1
+field 31586 2 cut_3..synced_4-1
+field 31634 2 lookup_1..lookup_2+1
+field 31640 2 lookup_1..lookup_2+1
+field 31648 2 lookup_1..lookup_2+1
+field 31688 2 lookup_1..lookup_2+1
+field 31694 2 lookup_1..lookup_2+1
+field 31710 2 effects_9..synced_4-1
+field 31736 2 cut_2..lookup_7+1
+field 31740 2 lookup_1-1
+field 31932 2 lookup_3..lookup_6+1
+field 31970 2 effects_9..lookup_2-1
+field 32168 2 lookup_3..lookup_6+1
+field 32176 2 lookup_3..lookup_7+1
+field 32454 2 lookup_4..lookup_6+1
+field 32492 2 lookup_4+1
+field 32502 2 lookup_4+1
+field 32550 2 lookup_4+1
+field 32558 2 lookup_4+1
+field 32566 2 lookup_4+1
+field 32576 2 lookup_4+1
+field 32580 2 lookup_4..synced3_1+1
+field 32584 2 effect0_2..lg3_2+2 defer0_2..align_1+1
+field 32590 2 lookup_4+1
+field 32604 2 lookup_4+1
+field 32608 2 lookup_4+1
+field 32650 2 lookup_4..copy_4+1
+field 32676 2 lookup_4+1
+field 32692 2 lookup_4+1
+field 32854 2 lookup_4..lookup_7+1
+field 32858 2 lookup_4..lookup_6+1
+field 32944 2 lookup_4..lookup_6+1
+field 32952 2 lookup_4..lookup_7+1
+field 33014 2 lookup_3-1
+field 33020 2 lookup_3-1
+field 33068 2 lookup_5..lookup_6+1
+field 33230 2 lookup_6..synced3_1+1
+field 33240 2 effect0_2..align_1+1
+field 33254 2 lookup_6..synced3_1+1
+field 33264 2 lookup_6+1
+field 33272 2 lookup_6..lookup_7+1
+field 33288 2 effect0_2..lk0_1+1
+field 33290 2 effect0_2..lk1_1+1
+field 33292 2 effect0_2..lk2_1+1
+field 33294 2 effect0_2..lk3_1+1
+field 33320 2 effect0_2..lc0_1+1
+field 33322 2 effect0_2..lc1_1+1
+field 33324 2 effect0_2..lc2_1+1
+field 33326 2 effect0_2..lc3_1+1
+field 33352 2 effect0_2..lt0_1+1
+field 33354 2 effect0_2..lt1_1+1
+field 33356 2 effect0_2..lt2_1+1
+field 33358 2 effect0_2..lt3_1+1
+field 33384 2 effect0_2..ln0_1+1
+field 33386 2 effect0_2..ln1_1+1
+field 33388 2 effect0_2..ln2_1+1
+field 33390 2 effect0_2..ln3_1+1
+field 33416 2 effect0_2..lb0_1+1
+field 33418 2 effect0_2..lb1_1+1
+field 33420 2 effect0_2..lb2_1+1
+field 33422 2 effect0_2..lb3_1+1
+field 33448 2 effect0_2..lv0_1+1
+field 33450 2 effect0_2..lv1_1+1
+field 33452 2 effect0_2..lv2_1+1
+field 33454 2 effect0_2..lv3_1+1
+field 33480 2 effect0_2..le0_1+1
+field 33482 2 effect0_2..le1_1+1
+field 33484 2 effect0_2..le2_1+1
+field 33486 2 effect0_2..le3_1+1
+field 33512 2 effect0_2..lf0_1+1
+field 33514 2 effect0_2..lf1_1+1
+field 33516 2 effect0_2..lf2_1+1
+field 33518 2 effect0_2..lf3_1+1
+field 33544 2 effect0_2..lg0_1+1
+field 33546 2 effect0_2..lg1_1+1
+field 33548 2 effect0_2..lg2_1+1
+field 33550 2 effect0_2..lg3_1+1
+field 33576 2 effect0_2..lh0_1+1
+field 33578 2 effect0_2..lh1_1+1
+field 33580 2 effect0_2..lh2_1+1
+field 33582 2 effect0_2..lh3_1+1
+field 33610 2 effect0_2+1
+field 33612 2 effect0_2..effect1_2+1
+field 33614 2 effect0_2..effect2_2+1
+field 33640 2 effect0_2..one3_1+1
+field 33642 2 effect0_2..counted0_1+1
+field 33644 2 effect0_2..counted1_1+1
+field 33646 2 effect0_2..counted2_1+1
+field 33672 2 effect0_2..counted3_1+1
+field 33674 2 effect0_2..two0_1+1
+field 33676 2 effect0_2..two1_1+1
+field 33678 2 effect0_2..two2_1+1
+field 33704 2 effect0_2..two3_1+1
+field 33706 2 effect0_2..three0_1+1
+field 33708 2 effect0_2..three1_1+1
+field 33710 2 effect0_2..three2_1+1
+field 33736 2 effect0_2..three3_1+1
+field 33738 2 effect0_2..envelope0_1+1
+field 33740 2 effect0_2..envelope1_1+1
+field 33742 2 effect0_2..envelope2_1+1
+field 33768 2 effect0_2..envelope3_1+1
+field 33770 2 effect0_2..countedthree0_1+1
+field 33772 2 effect0_2..countedthree1_1+1
+field 33774 2 effect0_2..countedthree2_1+1
+field 34310 2 lookup_3..lookup_7-1
+field 34478 2 effects_9..lookup_7-1
+field 34524 2 lookup_4..lookup_7-1
+field 34532 2 effects_8..lookup_7-1
+field 34706 2 lookup_7-1
+field 34728 2 cut_1..synced3_1+1
+field 34746 2 several_2..lookup_7-1
+field 34956 2 effects_9..lookup_7-1
+field 35116 2 lookup_7-1
+field 35130 2 cut_1..synced3_1+1
+field 35150 2 effect0_2..align_1+1
+field 35272 2 effects_9..lookup_7-1
+field 35312 2 lookup_4..lookup_7-1
+field 35320 2 effects_8..lookup_7-1
+field 35380 2 several_2..lookup_7-1
+field 35538 2 sync_3..lookup_7-1
+field 35670 2 effects_9..lookup_7-1
+field 35922 2 lookup_7-1
+field 35926 2 lookup_7-1
+field 35954 2 cut_1..synced3_1+1
+field 35960 2 effects_9..lookup_7-1
+field 36024 2 effects_9..lookup_7-1
+field 36050 2 lookup_4..lookup_7-1
+field 36220 2 effects_9..lookup_7-1
+field 36254 2 effects_9..lookup_7-1
+field 36278 2 effects_9..lookup_7-1
+field 36288 2 lookup_6..lookup_7-1
+field 36374 2 lookup_7-1
+field 36450 2 effects_9..lookup_7-1
+field 36480 2 cut_3..lookup_7-1
+field 36508 2 effects_9..lookup_7-1
+field 36550 2 cut_1..align_1+1
+field 36622 2 lookup_6..lookup_7-1
+field 36662 2 lookup_6..lookup_7-1
+field 36684 2 lookup_7-1
+field 36700 2 cut_1..synced3_1+1
+field 36712 2 effect0_2..align_1+1
+field 36808 2 cut_4..lookup_7-1
+field 36830 2 effects_9..lookup_7-1
+field 36866 2 lookup_4..lookup_7-1
+field 36902 2 lookup_7-1
+field 36970 2 lookup_3..lookup_7-1
+field 37082 2 effects_8..lookup_7-1
+field 37094 2 cut_4..lookup_7-1
+field 37152 2 effects_9..lookup_7-1
 field 37196 2 lookup_6..lookup_7-1
-field 37210 2 lookup_7-1
-field 37830 2 several_1..cut_1-1
-field 37896 2 several_3..cut_1-1
-field 37990 2 several_3..cut_1-1
-field 38180 2 several_3..cut_1-1
-field 38406 2 lookup_1..cut_1-1
-field 38446 2 lookup_1..cut_1-1
-field 38466 2 lookup_1..cut_1-1
-field 38484 2 lookup_1..cut_1-1
-field 38492 2 lookup_1..cut_1-1
-field 38496 2 several_2..cut_1-1
-field 38536 2 effect0_1..cut3_1+1
-field 38538 2 effect0_1..cut2_1+1
-field 38540 2 effect0_1..cut1_1+1
-field 38542 2 effect0_1..cut0_1+1
-field 38582 2 claims_1..cut_1-1
-field 38612 2 several_1..cut_1-1
-field 38662 2 effect0_1..cut_1-1
-field 38666 2 effects_7..cut_1-1
-field 38674 2 synced_6..cut_1-1
-field 38708 2 cut_3..cut_1-1
-field 38718 2 lookup_1..cut_1-1
-field 38742 2 effects_9..cut_1-1
-field 38762 2 cut_3..cut_1-1
-field 38772 2 cut_3..cut_1-1
-field 38980 2 effects_9..cut_1-1
-field 39256 2 effects_9..cut_1-1
-field 39686 2 synced0_1..lg3_2+1
-field 40096 2 synced1_1..defer0_2+1
-field 40506 2 synced2_1..defer1_2+1
-field 40916 2 synced3_1..defer2_2+1
-field 40988 2 effect0_2..lg3_2+1
-field 41060 2 effect1_2..defer0_2+1
-field 41132 2 effect2_2..defer1_2+1
-field 41204 2 effect3_2..defer2_2+1
-field 41264 2 square0_1..lg3_2+1
-field 41324 2 square1_1..defer0_2+1
-field 41384 2 square2_1..defer1_2+1
-field 41444 2 square3_1..defer2_2+1
-field 41468 2 one0_1..lg3_2+1
-field 41492 2 one1_1..defer0_2+1
-field 41516 2 one2_1..defer1_2+1
-field 41540 2 one3_1..defer2_2+1
-field 41620 2 counted0_1..lg3_2+1
-field 41700 2 counted1_1..defer0_2+1
-field 41780 2 counted2_1..defer1_2+1
-field 41860 2 counted3_1..defer2_2+1
-field 41966 2 two0_1..lg3_2+1
-field 42072 2 two1_1..defer0_2+1
-field 42178 2 two2_1..defer1_2+1
-field 42284 2 two3_1..defer2_2+1
-field 42416 2 three0_1..lg3_2+1
-field 42548 2 three1_1..defer0_2+1
-field 42680 2 three2_1..defer1_2+1
-field 42812 2 three3_1..defer2_2+1
-field 42926 2 envelope0_1..lg3_2+1
-field 43040 2 envelope1_1..defer0_2+1
-field 43154 2 envelope2_1..defer1_2+1
-field 43268 2 envelope3_1..defer2_2+1
-field 43408 2 countedthree0_1..lg3_2+1
-field 43548 2 countedthree1_1..defer0_2+1
-field 43688 2 countedthree2_1..defer1_2+1
-field 43828 2 countedthree3_1..defer2_2+1
-field 44068 2 effect0_2..lt0_1-1
-field 44072 2 lt0_2..lg3_2+1
-field 44192 2 effect1_2..lt1_1-1
-field 44196 2 lt1_2..defer0_2+1
-field 44316 2 effect2_2..lt2_1-1
-field 44320 2 lt2_2..defer1_2+1
-field 44440 2 effect3_2..lt3_1-1
-field 44444 2 lt3_2..defer2_2+1
-field 44588 2 effect0_2..le0_1-1
-field 44592 2 le0_2..lg3_2+1
-field 44712 2 effect1_2..le1_1-1
-field 44716 2 le1_2..defer0_2+1
-field 44836 2 effect2_2..le2_1-1
-field 44840 2 le2_2..defer1_2+1
-field 44960 2 effect3_2..le3_1-1
-field 44964 2 le3_2..defer2_2+1
-field 45112 2 effect0_2..lf0_1-1
-field 45116 2 lf0_2..lg3_2+1
-field 45236 2 effect1_2..lf1_1-1
-field 45240 2 lf1_2..defer0_2+1
-field 45360 2 effect2_2..lf2_1-1
-field 45364 2 lf2_2..defer1_2+1
-field 45484 2 effect3_2..lf3_1-1
-field 45488 2 lf3_2..defer2_2+1
-field 45590 2 effect0_2..lk0_1-1
-field 45594 2 lk0_2..lg3_2+1
-field 45714 2 effect1_2..lk1_1-1
-field 45718 2 lk1_2..defer0_2+1
-field 45838 2 effect2_2..lk2_1-1
-field 45842 2 lk2_2..defer1_2+1
-field 45962 2 effect3_2..lk3_1-1
-field 45966 2 lk3_2..defer2_2+1
-field 46130 2 effect0_2..lb0_1-1
-field 46134 2 lb0_2..lg3_2+1
-field 46254 2 effect1_2..lb1_1-1
-field 46258 2 lb1_2..defer0_2+1
-field 46378 2 effect2_2..lb2_1-1
-field 46382 2 lb2_2..defer1_2+1
-field 46502 2 effect3_2..lb3_1-1
-field 46506 2 lb3_2..defer2_2+1
-field 46640 2 effect0_2..ln0_1-1
-field 46644 2 ln0_2..lg3_2+1
-field 46764 2 effect1_2..ln1_1-1
-field 46768 2 ln1_2..defer0_2+1
-field 46888 2 effect2_2..ln2_1-1
-field 46892 2 ln2_2..defer1_2+1
-field 47012 2 effect3_2..ln3_1-1
-field 47016 2 ln3_2..defer2_2+1
-field 47134 2 effect0_2..lc0_1-1
-field 47138 2 lc0_2..lg3_2+1
-field 47258 2 effect1_2..lc1_1-1
-field 47262 2 lc1_2..defer0_2+1
-field 47382 2 effect2_2..lc2_1-1
-field 47386 2 lc2_2..defer1_2+1
-field 47506 2 effect3_2..lc3_1-1
-field 47510 2 lc3_2..defer2_2+1
-field 47678 2 effect0_2..lv0_1-1
-field 47682 2 lv0_2..lg3_2+1
-field 47802 2 effect1_2..lv1_1-1
-field 47806 2 lv1_2..defer0_2+1
-field 47926 2 effect2_2..lv2_1-1
-field 47930 2 lv2_2..defer1_2+1
-field 48050 2 effect3_2..lv3_1-1
-field 48054 2 lv3_2..defer2_2+1
-field 48198 2 effect0_2..lh0_1-1
-field 48202 2 lh0_2..lg3_2+1
-field 48442 2 effect0_2..lg0_1-1
-field 48446 2 lg0_2..lg3_2+1
-field 48578 2 effect1_2..lh1_1-1
-field 48582 2 lh1_2..defer0_2+1
-field 48822 2 effect1_2..lg1_1-1
-field 48826 2 lg1_2..defer0_2+1
-field 48958 2 effect2_2..lh2_1-1
-field 48962 2 lh2_2..defer1_2+1
-field 49202 2 effect2_2..lg2_1-1
-field 49206 2 lg2_2..defer1_2+1
-field 49338 2 effect3_2..lh3_1-1
-field 49342 2 lh3_2..defer2_2+1
-field 49582 2 effect3_2..lg3_1-1
-field 49586 2 lg3_2..defer2_2+1
-field 49948 2 defer0_2..align_1-1
-field 50020 2 effect0_2-1 defer1_2..align_1-1
-field 50092 2 effect0_2..effect1_2-1 defer2_2..align_1-1
-field 50164 2 effect0_2..effect2_2-1 defer3_2..align_1-1
-field 50224 2 effect0_2..effect3_2-1 defer0_2..align_1-1
-field 50284 2 effect0_2..square0_1-1 defer1_2..align_1-1
-field 50344 2 effect0_2..square1_1-1 defer2_2..align_1-1
-field 50404 2 effect0_2..square2_1-1 defer3_2..align_1-1
-field 50428 2 effect0_2..square3_1-1 defer0_2..align_1-1
-field 50452 2 effect0_2..one0_1-1 defer1_2..align_1-1
-field 50476 2 effect0_2..one1_1-1 defer2_2..align_1-1
-field 50500 2 effect0_2..one2_1-1 defer3_2..align_1-1
-field 50580 2 effect0_2..one3_1-1 defer0_2..align_1-1
-field 50660 2 effect0_2..counted0_1-1 defer1_2..align_1-1
-field 50740 2 effect0_2..counted1_1-1 defer2_2..align_1-1
-field 50820 2 effect0_2..counted2_1-1 defer3_2..align_1-1
-field 50926 2 effect0_2..counted3_1-1 defer0_2..align_1-1
-field 51032 2 effect0_2..two0_1-1 defer1_2..align_1-1
-field 51138 2 effect0_2..two1_1-1 defer2_2..align_1-1
-field 51244 2 effect0_2..two2_1-1 defer3_2..align_1-1
-field 51376 2 effect0_2..two3_1-1 defer0_2..align_1-1
-field 51508 2 effect0_2..three0_1-1 defer1_2..align_1-1
-field 51640 2 effect0_2..three1_1-1 defer2_2..align_1-1
-field 51772 2 effect0_2..three2_1-1 defer3_2..align_1-1
-field 51886 2 effect0_2..three3_1-1 defer0_2..align_1-1
-field 52000 2 effect0_2..envelope0_1-1 defer1_2..align_1-1
-field 52114 2 effect0_2..envelope1_1-1 defer2_2..align_1-1
-field 52228 2 effect0_2..envelope2_1-1 defer3_2..align_1-1
-field 52368 2 effect0_2..envelope3_1-1 defer0_2..align_1-1
-field 52508 2 effect0_2..countedthree0_1-1 defer1_2..align_1-1
-field 52648 2 effect0_2..countedthree1_1-1 defer2_2..align_1-1
-field 52788 2 effect0_2..countedthree2_1-1 defer3_2..align_1-1
-field 53028 2 effect0_2..lt0_1-2 lt0_2..align_1-1
-field 53032 2 effect0_2..lt0_1-1 defer0_2..align_1-1
-field 53152 2 effect0_2-1 effect1_2..lt1_1-2 lt1_2..align_1-1
-field 53156 2 effect0_2..lt1_1-1 defer1_2..align_1-1
-field 53276 2 effect0_2..effect1_2-1 effect2_2..lt2_1-2 lt2_2..align_1-1
-field 53280 2 effect0_2..lt2_1-1 defer2_2..align_1-1
-field 53400 2 effect0_2..effect2_2-1 effect3_2..lt3_1-2 lt3_2..align_1-1
-field 53404 2 effect0_2..lt3_1-1 defer3_2..align_1-1
-field 53548 2 effect0_2..le0_1-2 le0_2..align_1-1
-field 53552 2 effect0_2..le0_1-1 defer0_2..align_1-1
-field 53672 2 effect0_2-1 effect1_2..le1_1-2 le1_2..align_1-1
-field 53676 2 effect0_2..le1_1-1 defer1_2..align_1-1
-field 53796 2 effect0_2..effect1_2-1 effect2_2..le2_1-2 le2_2..align_1-1
-field 53800 2 effect0_2..le2_1-1 defer2_2..align_1-1
-field 53920 2 effect0_2..effect2_2-1 effect3_2..le3_1-2 le3_2..align_1-1
-field 53924 2 effect0_2..le3_1-1 defer3_2..align_1-1
-field 54072 2 effect0_2..lf0_1-2 lf0_2..align_1-1
-field 54076 2 effect0_2..lf0_1-1 defer0_2..align_1-1
-field 54196 2 effect0_2-1 effect1_2..lf1_1-2 lf1_2..align_1-1
-field 54200 2 effect0_2..lf1_1-1 defer1_2..align_1-1
-field 54320 2 effect0_2..effect1_2-1 effect2_2..lf2_1-2 lf2_2..align_1-1
-field 54324 2 effect0_2..lf2_1-1 defer2_2..align_1-1
-field 54444 2 effect0_2..effect2_2-1 effect3_2..lf3_1-2 lf3_2..align_1-1
-field 54448 2 effect0_2..lf3_1-1 defer3_2..align_1-1
-field 54550 2 effect0_2..lk0_1-2 lk0_2..align_1-1
-field 54554 2 effect0_2..lk0_1-1 defer0_2..align_1-1
-field 54674 2 effect0_2-1 effect1_2..lk1_1-2 lk1_2..align_1-1
-field 54678 2 effect0_2..lk1_1-1 defer1_2..align_1-1
-field 54798 2 effect0_2..effect1_2-1 effect2_2..lk2_1-2 lk2_2..align_1-1
-field 54802 2 effect0_2..lk2_1-1 defer2_2..align_1-1
-field 54922 2 effect0_2..effect2_2-1 effect3_2..lk3_1-2 lk3_2..align_1-1
-field 54926 2 effect0_2..lk3_1-1 defer3_2..align_1-1
-field 55090 2 effect0_2..lb0_1-2 lb0_2..align_1-1
-field 55094 2 effect0_2..lb0_1-1 defer0_2..align_1-1
-field 55214 2 effect0_2-1 effect1_2..lb1_1-2 lb1_2..align_1-1
-field 55218 2 effect0_2..lb1_1-1 defer1_2..align_1-1
-field 55338 2 effect0_2..effect1_2-1 effect2_2..lb2_1-2 lb2_2..align_1-1
-field 55342 2 effect0_2..lb2_1-1 defer2_2..align_1-1
-field 55462 2 effect0_2..effect2_2-1 effect3_2..lb3_1-2 lb3_2..align_1-1
-field 55466 2 effect0_2..lb3_1-1 defer3_2..align_1-1
-field 55600 2 effect0_2..ln0_1-2 ln0_2..align_1-1
-field 55604 2 effect0_2..ln0_1-1 defer0_2..align_1-1
-field 55724 2 effect0_2-1 effect1_2..ln1_1-2 ln1_2..align_1-1
-field 55728 2 effect0_2..ln1_1-1 defer1_2..align_1-1
-field 55848 2 effect0_2..effect1_2-1 effect2_2..ln2_1-2 ln2_2..align_1-1
-field 55852 2 effect0_2..ln2_1-1 defer2_2..align_1-1
-field 55972 2 effect0_2..effect2_2-1 effect3_2..ln3_1-2 ln3_2..align_1-1
-field 55976 2 effect0_2..ln3_1-1 defer3_2..align_1-1
-field 56094 2 effect0_2..lc0_1-2 lc0_2..align_1-1
-field 56098 2 effect0_2..lc0_1-1 defer0_2..align_1-1
-field 56218 2 effect0_2-1 effect1_2..lc1_1-2 lc1_2..align_1-1
-field 56222 2 effect0_2..lc1_1-1 defer1_2..align_1-1
-field 56342 2 effect0_2..effect1_2-1 effect2_2..lc2_1-2 lc2_2..align_1-1
-field 56346 2 effect0_2..lc2_1-1 defer2_2..align_1-1
-field 56466 2 effect0_2..effect2_2-1 effect3_2..lc3_1-2 lc3_2..align_1-1
-field 56470 2 effect0_2..lc3_1-1 defer3_2..align_1-1
-field 56638 2 effect0_2..lv0_1-2 lv0_2..align_1-1
-field 56642 2 effect0_2..lv0_1-1 defer0_2..align_1-1
-field 56762 2 effect0_2-1 effect1_2..lv1_1-2 lv1_2..align_1-1
-field 56766 2 effect0_2..lv1_1-1 defer1_2..align_1-1
-field 56886 2 effect0_2..effect1_2-1 effect2_2..lv2_1-2 lv2_2..align_1-1
-field 56890 2 effect0_2..lv2_1-1 defer2_2..align_1-1
-field 57010 2 effect0_2..effect2_2-1 effect3_2..lv3_1-2 lv3_2..align_1-1
-field 57014 2 effect0_2..lv3_1-1 defer3_2..align_1-1
-field 57158 2 effect0_2..lh0_1-2 lh0_2..align_1-1
-field 57162 2 effect0_2..lh0_1-1 defer0_2..align_1-1
-field 57402 2 effect0_2..lg0_1-2 lg0_2..align_1-1
-field 57406 2 effect0_2..lg0_1-1 defer0_2..align_1-1
-field 57538 2 effect0_2-1 effect1_2..lh1_1-2 lh1_2..align_1-1
-field 57542 2 effect0_2..lh1_1-1 defer1_2..align_1-1
-field 57782 2 effect0_2-1 effect1_2..lg1_1-2 lg1_2..align_1-1
-field 57786 2 effect0_2..lg1_1-1 defer1_2..align_1-1
-field 57918 2 effect0_2..effect1_2-1 effect2_2..lh2_1-2 lh2_2..align_1-1
-field 57922 2 effect0_2..lh2_1-1 defer2_2..align_1-1
-field 58162 2 effect0_2..effect1_2-1 effect2_2..lg2_1-2 lg2_2..align_1-1
-field 58166 2 effect0_2..lg2_1-1 defer2_2..align_1-1
-field 58298 2 effect0_2..effect2_2-1 effect3_2..lh3_1-2 lh3_2..align_1-1
-field 58302 2 effect0_2..lh3_1-1 defer3_2..align_1-1
-field 58542 2 effect0_2..effect2_2-1 effect3_2..lg3_1-2 lg3_2..align_1-1
-field 58546 2 effect0_2..lg3_1-1 defer3_2..align_1-1
-sources -16 9722
-sources 8 9836 9848 9856 9874 9896 12826 12852 22668 23322 27928 29962 34458 34752
-sources 16 20 534 560 574 1396 4138 4148 4180 4186 4242 4254 4512 4526 4532 5110 5158 5180 5786 5790 5886 5892 6336 6432 6464 6554 6644 6734 6810 6816 6836 6842 6862 6868 6888 6894 6950 6996 7042 7088 8792 8800 8822 8862 8870 8892 8932 8940 8962 9002 9010 9032 9474 9638 9714 11716 12378 12388 12446 12458 12494 12498 12524 12574 12624 12674 12726 12762 12770 13434 13482 13488 13492 13496 13502 13550 13556 13560 13564 13570 13618 13624 13628 13632 13638 13686 13692 13696 13700 13764 13802 13854 13860 13908 13922 13982 14042 14046 14102 14120 14140 14178 14212 14232 14236 14252 14272 14278 14302 14330 14358 14362 14412 14434 14440 14442 14462 14466 14468 14474 14484 14526 14718 14750 14758 14788 14812 14820 14834 14842 14890 14898 14916 14944 14952 15004 15012 15022 15042 15054 15064 15090 15106 15156 15208 15214 15262 15276 15336 15396 15400 15456 15474 15494 15532 15566 15586 15590 15606 15626 15632 15656 15684 15712 15716 15766 15788 15794 15796 15816 15820 15822 15828 15838 15880 16072 16104 16112 16142 16166 16174 16188 16196 16244 16252 16270 16300 16308 16372 16380 16390 16428 16440 16450 16476 16492 16542 16594 16600 16648 16662 16722 16782 16786 16842 16860 16880 16918 16952 16972 16976 16992 17012 17018 17042 17070 17098 17102 17152 17174 17180 17182 17202 17206 17208 17214 17224 17266 17458 17490 17498 17528 17552 17560 17574 17582 17630 17638 17656 17684 17692 17744 17752 17762 17782 17794 17804 17830 17846 17896 17948 17954 18002 18016 18076 18136 18140 18196 18214 18234 18272 18306 18326 18330 18346 18366 18372 18396 18424 18452 18456 18506 18528 18534 18536 18556 18560 18562 18568 18578 18620 18812 18844 18852 18882 18906 18914 18928 18936 18984 18992 19010 19040 19048 19114 19122 19132 19172 19184 19194 19220 19236 19256 19666 19710 19744 19792 19798 19802 19810 19822 19852 19916 19930 19936 20000 20014 20020 20084 20098 20104 20168 20182 20196 20214 20300 20306 20338 20356 20442 20448 20480 20498 20584 20590 20622 20640 20726 20732 20760 20984 20990 20996 21002 21034 22432 22510 22652 23962 25758 26370 26842 27592 27880 28078 28488 28516 28888 28988 29088 29188 32008 32222 32260 32366 32470 32514 32568 32634 32658 32680 32836 34712 37842 38588 39010
+field 37214 2 lookup_7-1
+field 37290 2 several_1..lookup_7-1
+field 37346 2 effects_9..lookup_7-1
+field 37392 2 cut_4..lookup_7-1
+field 37402 2 effects_9..lookup_7-1
+field 37424 2 lookup_6..lookup_7-1
+field 37438 2 lookup_7-1
+field 38058 2 several_1..cut_1-1
+field 38124 2 several_3..cut_1-1
+field 38218 2 several_3..cut_1-1
+field 38408 2 several_3..cut_1-1
+field 38634 2 lookup_1..cut_1-1
+field 38674 2 lookup_1..cut_1-1
+field 38694 2 lookup_1..cut_1-1
+field 38712 2 lookup_1..cut_1-1
+field 38720 2 lookup_1..cut_1-1
+field 38724 2 several_2..cut_1-1
+field 38764 2 effect0_1..cut3_1+1
+field 38766 2 effect0_1..cut2_1+1
+field 38768 2 effect0_1..cut1_1+1
+field 38770 2 effect0_1..cut0_1+1
+field 38810 2 claims_1..cut_1-1
+field 38840 2 several_1..cut_1-1
+field 38890 2 effect0_1..cut_1-1
+field 38894 2 effects_7..cut_1-1
+field 38902 2 synced_6..cut_1-1
+field 38936 2 cut_3..cut_1-1
+field 38946 2 lookup_1..cut_1-1
+field 38970 2 effects_9..cut_1-1
+field 38990 2 cut_3..cut_1-1
+field 39000 2 cut_3..cut_1-1
+field 39208 2 effects_9..cut_1-1
+field 39484 2 effects_9..cut_1-1
+field 39914 2 synced0_1..lg3_2+1
+field 40324 2 synced1_1..defer0_2+1
+field 40734 2 synced2_1..defer1_2+1
+field 41144 2 synced3_1..defer2_2+1
+field 41216 2 effect0_2..lg3_2+1
+field 41288 2 effect1_2..defer0_2+1
+field 41360 2 effect2_2..defer1_2+1
+field 41432 2 effect3_2..defer2_2+1
+field 41492 2 square0_1..lg3_2+1
+field 41552 2 square1_1..defer0_2+1
+field 41612 2 square2_1..defer1_2+1
+field 41672 2 square3_1..defer2_2+1
+field 41696 2 one0_1..lg3_2+1
+field 41720 2 one1_1..defer0_2+1
+field 41744 2 one2_1..defer1_2+1
+field 41768 2 one3_1..defer2_2+1
+field 41848 2 counted0_1..lg3_2+1
+field 41928 2 counted1_1..defer0_2+1
+field 42008 2 counted2_1..defer1_2+1
+field 42088 2 counted3_1..defer2_2+1
+field 42194 2 two0_1..lg3_2+1
+field 42300 2 two1_1..defer0_2+1
+field 42406 2 two2_1..defer1_2+1
+field 42512 2 two3_1..defer2_2+1
+field 42644 2 three0_1..lg3_2+1
+field 42776 2 three1_1..defer0_2+1
+field 42908 2 three2_1..defer1_2+1
+field 43040 2 three3_1..defer2_2+1
+field 43154 2 envelope0_1..lg3_2+1
+field 43268 2 envelope1_1..defer0_2+1
+field 43382 2 envelope2_1..defer1_2+1
+field 43496 2 envelope3_1..defer2_2+1
+field 43636 2 countedthree0_1..lg3_2+1
+field 43776 2 countedthree1_1..defer0_2+1
+field 43916 2 countedthree2_1..defer1_2+1
+field 44056 2 countedthree3_1..defer2_2+1
+field 44296 2 effect0_2..lt0_1-1
+field 44300 2 lt0_2..lg3_2+1
+field 44420 2 effect1_2..lt1_1-1
+field 44424 2 lt1_2..defer0_2+1
+field 44544 2 effect2_2..lt2_1-1
+field 44548 2 lt2_2..defer1_2+1
+field 44668 2 effect3_2..lt3_1-1
+field 44672 2 lt3_2..defer2_2+1
+field 44816 2 effect0_2..le0_1-1
+field 44820 2 le0_2..lg3_2+1
+field 44940 2 effect1_2..le1_1-1
+field 44944 2 le1_2..defer0_2+1
+field 45064 2 effect2_2..le2_1-1
+field 45068 2 le2_2..defer1_2+1
+field 45188 2 effect3_2..le3_1-1
+field 45192 2 le3_2..defer2_2+1
+field 45340 2 effect0_2..lf0_1-1
+field 45344 2 lf0_2..lg3_2+1
+field 45464 2 effect1_2..lf1_1-1
+field 45468 2 lf1_2..defer0_2+1
+field 45588 2 effect2_2..lf2_1-1
+field 45592 2 lf2_2..defer1_2+1
+field 45712 2 effect3_2..lf3_1-1
+field 45716 2 lf3_2..defer2_2+1
+field 45818 2 effect0_2..lk0_1-1
+field 45822 2 lk0_2..lg3_2+1
+field 45942 2 effect1_2..lk1_1-1
+field 45946 2 lk1_2..defer0_2+1
+field 46066 2 effect2_2..lk2_1-1
+field 46070 2 lk2_2..defer1_2+1
+field 46190 2 effect3_2..lk3_1-1
+field 46194 2 lk3_2..defer2_2+1
+field 46358 2 effect0_2..lb0_1-1
+field 46362 2 lb0_2..lg3_2+1
+field 46482 2 effect1_2..lb1_1-1
+field 46486 2 lb1_2..defer0_2+1
+field 46606 2 effect2_2..lb2_1-1
+field 46610 2 lb2_2..defer1_2+1
+field 46730 2 effect3_2..lb3_1-1
+field 46734 2 lb3_2..defer2_2+1
+field 46868 2 effect0_2..ln0_1-1
+field 46872 2 ln0_2..lg3_2+1
+field 46992 2 effect1_2..ln1_1-1
+field 46996 2 ln1_2..defer0_2+1
+field 47116 2 effect2_2..ln2_1-1
+field 47120 2 ln2_2..defer1_2+1
+field 47240 2 effect3_2..ln3_1-1
+field 47244 2 ln3_2..defer2_2+1
+field 47362 2 effect0_2..lc0_1-1
+field 47366 2 lc0_2..lg3_2+1
+field 47486 2 effect1_2..lc1_1-1
+field 47490 2 lc1_2..defer0_2+1
+field 47610 2 effect2_2..lc2_1-1
+field 47614 2 lc2_2..defer1_2+1
+field 47734 2 effect3_2..lc3_1-1
+field 47738 2 lc3_2..defer2_2+1
+field 47906 2 effect0_2..lv0_1-1
+field 47910 2 lv0_2..lg3_2+1
+field 48030 2 effect1_2..lv1_1-1
+field 48034 2 lv1_2..defer0_2+1
+field 48154 2 effect2_2..lv2_1-1
+field 48158 2 lv2_2..defer1_2+1
+field 48278 2 effect3_2..lv3_1-1
+field 48282 2 lv3_2..defer2_2+1
+field 48426 2 effect0_2..lh0_1-1
+field 48430 2 lh0_2..lg3_2+1
+field 48670 2 effect0_2..lg0_1-1
+field 48674 2 lg0_2..lg3_2+1
+field 48806 2 effect1_2..lh1_1-1
+field 48810 2 lh1_2..defer0_2+1
+field 49050 2 effect1_2..lg1_1-1
+field 49054 2 lg1_2..defer0_2+1
+field 49186 2 effect2_2..lh2_1-1
+field 49190 2 lh2_2..defer1_2+1
+field 49430 2 effect2_2..lg2_1-1
+field 49434 2 lg2_2..defer1_2+1
+field 49566 2 effect3_2..lh3_1-1
+field 49570 2 lh3_2..defer2_2+1
+field 49810 2 effect3_2..lg3_1-1
+field 49814 2 lg3_2..defer2_2+1
+field 50176 2 defer0_2..align_1-1
+field 50248 2 effect0_2-1 defer1_2..align_1-1
+field 50320 2 effect0_2..effect1_2-1 defer2_2..align_1-1
+field 50392 2 effect0_2..effect2_2-1 defer3_2..align_1-1
+field 50452 2 effect0_2..effect3_2-1 defer0_2..align_1-1
+field 50512 2 effect0_2..square0_1-1 defer1_2..align_1-1
+field 50572 2 effect0_2..square1_1-1 defer2_2..align_1-1
+field 50632 2 effect0_2..square2_1-1 defer3_2..align_1-1
+field 50656 2 effect0_2..square3_1-1 defer0_2..align_1-1
+field 50680 2 effect0_2..one0_1-1 defer1_2..align_1-1
+field 50704 2 effect0_2..one1_1-1 defer2_2..align_1-1
+field 50728 2 effect0_2..one2_1-1 defer3_2..align_1-1
+field 50808 2 effect0_2..one3_1-1 defer0_2..align_1-1
+field 50888 2 effect0_2..counted0_1-1 defer1_2..align_1-1
+field 50968 2 effect0_2..counted1_1-1 defer2_2..align_1-1
+field 51048 2 effect0_2..counted2_1-1 defer3_2..align_1-1
+field 51154 2 effect0_2..counted3_1-1 defer0_2..align_1-1
+field 51260 2 effect0_2..two0_1-1 defer1_2..align_1-1
+field 51366 2 effect0_2..two1_1-1 defer2_2..align_1-1
+field 51472 2 effect0_2..two2_1-1 defer3_2..align_1-1
+field 51604 2 effect0_2..two3_1-1 defer0_2..align_1-1
+field 51736 2 effect0_2..three0_1-1 defer1_2..align_1-1
+field 51868 2 effect0_2..three1_1-1 defer2_2..align_1-1
+field 52000 2 effect0_2..three2_1-1 defer3_2..align_1-1
+field 52114 2 effect0_2..three3_1-1 defer0_2..align_1-1
+field 52228 2 effect0_2..envelope0_1-1 defer1_2..align_1-1
+field 52342 2 effect0_2..envelope1_1-1 defer2_2..align_1-1
+field 52456 2 effect0_2..envelope2_1-1 defer3_2..align_1-1
+field 52596 2 effect0_2..envelope3_1-1 defer0_2..align_1-1
+field 52736 2 effect0_2..countedthree0_1-1 defer1_2..align_1-1
+field 52876 2 effect0_2..countedthree1_1-1 defer2_2..align_1-1
+field 53016 2 effect0_2..countedthree2_1-1 defer3_2..align_1-1
+field 53256 2 effect0_2..lt0_1-2 lt0_2..align_1-1
+field 53260 2 effect0_2..lt0_1-1 defer0_2..align_1-1
+field 53380 2 effect0_2-1 effect1_2..lt1_1-2 lt1_2..align_1-1
+field 53384 2 effect0_2..lt1_1-1 defer1_2..align_1-1
+field 53504 2 effect0_2..effect1_2-1 effect2_2..lt2_1-2 lt2_2..align_1-1
+field 53508 2 effect0_2..lt2_1-1 defer2_2..align_1-1
+field 53628 2 effect0_2..effect2_2-1 effect3_2..lt3_1-2 lt3_2..align_1-1
+field 53632 2 effect0_2..lt3_1-1 defer3_2..align_1-1
+field 53776 2 effect0_2..le0_1-2 le0_2..align_1-1
+field 53780 2 effect0_2..le0_1-1 defer0_2..align_1-1
+field 53900 2 effect0_2-1 effect1_2..le1_1-2 le1_2..align_1-1
+field 53904 2 effect0_2..le1_1-1 defer1_2..align_1-1
+field 54024 2 effect0_2..effect1_2-1 effect2_2..le2_1-2 le2_2..align_1-1
+field 54028 2 effect0_2..le2_1-1 defer2_2..align_1-1
+field 54148 2 effect0_2..effect2_2-1 effect3_2..le3_1-2 le3_2..align_1-1
+field 54152 2 effect0_2..le3_1-1 defer3_2..align_1-1
+field 54300 2 effect0_2..lf0_1-2 lf0_2..align_1-1
+field 54304 2 effect0_2..lf0_1-1 defer0_2..align_1-1
+field 54424 2 effect0_2-1 effect1_2..lf1_1-2 lf1_2..align_1-1
+field 54428 2 effect0_2..lf1_1-1 defer1_2..align_1-1
+field 54548 2 effect0_2..effect1_2-1 effect2_2..lf2_1-2 lf2_2..align_1-1
+field 54552 2 effect0_2..lf2_1-1 defer2_2..align_1-1
+field 54672 2 effect0_2..effect2_2-1 effect3_2..lf3_1-2 lf3_2..align_1-1
+field 54676 2 effect0_2..lf3_1-1 defer3_2..align_1-1
+field 54778 2 effect0_2..lk0_1-2 lk0_2..align_1-1
+field 54782 2 effect0_2..lk0_1-1 defer0_2..align_1-1
+field 54902 2 effect0_2-1 effect1_2..lk1_1-2 lk1_2..align_1-1
+field 54906 2 effect0_2..lk1_1-1 defer1_2..align_1-1
+field 55026 2 effect0_2..effect1_2-1 effect2_2..lk2_1-2 lk2_2..align_1-1
+field 55030 2 effect0_2..lk2_1-1 defer2_2..align_1-1
+field 55150 2 effect0_2..effect2_2-1 effect3_2..lk3_1-2 lk3_2..align_1-1
+field 55154 2 effect0_2..lk3_1-1 defer3_2..align_1-1
+field 55318 2 effect0_2..lb0_1-2 lb0_2..align_1-1
+field 55322 2 effect0_2..lb0_1-1 defer0_2..align_1-1
+field 55442 2 effect0_2-1 effect1_2..lb1_1-2 lb1_2..align_1-1
+field 55446 2 effect0_2..lb1_1-1 defer1_2..align_1-1
+field 55566 2 effect0_2..effect1_2-1 effect2_2..lb2_1-2 lb2_2..align_1-1
+field 55570 2 effect0_2..lb2_1-1 defer2_2..align_1-1
+field 55690 2 effect0_2..effect2_2-1 effect3_2..lb3_1-2 lb3_2..align_1-1
+field 55694 2 effect0_2..lb3_1-1 defer3_2..align_1-1
+field 55828 2 effect0_2..ln0_1-2 ln0_2..align_1-1
+field 55832 2 effect0_2..ln0_1-1 defer0_2..align_1-1
+field 55952 2 effect0_2-1 effect1_2..ln1_1-2 ln1_2..align_1-1
+field 55956 2 effect0_2..ln1_1-1 defer1_2..align_1-1
+field 56076 2 effect0_2..effect1_2-1 effect2_2..ln2_1-2 ln2_2..align_1-1
+field 56080 2 effect0_2..ln2_1-1 defer2_2..align_1-1
+field 56200 2 effect0_2..effect2_2-1 effect3_2..ln3_1-2 ln3_2..align_1-1
+field 56204 2 effect0_2..ln3_1-1 defer3_2..align_1-1
+field 56322 2 effect0_2..lc0_1-2 lc0_2..align_1-1
+field 56326 2 effect0_2..lc0_1-1 defer0_2..align_1-1
+field 56446 2 effect0_2-1 effect1_2..lc1_1-2 lc1_2..align_1-1
+field 56450 2 effect0_2..lc1_1-1 defer1_2..align_1-1
+field 56570 2 effect0_2..effect1_2-1 effect2_2..lc2_1-2 lc2_2..align_1-1
+field 56574 2 effect0_2..lc2_1-1 defer2_2..align_1-1
+field 56694 2 effect0_2..effect2_2-1 effect3_2..lc3_1-2 lc3_2..align_1-1
+field 56698 2 effect0_2..lc3_1-1 defer3_2..align_1-1
+field 56866 2 effect0_2..lv0_1-2 lv0_2..align_1-1
+field 56870 2 effect0_2..lv0_1-1 defer0_2..align_1-1
+field 56990 2 effect0_2-1 effect1_2..lv1_1-2 lv1_2..align_1-1
+field 56994 2 effect0_2..lv1_1-1 defer1_2..align_1-1
+field 57114 2 effect0_2..effect1_2-1 effect2_2..lv2_1-2 lv2_2..align_1-1
+field 57118 2 effect0_2..lv2_1-1 defer2_2..align_1-1
+field 57238 2 effect0_2..effect2_2-1 effect3_2..lv3_1-2 lv3_2..align_1-1
+field 57242 2 effect0_2..lv3_1-1 defer3_2..align_1-1
+field 57386 2 effect0_2..lh0_1-2 lh0_2..align_1-1
+field 57390 2 effect0_2..lh0_1-1 defer0_2..align_1-1
+field 57630 2 effect0_2..lg0_1-2 lg0_2..align_1-1
+field 57634 2 effect0_2..lg0_1-1 defer0_2..align_1-1
+field 57766 2 effect0_2-1 effect1_2..lh1_1-2 lh1_2..align_1-1
+field 57770 2 effect0_2..lh1_1-1 defer1_2..align_1-1
+field 58010 2 effect0_2-1 effect1_2..lg1_1-2 lg1_2..align_1-1
+field 58014 2 effect0_2..lg1_1-1 defer1_2..align_1-1
+field 58146 2 effect0_2..effect1_2-1 effect2_2..lh2_1-2 lh2_2..align_1-1
+field 58150 2 effect0_2..lh2_1-1 defer2_2..align_1-1
+field 58390 2 effect0_2..effect1_2-1 effect2_2..lg2_1-2 lg2_2..align_1-1
+field 58394 2 effect0_2..lg2_1-1 defer2_2..align_1-1
+field 58526 2 effect0_2..effect2_2-1 effect3_2..lh3_1-2 lh3_2..align_1-1
+field 58530 2 effect0_2..lh3_1-1 defer3_2..align_1-1
+field 58770 2 effect0_2..effect2_2-1 effect3_2..lg3_1-2 lg3_2..align_1-1
+field 58774 2 effect0_2..lg3_1-1 defer3_2..align_1-1
+sources -16 9876
+sources 8 9990 10002 10010 10028 10050 13016 13042 22894 23548 28156 30190 34686 34980
+sources 16 20 534 560 574 1396 4138 4148 4180 4186 4242 4254 4512 4526 4532 5110 5158 5180 5786 5790 5886 5892 6336 6432 6464 6554 6644 6734 6810 6816 6836 6842 6862 6868 6888 6894 6950 6996 7042 7088 8792 8800 8822 8862 8870 8892 8932 8940 8962 9002 9010 9032 9474 9562 9574 9586 9598 9792 9868 11906 12568 12578 12636 12648 12684 12688 12714 12764 12814 12864 12916 12952 12960 13636 13684 13690 13694 13698 13704 13752 13758 13762 13766 13772 13820 13826 13830 13834 13840 13888 13894 13898 13902 13966 14004 14056 14062 14110 14124 14184 14244 14248 14304 14322 14342 14380 14414 14434 14438 14454 14474 14480 14504 14532 14560 14564 14614 14636 14642 14644 14664 14668 14670 14676 14686 14728 14920 14952 14960 14990 15014 15022 15036 15044 15092 15100 15118 15146 15154 15206 15214 15224 15244 15256 15266 15292 15308 15358 15410 15416 15464 15478 15538 15598 15602 15658 15676 15696 15734 15768 15788 15792 15808 15828 15834 15858 15886 15914 15918 15968 15990 15996 15998 16018 16022 16024 16030 16040 16082 16274 16306 16314 16344 16368 16376 16390 16398 16446 16454 16472 16502 16510 16574 16582 16592 16630 16642 16652 16678 16694 16744 16796 16802 16850 16864 16924 16984 16988 17044 17062 17082 17120 17154 17174 17178 17194 17214 17220 17244 17272 17300 17304 17354 17376 17382 17384 17404 17408 17410 17416 17426 17468 17660 17692 17700 17730 17754 17762 17776 17784 17832 17840 17858 17886 17894 17946 17954 17964 17984 17996 18006 18032 18048 18098 18150 18156 18204 18218 18278 18338 18342 18398 18416 18436 18474 18508 18528 18532 18548 18568 18574 18598 18626 18654 18658 18708 18730 18736 18738 18758 18762 18764 18770 18780 18822 19014 19046 19054 19084 19108 19116 19130 19138 19186 19194 19212 19242 19250 19316 19324 19334 19374 19386 19396 19422 19438 19458 19868 19912 19946 19994 20000 20004 20012 20024 20054 20118 20132 20138 20202 20216 20222 20286 20300 20306 20370 20384 20398 20416 20502 20508 20540 20558 20644 20650 20682 20700 20786 20792 20824 20842 20928 20934 20962 21186 21192 21198 21204 21236 22658 22736 22878 24188 25986 26598 27070 27820 28108 28306 28716 28744 29116 29216 29316 29416 32236 32450 32488 32594 32698 32742 32796 32862 32886 32908 33064 34940 38070 38816 39238

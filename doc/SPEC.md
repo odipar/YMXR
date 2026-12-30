@@ -1616,7 +1616,8 @@ count as 0 and the select does not change.
 4. If N is not 0, or bit 4 of K is 1, write N to the data register of
    the timer, and keep it. Otherwise the count does not change. The kept
    count is then written again if bit 6 of K is 1, or if K is set and the
-   timer is stopped.
+   timer is stopped. If step 1 stopped the timer, the envelope can start
+   here (4.3.4).
 5. If K is set, write the select, bits 2 to 0, and keep it (1.9.4). If
    the timer was stopped it starts here, with a complete period of the
    count in its data register.
@@ -1723,6 +1724,26 @@ tick, which writes all of it (5.1.4). A second note change before that
 tick does the same. A place reset before it writes the period in the
 frame, as in the table.
 
+**4.3.4** Some rows reset the timer of an effect and also start the
+envelope. If the ticks of the effect write R13, the frame starts the
+envelope between steps 4 and 5. This applies if all of these are true:
+
+- Bit 6 of K is 1, and the row does not save a pending start.
+- Column 13 is set.
+- The kept target is `setR13`, `setBuzzer` or `pitchBuzzer`.
+- No row of the tune starts copy from frame on a target whose first
+  register is R11, R12 or R13.
+
+The frame then writes R11 and R12, if the row sets them, and R13, as in
+steps 3 and 6 of 4.4. After the effects, 4.4 leaves out step 6.
+
+Note: the first tick comes one period after the select. It cuts the
+envelope at the level that the period selects only if the envelope starts
+together with the timer. With R13 in 4.4, the work for the other effects
+comes between the two. In that time the envelope from before the row also
+goes on without a tick, and can reach its highest level. Both are heard
+as a click.
+
 ### 4.4 The register columns
 
 For each column that is set, the player writes the number of the
@@ -1746,7 +1767,8 @@ written in this order:
 3. R11 then R12 (1.7).
 4. R8, R9, R10 (1.3).
 5. R7 (1.4).
-6. R13, restarting the envelope (1.6).
+6. R13, restarting the envelope (1.6), except in a frame that has already
+   written it (4.3.4).
 
 A column that is set is written also while an effect runs on its
 register. That a tune does not do this is a rule for writers (rule 1).

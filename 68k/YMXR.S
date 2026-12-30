@@ -130,6 +130,7 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/buffer.S"
                 .endif
 
+                .include "player/restart.S"
                 .include "player/init.S"
                 .include "player/stop.S"
                 .include "player/play.S"

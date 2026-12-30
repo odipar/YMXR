@@ -89,6 +89,11 @@ const ClaimMark = 0x20
 // column (SPEC.md 3.3.5).
 const BarMark = 0x10
 
+// RestartsAt is the offset of the byte with a bit for each effect that starts
+// the envelope before its timer (BINARIES.md 1.1, SPEC.md 4.3.4). In a tune
+// file this is the low byte of the offset of the name.
+const RestartsAt = 11
+
 // PitchSizeAt is the word of a pitch block that has its size in a bound tune,
 // and PitchStateAt the long with the size of the state block of the table, a
 // multiple of 4 (BINARIES.md 1.1). In a tune file both are 0.
@@ -635,10 +640,15 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	copy(bound, tuneFile[:ymxr.TableAt])
 	copy(bound, BoundMagic)
 	ymxr.PutWord(bound, 4, version)
-	// In a tune file up to version 15, bits 7 to 4 of byte 10 are part of the
-	// offset of the name. Here they are flags, so they are cleared first
-	// (BINARIES.md 1.1).
-	bound[SyncAt] &= 0x0F
+	// In a tune file bytes 10 and 11 have the offset of the name. Here they are
+	// flags, so they are cleared first (BINARIES.md 1.1).
+	bound[SyncAt] = 0
+	bound[RestartsAt] = 0
+	for i := 0; i < 4; i++ {
+		if RestartsOf(read, i) {
+			bound[RestartsAt] |= 1 << i
+		}
+	}
 	if ymxr.HasBar(read.Effects) {
 		bound[SyncAt] |= BarMark
 	}

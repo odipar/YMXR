@@ -164,9 +164,9 @@ last source, with an index entry of 0. The bound tune leaves out that
 entry, so its S is one less. The numbers of the sources stay the same,
 and copy from frame is S + 1, also for S = 0 (SPEC.md 3.1.7).
 
-**Byte 10.** In a tune file up to version 15, bits 7 to 4 of this byte
-are part of the offset of the name. Clear them. Then set these flags, in
-every bound version:
+**Bytes 10 and 11.** In a tune file these bytes have the offset of the
+name, or the word with flags. Clear them. Then set these flags of byte
+10, in every bound version:
 
 | Bit | Set when |
 |---|---|
@@ -174,6 +174,10 @@ every bound version:
 | 6 | Sync length columns present, version 15, or 16 to 18 with bit 14 of that word set |
 | 5 | Nonempty claim list (SPEC.md 3.6) |
 | 4 | Bar present, versions 16 to 18 with bit 13 of the word at 10 set (SPEC.md 1.13) |
+
+Bit i of byte 11 is 1 if a row of effect i starts the envelope before
+the timer (SPEC.md 4.3.4), for i from 0 to 3. These are the effects with
+the block `restart0` to `restart3` in [LINKER.md](LINKER.md).
 
 **Claims.** After the source index comes the claim list. It is the one
 of the tune file in versions 16 to 18, or one that a tool made for the
@@ -220,7 +224,8 @@ one reader (3.5, 7).
 | Rate | 6 | 2 | Original rate in Hz |
 | Effects | 8 | 1 | Original effects byte |
 | Sources | 9 | 1 | `S`, the number of source tables (1.1) |
-| Flags | 10 | 2 | Copy bytes 10 and 11, then write the flags to bits 7 to 4 (1.1). Read only those four bits. |
+| Flags | 10 | 1 | Bits 7 to 4 are the flags of the tune (1.1), and bits 3 to 0 are 0 |
+| Envelope starts | 11 | 1 | Bits 3 to 0 are the effects that start the envelope before their timer (1.1), and bits 7 to 4 are 0 |
 | State | 12 | 4 | Unsigned state size in bytes, from image format block +4. In versions 12 and 13 also the memory of the pitch sources (1.6). |
 | Image | 16 | 4 | Signed image offset after DTX1 tables (1.3) or SNDH subtunes (3.1) |
 | Table | 20 | 4 | Unsigned image-relative offset. Use format block +8 for one table, packager offset otherwise (1.4). |
@@ -340,8 +345,8 @@ are as they were.
 
 The player does not read fields 6 and 12. They are for the host: field 6
 is the rate of the clock (5.4), and field 12 is needed for the size of
-the workspace (5.2). Of field 10 the player reads only bits 7 to 4 of
-the first byte.
+the workspace (5.2). The player reads only bits 7 to 4 of field 10, and
+only bits 3 to 0 of field 11.
 
 **1.6 The workspace of the pitch sources.** In versions 12 and 13 the
 host provides more memory than the state block of the image. Field 12 is
@@ -472,12 +477,12 @@ is not listed.
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
 | `YMXR_sndh-defer.bin` | 12 | 3,052 | - |
-| `YMXR_sndh-map.bin` | 20 | 24,510 | - |
+| `YMXR_sndh-map.bin` | 20 | 24,546 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
-| `YMXR_sndh-buf.bin` | 132 | 3,654 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 2,728 | - |
+| `YMXR_sndh-buf.bin` | 132 | 3,620 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 2,682 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -545,10 +550,10 @@ workspace](LINKER.md#the-workspace)).
 
 | Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
 |---|---:|---:|---:|
-| Base | 2,196 | 3,616 | 602 |
+| Base | 2,196 | 3,648 | 618 |
 | Defer | 2,372 | 2,972 | 272 |
-| Map | 2,344 | 4,892 | 1,126 |
-| Map, absolute | 2,344 | 5,036 | 1,198 |
+| Map | 2,344 | 4,924 | 1,142 |
+| Map, absolute | 2,344 | 5,068 | 1,214 |
 | Defer and map | 2,520 | 3,120 | 272 |
 | Defer and map, absolute | 2,520 | 3,120 | 272 |
 | Monitor increment | 0 | 0 | 0 |
@@ -801,22 +806,22 @@ change them.
 
 | i | without the lookup | the lookup | the lookup, absolute |
 |---|---|---|---|
-| 0 | 86 | 98 | 104 |
-| 1 | 86 | 98 | 104 |
-| 2 | 86 | 98 | 104 |
-| 3 | 86 | 98 | 104 |
-| 4 | 86 | 156 | 174 |
-| 5 | 86 | 156 | 174 |
-| 6 | 86 | 156 | 174 |
-| 7 | 86 | 156 | 174 |
-| 8 | 96 | 108 | 114 |
-| 9 | 96 | 108 | 114 |
-| 10 | 96 | 108 | 114 |
-| 11 | 96 | 108 | 114 |
-| 12 | 96 | 166 | 184 |
-| 13 | 96 | 166 | 184 |
-| 14 | 96 | 166 | 184 |
-| 15 | 96 | 166 | 184 |
+| 0 | 90 | 102 | 108 |
+| 1 | 90 | 102 | 108 |
+| 2 | 90 | 102 | 108 |
+| 3 | 90 | 102 | 108 |
+| 4 | 90 | 160 | 178 |
+| 5 | 90 | 160 | 178 |
+| 6 | 90 | 160 | 178 |
+| 7 | 90 | 160 | 178 |
+| 8 | 100 | 112 | 118 |
+| 9 | 100 | 112 | 118 |
+| 10 | 100 | 112 | 118 |
+| 11 | 100 | 112 | 118 |
+| 12 | 100 | 170 | 188 |
+| 13 | 100 | 170 | 188 |
+| 14 | 100 | 170 | 188 |
+| 15 | 100 | 170 | 188 |
 
 `FRAME_MAX` is the largest S that a core can need, at offset 36 of the
 descriptor, or 40 with lookup (2.2). It is 272 for slots of a row. For

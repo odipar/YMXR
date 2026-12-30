@@ -33,11 +33,12 @@ which it does so. `LinkTest` compares the table with the cores.
 
 | Part | Blocks | Plain | With the lookup |
 |---|---|---|---|
-| Always kept | | 1,570 | 2,726 |
+| Always kept | | 1,596 | 2,752 |
 | Shared code of the effects | `effects` | 944 | 1,184 |
 | Effects 0 to 3, each with its timer | `effect0` to `effect3` | 2,252 | 2,356 |
 | Sources on the general handler, start | `general0` to `general3` | 640 | 640 |
 | Another prescaler and count for a running timer | `rate0` to `rate3`, `ratesync0` to `ratesync3` | 278 | 278 |
+| Start of the envelope before a timer | `restart`, `restart0` to `restart3` | 212 | 228 |
 | Square sources | `square`, `square0` to `square3` | 838 | 910 |
 | Short loops | `loop`, `loop0` to `loop3`, `four0` to `four3`, `eight0` to `eight3`, `twelve0` to `twelve3`, `sixteen0` to `sixteen3` | 2,292 | 2,340 |
 | Sources of one row | `one`, `one0` to `one3` | 278 | 278 |
@@ -50,13 +51,13 @@ which it does so. `LinkTest` compares the table with the cores.
 | Sync of a row | `sync`, `copysync` | 1,172 | 2,156 |
 | Targets of a sync | `synced`, `synced0` to `synced3` | 3,070 | 3,544 |
 | Claim list | `claims`, `claim0` to `claim3`, `claimsync`, `claimcopysync` | 1,430 | 1,508 |
-| Copy from frame | `copy` | 8 | 2,872 |
+| Copy from frame | `copy` | 8 | 2,892 |
 | Mappings | `lookup`, `map0` to `map3` |  | 3,702 |
 | Lookup handlers, ten kinds | the [lookup kinds](#blocks), each for effects 0 to 3 |  | 6,520 |
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,558 |
 | Pitch sources | `pitch`, `pitch0` to `pitch3` | | 3,384 |
 | Cuts of pitch sources | `pitchcut`, `pitchcut0` to `pitchcut3` | | 1,510 |
-| Whole core | | 18,960 | 43,470 |
+| Whole core | | 19,198 | 43,744 |
 
 Of the plain core, 4,352 bytes are the tick handlers for sources, and
 1,624 those for the targets of a sync. The handlers for rows 2 to 15 of
@@ -82,6 +83,8 @@ code: the linker only writes a bit for them.
 | `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
 | `rate0` to `rate3` | A row sets a count and this control column with bits 6 and 3 clear, and the rows of the effect have more than one prescaler (SPEC.md 1.9) | Write both at interrupt level 7 |
 | `ratesync0` to `ratesync3` | `rate` and `synced` of the effect included | Test whether the timer runs |
+| `restart0` to `restart3` | A row sets column 13 and this control column with bit 6, and the target of the effect is `setR13`, `setBuzzer` or `pitchBuzzer`. The tune has no copy from frame on R11, R12 or R13 (SPEC.md 4.3.4). | A bit in `ymxr_k_restart`, and the call of `restart` |
+| `restart` | Any of these effect blocks included | Start of the envelope before the timer (SPEC.md 4.3.4), and the branches to it at init |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11). In bound version 13 a condition is added, [below](#pitch-cuts). | Read the cut column |
 | `cut` | Any effect cut block included, with the [same condition](#pitch-cuts) in version 13 | Shared cut, deferred start and remap paths under cuts |
 | `pitch0` to `pitch3` | Lookup core, version 12 or 13 and a pair of this effect in the pitch block (SPEC.md 3.7.3) | Start of a pitch source, and another note or detune, with the reads of the note columns |
@@ -426,6 +429,13 @@ to the one-row start goes across the square start and is a `bne.w`. The
 size of `general0_1`, or 0 without it, is in `ymxr_generals`. Init adds
 it to the distances into and out of `effect0_20`.
 
+The start of the envelope before a timer is not between these pieces.
+`restart0_1` to `restart3_1` call the shared routine `restart_2`. For an
+effect in `ymxr_k_restart`, `restart_4` in init changes the branch from
+`effect0_5` to the write of the select, so that it goes to these pieces.
+`restart_1` is a step for R13 in the frame, and `restart_3` finds the
+three registers in a slot of the ring.
+
 Each path has a mask, with the effects for which it was linked. Init
 uses the path only if the bit is set and the condition for the tune is
 true.
@@ -435,6 +445,7 @@ true.
 | Remap | `ymxr_k_map` | Maps a value | Use identity |
 | Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
 | Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
+| Start of the envelope before a timer | `ymxr_k_restart` | Sets R13 | Write R13 after the effects |
 
 **Shorter heads.** The head in the whole core has every test. If the bit
 of an effect in `ymxr_k_target` is 0, init copies one of three shorter
@@ -672,7 +683,7 @@ A field is the distance between two labels. The pieces across which it
 refers therefore follow one another in the core, and have the same c: 1
 if the field becomes larger, and -1 if it becomes smaller. With an
 assembly for each piece the build would find them one by one, but a core
-has up to 494 pieces. It finds them from a few assemblies instead:
+has up to 500 pieces. It finds them from a few assemblies instead:
 
 1. It makes 16 sets of pieces. Each piece is in two of them. A random
    generator with a fixed seed draws these two.
@@ -798,49 +809,49 @@ tune without effects needs only the common code.
 
 | Core | Complete bytes |
 |---|---:|
-| plain | 18,960 |
-| the deferred start | 22,012 |
-| the lookup | 43,470 |
-| the lookup and the deferred start | 55,820 |
+| plain | 19,198 |
+| the deferred start | 22,250 |
+| the lookup | 43,744 |
+| the lookup and the deferred start | 56,094 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
-| Tune without effects | 1,570 | 8% | 17,390 |
+| Tune without effects | 1,596 | 8% | 17,602 |
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
-| `chambers.ymxr` | plain | none | 1,570 |
-| `circus.ymxr` | plain | none | 1,570 |
-| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 10,658 |
-| `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,244 |
-| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, general2, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,410 |
-| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, general1, general2, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,220 |
-| `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,704 |
-| `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,244 |
-| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, general0, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,372 |
-| `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, rate0, ratesync0, sync | 10,582 |
-| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, general2, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,168 |
-| `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 7,074 |
-| `cut.ymxr` | the lookup | counted, counted0, general0, effect0, effects, map0, cut, cut0 | 8,174 |
-| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, general0, general2, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,674 |
-| `deferred.ymxr` | the deferred start | general0, general3, effect0, effect3, effects, defer0, defer3 | 5,624 |
-| `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,852 |
-| `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,836 |
-| `fine-zero.ymxr` | plain | none | 1,570 |
-| `four-timers.ymxr` | plain | square, square0, one, one2, general0, general1, general3, effect0, effect1, effect2, effect3, effects | 5,618 |
-| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, general0, general2, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,302 |
-| `plays-once.ymxr` | plain | none | 1,570 |
-| `preempt.ymxr` | plain | square, square0, general1, effect0, effect1, effects | 4,098 |
-| `retune.ymxr` | plain | one, one0, effect0, effects, rate0 | 3,192 |
-| `synergy.ymxr` | plain | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,244 |
-| `turrican-2-dtx7.ymxr` | plain | general1, effect1, effects | 3,288 |
-| `turrican-2.ymxr` | plain | general1, effect1, effects | 3,288 |
-| `turrican.ymxr` | plain | general1, effect1, effects | 3,288 |
-| `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 6,982 |
-| `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,790 |
-| `pitch-cut.ymxr` | the lookup | general3, effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,220 |
-| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 8,802 |
-| `pitch-deferred.ymxr` | the lookup and the deferred start | general3, effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 22,600 |
+| `chambers.ymxr` | plain | none | 1,596 |
+| `circus.ymxr` | plain | none | 1,596 |
+| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy | 10,704 |
+| `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,290 |
+| `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, general2, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,456 |
+| `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, general1, general2, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,246 |
+| `sync-even.ymxr` | plain | synced, synced0, several, effect0, effects, sync | 7,730 |
+| `sync-heads.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,290 |
+| `sync-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced2, synced3, general0, several, effect0, effect2, effect3, effects, defer0, copy, copydefer, sync, copysync, copysyncdefer, align | 18,418 |
+| `sync-starts.ymxr` | plain | square, square1, synced, synced0, synced2, synced3, several, effect0, effect1, effect2, effect3, effects, rate0, ratesync0, sync | 10,608 |
+| `sync-start-copies.ymxr` | the lookup and the deferred start | synced, synced0, synced1, synced3, general2, several, effect0, effect1, effect2, effect3, effects, map2, defer2, lookup, lk, lk2, copy, sync, copysync, align | 22,214 |
+| `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 7,100 |
+| `cut.ymxr` | the lookup | counted, counted0, general0, effect0, effects, map0, cut, cut0 | 8,200 |
+| `cuts.ymxr` | the lookup and the deferred start | counted, counted0, general0, general2, effect0, effect2, effects, map0, defer0, cut, cut0, align | 11,700 |
+| `deferred.ymxr` | the deferred start | general0, general3, effect0, effect3, effects, defer0, defer3 | 5,650 |
+| `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,878 |
+| `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,862 |
+| `fine-zero.ymxr` | plain | none | 1,596 |
+| `four-timers.ymxr` | plain | square, square0, one, one2, general0, general1, general3, effect0, effect1, effect2, effect3, effects, restart, restart2 | 5,820 |
+| `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, general0, general2, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,328 |
+| `plays-once.ymxr` | plain | none | 1,596 |
+| `preempt.ymxr` | plain | square, square0, general1, effect0, effect1, effects | 4,124 |
+| `retune.ymxr` | plain | one, one0, effect0, effects, rate0 | 3,218 |
+| `synergy.ymxr` | plain | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,270 |
+| `turrican-2-dtx7.ymxr` | plain | general1, effect1, effects | 3,314 |
+| `turrican-2.ymxr` | plain | general1, effect1, effects | 3,314 |
+| `turrican.ymxr` | plain | general1, effect1, effects | 3,314 |
+| `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 7,008 |
+| `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,816 |
+| `pitch-cut.ymxr` | the lookup | general3, effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2 | 16,246 |
+| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2 | 8,828 |
+| `pitch-deferred.ymxr` | the lookup and the deferred start | general3, effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, align | 22,626 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several

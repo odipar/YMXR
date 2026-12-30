@@ -908,7 +908,7 @@ workspace. `ymxr-multi` combines tune files as they are.
 | A transformation that a timer adds, in the workspace | 256 |
 | The lookups in the player, if these samples bring the first transformation of the call | 6,144 |
 | The same with `-buffered` or `-fill` | 2,048 more |
-| The same with `-carried` | 18,432 more |
+| The same with `-carried` | 19,456 more |
 | The same with `-carried` and one of `-buffered` and `-fill` | 6,144 more than both |
 
 For the workspace, the tune with the most bytes counts. `ymxs-to-ymxr`
@@ -2063,11 +2063,11 @@ the checks in the order below. With `tunes` in the list it plays the
 tunes after them.
 
 `cores`, `sets`, `switches`, `serial`, `unplaced`, `keptcount`,
-`deferred`, `cutting`, `copying`, `mapped`, `syncing`, `fallbacks`,
-`rejected`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
-`halves`, `loops`, `voices`, `tones`, `pitches`, `widekept`, `envelope`,
-`wholebyte`, `outofreach`, `heads`, `sizes`, `claims`, `program`,
-`tunes`.
+`deferred`, `cutting`, `copying`, `mapped`, `restarting`, `syncing`,
+`fallbacks`, `rejected`, `deferred_sizes`, `mapped_sizes`,
+`absolute_sizes`, `halves`, `loops`, `voices`, `tones`, `pitches`,
+`widekept`, `envelope`, `wholebyte`, `outofreach`, `heads`, `sizes`,
+`claims`, `program`, `tunes`.
 
 `switches`, `serial`, `loops`, `sizes`, `claims` and `program` run only
 if NAMES has them, and `pitches` also with `-map`.
@@ -2076,6 +2076,10 @@ if NAMES has them, and `pitches` also with `-map`.
   subtune, with and without callbacks. It also interrupts a tick after it
   has lowered the interrupt level, and calls play and init there. The
   tick must then still write its end of interrupt, and return.
+- `restarting` plays five tunes in which a row resets a timer whose ticks
+  write R13, and starts the envelope (SPEC.md 4.3.4). With `-map` three
+  more also copy from frame. The rows that start the envelope before the
+  timer must be those in the list of each tune.
 - `syncing` plays four tunes in which a row syncs a voice beside a timer
   that runs, after a row that has set another target (SPEC.md 4.4.1).
 - `rejected` calls init with a tune that needs pages and has no area for
@@ -2254,8 +2258,8 @@ starts and the lookup are in it if the tune needs them.
 
 **`-advance`** compares the buffered player with the plain one, without
 ticks. The tunes are those you name, or the kit, the fixtures,
-`ym/square-sync`, the tunes of the checks `syncing` and `tones` and, if
-it is there, `ym/rhyme`. `-abs`, `-defer` and `-map` select the build.
+`ym/square-sync`, the tunes of the checks `restarting`, `syncing` and
+`tones` and, if it is there, `ym/rhyme`. `-abs`, `-defer` and `-map` select the build.
 `-map` adds the tunes that the rig makes for the lookup, and ten tunes of
 the check `pitches`. `-corpus` adds a sample of the corpus. A tune for
 which the plain init returns -1 is skipped.

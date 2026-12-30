@@ -6,7 +6,7 @@ need. This document has the size of each part.
 **How much RAM does the player need?** Add four sizes: the code that
 every player has, called the *floor*, the code for the effects of the
 tune, the bound tune, and the workspace. Most tunes need little code. Of
-544 dumps, 461 needed only the floor of the plain core, 1,570 bytes.
+544 dumps, 461 needed only the floor of the plain core, 1,596 bytes.
 
 **What did sharing code save?** Steps 3 to 5 of the register columns
 (SPEC.md 4.4) write the envelope period, the volumes and the mixer. One
@@ -25,23 +25,24 @@ core. `YM_CORPUS` is the folder of that corpus.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
-| none | 461 | 1,570 |
-| general1, effect1, effects | 68 | 3,288 |
-| general1, effect1, effects, rate1 | 1 | 3,352 |
-| square, square0, effect0, effects | 1 | 3,324 |
-| square, square0, effect0, effects, rate0 | 11 | 3,380 |
-| square, square0, square1, effect0, effect1, effects, rate0, rate1 | 2 | 4,244 |
+| none | 461 | 1,596 |
+| general1, effect1, effects | 68 | 3,314 |
+| general1, effect1, effects, rate1 | 1 | 3,378 |
+| square, square0, effect0, effects | 1 | 3,350 |
+| square, square0, effect0, effects, rate0 | 11 | 3,406 |
+| square, square0, square1, effect0, effect1, effects, rate0, rate1 | 2 | 4,270 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 3 to 5 are there once. Before both,
 the floor was 2,752 bytes. Release 0.44.0 added 210 bytes to the plain
 core: 110 for the single entry for play (BINARIES.md 2.9), 88 for
 cheaper steps for the registers, and 12 for DTX7. The other floors grew
-by 182 to 216 bytes.
+by 182 to 216 bytes. The start of the envelope before a timer (SPEC.md
+4.3.4) added 26 bytes to every floor.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 999,698 | 85% | 1,543,122 | 35% |
+| Plain core | 544 | 1,013,842 | 86% | 1,543,122 | 34% |
 
 ## The floor
 
@@ -133,25 +134,25 @@ thousands of ticks a second, so there every cycle counts.
 
 | dump | blocks kept | bytes | with the second copy |
 |---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | none | 1,570 | 1,682 |
-| Chambers of Shaolin 5 - you blew it! | none | 1,570 | 1,682 |
-| Circus Attractions  2 | none | 1,570 | 1,682 |
-| DBA 2 | square, square0, effect0, effects, rate0 | 3,380 | 3,492 |
-| DBA 5 | square, square0, effect0, effects, rate0 | 3,380 | 3,492 |
-| Digidrum preempt, built | square, square0, general1, effect0, effect1, effects | 4,098 | 4,210 |
-| Retrigger retune, built | one, one0, effect0, effects, rate0 | 3,192 | 3,304 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,244 | 4,356 |
-| Turrican - world 4-3 | general1, effect1, effects | 3,288 | 3,400 |
-| Turrican 2 - world completed 1 | general1, effect1, effects | 3,288 | 3,400 |
-| capture | none | 1,570 | 1,682 |
+| Big - Samantha Fox Strip Poker 6 | none | 1,596 | 1,708 |
+| Chambers of Shaolin 5 - you blew it! | none | 1,596 | 1,708 |
+| Circus Attractions  2 | none | 1,596 | 1,708 |
+| DBA 2 | square, square0, effect0, effects, rate0 | 3,406 | 3,518 |
+| DBA 5 | square, square0, effect0, effects, rate0 | 3,406 | 3,518 |
+| Digidrum preempt, built | square, square0, general1, effect0, effect1, effects | 4,124 | 4,236 |
+| Retrigger retune, built | one, one0, effect0, effects, rate0 | 3,218 | 3,330 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,270 | 4,382 |
+| Turrican - world 4-3 | general1, effect1, effects | 3,314 | 3,426 |
+| Turrican 2 - world completed 1 | general1, effect1, effects | 3,314 | 3,426 |
+| capture | none | 1,596 | 1,708 |
 
 | Floor | Bytes |
 |---|---|
-| Plain | 1,570 |
-| Plain with two copies | 1,682 |
-| Deferred | 2,434 |
-| Lookup | 2,726 |
-| Lookup and deferred | 4,034 |
+| Plain | 1,596 |
+| Plain with two copies | 1,708 |
+| Deferred | 2,460 |
+| Lookup | 2,752 |
+| Lookup and deferred | 4,060 |
 
 ## The cores with the lookup
 
@@ -167,7 +168,7 @@ which starts and changes of the cut use.
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 8,174 | 10,964 |
+| `cut.ymxr` | 8,200 | 10,990 |
 
 ## The check
 

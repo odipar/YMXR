@@ -26,6 +26,7 @@ TF_RATE         equ     6
 TF_EFFECTS      equ     8
 TF_SOURCES      equ     9
 TF_SYNC         equ     10              ; bit 7: a tune that syncs a voice
+TF_RESTARTS     equ     11              ; a bit for each effect of ymxr_restart
 TF_STATE        equ     12
 TF_IMAGE        equ     16
 TF_TABLE        equ     20              ; where this tune's table is in it
@@ -517,7 +518,8 @@ BS_CODE         equ     BS_NEXT+2
 ;
 ; For each effect, the code of its longest path:
 ;
-; - the stop for a reset (12)
+; - the stop for a reset (12), and the call that starts the envelope before the
+;   timer (4)
 ; - a start of a counted source of three columns with YMXR_PCREL=0, which
 ;   reads the row at play (62)
 ; - a count (6)
@@ -543,6 +545,7 @@ BS_CODE         equ     BS_NEXT+2
 ; - A remap from the identity to a lookup handler, in a row that resets the
 ;   place: the fill (10), the write of the page byte (8), the move (18), and
 ;   the reset of three columns (44).
+FX_STOP         equ     12+4
 FX_START        equ     62
                 .if     YMXR_MAP
 FX_FILL         equ     4+4+2
@@ -568,9 +571,9 @@ FX_RECUT        equ     4+FX_ROW+8+4+2+2+(3*(2+(2*CELL_SIZE)))+2+2+2+2
                 .if     ((FX_LOOK+8)>FX_REMAP)|((FX_LOOK+8+FX_FILL+8+FX_RESET)>(FX_RECUT+FX_REMAP))
                 .error  "a path under a cut is past the bytes of a recut and a remap"
                 .endif
-FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16
+FX_LONGEST      equ     FX_STOP+FX_RECUT+FX_REMAP+6+16
                 .else
-FX_LONGEST      equ     12+FX_START+6+16
+FX_LONGEST      equ     FX_STOP+FX_START+6+16
                 .endif
 ; With the lookup, copy from frame also adds writes (buffer.S, play.S):
 ;

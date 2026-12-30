@@ -18,7 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.dtx.Table;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
 import org.ymxs.YMXS.Cut;
@@ -657,6 +660,54 @@ final class LinkTest {
             assertTrue(blocks.containsAll(List.of("pitch", "pitch2", "effect2", "effects")),
                     () -> "without the effects " + unused + " the blocks are " + blocks);
         }
+    }
+
+    /** An effect has the block for the start of the envelope before its timer
+     *  only if a row resets the timer and sets R13, while the last target set
+     *  is one of the three whose ticks write R13 (SPEC.md 4.3.4). That target
+     *  can be from the pass before. */
+    @Test
+    void aRowThatStartsTheEnvelopeAndItsTimerHasTheBlockForIt() throws IOException {
+        TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve("four-timers.ymxr")));
+        int reset = 0x80 | Columns.TIMER_RESET;
+        for (int target : new int[] {13, 21, 34}) {
+            assertEquals(Set.of("restart", "restart2"), restarts(tune, target, 0, reset, true),
+                    "target " + target);
+        }
+        assertEquals(Set.of("restart", "restart2"), restarts(tune, 13, 2, reset, true),
+                "the target in a later row");
+        assertEquals(Set.of(), restarts(tune, 8, 0, reset, true), "setR8");
+        assertEquals(Set.of(), restarts(tune, 13, 0, 0x80, true), "no reset");
+        assertEquals(Set.of(), restarts(tune, 13, 0, reset, false), "no shape");
+    }
+
+    /** Byte 11 of a bound tune has a bit for each effect that starts the
+     *  envelope before its timer (BINARIES.md 1.1). It is 0 for a tune with
+     *  copy from frame on a register of the envelope. */
+    @Test
+    void theBinderMarksTheEffectsThatStartTheEnvelope() throws IOException {
+        for (Map.Entry<String, Integer> one : Map.of("four-timers.ymxr", 1 << 2,
+                "turrican.ymxr", 0, "copy-from-frame.ymxr", 0).entrySet()) {
+            byte[] bound = Bound.of(Files.readAllBytes(KIT.resolve(one.getKey())));
+            assertEquals(one.getValue(), bound[Bound.RESTARTS_AT] & 0xFF, one.getKey());
+        }
+    }
+
+    /** The blocks for the start of the envelope of a tune with three rows, of
+     *  which row {@code from} sets the target of effect 2 and row 1 its
+     *  control column, and R13 if {@code shaped}. */
+    private static Set<String> restarts(TuneFile tune, int target, int from, int control,
+            boolean shaped) {
+        byte[][] column = new byte[tune.table().columns()][3];
+        int effect = Columns.EFFECT + 4 * 2;
+        column[effect][from] = (byte) (0x80 | target);
+        column[effect + 2][1] = (byte) control;
+        column[13][1] = (byte) (shaped ? 0x80 | 13 : 0);
+        TuneFile changed = new TuneFile(tune.version(), tune.frameRate(), tune.effects(),
+                tune.packed(), Table.of(3, 0, 1, column), tune.sources(), tune.counted(),
+                tune.transformations(), tune.cuts(), tune.claims(), tune.pitch());
+        return Link.blocks(List.of(changed)).stream()
+                .filter(block -> block.startsWith("restart")).collect(Collectors.toSet());
     }
 
     /** All tunes of a set run the code of {@code rate0}. If one of them

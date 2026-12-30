@@ -102,9 +102,9 @@ func TestTheMonitorLeavesASlotAsItIs(t *testing.T) {
 
 // The size of the ring in a program follows from the largest S of the
 // subtunes. S is 42 bytes for chambers, which does not have an effect, with G
-// = 0. It is 432 bytes for counted, with four effects and G = 102, on the
+// = 0. It is 448 bytes for counted, with four effects and G = 102, on the
 // core without lookups (ym/slots/kit.txt). Four frames ahead then need five
-// slots of 432 bytes.
+// slots of 448 bytes.
 func TestARingIsFiveSlotsOfTheLargestSlot(t *testing.T) {
 	file, err := sndh.Of([][]byte{tuneOf(t, "chambers", 50), tuneOf(t, "counted", 50)},
 		sndh.Options{Title: "Ring", Buffered: true, Link: true})
@@ -120,12 +120,12 @@ func TestARingIsFiveSlotsOfTheLargestSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	core := sndh.SndhAt(plain, file) + ymxr.GetLong(plain, sndh.Header+sndh.StubCoreAt)
-	for i, want := range []int{42, 432} {
+	for i, want := range []int{42, 448} {
 		if got := sndh.SlotOf(plain, core, i); got != want {
 			t.Fatalf("S of subtune %d is %d bytes, and the rig's %d", i+1, got, want)
 		}
 	}
-	if got := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt); got != 5*432 {
-		t.Fatalf("the ring is %d bytes, and five slots of 432", got)
+	if got := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt); got != 5*448 {
+		t.Fatalf("the ring is %d bytes, and five slots of 448", got)
 	}
 }

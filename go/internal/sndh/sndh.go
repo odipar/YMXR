@@ -162,9 +162,9 @@ const SlotRows = 38 + 54 + 4*28 + 68
 // have code: without the lookup, with it and ticks relative to the program
 // counter, and with it and ticks with an absolute address.
 var (
-	longest       = [16]int{86, 86, 86, 86, 86, 86, 86, 86, 96, 96, 96, 96, 96, 96, 96, 96}
-	longestMap    = [16]int{98, 98, 98, 98, 156, 156, 156, 156, 108, 108, 108, 108, 166, 166, 166, 166}
-	longestAbsMap = [16]int{104, 104, 104, 104, 174, 174, 174, 174, 114, 114, 114, 114, 184, 184, 184, 184}
+	longest       = [16]int{90, 90, 90, 90, 90, 90, 90, 90, 100, 100, 100, 100, 100, 100, 100, 100}
+	longestMap    = [16]int{102, 102, 102, 102, 160, 160, 160, 160, 112, 112, 112, 112, 170, 170, 170, 170}
+	longestAbsMap = [16]int{108, 108, 108, 108, 178, 178, 178, 178, 118, 118, 118, 118, 188, 188, 188, 188}
 )
 
 // Longest returns the longest code of an effect in a slot, for a buffered

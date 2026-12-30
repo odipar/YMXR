@@ -375,6 +375,21 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
+; The branch of each effect to ymxr_restart (restart.S), if a row of the tune
+; needs it, and to the select of the timer otherwise.
+                PIECE   restart_4
+                movea.l WS_TUNE(a6),a1
+                lea     ymxr_restarts(pc),a3
+                moveq   #3,d2
+.restart:       movem.w (a3)+,d0-d1/d4
+                btst    d2,ymxr_k_restart+1(pc)
+                beq.s   .rnext
+                btst    d2,TF_RESTARTS(a1)
+                bne.s   .raim
+                move.w  d4,d1
+.raim:          move.w  d1,(a4,d0.w)
+.rnext:         dbra    d2,.restart
+                ENDPIECE restart_4
                 .if     YMXR_MAP
 ; The workspace of the pitch sources, and their reads (pitch.S).
                 PIECE   pitch_1
@@ -1604,7 +1619,11 @@ ymxr_kept:      and.w   #$FF,d0
                 rts
 .kept:
                 .endif
-.register:      moveq   #1,d0
+.register:      btst    #11,d1
+                beq.s   .yes
+                move.w  ymxr_k_restart(pc),d0
+                rts
+.yes:           moveq   #1,d0
 .done:          rts
 
 ; ymxr_link: links the tick handler at a5. It writes the addresses of its

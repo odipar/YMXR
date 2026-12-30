@@ -83,6 +83,10 @@ var Blocks = func() []string {
 			all = append(all, fmt.Sprintf("%s%d", part, i))
 		}
 	}
+	all = append(all, "restart")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("restart%d", i))
+	}
 	all = append(all, "cut")
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("cut%d", i))
@@ -414,6 +418,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //   - rate0 to rate3 for each effect that can have another prescaler and
 //     another count in one row while its timer runs, and ratesync0 to
 //     ratesync3 if a tune of the set also syncs a voice with that effect
+//   - restart, and restart0 to restart3 for each effect with a timer reset in
+//     a row that restarts the envelope, if its ticks write R13
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - general0 to general3 for each effect that starts a source on the general
@@ -558,6 +564,10 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			}
 			if RatesOf(tune, i) {
 				needed[fmt.Sprintf("rate%d", i)] = true
+			}
+			if RestartsOf(tune, i) {
+				needed["restart"] = true
+				needed[fmt.Sprintf("restart%d", i)] = true
 			}
 			for _, target := range CopiesOf(tune, i) {
 				// Copy from frame uses the counted handler for the number of
@@ -857,6 +867,41 @@ func RatesOf(tune ymxr.File, i int) bool {
 		}
 	}
 	return both && bits.OnesCount(selects) > 1
+}
+
+// RestartsOf reports whether a row resets the timer of effect i and sets R13,
+// while the target of the effect includes that register. The player then writes
+// the envelope just before the select of the timer (68k/player/restart.S,
+// ymxr_restart). The target of a row is the last that a row has set, also in
+// the pass before. No effect does this in a tune with copy from frame on R11,
+// R12 or R13 (SPEC.md 4.3.4).
+func RestartsOf(tune ymxr.File, i int) bool {
+	for effect := 0; effect < 4; effect++ {
+		for _, target := range CopiesOf(tune, effect) {
+			switch target {
+			case 11, 12, shapeColumn, 20, buzzer:
+				return false
+			}
+		}
+	}
+	targets := tune.Table.Column(ymxr.Effect + 4*i)
+	controls := tune.Table.Column(ymxr.Effect + 4*i + 2)
+	shapes := tune.Table.Column(shapeColumn)
+	reset := byte(0x80 | ymxr.TimerReset)
+	kept, from := 0, 0
+	for pass := 0; pass < 2; pass++ {
+		for r := from; r < tune.Table.Rows(); r++ {
+			if targets[r]&0x80 != 0 {
+				kept = int(targets[r] & 0x7F)
+			}
+			if shapes[r]&0x80 != 0 && controls[r]&reset == reset &&
+				(kept == shapeColumn || kept == buzzer || kept == ymxr.PitchBuzzer) {
+				return true
+			}
+		}
+		from = tune.Table.Repeat()
+	}
+	return false
 }
 
 // ChangesOf reports whether a row can change a timer of effect i that the model
@@ -1297,6 +1342,9 @@ const (
 	noise  = 22
 	buzzer = 21
 )
+
+// The register of the shape, which is also its column and the target setR13.
+const shapeColumn = 13
 
 // Lookup returns the lookup kind for source s on this target, or "" for a
 // square or a source of one row (68k/player/lookup_start.S, .kind), and for a

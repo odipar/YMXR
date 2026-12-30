@@ -855,7 +855,7 @@ class SyncTest {
         assertEquals(tune[Tune.EFFECTS_AT], bound[Tune.EFFECTS_AT]);
         assertEquals(2, bound[Tune.COUNT_AT]);
         assertEquals(Bound.SYNC_MARK, bound[Bound.SYNC_AT] & Bound.SYNC_MARK);
-        assertEquals(tune[Bound.SYNC_AT + 1], bound[Bound.SYNC_AT + 1], "byte 11 as it is");
+        assertEquals(0, bound[Bound.RESTARTS_AT], "no effect starts the envelope");
         byte[] frames = Bound.of(ConformanceTest.schema(frames()).file());
         assertEquals(Tune.UNMAPPED, Tune.getWord(frames, 4));
         assertEquals(Bound.SYNC_MARK, frames[Bound.SYNC_AT] & Bound.SYNC_MARK);

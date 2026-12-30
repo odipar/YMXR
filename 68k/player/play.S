@@ -260,6 +260,15 @@ ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 lea     WS_STATE(a0),a6         ; the state block, for DTX
                 .endif
 ymxr_call:      jmp     ($12345678).l           ; advance (DTX, abi.md 2)
+                .if     YMXR_ROWS=0
+; The step of the shape after ymxr_restart has written R13: it writes the test
+; of the shape back.
+                PIECE   restart_1
+ymxr_shaped:    lea     ymxr_shape(pc),a3
+                move.w  #$4A02,(a3)             ; tst.b d2
+                bra.s   ymxr_stepped
+                ENDPIECE restart_1
+                .endif
 ymxr_counted:
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
@@ -708,7 +717,11 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
 .ch7:           move.w  #$0700,d0
                 move.b  d1,d0
                 YMW     d0
-.no7:           tst.b   d2
+.no7:
+                .if     YMXR_CODED=0
+ymxr_cshape     equ     *                       ; restart.S: ymxr_cshaped
+                .endif
+                tst.b   d2
                 bpl.s   .played
                 move.b  d2,d0
                 and.b   #$0F,d0
@@ -727,6 +740,17 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
 .played:        bsr.w   ymxr_cxon
                 .endif
                 bra.w   ymxr_played
+                .if     YMXR_CODED=0
+; The step of the shape after ymxr_restart has written R13. It writes the test
+; of the shape back, and only stores the frame value.
+ymxr_cshaped    equ     *
+                lea     ymxr_cshape(pc),a5
+                move.w  #$4A02,(a5)             ; tst.b d2
+                move.b  d2,d0
+                and.b   #$0F,d0
+                KFV     13,d0
+                bra.s   .played
+                .endif
 
 ; ymxr_copysites: patches the reads for copy from frame. Init calls it for
 ; every subtune, so that each finds the same code, even after another one. a0
@@ -968,7 +992,13 @@ ymxr_head0:     move.b  $7FFF(a1),d1
 SITE_MAP        equ     $0100
 SITE_DEFER      equ     $0200
 SITE_CUT        equ     $0400
+SITE_RESTART    equ     $0800
 ymxr_sites:
+                dc.w    e_13-ymxr_frame+2,SITE_RESTART+13
+                .if     (YMXR_CODED|YMXR_ROWS)=0
+                dc.w    e_11-ymxr_frame+2,SITE_RESTART+11
+                dc.w    e_12-ymxr_frame+2,SITE_RESTART+12
+                .endif
                 dc.w    q_1-ymxr_frame+2,1,q_3-ymxr_frame+2,3
                 dc.w    q_5-ymxr_frame+2,5,q_12-ymxr_frame+2,12
                 dc.w    q_14-ymxr_frame+2,14,q_15-ymxr_frame+2,15

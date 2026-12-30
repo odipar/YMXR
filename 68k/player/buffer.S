@@ -69,6 +69,30 @@ ymxr_bended:
                 moveq   #-1,d0
                 rts
 
+; Starts the envelope before a timer whose ticks write R13 (restart.S,
+; ymxr_restart). The code of the frame calls this between the stop and the
+; select of the timer. It writes R11, R12 and R13 from the register block. If
+; R13 is the last word, the block then has one word less, so that R13 is
+; written only once. A host can have changed the block, so it can also be
+; without R13. a3 is the slot; d0, d1, a1 and a2 are clobbered.
+                PIECE   restart_3
+ymxr_benv:      lea     BS_COUNT(a3),a1
+                lea     YM_SELECT.w,a2
+                move.w  (a1)+,d1                ; -6 times the words
+.word:          addq.w  #6,d1
+                bgt.s   .out
+                move.w  (a1)+,d0
+                cmp.w   #$0B00,d0
+                bcs.s   .word
+                movep.w d0,(a2)
+                cmp.w   #$0D00,d0
+                bcs.s   .word
+                tst.w   d1
+                bne.s   .out
+                addq.w  #6,BS_COUNT(a3)
+.out:           rts
+                ENDPIECE restart_3
+
                 PIECE   claims_9
 ; Writes the register block of a frame with claims. The code of the
 ; frame calls this before its first claim (play.S, ymxr_clrun), because
@@ -5017,9 +5041,9 @@ ymxr_bslot:     movea.l WS_TUNE(a6),a1
 ; subtune with these (rows.S), so each two words are the same.
                 .macro  SBE     lk,ct,sy
                 .if     YMXR_MAP
-sbp\~           equ     12+(\ct*FX_RECUT)+FX_REMAP+6+6+(\sy*10)
+sbp\~           equ     FX_STOP+(\ct*FX_RECUT)+FX_REMAP+6+6+(\sy*10)
                 .else
-sbp\~           equ     12+FX_START+6+6+(\sy*10)
+sbp\~           equ     FX_STOP+FX_START+6+6+(\sy*10)
                 .endif
                 dc.w    sbp\~,sbp\~
                 .endm
@@ -5034,9 +5058,9 @@ ymxr_sbe:       SBE     0,0,0
 ; The last word, with every path, is FX_LONGEST. A slot of a subtune is
 ; therefore at most FRAME_MAX.
                 .if     YMXR_MAP
-SB_EVERY        equ     12+FX_RECUT+FX_REMAP+6+16
+SB_EVERY        equ     FX_STOP+FX_RECUT+FX_REMAP+6+16
                 .else
-SB_EVERY        equ     12+FX_START+6+16
+SB_EVERY        equ     FX_STOP+FX_START+6+16
                 .endif
                 .if     SB_EVERY<>FX_LONGEST
                 .error  "an effect's longest path in ymxr_sbe is other than FX_LONGEST"

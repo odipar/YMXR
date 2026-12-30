@@ -1456,6 +1456,46 @@ final class RigCallsTest {
                 });
     }
 
+    /** The tunes of the rig with a row that starts the envelope before the
+     *  timer that cuts it (restart_cases, SPEC.md 4.3.4). */
+    @TestFactory
+    Stream<DynamicTest> theRigStartsTheEnvelopeBeforeItsTimer() {
+        return played(List.of(List.of(), List.of("-perf", "-lean", "-abs"), List.of("-map"),
+                List.of("-map", "-defer")),
+                "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-onlyrestarting"));
+                    argv.addAll(core);
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                                && said.contains("the envelope before its timer: "
+                                        + (argv.contains("-map") ? "8 tunes, 32" : "5 tunes, 26")
+                                        + " starts"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " does not start the envelope before its timer:\n" + said));
+    }
+
+    /** The same tunes on the buffered player, with the ticks running, and on
+     *  the player that ymxr-sndh links for each. The tunes with copy from
+     *  frame are only on the core with the lookup. */
+    @TestFactory
+    Stream<DynamicTest> theBufferedPlayerStartsTheEnvelopeBeforeItsTimer() {
+        List<String> names = IntStream.rangeClosed(1, 8).mapToObj(n -> "restart-" + n).toList();
+        return played(List.of(List.of(), List.of("-map"), List.of("-defer", "-map"),
+                List.of("-linked", "-map")), "the plain switches", core -> {
+                    List<String> argv = new ArrayList<>(List.of("-ticked", "-frames120", "-j1"));
+                    argv.addAll(core);
+                    argv.addAll(core.isEmpty() ? names.subList(0, 5) : names);
+                    return argv;
+                }, (argv, said) -> {
+                    theDtxRigIsThere();
+                    int tunes = argv.contains("-map") ? 8 : 5;
+                    assertTrue(said.startsWith("0\n")
+                                    && said.contains("\n" + tunes + " tunes, 0 left out"),
+                            () -> RIG + " " + String.join(" ", argv)
+                                    + " does not start the envelope before its timer:\n" + said);
+                });
+    }
+
     /** The two tunes of the kit with cuts, on the buffered player that
      *  ymxr-sndh links for each, with the ticks running. Every frame and
      *  every tick must write the same as on the player without the ring. A

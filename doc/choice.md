@@ -14,10 +14,10 @@ Sealant*][song]. `ChoiceTest` compares them with the tools.
 
 | Flags | Twelve SNDH files | One SNDH file | Host player, one tune | Host player, all tunes | Files for the host player |
 |---|---:|---:|---:|---:|---:|
-| none | 136,786 | 53,438 | 27,574 | 56,590 | 47,530 |
-| `-k2` | 136,558 | 56,166 | 27,654 | 59,318 | 50,258 |
-| `-m64` | 134,294 | 57,510 | 28,882 | 60,662 | 51,730 |
-| `-dtx5 -k1` | 131,902 | 55,386 | 24,374 | 59,686 | 53,794 |
+| none | 137,286 | 53,654 | 27,786 | 56,802 | 47,742 |
+| `-k2` | 137,058 | 56,382 | 27,866 | 59,530 | 50,470 |
+| `-m64` | 134,794 | 57,726 | 29,094 | 60,874 | 51,942 |
+| `-dtx5 -k1` | 132,402 | 55,602 | 24,586 | 59,898 | 54,006 |
 
 - Each of the twelve SNDH files has one tune, and the table has their
   sum. The one SNDH file has all twelve tunes. The workspace is in the
@@ -28,12 +28,12 @@ Sealant*][song]. `ChoiceTest` compares them with the tools.
   tunes.
 
 **Is one tune always smaller with `-m64`?** No. *Hydrophobic Sealant* is
-then 19,956 bytes in place of 22,720. Seven of the dumps keep their
+then 20,172 bytes in place of 22,936. Seven of the dumps keep their
 size, because their rings have 64 bytes already. Two are 148 and 132
 bytes smaller, and two are 40 and 512 bytes larger.
 
 **And with `-dtx5 -k1`?** An SNDH file of one tune is smaller for nine
-of the twelve tunes. *Hydrophobic Sealant* is then 20,088 bytes. The
+of the twelve tunes. *Hydrophobic Sealant* is then 20,304 bytes. The
 mean play call of the dumps is 51% longer than without flags, and with
 `-m64` 6% longer ([the formats](performance.md)).
 
@@ -50,12 +50,12 @@ kit](conformance/README.md), each in one SNDH file.
 
 | Features of the tune | Bytes more |
 |---|---:|
-| no effects | 1,156 |
-| effects without these | 3,768 to 7,572 |
-| deferred starts | 2,756 |
-| mappings, cuts or copies from frame | 8,364 to 9,164 |
-| both | 2,780 to 3,200 |
-| pitch sources | 7,248 to 10,680 |
+| no effects | 1,144 |
+| effects without these | 3,768 to 7,596 |
+| deferred starts | 2,752 |
+| mappings, cuts or copies from frame | 8,360 to 9,160 |
+| both | 2,772 to 3,192 |
+| pitch sources | 7,260 to 10,704 |
 
 ## Tunes with the same samples
 
@@ -64,9 +64,9 @@ Three tunes start the same sample of 6,000 bytes. They are the tune
 
 | Output | Memory, all tunes | Memory, one tune | Files |
 |---|---:|---:|---:|
-| One SNDH file | 19,462 | - | 19,462 |
-| Host player and host tunes | 39,826 | 26,706 | 32,514 |
-| The same with a bank | 28,000 | 26,896 | 20,688 |
+| One SNDH file | 19,490 | - | 19,490 |
+| Host player and host tunes | 39,850 | 26,730 | 32,538 |
+| The same with a bank | 28,024 | 26,920 | 20,712 |
 
 One SNDH file has the sample once. With a [resident
 bank](BINARIES.md#7-the-host-player-and-the-host-tune) it is on the disk

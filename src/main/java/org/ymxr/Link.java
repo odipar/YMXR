@@ -85,6 +85,10 @@ final class Link {
                 all.add(part + i);
             }
         }
+        all.add("restart");
+        for (int i = 0; i < 4; i++) {
+            all.add("restart" + i);
+        }
         all.add("cut");
         for (int i = 0; i < 4; i++) {
             all.add("cut" + i);
@@ -149,6 +153,9 @@ final class Link {
      *     another prescaler and another count in one row while its timer
      *     runs, and {@code ratesync0} to {@code ratesync3} if a tune of the
      *     set also syncs a voice with that effect
+     * <li>{@code restart}, and {@code restart0} to {@code restart3} for each
+     *     effect with a timer reset in a row that restarts the envelope, if
+     *     its ticks write R13
      * <li>for each source that an effect starts, the handler of its kind on
      *     that effect, and the loop of init for that kind
      * <li>{@code several} if it starts a source that is counted or has
@@ -304,6 +311,10 @@ final class Link {
                 }
                 if (rates(tune, i)) {
                     needed.add("rate" + i);
+                }
+                if (restarts(tune, i)) {
+                    needed.add("restart");
+                    needed.add("restart" + i);
                 }
                 for (int target : copies(tune, i)) {
                     // Copy from frame uses the counted handler for the number
@@ -570,6 +581,38 @@ final class Link {
             }
         }
         return both && Integer.bitCount(selects) > 1;
+    }
+
+    /** Whether a row resets the timer of effect {@code i} and sets R13, while
+     *  the target of the effect includes that register. The player then writes
+     *  the envelope just before the select of the timer (68k/player/restart.S,
+     *  {@code ymxr_restart}). The target of a row is the last that a row has
+     *  set, also in the pass before. No effect does this in a tune with copy
+     *  from frame on R11, R12 or R13 (SPEC.md 4.3.4). */
+    static boolean restarts(TuneFile tune, int i) {
+        for (int effect = 0; effect < 4; effect++) {
+            if (copies(tune, effect).stream().anyMatch(ENVELOPE::contains)) {
+                return false;
+            }
+        }
+        Table table = tune.table();
+        byte[] targets = table.column(Columns.EFFECT + 4 * i);
+        byte[] controls = table.column(Columns.EFFECT + 4 * i + 2);
+        byte[] shapes = table.column(SHAPE);
+        int reset = 0x80 | Columns.TIMER_RESET;
+        int kept = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (int r = pass == 0 ? 0 : table.repeat(); r < table.rows(); r++) {
+                if ((targets[r] & 0x80) != 0) {
+                    kept = targets[r] & 0x7F;
+                }
+                if ((shapes[r] & 0x80) != 0 && (controls[r] & reset) == reset
+                        && (kept == SHAPE || kept == BUZZER || kept == Pitch.BUZZER)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Whether a row can change a timer of effect {@code i} that the model of
@@ -1010,6 +1053,11 @@ final class Link {
      *  three columns, it is for the last (SPEC.md 1.10.1). */
     private static final int NOISE = 22;
     private static final int BUZZER = 21;
+    /** The register of the shape, which is also its column and the target
+     *  {@code setR13}. */
+    private static final int SHAPE = 13;
+    /** The targets of copy from frame with R11, R12 or R13. */
+    private static final Set<Integer> ENVELOPE = Set.of(11, 12, SHAPE, 20, BUZZER);
 
     /** The sources that effect {@code i} starts: the numbers in its source
      *  column with bit 7 set, from 1 up to the number of sources (SPEC.md
