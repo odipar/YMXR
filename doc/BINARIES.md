@@ -569,7 +569,7 @@ init returns -1 (1.5).
 | PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles for each column on a step or a loop. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
 | Defer | 3 | `YMXR_DEFER=1`. Frame arms the start. The tick reading the last row of the current cut performs it (SPEC.md 4.8). | Required for effects bit 4. |
 | Map | 4 | `YMXR_MAP=1`. Reads bound versions through 13. Lookup ticks write transformed entries. Supports starts under cuts, recuts, copy from frame and pitch targets (SPEC.md 1.10, 1.11, 3.1.7, 1.14). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward), and for pitch targets (tune versions 17 and 18). |
-| Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
+| Lazy | 5 | Clear since 0.27.0. In [0.26.0](history/lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
 | Callbacks | 6 | `YMXR_CALLBACKS=1`. Init reads callbacks (2.7). Handler paths reserve four bytes after `rte` (2.11). | Callbacks preserve modified registers and end in `rte`. |
 | Ring | 7 | `YMXR_BUFFERED=1`. Init returns the address of advance in `a0` if the host passes the signatures (2.7). Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play, and init and exit outside advance (2.12). |
 | Front | 8 | Set in the descriptor of a front, clear in the core after it (3.5). | None. |

@@ -105,7 +105,7 @@ that copy back.
 With one copy, one test covers registers 11 and 12 and the shape. Only a
 row that sets one of the three tests the bits. A row with a nonzero
 shape byte no longer needs the branch to the second copy, so some calls
-are shorter (plan.md).
+are shorter (history/plan.md).
 
 | Change | Dumps | Frames per dump | Mean call (cycles) | Single call (cycles) | Tick (cycles) | Bytes saved |
 |---|---|---|---|---|---|---|

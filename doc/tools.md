@@ -1949,9 +1949,9 @@ separately from an error in playback.
   both players, with the tick of the switch at every instruction of the
   play call where its place in the call can change a write.
 
-The rig also reads the figures in performance.md and plan.md. Cycles
-must be within 5% of them. Sizes, and the numbers of frames, ticks and
-pages, must be the same.
+The rig also reads the figures in performance.md and history/plan.md.
+Cycles must be within 5% of them. Sizes, and the numbers of frames,
+ticks and pages, must be the same.
 
 | Rig option | Value | Meaning |
 |---|---|---|
@@ -2158,7 +2158,7 @@ only reports them.
 | Each frame | Play, DTX advance, ticks, effect and register steps. Dense baseline writes fourteen columns and tests before empty effect groups. |
 | Eleven fixtures | Column costs, savings, writes and both test costs against YMX comparison |
 | `envelope`, `envelope-counted`, `counted` | Marked and counted ticks, handler and player sizes against two-column figures for assembled build (`-cycles -abs` uses absolute tables) |
-| plan.md | Match register instructions to rig cycles on every fixture row. Check unset groups, three gates and sample tick components over 40,000 rows per tune. |
+| history/plan.md | Match register instructions to rig cycles on every fixture row. Check unset groups, three gates and sample tick components over 40,000 rows per tune. |
 | `-cycles -map` | Fixture remaps and mapped ticks by build (default, `-lean`, `-abs`) |
 | Default build | Reads, starts and remaps via pages, copies or switches. Include out-of-reach frame copies. Without lookup start a source copy at current row immediately and deferred. |
 | Default build | Ticks, starts, changes, place resets and init of pitch sources by rows and levels, and the cycles of their columns in a row that leaves them unset |

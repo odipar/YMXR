@@ -4,9 +4,9 @@ This document has thirteen proposals that make playback cheaper or tunes
 smaller, in order of gain against work. A second list has ways to make
 the projects simpler. Proposals 1, 2 and 4 are [in the
 player](#in-the-player) now, proposals 3 and 6 are in the tools, and
-proposal 7 is [DTX7](dtx7.md). Those marked *built* ran in a test copy
-of the player or the DTX reader. The figures of the others come from
-test packers or were counted, and each table has the basis.
+proposal 7 is [DTX7](../dtx7.md). Those marked *built* ran in a test
+copy of the player or the DTX reader. The figures of the others come
+from test packers or were counted, and each table has the basis.
 
 The figures are of December 2026, from YMXR after 0.42.0 with DTX
 0.18.0. DTX7 came later, and only its [table](#in-the-player) and the
@@ -16,7 +16,7 @@ frame unless a table has another heading. A frame is the play call and
 the ticks up to the next call. Memory is the tune file plus the state
 block. The tunes of a set share one state block, as large as the largest
 of them needs. A *dump* is a converted YM file, and a *song* is one of
-the [ten tunes](dtx4/measurements.md#the-tunes) of the DTX guides.
+the [ten tunes](../dtx4/measurements.md#the-tunes) of the DTX guides.
 
 **What should come first?** New 68000 code, because every tune file
 stays as it is. One entry for play, cheaper ticks and a shorter DTX
@@ -67,7 +67,7 @@ bytes, and Dopaminehufter becomes 46% smaller.
 **Is a set different?** Yes. Its tunes share one state block, so a new
 layout saves mostly in the files. Of DTX3 to DTX6, DTX5 needs the least
 memory for one tune, and DTX6 for a set at unit 2. DTX7 needs less for a
-set ([measured](dtx7.md#summary)). A [longer refill
+set ([measured](../dtx7.md#summary)). A [longer refill
 period](#sets-of-tunes) saves cycles there with equal memory.
 
 **What can the projects do without?** Mostly work in the build and the
@@ -225,7 +225,7 @@ as they are, and for the start of a square. The handlers for the rows of
 short loops came last, and have the table [below](#short-loops). This
 one has whole tunes of `ym/test`, counted like the tables above. They
 play on the default core, with the effect heads of a [linked
-player](LINKER.md#blocks) if they have effects.
+player](../LINKER.md#blocks) if they have effects.
 
 | In the player, a frame | Play before | Play now | Ticks before | Ticks now | Saved |
 |---|---:|---:|---:|---:|---:|
@@ -296,7 +296,7 @@ also have the handlers for short loops.
 <a id="short-loops"></a>
 
 **What do short loops save?** A wavetable of 3 to 16 rows that repeats
-from its first row is a [short loop](LINKER.md#short-loops). A linked
+from its first row is a [short loop](../LINKER.md#short-loops). A linked
 player can have a handler for each of its rows. A tick then costs 24
 cycles less, or 48 through a transformation, but a start writes every
 row. The linker selects these handlers if a model of the tune saves 100
@@ -357,7 +357,7 @@ the interrupt level.
 |---|---|---:|---:|
 | The interrupt level lowered only below another effect | 16 a tick, or 8 in a tune with one effect | 58 | 3 |
 | Two handlers for a square | 8 a tick, and about 80 a start | 91 | 87 |
-| A handler for each row of a short loop, of 3 to 16 rows | 24 a tick, or 48 through a transformation, less a [longer start](performance.md#short-loops) | 562 | 56 |
+| A handler for each row of a short loop, of 3 to 16 rows | 24 a tick, or 48 through a transformation, less a [longer start](../performance.md#short-loops) | 562 | 56 |
 | Shorter parts at interrupt level 7 in a start | up to 14 a start | 8 | 9 |
 
 The table counts the lines of the player. For short loops the linker and
@@ -377,10 +377,10 @@ most](#short-loops) in songs with fast wavetables.
 after the other changes. The MFP ends the interrupt, and every tick
 stays at one level. The tools have this as `-lean`. In a program for
 tunes with one timer it is the default now ([tools.md
-13.1](tools.md#13-ymxr-prg)). A lean tick cannot be interrupted, so with
-more timers a tick of another one waits until it has finished. An SNDH
-file and a host player have lean ticks only with `-lean`, because these
-also change the interrupts of the host.
+13.1](../tools.md#13-ymxr-prg)). A lean tick cannot be interrupted, so
+with more timers a tick of another one waits until it has finished. An
+SNDH file and a host player have lean ticks only with `-lean`, because
+these also change the interrupts of the host.
 
 **Which tunes have one timer?** 10 of 68 dumps, in which the default
 saves 105 to 1,022 cycles a frame, and `square-sync` of the ten tunes of
@@ -416,12 +416,12 @@ Turrican - world 4-3 would become 125 cycles a frame slower.
 ## Refills that can be skipped or spread
 
 In each frame the DTX reader has one *turn*, in which it
-[refills](performance.md#the-advance-of-dtx3) one live column. A turn without a
-column is idle. A third of the refills write rows that the ring has
-already, because the ring keeps the last rows of a column. An unset
-column, a steady value and a short pattern all come out equal to the
-rows that they replace. The writer can mark such a refill, and the DTX
-reader then only moves its pointer on.
+[refills](../performance.md#the-advance-of-dtx3) one live column. A turn
+without a column is idle. A third of the refills write rows that the
+ring has already, because the ring keeps the last rows of a column. An
+unset column, a steady value and a short pattern all come out equal to
+the rows that they replace. The writer can mark such a refill, and the
+DTX reader then only moves its pointer on.
 
 **Why keep the turn?** With a refill period of the live columns alone,
 the DTX reader would cost 36% more in dumps with DTX6, and 48% more with
@@ -491,7 +491,7 @@ change in each packer. The last new field was 1,181 lines.
 MAAT packs the columns of DTX4, DTX5 and DTX6. For its version 5 there
 is a [prototype](https://github.com/odipar/MAAT/tree/main/proto/rows) in
 which one routine reads the table and unpacks its streams.
-[DTX7](dtx7.md) is the format that came from it, and this section has
+[DTX7](../dtx7.md) is the format that came from it, and this section has
 the figures of the prototype. The state of a column begins with the
 address of the code for its next step, so a turn is one jump. A [skipped
 refill](#refills-that-can-be-skipped-or-spread) is a token in the
@@ -621,11 +621,12 @@ widths. It costs 638 cycles in dumps and 776 in songs, or 503 and 649
 with `-period2`.
 
 **What does it cost?** A new version of the tune format, with an
-exception to R3.5 of the [requirements](requirements.md#r3-the-schema),
-one byte a value and one column a register. The writers change in both
-trees, and the frame procedure in all 96 cores. DTX stays as it is. The
-claim lists of 0.27.0, which also changed the format, the writers and
-the player, were 4,482 lines.
+exception to R3.5 of the
+[requirements](../requirements.md#r3-the-schema), one byte a value and
+one column a register. The writers change in both trees, and the frame
+procedure in all 96 cores. DTX stays as it is. The claim lists of
+0.27.0, which also changed the format, the writers and the player, were
+4,482 lines.
 
 </details>
 
@@ -676,7 +677,7 @@ frame. The six dumps do not have short loops.
 The first idea is the largest saving here and the smallest change, since
 the format and the player have transformations. The tools use it now for
 samples of 1,024 rows or more, if it [saves more bytes than it
-needs](tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg). In four
+needs](../tools.md#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg). In four
 other songs the sources are short, and one source for each of them would
 save 270 to 1,817 bytes.
 
@@ -718,7 +719,7 @@ and the player stay as they are.
 
 The peak of the DTX reader rises by 700 to 2,300 cycles. The tools
 should compare it with the 6,656 cycles a call of R4.5 in the
-[requirements](requirements.md#r4-the-player).
+[requirements](../requirements.md#r4-the-player).
 
 </details>
 
@@ -731,8 +732,8 @@ The first six rows leave every tune file and every cycle as it is.
 
 | Change | What goes | Work and risk |
 |---|---|---|
-| Switch on the cache of the rig, `YMXR_CACHE` | 82% of the CPU time of the matrix, from 78.6 to 14.4 seconds | Done: `RigCallsTest` and [the jobs on GitHub](tools.md#19-the-two-trees) set it |
-| Move several pads at once when the build makes the tables of the linker | 37,200 runs of the assembler became 2,890 | Done, with [16 sets of pieces](LINKER.md#the-library) |
+| Switch on the cache of the rig, `YMXR_CACHE` | 82% of the CPU time of the matrix, from 78.6 to 14.4 seconds | Done: `RigCallsTest` and [the jobs on GitHub](../tools.md#19-the-two-trees) set it |
+| Move several pads at once when the build makes the tables of the linker | 37,200 runs of the assembler became 2,890 | Done, with [16 sets of pieces](../LINKER.md#the-library) |
 | Test every combination of three switches, in place of all six | 64 runs of the matrix become 12 | Small. A fault that needs four switches together would pass |
 | Use the document checks in the jar of YMXS | 929 lines in YMXR, and 2,610 in DTX, ST4 and MAAT | Small. The other three need the jar for their tests |
 | Make raster and callbacks a choice of the linker | 96 cores become 24: 144 files, 5.3 of 7.0 MB | Medium. Two more choices in the linkers of Java, Go and RhYMe |

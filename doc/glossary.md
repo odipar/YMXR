@@ -68,7 +68,7 @@ and those for a table from DTX (requirements.md R0.6 to R0.8).
 | kept value | The last target, select, count, mapping, cut, note or detune that a row set for an effect. A later row that leaves the column unset uses it. | requirements.md R4.6 |
 | key | A value of a source, without the marker and the port bits, that selects an entry of a transformation. Keys are 0 to the last key. | YMXS, SPEC.md 3.6.1 |
 | last key | The highest key of a transformation, E - 1 for E entries. The keys of a source must not be higher. | YMXS, SPEC.md 3.6.1 |
-| lazy claim | A claim at the end of the call before the first use of a timer, which `-lazy` adds. Release 0.26.0 had 32 separate cores for it (lazy.md). | terminology.md, 2. The timers |
+| lazy claim | A claim at the end of the call before the first use of a timer, which `-lazy` adds. Release 0.26.0 had 32 separate cores for it (history/lazy.md). | terminology.md, 2. The timers |
 | lean ticks | The ticks of a core made with `-lean`. They leave the interrupt level as it is and do not write the end of interrupt, because init sets the MFP to the automatic one. | BINARIES.md 2.1 |
 | level | In a row of a pitch source, the number for which a tick writes a period. It is 0 to 15, and in a tune file 0 to 7 for `pitchBuzzer`. In a volume register, bits 3 to 0. | YMXS, SPEC.md 3.10.1; SPEC.md 2.1.6 |
 | level part | The part of a mapping that replaces the levels of a pitch source by others. A tune file has the result as a detune. | YMXS, SPEC.md 3.10.4; ymxs.md |

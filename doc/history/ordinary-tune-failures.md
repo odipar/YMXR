@@ -4,9 +4,9 @@ These are failures that were found with ordinary tunes, what caused
 each, and the release that corrected it. Read it if an older file or
 program does not play as it should. The tests were first done with YMXS
 0.7.1 and YMXR 0.14.0, and again on 2026-11-27 with YMXS 0.11.0 and YMXR
-0.20.0. Both used the same [program stub](../68k/YMXR_prg.S). An earlier
-version of this document has [the investigations and five scripts that
-reproduce them][history].
+0.20.0. Both used the same [program stub](../../68k/YMXR_prg.S). An
+earlier version of this document has [the investigations and five
+scripts that reproduce them][history].
 
 [history]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md
 
@@ -22,8 +22,8 @@ playback, and the tools warn about them. Where a section has "after
 The test is a sample with 8-bit values and a mapping, which plays on R8
 at 25,600 ticks a second. YMXS 0.11.0 accepted all three lengths in the
 table. But the player counts the remaining rows in 16 bits.
-[init.S](../68k/player/init.S) sets that number, and the
-[handler](../68k/player/lookup_ticks.S) lowers it at each tick. With
+[init.S](../../68k/player/init.S) sets that number, and the
+[handler](../../68k/player/lookup_ticks.S) lowers it at each tick. With
 65,537 rows it begins at 1.
 
 | Rows | First four vector calls | Count at start |
@@ -54,11 +54,11 @@ longer one wrote the value of R0 to R1 as well.
 | 65,535 | (200, 200), (200, 200), (200, 200), (200, 200) |
 
 A column begins at an even offset, so 65,535 rows need 65,536 bytes.
-[init.S](../68k/player/init.S) kept that distance in 16 bits, where it
-is 0. [start.S](../68k/player/start.S) then read the first column in
-place of the second, also for the marker at the end. In Hatari a linked
-program wrote R1 once, with 200. With the shorter source it began with
-4, 5, 6, 7.
+[init.S](../../68k/player/init.S) kept that distance in 16 bits, where
+it is 0. [start.S](../../68k/player/start.S) then read the first column
+in place of the second, also for the marker at the end. In Hatari a
+linked program wrote R1 once, with 200. With the shorter source it began
+with 4, 5, 6, 7.
 
 **Since 0.17.0** the longer source is an error, in Go and in Java
 (SPEC.md 8.8). `ymxs-to-sndh` exits with 1 and `the source Sample has 2
@@ -101,7 +101,7 @@ longer than every subtune was therefore never reached. The test is two
 tunes of four rows that play once, with `ymxs-to-prg -r8`. Release
 0.13.0 did the same, and so did the Go and the Java tools.
 
-[limit]: tools.md#13-ymxr-prg
+[limit]: ../tools.md#13-ymxr-prg
 
 | Hatari run at `-r8` | Rows at 50/50 Hz | Rows at 50/60 Hz |
 |---|---:|---:|
@@ -199,12 +199,12 @@ the interrupt. At 19,200 Hz the two timers need about 8.29 million
 cycles a second, before any work for the frames. That is more than an 8
 MHz ST has. This is a count of the instructions. With the waits for the
 bus such a tick costs 232 or 248 cycles
-([performance.md](performance.md#the-cycles-of-a-tick-on-the-st)), so
+([performance.md](../performance.md#the-cycles-of-a-tick-on-the-st)), so
 the warning below has a higher figure. The monitor added 96 cycles to
 each tick, so with it 15,360 Hz was already too much, at about 9.58
 million. Both releases measured the same.
 
-After 0.40.0 the tools [warn about the load](tools.md#12-ymxr-sndh)
+After 0.40.0 the tools [warn about the load](../tools.md#12-ymxr-sndh)
 (tools.md 12.6). They still write the file, because a faster machine can
 play it. In 0.45.0 the warning for 8 MHz has 115% for `P32.json`, and
 108% for `P40.json` with `-raster`, the monitor that `-perf` had up to
@@ -214,7 +214,7 @@ A alone there is no warning for either.
 The player itself is the same. In a stall its ticks interrupt each
 other, until the supervisor stack is full. A test for that in the player
 would cost cycles in every tune, and the tune would still stall. See
-[the costs of a tick](performance.md).
+[the costs of a tick](../performance.md).
 
 The [scripts for this][timers] compare 40 writes of R0 and the markers 1
 to 20 in R6, also with `-vbl -r20` and `-perf -r20`.
@@ -225,16 +225,16 @@ to 20 in R6, also with `-vbl -r20` and `-perf -r20`.
 
 The yellow bar of `-perf` shows the time that ticks need in a frame. Up
 to 0.20.0 every tick counted the same, 100 cycles (`PERF_ON`), in the
-[normal](../68k/player/ticks.S) and the
-[lookup](../68k/player/lookup_ticks.S) handlers. But a tick that writes
-three registers costs about twice that, so the bar was too short. The
-test is three tunes of 50 Hz with a wave on Timer A at 600 Hz, on one,
-two and three registers. All three had a yellow bar of about 1,530
+[normal](../../68k/player/ticks.S) and the
+[lookup](../../68k/player/lookup_ticks.S) handlers. But a tick that
+writes three registers costs about twice that, so the bar was too short.
+The test is three tunes of 50 Hz with a wave on Timer A at 600 Hz, on
+one, two and three registers. All three had a yellow bar of about 1,530
 cycles. The green bar, for the play call, was the same in both releases.
 
 The table has the cycles of a tick that goes to the next row, without
-the entry and the return. The means are from [ym/cost.sh](../ym/cost.sh)
-in Hatari.
+the entry and the return. The means are from
+[ym/cost.sh](../../ym/cost.sh) in Hatari.
 
 | Registers | Plain | Raster | Charged | Green mean | Yellow mean at 0.20.0 |
 |---:|---:|---:|---:|---:|---:|
@@ -262,7 +262,7 @@ with `-perf -r40`, trace `video_color` in Hatari, and compare the green
 and the yellow time from the second frame on.
 
 **From 0.42.0.** The tool that writes the tune calculates the bar, and
-puts it in a [column of the table](SPEC.md#113-the-bar). The program
+puts it in a [column of the table](../SPEC.md#113-the-bar). The program
 only draws it. To see the ticks themselves use `-raster`. The next
 section is about the old monitor.
 
@@ -299,10 +299,10 @@ Alternate had the same fault. A letter went on repeating: 36 times in
 two seconds in TOS 1.04 and 2.06, and 46 times in EmuTOS.
 
 **After 0.40.0** TOS receives every byte of the keyboard
-([BINARIES.md](BINARIES.md) 4.6). In all three systems both Shift keys
-and the other three are now released at the end.
-`test_ymxr.py -onlyprogram` checks a release during playback and one at
-the end. See the [Hatari trace procedure][keys].
+([BINARIES.md](../BINARIES.md) 4.6). In all three systems both Shift
+keys and the other three are now released at the end. `test_ymxr.py
+-onlyprogram` checks a release during playback and one at the end. See
+the [Hatari trace procedure][keys].
 
 [keys]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#shift-can-stay-active-after-playback-ends
 
@@ -322,7 +322,7 @@ Release 0.14.0 also passed these tests:
 
 - Both importers and the default YMXR PRG exporter completed on 544
   regular corpus files. The corpus sample is the `YM_CORPUS` collection
-  described in [tools.md](tools.md).
+  described in [tools.md](../tools.md).
 - The linked emulator rig played 60 corpus tunes for up to 64 frames
   each, and generated seeds 20 to 119 covered 140 subtunes.
 - The linked absolute player matched the reference on 120 generated

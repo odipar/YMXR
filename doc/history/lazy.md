@@ -2,7 +2,7 @@
 
 This document is about files that release 0.26.0 made with `-lazy`. They
 have a player that claims a timer only when a row needs it. Since 0.27.0
-`-lazy` uses [claim lists](claims.md) instead (tools.md 4.8), and the
+`-lazy` uses [claim lists](../claims.md) instead (tools.md 4.8), and the
 lazy player is no longer built. Its source is in [release
 0.26.0][source], and an [earlier version of this document][archive] has
 more details.

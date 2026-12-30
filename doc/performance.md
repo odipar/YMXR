@@ -369,8 +369,9 @@ At unit 2 all of them fit.
 ### Frame procedure
 
 The mean of play minus the mean of the advance is the cost of the [frame
-procedure](plan.md): entry and exit, the tests of fourteen registers,
-the writes and the effects. The player saves cycles in it as follows:
+procedure](history/plan.md): entry and exit, the tests of fourteen
+registers, the writes and the effects. The player saves cycles in it as
+follows:
 
 - An effect that the tune does not use is skipped with one branch. For
   one that it uses, init writes the first read of the effect over that
@@ -952,7 +953,7 @@ rows are written into them.
 
 The start of a square is left out in exchange. A source that has a
 handler for each row does not need a page of its transformation. For two
-songs see the [measured gain](opportunities.md#short-loops).
+songs see the [measured gain](history/opportunities.md#short-loops).
 
 ## A remap at the frame
 
@@ -1925,8 +1926,8 @@ tick](#the-longest-wait-of-a-tick)).
 
 In release 0.26.0, a player with `-lazy` read the next row in every call
 until all timers were claimed. That cost 100 cycles, plus 26 to 106 for
-each effect (lazy.md). With a claim list, only the comparison of the row
-is left until the next claim.
+each effect (history/lazy.md). With a claim list, only the comparison of
+the row is left until the next claim.
 
 </details>
 

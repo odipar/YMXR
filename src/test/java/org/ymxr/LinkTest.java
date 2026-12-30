@@ -1108,7 +1108,7 @@ final class LinkTest {
                 }
             }
         }
-        String guide = Files.readString(Path.of("doc/68k-optimizations.md"));
+        String guide = Files.readString(Path.of("doc/history/68k-optimizations.md"));
         String handlers = "Handlers of one effect";
         java.util.Map<String, Integer> plain = blocks(Binaries.CORE);
         assertEquals(Figures.value(guide, handlers, "Rows 0 and 1, as for a square", 0),

@@ -107,8 +107,8 @@ final class Sndh {
     static final int CORE_MAP = 16;
 
     /** Bit 5 of the flags, which was only set in release 0.26.0, in a core
-     *  that claims timers late (doc/lazy.md). In later releases it is 0, and
-     *  every core reads the claim list (doc/claims.md 4.4). */
+     *  that claims timers late (doc/history/lazy.md). In later releases it is
+     *  0, and every core reads the claim list (doc/claims.md 4.4). */
     static final int CORE_LAZY = 32;
 
     /** Bit 6 of the flags: the core has callbacks (YMXR_CALLBACKS=1), with

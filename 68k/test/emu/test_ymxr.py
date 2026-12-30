@@ -9852,7 +9852,7 @@ def footprint_read(footprints):
 def call_read(calls):
     """Compares the summaries in the documents with full runs, including the
     frame without the advance."""
-    perf, plan = read_doc(), read_doc("plan")
+    perf, plan = read_doc(), read_doc("history/plan")
     stale = []
     nearest = max(calls, key=lambda stem: calls[stem][2])
     peak = calls[nearest][2]
@@ -22133,7 +22133,7 @@ def main():
                     nth = numbers(read_doc(), "Synergy Credits", "YMXR")[0]
                     if nth != where[0] + 1:
                         stale.append("Synergy Credits peak at frame %d, measured %d" % (nth, where[0] + 1))
-                    compare_row(stale, read_doc("plan"), "Synergy Credits", "After changes",
+                    compare_row(stale, read_doc("history/plan"), "Synergy Credits", "After changes",
                                 average, ticked, average + ticked)
                 stale += tick_read(tick_cost)
             if refills_of:
@@ -22492,7 +22492,7 @@ def plan_read(walker, tunes, parts):
     volume group, the three gates, and the parts of the sample tick. If the
     run has counted the parts of a refill, it also compares the operations
     of Turrican 2 - world completed 1."""
-    text = read_doc("plan")
+    text = read_doc("history/plan")
     fig = plan_figures(walker, tunes)
     tune = fig["tunes"]
     stale = []

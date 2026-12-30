@@ -171,7 +171,7 @@ A **fill** is an addition by a tool, which makes implicit timers
 explicit (tools.md 4.8). With `-lazy` it adds a **lazy claim**, at the
 end of the call before the first use. With `-restoreG` it adds a restore
 after a stop, provided that the timer is idle for at least G frames.
-Release 0.26.0 had [separate cores](lazy.md) for this.
+Release 0.26.0 had [separate cores](history/lazy.md) for this.
 
 Note: YMXS, SPEC.md 8.4 leaves this procedure to the player.
 

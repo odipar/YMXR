@@ -11,10 +11,10 @@ stopped can still belong to the tune.
 ## 1. Why
 
 Before YMXS 0.14.0, a tune had its timers from beginning to end. YMXR
-0.26.0 added 32 [lazy cores](lazy.md), which claimed a timer only when a
-row needed it. To claim it in time, they read the rows one call ahead,
-which cost 100 cycles plus 82 to 106 for each effect that was not
-claimed yet.
+0.26.0 added 32 [lazy cores](history/lazy.md), which claimed a timer
+only when a row needed it. To claim it in time, they read the rows one
+call ahead, which cost 100 cycles plus 82 to 106 for each effect that
+was not claimed yet.
 
 A [claim list](SPEC.md#36-the-claim-list) in the file makes that search
 unnecessary, and a timer can go back and forth any number of times.
@@ -193,10 +193,10 @@ for the repeat row RR.
 ### 4.6 Timing
 
 Because the changes come at the end of a call, the [times of the other
-writes](lazy.md#timing) and the handlers of the ticks stay the same. A
-sync still makes its five writes at level 7. A timer is stopped when it
-is claimed, and is started later. Copy from frame and sync use the masks
-to skip timers of the host.
+writes](history/lazy.md#timing) and the handlers of the ticks stay the
+same. A sync still makes its five writes at level 7. A timer is stopped
+when it is claimed, and is started later. Copy from frame and sync use
+the masks to skip timers of the host.
 
 ### 4.7 What the host sees
 

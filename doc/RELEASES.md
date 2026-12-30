@@ -52,7 +52,7 @@ needs 0.42.0.
 | Version 13 | Frame sync and sync tone targets 25 to 27. YMXR cannot encode YMXS sync voice targets 28 to 30. |
 | Version 14 | Read even syncs from releases 0.19.0 and 0.20.0. The writer uses version 15 for lengths above 1 unless claims or the bar require 16. |
 | Version 15 | Per-voice sync length columns. |
-| Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
+| Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](history/lazy.md) run their embedded player. |
 | Version 17 | [Pitch sources](SPEC.md#114-note-and-detune). The writer uses it only for a tune that has one. |
 | Version 18 | A pitch source under a cut, or a deferred start from or to one. |
 
@@ -783,7 +783,8 @@ such a table, and the program stub the bar column. This makes each core
 
 **A shorter play call and shorter ticks.** A frame of the tunes in
 `ym/test` costs 12% to 28% less, and 22% to 45% less with `-dtx7`
-([before and after](opportunities.md#in-the-player)). In the player:
+([before and after](history/opportunities.md#in-the-player)). In the
+player:
 
 | Part | Cycles less |
 |---|---|
@@ -799,7 +800,7 @@ such a table, and the program stub the bar column. This makes each core
 | A remap of a square, in a core with the lookup | 66 to 70 |
 | A tick that writes a row, on the timer of the tune with the highest priority | 16, or 8 in a tune with one timer |
 | A tick of a square | Another 8 |
-| The play call in a [program](68k-optimizations.md#prg-register-save) | 192 |
+| The play call in a [program](history/68k-optimizations.md#prg-register-save) | 192 |
 
 A row that sets the target of an effect costs 20 cycles more. A linked
 player without the lookup and without deferred starts is 198 bytes
@@ -833,15 +834,15 @@ without lean ticks.
 **Short loops have a handler for each row.** A linked player can have
 these handlers for sources of 3 to 16 rows that repeat from row 0, such
 as wavetables ([LINKER.md](LINKER.md#short-loops)). A tick then costs 24
-cycles less, or 48 through a transformation, and a start costs more.
-The tools that write an SNDH file, a program or a host player select
-them if they save 100 cycles or more in a frame, and the report of
-`ymxr-sndh` then has `a handler for each row of the short loops on` with
-the timers. In one song a frame costs 1,917 cycles less and the file is
-5% smaller, and in another a frame costs 216 less
-([measured](opportunities.md#short-loops)). With `-carried` or
-`-buffered`, and in tunes with deferred starts or cuts, one handler plays
-all rows of such a source.
+cycles less, or 48 through a transformation, and a start costs more. The
+tools that write an SNDH file, a program or a host player select them if
+they save 100 cycles or more in a frame, and the report of `ymxr-sndh`
+then has `a handler for each row of the short loops on` with the timers.
+In one song a frame costs 1,917 cycles less and the file is 5% smaller,
+and in another a frame costs 216 less
+([measured](history/opportunities.md#short-loops)). With `-carried` or
+`-buffered`, and in tunes with deferred starts or cuts, one handler
+plays all rows of such a source.
 
 **Registers that are never heard stay unset.** The first frame of a dump
 sets every register. If the noise is off for every voice in the whole
@@ -979,8 +980,8 @@ Go tools did.
 **Documents and help.** The documents, the comments in the code and the
 text of `-help` are in plainer words, and were checked against the code
 (#544 to #547). BINARIES.md has two new figures of the parts in memory
-(#542). [opportunities.md](opportunities.md) has ideas for later savings
-(#550).
+(#542). [opportunities.md](history/opportunities.md) has ideas for later
+savings (#550).
 
 ### 0.42.0, 2026-12-22
 

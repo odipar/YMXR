@@ -3,8 +3,8 @@
 This document has ideas for a faster player, with an estimate of what
 each would save, and what the ones that were built did save. The
 estimates come from the rig or from the 68000 manual. For the player of
-today see [the measured calls](performance.md), and for later ideas [the
-prototypes](68k-optimizations.md) and [the
+today see [the measured calls](../performance.md), and for later ideas
+[the prototypes](68k-optimizations.md) and [the
 opportunities](opportunities.md).
 
 All times are in cycles of the 68000. The play call does not include
@@ -39,7 +39,7 @@ handlers. See [what each change saved](#measured-savings).
 
 ## Where the time is
 
-The [table of play calls](performance.md#the-play-call) includes the
+The [table of play calls](../performance.md#the-play-call) includes the
 advance of DTX. Subtract that to find the cost of the frame procedure.
 
 The table has 40,000 rows of each of the eleven tunes. The last column
@@ -83,7 +83,7 @@ is the mean number of register columns that a row sets, out of fourteen.
 | Loop marker | 82 | 146 |
 
 These are the ticks below another effect. A digidrum plays each row of
-its source once. For the [highest effect](performance.md#a-tick) of a
+its source once. For the [highest effect](../performance.md#a-tick) of a
 tune the square and the row leave the interrupt level as it is, which
 saves 16 cycles, and the lean core saves 32. For the loop marker only
 the lean core saves, 16 cycles. A read with `move.b (a0)+,YM_SELECT+2.w`
@@ -172,7 +172,7 @@ requirements.md R3.5 does not allow.
 **ST4 decoder.** Three attempts to combine two steps at the end of a
 gamma code all decoded wrongly: a literal run of one unit, a repeated
 match of one unit, and a new match of two units. See [refill
-costs](performance.md#the-advance-of-dtx3).
+costs](../performance.md#the-advance-of-dtx3).
 
 </details>
 
@@ -186,7 +186,7 @@ costs](performance.md#the-advance-of-dtx3).
 All of these changes are in the player. Later, [one copy of steps 3 to
 5][shared] brought the test of the shape back, to save space.
 
-[shared]: sizes.md#one-copy-of-steps-3-to-5
+[shared]: ../sizes.md#one-copy-of-steps-3-to-5
 
 | step | counted | measured |
 |---|---|---|
@@ -243,7 +243,7 @@ were 60 to 240 bytes, and a tune with its state block became 46 to 90
 per cent smaller. Release 0.5.0 therefore used unit 1. With it five
 tunes by Scavenger went over the limit, among them DBA 4 with 7,214
 cycles, so unit 2 is the default again. See [current
-limits](performance.md#frame-procedure).
+limits](../performance.md#frame-procedure).
 
 | Unit 2 refill | Peak operations |
 |---|---|

@@ -42,9 +42,9 @@ final class ConsistencyTest {
     private static final Path TERM = Path.of("doc/terminology.md");
     private static final Path EXP = Path.of("doc/experiments.md");
     private static final Path PERF = Path.of("doc/performance.md");
-    private static final Path PLAN = Path.of("doc/plan.md");
+    private static final Path PLAN = Path.of("doc/history/plan.md");
     private static final Path WRITING = Path.of("doc/writing.md");
-    private static final Path OPPORTUNITIES = Path.of("doc/opportunities.md");
+    private static final Path OPPORTUNITIES = Path.of("doc/history/opportunities.md");
     private static final Path RELEASES = Path.of("doc/RELEASES.md");
 
     /** Every document of the repository, for all tests here. dist/ is the
