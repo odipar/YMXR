@@ -2259,10 +2259,10 @@ starts and the lookup are in it if the tune needs them.
 **`-advance`** compares the buffered player with the plain one, without
 ticks. The tunes are those you name, or the kit, the fixtures,
 `ym/square-sync`, the tunes of the checks `restarting`, `syncing` and
-`tones` and, if it is there, `ym/rhyme`. `-abs`, `-defer` and `-map` select the build.
-`-map` adds the tunes that the rig makes for the lookup, and ten tunes of
-the check `pitches`. `-corpus` adds a sample of the corpus. A tune for
-which the plain init returns -1 is skipped.
+`tones` and, if it is there, `ym/rhyme`. `-abs`, `-defer` and `-map`
+select the build. `-map` adds the tunes that the rig makes for the
+lookup, and ten tunes of the check `pitches`. `-corpus` adds a sample of
+the corpus. A tune for which the plain init returns -1 is skipped.
 
 1. Advance until 4 frames are ahead. The next advance must return 0.
    Then each play call must return the same as the plain one, and make
