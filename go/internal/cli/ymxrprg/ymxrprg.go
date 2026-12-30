@@ -18,6 +18,9 @@ import (
 	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
+// instead is the end of the message for a YMXS structure (flags.NoStructure).
+const instead = "ymxs-to-prg reads it"
+
 // Main reads the files in the call, or standard input. A tune file (YMXR) or
 // a multi file (YMXM) is linked as in ymxr-sndh, with the flags of that tool.
 // Several files must all be of these kinds. A single file of another kind is
@@ -40,12 +43,14 @@ func Main() {
 	switch len(files) {
 	case 0:
 		one = t.Bytes()
+		flags.NoStructure(t, "", one, instead)
 	case 1:
 		read, err := os.ReadFile(files[0])
 		if err != nil {
 			t.Wrong(tool.Failed, "cannot read "+files[0]+": "+flags.Reason(err))
 		}
 		one = read
+		flags.NoStructure(t, files[0], one, instead)
 	}
 	var file []byte
 	written := one != nil && !ymxrsndh.IsTunes(one)
@@ -62,9 +67,9 @@ func Main() {
 	} else {
 		var read ymxrsndh.Tunes
 		if len(files) == 0 {
-			read = ymxrsndh.TunesOf(t, one)
+			read = ymxrsndh.TunesOf(t, one, instead)
 		} else {
-			read = ymxrsndh.TunesOfFiles(t, files)
+			read = ymxrsndh.TunesOfFiles(t, files, instead)
 		}
 		file = ymxrsndh.Linked(t, options, read, said, true)
 	}

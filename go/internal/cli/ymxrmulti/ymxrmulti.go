@@ -51,6 +51,7 @@ func Main() {
 		if err != nil {
 			t.Wrong(tool.Failed, "cannot read "+name+": "+flags.Reason(err))
 		}
+		flags.NoStructure(t, name, file, flags.ToTune)
 		tunes = append(tunes, file)
 		// the name is that of -n, or that in the tune file, or that of the
 		// file

@@ -12,6 +12,7 @@ are the parts of BINARIES.md 7.
 flags:
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
+  -version    print the release of the tool, as does --version
 
 doc/tools.md 9 defines the tool:
-https://github.com/odipar/YMXR/blob/main/doc/tools.md
+https://github.com/odipar/YMXR/blob/vVERSION/doc/tools.md

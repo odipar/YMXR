@@ -238,6 +238,7 @@ final class Trace {
         long calls = Ymxs.rows(tool, flags, -1);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
+        Ymxs.noStructure(tool, "", tune, Ymxs.TO_TUNE);
         if (Multi.is(tune)) {
             throw tool.wrong(Tool.WRONG, "this is a multi file of several tunes, and a record"
                     + " is of one tune");

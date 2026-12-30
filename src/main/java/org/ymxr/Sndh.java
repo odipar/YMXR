@@ -1259,7 +1259,9 @@ final class Sndh {
         Call call = call(tool, flags);
         @Nullable Bank bank = Bank.used(tool, flags, host);
         Report report = new Report(tool.reports());
-        Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
+        String instead = host || least > 0 ? Ymxs.TO_TUNE : "ymxs-to-sndh reads it";
+        Tunes read = files.isEmpty() ? tunes(tool, tool.bytes(), instead)
+                : tunes(tool, files, instead);
         if (least > 0) {
             byte[] made = Bank.made(tool, read.tunes(), least, report);
             tool.report(Report.count(made.length, "byte", "bytes") + ", for "
@@ -1354,8 +1356,10 @@ final class Sndh {
     }
 
     /** The subtunes of the file on standard input: that of a tune file,
-     *  without a name, or those of a multi file, with their names. */
-    static Tunes tunes(Tool tool, byte[] file) {
+     *  without a name, or those of a multi file, with their names. For a
+     *  YMXS structure see {@link Ymxs#noStructure}. */
+    static Tunes tunes(Tool tool, byte[] file, String instead) {
+        Ymxs.noStructure(tool, "", file, instead);
         if (!Multi.is(file)) {
             return new Tunes(List.of(file), List.of(""));
         }
@@ -1371,8 +1375,9 @@ final class Sndh {
      *  one in it, or else the name of the file without its extension, as in
      *  {@code ymxr-multi}. A multi file has the names of its tunes. If a file
      *  cannot be read the exit code is 2, and for a multi file with an error
-     *  it is 1, with the name of the file before the message. */
-    static Tunes tunes(Tool tool, List<String> files) {
+     *  it is 1, with the name of the file before the message. For a YMXS
+     *  structure see {@link Ymxs#noStructure}. */
+    static Tunes tunes(Tool tool, List<String> files, String instead) {
         List<byte[]> tunes = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (String name : files) {
@@ -1383,6 +1388,7 @@ final class Sndh {
                 throw tool.wrong(Tool.FAILED, "cannot read " + name + ": "
                         + Ymxs.reason(failed));
             }
+            Ymxs.noStructure(tool, name, file, instead);
             if (Multi.is(file)) {
                 try {
                     Multi.Read read = Multi.read(file);

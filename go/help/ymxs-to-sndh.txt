@@ -88,6 +88,7 @@ flags:
               is linked for the tunes
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
+  -version    print the release of the tool, as does --version
 
 A warning lists the frames in which the ticks of a subtune leave less
 than 6656 cycles for the play call, on an 8 MHz ST.
@@ -96,4 +97,4 @@ A flag for other tables than that of the call is an error, such as
 -copies without -dtx3.
 
 doc/tools.md 7 defines the tool:
-https://github.com/odipar/YMXR/blob/main/doc/tools.md
+https://github.com/odipar/YMXR/blob/vVERSION/doc/tools.md

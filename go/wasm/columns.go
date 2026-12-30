@@ -79,7 +79,8 @@ func columnTool(name string) bool {
 
 // plan runs a tool until it packs the first table, and writes the jobs for
 // the workers there. A wrong call or a wrong tune ends the tool before that,
-// and for -help the plan is empty. The runner then runs the tool itself.
+// and for -help or -version the plan is empty. The runner then runs the tool
+// itself.
 func plan(run func(dtx.Packer), jobs flags.Plan) {
 	if !help.Asked(os.Args[1:]) {
 		run(jobs)

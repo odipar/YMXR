@@ -78,12 +78,13 @@ reports and notes have the singular: `1 row`, but `0 rows` and `2 rows`.
 
 ## 2. Commands
 
-Every command has `-silent` and `-help`. Where the column with the flags
-has the name of a command, all flags of that command apply. Input is
-standard input, unless the table has something else (3.9). The three
-commands of section 7 read named files, or several JSON structures one
-after another. `ymxr-sndh` and `ymxr-prg` read named tune or multi
-files, or one file on standard input.
+Every command has `-silent` and `-help`, and the eleven commands of YMXR
+also `-version`. Where the column with the flags has the name of a
+command, all flags of that command apply. Input is standard input,
+unless the table has something else (3.9). The three commands of section
+7 read named files, or several JSON structures one after another.
+`ymxr-sndh` and `ymxr-prg` read named tune or multi files, or one file
+on standard input.
 
 | Command | Input | Output | Flags |
 |---|---|---|---|
@@ -209,17 +210,24 @@ is `cannot write standard output`, with exit code 2.
 11 these notes come before the file is written, and in 7.5 and 7.6 after
 it. For the warnings about load and ticks see 7.2.
 
-**3.8 `-help`.** If one of the arguments is `-help`, `-h` or `--help`,
-the tool prints its help on standard output and exits with code 0. It
-does not look at the other arguments or at the input. If the help cannot
-be written, the message is `cannot write standard output`, with exit
-code 2.
+**3.8 `-help` and `-version`.** If one of the arguments is `-help`, `-h`
+or `--help`, the tool prints its help on standard output and exits with
+code 0. It does not look at the other arguments or at the input. If the
+help cannot be written, the message is `cannot write standard output`,
+with exit code 2.
 
 The text is in `go/help/<tool>.txt`: the input and the output, the forms
 of the command, details about the input, one line for each flag, and the
 section of this document. The Go tool has the file inside it, and the
 Java build copies it to the class path, so both print the same bytes.
-The five commands of YMXS (22) print the texts of YMXS.
+The word `VERSION` in the link of the file is the release, so the link
+is to this document in that release. The five commands of YMXS (22)
+print the texts of YMXS.
+
+`-version` and `--version` print the name of the tool and the release in
+`go/help/version.txt`, such as `ymxr-prg 0.48.3`, in the same way as the
+help. With both flags the tool prints the help. The five commands of
+YMXS do not have this flag.
 
 **3.9 Named files** are read in the order of the arguments. Without a
 name, a tool reads standard input, if the command allows that. If file F
@@ -227,6 +235,16 @@ cannot be read, the message is `cannot read F: ` and the error of the
 system, with exit code 2. An error in a structure (7) or in a multi file
 (12, 13) has `F: ` before it. For a tune file it is `subtune N:
 <message>`, where N is its place in the set (12.2).
+
+A YMXS structure in JSON is an error in a tool that reads a tune file,
+with exit code 1. The message is `this is a YMXS structure: ` and one of
+these, with `F: ` before it for a named file:
+
+| Tool that reads it | End of the message |
+|---|---|
+| `ymxr-prg` | `ymxs-to-prg reads it` |
+| `ymxr-sndh` | `ymxs-to-sndh reads it` |
+| `ymxr-sndh -host` and `-bank`, `ymxr-bind`, `ymxr-multi`, `ymxr-trace` | `ymxs-to-ymxr makes a tune file from it` |
 
 ---
 
@@ -974,9 +992,12 @@ the input, and then a summary on standard output:
 
 **8.6 The exit code** is 2 if standard input cannot be read or the
 verdicts cannot be written (3.4, 3.5), if a directory cannot be listed,
-or if the Go tool does not find a named file. It is 1 if a check failed,
-or if standard input is neither a dump nor a tune file, and 0 otherwise.
-A named file that is neither only counts in K.
+or if the Go tool does not find a named file. It is also 2 for a
+directory without `.ym` and `.ymxr` files. The message is then `no .ym
+or .ymxr file in ` and the directory, and the tool does not check the
+other paths. It is 1 if a check failed, or if standard input is neither
+a dump nor a tune file, and 0 otherwise. A named file that is neither
+only counts in K.
 
 **8.7 A tune file** with a [file error](SPEC.md#file-errors) has the
 line `the tune file does not read: <message>`. In any other the tool
@@ -2806,13 +2827,14 @@ Node (20.6).
 SHA256 hashes, contents and commit (`COMMIT` or `HEAD`) to
 `DIR/MANIFEST.txt`.
 
-**20.3 To make a release,** first set the version in `pom.xml`, in the
-banner of `68k/YMXR_prg.S` and at `release` in `68k/YMXR_host.S`, where
-it is a number (BINARIES.md 7.1). `BinariesTest` checks that the three
-are the same. If a screen of the program changed, make the picture of
-13.1 again. Then tag the commit with `v<version>`, with the message
-`YMXR <version>`, and with `go/v<version>` for the Go module (19.1).
-Publish all seven archives and `MANIFEST.txt`.
+**20.3 To make a release,** first set the version in `pom.xml`, in
+`go/help/version.txt`, in the banner of `68k/YMXR_prg.S` and at
+`release` in `68k/YMXR_host.S`, where it is a number (BINARIES.md 7.1).
+`BinariesTest` checks that the four are the same. If a screen of the
+program changed, make the picture of 13.1 again. Then tag the commit
+with `v<version>`, with the message `YMXR <version>`, and with
+`go/v<version>` for the Go module (19.1). Publish all seven archives and
+`MANIFEST.txt`.
 
 **20.4** The text of the release is the newest entry of
 [RELEASES.md](RELEASES.md).

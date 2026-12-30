@@ -3,11 +3,11 @@ ymxr-check: checks dumps and tune files against the specification
 usage: ymxr-check [flag ...] [tune.ym | tune.ymxr | directory ...]
 
 Reads a dump or a tune file from standard input, or the files in the
-call. For a directory, it reads each .ym and .ymxr file directly in it.
-A dump is converted as in ym-to-ymxr, and its rows are then played and
-compared with its frames. In a tune file, the numbers of the sources,
-mappings and cuts are checked. The tool prints one line of result for
-each file.
+call. For a directory, it reads each .ym and .ymxr file directly in
+it. A directory without these is an error. A dump is converted as in
+ym-to-ymxr, and its rows are then played and compared with its
+frames. In a tune file, the numbers of the sources, mappings and cuts
+are checked. The tool prints one line of result for each file.
 
 flags:
   -kK         the unit of the table: 1 or 2, and 1 by default. For -dtx3
@@ -49,9 +49,10 @@ flags:
   -silent     do not print the report. The verdicts and the totals are
               still printed
   -help       print this text, as do -h and --help
+  -version    print the release of the tool, as does --version
 
 A flag for other tables than that of the call is an error, such as
 -copies without -dtx3.
 
 doc/tools.md 8 defines the tool:
-https://github.com/odipar/YMXR/blob/main/doc/tools.md
+https://github.com/odipar/YMXR/blob/vVERSION/doc/tools.md

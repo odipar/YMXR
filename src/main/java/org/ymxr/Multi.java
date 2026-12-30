@@ -200,6 +200,7 @@ final class Multi {
                 throw tool.wrong(Tool.FAILED, "cannot read " + files.get(i) + ": "
                         + Ymxs.reason(failed));
             }
+            Ymxs.noStructure(tool, files.get(i), tunes.get(i), Ymxs.TO_TUNE);
             // the name of -n, or else the name in the tune file, or else that
             // of the file
             String recorded = Tune.name(tunes.get(tunes.size() - 1));
