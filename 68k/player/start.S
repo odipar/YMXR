@@ -161,7 +161,7 @@ REMAP_RETUNE    equ     ymxr_e_map0_1-ymxr_tick0_mexit-2+ymxr_tick0_retune-ymxr_
 RS_DEFER        equ     ymxr_e_effect0_1-ymxr_tick0_rs-2+ymxr_tick0_rck-ymxr_p_defer0_1         ; RES_DEFER
 UNSET_DEFER     equ     ymxr_e_effect0_1-ymxr_tick0_unset-2+ymxr_tick0_retune-ymxr_p_defer0_1   ; RES_DEFER
 SET_AT          equ     ymxr_tick0_set-ymxr_tick0_over
-SET_STOP        equ     ymxr_e_effect0_1-ymxr_tick0_set-2+ymxr_tick0_stop-ymxr_p_effect0_5      ; RES_TAIL
+SET_STOP        equ     ymxr_e_effect0_1-ymxr_tick0_set-2      ; RES_TAIL
 SET_DEFER       equ     ymxr_e_effect0_1-ymxr_tick0_set-2+ymxr_tick0_check-ymxr_p_defer0_1      ; RES_DEFER
                 .if     (ymxr_e_effect3_1-ymxr_tick3_set-2+ymxr_tick3_check-ymxr_p_defer3_1)<>SET_DEFER
                 .error  "effect 3 lays its pending paths out apart from effect 0"

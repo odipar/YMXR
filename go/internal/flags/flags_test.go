@@ -161,8 +161,8 @@ func TestSharingIsReadFromTheFlags(t *testing.T) {
 		{"-buffered", schema.ShareSmaller, 6144 + 2048},
 		{"-fill4", schema.ShareSmaller, 6144 + 2048},
 		{"-buffered -fill", schema.ShareSmaller, 6144 + 2048},
-		{"-carried", schema.ShareSmaller, 6144 + 18432},
-		{"-carried -buffered", schema.ShareSmaller, 6144 + 18432 + 2048 + 6144},
+		{"-carried", schema.ShareSmaller, 6144 + 19456},
+		{"-carried -buffered", schema.ShareSmaller, 6144 + 19456 + 2048 + 6144},
 	} {
 		tl, rest := tool.Of("ymxs-to-prg", strings.Fields(one.args), "-")
 		got := PackingOf(tl, rest)

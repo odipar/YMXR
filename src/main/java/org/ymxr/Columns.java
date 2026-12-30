@@ -149,6 +149,12 @@ final class Columns {
      *  {@code syncToneB} and {@code syncToneC} (SPEC.md 2.1). */
     static final int SYNC_TARGET = 25;
 
+    /** Whether the ticks on a target write the shape, R13: setR13,
+     *  setBuzzer and pitchBuzzer (SPEC.md 2.1). */
+    static boolean shapes(int target) {
+        return target == 13 || target == 21 || target == 34;
+    }
+
     /** Bit 4 of a control column: the 0 in the count column is a value, with
      *  which the MFP counts 256, and does not mean that the column is not set
      *  (SPEC.md 1.1, 1.9). */

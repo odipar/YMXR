@@ -375,6 +375,10 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
+; The reads of R11 to R13 at the start of an effect on R13 (buzzer.S).
+                PIECE   buzzer_5
+                bsr.w   ymxr_einit
+                ENDPIECE buzzer_5
                 .if     YMXR_MAP
 ; The workspace of the pitch sources, and their reads (pitch.S).
                 PIECE   pitch_1
@@ -990,7 +994,7 @@ YMXR_init:
                 lea     ymxr_frame(pc),a4
                 lea     ymxr_overs(pc),a3
                 lea     ymxr_resets(pc),a2
-                lea     ymxr_regs(pc),a5        ; past effect 3's frame code
+                lea     ymxr_regsat(pc),a5      ; past effect 3's frame code
                 moveq   #3,d2
 .over:          move.w  (a3)+,d4
                 btst    d2,ymxr_k_effect+1(pc)  ; an effect the link left
@@ -1064,6 +1068,18 @@ YMXR_init:
                 move.w  #$6700,SET_AT(a1)       ; beq.w
                 AIM     SET_STOP,SET_AT+2,RES_TAIL
 .aimed:
+                ENDPIECE effects_5
+                PIECE   buzzer_6
+                cmp.w   #$6700,SET_AT(a1)       ; the stop of an effect on R13
+                bne.s   .far                    ; begins before its other code
+                lea     ymxr_z_buzzer(pc),a0      ; (buzzer.S)
+                move.w  d2,d4
+                add.w   d4,d4
+                move.w  (a0,d4.w),d4
+                add.w   d4,SET_AT+2(a1)
+.far:
+                ENDPIECE buzzer_6
+                PIECE   effects_30
                 .endif
 
                 .if     YMXR_MAP
@@ -1148,7 +1164,11 @@ YMXR_init:
                 .endif
 .unlinked:      lea     RES_SIZE(a2),a2
                 dbra    d2,.over
+                .if     YMXR_DEFER
+                ENDPIECE effects_30
+                .else
                 ENDPIECE effects_5
+                .endif
                 .if     YMXR_MAP
 ; The branches of the frame code for the effects with a pitch source (pitch.S).
                 PIECE   pitch_2

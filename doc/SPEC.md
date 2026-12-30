@@ -249,8 +249,10 @@ for R13.
 **1.6.2** Bits 6 and 5 are read in every row (1.1.4). R13 is written in
 every row that sets it, also while an effect plays on it (rule 1). Each
 write starts the envelope again, even with the same shape (YMXS, SPEC.md
-2.5). With copy from frame the row changes only the frame value, and the
-ticks write it and start the envelope (4.4).
+2.5). A row that also starts the timer of such an effect writes R11, R12
+and R13 with that start, before its other registers (4.3 step 8). With
+copy from frame the row changes only the frame value, and the ticks
+write it and start the envelope (4.4).
 
 ### 1.7 Envelope period
 
@@ -1625,12 +1627,14 @@ count as 0 and the select does not change.
    0 for cut 0.
 7. If the tune has syncs (1.12.1), and step 5 started a stopped timer on
    a sync target, make a sync (1.12.3), as below.
+8. If the row sets R13, and step 5 started a stopped timer of an effect
+   on R13, restart the envelope, as below.
 
 **Step 3.** The first row that applies:
 
 | S | Operation |
 |---|---|
-| Set to 0 | Discard any pending start and stop the timer (2.3.3). |
+| Set to 0 | Discard any pending start and stop the timer (2.3.3). For an effect on R13 with K unset, the timer stops later, as below. |
 | 1 to 127, K set with bit 3 set, running timer with a connected source | Save a pending start (4.8). In steps 4 and 5 update the kept count and select only. Skip steps 6 and 7. Preserve the running effect and place. |
 | Other start (1 to 127) | Discard any pending start and connect this source immediately. |
 | Unset | Apply any recut (4.3.2), then any remap (4.3.1). |
@@ -1654,6 +1658,48 @@ the frame value where a column is unset. Between the write of the select
 and write 1 of the sync there are as many cycles as between the end of a
 timer period and write 1 at a tick (5.1). The next sync then comes
 exactly one period later.
+
+**Step 8.** The targets with R13 are `setR13`, `setBuzzer` and
+`pitchBuzzer`. The envelope generator runs on between two writes of R13,
+so the time between them is the length of a ramp. If a row sets R13 and
+changes the timer that writes it, R13 is therefore written at that
+change, after R11 and R12 if the row sets them. In 4.4 the player leaves
+the three out, and under copy from frame it changes their frame values
+there.
+
+At a start the player writes R11 and R12 before the write of the select,
+and R13 directly after it.
+
+A voice that leaves the envelope in the same row leaves it before the new
+ramp. The player therefore writes R8, R9 and R10 before R11, each if the
+row sets it without the envelope (bit 4 is 0). It leaves out a register
+that the row before left to the ticks of copy from frame. In 4.4 the
+volumes are written as in every row.
+
+An effect is on R13 if its last start was on such a target, also if that
+start is pending (4.8). A row that sets only the target does not change
+this (5.2.1).
+
+**The end of an effect on R13.** The effect ends at a stop, or at an
+immediate start on a target without R13. If the row sets R13, the player
+writes these volumes and then the three registers after the last tick:
+
+- For a start with bit 6 of K set, directly after step 1 has stopped the
+  timer.
+- For a start without it, after the steps of the four effects, because
+  the running source can have a tick until step 3.
+- For a stop with K unset, after the steps of the four effects. The
+  timer also stops there, in every row. A stop waits because a later
+  effect of the row can start on R13, or the row can set a volume
+  without the envelope.
+
+If step 8 applies to a later effect of the row, or if that effect ends
+with bit 6 of K set, a stop that waits comes directly before the writes
+of that effect, and these are the only writes of the three.
+
+The first effect of a row that writes R13 in this way writes it for the
+effects that end after it. A stop after that comes in step 3. At a
+deferred start the running source goes on, so 4.4 writes the three.
 
 For ticks during these steps see 4.2.1. If N is 0 and all other columns
 are unset, the effect goes on without a change.
@@ -1748,6 +1794,7 @@ written in this order:
 5. R7 (1.4).
 6. R13, restarting the envelope (1.6).
 
+If 4.3 wrote R11 to R13, the player leaves them out here.
 A column that is set is written also while an effect runs on its
 register. That a tune does not do this is a rule for writers (rule 1).
 Under copy from frame only the frame value changes, and the next tick
@@ -2736,8 +2783,9 @@ A reader plays the tune file (3.3) by section 4 and writes a *record* of
 it: the registers that each frame writes, and the columns of the effects
 (R2.4). Ticks are not in the record. Neither are the writes of a sync at
 a start (4.3 step 7, YMXS, SPEC.md 7.1) and the period that a frame
-writes for a pitch source (4.3.3). To compare two readers, compare their
-records.
+writes for a pitch source (4.3.3). The values of R11 to R13 that 4.3
+writes are in the record with the other registers of the row. To compare
+two readers, compare their records.
 
 The first line is about the tune, and each line after it about one
 frame. A line is one JSON object in US-ASCII, with an LF (byte 10) at

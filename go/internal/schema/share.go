@@ -37,7 +37,7 @@ const (
 	// ShareBuffered is for the same in a buffered player, in addition.
 	ShareBuffered = 2 << 10
 	// ShareCarried is for the same in a complete core (-carried), in addition.
-	ShareCarried = 18 << 10
+	ShareCarried = 19 << 10
 	// ShareBoth is for the same in a complete buffered core, in addition to both.
 	ShareBoth = 6 << 10
 

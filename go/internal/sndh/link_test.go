@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/odipar/dtx/go/dtx"
+
 	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/internal/built"
 	"github.com/odipar/ymxr/go/internal/sndh"
@@ -254,18 +256,87 @@ func TestAPairOnAnUnusedEffectHasTheBlocksOfTheEffect(t *testing.T) {
 	}
 }
 
+// An effect has the block buzzer if its last start was on one of the three
+// targets whose ticks write R13, and a row stops it, or sets R13 and starts a
+// source or sets the control column (SPEC.md 4.3).
+func TestARowThatChangesTheTimerOfAnEffectOnR13HasTheBlockForIt(t *testing.T) {
+	tune := kitTune(t, "four-timers.ymxr")
+	for name, one := range map[string]struct {
+		target, source, control byte
+		shaped, want            bool
+	}{
+		"setR13":                 {13, 0x81, 0xC1, true, true},
+		"setBuzzer":              {21, 0x81, 0xC1, true, true},
+		"pitchBuzzer":            {34, 0x81, 0xC1, true, true},
+		"no reset":               {13, 0x81, 0x81, true, true},
+		"a control column alone": {13, 0, 0x81, true, true},
+		"a stop without R13":     {13, 0x80, 0, false, true},
+		"a start without R13":    {13, 0x81, 0xC1, false, false},
+		"R13 alone":              {13, 0, 0, true, false},
+		"setR8":                  {8, 0x81, 0xC1, true, false},
+	} {
+		column := make([][]byte, tune.Table.Columns())
+		for c := range column {
+			column[c] = make([]byte, 3)
+		}
+		effect := ymxr.Effect + 4*2
+		column[effect][0] = 0x80 | one.target
+		column[effect+1][0] = 0x81
+		column[effect+1][1] = one.source
+		column[effect+2][1] = one.control
+		if one.shaped {
+			column[13][1] = 0x80 | 13
+		}
+		table, err := dtx.NewTable(3, 0, 1, column)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := tune
+		changed.Table = table
+		blocks := sndh.BlocksOf([]ymxr.File{changed}, 0, false)
+		if slices.Contains(blocks, "buzzer") != one.want ||
+			slices.Contains(blocks, "buzzer2") != one.want ||
+			slices.Contains(blocks, "buzzer0") {
+			t.Errorf("%s: the blocks are %v", name, blocks)
+		}
+	}
+}
+
+// Byte 11 of a bound tune has a bit for each effect with that block
+// (BINARIES.md 1.1).
+func TestTheBinderMarksTheEffectsWithTheBlockBuzzer(t *testing.T) {
+	for name, want := range map[string]byte{"four-timers.ymxr": 1 << 2, "turrican.ymxr": 0} {
+		file, err := os.ReadFile("../../../doc/conformance/tunes/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bound, err := sndh.Bound(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bound[sndh.RampsAt] != want {
+			t.Errorf("%s: byte 11 is %d, not %d", name, bound[sndh.RampsAt], want)
+		}
+	}
+}
+
 // All tunes of a set run the code of rate0. If one of them starts a source of
-// effect 0 on a sync target, the code must test whether the timer runs, also
-// if another one has the row that needs rate0.
+// effect 0 on a sync target or on one with R13, the code must test whether the
+// timer runs, also if another one has the row that needs rate0.
 func TestTheRatesOfASetWithASync(t *testing.T) {
-	retune, even := kitTune(t, "retune.ymxr"), kitTune(t, "sync-even.ymxr")
-	if blocks := sndh.BlocksOf([]ymxr.File{retune}, 0, false); slices.Contains(blocks, "ratesync0") {
+	synergy, even := kitTune(t, "synergy.ymxr"), kitTune(t, "sync-even.ymxr")
+	retune := kitTune(t, "retune.ymxr")
+	if blocks := sndh.BlocksOf([]ymxr.File{synergy}, 0, false); slices.Contains(blocks, "ratesync0") {
+		t.Errorf("synergy.ymxr has %v", blocks)
+	}
+	if blocks := sndh.BlocksOf([]ymxr.File{retune}, 0, false); !slices.Contains(blocks, "buzzer0") ||
+		!slices.Contains(blocks, "ratesync0") {
 		t.Errorf("retune.ymxr has %v", blocks)
 	}
 	if blocks := sndh.BlocksOf([]ymxr.File{even}, 0, false); slices.Contains(blocks, "rate0") {
 		t.Errorf("sync-even.ymxr has %v", blocks)
 	}
-	for _, set := range [][]ymxr.File{{retune, even}, {even, retune}} {
+	for _, set := range [][]ymxr.File{{synergy, even}, {even, synergy}, {synergy, retune}} {
 		blocks := sndh.BlocksOf(set, 0, false)
 		if !slices.Contains(blocks, "rate0") || !slices.Contains(blocks, "ratesync0") {
 			t.Errorf("the set has %v", blocks)

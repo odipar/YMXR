@@ -116,6 +116,9 @@ ymxr_base:      bra.w   YMXR_init
                 .if     YMXR_ROWS
                 .include "player/rows.S"
                 .endif
+; The code for the start of the envelope comes before the code that waits on
+; copy from frame, because that reads a word near the end of the player.
+                .include "player/buzzer.S"
                 .if     YMXR_MAP&YMXR_DEFER
                 .include "player/copy_wait.S"
                 .endif
@@ -130,6 +133,9 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/buffer.S"
                 .endif
 
+                .if     YMXR_MAP
+                .include "player/buzzer_copy.S"
+                .endif
                 .include "player/init.S"
                 .include "player/stop.S"
                 .include "player/play.S"

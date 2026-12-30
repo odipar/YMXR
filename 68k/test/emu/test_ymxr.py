@@ -1273,7 +1273,8 @@ NEAR = None
 # The names for -only, in the order in which the checks run, after the player
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
-CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "deferred", "cutting",
+CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "ramps", "deferred",
+          "cutting",
           "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
           "mapped_sizes", "absolute_sizes", "halves", "loops",
           "voices", "tones", "pitches", "widekept", "envelope", "wholebyte", "outofreach", "heads",
@@ -1704,6 +1705,12 @@ def row_writes(r):
     return writes
 
 
+# The registers of the envelope, and the targets whose ticks write its shape:
+# setR13, setBuzzer and pitchBuzzer (SPEC.md 4.3 step 8).
+SHAPED = {11, 12, 13}
+SHAPING = (13, 21, 34)
+
+
 class Model:
     """Plays the rows of a tune by SPEC.md 4 and 5. It has the chip writes of
     a frame, the state of the timers after it, and the writes of each tick."""
@@ -1733,7 +1740,7 @@ class Model:
         # - moved tells whether the next tick of a pitch source writes the
         #   complete period, because it plays another cut or a source that a
         #   tick started (5.1.4)
-        self.fx = [dict(target=0, using=0, source=0, select=0, count=0, place=None,
+        self.fx = [dict(target=0, using=0, shaping=False, source=0, select=0, count=0, place=None,
                         running=False, pending=None, mapping=0, run=0, cut=0, crun=0,
                         counting=False, note=0, detune=0, pitch=(0, 0), moved=False)
                    for _ in range(4)]
@@ -1773,6 +1780,12 @@ class Model:
         # voice, writes) (SPEC.md 4.3 step 7). The writes of a period for a
         # pitch source are between these, with None for the voice (4.3.3).
         self.starts = []
+        # the registers that the row before left to the ticks of copy from frame
+        self.left_to_ticks = frozenset()
+        # whether a step of this frame has written R11 to R13 (ramping), and
+        # whether an effect on R13 ends in it (step), and whether the player
+        # does that after the four effects (68k/player/buzzer.S, ymxr_ewait)
+        self.ramped = self.ending = self.waits = False
 
     def apply(self, writes):
         """Updates the values on the chip with these writes."""
@@ -1838,6 +1851,7 @@ class Model:
         self.lengths_due = True
         self.started = {}
         self.starts = []
+        self.ramped = self.ending = self.waits = False
         self.row += 1
         if self.row == self.tune.R:
             self.row = self.tune.RR
@@ -1933,6 +1947,17 @@ class Model:
         return ([low, high], "pitch higher") if level > last else ([high, low], "pitch lower")
 
     def step(self, i):
+        """Does the step for the four columns of effect i (columns_of_effect).
+        After the last effect the stops that wait are made, and if the row sets
+        R13, R11 to R13 are written there (SPEC.md 4.3; 68k/player/buzzer.S,
+        ymxr_eend)."""
+        self.columns_of_effect(i)
+        r = self.playing
+        if i == 3 and self.ending and not self.ramped and r[13] & 0x80:
+            self.ramped = True
+            self.starts.append((i, None, self.shape_writes(r)))
+
+    def columns_of_effect(self, i):
         """Does the step for the four columns of effect i. The four effects
         are done in order, and all chip writes of the row come after them.
         A tick between two steps therefore finds the effects before it with
@@ -2023,6 +2048,8 @@ class Model:
             kept["count"] = r[t + 3]
         if r[t + 1] & 0x80:
             source = r[t + 1] & 0x7F
+            if source:
+                self.shapes(i)
             if r[t + 2] & 0x80 and r[t + 2] & 0x08 and source and fx["running"]:
                 # A deferred start on a running timer. The row does not change
                 # the timer, its source, its rate or its place. The start
@@ -2046,6 +2073,8 @@ class Model:
                 # a stop does not move the place, so a later start can
                 # continue from there (SPEC.md 1.9)
                 fx["running"] = False
+                if fx["shaping"] and not r[t + 2] & 0x80 and not self.ramped:
+                    self.ending = self.waits = True     # its stop waits (4.3 step 3)
             else:
                 at, R, RR, columns = self.tune.sources[source]
                 # With bit 5 of the control column the source starts at the
@@ -2108,6 +2137,51 @@ class Model:
             fx["count"] = r[t + 3]
         if self.starting(i, fx["idle"]):
             self.start_at(i)
+        if self.ramping(i, fx["idle"]):
+            # the row restarts the envelope with the timer (4.3 step 8)
+            self.ramped = True
+            self.starts.append((i, None, self.shape_writes(r)))
+
+    def shape_writes(self, r):
+        """The writes at a change of a timer that writes R13: the volumes of
+        the row without the envelope, and then R11 to R13. A volume that the
+        row before left to the ticks of copy from frame is not in it
+        (SPEC.md 4.3 step 8; 68k/player/buzzer.S, ymxr_ewords3)."""
+        writes = row_writes(r)
+        return [(v, value) for v, value in writes
+                if v in (8, 9, 10) and not value & 0x10 and v not in self.left_to_ticks] \
+            + [w for w in writes if w[0] in SHAPED]
+
+    def shapes(self, i):
+        """Notes at a start of effect i whether its target has R13. If that was
+        so at the start before, and not at this one, the effect on R13 ends,
+        and the row writes R11 to R13 here. Without a reset the running
+        handler can still have a tick, so they come after the four effects.
+        A deferred start leaves the running handler (SPEC.md 4.3 step 3;
+        68k/player/buzzer.S, ymxr_ebegin)."""
+        r = self.playing
+        k = r[EFFECT + 4 * i + 2]
+        fx = self.fx[i]
+        before, fx["shaping"] = fx["shaping"], fx["target"] in SHAPING
+        if not before or fx["shaping"] or self.ramped or k & 0x88 == 0x88:
+            return
+        if not k & 0x40:
+            self.ending = True
+            self.waits |= r[13] & 0x80 != 0
+        elif r[13] & 0x80:
+            self.ramped = True
+            self.starts.append((i, None, self.shape_writes(r)))
+
+    def ramping(self, i, idle):
+        """Whether the step of effect i starts the timer with a whole period
+        on a target with R13, in a row that sets R13. The step then writes R11
+        to R13 of the row beside the select, and the register steps leave them
+        out (SPEC.md 4.3 step 8; 68k/player/buzzer.S, ymxr_estart)."""
+        r = self.playing
+        k = r[EFFECT + 4 * i + 2]
+        fx = self.fx[i]
+        return bool(k & 0x80 and k & 7 and (k & 0x40 or idle) and fx["source"]
+                    and fx["shaping"] and r[13] & 0x80)
 
     def starting(self, i, idle):
         """Whether the step of effect i writes a select that starts its timer
@@ -2179,6 +2253,9 @@ class Model:
         self.point_fv = list(self.fv)
         copied = {register for i in range(4) if self.fx[i]["running"] and self.copying(i)
                   for register, _ in TARGETS[self.fx[i]["using"]]}
+        self.left_to_ticks = frozenset(copied)
+        if self.ramped:
+            copied |= SHAPED                # a start has written these
         left = [(register, value) for register, value in writes if register not in copied]
         # the voices that the frame syncs, whose times the Hatari pass checks
         # (hatari)
@@ -3900,7 +3977,7 @@ def inside(code, symbols, bound, tune, workspace):
                 at.append((i, i, aim, "aim"))
                 at.append((i, i + 1, aim + 6, "aim end"))
             at.append((i, i, CODE + symbols["ymxr_tick%d_over" % i], None))
-            at.append((i, 4, CODE + symbols["ymxr_tick3_done"], None))
+            at.append((i, 4, CODE + symbols["ymxr_regsat"], None))
     m = Machine(code, symbols, bound, every=True)
     model = Model(tune)
     model.most = most
@@ -7547,7 +7624,7 @@ def pitch_ticks(at, code, symbols, step):
     timers = m.timers = Timers.of_machine(m, tune.effects, claimed)
     assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
     timers.apply(m.mfp)
-    end, calls = CODE + symbols["ymxr_tick3_done"], 0
+    end, calls = CODE + symbols["ymxr_regsat"], 0
 
     def ready(i):
         """Whether a tick of effect i can come now. A timer that the tune has
@@ -8601,12 +8678,18 @@ COPY_ROUTINES = ("ymxr_copystart",)
 # (performance.md, A sync at a start). R4.5 has them separately.
 SYNC_ROUTINES = ("ymxr_syncwide", "ymxr_ssel0", "ymxr_ssel1", "ymxr_ssel2", "ymxr_ssel3",
                  "ymxr_sfirst")
+# The routines for the start of an effect on R13: the bit of the effect at its
+# source column, and the restart of the envelope at its select
+# (performance.md). Each is counted from its call to its return. R4.5 has
+# them separately.
+SHAPE_ROUTINES = tuple("ymxr_%s%d" % (name, i) for name in ("ebegin", "estart")
+                       for i in range(4))
 
 
 def apart_of(routine, cycles):
     """The cycles so far that R4.5 has separately: those in the routines, and
     those of the region "copy waits" (copy_regions)."""
-    return sum(routine[into] for into in ("cycles", "cut", "copy", "sync")) + (
+    return sum(routine[into] for into in ("cycles", "cut", "copy", "sync", "shape")) + (
         cycles.spent.get("copy waits", 0) if cycles else 0)
 
 
@@ -8615,7 +8698,7 @@ def routine_calls(code, symbols):
     to which that routine returns, and the end of each effect's remap
     (REMAPS).
     """
-    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES + SYNC_ROUTINES
+    called = {symbols[name] for name in ROUTINES + CUT_ROUTINES + SYNC_ROUTINES + SHAPE_ROUTINES
               if name in symbols}
     if "ymxr_widestart" in symbols:
         # ymxr_copystart and ymxr_syncwide return to the same address as
@@ -8627,7 +8710,10 @@ def routine_calls(code, symbols):
         symbols[REMAPS[1] % i] for i in range(4) if REMAPS[1] % i in symbols] + [
         # init writes the call of ymxr_ssel over the two instructions here
         symbols["ymxr_tick%d_sel" % i] + 4 for i in range(4)
-        if "ymxr_ssel" in symbols and "ymxr_tick%d_sel" % i in symbols]
+        if "ymxr_ssel" in symbols and "ymxr_tick%d_sel" % i in symbols] + [
+        # init writes the call of ymxr_ebegin over the instruction here
+        symbols["ymxr_tick%d_sget" % i] + 4 for i in range(4)
+        if "ymxr_ebegin0" in symbols and "ymxr_tick%d_sget" % i in symbols]
 
 
 def shape_of(model, i):
@@ -9106,7 +9192,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # Count each call of a routine in ROUTINES from its entry after the bsr to
     # the instruction after its rts (routine_calls). The calls of CUT_ROUTINES
     # are counted separately in "cut", and those of COPY_ROUTINES in "copy".
-    routine = {"cycles": 0, "cut": 0, "copy": 0, "sync": 0, "at": None, "into": "cycles"}
+    routine = {"cycles": 0, "cut": 0, "copy": 0, "sync": 0, "shape": 0, "at": None, "into": "cycles"}
     looking = ()
     # the cycles of each call as R4.5 counts it
     counted_apart = []
@@ -9128,7 +9214,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                 routine["at"] = None
         for names, into in ((ROUTINES + tuple(REMAPS[0] % i for i in range(4)), "cycles"),
                             (CUT_ROUTINES, "cut"), (COPY_ROUTINES, "copy"),
-                            (SYNC_ROUTINES, "sync")):
+                            (SYNC_ROUTINES, "sync"), (SHAPE_ROUTINES, "shape")):
             for name in names:
                 if name in symbols:
                     m.mu.hook_add(UC_HOOK_CODE, entering(into), begin=CODE + symbols[name],
@@ -9476,7 +9562,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         if cycles and cycles.regions:
             steps.append((cycles.spent["effects"] - spent_before["effects"],
                           cycles.spent["registers"] - spent_before["registers"],
-                          any(model.fx[i]["set"] for i in range(4)), model.playing))
+                          any(model.fx[i]["set"] for i in range(4)), model.playing,
+                          model.ramped, model.waits))
         if cycles and "copy records" in cycles.regions:
             def spent_in(*names):
                 return sum(cycles.spent.get(name, 0) - spent_before.get(name, 0)
@@ -14794,12 +14881,13 @@ def linked_player(ym, defines):
 # they are at the first byte that is there (doc/LINKER.md):
 #
 # - ymxr_frame, before the code of effect 0
+# - ymxr_regsat, after the code of effect 3
 # - ymxr_handlers, from which the reach is measured
 # - ymxr_tick0, the first general handler, from which bank 1 is measured
 # - ymxr_bank1, before the first handler of that bank
 # - ymxr_look, before the lookup handlers, which shows that a core has the
 #   lookup
-BETWEEN = ("ymxr_frame", "ymxr_handlers", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
+BETWEEN = ("ymxr_frame", "ymxr_regsat", "ymxr_handlers", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
 
 
 def played_on(at, code, symbols):
@@ -19558,6 +19646,201 @@ def reads_flags(op):
         or op & 0xFEC0 == 0xE4C0
 
 
+BRA_W = 10                              # the cycles of a bra.w
+RAMP_ROWS = 24
+RAMP_COUNT = 154                        # with prescaler 64 a period of 4,010 us
+# The value of R11, and one of the 32 steps of a ramp at that envelope period,
+# in MFP cycles: 4 microseconds for each unit.
+RAMP_FINE = 40
+# The prescaler and the count of the case `ended`: a tick is due shortly after
+# the stop in the next frame.
+ENDED = (50, 200)
+RAMP_STEP = RAMP_FINE * 4e-6 * MFP_CLOCK
+RAMP_ALONE = 9                          # the shape of a row without a timer
+RAMP_CALL = 5e-3 * MFP_CLOCK            # less than a frame, more than a play call
+
+
+def ramp_tunes(others):
+    """Tunes with a source of one row on setR13 on Timer A, whose ticks
+    restart the envelope, each as (title, path, period of the timer).
+    With `others` the three other timers have an effect too, each with
+    another rate in every row.
+
+    - restarts: each row starts the timer and sets R11 and R13
+    - stops: each second row stops the effect and sets a volume without the
+      envelope
+    - replaced: as stops, and a row that stops the effect sets R13, for one
+      ramp without the timer
+    - target: as replaced, and a start of the timer on the noise period ends
+      the effect in place of the stop
+    - copies: as restarts, with copy from frame
+    - ended: as replaced, with copy from frame, and a tick due between the
+      stop and the end of the register steps
+    - left: as replaced, and the voice leaves the envelope in the row of the
+      stop
+    - joined: as restarts, and in each second row the voice has a volume
+      without the envelope
+    - moved: the restart is on another timer in each row, and the row stops
+      the one before it"""
+    rows = range(RAMP_ROWS)
+
+    def start(source=1, prescaler=64, count=RAMP_COUNT):
+        return ("start", source, 13, prescaler, count, 1, 1, 0)
+    kinds = {
+        "restarts": ({"A": {r: start() for r in rows}}, [13] * RAMP_ROWS, [16]),
+        "stops": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
+                  [13, -1] * (RAMP_ROWS // 2), [16, 0] * (RAMP_ROWS // 2)),
+        "replaced": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
+                     [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
+        "target": ({"A": {r: ("start", 2, 6, 50, 90 + r, 1, 1, 0) if r % 2 else start()
+                          for r in rows}},
+                   [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
+        "left": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
+                 [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16, 12] * (RAMP_ROWS // 2)),
+        "joined": ({"A": {r: start() for r in rows}}, [13] * RAMP_ROWS,
+                   [16, 12] * (RAMP_ROWS // 2)),
+        "copies": ({"A": {r: start(0) for r in rows}}, [13] * RAMP_ROWS, [16]),
+        "ended": ({"A": {r: ("stop",) if r % 2 else start(0, *ENDED) for r in rows}},
+                  [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
+        "moved": ({"AD"[k]: {r: start() if r % 2 == k else ("stop",) for r in rows if r >= k}
+                   for k in (0, 1)}, [13] * RAMP_ROWS, [16])}
+    for name, (timers, shape, volume) in kinds.items():
+        timers = dict(timers)
+        if others:
+            for letter, target in (("B", 8), ("C", 10), ("D", 0)):
+                timers.setdefault(letter, {r: ("start", 2, target, 50, 90 + r, 1, 1, 0)
+                                           for r in rows})
+        # a source that no row starts is an error
+        used = {op[1] for ops in timers.values() for op in ops.values() if op[0] == "start"}
+        sources = [("shape", [13], 0), ("volumes", [12, 3, 9, 1, 7], 0)]
+        if 1 not in used:               # copy from frame in place of the shape
+            sources = sources[1:]
+            timers = {k: {r: op[:1] + tuple(min(n, 1) for n in op[1:2]) + op[2:]
+                          for r, op in ops.items()} for k, ops in timers.items()}
+        sources = sources if others or 2 in used else sources[:1] if 1 in used else []
+        title = "ramps %s %d" % (name, len(timers))
+        yield title, built(title.replace(" ", "-"), effects_tune(
+            title, RAMP_ROWS, sources, timers,
+            registers={**({"r%d" % n: list(rows) for n in (0, 2, 4, 8, 10)}
+                          if name == "ended" else {}),
+                       "r7": [63] + [-1] * (RAMP_ROWS - 1),
+                       "r9": (volume + [-1] * RAMP_ROWS)[:RAMP_ROWS],
+                       "r11": [RAMP_FINE if v >= 0 else -1 for v in shape], "r13": shape},
+            copies=name in ("copies", "ended")))[0], \
+            math.prod(ENDED) if name == "ended" else 64 * RAMP_COUNT
+
+
+def ramp_runs(writes):
+    """The runs of the envelope in a list of writes, each as (whether a tick
+    makes it, time in MFP cycles, register, value): from a write of R13 to the
+    next one, or to the one after which voice B has a fixed volume. The runs that
+    a row starts without the timer are not in it. Returns the length of each
+    run, and that of the runs from a start in a row to the first tick."""
+    begun, runs, first = None, [], []
+    for tick, at, register, value in writes:
+        if register == 13 or register == 9 and not value & 16:
+            if begun is not None:
+                runs.append(at - begun[1])
+                if tick and not begun[0]:
+                    first.append(at - begun[1])
+            begun = (tick, at) if register == 13 and value & 15 != RAMP_ALONE else None
+    return runs, first
+
+
+def left_late(writes):
+    """The writes of a call that give a voice a volume without the envelope
+    after R13 in the same call, where the voice was on the envelope until
+    then. The voice would play the start of the new ramp. Each is (register,
+    MFP cycles after R13). There are 0 of them on a player that is right."""
+    on, since, late = set(), None, []
+    for tick, at, register, value in writes:
+        if tick:
+            continue
+        if register == 13:
+            since = at
+        elif register in (8, 9, 10):
+            if value & 16:
+                on.add(register)
+            elif register in on:
+                on.remove(register)
+                if since is not None and at - since < RAMP_CALL:
+                    late.append((register, at - since))
+    return late
+
+
+def ramps():
+    """The length of each run of the envelope where the ticks of an effect
+    write R13 (SPEC.md 4.3 step 8), on the linked players with and without
+    the ring, with each tick at its cycle. No run is longer than a period of
+    the timer by half a step of the ramp, and no first run after a start is
+    as much shorter. A voice that leaves the envelope in a row does so before
+    R13 (left_late)."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    count, most, least, players = 0, 0.0, 0.0, 0
+    for others in (False, True):
+        for title, path, period in ramp_tunes(others):
+            with open(path, "rb") as f:
+                bound = bind(f.read(), os.path.dirname(path))
+            tune = Tune(bound, os.path.dirname(path))
+            # the buffered cores are without the lean tick
+            for ring in (False,) if LEAN else (False, True):
+                code, symbols = linked_player(path, DEFINES + ([BUF_ON] if ring else []))[:2]
+                # The linker writes 0 for an effect without the block. Init
+                # writes a call into the code of each of the others.
+                sizes = struct.unpack_from(">4H", code, symbols["ymxr_z_buzzer"])
+                assert all(bool(size) == ("ymxr_p_buzzer%d_1" % e in symbols)
+                           for e, size in enumerate(sizes)), "%s: sizes %s" % (title, sizes)
+                m = Machine(code, symbols, bound)
+                assert m.call("init", a0=FILE, a1=BUFFERED_WS, a3=0) == 0, title
+                timers = Timers.of_machine(m, tune.effects, claims_of(
+                    m, BUFFERED_WS, symbols, tune.claim_list is not None))
+                timers.apply(m.mfp)
+                if ring:
+                    m.slot = slot_bytes(tune, (code, symbols), 0)
+                    m.rte_call |= bool(tune.effects & 0x10)
+                    watch = Advances(m, symbols)
+                writes, zero = [], [0.0]
+                ticks = TimedTicks(test_dtx, m, timers)
+
+                def seen(mu, access, address, size, value, data, m=m, ticks=ticks,
+                         writes=writes, zero=zero):
+                    # a movep.w has the select and the value in two bytes, and
+                    # a move.l of a tick in one long
+                    if address <= PSG + 2 < address + size:
+                        writes.append((m.rte_at is not None, zero[0] + ticks.now(), m.select,
+                                       value >> 8 * (address + size - 3 - PSG) & 0xFF))
+                m.mu.hook_add(UC_HOOK_MEM_WRITE, seen, begin=PSG, end=PSG + 3)
+                clocks = MFP_CLOCK / tune.rate
+                for _ in range(2 * RAMP_ROWS):
+                    while ring and watch.advance(title):
+                        pass
+                    ticks.play()
+                    ticks.after(clocks)
+                    zero[0] += clocks
+                runs, first = ramp_runs(writes)
+                name = "%s, %s the ring" % (title, "with" if ring else "without")
+                late = left_late(writes)
+                assert not late, "%s: a voice leaves the envelope %.0f MFP cycles after R13," \
+                    " and %d times in all" % (name, late[0][1], len(late))
+                assert len(runs) > 2 * RAMP_ROWS and len(first) >= RAMP_ROWS, \
+                    "%s: %d runs, %d from a start" % (name, len(runs), len(first))
+                # Where the restart moves to another timer, a tick of the timer
+                # before it can come between the start and the stop in the row
+                # (SPEC.md 4.2.1).
+                shortest = 0 if "moved" in title else min(first) - period
+                longest = max(runs) - period
+                assert longest < RAMP_STEP / 2 and shortest > -RAMP_STEP / 2, \
+                    "%s: a run of the envelope is %.0f MFP cycles longer than the period, and" \
+                    " the first one after a start %.0f shorter" % (name, longest, -shortest)
+                count, players = count + len(runs), players + 1
+                most, least = max(most, longest), min(least, shortest)
+    return ("ramps of the envelope: %d on %d linked players, at most %.0f MFP cycles longer than"
+            " a period of the timer, the first after a start at most %.0f shorter, and a step is"
+            " %.0f" % (count, players, most, -least, RAMP_STEP))
+
+
 class TimedTicks:
     """Runs the ticks of machine m at the CPU cycle at which they are due
     (-timed). DTX's cycle counter counts the cycles (CyclesOn), with
@@ -21857,6 +22140,7 @@ def main():
                           ("serial", lambda: serial(defines)),
                           ("unplaced", lambda: unplaced(code, symbols)),
                           ("keptcount", lambda: keptcount(code, symbols)),
+                          ("ramps", ramps),
                           ("deferred", lambda: deferred(*deferring(defines))),
                           ("cutting", lambda: cutting(code, symbols)),
                           ("copying", lambda: copying(code, symbols)),
@@ -22068,11 +22352,12 @@ def main():
                     # count of the rig in every frame
                     walker = walker or FrameWalk(cycles_of, code, symbols)
                     tune_walk = FrameWalk(cycles_of, where[6], played)
-                    for f, (_, counted, _, row) in enumerate(where[4]):
-                        if tune_walk.registers(row) != counted:
+                    for f, (_, counted, _, row, *how) in enumerate(where[4]):
+                        if tune_walk.registers(row, *how) != counted:
                             stale.append("%s frame %d: the walk of the register steps reads %d,"
                                          " and the rig counts %d" % (os.path.basename(ym), f,
-                                                                     tune_walk.registers(row), counted))
+                                                                     tune_walk.registers(row, *how),
+                                                                     counted))
                             break
                 if costs and where[4]:
                     savings[os.path.basename(ym)[:-3].replace("  ", " ")] = (
@@ -22356,9 +22641,21 @@ class FrameWalk:
         went += [True] if coarse else [False, not shape & 0x20]
         return self.walk(self.at["c_13"], self.at["c_8"], lambda n: went[n])
 
-    def registers(self, r):
-        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played."""
+    def registers(self, r, ramped=False, waits=False):
+        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played. If a start
+        has written R11 to R13 (ramped), a bra.w over the read of the shape
+        goes to ymxr_eskip and leaves the three out (68k/player/buzzer.S). The
+        rig counts that routine outside the register steps. If a stop waits
+        (waits), the first instruction is a bra.w to ymxr_ewait, which writes
+        it back and returns to it."""
+        if waits:
+            return BRA_W + self.registers(r, ramped)
         at = self.at
+        if ramped:
+            return self.tones(r) + self.walk(at["c_6"], at["c_13"], lambda n: not r[6] & 0x80) \
+                + BRA_W + self.volumes(r) \
+                + self.walk(at["c_7"], at["ymxr_played"],
+                            lambda n: not r[7] & 0x80 if n == 0 else True)
         # In a tune that never sets the envelope, init has written a moveq over
         # the read of the shape, and branches past the steps (ymxr_envinit).
         never = self.code[at["c_13"]] == 0x74
@@ -22552,7 +22849,7 @@ def saving(steps, effects, costs):
     effects. Otherwise the dense one tests the bit, and only runs the steps
     for rows that set an effect column."""
     saved = 0
-    for effect_cycles, register_cycles, touched, _ in steps:
+    for effect_cycles, register_cycles, touched, *_ in steps:
         now = effect_cycles + register_cycles
         if not effects:
             then = costs["block"] + effect_cycles

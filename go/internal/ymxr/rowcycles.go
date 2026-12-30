@@ -40,6 +40,9 @@ func RowCycles(column [][]byte, effects int, sources []Source, pitch Pitch) []in
 			cycles[row] += more
 		}
 	}
+	for i := range running {
+		addShapes(column, i, cycles)
+	}
 	return cycles
 }
 
@@ -70,6 +73,49 @@ func busyOfFile(packers []dtx.Packer, one File) []int {
 	}
 	return busyOf(packers, TableColumns(one.Table), one.Table.Repeat(), one.Effects, sources,
 		one.Pitch)
+}
+
+// shapeCycles has the cycles for an effect on R13: for a start without a timer
+// reset and with one, and for a stop, which waits until after the four effects.
+// begins and ends are for a row that also sets R13, with a start or a stop.
+var shapeCycles = struct{ start, reset, begins, stop, ends int }{130, 350, 500, 500, 700}
+
+// addShapes adds the cycles for effect i on R13 (SPEC.md 4.3 step 8), if a row
+// needs the block buzzer for it (RampsOf in link.go).
+func addShapes(column [][]byte, i int, cycles []int) {
+	more, kept, on, needs := make([]int, len(cycles)), 0, false, false
+	targets, sources, controls := column[Effect+4*i], column[Effect+4*i+1], column[Effect+4*i+2]
+	for row := range cycles {
+		source, control, shape := sources[row], controls[row], column[13][row]&0x80 != 0
+		if targets[row]&0x80 != 0 {
+			kept = int(targets[row] & 0x7F)
+		}
+		before := on
+		if source > 0x80 {
+			on = Shapes(kept)
+		}
+		switch {
+		case source == 0x80 && control < 0x80 && on:
+			more[row], needs = shapeCycles.stop, true
+			if shape {
+				more[row] += shapeCycles.ends
+			}
+		case source > 0x80 && (before || on):
+			more[row] = shapeCycles.start
+			if control&TimerReset != 0 {
+				more[row] = shapeCycles.reset
+				if shape {
+					more[row] += shapeCycles.begins
+				}
+			}
+		}
+		needs = needs || (before || on) && shape && source|control >= 0x80
+	}
+	for row := range cycles {
+		if needs {
+			cycles[row] += more[row]
+		}
+	}
 }
 
 // registerCycles returns the cycles for columns 0 to 13 of a row.

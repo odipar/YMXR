@@ -164,9 +164,9 @@ last source, with an index entry of 0. The bound tune leaves out that
 entry, so its S is one less. The numbers of the sources stay the same,
 and copy from frame is S + 1, also for S = 0 (SPEC.md 3.1.7).
 
-**Byte 10.** In a tune file up to version 15, bits 7 to 4 of this byte
-are part of the offset of the name. Clear them. Then set these flags, in
-every bound version:
+**Bytes 10 and 11.** In a tune file these bytes have the offset of the
+name, or the word with flags. Clear them. Then set these flags of byte
+10, in every bound version:
 
 | Bit | Set when |
 |---|---|
@@ -174,6 +174,11 @@ every bound version:
 | 6 | Sync length columns present, version 15, or 16 to 18 with bit 14 of that word set |
 | 5 | Nonempty claim list (SPEC.md 3.6) |
 | 4 | Bar present, versions 16 to 18 with bit 13 of the word at 10 set (SPEC.md 1.13) |
+
+Bit i of byte 11, for i from 0 to 3, is 1 if effect i needs the block
+`buzzer0` to `buzzer3` of [LINKER.md](LINKER.md#effects-on-r13). The
+other bits are 0. In a player with the block, init changes the code of
+such an effect only.
 
 **Claims.** After the source index comes the claim list. It is the one
 of the tune file in versions 16 to 18, or one that a tool made for the
@@ -220,7 +225,8 @@ one reader (3.5, 7).
 | Rate | 6 | 2 | Original rate in Hz |
 | Effects | 8 | 1 | Original effects byte |
 | Sources | 9 | 1 | `S`, the number of source tables (1.1) |
-| Flags | 10 | 2 | Copy bytes 10 and 11, then write the flags to bits 7 to 4 (1.1). Read only those four bits. |
+| Flags | 10 | 1 | Bits 7 to 4 are the flags of the tune (1.1), and bits 3 to 0 are 0 |
+| Effects on R13 | 11 | 1 | Bits 3 to 0 are the effects with the block `buzzer` (1.1), and bits 7 to 4 are 0 |
 | State | 12 | 4 | Unsigned state size in bytes, from image format block +4. In versions 12 and 13 also the memory of the pitch sources (1.6). |
 | Image | 16 | 4 | Signed image offset after DTX1 tables (1.3) or SNDH subtunes (3.1) |
 | Table | 20 | 4 | Unsigned image-relative offset. Use format block +8 for one table, packager offset otherwise (1.4). |
@@ -340,8 +346,8 @@ are as they were.
 
 The player does not read fields 6 and 12. They are for the host: field 6
 is the rate of the clock (5.4), and field 12 is needed for the size of
-the workspace (5.2). Of field 10 the player reads only bits 7 to 4 of
-the first byte.
+the workspace (5.2). The player reads only bits 7 to 4 of field 10, and
+only bits 3 to 0 of field 11.
 
 **1.6 The workspace of the pitch sources.** In versions 12 and 13 the
 host provides more memory than the state block of the image. Field 12 is
@@ -471,13 +477,13 @@ is not listed.
 
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
-| `YMXR_sndh-defer.bin` | 12 | 3,052 | - |
-| `YMXR_sndh-map.bin` | 20 | 24,510 | - |
+| `YMXR_sndh-defer.bin` | 12 | 3,086 | - |
+| `YMXR_sndh-map.bin` | 20 | 24,662 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
-| `YMXR_sndh-buf.bin` | 132 | 3,654 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 2,728 | - |
+| `YMXR_sndh-buf.bin` | 132 | 3,854 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 2,746 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does
@@ -933,7 +939,11 @@ With a shorter T, a core without buffering loses ticks too.
 
 To replace the value of a register, change its byte in the block of the
 next slot before play
-([example](buffered.md#the-register-block-of-the-next-frame)).
+([example](buffered.md#the-register-block-of-the-next-frame)). In a
+frame whose row restarts the envelope with a timer (SPEC.md 4.3 step 8),
+play writes R11 to R13 before the block, and leaves out words for them
+in it. A slot of code has the three values in the last three of the 14
+places of the block, so a host adds words there only for R0 to R10.
 
 Note: a buffered core changes the timers earlier in the frame than a
 core without buffering. A tick that comes between these two moments is

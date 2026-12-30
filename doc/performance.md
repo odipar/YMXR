@@ -11,7 +11,8 @@ R4.5](requirements.md), 6,656 cycles, in every format.
 
 The chart has the longest call of each tune over [all
 passes](#the-play-call) of its loop. In DTX7 it is shorter than in DTX3
-on ten of the eleven tunes, and 10% longer on Circus Attractions 2. The
+on nine of the eleven tunes. It is 8% longer on Retrigger retune, built,
+and 10% longer on Circus Attractions 2. The
 table is for the same tunes: the mean of their mean calls, and the
 longest call of all, which is one of Synergy Credits in every format.
 The figures are in 68000 cycles, without ticks and waits for the bus.
@@ -19,7 +20,7 @@ The figures are in 68000 cycles, without ticks and waits for the bus.
 | flags of `ymxs-to-ymxr` | format | unit | mean call | its advance | longest call | spare to 6,656 |
 |---|---|---:|---:|---:|---:|---:|
 | none | DTX7 | 1 | 888 | 281 | 3,754 | 2,902 |
-| `-k2` | DTX7 | 2 | 855 | 249 | 3,184 | 3,472 |
+| `-k2` | DTX7 | 2 | 856 | 249 | 3,184 | 3,472 |
 | `-pairs` | DTX7 | 1 | 915 | 308 | 3,888 | 2,768 |
 | `-k2 -pairs` | DTX7 | 2 | 878 | 272 | 3,384 | 3,272 |
 | `-m64` | DTX7 | 1 | 967 | 360 | 3,952 | 2,704 |
@@ -70,16 +71,16 @@ tick](#the-longest-wait-of-a-tick)).
 
 **What if the peak is too high?** Pack the tune with `-k2` ([which
 flags](../README.md#choice)). In DTX7 the longest call of each of the
-eleven tunes is then 8% to 32% shorter. A higher `-extraN` also makes it
+eleven tunes is then 6% to 32% shorter. A higher `-extraN` also makes it
 shorter (tools.md 4.9). Both make the tune file larger:
 
 | flags, in DTX7 | longest call over all passes, mean of the eleven tunes | their tune files in bytes |
 |---|---:|---:|
-| none, as with `-extra10` | 2,579 | 30,440 |
-| `-extra50` | 2,454 | 31,372 |
-| `-extra100` | 2,418 | 31,812 |
-| `-k2` | 2,171 | 32,948 |
-| `-k2 -extra50` | 2,072 | 33,676 |
+| none, as with `-extra10` | 2,613 | 30,440 |
+| `-extra50` | 2,506 | 31,372 |
+| `-extra100` | 2,470 | 31,812 |
+| `-k2` | 2,233 | 32,948 |
+| `-k2 -extra50` | 2,134 | 33,676 |
 
 If the call is still too long, use [buffering](buffered.md), which needs
 4 to 8 KB more memory, or 7 to 11 KB with mappings, cuts, copies from
@@ -176,7 +177,7 @@ counted (tools.md 17).
 | DBA 2 | 19,442 | 962 | 2,586 | 269 | 1,744 |
 | DBA 5 | 22,262 | 1,049 | 2,686 | 339 | 1,534 |
 | Digidrum preempt, built | 800 | 951 | 2,578 | 296 | 1,162 |
-| Retrigger retune, built | 1,200 | 939 | 2,190 | 278 | 1,540 |
+| Retrigger retune, built | 1,200 | 942 | 2,422 | 278 | 890 |
 | Synergy Credits | 10,754 | 1,260 | 3,346 | 320 | 1,614 |
 | Turrican - world 4-3 | 3,680 | 865 | 2,114 | 205 | 1,540 |
 | Turrican 2 - world completed 1 | 179 | 896 | 1,940 | 358 | 1,482 |
@@ -192,7 +193,7 @@ counted (tools.md 17).
 | DBA 2 | 19,444 | 931 | 2,158 | 239 | 1,452 |
 | DBA 5 | 22,264 | 1,004 | 2,324 | 294 | 1,172 |
 | Digidrum preempt, built | 800 | 927 | 2,316 | 272 | 900 |
-| Retrigger retune, built | 1,200 | 901 | 1,830 | 240 | 676 |
+| Retrigger retune, built | 1,200 | 905 | 2,044 | 240 | 512 |
 | Synergy Credits | 10,756 | 1,218 | 2,846 | 278 | 1,662 |
 | Turrican - world 4-3 | 3,680 | 850 | 1,914 | 190 | 1,340 |
 | Turrican 2 - world completed 1 | 182 | 829 | 1,790 | 291 | 532 |
@@ -208,7 +209,7 @@ counted (tools.md 17).
 | DBA 2 | 19444 | 1356 | 4028 | 664 | 3386 |
 | DBA 5 | 22264 | 1429 | 3576 | 719 | 2734 |
 | Digidrum preempt, built | 800 | 1332 | 3612 | 677 | 2196 |
-| Retrigger retune, built | 1200 | 1302 | 2746 | 641 | 2096 |
+| Retrigger retune, built | 1200 | 1306 | 2768 | 641 | 1236 |
 | Synergy Credits | 10756 | 1804 | 4656 | 865 | 2924 |
 | Turrican - world 4-3 | 3680 | 1354 | 4316 | 694 | 3716 |
 | Turrican 2 - world completed 1 | 182 | 1177 | 3966 | 639 | 3456 |
@@ -231,7 +232,7 @@ those until the refills repeat (`-passes`, tools.md 17.1).
 | DBA 2 | 2,586 | 2,960 | 2,158 | 2,648 | 4,028 | 4,330 |
 | Digidrum preempt, built | 2,578 | 2,726 | 2,316 | 2,480 | 3,612 | 3,612 |
 | capture | 2,252 | 2,662 | 2,016 | 2,322 | 3,502 | 3,770 |
-| Retrigger retune, built | 2,190 | 2,624 | 1,830 | 2,122 | 2,746 | 2,746 |
+| Retrigger retune, built | 2,422 | 3,000 | 2,044 | 2,806 | 2,768 | 2,768 |
 | Chambers of Shaolin 5 - you blew it! | 2,466 | 2,556 | 1,854 | 1,998 | 3,674 | 3,674 |
 | Big - Samantha Fox Strip Poker 6 | 1,948 | 2,214 | 1,422 | 1,500 | 2,636 | 2,830 |
 | Turrican - world 4-3 | 2,114 | 2,114 | 1,914 | 1,914 | 4,316 | 4,320 |
@@ -423,7 +424,7 @@ with a DTX3 table. In 0.4.22 each column had a ring of 960 bytes.
 | DBA 2 | 1674 | 1356 | 4272 | 4028 |
 | DBA 5 | 1754 | 1429 | 3606 | 3576 |
 | Digidrum preempt, built | 1627 | 1332 | 2762 | 3612 |
-| Retrigger retune, built | 1490 | 1302 | 2220 | 2746 |
+| Retrigger retune, built | 1490 | 1306 | 2220 | 2768 |
 | Synergy Credits | 2030 | 1804 | 5094 | 4656 |
 | Turrican - world 4-3 | 1606 | 1354 | 4532 | 4316 |
 | Turrican 2 - world completed 1 | 1606 | 1177 | 4060 | 3966 |
@@ -1227,8 +1228,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 110 | 102 | 15,786 | 1,288 |
-| Absolute | 118 | 110 | 15,484 | 1,384 |
+| PC-relative | 110 | 102 | 16,878 | 1,288 |
+| Absolute | 118 | 110 | 16,576 | 1,384 |
 
 ## A tick of a target of a sync
 
@@ -1622,10 +1623,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 15,786 | 15,484 |
-| Deferred | 21,130 | 21,008 |
-| Lookup | 40,310 | 40,334 |
-| Lookup and deferred | 54,920 | 56,724 |
+| Plain | 16,878 | 16,576 |
+| Deferred | 22,256 | 22,134 |
+| Lookup | 41,554 | 41,578 |
+| Lookup and deferred | 56,198 | 58,002 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1749,7 +1750,7 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 18,344 | 19,012 |
+| PC-relative growth | 19,588 | 20,290 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,872 | 2,968 |
 | Sync and handlers | 5,700 | 5,926 |
@@ -1861,15 +1862,18 @@ the start of the effect up to the rate.
 
 R4.5 does not count `ymxr_copystart`, the start through the identity,
 `ymxr_copylook`, that through a transformation, and the tests beside a
-start that waits. These calls are in DTX3 at unit 2.
+start that waits. It also counts separately the code of `buzzer.S` that a
+row runs at the source column and at the select of an effect on R13:
+`ymxr_ebegin0` to `ymxr_ebegin3` and `ymxr_estart0` to `ymxr_estart3`.
+These calls are in DTX3 at unit 2.
 
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
 | copy from frame on a register of each kind of handler | 9488 | 6188 |
-| copy from frame on targets of two and three registers | 9970 | 6288 |
+| copy from frame on targets of two and three registers | 10960 | 6262 |
 | copy from frame replaced and replacing, at the frame and deferred, and recut | 8264 | 6222 |
 | copy from frame beside a mapped source, its timer remapped to mapping 0 | 4834 | 3662 |
-| copy from frame through transformations, remapped, deferred and beside a mapped source | 10936 | 6584 |
+| copy from frame through transformations, remapped, deferred and beside a mapped source | 11902 | 6622 |
 | copy from frame on a register that another timer copied before | 6132 | 4370 |
 
 | Copy sample | Tunes | Deferred | Whole calls over budget | Effects at start |
@@ -2066,7 +2070,7 @@ same. The first table has the eleven tunes of `ym/test` in DTX7 at unit
 | DBA 2 | -dtx7 | 3,000 | 938 | 2,374 | 262 | 678 | 1,330 | 3,034 |
 | DBA 5 | -dtx7 | 3,000 | 1,035 | 2,516 | 273 | 584 | 1,399 | 3,188 |
 | Digidrum preempt, built | -dtx7 | 3,000 | 952 | 2,726 | 274 | 640 | 1,245 | 4,236 |
-| Retrigger retune, built | -dtx7 | 3,000 | 938 | 2,358 | 287 | 562 | 1,119 | 2,712 |
+| Retrigger retune, built | -dtx7 | 3,000 | 942 | 2,754 | 287 | 562 | 1,123 | 2,984 |
 | Synergy Credits | -dtx7 | 3,000 | 1,189 | 3,072 | 325 | 822 | 1,662 | 4,142 |
 | Turrican - world 4-3 | -dtx7 | 3,000 | 864 | 2,114 | 289 | 724 | 1,163 | 3,136 |
 | Turrican 2 - world completed 1 | -dtx7 | 3,000 | 702 | 1,940 | 280 | 700 | 884 | 2,834 |
@@ -2082,7 +2086,7 @@ same. The first table has the eleven tunes of `ym/test` in DTX7 at unit
 | DBA 2 | plain | 3,000 | 1,320 | 4,028 | 262 | 678 | 1,712 | 4,252 |
 | DBA 5 | plain | 3,000 | 1,417 | 3,454 | 273 | 584 | 1,782 | 4,076 |
 | Digidrum preempt, built | plain | 3,000 | 1,321 | 3,612 | 274 | 640 | 1,615 | 4,788 |
-| Retrigger retune, built | plain | 3,000 | 1,302 | 2,746 | 287 | 562 | 1,483 | 2,924 |
+| Retrigger retune, built | plain | 3,000 | 1,306 | 2,768 | 287 | 562 | 1,487 | 3,034 |
 | Synergy Credits | plain | 3,000 | 1,728 | 3,902 | 325 | 822 | 2,202 | 4,908 |
 | Turrican - world 4-3 | plain | 3,000 | 1,351 | 4,316 | 289 | 724 | 1,651 | 4,498 |
 | Turrican 2 - world completed 1 | plain | 3,000 | 1,061 | 3,966 | 280 | 700 | 1,243 | 4,152 |
@@ -2100,8 +2104,8 @@ the timers.
 |---|---|---|
 | Eleven dumps | 180 to 474 | 158 to 1,176 |
 | Eleven dumps in DTX7 | 180 to 473 | 174 to 1,510 |
-| Kit | -2,802 to 427 | -5,092 to 824 |
-| Kit in DTX7 | -2,803 to 427 | -5,190 to 824 |
+| Kit | -2,802 to 400 | -5,092 to 710 |
+| Kit in DTX7 | -2,803 to 400 | -5,190 to 710 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -2141,7 +2145,7 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | mapped | -defer -map -dtx7 | 3,000 | 1,573 | 6,126 | 1,429 | 5,430 | 1,352 | 2,354 |
 | cut | -map -dtx7 | 3,000 | 1,641 | 2,362 | 383 | 546 | 2,027 | 2,744 |
 | cuts | -defer -map -dtx7 | 3,000 | 2,925 | 5,090 | 2,829 | 4,196 | 1,203 | 2,162 |
-| copy-from-frame | -map -dtx7 | 3,000 | 2,828 | 4,586 | 584 | 1,042 | 3,255 | 5,410 |
+| copy-from-frame | -map -dtx7 | 3,000 | 3,298 | 5,604 | 674 | 1,400 | 3,698 | 6,314 |
 | sync | -defer -map -dtx7 | 3,000 | 3,582 | 6,414 | 3,142 | 5,558 | 2,599 | 3,548 |
 | sync-copies | -defer -map -dtx7 | 3,000 | 5,503 | 8,956 | 4,625 | 7,184 | 2,700 | 3,766 |
 
@@ -2154,7 +2158,7 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | mapped | -defer -map | 3,000 | 2,168 | 6,390 | 1,429 | 5,430 | 1,946 | 2,884 |
 | cut | -map | 3,000 | 1,844 | 2,716 | 383 | 546 | 2,230 | 3,098 |
 | cuts | -defer -map | 3,000 | 3,226 | 5,144 | 2,829 | 4,196 | 1,504 | 2,392 |
-| copy-from-frame | -map | 3,000 | 3,282 | 4,844 | 584 | 1,042 | 3,709 | 5,668 |
+| copy-from-frame | -map | 3,000 | 3,752 | 5,862 | 674 | 1,400 | 4,152 | 6,572 |
 | sync | -defer -map | 3,000 | 4,036 | 6,744 | 3,142 | 5,558 | 3,053 | 3,878 |
 | sync-copies | -defer -map | 3,000 | 6,064 | 9,008 | 4,625 | 7,184 | 3,262 | 3,916 |
 
@@ -2203,9 +2207,9 @@ it as well, in a [later pass](#the-play-call) of the loop.
 | Digidrum preempt, built | 1 | 800 | 1,332 | 3,612 | 677 | 2,196 | 2,516 | 2,500 |
 | Digidrum preempt, built | 2 | 800 | 1,177 | 3,720 | 522 | 2,304 | 2,464 | 3,520 |
 | Digidrum preempt, built | 4 | 800 | 1,078 | 5,086 | 423 | 4,454 | 2,408 | 5,560 |
-| Retrigger retune, built | 1 | 1,200 | 1,302 | 2,746 | 641 | 2,096 | 3,524 | 2,500 |
-| Retrigger retune, built | 2 | 1,200 | 1,141 | 3,138 | 480 | 2,488 | 2,948 | 3,520 |
-| Retrigger retune, built | 4 | 1,200 | 1,055 | 4,164 | 394 | 3,514 | 2,920 | 5,560 |
+| Retrigger retune, built | 1 | 1,200 | 1,306 | 2,768 | 641 | 1,236 | 3,524 | 2,500 |
+| Retrigger retune, built | 2 | 1,200 | 1,145 | 3,138 | 480 | 2,488 | 2,948 | 3,520 |
+| Retrigger retune, built | 4 | 1,200 | 1,059 | 4,164 | 394 | 3,514 | 2,920 | 5,560 |
 | Synergy Credits | 1 | 10,756 | 1,804 | 4,656 | 865 | 2,924 | 11,296 | 4,520 |
 | Synergy Credits | 2 | 10,756 | 1,645 | 5,934 | 706 | 4,952 | 11,296 | 4,520 |
 | Synergy Credits | 4 | 10,756 | 1,496 | 7,928 | 556 | 6,894 | 9,476 | 7,160 |
@@ -2247,7 +2251,7 @@ the [same cores](#a-buffered-core) with `-split`.
 | DBA 2 | -period4 | 3,000 | 1,134 | 8,030 | 262 | 678 | 1,526 | 8,258 |
 | DBA 5 | -period4 | 3,000 | 1,232 | 6,520 | 273 | 584 | 1,597 | 7,108 |
 | Digidrum preempt, built | -period4 | 3,000 | 1,065 | 5,086 | 274 | 640 | 1,358 | 5,310 |
-| Retrigger retune, built | -period4 | 3,000 | 1,055 | 4,164 | 287 | 562 | 1,236 | 4,342 |
+| Retrigger retune, built | -period4 | 3,000 | 1,059 | 4,164 | 287 | 562 | 1,240 | 4,342 |
 | Synergy Credits | -period4 | 3,000 | 1,433 | 7,552 | 325 | 822 | 1,907 | 8,576 |
 | Turrican - world 4-3 | -period4 | 3,000 | 1,059 | 11,108 | 289 | 724 | 1,359 | 11,294 |
 | Turrican 2 - world completed 1 | -period4 | 3,000 | 875 | 5,074 | 280 | 700 | 1,057 | 5,256 |
@@ -2294,16 +2298,16 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 149,330 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 142,402 |
-| DTX7 at unit 2, without a front | 1 | 27,064 | 108,314 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 150,610 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 143,678 |
+| DTX7 at unit 2, without a front | 1 | 27,064 | 109,126 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
-6,928 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
+6,932 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 111,322 bytes in DTX3 with a front, and 108,314
+tunes at unit 2 is then 112,134 bytes in DTX3 with a front, and 109,126
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a

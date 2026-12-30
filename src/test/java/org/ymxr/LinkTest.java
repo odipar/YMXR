@@ -18,7 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.dtx.Table;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
 import org.ymxs.YMXS.Cut;
@@ -168,6 +171,7 @@ final class LinkTest {
                 all.remove("cut");
                 all.remove("lookup");
                 all.remove("copysync");
+                all.remove("buzzercopy");
                 all.remove("claimcopysync");
                 all.remove("pitch");
                 all.remove("pitchcut");
@@ -412,7 +416,8 @@ final class LinkTest {
         assertEquals(List.of("square", "square0", "general1", "effect0", "effect1", "effects",
                 "count0", "align"),
                 List.copyOf(blocks("preempt.ymxr")));
-        assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "align"),
+        assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "ratesync0", "buzzer",
+                "buzzer0", "align"),
                 List.copyOf(blocks("retune.ymxr")));
         assertEquals(List.of("general1", "effect1", "effects", "align"),
                 List.copyOf(blocks("turrican.ymxr")));
@@ -423,7 +428,8 @@ final class LinkTest {
         assertEquals(List.of("envelope", "envelope0", "several", "effect0", "effects", "align"),
                 List.copyOf(blocks("envelope-counted.ymxr")));
         assertEquals(List.of("two", "two1", "two3", "three", "three0", "three2", "several",
-                "effect0", "effect1", "effect2", "effect3", "effects", "count0", "align"),
+                "effect0", "effect1", "effect2", "effect3", "effects", "count0", "buzzer", "buzzer2",
+                "align"),
                 List.copyOf(blocks("voices.ymxr")));
     }
 
@@ -659,17 +665,68 @@ final class LinkTest {
         }
     }
 
+    /** An effect has the block {@code buzzer} if its last start was on one of
+     *  the three targets whose ticks write R13, and a row stops it, or sets
+     *  R13 and starts a source or sets the control column (SPEC.md 4.3). */
+    @Test
+    void aRowThatChangesTheTimerOfAnEffectOnR13HasTheBlockForIt() throws IOException {
+        TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve("four-timers.ymxr")));
+        Set<String> with = Set.of("buzzer", "buzzer2");
+        for (int target : new int[] {13, 21, 34}) {
+            assertEquals(with, ramps(tune, target, 0x81, 0xC1, true), "target " + target);
+        }
+        assertEquals(with, ramps(tune, 13, 0x81, 0x81, true), "no reset");
+        assertEquals(with, ramps(tune, 13, 0, 0x81, true), "a control column alone");
+        assertEquals(with, ramps(tune, 13, 0x80, 0, false), "a stop without R13");
+        assertEquals(Set.of(), ramps(tune, 13, 0x81, 0xC1, false), "a start without R13");
+        assertEquals(Set.of(), ramps(tune, 13, 0, 0, true), "R13 alone");
+        assertEquals(Set.of(), ramps(tune, 8, 0x81, 0xC1, true), "setR8");
+    }
+
+    /** Byte 11 of a bound tune has a bit for each effect with that block
+     *  (BINARIES.md 1.1). */
+    @Test
+    void theBinderMarksTheEffectsWithTheBlockBuzzer() throws IOException {
+        for (Map.Entry<String, Integer> one : Map.of("four-timers.ymxr", 1 << 2,
+                "turrican.ymxr", 0).entrySet()) {
+            byte[] bound = Bound.of(Files.readAllBytes(KIT.resolve(one.getKey())));
+            assertEquals(one.getValue(), bound[Bound.RAMPS_AT] & 0xFF, one.getKey());
+        }
+    }
+
+    /** The blocks {@code buzzer} of a tune with three rows. Row 0 starts
+     *  effect 2 on the target, and row 1 has the source and the control
+     *  column, and R13 if {@code shaped}. */
+    private static Set<String> ramps(TuneFile tune, int target, int source, int control,
+            boolean shaped) {
+        byte[][] column = new byte[tune.table().columns()][3];
+        int effect = Columns.EFFECT + 4 * 2;
+        column[effect][0] = (byte) (0x80 | target);
+        column[effect + 1][0] = (byte) 0x81;
+        column[effect + 1][1] = (byte) source;
+        column[effect + 2][1] = (byte) control;
+        column[13][1] = (byte) (shaped ? 0x80 | 13 : 0);
+        TuneFile changed = new TuneFile(tune.version(), tune.frameRate(), tune.effects(),
+                tune.packed(), Table.of(3, 0, 1, column), tune.sources(), tune.counted(),
+                tune.transformations(), tune.cuts(), tune.claims(), tune.pitch());
+        return Link.blocks(List.of(changed)).stream()
+                .filter(block -> block.startsWith("buzzer")).collect(Collectors.toSet());
+    }
+
     /** All tunes of a set run the code of {@code rate0}. If one of them
-     *  starts a source of effect 0 on a sync target, the code must test
-     *  whether the timer runs, also if another one has the row that needs
-     *  {@code rate0}. */
+     *  starts a source of effect 0 on a sync target or on one with R13, the
+     *  code must test whether the timer runs, also if another one has the row
+     *  that needs {@code rate0}. */
     @Test
     void theRatesOfASetWithASync() throws IOException {
+        TuneFile synergy = TuneFile.read(Files.readAllBytes(KIT.resolve("synergy.ymxr")));
         TuneFile retune = TuneFile.read(Files.readAllBytes(KIT.resolve("retune.ymxr")));
         TuneFile even = TuneFile.read(Files.readAllBytes(KIT.resolve("sync-even.ymxr")));
-        assertTrue(!Link.blocks(List.of(retune)).contains("ratesync0"));
+        assertTrue(!Link.blocks(List.of(synergy)).contains("ratesync0"));
+        assertTrue(Link.blocks(List.of(retune)).containsAll(List.of("buzzer0", "ratesync0")));
         assertTrue(!Link.blocks(List.of(even)).contains("rate0"));
-        for (List<TuneFile> set : List.of(List.of(retune, even), List.of(even, retune))) {
+        for (List<TuneFile> set : List.of(List.of(synergy, even), List.of(even, synergy),
+                List.of(synergy, retune))) {
             assertTrue(Link.blocks(set).containsAll(List.of("rate0", "ratesync0")));
         }
     }
@@ -944,11 +1001,11 @@ final class LinkTest {
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
-        // the frame code of an effect is in four pieces: before and after the
-        // start for the general handler, after the other starts, and after the
-        // block of the rates
+        // the frame code of an effect is in five pieces: before and after the
+        // start for the general handler, after the other starts, after the
+        // block of the rates, and after that for the start on R13
         var frame = java.util.stream.IntStream.range(0, 4).map(i -> plain.entrySet().stream()
-                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11|20)"))
+                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11|20|31)"))
                 .mapToInt(java.util.Map.Entry::getValue).sum()).summaryStatistics();
         String range = "each effect needs " + frame.getMin() + " to " + frame.getMax()
                 + " bytes of frame code in the plain core";

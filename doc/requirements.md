@@ -117,13 +117,14 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 
 - **R4.5** The limit is for the most expensive frame. It does not
   include ticks, and neither the extra cost of a start with a mapping,
-  under a cut, of copy from frame, on a sync target, on a pitch target or
-  of a source with two or three columns, nor that of a sync at a start, a
+  under a cut, of copy from frame, on a sync target, on a pitch target
+  or of a source with two or three columns, nor that of a sync at a
+  start, the restart of the envelope at the start of an effect on R13, a
   remap, a recut, a new note or detune of a pitch source, the sync
   lengths that the frame writes for the next ticks, or the tests of a
-  frame in which a deferred start waits beside copy from frame. Those are
-  measured separately, in [playback costs](performance.md). For the mean
-  see R4.4.
+  frame in which a deferred start waits beside copy from frame. Those
+  are measured separately, in [playback costs](performance.md). For the
+  mean see R4.4.
 
   | Call limit | Cycles | Scanlines | Cycles per line |
   |---|---|---|---|

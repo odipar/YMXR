@@ -110,7 +110,11 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("pitchwait%d", i))
 	}
-	return append(all, "change", "wide", "recut", "align")
+	all = append(all, "buzzer")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("buzzer%d", i))
+	}
+	return append(all, "buzzercopy", "change", "wide", "recut", "align")
 }()
 
 // Piece is a range of bytes in a core that a link can leave out. Its name is
@@ -413,7 +417,11 @@ func Kind(source *dtx.Table, counted bool) string {
 //     defer3 for each effect with a deferred start
 //   - rate0 to rate3 for each effect that can have another prescaler and
 //     another count in one row while its timer runs, and ratesync0 to
-//     ratesync3 if a tune of the set also syncs a voice with that effect
+//     ratesync3 if a tune of the set also syncs a voice or writes R13 with
+//     that effect
+//   - buzzer, and buzzer0 to buzzer3, for each effect whose ticks write R13, if a
+//     row stops it or changes its timer beside R13 (RampsOf), and buzzercopy
+//     if a tune of the set also copies from frame
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - general0 to general3 for each effect that starts a source on the general
@@ -576,6 +584,10 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 			}
 			targets := TargetsOf(tune, i)
+			if RampsOf(tune, i) {
+				needed["buzzer"] = true
+				needed[fmt.Sprintf("buzzer%d", i)] = true
+			}
 			for _, s := range Started(tune, i) {
 				source := tune.Sources[s-1]
 				kind := Kind(source, tune.Counted[s-1])
@@ -626,11 +638,16 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 		}
 	}
 	// every tune of the set runs the code of rate, so its test is needed if
-	// any of them starts the timer of the effect with a sync
+	// any of them starts the timer of the effect with a sync, or with a restart
+	// of the envelope
 	for i := 0; i < 4; i++ {
-		if needed[fmt.Sprintf("rate%d", i)] && needed[fmt.Sprintf("synced%d", i)] {
+		if needed[fmt.Sprintf("rate%d", i)] &&
+			(needed[fmt.Sprintf("synced%d", i)] || needed[fmt.Sprintf("buzzer%d", i)]) {
 			needed[fmt.Sprintf("ratesync%d", i)] = true
 		}
+	}
+	if needed["buzzer"] && needed["copy"] {
+		needed["buzzercopy"] = true
 	}
 	if buffered && (needed["several"] || needed["synced"]) {
 		needed["wide"] = true
@@ -836,6 +853,38 @@ func cutAlone(tune ymxr.File, i int, early bool) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// RampsOf reports whether a row needs the block buzzer on the timer of effect
+// i, whose ticks write R13 before or after the row (SPEC.md 4.3). One kind of
+// row stops the effect without a control column, and its stop waits. The other
+// sets R13, with a start or a control column, and the player writes R11 to R13
+// at that change (68k/player/buzzer.S). The effect is on R13 if its last start
+// was on such a target, also in the pass before.
+func RampsOf(tune ymxr.File, i int) bool {
+	targets := tune.Table.Column(ymxr.Effect + 4*i)
+	sources := tune.Table.Column(ymxr.Effect + 4*i + 1)
+	controls := tune.Table.Column(ymxr.Effect + 4*i + 2)
+	shapes := tune.Table.Column(13)
+	kept, on, from := 0, false, 0
+	for pass := 0; pass < 2; pass++ {
+		for r := from; r < tune.Table.Rows(); r++ {
+			if targets[r]&0x80 != 0 {
+				kept = int(targets[r] & 0x7F)
+			}
+			before := on
+			if sources[r]&0x80 != 0 && sources[r]&0x7F != 0 {
+				on = ymxr.Shapes(kept)
+			}
+			stops := sources[r] == 0x80 && controls[r]&0x80 == 0
+			changes := shapes[r]&0x80 != 0 && (sources[r]|controls[r])&0x80 != 0
+			if (before || on) && (stops || changes) {
+				return true
+			}
+		}
+		from = tune.Table.Repeat()
 	}
 	return false
 }
