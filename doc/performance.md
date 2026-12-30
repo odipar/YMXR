@@ -11,7 +11,8 @@ R4.5](requirements.md), 6,656 cycles, in every format.
 
 The chart has the longest call of each tune over [all
 passes](#the-play-call) of its loop. In DTX7 it is shorter than in DTX3
-on ten of the eleven tunes, and 10% longer on Circus Attractions 2. The
+on nine of the eleven tunes. It is 8% longer on Retrigger retune, built,
+and 10% longer on Circus Attractions 2. The
 table is for the same tunes: the mean of their mean calls, and the
 longest call of all, which is one of Synergy Credits in every format.
 The figures are in 68000 cycles, without ticks and waits for the bus.
@@ -19,7 +20,7 @@ The figures are in 68000 cycles, without ticks and waits for the bus.
 | flags of `ymxs-to-ymxr` | format | unit | mean call | its advance | longest call | spare to 6,656 |
 |---|---|---:|---:|---:|---:|---:|
 | none | DTX7 | 1 | 888 | 281 | 3,754 | 2,902 |
-| `-k2` | DTX7 | 2 | 855 | 249 | 3,184 | 3,472 |
+| `-k2` | DTX7 | 2 | 856 | 249 | 3,184 | 3,472 |
 | `-pairs` | DTX7 | 1 | 915 | 308 | 3,888 | 2,768 |
 | `-k2 -pairs` | DTX7 | 2 | 878 | 272 | 3,384 | 3,272 |
 | `-m64` | DTX7 | 1 | 967 | 360 | 3,952 | 2,704 |
@@ -70,16 +71,16 @@ tick](#the-longest-wait-of-a-tick)).
 
 **What if the peak is too high?** Pack the tune with `-k2` ([which
 flags](../README.md#choice)). In DTX7 the longest call of each of the
-eleven tunes is then 8% to 32% shorter. A higher `-extraN` also makes it
+eleven tunes is then 6% to 32% shorter. A higher `-extraN` also makes it
 shorter (tools.md 4.9). Both make the tune file larger:
 
 | flags, in DTX7 | longest call over all passes, mean of the eleven tunes | their tune files in bytes |
 |---|---:|---:|
-| none, as with `-extra10` | 2,579 | 30,440 |
-| `-extra50` | 2,454 | 31,372 |
-| `-extra100` | 2,418 | 31,812 |
-| `-k2` | 2,171 | 32,948 |
-| `-k2 -extra50` | 2,072 | 33,676 |
+| none, as with `-extra10` | 2,613 | 30,440 |
+| `-extra50` | 2,506 | 31,372 |
+| `-extra100` | 2,470 | 31,812 |
+| `-k2` | 2,233 | 32,948 |
+| `-k2 -extra50` | 2,134 | 33,676 |
 
 If the call is still too long, use [buffering](buffered.md), which needs
 4 to 8 KB more memory, or 7 to 11 KB with mappings, cuts, copies from
@@ -1227,8 +1228,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 110 | 102 | 16,758 | 1,288 |
-| Absolute | 118 | 110 | 16,152 | 1,384 |
+| PC-relative | 110 | 102 | 16,878 | 1,288 |
+| Absolute | 118 | 110 | 16,576 | 1,384 |
 
 ## A tick of a target of a sync
 
@@ -1622,10 +1623,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 16,758 | 16,456 |
-| Deferred | 22,136 | 22,014 |
-| Lookup | 41,402 | 41,426 |
-| Lookup and deferred | 56,046 | 57,850 |
+| Plain | 16,878 | 16,576 |
+| Deferred | 22,256 | 22,134 |
+| Lookup | 41,554 | 41,578 |
+| Lookup and deferred | 56,198 | 58,002 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1749,7 +1750,7 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 19,436 | 20,138 |
+| PC-relative growth | 19,588 | 20,290 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,872 | 2,968 |
 | Sync and handlers | 5,700 | 5,926 |
@@ -1869,10 +1870,10 @@ These calls are in DTX3 at unit 2.
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
 | copy from frame on a register of each kind of handler | 9488 | 6188 |
-| copy from frame on targets of two and three registers | 10772 | 6262 |
+| copy from frame on targets of two and three registers | 10960 | 6262 |
 | copy from frame replaced and replacing, at the frame and deferred, and recut | 8264 | 6222 |
 | copy from frame beside a mapped source, its timer remapped to mapping 0 | 4834 | 3662 |
-| copy from frame through transformations, remapped, deferred and beside a mapped source | 11766 | 6622 |
+| copy from frame through transformations, remapped, deferred and beside a mapped source | 11902 | 6622 |
 | copy from frame on a register that another timer copied before | 6132 | 4370 |
 
 | Copy sample | Tunes | Deferred | Whole calls over budget | Effects at start |
@@ -2103,8 +2104,8 @@ the timers.
 |---|---|---|
 | Eleven dumps | 180 to 474 | 158 to 1,176 |
 | Eleven dumps in DTX7 | 180 to 473 | 174 to 1,510 |
-| Kit | -2,802 to 427 | -5,092 to 824 |
-| Kit in DTX7 | -2,803 to 427 | -5,190 to 824 |
+| Kit | -2,802 to 400 | -5,092 to 710 |
+| Kit in DTX7 | -2,803 to 400 | -5,190 to 710 |
 
 **What does `-split` accept?** The overhead of buffering is the cost of
 play and the advance together, minus that of unbuffered play. F is the
@@ -2144,7 +2145,7 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | mapped | -defer -map -dtx7 | 3,000 | 1,573 | 6,126 | 1,429 | 5,430 | 1,352 | 2,354 |
 | cut | -map -dtx7 | 3,000 | 1,641 | 2,362 | 383 | 546 | 2,027 | 2,744 |
 | cuts | -defer -map -dtx7 | 3,000 | 2,925 | 5,090 | 2,829 | 4,196 | 1,203 | 2,162 |
-| copy-from-frame | -map -dtx7 | 3,000 | 2,828 | 4,586 | 584 | 1,042 | 3,255 | 5,410 |
+| copy-from-frame | -map -dtx7 | 3,000 | 3,298 | 5,604 | 674 | 1,400 | 3,698 | 6,314 |
 | sync | -defer -map -dtx7 | 3,000 | 3,582 | 6,414 | 3,142 | 5,558 | 2,599 | 3,548 |
 | sync-copies | -defer -map -dtx7 | 3,000 | 5,503 | 8,956 | 4,625 | 7,184 | 2,700 | 3,766 |
 
@@ -2157,7 +2158,7 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 | mapped | -defer -map | 3,000 | 2,168 | 6,390 | 1,429 | 5,430 | 1,946 | 2,884 |
 | cut | -map | 3,000 | 1,844 | 2,716 | 383 | 546 | 2,230 | 3,098 |
 | cuts | -defer -map | 3,000 | 3,226 | 5,144 | 2,829 | 4,196 | 1,504 | 2,392 |
-| copy-from-frame | -map | 3,000 | 3,705 | 5,674 | 626 | 1,210 | 4,099 | 6,362 |
+| copy-from-frame | -map | 3,000 | 3,752 | 5,862 | 674 | 1,400 | 4,152 | 6,572 |
 | sync | -defer -map | 3,000 | 4,036 | 6,744 | 3,142 | 5,558 | 3,053 | 3,878 |
 | sync-copies | -defer -map | 3,000 | 6,064 | 9,008 | 4,625 | 7,184 | 3,262 | 3,916 |
 
@@ -2297,8 +2298,8 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 150,458 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 143,526 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 150,610 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 143,678 |
 | DTX7 at unit 2, without a front | 1 | 27,064 | 109,126 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by

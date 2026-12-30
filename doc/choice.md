@@ -14,10 +14,10 @@ Sealant*][song]. `ChoiceTest` compares them with the tools.
 
 | Flags | Twelve SNDH files | One SNDH file | Host player, one tune | Host player, all tunes | Files for the host player |
 |---|---:|---:|---:|---:|---:|
-| none | 138,594 | 54,362 | 28,498 | 57,514 | 48,454 |
-| `-k2` | 138,366 | 57,090 | 28,578 | 60,242 | 51,182 |
-| `-m64` | 136,102 | 58,434 | 29,806 | 61,586 | 52,654 |
-| `-dtx5 -k1` | 133,710 | 56,310 | 25,298 | 60,610 | 54,718 |
+| none | 138,834 | 54,482 | 28,618 | 57,634 | 48,574 |
+| `-k2` | 138,538 | 57,126 | 28,698 | 60,278 | 51,218 |
+| `-m64` | 136,334 | 58,538 | 29,926 | 61,690 | 52,758 |
+| `-dtx5 -k1` | 133,950 | 56,430 | 25,418 | 60,730 | 54,838 |
 
 - Each of the twelve SNDH files has one tune, and the table has their
   sum. The one SNDH file has all twelve tunes. The workspace is in the
@@ -28,12 +28,12 @@ Sealant*][song]. `ChoiceTest` compares them with the tools.
   tunes.
 
 **Is one tune always smaller with `-m64`?** No. *Hydrophobic Sealant* is
-then 20,880 bytes in place of 23,644. Seven of the dumps keep their
+then 20,992 bytes in place of 23,764. Seven of the dumps keep their
 size, because their rings have 64 bytes already. Two are 148 and 132
 bytes smaller, and two are 40 and 512 bytes larger.
 
 **And with `-dtx5 -k1`?** An SNDH file of one tune is smaller for nine
-of the twelve tunes. *Hydrophobic Sealant* is then 21,012 bytes. The
+of the twelve tunes. *Hydrophobic Sealant* is then 21,132 bytes. The
 mean play call of the dumps is 51% longer than without flags, and with
 `-m64` 6% longer ([the formats](performance.md)).
 

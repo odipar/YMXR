@@ -139,7 +139,7 @@ thousands of ticks a second, so there every cycle counts.
 | DBA 2 | square, square0, effect0, effects, rate0 | 3,380 | 3,492 |
 | DBA 5 | square, square0, effect0, effects, rate0 | 3,380 | 3,492 |
 | Digidrum preempt, built | square, square0, general1, effect0, effect1, effects | 4,098 | 4,210 |
-| Retrigger retune, built | one, one0, effect0, effects, rate0, ratesync0, buzzer, buzzer0 | 4,076 | 4,188 |
+| Retrigger retune, built | one, one0, effect0, effects, rate0, ratesync0, buzzer, buzzer0 | 4,196 | 4,308 |
 | Synergy Credits | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,244 | 4,356 |
 | Turrican - world 4-3 | general1, effect1, effects | 3,288 | 3,400 |
 | Turrican 2 - world completed 1 | general1, effect1, effects | 3,288 | 3,400 |
