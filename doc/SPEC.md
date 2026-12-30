@@ -250,8 +250,9 @@ for R13.
 every row that sets it, also while an effect plays on it (rule 1). Each
 write starts the envelope again, even with the same shape (YMXS, SPEC.md
 2.5). A row that also starts the timer of such an effect writes R11, R12
-and R13 with that start, before its other registers (4.3 step 8). With copy from frame the row changes only the frame value, and the
-ticks write it and start the envelope (4.4).
+and R13 with that start, before its other registers (4.3 step 8). With
+copy from frame the row changes only the frame value, and the ticks
+write it and start the envelope (4.4).
 
 ### 1.7 Envelope period
 

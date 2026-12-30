@@ -2294,16 +2294,16 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 149,330 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 142,402 |
-| DTX7 at unit 2, without a front | 1 | 27,064 | 108,314 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 150,142 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 143,214 |
+| DTX7 at unit 2, without a front | 1 | 27,064 | 109,126 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by
 6,928 bytes, 4.6%. In DTX7 the period is 32 rows for each number of
 columns, so one reader is enough for the same tunes without a front.
 
 `ymxr-multi` packs a set together (tools.md 4.7). The file of these
-tunes at unit 2 is then 111,322 bytes in DTX3 with a front, and 108,314
+tunes at unit 2 is then 112,134 bytes in DTX3 with a front, and 109,126
 bytes in DTX7.
 
 **Six synthetic tunes past the reach, `set_front.py`.** Each tune has a
