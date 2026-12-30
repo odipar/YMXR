@@ -170,7 +170,7 @@ final class TickedTest {
                 Report report = new Report(false);
                 Schema.Made made = Schema.of(Padding.toUnit(tune, variant.unit(), report));
                 for (Late one : LATE) {
-                    if (tune.title().startsWith(one.named() + " ")) {
+                    if (tune.metadata().title().startsWith(one.named() + " ")) {
                         int at = Columns.EFFECT + 4 * one.effect();
                         made.columns().column[at + 2][one.row()] = (byte) one.control();
                         made.columns().column[at + 3][one.row()] = (byte) one.count();
@@ -178,7 +178,7 @@ final class TickedTest {
                 }
                 out.add(Tune.write(made.columns(), made.sources(), made.rate(),
                         variant.unit(), 1, Tune.CHOOSE, Tune.packers(variant, false, 0),
-                        report, tune.title()).file());
+                        report, tune.metadata().title()).file());
             }
         }
         return out;

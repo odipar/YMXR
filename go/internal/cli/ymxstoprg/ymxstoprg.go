@@ -68,7 +68,7 @@ func Run(plain dtx.Packer) {
 func notesOf(multi ymxs.Multi, flagged []string) []string {
 	notes := append([]string(nil), flagged...)
 	for i := len(notes); i < len(multi.Tunes); i++ {
-		notes = append(notes, multi.Tunes[i].Comments)
+		notes = append(notes, multi.Tunes[i].Metadata.Comments)
 	}
 	return notes
 }
@@ -89,12 +89,12 @@ func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 	}
 	all := make([]sndh.Credits, len(multi.Tunes))
 	for i, tune := range multi.Tunes {
-		all[i] = sndh.Credits{Author: tune.Author, Composer: composer, Writer: writer}
+		all[i] = sndh.Credits{Author: tune.Metadata.Author, Composer: composer, Writer: writer}
 		if composer == "" {
-			all[i].Composer = tune.Composer
+			all[i].Composer = tune.Metadata.Composer
 		}
 		if writer == "" {
-			all[i].Writer = tune.Writer
+			all[i].Writer = tune.Metadata.Writer
 		}
 	}
 	return all

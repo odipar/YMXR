@@ -154,7 +154,7 @@ final class ConversionTest {
         YMXS.Tune tune = tune(song, OptionalInt.of(2));
         List<YMXS.Row> rows = new ArrayList<>(tune.table().rows());
         change.accept(rows);
-        YMXS.Tune edited = new YMXS.Tune(tune.title(), tune.composer(), tune.writer(),
+        YMXS.Tune edited = new YMXS.Tune(tune.metadata(),
                 tune.rate(), tune.sources(), tune.transformations(),
                 new YMXS.Table<>(rows, tune.table().repeat()));
         Report report = new Report();
@@ -985,8 +985,8 @@ final class ConversionTest {
 
     @Test
     void pairsPacksForAReaderOfOneTune() throws IOException {
-        // With pairs, the table is the one that DTX packs with that option,
-        // and the state block is that of the image for it. Up to a ring of
+        // With pairs, the table is the one that DTX packs with that option
+        // and with the bytes of the shorter reader, and the state block is that of the image for it. Up to a ring of
         // 128 bytes that image has two rings in a page, and the state block
         // is smaller (tools.md 4.2). The rows of the table are the same.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
@@ -1006,7 +1006,8 @@ final class ConversionTest {
                 assertArrayEquals(table.column(c), other.column(c), flags + ": column " + c);
             }
             assertArrayEquals(Dtx7.write(table, Dtx7.Options.DEFAULT.at(1, ring, Tune.REFILL)
-                    .withPairs(true).withExtra(Tune.EXTRA, busy(plain.file()))), paired.table(),
+                    .withPairs(true).withExtra(Tune.EXTRA, busy(plain.file()))
+                    .withShorter(org.dtx.Packager.shorter(1, Tune.REFILL))), paired.table(),
                     flags + ": the table of DTX");
             int state = Tune.state(paired.table(), true);
             int shared = Tune.state(paired.table(), false);

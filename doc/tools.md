@@ -457,7 +457,7 @@ The value of a flag is checked also if the flag is ignored (3.2).
 **Which one?** On the ten tunes of the guides, `-dtx7` had the shortest
 mean play call. For the fewest bytes with one tune in memory use
 `-dtx5 -k1`. For one tune in an SNDH file or a program there is also
-`-dtx7 -m64`: twelve SNDH files are then 5% larger than with
+`-dtx7 -m64`: twelve SNDH files are then 2% larger than with
 `-dtx5 -k1` ([sizes](choice.md#the-flags)), and the mean play call is
 30% shorter ([the formats](performance.md)). For a shorter longest call
 use `-dtx7 -k2`. The [questions in the README](../README.md#choice) lead
@@ -522,6 +522,10 @@ packs the tune for that reader:
 - With `-mN` and a ring of 128 bytes or less, the packer counts the
   cycles of that reader, so the file can differ from the one without the
   flag. With a longer ring the file is the same.
+- The packer also packs the table without one token of MAAT, the added
+  match (DTX, tools.md). A reader for such a table is 520 or 528
+  bytes smaller at unit 1, and 376 or 384 at unit 2. The packer keeps
+  this table if it is smaller together with its state block and reader.
 
 For the fewest bytes, compare `-m64` and `-m96`. On the ten tunes of the
 guides one of the two needed fewer bytes than `-m128`, and no more than
@@ -541,9 +545,11 @@ block, which is as large as that of the largest tune (4.7).
 block, also if the tune was packed without the flag. With two rings in a
 page the state block of the same file was 23% to 47% smaller in the
 tunes of the guides, and a play call 3 to 6 cycles longer on average
-([measured](dtx7/measurements.md#one-tune-with-its-player)). A set, a
-host player and a host tune have one ring in a page, and can play a tune
-that was packed with the flag.
+([measured](dtx7/measurements.md#one-tune-with-its-player)). If the
+table is without the added match, the file has the smaller reader. A
+set, a host player and a host tune have one ring in a page and the
+reader with the added match, and can play a tune that was packed with
+the flag.
 
 The report of `ym-to-ymxr` (5.3) has these rows about the variant, DTXV.
 Those from `-dtxV` on come after the row `-r, the repeat row`.
@@ -2656,9 +2662,9 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.7 | `github.com/odipar/dtx/go v0.19.7` |
-| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.7` |
-| YMXS | 0.19.5 | `github.com/odipar/ymxs/go v0.19.5` |
+| DTX | 0.19.8 | `github.com/odipar/dtx/go v0.19.8` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.8` |
+| YMXS | 0.19.6 | `github.com/odipar/ymxs/go v0.19.6` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
@@ -2694,7 +2700,7 @@ with `-Drig.shard=k/n` (19.6). The runs of `-refill`, `-cycles`,
 **19.3 Go.** In `go/`, `go build ./cmd/...` downloads the modules above
 and checks that everything compiles, but does not save the tools. [This
 command](../README.md#building-and-testing) saves them. Each is one
-file, with the 68000 binaries and the ninety-one images of DTX inside
+file, with the 68000 binaries and the 115 images of DTX inside
 it.
 
 **19.4 Parity.** `ParityTest` checks that the Java and the Go tools do

@@ -297,6 +297,13 @@ final class ParityTest {
         }
     }
 
+    /** The image of DTX for one table, with one ring or two in a page. Its
+     *  reader is the shorter one if the table is without the added match. */
+    private static byte[] image(byte[] table, boolean pairs) {
+        return org.dtx.Packager.packaged(List.of(table),
+                new org.dtx.Packager.Reader(pairs, false)).image();
+    }
+
     /** A DTX7 tune that has the player for itself, whose reader has two rings
      *  in a page up to a ring of 128 bytes (SPEC.md 3.3.3). The tools that
      *  pack a tune do this with -pairs, and those that write an SNDH file or
@@ -313,7 +320,7 @@ final class ParityTest {
                     dump + ": the one call and the two stages write one file");
             byte[] table = TuneFile.read(tune).packed();
             byte[] sndh = both("ymxs-to-sndh", structure, "-dtx7", "-k2");
-            assertTrue(contains(sndh, org.dtx.Packager.pairedImage(table)),
+            assertTrue(contains(sndh, image(table, true)),
                     dump + ": the SNDH file has another image");
         }
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -343,7 +350,7 @@ final class ParityTest {
         for (String ring : List.of("-m64", "-m128", "-k2")) {
             byte[] tune = both("ymxs-to-ymxr", one, "-dtx7", "-pairs", ring);
             assertTrue(contains(both("ymxs-to-sndh", one, "-dtx7", ring),
-                    org.dtx.Packager.image(TuneFile.read(tune).packed())), ring);
+                    image(TuneFile.read(tune).packed(), false)), ring);
             both("ymxr-bind", tune);
         }
         byte[] set = concat(structure, structure);
@@ -385,7 +392,7 @@ final class ParityTest {
         }
         byte[] tune = both("ym-to-ymxr", dump, "-dtx7", "-pairs", "-d1", "-silent");
         byte[] sndh = both("ymxs-to-sndh", structure, "-dtx7", "-d1");
-        assertTrue(contains(sndh, org.dtx.Packager.pairedImage(TuneFile.read(tune).packed())),
+        assertTrue(contains(sndh, image(TuneFile.read(tune).packed(), true)),
                 "the SNDH file has the image of the same table");
         both("ymxs-to-prg", structure, "-dtx7", "-d1");
         for (byte[] one : Multi.read(multiOf(List.of(tune, both("ym-to-ymxr", dump, "-silent")),

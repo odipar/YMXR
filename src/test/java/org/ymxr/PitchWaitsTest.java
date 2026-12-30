@@ -99,8 +99,8 @@ final class PitchWaitsTest {
     private static Tune with(Tune tune, Source... sources) {
         List<Source> all = new ArrayList<>(tune.sources());
         all.addAll(List.of(sources));
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(), all,
-                tune.transformations(), tune.table(), tune.author(), tune.comments(),
+        return new Tune(tune.metadata(), tune.rate(), all,
+                tune.transformations(), tune.table(),
                 tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 

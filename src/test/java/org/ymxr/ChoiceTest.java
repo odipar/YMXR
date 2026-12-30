@@ -136,8 +136,9 @@ class ChoiceTest {
         byte[] program = Prg.filled(Prg.of(null, sndh, 0, Ymxs.asked(tool(flags), flags), false,
                 false), sndh, Prg.fill(tool(flags), flags));
         return Details.under(program, sndh, tunes.stream().map(tune -> new Details.Credits(
-                tune.author(), tune.composer(), tune.writer())).toList(),
-                tunes.stream().map(Tune::comments).toList()).length;
+                tune.metadata().author(), tune.metadata().composer(),
+                tune.metadata().writer())).toList(),
+                tunes.stream().map(tune -> tune.metadata().comments()).toList()).length;
     }
 
     private static <T> T at(Map<String, T> values, String name) {
@@ -179,9 +180,9 @@ class ChoiceTest {
                 + " Two are " + -change[0] + " and " + -change[1] + " bytes smaller, and two are "
                 + change[9] + " and " + change[10] + " bytes larger.");
         int[] dtx5Files = at(sizes, "`-dtx5 -k1`").files();
-        assertEquals(10, IntStream.rangeClosed(0, last).filter(i -> dtx5Files[i] < none[i])
+        assertEquals(9, IntStream.rangeClosed(0, last).filter(i -> dtx5Files[i] < none[i])
                 .count());
-        has(DOC, "An SNDH file of one tune is smaller for ten of the twelve tunes. *Hydrophobic"
+        has(DOC, "An SNDH file of one tune is smaller for nine of the twelve tunes. *Hydrophobic"
                 + " Sealant* is then " + grouped(dtx5Files[last]) + " bytes.");
         has(DOC, "The mean play call of the dumps is " + more(call("`-dtx5 -k1`"), call("`-pairs`"))
                 + "% longer than without flags, and with `-m64` "

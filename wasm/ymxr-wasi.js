@@ -504,11 +504,13 @@ async function packColumns(jobs, size, workers, progress) {
 
 /** Packs the tables of DTX7 in rounds, and returns the file with the results,
  *  or undefined if a tool ends with an error. Each table has a state, with the
- *  number of jobs of its next round and of all rounds left. The workers run
- *  the jobs of a round, and a run of the tool ends it with their outputs. */
+ *  number of jobs of its next round and the most of all rounds left. The
+ *  workers run the jobs of a round, and a run of the tool ends it with their
+ *  outputs. The total is less if the last rounds of a table are left out. */
 async function packRows(tables, run, workers, progress) {
   const jobsOf = state => longAt(state, 4);
-  const total = tables.reduce((sum, state) => sum + longAt(state, 8), 0);
+  const leftOf = state => longAt(state, 8);
+  let total = tables.reduce((sum, state) => sum + leftOf(state), 0);
   progress(0, total);
   const packed = await Promise.all(tables.map(async state => {
     while (state && jobsOf(state) > 0) {
@@ -521,7 +523,10 @@ async function packRows(tables, run, workers, progress) {
       const ended = await run("_ymxr-end-round", [], {
         input: concat([state, ...outputs.map(result => result.output)]),
       });
-      state = ended.exitCode === 0 ? ended.output : undefined;
+      if (ended.exitCode !== 0) return undefined;
+      total += leftOf(ended.output) - (leftOf(state) - jobsOf(state));
+      state = ended.output;
+      progress(0, total);
     }
     return state;
   }));

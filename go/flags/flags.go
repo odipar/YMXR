@@ -542,11 +542,11 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	for i, tune := range tunes {
 		number := Numbered(tunes, i)
 		one := Barred(t, warned(t, PreparedTune(t, tune, packing, said, number), number),
-			packing, tune.Title, number)
+			packing, tune.Metadata.Title, number)
 		// Without copies here. They depend on the size of the ring, which is
 		// chosen after this, and then the tunes are packed again.
 		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
-			packing.Multiple, ymxr.Choose, packing.Packers()[:1], said, tune.Title)
+			packing.Multiple, ymxr.Choose, packing.Packers()[:1], said, tune.Metadata.Title)
 		if err != nil {
 			t.Wrong(tool.Wrong, number+err.Error())
 		}
@@ -591,9 +591,9 @@ func warned(t *tool.Tool, made schema.Made, number string) schema.Made {
 func tuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing, said *report.Report,
 	number string) []byte {
 	made := Barred(t, warned(t, PreparedTune(t, tune, packing, said, number), number), packing,
-		tune.Title, number)
+		tune.Metadata.Title, number)
 	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
-		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
+		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Metadata.Title)
 	if err != nil {
 		t.Wrong(tool.Wrong, number+err.Error())
 	}
@@ -689,7 +689,7 @@ func Title(tune ymxs.Tune) string {
 			return -1
 		}
 		return one
-	}, tune.Title))
+	}, tune.Metadata.Title))
 	if title == "" {
 		return "(untitled)"
 	}
@@ -802,14 +802,14 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 		// COMM is for the person who made the music: the author of the first
 		// tune, or its composer if it does not have an author that a tag can
 		// have
-		made := first.Author
+		made := first.Metadata.Author
 		if ymxr.Strip(sndh.Clean(made)) == "" {
-			made = first.Composer
+			made = first.Metadata.Composer
 		}
 		composer = ymxr.Strip(made)
 	}
-	if writer == "" && ymxr.Strip(first.Writer) != "" {
-		writer = ymxr.Strip(first.Writer)
+	if writer == "" && ymxr.Strip(first.Metadata.Writer) != "" {
+		writer = ymxr.Strip(first.Metadata.Writer)
 	}
 	options.Title = title
 	options.Composer = composer

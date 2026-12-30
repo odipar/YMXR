@@ -70,7 +70,7 @@ final class YmxsTest {
         Schema.Made made = Schema.of(Padding.toUnit(back, YmToYmxr.UNIT, new Report()).tune());
         // the tune file has the name of the tune, as in ymxs-to-ymxr
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
-                YmToYmxr.UNIT, org.ymxr.Tune.CHOOSE, new Report(), back.title()).file();
+                YmToYmxr.UNIT, org.ymxr.Tune.CHOOSE, new Report(), back.metadata().title()).file();
     }
 
     @Test

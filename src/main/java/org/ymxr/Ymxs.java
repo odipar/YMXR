@@ -332,14 +332,14 @@ final class Ymxs {
                 org.ymxs.YMXS.Tune tune = tunes.get(i);
                 number = numbered(tunes, i);
                 Schema.Made one = bar(prepared(named, number, tune, packing, report),
-                        packing, tune.title());
+                        packing, tune.metadata().title());
                 made.add(one);
                 // Without copies here. They depend on the size of the ring,
                 // which is chosen after this, and then the tunes are packed
                 // again.
                 written.add(Tune.pack(one.columns(), one.sources(), one.rate(), packing.unit(),
                         packing.multiple(), Tune.CHOOSE, List.of(packing.packers().get(0)),
-                        report, tune.title()));
+                        report, tune.metadata().title()));
             }
             // an error of forSet is about the whole set
             number = "";
@@ -369,13 +369,14 @@ final class Ymxs {
         Schema.Made made;
         Tune.Written written;
         try {
-            made = bar(prepared(named, number, tune, packing, report), packing, tune.title());
+            made = bar(prepared(named, number, tune, packing, report), packing,
+                    tune.metadata().title());
             // A structure can have more than the columns or the header can
             // store. This is an error in the tune, so it is reported in the
             // same way as an error of the schema, with exit 1.
             written = Tune.write(made.columns(), made.sources(), made.rate(),
                     packing.unit(), packing.multiple(), packing.ring(), packing.packers(),
-                    report, tune.title());
+                    report, tune.metadata().title());
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, number + wrong.getMessage());
         }
@@ -453,7 +454,7 @@ final class Ymxs {
      *  4.6), or {@code (untitled)}. In a multi file and in an SNDH file a zero
      *  byte ends a name. */
     static String title(org.ymxs.YMXS.Tune tune) {
-        String title = tune.title().codePoints().filter(one -> one >= ' ')
+        String title = tune.metadata().title().codePoints().filter(one -> one >= ' ')
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint,
                         StringBuilder::append).toString().strip();
         return title.isEmpty() ? "(untitled)" : title;

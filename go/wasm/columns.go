@@ -109,7 +109,7 @@ func planColumns(t *tool.Tool, multi ymxs.Multi, packing flags.Packing) error {
 	for i, tune := range flags.Shared(multi.Tunes, packing, report.Quiet()) {
 		number := flags.Numbered(multi.Tunes, i)
 		made := flags.Barred(t, flags.PreparedTune(t, tune, packing, report.Quiet(), number),
-			packing, tune.Title, number)
+			packing, tune.Metadata.Title, number)
 		if err := ymxr.PlainJobs(made.Columns, packing.Unit, packing.Multiple, packing.Ring,
 			job); err != nil {
 			return err

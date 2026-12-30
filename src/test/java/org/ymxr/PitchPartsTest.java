@@ -82,9 +82,9 @@ final class PitchPartsTest {
     private static Tune parted(List<Source> sources, List<Detune> detunes, int repeat,
                                Row... rows) {
         Tune tune = PitchesTest.pitched(sources, detunes, repeat, rows);
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), List.of(HALF, THIRD, SAME, TURN), tune.table(), tune.author(),
-                tune.comments(), tune.toneScale(), tune.buzzerScale(), tune.detunes());
+        return new Tune(tune.metadata(), tune.rate(),
+                tune.sources(), List.of(HALF, THIRD, SAME, TURN), tune.table(),
+                tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 
     /** The same with the sources WAVE, TWELVE, SAW and TEETH. */

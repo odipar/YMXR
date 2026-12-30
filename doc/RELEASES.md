@@ -6,7 +6,7 @@
 macOS or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md)
 in browsers and Node. Each of the six native packages includes
 sixteen tools (eleven YMXR, five YMXS), the 68000 binaries, DTX's
-ninety-one images and the licence. Only the assembly step requires rmac.
+115 images and the licence. Only the assembly step requires rmac.
 `BinariesTest` compares `go/binaries/data` with the assembly output.
 
 For flags in your release, run the command with `-help`. See the
@@ -118,7 +118,7 @@ loop is therefore different from that of 0.45.0.
 From 0.47.0 they follow YMXS 0.19.3. Where two effects of a dump set one
 register, the tune has one of them (doc/ym.md 7.3).
 
-YMXS 0.19.5 writes structure 17 for a multi in which a row sets a level
+YMXS 0.19.6 writes structure 17 for a multi in which a row sets a level
 part or a shape part, 16 for any other multi with a pitch target, and 15
 for every other one. For structure 15 see [claims](claims.md) 3.5.
 
@@ -126,6 +126,44 @@ for every other one. For structure 15 see [claims](claims.md) 3.5.
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
+
+### 0.48.2, 2026-12-30
+
+[v0.48.2](https://github.com/odipar/YMXR/releases/tag/v0.48.2)
+
+SNDH files and programs of one tune are smaller, because the reader of
+their table is. The tunes play as before. The libraries are [DTX
+0.19.8](https://github.com/odipar/DTX/releases/tag/v0.19.8) and [YMXS
+0.19.6](https://github.com/odipar/YMXS/releases/tag/v0.19.6).
+
+**A smaller reader for one tune.** One token of the packed table, the
+added match, needs 520 or 528 bytes of the reader at unit 1. For one
+tune the packer now also packs the table without it, and keeps the
+smaller result of table, state block and reader ([tools.md](tools.md)
+4.9). The table has the bytes of SNDH files:
+
+| Tune | 0.48.1 | 0.48.2 |
+|---|---:|---:|
+| Turrican - world 4-3 | 10,382 | 9,854 |
+| Synergy Credits | 18,066 | 17,778 |
+| DBA 2 | 17,174 | 17,174 |
+| Hydrophobic Sealant | 23,624 | 23,184 |
+
+- With `-buffered` a file has the same number of bytes less.
+- The longest play call of the eleven dumps in DTX7 is 3,888 cycles in
+  place of 4,154 at unit 1, and 3,384 as before at unit 2.
+- A file with several tunes, a host player and a host tune keep their
+  size.
+- Packing one tune needs up to 1.5 times as long: 1.8 seconds in place
+  of 1.2 for DBA 5 on a Mac, and 17 in place of 13 for Eeyore, which has
+  98,304 rows.
+- An SNDH file or a program of 0.48.1 can stay in use, and is smaller if
+  it is written again.
+
+**The Java and Go code** reads the title, composer, writer, author and
+comments of a tune from its `Metadata`, the new record of YMXS. A program
+that uses the YMXS library with YMXR needs that edit too ([YMXS
+0.19.6](https://github.com/odipar/YMXS/blob/v0.19.6/doc/RELEASES.md)).
 
 ### 0.48.1, 2026-12-30
 
