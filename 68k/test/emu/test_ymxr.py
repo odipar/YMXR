@@ -2144,13 +2144,15 @@ class Model:
 
     def shape_writes(self, r):
         """The writes at a change of a timer that writes R13: the volumes of
-        the row without the envelope, and then R11 to R13. A volume that the
-        row before left to the ticks of copy from frame is not in it
-        (SPEC.md 4.3 step 8; 68k/player/buzzer.S, ymxr_ewords3)."""
+        the row without the envelope, R11 to R13, and the volumes with the
+        envelope. A volume that the row before left to the ticks of copy from
+        frame is not in it (SPEC.md 4.3 step 8; 68k/player/buzzer.S,
+        ymxr_ewords3 and ymxr_ejoin)."""
         writes = row_writes(r)
-        return [(v, value) for v, value in writes
-                if v in (8, 9, 10) and not value & 0x10 and v not in self.left_to_ticks] \
-            + [w for w in writes if w[0] in SHAPED]
+        volumes = [(v, value) for v, value in writes
+                   if v in (8, 9, 10) and v not in self.left_to_ticks]
+        return [w for w in volumes if not w[1] & 0x10] \
+            + [w for w in writes if w[0] in SHAPED] + [w for w in volumes if w[1] & 0x10]
 
     def shapes(self, i):
         """Notes at a start of effect i whether its target has R13. If that was
@@ -19658,6 +19660,7 @@ ENDED = (50, 200)
 RAMP_STEP = RAMP_FINE * 4e-6 * MFP_CLOCK
 RAMP_ALONE = 9                          # the shape of a row without a timer
 RAMP_CALL = 5e-3 * MFP_CLOCK            # less than a frame, more than a play call
+RAMP_JOIN = 60e-6 * MFP_CLOCK           # the writes, and two ticks between them
 
 
 def ramp_tunes(others):
@@ -19768,17 +19771,42 @@ def left_late(writes):
     return late
 
 
+def joined_at(writes):
+    """The times at which a row lets a voice join the envelope, in MFP cycles
+    after R13 in the same call. A voice that joins before R13 plays the end of
+    the ramp before, and its time is negative."""
+    on, since, waiting, times = set(), None, [], []
+    for tick, at, register, value in writes:
+        if tick:
+            continue
+        if register == 13:
+            times += [before - at for before in waiting if at - before < RAMP_CALL]
+            since, waiting = at, []
+        elif register in (8, 9, 10):
+            if not value & 16:
+                on.discard(register)
+            elif register not in on:
+                on.add(register)
+                if since is not None and at - since < RAMP_CALL:
+                    times.append(at - since)
+                else:
+                    waiting.append(at)
+    return times
+
+
 def ramps():
     """The length of each run of the envelope where the ticks of an effect
     write R13 (SPEC.md 4.3 step 8), on the linked players with and without
     the ring, with each tick at its cycle. No run is longer than a period of
     the timer by half a step of the ramp, and no first run after a start is
     as much shorter. A voice that leaves the envelope in a row does so before
-    R13 (left_late)."""
+    R13 (left_late), and one that joins it does so directly after R13
+    (joined_at)."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
     count, most, least, players = 0, 0.0, 0.0, 0
+    joins, last = 0, 0.0
     for others in (False, True):
         for title, path, period in ramp_tunes(others):
             with open(path, "rb") as f:
@@ -19824,6 +19852,10 @@ def ramps():
                 late = left_late(writes)
                 assert not late, "%s: a voice leaves the envelope %.0f MFP cycles after R13," \
                     " and %d times in all" % (name, late[0][1], len(late))
+                times = joined_at(writes)
+                assert all(0 < t < RAMP_JOIN for t in times), "%s: a voice joins the" \
+                    " envelope %.0f to %.0f MFP cycles after R13" % (name, min(times), max(times))
+                joins, last = joins + len(times), max([last] + times)
                 assert len(runs) > 2 * RAMP_ROWS and len(first) >= RAMP_ROWS, \
                     "%s: %d runs, %d from a start" % (name, len(runs), len(first))
                 # Where the restart moves to another timer, a tick of the timer
@@ -19838,7 +19870,8 @@ def ramps():
                 most, least = max(most, longest), min(least, shortest)
     return ("ramps of the envelope: %d on %d linked players, at most %.0f MFP cycles longer than"
             " a period of the timer, the first after a start at most %.0f shorter, and a step is"
-            " %.0f" % (count, players, most, -least, RAMP_STEP))
+            " %.0f. A voice joins the envelope %d times, at most %.0f MFP cycles after R13"
+            % (count, players, most, -least, RAMP_STEP, joins, last))
 
 
 class TimedTicks:

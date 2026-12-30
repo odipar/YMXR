@@ -1228,8 +1228,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 110 | 102 | 16,878 | 1,288 |
-| Absolute | 118 | 110 | 16,576 | 1,384 |
+| PC-relative | 110 | 102 | 16,978 | 1,288 |
+| Absolute | 118 | 110 | 16,676 | 1,384 |
 
 ## A tick of a target of a sync
 
@@ -1623,10 +1623,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 16,878 | 16,576 |
-| Deferred | 22,256 | 22,134 |
-| Lookup | 41,554 | 41,578 |
-| Lookup and deferred | 56,198 | 58,002 |
+| Plain | 16,978 | 16,676 |
+| Deferred | 22,356 | 22,234 |
+| Lookup | 41,654 | 41,678 |
+| Lookup and deferred | 56,298 | 58,102 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1750,7 +1750,7 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 19,588 | 20,290 |
+| PC-relative growth | 19,688 | 20,390 |
 | Cuts | 3,558 | 4,122 |
 | Copy from frame | 2,872 | 2,968 |
 | Sync and handlers | 5,700 | 5,926 |
@@ -2298,8 +2298,8 @@ past the front, so a play call costs the same as without one.
 
 | file | readers | images | file |
 |---|---:|---:|---:|
-| DTX3 at unit 2, without a front | 6 | 42,752 | 150,610 |
-| DTX3 at unit 2, with a front | 1 | 35,452 | 143,678 |
+| DTX3 at unit 2, without a front | 6 | 42,752 | 150,710 |
+| DTX3 at unit 2, with a front | 1 | 35,452 | 143,778 |
 | DTX7 at unit 2, without a front | 1 | 27,064 | 109,126 |
 
 The readers had 30, 33, 34, 37, 42 and 50 columns. The file shrank by

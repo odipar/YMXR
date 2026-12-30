@@ -1670,11 +1670,13 @@ there.
 At a start the player writes R11 and R12 before the write of the select,
 and R13 directly after it.
 
-A voice that leaves the envelope in the same row leaves it before the new
-ramp. The player therefore writes R8, R9 and R10 before R11, each if the
-row sets it without the envelope (bit 4 is 0). It leaves out a register
-that the row before left to the ticks of copy from frame. In 4.4 the
-volumes are written as in every row.
+A voice that leaves the envelope in the same row leaves it before the
+new ramp, and one that joins the envelope joins it after the end of the
+old ramp. The player therefore writes R8, R9 and R10 before R11, each if
+the row sets it without the envelope (bit 4 is 0), and directly after
+R13, each if the row sets it with the envelope (bit 4 is 1). It leaves
+out a register that the row before left to the ticks of copy from frame.
+In 4.4 the volumes are written as in every row.
 
 An effect is on R13 if its last start was on such a target, also if that
 start is pending (4.8). A row that sets only the target does not change
@@ -1682,7 +1684,7 @@ this (5.2.1).
 
 **The end of an effect on R13.** The effect ends at a stop, or at an
 immediate start on a target without R13. If the row sets R13, the player
-writes these volumes and then the three registers after the last tick:
+writes the three registers with these volumes after the last tick:
 
 - For a start with bit 6 of K set, directly after step 1 has stopped the
   timer.
