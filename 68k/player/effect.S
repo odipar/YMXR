@@ -128,7 +128,11 @@ ymxr_unmask\~   equ     *
 ;
 ; It has these pieces:
 ;
-; - the head, \{eff}_1, up to the branch that separates the shapes;
+; - the head, \{eff}_1, up to the branch out of the path for the general
+;   handler;
+; - the start for the general handler, general<e>_1;
+; - the start of a source of several columns, and the branch that separates
+;   the shapes, \{eff}_20;
 ; - the start of a square, square<e>_3;
 ; - with the short loops, the start of a short loop or a square, loop<e>_2;
 ; - the start of a source of one row, one<e>_3;
@@ -239,6 +243,8 @@ q\{ct}:         bra.w   \{tick}_done
 ; between the target register and the place would write a row of the old
 ; source to the new target. A tick between the place and the loop cell
 ; would compare the new place with the cell of the old source.
+                ENDPIECE \{eff}_1
+                EPIECE  general,_1,\fx
 \{tick}_aim:    lea     \tick(pc),a5
                 .if     YMXR_CODED
 ; The buffered player makes the same writes at play. Its writer opens
@@ -330,6 +336,8 @@ q\{ct}:         bra.w   \{tick}_done
 ; place, and the reset below would undo that.
                 bclr    #5,d2
                 bra.w   \{tick}_rated
+                EENDPIECE general,_1,\fx
+                PIECE   \{eff}_20
 
 ; The start of a source with several columns (SPEC.md 3.1.3), in a
 ; routine that all effects share. Only the number of the effect is
@@ -360,7 +368,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; square, which a link can leave out.
 \{tick}_shaped: addq.l  #1,d0
 \{tick}_wide:   bne.w   \{tick}_one
-                ENDPIECE \{eff}_1
+                ENDPIECE \{eff}_20
 ; A square: its two rows go into the immediates of its two handlers
 ; (ticks.S, SQUARE). The place is the row that a tick plays next, which is
 ; that of the handler that the vector names. A start that does not reset

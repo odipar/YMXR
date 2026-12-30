@@ -16,7 +16,8 @@ import org.dtx.Table;
 final class Link {
 
     /** The kinds of tick handler with a block. The general handler does not
-     *  have one, because it is part of the block of each effect. */
+     *  have one, because it is part of the block of each effect. Its start
+     *  is in the blocks {@code general0} to {@code general3}. */
     static final List<String> KINDS = List.of("square", "one", "counted", "two", "three",
             "envelope", "countedthree", "synced");
 
@@ -65,6 +66,9 @@ final class Link {
             for (int i = 0; i < 4; i++) {
                 all.add(rows + i);
             }
+        }
+        for (int i = 0; i < 4; i++) {
+            all.add("general" + i);
         }
         all.add("several");
         for (int i = 0; i < 4; i++) {
@@ -167,6 +171,8 @@ final class Link {
      * <li>{@code pitchcut} in a tune with a cut or a deferred start on a pitch
      *     source, and {@code pitchcut0} to {@code pitchcut3} for each effect
      *     that has one
+     * <li>{@code general0} to {@code general3} for each effect that starts a
+     *     source on the general handler
      * <li>{@code pitchwait}, and {@code pitchwait0} to {@code pitchwait3} for
      *     each effect with a deferred start and with a pitch source that has a
      *     cut or such a start
@@ -187,6 +193,7 @@ final class Link {
      *     that starts a short loop or a square
      * <li>for each effect with handlers for its short loops, the handlers of
      *     a square, and the blocks of {@link #ROWS} up to its last row
+     * <li>{@code general0} to {@code general3} for each effect that is used
      * </ul>
      *
      * <p>{@code buffered} is true for a core with a ring whose slots have
@@ -273,6 +280,9 @@ final class Link {
                 }
                 needed.add("effect" + i);
                 needed.add("effects");
+                if (loops != 0) {
+                    needed.add("general" + i);
+                }
                 if (buffered && changes(tune, i, maps)) {
                     needed.add("change");
                 }
@@ -330,6 +340,9 @@ final class Link {
                     // the handlers for short loops needs the test of LP_MOST
                     if (loops != 0 && other && Loops.in(tune, s)) {
                         needed.add("loop" + i);
+                    }
+                    if (kind.equals("general") && other) {
+                        needed.add("general" + i);
                     }
                     if (KINDS.contains(kind) && other) {
                         needed.add(kind);

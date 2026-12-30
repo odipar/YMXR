@@ -2191,6 +2191,7 @@ ymxr_syncaim:   movem.l d1-d2/d4/a1-a5,-(sp)
                 btst    d2,ymxr_k_effect+1(pc)
                 beq.s   .next
                 lea     (a4,d4.w),a1            ; the effect's head
+                adda.w  GENERAL_AT(a2),a1
                 lea     WIDEN_CALL(a1),a1
                 move.l  a3,d1
                 sub.l   a1,d1

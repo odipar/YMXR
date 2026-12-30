@@ -1025,16 +1025,23 @@ YMXR_init:
                 .endif
                 move.w  (a2),d4
                 move.b  d5,(a4,d4.w)            ; the place's reset, at the site
-                move.w  d1,d4                   ; the table names; a branch to
-                btst    #16,d1                  ; the start of a source of one
-                beq.s   .pset                   ; row is past the square's
-                add.w   RES_ONE(a2),d4
-.pset:          move.w  d4,PICK_AT(a1)
+                                                ; the table names
+; Both branches below are after the start for the general handler, or go across
+; it, so its size is added. A branch to the start of a source of one row is also
+; past the start of a square.
                 swap    d5
                 btst    #8,d0
                 beq.s   .wset
                 add.w   RES_ONE(a2),d5
-.wset:          move.w  d5,WIDE_AT(a1)
+.wset:          move.w  GENERAL_AT(a3),d4
+                adda.w  d4,a1
+                move.w  d5,WIDE_AT(a1)
+                suba.w  d4,a1
+                add.w   d1,d4
+                btst    #16,d1
+                beq.s   .pset
+                add.w   RES_ONE(a2),d4
+.pset:          move.w  d4,PICK_AT(a1)
 
                 .if     YMXR_DEFER
 ; If the tune defers starts, which is bit 4 of the effects byte (SPEC.md 3.3),

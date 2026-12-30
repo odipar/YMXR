@@ -25,9 +25,15 @@ RES_DEFER       equ     4+(4*YMXR_MAP)
 RES_TAIL        equ     4+(4*YMXR_MAP)+(2*YMXR_DEFER)
 RES_SIZE        equ     6+(4*YMXR_MAP)+(2*YMXR_DEFER)
 PICK_AT         equ     ymxr_tick0_pick-ymxr_tick0_over+2
-PICK_SQ         equ     ymxr_e_effect0_1-ymxr_tick0_pick-2
-PICK_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_pick-2      ; and the square's
-PICK_BOTH       equ     ymxr_tick0_shaped-ymxr_tick0_pick-2
+PICK_SQ         equ     ymxr_e_effect0_1-ymxr_tick0_pick-2+ymxr_e_effect0_20-ymxr_p_effect0_20
+PICK_ONE        equ     PICK_SQ                 ; and the square's, RES_ONE
+PICK_BOTH       equ     ymxr_e_effect0_1-ymxr_tick0_pick-2+ymxr_tick0_shaped-ymxr_p_effect0_20
+; The bytes of the start for the general handler, which comes between the head
+; and the next piece. A link leaves it out of an effect that does not start
+; such a source, so the distances here are without them, and init adds them.
+; They are in the four words after ymxr_overs, which is this offset from the
+; address in that table after a read of the head.
+GENERAL_AT      equ     ymxr_generals-ymxr_overs-2
 
 ; The two branches that go elsewhere in a tune with a source of several
 ; columns: the one that separates the two shapes, and the one that resets the
@@ -38,12 +44,12 @@ PICK_BOTH       equ     ymxr_tick0_shaped-ymxr_tick0_pick-2
 ; not, because the code before it differs for a shared control register and
 ; for the shift of the select. Its place is therefore in the table, for each
 ; effect.
-WIDE_AT         equ     ymxr_tick0_wide-ymxr_tick0_over+2
+WIDE_AT         equ     ymxr_e_effect0_1-ymxr_tick0_over+ymxr_tick0_wide-ymxr_p_effect0_20+2
 ; The displacement of the call of ymxr_widestart, in the start of a source of
 ; several columns. In a tune that copies from frame, init aims it at
 ; ymxr_copywide (copy.S).
-WIDEN_CALL      equ     ymxr_tick0_wstart-ymxr_tick0_over+2
-                .if     (ymxr_tick3_wstart-ymxr_tick3_over+2)<>WIDEN_CALL
+WIDEN_CALL      equ     ymxr_e_effect0_1-ymxr_tick0_over+ymxr_tick0_wstart-ymxr_p_effect0_20+2
+                .if     (ymxr_e_effect3_1-ymxr_tick3_over+ymxr_tick3_wstart-ymxr_p_effect3_20+2)<>WIDEN_CALL
                 .error  "effect 3 lays its start of several columns out apart from effect 0"
                 .endif
 ; The first read of the code for a row that sets a column of the effect. In a
@@ -69,13 +75,13 @@ HEAD_MORE       equ     YMXR_MAP*4              ; its read of the mapping
                 .if     YMXR_LOOPS
 ; The code that reads the row of a running square, and the displacement of a
 ; branch to _put in its last two bytes (init.S, loop_3).
-ROW_AT          equ     ymxr_tick0_sqat-ymxr_tick0_over
+ROW_AT          equ     ymxr_e_effect0_1-ymxr_tick0_over+ymxr_tick0_sqat-ymxr_p_general0_1
 ROW_PUT         equ     ymxr_tick0_put-ymxr_tick0_sqat-8
-                .if     ((ymxr_tick3_sqat-ymxr_tick3_over)<>ROW_AT)|((ymxr_tick3_put-ymxr_tick3_sqat-8)<>ROW_PUT)
+                .if     ((ymxr_e_effect3_1-ymxr_tick3_over+ymxr_tick3_sqat-ymxr_p_general3_1)<>ROW_AT)|((ymxr_tick3_put-ymxr_tick3_sqat-8)<>ROW_PUT)
                 .error  "effect 3 lays its start over a square out apart from effect 0"
                 .endif
                 .endif
-WIDE_ONE        equ     ymxr_e_effect0_1-ymxr_tick0_wide-2      ; and the square's
+WIDE_ONE        equ     ymxr_e_effect0_20-ymxr_tick0_wide-2     ; and the square's
 WIDE_WIDEN      equ     ymxr_tick0_widen-ymxr_tick0_wide-2
 RESET_DONE      equ     ymxr_tick0_rend-ymxr_tick0_reset-2
 ; The three branches that a tune with deferred starts aims at the code for

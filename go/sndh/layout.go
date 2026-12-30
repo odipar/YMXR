@@ -203,13 +203,28 @@ func layoutProgram(out *bytes.Buffer, file []byte) error {
 			ymxr.GetWord(file, 28+stubPrescalerAt), ymxr.GetWord(file, 28+stubCountAt),
 			ymxr.GetWord(file, 28+stubTicksAt))
 	}
-	if version >= stubVersion && ymxr.GetWord(file, 28+StubFlagsAt)&FlagClocks != 0 {
+	if version >= clocksVersion && ymxr.GetWord(file, 28+StubFlagsAt)&FlagClocks != 0 {
 		layoutClocks(out, file)
 	}
 	out.WriteString("}\n")
 	fmt.Fprintf(out, "{\"part\":\"sndh\",\"at\":%d}\n", at)
-	return layoutSndh(out, file, at, 28+ymxr.GetLong(file, 2))
+	ends := 28 + ymxr.GetLong(file, 2)
+	if zeros := ymxr.GetLong(file, 28+StubZerosAt); version >= stubVersion && ends <= len(file) &&
+		zeros > 0 && zeros <= mostZeros {
+		// the SNDH file with the zero bytes that the BSS has (4.4)
+		file = append(file[:ends:ends], make([]byte, zeros)...)
+		ends += zeros
+	}
+	return layoutSndh(out, file, at, ends)
 }
+
+// A program has clocks from version 7 of the descriptor. mostZeros is the
+// largest number of zero bytes for which the layout is that of the whole SNDH
+// file, 4 MB, the memory of the machine.
+const (
+	clocksVersion = 7
+	mostZeros     = 4 << 20
+)
 
 // layoutClocks reports the clock of each subtune, at the start of the data of
 // a program (4.15).

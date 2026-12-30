@@ -119,7 +119,7 @@ func TestARingIsFiveSlotsOfTheLargestSlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	core := len(plain) - 4 - len(file) + ymxr.GetLong(plain, sndh.Header+sndh.StubCoreAt)
+	core := sndh.SndhAt(plain, file) + ymxr.GetLong(plain, sndh.Header+sndh.StubCoreAt)
 	for i, want := range []int{42, 432} {
 		if got := sndh.SlotOf(plain, core, i); got != want {
 			t.Fatalf("S of subtune %d is %d bytes, and the rig's %d", i+1, got, want)

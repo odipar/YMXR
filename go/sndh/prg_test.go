@@ -377,8 +377,8 @@ func TestTheFrameTimerTicksEvenlyAtEachRate(t *testing.T) {
 
 // A program with a buffered core fills a ring 4 frames ahead, also without
 // -fill. The stub must have five slots of the largest S of the subtunes
-// (#473, decision 29), the BSS two bytes more, and the data after the SNDH
-// file a word with G for each subtune.
+// (#473, decision 29), the BSS two bytes more after the zeros, and the data after
+// the SNDH file a word with G for each subtune.
 func TestAProgramOnABufferedCoreFillsARing(t *testing.T) {
 	file, err := sndh.Of([][]byte{tuneOf(t, "chambers", 50), tuneOf(t, "chambers", 50)},
 		sndh.Options{Title: "Ring", Buffered: true, Link: true})
@@ -393,7 +393,8 @@ func TestAProgramOnABufferedCoreFillsARing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	core := len(plain) - 4 - len(file) + ymxr.GetLong(plain, sndh.Header+sndh.StubCoreAt)
+	core := sndh.SndhAt(plain, file) + ymxr.GetLong(plain, sndh.Header+sndh.StubCoreAt)
+	zeros := ymxr.GetLong(plain, sndh.Header+sndh.StubZerosAt)
 	slot := sndh.LargestSlot(plain, core, 2)
 	if slot != sndh.SlotEnd {
 		t.Fatalf("S of a tune without an effect at G 0 is %d bytes", slot)
@@ -401,7 +402,7 @@ func TestAProgramOnABufferedCoreFillsARing(t *testing.T) {
 	if got := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt); got != 5*slot {
 		t.Fatalf("the ring is %d bytes, and five slots of %d", got, slot)
 	}
-	if got := ymxr.GetLong(prg, sndh.PrgBssAt); got != 5*slot+2 {
+	if got := ymxr.GetLong(prg, sndh.PrgBssAt); got != zeros+5*slot+2 {
 		t.Fatalf("the BSS is %d bytes", got)
 	}
 	if got := ymxr.GetLong(prg, sndh.PrgDataAt); got != 4 {

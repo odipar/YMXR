@@ -218,6 +218,10 @@ class SizesTest {
                 .summaryStatistics();
         assertEquals(rates.getMin() + " to " + rates.getMax(),
                 Figures.row(doc, "Plain core block", "`rate0` to `rate3`, each").getFirst());
+        for (int e = 0; e < 4; e++) {
+            assertEquals(size(blocks, "general" + e),
+                    Figures.value(doc, "Plain core block", "`general0` to `general3`, each", 0));
+        }
         assertEquals(size(blocks, "several"), Figures.value(doc, "Plain core block", "`several`", 0));
     }
 

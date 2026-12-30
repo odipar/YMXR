@@ -168,14 +168,28 @@ final class Layout {
                     .append(",\"count\":").append(word(file, 28 + Prg.STUB_COUNT_AT))
                     .append(",\"ticks\":").append(word(file, 28 + Prg.STUB_TICKS_AT));
         }
-        if (version >= Prg.STUB_VERSION
+        if (version >= CLOCKS_VERSION
                 && (word(file, 28 + Prg.STUB_FLAGS_AT) & Prg.FLAG_CLOCKS) != 0) {
             clocks(out, file);
         }
         out.append("}\n");
         out.append("{\"part\":\"sndh\",\"at\":").append(at).append("}\n");
-        sndh(out, file, at, 28 + unsigned(file, 2));
+        long ends = 28 + unsigned(file, 2);
+        long zeros = version >= Prg.STUB_VERSION ? unsigned(file, 28 + Prg.STUB_ZEROS_AT) : 0;
+        if (ends <= file.length && zeros > 0 && zeros <= MOST_ZEROS) {
+            // the SNDH file with the zero bytes that the BSS has (4.4)
+            file = Arrays.copyOf(Arrays.copyOf(file, (int) ends), (int) (ends + zeros));
+            ends += zeros;
+        }
+        sndh(out, file, at, ends);
     }
+
+    /** The first version of the descriptor whose programs have clocks. */
+    private static final int CLOCKS_VERSION = 7;
+
+    /** The largest number of zero bytes for which the layout is that of the
+     *  whole SNDH file, 4 MB, the memory of the machine. */
+    private static final int MOST_ZEROS = 4 << 20;
 
     /** Reports the clock of each subtune, at the start of the data of a
      *  program (4.15). */

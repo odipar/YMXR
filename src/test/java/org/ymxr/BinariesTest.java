@@ -1156,11 +1156,17 @@ final class BinariesTest {
         byte[] sndh = Sndh.of(files, new Sndh.Options("Two of the kit", null, null, false, false));
         byte[] stub = Binaries.stub();
         byte[] prg = Prg.of(sndh, 0);
-        assertEquals(28 + stub.length + sndh.length + 4, prg.length);
+        int zeros = Tune.getLong(prg, 28 + Prg.STUB_ZEROS_AT);
+        int written = sndh.length - zeros;
+        assertTrue(zeros % 4 == 0 && Tune.getLong(sndh, written - 4) != 0,
+                "the program leaves out " + zeros + " bytes");
+        assertArrayEquals(new byte[zeros], Arrays.copyOfRange(sndh, written, sndh.length));
+        assertEquals(28 + stub.length + written + 4, prg.length);
         assertEquals(0x601A, Tune.getWord(prg, 0));
-        assertEquals(stub.length + sndh.length, Tune.getLong(prg, 2), "the text");
+        assertEquals(stub.length + written, Tune.getLong(prg, 2), "the text");
         for (int at = 6; at < 26; at += 4) {
-            assertEquals(0, Tune.getLong(prg, at), "the long at " + at);
+            assertEquals(at == Prg.PRG_BSS_AT ? zeros : 0, Tune.getLong(prg, at),
+                    "the long at " + at);
         }
         assertEquals(0, Tune.getWord(prg, 26), "absflag");
         byte[] patched = Arrays.copyOfRange(prg, 28, 28 + stub.length);
@@ -1178,8 +1184,8 @@ final class BinariesTest {
         byte[] plain = stub.clone();
         Arrays.fill(plain, Prg.STUB_SUBTUNES_AT, Prg.STUB_DESCRIPTOR, (byte) 0);
         assertArrayEquals(plain, patched);
-        assertArrayEquals(sndh, Arrays.copyOfRange(prg, 28 + stub.length,
-                28 + stub.length + sndh.length), "the SNDH file follows the stub");
+        assertArrayEquals(Arrays.copyOf(sndh, written), Arrays.copyOfRange(prg,
+                28 + stub.length, 28 + stub.length + written), "the SNDH file follows the stub");
         assertEquals(0, Tune.getLong(prg, prg.length - 4), "the relocation table");
 
         byte[] counted = Prg.of(sndh, 2000);

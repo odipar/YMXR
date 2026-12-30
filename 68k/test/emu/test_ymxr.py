@@ -11933,7 +11933,9 @@ class Program:
         self.pending = {0xFFFFFA07: 0, 0xFFFFFA09: 0}
         self.service = {0xFFFFFA07: 0, 0xFFFFFA09: 0}
         self.served = dict.fromkeys(self.TIMERS, 0)
-        # the values of the vector register at the ticks
+        # the values of the vector register at the ticks of the program's
+        # handlers. After the program has restored the machine, the timer of
+        # the host ticks until the program ends.
         self.modes = set()
         mu.mem_write(self.VECTOR, bytes([self.SOFTWARE]))
         # the handlers of the host, each an rte, its masks and its two clocks
@@ -12257,7 +12259,8 @@ class Program:
             if self.pending[enable] & read(enable + 12) & bit:
                 if self._interrupt(6, vector):
                     self.served[name] += 1
-                    self.modes.add(read(self.VECTOR))
+                    if self.pc >= self.BASE:
+                        self.modes.add(read(self.VECTOR))
                     self.pending[enable] &= ~bit
                     if read(self.VECTOR) & 8:
                         self.service[enable] |= bit

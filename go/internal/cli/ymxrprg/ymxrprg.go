@@ -130,7 +130,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 	said.Say(fmt.Sprintf("the SNDH file: %s, %s%s%d Hz, FLAG %s",
 		report.Count(len(file), "byte", "bytes"), report.Count(tags.Subtunes, "subtune",
 			"subtunes"), rate, tags.Rate, tags.Flag))
-	stub := ymxr.GetLong(prg, 2) - len(file)
+	stub := sndh.SndhAt(prg, file) - sndh.Header
 	flags := ymxr.GetWord(prg, sndh.Header+sndh.StubFlagsAt)
 	said.Say("the stub: " + report.Count(stub, "byte", "bytes") + ", patched")
 	said.Row("the subtunes", fmt.Sprintf("%d", tags.Subtunes))
@@ -152,8 +152,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
 		said.Row("it plays from", from(prg, tags, flags, asked))
 	}
 	if flags&sndh.FlagFill != 0 {
-		data := sndh.Header + ymxr.GetLong(prg, 2)
-		core := data - len(file) + ymxr.GetLong(prg, sndh.Header+sndh.StubCoreAt)
+		core := sndh.SndhAt(prg, file) + ymxr.GetLong(prg, sndh.Header+sndh.StubCoreAt)
 		slot := sndh.LargestSlot(prg, core, tags.Subtunes)
 		ring := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt)
 		said.Row("the key loop", fmt.Sprintf("fills a ring of %s, %s of %d, %s ahead,"+

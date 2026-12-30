@@ -1229,7 +1229,7 @@ that writes the program fills in the fields from offset 10 on.
 |---|---|---|---|
 | Entry | 0 | 4 | `bra.w` to the program (4.6) |
 | Magic | 4 | 4 | `YMXT` |
-| Version | 8 | 2 | 7 |
+| Version | 8 | 2 | 8 |
 | Subtunes | 10 | 2 | Count from `##` |
 | Flags | 12 | 2 | See 4.3 |
 | Rate | 14 | 2 | Rows a second, from the clock tag (Hz) |
@@ -1240,6 +1240,7 @@ that writes the program fills in the fields from offset 10 on.
 | Ticks | 28 | 2 | `ticks` = k × rate (4.8, 4.10) |
 | Ring | 30 | 4 | Ring bytes for bit 3 (4.11), else 0 |
 | Frame length | 34 | 4 | Timer frame in MFP cycles for bit 3 (4.10), else 0 |
+| Zeros | 38 | 4 | Zero bytes of the SNDH file in the BSS (4.4) |
 
 If the subtunes have different rates, the fields at 14, 24, 26, 28 and
 34 and bit 4 of the flags are those of subtune 1. Each start of a
@@ -1271,19 +1272,27 @@ play would delay the ticks of the timers below it.
 write these parts in order.
 
 1. PRG header (28 bytes). Write word $601A, longs for text, data and
-   BSS sizes, three zero longs and a zero word. Text = stub size + F.
-   Data is the size D of items 4 to 6. BSS is 0 unless bit 3 is set.
-   Then BSS is B + 2 for ring size B. For bits 3 and 5 together add
-   floor(B / 32) + 1 bytes to BSS (4.12).
-2. Patch stub fields at offsets 10 to 34 (4.2, 4.3, 4.10, 4.11).
-   Use core offset H from 3.1.
-3. Unchanged SNDH.
+   BSS sizes, three zero longs and a zero word. Z is the number of zero
+   bytes at the end of the SNDH file, rounded down to a multiple of 4,
+   and 0 if F is odd. Text = stub size + F - Z. Data is the size D of
+   items 4 to 6. BSS is Z. If bit 3 is set add B + 2 for ring size B,
+   and for bits 3 and 5 together floor(B / 32) + 1 bytes more (4.12).
+2. Patch stub fields at offsets 10 to 38 (4.2, 4.3, 4.10, 4.11), with
+   Z at 38. Use core offset H from 3.1.
+3. The first F - Z bytes of the SNDH file.
 4. If bit 7 is set append the clocks in subtune order 1 to N (4.15).
 5. If bit 3 is set append G words in subtune order 1 to N (4.11).
 6. For bit 6 append the details (4.13).
 7. Empty relocation (one zero long). All addresses are relative.
 
-File bytes = 28 + stub size + F + D + 4.
+File bytes = 28 + stub size + F - Z + D + 4.
+
+The first step of the program moves the D bytes of the data up by Z, and
+writes 0 to each byte below them, up to the end of the text. TOS has
+cleared the BSS, so the whole SNDH file is then in memory after the
+stub, the data after it, and the ring from byte Z of the BSS (4.11).
+
+Note: most of the Z bytes are the workspace of the core (2.6).
 
 <a id="program-errors"></a>
 
@@ -1313,8 +1322,8 @@ first error in the table below.
 
 | condition | reported as |
 |---|---|
-| Stub < 38 bytes or bytes 4 to 7 ≠ `YMXT` | `not a program stub: no YMXT at 4` |
-| Stub version V at 8 ≠ 7 | `the stub's descriptor is version V, and this writes 7` |
+| Stub < 42 bytes or bytes 4 to 7 ≠ `YMXT` | `not a program stub: no YMXT at 4` |
+| Stub version V at 8 ≠ 8 | `the stub's descriptor is version V, and this writes 8` |
 | Odd stub length B | `the stub is B bytes, odd: the SNDH file after it would load on an odd address` |
 | `rows` N outside 0 to 4,294,967,295 | `rows N does not fit a long` |
 | Bytes 12 to 15 ≠ `SNDH` | `not an SNDH file: no SNDH at 12` |
@@ -1571,8 +1580,9 @@ approximated.
 | 1 to 400 | 0.41% |
 
 **4.11 The ring.** Bit 3 of the flags is set for every buffered core,
-also without `-fill`. The ring is in the BSS, from its first even
-address, and field 30 is its size. Both go in the header of the ring
+also without `-fill`. The ring is in the BSS, from the first even
+address after its first Z bytes (4.4), and field 30 is its size. Both go
+in the header of the ring
 (2.12). The default size is 5 slots of the largest S of any subtune,
 each calculated with the G of that subtune (tools.md 13.1).
 
@@ -2171,8 +2181,10 @@ from 28 on with `SNDH` at A + 12. After the first line come these lines.
    F is the field Timer.
 3. `{"part":"sndh","at":A}`.
 4. Emit 6.4 at A without a second kind line. The SNDH ends at 28 + B,
-   before any data and the relocation table. Count workspace bytes
-   to that end.
+   before any data and the relocation table. For V ≥ 8 it has Z more
+   zero bytes after that place, with Z at 38 relative to 28 (4.4). Count
+   workspace bytes to its end with these. If Z is above 4,194,304 or
+   28 + B is past the end of the file, use Z = 0.
 
 In the record of a program all offsets are from the start of the program
 (6.1): `to`, `at`, `state`, `subtunetable`, `work`, `pages` if it is not

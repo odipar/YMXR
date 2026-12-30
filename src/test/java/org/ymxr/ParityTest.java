@@ -1984,7 +1984,8 @@ final class ParityTest {
                 "S of " + slot + " bytes, under FRAME_MAX");
         byte[] program = both("ymxr-prg", sndh, "-silent", "-fill4f");
         assertEquals(5 * slot, Tune.getLong(program, Prg.HEADER + Prg.STUB_RING_AT));
-        assertEquals(5 * slot + 2, Tune.getLong(program, Prg.PRG_BSS_AT));
+        assertEquals(Tune.getLong(program, Prg.HEADER + Prg.STUB_ZEROS_AT) + 5 * slot + 2,
+                Tune.getLong(program, Prg.PRG_BSS_AT));
         int subtunes = Tune.getWord(program, Prg.HEADER + Prg.STUB_SUBTUNES_AT);
         int data = Prg.HEADER + Tune.getLong(program, 2);
         assertEquals(data + Tune.getLong(program, Prg.PRG_DATA_AT) + 4, program.length);

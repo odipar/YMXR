@@ -26,11 +26,11 @@ core. `YM_CORPUS` is the folder of that corpus.
 | blocks kept | dumps | bytes |
 |---|---|---|
 | none | 461 | 1,570 |
-| effect1, effects | 68 | 3,272 |
-| effect1, effects, rate1 | 1 | 3,336 |
-| square, square0, effect0, effects | 1 | 3,468 |
-| square, square0, effect0, effects, rate0 | 11 | 3,524 |
-| square, square0, square1, effect0, effect1, effects, rate0, rate1 | 2 | 4,548 |
+| general1, effect1, effects | 68 | 3,288 |
+| general1, effect1, effects, rate1 | 1 | 3,352 |
+| square, square0, effect0, effects | 1 | 3,324 |
+| square, square0, effect0, effects, rate0 | 11 | 3,380 |
+| square, square0, square1, effect0, effect1, effects, rate0, rate1 | 2 | 4,244 |
 
 Two changes made the floor smaller. The work for the effects became a
 separate block, `effects`, and steps 3 to 5 are there once. Before both,
@@ -41,7 +41,7 @@ by 182 to 216 bytes.
 
 | Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
 |---|---|---|---|---|---|
-| Plain core | 544 | 1,000,930 | 85% | 1,543,122 | 35% |
+| Plain core | 544 | 999,698 | 85% | 1,543,122 | 35% |
 
 ## The floor
 
@@ -70,9 +70,9 @@ so effects 3 and 1 have more code.
 | the check of a source's reach | `effects_2` | 76 |
 | the highest effect of the tune, and the links of the general handler | `effects_3` | 82 |
 | the second bank's pass and the effects' records cleared | `effects_4` | 42 |
-| the shape tests and the effects' heads | `effects_5` | 166 |
+| the shape tests and the effects' heads | `effects_5` | 174 |
 | the routines that link a general handler and write the end of a handler | `effects_6` | 84 |
-| the tables of the heads and the resets, and the three shorter heads | `effects_7` | 106 |
+| the tables of the heads and the resets, and the three shorter heads | `effects_7` | 114 |
 | `ymxr_rem` | `effects_8` | 64 |
 | the timers' table | `effects_9` | 32 |
 | the copy of a shorter head | `effects_12` | 106 |
@@ -83,8 +83,9 @@ so effects 3 and 1 have more code.
 | Timer A or B | 150 |
 | Timer C | 174 |
 | Timer D | 212 |
-| Shared effects | 928 |
-| Frame, handler and timer per effect | 690 to 774 |
+| Shared effects | 944 |
+| Frame, handler and timer per effect | 530 to 614 |
+| `general0` to `general3`, each | 160 |
 | `rate0` to `rate3`, each | 56 to 66 |
 | `several` | 1,636 |
 
@@ -135,13 +136,13 @@ thousands of ticks a second, so there every cycle counts.
 | Big - Samantha Fox Strip Poker 6 | none | 1,570 | 1,682 |
 | Chambers of Shaolin 5 - you blew it! | none | 1,570 | 1,682 |
 | Circus Attractions  2 | none | 1,570 | 1,682 |
-| DBA 2 | square, square0, effect0, effects, rate0 | 3,524 | 3,636 |
-| DBA 5 | square, square0, effect0, effects, rate0 | 3,524 | 3,636 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 4,242 | 4,354 |
-| Retrigger retune, built | one, one0, effect0, effects, rate0 | 3,336 | 3,448 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,548 | 4,660 |
-| Turrican - world 4-3 | effect1, effects | 3,272 | 3,384 |
-| Turrican 2 - world completed 1 | effect1, effects | 3,272 | 3,384 |
+| DBA 2 | square, square0, effect0, effects, rate0 | 3,380 | 3,492 |
+| DBA 5 | square, square0, effect0, effects, rate0 | 3,380 | 3,492 |
+| Digidrum preempt, built | square, square0, general1, effect0, effect1, effects | 4,098 | 4,210 |
+| Retrigger retune, built | one, one0, effect0, effects, rate0 | 3,192 | 3,304 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,244 | 4,356 |
+| Turrican - world 4-3 | general1, effect1, effects | 3,288 | 3,400 |
+| Turrican 2 - world completed 1 | general1, effect1, effects | 3,288 | 3,400 |
 | capture | none | 1,570 | 1,682 |
 
 | Floor | Bytes |
@@ -166,7 +167,7 @@ which starts and changes of the cut use.
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 8,158 | 10,948 |
+| `cut.ymxr` | 8,174 | 10,964 |
 
 ## The check
 
