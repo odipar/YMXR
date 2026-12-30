@@ -127,6 +127,76 @@ for every other one. For structure 15 see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### 0.48.1, 2026-12-30
+
+[v0.48.1](https://github.com/odipar/YMXR/releases/tag/v0.48.1)
+
+Two faults of deferred starts are repaired, and SNDH files and programs
+are smaller. With `-buffered`, the player now makes a deferred start in
+another way, and the longest play call of such a tune is longer. The
+YMXS tools of this release are those of
+[YMXS 0.19.5](https://github.com/odipar/YMXS/releases/tag/v0.19.5), as in
+0.48.0.
+
+**Write the SNDH files and programs of some tunes again:** those with a
+deferred start, if they are made with `-buffered` or have a source on a
+pitch target. The player is in them, and it has the repairs. Any other
+file of 0.48.0 plays as before, and is smaller if it is written again. A
+tune file (`.ymxr`) needs no change.
+
+**Repairs.**
+
+- **With `-buffered`, a source that began at the wrong row.** A start is
+  deferred, and a later row resets the place while it waits. If the tick
+  of the switch came in the play call of that row, before the reset, the
+  new source went on from the place of the old one. It now begins at its
+  first row (#688).
+- **A deferred start that did not come.** It waited for ever behind a
+  source on the buzzer pitch target (34) that has more than two rows and
+  plays under a cut of two (#689).
+
+**Smaller files.** An SNDH file now has a workspace for its tunes only,
+and with `-buffered` the linker leaves out more of the player (#692,
+#693). The table has the bytes of SNDH files:
+
+| Tune | 0.48.0 | 0.48.1 | 0.48.0, `-buffered` | 0.48.1, `-buffered` |
+|---|---:|---:|---:|---:|
+| Turrican - world 4-3 | 12,940 | 10,956 | 20,092 | 14,752 |
+| Synergy Credits | 22,660 | 20,772 | 29,732 | 24,896 |
+| `pitch`, a pitch source | 46,006 | 44,022 | 61,650 | 50,918 |
+| `deferred`, deferred starts | 23,344 | 21,384 | 35,596 | 24,140 |
+
+With `-carried` a file keeps the room for any tune. With `-buffered` or
+`-fill` the tools keep one copy of a sample that plays at several volumes
+in more cases, because the lookups for it now cost less there
+([tools.md](tools.md) 7.8).
+
+**Deferred starts with `-buffered`.** The advance prepares the start,
+play arms it, and the last tick of the old source makes it. The advance
+does not calculate the ticks of the timers for these tunes, so a play
+call that comes early or late has no effect on the start (#690). A tick
+costs the same as without `-buffered`. If one tune of a file defers a
+start, all its tunes use this player.
+
+- The longest advance is shorter, and the longest play call is longer.
+  For `deferred` in DTX3 the advance is 8,720 cycles at most in 0.48.0
+  and 2,970 now, and the play call 1,170 and 2,670. Without
+  `-buffered` that call is 4,004 ([the
+  costs](performance.md#a-buffered-core)).
+- A slot of the ring is 272 bytes for each of these tunes. A host that
+  calculates the size of a slot needs the new rule
+  ([BINARIES.md](BINARIES.md) 2.12).
+
+**Fewer cycles.**
+
+- `ymxr-prg` and `ymxs-to-prg` select the lean ticks for a set with a
+  pitch source, also if a tune uses several timers. Such a tick is 20
+  cycles shorter on the ST. SNDH files and programs with `-buffered` keep
+  the ticks that they had (#689).
+- Init of the buffered player reads long samples faster: 162,576 cycles
+  in place of 585,686 for 16,000 rows, 20 ms in place of 73 ms at 8 MHz
+  (#692).
+
 ### 0.48.0, 2026-12-29
 
 [v0.48.0](https://github.com/odipar/YMXR/releases/tag/v0.48.0)
