@@ -127,6 +127,46 @@ for every other one. For structure 15 see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### 0.48.3, 2026-12-30
+
+[v0.48.3](https://github.com/odipar/YMXR/releases/tag/v0.48.3)
+
+Programs are smaller, and so are SNDH files of tunes with square waves on
+a timer. The tunes play as before, and a play call and a timer tick cost
+the same cycles. The libraries are those of 0.48.2.
+
+**Programs without the workspace.** A program had the workspace of the
+player as zero bytes at its end. These bytes are now in the BSS, which
+TOS clears ([BINARIES.md](BINARIES.md) 4.4). The memory after the start
+is the same as before. By calculation the start is about 3 ms longer on
+an 8 MHz ST. The table has the bytes of programs without flags:
+
+| Tune | 0.48.2 | 0.48.3 |
+|---|---:|---:|
+| Turrican - world 4-3 | 14,374 | 12,038 |
+| Synergy Credits | 22,372 | 18,360 |
+| DBA 5 | 23,748 | 20,620 |
+| Hydrophobic Sealant | 27,734 | 19,998 |
+| Twelve tunes in one program | 59,454 | 51,874 |
+
+- With `-buffered` the four single tunes are 12% to 25% smaller.
+- The descriptor of the program stub is version 8. `ymxr-layout` reads
+  the programs of older releases as before.
+
+**Start code only where a tune needs it.** The start for the general
+handler is now a block of the linker ([LINKER.md](LINKER.md)). It is 160
+bytes for each effect, and a tune whose effect only plays squares, or
+other sources with a separate handler, does not need it.
+
+- An SNDH file of DBA 5 is 144 bytes smaller, and one of Hydrophobic
+  Sealant 464: 22,720 bytes in place of 23,184.
+- A player in which every effect needs this start is 16 bytes larger, as
+  with Turrican. Of the 544 dumps of the corpus these are 69. The 14 with
+  square waves are 144 to 304 bytes smaller, and the 461 without effects
+  keep their size.
+- An SNDH file or a program of 0.48.2 can stay in use, and is smaller if
+  it is written again.
+
 ### 0.48.2, 2026-12-30
 
 [v0.48.2](https://github.com/odipar/YMXR/releases/tag/v0.48.2)
