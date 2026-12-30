@@ -73,6 +73,15 @@ final class RowCycles {
     private static final int CUT_WAITS = 1800;
     private static final int CUT_OTHER = 1300;
 
+    /** The cycles for an effect on R13: for a start without a timer reset and
+     *  with one, and for a stop, which waits until after the four effects. The
+     *  other two are for a row that also sets R13, with a start or a stop. */
+    private static final int SHAPE_START = 130;
+    private static final int SHAPE_RESET = 350;
+    private static final int SHAPE_BEGINS = 500;
+    private static final int SHAPE_STOP = 500;
+    private static final int SHAPE_ENDS = 700;
+
     private final byte[][] column;
     private final int effects;
     private final int[] kinds;
@@ -152,7 +161,40 @@ final class RowCycles {
                 cycles[row] += effect(row, i, running) + pitch(row, i, pitched);
             }
         }
+        for (int i = 0; i < running.length; i++) {
+            shapes(i, cycles);
+        }
         return cycles;
+    }
+
+    /** Adds the cycles for effect {@code i} on R13 (SPEC.md 4.3 step 8), if a
+     *  row needs the block {@code buzzer} for it ({@link Link#ramps}). */
+    private void shapes(int i, int[] cycles) {
+        int[] more = new int[cycles.length];
+        int kept = 0;
+        boolean on = false;
+        boolean needs = false;
+        for (int row = 0; row < cycles.length; row++) {
+            int source = column[Columns.EFFECT + 4 * i + 1][row] & 0xFF;
+            int control = column[Columns.EFFECT + 4 * i + 2][row] & 0xFF;
+            boolean shape = set(13, row) == 1;
+            if (set(Columns.EFFECT + 4 * i, row) == 1) {
+                kept = column[Columns.EFFECT + 4 * i][row] & 0x7F;
+            }
+            boolean before = on;
+            on = source > 0x80 ? Columns.shapes(kept) : on;
+            if (source == 0x80 && control < 0x80 && on) {
+                more[row] = SHAPE_STOP + (shape ? SHAPE_ENDS : 0);
+                needs = true;
+            } else if (source > 0x80 && (before || on)) {
+                boolean resets = (control & Columns.TIMER_RESET) != 0;
+                more[row] = !resets ? SHAPE_START : SHAPE_RESET + (shape ? SHAPE_BEGINS : 0);
+            }
+            needs |= (before || on) && shape && (source | control) >= 0x80;
+        }
+        for (int row = 0; needs && row < cycles.length; row++) {
+            cycles[row] += more[row];
+        }
     }
 
     /** The cycles for columns 0 to 13 of a row. */
