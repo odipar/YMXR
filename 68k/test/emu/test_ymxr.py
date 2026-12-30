@@ -1740,7 +1740,7 @@ class Model:
         # - moved tells whether the next tick of a pitch source writes the
         #   complete period, because it plays another cut or a source that a
         #   tick started (5.1.4)
-        self.fx = [dict(target=0, using=0, source=0, select=0, count=0, place=None,
+        self.fx = [dict(target=0, using=0, shaping=False, source=0, select=0, count=0, place=None,
                         running=False, pending=None, mapping=0, run=0, cut=0, crun=0,
                         counting=False, note=0, detune=0, pitch=(0, 0), moved=False)
                    for _ in range(4)]
@@ -1947,7 +1947,7 @@ class Model:
         """Does the step for the four columns of effect i (columns_of_effect).
         After the last effect the stops that wait are made, and if the row sets
         R13, R11 to R13 are written there (SPEC.md 4.3; 68k/player/buzzer.S,
-        ymxr_elast)."""
+        ymxr_eend)."""
         self.columns_of_effect(i)
         r = self.playing
         if i == 3 and self.ending and not self.ramped and r[13] & 0x80:
@@ -1973,13 +1973,7 @@ class Model:
         # with a whole period (SPEC.md 4.3 step 5)
         fx["idle"] = not fx["running"]
         if r[t] & 0x80:
-            before, fx["target"] = fx["target"], r[t] & 0x7F
-            if before in SHAPING and fx["target"] not in SHAPING and r[13] & 0x80 \
-                    and not self.ramped:
-                # the effect stops to restart the envelope, and the row does it
-                # here (4.3 step 2; 68k/player/buzzer.S, ymxr_etset)
-                self.ramped = True
-                self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+            fx["target"] = r[t] & 0x7F
         fx["restart"] = False
         # Whether the row writes the select of the timer. A select starts a
         # stopped timer, with or without bit 6 (SPEC.md 1.9).
@@ -2051,6 +2045,8 @@ class Model:
             kept["count"] = r[t + 3]
         if r[t + 1] & 0x80:
             source = r[t + 1] & 0x7F
+            if source:
+                self.shapes(i)
             if r[t + 2] & 0x80 and r[t + 2] & 0x08 and source and fx["running"]:
                 # A deferred start on a running timer. The row does not change
                 # the timer, its source, its rate or its place. The start
@@ -2074,7 +2070,7 @@ class Model:
                 # a stop does not move the place, so a later start can
                 # continue from there (SPEC.md 1.9)
                 fx["running"] = False
-                if fx["target"] in SHAPING and not r[t + 2] & 0x80 and not self.ramped:
+                if fx["shaping"] and not r[t + 2] & 0x80 and not self.ramped:
                     self.ending = True      # its stop waits (4.3 step 3)
             else:
                 at, R, RR, columns = self.tune.sources[source]
@@ -2143,6 +2139,25 @@ class Model:
             self.ramped = True
             self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
 
+    def shapes(self, i):
+        """Notes at a start of effect i whether its target has R13. If that was
+        so at the start before, and not at this one, the effect on R13 ends,
+        and the row writes R11 to R13 here. Without a reset the running
+        handler can still have a tick, so they come after the four effects.
+        A deferred start leaves the running handler (SPEC.md 4.3 step 3;
+        68k/player/buzzer.S, ymxr_ebegin)."""
+        r = self.playing
+        k = r[EFFECT + 4 * i + 2]
+        fx = self.fx[i]
+        before, fx["shaping"] = fx["shaping"], fx["target"] in SHAPING
+        if not before or fx["shaping"] or self.ramped or k & 0x88 == 0x88:
+            return
+        if not k & 0x40:
+            self.ending = True
+        elif r[13] & 0x80:
+            self.ramped = True
+            self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+
     def ramping(self, i, idle):
         """Whether the step of effect i starts the timer with a whole period
         on a target with R13, in a row that sets R13. The step then writes R11
@@ -2152,7 +2167,7 @@ class Model:
         k = r[EFFECT + 4 * i + 2]
         fx = self.fx[i]
         return bool(k & 0x80 and k & 7 and (k & 0x40 or idle) and fx["source"]
-                    and fx["using"] in SHAPING and r[13] & 0x80)
+                    and fx["shaping"] and r[13] & 0x80)
 
     def starting(self, i, idle):
         """Whether the step of effect i writes a select that starts its timer
@@ -3947,7 +3962,7 @@ def inside(code, symbols, bound, tune, workspace):
                 at.append((i, i, aim, "aim"))
                 at.append((i, i + 1, aim + 6, "aim end"))
             at.append((i, i, CODE + symbols["ymxr_tick%d_over" % i], None))
-            at.append((i, 4, CODE + symbols["ymxr_tick3_done"], None))
+            at.append((i, 4, CODE + symbols["ymxr_regsat"], None))
     m = Machine(code, symbols, bound, every=True)
     model = Model(tune)
     model.most = most
@@ -7594,7 +7609,7 @@ def pitch_ticks(at, code, symbols, step):
     timers = m.timers = Timers.of_machine(m, tune.effects, claimed)
     assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
     timers.apply(m.mfp)
-    end, calls = CODE + symbols["ymxr_tick3_done"], 0
+    end, calls = CODE + symbols["ymxr_regsat"], 0
 
     def ready(i):
         """Whether a tick of effect i can come now. A timer that the tune has
@@ -14842,12 +14857,13 @@ def linked_player(ym, defines):
 # they are at the first byte that is there (doc/LINKER.md):
 #
 # - ymxr_frame, before the code of effect 0
+# - ymxr_regsat, after the code of effect 3
 # - ymxr_handlers, from which the reach is measured
 # - ymxr_tick0, the first general handler, from which bank 1 is measured
 # - ymxr_bank1, before the first handler of that bank
 # - ymxr_look, before the lookup handlers, which shows that a core has the
 #   lookup
-BETWEEN = ("ymxr_frame", "ymxr_handlers", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
+BETWEEN = ("ymxr_frame", "ymxr_regsat", "ymxr_handlers", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
 
 
 def played_on(at, code, symbols):

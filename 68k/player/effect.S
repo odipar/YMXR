@@ -211,17 +211,17 @@ q\{ct}:         bra.w   \{tick}_done
                 READ    \ct
                 bpl.s   .t\~
                 and.b   #$7F,d1
-; In a player with the block buzzer<e>, init writes a bsr.w over this
-; instruction (buzzer.S, ymxr_etset).
-\{tick}_tset    equ     *
                 move.b  d1,\fx+FX_TARGET(a0)
                 .if     YMXR_CODED=0
                 bclr    #6,\fx+FX_SHAPE(a0)     ; a running square has the old
                 .endif                          ; register (_square)
 .t\~:           READ    \cs
 \{tick}_unset:  bpl.w   \{tick}_rate            ; _retune where a row defers
-                and.w   #$7F,d1                 ; a start, and bra.w _check
-\{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
+\{tick}_sget    equ     *                       ; a start, and bra.w _check
+                and.w   #$7F,d1                 ; below (4.8)
+\{tick}_set:    beq.w   \{tick}_stop
+; With the block buzzer<e>, init writes a bsr.w over the and.w (buzzer.S,
+; ymxr_ebegin).
 ; A start: uses the source as init has resolved it, and aims the handler
 ; at its rows.
 \{tick}_now:
@@ -936,8 +936,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; are done (buzzer.S). Init adds the size of this piece where it aims a
 ; branch at the stop (ymxr_z_buzzer).
                 EPIECE  buzzer,_1,\fx
+                btst    #(\fx-WS_FX)/FX_SIZE,ymxr_eon(pc)
+                beq.s   .other\~
                 EBUZZ   bsr.w,ymxr_estop,\fx
                 bne.w   .waits\~
+.other\~:
                 EENDPIECE buzzer,_1,\fx
                 PIECE   \{eff}_5
                 .if     YMXR_CODED
@@ -1121,8 +1124,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; The start of the timer of an effect on R13, which also restarts the
 ; envelope (buzzer.S). It then writes the select itself.
                 EPIECE  buzzer,_2,\fx
+                btst    #(\fx-WS_FX)/FX_SIZE,ymxr_eon(pc)
+                beq.s   \{tick}_eother
                 EBUZZ   bsr.w,ymxr_estart,\fx
                 bne.w   \{tick}_eset
+\{tick}_eother equ     *
                 EENDPIECE buzzer,_2,\fx
                 PIECE   \{eff}_31
 ; The select, from bits 2 to 0 of the control column. If the tune syncs

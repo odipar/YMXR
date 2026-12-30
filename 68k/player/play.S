@@ -112,7 +112,11 @@ ymxr_frame:
 ymxr_regsat     equ     *                       ; a tune without effect 3 goes here
 ; The stops that wait for the other effects (buzzer.S).
                 PIECE   buzzer_4
-                bsr.w   ymxr_elast
+                moveq   #$1F,d0
+                and.b   ymxr_ebits(pc),d0
+                beq.s   .ended
+                bsr.w   ymxr_eend
+.ended:
                 ENDPIECE buzzer_4
 ; The register columns (SPEC.md 4.4). Step 1: the tone periods. Steps 1 to 6
 ; are between this label and ymxr_played, where the rig counts the cycles of

@@ -9,8 +9,8 @@
 ; are two changes:
 ;
 ; - The timer starts: the three are written with the select (ymxr_estart).
-; - The effect ends, by a stop or by a target without R13: the three are
-;   written after the last tick (ymxr_eend).
+; - The effect ends, by a stop or by a start on a target without R13: the
+;   three are written after the last tick (ymxr_eend).
 ;
 ; A row can end such an effect on one timer and start one on another. A stop
 ; therefore waits for the start, or for the end of the four effects
@@ -35,8 +35,9 @@
 ; ymxr_estart0 to ymxr_estart3: the start of the timer of an effect, before the
 ; write of its select (effect.S, _esel). d2 is the control column, a0 the
 ; workspace, a1 the row and a2 the select register of the chip, or the slot in
-; the buffered player. Returns Z if the select is written as usual. That is so
-; if the ticks do not write R13, if the row leaves R13, or if the timer runs.
+; the buffered player. The effect code only calls it if the ticks write R13
+; (ymxr_eon). Returns Z if the select is written as usual. That is so if the
+; row leaves R13, or if the timer runs.
 ;
 ; Otherwise it writes R11 and R12 if the row sets them, the select, and R13. It
 ; stores the select, and returns NZ. d0, d1, d3 to d5 and a3 to a5 are
@@ -48,8 +49,7 @@ ymxr_estart1:   moveq   #1,d3
 ymxr_estart2:   moveq   #2,d3
                 bra.s   ymxr_estart
 ymxr_estart3:   moveq   #3,d3
-ymxr_estart:    bsr.w   ymxr_etarget
-                bne.w   ymxr_eplain
+ymxr_estart:    bsr.w   ymxr_erecord
                 .if     YMXR_CODED
                 btst    #6,d2                   ; a reset has stopped the timer
                 bne.s   .stopped                ; (effect.S, _rstop)
@@ -208,20 +208,22 @@ ymxr_ekeep:     dc.b    $F0,$DF
                 dc.w    $FA0B
                 dc.b    $0F,$DF
                 dc.w    $FA0D
-; The place of ymxr_etset in the code of each effect, from ymxr_frame. The
+; The place of ymxr_ebegin in the code of each effect, from ymxr_frame. The
 ; table after it is minus the size of the call before the stop of the effect.
 ; The linker writes 0 there for an effect without its block buzzer<e>
 ; (doc/LINKER.md).
-ymxr_esites:    dc.w    ymxr_tick0_tset-ymxr_frame,ymxr_tick1_tset-ymxr_frame
-                dc.w    ymxr_tick2_tset-ymxr_frame,ymxr_tick3_tset-ymxr_frame
+ymxr_esites:    dc.w    ymxr_tick0_sget-ymxr_frame,ymxr_tick1_sget-ymxr_frame
+                dc.w    ymxr_tick2_sget-ymxr_frame,ymxr_tick3_sget-ymxr_frame
 ymxr_z_buzzer:  dc.w    ymxr_p_buzzer0_1-ymxr_e_buzzer0_1,ymxr_p_buzzer1_1-ymxr_e_buzzer1_1
                 dc.w    ymxr_p_buzzer2_1-ymxr_e_buzzer2_1,ymxr_p_buzzer3_1-ymxr_e_buzzer3_1
 ymxr_ebits:     dc.b    0
-                .even
+; Bit e is set if the last start of effect e was on a target with R13
+; (ymxr_ebegin).
+ymxr_eon:       dc.b    0
 
-; ymxr_etarget: Z if the ticks of effect d3 write R13. a3 is then its record,
-; and a5 its timer. d0 is clobbered.
-ymxr_etarget:   move.w  d3,d0
+; ymxr_erecord: a3 is the record of effect d3, and a5 its timer. d0 is
+; clobbered.
+ymxr_erecord:   move.w  d3,d0
                 lsl.w   #3,d0
                 lea     ymxr_timers(pc),a5
                 adda.w  d0,a5
@@ -229,15 +231,7 @@ ymxr_etarget:   move.w  d3,d0
                 mulu    #FX_SIZE,d0
                 lea     WS_FX(a0),a3
                 adda.w  d0,a3
-                move.b  FX_TARGET(a3),d0
-                cmp.b   #13,d0
-                beq.s   .out
-                cmp.b   #21,d0                  ; setBuzzer
-                .if     YMXR_MAP
-                beq.s   .out
-                cmp.b   #34,d0                  ; pitchBuzzer
-                .endif
-.out:           rts
+                rts
 
 ; ymxr_eshape: d1 is the column of R13. Returns PL if the row leaves it.
 ymxr_eshape:
@@ -291,32 +285,78 @@ e_12            equ     *
                 move.w  d0,(a4)
                 rts
 
-; ymxr_etset0 to ymxr_etset3: stores the target of an effect, d1 (effect.S,
-; _tset). If the one before has R13 and the new one does not, the effect on R13
-; ends (ymxr_eend), unless an effect before it has written R13 in the row. d0,
-; d1, d3, d4 and a3 to a5 are clobbered.
-ymxr_etset0:    moveq   #0,d3
-                bra.s   ymxr_etset
-ymxr_etset1:    moveq   #1,d3
-                bra.s   ymxr_etset
-ymxr_etset2:    moveq   #2,d3
-                bra.s   ymxr_etset
-ymxr_etset3:    moveq   #3,d3
-ymxr_etset:     bsr.w   ymxr_etarget
-                bne.s   .put
-                move.b  d1,FX_TARGET(a3)
-                bsr.w   ymxr_etarget
-                beq.s   .out
-                lea     ymxr_ebits(pc),a4
-                tst.b   (a4)
-                bmi.s   .out
-                bsr.w   ymxr_eshape
-                bpl.s   .out
+; ymxr_ebegin0 to ymxr_ebegin3: the source column of an effect, d1, is set. This
+; masks it, in place of the and.w in effect.S (_sget), and returns its Z. For a
+; start it also sets the bit of the effect in ymxr_eon from the kept target. If
+; the ticks wrote R13 until now, the effect on R13 ends, unless an effect before
+; it has written R13 in the row:
+;
+; - With a reset the timer is stopped, so the three are written here.
+; - Without one the old handler can still have a tick, so they are written
+;   after the four effects (bit 4 of ymxr_ebits).
+; - At a deferred start the old handler goes on, so the row writes R13 in the
+;   register steps.
+;
+; d0 and a5 are clobbered.
+ymxr_ebegin0:   moveq   #0,d0
+                swap    d0
+                move.b  WS_FX+FX_TARGET(a0),d0
+                bra.s   ymxr_ebegin
+ymxr_ebegin1:   moveq   #1,d0
+                swap    d0
+                move.b  WS_FX+FX_SIZE+FX_TARGET(a0),d0
+                bra.s   ymxr_ebegin
+ymxr_ebegin2:   moveq   #2,d0
+                swap    d0
+                move.b  WS_FX+FX_SIZE+FX_SIZE+FX_TARGET(a0),d0
+                bra.s   ymxr_ebegin
+ymxr_ebegin3:   moveq   #3,d0
+                swap    d0
+                move.b  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE+FX_TARGET(a0),d0
+ymxr_ebegin:    and.w   #$7F,d1
+                beq.s   .out                    ; a stop
+                cmp.b   #13,d0
+                bcs.s   .other
+                beq.s   .shape
+                cmp.b   #21,d0                  ; setBuzzer
+                beq.s   .shape
+                .if     YMXR_MAP
+                cmp.b   #34,d0                  ; pitchBuzzer
+                beq.s   .shape
+                .endif
+.other:         swap    d0
+                btst    d0,ymxr_eon(pc)
+                bne.s   .ends
+.start:         tst.b   d1                      ; NZ
+.out:           rts
+.shape:         swap    d0
+                lea     ymxr_eon(pc),a5
+                bset    d0,(a5)
+                bra.s   .start
+.ends:          lea     ymxr_eon(pc),a5
+                bclr    d0,(a5)
+                lea     ymxr_ebits(pc),a5
+                tst.b   (a5)
+                bmi.s   .start
+                .if     YMXR_DEFER
+                btst    #3,d2
+                beq.s   .now
+                tst.b   d2
+                bmi.s   .start
+.now:
+                .endif
+                btst    #6,d2
+                bne.s   .reset
+                bset    #4,(a5)
+                bra.s   .start
+.reset:         movem.l d1/d3-d4/a3-a4,-(sp)
                 .if     YMXR_CODED
 ; The reset of the timer has just written its stop, of 12 bytes. The call that
 ; makes both comes in its place, so the slot stays as long as it was.
-                btst    #6,d2
-                beq.s   .runs
+                move.w  d0,d3
+                bsr.w   ymxr_eshape
+                bpl.s   .left
+                bsr.w   ymxr_erecord
                 lea     -12(a6),a6
                 bsr.w   ymxr_estops
                 bsr.w   ymxr_ewords3
@@ -328,18 +368,19 @@ ymxr_etset:     bsr.w   ymxr_etarget
                 move.w  2(a5),(a6)+             ; the control register
                 move.w  2(a4),(a6)+             ; the pending register
                 move.w  (a4),(a6)+              ; and the byte for each
-                bra.w   ymxr_eleave
-.runs:
+                bsr.w   ymxr_eleave
+.left:
+                .else
+                bsr.w   ymxr_eend
                 .endif
-                bra.w   ymxr_eend
-.put:           move.b  d1,FX_TARGET(a3)
-.out:           rts
+                movem.l (sp)+,d1/d3-d4/a3-a4
+                bra.s   .start
 
 ; ymxr_estop0 to ymxr_estop3: the stop of an effect (effect.S, _stop). Returns
 ; NZ if the stop waits for ymxr_estops. Returns Z if the stop is made at once.
-; That is so if the ticks do not write R13, if the row also sets the control
-; column, or if another effect has restarted the envelope in this row. d0, d3
-; and a3 to a5 are clobbered.
+; That is so if the row also sets the control column, or if another effect has
+; restarted the envelope in this row. The effect code only calls it if the
+; ticks write R13 (ymxr_eon). d0, d3 and a4 are clobbered.
 ymxr_estop0:    moveq   #0,d3
                 bra.s   ymxr_estop
 ymxr_estop1:    moveq   #1,d3
@@ -349,8 +390,6 @@ ymxr_estop2:    moveq   #2,d3
 ymxr_estop3:    moveq   #3,d3
 ymxr_estop:     tst.b   d2
                 bmi.s   .now
-                bsr.w   ymxr_etarget
-                bne.s   .now
                 lea     ymxr_ebits(pc),a4
                 tst.b   (a4)
                 bmi.s   .now
@@ -360,13 +399,9 @@ ymxr_estop:     tst.b   d2
 .now:           cmp.b   d0,d0                   ; Z
                 rts
 
-; ymxr_elast: ends the effects whose stop waits, after the four effects
-; (play.S).
 ; ymxr_eend: an effect on R13 ends. Makes the stops that wait, and writes R11 to
-; R13 if the row sets R13. d0, d1, d4, a4 and a5 are clobbered.
-ymxr_elast:     moveq   #$0F,d0
-                and.b   ymxr_ebits(pc),d0
-                beq.s   ymxr_eout
+; R13 if the row sets R13. After the four effects, play.S calls it if a stop
+; waits. d0, d1, d4, a4 and a5 are clobbered.
 ymxr_eend:      bsr.s   ymxr_estops
                 bsr.w   ymxr_eshape
                 bpl.s   ymxr_eout
@@ -380,13 +415,14 @@ ymxr_eend:      bsr.s   ymxr_estops
 ymxr_eout:      rts
 
 ; ymxr_estops: makes the stops that wait. d0 is clobbered.
-ymxr_estops:    moveq   #$0F,d0
+ymxr_estops:    moveq   #$1F,d0
                 and.b   ymxr_ebits(pc),d0
                 bne.s   .some
                 rts
 .some:          movem.l d3/a3-a5,-(sp)
                 lea     ymxr_ebits(pc),a3
                 eor.b   d0,(a3)
+                and.b   #$0F,d0                 ; bit 4 is not a stop
                 lea     ymxr_timers(pc),a5
                 lea     ymxr_ekeep(pc),a4
 .each:          lsr.b   #1,d0
@@ -475,7 +511,8 @@ ymxr_pestart:   movea.l (sp)+,a1
 ; a0 is the payload of the table, d3 the stride, a4 ymxr_frame and a6 the
 ; workspace. d0, d4, a1, a3 and a5 are clobbered.
 ymxr_einit:     lea     ymxr_ebits(pc),a3
-                clr.b   (a3)
+                clr.b   (a3)+
+                clr.b   (a3)                    ; ymxr_eon
                 move.w  #e_11+2-ymxr_frame,d4
                 moveq   #11,d0
                 bsr.w   ymxr_col
@@ -485,7 +522,7 @@ ymxr_einit:     lea     ymxr_ebits(pc),a3
                 move.w  #e_13+2-ymxr_frame,d4
                 moveq   #13,d0
                 bsr.w   ymxr_col
-                lea     ymxr_etset0(pc),a1
+                lea     ymxr_ebegin0(pc),a1
                 lea     ymxr_esites(pc),a3
                 moveq   #4-1,d4
 .site:          move.w  (a3)+,d0
@@ -496,7 +533,7 @@ ymxr_einit:     lea     ymxr_ebits(pc),a3
                 move.l  a1,d0
                 sub.l   a5,d0
                 move.w  d0,(a5)
-.none:          addq.l  #4,a1
+.none:          lea     ymxr_ebegin1-ymxr_ebegin0(a1),a1
                 dbra    d4,.site
                 rts
                 ENDPIECE buzzer_3
