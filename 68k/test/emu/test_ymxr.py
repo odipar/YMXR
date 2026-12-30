@@ -1273,7 +1273,8 @@ NEAR = None
 # The names for -only, in the order in which the checks run, after the player
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
-CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "deferred", "cutting",
+CHECKS = ("cores", "sets", "switches", "serial", "unplaced", "keptcount", "ramps", "deferred",
+          "cutting",
           "copying", "mapped", "syncing", "fallbacks", "rejected", "deferred_sizes",
           "mapped_sizes", "absolute_sizes", "halves", "loops",
           "voices", "tones", "pitches", "widekept", "envelope", "wholebyte", "outofreach", "heads",
@@ -1705,7 +1706,7 @@ def row_writes(r):
 
 
 # The registers of the envelope, and the targets whose ticks write its shape:
-# setShape, setBuzzer and pitchBuzzer (SPEC.md 4.3 step 8).
+# setR13, setBuzzer and pitchBuzzer (SPEC.md 4.3 step 8).
 SHAPED = {11, 12, 13}
 SHAPING = (13, 21, 34)
 
@@ -19584,6 +19585,146 @@ def reads_flags(op):
         or op & 0xFEC0 == 0xE4C0
 
 
+RAMP_ROWS = 24
+RAMP_COUNT = 154                        # with prescaler 64 a period of 4,010 us
+# The value of R11, and one of the 32 steps of a ramp at that envelope period,
+# in MFP cycles: 4 microseconds for each unit.
+RAMP_FINE = 40
+RAMP_STEP = RAMP_FINE * 4e-6 * MFP_CLOCK
+RAMP_ALONE = 9                          # the shape of a row without a timer
+
+
+def ramp_tunes(others):
+    """Tunes with a source of one row on setR13 on Timer A, whose ticks
+    restart the envelope, each as (title, path).
+    With `others` the three other timers have an effect too, each with
+    another rate in every row.
+
+    - restarts: each row starts the timer and sets R11 and R13
+    - stops: each second row stops the effect and sets a volume without the
+      envelope
+    - replaced: as stops, and a row that stops the effect sets R13, for one
+      ramp without the timer
+    - copies: as restarts, with copy from frame
+    - moved: the restart is on another timer in each row, and the row stops
+      the one before it"""
+    rows = range(RAMP_ROWS)
+
+    def start(source=1):
+        return ("start", source, 13, 64, RAMP_COUNT, 1, 1, 0)
+    kinds = {
+        "restarts": ({"A": {r: start() for r in rows}}, [13] * RAMP_ROWS, [16]),
+        "stops": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
+                  [13, -1] * (RAMP_ROWS // 2), [16, 0] * (RAMP_ROWS // 2)),
+        "replaced": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
+                     [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
+        "copies": ({"A": {r: start(0) for r in rows}}, [13] * RAMP_ROWS, [16]),
+        "moved": ({"AD"[k]: {r: start() if r % 2 == k else ("stop",) for r in rows if r >= k}
+                   for k in (0, 1)}, [13] * RAMP_ROWS, [16])}
+    for name, (timers, shape, volume) in kinds.items():
+        timers = dict(timers)
+        if others:
+            for letter, target in (("B", 8), ("C", 10), ("D", 6)):
+                timers.setdefault(letter, {r: ("start", 2, target, 50, 90 + r, 1, 1, 0)
+                                           for r in rows})
+        # a source that no row starts is an error
+        used = {op[1] for ops in timers.values() for op in ops.values() if op[0] == "start"}
+        sources = [("shape", [13], 0), ("volumes", [12, 3, 9, 1, 7], 0)]
+        if 1 not in used:               # copy from frame in place of the shape
+            sources = sources[1:]
+            timers = {k: {r: op[:1] + (min(op[1], 1),) + op[2:] for r, op in ops.items()}
+                      for k, ops in timers.items()}
+        sources = sources if others else sources[:1] if 1 in used else []
+        title = "ramps %s %d" % (name, len(timers))
+        yield title, built(title.replace(" ", "-"), effects_tune(
+            title, RAMP_ROWS, sources, timers,
+            registers={"r7": [63] + [-1] * (RAMP_ROWS - 1),
+                       "r9": (volume + [-1] * RAMP_ROWS)[:RAMP_ROWS],
+                       "r11": [RAMP_FINE if v >= 0 else -1 for v in shape], "r13": shape},
+            copies=name == "copies"))[0]
+
+
+def ramp_runs(writes):
+    """The runs of the envelope in a list of writes, each as (whether a tick
+    makes it, time in MFP cycles, register, value): from a write of R13 to the
+    next one, or to the one after which voice B has a fixed volume. The runs that
+    a row starts without the timer are not in it. Returns the length of each
+    run, and that of the runs from a start in a row to the first tick."""
+    begun, runs, first = None, [], []
+    for tick, at, register, value in writes:
+        if register == 13 or register == 9 and not value & 16:
+            if begun is not None:
+                runs.append(at - begun[1])
+                if tick and not begun[0]:
+                    first.append(at - begun[1])
+            begun = (tick, at) if register == 13 and value & 15 != RAMP_ALONE else None
+    return runs, first
+
+
+def ramps():
+    """The length of each run of the envelope where the ticks of an effect
+    write R13 (SPEC.md 4.3 step 8), on the linked players with and without
+    the ring, with each tick at its cycle. No run is longer than a period of
+    the timer by half a step of the ramp, and no first run after a start is
+    as much shorter."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    period = 64 * RAMP_COUNT
+    count, most, least, players = 0, 0.0, 0.0, 0
+    for others in (False, True):
+        for title, path in ramp_tunes(others):
+            with open(path, "rb") as f:
+                bound = bind(f.read(), os.path.dirname(path))
+            tune = Tune(bound, os.path.dirname(path))
+            for ring in (False, True):
+                code, symbols = linked_player(path, DEFINES + ([BUF_ON] if ring else []))[:2]
+                m = Machine(code, symbols, bound)
+                assert m.call("init", a0=FILE, a1=BUFFERED_WS, a3=0) == 0, title
+                timers = Timers.of_machine(m, tune.effects, claims_of(
+                    m, BUFFERED_WS, symbols, tune.claim_list is not None))
+                timers.apply(m.mfp)
+                if ring:
+                    m.slot = slot_bytes(tune, (code, symbols), 0)
+                    m.rte_call |= bool(tune.effects & 0x10)
+                    watch = Advances(m, symbols)
+                writes, zero = [], [0.0]
+                ticks = TimedTicks(test_dtx, m, timers)
+
+                def seen(mu, access, address, size, value, data, m=m, ticks=ticks,
+                         writes=writes, zero=zero):
+                    # a movep.w has the select and the value in two bytes, and
+                    # a move.l of a tick in one long
+                    if address <= PSG + 2 < address + size:
+                        writes.append((m.rte_at is not None, zero[0] + ticks.now(), m.select,
+                                       value >> 8 * (address + size - 3 - PSG) & 0xFF))
+                m.mu.hook_add(UC_HOOK_MEM_WRITE, seen, begin=PSG, end=PSG + 3)
+                clocks = MFP_CLOCK / tune.rate
+                for _ in range(2 * RAMP_ROWS):
+                    while ring and watch.advance(title):
+                        pass
+                    ticks.play()
+                    ticks.after(clocks)
+                    zero[0] += clocks
+                runs, first = ramp_runs(writes)
+                name = "%s, %s the ring" % (title, "with" if ring else "without")
+                assert len(runs) > 2 * RAMP_ROWS and len(first) >= RAMP_ROWS, \
+                    "%s: %d runs, %d from a start" % (name, len(runs), len(first))
+                # Where the restart moves to another timer, a tick of the timer
+                # before it can come between the start and the stop in the row
+                # (SPEC.md 4.2.1).
+                shortest = 0 if "moved" in title else min(first) - period
+                longest = max(runs) - period
+                assert longest < RAMP_STEP / 2 and shortest > -RAMP_STEP / 2, \
+                    "%s: a run of the envelope is %.0f MFP cycles longer than the period, and" \
+                    " the first one after a start %.0f shorter" % (name, longest, -shortest)
+                count, players = count + len(runs), players + 1
+                most, least = max(most, longest), min(least, shortest)
+    return ("ramps of the envelope: %d on %d linked players, at most %.0f MFP cycles longer than"
+            " a period of the timer, the first after a start at most %.0f shorter, and a step is"
+            " %.0f" % (count, players, most, -least, RAMP_STEP))
+
+
 class TimedTicks:
     """Runs the ticks of machine m at the CPU cycle at which they are due
     (-timed). DTX's cycle counter counts the cycles (CyclesOn), with
@@ -21883,6 +22024,7 @@ def main():
                           ("serial", lambda: serial(defines)),
                           ("unplaced", lambda: unplaced(code, symbols)),
                           ("keptcount", lambda: keptcount(code, symbols)),
+                          ("ramps", ramps),
                           ("deferred", lambda: deferred(*deferring(defines))),
                           ("cutting", lambda: cutting(code, symbols)),
                           ("copying", lambda: copying(code, symbols)),

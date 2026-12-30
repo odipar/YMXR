@@ -2063,11 +2063,11 @@ the checks in the order below. With `tunes` in the list it plays the
 tunes after them.
 
 `cores`, `sets`, `switches`, `serial`, `unplaced`, `keptcount`,
-`deferred`, `cutting`, `copying`, `mapped`, `syncing`, `fallbacks`,
-`rejected`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
-`halves`, `loops`, `voices`, `tones`, `pitches`, `widekept`, `envelope`,
-`wholebyte`, `outofreach`, `heads`, `sizes`, `claims`, `program`,
-`tunes`.
+`ramps`, `deferred`, `cutting`, `copying`, `mapped`, `syncing`,
+`fallbacks`, `rejected`, `deferred_sizes`, `mapped_sizes`,
+`absolute_sizes`, `halves`, `loops`, `voices`, `tones`, `pitches`,
+`widekept`, `envelope`, `wholebyte`, `outofreach`, `heads`, `sizes`,
+`claims`, `program`, `tunes`.
 
 `switches`, `serial`, `loops`, `sizes`, `claims` and `program` run only
 if NAMES has them, and `pitches` also with `-map`.
@@ -2076,6 +2076,11 @@ if NAMES has them, and `pitches` also with `-map`.
   subtune, with and without callbacks. It also interrupts a tick after it
   has lowered the interrupt level, and calls play and init there. The
   tick must then still write its end of interrupt, and return.
+- `ramps` plays ten tunes whose ticks restart the envelope, on the linked
+  players with and without the ring, with each tick at its cycle. The
+  time between two restarts must be a period of the timer, to half of one
+  of the 32 steps of a ramp, also where a row starts or stops the timer
+  (SPEC.md 4.3 step 8).
 - `syncing` plays four tunes in which a row syncs a voice beside a timer
   that runs, after a row that has set another target (SPEC.md 4.4.1).
 - `rejected` calls init with a tune that needs pages and has no area for

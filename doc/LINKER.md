@@ -83,7 +83,7 @@ code: the linker only writes a bit for them.
 | `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
 | `rate0` to `rate3` | A row sets a count and this control column with bits 6 and 3 clear, and the rows of the effect have more than one prescaler (SPEC.md 1.9) | Write both at interrupt level 7 |
 | `ratesync0` to `ratesync3` | `rate` and one of `synced` and `buzzer` of the effect included | Test whether the timer runs |
-| `buzzer0` to `buzzer3` | The effect starts a source or copy from frame on `setShape`, `setBuzzer` or `pitchBuzzer` | The calls at its stop and at the write of its select |
+| `buzzer0` to `buzzer3` | The effect starts a source or copy from frame on `setR13`, `setBuzzer` or `pitchBuzzer` | The calls at its stop and at the write of its select |
 | `buzzer` | Any effect block of these included | The [start and the stop](#effects-on-r13) of such an effect, their init, and the stops after the four effects |
 | `buzzercopy` | `buzzer` and `copy` included | The same in the register steps of copy from frame |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11). In bound version 13 a condition is added, [below](#pitch-cuts). | Read the cut column |

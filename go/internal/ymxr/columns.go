@@ -70,7 +70,7 @@ const BarShift = 10
 // syncToneC (SPEC.md 2.1).
 const SyncTarget = 25
 
-// Shapes reports whether the ticks on a target write the shape, R13: setShape,
+// Shapes reports whether the ticks on a target write the shape, R13: setR13,
 // setBuzzer and pitchBuzzer (SPEC.md 2.1).
 func Shapes(target int) bool {
 	return target == 13 || target == 21 || target == 34

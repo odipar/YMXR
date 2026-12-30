@@ -933,7 +933,11 @@ With a shorter T, a core without buffering loses ticks too.
 
 To replace the value of a register, change its byte in the block of the
 next slot before play
-([example](buffered.md#the-register-block-of-the-next-frame)).
+([example](buffered.md#the-register-block-of-the-next-frame)). In a
+frame whose row restarts the envelope with a timer (SPEC.md 4.3 step 8),
+play writes R11 to R13 before the block, and leaves out words for them
+in it. A slot of code has the three values in the last three of the 14
+places of the block, so a host adds words there only for R0 to R10.
 
 Note: a buffered core changes the timers earlier in the frame than a
 core without buffering. A tick that comes between these two moments is
