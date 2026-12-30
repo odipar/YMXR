@@ -38,7 +38,7 @@ which it does so. `LinkTest` compares the table with the cores.
 | Effects 0 to 3, each with its timer | `effect0` to `effect3` | 2,252 | 2,356 |
 | Sources on the general handler, start | `general0` to `general3` | 640 | 640 |
 | Another prescaler and count for a running timer | `rate0` to `rate3`, `ratesync0` to `ratesync3` | 278 | 278 |
-| Effects on R13 | `buzzer`, `buzzer0` to `buzzer3`, `buzzercopy` | 656 | 776 |
+| Effects on R13 | `buzzer`, `buzzer0` to `buzzer3`, `buzzercopy` | 668 | 788 |
 | Square sources | `square`, `square0` to `square3` | 838 | 910 |
 | Short loops | `loop`, `loop0` to `loop3`, `four0` to `four3`, `eight0` to `eight3`, `twelve0` to `twelve3`, `sixteen0` to `sixteen3` | 2,292 | 2,340 |
 | Sources of one row | `one`, `one0` to `one3` | 278 | 278 |
@@ -57,7 +57,7 @@ which it does so. `LinkTest` compares the table with the cores.
 | Cuts | `cut`, `cut0` to `cut3` |  | 3,558 |
 | Pitch sources | `pitch`, `pitch0` to `pitch3` | | 3,384 |
 | Cuts of pitch sources | `pitchcut`, `pitchcut0` to `pitchcut3` | | 1,510 |
-| Whole core | | 19,616 | 44,246 |
+| Whole core | | 19,628 | 44,258 |
 
 Of the plain core, 4,352 bytes are the tick handlers for sources, and
 1,624 those for the targets of a sync. The handlers for rows 2 to 15 of
@@ -821,20 +821,20 @@ tune without effects needs only the common code.
 
 | Core | Complete bytes |
 |---|---:|
-| plain | 19,616 |
-| the deferred start | 22,692 |
-| the lookup | 44,246 |
-| the lookup and the deferred start | 56,620 |
+| plain | 19,628 |
+| the deferred start | 22,704 |
+| the lookup | 44,258 |
+| the lookup and the deferred start | 56,632 |
 
 | Plain core | Linked bytes | Share | Block bytes omitted |
 |---|---:|---:|---:|
-| Tune without effects | 1,570 | 8% | 18,046 |
+| Tune without effects | 1,570 | 8% | 18,058 |
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
 | `chambers.ymxr` | plain | none | 1,570 |
 | `circus.ymxr` | plain | none | 1,570 |
-| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy, buzzer, buzzer0, buzzercopy | 11,386 |
+| `copy-from-frame.ymxr` | the lookup | square, square2, counted, counted0, countedthree, countedthree1, several, effect0, effect1, effect2, effects, copy, buzzer, buzzer0, buzzercopy | 11,398 |
 | `sync-targets.ymxr` | the lookup | synced, synced0, synced2, synced3, several, effect0, effect2, effect3, effects, copy, sync, copysync | 15,244 |
 | `sync.ymxr` | the lookup and the deferred start | two, two2, envelope, envelope0, general2, several, effect0, effect2, effects, defer2, copy, sync, copysync, align | 14,410 |
 | `sync-volume.ymxr` | the lookup and the deferred start | synced, synced0, general1, general2, several, effect0, effect1, effect2, effects, map1, map2, defer1, lookup, lk, lk1, lk2, sync, align | 17,220 |
@@ -850,20 +850,20 @@ tune without effects needs only the common code.
 | `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,852 |
 | `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,836 |
 | `fine-zero.ymxr` | plain | none | 1,570 |
-| `four-timers.ymxr` | plain | square, square0, one, one2, general0, general1, general3, effect0, effect1, effect2, effect3, effects, buzzer, buzzer2 | 6,226 |
+| `four-timers.ymxr` | plain | square, square0, one, one2, general0, general1, general3, effect0, effect1, effect2, effect3, effects, buzzer, buzzer2 | 6,238 |
 | `mapped.ymxr` | the lookup and the deferred start | square, square2, counted, counted1, two, two3, general0, general2, several, effect0, effect1, effect2, effect3, effects, map0, map1, map2, map3, defer2, lookup, lk, lk0, lk2, lc, lc1, lt, lt3, align | 16,302 |
 | `plays-once.ymxr` | plain | none | 1,570 |
 | `preempt.ymxr` | plain | square, square0, general1, effect0, effect1, effects | 4,098 |
-| `retune.ymxr` | plain | one, one0, effect0, effects, rate0, ratesync0, buzzer, buzzer0 | 3,808 |
+| `retune.ymxr` | plain | one, one0, effect0, effects, rate0, ratesync0, buzzer, buzzer0 | 3,820 |
 | `synergy.ymxr` | plain | square, square0, square1, effect0, effect1, effects, rate0, rate1 | 4,244 |
 | `turrican-2-dtx7.ymxr` | plain | general1, effect1, effects | 3,288 |
 | `turrican-2.ymxr` | plain | general1, effect1, effects | 3,288 |
 | `turrican.ymxr` | plain | general1, effect1, effects | 3,288 |
-| `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects, buzzer, buzzer2 | 7,590 |
+| `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects, buzzer, buzzer2 | 7,602 |
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,790 |
-| `pitch-cut.ymxr` | the lookup | general3, effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, buzzer, buzzer1 | 16,834 |
-| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2, buzzer, buzzer1 | 9,416 |
-| `pitch-deferred.ymxr` | the lookup and the deferred start | general3, effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, buzzer, buzzer1, align | 23,238 |
+| `pitch-cut.ymxr` | the lookup | general3, effect0, effect1, effect2, effect3, effects, map3, cut, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, buzzer, buzzer1 | 16,846 |
+| `pitch.ymxr` | the lookup | effect0, effect1, effect2, effects, pitch, pitch0, pitch1, pitch2, buzzer, buzzer1 | 9,428 |
+| `pitch-deferred.ymxr` | the lookup and the deferred start | general3, effect0, effect1, effect2, effect3, effects, map0, map3, defer0, cut, cut0, cut3, lookup, lk, lk3, lc, lc3, pitch, pitch0, pitch1, pitch2, pitchcut, pitchcut0, pitchcut1, pitchwait, pitchwait0, buzzer, buzzer1, align | 23,250 |
 
 `voices.ymxr` is a large one, because it uses all four effects, each
 with a handler for two or three columns, and the start for several

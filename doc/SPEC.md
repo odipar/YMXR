@@ -1633,7 +1633,7 @@ count as 0 and the select does not change.
 
 | S | Operation |
 |---|---|
-| Set to 0 | Discard any pending start and stop the timer (2.3.3). For an effect on R13 with K unset, the stop of the timer comes later, as below. |
+| Set to 0 | Discard any pending start and stop the timer (2.3.3). For an effect on R13 with K unset, the timer stops later, as below. |
 | 1 to 127, K set with bit 3 set, running timer with a connected source | Save a pending start (4.8). In steps 4 and 5 update the kept count and select only. Skip steps 6 and 7. Preserve the running effect and place. |
 | Other start (1 to 127) | Discard any pending start and connect this source immediately. |
 | Unset | Apply any recut (4.3.2), then any remap (4.3.1). |
@@ -1660,26 +1660,28 @@ exactly one period later.
 
 **Step 8.** The targets with R13 are `setR13`, `setBuzzer` and
 `pitchBuzzer`. The envelope generator runs on between two writes of R13,
-so the time between them is the length of a ramp. The player writes R11
-and R12, if the row sets them, before the write of the select, and R13
-after it. Between the select and R13 there are about as many cycles as
-between the end of a timer period and the write of R13 at a tick (5.1).
-The first ramp then has the length of the others. In 4.4 the player
-leaves these three registers out. Under copy from frame it changes their
-frame values there.
+so the time between them is the length of a ramp. If a row sets R13 and
+changes the timer that writes it, R13 is therefore written at that
+change, after R11 and R12 if the row sets them. In 4.4 the player leaves
+the three out, and under copy from frame it changes their frame values
+there.
 
-**The stop of an effect on R13.** The ticks restart the envelope until
-the timer stops. If the stop came first, the last ramp would run on
-until the registers of the row are written, past its end. In a row with
-S = 0 and K unset, the timer of such an effect therefore stops after the
-steps of the four effects, directly before 4.4. If a later effect of the
-row writes R13 in step 2 or 8, the stop comes directly before the writes
-of that step. If an earlier effect did so, the stop comes in step 3.
+At a start the player writes R11 and R12 before the write of the select,
+and R13 directly after it.
 
-**Another target.** For the same reason step 2 writes R11, R12 and R13
-of the row, if it replaces a target with R13 by one without it, the row
-sets R13, and no effect before it in the row has written R13. In 4.4 the
-player leaves the three out, as after step 8.
+**The end of an effect on R13.** The effect ends at a stop, or if step 2
+replaces its target by one without R13. The player writes the three
+registers directly after the last tick:
+
+- For another target, in step 2.
+- For a stop with K unset, after the steps of the four effects. The
+  timer also stops there. If the row leaves R13 unset, only the stop is
+  made. A stop waits because a later effect of the row can start on R13.
+  If one does, or if its target changes as above, the stop comes
+  directly before the writes of that effect.
+
+The first effect of a row that writes R13 in this way writes it for the
+effects that end after it. A stop after that comes in step 3.
 
 For ticks during these steps see 4.2.1. If N is 0 and all other columns
 are unset, the effect goes on without a change.
@@ -1774,7 +1776,7 @@ written in this order:
 5. R7 (1.4).
 6. R13, restarting the envelope (1.6).
 
-If step 2 or 8 of 4.3 wrote R11 to R13, the player leaves them out here.
+If 4.3 wrote R11 to R13, the player leaves them out here.
 A column that is set is written also while an effect runs on its
 register. That a tune does not do this is a rule for writers (rule 1).
 Under copy from frame only the frame value changes, and the next tick
@@ -2763,7 +2765,7 @@ A reader plays the tune file (3.3) by section 4 and writes a *record* of
 it: the registers that each frame writes, and the columns of the effects
 (R2.4). Ticks are not in the record. Neither are the writes of a sync at
 a start (4.3 step 7, YMXS, SPEC.md 7.1) and the period that a frame
-writes for a pitch source (4.3.3). The values that step 2 or 8 of 4.3
+writes for a pitch source (4.3.3). The values of R11 to R13 that 4.3
 writes are in the record with the other registers of the row. To compare
 two readers, compare their records.
 

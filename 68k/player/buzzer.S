@@ -3,11 +3,18 @@
 ; and 34.
 ;
 ; The envelope generator runs on between two writes of R13. The time between
-; two restarts is therefore the length of a ramp, and a row that starts the
-; timer has to restart the envelope at the same moment. The code of a start
-; writes R11, R12 and R13 of the row beside the select, and the register steps
-; of that frame leave the three out. The stop of such an effect comes after
-; the other effects, directly before the register steps.
+; two of them is therefore the length of a ramp. If a row sets R13 and changes
+; the timer that writes it, R11 to R13 of the row are written at that change,
+; and the register steps of the frame leave the three out (ymxr_eleave). There
+; are two changes:
+;
+; - The timer starts: the three are written with the select (ymxr_estart).
+; - The effect ends, by a stop or by a target without R13: the three are
+;   written after the last tick (ymxr_eend).
+;
+; A row can end such an effect on one timer and start one on another. A stop
+; therefore waits for the start, or for the end of the four effects
+; (ymxr_estops).
 ;
 ; A link includes these blocks only if a tune starts such an effect
 ; (doc/LINKER.md):
@@ -15,10 +22,6 @@
 ; - buzzer: the routines, their init, and the call before the register steps
 ; - buzzer0 to buzzer3: the calls in the code of an effect (effect.S)
 ; - buzzercopy: the same in the register steps of copy from frame
-; After the select, the start waits as long as a tick needs from the end of
-; the period to its write of R13. The first ramp then has the length of the
-; others. A turn of the loop is 12 cycles.
-EWAIT_K         equ     8
 ; Where the branch to ymxr_eskip goes.
                 .macro  ESITE   an
                 .if     YMXR_ROWS
@@ -96,11 +99,9 @@ ymxr_estart:    bsr.w   ymxr_etarget
                 move.w  #$2700,sr
                 and.b   (a4),d3
                 or.b    d1,d3
-                move.b  d3,(a4)                 ; the timer starts its period
+                move.b  d3,(a4)                 ; the timer starts its period,
+                movep.w d0,(a2)                 ; and the envelope its ramp
                 move.w  d4,sr
-                moveq   #EWAIT_K-1,d1
-.wait:          dbra    d1,.wait
-                movep.w d0,(a2)                 ; the envelope starts its ramp
                 .endif
 ; The register steps leave the three out once: a branch to ymxr_eskip replaces
 ; the read of R13 there (play.S, ymxr_noise). The player with a ring of rows
@@ -291,11 +292,9 @@ e_12            equ     *
                 rts
 
 ; ymxr_etset0 to ymxr_etset3: stores the target of an effect, d1 (effect.S,
-; _tset). If the one before had R13 and the new one leaves it, the effect
-; stops to restart the envelope in this row. If the row sets R13, R11 to R13
-; are then written here, and the register steps leave them out. This is not so
-; if an effect before it has restarted the envelope in the row. d0, d1, d3, d4
-; and a3 to a5 are clobbered.
+; _tset). If the one before has R13 and the new one does not, the effect on R13
+; ends (ymxr_eend), unless an effect before it has written R13 in the row. d0,
+; d1, d3, d4 and a3 to a5 are clobbered.
 ymxr_etset0:    moveq   #0,d3
                 bra.s   ymxr_etset
 ymxr_etset1:    moveq   #1,d3
@@ -330,15 +329,9 @@ ymxr_etset:     bsr.w   ymxr_etarget
                 move.w  2(a4),(a6)+             ; the pending register
                 move.w  (a4),(a6)+              ; and the byte for each
                 bra.w   ymxr_eleave
-.runs:          bsr.w   ymxr_estops
-                bsr.w   ymxr_ewords3
-                ECALL   ymxr_peshape
-                .else
-                bsr.w   ymxr_estops
-                bsr.w   ymxr_ewords3
-                movep.w d0,(a2)
+.runs:
                 .endif
-                bra.w   ymxr_eleave
+                bra.w   ymxr_eend
 .put:           move.b  d1,FX_TARGET(a3)
 .out:           rts
 
@@ -367,8 +360,26 @@ ymxr_estop:     tst.b   d2
 .now:           cmp.b   d0,d0                   ; Z
                 rts
 
-; ymxr_estops: makes the stops that wait. The frame calls it after the effects
-; (play.S), and so does a start on R13. d0 is clobbered.
+; ymxr_elast: ends the effects whose stop waits, after the four effects
+; (play.S).
+; ymxr_eend: an effect on R13 ends. Makes the stops that wait, and writes R11 to
+; R13 if the row sets R13. d0, d1, d4, a4 and a5 are clobbered.
+ymxr_elast:     moveq   #$0F,d0
+                and.b   ymxr_ebits(pc),d0
+                beq.s   ymxr_eout
+ymxr_eend:      bsr.s   ymxr_estops
+                bsr.w   ymxr_eshape
+                bpl.s   ymxr_eout
+                bsr.w   ymxr_ewords3
+                .if     YMXR_CODED
+                ECALL   ymxr_peshape
+                .else
+                movep.w d0,(a2)
+                .endif
+                bra.w   ymxr_eleave
+ymxr_eout:      rts
+
+; ymxr_estops: makes the stops that wait. d0 is clobbered.
 ymxr_estops:    moveq   #$0F,d0
                 and.b   ymxr_ebits(pc),d0
                 bne.s   .some
@@ -453,11 +464,9 @@ ymxr_pestart:   movea.l (sp)+,a1
                 move.w  #$2700,sr
                 and.b   (a4),d0
                 or.b    d1,d0
-                move.b  d0,(a4)                 ; the timer starts its period
+                move.b  d0,(a4)                 ; the timer starts its period,
+                movep.w d2,(a2)                 ; and the envelope its ramp
                 move.w  (sp)+,sr
-                moveq   #EWAIT_K-1,d1
-.wait:          dbra    d1,.wait
-                movep.w d2,(a2)                 ; the envelope starts its ramp
                 lea     ymxr_bbase(pc),a4
                 jmp     (a1)
                 .endif

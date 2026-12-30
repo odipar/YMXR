@@ -1780,8 +1780,9 @@ class Model:
         # voice, writes) (SPEC.md 4.3 step 7). The writes of a period for a
         # pitch source are between these, with None for the voice (4.3.3).
         self.starts = []
-        # whether a start in this frame has written R11 to R13 (ramping)
-        self.ramped = False
+        # whether a step of this frame has written R11 to R13 (ramping), and
+        # whether the stop of an effect on R13 waits (step)
+        self.ramped = self.ending = False
 
     def apply(self, writes):
         """Updates the values on the chip with these writes."""
@@ -1847,7 +1848,7 @@ class Model:
         self.lengths_due = True
         self.started = {}
         self.starts = []
-        self.ramped = False
+        self.ramped = self.ending = False
         self.row += 1
         if self.row == self.tune.R:
             self.row = self.tune.RR
@@ -1943,6 +1944,17 @@ class Model:
         return ([low, high], "pitch higher") if level > last else ([high, low], "pitch lower")
 
     def step(self, i):
+        """Does the step for the four columns of effect i (columns_of_effect).
+        After the last effect the stops that wait are made, and if the row sets
+        R13, R11 to R13 are written there (SPEC.md 4.3; 68k/player/buzzer.S,
+        ymxr_elast)."""
+        self.columns_of_effect(i)
+        r = self.playing
+        if i == 3 and self.ending and not self.ramped and r[13] & 0x80:
+            self.ramped = True
+            self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+
+    def columns_of_effect(self, i):
         """Does the step for the four columns of effect i. The four effects
         are done in order, and all chip writes of the row come after them.
         A tick between two steps therefore finds the effects before it with
@@ -2062,6 +2074,8 @@ class Model:
                 # a stop does not move the place, so a later start can
                 # continue from there (SPEC.md 1.9)
                 fx["running"] = False
+                if fx["target"] in SHAPING and not r[t + 2] & 0x80 and not self.ramped:
+                    self.ending = True      # its stop waits (4.3 step 3)
             else:
                 at, R, RR, columns = self.tune.sources[source]
                 # With bit 5 of the control column the source starts at the
@@ -19598,13 +19612,16 @@ RAMP_COUNT = 154                        # with prescaler 64 a period of 4,010 us
 # The value of R11, and one of the 32 steps of a ramp at that envelope period,
 # in MFP cycles: 4 microseconds for each unit.
 RAMP_FINE = 40
+# The prescaler and the count of the case `ended`: a tick is due shortly after
+# the stop in the next frame.
+ENDED = (50, 200)
 RAMP_STEP = RAMP_FINE * 4e-6 * MFP_CLOCK
 RAMP_ALONE = 9                          # the shape of a row without a timer
 
 
 def ramp_tunes(others):
     """Tunes with a source of one row on setR13 on Timer A, whose ticks
-    restart the envelope, each as (title, path).
+    restart the envelope, each as (title, path, period of the timer).
     With `others` the three other timers have an effect too, each with
     another rate in every row.
 
@@ -19616,12 +19633,14 @@ def ramp_tunes(others):
     - target: as replaced, and a start of the timer on the noise period ends
       the effect in place of the stop
     - copies: as restarts, with copy from frame
+    - ended: as replaced, with copy from frame, and a tick due between the
+      stop and the end of the register steps
     - moved: the restart is on another timer in each row, and the row stops
       the one before it"""
     rows = range(RAMP_ROWS)
 
-    def start(source=1):
-        return ("start", source, 13, 64, RAMP_COUNT, 1, 1, 0)
+    def start(source=1, prescaler=64, count=RAMP_COUNT):
+        return ("start", source, 13, prescaler, count, 1, 1, 0)
     kinds = {
         "restarts": ({"A": {r: start() for r in rows}}, [13] * RAMP_ROWS, [16]),
         "stops": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
@@ -19632,6 +19651,8 @@ def ramp_tunes(others):
                           for r in rows}},
                    [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
         "copies": ({"A": {r: start(0) for r in rows}}, [13] * RAMP_ROWS, [16]),
+        "ended": ({"A": {r: ("stop",) if r % 2 else start(0, *ENDED) for r in rows}},
+                  [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
         "moved": ({"AD"[k]: {r: start() if r % 2 == k else ("stop",) for r in rows if r >= k}
                    for k in (0, 1)}, [13] * RAMP_ROWS, [16])}
     for name, (timers, shape, volume) in kinds.items():
@@ -19645,16 +19666,19 @@ def ramp_tunes(others):
         sources = [("shape", [13], 0), ("volumes", [12, 3, 9, 1, 7], 0)]
         if 1 not in used:               # copy from frame in place of the shape
             sources = sources[1:]
-            timers = {k: {r: op[:1] + (min(op[1], 1),) + op[2:] for r, op in ops.items()}
-                      for k, ops in timers.items()}
+            timers = {k: {r: op[:1] + tuple(min(n, 1) for n in op[1:2]) + op[2:]
+                          for r, op in ops.items()} for k, ops in timers.items()}
         sources = sources if others or 2 in used else sources[:1] if 1 in used else []
         title = "ramps %s %d" % (name, len(timers))
         yield title, built(title.replace(" ", "-"), effects_tune(
             title, RAMP_ROWS, sources, timers,
-            registers={"r7": [63] + [-1] * (RAMP_ROWS - 1),
+            registers={**({"r%d" % n: list(rows) for n in (0, 2, 4, 8, 10)}
+                          if name == "ended" else {}),
+                       "r7": [63] + [-1] * (RAMP_ROWS - 1),
                        "r9": (volume + [-1] * RAMP_ROWS)[:RAMP_ROWS],
                        "r11": [RAMP_FINE if v >= 0 else -1 for v in shape], "r13": shape},
-            copies=name == "copies"))[0]
+            copies=name in ("copies", "ended")))[0], \
+            math.prod(ENDED) if name == "ended" else 64 * RAMP_COUNT
 
 
 def ramp_runs(writes):
@@ -19683,10 +19707,9 @@ def ramps():
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
-    period = 64 * RAMP_COUNT
     count, most, least, players = 0, 0.0, 0.0, 0
     for others in (False, True):
-        for title, path in ramp_tunes(others):
+        for title, path, period in ramp_tunes(others):
             with open(path, "rb") as f:
                 bound = bind(f.read(), os.path.dirname(path))
             tune = Tune(bound, os.path.dirname(path))
