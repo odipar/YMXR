@@ -165,19 +165,3 @@ func Read(name string) ([]byte, error) {
 	}
 	return file, nil
 }
-
-// Embedded returns the number of files in this executable. A test uses it to
-// skip its checks if the build has not run.
-func Embedded() int {
-	said, err := data.ReadDir("data")
-	if err != nil {
-		return 0
-	}
-	count := 0
-	for _, one := range said {
-		if filepath.Ext(one.Name()) == ".bin" {
-			count++
-		}
-	}
-	return count
-}

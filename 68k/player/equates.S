@@ -682,7 +682,7 @@ SB_CLAIMS       equ     4+(8*6)
 ; - BF_NEARM: the tests of the frame that is prepared, bit e for a halt of
 ;   effect e.
 ; - BF_NEARH: the halts that the model found near the start of their frame, bit
-;   e for effect e. BF_NEARS is the same for bits that stay 0.
+;   e for effect e.
 ; - BF_NEARW: the effects whose code writes the timer or the vector after the
 ;   first test of the frame that is prepared, bit e for effect e (#473,
 ;   decision 28; ymxr_bnset).
@@ -691,7 +691,7 @@ SB_CLAIMS       equ     4+(8*6)
 ;   there has YMXR_SLOT bytes, by default FRAME_MAX. The linker reduces this to
 ;   the largest slot of the tunes (doc/LINKER.md).
 ;
-; Bytes 31, 46, 47 and 53 to 55 are not used.
+; Bytes 31, 46, 47, 50 and 53 to 55 are not used.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -705,7 +705,6 @@ BF_LEFT         equ     40
 BF_G            equ     44
 BF_NEARM        equ     48
 BF_NEARH        equ     49
-BF_NEARS        equ     50
 BF_NEARW        equ     51
 BF_NACT         equ     52
 BF_RING         equ     56
@@ -723,7 +722,6 @@ WS_LW           equ     WS_BUF+BF_LW
 WS_G            equ     WS_BUF+BF_G
 WS_NEARM        equ     WS_BUF+BF_NEARM
 WS_NEARH        equ     WS_BUF+BF_NEARH
-WS_NEARS        equ     WS_BUF+BF_NEARS
 WS_NEARW        equ     WS_BUF+BF_NEARW
 WS_NACT         equ     WS_BUF+BF_NACT
 ; The ring of rows (rows.S): the rows that advance has to read until the end

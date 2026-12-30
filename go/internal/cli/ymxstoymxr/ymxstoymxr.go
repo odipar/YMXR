@@ -8,10 +8,10 @@ import (
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxs/go/tool"
 
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 func Main() {
@@ -29,6 +29,7 @@ func Run(plain dtx.Packer) {
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
 	packing := flags.PackingOf(t, args)
+	flags.CheckPairs(t, args, len(multi.Tunes))
 	packing.Plain = plain
 	tunes := flags.TuneFiles(t, multi, packing, said)
 	file := tunes[0]

@@ -8,7 +8,7 @@ DTX5. The mean play call of [DTX7](dtx7.md) is shorter still, and the
     ymxs-to-ymxr -dtx6 < tune.ymxs > tune.ymxr
 
 Every tool with `-dtx5` has `-dtx6`. With it, `-m`, `-copies` and
-`-capT` do not have an effect ([command guide](tools.md), 4.9).
+`-capT` are an error ([command guide](tools.md), 4.9).
 
 ## Summary
 

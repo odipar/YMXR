@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/odipar/ymxr/go/internal/built"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/sndh"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/sndh"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 // said returns the lines that bound_ reports for the tune file, from the

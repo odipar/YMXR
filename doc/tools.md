@@ -306,8 +306,8 @@ if the loop begins after row 0 and is longer than the ring. Without `-m`
 it does so for two rings, and in a set for one ring of each tune. S is a
 decimal number, such as `2`, `0.5` or `1e-2`. The result can differ from
 run to run. Without the flag there are no such copies, and packing is
-faster. Only a DTX3 table can have them, so the other variants ignore
-the flag (4.9).
+faster. Only a DTX3 table can have them, so the flag is an error for the
+other variants (4.9).
 
 **4.4 Padding.** The number of rows and the repeat row must be multiples
 of the unit K (SPEC.md 6, rule 6). If they are not, the tool adds rows
@@ -446,13 +446,16 @@ DTX in which the table is packed (SPEC.md 3.3.3). The default is
 
 | Flag | Live column | `-kK` | `-periodQ` | `-mN` | `-copies[S]` | `-capT` | `-dD` | `-pairs` | `-extraN` |
 |---|---|---|---|---|---|---|---|---|---|
-| `-dtx3` | ST4 (DTX, SPEC.md 2.4) | 1, 2 or 4, default 2 | Available | Available | Available | Ignored | Ignored | Ignored | Ignored |
-| `-dtx4` | MAAT format version 1 (DTX, SPEC.md 2.5) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Ignored | Ignored | Ignored |
-| `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | 1, 2 or 4, default 2 | Available | Available | Ignored | Available | Available | Ignored | Ignored |
-| `-dtx6` | MAAT format version 4 (DTX, SPEC.md 2.7) | 1, 2 or 4, default 2 | Available | Ignored, 256 bytes | Ignored | Ignored | Available | Ignored | Ignored |
-| `-dtx7` | MAAT format version 5 (DTX, SPEC.md 2.8) | 1 or 2, default 1 | Ignored | 64 to 256 bytes (4.2) | Ignored | Ignored | Available | Available for one tune | Available, default 10 |
+| `-dtx3` | ST4 (DTX, SPEC.md 2.4) | 1, 2 or 4, default 2 | Available | Available | Available | Error | Error | Error | Error |
+| `-dtx4` | MAAT format version 1 (DTX, SPEC.md 2.5) | 1, 2 or 4, default 2 | Available | Available | Error | Available | Error | Error | Error |
+| `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | 1, 2 or 4, default 2 | Available | Available | Error | Available | Available | Error | Error |
+| `-dtx6` | MAAT format version 4 (DTX, SPEC.md 2.7) | 1, 2 or 4, default 2 | Available | Error, always 256 bytes | Error | Error | Available | Error | Error |
+| `-dtx7` | MAAT format version 5 (DTX, SPEC.md 2.8) | 1 or 2, default 1 | Error | 64 to 256 bytes (4.2) | Error | Error | Available | Available for one tune | Available, default 10 |
 
-The value of a flag is checked also if the flag is ignored (3.2).
+A flag with *Error* in the row of the variant is a wrong call (3.2). The
+value of a flag is checked before that. X is the flag without its value,
+V the variant of the call, and T the variants that have the flag, such
+as `DTX4 and DTX5`: `X is a flag for T, and the table is DTXV`.
 
 **Which one?** On the ten tunes of the guides, `-dtx7` had the shortest
 mean play call. For the fewest bytes with one tune in memory use
@@ -537,8 +540,9 @@ cycles ([measured](dtx7/measurements.md#one-tune-with-its-player)).
 | The default | `ymxs-to-sndh`, `ymxs-to-prg` |
 | With the flag | `ym-to-ymxr`, `ymxs-to-ymxr`, the conversion of a dump in `ymxr-check` |
 
-If a call has several tunes, the flag is ignored. They share a state
-block, which is as large as that of the largest tune (4.7).
+With several tunes the flag is a wrong call, after the structures are
+read: `-pairs is for one tune, and the call has N`. The tunes share a
+state block, which is as large as that of the largest tune (4.7).
 
 **Which reader does a file have?** For one DTX7 tune `ymxr-sndh`,
 `ymxr-prg` and `ymxr-bind` use the reader that needs the smaller state
@@ -556,21 +560,15 @@ Those from `-dtxV` on come after the row `-r, the repeat row`.
 
 | Row | Variant | Value |
 |---|---|---|
-| `-period`, only if the flag was used | DTX7 | `ignored: a DTX7 table does not have a period multiple` |
 | `-m, the ring` without `-m` | DTX6 | `256 bytes, the ring of DTX6` |
 | `-dtxV, the variant` | DTX3 | `DTX3, asked for` |
 | `-dtxV, the variant` | DTX4 | `DTX4, asked for, without a cap` or `DTX4, asked for, under a cap of T tokens a refill` |
 | `-dtxV, the variant` | DTX5 | As for DTX4, followed by `, at most D calls open at once` |
 | `-dtxV, the variant` | DTX6 | `DTX6, asked for, at most D calls open at once` |
 | `-dtxV, the variant` | DTX7 | `DTX7, the default, at most D calls open at once`, or with `asked for` if the call has the flag |
-| `-cap`, only if the flag was used | DTX3, DTX6, DTX7 | `ignored: the cap is DTX4's and DTX5's, and the table is DTXV` |
-| `-d`, only if the flag was used | DTX3, DTX4 | `ignored: nested calls are those of DTX5 to DTX7, and the table is DTXV` |
 | `-pairs`, only if the flag was used | DTX7 | `yes: two rings in a page of 256 bytes, if they are 128 bytes or less` |
-| `-pairs`, only if the flag was used | DTX3 to DTX6 | `ignored: two rings in a page are DTX7's, and the table is DTXV` |
 | `-extra`, only if the flag was used | DTX7 | `at most N thousandths more bytes, for a shorter longest play call` |
-| `-extra`, only if the flag was used | DTX3 to DTX6 | `ignored: a shorter longest play call is DTX7's, and the table is DTXV` |
-| `-copies` without the flag | DTX4 to DTX7 | `no: DTXV packs a live column with MAAT` |
-| `-copies` with the flag | DTX4 to DTX7 | `ignored: DTXV packs a live column with MAAT` |
+| `-copies` | DTX4 to DTX7 | `no: DTXV packs a live column with MAAT` |
 
 **4.10 `-periodQ`** makes the period longer. Q is 1, 2 or 4, with 1 as
 the default, for DTX3 to DTX6 (DTX, SPEC.md 2.4 to 2.7), which need the
@@ -579,7 +577,7 @@ multiple of the unit K (DTX, abi.md 4). Rings are again 2 to 64 periods
 (4.2, 4.7), and for `-mN` the nearest multiple of the period.
 
 A DTX7 table does not have a period multiple. Its period is always the
-32 rows of a refill (SPEC.md 3.3.3), so `-dtx7` ignores the flag (4.9).
+32 rows of a refill (SPEC.md 3.3.3), and the flag is an error (4.9).
 
 A DTX6 period is a power of two of at most 128 rows: the ring of 256
 bytes is a whole number of periods, two or more.
@@ -1193,9 +1191,7 @@ program the stub is the host, and the ticks can be lean without the flag
 (13.1).
 
 **What is in the core?** Only the blocks that the tunes need: the tool
-links them (LINKER.md). `-carried` writes the whole core. The flag
-`-link`, from before linking was the default, is still accepted by all
-four tools that write an SNDH file or a program.
+links them (LINKER.md). `-carried` writes the whole core.
 
 - The ticks read the rows of a source relative to the program counter,
   if every row is within reach. That is the case if the end of the last
@@ -1231,9 +1227,19 @@ them are 50 Hz. For any other rate Timer C must be free. If the rates
 differ, Timer C has one rate for the whole file, and each subtune still
 plays at the rate it has (BINARIES.md 3.4).
 
-**Tags.** Only characters $20 to $7E go into the file, and a title without
-any is `(untitled)`. The report (12.4) has the text as you wrote it,
-without the white space around it, or the default for a blank text.
+**Tags.** Only characters $20 to $7E go into the file. A letter with an
+accent becomes the letter without it, `ß` becomes `ss`, and typographic
+quotes and dashes become `'`, `"` and `-`. Any other character is left
+out, and a title without any is `(untitled)`. If the tag of a title, a
+composer, a converter or a subtune then differs from the text, there is a
+warning, also with `-silent`. In the programs of section 13 the details of
+a tune keep the letters that the font of the ST has.
+
+    <tool>: warning: the title in the tags is "Uber alles": a tag has only the characters $20 to $7E
+    <tool>: warning: the composer is not in the tags: a tag has only the characters $20 to $7E
+
+The report (12.4) has the text as you wrote it, without the white space
+around it, or the default for a blank text.
 
 | Tag | Option | Default |
 |---|---|---|
@@ -1764,7 +1770,7 @@ lean ticks as in 13.1.
 | Options | Destination |
 |---|---|
 | `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-dD`, `-extraN` | `ym-to-ymxr` for dumps only. For sets pass `-mN`, `-copies[S]`, `-dtxV`, `-capT`, `-dD` and `-extraN` only to `ymxr-multi`. |
-| `-pairs` | `ym-to-ymxr` for one dump. In DTX7 it is the default there. For sets it is ignored. |
+| `-pairs` | `ym-to-ymxr` for one dump. In DTX7 it is the default there. For sets it is an error. |
 | `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`, and `ymxr-prg` for a set without an SNDH file. Default title is the first file stem, and `C` for the stem `c`, because `-tc` is a flag. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
@@ -1873,8 +1879,8 @@ program is `-rowsN` here.
 | `-silent` | every tool (3.3) |
 
 `-h`, `-help` and `--help` print the text at the top of the script, with
-exit code 0. `-link` is ignored. If a tool fails, the script exits with
-the code of that tool, and standard output is empty.
+exit code 0. If a tool fails, the script exits with the code of that
+tool, and standard output is empty.
 
 | Condition | Exit | Standard error |
 |---|---|---|
@@ -2703,6 +2709,11 @@ command](../README.md#building-and-testing) saves them. Each is one
 file, with the 68000 binaries and the 115 images of DTX inside
 it.
 
+The module is for these tools. Other Go programs can only import
+`go/binaries`, with the 68000 binaries, and `go/help`, with the help
+texts. All other packages are in `go/internal` and can change in every
+release.
+
 **19.4 Parity.** `ParityTest` checks that the Java and the Go tools do
 the same. It compares the exit code, the output byte for byte, and
 standard error without the progress lines. Without `go` on the path, or
@@ -2795,12 +2806,13 @@ Node (20.6).
 SHA256 hashes, contents and commit (`COMMIT` or `HEAD`) to
 `DIR/MANIFEST.txt`.
 
-**20.3 To make a release,** first set the version in `pom.xml` and in
-the banner of `68k/YMXR_prg.S`. `BinariesTest` checks that the two are
-the same. If a screen of the program changed, make the picture of 13.1
-again. Then tag the commit with `v<version>`, with the message `YMXR
-<version>`, and with `go/v<version>` for the Go module (19.1). Publish
-all seven archives and `MANIFEST.txt`.
+**20.3 To make a release,** first set the version in `pom.xml`, in the
+banner of `68k/YMXR_prg.S` and at `release` in `68k/YMXR_host.S`, where
+it is a number (BINARIES.md 7.1). `BinariesTest` checks that the three
+are the same. If a screen of the program changed, make the picture of
+13.1 again. Then tag the commit with `v<version>`, with the message
+`YMXR <version>`, and with `go/v<version>` for the Go module (19.1).
+Publish all seven archives and `MANIFEST.txt`.
 
 **20.4** The text of the release is the newest entry of
 [RELEASES.md](RELEASES.md).

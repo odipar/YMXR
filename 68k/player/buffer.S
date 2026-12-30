@@ -2501,19 +2501,6 @@ ymxr_mhset:     tst.b   d0
 .clear:         bclr    d1,WS_NEARH(a0)
                 rts
 
-; Sets or clears bit e of WS_NEARS in the same way. d1 is clobbered.
-ymxr_msset:     tst.b   d0
-                bne.s   .set
-                tst.b   WS_NEARS(a0)
-                beq.s   .back
-.set:           bsr.s   ymxr_meff
-                tst.b   d0
-                beq.s   .clear
-                bset    d1,WS_NEARS(a0)
-.back:          rts
-.clear:         bclr    d1,WS_NEARS(a0)
-                rts
-
 ; For a halt of the record at d1.l that comes d0.l frames from frame n,
 ; the one that is prepared, where d0.l is 0 or less. It clears the bit
 ; of the record in WS_NEARH. If that bit was set and d0 is 0, the frame

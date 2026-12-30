@@ -9,10 +9,10 @@ import (
 
 	"github.com/odipar/ymxs/go/tool"
 
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/sndh"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/sndh"
 )
 
 func Main() {

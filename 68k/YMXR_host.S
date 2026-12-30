@@ -24,6 +24,12 @@
 ; the bank: the offset of its entry of the source index in the near part, and
 ; the offset of the table in the bank.
 
+; Init returns -1 for a host tune that another release of YMXR wrote, because
+; the reader here can need more of the workspace than such a tune has room for
+; (doc/BINARIES.md 7.5). The number of the release is at 46, and at 10 of a
+; host tune. It is the first version in pom.xml, and BinariesTest compares the
+; two.
+
                 .if     ^^defined YMXR_BANK
                 .else
 YMXR_BANK       equ     0
@@ -33,6 +39,7 @@ HT_VERSION      equ     4               ; the host tune (BINARIES.md 7.2):
 HT_VARIANT      equ     6               ; its version, the reader it needs,
 HT_UNIT         equ     7
 HT_PERIOD       equ     8               ; the period of its table,
+HT_RELEASE      equ     10              ; the release that wrote it,
 HT_NEAR         equ     12              ; the near part's bytes,
 HT_TABLE        equ     16              ; the packed table's offset and the
 HT_TRANS        equ     20              ; transformation block's, or 0
@@ -83,6 +90,7 @@ reader:         dc.l    0               ; the reader's offset
 fixed:          dc.l    0               ; the player's bytes of the workspace
 table:          dc.w    1               ; the core's subtune table: one tune,
 tune:           dc.l    0               ; written at init
+release:        dc.w    (0*4096)+(48*64)+3      ; 0.48.3
 
 init:
                 cmp.l   #MAGIC_YMXR,d1
@@ -106,6 +114,9 @@ init:
                 cmp.w   #1,HT_VERSION(a5)
                 bne     .bad
                 .endif
+                move.w  release(pc),d0
+                cmp.w   HT_RELEASE(a5),d0
+                bne     .bad
                 lea     host(pc),a2
                 movea.l a2,a1
                 adda.l  reader(pc),a2

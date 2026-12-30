@@ -54,6 +54,7 @@ STACK, DONE = 0xE0000, 0xF0000
 PLAYER, WORK, HEADER, RING = 0x100002, 0x600000, 0x700000, 0x700100
 GAME, VARIABLES = 0xD0000, 0xD8000
 MAGIC = 0x594D5852
+RELEASE = 10                    # where a host tune has its release
 OWN, MEMORY, HEAD = 36, 24, 28     # where the size of the player's part of the
                                    # workspace is, that of a tune's, and a
                                    # tune's near part
@@ -444,6 +445,12 @@ def main():
         m.mu.mem_write(0x200000, bytes(of[0][1][:6]) + bytes([shape[0] ^ 1]) + of[0][1][7:])
         assert m.call(PLAYER, a5=0x200000, a6=WORK)[0] == 0xFFFFFFFF, \
             "init reads a tune that needs another reader"
+        # a tune of the next release, and one from before the number was there
+        for release in (word(of[0][1], RELEASE) + 1, 0):
+            m.mu.mem_write(0x200000, of[0][1])
+            m.mu.mem_write(0x200000 + RELEASE, struct.pack(">H", release))
+            assert m.call(PLAYER, a5=0x200000, a6=WORK)[0] == 0xFFFFFFFF, \
+                "init starts a tune of another release"
         m.log.clear()
         m.call(PLAYER + 8)
         assert not m.log, "play writes the chip where init failed"

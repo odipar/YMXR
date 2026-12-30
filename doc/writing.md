@@ -304,12 +304,12 @@ and neither does the square wave on the timer, with its values 13 and 0.
 
 [four]: https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv
 
-The [encoder](../go/ymxr/tune.go) writes the constant columns, and the
-[binder](../go/sndh/bound.go) adds the decoder for the others. DTX3 uses
-ST4, and DTX4 to DTX7 use MAAT. The
-[packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
-select one of them. The examples here use DTX3 with a period multiple of
-1 (`-dtx3 -period1`).
+The [encoder](../go/internal/ymxr/tune.go) writes the constant columns,
+and the [binder](../go/internal/sndh/bound.go) adds the decoder for the
+others. DTX3 uses ST4, and DTX4 to DTX7 use MAAT. The [packing
+flags](tools.md#4-the-packers-flags-the-padding-and-the-fill) select one
+of them. The examples here use DTX3 with a period multiple of 1 (`-dtx3
+-period1`).
 
 | setting | what it requires |
 |---|---|

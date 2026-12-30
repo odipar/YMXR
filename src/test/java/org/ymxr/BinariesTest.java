@@ -733,13 +733,13 @@ final class BinariesTest {
         assertCombined(Binaries.core(false, false, true), sndh, files, tags);
     }
 
-    /** The CONV tag has the converter in the options, with only the letters
+    /** The CONV tag has the converter in the options, with only the characters
      *  $20 to $7E, or {@link Sndh#CONVERTER} if it is null or blank. */
     @Test
     void theConvTagIsTheConverterNamed() throws IOException {
         List<byte[]> files = List.of(tune("plays-once"));
         for (String[] pair : new String[][] {{"RhYMe 0.8.76", "RhYMe 0.8.76"},
-                {"Na\u00efve", "Nave"}, {"  ", Sndh.CONVERTER}, {"", Sndh.CONVERTER}}) {
+                {"Na\u00efve", "Naive"}, {"  ", Sndh.CONVERTER}, {"", Sndh.CONVERTER}}) {
             Sndh.Options options = new Sndh.Options("Once", null, null, false, false,
                     Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, pair[0]);
             assertEquals(pair[1], tags(Sndh.of(files, options)).text().get("CONV"), pair[0]);
@@ -1827,6 +1827,23 @@ final class BinariesTest {
         String binaries = Files.readString(Path.of("doc", "BINARIES.md"));
         assertTrue(binaries.contains("`YMXR " + version.group(1) + " at $`"),
                 "BINARIES.md 4.6 has another version than pom.xml, " + version.group(1));
+    }
+
+    /** The number of the release in the two fronts of a host player must be
+     *  that of the first version in pom.xml (BINARIES.md 7.1). */
+    @Test
+    void theHostPlayerHasTheReleaseOfThePom() throws IOException {
+        Matcher version = Pattern.compile("<version>(\\d+)\\.(\\d+)\\.(\\d+)</version>")
+                .matcher(Files.readString(Path.of("pom.xml")));
+        assertTrue(version.find());
+        int minor = Integer.parseInt(version.group(2));
+        int patch = Integer.parseInt(version.group(3));
+        assertTrue(minor < 64 && patch < 64, "six bits each");
+        for (Binaries.Binary front : List.of(Binaries.HOST, Binaries.HOST_BANK)) {
+            assertEquals(Integer.parseInt(version.group(1)) << 12 | minor << 6 | patch,
+                    Tune.getWord(Binaries.carried(front.name()), Host.RELEASE_AT),
+                    front.name() + " has another release than pom.xml");
+        }
     }
 
     /** The row {@code it plays from} in the report of a program (tools.md

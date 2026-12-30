@@ -66,10 +66,14 @@ final class Host {
     /** Where the front has the subtune table for the core, with one tune. */
     static final int TABLE_AT = 40;
 
+    /** Where the front has the number of its release. */
+    static final int RELEASE_AT = 46;
+
     static final int VERSION = 1;
     static final int TUNE_VARIANT_AT = 6;
     static final int TUNE_UNIT_AT = 7;
     static final int TUNE_PERIOD_AT = 8;
+    static final int TUNE_RELEASE_AT = 10;
     static final int TUNE_NEAR_AT = 12;
     static final int TUNE_TABLE_AT = 16;
     static final int TUNE_TRANSFORMATIONS_AT = 20;
@@ -343,6 +347,8 @@ final class Host {
         out[TUNE_VARIANT_AT] = image[VARIANT_AT];
         out[TUNE_UNIT_AT] = image[UNIT_AT];
         Tune.putWord(out, TUNE_PERIOD_AT, Tune.getWord(image, PERIOD_AT));
+        Tune.putWord(out, TUNE_RELEASE_AT,
+                Tune.getWord(Binaries.carried(Binaries.HOST.name()), RELEASE_AT));
         Tune.putLong(out, TUNE_NEAR_AT, near.length);
         Tune.putLong(out, TUNE_TABLE_AT, tableAt);
         Tune.putLong(out, TUNE_TRANSFORMATIONS_AT, block.length == 0 ? 0 : blockAt);

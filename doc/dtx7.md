@@ -72,7 +72,7 @@ needed 5.0 seconds of processor time, against 4.5 with DTX6 and 2.1 at
 unit 2. Eeyore, with 98,304 rows, needed 77 seconds, against 103 with
 DTX6.
 
-**Which flags are ignored?** `-copies`, `-capT` and `-periodQ`. With
+**Which flags are an error?** `-copies`, `-capT` and `-periodQ`. With
 `-mN` the ring is a multiple of 32 bytes from 64 to 256, and packing is
 faster.
 

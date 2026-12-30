@@ -125,7 +125,6 @@ while [ "$left" -gt 0 ]; do
             clock=$arg
             ;;
         -carried) carried=-carried ;;
-        -link) ;;
         -silent) silent=-silent ;;
         -k*) unit=$arg ;;
         -m*) ring=$arg ;;
@@ -165,6 +164,12 @@ fi
 if [ "$dumps" -gt 99 ]; then
     echo "bin/ymxr-set: $dumps dumps, and an SNDH file has 99 subtunes at most" >&2
     exit 1
+fi
+# The converter writes DTX3 tables, so only here -period is checked against the
+# variant
+if [ -n "$period" ] && [ "${variant:--dtx7}" = -dtx7 ]; then
+    echo "bin/ymxr-set: -period is a flag for DTX3 to DTX6, and the table is DTX7" >&2
+    exit 2
 fi
 # Build the Go tools if one is older than a source. The messages of the build
 # go to standard error, because standard output is for the program.

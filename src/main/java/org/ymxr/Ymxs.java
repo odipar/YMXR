@@ -95,7 +95,12 @@ final class Ymxs {
                     multiple = multiple(tool, flag);
                 }
             }
-            return new Packing(unit, variant.periods() ? multiple : 1, ring, copies,
+            try {
+                checkFlags(variant, flags);
+            } catch (IllegalArgumentException no) {
+                throw tool.usage(String.valueOf(no.getMessage()));
+            }
+            return new Packing(unit, multiple, ring, copies,
                     seconds, variant, flags.contains(BAR), share, lookups(flags));
         }
 
@@ -142,8 +147,8 @@ final class Ymxs {
         /** The variant that the flags select: the last one of {@code -dtx3}
          *  to {@code -dtx7}, or DTX7 by default. {@code -capT} sets the cap
          *  for DTX4 and DTX5, which is 0 by default, and {@code -dD} the
-         *  depth for DTX5 to DTX7. The other variants ignore them, and all
-         *  except DTX7 ignore {@code -pairs} and {@code -extraN}. */
+         *  depth for DTX5 to DTX7. A flag that the variant does not have is
+         *  not an error here ({@link #checkFlags}). */
         static Tune.Variant variant(List<String> flags) {
             int variant = org.dtx.Dtx.DTX7;
             int cap = 0;
@@ -198,6 +203,53 @@ final class Ymxs {
             Tune.Variant named = new Tune.Variant(variant, cap);
             return (named.capped() ? named : new Tune.Variant(variant, 0))
                     .withDepth(depth).withPairs(flags.contains(PAIRS)).withExtra(extra);
+        }
+
+        /** Throws for the first flag that this variant does not have (tools.md
+         *  4.9). The value of a flag is checked before this. */
+        static void checkFlags(Tune.Variant variant, List<String> flags) {
+            for (String flag : flags) {
+                String name = "";
+                String tables = "";
+                boolean fits = true;
+                if (flag.startsWith("-copies")) {
+                    name = "-copies";
+                    fits = !variant.maat();
+                    tables = "DTX3";
+                } else if (flag.startsWith("-cap")) {
+                    name = "-cap";
+                    fits = variant.capped();
+                    tables = "DTX4 and DTX5";
+                } else if (flag.startsWith(PERIOD)) {
+                    name = PERIOD;
+                    fits = variant.periods();
+                    tables = "DTX3 to DTX6";
+                } else if (flag.startsWith(EXTRA) || flag.equals(PAIRS)) {
+                    name = flag.equals(PAIRS) ? PAIRS : EXTRA;
+                    fits = variant.dtx() == org.dtx.Dtx.DTX7;
+                    tables = "DTX7";
+                } else if (isDepth(flag)) {
+                    name = DEPTH;
+                    fits = variant.nested();
+                    tables = "DTX5 to DTX7";
+                } else if (flag.startsWith("-m")) {
+                    name = "-m";
+                    fits = variant.dtx() != org.dtx.Dtx.DTX6;
+                    tables = "DTX3 to DTX5 and DTX7";
+                }
+                if (!fits) {
+                    throw new IllegalArgumentException(name + " is a flag for " + tables
+                            + ", and the table is DTX" + variant.dtx());
+                }
+            }
+        }
+
+        /** Ends the tool if {@code -pairs} is passed for this number of tunes
+         *  and it is not one: several tunes share a state block. */
+        static void checkPairs(Tool tool, List<String> flags, int tunes) {
+            if (tunes != 1 && flags.contains(PAIRS)) {
+                throw tool.usage(PAIRS + " is for one tune, and the call has " + tunes);
+            }
         }
 
         java.util.List<org.dtx.Packer> packers() {

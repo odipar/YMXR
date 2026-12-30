@@ -13,12 +13,12 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 	shared "github.com/odipar/ymxs/go/ym"
 
-	"github.com/odipar/ymxr/go/check"
-	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ym"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/check"
+	"github.com/odipar/ymxr/go/internal/flags"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/ym"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 // kind is the kind of a file: a dump, a tune file, or neither.

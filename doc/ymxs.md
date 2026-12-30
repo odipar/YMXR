@@ -11,8 +11,9 @@ Clause numbers without a document are those of [SPEC.md](SPEC.md).
 ## Following one effect
 
 In the opening of Steen's [*Hydrophobic Sealant*][song], Timer A changes
-the volume of voice A. The [converter](../go/schema/schema.go) makes this
-effect 0, which has columns 14 to 17: target, source, control and count.
+the volume of voice A. The [converter](../go/internal/schema/schema.go)
+makes this effect 0, which has columns 14 to 17: target, source, control
+and count.
 
 [song]: https://github.com/odipar/YMXS/blob/main/doc/tunes/hydrophobic.ymxs
 

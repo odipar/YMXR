@@ -127,7 +127,7 @@ In DTX3 to DTX6 a longer [refill period](#a-period-multiple) also lowers
 the mean. There are fewer refills then, but each is longer, which can
 raise the peak. In DTX3, with four times the period, the peak of
 Turrican - world 4-3 was more than twice as high. A DTX7 table always
-has a period of 32 rows, and the tools ignore `-periodQ` for it.
+has a period of 32 rows, and `-periodQ` is an error for it.
 
 If memory is the limit, compare [DTX4](dtx4.md), [DTX5](dtx5.md),
 [DTX7](dtx7.md) and the [sizes of linked players](sizes.md). If the time
@@ -2166,8 +2166,8 @@ same unit with `ymxr-multi -dtx7`, and cut out of the multi file
 
 In DTX3 to DTX5 the period with `-periodQ` is the number of columns times
 Q, rounded up to the packing unit (tools.md 4.10). DTX6 rounds it up to a
-power of two. A DTX7 table always has a period of 32 rows, and `-dtx7`
-ignores the flag. Each live column is refilled once in a period, and the
+power of two. A DTX7 table always has a period of 32 rows, and
+the flag is an error. Each live column is refilled once in a period, and the
 turns that are left are idle.
 
 The table has the tunes of `ym/test` in DTX3 at unit 2, each played over

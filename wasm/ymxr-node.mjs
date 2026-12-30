@@ -60,7 +60,7 @@ function add(path) {
 
 for (const arg of flags) {
   if (arg.startsWith("-use")) {
-    add(arg.slice(4)); // the bank for a host player (go/sndh/bank.go)
+    add(arg.slice(4)); // the bank for a host player (go/internal/sndh/bank.go)
   } else if (!arg.startsWith("-")) {
     add(arg);
   }

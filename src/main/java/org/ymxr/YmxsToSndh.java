@@ -104,7 +104,7 @@ public final class YmxsToSndh {
             // COMM is for the person who made the music: the author of the
             // first tune, or its composer if it does not have an author that
             // a tag can have
-            String made = Sndh.clean(metadata.author()).isBlank() ? metadata.composer()
+            String made = TagText.clean(metadata.author()).isBlank() ? metadata.composer()
                     : metadata.author();
             if (!made.isBlank()) {
                 composer = made.strip();
@@ -117,13 +117,17 @@ public final class YmxsToSndh {
         for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
             names.add(Ymxs.title(tune));
         }
+        Ymxs.Packing.checkPairs(tool, flags, names.size());
         List<byte[]> tunes = Ymxs.tuneFiles(program ? "ymxs-to-prg" : "ymxs-to-sndh", tool, multi,
                 Ymxs.Packing.of(tool, flags).alone(), report);
         lean |= program && !buffered && !Sndh.leanBy(tunes).isEmpty();
         try {
-            return Sndh.of(tunes, new Sndh.Options(title, composer,
+            Sndh.Options options = new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,
-                    writer, fill, callbacks, buffered, program));
+                    writer, fill, callbacks, buffered, program);
+            byte[] sndh = Sndh.of(tunes, options);
+            Ticked.print(program ? "ymxs-to-prg" : "ymxs-to-sndh", TagText.warnings(options));
+            return sndh;
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

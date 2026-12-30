@@ -476,7 +476,7 @@ is not listed.
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
-| `YMXR_sndh-buf.bin` | 132 | 3,682 | - |
+| `YMXR_sndh-buf.bin` | 132 | 3,654 | - |
 | `YMXR_sndh-defer-map-buf.bin` | - | 2,728 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
@@ -1044,10 +1044,11 @@ handler (5.5). After the core that leaves 32,767 - even(L) + field 26
 bytes. If the pages and the subtunes need more, use absolute reads.
 
 **3.2 Tags.** They are written in the order of the table. A text has
-only the bytes $20 to $7E, others are left out, and a zero byte ends it.
-The test for a blank or empty text is made after the other bytes are
-left out. There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has
-the timers that any subtune claims. A reader must also accept files from
+only the bytes $20 to $7E, and a zero byte ends it. Letters with an
+accent are written without it, and other characters are left out
+(tools.md 12.1). The test for a blank or empty text is made after that.
+There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has the
+timers that any subtune claims. A reader must also accept files from
 before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 `!#SN` (6.4).
 
@@ -2283,6 +2284,7 @@ supervisor mode. Offsets count from its first byte.
 | 32 | 4 | DTX reader offset |
 | 36 | 4 | The player's bytes of the workspace |
 | 40 | 6 | Subtune table of the core (2.5), one tune |
+| 46 | 2 | Release that wrote the player: for release a.b.c the number 4096a + 64b + c |
 | Core offset | Variable | SNDH core (2), page area (5.6), room, DTX reader |
 
 The *room* is the memory init copies a tune's near part to (7.2). The
@@ -2300,7 +2302,7 @@ its first byte.
 | 6 | 1 | DTX variant of the table, 3 to 7 |
 | 7 | 1 | Unit of the table |
 | 8 | 2 | Period of the table's reader (DTX, abi.md 1) |
-| 10 | 2 | 0 |
+| 10 | 2 | Release that wrote the tune, as at 46 of the player (7.1). Up to 0.48.3 it is 0. |
 | 12 | 4 | N, the near part's bytes, a multiple of 4 |
 | 16 | 4 | Packed table offset, on a long |
 | 20 | 4 | Transformation block offset, on a long, or 0 |
@@ -2343,9 +2345,10 @@ buffered core while its advance runs (2.12). Init does the following:
 
 1. Without the two signatures return -1.
 2. Exit the tune that plays (2.8).
-3. Return -1 unless bytes 0 to 5 are those of 7.2, and bytes 6 and 7 are
-   the variant and the unit of the reader. Only a player that can use a
-   bank (7.7) plays a tune of version 2.
+3. Return -1 unless bytes 0 to 5 are those of 7.2, bytes 6 and 7 are the
+   variant and the unit of the reader, and the word at 10 is the one at
+   46 of the player. Only a player that can use a bank (7.7) plays a tune
+   of version 2.
 4. Return -1 if the player's bytes and the tune's are together more than
    the long at 20 of the player.
 5. Write the period to the reader's format block.
@@ -2373,7 +2376,7 @@ a link keeps, the page area, the room and the workspace.
 | The `-dtx` option and the unit of the player's reader | The tool reports an error, and init returns -1 (step 3). |
 | Copies from the literal stream (`-copies`) only if a tune named has them | The result is undefined: init does not test this. |
 | The player's bytes plus the tune's are at most the workspace's | Init returns -1 (step 4). |
-| The player and the tune are made with the same release of YMXR | The result is undefined (7.5). |
+| The player and the tune are made with the same release of YMXR | Init returns -1 (step 3). A player up to 0.48.3 does not test this (7.5). |
 | With PC-relative reads, N, or in version 2 the long at 32, is at most the room's bytes | Ticks read the sources in the host tune and the bank. Beyond their reach (5.5) init returns -1. |
 | For a tune of version 2, the player can use a bank (7.7), and the host passes the bank of the tune | Init returns -1 (steps 3 and 6). |
 | Each feature of the tune is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
@@ -2399,8 +2402,9 @@ write it to 20 of the player before init.
 
 **Make the player and all its tunes with the same release of YMXR.** The
 long at 24 is the size that the reader of that release needs. The reader
-in the player of another release can need more, and it then writes past
-the workspace. Init does not test this.
+in the player of another release can need more, and would then write past
+the workspace. Init compares the two releases, and returns -1 if they
+differ (7.3). A player up to release 0.48.3 does not test this.
 
 While a tune plays, the player reads the packed table and the
 transformation block in the host tune. If the near part is not in the

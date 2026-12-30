@@ -3,8 +3,8 @@
 package built
 
 import (
-	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ymxr"
+	"github.com/odipar/ymxr/go/internal/report"
+	"github.com/odipar/ymxr/go/internal/ymxr"
 )
 
 // Fade returns transformation 1 of Mapped: sixteen entries, with entry k = 15
