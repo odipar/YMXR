@@ -27,6 +27,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Tunes;
 import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
@@ -74,7 +75,7 @@ final class ShareTest {
                     : Map.of(timers.get(voice), start(1 + f / 8 % 2, VOLUMES.get(voice), 0)),
                     Set.of(), Map.of(), Set.of(), Set.of()));
         }
-        return new Tune("", "", "ShareTest", 50, List.of(
+        return new Tune(new Metadata("", "", "ShareTest"), 50, List.of(
                 sample("sample", length, volume -> volume),
                 sample("lower", length, volume -> Math.max(0, volume - 2))), List.of(),
                 Tunes.repeating(rows, 0));
@@ -103,7 +104,7 @@ final class ShareTest {
             out.add(new Row(Map.of(), Map.of(Timer.A, one), Set.of(), Map.of(), Set.of(),
                     Set.of()));
         }
-        return new Tune("", "", "ShareTest", 50, sources, transformations,
+        return new Tune(new Metadata("", "", "ShareTest"), 50, sources, transformations,
                 Tunes.repeating(out, 1));
     }
 

@@ -399,7 +399,7 @@ final class MappedTest {
         Schema.Made made = Schema.of(Padding.toUnit(tune, Tune.DTX3.unit(), report));
         byte[] list = Pages.of(TuneFile.read(Tune.write(made.columns(), made.sources(),
                 made.rate(), Tune.DTX3.unit(), 1, Tune.CHOOSE, Tune.packers(Tune.DTX3, false, 0),
-                report, tune.title()).file()));
+                report, tune.metadata().title()).file()));
         int[] count = new int[4];
         for (int k = Pages.TAG.length + 1; k < list.length; k += 3) {
             count[list[k]]++;

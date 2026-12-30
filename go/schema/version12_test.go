@@ -460,8 +460,9 @@ func Read(tune Tune) ymxs.Tune {
 	if repeat, repeats := tune.Table.Repeat(); repeats {
 		table = ymxs.Repeating(rows, repeat)
 	}
-	return ymxs.Tune{Title: tune.Title, Composer: tune.Composer, Writer: tune.Writer,
-		Rate: tune.Rate, Sources: listed, Transformations: transformations, Table: table}
+	return ymxs.Tune{Metadata: ymxs.Metadata{Title: tune.Title, Composer: tune.Composer,
+		Writer: tune.Writer}, Rate: tune.Rate, Sources: listed,
+		Transformations: transformations, Table: table}
 }
 
 // put sets part i of mapping for register i of target, with its number in

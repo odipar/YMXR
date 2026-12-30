@@ -3,6 +3,7 @@ package org.ymxr;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Multi;
 import org.ymxs.YMXS.Tune;
 import org.ymxs.tool.Tool;
@@ -67,7 +68,7 @@ public final class YmxsToPrg {
     private static List<String> notes(Multi multi, List<String> flags) {
         List<String> notes = new ArrayList<>(flags);
         for (int i = notes.size(); i < multi.tunes().size(); i++) {
-            notes.add(multi.tunes().get(i).comments());
+            notes.add(multi.tunes().get(i).metadata().comments());
         }
         return notes;
     }
@@ -89,9 +90,10 @@ public final class YmxsToPrg {
         }
         List<Details.Credits> credits = new ArrayList<>();
         for (Tune tune : multi.tunes()) {
-            credits.add(new Details.Credits(tune.author(),
-                    composer.isEmpty() ? tune.composer() : composer,
-                    writer.isEmpty() ? tune.writer() : writer));
+            Metadata metadata = tune.metadata();
+            credits.add(new Details.Credits(metadata.author(),
+                    composer.isEmpty() ? metadata.composer() : composer,
+                    writer.isEmpty() ? metadata.writer() : writer));
         }
         return credits;
     }

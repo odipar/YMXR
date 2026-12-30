@@ -384,8 +384,9 @@ final class Version12 {
         for (Transformation one : used) {
             transformations.add(new org.ymxs.YMXS.Transformation(one.name(), one.entries()));
         }
-        return new org.ymxs.YMXS.Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                listed, transformations, new Table<>(rows, tune.table().repeat()));
+        return new org.ymxs.YMXS.Tune(new org.ymxs.YMXS.Metadata(tune.title(),
+                tune.composer(), tune.writer()), tune.rate(), listed, transformations,
+                new Table<>(rows, tune.table().repeat()));
     }
 
     /** The rows of a source, each as a list of its values. */

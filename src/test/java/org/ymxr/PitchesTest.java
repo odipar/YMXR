@@ -23,6 +23,7 @@ import org.ymxs.Tunes;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.PitchBuzzer;
 import org.ymxs.YMXS.PitchTone;
@@ -76,9 +77,9 @@ final class PitchesTest {
      *  4,000 and 1,200, and an octave 1,024 and 512 entries. */
     static Tune pitched(List<Source> sources, List<Detune> detunes, int repeat,
                                 Row... rows) {
-        return new Tune("kept", "", "PitchesTest", 50, sources, List.of(HALF, THIRD),
+        return new Tune(new Metadata("kept", "", "PitchesTest"), 50, sources, List.of(HALF, THIRD),
                 repeat < rows.length ? Tunes.repeating(List.of(rows), repeat)
-                        : Tunes.once(List.of(rows)), "", "",
+                        : Tunes.once(List.of(rows)),
                 Optional.of(new Scale(4000 << 16, 1024)),
                 Optional.of(new Scale(1200 << 16, 512)), detunes);
     }
@@ -724,7 +725,7 @@ final class PitchesTest {
         Start start = square(false, true);
         Change change = new Change(Optional.empty(), OptionalInt.of(90), Map.of(),
                 Optional.empty(), false, false);
-        Tune plain = new Tune("kept", "", "PitchesTest", 50, List.of(WAVE, TWELVE),
+        Tune plain = new Tune(new Metadata("kept", "", "PitchesTest"), 50, List.of(WAVE, TWELVE),
                 List.of(HALF, THIRD), Tunes.repeating(List.of(alone(Timer.A, start),
                 alone(Timer.A, change)), 1));
         Change first = start.change();
@@ -743,7 +744,7 @@ final class PitchesTest {
     static byte[] converted(Tune tune) {
         Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, new Report()));
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(), YmToYmxr.UNIT,
-                org.ymxr.Tune.CHOOSE, new Report(), tune.title()).file();
+                org.ymxr.Tune.CHOOSE, new Report(), tune.metadata().title()).file();
     }
 
     /** Each of these tunes is an error of the converter. */

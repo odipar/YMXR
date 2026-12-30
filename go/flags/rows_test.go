@@ -27,7 +27,7 @@ type packed struct {
 // atTwoVolumes returns a tune with one sample at two volumes, as two sources.
 // With Share it has one source and a transformation.
 func atTwoVolumes() ymxs.Tune {
-	tune := ymxs.Tune{Title: "at two volumes", Writer: "rows_test", Rate: 50}
+	tune := ymxs.Tune{Metadata: ymxs.Metadata{Title: "at two volumes", Writer: "rows_test"}, Rate: 50}
 	for _, down := range []int{0, 2} {
 		values := make([]int, 2048)
 		for row := range values {
@@ -59,7 +59,7 @@ func TestRowTablesHasTheTablesThatTheToolPacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	silence := ymxs.Tune{Title: "silence", Writer: "rows_test", Rate: 50,
+	silence := ymxs.Tune{Metadata: ymxs.Metadata{Title: "silence", Writer: "rows_test"}, Rate: 50,
 		Table: ymxs.Repeating(make([]ymxs.Row, 64), 0)}
 	multi := ymxs.Multi{Tunes: []ymxs.Tune{silence, ym.Of(song, "ym-to-ymxs"), atTwoVolumes()}}
 	for _, flags := range []string{"", "-k2", "-m96", "-d2", "-period4", ymxr.PairsFlag, Bar,
@@ -95,7 +95,7 @@ func TestRowTablesHasTheTablesThatTheToolPacks(t *testing.T) {
 // ymxs-to-prg pack a DTX7 table with Pairs (tools.md 4.9). ymxs-to-ymxr does so
 // with -pairs. The tunes of a set are always packed without it.
 func TestPairsIsForOneTune(t *testing.T) {
-	alone := ymxs.Tune{Title: "alone", Writer: "rows_test", Rate: 50,
+	alone := ymxs.Tune{Metadata: ymxs.Metadata{Title: "alone", Writer: "rows_test"}, Rate: 50,
 		Table: ymxs.Repeating(make([]ymxs.Row, 64), 0)}
 	// the rows must have a value that changes, for a live column
 	alone.Table.Rows[1].Registers = map[ymxs.Register]int{ymxs.R0: 1}

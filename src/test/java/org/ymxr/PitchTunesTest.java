@@ -30,6 +30,7 @@ import org.ymxs.Tunes;
 import org.ymxs.YMXS.Change;
 import org.ymxs.YMXS.Cut;
 import org.ymxs.YMXS.Detune;
+import org.ymxs.YMXS.Metadata;
 import org.ymxs.YMXS.Operation;
 import org.ymxs.YMXS.PitchTone;
 import org.ymxs.YMXS.Prescaler;
@@ -312,8 +313,9 @@ final class PitchTunesTest {
                     claims && f == 0 ? Set.of(Timer.A) : Set.of(),
                     claims && f == size - 1 ? Set.of(Timer.A) : Set.of()));
         }
-        return new Tune("random", "", "PitchTunesTest", 50, made.sources, made.transformations,
-                repeat < size ? Tunes.repeating(rows, repeat) : Tunes.once(rows), "", "",
+        return new Tune(new Metadata("random", "", "PitchTunesTest"), 50, made.sources,
+                made.transformations,
+                repeat < size ? Tunes.repeating(rows, repeat) : Tunes.once(rows),
                 Optional.of(tones), Optional.of(buzzer), made.detunes);
     }
 
@@ -1680,9 +1682,9 @@ final class PitchTunesTest {
             rows.add(new Row(row.registers(), operations, row.syncs(), row.syncSteps(),
                     row.claims(), row.restores()));
         }
-        return new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(), tune.sources(),
-                tune.transformations(), new Table<>(rows, tune.table().repeat()), tune.author(),
-                tune.comments(), tune.toneScale(), tune.buzzerScale(), tune.detunes());
+        return new Tune(tune.metadata(), tune.rate(), tune.sources(),
+                tune.transformations(), new Table<>(rows, tune.table().repeat()),
+                tune.toneScale(), tune.buzzerScale(), tune.detunes());
     }
 
     private static Change divided(Change change, Prescaler prescaler) {
@@ -1752,7 +1754,8 @@ final class PitchTunesTest {
                 }
                 byte[] file = org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
                         variant.unit(), 1, org.ymxr.Tune.CHOOSE,
-                        org.ymxr.Tune.packers(variant, false, 0), new Report(), tune.title())
+                        org.ymxr.Tune.packers(variant, false, 0), new Report(),
+                        tune.metadata().title())
                         .file();
                 TuneFile read = TuneFile.read(file);
                 assertEquals(org.ymxr.Tune.version(made.columns().effects), read.version());

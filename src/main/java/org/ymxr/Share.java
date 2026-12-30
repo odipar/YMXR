@@ -160,9 +160,9 @@ final class Share {
         for (int n = list.size() + 1; n < parts.size(); n++) {
             list.add(new Transformation("volumes " + n, parts.get(n)));
         }
-        return new Shared(new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                tune.sources(), list, new Table<>(out, tune.table().repeat()), tune.author(),
-                tune.comments(), tune.toneScale(), tune.buzzerScale(), tune.detunes()),
+        return new Shared(new Tune(tune.metadata(), tune.rate(), tune.sources(), list,
+                new Table<>(out, tune.table().repeat()), tune.toneScale(), tune.buzzerScale(),
+                tune.detunes()),
                 replaced.size());
     }
 
