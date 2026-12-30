@@ -2662,9 +2662,9 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.19.7 | `github.com/odipar/dtx/go v0.19.7` |
-| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.7` |
-| YMXS | 0.19.5 | `github.com/odipar/ymxs/go v0.19.5` |
+| DTX | 0.19.8 | `github.com/odipar/dtx/go v0.19.8` |
+| MAAT | Included in DTX | `github.com/odipar/maat/go v0.5.8` |
+| YMXS | 0.19.6 | `github.com/odipar/ymxs/go v0.19.6` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with
@@ -2700,7 +2700,7 @@ with `-Drig.shard=k/n` (19.6). The runs of `-refill`, `-cycles`,
 **19.3 Go.** In `go/`, `go build ./cmd/...` downloads the modules above
 and checks that everything compiles, but does not save the tools. [This
 command](../README.md#building-and-testing) saves them. Each is one
-file, with the 68000 binaries and the ninety-one images of DTX inside
+file, with the 68000 binaries and the 115 images of DTX inside
 it.
 
 **19.4 Parity.** `ParityTest` checks that the Java and the Go tools do
