@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 final class HostTest {
 
     private static final Path KIT = Path.of("doc/conformance/tunes");
-    private static final int FRONT = 276;
+    private static final int FRONT = 290;
 
     /** The DTX3 tune files of the kit, because a host player has one reader,
      *  without the one of another version. */
@@ -115,6 +115,8 @@ final class HostTest {
             assertTrue(Host.tune(host));
             assertFalse(Host.tune(file));
             assertEquals(Host.VERSION, Tune.getWord(host, 4));
+            assertEquals(Tune.getWord(Binaries.carried("YMXR_host-bank.bin"),
+                    Host.RELEASE_AT), Tune.getWord(host, Host.TUNE_RELEASE_AT));
             assertEquals(image[Bound.FORMAT_AT + 3], host[Host.TUNE_VARIANT_AT]);
             assertEquals(image[Bound.FORMAT_AT + 18], host[Host.TUNE_UNIT_AT]);
             assertEquals(Tune.getWord(image, Bound.FORMAT_AT + 14),

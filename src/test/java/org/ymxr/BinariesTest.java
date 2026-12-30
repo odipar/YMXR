@@ -1829,6 +1829,23 @@ final class BinariesTest {
                 "BINARIES.md 4.6 has another version than pom.xml, " + version.group(1));
     }
 
+    /** The number of the release in the two fronts of a host player must be
+     *  that of the first version in pom.xml (BINARIES.md 7.1). */
+    @Test
+    void theHostPlayerHasTheReleaseOfThePom() throws IOException {
+        Matcher version = Pattern.compile("<version>(\\d+)\\.(\\d+)\\.(\\d+)</version>")
+                .matcher(Files.readString(Path.of("pom.xml")));
+        assertTrue(version.find());
+        int minor = Integer.parseInt(version.group(2));
+        int patch = Integer.parseInt(version.group(3));
+        assertTrue(minor < 64 && patch < 64, "six bits each");
+        for (Binaries.Binary front : List.of(Binaries.HOST, Binaries.HOST_BANK)) {
+            assertEquals(Integer.parseInt(version.group(1)) << 12 | minor << 6 | patch,
+                    Tune.getWord(Binaries.carried(front.name()), Host.RELEASE_AT),
+                    front.name() + " has another release than pom.xml");
+        }
+    }
+
     /** The row {@code it plays from} in the report of a program (tools.md
      *  13.3), as {@code ymxr-prg} prints it. */
     private static String plays(byte[] sndh, byte[] prg, Sndh.Asked asked) {

@@ -41,7 +41,8 @@ import (
 //	6                1      the DTX variant of the table
 //	7                1      its unit
 //	8                2      the period of its reader, P
-//	10               2      0
+//	10               2      the release that wrote it, the word at 46 of the
+//	                        player
 //	12               4      the size of the near part, a multiple of 4
 //	16               4      where the packed table begins
 //	20               4      where the transformation block begins, or 0
@@ -60,6 +61,8 @@ const (
 	// hostTableAt is where the front has the subtune table for the core, with
 	// one tune.
 	hostTableAt = 40
+	// hostReleaseAt is where the front has the number of its release.
+	hostReleaseAt = 46
 
 	hostVersion = 1
 	// hostBankVersion is the version of a host tune with tables in a resident
@@ -70,6 +73,7 @@ const (
 	HostVariantAt         = 6
 	HostUnitAt            = 7
 	HostPeriodAt          = 8
+	HostTuneReleaseAt     = 10
 	HostNearAt            = 12
 	HostTuneTableAt       = 16
 	HostTransformationsAt = 20
@@ -284,6 +288,10 @@ func HostTuneOf(tuneFile []byte, fill ymxr.Fill, bank *Bank) ([]byte, error) {
 	// sources
 	state := ymxr.GetLong(near, StateAt)
 	block := Block(tuneFile, 0)
+	front, err := binaries.Read(binaries.Host)
+	if err != nil {
+		return nil, err
+	}
 	head, version, listed := HostHead, hostVersion, []byte(nil)
 	room := len(near)
 	if bank != nil {
@@ -299,6 +307,7 @@ func HostTuneOf(tuneFile []byte, fill ymxr.Fill, bank *Bank) ([]byte, error) {
 	out[HostVariantAt] = image[readerVariantAt]
 	out[HostUnitAt] = image[readerUnitAt]
 	ymxr.PutWord(out, HostPeriodAt, ymxr.GetWord(image, readerPeriodAt))
+	ymxr.PutWord(out, HostTuneReleaseAt, ymxr.GetWord(front, hostReleaseAt))
 	ymxr.PutLong(out, HostNearAt, len(near))
 	ymxr.PutLong(out, HostTuneTableAt, tableAt)
 	if len(block) > 0 {
