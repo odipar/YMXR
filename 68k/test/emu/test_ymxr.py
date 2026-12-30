@@ -19784,7 +19784,8 @@ def ramps():
             with open(path, "rb") as f:
                 bound = bind(f.read(), os.path.dirname(path))
             tune = Tune(bound, os.path.dirname(path))
-            for ring in (False, True):
+            # the buffered cores are without the lean tick
+            for ring in (False,) if LEAN else (False, True):
                 code, symbols = linked_player(path, DEFINES + ([BUF_ON] if ring else []))[:2]
                 # The linker writes 0 for an effect without the block. Init
                 # writes a call into the code of each of the others.
