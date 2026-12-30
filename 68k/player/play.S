@@ -861,6 +861,10 @@ ymxr_reads:
 ymxr_overs:
                 dc.w    ymxr_tick3_over-ymxr_frame,ymxr_tick2_over-ymxr_frame
                 dc.w    ymxr_tick1_over-ymxr_frame,ymxr_tick0_over-ymxr_frame
+; The bytes of the start for the general handler in each of them, 0 if the
+; link has left it out (GENERAL_AT).
+ymxr_generals:  dc.w    ymxr_p_effect3_20-ymxr_e_effect3_1,ymxr_p_effect2_20-ymxr_e_effect2_1
+                dc.w    ymxr_p_effect1_20-ymxr_e_effect1_1,ymxr_p_effect0_20-ymxr_e_effect0_1
 
 ; For each effect, in the same order: where its place is reset, and the
 ; distance from the end of its head to each optional part of its code. These
@@ -868,7 +872,7 @@ ymxr_overs:
 ; start and the rest (RES_ in start.S). Init reads the two tables side by
 ; side, and skips an effect that was not linked.
 ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
-                dc.w    ymxr_p_one3_3-ymxr_e_effect3_1
+                dc.w    ymxr_p_one3_3-ymxr_e_effect3_20
                 .if     YMXR_MAP
                 dc.w    ymxr_p_cut3_1-ymxr_e_effect3_1
                 dc.w    ymxr_p_map3_1-ymxr_e_effect3_1
@@ -878,7 +882,7 @@ ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 .endif
                 dc.w    ymxr_p_effect3_5-ymxr_e_effect3_1
                 dc.w    ymxr_tick2_reset-ymxr_frame+1
-                dc.w    ymxr_p_one2_3-ymxr_e_effect2_1
+                dc.w    ymxr_p_one2_3-ymxr_e_effect2_20
                 .if     YMXR_MAP
                 dc.w    ymxr_p_cut2_1-ymxr_e_effect2_1
                 dc.w    ymxr_p_map2_1-ymxr_e_effect2_1
@@ -888,7 +892,7 @@ ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 .endif
                 dc.w    ymxr_p_effect2_5-ymxr_e_effect2_1
                 dc.w    ymxr_tick1_reset-ymxr_frame+1
-                dc.w    ymxr_p_one1_3-ymxr_e_effect1_1
+                dc.w    ymxr_p_one1_3-ymxr_e_effect1_20
                 .if     YMXR_MAP
                 dc.w    ymxr_p_cut1_1-ymxr_e_effect1_1
                 dc.w    ymxr_p_map1_1-ymxr_e_effect1_1
@@ -898,7 +902,7 @@ ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 .endif
                 dc.w    ymxr_p_effect1_5-ymxr_e_effect1_1
                 dc.w    ymxr_tick0_reset-ymxr_frame+1
-                dc.w    ymxr_p_one0_3-ymxr_e_effect0_1
+                dc.w    ymxr_p_one0_3-ymxr_e_effect0_20
                 .if     YMXR_MAP
                 dc.w    ymxr_p_cut0_1-ymxr_e_effect0_1
                 dc.w    ymxr_p_map0_1-ymxr_e_effect0_1

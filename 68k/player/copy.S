@@ -435,6 +435,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 beq.s   .next
                 lea     (a4,d4.w),a1            ; the effect's head
                 move.w  #$1429,SOME_AT(a1)      ; move.b d16(a1),d2
+                adda.w  GENERAL_AT(a2),a1
                 lea     WIDEN_CALL(a1),a1
                 move.l  a3,d1
                 sub.l   a1,d1

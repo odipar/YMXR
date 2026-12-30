@@ -409,12 +409,12 @@ final class LinkTest {
     @Test
     void theBlocksOfTheKitsTunes() throws IOException {
         assertEquals(List.of("align"), List.copyOf(blocks("chambers.ymxr")));
-        assertEquals(List.of("square", "square0", "effect0", "effect1", "effects", "count0",
-                "align"),
+        assertEquals(List.of("square", "square0", "general1", "effect0", "effect1", "effects",
+                "count0", "align"),
                 List.copyOf(blocks("preempt.ymxr")));
         assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "align"),
                 List.copyOf(blocks("retune.ymxr")));
-        assertEquals(List.of("effect1", "effects", "align"),
+        assertEquals(List.of("general1", "effect1", "effects", "align"),
                 List.copyOf(blocks("turrican.ymxr")));
         assertEquals(List.of("square", "square1", "counted", "counted0", "counted1", "counted2",
                 "counted3", "several", "effect0", "effect1", "effect2", "effect3", "effects",
@@ -458,19 +458,20 @@ final class LinkTest {
     void theBlocksOfATuneWithShortLoops() {
         TuneFile tune = TuneFile.read(ConformanceTest.schema(
                 LoopsTest.cases().get(2).tune()).file());
-        assertEquals(List.of("effect0", "effect1", "effects", "align"),
+        assertEquals(List.of("general0", "general1", "effect0", "effect1", "effects", "align"),
                 List.copyOf(Link.blocks(List.of(tune))));
         assertEquals(List.of("square", "square0", "square1", "loop", "loop0", "loop1", "four0",
-                "four1", "eight1", "effect0", "effect1", "effects", "align"),
+                "four1", "eight1", "general0", "general1", "effect0", "effect1", "effects",
+                "align"),
                 List.copyOf(Link.blocks(List.of(tune), 3, false)));
         assertEquals(List.of("square", "square1", "loop", "loop0", "loop1", "four1", "eight1",
-                "effect0", "effect1", "effects", "align"),
+                "general0", "general1", "effect0", "effect1", "effects", "align"),
                 List.copyOf(Link.blocks(List.of(tune), 2, false)));
         // a square beside a loop of 4 rows on effect 3
         TuneFile beside = TuneFile.read(ConformanceTest.schema(
                 LoopsTest.cases().get(7).tune()).file());
         assertEquals(List.of("square", "square2", "square3", "loop", "loop2", "loop3", "four3",
-                "effect2", "effect3", "effects", "align"),
+                "general2", "general3", "effect2", "effect3", "effects", "align"),
                 List.copyOf(Link.blocks(List.of(beside), 8, false)));
     }
 
@@ -508,7 +509,8 @@ final class LinkTest {
                 "mapped.ymxr: " + mapped);
         assertTrue(!mapped.contains("defer0") && !mapped.contains("defer1")
                 && !mapped.contains("defer3"), "mapped.ymxr: " + mapped);
-        assertEquals(List.of("effect0", "effect3", "effects", "defer0", "defer3", "align"),
+        assertEquals(List.of("general0", "general3", "effect0", "effect3", "effects", "defer0",
+                "defer3", "align"),
                 List.copyOf(blocks("deferred.ymxr")));
     }
 
@@ -942,10 +944,11 @@ final class LinkTest {
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
-        // the frame code of an effect is in three pieces: before the starts of
-        // the handlers, after them, and after the block of the rates
+        // the frame code of an effect is in four pieces: before and after the
+        // start for the general handler, after the other starts, and after the
+        // block of the rates
         var frame = java.util.stream.IntStream.range(0, 4).map(i -> plain.entrySet().stream()
-                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11)"))
+                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11|20)"))
                 .mapToInt(java.util.Map.Entry::getValue).sum()).summaryStatistics();
         String range = "each effect needs " + frame.getMin() + " to " + frame.getMax()
                 + " bytes of frame code in the plain core";

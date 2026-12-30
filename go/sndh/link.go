@@ -16,7 +16,8 @@ import (
 )
 
 // Kinds are the kinds of tick handler with a block. The general handler does
-// not have one, because it is part of the block of each effect.
+// not have one, because it is part of the block of each effect. Its start is
+// in the blocks general0 to general3.
 var Kinds = []string{"square", "one", "counted", "two", "three", "envelope", "countedthree",
 	"synced"}
 
@@ -63,6 +64,9 @@ var Blocks = func() []string {
 		for i := 0; i < 4; i++ {
 			all = append(all, fmt.Sprintf("%s%d", rows, i))
 		}
+	}
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("general%d", i))
 	}
 	all = append(all, "several")
 	for i := 0; i < 4; i++ {
@@ -412,6 +416,8 @@ func Kind(source *dtx.Table, counted bool) string {
 //     ratesync3 if a tune of the set also syncs a voice with that effect
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
+//   - general0 to general3 for each effect that starts a source on the general
+//     handler, and with short loops for each effect that is used
 //   - several if it starts a source that is counted or has several columns
 //   - target0 to count3 for the tests that the head of an effect needs
 //   - lookup if it has transformations, with the handlers of the lookup kinds
@@ -528,6 +534,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 			}
 			needed[fmt.Sprintf("effect%d", i)] = true
 			needed["effects"] = true
+			if loops != 0 {
+				needed[fmt.Sprintf("general%d", i)] = true
+			}
 			if buffered && ChangesOf(tune, i, maps) {
 				needed["change"] = true
 			}
@@ -595,6 +604,9 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				// the handlers for short loops needs the test of LP_MOST
 				if loops != 0 && other && ShortLoop(tune, s) {
 					needed[fmt.Sprintf("loop%d", i)] = true
+				}
+				if kind == "general" && other {
+					needed[fmt.Sprintf("general%d", i)] = true
 				}
 				if kind != "general" && other {
 					needed[kind] = true

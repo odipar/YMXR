@@ -2181,8 +2181,10 @@ from 28 on with `SNDH` at A + 12. After the first line come these lines.
    F is the field Timer.
 3. `{"part":"sndh","at":A}`.
 4. Emit 6.4 at A without a second kind line. The SNDH ends at 28 + B,
-   before any data and the relocation table. Count workspace bytes
-   to that end.
+   before any data and the relocation table. For V ≥ 8 it has Z more
+   zero bytes after that place, with Z at 38 relative to 28 (4.4). Count
+   workspace bytes to its end with these. If Z is above 4,194,304 or
+   28 + B is past the end of the file, use Z = 0.
 
 In the record of a program all offsets are from the start of the program
 (6.1): `to`, `at`, `state`, `subtunetable`, `work`, `pages` if it is not
