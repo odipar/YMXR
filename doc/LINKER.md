@@ -196,11 +196,11 @@ is in a link with `buzzer0`, for the restart of the envelope.
 sets R13 restarts the envelope at the start of the period (SPEC.md 4.3
 step 8). The block `buzzer0` calls the code for it where effect 0 writes
 its select. That code writes the volumes of the row without the
-envelope, then R11, R12, the select and R13, and the register steps of
-the row leave the last three registers out. A row that stops the effect
-makes the stop after the four effects (SPEC.md 4.3 step 3). Both calls
-come after the test of one bit, which is set if the last start of effect
-0 was on a target with R13.
+envelope, then R11, R12, the select and R13, and then the volumes with
+the envelope. The register steps of the row leave R11 to R13 out. A row
+that stops the effect makes the stop after the four effects (SPEC.md 4.3
+step 3). Both calls come after the test of one bit, which is set if the
+last start of effect 0 was on a target with R13.
 
 An effect has the block if its last start was on a target with R13, and
 a row stops it without a control column, or sets R13 together with its
