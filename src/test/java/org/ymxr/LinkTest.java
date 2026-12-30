@@ -168,6 +168,7 @@ final class LinkTest {
                 all.remove("cut");
                 all.remove("lookup");
                 all.remove("copysync");
+                all.remove("buzzercopy");
                 all.remove("claimcopysync");
                 all.remove("pitch");
                 all.remove("pitchcut");
@@ -412,7 +413,8 @@ final class LinkTest {
         assertEquals(List.of("square", "square0", "general1", "effect0", "effect1", "effects",
                 "count0", "align"),
                 List.copyOf(blocks("preempt.ymxr")));
-        assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "align"),
+        assertEquals(List.of("one", "one0", "effect0", "effects", "rate0", "ratesync0", "buzzer",
+                "buzzer0", "align"),
                 List.copyOf(blocks("retune.ymxr")));
         assertEquals(List.of("general1", "effect1", "effects", "align"),
                 List.copyOf(blocks("turrican.ymxr")));
@@ -423,7 +425,8 @@ final class LinkTest {
         assertEquals(List.of("envelope", "envelope0", "several", "effect0", "effects", "align"),
                 List.copyOf(blocks("envelope-counted.ymxr")));
         assertEquals(List.of("two", "two1", "two3", "three", "three0", "three2", "several",
-                "effect0", "effect1", "effect2", "effect3", "effects", "count0", "align"),
+                "effect0", "effect1", "effect2", "effect3", "effects", "count0", "buzzer", "buzzer2",
+                "align"),
                 List.copyOf(blocks("voices.ymxr")));
     }
 
@@ -660,16 +663,19 @@ final class LinkTest {
     }
 
     /** All tunes of a set run the code of {@code rate0}. If one of them
-     *  starts a source of effect 0 on a sync target, the code must test
-     *  whether the timer runs, also if another one has the row that needs
-     *  {@code rate0}. */
+     *  starts a source of effect 0 on a sync target or on one with R13, the
+     *  code must test whether the timer runs, also if another one has the row
+     *  that needs {@code rate0}. */
     @Test
     void theRatesOfASetWithASync() throws IOException {
+        TuneFile synergy = TuneFile.read(Files.readAllBytes(KIT.resolve("synergy.ymxr")));
         TuneFile retune = TuneFile.read(Files.readAllBytes(KIT.resolve("retune.ymxr")));
         TuneFile even = TuneFile.read(Files.readAllBytes(KIT.resolve("sync-even.ymxr")));
-        assertTrue(!Link.blocks(List.of(retune)).contains("ratesync0"));
+        assertTrue(!Link.blocks(List.of(synergy)).contains("ratesync0"));
+        assertTrue(Link.blocks(List.of(retune)).containsAll(List.of("buzzer0", "ratesync0")));
         assertTrue(!Link.blocks(List.of(even)).contains("rate0"));
-        for (List<TuneFile> set : List.of(List.of(retune, even), List.of(even, retune))) {
+        for (List<TuneFile> set : List.of(List.of(synergy, even), List.of(even, synergy),
+                List.of(synergy, retune))) {
             assertTrue(Link.blocks(set).containsAll(List.of("rate0", "ratesync0")));
         }
     }
@@ -944,11 +950,11 @@ final class LinkTest {
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
-        // the frame code of an effect is in four pieces: before and after the
-        // start for the general handler, after the other starts, and after the
-        // block of the rates
+        // the frame code of an effect is in five pieces: before and after the
+        // start for the general handler, after the other starts, after the
+        // block of the rates, and after that for the start on R13
         var frame = java.util.stream.IntStream.range(0, 4).map(i -> plain.entrySet().stream()
-                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11|20)"))
+                .filter(e -> e.getKey().matches("effect" + i + "_(1|5|11|20|31)"))
                 .mapToInt(java.util.Map.Entry::getValue).sum()).summaryStatistics();
         String range = "each effect needs " + frame.getMin() + " to " + frame.getMax()
                 + " bytes of frame code in the plain core";

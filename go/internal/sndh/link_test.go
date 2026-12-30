@@ -255,17 +255,22 @@ func TestAPairOnAnUnusedEffectHasTheBlocksOfTheEffect(t *testing.T) {
 }
 
 // All tunes of a set run the code of rate0. If one of them starts a source of
-// effect 0 on a sync target, the code must test whether the timer runs, also
-// if another one has the row that needs rate0.
+// effect 0 on a sync target or on one with R13, the code must test whether the
+// timer runs, also if another one has the row that needs rate0.
 func TestTheRatesOfASetWithASync(t *testing.T) {
-	retune, even := kitTune(t, "retune.ymxr"), kitTune(t, "sync-even.ymxr")
-	if blocks := sndh.BlocksOf([]ymxr.File{retune}, 0, false); slices.Contains(blocks, "ratesync0") {
+	synergy, even := kitTune(t, "synergy.ymxr"), kitTune(t, "sync-even.ymxr")
+	retune := kitTune(t, "retune.ymxr")
+	if blocks := sndh.BlocksOf([]ymxr.File{synergy}, 0, false); slices.Contains(blocks, "ratesync0") {
+		t.Errorf("synergy.ymxr has %v", blocks)
+	}
+	if blocks := sndh.BlocksOf([]ymxr.File{retune}, 0, false); !slices.Contains(blocks, "buzzer0") ||
+		!slices.Contains(blocks, "ratesync0") {
 		t.Errorf("retune.ymxr has %v", blocks)
 	}
 	if blocks := sndh.BlocksOf([]ymxr.File{even}, 0, false); slices.Contains(blocks, "rate0") {
 		t.Errorf("sync-even.ymxr has %v", blocks)
 	}
-	for _, set := range [][]ymxr.File{{retune, even}, {even, retune}} {
+	for _, set := range [][]ymxr.File{{synergy, even}, {even, synergy}, {synergy, retune}} {
 		blocks := sndh.BlocksOf(set, 0, false)
 		if !slices.Contains(blocks, "rate0") || !slices.Contains(blocks, "ratesync0") {
 			t.Errorf("the set has %v", blocks)
