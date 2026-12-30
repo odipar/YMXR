@@ -2,6 +2,7 @@ package org.ymxr;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.NoSuchFileException;
@@ -314,6 +315,33 @@ final class Ymxs {
         Multi multi = tool.heard(new Multi(tunes));
         tool.warnings(multi);
         return multi;
+    }
+
+    /** The end of the message of {@link #noStructure} for a tool that needs a
+     *  tune file. */
+    static final String TO_TUNE = "ymxs-to-ymxr makes a tune file from it";
+
+    /** Ends the tool with exit code 1 if the file is a YMXS structure (tools.md
+     *  3.9). {@code file} is the name of the file, or empty for standard
+     *  input, and {@code instead} is the end of the message, with the tool for
+     *  a structure. */
+    static void noStructure(Tool tool, String file, byte[] data, String instead) {
+        if (isStructure(data)) {
+            throw tool.wrong(Tool.WRONG, (file.isEmpty() ? "" : file + ": ")
+                    + "this is a YMXS structure: " + instead);
+        }
+    }
+
+    /** Whether the data begins as JSON and has the string "ymxs", the format
+     *  of a structure. */
+    static boolean isStructure(byte[] data) {
+        int at = data.length >= 3 && (data[0] & 0xFF) == 0xEF && (data[1] & 0xFF) == 0xBB
+                && (data[2] & 0xFF) == 0xBF ? 3 : 0;
+        while (at < data.length && " \t\r\n".indexOf(data[at]) >= 0) {
+            at++;
+        }
+        return at < data.length && data[at] == '{'
+                && new String(data, StandardCharsets.ISO_8859_1).contains("\"ymxs\"");
     }
 
     /** The reason why a file cannot be read, in the words of the Go tree. The

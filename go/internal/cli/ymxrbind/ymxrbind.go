@@ -29,6 +29,7 @@ func Main() {
 	bank := flags.UseOf(t, args, host)
 	said := report.Of(t.Reports())
 	tune := t.Bytes()
+	flags.NoStructure(t, "", tune, flags.ToTune)
 	if ymxr.IsMulti(tune) {
 		t.Wrong(tool.Wrong, "this is a multi file of several tunes, and a bound tune is"+
 			" one tune: ymxr-sndh reads a multi file")

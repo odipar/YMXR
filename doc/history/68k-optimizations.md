@@ -4,8 +4,8 @@ A review of the player proposed several changes, and each was tried in a
 prototype. This document has what they saved. The prototypes were
 temporary copies of commit `3e4970c`, release 0.36.0. Costs are in
 cycles of the 68000 unless a table says otherwise. The [review][review]
-describes the changes, and [performance](performance.md) has the costs
-of the current player, with ticks.
+describes the changes, and [performance](../performance.md) has the
+costs of the current player, with ticks.
 
 [review]: https://github.com/odipar/YMXR/blob/d56ce152361344c44667b0e6e7dedc6a16a4b8da/doc/68k-optimizations.md
 
@@ -13,11 +13,11 @@ of the current player, with ticks.
 
 | Operation or resource | Cost or bound |
 |---|---|
-| [Mapped tick, `LKEY`](../68k/player/lookup_ticks.S) | 24 extra cycles to store the key before the PC-relative read, excluding setup and remaps |
-| [Counted tick, `TICKC`](../68k/player/ticks.S) | Omitting the end comparison saves at most 20 cycles per ordinary tick, before copying and setup. An end marker needs bit 7 free. |
+| [Mapped tick, `LKEY`](../../68k/player/lookup_ticks.S) | 24 extra cycles to store the key before the PC-relative read, excluding setup and remaps |
+| [Counted tick, `TICKC`](../../68k/player/ticks.S) | Omitting the end comparison saves at most 20 cycles per ordinary tick, before copying and setup. An end marker needs bit 7 free. |
 | Prepacked writes (estimate) | `2 + 2w` bytes per frame for a count and `w` select/value words, before indexing or compression |
 | `WS_SOURCES` (starts and loops) and `WS_WIDE` | 2,032 bytes reserved, and in a linked player 16 for each source |
-| [Buffered program](buffered.md#events-near-a-frame-boundary) | G in MFP cycles, 506 for voice sync and 102 for other effects |
+| [Buffered program](../buffered.md#events-near-a-frame-boundary) | G in MFP cycles, 506 for voice sync and 102 for other effects |
 
 ## Measurements
 
@@ -56,14 +56,14 @@ Timer C in Hatari. Both runs had the same ticks and rows.
 | 50 Hz | 2,161 | 720 | 416 | 224 |
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
-The [stub](../68k/YMXR_prg.S) has the shorter masks at `tick` since
+The [stub](../../68k/YMXR_prg.S) has the shorter masks at `tick` since
 0.44.0.
 
 ### Effect record lookup
 
 In the prototype a table of offsets replaced a multiplication in
 [`ymxr_widestart` and both versions of
-`ymxr_widereset`](../68k/player/start.S). The player still has the
+`ymxr_widereset`](../../68k/player/start.S). The player still has the
 multiplication. The table added 16 bytes to a core. On eleven dumps and
 ten tunes of the kit the player returned the same values, and wrote to
 the chips in the same order. The dumps were not faster. These tunes of
@@ -79,12 +79,12 @@ the kit were:
 
 ### Repeating tunes
 
-Up to 0.43.0 [`YMXR_play`](../68k/player/play.S) counted the rows in
+Up to 0.43.0 [`YMXR_play`](../../68k/player/play.S) counted the rows in
 `WS_ROWS` for every tune. It tested the number at entry, lowered it
 after the writes, and set it again when the tune repeated. For a tune
 that repeats and has no claims this is not needed, because [DTX goes to
-the repeat row by itself](../68k/player/init.S). The prototype left the
-counting out, and assumed that every tune was such a tune. Without
+the repeat row by itself](../../68k/player/init.S). The prototype left
+the counting out, and assumed that every tune was such a tune. Without
 ticks, the result and the order of the writes were the same, also across
 a repeat. Since 0.44.0 the player leaves the counting out for such a
 tune.
@@ -112,10 +112,10 @@ tune.
 ### Two handlers for a square
 
 Since 0.44.0 each effect has two handlers for a square, one for each row
-([`SQUARE`](../68k/player/ticks.S)). A handler writes its row and then
-aims the vector at the other one. The plain core had them first. The
-table has the change when the other cores got them too. The sizes are
-those of the core before linking, without the monitor.
+([`SQUARE`](../../68k/player/ticks.S)). A handler writes its row and
+then aims the vector at the other one. The plain core had them first.
+The table has the change when the other cores got them too. The sizes
+are those of the core before linking, without the monitor.
 
 | Core | Bytes | Cycles a tick | Cycles of a start over a running square |
 | --- | ---: | ---: | ---: |
@@ -132,16 +132,16 @@ reset reads the vector, and a deferred start waits in the handler of row
 ### A handler for each row of a short loop
 
 A source of 3 to 16 rows can have [the same
-form](../68k/player/loops.S), with one handler for each row. In place of
-stepping a pointer and testing for the end, a tick writes a word into the
-vector. That saves 24 cycles, or 48 through a transformation, because the
-row in the instruction is already transformed.
+form](../../68k/player/loops.S), with one handler for each row. In place
+of stepping a pointer and testing for the end, a tick writes a word into
+the vector. That saves 24 cycles, or 48 through a transformation,
+because the row in the instruction is already transformed.
 
 What does it cost? A start writes every row, at 42 cycles a row, or 64
 through a transformation. The linker therefore selects these handlers
-[by a model of the tune](LINKER.md#short-loops), and a core that is not
-linked plays as before. See the [cycles of a tick and of a
-start](performance.md#short-loops) and the [gain in two
+[by a model of the tune](../LINKER.md#short-loops), and a core that is
+not linked plays as before. See the [cycles of a tick and of a
+start](../performance.md#short-loops) and the [gain in two
 songs](opportunities.md#short-loops).
 
 | Handlers of one effect | Bytes |

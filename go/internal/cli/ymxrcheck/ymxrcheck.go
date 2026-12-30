@@ -164,7 +164,8 @@ func says(verdicts *strings.Builder, one result) {
 }
 
 // dumps returns the files to check: those that are named, and for a directory
-// the .ym and .ymxr files directly in it.
+// the .ym and .ymxr files directly in it. A directory without these is an
+// error.
 func dumps(named []string) ([]string, error) {
 	var out []string
 	for _, name := range named {
@@ -193,6 +194,9 @@ func dumps(named []string) ([]string, error) {
 				continue
 			}
 			under = append(under, path)
+		}
+		if len(under) == 0 {
+			return nil, fmt.Errorf("no .ym or .ymxr file in %s", name)
 		}
 		sort.Strings(under)
 		out = append(out, under...)

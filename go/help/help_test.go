@@ -42,18 +42,24 @@ func TestEachCommandHasAText(t *testing.T) {
 		if !strings.HasSuffix(text, "/doc/tools.md\n") {
 			t.Errorf("%s: the last line is the URL of tools.md", command.Name())
 		}
+		if !shared[command.Name()] && !strings.HasSuffix(text,
+			"/YMXR/blob/v"+Version()+"/doc/tools.md\n") {
+			t.Errorf("%s: the URL is that of the release", command.Name())
+		}
 	}
 }
 
-// Each of the three names for the help is a flag anywhere in the arguments.
+// Each name for the help or the release is a flag anywhere in the arguments.
 // An argument that only begins with one of them is another flag.
 func TestAsked(t *testing.T) {
-	for _, args := range [][]string{{"-help"}, {"-h"}, {"--help"}, {"-zz", "-h"}, {"one.ymxs", "--help"}} {
+	for _, args := range [][]string{{"-help"}, {"-h"}, {"--help"}, {"-zz", "-h"}, {"one.ymxs", "--help"},
+		{"-version"}, {"-zz", "--version"}} {
 		if !Asked(args) {
-			t.Errorf("%v is a call for the help", args)
+			t.Errorf("%v is a call for the help or the release", args)
 		}
 	}
-	for _, args := range [][]string{{}, {"-hz"}, {"-helpful"}, {"-tHelp"}, {"help"}} {
+	for _, args := range [][]string{{}, {"-hz"}, {"-helpful"}, {"-tHelp"}, {"help"},
+		{"-versions"}, {"version"}} {
 		if Asked(args) {
 			t.Errorf("%v is a call of the tool", args)
 		}

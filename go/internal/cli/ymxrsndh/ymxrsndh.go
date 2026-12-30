@@ -32,10 +32,14 @@ func Main() {
 	options.Bank = flags.UseOf(t, args, host)
 	said := report.Of(t.Reports())
 	var read Tunes
+	instead := "ymxs-to-sndh reads it"
+	if host || least > 0 {
+		instead = flags.ToTune
+	}
 	if len(files) == 0 {
-		read = TunesOf(t, t.Bytes())
+		read = TunesOf(t, t.Bytes(), instead)
 	} else {
-		read = TunesOfFiles(t, files)
+		read = TunesOfFiles(t, files, instead)
 	}
 	if least > 0 {
 		bank := banked(t, read, least, said)
@@ -167,8 +171,10 @@ func IsTunes(file []byte) bool {
 }
 
 // TunesOf returns the subtunes in a file from standard input. A tune file is
-// one subtune without a name. A multi file has several, with their names.
-func TunesOf(t *tool.Tool, file []byte) Tunes {
+// one subtune without a name. A multi file has several, with their names. For
+// a YMXS structure see flags.NoStructure.
+func TunesOf(t *tool.Tool, file []byte, instead string) Tunes {
+	flags.NoStructure(t, "", file, instead)
 	if !ymxr.IsMulti(file) {
 		return Tunes{Tunes: [][]byte{file}, Names: []string{""}}
 	}
@@ -183,14 +189,16 @@ func TunesOf(t *tool.Tool, file []byte) Tunes {
 // one subtune. Its name is that in the file, or else the file name without
 // its extension, as in ymxr-multi. A multi file has several, with their
 // names. If a file cannot be read, the exit code is 2. If a multi file is not
-// correct, it is 1, and the name of the file comes before the message.
-func TunesOfFiles(t *tool.Tool, files []string) Tunes {
+// correct, it is 1, and the name of the file comes before the message. For a
+// YMXS structure see flags.NoStructure.
+func TunesOfFiles(t *tool.Tool, files []string, instead string) Tunes {
 	var out Tunes
 	for _, name := range files {
 		file, err := os.ReadFile(name)
 		if err != nil {
 			t.Wrong(tool.Failed, "cannot read "+name+": "+flags.Reason(err))
 		}
+		flags.NoStructure(t, name, file, instead)
 		if ymxr.IsMulti(file) {
 			read, err := ymxr.ReadMulti(file)
 			if err != nil {

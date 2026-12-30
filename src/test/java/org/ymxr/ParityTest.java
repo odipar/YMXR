@@ -2661,6 +2661,9 @@ final class ParityTest {
     private static TreeSet<String> flagsOf(Map<String, List<String>> table, String tool) {
         var row = java.util.Objects.requireNonNull(table.get("`" + tool + "`"), tool);
         TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
+        if (!SHARED.contains(tool)) {
+            flags.add("-version");
+        }
         Matcher named = Pattern.compile("`([^`]+)`(?: except ((?:`[^`]+`(?:, | and )?)+))?").matcher(row.getLast());
         while (named.find()) {
             String one = named.group(1);
@@ -2679,22 +2682,35 @@ final class ParityTest {
 
     /**
      * The help of each tool, with each of its three names and after an
-     * unknown flag. It must be the text in go/help, or in YMXS for its five
-     * commands, with exit code 0, and have a line for each flag in the row of
-     * the tool in tools.md 2.
+     * unknown flag. It must be the text in go/help with the release in its
+     * link, or that in YMXS for its five commands, with exit code 0, and have
+     * a line for each flag in the row of the tool in tools.md 2. The tools of
+     * YMXR must also print their release.
      */
     @Test
     void theHelpIsTheSameInBothTreesAndListsTheFlags() throws Exception {
         var table = section2();
+        String release = Files.readString(Path.of("go", "help", "version.txt")).strip();
         Pattern line = Pattern.compile("^  (-\\S+)", Pattern.MULTILINE);
         for (String tool : EVERY_TOOL) {
             byte[] text = SHARED.contains(tool) ? org.ymxs.tool.Help.text(tool)
-                    : Files.readAllBytes(Path.of("go", "help", tool + ".txt"));
+                    : Files.readString(Path.of("go", "help", tool + ".txt"))
+                            .replace("/blob/vVERSION/", "/blob/v" + release + "/")
+                            .getBytes(StandardCharsets.UTF_8);
             for (List<String> flags : List.of(List.of("-help"), List.of("-h"),
                     List.of("--help"), List.of("-zz", "-h"))) {
                 Ran ran = same(tool, new byte[0], flags.toArray(new String[0]));
                 assertEquals(0, ran.exit(), tool + " " + flags + ": " + ran.said());
                 assertArrayEquals(text, ran.out(), tool + " " + flags + " writes its help");
+            }
+            if (!SHARED.contains(tool)) {
+                for (List<String> flags : List.of(List.of("-version"), List.of("-zz", "--version"))) {
+                    Ran ran = same(tool, new byte[0], flags.toArray(new String[0]));
+                    assertEquals(0, ran.exit(), tool + " " + flags + ": " + ran.said());
+                    assertEquals(tool + " " + release + "\n",
+                            new String(ran.out(), StandardCharsets.UTF_8));
+                }
+                assertArrayEquals(text, same(tool, new byte[0], "-version", "-help").out());
             }
             TreeSet<String> listed = new TreeSet<>();
             Matcher flag = line.matcher(new String(text, StandardCharsets.UTF_8));
@@ -2702,6 +2718,51 @@ final class ParityTest {
                 listed.add(flag.group(1));
             }
             assertEquals(flagsOf(table, tool), listed, tool + "'s help lists the flags of tools.md 2");
+        }
+    }
+
+    /** A YMXS structure as input of the tools that read a tune file or an SNDH
+     *  file (tools.md 3.9): the message must have the tool that reads it. */
+    @Test
+    void aStructureIsAnErrorWithTheToolThatReadsIt() throws Exception {
+        byte[] json = concat(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '\n'},
+                org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
+                        .getBytes(StandardCharsets.UTF_8));
+        String file = Files.write(Files.createTempDirectory(scratch, "ymxr-structure")
+                .resolve("fade.ymxs"), json).toString();
+        String tune = "ymxs-to-ymxr makes a tune file from it";
+        for (String[] call : new String[][] {{"ymxr-prg", "ymxs-to-prg reads it"},
+                {"ymxr-prg", "ymxs-to-prg reads it", "-lean"},
+                {"ymxr-sndh", "ymxs-to-sndh reads it"}, {"ymxr-sndh", tune, "-host"},
+                {"ymxr-sndh", tune, "-bank"}, {"ymxr-bind", tune}, {"ymxr-trace", tune}}) {
+            Ran ran = same(call[0], json, Arrays.copyOfRange(call, 2, call.length));
+            assertEquals(1, ran.exit(), call[0]);
+            assertEquals(call[0] + ": this is a YMXS structure: " + call[1] + "\n", ran.said());
+        }
+        for (String[] call : new String[][] {{"ymxr-prg", "ymxs-to-prg reads it", file},
+                {"ymxr-prg", "ymxs-to-prg reads it", file, file},
+                {"ymxr-sndh", "ymxs-to-sndh reads it", file}, {"ymxr-multi", tune, file}}) {
+            Ran ran = same(call[0], new byte[0], Arrays.copyOfRange(call, 2, call.length));
+            assertEquals(1, ran.exit(), call[0]);
+            assertEquals(call[0] + ": " + file + ": this is a YMXS structure: " + call[1] + "\n",
+                    ran.said());
+        }
+        Ran other = same("ymxr-sndh", "{\"a\": 1}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(other.said().contains("YMXS"), other.said());
+    }
+
+    /** ymxr-check with a directory without a dump or a tune file ends with
+     *  exit code 2, also if another path in the call has one (tools.md 8.6). */
+    @Test
+    void aDirectoryWithoutTunesIsAnErrorOfTheCheck() throws Exception {
+        Path empty = Files.createTempDirectory(scratch, "ymxr-empty");
+        Files.writeString(empty.resolve("read.me"), "text");
+        String tune = "doc/conformance/tunes/plays-once.ymxr";
+        for (String[] paths : new String[][] {{empty.toString()}, {tune, empty.toString()}}) {
+            Ran ran = same("ymxr-check", new byte[0], paths);
+            assertEquals(2, ran.exit(), ran.said());
+            assertEquals("ymxr-check: no .ym or .ymxr file in " + empty + "\n", ran.said());
+            assertEquals(0, ran.out().length);
         }
     }
 

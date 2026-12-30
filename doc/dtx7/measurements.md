@@ -35,8 +35,9 @@ tune and 1,536 on `square-sync`.
 
 Dopaminehufter and En Route needed `-abs`. A script around the rig read
 the cost of each frame for p99. All 50 runs matched the specification.
-The player has a [shorter play call](../opportunities.md#in-the-player)
-since then, for every DTX variant.
+The player has a [shorter play
+call](../history/opportunities.md#in-the-player) since then, for every
+DTX variant.
 
 The reader code is outside the totals below, and a set has it once. Its
 size in bytes:
@@ -359,9 +360,9 @@ and DTX 0.19.4, the first with two rings in a page:
 source for a sample at several volumes. The figures for one ring in a
 page are from the last tools and player without two, and without
 `-pairs`. They differ from those above for two reasons. The [play
-call](../opportunities.md#in-the-player) is shorter since then, and
-registers that are never heard stay unset, so Deeper - DDrums, Jazz Type
-Thing and `square-sync` have one or two live columns fewer.
+call](../history/opportunities.md#in-the-player) is shorter since then,
+and registers that are never heard stay unset, so Deeper - DDrums, Jazz
+Type Thing and `square-sync` have one or two live columns fewer.
 
 ## A limit on nested calls
 

@@ -1829,6 +1829,16 @@ final class BinariesTest {
                 "BINARIES.md 4.6 has another version than pom.xml, " + version.group(1));
     }
 
+    /** The release that the tools print for -version must be the first version
+     *  in pom.xml (tools.md 20.3). */
+    @Test
+    void theToolsHaveTheVersionOfThePom() throws IOException {
+        Matcher version = Pattern.compile("<version>([^<]+)</version>")
+                .matcher(Files.readString(Path.of("pom.xml")));
+        assertTrue(version.find());
+        assertEquals(version.group(1), Help.version(), "go/help/version.txt");
+    }
+
     /** The number of the release in the two fronts of a host player must be
      *  that of the first version in pom.xml (BINARIES.md 7.1). */
     @Test

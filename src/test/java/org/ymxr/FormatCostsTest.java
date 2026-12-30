@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 final class FormatCostsTest {
 
     private static final Path PERFORMANCE = Path.of("doc/performance.md");
-    private static final Path PLAN = Path.of("doc/plan.md");
+    private static final Path PLAN = Path.of("doc/history/plan.md");
     private static final Path REQUIREMENTS = Path.of("doc/requirements.md");
     private static final Path CHARTS = Path.of("doc/performance");
     private static final String TURRICAN = "Turrican - world 4-3";

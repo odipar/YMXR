@@ -195,12 +195,12 @@ DTX3 uses [ST4](https://github.com/odipar/ST4), and DTX4 to DTX7 use
 See the [glossary](doc/glossary.md) and
 [chip terminology](doc/terminology.md).
 For design history see [requirements](doc/requirements.md),
-[experiments](doc/experiments.md), [estimates](doc/plan.md),
-[68000 prototype results](doc/68k-optimizations.md) and the
-[earlier lazy core](doc/lazy.md).
+[experiments](doc/experiments.md), [estimates](doc/history/plan.md),
+[68000 prototype results](doc/history/68k-optimizations.md) and the
+[earlier lazy core](doc/history/lazy.md).
 For proposals that save cycles, memory or code see
-[opportunities](doc/opportunities.md).
-See [reported failures](doc/ordinary-tune-failures.md)
+[opportunities](doc/history/opportunities.md).
+See [reported failures](doc/history/ordinary-tune-failures.md)
 and [releases](doc/RELEASES.md) for version differences.
 
 </details>

@@ -6,6 +6,7 @@
 package flags
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -728,6 +729,30 @@ func Reason(err error) string {
 		return at.Err.Error()
 	}
 	return err.Error()
+}
+
+// ToTune is the end of the message of NoStructure for a tool that needs a tune
+// file.
+const ToTune = "ymxs-to-ymxr makes a tune file from it"
+
+// NoStructure ends the tool with exit code 1 if the file is a YMXS structure
+// (doc/tools.md 3.9). file is the name of the file, or empty for standard
+// input, and instead is the end of the message, with the tool for a structure.
+func NoStructure(t *tool.Tool, file string, data []byte, instead string) {
+	if !IsStructure(data) {
+		return
+	}
+	if file != "" {
+		file += ": "
+	}
+	t.Wrong(tool.Wrong, file+"this is a YMXS structure: "+instead)
+}
+
+// IsStructure reports whether the data begins as JSON and has the string
+// "ymxs", the format of a structure.
+func IsStructure(data []byte) bool {
+	data = bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF")), " \t\r\n")
+	return bytes.HasPrefix(data, []byte("{")) && bytes.Contains(data, []byte(`"ymxs"`))
 }
 
 // Ended ends the tool with this error of a file that it makes. The exit code

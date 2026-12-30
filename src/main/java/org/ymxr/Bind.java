@@ -37,6 +37,7 @@ final class Bind {
         @Nullable Bank bank = Bank.used(tool, flags, host);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
+        Ymxs.noStructure(tool, "", tune, Ymxs.TO_TUNE);
         if (Multi.is(tune)) {
             throw tool.wrong(Tool.WRONG, "this is a multi file of several tunes, and a bound"
                     + " tune is one tune: ymxr-sndh reads a multi file");

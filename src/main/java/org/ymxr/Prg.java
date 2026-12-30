@@ -903,6 +903,9 @@ final class Prg {
         return -1;
     }
 
+    /** The end of the message for a YMXS structure ({@link Ymxs#noStructure}). */
+    private static final String INSTEAD = "ymxs-to-prg reads it";
+
     /**
      * {@code ymxr-prg}: writes a program to standard output, for an SNDH
      * file, or for tune files and multi files. It plays {@code -rROWS} rows,
@@ -932,6 +935,7 @@ final class Prg {
         byte @Nullable [] one = null;
         if (files.isEmpty()) {
             one = tool.bytes();
+            Ymxs.noStructure(tool, "", one, INSTEAD);
         } else if (files.size() == 1) {
             try {
                 one = Files.readAllBytes(Path.of(files.get(0)));
@@ -939,6 +943,7 @@ final class Prg {
                 throw tool.wrong(Tool.FAILED, "cannot read " + files.get(0) + ": "
                         + Ymxs.reason(failed));
             }
+            Ymxs.noStructure(tool, files.get(0), one, INSTEAD);
         }
         byte[] sndh;
         boolean written = one != null && !Sndh.tunes(one);
@@ -955,8 +960,9 @@ final class Prg {
             sndh = Objects.requireNonNull(one);
         } else {
             sndh = Sndh.linked(tool, call,
-                    files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
-                            : Sndh.tunes(tool, files), report, true);
+                    files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one),
+                                    INSTEAD)
+                            : Sndh.tunes(tool, files, INSTEAD), report, true);
         }
         byte[] prg;
         try {
