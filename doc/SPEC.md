@@ -1627,8 +1627,8 @@ count as 0 and the select does not change.
    0 for cut 0.
 7. If the tune has syncs (1.12.1), and step 5 started a stopped timer on
    a sync target, make a sync (1.12.3), as below.
-8. If the row sets R13, and step 5 started a stopped timer on a target
-   with R13, restart the envelope, as below.
+8. If the row sets R13, and step 5 started a stopped timer of an effect
+   on R13, restart the envelope, as below.
 
 **Step 3.** The first row that applies:
 
@@ -1670,19 +1670,29 @@ there.
 At a start the player writes R11 and R12 before the write of the select,
 and R13 directly after it.
 
-**The end of an effect on R13.** The effect ends at a stop, or if step 2
-replaces its target by one without R13. The player writes the three
-registers directly after the last tick:
+An effect is on R13 if its last start was on such a target, also if that
+start is pending (4.8). A row that sets only the target does not change
+this (5.2.1).
 
-- For another target, in step 2.
+**The end of an effect on R13.** The effect ends at a stop, or at an
+immediate start on a target without R13. The player writes the three
+registers after the last tick:
+
+- For a start with bit 6 of K set, directly after step 1 has stopped the
+  timer.
+- For a start without it, after the steps of the four effects, because
+  the running source can have a tick until step 3.
 - For a stop with K unset, after the steps of the four effects. The
   timer also stops there. If the row leaves R13 unset, only the stop is
   made. A stop waits because a later effect of the row can start on R13.
-  If one does, or if its target changes as above, the stop comes
-  directly before the writes of that effect.
+
+If step 8 applies to a later effect of the row, or if that effect ends
+with bit 6 of K set, a stop that waits comes directly before the writes
+of that effect, and these are the only writes of the three.
 
 The first effect of a row that writes R13 in this way writes it for the
-effects that end after it. A stop after that comes in step 3.
+effects that end after it. A stop after that comes in step 3. At a
+deferred start the running source goes on, so 4.4 writes the three.
 
 For ticks during these steps see 4.2.1. If N is 0 and all other columns
 are unset, the effect goes on without a change.

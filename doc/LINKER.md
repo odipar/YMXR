@@ -197,11 +197,13 @@ sets R13 restarts the envelope at the start of the period (SPEC.md 4.3
 step 8). The block `buzzer0` calls the code for it where effect 0 writes
 its select. That code writes R11, R12, the select and R13, and the
 register steps of the row leave the three registers out. A row that
-stops the effect makes the stop after the four effects (SPEC.md 4.3
-step 3). Init also writes a call over the instruction that stores the
-target of the effect. Where a row changes the target to one without R13,
-that code writes the three registers (SPEC.md 4.3 step 2). In a player
-without `buzzer0`, effect 0 does not have these calls.
+stops the effect makes the stop after the four effects (SPEC.md 4.3 step
+3). Both calls come after the test of one bit, which is set if the last
+start of effect 0 was on a target with R13. Init writes a call for this
+bit over the instruction that masks the source column. If a row starts a
+source on a target without R13, that code also ends the effect on R13
+(SPEC.md 4.3). In a player without `buzzer0`, effect 0 does not have
+these calls.
 
 **Cuts.** A start with a cut 1 to 127, and a recut, need `cut`, the
 remap block of the effect, and the counted handler for that number of
