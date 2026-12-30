@@ -1077,18 +1077,6 @@ func pad(out *bytes.Buffer) {
 	}
 }
 
-// Clean returns only the printable ASCII characters of a text. A title can
-// come from the header of a dump, which can have any bytes.
-func Clean(said string) string {
-	out := make([]rune, 0, len(said))
-	for _, c := range said {
-		if c >= 0x20 && c < 0x7F {
-			out = append(out, c)
-		}
-	}
-	return string(out)
-}
-
 // ChosenLoops returns the effects with a handler for each row of a short loop
 // in the core that chosen returns for these tunes (LoopsOf). It is 0 for a
 // complete core, and for one with deferred starts or with the ring, which does

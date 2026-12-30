@@ -76,7 +76,7 @@ final class HostTest {
         assertEquals(1, Tune.getWord(file, Host.TABLE_AT), "a table of one tune");
         int room = Tune.getLong(file, Host.ROOM_AT);
         int reader = Tune.getLong(file, Host.READER_AT);
-        assertEquals(0, room % 4);
+        assertEquals(0, (room - FRONT) % 4, "a multiple of 4 from the start of the core");
         assertEquals(made.room(), Tune.getLong(file, Host.ROOM_BYTES_AT));
         assertEquals(room + made.room(), reader, "the reader follows the room");
         assertEquals(file.length, reader + made.reader(), "the reader is the last part");

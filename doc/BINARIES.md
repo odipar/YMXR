@@ -1044,9 +1044,9 @@ handler (5.5). After the core that leaves 32,767 - even(L) + field 26
 bytes. If the pages and the subtunes need more, use absolute reads.
 
 **3.2 Tags.** They are written in the order of the table. A text has
-only the bytes $20 to $7E, others are left out, and a zero byte ends it.
-The test for a blank or empty text is made after the other bytes are
-left out. There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has
+only the bytes $20 to $7E, and a zero byte ends it. Letters with an
+accent are written without it, and other characters are left out
+(tools.md 12.1). The test for a blank or empty text is made after that. There is one tag for the clock, `TC` or `!V` (5.4). `FLAG` has
 the timers that any subtune claims. A reader must also accept files from
 before 0.4.15, which do not have `TIME`. There `HDNS` follows `FRMS` or
 `!#SN` (6.4).

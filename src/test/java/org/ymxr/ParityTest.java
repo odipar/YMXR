@@ -1859,6 +1859,43 @@ final class ParityTest {
                 .toArray(String[]::new);
     }
 
+    /** The tags have a letter without its accent, and each tool that writes
+     *  them must print the same warnings for the texts that differ (tools.md
+     *  12.1). The first title has every character of two blocks of Unicode
+     *  with accents, and the signs that word processors write. */
+    @Test
+    void aTitleWithAccentsIsTheSameTagInBothTrees() throws Exception {
+        org.ymxs.YMXS.Tune tune = org.ymxs.Text.read(new String(both("ym-to-ymxs",
+                Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym")), "-silent"),
+                StandardCharsets.UTF_8)).tunes().get(0);
+        StringBuilder all = new StringBuilder("\t");
+        java.util.stream.IntStream.concat(java.util.stream.IntStream.range(0x80, 0x250),
+                java.util.stream.IntStream.of(0x1E9E)).forEach(all::appendCodePoint);
+        java.util.stream.IntStream.range(0x2010, 0x2030).forEach(all::appendCodePoint);
+        List<org.ymxs.YMXS.Tune> tunes = new ArrayList<>();
+        for (String title : List.of(all.toString(), "\u00dcber alles", "plain", "\u65e5")) {
+            tunes.add(new org.ymxs.YMXS.Tune(new org.ymxs.YMXS.Metadata(title, "J\u00f6rg",
+                    "", "", ""), tune.rate(), tune.sources(), tune.transformations(),
+                    tune.table()));
+        }
+        byte[] json = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(tunes))
+                .getBytes(StandardCharsets.UTF_8);
+        String said = same("ymxs-to-sndh", json, "-silent").said();
+        for (String name : List.of("the composer in the tags is \"Jorg\"",
+                "the name of subtune 2 in the tags is \"Uber alles\"",
+                "the name of subtune 4 in the tags is \"(untitled)\"")) {
+            assertTrue(said.contains("ymxs-to-sndh: warning: " + name
+                    + ": a tag has only the characters $20 to $7E\n"), said);
+        }
+        assertEquals(4, said.lines().count(), said);
+        assertTrue(new String(both("ymxs-to-sndh", json, "-silent"),
+                StandardCharsets.ISO_8859_1).contains("COMMJorg\0"));
+        both("ymxs-to-prg", json, "-silent");
+        byte[] set = both("ymxs-to-ymxr", json, "-silent");
+        both("ymxr-sndh", set, "-silent");
+        both("ymxr-prg", set, "-silent");
+    }
+
     /** The warning about the ticks for an SNDH file (tools.md 13.1). ymxr-prg
      *  must print the same lines as for the tune files, with each clock, and
      *  with the linked and the complete core. This is tested with w1 and the

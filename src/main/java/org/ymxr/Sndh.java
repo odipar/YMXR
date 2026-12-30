@@ -386,7 +386,7 @@ final class Sndh {
          *  {@link #CONVERTER} if it is null, or blank after cleaning. */
         String conv() {
             String named = converter();
-            return named == null || clean(named).isBlank() ? CONVERTER : named;
+            return named == null || TagText.clean(named).isBlank() ? CONVERTER : named;
         }
 
         /** The text of the COMM tag before cleaning, or null for a file
@@ -394,7 +394,7 @@ final class Sndh {
          *  cleaning. */
         @Nullable String comm() {
             String made = composer();
-            return made == null || clean(made).isBlank() ? null : made;
+            return made == null || TagText.clean(made).isBlank() ? null : made;
         }
     }
 
@@ -911,12 +911,12 @@ final class Sndh {
                                int @Nullable [] rates) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         text(out, "SNDH");
-        tag(out, "TITL", clean(named(options.title())));
+        tag(out, "TITL", TagText.clean(named(options.title())));
         String composer = options.comm();
         if (composer != null) {
-            tag(out, "COMM", clean(composer));
+            tag(out, "COMM", TagText.clean(composer));
         }
-        tag(out, "CONV", clean(options.conv()));
+        tag(out, "CONV", TagText.clean(options.conv()));
         tag(out, String.format(Locale.ROOT, "##%02d", n), "");
         Asked clock = rates == null || (claimed & TIMER_C) != 0 ? options.asked() : Asked.TIMER_C;
         tag(out, clock(claimed, rate, clock), "");
@@ -943,10 +943,10 @@ final class Sndh {
             for (String name : names) {
                 out.write(at >> 8);
                 out.write(at);
-                at += clean(named(name)).length() + 1;
+                at += TagText.clean(named(name)).length() + 1;
             }
             for (String name : names) {
-                text(out, clean(named(name)));
+                text(out, TagText.clean(named(name)));
                 out.write(0);
             }
         }
@@ -1143,23 +1143,11 @@ final class Sndh {
         }
     }
 
-    /** Only the printable ASCII characters of a text. A title can come from
-     *  the header of a dump, which can have any bytes. */
-    static String clean(String text) {
-        StringBuilder out = new StringBuilder();
-        for (char c : text.toCharArray()) {
-            if (c >= 0x20 && c < 0x7F) {
-                out.append(c);
-            }
-        }
-        return out.toString();
-    }
-
     /** The title or the name of a subtune in a tag, before cleaning: this
      *  text, or {@code (untitled)} if it is blank after cleaning (BINARIES.md
      *  3.2). */
     static String named(String text) {
-        return clean(text).isBlank() ? "(untitled)" : text;
+        return TagText.clean(text).isBlank() ? "(untitled)" : text;
     }
 
     /** The text of {@code -t}, {@code -c} or {@code -w} without the white
@@ -1434,6 +1422,7 @@ final class Sndh {
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
+        Ticked.print(program ? "ymxr-prg" : "ymxr-sndh", TagText.warnings(options));
         made(report, options, call.lean(), names, tunes, sndh);
         return sndh;
     }

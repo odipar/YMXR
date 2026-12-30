@@ -1227,9 +1227,19 @@ them are 50 Hz. For any other rate Timer C must be free. If the rates
 differ, Timer C has one rate for the whole file, and each subtune still
 plays at the rate it has (BINARIES.md 3.4).
 
-**Tags.** Only characters $20 to $7E go into the file, and a title without
-any is `(untitled)`. The report (12.4) has the text as you wrote it,
-without the white space around it, or the default for a blank text.
+**Tags.** Only characters $20 to $7E go into the file. A letter with an
+accent becomes the letter without it, `ß` becomes `ss`, and typographic
+quotes and dashes become `'`, `"` and `-`. Any other character is left
+out, and a title without any is `(untitled)`. If the tag of a title, a
+composer, a converter or a subtune then differs from the text, there is a
+warning, also with `-silent`. In the programs of section 13 the details of
+a tune keep the letters that the font of the ST has.
+
+    <tool>: warning: the title in the tags is "Uber alles": a tag has only the characters $20 to $7E
+    <tool>: warning: the composer is not in the tags: a tag has only the characters $20 to $7E
+
+The report (12.4) has the text as you wrote it, without the white space
+around it, or the default for a blank text.
 
 | Tag | Option | Default |
 |---|---|---|

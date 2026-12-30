@@ -757,6 +757,11 @@ func Warn(t *tool.Tool, file, prg []byte) {
 	if err != nil {
 		return
 	}
+	Print(t, warnings)
+}
+
+// Print prints each warning on standard error, after the name of the tool.
+func Print(t *tool.Tool, warnings []string) {
 	for _, one := range warnings {
 		fmt.Fprintln(os.Stderr, t.Named()+": warning: "+one)
 	}
@@ -841,5 +846,6 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	if err != nil {
 		Ended(t, err)
 	}
+	Print(t, sndh.TagWarnings(options))
 	return file
 }

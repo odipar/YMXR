@@ -232,6 +232,7 @@ func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report,
 	if err != nil {
 		flags.Ended(t, err)
 	}
+	flags.Print(t, sndh.TagWarnings(options))
 	made(said, options, asked, read.Names, read.Tunes, out)
 	return out
 }
