@@ -70,6 +70,12 @@ const BarShift = 10
 // syncToneC (SPEC.md 2.1).
 const SyncTarget = 25
 
+// Shapes reports whether the ticks on a target write the shape, R13: setShape,
+// setBuzzer and pitchBuzzer (SPEC.md 2.1).
+func Shapes(target int) bool {
+	return target == 13 || target == 21 || target == 34
+}
+
 // CutColumn is the first cut column in a table that also has mapping columns.
 // Without these, the cut columns are 30 to 33. All is the number of columns
 // with both groups (SPEC.md 3.3.5).

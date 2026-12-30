@@ -119,6 +119,11 @@ final class Link {
         for (int i = 0; i < 4; i++) {
             all.add("pitchwait" + i);
         }
+        all.add("buzzer");
+        for (int i = 0; i < 4; i++) {
+            all.add("buzzer" + i);
+        }
+        all.add("buzzercopy");
         all.add("change");
         all.add("wide");
         all.add("recut");
@@ -148,7 +153,10 @@ final class Link {
      * <li>{@code rate0} to {@code rate3} for each effect that can have
      *     another prescaler and another count in one row while its timer
      *     runs, and {@code ratesync0} to {@code ratesync3} if a tune of the
-     *     set also syncs a voice with that effect
+     *     set also syncs a voice or writes R13 with that effect
+     * <li>{@code buzzer}, and {@code buzzer0} to {@code buzzer3}, for each
+     *     effect whose ticks write R13, and {@code buzzercopy} if a tune of
+     *     the set also copies from frame
      * <li>for each source that an effect starts, the handler of its kind on
      *     that effect, and the loop of init for that kind
      * <li>{@code several} if it starts a source that is counted or has
@@ -322,6 +330,12 @@ final class Link {
                     }
                 }
                 Map<Integer, Set<Integer>> targets = targets(tune, i);
+                if (copies(tune, i).stream().anyMatch(Columns::shapes)
+                        || targets.values().stream().flatMap(Set::stream)
+                                .anyMatch(Columns::shapes)) {
+                    needed.add("buzzer");
+                    needed.add("buzzer" + i);
+                }
                 for (int s : started(tune, i)) {
                     Table source = tune.sources().get(s - 1);
                     boolean counted = tune.counted().get(s - 1);
@@ -362,11 +376,16 @@ final class Link {
             }
         }
         // every tune of the set runs the code of rate, so its test is needed
-        // if any of them starts the timer of the effect with a sync
+        // if any of them starts the timer of the effect with a sync, or with a
+        // restart of the envelope
         for (int i = 0; i < 4; i++) {
-            if (needed.contains("rate" + i) && needed.contains("synced" + i)) {
+            if (needed.contains("rate" + i)
+                    && (needed.contains("synced" + i) || needed.contains("buzzer" + i))) {
                 needed.add("ratesync" + i);
             }
+        }
+        if (needed.contains("buzzer") && needed.contains("copy")) {
+            needed.add("buzzercopy");
         }
         if (buffered && (needed.contains("several") || needed.contains("synced"))) {
             needed.add("wide");

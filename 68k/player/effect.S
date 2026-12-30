@@ -19,6 +19,11 @@
                 PIECE   \{kind}3\n
                 .endif
                 .endm
+; A call of the entry of the effect with its record at fx, four bytes apart:
+; EBUZZ bsr.w,entry,fx.
+                .macro  EBUZZ   op,to,fx
+                \op    \{to}0+((\fx-WS_FX)/FX_SIZE*4)
+                .endm
                 .macro  EENDPIECE kind,n,fx
                 .if     (\fx-WS_FX)=0
                 ENDPIECE \{kind}0\n
@@ -923,10 +928,18 @@ q\{ct}:         bra.w   \{tick}_done
                 EENDPIECE defer,_1,\fx
                 .endif
 
+\{tick}_stop    equ     *
+; The stop of an effect on R13 waits until the other effects of the row
+; are done (buzzer.S). Init adds the size of this piece where it aims a
+; branch at the stop (ymxr_esizes).
+                EPIECE  buzzer,_1,\fx
+                EBUZZ   bsr.w,ymxr_estop,\fx
+                bne.w   .waits\~
+                EENDPIECE buzzer,_1,\fx
                 PIECE   \{eff}_5
-\{tick}_stop:
                 .if     YMXR_CODED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
+.waits\~:
 ; A stop is a timer change. It first resolves the list of recuts, or a
 ; start that the model has not read yet, because it needs the running
 ; cut (buffer.S, ymxr_mat). The select in the record becomes 0, since
@@ -938,6 +951,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
                 move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
+.waits\~:
                 .endif
 ; The count and the select of the row. In the buffered player with the
 ; lookup, a row without a start first resolves a start that the model has not
@@ -968,7 +982,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.w   \{tick}_sel
+                bra.w   \{tick}_esel
 .live\~:        tst.b   d1
                 .if     YMXR_CODED
                 beq.w   \{tick}_done
@@ -1086,7 +1100,7 @@ q\{ct}:         bra.w   \{tick}_done
                 tst.b   \ctrl.w
                 .endif
                 .endif
-                bne.s   \{tick}_sel
+                bne.s   \{tick}_esel
                 move.b  \fx+FX_COUNT(a0),d1
 .put\~:
                 .if     YMXR_CODED
@@ -1099,6 +1113,15 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
+\{tick}_esel   equ     *
+                ENDPIECE \{eff}_11
+; The start of the timer of an effect on R13, which also restarts the
+; envelope (buzzer.S). It then writes the select itself.
+                EPIECE  buzzer,_2,\fx
+                EBUZZ   bsr.w,ymxr_estart,\fx
+                bne.w   \{tick}_eset
+                EENDPIECE buzzer,_2,\fx
+                PIECE   \{eff}_31
 ; The select, from bits 2 to 0 of the control column. If the tune syncs
 ; a voice, init writes a bsr.w and a bne.s to _done over these two
 ; instructions (sync.S, ymxr_ssel). If the write below then starts a
@@ -1164,6 +1187,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\ctrl.w
                 .endif
                 .endif
+\{tick}_eset    equ     *
                 btst    #5,d2                 ; resets the place of the
                 beq.s   \{tick}_done                ; handler that runs
 \{tick}_row0:

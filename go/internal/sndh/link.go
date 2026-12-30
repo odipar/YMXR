@@ -110,7 +110,11 @@ var Blocks = func() []string {
 	for i := 0; i < 4; i++ {
 		all = append(all, fmt.Sprintf("pitchwait%d", i))
 	}
-	return append(all, "change", "wide", "recut", "align")
+	all = append(all, "buzzer")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("buzzer%d", i))
+	}
+	return append(all, "buzzercopy", "change", "wide", "recut", "align")
 }()
 
 // Piece is a range of bytes in a core that a link can leave out. Its name is
@@ -413,7 +417,10 @@ func Kind(source *dtx.Table, counted bool) string {
 //     defer3 for each effect with a deferred start
 //   - rate0 to rate3 for each effect that can have another prescaler and
 //     another count in one row while its timer runs, and ratesync0 to
-//     ratesync3 if a tune of the set also syncs a voice with that effect
+//     ratesync3 if a tune of the set also syncs a voice or writes R13 with
+//     that effect
+//   - buzzer, and buzzer0 to buzzer3, for each effect whose ticks write R13,
+//     and buzzercopy if a tune of the set also copies from frame
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - general0 to general3 for each effect that starts a source on the general
@@ -576,6 +583,16 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 				}
 			}
 			targets := TargetsOf(tune, i)
+			shapes := slices.ContainsFunc(CopiesOf(tune, i), ymxr.Shapes)
+			for _, on := range targets {
+				for target := range on {
+					shapes = shapes || ymxr.Shapes(target)
+				}
+			}
+			if shapes {
+				needed["buzzer"] = true
+				needed[fmt.Sprintf("buzzer%d", i)] = true
+			}
 			for _, s := range Started(tune, i) {
 				source := tune.Sources[s-1]
 				kind := Kind(source, tune.Counted[s-1])
@@ -626,11 +643,16 @@ func BlocksOf(tunes []ymxr.File, loops int, buffered bool) []string {
 		}
 	}
 	// every tune of the set runs the code of rate, so its test is needed if
-	// any of them starts the timer of the effect with a sync
+	// any of them starts the timer of the effect with a sync, or with a restart
+	// of the envelope
 	for i := 0; i < 4; i++ {
-		if needed[fmt.Sprintf("rate%d", i)] && needed[fmt.Sprintf("synced%d", i)] {
+		if needed[fmt.Sprintf("rate%d", i)] &&
+			(needed[fmt.Sprintf("synced%d", i)] || needed[fmt.Sprintf("buzzer%d", i)]) {
 			needed[fmt.Sprintf("ratesync%d", i)] = true
 		}
+	}
+	if needed["buzzer"] && needed["copy"] {
+		needed["buzzercopy"] = true
 	}
 	if buffered && (needed["several"] || needed["synced"]) {
 		needed["wide"] = true

@@ -1704,6 +1704,12 @@ def row_writes(r):
     return writes
 
 
+# The registers of the envelope, and the targets whose ticks write its shape:
+# setShape, setBuzzer and pitchBuzzer (SPEC.md 4.3 step 8).
+SHAPED = {11, 12, 13}
+SHAPING = (13, 21, 34)
+
+
 class Model:
     """Plays the rows of a tune by SPEC.md 4 and 5. It has the chip writes of
     a frame, the state of the timers after it, and the writes of each tick."""
@@ -1773,6 +1779,8 @@ class Model:
         # voice, writes) (SPEC.md 4.3 step 7). The writes of a period for a
         # pitch source are between these, with None for the voice (4.3.3).
         self.starts = []
+        # whether a start in this frame has written R11 to R13 (ramping)
+        self.ramped = False
 
     def apply(self, writes):
         """Updates the values on the chip with these writes."""
@@ -1838,6 +1846,7 @@ class Model:
         self.lengths_due = True
         self.started = {}
         self.starts = []
+        self.ramped = False
         self.row += 1
         if self.row == self.tune.R:
             self.row = self.tune.RR
@@ -2108,6 +2117,21 @@ class Model:
             fx["count"] = r[t + 3]
         if self.starting(i, fx["idle"]):
             self.start_at(i)
+        if self.ramping(i, fx["idle"]):
+            # the row restarts the envelope with the timer (4.3 step 8)
+            self.ramped = True
+            self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+
+    def ramping(self, i, idle):
+        """Whether the step of effect i starts the timer with a whole period
+        on a target with R13, in a row that sets R13. The step then writes R11
+        to R13 of the row beside the select, and the register steps leave them
+        out (SPEC.md 4.3 step 8; 68k/player/buzzer.S, ymxr_estart)."""
+        r = self.playing
+        k = r[EFFECT + 4 * i + 2]
+        fx = self.fx[i]
+        return bool(k & 0x80 and k & 7 and (k & 0x40 or idle) and fx["source"]
+                    and fx["using"] in SHAPING and r[13] & 0x80)
 
     def starting(self, i, idle):
         """Whether the step of effect i writes a select that starts its timer
@@ -2179,6 +2203,8 @@ class Model:
         self.point_fv = list(self.fv)
         copied = {register for i in range(4) if self.fx[i]["running"] and self.copying(i)
                   for register, _ in TARGETS[self.fx[i]["using"]]}
+        if self.ramped:
+            copied |= SHAPED                # a start has written these
         left = [(register, value) for register, value in writes if register not in copied]
         # the voices that the frame syncs, whose times the Hatari pass checks
         # (hatari)
