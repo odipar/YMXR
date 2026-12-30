@@ -1227,8 +1227,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 110 | 102 | 15,786 | 1,288 |
-| Absolute | 118 | 110 | 15,484 | 1,384 |
+| PC-relative | 110 | 102 | 16,454 | 1,288 |
+| Absolute | 118 | 110 | 16,152 | 1,384 |
 
 ## A tick of a target of a sync
 
