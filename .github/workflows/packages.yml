@@ -1,0 +1,61 @@
+# The published archives on the systems that they are for. A job downloads the
+# archives of the four releases, starts every program and converts tunes
+# (.github/packages/try.sh). The last job compares the files that the systems
+# wrote, byte for byte.
+name: packages
+
+# A push to the branch package-check starts this, and so does the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    branches: [package-check]
+
+permissions:
+  contents: read
+
+env:
+  MAAT: 0.5.9
+  DTX: 0.19.9
+  YMXS: 0.19.7
+  YMXR: 0.49.0
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {system: linux-x64, runner: ubuntu-latest}
+          - {system: linux-arm64, runner: ubuntu-24.04-arm}
+          - {system: win-x64, runner: windows-latest}
+          - {system: win-arm64, runner: windows-11-arm}
+          - {system: osx-x64, runner: macos-15-intel}
+          - {system: osx-arm64, runner: macos-latest}
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      # Git on Windows writes text files with other line ends.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: the archives of ${{ matrix.system }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/packages/try.sh ${{ matrix.system }} out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files-${{ matrix.system }}
+          path: out/files.txt
+
+  compare:
+    needs: try
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: every system wrote the same files
+        run: |
+          for folder in files-*; do
+            echo "$folder: $(wc -l < $folder/files.txt) files"
+            diff files-linux-x64/files.txt $folder/files.txt
+          done
