@@ -12,6 +12,9 @@
 ; - The effect ends, by a stop or by a start on a target without R13: the
 ;   three are written after the last tick (ymxr_eend).
 ;
+; In both cases R8 to R10 come first, where the row sets a volume without the
+; envelope (ymxr_ewords3).
+;
 ; A row can end such an effect on one timer and start one on another. A stop
 ; therefore waits for the start, or for the end of the four effects
 ; (ymxr_estops).
@@ -21,7 +24,7 @@
 ;
 ; - buzzer: the routines, their init, and the call before the register steps
 ; - buzzer0 to buzzer3: the calls in the code of an effect (effect.S)
-; - buzzercopy: the same in the register steps of copy from frame
+; - buzzercopy: the same for copy from frame (buzzer_copy.S)
 ; Where the branch to ymxr_eskip goes.
                 .macro  ESITE   an
                 .if     YMXR_ROWS
@@ -39,8 +42,8 @@
 ; (ymxr_eon). Returns Z if the select is written as usual. That is so if the
 ; row leaves R13, or if the timer runs.
 ;
-; Otherwise it writes R11 and R12 if the row sets them, the select, and R13. It
-; stores the select, and returns NZ. d0, d1, d3 to d5 and a3 to a5 are
+; Otherwise it writes the volumes without the envelope, R11 and R12 if the row
+; sets them, the select, and R13. It stores the select, and returns NZ. d0, d1, d3 to d5 and a3 to a5 are
 ; clobbered.
 ; ERECORD: d3 is effect \e, a3 its record and a5 its timer.
                 .macro  ERECORD e
@@ -142,43 +145,6 @@ ymxr_eaimed:    moveq   #1,d0                   ; NZ
                 rts
 ymxr_eplain:    cmp.b   d0,d0                   ; Z
                 rts
-                ENDPIECE buzzer_2
-                .if     YMXR_MAP
-                PIECE   buzzercopy_2
-ymxr_ekaim:     lea     ymxr_ekbra(pc),a5
-                lea     k_13(pc),a4
-                bra.w   ymxr_eaim
-ymxr_ekbra:     dc.w    $6000,ymxr_ekskip-k_13-2
-; The register steps of copy from frame, after such a start. The three go into
-; the frame values, and those that belong to the ticks into their handler.
-                .macro  EKEPT   rn,at
-                .if     YMXR_CODED
-                move.w  BS_WORDS+22+\at(a2),d1
-                .else
-                move.w  \at+ymxr_ewords(pc),d1
-                .endif
-                beq.s   .no\~
-                .if     \rn=13
-                and.b   #$0F,d1
-                .endif
-                KFV     \rn,d1
-                KBIT    \rn
-                beq.s   .no\~
-                CPUT    \rn,d1
-.no\~:
-                .endm
-ymxr_ekskip:    lea     k_13(pc),a5
-                move.l  ymxr_esaved(pc),(a5)
-                lea     ymxr_ebits(pc),a5
-                clr.b   (a5)
-                EKEPT   11,0
-                EKEPT   12,2
-                EKEPT   13,4
-                moveq   #0,d2                   ; the row leaves the shape
-                bra.w   ymxr_kvolumes
-                ENDPIECE buzzercopy_2
-                .endif
-                PIECE   buzzer_3
                 .if     YMXR_ROWS
 ; Writes the register block without R11 to R13. a1 is the first word, and d0
 ; is -6 times the number of words.
@@ -241,6 +207,7 @@ ymxr_ebits:     dc.b    0
 ; Bit e is set if the last start of effect e was on a target with R13
 ; (ymxr_ebegin).
 ymxr_eon:       dc.b    0
+ymxr_evmask:    dc.b    0,0
 
 ; ymxr_erecord: a3 is the record of effect d3, and a5 its timer. d0 is
 ; clobbered.
@@ -260,48 +227,88 @@ e_13            equ     *
                 move.b  $7FFF(a1),d1
                 rts
 
-; ymxr_ewords3: d1 is the column of R13. Stores R11 to R13 of the row, and
-; writes the first two. Returns the word for R13 in d0. d1, d4 and a4 are
-; clobbered.
-; The words are for the chip, each 0 if the row leaves the register. The
-; buffered player has them in the last three places of the register block. The
-; other registers are eleven, so the block does not reach these.
-ymxr_ewords3:
+; ymxr_ewords3: d1 is the column of R13. Writes R8 to R10 where the row sets a
+; volume without the envelope, and then R11 and R12 of the row. Returns the word
+; for R13 in d0. d1, d4 and a4 are clobbered.
+;
+; The volumes come before R13, because a voice that leaves the envelope must
+; not play the start of the new ramp. The register steps write them again. A
+; register that the row before left to the ticks of copy from frame is not
+; written (ymxr_evmask).
+;
+; The words of R11 to R13 are also stored, each 0 if the row leaves the
+; register. The buffered player does not write to the chip here. It has the
+; three in the last places of the register block, and play writes them
+; (ymxr_pewords). The other registers are eleven, so the block does not reach
+; these. The high byte of the word of R11+k has the volume R8+k, with bit 7 set,
+; or 0. Bit 6 is set if the row sets R11 or R12.
+; EVOL: goes to .no\~ if the row does not write register \rn here.
+                .macro  EVOL    rn,col
+e\{col}          equ     *
+                move.b  $7FFF(a1),d1
+                bpl.s   .no\~
+                btst    #4,d1
+                bne.s   .no\~
+                btst    #\rn-8,ymxr_evmask(pc)
+                bne.s   .no\~
+                .if     YMXR_CODED
+                move.b  d1,d0
+                lsl.w   #8,d0
+                .else
+                move.w  #\rn*256,d0
+                move.b  d1,d0
+                movep.w d0,(a2)
+                .endif
+.no\~:
+                .endm
+; EPERIOD: R11 or R12, whose value 0 has bit \bit in the column of R13.
+                .macro  EPERIOD rn,col,bit
+e\{col}          equ     *
+                move.b  $7FFF(a1),d1
+                bne.s   .set\~
+                btst    #\bit,d4
+                beq.s   .store\~
+.set\~:
+                .if     YMXR_CODED
+                or.w    #$4000,d0
+                move.b  d1,d0
+.store\~:       move.w  d0,(a4)+
+                .else
+                move.w  #\rn*256,d0
+                move.b  d1,d0
+                movep.w d0,(a2)
+.store\~:       move.w  d0,(a4)+
+                .endif
+                .endm
+ymxr_ewords3:   move.b  d1,d4
+                ENDPIECE buzzer_2
+                .if     YMXR_MAP
+                PIECE   buzzercopy_2
+                bsr.w   ymxr_ekmask
+                ENDPIECE buzzercopy_2
+                .endif
+                PIECE   buzzer_3
                 .if     YMXR_CODED
                 lea     BS_WORDS+22(a2),a4
+                moveq   #0,d0
+                EVOL    8,_8
+                EPERIOD 11,_11,6
+                moveq   #0,d0
+                EVOL    9,_9
+                EPERIOD 12,_12,5
+                moveq   #0,d0
+                EVOL    10,_10
                 .else
+                EVOL    8,_8
+                EVOL    9,_9
+                EVOL    10,_10
                 lea     ymxr_ewords(pc),a4
-                .endif
-                move.b  d1,d4
                 moveq   #0,d0
-e_11            equ     *
-                move.b  $7FFF(a1),d1
-                bne.s   .fine
-                btst    #6,d4
-                beq.s   .nofine
-.fine:          move.w  #$0B00,d0
-                move.b  d1,d0
-.nofine:        move.w  d0,(a4)+
-                .if     YMXR_CODED=0
-                beq.s   .period
-                movep.w d0,(a2)
-.period:
-                .endif
+                EPERIOD 11,_11,6
                 moveq   #0,d0
-e_12            equ     *
-                move.b  $7FFF(a1),d1
-                bne.s   .coarse
-                btst    #5,d4
-                beq.s   .nocoarse
-.coarse:        move.w  #$0C00,d0
-                move.b  d1,d0
-.nocoarse:      move.w  d0,(a4)+
-                .if     YMXR_CODED=0
-                beq.s   .shape
-                movep.w d0,(a2)
-.shape:
-                .endif
+                EPERIOD 12,_12,5
                 move.w  #$0D00,d0
+                .endif
                 move.b  d4,d0
                 move.w  d0,(a4)
                 rts
@@ -512,31 +519,47 @@ ymxr_peswap:    movea.l (sp)+,a1
                 and.b   d0,(a2)                 ; select 0: the timer stops
                 move.b  (a1)+,(a4)              ; and drops its latched tick
                 move.l  a1,-(sp)
-ymxr_peshape:   lea     YM_SELECT.w,a2
-                movem.w BS_WORDS+22(a3),d0-d2
-                tst.w   d0
-                beq.s   .fine
-                movep.w d0,(a2)
-.fine:          tst.w   d1
-                beq.s   .coarse
-                movep.w d1,(a2)
-.coarse:        movep.w d2,(a2)
+ymxr_peshape:   bsr.s   ymxr_pewords
+                movep.w d2,(a2)
                 lea     ymxr_bbase(pc),a4
+                rts
+
+; ymxr_pewords: writes the volumes, R11 and R12 from the three words of the slot
+; at a3 (ymxr_ewords3). Returns the word for R13 in d2, and the select register
+; in a2. d0 and d1 are clobbered.
+                .macro  EPVOL   rn,at
+                move.b  BS_WORDS+22+\at(a3),d1
+                bpl.s   .no\~
+                and.b   #$BF,d1
+                move.w  #\rn*256,d0
+                move.b  d1,d0
+                movep.w d0,(a2)
+.no\~:
+                .endm
+                .macro  EPWORD  rn,at
+                btst    #6,BS_WORDS+22+\at(a3)
+                beq.s   .no\~
+                move.w  #\rn*256,d0
+                move.b  BS_WORDS+23+\at(a3),d0
+                movep.w d0,(a2)
+.no\~:
+                .endm
+ymxr_pewords:   lea     YM_SELECT.w,a2
+                EPVOL   8,0
+                EPVOL   9,2
+                EPVOL   10,4
+                EPWORD  11,0
+                EPWORD  12,2
+                move.w  #$0D00,d2
+                move.b  BS_WORDS+27(a3),d2
                 rts
 
 ; ymxr_pestart: the start at play. The code of the frame calls it, with the low
 ; byte of the control register and the select after the call. a3 is the slot.
 ; d0 to d2, a1 and a2 are clobbered.
 ymxr_pestart:   movea.l (sp)+,a1
-                lea     YM_SELECT.w,a2
-                movem.w BS_WORDS+22(a3),d0-d2
-                tst.w   d0
-                beq.s   .fine
-                movep.w d0,(a2)
-.fine:          tst.w   d1
-                beq.s   .coarse
-                movep.w d1,(a2)
-.coarse:        move.w  (a1)+,d1
+                bsr.s   ymxr_pewords
+                move.w  (a1)+,d1
                 move.w  d1,d0
                 lsr.w   #8,d0
                 or.w    #$FA00,d0
@@ -561,7 +584,8 @@ ymxr_pestart:   movea.l (sp)+,a1
 ; workspace. d0, d4, a1, a3 and a5 are clobbered.
 ymxr_einit:     lea     ymxr_ebits(pc),a3
                 clr.b   (a3)+
-                clr.b   (a3)                    ; ymxr_eon
+                clr.b   (a3)+                   ; ymxr_eon
+                clr.b   (a3)                    ; ymxr_evmask
                 move.w  #e_11+2-ymxr_frame,d4
                 moveq   #11,d0
                 bsr.w   ymxr_col
@@ -571,6 +595,22 @@ ymxr_einit:     lea     ymxr_ebits(pc),a3
                 move.w  #e_13+2-ymxr_frame,d4
                 moveq   #13,d0
                 bsr.w   ymxr_col
+                move.w  #e_8+2-ymxr_frame,d4
+                moveq   #8,d0
+                bsr.w   ymxr_col
+                move.w  #e_9+2-ymxr_frame,d4
+                moveq   #9,d0
+                bsr.w   ymxr_col
+                move.w  #e_10+2-ymxr_frame,d4
+                moveq   #10,d0
+                bsr.w   ymxr_col
+                ENDPIECE buzzer_3
+                .if     YMXR_MAP
+                PIECE   buzzercopy_4
+                bsr.w   ymxr_ekinit
+                ENDPIECE buzzercopy_4
+                .endif
+                PIECE   buzzer_4
                 movem.l d1-d2,-(sp)
                 movea.l WS_TUNE(a6),a1
                 move.b  TF_RAMPS(a1),d1
@@ -601,4 +641,4 @@ ymxr_einit:     lea     ymxr_ebits(pc),a3
                 bne.s   .site
                 movem.l (sp)+,d1-d2
                 rts
-                ENDPIECE buzzer_3
+                ENDPIECE buzzer_4

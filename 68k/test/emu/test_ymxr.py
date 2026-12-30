@@ -1780,6 +1780,8 @@ class Model:
         # voice, writes) (SPEC.md 4.3 step 7). The writes of a period for a
         # pitch source are between these, with None for the voice (4.3.3).
         self.starts = []
+        # the registers that the row before left to the ticks of copy from frame
+        self.left_to_ticks = frozenset()
         # whether a step of this frame has written R11 to R13 (ramping), and
         # whether an effect on R13 ends in it (step), and whether the player
         # does that after the four effects (68k/player/buzzer.S, ymxr_ewait)
@@ -1953,7 +1955,7 @@ class Model:
         r = self.playing
         if i == 3 and self.ending and not self.ramped and r[13] & 0x80:
             self.ramped = True
-            self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+            self.starts.append((i, None, self.shape_writes(r)))
 
     def columns_of_effect(self, i):
         """Does the step for the four columns of effect i. The four effects
@@ -2138,7 +2140,17 @@ class Model:
         if self.ramping(i, fx["idle"]):
             # the row restarts the envelope with the timer (4.3 step 8)
             self.ramped = True
-            self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+            self.starts.append((i, None, self.shape_writes(r)))
+
+    def shape_writes(self, r):
+        """The writes at a change of a timer that writes R13: the volumes of
+        the row without the envelope, and then R11 to R13. A volume that the
+        row before left to the ticks of copy from frame is not in it
+        (SPEC.md 4.3 step 8; 68k/player/buzzer.S, ymxr_ewords3)."""
+        writes = row_writes(r)
+        return [(v, value) for v, value in writes
+                if v in (8, 9, 10) and not value & 0x10 and v not in self.left_to_ticks] \
+            + [w for w in writes if w[0] in SHAPED]
 
     def shapes(self, i):
         """Notes at a start of effect i whether its target has R13. If that was
@@ -2158,7 +2170,7 @@ class Model:
             self.waits |= r[13] & 0x80 != 0
         elif r[13] & 0x80:
             self.ramped = True
-            self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
+            self.starts.append((i, None, self.shape_writes(r)))
 
     def ramping(self, i, idle):
         """Whether the step of effect i starts the timer with a whole period
@@ -2241,6 +2253,7 @@ class Model:
         self.point_fv = list(self.fv)
         copied = {register for i in range(4) if self.fx[i]["running"] and self.copying(i)
                   for register, _ in TARGETS[self.fx[i]["using"]]}
+        self.left_to_ticks = frozenset(copied)
         if self.ramped:
             copied |= SHAPED                # a start has written these
         left = [(register, value) for register, value in writes if register not in copied]
@@ -19644,6 +19657,7 @@ RAMP_FINE = 40
 ENDED = (50, 200)
 RAMP_STEP = RAMP_FINE * 4e-6 * MFP_CLOCK
 RAMP_ALONE = 9                          # the shape of a row without a timer
+RAMP_CALL = 5e-3 * MFP_CLOCK            # less than a frame, more than a play call
 
 
 def ramp_tunes(others):
@@ -19662,6 +19676,10 @@ def ramp_tunes(others):
     - copies: as restarts, with copy from frame
     - ended: as replaced, with copy from frame, and a tick due between the
       stop and the end of the register steps
+    - left: as replaced, and the voice leaves the envelope in the row of the
+      stop
+    - joined: as restarts, and in each second row the voice has a volume
+      without the envelope
     - moved: the restart is on another timer in each row, and the row stops
       the one before it"""
     rows = range(RAMP_ROWS)
@@ -19677,6 +19695,10 @@ def ramp_tunes(others):
         "target": ({"A": {r: ("start", 2, 6, 50, 90 + r, 1, 1, 0) if r % 2 else start()
                           for r in rows}},
                    [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
+        "left": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
+                 [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16, 12] * (RAMP_ROWS // 2)),
+        "joined": ({"A": {r: start() for r in rows}}, [13] * RAMP_ROWS,
+                   [16, 12] * (RAMP_ROWS // 2)),
         "copies": ({"A": {r: start(0) for r in rows}}, [13] * RAMP_ROWS, [16]),
         "ended": ({"A": {r: ("stop",) if r % 2 else start(0, *ENDED) for r in rows}},
                   [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
@@ -19725,12 +19747,34 @@ def ramp_runs(writes):
     return runs, first
 
 
+def left_late(writes):
+    """The writes of a call that give a voice a volume without the envelope
+    after R13 in the same call, where the voice was on the envelope until
+    then. The voice would play the start of the new ramp. Each is (register,
+    MFP cycles after R13). There are 0 of them on a player that is right."""
+    on, since, late = set(), None, []
+    for tick, at, register, value in writes:
+        if tick:
+            continue
+        if register == 13:
+            since = at
+        elif register in (8, 9, 10):
+            if value & 16:
+                on.add(register)
+            elif register in on:
+                on.remove(register)
+                if since is not None and at - since < RAMP_CALL:
+                    late.append((register, at - since))
+    return late
+
+
 def ramps():
     """The length of each run of the envelope where the ticks of an effect
     write R13 (SPEC.md 4.3 step 8), on the linked players with and without
     the ring, with each tick at its cycle. No run is longer than a period of
     the timer by half a step of the ramp, and no first run after a start is
-    as much shorter."""
+    as much shorter. A voice that leaves the envelope in a row does so before
+    R13 (left_late)."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
@@ -19776,6 +19820,9 @@ def ramps():
                     zero[0] += clocks
                 runs, first = ramp_runs(writes)
                 name = "%s, %s the ring" % (title, "with" if ring else "without")
+                late = left_late(writes)
+                assert not late, "%s: a voice leaves the envelope %.0f MFP cycles after R13," \
+                    " and %d times in all" % (name, late[0][1], len(late))
                 assert len(runs) > 2 * RAMP_ROWS and len(first) >= RAMP_ROWS, \
                     "%s: %d runs, %d from a start" % (name, len(runs), len(first))
                 # Where the restart moves to another timer, a tick of the timer

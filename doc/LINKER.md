@@ -85,7 +85,7 @@ code: the linker only writes a bit for them.
 | `ratesync0` to `ratesync3` | `rate` and one of `synced` and `buzzer` of the effect included | Test whether the timer runs |
 | `buzzer0` to `buzzer3` | The effect runs on `setR13`, `setBuzzer` or `pitchBuzzer`, and a row [stops it or changes its timer](#effects-on-r13) | The calls at its stop and at the write of its select |
 | `buzzer` | Any effect block of these included | The [start and the stop](#effects-on-r13) of such an effect, their init, and the stops after the four effects |
-| `buzzercopy` | `buzzer` and `copy` included | The same in the register steps of copy from frame |
+| `buzzercopy` | `buzzer` and `copy` included | The same for a tune with copy from frame |
 | `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11). In bound version 13 a condition is added, [below](#pitch-cuts). | Read the cut column |
 | `cut` | Any effect cut block included, with the [same condition](#pitch-cuts) in version 13 | Shared cut, deferred start and remap paths under cuts |
 | `pitch0` to `pitch3` | Lookup core, version 12 or 13 and a pair of this effect in the pitch block (SPEC.md 3.7.3) | Start of a pitch source, and another note or detune, with the reads of the note columns |
@@ -195,10 +195,10 @@ is in a link with `buzzer0`, for the restart of the envelope.
 **Effects on R13.** A row that starts the timer of such an effect and
 sets R13 restarts the envelope at the start of the period (SPEC.md 4.3
 step 8). The block `buzzer0` calls the code for it where effect 0 writes
-its select. That code writes R11, R12, the select and R13, and the
-register steps of the row leave the three registers out. A row that
-stops the effect makes the stop after the four effects (SPEC.md 4.3 step
-3). Both calls come after the test of one bit, which is set if the last
+its select. That code writes the volumes of the row without the
+envelope, then R11, R12, the select and R13, and the register steps of
+the row leave the last three registers out. A row that stops the effect
+makes the stop after the four effects (SPEC.md 4.3 step 3). Both calls come after the test of one bit, which is set if the last
 start of effect 0 was on a target with R13.
 
 An effect has the block if its last start was on a target with R13, and
