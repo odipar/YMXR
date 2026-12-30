@@ -1226,8 +1226,8 @@ handler of two columns.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 110 | 102 | 15,766 | 1,288 |
-| Absolute | 118 | 110 | 15,464 | 1,384 |
+| PC-relative | 110 | 102 | 15,786 | 1,288 |
+| Absolute | 118 | 110 | 15,484 | 1,384 |
 
 ## A tick of a target of a sync
 
@@ -1621,10 +1621,10 @@ have the entries of an SNDH file, and their sizes are in
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 15,766 | 15,464 |
-| Deferred | 21,110 | 20,988 |
-| Lookup | 40,290 | 40,314 |
-| Lookup and deferred | 54,900 | 56,704 |
+| Plain | 15,786 | 15,484 |
+| Deferred | 21,130 | 21,008 |
+| Lookup | 40,310 | 40,334 |
+| Lookup and deferred | 54,920 | 56,724 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1748,10 +1748,10 @@ it (LINKER.md).
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 18,324 | 18,992 |
+| PC-relative growth | 18,344 | 19,012 |
 | Cuts | 3,558 | 4,122 |
-| Copy from frame | 2,868 | 2,964 |
-| Sync and handlers | 5,696 | 5,922 |
+| Copy from frame | 2,872 | 2,968 |
+| Sync and handlers | 5,700 | 5,926 |
 | Claim list | 1,464 | 1,552 |
 | Pitch sources | 4,894 | 6,242 |
 
