@@ -211,6 +211,9 @@ q\{ct}:         bra.w   \{tick}_done
                 READ    \ct
                 bpl.s   .t\~
                 and.b   #$7F,d1
+; In a player with the block buzzer<e>, init writes a bsr.w over this
+; instruction (buzzer.S, ymxr_etset).
+\{tick}_tset    equ     *
                 move.b  d1,\fx+FX_TARGET(a0)
                 .if     YMXR_CODED=0
                 bclr    #6,\fx+FX_SHAPE(a0)     ; a running square has the old
@@ -931,7 +934,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_stop    equ     *
 ; The stop of an effect on R13 waits until the other effects of the row
 ; are done (buzzer.S). Init adds the size of this piece where it aims a
-; branch at the stop (ymxr_esizes).
+; branch at the stop (ymxr_z_buzzer).
                 EPIECE  buzzer,_1,\fx
                 EBUZZ   bsr.w,ymxr_estop,\fx
                 bne.w   .waits\~

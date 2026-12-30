@@ -1961,7 +1961,13 @@ class Model:
         # with a whole period (SPEC.md 4.3 step 5)
         fx["idle"] = not fx["running"]
         if r[t] & 0x80:
-            fx["target"] = r[t] & 0x7F
+            before, fx["target"] = fx["target"], r[t] & 0x7F
+            if before in SHAPING and fx["target"] not in SHAPING and r[13] & 0x80 \
+                    and not self.ramped:
+                # the effect stops to restart the envelope, and the row does it
+                # here (4.3 step 2; 68k/player/buzzer.S, ymxr_etset)
+                self.ramped = True
+                self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
         fx["restart"] = False
         # Whether the row writes the select of the timer. A select starts a
         # stopped timer, with or without bit 6 (SPEC.md 1.9).
@@ -9503,7 +9509,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         if cycles and cycles.regions:
             steps.append((cycles.spent["effects"] - spent_before["effects"],
                           cycles.spent["registers"] - spent_before["registers"],
-                          any(model.fx[i]["set"] for i in range(4)), model.playing))
+                          any(model.fx[i]["set"] for i in range(4)), model.playing,
+                          model.ramped))
         if cycles and "copy records" in cycles.regions:
             def spent_in(*names):
                 return sum(cycles.spent.get(name, 0) - spent_before.get(name, 0)
@@ -19585,6 +19592,7 @@ def reads_flags(op):
         or op & 0xFEC0 == 0xE4C0
 
 
+BRA_W = 10                              # the cycles of a bra.w
 RAMP_ROWS = 24
 RAMP_COUNT = 154                        # with prescaler 64 a period of 4,010 us
 # The value of R11, and one of the 32 steps of a ramp at that envelope period,
@@ -19605,6 +19613,8 @@ def ramp_tunes(others):
       envelope
     - replaced: as stops, and a row that stops the effect sets R13, for one
       ramp without the timer
+    - target: as replaced, and a start of the timer on the noise period ends
+      the effect in place of the stop
     - copies: as restarts, with copy from frame
     - moved: the restart is on another timer in each row, and the row stops
       the one before it"""
@@ -19618,13 +19628,16 @@ def ramp_tunes(others):
                   [13, -1] * (RAMP_ROWS // 2), [16, 0] * (RAMP_ROWS // 2)),
         "replaced": ({"A": {r: ("stop",) if r % 2 else start() for r in rows}},
                      [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
+        "target": ({"A": {r: ("start", 2, 6, 50, 90 + r, 1, 1, 0) if r % 2 else start()
+                          for r in rows}},
+                   [13, RAMP_ALONE] * (RAMP_ROWS // 2), [16]),
         "copies": ({"A": {r: start(0) for r in rows}}, [13] * RAMP_ROWS, [16]),
         "moved": ({"AD"[k]: {r: start() if r % 2 == k else ("stop",) for r in rows if r >= k}
                    for k in (0, 1)}, [13] * RAMP_ROWS, [16])}
     for name, (timers, shape, volume) in kinds.items():
         timers = dict(timers)
         if others:
-            for letter, target in (("B", 8), ("C", 10), ("D", 6)):
+            for letter, target in (("B", 8), ("C", 10), ("D", 0)):
                 timers.setdefault(letter, {r: ("start", 2, target, 50, 90 + r, 1, 1, 0)
                                            for r in rows})
         # a source that no row starts is an error
@@ -19634,7 +19647,7 @@ def ramp_tunes(others):
             sources = sources[1:]
             timers = {k: {r: op[:1] + (min(op[1], 1),) + op[2:] for r, op in ops.items()}
                       for k, ops in timers.items()}
-        sources = sources if others else sources[:1] if 1 in used else []
+        sources = sources if others or 2 in used else sources[:1] if 1 in used else []
         title = "ramps %s %d" % (name, len(timers))
         yield title, built(title.replace(" ", "-"), effects_tune(
             title, RAMP_ROWS, sources, timers,
@@ -19679,6 +19692,11 @@ def ramps():
             tune = Tune(bound, os.path.dirname(path))
             for ring in (False, True):
                 code, symbols = linked_player(path, DEFINES + ([BUF_ON] if ring else []))[:2]
+                # The linker writes 0 for an effect without the block. Init
+                # writes a call into the code of each of the others.
+                sizes = struct.unpack_from(">4H", code, symbols["ymxr_z_buzzer"])
+                assert all(bool(size) == ("ymxr_p_buzzer%d_1" % e in symbols)
+                           for e, size in enumerate(sizes)), "%s: sizes %s" % (title, sizes)
                 m = Machine(code, symbols, bound)
                 assert m.call("init", a0=FILE, a1=BUFFERED_WS, a3=0) == 0, title
                 timers = Timers.of_machine(m, tune.effects, claims_of(
@@ -22236,11 +22254,12 @@ def main():
                     # count of the rig in every frame
                     walker = walker or FrameWalk(cycles_of, code, symbols)
                     tune_walk = FrameWalk(cycles_of, where[6], played)
-                    for f, (_, counted, _, row) in enumerate(where[4]):
-                        if tune_walk.registers(row) != counted:
+                    for f, (_, counted, _, row, ramped) in enumerate(where[4]):
+                        if tune_walk.registers(row, ramped) != counted:
                             stale.append("%s frame %d: the walk of the register steps reads %d,"
                                          " and the rig counts %d" % (os.path.basename(ym), f,
-                                                                     tune_walk.registers(row), counted))
+                                                                     tune_walk.registers(row, ramped),
+                                                                     counted))
                             break
                 if costs and where[4]:
                     savings[os.path.basename(ym)[:-3].replace("  ", " ")] = (
@@ -22524,9 +22543,17 @@ class FrameWalk:
         went += [True] if coarse else [False, not shape & 0x20]
         return self.walk(self.at["c_13"], self.at["c_8"], lambda n: went[n])
 
-    def registers(self, r):
-        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played."""
+    def registers(self, r, ramped=False):
+        """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played. If a start
+        has written R11 to R13 (ramped), a bra.w over the read of the shape
+        goes to ymxr_eskip and leaves the three out (68k/player/buzzer.S). The
+        rig counts that routine outside the register steps."""
         at = self.at
+        if ramped:
+            return self.tones(r) + self.walk(at["c_6"], at["c_13"], lambda n: not r[6] & 0x80) \
+                + BRA_W + self.volumes(r) \
+                + self.walk(at["c_7"], at["ymxr_played"],
+                            lambda n: not r[7] & 0x80 if n == 0 else True)
         # In a tune that never sets the envelope, init has written a moveq over
         # the read of the shape, and branches past the steps (ymxr_envinit).
         never = self.code[at["c_13"]] == 0x74
@@ -22720,7 +22747,7 @@ def saving(steps, effects, costs):
     effects. Otherwise the dense one tests the bit, and only runs the steps
     for rows that set an effect column."""
     saved = 0
-    for effect_cycles, register_cycles, touched, _ in steps:
+    for effect_cycles, register_cycles, touched, *_ in steps:
         now = effect_cycles + register_cycles
         if not effects:
             then = costs["block"] + effect_cycles

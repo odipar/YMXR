@@ -1673,8 +1673,13 @@ the timer stops. If the stop came first, the last ramp would run on
 until the registers of the row are written, past its end. In a row with
 S = 0 and K unset, the timer of such an effect therefore stops after the
 steps of the four effects, directly before 4.4. If a later effect of the
-row does step 8, the stop comes directly before the writes of that step.
-If an earlier effect did step 8, the stop comes in step 3.
+row writes R13 in step 2 or 8, the stop comes directly before the writes
+of that step. If an earlier effect did so, the stop comes in step 3.
+
+**Another target.** For the same reason step 2 writes R11, R12 and R13
+of the row, if it replaces a target with R13 by one without it, the row
+sets R13, and no effect before it in the row has written R13. In 4.4 the
+player leaves the three out, as after step 8.
 
 For ticks during these steps see 4.2.1. If N is 0 and all other columns
 are unset, the effect goes on without a change.
@@ -1769,7 +1774,7 @@ written in this order:
 5. R7 (1.4).
 6. R13, restarting the envelope (1.6).
 
-If step 8 of 4.3 wrote R11 to R13, the player leaves them out here.
+If step 2 or 8 of 4.3 wrote R11 to R13, the player leaves them out here.
 A column that is set is written also while an effect runs on its
 register. That a tune does not do this is a rule for writers (rule 1).
 Under copy from frame only the frame value changes, and the next tick
@@ -2758,9 +2763,9 @@ A reader plays the tune file (3.3) by section 4 and writes a *record* of
 it: the registers that each frame writes, and the columns of the effects
 (R2.4). Ticks are not in the record. Neither are the writes of a sync at
 a start (4.3 step 7, YMXS, SPEC.md 7.1) and the period that a frame
-writes for a pitch source (4.3.3). The values that step 8 of 4.3 writes
-are in the record with the other registers of the row. To compare two readers, compare their
-records.
+writes for a pitch source (4.3.3). The values that step 2 or 8 of 4.3
+writes are in the record with the other registers of the row. To compare
+two readers, compare their records.
 
 The first line is about the tune, and each line after it about one
 frame. A line is one JSON object in US-ASCII, with an LF (byte 10) at

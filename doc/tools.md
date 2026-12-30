@@ -2076,7 +2076,7 @@ if NAMES has them, and `pitches` also with `-map`.
   subtune, with and without callbacks. It also interrupts a tick after it
   has lowered the interrupt level, and calls play and init there. The
   tick must then still write its end of interrupt, and return.
-- `ramps` plays ten tunes whose ticks restart the envelope, on the linked
+- `ramps` plays twelve tunes whose ticks restart the envelope, on the linked
   players with and without the ring, with each tick at its cycle. The
   time between two restarts must be a period of the timer, to half of one
   of the 32 steps of a ramp, also where a row starts or stops the timer

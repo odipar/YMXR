@@ -1072,7 +1072,7 @@ YMXR_init:
                 PIECE   buzzer_6
                 cmp.w   #$6700,SET_AT(a1)       ; the stop of an effect on R13
                 bne.s   .far                    ; begins before its other code
-                lea     ymxr_esizes(pc),a0      ; (buzzer.S)
+                lea     ymxr_z_buzzer(pc),a0      ; (buzzer.S)
                 move.w  d2,d4
                 add.w   d4,d4
                 move.w  (a0,d4.w),d4
