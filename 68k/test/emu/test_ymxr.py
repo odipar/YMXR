@@ -1781,8 +1781,9 @@ class Model:
         # pitch source are between these, with None for the voice (4.3.3).
         self.starts = []
         # whether a step of this frame has written R11 to R13 (ramping), and
-        # whether the stop of an effect on R13 waits (step)
-        self.ramped = self.ending = False
+        # whether an effect on R13 ends in it (step), and whether the player
+        # does that after the four effects (68k/player/buzzer.S, ymxr_ewait)
+        self.ramped = self.ending = self.waits = False
 
     def apply(self, writes):
         """Updates the values on the chip with these writes."""
@@ -1848,7 +1849,7 @@ class Model:
         self.lengths_due = True
         self.started = {}
         self.starts = []
-        self.ramped = self.ending = False
+        self.ramped = self.ending = self.waits = False
         self.row += 1
         if self.row == self.tune.R:
             self.row = self.tune.RR
@@ -2071,7 +2072,7 @@ class Model:
                 # continue from there (SPEC.md 1.9)
                 fx["running"] = False
                 if fx["shaping"] and not r[t + 2] & 0x80 and not self.ramped:
-                    self.ending = True      # its stop waits (4.3 step 3)
+                    self.ending = self.waits = True     # its stop waits (4.3 step 3)
             else:
                 at, R, RR, columns = self.tune.sources[source]
                 # With bit 5 of the control column the source starts at the
@@ -2154,6 +2155,7 @@ class Model:
             return
         if not k & 0x40:
             self.ending = True
+            self.waits |= r[13] & 0x80 != 0
         elif r[13] & 0x80:
             self.ramped = True
             self.starts.append((i, None, [w for w in row_writes(r) if w[0] in SHAPED]))
@@ -9548,7 +9550,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             steps.append((cycles.spent["effects"] - spent_before["effects"],
                           cycles.spent["registers"] - spent_before["registers"],
                           any(model.fx[i]["set"] for i in range(4)), model.playing,
-                          model.ramped))
+                          model.ramped, model.waits))
         if cycles and "copy records" in cycles.regions:
             def spent_in(*names):
                 return sum(cycles.spent.get(name, 0) - spent_before.get(name, 0)
@@ -22302,11 +22304,11 @@ def main():
                     # count of the rig in every frame
                     walker = walker or FrameWalk(cycles_of, code, symbols)
                     tune_walk = FrameWalk(cycles_of, where[6], played)
-                    for f, (_, counted, _, row, ramped) in enumerate(where[4]):
-                        if tune_walk.registers(row, ramped) != counted:
+                    for f, (_, counted, _, row, *how) in enumerate(where[4]):
+                        if tune_walk.registers(row, *how) != counted:
                             stale.append("%s frame %d: the walk of the register steps reads %d,"
                                          " and the rig counts %d" % (os.path.basename(ym), f,
-                                                                     tune_walk.registers(row, ramped),
+                                                                     tune_walk.registers(row, *how),
                                                                      counted))
                             break
                 if costs and where[4]:
@@ -22591,11 +22593,15 @@ class FrameWalk:
         went += [True] if coarse else [False, not shape & 0x20]
         return self.walk(self.at["c_13"], self.at["c_8"], lambda n: went[n])
 
-    def registers(self, r, ramped=False):
+    def registers(self, r, ramped=False, waits=False):
         """Steps 1 to 6 for the row, from ymxr_regs to ymxr_played. If a start
         has written R11 to R13 (ramped), a bra.w over the read of the shape
         goes to ymxr_eskip and leaves the three out (68k/player/buzzer.S). The
-        rig counts that routine outside the register steps."""
+        rig counts that routine outside the register steps. If a stop waits
+        (waits), the first instruction is a bra.w to ymxr_ewait, which writes
+        it back and returns to it."""
+        if waits:
+            return BRA_W + self.registers(r, ramped)
         at = self.at
         if ramped:
             return self.tones(r) + self.walk(at["c_6"], at["c_13"], lambda n: not r[6] & 0x80) \
