@@ -65,7 +65,7 @@ ymxr_bover:     moveq   #-1,d0
 
 ; The ring is full, so advance returns 0 without a frame.
 ymxr_bfull:
-                BIDLE   ymxr_bsy3
+ymxr_bsy3:      sf      ($12345678).l
                 moveq   #0,d0
                 rts
 ; The tune has played its last row. The first advance after it writes one slot
@@ -76,7 +76,7 @@ ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
                 st      WS_BUF+BF_ENDED(a0)
                 clr.l   BS_BLOCK(a3)
 ymxr_bwi3:      move.w  d0,($12345678).l
-                BIDLE   ymxr_bsy4
+ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
                 rts
 
@@ -104,7 +104,8 @@ e\{cs}          equ     *
 ; It returns 1 in d0.l if it wrote a frame, and 0 if the ring is full or the
 ; frame for the end is already there. d0-d5 and a0-a5 are clobbered; d6, d7
 ; and a6 are kept.
-                BSTART
+YMXR_advance:
+ymxr_bsy1:      st      ($12345678).l           ; busy
 ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
 ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 adda.w  d0,a3                   ; the slot
@@ -146,7 +147,7 @@ ymxr_rcount:    subq.l  #1,WS_READS(a6)
 ymxr_rnext:     lea     WS_STATE(a6),a6
 ymxr_bcall:     jsr     ($12345678).l           ; the reader's advance
 ymxr_blast:     movea.l (sp)+,a6
-                BIDLE   ymxr_bsy2
+ymxr_bsy2:      sf      ($12345678).l           ; busy
                 moveq   #1,d0
                 rts
 
@@ -626,7 +627,11 @@ ymxr_bring:     move.w  #SLOT_ROWS,d3
 ; An odd address: the offset of an even one from it is then never 0, and a 0
 ; ends the table.
 ymxr_bodd       equ     *+1
-ymxr_bsites:    BSITES
+ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_bodd,12
+                dc.w    ymxr_bsy2+2-ymxr_bodd,12
+                dc.w    ymxr_bsy3+2-ymxr_bodd,12
+                dc.w    ymxr_bsy4+2-ymxr_bodd,12
+                dc.w    ymxr_bsy5+2-ymxr_bodd,12
                 dc.w    ymxr_bri1+2-ymxr_bodd,8
                 dc.w    ymxr_bri3+2-ymxr_bodd,8
                 dc.w    ymxr_bri4+4-ymxr_bodd,8

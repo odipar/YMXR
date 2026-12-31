@@ -309,6 +309,16 @@ sndh_once:
 ; A stop between the active test and the write of busy clears sndh_pending.
 ; Check it after the write, when an interrupt can no longer change the tune.
 ; The old header remains reserved until this call returns.
+; While busy is set, play cannot call advance on an empty ring. Skip
+; the three clears of busy in the player for the duration of this batch.
+; Restore each sf before play can prepare a frame again.
+                .macro  BUSYEND word
+                move.w  #\word,d1
+                lea     ymxr_bsy3(pc),a0
+                move.w  d1,(a0)
+                move.w  d1,ymxr_bsy4-ymxr_bsy3(a0)
+                move.w  d1,ymxr_bsy2-ymxr_bsy3(a0)
+                .endm
 sndh_advance:
                 move.l  a0,-(sp)
                 move.l  d1,-(sp)
@@ -338,6 +348,7 @@ sndh_mark       equ     *
                 moveq   #0,d7
                 move.w  d0,d7                   ; 0 counts down from 2^32
                 moveq   #0,d6
+                BUSYEND $6004                   ; bra.s over sf
 .frame:         movea.l sndh_pwork+2(pc),a0     ; the workspace
                 bsr     ymxr_bwi1               ; one frame with busy set
                 add.l   d0,d6
@@ -345,7 +356,8 @@ sndh_mark       equ     *
                 beq.s   .done
                 subq.l  #1,d7
                 bne.s   .frame
-.done:          movea.l ymxr_bri1+2(pc),a0
+.done:          BUSYEND $51F9                   ; sf absolute long
+                movea.l ymxr_bri1+2(pc),a0
                 sf      4(a0)
                 move.l  d6,d0
                 movem.l (sp)+,d1-d7/a0-a6

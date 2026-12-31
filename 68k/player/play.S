@@ -7,7 +7,7 @@
 ymxr_bmodel:    bra.w   ymxr_mfol
 ; The ring is full, so advance returns 0 without a frame.
 ymxr_bfull:
-                BIDLE   ymxr_bsy3
+ymxr_bsy3:      sf      ($12345678).l
                 moveq   #0,d0
                 rts
 ; The tune has played its last row. The first advance after it writes one
@@ -24,7 +24,7 @@ ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
                 clr.w   BS_COUNT(a3)
                 move.l  #$4EEC0000+((ymxr_bended-ymxr_bbase)&$FFFF),BS_CODE(a3) ; jmp (d16,a4)
 ymxr_bwi3:      move.w  d0,($12345678).l
-                BIDLE   ymxr_bsy4
+ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
                 rts
 
@@ -46,7 +46,8 @@ ymxr_bwi3:      move.w  d0,($12345678).l
 ;
 ; For a tune with a pitch source, init writes branches to pitch.S at ymxr_bafter
 ; and ymxr_brow.
-                BSTART
+YMXR_advance:
+ymxr_bsy1:      st      ($12345678).l           ; busy
 ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
 ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 adda.w  d0,a3                   ; the slot
@@ -231,7 +232,7 @@ ymxr_bnext:     lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
 ymxr_bread:     movea.l (sp)+,a6
-                BIDLE   ymxr_bsy2
+ymxr_bsy2:      sf      ($12345678).l           ; busy
                 moveq   #1,d0
                 rts
 ; The tune has played its last row. The branch at ymxr_bhpl goes to the end of

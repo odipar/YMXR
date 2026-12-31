@@ -17562,6 +17562,11 @@ def advance_interrupts(work):
                             begin=busy, end=busy)
                 assert m.routine(entry, "advance", d0=2) == 2
                 assert writes == [255, 0], (path, writes)
+                for n in (2, 3, 4):
+                    assert m.word(CODE + symbols["ymxr_bsy%d" % n]) == 0x51F9
+                for _ in range(3):
+                    m.call("core-play")
+                assert writes == [255, 0, 255, 0], (path, writes)
                 assert m.byte(busy) == 0
                 continue
 

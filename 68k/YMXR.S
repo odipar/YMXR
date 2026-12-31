@@ -104,37 +104,6 @@ ymxr_base:      bra.w   YMXR_init
                 .if     YMXR_BUFFERED
                 bra.w   YMXR_advance
                 .endif
-
-; In an SNDH core the main loop calls ymxr_bwi1 for each frame and
-; clears busy after the batch. Play on an empty ring still calls
-; YMXR_advance for one frame. In the separate player the three returns
-; clear busy inline.
-                .macro  BSTART
-YMXR_advance:
-ymxr_bsy1:      st      ($12345678).l
-                .if     ^^defined sndh_core
-                bsr.s   ymxr_bwi1
-ymxr_bsy2:      sf      ($12345678).l
-                rts
-                .endif
-                .endm
-                .macro  BIDLE   site
-                .if     ^^defined sndh_core
-                .else
-\site:          sf      ($12345678).l
-                .endif
-                .endm
-                .macro  BSITES
-                dc.w    ymxr_bsy1+2-ymxr_bodd,12
-                dc.w    ymxr_bsy2+2-ymxr_bodd,12
-                .if     ^^defined sndh_core
-                .else
-                dc.w    ymxr_bsy3+2-ymxr_bodd,12
-                dc.w    ymxr_bsy4+2-ymxr_bodd,12
-                .endif
-                dc.w    ymxr_bsy5+2-ymxr_bodd,12
-                .endm
-
 ; The pitch targets come before the rest, so that the distances between the
 ; other parts stay as they are in a core without this code. In the buffered
 ; player only the part of init does. The other part comes before the handlers

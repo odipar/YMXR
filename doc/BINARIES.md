@@ -482,8 +482,8 @@ is not listed.
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 900 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 1,416 | 1,046 |
-| `YMXR_sndh-buf.bin` | 132 | 3,902 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 2,748 | - |
+| `YMXR_sndh-buf.bin` | 132 | 3,954 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 2,800 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 In a core without callbacks every handler ends in `rte`, and init does

@@ -5971,7 +5971,11 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
 ; The immediates that init writes. Each entry has the offset of the
 ; immediate from ymxr_bodd, and then the field of the header that it
 ; addresses, or -1 for the first byte of the ring. A 0 ends the table.
-ymxr_bsites:    BSITES
+ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_bodd,12
+                dc.w    ymxr_bsy2+2-ymxr_bodd,12
+                dc.w    ymxr_bsy3+2-ymxr_bodd,12
+                dc.w    ymxr_bsy4+2-ymxr_bodd,12
+                dc.w    ymxr_bsy5+2-ymxr_bodd,12
                 dc.w    ymxr_bri1+2-ymxr_bodd,8
                 dc.w    ymxr_bri3+2-ymxr_bodd,8
                 dc.w    ymxr_bri4+4-ymxr_bodd,8
