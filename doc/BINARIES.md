@@ -1212,7 +1212,7 @@ returns the result of the core.
    the period (DTX, abi.md 1).
 4. If the word 2 bytes before the tune is nonzero, copy that number of
    longs to the room. Add the distance of the move to field 16, and to
-   field 24 if nonzero in versions 10 to 12.
+   field 24 if nonzero in versions 10 to 13.
 5. For each source of the copy whose table is shared, copy the table
    after the bytes copied so far and write its offset in the index.
    Bit 31 keeps its value.

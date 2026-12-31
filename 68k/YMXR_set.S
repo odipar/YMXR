@@ -73,14 +73,14 @@ init:
                 bsr.s   .copy
                 add.l   d2,TF_IMAGE(a4)
                 lea     TF_TRANS(a4),a2         ; the index of versions 7
-                move.w  TF_VERSION(a4),d0       ; to 9, and in 10 to 12
+                move.w  TF_VERSION(a4),d0       ; to 9, and in 10 to 13
                 sub.w   #9,d0                   ; the block's offset or 0
                 ble.s   .index
                 tst.l   (a2)
                 beq.s   .none
                 add.l   d2,(a2)
 .none:          lsl.w   #2,d0
-                adda.w  d0,a2                   ; the index, at 28 to 36
+                adda.w  d0,a2                   ; the index, at 28 to 40
 .index:         moveq   #0,d4
                 move.b  TF_SOURCES(a4),d4
                 bra.s   .next
