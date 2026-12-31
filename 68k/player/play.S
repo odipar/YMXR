@@ -116,8 +116,7 @@ ymxr_regs:
 ; Play writes the register block, whose words the advance has made. In a tune
 ; that syncs a voice or copies from frame, init writes a branch over the first
 ; instruction, to the steps of that tune (sync.S, copy.S).
-                movea.l WS_ROWAT(a0),a1
-ymxr_bwrite:    lea     BS_COUNT-BS_CODE(a1),a1
+ymxr_bwrite:    lea     BS_COUNT-BS_CODE(a1),a1 ; a1 is the row
                 move.w  (a1)+,d0                ; -6 times the words
 ymxr_bjump:     jmp     ymxr_bjend(pc,d0.w)
                 .rept   14
