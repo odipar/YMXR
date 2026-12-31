@@ -420,10 +420,11 @@ ymxr_bkept:     lea     BS_CODE+SR_BASE+SR_COUNT(a2),a4
                 lea     BS_COUNT(a2),a3
                 move.w  (a3)+,(a4)+
                 sub.w   a3,d0                   ; the bytes of the words
-                addq.w  #2,d0
-                and.w   #$FFFC,d0               ; four bytes for each two
                 neg.w   d0
+                and.w   #$FFFC,d0               ; four bytes per comparison
                 move.w  d0,(a4)+
+                asr.w   #1,d0                   ; two bytes per move
+                jmp     ymxr_bvoices(pc,d0.w)
                 .rept   7
                 move.l  (a3)+,(a4)+
                 .endr
