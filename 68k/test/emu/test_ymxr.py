@@ -11695,6 +11695,36 @@ def under_hatari(work, name, vbls, trace_kinds="psg_write,video_vbl"):
     return writes, at
 
 
+def clock_entries():
+    """Check the mark and every call to the core, including a change of
+    subtune before the phase returns to zero (BINARIES.md 3.4)."""
+    code, symbols = assemble("YMXR_clock.S")
+    core = len(code)
+    assert symbols["core"] == core and symbols["played"] == core - 2
+    # A core with rts at each entry and two bound tunes.
+    for rate, first, second in ((300, 50, 60), (200, 137, 200), (400, 399, 1)):
+        body = bytearray(code + b"\x4e\x75" * 32)
+        struct.pack_into(">H", body, 18, rate)
+        struct.pack_into(">IHII", body, core + 28, 32, 2, 44, 52)
+        struct.pack_into(">H", body, core + 50, first)
+        struct.pack_into(">H", body, core + 58, second)
+        m = Machine(bytes(body), symbols, b"", every=True)
+        calls = []
+        play = CODE + core + 8
+        m.mu.hook_add(UC_HOOK_CODE, lambda *args: calls.append(1), begin=play, end=play)
+        for index, active in ((1, first), (2, second), (0, first)):
+            assert m.call("core-init", d0=index) == index
+            calls.clear()
+            for n in range(1, rate + 2):
+                result = m.call("core-play", d0=0xABCDEF12, d1=0xDEADBEEF, a0=0x12345678)
+                assert result == 0xABCDEF12
+                assert m.mu.reg_read(UC_M68K_REG_D1) == 0xDEADBEEF
+                assert m.mu.reg_read(UC_M68K_REG_A0) == 0x12345678
+                due = n * active // rate
+                assert len(calls) == due, (rate, active, n)
+                assert m.byte(CODE + symbols["played"]) == 255 * (due - (n - 1) * active // rate)
+
+
 def mixed_clock():
     """Checks an SNDH file with a subtune at 50 Hz and one at 60 Hz: first its
     entries with the clock of a host, then the program from it under
@@ -22150,6 +22180,7 @@ def main():
         lookup = mapped_tunes() if wanted("cores") or wanted("sets") else None
         if wanted("cores"):
             added.append("cores")
+            clock_entries()
 
             def plain_core():
                 name, size, _, ends, jumps = core(defines, first)
