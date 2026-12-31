@@ -110,9 +110,7 @@ ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 move.w  BS_NEXT(a3),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 beq.s   ymxr_bfull              ; slot play reads next
-                tst.l   WS_READS(a0)
-                beq.s   ymxr_bend
-                move.l  a6,-(sp)
+ymxr_rpush:     move.l  a6,-(sp)                ; bra.s ymxr_bend after the last row
                 movea.l a0,a6
                 movea.l WS_STATE+IM_POINTER(a6),a1  ; the row
                 lea     BS_CODE(a3),a2
@@ -140,13 +138,21 @@ ymxr_events:
 ymxr_bkeep:     bsr.w   ymxr_bkept              ; or a branch to the next one
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
 ymxr_rcount:    subq.l  #1,WS_READS(a6)
-                beq.s   ymxr_blast              ; last row of a tune played once
+                beq.s   ymxr_rend               ; last row of a tune played once
 ymxr_rnext:     lea     WS_STATE(a6),a6
 ymxr_bcall:     jsr     ($12345678).l           ; the reader's advance
 ymxr_blast:     movea.l (sp)+,a6
 ymxr_bsy2:      sf      ($12345678).l           ; busy
                 moveq   #1,d0
                 rts
+
+ymxr_rend:      lea     ymxr_rpush(pc),a2
+                move.w  #RPUSH_END,(a2)
+                bra.s   ymxr_blast
+RPUSH_END       equ     $6000+((ymxr_bend-ymxr_rpush-2)&$FF)
+                .if     (ymxr_rpush+2-ymxr_bend)>128
+                .error  "ymxr_bend is past a bra.s from ymxr_rpush"
+                .endif
 
 ; One event, at a4. d1 is the source, d2 the control byte, d4 twice the effect
 ; and a5 its entry in ymxr_timers. A source of several columns, or one with a
@@ -606,8 +612,12 @@ ymxr_bring:     move.w  #SLOT_ROWS,d3
                 tst.w   d1
                 bne.s   .slot
                 clr.b   WS_BUF+BF_ENDED(a6)
+                lea     ymxr_rpush(pc),a2
+                move.w  #$2F0E,(a2)             ; move.l a6,-(sp)
                 move.l  WS_ROWS(a6),WS_READS(a6)
-                lea     ymxr_rcount(pc),a2
+                bne.s   .rows
+                move.w  #RPUSH_END,(a2)         ; empty subtune
+.rows:          lea     ymxr_rcount(pc),a2
                 move.w  #$53AE,(a2)             ; subq.l #1,d16(a6)
                 move.l  WS_R(a6),d0
                 cmp.l   WS_RR(a6),d0
